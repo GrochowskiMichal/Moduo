@@ -7,6 +7,9 @@ use std::collections::BTreeMap;
 use moduo_tokens::Appearance;
 use moduo_ui::gpui::{self, div, prelude::*, px, size, Context, TestAppContext, Window};
 
+/// Page → density → element id → (height, width).
+type Boxes = BTreeMap<String, BTreeMap<String, BTreeMap<String, (f32, f32)>>>;
+
 struct Host(usize);
 
 impl Render for Host {
@@ -20,7 +23,7 @@ impl Render for Host {
 #[ignore]
 fn measure_every_page(cx: &mut TestAppContext) {
     cx.update(moduo_ui::init);
-    let mut out: BTreeMap<String, BTreeMap<String, BTreeMap<String, (f32, f32)>>> = BTreeMap::new();
+    let mut out: Boxes = BTreeMap::new();
     let count = moduo_gallery::pages().len();
     for page in 0..count {
         let name = moduo_gallery::pages()[page].name().to_string();
