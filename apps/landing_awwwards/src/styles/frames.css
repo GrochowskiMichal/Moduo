@@ -13,8 +13,9 @@
   font-style: normal;
   font-display: swap;
   unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Geist";
@@ -23,9 +24,9 @@
   font-style: normal;
   font-display: swap;
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 .ap {
@@ -58,7 +59,12 @@
   --ap-success: #3fc168;
   container-type: inline-size;
   width: 100%;
-  font-family: "Geist", "Inter", system-ui, -apple-system, sans-serif;
+  font-family:
+    "Geist",
+    "Inter",
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 /* One place (the type page) shows the app set in Oudom instead: the picture is its specimen. */
 .ap--specimen {
@@ -99,7 +105,11 @@
   position: absolute;
   inset: 0 0 auto;
   height: 14em;
-  background: radial-gradient(60% 100% at 50% 0%, rgb(255 255 255 / 0.035), transparent 70%);
+  background: radial-gradient(
+    60% 100% at 50% 0%,
+    rgb(255 255 255 / 0.035),
+    transparent 70%
+  );
   pointer-events: none;
 }
 
@@ -133,10 +143,12 @@
   gap: 0.286em;
   min-width: 0;
 }
+/* The workspace's logo (Moduo's mark), in the switcher's badge: the logo alone, no box. */
 .ap__mark {
   flex: none;
-  width: 2.286em;
-  height: 1.25em;
+  width: 1.5em;
+  height: 1.14em;
+  color: var(--ap-fg);
 }
 .ap__ws {
   display: inline-flex;
@@ -152,14 +164,9 @@
 .ap__ws-badge {
   display: inline-grid;
   place-items: center;
+  flex: none;
   width: 2.154em;
   height: 2.154em;
-  border-radius: 0.615em;
-  border: 1px solid var(--ap-line);
-  background: var(--ap-muted-bg);
-  color: var(--ap-muted);
-  font-size: 0.923em;
-  font-weight: 500;
 }
 .ap__ws .ap-i {
   width: 1.231em;
@@ -902,7 +909,14 @@
   }
   /* (Important: a module lays its own side panel out as a column, and that rule is scoped.) */
   :where(.ap:not(.ap--fixed))
-    :is(.ap-panel--side, .ap-panel--right, .ap__tab:not(.is-on), .ap__ws, .ap__end > .ap__btn, .ap__foot) {
+    :is(
+      .ap-panel--side,
+      .ap-panel--right,
+      .ap__tab:not(.is-on),
+      .ap__ws,
+      .ap__end > .ap__btn,
+      .ap__foot
+    ) {
     display: none !important;
   }
 }

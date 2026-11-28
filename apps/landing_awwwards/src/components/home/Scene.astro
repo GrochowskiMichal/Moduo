@@ -1,17 +1,14 @@
 ---
-// Hero + the interlock (the signature). One section: the hero holds over a sticky stage whose
-// canvas motion/interlock.ts drives. The hero is "Dusk" (components/home/Dusk.astro, motion/
-// dusk.ts, DESIGN.md §13): one email, from before dawn to sunrise, told chapter by chapter while a
-// camera glides through Moduo's Home in a live sky. The scene holds the first screen for the
-// hero's share of the scroll (lib/scene.ts HERO_LEAD); at its end the whole window stands in a
-// sunrise and the scene takes the mark from the window's own title bar on the same pixels and
-// grows out of it: its three strokes deal out into six apart, close pair by pair until five
-// windows open, stand as an annotated plate, then keep growing into a ribbon. Without JS or with
-// reduced motion it is a designed, static layout: the hero as one screen (the first chapter, the
-// window whole in a dawn), then the plate (chain, names, five annotated links).
+// The interlock (the signature): a sticky stage whose canvas motion/interlock.ts drives. Since
+// 2026-11-28 the home hero is its own section before it (components/home/Hero.astro, DESIGN.md
+// §24), so the scene's hero slot is empty and the interlock runs without a lead: the mark grows
+// out of the header's own, its three strokes deal out into six apart, close pair by pair until
+// five windows open, stand as an annotated plate, then keep growing into a ribbon. (Dusk, the
+// hero it held until then, and its lead are kept in lib/scene.ts and motion/dusk.ts.) Without
+// JS or with reduced motion it is a designed, static layout: the plate (chain, names, five
+// annotated links).
 import Chain from "../Chain.astro";
 import Btn from "../Btn.astro";
-import Dusk from "./Dusk.astro";
 import LinkCard from "./LinkCard.astro";
 import { interlock, modules, moduleOrder, waitlist } from "../../data/site";
 import { NAME_ROOM, SCENE_HEIGHT_SVH } from "../../lib/scene";
@@ -29,15 +26,13 @@ const nameX = xs.map((x) => px(x + CAP_X));
 const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
 ---
 
-<section class="scene" id="interlock" data-scene aria-labelledby="hero-title" style={`--scene-h:${SCENE_HEIGHT_SVH}svh`}>
-  <div class="hero" data-hero>
-    <Dusk />
-  </div>
+<section class="scene" id="interlock" data-scene aria-labelledby="scene-title" style={`--scene-h:${SCENE_HEIGHT_SVH}svh`}>
+  <div class="hero" data-hero></div>
 
   <div class="scene__stage" data-stage>
     <canvas class="scene__canvas" data-canvas aria-hidden="true"></canvas>
     <div class="scene__beat wrap grid" data-beat>
-      <h2 class="scene__title t-l">{interlock.closing.title}</h2>
+      <h2 class="scene__title t-l" id="scene-title">{interlock.closing.title}</h2>
       <p class="scene__text muted">{interlock.closing.text}</p>
     </div>
 
@@ -90,11 +85,9 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
   .scene {
     position: relative;
   }
-  /* Dusk, one screen tall: the words on the left, the plate with the window on the right. */
+  /* The hero slot, empty since the hero became its own section (components/home/Hero.astro). */
   .hero {
     position: relative;
-    min-height: 100svh;
-    overflow: clip;
   }
 
   .scene__stage {
@@ -249,8 +242,7 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
   /* ── Live (motion allowed, JS on): the layout is in place before the first paint, keyed on
      html.motion from the head script, so nothing shifts when the driver starts. The driver adds
      .is-live once its canvas has drawn; until then the hero's own artwork stands in. ── */
-  /* One screen held, the hero's scroll (DUSK_SVH, in which its seven chapters play) and the
-     scene's own (SCENE_SVH): lib/scene.ts. */
+  /* One screen held and the scene's own scroll (SCENE_SVH): lib/scene.ts. */
   :global(html.motion) .scene {
     height: var(--scene-h);
   }

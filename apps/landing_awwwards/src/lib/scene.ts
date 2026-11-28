@@ -10,8 +10,9 @@ export const NAME_ROOM = 72;
  *  six strokes, closes five windows, stands as the plate, grows into the ribbon). */
 export const SCENE_SVH = 440;
 
-/** The scene's height, in svh: one screen held, plus the hero's scroll, plus the scene's. */
-export const SCENE_HEIGHT_SVH = 100 + DUSK_SVH + SCENE_SVH;
+/** The scene's height, in svh: one screen held, plus the scene's scroll. The hero has been its
+ *  own section since 2026-11-28 (components/home/Hero.astro), so it takes no lead here. */
+export const SCENE_HEIGHT_SVH = 100 + SCENE_SVH;
 
 /** The opening share of the home scene's scroll that belongs to the hero, Dusk (motion/dusk.ts):
  *  the story runs through its chapters while the scene holds the first screen; at its end the

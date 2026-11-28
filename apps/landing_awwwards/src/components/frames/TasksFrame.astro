@@ -6,10 +6,14 @@ import Frame from "./Frame.astro";
 import Icon from "./Icon.astro";
 
 interface Props {
+  /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
+  fixed?: boolean;
+  /** The focus clock in the top bar (on by default); the home hero keeps every bar alike. */
+  clock?: boolean;
   /** The type page shows this picture set in Oudom. */
   specimen?: boolean;
 }
-const { specimen = false } = Astro.props;
+const { specimen = false, fixed = false, clock = true } = Astro.props;
 const TIMER = 1452;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const projects = [
@@ -25,9 +29,10 @@ const next = [
 
 <Frame
   active="Tasks"
+  fixed={fixed}
   shadow
   specimen={specimen}
-  timer={TIMER}
+  timer={clock ? TIMER : undefined}
   label="A picture of Moduo's Tasks module in Focus: one task with its timer running, the tasks up next, and the task's details with the email it came from."
 >
   <nav class="ap-panel ap-panel--side tf-side">
