@@ -27,6 +27,7 @@ pub mod gpui {
 pub use gpui_kit::base::Root;
 
 /// Every findable element's id and size in the last frame (the gallery's parity measurements).
+#[cfg(feature = "test-support")]
 pub fn element_boxes(window: &gpui_kit::Window) -> Vec<(String, f32, f32)> {
     gpui_kit::base::test_support::snapshots(window)
         .into_iter()
