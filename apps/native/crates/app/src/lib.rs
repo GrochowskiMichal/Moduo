@@ -1,5 +1,6 @@
 //! The native Moduo desktop app: one window, no webview.
 
+pub mod chrome;
 pub mod gate;
 pub mod hotkeys;
 pub mod instance;
@@ -50,12 +51,13 @@ pub fn run() {
         moduo_ui::init(cx);
         runtime::init(cx);
         hotkeys::init(cx);
+        chrome::init_menus(cx);
         cx.set_global(CurrentBackend(backend));
         if let Some(owner) = owner {
             instance::listen(owner, cx);
         }
         window::open_main_window(cx).expect("the main window opens");
-        // No menu bar yet (specs/native-foundation.md, NF-29): closing the window quits.
+        // One window: closing it quits.
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

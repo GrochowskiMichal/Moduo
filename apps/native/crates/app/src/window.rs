@@ -6,7 +6,8 @@ use moduo_auth::{Auth, KeychainStore, SystemClock};
 
 use moduo_supabase::Client;
 
-use crate::gate::WorkspaceGate;
+use crate::chrome::Person;
+use crate::gate::{GateSignedOut, WorkspaceGate};
 use crate::signin::{SignIn, SignedIn};
 use crate::workspaces::WorkspaceStore;
 use crate::CurrentBackend;
@@ -68,6 +69,7 @@ pub fn open_main_window(cx: &mut App) -> gpui::Result<AnyWindowHandle> {
                 signin: None,
                 gate: None,
                 _sub: None,
+                _gate_sub: None,
             };
             shell.start(window, cx);
             shell
@@ -82,6 +84,7 @@ struct Shell {
     signin: Option<Entity<SignIn>>,
     gate: Option<Entity<WorkspaceGate>>,
     _sub: Option<Subscription>,
+    _gate_sub: Option<Subscription>,
 }
 
 impl Shell {
@@ -100,19 +103,51 @@ impl Shell {
             Arc::new(KeychainStore::for_this_build()),
             Arc::new(SystemClock),
         ));
-        let signin = cx.new(|cx| SignIn::new(auth.clone(), window, cx));
-        let client = Client::new(&backend.url, &backend.publishable_key, auth);
+        let client = Client::new(&backend.url, &backend.publishable_key, auth.clone());
         // Without a data folder nothing is remembered (never a shared temp folder).
         let Some(data_dir) = moduo_config::identity::current_data_dir() else {
             return;
         };
         let store = Arc::new(WorkspaceStore::new(data_dir));
+        self.show_sign_in(auth, client, store, window, cx);
+    }
+
+    /// Sign-in, then the workspace step once it says who is signed in. Log out comes back here.
+    fn show_sign_in(
+        &mut self,
+        auth: Arc<Auth>,
+        client: Client,
+        store: Arc<WorkspaceStore>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let signin = cx.new(|cx| SignIn::new(auth.clone(), window, cx));
+        self.gate = None;
+        self._gate_sub = None;
         self._sub = Some(cx.subscribe_in(
             &signin,
             window,
             move |shell, _, e: &SignedIn, window, cx| {
-                let (client, store, user) = (client.clone(), store.clone(), e.0.user.id.clone());
-                shell.gate = Some(cx.new(|cx| WorkspaceGate::new(client, user, store, window, cx)));
+                let person = Person {
+                    id: e.0.user.id.clone(),
+                    name: None,
+                    email: e.0.user.email.clone(),
+                };
+                let (client2, store2) = (client.clone(), store.clone());
+                let gate = cx.new(|cx| WorkspaceGate::new(client2, person, store2, window, cx));
+                let (auth, client, store) = (auth.clone(), client.clone(), store.clone());
+                shell._gate_sub = Some(cx.subscribe_in(
+                    &gate,
+                    window,
+                    move |shell, _, _: &GateSignedOut, window, cx| {
+                        // Local first: the session is dropped on this device even offline.
+                        let a = auth.clone();
+                        crate::runtime::spawn_io(cx, async move { a.sign_out().await }).detach();
+                        shell.show_sign_in(auth.clone(), client.clone(), store.clone(), window, cx);
+                        cx.notify();
+                    },
+                ));
+                shell.gate = Some(gate);
                 cx.notify();
             },
         ));
@@ -132,7 +167,7 @@ impl Render for Shell {
             .try_global::<CurrentBackend>()
             .is_some_and(|b| b.0.is_cloud());
         let (alert, alert_text) = moduo_ui::alert_colors(cx);
-        div()
+        crate::chrome::window_actions(div())
             .size_full()
             .key_context(crate::hotkeys::Scope::Global.context())
             .flex()

@@ -865,6 +865,7 @@ pub struct DropdownMenu {
     trigger: AnyElement,
     build: Build,
     full_width: bool,
+    toggle_request: Option<std::rc::Rc<std::cell::Cell<bool>>>,
 }
 
 impl DropdownMenu {
@@ -878,7 +879,15 @@ impl DropdownMenu {
             trigger: trigger.into_any_element(),
             build: Rc::new(model),
             full_width: false,
+            toggle_request: None,
         }
+    }
+
+    /// Opened or closed from outside (a shortcut): set the flag and redraw; the next render
+    /// toggles the menu as a press on the trigger would, then clears it.
+    pub fn toggle_on(mut self, request: std::rc::Rc<std::cell::Cell<bool>>) -> Self {
+        self.toggle_request = Some(request);
+        self
     }
 
     /// The trigger fills its container (a select set to full width).
@@ -895,6 +904,14 @@ impl RenderOnce for DropdownMenu {
         let measure = state.clone();
         let toggle = state.clone();
         let build = self.build.clone();
+        if self.toggle_request.as_ref().is_some_and(|r| r.take()) {
+            if state.read(cx).open {
+                close(&state, window, cx);
+            } else {
+                let trigger = state.read(cx).trigger;
+                open(&state, Place::Below(trigger), window, cx);
+            }
+        }
         let wrapper = div()
             .id(el_id)
             .relative()

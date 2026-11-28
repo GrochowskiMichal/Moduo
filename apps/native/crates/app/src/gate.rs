@@ -16,14 +16,15 @@ use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 use moduo_ui::tokens::Token;
 
+use crate::chrome::{Chrome, ChromeEvent, Person};
 use crate::runtime::spawn_io;
 use crate::signin::CANNOT_REACH_MESSAGE;
-use crate::workspaces::{create_first, load, WorkspaceState, WorkspaceStore};
+use crate::workspaces::{create_first, load, WorkspaceStore};
 
 enum Stage {
     Loading,
     Onboarding,
-    Ready(WorkspaceState),
+    Ready(Entity<Chrome>),
     Failed(SharedString),
 }
 
@@ -36,8 +37,10 @@ impl moduo_ui::gpui::EventEmitter<GateSignedOut> for WorkspaceGate {}
 pub struct WorkspaceGate {
     client: Client,
     user_id: String,
+    person: Person,
     store: Arc<WorkspaceStore>,
     stage: Stage,
+    _chrome_sub: Option<Subscription>,
     name: Entity<TextField>,
     busy: bool,
     error: Option<SharedString>,
@@ -55,7 +58,7 @@ fn message(e: &moduo_supabase::Error) -> SharedString {
 impl WorkspaceGate {
     pub fn new(
         client: Client,
-        user_id: String,
+        person: Person,
         store: Arc<WorkspaceStore>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -78,8 +81,10 @@ impl WorkspaceGate {
         );
         let mut gate = Self {
             client,
-            user_id,
+            user_id: person.id.clone(),
+            person,
             store,
+            _chrome_sub: None,
             stage: Stage::Loading,
             name,
             busy: false,
@@ -90,9 +95,10 @@ impl WorkspaceGate {
         gate
     }
 
-    pub fn state(&self) -> Option<&WorkspaceState> {
+    /// The chrome, once a workspace is open.
+    pub fn chrome(&self) -> Option<&Entity<Chrome>> {
         match &self.stage {
-            Stage::Ready(s) => Some(s),
+            Stage::Ready(c) => Some(c),
             _ => None,
         }
     }
@@ -108,7 +114,17 @@ impl WorkspaceGate {
             let result = task.await;
             let _ = this.update_in(cx, |s, window, cx| {
                 s.stage = match result {
-                    Ok(state) if state.selected.is_some() => Stage::Ready(state),
+                    Ok(state) if state.selected.is_some() => {
+                        let (person, store) = (s.person.clone(), s.store.clone());
+                        let chrome =
+                            cx.new(|cx| Chrome::new(state, person, Some(store), window, cx));
+                        s._chrome_sub = Some(cx.subscribe(&chrome, |_, _, e: &ChromeEvent, cx| {
+                            if let ChromeEvent::LogOut = e {
+                                cx.emit(GateSignedOut);
+                            }
+                        }));
+                        Stage::Ready(chrome)
+                    }
                     Ok(_) => {
                         let focus = s.name.read(cx).focus_handle(cx);
                         window.defer(cx, move |window, cx| focus.focus(window, cx));
@@ -200,18 +216,7 @@ impl Render for WorkspaceGate {
                         )),
                 )
             }
-            Stage::Ready(state) => {
-                let name = state
-                    .selected
-                    .as_ref()
-                    .map(|w| w.name.clone())
-                    .unwrap_or_default();
-                page.child(small(
-                    "workspace-ready",
-                    format!("Workspace: {name}").into(),
-                    cx,
-                ))
-            }
+            Stage::Ready(chrome) => div().size_full().child(chrome.clone()),
             Stage::Onboarding => {
                 let me = cx.entity();
                 let busy = self.busy;
