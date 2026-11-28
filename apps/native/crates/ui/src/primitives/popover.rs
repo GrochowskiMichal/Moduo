@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     anchored, canvas, deferred, div, point, prelude::*, AnyElement, App, Bounds, ElementId, Entity,
     FocusHandle, Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Window,
@@ -180,6 +181,7 @@ impl RenderOnce for Popover {
         let surface = style::floating_surface(
             div()
                 .id(ElementId::Name(format!("{}-surface", self.id).into()))
+                .test_support()
                 .track_focus(&focus)
                 .p(sp(1.))
                 .occlude()
