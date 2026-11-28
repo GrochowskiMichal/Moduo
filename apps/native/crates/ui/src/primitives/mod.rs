@@ -28,6 +28,8 @@ mod modal;
 mod nav_row;
 mod nav_section;
 mod number_input;
+mod pane_scroll;
+mod panels;
 mod popover;
 mod pressable;
 mod progress;
@@ -89,6 +91,8 @@ pub use modal::{
 pub use nav_row::{nav_row_fill, NavRow, NavRowDot, NavRowState, RenameHandle};
 pub use nav_section::NavSectionHeader;
 pub use number_input::{NumberEvent, NumberInput};
+pub use pane_scroll::{scroll_gutter, PaneScroll};
+pub use panels::{Panel, PanelGroup, PanelGroupState};
 pub use popover::{Align, Popover, Side};
 pub use pressable::OnPress;
 pub use progress::{Progress, ProgressSize};

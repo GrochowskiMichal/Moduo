@@ -11,6 +11,7 @@ mod lists_page;
 mod menus_page;
 mod modals_page;
 mod nav_page;
+mod panels_page;
 mod people_page;
 mod static_page;
 mod toasts_page;
@@ -41,6 +42,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(fields_page::FieldsPage),
         Box::new(floating_page::FloatingPage),
         Box::new(menus_page::MenusPage::default()),
+        Box::new(panels_page::PanelsPage::default()),
         Box::new(filters_page::FiltersPage::default()),
         Box::new(dates_page::DatesPage::default()),
         Box::new(nav_page::NavPage::default()),
