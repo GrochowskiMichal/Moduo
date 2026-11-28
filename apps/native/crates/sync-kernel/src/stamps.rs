@@ -10,7 +10,7 @@
 //!   - `Oldest`: an unknown stamp reads as the epoch (Chat: a missing one never replaces a
 //!     stamped row).
 
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 use jiff::tz::{Offset, TimeZone};
 use jiff::Timestamp;
 
@@ -30,6 +30,10 @@ fn num(s: &str) -> Option<i32> {
 
 /// `YYYY-MM-DD[T ]HH:MM:SS[.frac][Z|±HH[[:]MM]]` as microseconds.
 fn parse_pg(ts: &str) -> Option<Option<i64>> {
+    // Byte slicing below needs ASCII; anything else is not this format.
+    if !ts.is_ascii() {
+        return None;
+    }
     let b = ts.as_bytes();
     if b.len() < 19 || b[4] != b'-' || b[7] != b'-' || !(b[10] == b'T' || b[10] == b' ') {
         return None;
@@ -71,14 +75,17 @@ fn parse_pg(ts: &str) -> Option<Option<i64>> {
         }
     };
     let seconds = (|| {
+        // Checked constructors: an out-of-range field (25:00, :61, :60) is unreadable, never a panic.
+        let time = Time::new(
+            h.try_into().ok()?,
+            mi.try_into().ok()?,
+            s.try_into().ok()?,
+            0,
+        )
+        .ok()?;
         let dt = Date::new(y.try_into().ok()?, mo.try_into().ok()?, d.try_into().ok()?)
             .ok()?
-            .at(
-                h.try_into().ok()?,
-                mi.try_into().ok()?,
-                s.try_into().ok()?,
-                0,
-            );
+            .to_datetime(time);
         let offset = Offset::from_seconds(offset_secs).ok()?;
         Some(offset.to_timestamp(dt).ok()?.as_second())
     })();

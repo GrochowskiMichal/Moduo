@@ -92,7 +92,9 @@ pub struct SyncedCollection<R: SyncRow, E> {
     pub revision: u64,
     shown: Option<Rc<Vec<R>>>,
     touched: Option<Touched>,
-    read: Option<ReadFn<R, E>>,
+    // Shared, never taken out: a read whose future is dropped (a timeout, a cancelled task) must
+    // not leave the collection without a reader.
+    read: Option<Rc<RefCell<ReadFn<R, E>>>>,
     lag_ms: i64,
     max_pages: u32,
     missing: MissingStamp,
@@ -108,7 +110,7 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
             revision: 0,
             shown: None,
             touched: None,
-            read: opts.read,
+            read: opts.read.map(|r| Rc::new(RefCell::new(r))),
             lag_ms: opts.lag_ms,
             max_pages: opts.max_pages,
             missing: opts.missing.unwrap_or(MissingStamp::Newer),
@@ -208,17 +210,17 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
 
     // ── Reading the server ────────────────────────────────────────────────────
 
-    fn take_reader(&mut self) -> Result<ReadFn<R, E>, ReadError<E>> {
+    fn reader(&self) -> Result<Rc<RefCell<ReadFn<R, E>>>, ReadError<E>> {
         self.read
-            .take()
+            .clone()
             .ok_or_else(|| ReadError::NoReader(format!("{} has no reader.", self.name)))
     }
 
     /// Its live rows, whole (a first load, or a table without stamps).
     pub async fn read_whole(&mut self, started_at: i64) -> Result<CollectionRead<R>, ReadError<E>> {
-        let mut read = self.take_reader()?;
-        let res = read(None).await;
-        self.read = Some(read);
+        let read = self.reader()?;
+        let answer = (read.borrow_mut())(None);
+        let res = answer.await;
         let res = res.map_err(ReadError::Read)?;
         self.apply_whole(&res.rows, started_at, res.truncated.clone());
         Ok(res)
@@ -241,7 +243,7 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
             }
             return Ok(None);
         };
-        let mut read = self.take_reader()?;
+        let read = self.reader()?;
         let error: RefCell<Option<E>> = RefCell::new(None);
         let spec = DeltaSpec {
             cursor,
@@ -258,7 +260,7 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
                     Some(prev) => prev.page.max_updated_at,
                     None => Some(since),
                 };
-                let answer = read(from);
+                let answer = (read.borrow_mut())(from);
                 let error = &error;
                 async move {
                     match answer.await {
@@ -282,7 +284,6 @@ impl<R: SyncRow, E> SyncedCollection<R, E> {
             |cursor| me.borrow_mut().cursor = Some(cursor.to_string()),
         )
         .await;
-        self.read = Some(read);
         match error.into_inner() {
             Some(e) => Err(ReadError::Read(e)),
             None => Ok(Some(out)),

@@ -167,7 +167,10 @@ impl<S: RegisteredStore, K: Eq + Hash + Clone> StoreRegistry<S, K> {
 
     /// Count a store its owner made (not through `get`), so a sign-in or sign-out reaches it.
     pub fn track(&mut self, store: Rc<S>) {
-        self.every.push(store);
+        // A set, as the TS: a store made through `get` and tracked again counts once.
+        if !self.every.iter().any(|s| Rc::ptr_eq(s, &store)) {
+            self.every.push(store);
+        }
     }
 
     /// Forget a store `track` counted.
