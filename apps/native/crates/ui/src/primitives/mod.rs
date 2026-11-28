@@ -44,6 +44,7 @@ mod text_field;
 mod toast;
 mod toolbar;
 mod tooltip;
+mod virtual_stack;
 
 /// Registers what the primitives host in every window (the modal layer).
 pub(crate) fn init(cx: &mut gpui_kit::App) {
@@ -110,3 +111,4 @@ pub use toast::{
 };
 pub use toolbar::{Toolbar, ToolbarGap, ToolbarGroup, ToolbarPrimary, ToolbarSpacer};
 pub use tooltip::{tooltip, TooltipView, TOOLTIP_DELAY};
+pub use virtual_stack::{Place, VirtualStack, VirtualStackState, VIRTUALIZE_FROM};
