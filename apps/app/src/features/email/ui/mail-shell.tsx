@@ -52,6 +52,7 @@ import { type MailStore, mailStore, type MailUndoEntry } from "../store/mail-sto
 import { useMailStore } from "../store/use-mail-store";
 import { MailHintLine, restHint, triageToastLabel } from "./hint-line";
 import { type MailBulkAction, MailBulkReader } from "./mail-bulk-reader";
+import type { MailLeftPanelProps } from "./mail-left-panel";
 import { MailLegendDialog } from "./mail-legend-dialog";
 import { MailRail, UNIFIED_FOLDERS } from "./mail-rail";
 import type { MailDensity, MailRowActions } from "./mail-row";
@@ -66,6 +67,7 @@ import {
 } from "./mail-states";
 import { cycleTab, liveTab, type MailTabDef, MailTabs, mailTabs, sameTab } from "./mail-tabs";
 import { KEYED_TOAST } from "./mail-toast";
+import { backfillHandlers, MailV4Frame } from "./mail-v4-frame";
 import { decideNewSender, NewSendersPanel } from "./new-senders-panel";
 import { useRailViewCounts } from "./rail-counts";
 import { humaniseError } from "./system-copy";
@@ -274,6 +276,14 @@ export type MailShellProps = {
   linkedKindsFor?: LinkedKindsRead;
   /** Threads with a draft whose send failed: their rows say "Not sent". */
   notSentThreadIds?: ReadonlySet<string>;
+  /**
+   * Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards, the
+   * left panel in the left one, the list and reader in the centre and `right` in
+   * the right one; no hint line. Off, the shell is today's.
+   */
+  v4?: boolean;
+  /** v4: the right card's body (the side panel's views); shown while `panel` is set. */
+  right?: ReactNode;
 };
 
 const SMART_VIEW_NAMES: Partial<Record<MailView["kind"], string>> = {
@@ -373,6 +383,8 @@ export function MailShell({
   onCursorChange,
   linkedKindsFor,
   notSentThreadIds,
+  v4 = false,
+  right,
 }: MailShellProps) {
   const engine = useMailStore(selEngine, store) as ReturnType<MailStore["getState"]>["engine"];
   const counts = useMailStore((s) => s.counts, store);
@@ -701,174 +713,194 @@ export function MailShell({
     });
   };
 
+  const onScope = (id: string) => {
+    selectAllSeq.current++;
+    setScope((s) => (s === id ? null : id));
+    setSel(EMPTY_SELECTION);
+    if (view.kind === "mailbox") setView(INBOX);
+  };
+  // What the left panel and today's rail share.
+  const places: MailLeftPanelProps = {
+    current: view,
+    counts,
+    accounts,
+    mailboxes,
+    hues,
+    outboxCount,
+    screenerOn,
+    onSelect: selectView,
+    viewCounts,
+    savedSearches,
+    onOpenSearch: openMailSearch,
+    loading: counts === null,
+    scope,
+    onScope,
+    ...backfillHandlers(engine, commands),
+  };
+
+  const listPane = (
+    <section
+      aria-label="Mail list"
+      data-mail-pane="list"
+      data-skip-target="mail-list"
+      className="flex min-h-0 w-(--mail-list-w) shrink-0 flex-col border-r border-hairline"
+    >
+      {tabbed && accounts.length > 0 ? (
+        <MailTabs
+          view={view}
+          tabs={tabs}
+          current={tab}
+          counts={counts}
+          countView={scopedInbox}
+          onSelect={switchTab}
+          onZero={zero}
+          onCustomTabs={onOpenSettings}
+        />
+      ) : null}
+      <PlaceHeading
+        view={view}
+        mailboxes={mailboxes}
+        hidden={tabbed}
+        accountCount={accounts.length}
+      />
+      <MailSystemLines
+        accounts={accounts}
+        outboxCount={outboxCount}
+        pendingOps={pendingOps}
+        awayCount={awayReturned.length}
+        failed={failedOps}
+        failedAccount={failedAccount}
+        followups={followupsDue}
+        nudgeAllowed={tabbed && tab.kind === "personal"}
+        selfAddresses={accounts.map((a) => a.address)}
+        nowMs={now()}
+        onReconnect={onReconnect}
+        onRetry={onRetryAccount}
+        onDismissAway={() => commands.clearAwayAnnouncement()}
+        onRetryOps={(opIds) => void Promise.all(opIds.map((id) => commands.retry(id)))}
+        onUndoOps={(opIds) => void Promise.all(opIds.map((id) => commands.discard(id)))}
+        onOpenThread={(id) => setSel({ ...EMPTY_SELECTION, cursor: id })}
+        onDismissFollowup={(id) => void commands.dismissFollowup(id).catch(() => {})}
+      />
+      <div className="pt-2">
+        {renderListTop?.(view)}
+        {view.kind === "new_senders" ? (
+          <NewSendersPanel
+            rows={win.rows}
+            openThreadId={sel.cursor}
+            onDecide={(sender, decision) =>
+              decideNewSender(sender, decision, {
+                commands,
+                save: async (kind, value) => {
+                  const email = getRuntime()?.email;
+                  if (!email) throw new Error("Settings aren't available");
+                  return email.upsertSetting({ id: crypto.randomUUID(), kind, value });
+                },
+              })
+            }
+          />
+        ) : null}
+      </div>
+      {sel.picked.length > 0 ? (
+        <div className="mx-2 mb-1 flex items-center gap-2 px-1 text-xs text-muted-foreground">
+          <span role="status">{sel.picked.length} selected</span>
+          {renderSelectionActions?.([...sel.picked])}
+        </div>
+      ) : null}
+      <MailListBody
+        place={renderPlace}
+        view={view}
+        state={state}
+        onConnect={(p) => onConnect?.(p)}
+        onTab={switchTab}
+        onBackToInbox={goInbox}
+      >
+        <MailThreadList
+          items={items}
+          readNow={readNow}
+          cursor={sel.cursor}
+          picked={sel.picked}
+          hovered={hovered ?? sel.cursor}
+          hues={hues}
+          accountNames={accountNames}
+          showHue={accounts.length > 1 && scope === null}
+          density={density}
+          previewLines={previewLines}
+          place={place}
+          self={groups.self}
+          linkedKinds={groups.linkedKinds}
+          notSent={notSentThreadIds}
+          offlineAccounts={groups.offlineAccounts}
+          nowMs={now()}
+          actions={rowActions}
+          groupActions={groups.groupActions}
+          onNearEnd={win.loadMore}
+        />
+      </MailListBody>
+      {/* v4 is quiet: no hint line (design review 1). */}
+      <MailHintLine
+        enabled={showHints && !v4}
+        rest={restHint(view, state.kind === "rows")}
+        chord={chord}
+      />
+    </section>
+  );
+  const readerPane = (
+    <section
+      ref={readerRef}
+      aria-label="Reader"
+      data-mail-pane="reader"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <ReaderSlot
+        bulk={bulkRows ? { count: sel.picked.length, rows: bulkRows, onAction: onBulk } : null}
+        reader={() =>
+          renderReader?.(sel.cursor, {
+            listEmpty: state.kind !== "rows",
+            // Inbox zero: the reader offers the tabs still waiting (AC22).
+            empty:
+              state.kind === "tab_clear" ? (
+                <MailNextTabs others={state.others} onTab={switchTab} />
+              ) : null,
+          })
+        }
+      />
+    </section>
+  );
+  const panes = (
+    <>
+      {listPane}
+      {readerPane}
+      <MailLegendDialog open={legend} onOpenChange={setLegend} />
+    </>
+  );
+
+  if (v4) {
+    return (
+      <MailV4Frame store={store} places={places} right={right}>
+        {panes}
+      </MailV4Frame>
+    );
+  }
+
   return (
     // min-w-0: the shell gives the side panel its room (it never pushes it off screen).
     <div className="flex h-full min-h-0 w-full min-w-0">
       <aside data-mail-pane="rail" className="flex w-56 shrink-0 flex-col border-r border-hairline">
         <MailRail
-          current={view}
-          counts={counts}
-          accounts={accounts}
-          mailboxes={mailboxes}
-          hues={hues}
-          outboxCount={outboxCount}
-          screenerOn={screenerOn}
-          onSelect={selectView}
+          {...places}
           onOpenSubscriptions={onOpenSubscriptions}
           subscriptionsActive={subscriptionsActive}
           onOpenAttachments={onOpenAttachments}
           attachmentsActive={attachmentsActive}
-          viewCounts={viewCounts}
           onSync={onSyncNow}
           onOpenSettings={onOpenSettings}
           onCompose={() => onIntent?.("email.compose", [])}
-          loading={counts === null}
-          scope={scope}
-          onScope={(id) => {
-            selectAllSeq.current++;
-            setScope((s) => (s === id ? null : id));
-            setSel(EMPTY_SELECTION);
-            if (view.kind === "mailbox") setView(INBOX);
-          }}
           nowMs={now()}
           onConnect={() => onConnect?.()}
-          onCancelBackfill={
-            engine?.cancelBackfill
-              ? (id) => void commands.cancelBackfill(id).catch(() => {})
-              : undefined
-          }
-          onLoadHistory={
-            engine?.backfill ? (id) => void commands.backfill(id).catch(() => {}) : undefined
-          }
-          savedSearches={savedSearches}
-          onOpenSearch={openMailSearch}
         />
       </aside>
-      <section
-        aria-label="Mail list"
-        data-mail-pane="list"
-        data-skip-target="mail-list"
-        className="flex min-h-0 w-(--mail-list-w) shrink-0 flex-col border-r border-hairline"
-      >
-        {tabbed && accounts.length > 0 ? (
-          <MailTabs
-            view={view}
-            tabs={tabs}
-            current={tab}
-            counts={counts}
-            countView={scopedInbox}
-            onSelect={switchTab}
-            onZero={zero}
-            onCustomTabs={onOpenSettings}
-          />
-        ) : null}
-        <PlaceHeading
-          view={view}
-          mailboxes={mailboxes}
-          hidden={tabbed}
-          accountCount={accounts.length}
-        />
-        <MailSystemLines
-          accounts={accounts}
-          outboxCount={outboxCount}
-          pendingOps={pendingOps}
-          awayCount={awayReturned.length}
-          failed={failedOps}
-          failedAccount={failedAccount}
-          followups={followupsDue}
-          nudgeAllowed={tabbed && tab.kind === "personal"}
-          selfAddresses={accounts.map((a) => a.address)}
-          nowMs={now()}
-          onReconnect={onReconnect}
-          onRetry={onRetryAccount}
-          onDismissAway={() => commands.clearAwayAnnouncement()}
-          onRetryOps={(opIds) => void Promise.all(opIds.map((id) => commands.retry(id)))}
-          onUndoOps={(opIds) => void Promise.all(opIds.map((id) => commands.discard(id)))}
-          onOpenThread={(id) => setSel({ ...EMPTY_SELECTION, cursor: id })}
-          onDismissFollowup={(id) => void commands.dismissFollowup(id).catch(() => {})}
-        />
-        <div className="pt-2">
-          {renderListTop?.(view)}
-          {view.kind === "new_senders" ? (
-            <NewSendersPanel
-              rows={win.rows}
-              openThreadId={sel.cursor}
-              onDecide={(sender, decision) =>
-                decideNewSender(sender, decision, {
-                  commands,
-                  save: async (kind, value) => {
-                    const email = getRuntime()?.email;
-                    if (!email) throw new Error("Settings aren't available");
-                    return email.upsertSetting({ id: crypto.randomUUID(), kind, value });
-                  },
-                })
-              }
-            />
-          ) : null}
-        </div>
-        {sel.picked.length > 0 ? (
-          <div className="mx-2 mb-1 flex items-center gap-2 px-1 text-xs text-muted-foreground">
-            <span role="status">{sel.picked.length} selected</span>
-            {renderSelectionActions?.([...sel.picked])}
-          </div>
-        ) : null}
-        <MailListBody
-          place={renderPlace}
-          view={view}
-          state={state}
-          onConnect={(p) => onConnect?.(p)}
-          onTab={switchTab}
-          onBackToInbox={goInbox}
-        >
-          <MailThreadList
-            items={items}
-            readNow={readNow}
-            cursor={sel.cursor}
-            picked={sel.picked}
-            hovered={hovered ?? sel.cursor}
-            hues={hues}
-            accountNames={accountNames}
-            showHue={accounts.length > 1 && scope === null}
-            density={density}
-            previewLines={previewLines}
-            place={place}
-            self={groups.self}
-            linkedKinds={groups.linkedKinds}
-            notSent={notSentThreadIds}
-            offlineAccounts={groups.offlineAccounts}
-            nowMs={now()}
-            actions={rowActions}
-            groupActions={groups.groupActions}
-            onNearEnd={win.loadMore}
-          />
-        </MailListBody>
-        <MailHintLine
-          enabled={showHints}
-          rest={restHint(view, state.kind === "rows")}
-          chord={chord}
-        />
-      </section>
-      <section
-        ref={readerRef}
-        aria-label="Reader"
-        data-mail-pane="reader"
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
-      >
-        <ReaderSlot
-          bulk={bulkRows ? { count: sel.picked.length, rows: bulkRows, onAction: onBulk } : null}
-          reader={() =>
-            renderReader?.(sel.cursor, {
-              listEmpty: state.kind !== "rows",
-              // Inbox zero: the reader offers the tabs still waiting (AC22).
-              empty:
-                state.kind === "tab_clear" ? (
-                  <MailNextTabs others={state.others} onTab={switchTab} />
-                ) : null,
-            })
-          }
-        />
-      </section>
-      <MailLegendDialog open={legend} onOpenChange={setLegend} />
+      {panes}
     </div>
   );
 }

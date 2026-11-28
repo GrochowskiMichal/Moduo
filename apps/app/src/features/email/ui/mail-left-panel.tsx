@@ -1,0 +1,407 @@
+// Mail v4's left panel (MV4-1, REPLAN calls 4 a, 62 b, design review 1): the
+// shared shell's left card, built like Tasks' and Notes' sidebars. No title row,
+// sync or settings button and no New message (New is the bottom bar's). The
+// places you work in first, each with its count: Inbox, New senders (only while
+// the Screener is on), Snoozed, Follow-ups, Drafts, Sent, then Outbox while it
+// holds mail. Then Accounts (each account's folders folded, a click scopes the
+// list as today) and Saved searches. Archived, Deleted and Spam sit in the
+// pinned footer, as Tasks' Archived and Recently deleted do.
+//
+// Left out of this step, on purpose: Set aside (a new verb the engine doesn't
+// have yet), Recently seen (nothing records opened conversations yet), and
+// Subscriptions and Attachments (call 63 is open).
+
+import {
+  AlertTriangle,
+  Archive,
+  ArrowUpFromLine,
+  ChevronRight,
+  Clock,
+  Download,
+  FileText,
+  Folder,
+  Funnel,
+  Inbox,
+  type LucideIcon,
+  OctagonAlert,
+  Reply,
+  Send,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
+import { useRef, useState } from "react";
+
+import { SidebarFooter, type SidebarFooterItem } from "@/components/app/sidebar-footer";
+import type { LabelColor } from "@/components/tag-colors";
+import { Button } from "@/components/ui/button";
+import { NavRow, NavRowDot, NavSectionHeader } from "@/components/ui/nav-row";
+import { Progress } from "@/components/ui/progress";
+import { mailViewKey } from "@/lib/runtime.types";
+import type {
+  MailAccount,
+  MailCounts,
+  MailMailbox,
+  MailView,
+} from "@/lib/runtime.types.mail-engine";
+import { cn } from "@/lib/utils";
+
+import type { SavedSearch } from "../search/palette";
+import { useRoving } from "../shell/roving";
+import { drafts } from "./mail-rail";
+import { railAccounts, type RailViewCounts } from "./rail-counts";
+
+const INBOX: MailView = { kind: "unified", role: "inbox" };
+const DRAFTS: MailView = { kind: "unified", role: "drafts" };
+const SENT: MailView = { kind: "unified", role: "sent" };
+const ARCHIVE: MailView = { kind: "unified", role: "archive" };
+const TRASH: MailView = { kind: "unified", role: "trash" };
+const SPAM: MailView = { kind: "unified", role: "spam" };
+
+export type MailLeftPanelProps = {
+  current: MailView;
+  counts: MailCounts | null;
+  accounts: readonly MailAccount[];
+  mailboxes: Readonly<Record<string, readonly MailMailbox[]>>;
+  hues: Readonly<Record<string, LabelColor>>;
+  outboxCount: number;
+  screenerOn: boolean;
+  onSelect: (view: MailView) => void;
+  /** The smart places' counts. */
+  viewCounts?: RailViewCounts;
+  /** Saved searches; each opens Mail's search on its query. */
+  savedSearches?: readonly SavedSearch[];
+  onOpenSearch?: (query: string) => void;
+  /** The store is still loading: Saved searches stay hidden. */
+  loading?: boolean;
+  /** The account the list is scoped to (a click on its row), else null. */
+  scope?: string | null;
+  onScope?: (accountId: string) => void;
+  onCancelBackfill?: (accountId: string) => void;
+  /** "Load more history": walk below the synced floor (AC6). */
+  onLoadHistory?: (accountId: string) => void;
+};
+
+export function MailLeftPanel({
+  current,
+  counts,
+  accounts,
+  mailboxes,
+  hues,
+  outboxCount,
+  screenerOn,
+  onSelect,
+  viewCounts: c = {},
+  savedSearches = [],
+  onOpenSearch,
+  loading = false,
+  scope = null,
+  onScope,
+  onCancelBackfill,
+  onLoadHistory,
+}: MailLeftPanelProps) {
+  const currentKey = mailViewKey(current);
+  // One Tab stop with arrows inside, as Mail's rail has been (specs/mail-improve.md §6).
+  const body = useRef<HTMLDivElement>(null);
+  const roving = useRoving(body, { axis: "vertical" });
+  const place = (view: MailView) => ({
+    current: currentKey === mailViewKey(view),
+    onSelect: () => onSelect(view),
+  });
+  const footer = (icon: LucideIcon, label: string, view: MailView): SidebarFooterItem => ({
+    icon,
+    label,
+    active: currentKey === mailViewKey(view),
+    onSelect: () => onSelect(view),
+  });
+  const inbox = counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
+  const draftCount = drafts(counts, mailboxes);
+  const due = c.followupsDue ?? 0;
+  const shown = railAccounts(accounts);
+  return (
+    <div data-mail-pane="rail" className="flex h-full min-h-0 flex-col gap-3">
+      <div
+        ref={body}
+        data-rail-body
+        onKeyDown={roving.onKeyDown}
+        onFocus={roving.onFocus}
+        className="pane-scroll min-h-0 flex-1 overflow-auto"
+      >
+        <nav aria-label="Mail places" className="flex flex-col gap-px">
+          <NavRow
+            label="Inbox"
+            icon={<Inbox aria-hidden />}
+            count={inbox}
+            countLabel={`${inbox} unread`}
+            {...place(INBOX)}
+          />
+          {screenerOn ? (
+            <NavRow
+              label="New senders"
+              icon={<UserPlus aria-hidden />}
+              count={c.newSenders}
+              {...place({ kind: "new_senders" })}
+            />
+          ) : null}
+          <NavRow
+            label="Snoozed"
+            icon={<Clock aria-hidden />}
+            count={c.snoozed}
+            {...place({ kind: "snoozed" })}
+          />
+          <NavRow
+            label="Follow-ups"
+            icon={<Reply aria-hidden />}
+            count={c.followups}
+            indicator={due > 0 ? <DueDot due={due} /> : undefined}
+            {...place({ kind: "followups" })}
+          />
+          <NavRow
+            label="Drafts"
+            icon={<FileText aria-hidden />}
+            count={draftCount}
+            {...place(DRAFTS)}
+          />
+          <NavRow label="Sent" icon={<Send aria-hidden />} {...place(SENT)} />
+          {/* Shown while it holds a message; it stays while you're on it (spec edge cases). */}
+          {outboxCount > 0 || currentKey === "outbox" ? (
+            <NavRow
+              label="Outbox"
+              icon={<ArrowUpFromLine aria-hidden />}
+              count={outboxCount}
+              countLabel={`${outboxCount} waiting to send`}
+              {...place({ kind: "outbox" })}
+            />
+          ) : null}
+
+          {shown.length > 0 ? (
+            <section aria-label="Accounts" className="mt-2 flex flex-col gap-px">
+              <NavSectionHeader label="Accounts" />
+              {shown.map((a) => (
+                <AccountPlace
+                  key={a.id}
+                  account={a}
+                  boxes={mailboxes[a.id] ?? []}
+                  hue={hues[a.id] ?? "gray"}
+                  multi={shown.length > 1}
+                  scoped={scope === a.id}
+                  currentKey={currentKey}
+                  onScope={onScope}
+                  onSelect={onSelect}
+                  onCancelBackfill={onCancelBackfill}
+                  onLoadHistory={onLoadHistory}
+                />
+              ))}
+            </section>
+          ) : null}
+
+          {!loading && savedSearches.length > 0 ? (
+            <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
+              <NavSectionHeader label="Saved searches" />
+              {savedSearches.map((s) => (
+                <NavRow
+                  key={s.id}
+                  label={s.name}
+                  icon={<Funnel aria-hidden />}
+                  onSelect={() => onOpenSearch?.(s.query)}
+                />
+              ))}
+            </section>
+          ) : null}
+        </nav>
+      </div>
+      {/* Pinned under the scrolling rows, as Tasks' and Notes' (MOD-140). Spam is
+          the icon alone, so Archived and Deleted keep their words. */}
+      <SidebarFooter
+        label="Archived, deleted and spam"
+        items={[
+          footer(Archive, "Archived", ARCHIVE),
+          footer(Trash2, "Deleted", TRASH),
+          { ...footer(OctagonAlert, "Spam", SPAM), iconOnly: true },
+        ]}
+      />
+    </div>
+  );
+}
+
+/** Follow-ups that came due: the amber dot, read out as "N due". */
+function DueDot({ due }: { due: number }) {
+  return (
+    <span data-slot="rail-due-dot" className="flex items-center">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+      <span className="sr-only">, {due} due</span>
+    </span>
+  );
+}
+
+/**
+ * An account: the twist shows its folders (folded at first), the row scopes the
+ * list and tab counts to it, and a second click unscopes (as today).
+ */
+function AccountPlace({
+  account: a,
+  boxes,
+  hue,
+  multi,
+  scoped,
+  currentKey,
+  onScope,
+  onSelect,
+  onCancelBackfill,
+  onLoadHistory,
+}: {
+  account: MailAccount;
+  boxes: readonly MailMailbox[];
+  hue: LabelColor;
+  /** More than one account: a dot tells them apart (one account needs none). */
+  multi: boolean;
+  scoped: boolean;
+  currentKey: string;
+  onScope?: (accountId: string) => void;
+  onSelect: (view: MailView) => void;
+  onCancelBackfill?: (accountId: string) => void;
+  onLoadHistory?: (accountId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = a.displayName || a.address;
+  const unread = boxes.find((b) => b.role === "inbox")?.unread ?? 0;
+  const bad = a.syncState === "reconnect" || a.syncState === "error";
+  return (
+    <div className="flex flex-col gap-px">
+      <div
+        data-account-row={a.id}
+        className={cn(
+          "relative flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-md pr-1.5 pl-2",
+          "font-display text-base font-medium select-none",
+          "transition-[color,background-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
+          "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring/50",
+          scoped
+            ? "bg-state-active text-foreground"
+            : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
+        )}
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${open ? "Hide" : "Show"} folders for ${label}`}
+          onClick={() => setOpen((o) => !o)}
+          className="hit-min flex w-icon shrink-0 items-center justify-center self-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              "size-icon-xs transition-transform duration-(--motion-fade) ease-(--ease-out)",
+              open && "rotate-90",
+            )}
+          />
+        </button>
+        <button
+          type="button"
+          data-slot="nav-row-main"
+          aria-pressed={scoped}
+          onClick={() => onScope?.(a.id)}
+          className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
+        >
+          {multi ? <NavRowDot color={hue} /> : null}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {bad ? (
+            <AlertTriangle
+              className="size-icon-xs shrink-0 text-warning"
+              role="img"
+              aria-label={
+                a.syncState === "reconnect" ? ", needs you to sign in again" : ", couldn't sync"
+              }
+            />
+          ) : null}
+          {unread ? (
+            <span aria-hidden className="font-sans text-xs text-muted-foreground tabular-nums">
+              {unread}
+            </span>
+          ) : null}
+          {unread ? <span className="sr-only">, {unread} unread</span> : null}
+        </button>
+      </div>
+      <Backfill account={a} onCancel={onCancelBackfill} />
+      {open ? (
+        <AccountFolders
+          account={a}
+          label={label}
+          boxes={boxes}
+          currentKey={currentKey}
+          onSelect={onSelect}
+          onLoadHistory={onLoadHistory}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** An account's folders, then "Load more history" (spec §1). */
+function AccountFolders({
+  account: a,
+  label,
+  boxes,
+  currentKey,
+  onSelect,
+  onLoadHistory,
+}: {
+  account: MailAccount;
+  label: string;
+  boxes: readonly MailMailbox[];
+  currentKey: string;
+  onSelect: (view: MailView) => void;
+  onLoadHistory?: (accountId: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={`Folders in ${label}`} className="flex flex-col gap-px">
+      {boxes.map((b) => {
+        const view: MailView = { kind: "mailbox", mailboxId: b.id };
+        return (
+          <NavRow
+            key={b.id}
+            level={1}
+            label={b.name}
+            icon={<Folder aria-hidden />}
+            count={b.unread}
+            countLabel={`${b.unread} unread`}
+            current={currentKey === mailViewKey(view)}
+            onSelect={() => onSelect(view)}
+          />
+        );
+      })}
+      {onLoadHistory && a.syncState !== "backfilling" ? (
+        <NavRow
+          level={1}
+          label="Load more history"
+          icon={<Download aria-hidden />}
+          onSelect={() => onLoadHistory(a.id)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** History coming in for an account, with Cancel (MR-14). */
+function Backfill({
+  account: a,
+  onCancel,
+}: {
+  account: MailAccount;
+  onCancel?: (accountId: string) => void;
+}) {
+  if (a.syncState !== "backfilling" || a.backfillProgress === null) return null;
+  const pct = Math.round(a.backfillProgress * 100);
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 pr-1.5 pl-6 text-xs text-muted-foreground"
+    >
+      <span className="shrink-0">Syncing history, {pct}%</span>
+      <Progress value={pct} max={100} label="History sync" className="flex-1" />
+      {onCancel ? (
+        <Button size="sm" variant="ghost" onClick={() => onCancel(a.id)}>
+          Cancel
+        </Button>
+      ) : null}
+    </div>
+  );
+}

@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { RightPanel } from "@/components/app/right-panel";
 import { IconButton } from "@/components/ui/icon-button";
+import { dispatchLayoutPanelsSet, useFeaturePanelState } from "@/features/layout/panel-events";
 import type { MailEngine, MailThreadRow, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { emailPanelViews } from "../panel-views";
@@ -203,6 +204,50 @@ export function MailSidePanel(props: MailSidePanelProps) {
       />
     </aside>
   );
+}
+
+/**
+ * Mail v4 (MV4-1): the panel's views as the shared shell's right card. The card
+ * is the shell's, so this is only the title row and the open view; with the
+ * panel hidden it shows the view it will come back with.
+ */
+export function MailPanelCard(props: MailSidePanelProps) {
+  const { store } = props;
+  const panel = useMailStore((s) => s.panel, store);
+  const view = panel ?? lastView.get(store) ?? "today";
+  return (
+    <div data-mail-panel={view} className="flex h-full min-h-0 flex-col">
+      <PanelViews
+        props={props}
+        view={view}
+        onChange={(id) => showMailPanel(store, id)}
+        onHide={() => toggleMailPanel(store)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Mail v4 (MV4-1): the right card has two switches, Mail's (⌥0, ⌥1–3, the reader's
+ * panel button, the title row's Hide) and the bottom bar's chevron (the shell's
+ * panel state). Each follows the other, so either one press shows or hides it.
+ * At mount Mail follows the shell, whose state the bar shows.
+ */
+export function useMailPanelFrame(store: MailStore, enabled: boolean): void {
+  const panels = useFeaturePanelState("email");
+  const open = useMailStore((s) => s.panel !== null, store);
+  const lastOpen = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const mailMoved = lastOpen.current !== null && lastOpen.current !== open;
+    lastOpen.current = open;
+    if (open === panels.right) return;
+    // Mail's switch moved: the shell follows. Else (the bar's chevron, or the
+    // first run) Mail follows the shell.
+    if (mailMoved) dispatchLayoutPanelsSet({ feature: "email", left: panels.left, right: open });
+    else if (panels.right) showMailPanel(store, lastView.get(store) ?? "today");
+    else toggleMailPanel(store);
+  }, [enabled, open, panels.left, panels.right, store]);
 }
 
 function TodayBody({ today, nowMs }: MailSidePanelProps) {

@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import { mailEngineMode } from "../../features/email/engine/behavior";
 import { useMailPageWiring } from "../../features/email/hooks/use-mail-page-wiring";
@@ -7,6 +7,7 @@ import { useMailStore } from "../../features/email/store/use-mail-store";
 import { EmailWebPage } from "../../features/email/ui/email-web-view";
 import { MailPage } from "../../features/email/ui/mail-page";
 import type { EmailSearch } from "../../features/email/url-search";
+import { useMailV4 } from "../../features/email/v4-flag";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -30,6 +31,21 @@ export function EmailPage() {
   const search = useSearch({ strict: false }) as EmailSearch;
   const urlThreadId = search.thread ?? null;
   const onEngine = useMailOnEngine();
+  // `?mailv4=1` / `?mailv4=0` sets or clears Mail v4's flag, then leaves the URL.
+  const v4 = useMailV4(search.mailv4);
+  const v4Param = search.mailv4;
+  useEffect(() => {
+    if (v4Param === undefined) return;
+    void navigate({
+      to: "/email",
+      replace: true,
+      search: (prev: Record<string, unknown>) => {
+        const next = { ...prev };
+        delete next.mailv4;
+        return next;
+      },
+    });
+  }, [v4Param, navigate]);
   const clearThreadParam = useCallback(() => {
     void navigate({
       to: "/email",
@@ -44,13 +60,22 @@ export function EmailPage() {
 
   if (onEngine) {
     return (
-      <EngineMailPage initialThreadId={urlThreadId} onConsumeThreadDeepLink={clearThreadParam} />
+      <EngineMailPage
+        initialThreadId={urlThreadId}
+        onConsumeThreadDeepLink={clearThreadParam}
+        v4={v4}
+      />
     );
   }
   return <EmailWebPage urlThreadId={urlThreadId} onConsumeThreadDeepLink={clearThreadParam} />;
 }
 
-type DeepLink = { initialThreadId: string | null; onConsumeThreadDeepLink: () => void };
+type DeepLink = {
+  initialThreadId: string | null;
+  onConsumeThreadDeepLink: () => void;
+  /** Mail v4's frame (MV4-1), behind `moduo:mail:v4`. */
+  v4: boolean;
+};
 
 /** The engine page under the Tasks root its spine gestures and Today panel read. */
 function EngineMailPage(props: DeepLink) {

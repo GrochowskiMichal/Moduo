@@ -6,6 +6,8 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { onCreateNew } from "@/components/app/create-events";
+import { onSearchRequest } from "@/components/app/search-events";
 import { getRuntime } from "@/lib/runtime";
 import type { MailComposeEngine, MailDraftRow } from "@/lib/runtime.types.mail-compose";
 import type {
@@ -40,9 +42,12 @@ import type { MailKeyId } from "../keys";
 import type { MailContactDetail } from "../panels/contact-view";
 import {
   createEventAllowed,
+  MailPanelCard,
   MailSidePanel,
+  type MailSidePanelProps,
   showMailPanel,
   toggleMailPanel,
+  useMailPanelFrame,
 } from "../panels/side-panel";
 import type { MailTaskDetail } from "../panels/task-view";
 import type { TodayEvent } from "../panels/today-events";
@@ -51,6 +56,7 @@ import type { MailInvite, MailPartstat } from "../reader/invite-card";
 import { MailReader } from "../reader/mail-reader";
 import { bumpThreadLinks, useThreadLinks } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
+import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { SubscriptionsView } from "../views/subscriptions";
@@ -167,6 +173,8 @@ export type MailPageProps = {
   loadInvite?: (messageId: string) => Promise<MailInvite | null>;
   onRsvp?: (messageId: string, status: MailPartstat) => Promise<void> | void;
   now?: () => number;
+  /** Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards. */
+  v4?: boolean;
 };
 
 /** Changes whenever the Outbox or Drafts places may need a re-read. */
@@ -317,6 +325,7 @@ export function MailPage({
   loadInvite,
   onRsvp,
   now = Date.now,
+  v4 = false,
 }: MailPageProps) {
   const engine = useMailStore((s) => s.engine, store);
   const behavior = useMailStore((s) => s.behavior, store);
@@ -431,6 +440,22 @@ export function MailPage({
   };
   const openComposeRef = useRef(openCompose);
   openComposeRef.current = openCompose;
+
+  // v4: the bottom bar's New writes a new email and its Search opens Mail's
+  // search (call 49 a); the panel card follows both its switches.
+  useEffect(() => {
+    if (!v4) return;
+    const offNew = onCreateNew(() => void openComposeRef.current("new", null));
+    const offSearch = onSearchRequest(() => {
+      openMailSearch();
+      return true;
+    });
+    return () => {
+      offNew();
+      offSearch();
+    };
+  }, [v4]);
+  useMailPanelFrame(store, v4);
 
   // `mailto:` deep links from macOS (AC24): drain what is pending now (a cold
   // launch delivers it before this mounts), then on every nudge from Rust.
@@ -552,9 +577,49 @@ export function MailPage({
   const contactSet = useMemo(() => new Set(contacts.map((c) => c.email.toLowerCase())), [contacts]);
   const own = useMemo(() => accounts.map((a) => a.address.toLowerCase()), [accounts]);
 
+  const sidePanel: MailSidePanelProps = {
+    store,
+    threadId: current,
+    engine,
+    version,
+    nowMs: now(),
+    today: todayView(spine, {
+      tasks: todayTasks,
+      events: todayEvents,
+      date: localDate(now()),
+      onDropThread,
+      // Not for a draft, an Outbox message or a new message (AC18).
+      onCreateEvent: createEventAllowed({
+        view,
+        composingNew: !!composer.column,
+        threadId: current,
+      })
+        ? forThread(current, createEvent)
+        : undefined,
+    }),
+    links: reader.links,
+    rowOf,
+    selfAddresses: own,
+    contacts: contactSet,
+    whoFor: reader.props.who?.lookup,
+    contactDetailFor,
+    taskFor,
+    editTitleFor: onRenameTask ? editTitleFor : null,
+    onRenameTask,
+    onEditTitleDone: () => setEditTitleFor(null),
+    onAddContact,
+    onOpenContact: (id) => openReferenceFull({ type: "contact", id }),
+    onOpenItem: (type, id) => openReferenceFull({ type, id }),
+    onOpenTask: (id) => openReferenceFull({ type: "task", id }),
+    onMakeTask: forThread(current, (id) => onIntent("email.convert", [id])),
+    onOpenThread: (id) => shell.current?.open(id),
+    onPreview: (entry) => shell.current?.open(entry.threadId),
+  };
+
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col" data-slot="mail-page">
-      <div className="flex min-h-0 flex-1">
+      {/* v4: the shared shell sizes itself to this box (a block, not a flex row). */}
+      <div className={v4 ? "min-h-0 flex-1" : "flex min-h-0 flex-1"}>
         <MailShell
           store={store}
           now={now}
@@ -611,6 +676,8 @@ export function MailPage({
             setFiles(false);
           }}
           onCursorChange={setCurrent}
+          v4={v4}
+          right={v4 ? <MailPanelCard {...sidePanel} /> : undefined}
           renderSelectionActions={labels.selectionActions}
           renderReader={(threadId, { listEmpty, empty } = { listEmpty: false, empty: null }) => {
             // A New message takes the reader column; the list stays beside it (decision 17).
@@ -666,44 +733,7 @@ export function MailPage({
             );
           }}
         />
-        <MailSidePanel
-          store={store}
-          threadId={current}
-          engine={engine}
-          version={version}
-          nowMs={now()}
-          today={todayView(spine, {
-            tasks: todayTasks,
-            events: todayEvents,
-            date: localDate(now()),
-            onDropThread,
-            // Not for a draft, an Outbox message or a new message (AC18).
-            onCreateEvent: createEventAllowed({
-              view,
-              composingNew: !!composer.column,
-              threadId: current,
-            })
-              ? forThread(current, createEvent)
-              : undefined,
-          })}
-          links={reader.links}
-          rowOf={rowOf}
-          selfAddresses={own}
-          contacts={contactSet}
-          whoFor={reader.props.who?.lookup}
-          contactDetailFor={contactDetailFor}
-          taskFor={taskFor}
-          editTitleFor={onRenameTask ? editTitleFor : null}
-          onRenameTask={onRenameTask}
-          onEditTitleDone={() => setEditTitleFor(null)}
-          onAddContact={onAddContact}
-          onOpenContact={(id) => openReferenceFull({ type: "contact", id })}
-          onOpenItem={(type, id) => openReferenceFull({ type, id })}
-          onOpenTask={(id) => openReferenceFull({ type: "task", id })}
-          onMakeTask={forThread(current, (id) => onIntent("email.convert", [id]))}
-          onOpenThread={(id) => shell.current?.open(id)}
-          onPreview={(entry) => shell.current?.open(entry.threadId)}
-        />
+        {v4 ? null : <MailSidePanel {...sidePanel} />}
       </div>
       {snooze.picker}
       {move ? (

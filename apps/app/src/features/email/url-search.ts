@@ -6,8 +6,12 @@
 // card. The id can be a raw threadId OR a thread's `email_thread` entity/ref id
 // (what the spine links + dashboard widget carry), so resolution accepts both.
 
+import { type MailV4Param, parseMailV4Param } from "./v4-flag";
+
 export type EmailSearch = {
   thread?: string;
+  /** Mail v4's opt-in flag (`v4-flag.ts`): "1" sets it, "0" clears it. */
+  mailv4?: MailV4Param;
 };
 
 /** One-shot in-app request to open a specific email thread (DF-2). Carries a
@@ -24,7 +28,8 @@ export function dispatchEmailOpenThread(id: string): void {
 export function validateEmailSearch(search: Record<string, unknown>): EmailSearch {
   const thread =
     typeof search.thread === "string" && search.thread.length > 0 ? search.thread : undefined;
-  return thread ? { thread } : {};
+  const mailv4 = parseMailV4Param(search.mailv4);
+  return { ...(thread ? { thread } : {}), ...(mailv4 ? { mailv4 } : {}) };
 }
 
 export type EmailThreadDeepLinkTarget =
