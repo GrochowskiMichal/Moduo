@@ -87,7 +87,6 @@ async fn reopens_the_last_falls_back_to_the_first_creates_the_first() {
         none.list.is_empty() && none.selected.is_none(),
         "no workspace: onboarding"
     );
-    fake.answer(LIST, 201, &format!("[{}]", row("w-9", "Studio", "u-1", "")));
     let made = create_first(&c, "u-1", "  Studio  ").await.unwrap();
     assert!(made, "created");
     let insert = fake
