@@ -88,6 +88,7 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
     now: a.now,
     backLabel: "Inbox",
     openThread: a.openThread,
+    visibleThread: a.current,
   });
   useOpenFailedDraft({
     enabled: a.enabled,
@@ -95,7 +96,7 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
     session,
     threadId: a.current,
     refreshKey: a.refreshKey,
-    open: (draft) => void session?.open(a.draftSpec(draft)),
+    open: (draft) => void session?.open({ ...a.draftSpec(draft), quiet: true }),
   });
 
   /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */

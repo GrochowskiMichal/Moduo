@@ -260,6 +260,7 @@ function FileTiles(props: {
   uploads: readonly Upload[];
   largest: string | null;
   onRemove: (id: string) => void;
+  onDismiss: (key: string) => void;
 }) {
   const list = useRef<HTMLUListElement | null>(null);
   const uploading = props.uploads.length > 0;
@@ -303,21 +304,38 @@ function FileTiles(props: {
           />
         </li>
       ))}
-      {props.uploads.map((u) => (
-        <li
-          key={u.key}
-          className="flex w-52 flex-col gap-1 rounded-md border border-border px-2 py-1.5 text-xs"
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
+      {props.uploads.map((u) =>
+        u.failed ? (
+          <li
+            key={u.key}
+            className="flex w-52 items-center gap-1.5 rounded-md border border-warning px-2 py-1.5 text-xs"
+          >
             <Paperclip aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-foreground">{u.filename}</span>
-            <span className="shrink-0 text-subtle-foreground tabular-nums">
-              {`${mb(u.loaded)} of ${mb(u.size)} MB`}
+            <span className="min-w-0 flex-1 truncate text-foreground">{`Couldn't add ${u.filename}`}</span>
+            <IconButton
+              label={`Remove ${u.filename}`}
+              icon={X}
+              tooltip={null}
+              className="-my-1 size-4"
+              onClick={() => props.onDismiss(u.key)}
+            />
+          </li>
+        ) : (
+          <li
+            key={u.key}
+            className="flex w-52 flex-col gap-1 rounded-md border border-border px-2 py-1.5 text-xs"
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Paperclip aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-foreground">{u.filename}</span>
+              <span className="shrink-0 text-subtle-foreground tabular-nums">
+                {`${mb(u.loaded)} of ${mb(u.size)} MB`}
+              </span>
             </span>
-          </span>
-          <Progress value={u.loaded} max={u.size} label={`Uploading ${u.filename}`} size="sm" />
-        </li>
-      ))}
+            <Progress value={u.loaded} max={u.size} label={`Uploading ${u.filename}`} size="sm" />
+          </li>
+        ),
+      )}
     </ul>
   );
 }
@@ -383,6 +401,7 @@ function SendRow(
     tplOpen: boolean;
     setTplOpen: (o: boolean) => void;
     onTemplate: (t: V4Template) => void;
+    onTemplateClosed: () => void;
   },
 ) {
   const k = keys();
@@ -443,6 +462,7 @@ function SendRow(
           p.onTemplate(t);
         }}
         keyHint={kbd(k.template)}
+        onClosed={p.onTemplateClosed}
       />
       {p.files.pick ? (
         <IconButton label="Attach a file" icon={Paperclip} onClick={p.files.pick} />
@@ -482,6 +502,16 @@ function PutBackRow({ onPutBack }: { onPutBack?: () => void }) {
       </Button>
     </div>
   );
+}
+
+/**
+ * Where the caret starts: in the reply's body; in a new email's once it has a recipient
+ * (else in To). Popped out, the draft waits in its window and the keys go back to
+ * triage; a failed reply that opened by itself (`quiet`) leaves them where they were.
+ */
+function bodyTakesFocus(mode: V4ComposerMode, state: ComposeState): boolean {
+  if (mode === "inline") return !state.quiet;
+  return mode === "column" && !!state.to;
 }
 
 function ComposerV4Body(p: BodyProps) {
@@ -559,8 +589,7 @@ function ComposerV4Body(p: BodyProps) {
           initialHtml={body.initialHtml}
           label={`${label} text`}
           placeholder={state.kind === "forward" ? "Add a note" : ""}
-          // Popped out, the draft waits in its window and the keys go back to triage.
-          autoFocus={inline || (p.mode === "column" && !!state.to)}
+          autoFocus={bodyTakesFocus(p.mode, state)}
           spellCheck={p.spellCheck}
           onChange={body.onChange}
           onTyped={keepCaretClear}
@@ -582,9 +611,12 @@ function ComposerV4Body(p: BodyProps) {
         files={state.attachments.filter((a) => !a.contentId)}
         uploads={files.uploads}
         largest={over && !over.ok ? over.largest : null}
-        onRemove={(id) =>
-          void session.update({ attachments: state.attachments.filter((a) => a.id !== id) })
-        }
+        onRemove={(id) => {
+          // The file the size check named is gone: its banner goes with it.
+          sending.clearSizeFail();
+          void session.update({ attachments: state.attachments.filter((a) => a.id !== id) });
+        }}
+        onDismiss={files.dismiss}
       />
       {sending.error ? (
         <p role="alert" className="px-3.5 pb-2 text-sm text-destructive">
@@ -600,6 +632,7 @@ function ComposerV4Body(p: BodyProps) {
         tplOpen={tplOpen}
         setTplOpen={setTplOpen}
         onTemplate={applyTemplate}
+        onTemplateClosed={() => editor.current?.focus()}
       />
       {p.mode === "popped" ? <PutBackRow onPutBack={p.onPutBack} /> : null}
     </section>

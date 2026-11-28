@@ -36,6 +36,8 @@ export function V4TemplatePicker(props: {
   templates: readonly V4Template[];
   onPick: (t: V4Template) => void;
   keyHint: ReactNode;
+  /** Where the keys go when it closes (the body, so ⌘↵ still sends). */
+  onClosed?: () => void;
 }) {
   return (
     <Popover open={props.open} onOpenChange={props.onOpenChange}>
@@ -51,14 +53,18 @@ export function V4TemplatePicker(props: {
         align="start"
         className="w-80 p-1"
         aria-label="Templates"
-        onCloseAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          props.onClosed?.();
+        }}
       >
         <Command loop>
           <CommandInput placeholder="Type to filter templates" aria-label="Filter templates" />
           <CommandList className="max-h-72 p-0.5">
             <CommandEmpty>No templates yet. Make one in Settings → Mail → Templates.</CommandEmpty>
             {props.templates.map((t) => (
-              <CommandItem key={t.id} value={`${t.name} ${t.id}`} onSelect={() => props.onPick(t)}>
+              // Filter on the name only (an id in `value` would match its letters).
+              <CommandItem key={t.id} value={t.name} onSelect={() => props.onPick(t)}>
                 <FileText aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{t.name}</span>
                 <span className="shrink-0 text-xs text-subtle-foreground">{templateMeta(t)}</span>

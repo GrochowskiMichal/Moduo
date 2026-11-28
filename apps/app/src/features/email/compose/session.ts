@@ -50,6 +50,8 @@ export type ComposeState = {
   groups?: ComposeGroup[];
   /** Mail v4: the Bcc addresses the From address adds by itself (16 b). */
   autoBcc?: string[];
+  /** Mail v4: opened by itself (a failed reply reopening), so it doesn't take the keys. */
+  quiet?: boolean;
 };
 
 /** A Contacts group as a recipient (16 b): its addresses sit in `to` (or `cc`). */
@@ -279,9 +281,12 @@ export function createComposeSession(deps: ComposeDeps) {
       if (!prev) return null;
       await save(prev);
       await saving;
+      // What was typed while the save ran is part of the hand-over.
+      const latest = active?.key === prev.key ? active : prev;
+      if (latest !== prev) await save(latest);
       active = null;
       emit();
-      return { ...prev, draftId: prev.draftId ?? ids.get(prev.key) ?? null };
+      return { ...latest, draftId: latest.draftId ?? ids.get(latest.key) ?? null };
     },
     /** Mail v4 Send later (⌘⇧L): queues the draft for `sendAtMs` through `scheduleSend`. */
     async schedule(sendAtMs: number): Promise<SendResult> {

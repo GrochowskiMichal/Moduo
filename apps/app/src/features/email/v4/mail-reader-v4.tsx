@@ -415,8 +415,9 @@ function NoteLine({ p, thread, offline }: LinesProps) {
   const sendNotes = p.sendNotes;
   const note = useSendNote(sendNotes?.port, thread.row, sendNotes?.refreshKey ?? "");
   if (!note || !sendNotes) return null;
-  // A failed reply opens under the conversation with the composer's banner (MV4-4, B7).
-  if (note.kind === "failed") return null;
+  // A failed reply open under the conversation says it in the composer's banner (MV4-4,
+  // B7); when it isn't open here, the note says it.
+  if (note.kind === "failed" && p.composer) return null;
   return (
     <SendNote
       note={note}

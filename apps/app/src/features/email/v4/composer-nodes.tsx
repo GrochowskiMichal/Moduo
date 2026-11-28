@@ -312,11 +312,28 @@ export class TemplateBlankNode extends TextNode {
     return changed;
   }
 
-  /** The sent email carries the words, never the highlight. */
+  /** The sent email carries the words, never the highlight; a data mark (no style) lets
+   *  the draft bring the blank back when it reopens (pop-out, Undo send, Drafts). */
   exportDOM(): DOMExportOutput {
     const span = document.createElement("span");
+    span.setAttribute("data-moduo-blank", this.__blank);
     span.textContent = this.getTextContent();
     return { element: span };
+  }
+
+  static importDOM(): DOMConversionMap {
+    return {
+      span: (el: HTMLElement) => {
+        const blank = el.getAttribute("data-moduo-blank");
+        if (blank !== "filled" && blank !== "open") return null;
+        return {
+          priority: 2,
+          conversion: (span: HTMLElement) => ({
+            node: $createTemplateBlankNode(span.textContent ?? "", blank),
+          }),
+        };
+      },
+    };
   }
 
   /** Typing at its edges starts plain text beside it, never grows the blank. */

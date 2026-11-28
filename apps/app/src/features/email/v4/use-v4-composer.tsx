@@ -71,6 +71,8 @@ export type UseV4ComposerArgs = {
   backLabel: string;
   /** The put-back draft's conversation opens again (Full opens it in place). */
   openThread: (threadId: string) => void;
+  /** The conversation the reader shows: Esc closes only a reply you can see. */
+  visibleThread: string | null;
 };
 
 export function useV4Composer(a: UseV4ComposerArgs): {
@@ -142,7 +144,9 @@ export function useV4Composer(a: UseV4ComposerArgs): {
   };
 
   const close = () => {
-    if (!a.enabled || !session?.active) return false;
+    const open = session?.active;
+    if (!a.enabled || !session || !open) return false;
+    if (composePlacement(open) === "inline" && open.threadId !== a.visibleThread) return false;
     void session.close({ keepDraft: true });
     return true;
   };

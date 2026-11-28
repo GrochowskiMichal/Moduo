@@ -8,6 +8,7 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { IconButton } from "@/components/ui/icon-button";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { cn } from "@/lib/utils";
 
@@ -57,14 +58,7 @@ export function V4PoppedDraftWindow(props: {
         {mac ? (
           <span aria-hidden className="w-10" />
         ) : (
-          <button
-            type="button"
-            aria-label="Close (keeps the draft in Drafts)"
-            className="rounded-sm p-0.5 outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={props.onClose}
-          >
-            <X aria-hidden className="size-icon-sm" />
-          </button>
+          <IconButton label="Close (keeps the draft in Drafts)" icon={X} onClick={props.onClose} />
         )}
       </div>
       <V4PoppedDraftContent>{props.children}</V4PoppedDraftContent>

@@ -55,7 +55,6 @@ import {
   type LexicalEditor,
   type LexicalNode,
   type RangeSelection,
-  type TextNode,
 } from "lexical";
 import {
   type ReactNode,
@@ -194,8 +193,10 @@ function $seed(editor: LexicalEditor, html: string) {
 function $mailHtml(editor: LexicalEditor): string {
   const empty = $getRoot().getTextContent().trim() === "" && $images().length === 0;
   if (empty && !$getRoot().getChildren().some($isBookingLinkNode)) return "";
+  // Only inside tags: text never holds a raw "<" (innerHTML escapes it), so what you
+  // typed, `class="x"` included, stays as written.
   return $generateHtmlFromNodes(editor, null)
-    .replace(/\s(class|dir)="[^"]*"/g, "")
+    .replace(/<[^>]+>/g, (tag) => tag.replace(/\s(class|dir)="[^"]*"/g, ""))
     .replace(/<span>([^<]*)<\/span>/g, "$1");
 }
 
@@ -383,9 +384,11 @@ function ChangePlugin({
 }) {
   const [editor] = useLexicalComposerContext();
   const live = useRef(onChange);
-  live.current = onChange;
   const typed = useRef(onTyped);
-  typed.current = onTyped;
+  useEffect(() => {
+    live.current = onChange;
+    typed.current = onTyped;
+  });
   useEffect(
     () =>
       editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
@@ -468,7 +471,9 @@ function ChordsPlugin() {
 function FilesPlugin({ onFiles }: { onFiles: (images: File[], others: File[]) => void }) {
   const [editor] = useLexicalComposerContext();
   const live = useRef(onFiles);
-  live.current = onFiles;
+  useEffect(() => {
+    live.current = onFiles;
+  });
   useEffect(
     () =>
       editor.registerCommand(
@@ -702,7 +707,9 @@ function OffersPlugin(props: {
 
   // Refreshed every render so the key handlers see the current offer.
   const live = useRef({ offer, rows, active, snippetHits, bookRows, ctx: props.snippetCtx });
-  live.current = { offer, rows, active, snippetHits, bookRows, ctx: props.snippetCtx };
+  useEffect(() => {
+    live.current = { offer, rows, active, snippetHits, bookRows, ctx: props.snippetCtx };
+  });
 
   useEffect(
     () =>
@@ -755,7 +762,9 @@ function OffersPlugin(props: {
     return true;
   };
   const pickRef = useRef($pick);
-  pickRef.current = $pick;
+  useEffect(() => {
+    pickRef.current = $pick;
+  });
 
   useEffect(() => {
     const on = () => live.current.offer !== null;

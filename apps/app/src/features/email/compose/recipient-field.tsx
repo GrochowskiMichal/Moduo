@@ -145,7 +145,9 @@ export function RecipientField(props: FieldProps) {
     entries.map((e) => addressEmail(e)),
   );
   const groups = props.groups ?? [];
-  const grouped = new Set(groups.flatMap((g) => g.members.map((m) => m.email.toLowerCase())));
+  const grouped = new Set(
+    groups.flatMap((g) => g.members.map((m) => m.email.toLowerCase()).filter(Boolean)),
+  );
   const auto = new Set((props.auto?.emails ?? []).map((e) => e.toLowerCase()));
   const groupHits =
     draft.trim() && props.groupSuggest
@@ -198,8 +200,13 @@ export function RecipientField(props: FieldProps) {
     ArrowUp: () => hits.length > 0 && (move(-1), true),
     Enter: () => !!draft.trim() && (take(), true),
     ",": () => (take(), true),
-    Backspace: () =>
-      !draft && entries.length > 0 && (onChange(removeEntryAt(value, entries.length - 1)), true),
+    // The last entry you can see: a group's people go with its chip's ×.
+    Backspace: () => {
+      if (draft) return false;
+      let last = entries.length - 1;
+      while (last >= 0 && grouped.has(addressEmail(entries[last]!))) last--;
+      return last >= 0 && (onChange(removeEntryAt(value, last)), true);
+    },
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (keys[e.key]?.()) e.preventDefault();

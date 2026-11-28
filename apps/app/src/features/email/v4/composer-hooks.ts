@@ -22,7 +22,14 @@ import {
 import type { BodyProps, MailComposerV4Props } from "./mail-composer-v4";
 import { templateLines, templateSubject, type V4Template } from "./templates";
 
-export type Upload = { key: string; filename: string; size: number; loaded: number };
+export type Upload = {
+  key: string;
+  filename: string;
+  size: number;
+  loaded: number;
+  /** Staging failed: the tile stays, saying so, until it's removed. */
+  failed?: boolean;
+};
 
 /** Files and inline images: staged through the port (with progress where it can). */
 export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | null }) {
@@ -39,13 +46,20 @@ export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | nu
     return port.stageAttachment(bytes);
   };
   const add = async (files: File[], inline: boolean) => {
+    // The compose the files were dropped on: another one opened meanwhile gets none.
+    const owner = session.active?.key;
     for (const file of files) {
       const key = crypto.randomUUID();
       const filename = file.name || (inline ? "pasted-image.png" : "file");
-      if (!inline) setUploads((list) => [...list, { key, filename, size: file.size, loaded: 0 }]);
+      // Inline images count as uploads too, so Send waits for them.
+      setUploads((list) => [...list, { key, filename, size: file.size, loaded: 0 }]);
       const id = await stage(file, key).catch(() => null);
+      if (!id) {
+        setUploads((list) => list.map((u) => (u.key === key ? { ...u, failed: true } : u)));
+        continue;
+      }
       setUploads((list) => list.filter((u) => u.key !== key));
-      if (!id) continue;
+      if (session.active?.key !== owner) continue;
       const contentType = file.type || "application/octet-stream";
       const current = session.active?.attachments ?? [];
       const att = {
@@ -78,6 +92,7 @@ export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | nu
   };
   return {
     uploads,
+    dismiss: (key: string) => setUploads((list) => list.filter((u) => u.key !== key)),
     onFiles: (images: File[], others: File[]) => {
       void add(images, true);
       void add(others, false);
@@ -139,6 +154,13 @@ export function useFrom(p: BodyProps, body: ReturnType<typeof useBody>) {
     seeded.current = autoKey;
     const want = alias?.autoBcc ?? [];
     if (state.autoBcc !== undefined || want.length === 0) return;
+    // A saved draft keeps its Bcc as saved (an automatic Bcc removed from it stays off);
+    // the ones still there read "added by this account".
+    if (state.draftId) {
+      const has = new Set(splitEntries(state.bcc).map(addressEmail));
+      void session.update({ autoBcc: want.filter((a) => has.has(a.toLowerCase())) });
+      return;
+    }
     void session.update({ bcc: applyAuto(state.bcc, [], want), autoBcc: [...want] });
   });
   const pick = (next: MailAlias) => {
@@ -178,7 +200,7 @@ export function useGroups(p: BodyProps) {
     const g = groups.find((x) => x.id === id);
     if (!g) return;
     let value = state[g.field];
-    for (const m of g.members) {
+    for (const m of g.members.filter((x) => x.email)) {
       const at = splitEntries(value).findIndex((e) => addressEmail(e) === m.email.toLowerCase());
       if (at >= 0) value = removeEntryAt(value, at);
     }
@@ -211,7 +233,7 @@ export function useBookingLinks(load: MailComposerV4Props["loadBookingLinks"]) {
   return links;
 }
 
-type Pending = { done: boolean } | null;
+type Pending = { done: boolean; atMs?: number } | null;
 
 /** Send, Send & Done and Send later, with what can stop them on the way. */
 export function useSending(
@@ -225,9 +247,15 @@ export function useSending(
   const [askBlanks, setAskBlanks] = useState<Pending>(null);
   const [waiting, setWaiting] = useState<Pending>(null);
   const [sizeFail, setSizeFail] = useState(false);
-  const run = async (opts: { done: boolean }, force = false) => {
+  const live = files.uploads.filter((u) => !u.failed);
+  const broken = files.uploads.some((u) => u.failed);
+  const run = async (opts: NonNullable<Pending>, force = false) => {
     setError(null);
-    if (files.uploads.length > 0) {
+    if (broken) {
+      setError("A file couldn't be added. Remove it or add it again, then send.");
+      return;
+    }
+    if (live.length > 0) {
       setWaiting(opts);
       return;
     }
@@ -243,38 +271,40 @@ export function useSending(
         return;
       }
     }
-    // Explicit either way: v4 has Send and Send & Done side by side, so Settings'
-    // "Done on send" doesn't turn a plain Send into Send & Done.
-    const res = await session.send(p.sizeLimit, { done: opts.done });
-    if (!res.ok) setError(res.reason);
-  };
-  // "Sends when the upload finishes".
-  const uploading = files.uploads.length > 0;
-  useEffect(() => {
-    if (waiting && !uploading) {
-      const opts = waiting;
-      setWaiting(null);
-      void run(opts);
+    try {
+      // Explicit either way: v4 has Send and Send & Done side by side, so Settings'
+      // "Done on send" doesn't turn a plain Send into Send & Done (proposed call).
+      const res =
+        opts.atMs !== undefined
+          ? await session.schedule(opts.atMs)
+          : await session.send(p.sizeLimit, { done: opts.done });
+      if (!res.ok) setError(res.reason);
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "Couldn't send it. It's still here.");
     }
-  });
-  const schedule = async (atMs: number) => {
-    setError(null);
-    const res = await session.schedule(atMs);
-    if (!res.ok) setError(res.reason);
   };
+  // "Sends when the upload finishes"; a file that couldn't be added stops it.
+  const uploading = live.length > 0;
+  useEffect(() => {
+    if (!waiting || uploading) return;
+    const opts = waiting;
+    setWaiting(null);
+    void run(opts);
+  });
   return {
     error,
     askBlanks,
     waiting,
     sizeFail,
     clearSizeFail: () => setSizeFail(false),
+    fail: (message: string) => setError(message),
     send: (done = false) => void run({ done }),
     sendAnyway: () => askBlanks && void run(askBlanks, true),
     keepWriting: () => {
       setAskBlanks(null);
       editor.current?.selectOpenBlank();
     },
-    schedule: (atMs: number) => void schedule(atMs),
+    schedule: (atMs: number) => void run({ done: false, atMs }),
   };
 }
 
@@ -335,9 +365,10 @@ export function useFailureActions(
       null,
     );
   };
+  // The attachments as they are now (an upload may have landed since this render).
   const drop = (id: string) =>
     void session.update({
-      attachments: state.attachments.filter((a) => a.id !== id),
+      attachments: (session.active?.attachments ?? []).filter((a) => a.id !== id),
       lastError: null,
     });
   const removeLargest = () => {
@@ -356,7 +387,10 @@ export function useFailureActions(
             editor.current?.appendText(`${big.filename}: ${url}`);
             drop(big.id);
           },
-          () => {},
+          (e: unknown) =>
+            sending.fail(
+              e instanceof Error && e.message ? e.message : "Couldn't share the file as a link.",
+            ),
         );
       }
     : undefined;

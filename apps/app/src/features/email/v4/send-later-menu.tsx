@@ -145,7 +145,10 @@ export function V4SendLaterMenu(props: {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setPicking(true)}>Pick a time…</DropdownMenuItem>
+          {/* After the menu has closed and handed focus back, so the dialog keeps it. */}
+          <DropdownMenuItem onSelect={() => requestAnimationFrame(() => setPicking(true))}>
+            Pick a time…
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <p className="px-2 py-1.5 text-xs text-muted-foreground">{SEND_LATER_CONDITION}</p>
         </DropdownMenuContent>

@@ -478,7 +478,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         escape: (event?: KeyboardEvent): false | undefined => {
           // A menu or sheet took this Esc first (Radix marks it handled): nothing else closes.
           if (event?.defaultPrevented) return undefined;
-          if (a.closeComposer?.()) return undefined;
+          // Only a composer on screen: Full with the list showing hides the reader's reply.
+          const readerShown = !full || a.fullOpen || a.readerTaken;
+          if (readerShown && a.closeComposer?.()) return undefined;
           if (full && a.fullOpen) {
             a.setFullOpen(false);
             return undefined;
