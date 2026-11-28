@@ -14,7 +14,7 @@ import type {
   MailSendHandle,
 } from "@/lib/runtime.types.mail-compose";
 import type { MailAccount, MailThreadRow } from "@/lib/runtime.types.mail-engine";
-import { undoToast } from "@/lib/undo-toast";
+import { UNDO_TOAST_MS, undoToast } from "@/lib/undo-toast";
 
 import type { ComposeDeps, ComposeSession } from "../compose/session";
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
@@ -33,7 +33,6 @@ import {
 } from "./outbox-model";
 import { V4OutboxReader } from "./outbox-reader";
 import { V4QuitDialog } from "./quit-dialog";
-import { showV4UndoSendToast } from "./undo-send";
 import type { V4ReaderSlot } from "./use-v4-reader";
 
 export type V4OutboxState = {
@@ -93,6 +92,8 @@ export type UseV4OutboxArgs = {
   undoSeconds: () => number;
   /** Edit: the draft opens in the composer (a reply under its conversation). */
   openDraft: (draft: MailDraftRow) => void;
+  /** The page's undo-send toast (its Undo and the undo key, ⌘Z, take the send back). */
+  showSent: NonNullable<ComposeDeps["showSent"]>;
 };
 
 export function useV4Outbox(a: UseV4OutboxArgs) {
@@ -197,11 +198,19 @@ export function useV4Outbox(a: UseV4OutboxArgs) {
   };
 }
 
-/** The compose session's Send later confirmation, v4 only (a ref the session reads). */
-export function useV4ScheduledToast(v4: boolean, now: () => number) {
+/** The compose session's Send later confirmation, v4 only (a ref the session reads);
+ *  `track` lets the undo key (⌘Z) take it back while the toast shows. */
+export function useV4ScheduledToast(
+  v4: boolean,
+  now: () => number,
+  track: (id: string | number, untilMs: number, undo: () => void) => void,
+) {
   const ref = useRef<ComposeDeps["showScheduled"]>(undefined);
   ref.current = v4
-    ? (handle, actions) => showV4ScheduledToast({ handle, now, onUndo: actions.undo })
+    ? (handle, actions) => {
+        const id = showV4ScheduledToast({ handle, now, onUndo: actions.undo });
+        track(id, now() + UNDO_TOAST_MS, actions.undo);
+      }
     : undefined;
   return ref;
 }
@@ -223,8 +232,6 @@ function toName(e: V4OutboxEntry): string {
 
 /** Send now, Retry now, Change time, Edit and a size failure's two ways out. */
 function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
-  const mac = isMacPlatform();
-  const undoKey = mac ? "⌘Z" : "Ctrl+Z";
   const port = a.port;
 
   /** The draft back out of the outbox (or a failed one cleared), ready to queue again. */
@@ -245,26 +252,26 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
     return d.id;
   };
 
-  /** Queues it with the undo window and shows the countdown; Undo puts a scheduled
-   *  email back at its time. */
+  /** Queues it with the undo window and the page's countdown toast, so its Undo and
+   *  the undo key take it back; a scheduled email goes back to its time. */
   const queue = async (e: V4OutboxEntry, draftId: string) => {
     if (!port) return;
     const handle = await port.queueSend({ draftId, undoSeconds: a.undoSeconds() });
     refresh();
     const back = e.kind === "scheduled" ? e.atMs : null;
-    showV4UndoSendToast({
-      to: toName(e),
-      untilMs: handle.sendAtMs,
-      now: a.now,
-      undoKey,
-      onUndo: () =>
-        void (async () => {
-          const { draftId: id } = await port.undoSend(handle.outboxId);
-          if (id && back !== null && port.scheduleSend)
-            await port.scheduleSend({ draftId: id, sendAtMs: back });
-          refresh();
-        })(),
-    });
+    const undo = () =>
+      void (async () => {
+        const { draftId: id } = await port.undoSend(handle.outboxId);
+        if (id && back !== null && port.scheduleSend)
+          await port.scheduleSend({ draftId: id, sendAtMs: back });
+        refresh();
+      })();
+    const to = e.to.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(", ");
+    a.showSent(
+      handle,
+      { undo, edit: undo },
+      { kind: "new", to, threadId: e.draft?.threadId ?? null, markedDone: false, followUpMs: null },
+    );
   };
 
   const sendNow = async (e: V4OutboxEntry) => {
@@ -359,9 +366,9 @@ export function showV4ScheduledToast(o: {
   handle: MailSendHandle;
   now: () => number;
   onUndo: () => void;
-}) {
+}): string | number {
   const mac = isMacPlatform();
-  undoToast(sendsText(o.handle.sendAtMs, o.now()), {
+  return undoToast(sendsText(o.handle.sendAtMs, o.now()), {
     onUndo: o.onUndo,
     undoKey: mac ? "⌘Z" : "Ctrl+Z",
     className: KEYED_TOAST,

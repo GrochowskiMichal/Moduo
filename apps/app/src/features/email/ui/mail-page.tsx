@@ -277,7 +277,7 @@ export function MailPage({
   const names = useRef<(email: string) => string | null>(() => null);
   const undoSend = useUndoSendToast({ now, nameFor: (email) => names.current(email), v4 });
   // v4's Send later says when it goes, with Undo (MV4-7).
-  const scheduled = useV4ScheduledToast(v4, now);
+  const scheduled = useV4ScheduledToast(v4, now, undoSend.track);
   const { port, session, deps } = useComposeSession(
     compose,
     store,
@@ -375,6 +375,7 @@ export function MailPage({
     accounts,
     undoSeconds: () => store.getState().behavior.undoSendSeconds,
     openDraft: (draft) => openDraft(draft),
+    showSent: (handle, actions, info) => undoSend.sent.current?.(handle, actions, info),
   });
   const retryAccount = (accountId: string) =>
     void Promise.resolve(

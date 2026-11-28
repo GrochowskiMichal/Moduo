@@ -37,6 +37,7 @@ import { groupDomain, ungroup } from "./grouped-senders";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
+import { isOutboxRowId } from "./outbox-model";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
@@ -342,7 +343,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const clearOn = a.enabled && a.tabbed && a.rows.length === 0 && !a.loading;
   const clear = useClearNext(a.engine, clearOn, a.win.rows.length, nowMs);
   const mac = isMacPlatform();
-  const picked = new Set(a.sel.picked);
+  // Outbox emails aren't conversations: x and ⌘A never pick them (MV4-7).
+  const picks = a.sel.picked.filter((id) => !isOutboxRowId(id));
+  const picked = new Set(picks);
   const targets = () =>
     a.sel.picked.length > 0 ? [...a.sel.picked] : a.sel.cursor ? [a.sel.cursor] : [];
 
@@ -381,7 +384,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   };
 
   const setAsideIds = asideIntent(a);
-  useV4SelectionMode(a.enabled ? a.sel.picked.length : 0, selectionVerbs(a, targets), mac);
+  useV4SelectionMode(a.enabled ? picks.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
 
   const title = placeTitle(a);
@@ -482,23 +485,19 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
 
   const pickedRows = a.rows.filter((r) => picked.has(r.threadId));
   const right =
-    a.sel.picked.length >= 2 ? (
+    picks.length >= 2 ? (
       <div className="flex h-full min-h-0 flex-col" data-mail-panel="selection">
         <RightPanel
           module="email"
           viewDefs={emailV4PanelViews}
-          title={`${a.sel.picked.length} selected`}
+          title={`${picks.length} selected`}
           activeId={panel ?? "contact"}
           onChange={(id) => showMailPanel(a.store, id as MailPanelView)}
           views={Object.fromEntries(
             MAIL_V4_PANEL_ORDER.map((id) => [
               id,
               () => (
-                <V4SelectionSummary
-                  count={a.sel.picked.length}
-                  rows={pickedRows}
-                  companyOf={companyOf}
-                />
+                <V4SelectionSummary count={picks.length} rows={pickedRows} companyOf={companyOf} />
               ),
             ]),
           )}

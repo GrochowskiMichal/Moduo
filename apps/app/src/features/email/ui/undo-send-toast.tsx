@@ -110,6 +110,10 @@ export function useUndoSendToast(opts: {
       pending.current = { id, untilMs: handle.sendAtMs, undo: actions.undo };
     };
   }, []);
+  /** Mail v4 (MV4-7): another undo toast the undo key answers first (Send later's). */
+  const track = useCallback((id: string | number, untilMs: number, undo: () => void) => {
+    pending.current = { id, untilMs, undo };
+  }, []);
   const undoFirst = useCallback(() => {
     const p = pending.current;
     pending.current = null;
@@ -118,7 +122,7 @@ export function useUndoSendToast(opts: {
     p.undo();
     return true;
   }, []);
-  return { sent, undoFirst };
+  return { sent, undoFirst, track };
 }
 
 /** Shows the toast; it closes when the engine sends. Returns the toast id. */

@@ -29,9 +29,10 @@ const settle = async (n = 12) => {
 };
 
 function press(key: string, init: KeyboardEventInit = {}) {
+  const code = /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key;
   act(() => {
     (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+      new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...init }),
     );
   });
 }
@@ -133,7 +134,17 @@ describe("Send later from the composer (#send-later, AC36)", () => {
     await settle(20);
     fireEvent.keyDown(screen.getByRole("button", { name: "Send later" }), { key: "Enter" });
     await settle();
-    fireEvent.click(within(screen.getByRole("menu", { name: "Send later" })).getByText("Tomorrow"));
+    const menu = screen.getByRole("menu", { name: "Send later" });
+    // The four choices and the condition (#send-later).
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((m) => (m.querySelector("span") ?? m).textContent?.trim()),
+    ).toEqual(["Tonight", "Tomorrow", "Monday", "Pick a time…"]);
+    expect(
+      within(menu).getByText(/^Sends while Moduo is open on this computer\. If it's closed/),
+    ).toBeTruthy();
+    fireEvent.click(within(menu).getByText("Tomorrow"));
     await settle(20);
     const [queued] = await compose.listOutbox();
     expect(queued?.scheduledForMs).toBe(at(1, 9));
@@ -141,6 +152,23 @@ describe("Send later from the composer (#send-later, AC36)", () => {
     expect(screen.getByText(`Sends ${wd} ${formatTime(at(1, 9))}`)).toBeTruthy();
     expect(within(places()).getByText("Outbox")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await settle(20);
+    expect(await compose.listOutbox()).toEqual([]);
+  });
+
+  it("⌘Z takes a Send later back too", async () => {
+    const { compose } = await mount();
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle();
+    press("r");
+    await settle(20);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Send later" }), { key: "Enter" });
+    await settle();
+    fireEvent.click(within(screen.getByRole("menu", { name: "Send later" })).getByText("Tomorrow"));
+    await settle(20);
+    expect(await compose.listOutbox()).toHaveLength(1);
+    (document.activeElement as HTMLElement | null)?.blur();
+    press("z");
     await settle(20);
     expect(await compose.listOutbox()).toEqual([]);
   });
@@ -162,7 +190,30 @@ describe("an Outbox email opened (#outbox)", () => {
     const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
     expect(ana?.state).toBe("pending");
     expect(ana?.scheduledForMs ?? null).toBeNull();
-    expect(screen.getByText(/^Sending to Ana Ruiz and Tomasz Nowak in/)).toBeTruthy();
+    expect(screen.getByText(/^Sending to Ana Ruiz in/)).toBeTruthy();
+  });
+
+  it("⌘Z takes Send now back to its time and leaves an earlier Done alone", async () => {
+    const { compose, engine } = await mount(["outbox"]);
+    const archived = async () =>
+      (await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })).rows
+        .length;
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle();
+    press("e");
+    await settle();
+    const doneCount = await archived();
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+    await settle();
+    press("z");
+    await settle(20);
+    const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(ana?.state).toBe("scheduled");
+    expect(ana?.scheduledForMs).toBe(at(6, 9));
+    expect(await archived()).toBe(doneCount);
   });
 
   it("⌘⇧L changes the time through the picker", async () => {
