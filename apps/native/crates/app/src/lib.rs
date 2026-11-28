@@ -5,6 +5,8 @@ pub mod gate;
 pub mod hotkeys;
 pub mod instance;
 pub mod logging;
+pub mod panels;
+pub mod prefs;
 pub mod runtime;
 pub mod signin;
 pub mod window;
@@ -49,6 +51,9 @@ pub fn run() {
 
     moduo_ui::application().run(move |cx| {
         moduo_ui::init(cx);
+        // The saved look, before the first frame.
+        prefs::init(cx, &data_dir);
+        panels::init(cx, &data_dir);
         runtime::init(cx);
         hotkeys::init(cx);
         chrome::init_menus(cx);
