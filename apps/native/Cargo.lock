@@ -4375,6 +4375,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "moduo-sync-kernel"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "indexmap",
+ "jiff",
+ "proptest",
+]
+
+[[package]]
 name = "moduo-tasks-core"
 version = "0.0.0"
 dependencies = [

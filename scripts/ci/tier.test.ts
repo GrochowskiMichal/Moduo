@@ -43,6 +43,9 @@ const TIER2_FIXTURES = [
   ".claude/settings.json",
   "apps/native/crates/auth/src/session.rs",
   "apps/native/crates/config/src/lib.rs",
+  "apps/native/crates/sync-kernel/src/outbox.rs",
+  "apps/native/crates/tasks-store/src/lib.rs",
+  "apps/native/crates/realtime/src/lib.rs",
   "apps/native/Cargo.toml",
   "apps/native/Cargo.lock",
 ];
