@@ -154,11 +154,22 @@ impl MenuItem {
 #[derive(Clone, Default)]
 pub struct MenuModel {
     items: Vec<MenuItem>,
+    /// Drawn as a select's list: the check on the right, at least the trigger's width, and the
+    /// chosen row highlighted on open.
+    select: bool,
 }
 
 impl MenuModel {
     pub fn new(items: Vec<MenuItem>) -> Self {
-        Self { items }
+        Self {
+            items,
+            select: false,
+        }
+    }
+
+    pub(crate) fn select_list(mut self) -> Self {
+        self.select = true;
+        self
     }
 }
 
@@ -407,8 +418,13 @@ fn on_key(
     cx.stop_propagation();
 }
 
-fn indicator(item: &MenuItem) -> Option<AnyElement> {
+fn indicator(item: &MenuItem, select: bool) -> Option<AnyElement> {
     match item.kind {
+        Kind::Radio(true) if select => Some(
+            Icon::new(IconName::Check)
+                .size(IconSize::Sm)
+                .into_any_element(),
+        ),
         Kind::Checkbox(true) => Some(
             Icon::new(IconName::Check)
                 .size(IconSize::Sm)
@@ -428,8 +444,8 @@ fn row(
     depth: usize,
     ix: usize,
     item: &MenuItem,
-    highlighted: bool,
-    open_sub: bool,
+    (highlighted, open_sub): (bool, bool),
+    select: bool,
     cx: &mut App,
 ) -> AnyElement {
     match item.kind {
@@ -493,7 +509,8 @@ fn row(
         .gap(sp(2.))
         .px(sp(2.))
         .py(sp(1.5))
-        .when(checkable, |el| el.pl(sp(8.)))
+        .when(checkable && !select, |el| el.pl(sp(8.)))
+        .when(checkable && select, |el| el.pr(sp(8.)))
         .rounded(theme::px(cx, Token::RadiusSm))
         .text_color(fg)
         .when_some(bg, |el, bg| el.bg(bg))
@@ -509,12 +526,13 @@ fn row(
         el.child(
             div()
                 .absolute()
-                .left(sp(2.))
+                .when(!select, |el| el.left(sp(2.)))
+                .when(select, |el| el.right(sp(2.)))
                 .flex()
                 .items_center()
                 .justify_center()
                 .size(sp(3.5))
-                .children(indicator(item)),
+                .children(indicator(item, select)),
         )
     })
     .children(
@@ -632,8 +650,8 @@ fn surface(
                 depth,
                 ix,
                 item,
-                lit && !sub_open,
-                lit && sub_open,
+                (lit && !sub_open, lit && sub_open),
+                model.select,
                 cx,
             )
         })
@@ -646,12 +664,17 @@ fn surface(
     let mut fade_top = fade_bg;
     fade_top.a = 0.;
     let _ = window;
+    let min_w = if model.select && depth == 0 {
+        sp(32.).max(state.read(cx).trigger.size.width)
+    } else {
+        sp(32.)
+    };
     let el = div()
         .id(id)
         .test_support()
         .role(Role::Menu)
         .relative()
-        .min_w(sp(32.))
+        .min_w(min_w)
         .max_h(max_h)
         .flex()
         .flex_col()
@@ -841,6 +864,7 @@ pub struct DropdownMenu {
     id: SharedString,
     trigger: AnyElement,
     build: Build,
+    full_width: bool,
 }
 
 impl DropdownMenu {
@@ -853,7 +877,14 @@ impl DropdownMenu {
             id: id.into(),
             trigger: trigger.into_any_element(),
             build: Rc::new(model),
+            full_width: false,
         }
+    }
+
+    /// The trigger fills its container (a select set to full width).
+    pub(crate) fn full_width(mut self, full_width: bool) -> Self {
+        self.full_width = full_width;
+        self
     }
 }
 
@@ -863,10 +894,12 @@ impl RenderOnce for DropdownMenu {
         let state = use_state(&el_id, window, cx);
         let measure = state.clone();
         let toggle = state.clone();
+        let build = self.build.clone();
         let wrapper = div()
             .id(el_id)
             .relative()
-            .flex_none()
+            .when(!self.full_width, |el| el.flex_none())
+            .when(self.full_width, |el| el.w_full())
             .child(self.trigger)
             .child(
                 canvas(
@@ -884,6 +917,17 @@ impl RenderOnce for DropdownMenu {
                 } else {
                     let trigger = toggle.read(cx).trigger;
                     open(&toggle, Place::Below(trigger), window, cx);
+                    let model = build(window, cx);
+                    if model.select {
+                        let chosen = model
+                            .items
+                            .iter()
+                            .position(|i| matches!(i.kind, Kind::Radio(true)));
+                        toggle.update(cx, |s, cx| {
+                            s.levels = vec![chosen];
+                            cx.notify();
+                        });
+                    }
                 }
             });
         if !state.read(cx).open {

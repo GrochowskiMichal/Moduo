@@ -22,10 +22,28 @@ pub(crate) fn pressable(
     window: &mut Window,
     cx: &mut App,
 ) -> (Pressable, FocusHandle) {
+    pressable_in(id, disabled, on_press, None, window, cx)
+}
+
+/// A pressable that may sit in a roving row: focusable always, a Tab stop only when it is the
+/// row's stop.
+pub(crate) fn pressable_in(
+    id: ElementId,
+    disabled: bool,
+    on_press: Option<OnPress>,
+    roving: Option<&super::Roving>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Pressable, FocusHandle) {
     let handle = window
         .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
         .read(cx)
-        .clone();
+        .clone()
+        // GPUI takes Tab order from a tracked handle, not from the element's `tab_index`.
+        .tab_index(0);
+    let stop = !disabled && roving.is_none_or(|r| r.join(&handle, cx));
+    // Before `track_focus`: the element keeps a copy of the handle as it is then.
+    let handle = handle.tab_stop(stop);
     // `test_support` is inert outside tests; it lets a test find the control by its id.
     let el = div()
         .id(id)
@@ -36,7 +54,7 @@ pub(crate) fn pressable(
         return (el, handle);
     }
     let focus = handle.clone();
-    let el = crate::focus::ring(el.tab_index(0), cx)
+    let el = crate::focus::ring(el.tab_index(0).tab_stop(stop), cx)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
             focus.focus(window, cx)
         });

@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use moduo_tokens::Token;
 
-use super::pressable::{pressable, OnPress};
+use super::pressable::{pressable_in, OnPress};
 use crate::icon::{Icon, IconName, IconSize};
 use crate::space::sp;
 use crate::text::{self, Family};
@@ -73,6 +73,7 @@ pub struct Button {
     invalid: bool,
     tooltip: Option<SharedString>,
     on_click: Option<OnPress>,
+    roving: Option<super::Roving>,
 }
 
 impl Button {
@@ -89,6 +90,7 @@ impl Button {
             invalid: false,
             tooltip: None,
             on_click: None,
+            roving: None,
         }
     }
 
@@ -142,6 +144,12 @@ impl Button {
     /// A tooltip after the hover delay.
     pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
         self.tooltip = Some(text.into());
+        self
+    }
+
+    /// A control in a toolbar's roving row (`Toolbar::roving`).
+    pub fn roving(mut self, roving: &super::Roving) -> Self {
+        self.roving = Some(roving.clone());
         self
     }
 
@@ -206,7 +214,14 @@ impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let busy = self.loading || self.disabled;
         let press = if busy { None } else { self.on_click.clone() };
-        let (el, _) = pressable(self.id.clone(), self.disabled, press, window, cx);
+        let (el, _) = pressable_in(
+            self.id.clone(),
+            self.disabled,
+            press,
+            self.roving.as_ref(),
+            window,
+            cx,
+        );
         let height = match self.size {
             ButtonSize::Sm | ButtonSize::IconSm => theme::px(cx, Token::CtrlHSm),
             ButtonSize::Md | ButtonSize::Icon => theme::px(cx, Token::CtrlH),

@@ -7,6 +7,7 @@ mod floating_page;
 mod menus_page;
 mod static_page;
 mod tokens_page;
+mod toolbar_page;
 
 use moduo_tokens::{Appearance, Token};
 use moduo_ui::gpui::{
@@ -32,6 +33,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(fields_page::FieldsPage),
         Box::new(floating_page::FloatingPage),
         Box::new(menus_page::MenusPage::default()),
+        Box::new(toolbar_page::ToolbarPage::default()),
     ]
 }
 
