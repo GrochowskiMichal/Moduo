@@ -40,6 +40,7 @@ impl Render for Harness {
         k.built.set(0);
         let built = k.built.clone();
         let tall = k.tall.clone();
+        let request = k.scroll_to.borrow().clone();
         let headers: Vec<usize> = (0..k.count.get()).step_by(GROUP).collect();
         div().w(px(400.)).h(px(600.)).child(
             VirtualStack::new("vs", k.count.get(), move |i, place, _, _| {
@@ -67,7 +68,7 @@ impl Render for Harness {
             .estimate(|i| if i % GROUP == 0 { px(28.) } else { px(34.) })
             .sticky(headers)
             .pinned(vec![9999])
-            .scroll_to(k.scroll_to.borrow().clone()),
+            .scroll_to(request),
         )
     }
 }
