@@ -3,10 +3,17 @@
 // as the decision, and the channel's details with what it is linked to.
 import Frame from "./Frame.astro";
 import Icon from "./Icon.astro";
+
+interface Props {
+  /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
+  fixed?: boolean;
+}
+const { fixed = false } = Astro.props;
 ---
 
 <Frame
   active="Chat"
+  fixed={fixed}
   shadow
   label="A picture of a Moduo chat channel linked to the Open alpha project, with a wrapped-up reply chain and the decision it reached."
 >

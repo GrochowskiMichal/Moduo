@@ -1,6 +1,7 @@
 ---
 // The window every product picture lives in, drawn as the app draws its own chrome
-// (components/app/app-chrome.tsx): the mark and the workspace on the left, the module tabs with
+// (components/app/app-chrome.tsx): the workspace switcher on the left (the workspace's logo, here
+// Moduo's mark, its name and the chevron; the app has no separate company mark), the module tabs with
 // their icons in the middle (the current one lit), help, notifications and you on the right; the
 // panels in the slot; and the bottom bar, with the panel toggles at its ends and in the middle the
 // app's tools (search, quick capture, new) or, in a mode, the keys for what is selected (`hints`).
@@ -55,10 +56,13 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
   <div class="ap__win" role="img" aria-label={label}>
     <div class="ap__bar" aria-hidden="true">
       <div class="ap__lead">
-        <svg class="ap__mark" viewBox={MARK.tight}>
-          <path d={MARK.d} fill="currentColor" fill-rule="evenodd"></path>
-        </svg>
-        <span class="ap__ws"><span class="ap__ws-badge">M</span>Moduo<Icon name="chevron-down" /></span>
+        <span class="ap__ws">
+          <span class="ap__ws-badge">
+            <svg class="ap__mark" viewBox={MARK.tight}>
+              <path d={MARK.d} fill="currentColor" fill-rule="evenodd"></path>
+            </svg>
+          </span>Moduo<Icon name="chevron-down" />
+        </span>
       </div>
       <div class="ap__tabs">
         {
