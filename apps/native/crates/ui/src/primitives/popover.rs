@@ -225,7 +225,7 @@ impl RenderOnce for Popover {
                         .offset(point(sp(0.), offset))
                         .child(surface),
                 )
-                .with_priority(1),
+                .with_priority(super::menu::floating_priority(cx)),
             ),
         )
     }

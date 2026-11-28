@@ -781,7 +781,7 @@ fn levels_view(
                             .snap_to_window_with_margin(sp(2.))
                             .child(inner),
                     )
-                    .with_priority(2 + depth),
+                    .with_priority(floating_priority(cx) + 1 + depth),
                 ),
             );
         }
@@ -837,7 +837,7 @@ fn root(
         .top_0()
         .left_0()
         .size_0()
-        .child(deferred(positioned).with_priority(1))
+        .child(deferred(positioned).with_priority(floating_priority(cx)))
         .into_any_element()
 }
 
@@ -1000,4 +1000,9 @@ pub fn context_menu(
     model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
 ) -> ContextMenu {
     ContextMenu::new(id, area, model)
+}
+
+/// Floating surfaces draw above the modal layer (`--z-dropdown` over `--z-dialog`).
+pub(crate) fn floating_priority(cx: &App) -> usize {
+    theme::tokens(cx).number(Token::ZDropdown).unwrap_or(70.0) as usize
 }
