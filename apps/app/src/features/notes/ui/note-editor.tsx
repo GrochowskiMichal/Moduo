@@ -162,6 +162,9 @@ type Props = {
   belowTitle?: ReactNode;
   /** Drawn after the document (the Linked-from footer). */
   footer?: ReactNode;
+  /** Drawn in a side panel (Mail v4's Note view, MV4-5): no page margins, and the title
+   *  line at the body's emphasis instead of display size. */
+  compact?: boolean;
 };
 
 function CodeHighlightingPlugin() {
@@ -627,7 +630,7 @@ function TitleLinePlugin({ title, booted }: { title: string | null; booted: bool
  * at its bottom edge, re-measured on every editor update and every resize
  * (a title that wraps to a second line pushes the line down with it).
  */
-function BelowTitleSlot({ children }: { children: ReactNode }) {
+function BelowTitleSlot({ children, compact }: { children: ReactNode; compact: boolean }) {
   const [editor] = useLexicalComposerContext();
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
@@ -655,7 +658,7 @@ function BelowTitleSlot({ children }: { children: ReactNode }) {
   }, [editor]);
   if (top === null) return null;
   return (
-    <div className="absolute inset-x-0 px-6 pt-1" style={{ top }}>
+    <div className={cn("absolute inset-x-0 pt-1", compact ? "px-0" : "px-6")} style={{ top }}>
       {children}
     </div>
   );
@@ -781,6 +784,7 @@ export function NoteEditor({
   fullWidth = false,
   belowTitle,
   footer,
+  compact = false,
 }: Props) {
   const { userId, runtime } = useAuth();
   const keysHintId = useId();
@@ -925,7 +929,10 @@ export function NoteEditor({
     <div
       ref={paneRef}
       data-meta-line={belowTitle ? "" : undefined}
-      className="pane-scroll notes-editor-v2 relative h-full min-h-0 overflow-auto"
+      className={cn(
+        "pane-scroll notes-editor-v2 relative h-full min-h-0 overflow-auto",
+        compact && "notes-editor-compact",
+      )}
     >
       <div
         data-note-column=""
@@ -945,12 +952,20 @@ export function NoteEditor({
                     <ContentEditable
                       aria-label={`${titleForLabel || "Untitled"}, note`}
                       aria-describedby={editable ? keysHintId : undefined}
-                      className="w-full px-6 pt-10 pb-12 text-base leading-relaxed text-foreground outline-none"
+                      className={cn(
+                        "w-full text-base leading-relaxed text-foreground outline-none",
+                        compact ? "px-0 pt-0 pb-4" : "px-6 pt-10 pb-12",
+                      )}
                     />
                   </div>
                 }
                 placeholder={
-                  <div className="pointer-events-none absolute inset-x-0 top-10 px-6 font-display text-3xl font-semibold text-muted-foreground/60">
+                  <div
+                    className={cn(
+                      "pointer-events-none absolute inset-x-0 font-semibold text-muted-foreground/60",
+                      compact ? "top-0 px-0 text-md" : "top-10 px-6 font-display text-3xl",
+                    )}
+                  >
                     Untitled
                   </div>
                 }
@@ -1047,11 +1062,13 @@ export function NoteEditor({
               <TitleDerivationPlugin doc={session.doc} onTitleDerived={onTitleDerived} />
               {editable ? <TitleLinePlugin title={repairTitle} booted={booted} /> : null}
               {autoFocus && editable ? <AutoFocusPlugin /> : null}
-              {belowTitle ? <BelowTitleSlot>{belowTitle}</BelowTitleSlot> : null}
+              {belowTitle ? <BelowTitleSlot compact={compact}>{belowTitle}</BelowTitleSlot> : null}
             </LexicalComposer>
           </LexicalCollaboration>
         </NotesEditorBridgeContext.Provider>
-        {footer ? <div className="w-full px-6 pb-12">{footer}</div> : null}
+        {footer ? (
+          <div className={cn("w-full", compact ? "px-0 pb-4" : "px-6 pb-12")}>{footer}</div>
+        ) : null}
         {editable ? (
           <p id={keysHintId} className="sr-only">
             Type slash for blocks and tasks. Option Return opens the block menu, Option F10 the

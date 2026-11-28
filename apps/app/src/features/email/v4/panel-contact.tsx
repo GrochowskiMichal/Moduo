@@ -4,16 +4,7 @@
 // sender who isn't a contact, Add as contact, their company and the mail with them; for
 // an automated sender, their mail and what to do with it (B10).
 
-import {
-  AlertCircle,
-  CalendarDays,
-  ChevronDown,
-  Layers,
-  Mail,
-  Plus,
-  Users,
-  WifiOff,
-} from "lucide-react";
+import { AlertCircle, CalendarDays, Layers, Mail, Plus, Users, WifiOff } from "lucide-react";
 import { useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
@@ -55,12 +46,8 @@ export type V4ContactActions = {
 function Head({ person, line }: { person: V4PanelPerson; line: string | null }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <PersonAvatar
-        name={person.name}
-        id={person.automated ? undefined : person.email.toLowerCase()}
-        size="lg"
-        data-label={person.automated ? "gray" : undefined}
-      />
+      {/* The hue the list gives the sender, so the person reads the same in both. */}
+      <PersonAvatar name={person.name} id={person.email.toLowerCase()} size="lg" />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-md font-semibold text-foreground">{person.name}</span>
         {line ? <span className="truncate text-xs text-muted-foreground">{line}</span> : null}
@@ -151,7 +138,6 @@ function Automated({
               >
                 <Mail aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate">Unsubscribe or block</span>
-                <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">

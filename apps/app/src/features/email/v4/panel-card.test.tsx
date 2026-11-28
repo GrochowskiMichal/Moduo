@@ -8,7 +8,7 @@ import { Toaster } from "sonner";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
-import { panelViewsFor } from "@/lib/panel-registry";
+import { MAX_PANEL_VIEWS, panelViewsFor } from "@/lib/panel-registry";
 
 import { createMailSpineCommands, type MailSpinePort } from "../commands/spine";
 import { mailLegend } from "../keys";
@@ -21,6 +21,7 @@ import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
 import { dayNote, isAutomatedSender, recentWith } from "./panel-model";
 import { V4NoteView } from "./panel-note";
+import { emailV4PanelViews } from "./panel-views-v4";
 import { resetSearchTabsForTest } from "./saved-tabs";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
@@ -110,7 +111,11 @@ async function mountV4(
 const panel = () => document.querySelector<HTMLElement>("[data-mail-panel]");
 const view = () => panel()?.getAttribute("data-mail-panel");
 const press = (key: string, init: KeyboardEventInit = {}) => {
-  const code = /^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key;
+  const code = /^\d$/.test(key)
+    ? `Digit${key}`
+    : /^[a-z]$/.test(key)
+      ? `Key${key.toUpperCase()}`
+      : key;
   act(() => {
     document.body.dispatchEvent(
       new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...init }),
@@ -159,7 +164,8 @@ describe("the panel's words", () => {
   });
 
   it("lists Contact, Today, Task, Details, Note in that order (AC42, #switcher)", () => {
-    const views = panelViewsFor("email-v4");
+    const views = emailV4PanelViews;
+    expect(views.length).toBeLessThanOrEqual(MAX_PANEL_VIEWS);
     expect(views.map((v) => v.label)).toEqual(["Contact", "Today", "Task", "Details", "Note"]);
     expect(views.find((v) => v.id === "note")?.hint).toBe("after n");
     // Today's Mail keeps its own order (AC72).
@@ -352,7 +358,9 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     expect(section("History")).toContain("Claude linked it to Fjordline, Spring");
     const note = within(p).getByRole("textbox", { name: "Your note on this email" });
     expect((note as HTMLTextAreaElement).value).toBe("Ana prefers a call before 11:00.");
-    expect(p.textContent).toContain("Only you see this. Press n to make a real note in Notes instead.");
+    expect(p.textContent).toContain(
+      "Only you see this. Press n to make a real note in Notes instead.",
+    );
     fireEvent.change(note, { target: { value: "Call Thursday." } });
     fireEvent.blur(note);
     await settle();

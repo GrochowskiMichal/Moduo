@@ -21,7 +21,7 @@ import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { ComposeKind } from "../compose/session";
 import type { MailBehavior } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
-import { type MailPanelDay, showMailPanel, toggleMailPanel } from "../panels/side-panel";
+import { type MailPanelDay, showMailPanel } from "../panels/side-panel";
 import { TodayDayGrid } from "../panels/today-panel";
 import type { ReaderSendNotes } from "../reader/mail-reader";
 import type { ReaderMoreActions } from "../reader/more-menu";

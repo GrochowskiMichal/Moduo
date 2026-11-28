@@ -92,6 +92,7 @@ export function V4NoteView({
             key={note.noteId}
             noteId={note.noteId}
             title={note.title}
+            seeded={!!note.quote.trim()}
             belowTitle={<LinkedLine place={note.place} />}
             fallback={<StaticNote note={note} />}
           />

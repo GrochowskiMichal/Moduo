@@ -37,11 +37,15 @@ const BRIDGE: NotesEditorBridge = {
 export default function V4NoteEditorPane({
   noteId,
   title,
+  seeded,
   belowTitle,
   fallback,
 }: {
   noteId: string;
   title: string;
+  /** Made with a body (the quote): its document already starts with the title line, so
+   *  the editor mustn't write one in before the pull lands (it would race the sync). */
+  seeded: boolean;
   belowTitle: ReactNode;
   /** Shown without a workspace to sync with (signed out, a test). */
   fallback: ReactNode;
@@ -68,7 +72,7 @@ export default function V4NoteEditorPane({
       workspaceId={workspaceId}
       noteId={noteId}
       titleForLabel={title}
-      repairTitle={title}
+      repairTitle={seeded ? null : title}
       onTitleDerived={(next) => {
         const t = next.trim();
         if (!t || t === renamed.current) return;
@@ -77,6 +81,7 @@ export default function V4NoteEditorPane({
       }}
       bridge={BRIDGE}
       autoFocus
+      compact
       belowTitle={belowTitle}
     />
   );

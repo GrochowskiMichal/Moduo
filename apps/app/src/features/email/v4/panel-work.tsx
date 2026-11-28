@@ -16,7 +16,7 @@ import {
   WifiOff,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -44,10 +44,7 @@ export type V4TaskState =
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div
-      tabIndex={0}
-      className="-mx-1 flex min-h-(--row-h-sm) items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active"
-    >
+    <div className="-mx-1 flex min-h-(--row-h-sm) items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active">
       <span className="text-muted-foreground">{label}</span>
       <span className="flex-1" />
       {children}
@@ -63,8 +60,11 @@ export function V4TaskView({
   onOpenTask,
   onMakeTask,
   makeKey,
+  selfName,
 }: {
   state: V4TaskState;
+  /** Your name, for your avatar when the task is yours. */
+  selfName: string;
   alsoDone: boolean;
   onAlsoDone: (on: boolean) => void;
   onComplete?: () => void;
@@ -101,6 +101,27 @@ export function V4TaskView({
     );
   }
   const { task, source } = state;
+  return <TaskBody {...{ task, source, alsoDone, onAlsoDone, onComplete, onOpenTask, selfName }} />;
+}
+
+function TaskBody({
+  task,
+  source,
+  alsoDone,
+  onAlsoDone,
+  onComplete,
+  onOpenTask,
+  selfName,
+}: {
+  task: V4PanelTask;
+  source: V4TaskSource;
+  alsoDone: boolean;
+  onAlsoDone: (on: boolean) => void;
+  onComplete?: () => void;
+  onOpenTask?: () => void;
+  selfName: string;
+}) {
+  const alsoId = useId();
   return (
     <PanelBody view="task">
       {task.offline ? (
@@ -133,7 +154,7 @@ export function V4TaskView({
         </Fact>
         {task.assignee ? (
           <Fact label="Assignee">
-            <PersonAvatar name={task.assignee.you ? "Me" : task.assignee.name} size="sm" />
+            <PersonAvatar name={task.assignee.you ? selfName : task.assignee.name} size="sm" />
             <span className="text-xs text-foreground">{task.assignee.name}</span>
           </Fact>
         ) : null}
@@ -159,9 +180,15 @@ export function V4TaskView({
         </div>
       </PanelSection>
       <PanelSection title="When you complete this task">
-        {/* biome-ignore lint/a11y/noLabelWithoutControl: the checkbox inside is the control */}
-        <label className="-mx-1 flex min-h-(--row-h-sm) cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active">
-          <Checkbox checked={alsoDone} onCheckedChange={(v) => onAlsoDone(v === true)} />
+        <label
+          htmlFor={alsoId}
+          className="-mx-1 flex min-h-(--row-h-sm) cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active"
+        >
+          <Checkbox
+            id={alsoId}
+            checked={alsoDone}
+            onCheckedChange={(v) => onAlsoDone(v === true)}
+          />
           <span className="flex-1">Also mark the email as Done</span>
         </label>
       </PanelSection>
@@ -191,7 +218,9 @@ function PrivateNote({
     setDraft(value);
   }
   const latest = useRef({ draft, value, onSave });
-  latest.current = { draft, value, onSave };
+  useLayoutEffect(() => {
+    latest.current = { draft, value, onSave };
+  });
   // Leaving the email (or the view) keeps what was typed.
   useEffect(
     () => () => {

@@ -163,8 +163,8 @@ describe("flag on: the frame (MV4-1)", () => {
     // Full is a new person's layout (MV4-2): no reader beside the list until one opens.
     expect(main!.querySelector('[data-mail-pane="reader"]')).toBeNull();
     expect(right!.querySelector("[data-mail-panel]")).toBeTruthy();
-    // The right card keeps its title-row view switcher.
-    within(right!).getByRole("button", { name: /Today/ });
+    // The right card keeps its title-row view switcher, on Contact first (MV4-5, §8).
+    within(right!).getByRole("button", { name: "Panel view: Contact" });
   });
 
   it("has no title row, cog, sync, New message, search, connect or hint line", async () => {
@@ -325,7 +325,8 @@ describe("flag on: the bottom bar and the panel switches", () => {
     expect(card("right")).toBeNull();
     act(() => dispatchLayoutPanelsApply({ feature: "email", left: true, right: true }));
     await tick();
-    expect(store.getState().panel).toBe("today");
+    // It comes back with the view it had: Contact, the view v4's panel opens on.
+    expect(store.getState().panel).toBe("contact");
     expect(card("right")).toBeTruthy();
   });
 });

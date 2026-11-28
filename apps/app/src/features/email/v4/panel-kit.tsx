@@ -96,7 +96,9 @@ export function PanelRow({
         >
           <span className="min-w-0 flex-1 truncate">{label}</span>
           {meta !== undefined && meta !== null ? (
-            <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">{meta}</span>
+            <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">
+              {meta}
+            </span>
           ) : null}
         </button>
       </div>
@@ -107,11 +109,7 @@ export function PanelRow({
         {body}
       </button>
     );
-  return (
-    <div className={look} tabIndex={0}>
-      {body}
-    </div>
-  );
+  return <div className={look}>{body}</div>;
 }
 
 /** "Offline, showing what's on this computer". */

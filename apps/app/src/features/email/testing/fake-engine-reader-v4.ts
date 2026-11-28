@@ -28,8 +28,9 @@ export const V4_BODY_ERROR = "Google's server timed out.";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** How long an opened body takes to arrive (`pendingBodies`). */
-const OPEN_FETCH_MS = 40;
+/** How long an opened body takes to arrive (`pendingBodies`): long enough that a test
+ *  sees the far jump's skeleton even while a loaded suite draws the right panel too. */
+export const OPEN_FETCH_MS = 150;
 
 export type V4ReaderDeps = {
   scenario: ReadonlySet<MailFixtureScenario>;

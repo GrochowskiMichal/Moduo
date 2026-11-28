@@ -77,6 +77,9 @@ type Props = {
   hideItem?: { label: string; shortcut?: string; icon?: LucideIcon };
   /** Before the view menu: Mail v4's "← email" on its Note view. */
   titleLeading?: ReactNode;
+  /** The page's own views, in menu order, in place of the module's registered ones (Mail
+   *  v4's list while today's Mail keeps the registry's, MV4-5). */
+  viewDefs?: readonly PanelViewDef[];
 };
 
 /**
@@ -130,8 +133,11 @@ export function RightPanel({
   onHide,
   hideItem,
   titleLeading,
+  viewDefs,
 }: Props) {
-  const listed = panelViewsFor(module, (id) => Boolean(views[id]));
+  const listed = viewDefs
+    ? viewDefs.filter((v) => Boolean(views[v.id]))
+    : panelViewsFor(module, (id) => Boolean(views[id]));
   const active = listed.find((v) => v.id === activeId) ?? listed[0];
   const item = items.length > 0 ? items[items.length - 1] : null;
   const isMac = isMacPlatform();

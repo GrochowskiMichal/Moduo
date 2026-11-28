@@ -53,6 +53,7 @@ import {
   type V4PanelTask,
 } from "./panel-model";
 import { V4NoteView, type V4PanelNote } from "./panel-note";
+import { emailV4PanelViews } from "./panel-views-v4";
 import { V4DetailsView, type V4TaskSource, type V4TaskState, V4TaskView } from "./panel-work";
 import type { V4ReaderWorld } from "./use-reader-extras";
 
@@ -86,14 +87,32 @@ function useRead<T>(key: string | null, read: (() => Promise<T>) | null, again: 
     : { state: "error" as const, value: null };
 }
 
-/** The open email's row, read once per email (the page's `rowOf` changes every render). */
-function useRow(threadId: string | null, rowOf: MailSidePanelProps["rowOf"], version: number) {
-  const read = useRead(
-    threadId ? `${threadId}:${version}` : null,
-    threadId ? () => rowOf(threadId) : null,
-    0,
-  );
-  return read.value ?? null;
+/** The open email's row, re-read as the mail changes; the last one stays on screen while
+ *  a re-read runs (the page's `rowOf` changes every render, so it rides a ref). */
+function useRow(
+  threadId: string | null,
+  rowOf: MailSidePanelProps["rowOf"],
+  version: number,
+  /** Re-read once the engine is there (a deep link opens before it is). */
+  engine: MailEngine | null,
+) {
+  const [got, setGot] = useState<{ threadId: string; row: MailThreadRow | null } | null>(null);
+  const read = useRef(rowOf);
+  useLayoutEffect(() => {
+    read.current = rowOf;
+  });
+  useEffect(() => {
+    if (!threadId) return;
+    let gone = false;
+    void read.current(threadId).then(
+      (row) => !gone && setGot({ threadId, row }),
+      () => !gone && setGot({ threadId, row: null }),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [threadId, version, engine]);
+  return got && got.threadId === threadId ? got.row : null;
 }
 
 /** The email's other person: the newest sender who isn't you. */
@@ -250,7 +269,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const [again, setAgain] = useState(0);
   const backTo = useRef<MailPanelView>("contact");
 
-  const row = useRow(enabled ? threadId : null, base.rowOf, a.version);
+  const row = useRow(enabled ? threadId : null, base.rowOf, a.version, a.engine);
   const sender = senderOf(row, base.selfAddresses);
   const address = sender?.email.toLowerCase() ?? null;
   const fixturePerson = address && world.panel.fixture ? world.panel.person(address) : null;
@@ -277,7 +296,8 @@ export function useV4Panel(a: UseV4PanelArgs) {
     const keepOpen = !person.contact || person.automated;
     return { kind: "person", person, mail: recentWith(mail.rows, threadId, keepOpen) };
   })();
-  const offline = accounts.find((acc) => acc.id === row?.accountId)?.syncState === "offline";
+  const account = accounts.find((acc) => acc.id === row?.accountId) ?? null;
+  const offline = account?.syncState === "offline";
 
   const realFacts = factsFromLinks(linked, base.taskFor);
   const facts: V4PanelFacts =
@@ -469,10 +489,13 @@ export function useV4Panel(a: UseV4PanelArgs) {
         onOpenTask={
           taskId && !taskId.startsWith("fixture:") && base.onOpenTask
             ? () => base.onOpenTask?.(taskId)
-            : undefined
+            : taskId && world.panel.fixture
+              ? () => toast("The lab's task isn't in Tasks.")
+              : undefined
         }
         onMakeTask={threadId ? () => onKey("email.convert", [threadId]) || undefined : undefined}
         makeKey="t"
+        selfName={account?.displayName || account?.address || "You"}
       />
     ),
     details: () => (
@@ -517,7 +540,8 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const card = (
     <div data-mail-panel={shown} className="flex h-full min-h-0 flex-col">
       <RightPanel
-        module="email-v4"
+        module="email"
+        viewDefs={emailV4PanelViews}
         activeId={shown}
         title={day && shown === "today" ? day.title : undefined}
         onChange={(id) => showMailPanel(store, id as MailPanelView)}

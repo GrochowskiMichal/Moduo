@@ -10,6 +10,7 @@ import { showMailPanel } from "../panels/side-panel";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { OPEN_FETCH_MS } from "../testing/fake-engine-reader-v4";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
@@ -281,7 +282,8 @@ describe("Mail v4's reader", () => {
     await mountV4(["pendingBodies"]);
     fireEvent.click(row("v4:t1")!);
     await settle();
-    await wait(60);
+    // The opened body and its neighbours' (read ahead) arrive after one fetch's time.
+    await wait(OPEN_FETCH_MS + 20);
     await settle();
     expect(reader()!.querySelector('[aria-label="Downloading this email"]')).toBeNull();
     key("j");

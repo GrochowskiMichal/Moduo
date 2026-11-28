@@ -36,6 +36,7 @@ import { groupDomain, ungroup } from "./grouped-senders";
 import { sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
+import { emailV4PanelViews } from "./panel-views-v4";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { useCompanies, useRowExtras } from "./use-row-extras";
@@ -424,7 +425,8 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     a.sel.picked.length >= 2 ? (
       <div className="flex h-full min-h-0 flex-col" data-mail-panel="selection">
         <RightPanel
-          module="email-v4"
+          module="email"
+          viewDefs={emailV4PanelViews}
           title={`${a.sel.picked.length} selected`}
           activeId={panel ?? "contact"}
           onChange={(id) => showMailPanel(a.store, id as MailPanelView)}
