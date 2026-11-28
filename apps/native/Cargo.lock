@@ -4349,6 +4349,18 @@ name = "moduo-native-checks"
 version = "0.0.0"
 
 [[package]]
+name = "moduo-supabase"
+version = "0.0.0"
+dependencies = [
+ "moduo-auth",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "moduo-tokens"
 version = "0.0.0"
 dependencies = [
