@@ -40,13 +40,9 @@ impl Render for Harness {
     }
 }
 
-fn mount(
-    cx: &mut TestAppContext,
-) -> (
-    AnyWindowHandle,
-    Rc<Cell<bool>>,
-    Rc<RefCell<Vec<Vec<Pixels>>>>,
-) {
+type Reports = Rc<RefCell<Vec<Vec<Pixels>>>>;
+
+fn mount(cx: &mut TestAppContext) -> (AnyWindowHandle, Rc<Cell<bool>>, Reports) {
     cx.update(moduo_ui::init);
     let right = Rc::new(Cell::new(true));
     let reports = Rc::new(RefCell::new(Vec::new()));
