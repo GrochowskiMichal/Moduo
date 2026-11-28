@@ -1,0 +1,166 @@
+// Send later's picker (specs/mail-v4.md §6, 17 b; #send-later, the picker only):
+// it opens beside its button with Tonight 18:00, Tomorrow 9:00, Monday 9:00 and
+// Pick a time…, then states the condition. The choice goes to the compose port's
+// `scheduleSend`; MV4-7 builds the Outbox rows, the late note and the quit question.
+
+import { Clock3 } from "lucide-react";
+import { type ReactNode, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+
+export const SEND_LATER_CONDITION =
+  "Sends while Moduo is open on this computer. If it's closed or asleep then, it sends when Moduo next opens and says it was late.";
+
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const weekday = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: "short" });
+const dayMonth = (ms: number) =>
+  new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+function at(base: Date, addDays: number, hour: number): number {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + addDays, hour, 0, 0, 0);
+  return d.getTime();
+}
+
+export type SendLaterChoice = { id: string; label: string; when: string; atMs: number };
+
+/** Tonight 18:00 (while it's still ahead), tomorrow 9:00 and the next Monday 9:00. */
+export function sendLaterChoices(nowMs: number): SendLaterChoice[] {
+  const now = new Date(nowMs);
+  const out: SendLaterChoice[] = [];
+  const tonight = at(now, 0, 18);
+  if (tonight - nowMs > 30 * 60_000)
+    out.push({ id: "tonight", label: "Tonight", when: clock(tonight), atMs: tonight });
+  const tomorrow = at(now, 1, 9);
+  out.push({
+    id: "tomorrow",
+    label: "Tomorrow",
+    when: `${weekday(tomorrow)} ${clock(tomorrow)}`,
+    atMs: tomorrow,
+  });
+  // The next Monday after tomorrow (tomorrow already covers a Monday tomorrow).
+  let days = (8 - now.getDay()) % 7 || 7;
+  if (days === 1) days = 8;
+  const monday = at(now, days, 9);
+  out.push({
+    id: "monday",
+    label: "Monday",
+    when: `${dayMonth(monday)}, ${clock(monday)}`,
+    atMs: monday,
+  });
+  return out;
+}
+
+/** The value a `datetime-local` field takes for a moment, in local time. */
+function localInput(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function PickTimeDialog(props: {
+  open: boolean;
+  nowMs: number;
+  onOpenChange: (open: boolean) => void;
+  onPick: (atMs: number) => void;
+}) {
+  const [value, setValue] = useState(() => localInput(at(new Date(props.nowMs), 1, 9)));
+  const ms = new Date(value).getTime();
+  const valid = Number.isFinite(ms) && ms > props.nowMs;
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Send later</DialogTitle>
+          <DialogDescription>{SEND_LATER_CONDITION}</DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (valid) props.onPick(ms);
+          }}
+        >
+          <Input
+            type="datetime-local"
+            aria-label="When to send"
+            value={value}
+            min={localInput(props.nowMs)}
+            onChange={(e) => setValue(e.target.value)}
+          />
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => props.onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!valid}>
+              Schedule
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function V4SendLaterMenu(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  nowMs: number;
+  onPick: (atMs: number) => void;
+  keyHint: ReactNode;
+}) {
+  const [picking, setPicking] = useState(false);
+  const choices = sendLaterChoices(props.nowMs);
+  return (
+    <>
+      <DropdownMenu open={props.open} onOpenChange={props.onOpenChange} modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" aria-expanded={props.open} className="gap-1.5 px-2">
+            <Clock3 aria-hidden />
+            Send later
+            {props.keyHint}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="w-76" aria-label="Send later">
+          {choices.map((c) => (
+            <DropdownMenuItem key={c.id} onSelect={() => props.onPick(c.atMs)}>
+              <span className="flex-1">{c.label}</span>
+              <span className="text-subtle-foreground tabular-nums">{c.when}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setPicking(true)}>Pick a time…</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">{SEND_LATER_CONDITION}</p>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {picking ? (
+        <PickTimeDialog
+          open
+          nowMs={props.nowMs}
+          onOpenChange={setPicking}
+          onPick={(ms) => {
+            setPicking(false);
+            props.onPick(ms);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

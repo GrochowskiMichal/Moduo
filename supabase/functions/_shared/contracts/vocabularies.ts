@@ -1821,8 +1821,10 @@ export function normalizeSearchMatch(input: unknown): SearchMatch {
 // ---------------------------------------------------------------------------
 // Mail settings that follow the user (MR-7, specs/mail-rebuild.md decision 16):
 // one owner-scoped row per rule, custom tab, Priority person, blocked sender,
-// Screener decision, sender override, snippet, alias (with its signature) or
-// saved search. Postgres: `email_settings_items.kind` CHECK and
+// Screener decision, sender override, snippet, alias (with its signature),
+// saved search, template (Mail v4, 14 a) or grouped sender (Mail v4, 7 a).
+// Postgres: `email_settings_items.kind` CHECK (widened by
+// 20261128190000_email_settings_template_grouped_sender.sql) and
 // `email_op_settings_upsert`.
 // ---------------------------------------------------------------------------
 
@@ -1836,6 +1838,8 @@ export const EMAIL_SETTINGS_KINDS = [
   "snippet",
   "alias",
   "saved_search",
+  "template",
+  "grouped_sender",
 ] as const;
 export type EmailSettingsKind = (typeof EMAIL_SETTINGS_KINDS)[number];
 export const emailSettingsKindSchema = z.enum(EMAIL_SETTINGS_KINDS);

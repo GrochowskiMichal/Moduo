@@ -6,9 +6,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { undoToast } from "@/lib/undo-toast";
 
 import type { ComposeDeps, SentInfo } from "../compose/session";
+import { showV4UndoSendToast, v4SendTo } from "../v4/undo-send";
 import { KEYED_TOAST } from "./mail-toast";
 
 /** What a send did besides queueing, for the toast's tail. */
@@ -70,6 +72,8 @@ type ShowSent = NonNullable<ComposeDeps["showSent"]>;
 export function useUndoSendToast(opts: {
   now: () => number;
   nameFor: (email: string) => string | null;
+  /** Mail v4: "Sending to Ana Ruiz in 4 s" with a countdown bar and Undo ⌘Z (#undo-send). */
+  v4?: boolean;
 }) {
   const sent = useRef<ShowSent | undefined>(undefined);
   const pending = useRef<{ id: string | number; untilMs: number; undo: () => void } | null>(null);
@@ -79,11 +83,22 @@ export function useUndoSendToast(opts: {
   });
   useEffect(() => {
     sent.current = (handle, actions, info) => {
-      const { now, nameFor } = live.current;
+      const { now, nameFor, v4 } = live.current;
       const settle = (run: () => void) => () => {
         pending.current = null;
         run();
       };
+      if (v4) {
+        const id = showV4UndoSendToast({
+          to: v4SendTo(info.to, nameFor),
+          untilMs: handle.sendAtMs,
+          now,
+          undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
+          onUndo: settle(actions.undo),
+        });
+        pending.current = { id, untilMs: handle.sendAtMs, undo: actions.undo };
+        return;
+      }
       const id = showUndoSendToast({
         info,
         firstName: recipientFirstName(info.to, nameFor),

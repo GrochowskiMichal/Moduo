@@ -28,6 +28,7 @@ import {
   Printer,
   Reply,
   ReplyAll,
+  Send,
 } from "lucide-react";
 import { type ComponentType, Fragment } from "react";
 
@@ -65,7 +66,8 @@ export type V4ReaderAction =
   | "unread"
   | "mute"
   | "spam"
-  | "delete";
+  | "delete"
+  | "send-again";
 
 type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
@@ -87,6 +89,8 @@ function menuGroups(o: {
   pinned: boolean;
   unread: boolean;
   muted: boolean;
+  /** The newest message is yours: "Send again" opens a copy as a new draft (#sent). */
+  sentByYou?: boolean;
 }) {
   const groups: MenuEntry[][] = [
     [
@@ -103,6 +107,7 @@ function menuGroups(o: {
     [
       { action: "reply-all", label: "Reply all", key: "a", icon: ReplyAll },
       { action: "forward", label: "Forward", key: "f", icon: Forward },
+      ...(o.sentByYou ? [{ action: "send-again" as const, label: "Send again", icon: Send }] : []),
       { action: "move", label: "Move to…", key: "m", icon: FolderInput },
       ...(o.sender
         ? [{ action: "group" as const, label: `Group mail from ${o.sender}`, icon: Layers }]
@@ -125,7 +130,13 @@ export type V4ReaderToolbarProps = {
   /** Full only: "1 of 7" with previous and next. */
   position: { text: string; onPrev?: () => void; onNext?: () => void } | null;
   onAction: (action: V4ReaderAction) => void;
-  menu: { sender: string | null; pinned: boolean; unread: boolean; muted: boolean };
+  menu: {
+    sender: string | null;
+    pinned: boolean;
+    unread: boolean;
+    muted: boolean;
+    sentByYou?: boolean;
+  };
   /** A reply is open below: Done steps back from the primary look. */
   composing?: boolean;
 };

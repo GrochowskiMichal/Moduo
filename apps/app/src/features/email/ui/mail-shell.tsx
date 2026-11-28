@@ -196,6 +196,8 @@ export type MailShellProps = {
   /** v4: the reader slot holds something that isn't a conversation (a new email,
    *  Subscriptions, Attachments): in Full it takes the list's place. */
   readerTaken?: boolean;
+  /** Mail v4: Esc after the selection closes the composer (keeping the draft); true if it did. */
+  closeComposer?: () => boolean;
   /** v4: leaves Subscriptions or Attachments (Esc, the back button). */
   onCloseReaderSlot?: () => void;
 };
@@ -233,6 +235,7 @@ export function MailShell({
   v4 = false,
   right,
   readerTaken = false,
+  closeComposer,
   onCloseReaderSlot,
 }: MailShellProps) {
   const engine = useMailStore(selEngine, store) as ReturnType<MailStore["getState"]>["engine"];
@@ -581,6 +584,7 @@ export function MailShell({
     keyFor,
     onIntent,
     readerTaken,
+    closeComposer,
     onCloseReaderSlot,
     onOpenSubscriptions,
     onRetryAccount,

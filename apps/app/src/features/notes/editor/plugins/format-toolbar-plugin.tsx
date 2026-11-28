@@ -17,7 +17,10 @@
  */
 
 import { $isCodeNode } from "@lexical/code";
+import { INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND } from "@lexical/list";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $createHeadingNode, $createQuoteNode } from "@lexical/rich-text";
+import { $setBlocksType } from "@lexical/selection";
 import {
   $getRoot,
   $getSelection,
@@ -28,10 +31,22 @@ import {
   KEY_DOWN_COMMAND,
   KEY_MODIFIER_COMMAND,
   type LexicalNode,
+  type RangeSelection,
   SELECTION_CHANGE_COMMAND,
   type TextFormatType,
 } from "lexical";
-import { Bold, Code, Italic, Link2, MessageSquarePlus, Strikethrough } from "lucide-react";
+import {
+  Bold,
+  Code,
+  Heading2,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  MessageSquarePlus,
+  Quote,
+  Strikethrough,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
@@ -106,16 +121,38 @@ function inCodeBlock(node: LexicalNode | null): boolean {
   return false;
 }
 
+/** The block buttons a surface can add (Mail v4's composer: lists, quote, heading). */
+const BLOCKS = [
+  { id: "ul", label: "Bulleted list", icon: List },
+  { id: "ol", label: "Numbered list", icon: ListOrdered },
+  { id: "quote", label: "Quote", icon: Quote },
+  { id: "h2", label: "Heading", icon: Heading2 },
+] as const;
+
 export function FormatToolbarPlugin({
   editable,
   link = false,
   comment = false,
+  titleLine = true,
+  formats,
+  blocks = false,
+  skip,
 }: {
   editable: boolean;
   /** Show "Link ⌘K" (the link dialog is mounted, NR-4). */
   link?: boolean;
   /** Show "Comment" (anchored threads, NR-8). */
   comment?: boolean;
+  /** The first line is a title that takes no formatting (a note's name). Off for
+   *  surfaces whose first line is ordinary text (Mail v4's composer, "Hi Ana,"). */
+  titleLine?: boolean;
+  /** Which inline formats show, in order (default: all four). */
+  formats?: ReadonlyArray<TextFormatType & keyof Formats>;
+  /** Add the block buttons: bulleted and numbered list, quote and heading. */
+  blocks?: boolean;
+  /** Runs inside the editor read: true keeps the bar away from this selection (Mail
+   *  v4: a template blank Tab selected, to be typed over, not formatted). */
+  skip?: (selection: RangeSelection) => boolean;
 }) {
   const [editor] = useLexicalComposerContext();
   const [state, setState] = useState<ToolbarState | null>(null);
@@ -123,8 +160,12 @@ export function FormatToolbarPlugin({
   const selectingRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
   const commentRef = useRef(comment);
+  const titleLineRef = useRef(titleLine);
+  const skipRef = useRef(skip);
   useEffect(() => {
     commentRef.current = comment;
+    titleLineRef.current = titleLine;
+    skipRef.current = skip;
   });
 
   const recompute = useCallback(() => {
@@ -142,10 +183,15 @@ export function FormatToolbarPlugin({
         setState(null);
         return;
       }
+      if (skipRef.current?.(selection)) {
+        setState(null);
+        return;
+      }
       // The title line takes no formatting (it is the note's name).
       const root = $getRoot();
       const first = root.getFirstChild();
       if (
+        titleLineRef.current &&
         first &&
         selection.anchor.getNode().getTopLevelElement()?.is(first) &&
         selection.focus.getNode().getTopLevelElement()?.is(first)
@@ -337,6 +383,19 @@ export function FormatToolbarPlugin({
 
   if (!editable || !state) return null;
 
+  const applyBlock = (id: (typeof BLOCKS)[number]["id"]) => {
+    if (id === "ul") editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined);
+    else if (id === "ol") editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
+    else
+      editor.update(() => {
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) return;
+        $setBlocksType(selection, () =>
+          id === "quote" ? $createQuoteNode() : $createHeadingNode("h2"),
+        );
+      });
+  };
+
   // A toolbar is one tab stop walked with ← →; Esc hands focus back to the text.
   const onBarKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const buttons = [...(barRef.current?.querySelectorAll<HTMLElement>("button") ?? [])];
@@ -372,23 +431,25 @@ export function FormatToolbarPlugin({
         setState(null);
       }}
     >
-      {ACTIONS.map(({ format, label, icon }) => {
-        const active = state.formats[format];
-        return (
-          <IconButton
-            key={format}
-            icon={icon}
-            label={label}
-            aria-pressed={active}
-            className={active ? "text-foreground" : "text-muted-foreground"}
-            onPointerDown={(e) => {
-              // Keep the editor's focus + selection through the click.
-              e.preventDefault();
-            }}
-            onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)}
-          />
-        );
-      })}
+      {(formats ? ACTIONS.filter((a) => formats.includes(a.format)) : ACTIONS).map(
+        ({ format, label, icon }) => {
+          const active = state.formats[format];
+          return (
+            <IconButton
+              key={format}
+              icon={icon}
+              label={label}
+              aria-pressed={active}
+              className={active ? "text-foreground" : "text-muted-foreground"}
+              onPointerDown={(e) => {
+                // Keep the editor's focus + selection through the click.
+                e.preventDefault();
+              }}
+              onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, format)}
+            />
+          );
+        },
+      )}
       {link ? (
         <IconButton
           icon={Link2}
@@ -398,6 +459,18 @@ export function FormatToolbarPlugin({
           onClick={() => editor.dispatchCommand(OPEN_LINK_DIALOG_COMMAND, undefined)}
         />
       ) : null}
+      {blocks
+        ? BLOCKS.map(({ id, label, icon }) => (
+            <IconButton
+              key={id}
+              icon={icon}
+              label={label}
+              className="text-muted-foreground"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => applyBlock(id)}
+            />
+          ))
+        : null}
       {comment ? (
         <IconButton
           icon={MessageSquarePlus}

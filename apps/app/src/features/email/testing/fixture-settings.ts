@@ -72,7 +72,11 @@ export function fixtureSettingsItems(scenario: readonly string[]): EmailSettings
     SNIPPETS.forEach((s, i) => out.push(item(`snippet-${s.name}`, "snippet", i, s)));
   }
   // v4: the left panel's saved searches; Fjordline is a tab (6 a). `long` adds the
-  // five more tabs and searches `#long` draws.
+  // five more tabs and searches `#long` draws. The composer's aliases, `;;` snippets
+  // and templates are the frames' (#reply, #snippets, #templates, 2a:composer-from).
+  if (on.has("v4")) {
+    out.push(...v4ComposerItems());
+  }
   if (on.has("v4")) {
     const searches = on.has("long")
       ? [...V4_SAVED_SEARCHES, ...V4_LONG_SAVED_SEARCHES]
@@ -90,5 +94,120 @@ export function fixtureClassify(scenario: readonly string[]): FakeClassifyOption
   if (!scenario.includes("customTabs")) return {};
   return {
     customTabs: CUSTOM_TABS.map((t) => ({ id: t.id, senders: [], domains: t.domains })),
+  };
+}
+
+/** The v4 world's From addresses (2a:composer-from): the studio's address with its
+ *  automatic Bcc (16 b, #new-email), the studio's hello@ alias and Home's address. */
+const V4_ALIASES = [
+  {
+    id: "alias-v4-nw",
+    accountId: "acc-northwind",
+    address: "maciej@northwind.studio",
+    name: "Maciej",
+    isDefault: true,
+    signatureHtml: "<p>Maciej<br>Northwind Studio</p>",
+    autoBcc: ["log@crm.example"],
+  },
+  {
+    id: "alias-v4-hello",
+    accountId: "acc-northwind",
+    address: "hello@northwind.studio",
+    name: "Northwind Studio",
+    isDefault: false,
+    signatureHtml: "<p>The Northwind Studio team</p>",
+  },
+  {
+    id: "alias-v4-home",
+    accountId: "acc-home",
+    address: "maciej.g@mailbox.example",
+    name: "Maciej",
+    isDefault: true,
+    signatureHtml: "<p>Maciej</p>",
+  },
+];
+
+/** `;;ter` offers these two (#snippets). */
+const V4_SNIPPETS = [
+  { name: "terms", body: "Payment terms, 14 days from the invoice date." },
+  { name: "terminal", body: "Terminal screen sizes: 3 portrait screens, 1080 by 1920." },
+  { name: "thanks", body: "Thanks {first name}, that works for me. I'll confirm by Friday." },
+];
+
+/** The template picker's list (#templates): three as drawn and one more. */
+const V4_TEMPLATES = [
+  {
+    name: "Answer: proposal questions",
+    body: "Hi {first name},\n\nThanks for your questions on the {topic}. Here's where we are:\n\n{status}",
+  },
+  {
+    name: "Invoice reminder",
+    subject: "Invoice {invoice}",
+    body: "Hi {first name},\n\nA friendly reminder that invoice {invoice} is due this week. Thanks!",
+  },
+  {
+    name: "New client onboarding",
+    subject: "Welcome to Northwind Studio",
+    body: "Hi {first name},\n\nWelcome aboard. Attached are our working agreement and the brief template.",
+    files: [
+      { filename: "working-agreement.pdf", size: 240_000 },
+      { filename: "brief-template.docx", size: 61_000 },
+    ],
+  },
+  {
+    name: "Weekly status",
+    body: "Hi all,\n\nThis week: {status}\n\nNext week: {next}",
+  },
+];
+
+function v4ComposerItems(): EmailSettingsItem[] {
+  return [
+    ...V4_ALIASES.map((a, i) => {
+      const { id, ...value } = a;
+      return item(id, "alias", i, value);
+    }),
+    ...V4_SNIPPETS.map((sn, i) => item(`snippet-v4-${sn.name}`, "snippet", i, sn)),
+    ...V4_TEMPLATES.map((t, i) => item(`template-v4-${i}`, "template", i, t)),
+  ];
+}
+
+/**
+ * The composer's cross-module stand-ins in the v4 world (MV4-4): the Contacts group
+ * #new-email draws ("Fjordline team (3)"; Contacts has no groups API yet) and the
+ * booking links `/book` offers (#book; Calendar has no list of them for Mail yet).
+ */
+export function v4ComposeWorld(scenario: readonly string[]): {
+  groups: { id: string; name: string; members: { name: string; email: string }[] }[];
+  bookingLinks: { id: string; name: string; url: string; detail: string }[];
+} {
+  if (!scenario.includes("v4")) return { groups: [], bookingLinks: [] };
+  return {
+    groups: [
+      {
+        id: "group-fjordline",
+        name: "Fjordline team",
+        members: [
+          { name: "Ana Ruiz", email: "ana@fjordline.example" },
+          { name: "Jonas Berg", email: "jonas@fjordline.example" },
+          { name: "Mia Holm", email: "mia.holm@fjordline.example" },
+        ],
+      },
+    ],
+    bookingLinks: scenario.includes("noBookingLink")
+      ? []
+      : [
+          {
+            id: "book-rebrand",
+            name: "Rebrand walkthrough",
+            url: "https://moduo.app/b/northwind/rebrand",
+            detail: "1 hour, next 2 weeks",
+          },
+          {
+            id: "book-intro",
+            name: "Intro call",
+            url: "https://moduo.app/b/northwind/intro",
+            detail: "30 minutes, next week",
+          },
+        ],
   };
 }

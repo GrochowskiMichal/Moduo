@@ -4,6 +4,7 @@
 // an empty input removes the last one. "Cc Bcc" reveals the other two fields;
 // they show on their own when they already hold someone (reply all keeps Cc).
 
+import { Users } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,9 @@ function useSuggestions(
   });
 }
 
+/** Mail v4 (16 b): a Contacts group as a recipient, one chip over its people's addresses. */
+export type RecipientGroup = { id: string; name: string; members: readonly Person[] };
+
 type FieldProps = {
   label: "To" | "Cc" | "Bcc";
   value: string;
@@ -69,7 +73,17 @@ type FieldProps = {
   autoFocus?: boolean;
   /** Right of the field (the To row's "Cc Bcc" reveal). */
   trailing?: ReactNode;
+  /** Mail v4: groups in this field, drawn as one chip ("Fjordline team (3)") and their names. */
+  groups?: readonly RecipientGroup[];
+  onRemoveGroup?: (id: string) => void;
+  /** Mail v4: groups that match what is typed, offered above the people. */
+  groupSuggest?: (query: string) => readonly RecipientGroup[];
+  onPickGroup?: (group: RecipientGroup) => void;
+  /** Mail v4: addresses the From address adds by itself, with the note after them. */
+  auto?: { emails: readonly string[]; note: string };
 };
+
+const GROUP_PREFIX = "group:";
 
 function SuggestionList({
   label,
@@ -78,7 +92,7 @@ function SuggestionList({
   onPick,
 }: {
   label: string;
-  hits: RecipientCandidate[];
+  hits: (RecipientCandidate & { detail?: string })[];
   active: number;
   onPick: (p: RecipientCandidate) => void;
 }) {
@@ -107,7 +121,9 @@ function SuggestionList({
           }}
         >
           <span className="truncate text-foreground">{p.name || p.email}</span>
-          {p.name ? (
+          {p.detail ? (
+            <span className="truncate text-xs text-muted-foreground">{p.detail}</span>
+          ) : p.name ? (
             <span className="truncate text-xs text-muted-foreground">{p.email}</span>
           ) : null}
         </li>
@@ -122,12 +138,26 @@ export function RecipientField(props: FieldProps) {
   const [draft, setDraft] = useState("");
   const [active, setActive] = useState(0);
   const entries = splitEntries(value);
-  const hits = useSuggestions(
+  const people = useSuggestions(
     draft,
     props.suggest,
     props.contacts ?? [],
     entries.map((e) => addressEmail(e)),
   );
+  const groups = props.groups ?? [];
+  const grouped = new Set(groups.flatMap((g) => g.members.map((m) => m.email.toLowerCase())));
+  const auto = new Set((props.auto?.emails ?? []).map((e) => e.toLowerCase()));
+  const groupHits =
+    draft.trim() && props.groupSuggest
+      ? props.groupSuggest(draft.trim()).map((g) => ({
+          name: `${g.name} (${g.members.length})`,
+          email: `${GROUP_PREFIX}${g.id}`,
+          detail: g.members.map((m) => m.name || m.email).join(", "),
+          count: 0,
+          isContact: false,
+        }))
+      : [];
+  const hits = [...groupHits, ...people] as (RecipientCandidate & { detail?: string })[];
 
   const commit = (entry: string) => {
     const text = entry.trim();
@@ -135,7 +165,17 @@ export function RecipientField(props: FieldProps) {
     setDraft("");
     setActive(0);
   };
-  const pick = (p: RecipientCandidate) => commit(personEntry(p));
+  const pick = (p: RecipientCandidate) => {
+    if (p.email.startsWith(GROUP_PREFIX)) {
+      const id = p.email.slice(GROUP_PREFIX.length);
+      const group = props.groupSuggest?.(draft.trim()).find((g) => g.id === id);
+      setDraft("");
+      setActive(0);
+      if (group) props.onPickGroup?.(group);
+      return;
+    }
+    commit(personEntry(p));
+  };
 
   const move = (step: number) => setActive((a) => (a + step + hits.length) % hits.length);
   const take = () => {
@@ -169,18 +209,44 @@ export function RecipientField(props: FieldProps) {
     <div className="relative flex min-h-(--ctrl-h-sm) items-center gap-2 border-b border-hairline px-3 text-sm">
       <span className="w-12 shrink-0 text-xs text-muted-foreground">{label}</span>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 py-1">
-        {entries.map((entry, i) => (
-          <Chip
-            key={`${entry}-${i}`}
-            size="xs"
-            shape="full"
-            title={addressEmail(entry) || entry}
-            onRemove={() => onChange(removeEntryAt(value, i))}
-            removeLabel={`Remove ${entryLabel(entry)}`}
-          >
-            {entryLabel(entry)}
-          </Chip>
+        {groups.map((g) => (
+          <span key={g.id} className="flex min-w-0 items-center gap-1.5">
+            <Chip
+              size="xs"
+              shape="full"
+              icon={Users}
+              title={g.members.map((m) => m.email).join(", ")}
+              onRemove={props.onRemoveGroup ? () => props.onRemoveGroup?.(g.id) : undefined}
+              removeLabel={`Remove ${g.name}`}
+            >
+              {`${g.name} (${g.members.length})`}
+            </Chip>
+            <span className="truncate text-xs text-subtle-foreground">
+              {g.members.map((m) => m.name || m.email).join(", ")}
+            </span>
+          </span>
         ))}
+        {entries.map((entry, i) =>
+          grouped.has(addressEmail(entry)) ? null : (
+            <Chip
+              key={`${entry}-${i}`}
+              size="xs"
+              shape="full"
+              title={addressEmail(entry) || entry}
+              onRemove={() => onChange(removeEntryAt(value, i))}
+              removeLabel={
+                auto.has(addressEmail(entry))
+                  ? "Remove from this email"
+                  : `Remove ${entryLabel(entry)}`
+              }
+            >
+              {entryLabel(entry)}
+            </Chip>
+          ),
+        )}
+        {props.auto && entries.some((e) => auto.has(addressEmail(e))) ? (
+          <span className="text-xs text-subtle-foreground">{props.auto.note}</span>
+        ) : null}
         <Input
           variant="bare"
           size="sm"

@@ -42,6 +42,22 @@ export type ComposeState = {
   doneOnSend: boolean | null;
   lastError: string | null;
   saved: DraftSaved;
+  /** Mail v4: the plain-text part, written from the editor's tree (else read from the HTML). */
+  bodyText?: string | null;
+  /** Mail v4: the addresses the replied-to email was sent to (the From picker's "sent to this"). */
+  addressedTo?: string[];
+  /** Mail v4: Contacts groups picked as recipients, shown as one chip over their addresses. */
+  groups?: ComposeGroup[];
+  /** Mail v4: the Bcc addresses the From address adds by itself (16 b). */
+  autoBcc?: string[];
+};
+
+/** A Contacts group as a recipient (16 b): its addresses sit in `to` (or `cc`). */
+export type ComposeGroup = {
+  id: string;
+  name: string;
+  field: "to" | "cc";
+  members: { name: string; email: string }[];
 };
 
 export type ComposeOpenSpec = Omit<
@@ -97,7 +113,7 @@ export function toDraftDoc(s: ComposeState): MailDraftDoc {
     cc: splitAddresses(s.cc),
     bcc: splitAddresses(s.bcc),
     subject: s.subject,
-    text: htmlToPlainText(s.bodyHtml),
+    text: s.bodyText ?? htmlToPlainText(s.bodyHtml),
     html: s.bodyHtml,
     inReplyTo: s.inReplyTo,
     references: s.references,
@@ -253,6 +269,42 @@ export function createComposeSession(deps: ComposeDeps) {
     defaultDoneOnSend,
     /** Esc / switching away keeps the draft; Discard drops it. */
     close,
+    /**
+     * Mail v4 pop-out (24 a): hands the active compose over to another session (the
+     * popped-out window's, or back) once its saves have landed, without saving or
+     * discarding it again. Answers the state to open there, with its draft id.
+     */
+    async release(): Promise<ComposeState | null> {
+      const prev = active;
+      if (!prev) return null;
+      await save(prev);
+      await saving;
+      active = null;
+      emit();
+      return { ...prev, draftId: prev.draftId ?? ids.get(prev.key) ?? null };
+    },
+    /** Mail v4 Send later (⌘⇧L): queues the draft for `sendAtMs` through `scheduleSend`. */
+    async schedule(sendAtMs: number): Promise<SendResult> {
+      const s = active;
+      if (!s) return { ok: false, reason: "Nothing to send." };
+      if (!deps.port.scheduleSend) return { ok: false, reason: "Send later isn't available here." };
+      if (recipientCount(s) === 0) return { ok: false, reason: "Add a recipient." };
+      await save(s);
+      await saving;
+      if (!s.draftId) return { ok: false, reason: "The draft couldn't be saved." };
+      const handle = await deps.port.scheduleSend({ draftId: s.draftId, sendAtMs });
+      active = null;
+      emit();
+      return { ok: true, handle };
+    },
+    /** Mail v4: reopens a compose handed back by `release` (or a scheduled send's Undo). */
+    async adopt(state: ComposeState): Promise<ComposeState> {
+      if (active) await close({ keepDraft: true });
+      if (state.draftId) ids.set(state.key, state.draftId);
+      active = { ...state };
+      emit();
+      return active;
+    },
     flush: () => saving,
     /** Sends; `done` (⌘⇧↩, Send & Done) marks the thread Done whatever the box says. */
     async send(

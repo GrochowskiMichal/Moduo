@@ -95,5 +95,8 @@ function EngineMailPage(props: DeepLink) {
 
 function WiredMailPage(props: DeepLink) {
   const wiring = useMailPageWiring();
-  return <MailPage {...props} {...wiring} />;
+  const navigate = useNavigate();
+  // `/book` with no booking link offers Open Calendar (Mail v4, 30 b).
+  const openCalendar = useCallback(() => void navigate({ to: "/calendar" }), [navigate]);
+  return <MailPage {...props} {...wiring} onOpenCalendar={openCalendar} />;
 }

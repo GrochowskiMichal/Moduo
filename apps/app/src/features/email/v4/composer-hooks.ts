@@ -1,0 +1,388 @@
+// Mail v4 composer's state and actions (mail-composer-v4.tsx draws them): files and
+// inline images with their upload progress, the body with its signature, From with its
+// signature and automatic Bcc, Contacts groups, booking links, sending (Send, Send &
+// Done, Send later, the blank question, waiting for an upload), templates, the size
+// banner's ways out and the composer's keys.
+
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+
+import { addressEmail, htmlToPlainText } from "../compose";
+import { addEntry, personEntry, removeEntryAt, splitEntries } from "../compose/address-list";
+import { type MailAlias, swapSignature } from "../compose/aliases";
+import type { RecipientGroup } from "../compose/recipient-field";
+import type { ComposeGroup } from "../compose/session";
+import { checkSendSize } from "../compose/size-limit";
+import { snippetRecipient } from "../compose/snippets";
+import {
+  type BookingLink,
+  caretRect,
+  type ComposerBodyChange,
+  type ComposerEditorApi,
+} from "./composer-editor";
+import type { BodyProps, MailComposerV4Props } from "./mail-composer-v4";
+import { templateLines, templateSubject, type V4Template } from "./templates";
+
+export type Upload = { key: string; filename: string; size: number; loaded: number };
+
+/** Files and inline images: staged through the port (with progress where it can). */
+export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | null }) {
+  const { session, port } = p;
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const stage = async (file: File, key: string): Promise<string | null> => {
+    if (!port) return null;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const progress = port.stageAttachmentProgress?.bind(port);
+    if (progress)
+      return progress(bytes, (loaded) =>
+        setUploads((list) => list.map((u) => (u.key === key ? { ...u, loaded } : u))),
+      );
+    return port.stageAttachment(bytes);
+  };
+  const add = async (files: File[], inline: boolean) => {
+    for (const file of files) {
+      const key = crypto.randomUUID();
+      const filename = file.name || (inline ? "pasted-image.png" : "file");
+      if (!inline) setUploads((list) => [...list, { key, filename, size: file.size, loaded: 0 }]);
+      const id = await stage(file, key).catch(() => null);
+      setUploads((list) => list.filter((u) => u.key !== key));
+      if (!id) continue;
+      const contentType = file.type || "application/octet-stream";
+      const current = session.active?.attachments ?? [];
+      const att = {
+        id,
+        filename,
+        contentType,
+        size: file.size,
+        ...(inline ? { contentId: id } : {}),
+      };
+      void session.update({ attachments: [...current, att] });
+      if (inline)
+        editor.current?.insertImage({
+          contentId: id,
+          alt: filename,
+          previewUrl: URL.createObjectURL(file),
+        });
+    }
+  };
+  const pick = async () => {
+    if (!port) return;
+    const picked = await port.pickAttachments();
+    if (picked.length === 0) return;
+    const current = session.active?.attachments ?? [];
+    void session.update({
+      attachments: [
+        ...current,
+        ...picked.map((f) => ({ ...f, contentType: "application/octet-stream" })),
+      ],
+    });
+  };
+  return {
+    uploads,
+    onFiles: (images: File[], others: File[]) => {
+      void add(images, true);
+      void add(others, false);
+    },
+    pick: port ? () => void pick() : undefined,
+  };
+}
+
+/** The body: the editor's HTML and text with the From address's signature after them. */
+export function useBody(p: BodyProps, alias: MailAlias | null) {
+  const { session, state } = p;
+  const [initialHtml] = useState(() => swapSignature(state.bodyHtml, null));
+  const [openBlanks, setOpenBlanks] = useState(0);
+  const latest = useRef<{ html: string; text: string }>({
+    html: initialHtml,
+    text: htmlToPlainText(initialHtml),
+  });
+  const sigText = (a: MailAlias | null) =>
+    a?.signatureHtml.trim() ? htmlToPlainText(a.signatureHtml) : "";
+  const compose = (html: string, text: string, a: MailAlias | null) => {
+    const sig = sigText(a);
+    return { bodyHtml: swapSignature(html, a), bodyText: sig ? `${text}\n\n${sig}` : text };
+  };
+  const onChange = (c: ComposerBodyChange) => {
+    latest.current = { html: c.html, text: c.text };
+    setOpenBlanks(c.openBlanks);
+    const current = session.active;
+    // An inline image taken out of the body leaves the attachments too.
+    const kept = new Set(c.images);
+    const attachments = (current?.attachments ?? []).filter(
+      (a) => !a.contentId || kept.has(a.contentId),
+    );
+    const patch = compose(c.html, c.text, alias);
+    void session.update(
+      attachments.length === (current?.attachments.length ?? 0) ? patch : { ...patch, attachments },
+    );
+  };
+  return { initialHtml, openBlanks, onChange, latest, compose };
+}
+
+/** From: the address, its signature and its automatic Bcc move together (15 b, 16 b). */
+export function useFrom(p: BodyProps, body: ReturnType<typeof useBody>) {
+  const { session, state } = p;
+  const alias = p.aliases.find((a) => a.address === state.fromAddr) ?? null;
+  const applyAuto = (bcc: string, prev: readonly string[], next: readonly string[]) => {
+    let out = bcc;
+    for (const addr of prev) {
+      const at = splitEntries(out).findIndex((e) => addressEmail(e) === addr.toLowerCase());
+      if (at >= 0) out = removeEntryAt(out, at);
+    }
+    for (const addr of next) out = addEntry(out, addr);
+    return out;
+  };
+  // The address the compose opened with adds its automatic Bcc once.
+  const autoKey = state.key;
+  const seeded = useRef<string | null>(null);
+  useEffect(() => {
+    if (seeded.current === autoKey) return;
+    seeded.current = autoKey;
+    const want = alias?.autoBcc ?? [];
+    if (state.autoBcc !== undefined || want.length === 0) return;
+    void session.update({ bcc: applyAuto(state.bcc, [], want), autoBcc: [...want] });
+  });
+  const pick = (next: MailAlias) => {
+    const { html, text } = body.latest.current;
+    const prevAuto = state.autoBcc ?? [];
+    const nextAuto = next.autoBcc ?? [];
+    void session.update({
+      accountId: next.accountId || state.accountId,
+      fromAddr: next.address,
+      fromName: next.name || state.fromName,
+      ...body.compose(html, text, next),
+      bcc: applyAuto(state.bcc, prevAuto, nextAuto),
+      autoBcc: [...nextAuto],
+    });
+  };
+  return { alias, pick };
+}
+
+/** Groups in a field: their people's addresses sit in it, one chip draws them. */
+export function useGroups(p: BodyProps) {
+  const { session, state } = p;
+  const groups = state.groups ?? [];
+  const pickGroup = (field: "to" | "cc", g: RecipientGroup) => {
+    if (groups.some((x) => x.id === g.id)) return;
+    const withAddress = g.members.filter((m) => m.email);
+    let value = state[field];
+    for (const m of withAddress) value = addEntry(value, personEntry(m));
+    const next: ComposeGroup = {
+      id: g.id,
+      name: g.name,
+      field,
+      members: g.members.map((m) => ({ ...m })),
+    };
+    void session.update({ [field]: value, groups: [...groups, next] });
+  };
+  const removeGroup = (id: string) => {
+    const g = groups.find((x) => x.id === id);
+    if (!g) return;
+    let value = state[g.field];
+    for (const m of g.members) {
+      const at = splitEntries(value).findIndex((e) => addressEmail(e) === m.email.toLowerCase());
+      if (at >= 0) value = removeEntryAt(value, at);
+    }
+    void session.update({ [g.field]: value, groups: groups.filter((x) => x.id !== id) });
+  };
+  const suggest = (q: string) => {
+    const low = q.toLowerCase();
+    return p.groups.filter(
+      (g) => g.name.toLowerCase().includes(low) && !groups.some((x) => x.id === g.id),
+    );
+  };
+  /** "Mia Holm has no address, left out." for a member without one. */
+  const leftOut = groups.flatMap((g) => g.members.filter((m) => !m.email).map((m) => m.name));
+  return { groups, pickGroup, removeGroup, suggest, leftOut };
+}
+
+export function useBookingLinks(load: MailComposerV4Props["loadBookingLinks"]) {
+  const [links, setLinks] = useState<BookingLink[] | null>(load ? null : []);
+  useEffect(() => {
+    if (!load) return;
+    let gone = false;
+    void load().then(
+      (l) => !gone && setLinks(l),
+      () => !gone && setLinks([]),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [load]);
+  return links;
+}
+
+type Pending = { done: boolean } | null;
+
+/** Send, Send & Done and Send later, with what can stop them on the way. */
+export function useSending(
+  p: BodyProps,
+  body: ReturnType<typeof useBody>,
+  files: ReturnType<typeof useFiles>,
+  editor: { current: ComposerEditorApi | null },
+) {
+  const { session, state } = p;
+  const [error, setError] = useState<string | null>(null);
+  const [askBlanks, setAskBlanks] = useState<Pending>(null);
+  const [waiting, setWaiting] = useState<Pending>(null);
+  const [sizeFail, setSizeFail] = useState(false);
+  const run = async (opts: { done: boolean }, force = false) => {
+    setError(null);
+    if (files.uploads.length > 0) {
+      setWaiting(opts);
+      return;
+    }
+    if (!force && body.openBlanks > 0) {
+      setAskBlanks(opts);
+      return;
+    }
+    setAskBlanks(null);
+    if (p.sizeLimit) {
+      const size = checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, p.sizeLimit);
+      if (!size.ok) {
+        setSizeFail(true);
+        return;
+      }
+    }
+    // Explicit either way: v4 has Send and Send & Done side by side, so Settings'
+    // "Done on send" doesn't turn a plain Send into Send & Done.
+    const res = await session.send(p.sizeLimit, { done: opts.done });
+    if (!res.ok) setError(res.reason);
+  };
+  // "Sends when the upload finishes".
+  const uploading = files.uploads.length > 0;
+  useEffect(() => {
+    if (waiting && !uploading) {
+      const opts = waiting;
+      setWaiting(null);
+      void run(opts);
+    }
+  });
+  const schedule = async (atMs: number) => {
+    setError(null);
+    const res = await session.schedule(atMs);
+    if (!res.ok) setError(res.reason);
+  };
+  return {
+    error,
+    askBlanks,
+    waiting,
+    sizeFail,
+    clearSizeFail: () => setSizeFail(false),
+    send: (done = false) => void run({ done }),
+    sendAnyway: () => askBlanks && void run(askBlanks, true),
+    keepWriting: () => {
+      setAskBlanks(null);
+      editor.current?.selectOpenBlank();
+    },
+    schedule: (atMs: number) => void schedule(atMs),
+  };
+}
+
+/** The Send row sticks over the reader's bottom: the line being written stays above it. */
+export function useCaretClear(inline: boolean, section: { current: HTMLElement | null }) {
+  return () => {
+    if (!inline) return;
+    const sel = window.getSelection();
+    const host = section.current;
+    if (!sel || !host || !host.contains(sel.anchorNode)) return;
+    const caret = caretRect();
+    const row = host.querySelector("[data-composer-send-row]")?.getBoundingClientRect();
+    const scroller = host.closest(".pane-scroll");
+    if (!caret || !row || !scroller || caret.height === 0) return;
+    const overlap = caret.bottom + 12 - row.top;
+    if (overlap > 0) scroller.scrollTop += overlap;
+  };
+}
+
+/** A template fills the recipients, the subject of a new email, the body and its files. */
+export function useApplyTemplate(p: BodyProps, editor: { current: ComposerEditorApi | null }) {
+  const { session, state } = p;
+  return (t: V4Template) => {
+    const ctx = {
+      recipient: snippetRecipient(state.to, p.contacts),
+      me: { name: state.fromName ?? "", email: state.fromAddr },
+      subject: state.subject,
+    };
+    let to = state.to;
+    for (const addr of t.to) to = addEntry(to, addr);
+    let cc = state.cc;
+    for (const addr of t.cc) cc = addEntry(cc, addr);
+    const fresh = (state.kind === "new" || state.kind === "forward") && !state.subject.trim();
+    const subject = t.subject && fresh ? templateSubject(t.subject, ctx) : state.subject;
+    // A template's files are named, not stored: stand-ins until the engine can keep them.
+    const added = t.files.map((f) => ({
+      id: `template-file:${t.id}:${f.filename}`,
+      filename: f.filename,
+      contentType: "application/octet-stream",
+      size: f.size,
+    }));
+    void session.update({ to, cc, subject, attachments: [...state.attachments, ...added] });
+    editor.current?.insertTemplate(templateLines(t.body, ctx));
+  };
+}
+
+/** The size banner's two ways out: Remove attachment, and Share as a link. */
+export function useFailureActions(
+  p: BodyProps,
+  sending: ReturnType<typeof useSending>,
+  editor: { current: ComposerEditorApi | null },
+) {
+  const { session, state } = p;
+  const largest = () => {
+    const list = state.attachments.filter((a) => !a.contentId);
+    return list.reduce<(typeof list)[number] | null>(
+      (best, a) => (!best || (a.size ?? 0) > (best.size ?? 0) ? a : best),
+      null,
+    );
+  };
+  const drop = (id: string) =>
+    void session.update({
+      attachments: state.attachments.filter((a) => a.id !== id),
+      lastError: null,
+    });
+  const removeLargest = () => {
+    const big = largest();
+    sending.clearSizeFail();
+    if (big) drop(big.id);
+  };
+  const share = p.port?.shareAttachmentLink?.bind(p.port);
+  const shareLink = share
+    ? () => {
+        const big = largest();
+        if (!big) return;
+        void share({ accountId: state.accountId, id: big.id, filename: big.filename }).then(
+          ({ url }) => {
+            sending.clearSizeFail();
+            editor.current?.appendText(`${big.filename}: ${url}`);
+            drop(big.id);
+          },
+          () => {},
+        );
+      }
+    : undefined;
+  return { removeLargest, shareLink };
+}
+
+/** ⌘↵ Send, ⌘⇧↵ Send & Done, ⌘⇧L Send later, ⌘; Template, ⌘⇧D pop out or put back, Esc. */
+export function useComposerKeys(
+  p: BodyProps,
+  sending: ReturnType<typeof useSending>,
+  open: { later: () => void; template: () => void },
+) {
+  const popped = p.mode === "popped";
+  return (e: KeyboardEvent) => {
+    // Keys from a menu's portal bubble here through React: they're the menu's.
+    if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    const act = (run: () => void) => {
+      e.preventDefault();
+      run();
+    };
+    if (mod && key === "enter") act(() => sending.send(e.shiftKey && !popped));
+    else if (mod && e.shiftKey && key === "l" && p.port?.scheduleSend) act(open.later);
+    else if (mod && !e.shiftKey && key === ";") act(open.template);
+    else if (mod && e.shiftKey && key === "d") act(() => (popped ? p.onPutBack : p.onPopOut)?.());
+    else if (e.key === "Escape") act(() => void p.session.close({ keepDraft: true }));
+  };
+}

@@ -18,6 +18,7 @@ import { endPosition, makeTask } from "../../tasks/helpers";
 import { useTaskCommands, useTasksSelector } from "../../tasks/tasks-context";
 import { createMailSpineCommands } from "../commands/spine";
 import { createMailCommands } from "../commands/triage";
+import type { RecipientGroup } from "../compose/recipient-field";
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import type { MailContactDetail } from "../panels/contact-view";
 import { contactDetailFrom, isDueOn, taskDetailFrom } from "../panels/panel-wiring";
@@ -40,6 +41,9 @@ import {
   type SpineRuntime,
   whoFromLinks,
 } from "../ui/mail-page-wiring";
+import { loadRuntimeBookingLinks } from "../v4/booking-links";
+import type { BookingLink } from "../v4/composer-editor";
+import { templatesFromItems } from "../v4/templates";
 import { useEmailTissue } from "./use-email-tissue";
 
 const EMPTY: never[] = [];
@@ -106,6 +110,29 @@ function useFixtureSettings(): EmailSettingsItem[] {
   return items;
 }
 
+type ComposeWorld = { groups: RecipientGroup[]; bookingLinks: BookingLink[] };
+
+/** Mail v4's composer stand-ins in the fixture's v4 world (groups, booking links). */
+function useFixtureComposeWorld(): ComposeWorld | null {
+  const [world, setWorld] = useState<ComposeWorld | null>(null);
+  useEffect(() => {
+    if (mailEngineMode() !== "fixture") return;
+    let gone = false;
+    void import("../testing/fixture-settings").then((m) => {
+      const w = m.v4ComposeWorld(mailFixtureScenario());
+      if (
+        !gone &&
+        (w.groups.length || w.bookingLinks.length || mailFixtureScenario().includes("v4"))
+      )
+        setWorld(w);
+    });
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return world;
+}
+
 export function useMailPageWiring(): Partial<MailPageProps> {
   const { runtime, userId } = useAuth();
   const { selectedWorkspaceId: workspaceId, modulePermissions } = useWorkspace();
@@ -131,6 +158,7 @@ export function useMailPageWiring(): Partial<MailPageProps> {
   }, [userId]);
   const synced = useSyncExternalStore(mirror?.subscribe ?? noop, mirror?.items ?? (() => EMPTY));
   const labItems = useFixtureSettings();
+  const labCompose = useFixtureComposeWorld();
   const items = useMemo(
     () => (labItems.length ? [...synced, ...labItems] : synced),
     [synced, labItems],
@@ -286,6 +314,19 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     [taskCommands],
   );
 
+  // `/book`: the fixture's links in its v4 world, else Calendar's open booking link.
+  const loadBookingLinks = useCallback(async (): Promise<BookingLink[]> => {
+    if (labCompose) return labCompose.bookingLinks;
+    if (!runtime || !workspaceId || !userId) return [];
+    return loadRuntimeBookingLinks(runtime.calendar, { workspaceId, userId }).catch(
+      (e: unknown) => {
+        console.warn("[mail] booking links:", e);
+        return [];
+      },
+    );
+  }, [labCompose, runtime, workspaceId, userId]);
+  const templates = useMemo(() => templatesFromItems(items), [items]);
+
   const composeContacts = useMemo(
     () => contacts.flatMap((c) => c.emails.map((email) => ({ name: c.name, email }))),
     [contacts],
@@ -298,6 +339,10 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     renderLinkPicker: (args) => <LinkPicker {...args} />,
     aliases: aliasesFromItems(items),
     snippets: snippetsFromItems(items),
+    templates,
+    // Contacts has no groups API yet: the v4 fixture's group stands in (16 b).
+    groups: labCompose?.groups ?? EMPTY,
+    loadBookingLinks,
     customTabs,
     rules,
     priorityPeople,

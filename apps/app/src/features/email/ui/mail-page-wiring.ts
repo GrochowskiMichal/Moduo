@@ -30,7 +30,17 @@ export function aliasesFromItems(items: readonly EmailSettingsItem[]): MailAlias
       name: str(i.value.name),
       isDefault: i.value.isDefault === true,
       signatureHtml: str(i.value.signatureHtml),
+      // The alias value is an open object: an automatic Bcc needs no migration (16 b).
+      ...autoBccOf(i.value.autoBcc),
     }));
+}
+
+function autoBccOf(raw: unknown): { autoBcc?: string[] } {
+  const list = (Array.isArray(raw) ? raw : [])
+    .map(str)
+    .map((a) => a.trim().toLowerCase())
+    .filter((a) => a.includes("@"));
+  return list.length ? { autoBcc: list } : {};
 }
 
 /** `;;` snippets from the settings mirror. */

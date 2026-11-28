@@ -14,6 +14,12 @@ export type MailOutAttachment = {
   /** Opaque staging id from `stageAttachment`/`pickAttachments`; never a file path. */
   id: string;
   size?: number;
+  /**
+   * Mail v4 (MV4-4): an image shown inline in the body, which the HTML names as
+   * `cid:{contentId}`. The engine must send it as an inline part (Content-ID,
+   * multipart/related); until it does, it goes out as an ordinary attachment.
+   */
+  contentId?: string;
 };
 
 export type MailDraftDoc = {
@@ -92,4 +98,28 @@ export type MailComposeEngine = {
   takeMailto?(): Promise<string[]>;
   /** Fires when a new `mailto:` deep link is waiting; returns the unsubscribe. */
   onMailto?(cb: () => void): () => void;
+  /**
+   * Mail v4 Send later (MV4-4 picker, MV4-7 Outbox): queues the draft to send at
+   * `sendAtMs` from this computer (it waits in the Outbox; Undo before then hands
+   * the draft back through `undoSend`). Absent: the composer offers no Send later.
+   */
+  scheduleSend?(input: { draftId: string; sendAtMs: number }): Promise<MailSendHandle>;
+  /**
+   * Mail v4 failed send (B7): uploads a staged attachment and answers a link to it,
+   * for "Share as a link" when a file is over the provider's limit. Absent: the
+   * banner offers only Remove attachment.
+   */
+  shareAttachmentLink?(input: {
+    accountId: string;
+    id: string;
+    filename: string;
+  }): Promise<{ url: string }>;
+  /**
+   * Mail v4 uploading (2a:composer-uploading): `stageAttachment` with progress, for
+   * the per-file bar ("18 of 42 MB"). Absent: the file shows without a bar until staged.
+   */
+  stageAttachmentProgress?(
+    bytes: Uint8Array,
+    onProgress: (loaded: number) => void,
+  ): Promise<string>;
 };

@@ -59,6 +59,7 @@ import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
+import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
 import { SubscriptionsView } from "../views/subscriptions";
 import { useSubscriptionUnsubscribe } from "../views/use-subscription-unsubscribe";
@@ -176,7 +177,7 @@ export type MailPageProps = {
   now?: () => number;
   /** Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards. */
   v4?: boolean;
-};
+} & V4ComposeProps;
 
 /** Changes whenever the Outbox or Drafts places may need a re-read. */
 const selPlaceKey = (s: ReturnType<MailStore["getState"]>) =>
@@ -267,10 +268,10 @@ function useComposeSession(
   // The prop wins, then the provider's (the fixture's), then the runtime's (desktop).
   const provided = useMailStore((s) => s.compose, store);
   const port = compose === undefined ? (provided ?? getRuntime()?.email?.compose ?? null) : compose;
-  const session = useMemo(
+  const deps = useMemo(
     () =>
       port
-        ? createComposeSession({
+        ? ({
             port,
             settings: () => {
               const b = store.getState().behavior;
@@ -290,11 +291,12 @@ function useComposeSession(
               : undefined,
             // The undo-send toast (spec §5): the page fills it (it knows names and the clock).
             showSent: (handle, actions, info) => sent.current?.(handle, actions, info),
-          })
+          } satisfies ComposeDeps)
         : null,
     [port, store, shell, engine, sent],
   );
-  return { port, session };
+  const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
+  return { port, session, deps };
 }
 
 /** Rule and custom-tab names for "Why is this in {Tab}?" (MV-9). */
@@ -327,6 +329,7 @@ export function MailPage({
   onRsvp,
   now = Date.now,
   v4 = false,
+  ...v4Compose
 }: MailPageProps) {
   const engine = useMailStore((s) => s.engine, store);
   const behavior = useMailStore((s) => s.behavior, store);
@@ -354,10 +357,10 @@ export function MailPage({
   }, [initialThreadId, onConsumeThreadDeepLink]);
 
   const names = useRef<(email: string) => string | null>(() => null);
-  const undoSend = useUndoSendToast({ now, nameFor: (email) => names.current(email) });
-  const { port, session } = useComposeSession(compose, store, shell, engine, undoSend.sent);
+  const undoSend = useUndoSendToast({ now, nameFor: (email) => names.current(email), v4 });
+  const { port, session, deps } = useComposeSession(compose, store, shell, engine, undoSend.sent);
   const extras = useComposeExtras({ port, session, engine, accounts });
-  const composer = useComposerSlot({
+  const legacyComposer = useComposerSlot({
     session,
     port,
     engine,
@@ -373,6 +376,28 @@ export function MailPage({
     knownName(email, [contacts, current ? shell.current?.row(current)?.senders : undefined]);
   const placeKey = useMailStore(selPlaceKey, store);
   const notSent = useNotSentThreadIds(port, placeKey);
+  // Mail v4's composer (MV4-4); with v4 off, today's.
+  const v4c = useV4PageComposer({
+    ...v4Compose,
+    enabled: v4,
+    legacy: legacyComposer,
+    session,
+    deps,
+    port,
+    engine,
+    accounts,
+    aliases,
+    snippets,
+    contacts,
+    suggestPeople: extras.suggestPeople,
+    spellCheck: behavior.spellCheck,
+    now,
+    openThread: (threadId) => shell.current?.open(threadId),
+    current,
+    refreshKey: placeKey,
+    draftSpec: draftOpenSpec,
+  });
+  const composer = v4c.composer;
 
   /** Reopens a saved draft (Fix and send, Outbox Edit; AC11); a reply opens under its thread. */
   const openDraft = (draft: MailDraftRow) => {
@@ -433,12 +458,15 @@ export function MailPage({
     const orig = thread?.messages.find((m) => m.id === messageId) ?? thread?.messages.at(-1);
     const addressed = orig ? [...orig.to, ...orig.cc].map((p) => p.email) : [];
     const spec = openWithAlias(
-      composeSpec(kind, thread, account, messageId),
+      { ...composeSpec(kind, thread, account, messageId), addressedTo: addressed },
       aliases ?? [],
       addressed,
     );
+    // v4: a reply opens under its conversation, opened in place in Full (r from the list).
+    if (v4 && spec.threadId) shell.current?.open(spec.threadId);
     await session.open(prefill ? applyMailtoPrefill(spec, prefill) : to ? { ...spec, to } : spec);
   };
+
   const openComposeRef = useRef(openCompose);
   openComposeRef.current = openCompose;
 
@@ -599,6 +627,7 @@ export function MailPage({
     act: (kind, ids) => void shell.current?.act(kind, ids),
     schedule: (id) => createEvent(id),
     canSchedule: !!spine,
+    sendAgain: (id) => void v4c.sendAgain(id),
   });
 
   const sidePanel: MailSidePanelProps = {
@@ -701,6 +730,7 @@ export function MailPage({
           }}
           onCursorChange={setCurrent}
           v4={v4}
+          closeComposer={v4c.close}
           right={v4 ? <MailPanelCard {...sidePanel} day={v4r.day} /> : undefined}
           readerTaken={!!composer.column || subs !== null || files}
           onCloseReaderSlot={
@@ -770,6 +800,7 @@ export function MailPage({
         />
         {v4 ? null : <MailSidePanel {...sidePanel} />}
       </div>
+      {v4c.popped}
       {snooze.picker}
       {move ? (
         <MailMoveDialog

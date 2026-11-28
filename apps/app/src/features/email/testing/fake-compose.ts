@@ -25,7 +25,16 @@ export type FakeComposeEngine = MailComposeEngine & {
 
 /** Compose lab states: a failed send back in Drafts, a queued send, and files over the
  *  provider's limit waiting in the attach picker. */
-export const FAKE_COMPOSE_SCENARIOS = ["sendFailed", "outbox", "tooBig", "sendFailedSize"] as const;
+export const FAKE_COMPOSE_SCENARIOS = [
+  "sendFailed",
+  "outbox",
+  "tooBig",
+  "sendFailedSize",
+  // Mail v4 (MV4-4): the failed sends sit on the v4 world's Ana conversation, and
+  // `uploadStall` holds a big file's staging at 43% (2a:composer-uploading).
+  "v4",
+  "uploadStall",
+] as const;
 export type FakeComposeScenario = (typeof FAKE_COMPOSE_SCENARIOS)[number];
 
 export function isFakeComposeScenario(v: string): v is FakeComposeScenario {
@@ -112,7 +121,8 @@ export function createFakeCompose(
     },
     async undoSend(outboxId) {
       const item = outbox.get(outboxId);
-      if (!item || item.state !== "pending" || now() >= item.notBeforeMs) return { draftId: null };
+      const open = item?.state === "pending" || item?.state === "scheduled";
+      if (!item || !open || now() >= item.notBeforeMs) return { draftId: null };
       outbox.delete(outboxId);
       const d = item.draftId ? drafts.get(item.draftId) : null;
       if (d) d.queued = false;
@@ -132,6 +142,51 @@ export function createFakeCompose(
     },
     async stageAttachment() {
       return crypto.randomUUID();
+    },
+    // Mail v4: staging with progress. A big file moves at 20 MB a second; with
+    // `uploadStall` it stops at 43% and never finishes (the uploading frame).
+    stageAttachmentProgress(bytes, onProgress) {
+      const total = bytes.byteLength;
+      const stall = opts.scenario?.includes("uploadStall") && total > 8 * MB;
+      if (total < 4 * MB && !stall) {
+        onProgress(total);
+        return Promise.resolve(crypto.randomUUID());
+      }
+      return new Promise((resolve) => {
+        let loaded = 0;
+        const step = () => {
+          loaded = Math.min(total, loaded + 2 * MB);
+          if (stall && loaded >= total * 0.43) {
+            onProgress(Math.round(total * 0.43));
+            return;
+          }
+          onProgress(loaded);
+          if (loaded >= total) resolve(crypto.randomUUID());
+          else setTimeout(step, 100);
+        };
+        setTimeout(step, 100);
+      });
+    },
+    async scheduleSend({ draftId, sendAtMs }) {
+      const d = drafts.get(draftId);
+      if (!d) throw new Error("No such draft");
+      const id = `out-${++n}`;
+      d.queued = true;
+      outbox.set(id, {
+        id,
+        accountId: d.accountId,
+        draftId,
+        subject: d.doc.subject,
+        to: d.doc.to,
+        state: "scheduled",
+        attempts: 0,
+        lastError: null,
+        notBeforeMs: sendAtMs,
+      });
+      return { outboxId: id, draftId, sendAtMs };
+    },
+    async shareAttachmentLink({ id, filename }) {
+      return { url: `https://moduo.app/f/${id.slice(0, 8)}/${encodeURIComponent(filename)}` };
     },
     async pickAttachments() {
       return opts.scenario?.includes("tooBig") ? TOO_BIG.map((f) => ({ ...f })) : [];
@@ -185,6 +240,10 @@ function applyComposeScenario(
     references: [],
     attachments: [],
   };
+  if (scenario.has("v4")) {
+    applyV4ComposeScenario(scenario, drafts, now);
+    return;
+  }
   if (scenario.has("sendFailed")) {
     drafts.set("draft-failed", {
       id: "draft-failed",
@@ -259,4 +318,50 @@ function applyComposeScenario(
       notBeforeMs: now(),
     });
   }
+}
+
+/** The v4 world's failed reply to Ana (#send-failed, 2a:composer-poppedfail): the
+ *  42 MB print file over Google's limit, or Google not answering. */
+function applyV4ComposeScenario(
+  scenario: Set<FakeComposeScenario>,
+  drafts: Map<string, MailDraftRow>,
+  now: () => number,
+) {
+  const size = scenario.has("sendFailedSize");
+  if (!size && !scenario.has("sendFailed")) return;
+  const body = "Hi Ana,\n\nTwo crops attached: square for social, wide for the terminal screens.";
+  drafts.set("draft-v4-failed", {
+    id: "draft-v4-failed",
+    accountId: "acc-northwind",
+    threadId: "v4:t1",
+    updatedAtMs: now() - 120_000,
+    serverUid: 51,
+    queued: false,
+    doc: {
+      messageId: "<draft-v4-failed@moduo.local>",
+      fromName: "Maciej",
+      fromAddr: "maciej@northwind.studio",
+      to: ["Ana Ruiz <ana@fjordline.example>"],
+      cc: [],
+      bcc: [],
+      subject: "Re: Spring campaign: hero photos and the launch date",
+      text: body,
+      html: `<p>Hi Ana,</p><p><br></p><p>Two crops attached: square for social, wide for the terminal screens.</p>`,
+      inReplyTo: "<v4-t1-last@fjordline.example>",
+      references: ["<v4-t1-last@fjordline.example>"],
+      attachments: size
+        ? [
+            {
+              id: "att-v4-print",
+              filename: "harbour-wide-print.tif",
+              contentType: "image/tiff",
+              size: 42 * MB,
+            },
+          ]
+        : [],
+      lastError: size
+        ? "552 5.3.4 Message size exceeds fixed limit (attachment over 25 MB)"
+        : "Connection timed out: the server didn't answer",
+    },
+  });
 }

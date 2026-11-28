@@ -175,8 +175,12 @@ describe("cross-runtime drift guards", () => {
     expect(sql).toContain(`status IN (${inList(EMAIL_OUTBOX_STATUSES)})`);
   });
 
-  it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261104010000_email_settings_items.sql"), "utf8");
+  it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7, MV4-4)", () => {
+    // The newest migration that restates the CHECK (Mail v4 added template and grouped_sender).
+    const sql = readFileSync(
+      resolve(MIGRATIONS_DIR, "20261128190000_email_settings_template_grouped_sender.sql"),
+      "utf8",
+    );
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect(sql).toContain(`CHECK (kind IN (${inList(EMAIL_SETTINGS_KINDS)}))`);
   });

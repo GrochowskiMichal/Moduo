@@ -281,9 +281,17 @@ function ToolbarFor({
         pinned: row.pinned,
         unread: row.unread,
         muted: row.muted,
+        sentByYou: sentByYou(thread, p.selfAddresses),
       }}
     />
   );
+}
+
+/** The newest message is one you sent (the ⋯ menu's Send again, #sent). */
+function sentByYou(thread: MailThread, self: readonly string[]): boolean {
+  const last = thread.messages.at(-1);
+  if (!last) return false;
+  return self.some((a) => a.toLowerCase() === last.from.email.toLowerCase());
 }
 
 type OpenProps = {
@@ -407,6 +415,8 @@ function NoteLine({ p, thread, offline }: LinesProps) {
   const sendNotes = p.sendNotes;
   const note = useSendNote(sendNotes?.port, thread.row, sendNotes?.refreshKey ?? "");
   if (!note || !sendNotes) return null;
+  // A failed reply opens under the conversation with the composer's banner (MV4-4, B7).
+  if (note.kind === "failed") return null;
   return (
     <SendNote
       note={note}

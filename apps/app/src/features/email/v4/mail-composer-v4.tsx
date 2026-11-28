@@ -1,0 +1,607 @@
+// Mail v4's composer (specs/mail-v4.md §4–§5; #reply, #templates, #snippets, #book,
+// #new-email, #send-failed, 2a:composer-long, 2a:composer-uploading,
+// 2a:composer-offline, 2a:composer-from, #popped). One component in three places:
+// under the conversation (r: cursor in the body, the reader scrolled to it, the Send
+// row stuck to the bottom of the reader while you write, 53 a), in the centre as
+// "New email", and in the popped-out draft window. It edits the session's active
+// compose like today's composer (every change saves the draft); the body is the
+// Lexical editor (composer-editor.tsx), the signature sits under it.
+
+import type { MailProvider } from "@contracts/mail";
+import { Expand, ImageIcon, Paperclip, Trash2, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { Kbd } from "@/components/ui/kbd";
+import { Progress } from "@/components/ui/progress";
+import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
+import { cn } from "@/lib/utils";
+
+import { addressEmail, htmlToPlainText } from "../compose";
+import { splitEntries } from "../compose/address-list";
+import type { MailAlias } from "../compose/aliases";
+import { fileSize } from "../compose/composer-parts";
+import type { FromAccount } from "../compose/from-line";
+import {
+  type Person,
+  RecipientField,
+  type RecipientGroup,
+  type SuggestPeople,
+} from "../compose/recipient-field";
+import type { ComposeSession, ComposeState } from "../compose/session";
+import { checkSendSize, type SendLimit } from "../compose/size-limit";
+import { type MailSnippet, snippetRecipient } from "../compose/snippets";
+import { type BookingLink, ComposerEditor, type ComposerEditorApi } from "./composer-editor";
+import {
+  type Upload,
+  useApplyTemplate,
+  useBody,
+  useBookingLinks,
+  useCaretClear,
+  useComposerKeys,
+  useFailureActions,
+  useFiles,
+  useFrom,
+  useGroups,
+  useSending,
+} from "./composer-hooks";
+import { V4FromPicker, V4TemplatePicker } from "./composer-pickers";
+import {
+  V4ComposerBanner,
+  V4OfflineBanner,
+  V4SendFailedBanner,
+  v4SendFailure,
+} from "./send-failed-banner";
+import { V4SendLaterMenu } from "./send-later-menu";
+import { unfilledQuestion, type V4Template } from "./templates";
+
+export type V4ComposerMode = "inline" | "column" | "popped";
+
+export type MailComposerV4Props = {
+  session: ComposeSession;
+  mode: V4ComposerMode;
+  port: MailComposeEngine | null;
+  aliases: readonly MailAlias[];
+  accounts: readonly FromAccount[];
+  snippets: readonly MailSnippet[];
+  templates: readonly V4Template[];
+  contacts: readonly Person[];
+  suggestPeople?: SuggestPeople;
+  /** Contacts groups a recipient field offers (16 b). */
+  groups: readonly RecipientGroup[];
+  /** The person's booking links for `/book` (30 b), read when the composer opens. */
+  loadBookingLinks?: () => Promise<BookingLink[]>;
+  onOpenCalendar?: () => void;
+  sizeLimit: SendLimit | null;
+  provider: MailProvider | null;
+  offline: boolean;
+  spellCheck: boolean;
+  now: () => number;
+  /** ⌘⇧D and the pop-out button: the draft into its own window, or back. */
+  onPopOut?: () => void;
+  onPutBack?: () => void;
+};
+
+function useActive(session: ComposeSession): ComposeState | null {
+  return useSyncExternalStore(session.subscribe, () => session.active);
+}
+
+export function MailComposerV4(props: MailComposerV4Props) {
+  const active = useActive(props.session);
+  if (!active) return null;
+  return <ComposerV4Body key={active.key} {...props} state={active} />;
+}
+
+export type BodyProps = MailComposerV4Props & { state: ComposeState };
+
+/** The keys as this platform writes them. */
+function keys() {
+  const mac = isMacPlatform();
+  const mod = mac ? "⌘" : "Ctrl+";
+  const shift = mac ? "⇧" : "Shift+";
+  return {
+    send: `${mod}↵`,
+    done: `${mod}${shift}↵`,
+    later: `${mod}${shift}L`,
+    template: `${mod};`,
+    pop: `${mod}${shift}D`,
+  };
+}
+
+/** "Reply", "Reply all", "Forward", "New email": the composer's accessible name. */
+export function v4ComposerLabel(kind: ComposeState["kind"]): string {
+  if (kind === "reply") return "Reply";
+  if (kind === "reply-all") return "Reply all";
+  if (kind === "forward") return "Forward";
+  return "New email";
+}
+
+function FieldRow(props: { label: string; children: ReactNode; trailing?: ReactNode }) {
+  return (
+    <div className="flex min-h-(--ctrl-h) items-center gap-2 border-b border-hairline px-3.5 text-sm text-muted-foreground">
+      <span className="shrink-0">{props.label}</span>
+      <span className="flex min-w-0 flex-1 items-center">{props.children}</span>
+      {props.trailing}
+    </div>
+  );
+}
+
+function savedText(state: ComposeState): string {
+  if (state.lastError) return "In Outbox, not sent";
+  return state.saved === "none" ? "" : "Saved";
+}
+
+function ComposerFields(
+  p: BodyProps & {
+    from: ReturnType<typeof useFrom>;
+    grp: ReturnType<typeof useGroups>;
+    fromOpen: boolean;
+    setFromOpen: (o: boolean) => void;
+  },
+) {
+  const { session, state, from } = p;
+  const groups = p.grp;
+  const [reveal, setReveal] = useState(false);
+  const showCc = reveal || !!state.cc.trim() || groups.groups.some((g) => g.field === "cc");
+  const showBcc = reveal || !!state.bcc.trim();
+  const shared = { suggest: p.suggestPeople, contacts: p.contacts };
+  const subject = state.kind === "new" || state.kind === "forward";
+  return (
+    <>
+      <FieldRow
+        label="From"
+        trailing={
+          <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">
+            {savedText(state)}
+          </span>
+        }
+      >
+        <V4FromPicker
+          aliases={p.aliases}
+          accounts={p.accounts}
+          fromAddr={state.fromAddr}
+          accountId={state.accountId}
+          addressedTo={state.addressedTo ?? []}
+          onPick={from.pick}
+          open={p.fromOpen}
+          onOpenChange={p.setFromOpen}
+        />
+      </FieldRow>
+      <RecipientField
+        label="To"
+        value={state.to}
+        onChange={(to) => void session.update({ to })}
+        autoFocus={p.mode === "column" && !state.to}
+        groups={groups.groups.filter((g) => g.field === "to")}
+        onRemoveGroup={groups.removeGroup}
+        groupSuggest={groups.suggest}
+        onPickGroup={(g) => groups.pickGroup("to", g)}
+        trailing={
+          showCc && showBcc ? null : (
+            <Button variant="ghost" size="sm" onClick={() => setReveal(true)}>
+              Cc Bcc
+            </Button>
+          )
+        }
+        {...shared}
+      />
+      <LeftOut names={groups.leftOut} />
+      {showCc ? (
+        <RecipientField
+          label="Cc"
+          value={state.cc}
+          onChange={(cc) => void session.update({ cc })}
+          groups={groups.groups.filter((g) => g.field === "cc")}
+          onRemoveGroup={groups.removeGroup}
+          groupSuggest={groups.suggest}
+          onPickGroup={(g) => groups.pickGroup("cc", g)}
+          {...shared}
+        />
+      ) : null}
+      {showBcc ? <BccRow {...p} /> : null}
+      {subject ? <SubjectRow session={session} value={state.subject} /> : null}
+    </>
+  );
+}
+
+/** Bcc, with the From address's automatic Bcc and its note (16 b). */
+function BccRow(p: BodyProps) {
+  const { session, state } = p;
+  const autoBcc = state.autoBcc ?? [];
+  return (
+    <RecipientField
+      label="Bcc"
+      value={state.bcc}
+      onChange={(bcc) => {
+        // An automatic Bcc you removed stays off for this email.
+        const left = new Set(splitEntries(bcc).map(addressEmail));
+        void session.update({ bcc, autoBcc: autoBcc.filter((a) => left.has(a)) });
+      }}
+      auto={autoBcc.length ? { emails: autoBcc, note: "added by this account" } : undefined}
+      suggest={p.suggestPeople}
+      contacts={p.contacts}
+    />
+  );
+}
+
+function SubjectRow({ session, value }: { session: ComposeSession; value: string }) {
+  return (
+    <FieldRow label="Subject">
+      <Input
+        variant="bare"
+        size="sm"
+        aria-label="Subject"
+        placeholder="Subject"
+        className="flex-1 text-foreground"
+        value={value}
+        onChange={(e) => void session.update({ subject: e.target.value })}
+      />
+    </FieldRow>
+  );
+}
+
+/** "Mia Holm has no address, left out." for a group member without one. */
+function LeftOut({ names }: { names: readonly string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <p className="border-b border-hairline px-3.5 py-1 text-xs text-muted-foreground">
+      {`${names.join(", ")} ${names.length === 1 ? "has" : "have"} no address, left out.`}
+    </p>
+  );
+}
+
+/** The files: each a small card with its size; one still uploading has its bar
+ *  ("18 of 42 MB", 2a:composer-uploading); the one over the limit is marked. */
+function FileTiles(props: {
+  files: readonly { id: string; filename: string; size?: number; contentType?: string }[];
+  uploads: readonly Upload[];
+  largest: string | null;
+  onRemove: (id: string) => void;
+}) {
+  const list = useRef<HTMLUListElement | null>(null);
+  const uploading = props.uploads.length > 0;
+  // A file just dropped: its bar comes into view above the Send row.
+  useEffect(() => {
+    if (uploading) list.current?.scrollIntoView({ block: "nearest" });
+  }, [uploading]);
+  if (props.files.length === 0 && !uploading) return null;
+  const mb = (n: number) => Math.round(n / (1024 * 1024));
+  const icon = (type: string | undefined) =>
+    type?.startsWith("image/") ? (
+      <ImageIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+    ) : (
+      <Paperclip aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+    );
+  return (
+    <ul
+      ref={list}
+      aria-label="Attachments"
+      className="flex scroll-mb-16 flex-wrap gap-2 px-3.5 pb-2.5"
+    >
+      {props.files.map((f) => (
+        <li
+          key={f.id}
+          className={cn(
+            "group/file flex w-52 items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs",
+            props.largest === f.filename ? "border-warning" : "border-border",
+          )}
+        >
+          {icon(f.contentType)}
+          <span className="min-w-0 flex-1 truncate text-foreground">{f.filename}</span>
+          <span className="shrink-0 text-subtle-foreground tabular-nums">
+            {fileSize(f.size ?? 0)}
+          </span>
+          <IconButton
+            label={`Remove ${f.filename}`}
+            icon={X}
+            tooltip={null}
+            className="-my-1 size-4 opacity-0 group-hover/file:opacity-100 focus-visible:opacity-100"
+            onClick={() => props.onRemove(f.id)}
+          />
+        </li>
+      ))}
+      {props.uploads.map((u) => (
+        <li
+          key={u.key}
+          className="flex w-52 flex-col gap-1 rounded-md border border-border px-2 py-1.5 text-xs"
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Paperclip aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate text-foreground">{u.filename}</span>
+            <span className="shrink-0 text-subtle-foreground tabular-nums">
+              {`${mb(u.loaded)} of ${mb(u.size)} MB`}
+            </span>
+          </span>
+          <Progress value={u.loaded} max={u.size} label={`Uploading ${u.filename}`} size="sm" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The banner over the body: a failed send, a size check, offline, or Send's question. */
+function ComposerBanner(
+  p: BodyProps & {
+    sending: ReturnType<typeof useSending>;
+    openBlanks: number;
+    onShareLink?: () => void;
+    onRemoveLargest: () => void;
+  },
+) {
+  const { state, sending } = p;
+  const files = state.attachments.filter((a) => !a.contentId);
+  let banner: ReactNode = null;
+  if (sending.askBlanks) {
+    banner = (
+      <V4ComposerBanner
+        tone="quiet"
+        role="alert"
+        icon={null}
+        actions={
+          <>
+            <Button size="sm" onClick={sending.sendAnyway} autoFocus>
+              Send
+            </Button>
+            <Button size="sm" variant="secondary" onClick={sending.keepWriting}>
+              Keep writing
+            </Button>
+          </>
+        }
+      >
+        {unfilledQuestion(p.openBlanks)}
+      </V4ComposerBanner>
+    );
+  } else if (state.lastError || sending.sizeFail) {
+    const failure = v4SendFailure(
+      state.lastError ?? "552 attachment over the limit",
+      files,
+      p.provider,
+      p.sizeLimit?.bytes ?? null,
+    );
+    banner = (
+      <V4SendFailedBanner
+        failure={failure}
+        onShareLink={p.onShareLink}
+        onRemoveAttachment={p.onRemoveLargest}
+        onRetry={() => p.sending.send(false)}
+      />
+    );
+  } else if (p.offline) banner = <V4OfflineBanner />;
+  if (!banner) return null;
+  return <div className="px-3.5 pt-2.5">{banner}</div>;
+}
+
+function SendRow(
+  p: BodyProps & {
+    sending: ReturnType<typeof useSending>;
+    files: ReturnType<typeof useFiles>;
+    laterOpen: boolean;
+    setLaterOpen: (o: boolean) => void;
+    tplOpen: boolean;
+    setTplOpen: (o: boolean) => void;
+    onTemplate: (t: V4Template) => void;
+  },
+) {
+  const k = keys();
+  const popped = p.mode === "popped";
+  const hint =
+    p.sending.waiting || p.files.uploads.length > 0 ? "Sends when the upload finishes" : null;
+  // Under the reader's narrow widths the keys and the hint give way; the popped-out
+  // window always shows them (#popped).
+  const fold = popped ? "" : "@max-2xl:hidden";
+  // A hint ("Sends when the upload finishes") takes the room the secondary buttons'
+  // keys had; the popped-out window is too narrow for them beside its own row's hint.
+  const kbd = (text: string) => (hint || popped ? null : <Kbd className={fold}>{text}</Kbd>);
+  return (
+    <div
+      data-composer-send-row
+      className={cn(
+        "flex min-w-0 flex-nowrap items-center gap-1 border-t border-hairline bg-card px-2.5 py-2",
+        p.mode === "inline" && "sticky bottom-0 z-10 rounded-b-lg",
+      )}
+    >
+      <Button className="gap-1.5 px-3" onClick={() => p.sending.send(false)}>
+        Send
+        <Kbd
+          className={cn(
+            "border-primary-foreground/30 bg-transparent text-primary-foreground",
+            fold,
+          )}
+        >
+          {k.send}
+        </Kbd>
+      </Button>
+      {popped ? null : (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 px-2"
+          onClick={() => p.sending.send(true)}
+        >
+          Send & Done
+          {kbd(k.done)}
+        </Button>
+      )}
+      {p.port?.scheduleSend ? (
+        <V4SendLaterMenu
+          open={p.laterOpen}
+          onOpenChange={p.setLaterOpen}
+          nowMs={p.now()}
+          onPick={p.sending.schedule}
+          keyHint={kbd(k.later)}
+        />
+      ) : null}
+      <V4TemplatePicker
+        open={p.tplOpen}
+        onOpenChange={p.setTplOpen}
+        templates={p.templates}
+        onPick={(t) => {
+          p.setTplOpen(false);
+          p.onTemplate(t);
+        }}
+        keyHint={kbd(k.template)}
+      />
+      {p.files.pick ? (
+        <IconButton label="Attach a file" icon={Paperclip} onClick={p.files.pick} />
+      ) : null}
+      <span className="min-w-0 flex-1" />
+      {hint ? (
+        <span className={cn("truncate text-xs text-subtle-foreground", fold)}>{hint}</span>
+      ) : null}
+      {popped || !p.onPopOut ? null : (
+        <IconButton
+          label={`Pop out (${k.pop})`}
+          tooltip={`Pop out ${k.pop}`}
+          icon={Expand}
+          onClick={p.onPopOut}
+        />
+      )}
+      <IconButton
+        label="Discard draft"
+        icon={Trash2}
+        onClick={() => void p.session.close({ keepDraft: false })}
+      />
+    </div>
+  );
+}
+
+function PutBackRow({ onPutBack }: { onPutBack?: () => void }) {
+  if (!onPutBack) return null;
+  return (
+    <div className="flex items-center gap-2 border-t border-border py-1.5 pr-2.5 pl-3.5">
+      {/* In the frame this sits in the Send row; the window is too narrow for both. */}
+      <span className="min-w-0 flex-1 truncate text-xs text-subtle-foreground">
+        Closing keeps it in Drafts
+      </span>
+      <Button variant="ghost" size="sm" className="gap-1.5" onClick={onPutBack}>
+        Put back
+        <Kbd>{keys().pop}</Kbd>
+      </Button>
+    </div>
+  );
+}
+
+function ComposerV4Body(p: BodyProps) {
+  const { session, state } = p;
+  const editor = useRef<ComposerEditorApi | null>(null);
+  const section = useRef<HTMLElement | null>(null);
+  const files = useFiles(p, editor);
+  const aliasNow = p.aliases.find((a) => a.address === state.fromAddr) ?? null;
+  const body = useBody(p, aliasNow);
+  const from = useFrom(p, body);
+  const groups = useGroups(p);
+  const sending = useSending(p, body, files, editor);
+  const bookingLinks = useBookingLinks(p.loadBookingLinks);
+  const [laterOpen, setLaterOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  const [fromOpen, setFromOpen] = useState(false);
+  const inline = p.mode === "inline";
+  const label = v4ComposerLabel(state.kind);
+  const keepCaretClear = useCaretClear(inline, section);
+  const applyTemplate = useApplyTemplate(p, editor);
+  const failure = useFailureActions(p, sending, editor);
+  const onKeyDown = useComposerKeys(p, sending, {
+    later: () => setLaterOpen(true),
+    template: () => setTplOpen(true),
+  });
+
+  // r: the reader scrolls to the reply (its top 10rem down, as the frame does).
+  useEffect(() => {
+    if (inline) section.current?.scrollIntoView({ block: "start" });
+  }, [inline]);
+
+  const sigText = htmlToPlainText(aliasNow?.signatureHtml ?? "");
+  const over = p.sizeLimit
+    ? checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, p.sizeLimit)
+    : null;
+  return (
+    <section
+      ref={section}
+      aria-label={label}
+      data-composer-v4={p.mode}
+      className={cn(
+        "@container flex flex-col bg-card",
+        p.mode !== "popped" && "scroll-mt-40 rounded-lg border border-border",
+      )}
+      onKeyDown={onKeyDown}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        if (e.defaultPrevented || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        files.onFiles([], [...e.dataTransfer.files]);
+      }}
+    >
+      <ComposerFields
+        {...p}
+        from={from}
+        grp={groups}
+        fromOpen={fromOpen}
+        setFromOpen={setFromOpen}
+      />
+      <ComposerBanner
+        {...p}
+        openBlanks={body.openBlanks}
+        sending={sending}
+        onShareLink={failure.shareLink}
+        onRemoveLargest={failure.removeLargest}
+      />
+      <div
+        className={cn(
+          "px-3.5 py-3",
+          p.mode === "column" && "min-h-56",
+          p.mode === "popped" && "max-h-72 overflow-y-auto",
+        )}
+      >
+        <ComposerEditor
+          initialHtml={body.initialHtml}
+          label={`${label} text`}
+          placeholder={state.kind === "forward" ? "Add a note" : ""}
+          // Popped out, the draft waits in its window and the keys go back to triage.
+          autoFocus={inline || (p.mode === "column" && !!state.to)}
+          spellCheck={p.spellCheck}
+          onChange={body.onChange}
+          onTyped={keepCaretClear}
+          onFiles={files.onFiles}
+          snippets={p.snippets}
+          snippetCtx={{
+            recipient: snippetRecipient(state.to, p.contacts),
+            me: { name: state.fromName ?? "", email: state.fromAddr },
+          }}
+          bookingLinks={bookingLinks}
+          onOpenCalendar={p.onOpenCalendar}
+          apiRef={editor}
+        />
+        {sigText ? (
+          <p className="mt-3 text-sm whitespace-pre-line text-muted-foreground">{sigText}</p>
+        ) : null}
+      </div>
+      <FileTiles
+        files={state.attachments.filter((a) => !a.contentId)}
+        uploads={files.uploads}
+        largest={over && !over.ok ? over.largest : null}
+        onRemove={(id) =>
+          void session.update({ attachments: state.attachments.filter((a) => a.id !== id) })
+        }
+      />
+      {sending.error ? (
+        <p role="alert" className="px-3.5 pb-2 text-sm text-destructive">
+          {sending.error}
+        </p>
+      ) : null}
+      <SendRow
+        {...p}
+        sending={sending}
+        files={files}
+        laterOpen={laterOpen}
+        setLaterOpen={setLaterOpen}
+        tplOpen={tplOpen}
+        setTplOpen={setTplOpen}
+        onTemplate={applyTemplate}
+      />
+      {p.mode === "popped" ? <PutBackRow onPutBack={p.onPutBack} /> : null}
+    </section>
+  );
+}

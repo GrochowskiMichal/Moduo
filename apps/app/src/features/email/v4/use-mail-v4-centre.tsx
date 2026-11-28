@@ -89,6 +89,8 @@ export type MailV4CentreArgs = {
   onIntent?: (intent: MailKeyId, threadIds: string[]) => void;
   /** The reader slot holds something that isn't a conversation (a new email, Subscriptions). */
   readerTaken: boolean;
+  /** Esc after the selection: the composer closes first, keeping the draft (§16). */
+  closeComposer?: () => boolean;
   onCloseReaderSlot?: () => void;
   onOpenSubscriptions?: () => void;
   onRetryAccount?: (accountId: string) => void;
@@ -476,6 +478,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         escape: (event?: KeyboardEvent): false | undefined => {
           // A menu or sheet took this Esc first (Radix marks it handled): nothing else closes.
           if (event?.defaultPrevented) return undefined;
+          if (a.closeComposer?.()) return undefined;
           if (full && a.fullOpen) {
             a.setFullOpen(false);
             return undefined;

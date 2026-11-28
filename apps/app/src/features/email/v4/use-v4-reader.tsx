@@ -117,6 +117,8 @@ export type UseV4ReaderArgs = {
   /** ⇧C (Schedule): an event from the email (Calendar's create, linked); only with the spine. */
   schedule: (threadId: string) => void;
   canSchedule: boolean;
+  /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */
+  sendAgain?: (threadId: string) => void;
 };
 
 export function useV4Reader(a: UseV4ReaderArgs) {
@@ -162,6 +164,8 @@ export function useV4Reader(a: UseV4ReaderArgs) {
         return more?.spam(row);
       case "print":
         return window.print();
+      case "send-again":
+        return a.sendAgain?.(id);
       case "group": {
         if (!sender) return;
         groupSender(sender.email);

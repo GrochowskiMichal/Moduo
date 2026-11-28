@@ -8,6 +8,8 @@ export type MailAlias = {
   name: string;
   isDefault: boolean;
   signatureHtml: string;
+  /** Mail v4 (16 b): addresses this From adds to Bcc by itself ("added by this account"). */
+  autoBcc?: string[];
 };
 
 const SIG_OPEN = '<div data-moduo-signature="">';
