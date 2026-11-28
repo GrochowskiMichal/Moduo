@@ -586,7 +586,9 @@ fn a_collection_reads_live_rows_first_then_changes_from_the_lookback() {
         next.deleted = vec!["a".into()];
         next.max_updated_at = Some(at(2));
     }
-    block_on(c.read_changes(now + 1)).unwrap();
+    // The second read starts after the first landed (the clock, not a fixed +1 ms: a slow
+    // machine can spend a millisecond in between).
+    block_on(c.read_changes(now_ms().max(now) + 1)).unwrap();
     assert_eq!(*reads.borrow(), [None, Some(at(0))]);
     let ids: Vec<String> = c.view().iter().map(|r| r.id.clone()).collect();
     assert_eq!(ids, ["b"]);
