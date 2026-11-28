@@ -1,6 +1,7 @@
 //! The native Moduo desktop app: one window, no webview.
 
 pub mod gate;
+pub mod hotkeys;
 pub mod instance;
 pub mod logging;
 pub mod runtime;
@@ -48,6 +49,7 @@ pub fn run() {
     moduo_ui::application().run(move |cx| {
         moduo_ui::init(cx);
         runtime::init(cx);
+        hotkeys::init(cx);
         cx.set_global(CurrentBackend(backend));
         if let Some(owner) = owner {
             instance::listen(owner, cx);
