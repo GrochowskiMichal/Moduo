@@ -145,4 +145,28 @@ pub fn font<E: Styled>(element: E, family: Family, size: Token, weight: Token, c
         .font_family(face)
         .text_size(gpui_kit::px(t.px(size).unwrap_or_default()))
         .font_weight(FontWeight(t.number(weight).unwrap_or_default()))
+        .line_height(relative(companion_leading(size, t)))
+}
+
+/// The line height Tailwind pairs with each size (`--text-*--line-height`), as the web app's text
+/// gets it; sizes the app added itself (2xs, md) inherit the body's normal leading. A primitive that
+/// sets `leading-snug` on the web overrides this with [`snug`].
+pub fn companion_leading(size: Token, t: &Resolved) -> f32 {
+    match size {
+        Token::TextXs => 1.0 / 0.75,
+        Token::TextSm => 1.25 / 0.875,
+        Token::TextLg => 1.75 / 1.125,
+        Token::TextXl => 1.75 / 1.25,
+        Token::Text2xl => 2.0 / 1.5,
+        Token::Text3xl => 1.2,
+        Token::Text4xl => 2.5 / 2.25,
+        Token::Text5xl => 1.0,
+        _ => t.number(Token::LeadingNormal).unwrap_or(1.5),
+    }
+}
+
+/// `leading-snug`: dense titles (a row's, a card's).
+pub fn snug<E: Styled>(element: E, cx: &App) -> E {
+    let t = crate::theme::tokens(cx);
+    element.line_height(relative(t.number(Token::LeadingSnug).unwrap_or(1.35)))
 }

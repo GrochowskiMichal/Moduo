@@ -181,6 +181,11 @@ impl RenderOnce for Row {
             .gap(sp(3.))
             .min_w_0()
             .min_h(theme::px(cx, Token::RowH))
+            // Untyped content (meta) inherits the web's body leading, not GPUI's default.
+            .line_height(gpui_kit::relative(text::companion_leading(
+                Token::TextBase,
+                theme::tokens(cx),
+            )))
             .py(sp(0.5))
             .pl(sp(2.))
             .pr(sp(2.5))
@@ -215,8 +220,8 @@ impl RenderOnce for Row {
             Token::TextMd,
             Token::FontWeightRegular,
             cx,
-        )
-        .child(self.title);
+        );
+        let title = text::snug(title, cx).child(self.title);
         let meta = div()
             .id(name(&self.id, "meta"))
             .test_support()
@@ -362,19 +367,20 @@ impl RenderOnce for ItemCard {
             Token::TextBase,
             Token::FontWeightRegular,
             cx,
-        )
-        .children(
-            self.lead
-                .map(|l| div().flex_none().flex().items_center().child(l)),
-        )
-        .child(
-            div()
-                .id(name(&self.id, "title"))
-                .test_support()
-                .min_w_0()
-                .opacity(fade)
-                .child(self.title),
         );
+        let title = text::snug(title, cx)
+            .children(
+                self.lead
+                    .map(|l| div().flex_none().flex().items_center().child(l)),
+            )
+            .child(
+                div()
+                    .id(name(&self.id, "title"))
+                    .test_support()
+                    .min_w_0()
+                    .opacity(fade)
+                    .child(self.title),
+            );
         let meta = self.meta.map(|m| {
             text::font(
                 div()
