@@ -161,7 +161,7 @@ fn an_outside_press_closes_a_dialog_and_not_an_alert_dialog(cx: &mut TestAppCont
     let corner = ClickOptions::new().with_offset(point(px(4.), px(4.)));
     act(cx, h, |w, cx| w.click("open", cx));
     act(cx, h, |w, cx| {
-        w.click_with_options("rename-scrim", corner.clone(), cx)
+        w.click_with_options("rename-scrim", corner, cx)
     });
     assert!(
         !is_open(cx, h, "rename"),
