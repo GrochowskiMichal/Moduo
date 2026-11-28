@@ -325,7 +325,7 @@ impl Auth {
             .await
             .map_err(|_| AuthError::Offline)?;
         let status = res.status();
-        if status.is_server_error() || matches!(status.as_u16(), 408 | 429) {
+        if status.is_server_error() || status.as_u16() == 408 {
             return Err(AuthError::Offline);
         }
         if !status.is_success() {

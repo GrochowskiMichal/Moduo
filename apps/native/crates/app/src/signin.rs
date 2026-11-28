@@ -44,6 +44,8 @@ pub struct SignIn {
     email: Entity<TextField>,
     code: Entity<TextField>,
     code_len: usize,
+    /// The code sent last for checking: a different six digits arriving whole verifies.
+    last_tried: Option<String>,
     busy: bool,
     error: Option<SharedString>,
     /// The address the last code went to and when another may be asked for.
@@ -89,6 +91,7 @@ impl SignIn {
             email,
             code,
             code_len: 0,
+            last_tried: None,
             busy: false,
             error: None,
             last_send: None,
@@ -140,7 +143,11 @@ impl SignIn {
                 self.error = None;
                 cx.notify();
                 // A pasted code verifies at once (it arrived whole, not digit by digit).
-                if digits.len() == 6 && before + 1 < 6 {
+                let pasted = digits.len() >= before + 2 || (digits.len() == 6 && before == 6);
+                if digits.len() == 6
+                    && pasted
+                    && self.last_tried.as_deref() != Some(digits.as_str())
+                {
                     self.verify(window, cx);
                 }
             }
@@ -198,6 +205,7 @@ impl SignIn {
         self.busy = true;
         self.error = None;
         cx.notify();
+        let sending_at = unix_now();
         let auth = self.auth.clone();
         let to = email.clone();
         let task = spawn_io(cx, async move { auth.send_code(&to).await });
@@ -208,7 +216,7 @@ impl SignIn {
                 let now = cx.background_executor().now();
                 match result {
                     Ok(()) => {
-                        s.sent_at = Some(unix_now());
+                        s.sent_at = Some(sending_at);
                         s.last_send = Some((
                             email,
                             now + Duration::from_secs(u64::from(OTP_RESEND_SECONDS)),
@@ -267,6 +275,7 @@ impl SignIn {
         self.busy = true;
         self.error = None;
         cx.notify();
+        self.last_tried = Some(code.clone());
         let auth = self.auth.clone();
         let email = self.email_value(cx);
         let sent_at = self.sent_at;
@@ -279,7 +288,7 @@ impl SignIn {
                     Ok(v) => s.screen = Screen::Done(v.session),
                     Err(AuthError::Offline) => s.error = Some(CANNOT_REACH_MESSAGE.into()),
                     Err(AuthError::Refused(m)) if !m.is_empty() => s.error = Some(m.into()),
-                    Err(_) => s.error = Some("That code didn't work. Ask for a new one.".into()),
+                    Err(_) => s.error = Some("Enter the 6-digit code from your email.".into()),
                 }
                 cx.notify();
             });
@@ -379,52 +388,56 @@ impl Render for SignIn {
             "We’ll email you a secure code to continue.".into()
         };
         let me = cx.entity();
-        let heading =
-            div()
-                .relative()
-                .w_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .mb(sp(7.))
-                .child(
+        let heading = div()
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .mb(sp(7.))
+            .child(
+                div()
+                    .mb(if code_step { sp(10.) } else { sp(6.) })
+                    .child(ModuoMark::new(IconSize::Lg)),
+            )
+            .child(
+                text::font(
+                    labelled("signin-title", title).w_full().text_center(),
+                    Family::Display,
+                    Token::Text2xl,
+                    Token::FontWeightSemibold,
+                    cx,
+                )
+                .text_color(theme::color(cx, Token::Foreground)),
+            )
+            .child(
+                text::font(
                     div()
-                        .mb(if code_step { sp(10.) } else { sp(6.) })
-                        .child(ModuoMark::new(IconSize::Lg)),
+                        .mt(sp(2.))
+                        .max_w(sp(75.))
+                        .text_center()
+                        .child(subtitle),
+                    Family::Sans,
+                    Token::TextSm,
+                    Token::FontWeightRegular,
+                    cx,
                 )
-                .child(
-                    text::font(
-                        labelled("signin-title", title).w_full().text_center(),
-                        Family::Display,
-                        Token::Text2xl,
-                        Token::FontWeightSemibold,
-                        cx,
-                    )
-                    .text_color(theme::color(cx, Token::Foreground)),
+                .text_color(muted),
+            )
+            .when(code_step, |el| {
+                let back = me.clone();
+                el.child(
+                    div().absolute().left_0().top(sp(16.)).child(
+                        Button::icon("signin-back", IconName::ArrowLeft, "Back to email")
+                            .disabled(self.busy)
+                            .on_click(move |window, cx| {
+                                back.update(cx, |s, cx| s.back(window, cx))
+                            }),
+                    ),
                 )
-                .child(
-                    text::font(
-                        div()
-                            .mt(sp(2.))
-                            .max_w(sp(75.))
-                            .text_center()
-                            .child(subtitle),
-                        Family::Sans,
-                        Token::TextSm,
-                        Token::FontWeightRegular,
-                        cx,
-                    )
-                    .text_color(muted),
-                )
-                .when(code_step, |el| {
-                    let back = me.clone();
-                    el.child(div().absolute().left_0().top(sp(16.)).child(
-                        Button::icon("signin-back", IconName::ArrowLeft, "Back to email").on_click(
-                            move |window, cx| back.update(cx, |s, cx| s.back(window, cx)),
-                        ),
-                    ))
-                });
+            });
         let busy = self.busy;
+        let email_blank = self.email_value(cx).is_empty();
         let body = if code_step {
             let verify = me.clone();
             let resend = me.clone();
@@ -480,6 +493,7 @@ impl Render for SignIn {
                     )
                     .size(ButtonSize::Lg)
                     .loading(busy)
+                    .disabled(!busy && email_blank)
                     .on_click(move |window, cx| send.update(cx, |s, cx| s.send(window, cx))),
                 )
         };
