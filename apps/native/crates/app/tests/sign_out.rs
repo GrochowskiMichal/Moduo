@@ -204,66 +204,69 @@ fn log_out_warns_when_writes_wait(cx: &mut TestAppContext) {
     let data = DeviceDataRegistry::default();
     data.register(Arc::new(Copy { log, waiting: 1 }));
     cx.update(|cx| cx.set_global(data));
-    let window = cx.add_window(|window, cx| {
-        let chrome = cx.new(|cx| {
-            Chrome::new(
-                WorkspaceState {
-                    list: vec![ws("w1")],
-                    selected: Some(ws("w1")),
-                },
-                Person {
-                    id: "u-1".into(),
-                    name: Some("Ola".into()),
-                    email: None,
-                },
-                None,
-                window,
-                cx,
-            )
-        });
-        let events = Rc::new(RefCell::new(Vec::new()));
-        let e = events.clone();
-        let _sub = cx.subscribe(&chrome, move |_, _, ev: &ChromeEvent, _| {
-            if let ChromeEvent::LogOut = ev {
-                e.borrow_mut().push("logout".into());
+    // Dialogs open in the window's root layer, as moduo_ui::open_window sets up.
+    let slot: Rc<RefCell<Option<Entity<Host>>>> = Rc::default();
+    let out = slot.clone();
+    let window = cx.add_window(move |window, cx| {
+        let host = cx.new(|cx| {
+            let chrome = cx.new(|cx| {
+                Chrome::new(
+                    WorkspaceState {
+                        list: vec![ws("w1")],
+                        selected: Some(ws("w1")),
+                    },
+                    Person {
+                        id: "u-1".into(),
+                        name: Some("Ola".into()),
+                        email: None,
+                    },
+                    None,
+                    window,
+                    cx,
+                )
+            });
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let e = events.clone();
+            let _sub = cx.subscribe(&chrome, move |_, _, ev: &ChromeEvent, _| {
+                if let ChromeEvent::LogOut = ev {
+                    e.borrow_mut().push("logout".into());
+                }
+            });
+            Host {
+                chrome,
+                events,
+                _sub,
             }
         });
-        Host {
-            chrome,
-            events,
-            _sub,
-        }
+        *out.borrow_mut() = Some(host.clone());
+        moduo_ui::Root::new(host, window, cx)
     });
-    let host = window.root(cx).unwrap();
-    window
-        .update(cx, |_, window, _| window.activate_window())
+    let host = slot.borrow().clone().unwrap();
+    let any: gpui::AnyWindowHandle = window.into();
+    cx.update_window(any, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    window
-        .update(cx, |_, window, cx| window.click("avatar-menu", cx))
+    cx.update_window(any, |_, window, cx| window.click("avatar-menu", cx))
         .unwrap();
     cx.run_until_parked();
-    window
-        .update(cx, |_, window, cx| window.click("log-out", cx))
+    cx.update_window(any, |_, window, cx| window.click("log-out", cx))
         .unwrap();
     cx.run_until_parked();
-    window
-        .update(cx, |_, window, _| {
-            assert_eq!(
-                window.find("logout-warning").label(),
-                Some("1 change hasn't synced yet.")
-            );
-        })
-        .unwrap();
+    cx.update_window(any, |_, window, _| {
+        assert_eq!(
+            window.find("logout-warning").label(),
+            Some("1 change hasn't synced yet.")
+        );
+    })
+    .unwrap();
     assert!(
         cx.update(|cx| host.read(cx).events.borrow().is_empty()),
         "nothing happens before the answer"
     );
-    window
-        .update(cx, |_, window, cx| {
-            window.click("logout-warning-action", cx)
-        })
-        .unwrap();
+    cx.update_window(any, |_, window, cx| {
+        window.click("logout-warning-action", cx)
+    })
+    .unwrap();
     cx.run_until_parked();
     assert_eq!(
         cx.update(|cx| host.read(cx).events.borrow().clone()),
