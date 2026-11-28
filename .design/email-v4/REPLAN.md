@@ -1,10 +1,11 @@
 # Mail v4: the rethink
 
-> **Status (2026-11-27): round 2a drawn; calls 52–62 open.** Phase 1 (design, with Maciej). No product code, no migrations.
+> **Status (2026-11-28): final prototype in design review with Maciej, step by step (review 1: real Moduo shell; call 63 open).** Critic rounds: 7.5 (bar 8.0 not met). Phase 1 (design, with Maciej). No product code, no migrations.
 > - Branch `t/maciej/email-plan` (from `origin/maciej` @ e566e71ef). Research: [`research/`](./research/) (Spark, Superhuman and others, Mail as built). Round-1 prototype: [`prototypes/round-1.html`](./prototypes/round-1.html), published at https://claude.ai/artifact/57jvvKBZKYGE1fwQA5V5VJ.
-> - **Answered 2026-11-26:** all 51 (his words under each call, §8; 47–51 = the bottom bar in every module, §8 J). 16 b, 24 a, 29 a, 36 a after the explanations; checks settled 2026-11-27: 5 ok, 17 b, 21 a, 30 b. **Open:** 52–62 (§8, Round 2a: every surface state by state, the key map, and the calls it opens). Prototype: `prototypes/round-2a.html`, published at https://claude.ai/artifact/F1YoYXLo4nemRhraqsaeEp.
+> - **Answered 2026-11-26:** all 51 (his words under each call, §8; 47–51 = the bottom bar in every module, §8 J). 16 b, 24 a, 29 a, 36 a after the explanations; checks settled 2026-11-27: 5 ok, 17 b, 21 a, 30 b. **Answered 2026-11-27:** 52–62 (§8, Round 2a: every surface state by state, the key map, and the calls it opens). Prototype: `prototypes/round-2a.html`, published at https://claude.ai/artifact/F1YoYXLo4nemRhraqsaeEp.
 > - **Baseline scored (2026-11-23):** Mail as built today scores **6.7** in the blind jury (Usability 6 · Craft 7 · Speed 7 · Platform 7 · Character 7; no caps, no hard fails), or 6.6 on the prototype scale, against round 1's 7.1. Holes and how they map to calls: §1.5.
-> - **Next:** answers to 52–62 → 2b → reconcile → final prototype through the critic loop → `specs/mail-v4.md` → Ready.
+> - **Final prototype:** `prototypes/final.html`, published at https://claude.ai/artifact/MXLu8cvtcMtALmJEm8WruS (scores in §8, Final prototype).
+- **Next:** Maciej picks: turn it into the spec → `specs/mail-v4.md` → Ready.
 > - **Re-entry point for a fresh session:** this status block, then §8.
 
 ## 0. How to read this
@@ -192,21 +193,26 @@ Mail owns how these look and behave inside Mail; Calendar owns the event model a
 | Calendar's ask | Mail's answer |
 | --- | --- |
 | 1. The invite card answers the same invitation Calendar shows, through the event's provider, and shows a reply already given in Calendar (C7) | Yes: call 31's bar uses Calendar's RSVP state and writes through it |
-| 2. A button in Mail's reply opens Calendar's offer with the thread's people and takes back the inserted text and link (C28) | Parked by Maciej's 30 b (2026-11-26, one check open); was: yes, call 30's Schedule view is Calendar's offer, hosted in Mail's right panel; Calendar owns the slot model, Mail owns the panel and the insert |
+| 2. A button in Mail's reply opens Calendar's offer with the thread's people and takes back the inserted text and link (C28) | **No** (Maciej's 30 b, confirmed 2026-11-27): Mail has a booking link (`/book`) and Schedule; offering specific times stays in Calendar. Calendar's plan line "Email's call 30 hosts the same offer in Mail's right panel" no longer holds: Mail has no Schedule view |
 | 3. A follow-up draft from a past meeting, with the guests, the thread and the meeting note linked (C27) | Yes: Mail's composer accepts "new message from event" (to = guests, links = event, note, thread) |
 | 4. A booking or offer made from a thread becomes an event the thread shows as a reference | Yes: call 26/28's Links view and the link line under the subject |
 
 **One difference to settle:** Calendar wants booking emails to read as ordinary mail; my ask 6 below wants them to open their event. Proposed middle: ordinary mail, plus the event as the first item in the link line. Not a conflict worth a message yet; I'll raise it in round 2 if Maciej's answers to 30–31 make it matter.
 
 9. **The bottom bar (C2b):** settled for every module by Mail's 47 a and 49 a (Maciej, 2026-11-26). Calendar's Today goes in its own toolbar, not the bar's centre, so C2b's Search · Today · New becomes Search · Quick capture · New; the bar changes only for Calendar's multi-select.
+10. **Panel view keys (Mail's 56 a, 2026-11-27):** ⌥1 is always the view a module's right panel opens with, then the switcher's order. Calendar binds ⌥3 to Plan today; with Detail · Plan, Calendar's keys would be ⌥1 Detail · ⌥2 Plan (Calendar decides its own order; only the rule is shared).
 
 ### To Tasks
 
-7. Email ↔ task as one piece of work (call 26): the task shows "New reply" when its email gets one; completing the task offers Done on the email. Needs a reply signal on the task row (the Waiting state, 53a, may already carry it).
+7. Email ↔ task as one piece of work (call 26): the task shows "New reply" when its email gets one; completing the task offers **Also mark the email as Done** (Maciej's wording, 58). A task assigned from an email (36 a) reports its completion back to the email ("Tomasz finished this"). Needs a reply signal on the task row (the Waiting state, 53a, may already carry it).
 
 ### To Contacts and Chat
 
-8. The Contact view (call 3) reads the contact's company, open work and next meeting. Chat: "Discuss in chat" (call 35) posts an email reference card into a channel; the chat composer already accepts `email_thread` references.
+8. The Contact view (call 3) reads the contact's company, open work and next meeting. Chat: "Discuss in chat" (call 35) posts an email reference card into a channel; the chat composer already accepts `email_thread` references. Dropping an email on a channel opens that same sheet, never posts by itself (61 a). Chat's ⌥1 Details already fits 56 a.
+
+### To Settings (app-wide)
+
+9. **Keyboard presets (21 a):** Settings → Keyboard holds every module's keys and the presets (Moduo · Superhuman/Gmail · Spark · Apple Mail); the app has no remapping layer yet, so this is new app-wide work. Every module's `?` sheet links there.
 
 ---
 
@@ -369,6 +375,7 @@ Answer by number ("10. ok … 14. drop it"), or in the prototype: since 2026-11-
 - **a.** Yes, the line plus optional check-in times · **b.** The line only · **c.** No.
 - *Recommend b:* today's "came back while you were away" line already does half of this; check-in times are a habit feature for round 2 if wanted. Spark's Home Screen is paid and separate; we keep it a line.
 - **Maciej (2026-11-26, answers sheet):** b.
+- **Maciej (2026-11-28, reviewing the final prototype):** “I'm not sure if I like the "since 8:30" part, I'd ignore it when using the app and it makes it messier. The app is supposed to be quiet and simple unless someone wants to make it more complex to personalize it for themselves.” → **c, no line.** Agent's reading, revisitable: today's built "came back while you were away" line goes with it.
 
 **21 · Keyboard presets** · (b)
 - Settings → Keyboard: **Moduo** (default) · **Superhuman / Gmail** · **Spark** · **Apple Mail**, each remapping the Mail keys only.
@@ -405,7 +412,7 @@ Answer by number ("10. ok … 14. drop it"), or in the prototype: since 2026-11-
 #### F · Moduo's links
 
 **26 ★ · An email and its task stay one piece of work** · (b, extends EM-8 convert)
-- After `t`: the email's row shows the task's state (a small check, "Task · due Fri"); a new reply on that email shows "New reply" on the task and in the inbox; completing the task offers "Also Done the email"; opening either shows the other in the right panel ("← email" / "← task").
+- After `t`: the email's row shows the task's state (a small check, "Task · due Fri"); a new reply on that email shows "New reply" on the task and in the inbox; completing the task offers "Also mark the email as Done"; opening either shows the other in the right panel ("← email" / "← task").
 - **a.** Yes · **b.** Keep them separate after creating (today: a link chip only).
 - *Recommend a:* this is the single thing Spark and Superhuman can't do, and the connective-tissue spine's best demo. People outside the agency case (students, freelancers) use email-as-task the most.
 - Frame 5 variant a.
@@ -628,7 +635,7 @@ Cells: number = settled by that call · **A** = agent's choice (one line why, in
 | **Send later and Outbox** | 17 b: picker (Tonight 18:00 · Tomorrow 9:00 · Monday 9:00 · Pick a time); scheduled emails wait in Outbox as "Sends Mon 9:00" **55** | Outbox hidden when empty (A) | — | Scheduled send failed: same banner, "Retry now" (A) | Scheduled time passes offline: sends when back, marked late (17 b) | — | — | "Sent 40 min late · your computer was asleep" note on the sent email and in Sent (17 b, A for wording); quitting with mail due **55** |
 | **Set aside page** | 9 a: each email with its reply open; ⌘↵ Send & next; bar row after a selection (48 a, 51 b) | "Nothing set aside" (A) | Skeleton cards (A) | Per-card failed send (A) | Replies queue in Outbox (A) | Cards shrink to the first 3 lines (A) | 25 emails: one card at a time scrolls (A) | — |
 | **Right panel** | 3 a: Contact first · Today · Task · Details (45 a) · keys **56**; Note view after `n` **57** | Contact for an unknown sender: "Add as contact", never for a bot (A, closes B10) | Skeleton (kept from round 1) | "Couldn't load · Retry" (A) | Contact and Today show what's on this computer (A) | — | Contact with 40 open tasks: top 5 + "Show all" (A) | 46 a: below 1200 px hidden, the bar toggle brings it back over the reader |
-| **Task and handoff** | 26 a: row shows "Task · due Fri"; new reply flags the task; completing offers "Also Done the email". 36 a Assign → **58** | — | — | Task couldn't be created: toast with Retry (A) | Task queued until online (A) | — | — | Assign sheet: teammate, note, due date, excerpt (36 a) |
+| **Task and handoff** | 26 a: row shows "Task · due Fri"; new reply flags the task; completing offers "Also mark the email as Done". 36 a Assign → **58** | — | — | Task couldn't be created: toast with Retry (A) | Task queued until online (A) | — | — | Assign sheet: teammate, note, due date, excerpt (36 a) |
 | **Search** | Mail's own search (`/`, and the bar's Search in Mail, 49 a); 22 a plain dates and file types; Save as split (6 a) | "No results · try 'last month' or has:pdf" (A) | Results stream in (A) | — | Searches what's on this computer, says so (A) | — | 2,000 results: grouped by month (A) | Operator suggestions (A) |
 | **Bottom bar** | 49 a: Search · Quick capture · New; Quick capture offers "Link to: <subject>" (32 a) | First run: the same three; New opens Connect (A, keeps 47 a and 49 a) | — | — | — | — | — | Several selected (48 a, 47 a row); Set aside after a selection (48 a); **web 59** |
 | **Toasts and notices** | One toast at a time above the bar, clear of the panel toggles; it leaves after Undo (A, closes B5) | — | — | Failed action: "Couldn't move 3 · Retry" (A) | — | — | — | — |
@@ -681,46 +688,73 @@ On Windows every ⌘ reads Ctrl (the registry already maps it). The desktop app 
 **52 ★ · Which layout a new person starts in** · (settles 1's default)
 - Both layouts exist (1). **a.** Full first: the list fills the centre, Enter opens the conversation, Esc goes back; Split is a Display choice. **b.** Split first, Full a Display choice. **c.** Ask once on first run.
 - *Recommend a:* you leaned Full; it keeps the 3×3 grid with the right panel open at 1440 px, and in Full j/k inside an open email moves to the next one, so triage stays one key per email.
+- **Maciej (2026-11-27):** a. → Full first; Split is a Display choice.
 
 **53 · Where Send sits while you reply** · (closes B1)
 - Today the reply opens below the thread and Send ends up off screen. **a.** The reply opens under the last message and the page scrolls to it; its Send row sticks to the bottom of the reader while you write. **b.** The reply docks at the bottom of the reader at a fixed height; the thread scrolls above it. **c.** The reply takes the whole reader, the message you answer quoted above it.
 - *Recommend a:* you write in reading order, under what you answer, and Send, Send later and the snippet picker never leave the screen.
+- **Maciej (2026-11-27):** a. → The reply opens under the last message; its Send row sticks to the bottom of the reader.
 
 **54 · Actions on a list row** · (closes B8)
 - With 2 b the email keeps its toolbar; the list still needs mouse actions. **a.** On hover the row's date swaps for four icons at its right end (Done · Snooze · Set aside · Task), never over the subject or preview. **b.** No row icons: keys, the open email's toolbar and the right-click menu. **c.** A column of icons that's always visible.
 - *Recommend a:* Spark and Gmail work this way, the text is never covered, and it costs no width.
+- **Maciej (2026-11-27):** a. → Hover swaps the date for Done · Snooze · Set aside · Task.
 
 **55 · Scheduled mail when you quit** · (follows 17 b)
 - Scheduled emails wait in Outbox as "Sends Mon 9:00". **a.** Quitting Moduo with an email due in the next 24 hours asks once: "1 email is scheduled for 9:00 tomorrow. It sends when you next open Moduo." Quit · Keep open. **b.** No question; the late note after sending is enough. **c.** a, plus a scheduled count on Outbox in the rail.
 - *Recommend a:* the only way 17 b can surprise you is quitting the night before, and one question at quit time prevents it.
+- **Maciej (2026-11-27):** a. → Quitting with an email due in the next 24 hours asks once: Quit · Keep open.
 
 **56 · Keys for the right panel's views** · (follows 3 a and 45 a)
 - Chat ships ⌥1 Details · ⌥2 reply chains · ⌥3 files. Mail today: ⌥1 Today. **a.** ⌥1 is always the view a module opens with: Mail ⌥1 Contact · ⌥2 Today · ⌥3 Task · ⌥4 Details · ⌥5 Note (Chat and Calendar already fit; with no task, ⌥3 offers "Make a task"). **b.** Details is ⌥1 in every module: Mail ⌥1 Details · ⌥2 Contact · ⌥3 Today · ⌥4 Task · ⌥5 Note (Calendar's ⌥3 Plan and Chat's order would move too). **c.** Keep Mail's today (⌥1 Today).
 - *Recommend a:* ⌥1 always gets you back to where the panel started, and the order matches the switcher's list.
+- **Maciej (2026-11-27):** a. → ⌥1 is always the view a module opens with; Mail ⌥1 Contact · ⌥2 Today · ⌥3 Task · ⌥4 Details · ⌥5 Note.
 
 **57 · Where a note made from an email opens** · (follows 29 a)
 - **a.** In the right panel as a Note view with "← email", like a task after `t`. **b.** In Notes (you leave Mail). **c.** Quietly, with a toast "Note made · Open".
 - *Recommend a:* you keep the email beside the note you're writing, and it matches `t`.
+- **Maciej (2026-11-27):** a. → The note opens in the right panel beside the email.
 
 **58 · When a teammate finishes a task you assigned from an email** · (follows 36 a; agent's choice a, answer only to change it)
-- **a.** The email shows "Tomasz finished this" with one-click Done, like 26's "Also Done the email". **b.** The email is Done automatically. **c.** Nothing on the email; you see it in Tasks.
+- **a.** The email shows "Tomasz finished this" with one-click Done, like 26's "Also mark the email as Done". **b.** The email is Done automatically. **c.** Nothing on the email; you see it in Tasks.
 - *Recommend a:* you still decide what leaves your inbox, and it reads the same as your own tasks (26 a). 36 a already implies it, so a is drawn as decided.
+- **Maciej (2026-11-27):** a, “better language is needed here. Maybe "Also mark the email as Done"?” → The email says "Tomasz finished this" with **Also mark the email as Done**. The same words replace "Also Done the email" when you complete your own task (26 a).
 
 **59 · The bottom bar in Mail on the web** · (follows 49 a)
 - Mail lives on your computer (39). On the web, Mail today lists only the conversations linked to your work (subject, sender, the task or note they belong to) and hides Quick capture and New. **a.** Keep the three tools: Search searches those linked conversations, Quick capture works as anywhere, New explains that writing happens on your computer. **b.** Search and Quick capture; New hides. **c.** No tools (today).
 - *Recommend b:* both really work on the web, and a button that only explains itself is noise. New is the one honest exception to 49 a.
+- **Maciej (2026-11-27):** b. → On the web: Search and Quick capture; New hides.
 
 **60 ★ · What an agent's work looks like in Mail** · (follows 38 a)
 - Agents can Done, snooze, label, pin and link (applied by your computer, even if it was off when they asked) and write drafts, never send. **a.** A quiet line at the top of the inbox, "Claude did 12 things since 9:00 · Review · Undo all", and an "Agent draft" mark on drafts they wrote. **b.** Every agent action waits for your OK in a review list. **c.** No line; each email's history says who did what.
 - *Recommend a:* you see it happened and can take it back in one click, without approving each step.
+- **Maciej (2026-11-27):** a. → "Claude did 12 things since 9:00 · Review · Undo all" at the top of the inbox; an "Agent draft" mark on drafts agents wrote.
 
 **61 · Dropping an email on a chat channel** · (33 a meets 35 a)
 - **a.** The drop opens the Discuss in chat sheet, so you choose the message and the excerpt before anything is posted. **b.** The drop only links the email to the channel; nothing is posted.
 - *Recommend a:* a teammate never sees an excerpt you didn't pick, and it's the same sheet as `⇧D`.
+- **Maciej (2026-11-27):** a. → The drop opens the Discuss in chat sheet; nothing posts until you send it.
 
 **62 · Saved searches and tabs** · (4 a meets 5 ok and 6 a)
 - The rail you approved has a Saved searches section; splits turn saved searches into tabs. **a.** One thing: every saved search is a tab (up to 6); the rail section goes. **b.** Two things: saved searches live in the rail, and "Make a tab" promotes one (up to 6 tabs).
 - *Recommend b:* a search you run weekly isn't a queue you triage, and six tabs fill fast.
+- **Maciej (2026-11-27):** b, “Whether someone uses tabs or not should be a display setting. I don't use tabs at all, I use the simplest view and see all of my mail on one list.” → Saved searches live in the rail; "Make a tab" promotes one (up to 6) and only shows when the layout is Tabs. Tabs are one of the four Display layouts (5 ok), not something everyone has; in Simple list all mail is one list and the rail's saved searches are how you narrow it.
+
+### Round 2b (2026-11-27): what round 2a's answers open
+
+Read against every answer in 52–62: **no new product questions.** What follows from them is decided here (agent's choices, revisitable) and drawn in `prototypes/round-2a.html`:
+
+- **Simple list, the layout Maciej uses (62 b):** every conversation in one list by date, people, notifications and newsletters alike; nothing grouped unless you group a sender yourself (7 a). Its narrowing is the rail: Inbox, the places, and saved searches. "Make a tab" isn't offered here; it shows only in the Tabs layout.
+- **Display → Layout** is the one switch between Tabs, Sections, Cards and Simple list, remembered per person; Tabs is what a new person sees (5), and the switch sits in the list header's Display menu as well as Settings → Mail.
+- **58's wording** ("Also mark the email as Done") is used everywhere that offer appears: your own task (26 a), a teammate's (36 a), and the Task view.
+- **Full first (52 a) with hover icons (54 a) and Dense (43 a):** at 28 px the four icons still fit in place of the date; in Full, j/k inside an open conversation moves to the next one, and Esc returns to the list with the row you left selected.
+- **Quitting with mail due (55 a) on Windows:** closing the last window counts as quitting and asks the same question.
+- **Agents' line (60 a):** appears only when an agent did something since you last looked; Review opens the list of actions with Undo on each; it doesn't show in Simple list's count or the Dock badge.
+- **Cross-module:** §7 records what this asks of Calendar (Mail has no Schedule view or offer; the ⌥1 rule), Tasks (the wording, assigned-task completion), Chat (drops open the sheet) and Settings (keyboard presets, app-wide).
+
+**Round 3, reconcile (2026-11-27, from the morning's fetch):** `maciej` has two Mail commits since this plan's base (Mail Today on the person's own clock; failed prefs reads no longer look empty), neither touching a call. Calendar's plan (`origin/t/maciej/calendar-plan` @ 41ad9a4ac) still expects Mail to host its offer and a Schedule view, and a Today button in the bar; §7 now answers both (30 b, 49 a) and adds the ⌥1 rule (56 a). Nothing on `develop` changes Mail. Re-check both right before the spec.
+
+**Next:** one final prototype that draws only the answers, through the blind-critic loop (bar 8.0), then the spec.
 
 ### Round 1 prototype: blind critics
 
@@ -739,6 +773,47 @@ Fixed after r1: the Person panel follows the focused email (a multi-select shows
 After r2: keyboard reaches panel rows and collapsed messages; first run's bar offers only Connect; Schedule has a legend; selection labels match; stronger hover; full long subject; panel data matches Today. After r3 (polish, no re-score): message avatars round again (a CSS clash), compose header on separate rows, format toolbar clear of the selection, Busy hatched and Offered outlined, account counts clear with the inbox, focus ring outside filled buttons, Today titled by its date when it shows another day.
 
 **Bar not met (8.0) after three rounds, as expected for a shape prototype:** it is a set of variants, not one finished module. What holds the score at 7: polish items (identity colours not yet tokens, one light-mode contrast pair) and what a prototype can't show (undo, journeys). The final prototype gets its own critic loop before the spec.
+
+### Design review 1 of the final prototype (2026-11-28)
+
+Maciej, after the critic rounds: the prototype “is not using the correct moduo components and surfaces”, and he wants the fixes shown step by step. His points, and what changed (step 1):
+
+| His point | Change |
+| --- | --- |
+| The bottom bar's middle never shows labels or shortcuts for Search, Quick capture, New | Icon-only buttons; name and key only in the tooltip, as `global-bottom-bar.tsx` draws them. Mode rows keep label and key |
+| The three panels read as one box | Three separate cards (16 px radius, hairline border, 8 px gaps), as `feature-panels-shell.tsx` |
+| Three search icons; only the bottom bar's global one should exist | One search, the bar's (49 a) |
+| The top bar isn't close (not part of this task) | Matched to the real top bar anyway, so the frame reads right |
+| "7 conversations · 3 unread" isn't needed; counts are in the left panel. Avoid the middle dot (·), common on slop pages | Header count removed; no "·" anywhere in Mail's copy |
+| Archive, deleted and similar should use the bottom row Tasks and Notes have; he never discussed Subscriptions and Attachments as left-panel items | Archived, Deleted and Spam in the left panel's bottom row (`SidebarFooter`), Recently seen as its icon-only item; Subscriptions and Attachments leave the left panel (call 63) |
+| What does the cog do? Settings belong in the global Settings screen | Cog, sync icon and the "Mail" title row removed; New message button removed (New is the bar's); Connect account moves to Settings → Mail |
+| The selected email's stripe on the left is odd; reuse other modules' active states | Tasks' list-row selection (tint plus hairline, rounded); left-panel places use the neutral active fill; no stripes |
+| "Since 8:30" adds mess; quiet by default | Removed (call 20 → c) |
+
+Also found: Tasks' own bottom-bar mode row separates its actions with "·" today; Mail's rows use spacing instead.
+
+**63 · Where Subscriptions and Attachments live** · (c, re-decides 4 a's More list)
+- Both exist in Mail today (since 1.8.0). **Subscriptions** lists every newsletter and notification sender, with one-click Unsubscribe and how often each writes. **Attachments** lists every file you've received, newest first, with Space to preview and a jump to its email.
+- **a.** No left-panel rows: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), and Attachments becomes a search filter (the bar's Search, "Files" chip, `has:attachment`). **b.** Both in the left panel's bottom row as icon-only items. **c.** Drop both.
+- *Recommend a:* each is used now and then, from the place you'd think of it (a newsletter, a search for a file), and the left panel stays places you work in.
+
+### Final prototype: blind critics (2026-11-28)
+
+`prototypes/final.html` draws only the answers (1–62 and round 2b), 64 states, with Prototype · Why · Score tabs. Three fresh generalist critics per round; prototype grading (0.375 Usability + 0.3125 Craft + 0.1875 Platform + 0.125 Character). Dossiers local (`.lab/`).
+
+| Round | Overall | Usability · Craft · Platform · Character | Gates (a11y · states · reliability · layout · system · pointer) | Severity 3 confirmed |
+| --- | --- | --- | --- | --- |
+| r1 | 7.13 | 7 · 7 · 7 · 8 (Usability 6–7, stable) | 10 · 10 · 10 · 10 · 8.9 · 10 (a11y was 2.5 before a pre-round fix) | Counts disagree across sidebar, header and tabs (3/3) |
+| r2 | 7.50 | 8 · 7 · 7 · 8 (Platform 7–8, Character 7–8) | 10 · 10 · 10 · 10 · 9.1 · 10 | none |
+| r3 | 7.50 | 8 · 7 · 7 · 8 (Usability 7–8, Platform 7–8) | 10 · 10 · 10 · 10 · 10 · 10 (no token drift) | none |
+
+All three read the idea the same way: *an inbox where every email sits beside the work it belongs to (task, meeting, person), cleared with one-key verbs, with Set aside's answer-in-one-pass page as the signature.*
+
+**Bar not met (8.0) after three rounds; stopped as the studio rule says.** Craft and Platform sit at 7. What holds Craft: row states that look alike (account mark, cursor, selection, hover) and small count and copy slips. Platform is capped by what a prototype can't show (native menus, window chrome, real key journeys). After r3 (polish, no re-score): the account mark moved to an avatar ring, one unread marker, named hover actions with a distinct Task glyph, cursor ≠ selection ≠ hover, counts that say what they count, the active Set aside card marked, offline and error copy and banners aligned, the keys sheet regrouped, and the scheduled-send condition stated where you pick the time.
+
+After r2: key caps in every hint sentence; loading skeletons match real rows and counts; overlapping events side by side in Today; first-run providers as real buttons; identity colours on the exact house tokens; Set aside drafts read as drafts; no paging in a new email; one primary action when a send fails; account mark moved off the unread spot; offline banner with its time; grouped keys sheet.
+
+After r1: one count everywhere; the error state names the failed account and keeps the mail that loaded; no skeleton in the error; toast clear of the list; composer hint fits; identity colours on house label tokens; newest-first in every layout; first-run without placeholder tiles; undo listed and offered after every triage verb; size-limit failure offers a link instead of Retry; stronger hover; one account mark; clickable search suggestions; dimmed sender HTML in dark mode.
 
 ## 9. What happens next
 
