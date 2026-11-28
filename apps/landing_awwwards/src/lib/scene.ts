@@ -10,11 +10,13 @@ export const NAME_ROOM = 72;
  *  six strokes, closes five windows, stands as the plate, grows into the ribbon). */
 export const SCENE_SVH = 440;
 
-/** The scene's height, in svh: one screen held, plus the scene's scroll. The hero has been its
- *  own section since 2026-11-28 (components/home/Hero.astro), so it takes no lead here. */
-export const SCENE_HEIGHT_SVH = 100 + SCENE_SVH;
+/** Where the plate stands whole, as a fraction of the scene's scroll: a link to the scene
+ *  (/#interlock) and a focused link card both land here. */
+export const PLATE_AT = 0.76;
 
-/** The opening share of the home scene's scroll that belongs to the hero, Dusk (motion/dusk.ts):
+/** Dusk's (the hero before 2026-11-28; today's, components/home/Hero.astro, takes no lead: the
+ *  scene's scroll starts on it). The opening share of the home scene's scroll that belonged to
+ *  the hero, Dusk (motion/dusk.ts):
  *  the story runs through its chapters while the scene holds the first screen; at its end the
  *  scene takes the mark from the window's own bar. The scene's own beats (motion/interlock.ts)
  *  run on the rest, unchanged. */

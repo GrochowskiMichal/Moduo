@@ -1,13 +1,14 @@
 // The signature: one driver maps the home scene's scroll progress p (0 → 1) to everything that
 // carries the concept, so the strokes, their names, the windows, the captions and the text
-// always agree. Everything grows out of the mark. With First light (motion/first-light.ts) the
-// scene's first HERO_LEAD of scroll is the hero's: the whole first screen holds (its room is a
-// sticky layer; the words and Home are held here) while its glass stroke opens into the mark and
-// turns Paper, then this canvas takes the mark on the same pixels, the words fade where they stand
-// and p runs over the rest. Without it the mark starts in the header:
+// always agree. Everything grows out of the mark. The hero (components/home/Hero.astro) is the
+// scene's first screen and the mark starts in the header: the first scroll takes it. (A hero
+// with a monument of its own, First light or Dusk, has the scene's first HERO_LEAD of scroll:
+// the first screen holds while its mark turns Paper, then this canvas takes it on the same
+// pixels and p runs over the rest.)
 //
-//   p 0.00–0.05  the hero fades; the mark grows until it fills the stage (from the hero's mark,
-//                or dropping out of the header first, which lends it: html.mark-lent)
+//   p 0.00–0.05  the hero holds where it stands and fades; the mark grows until it fills the
+//                stage (from the hero's mark, or dropping out of the header first, which lends
+//                it: html.mark-lent), inverting what it crosses
 //   p 0.05–0.20  the mark deals out six strokes, apart: each new stroke slides out from under
 //                the stroke of its own layer, crossing the windows on its way ("six apps")
 //   p 0.30–0.68  the five pairs close left to right; each overlap cancels into a window, and the
@@ -29,8 +30,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 import { interlock } from "../data/site";
 import { ease, isMobile, isTouch, jumpTo, onPage, prefersReducedMotion } from "../engine";
-import { HERO_LEAD, NAME_ROOM } from "../lib/scene";
+import { HERO_LEAD, NAME_ROOM, PLATE_AT } from "../lib/scene";
 import { CAP_X, STROKE, STROKE_H, STROKE_PATH, windowCenter } from "../lib/stroke";
+import { sceneHero } from "./scene-hero";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -48,7 +50,8 @@ const FAN_AT = [0, 0.04, 0.08, 0.14, 0.2, 0.26];
 const FAN_LEN = 0.45;
 
 const P = {
-  heroOut: [0.002, 0.025] as const,
+  // The hero stays while the mark grows over it (and inverts it), and is gone once it has grown.
+  heroOut: [0.012, 0.046] as const,
   drop: [0, 0.012] as const,
   zoom: [0.004, 0.05] as const,
   fan: [0.08, 0.21] as const,
@@ -139,8 +142,8 @@ export function startInterlock() {
     const heroEl = scene.querySelector<HTMLElement>("[data-hero]")!;
     // The hero's monument: when the hero stands one, the scene grows from it, not the header.
     const monument = heroEl.querySelector<HTMLElement>("[data-light-mark]");
-    // The first screen holds while the stroke opens: the words and Home stay where they stand.
-    const held = monument ? heroEl : null;
+    // The first screen holds while the mark takes it: the hero fades where it stands.
+    const hero = sceneHero(scene, heroEl, stage, !!monument);
     // With the monument the hero fades in raw progress, over the end of its lead and a little
     // past it: the mark is already growing out of the window's bar while the words go.
     const heroOutAt: readonly [number, number] = monument
@@ -169,6 +172,7 @@ export function startInterlock() {
     let navRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
     // How far the mark drops to clear the header (its top to the bar's foot), in px.
     let dropBy = 44;
+    let barH = 0;
     let sceneRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
     // Phones: where the ribbon rests, under the words like the chain.
     let narrowRibbon: Rect = { x: 0, y: 0, w: 1, h: 1 };
@@ -210,7 +214,9 @@ export function startInterlock() {
           h: STROKE_H * k0,
         };
         dropBy = Math.max(0, h.height - navRect.y);
+        barH = h.height;
       } else navRect = { x: margin, y: 20, w: MARK_W * 0.044, h: STROKE_H * 0.044 };
+      hero.measure(barH);
       if (!wide.matches) layoutNarrow(s);
     };
 
@@ -250,7 +256,6 @@ export function startInterlock() {
     // The scene's scroll length, in px (the held hero counters raw of it).
     let span = 1;
     let lent = false;
-    let heroOn = false;
     const idle = { t: 0, amp: 0, px: -1, py: -1, pull: [0, 0, 0, 0, 0] };
     // The link under the pointer or focus (-1: none), and the one the plate lights in turn.
     let hot = -1;
@@ -558,18 +563,7 @@ export function startInterlock() {
         root.classList.toggle("mark-return", !lent && p > 0);
         root.classList.toggle("mark-lent", lent);
       }
-      arrive(heroEl, heroA);
-      heroEl.style.visibility = heroA < 0.01 ? "hidden" : "";
-      if (held) {
-        const hold = `0 ${(heroA > 0 ? state.raw * span : 0).toFixed(1)}px`;
-        if (held.style.translate !== hold) held.style.translate = hold;
-      }
-      if (heroOn !== heroA >= 0.01) {
-        heroOn = heroA >= 0.01;
-        // Over the header's mark the stage inverts the hero it crosses; over the monument it
-        // doesn't (the hero has turned its own mark to Paper, which an inversion would blacken).
-        scene.classList.toggle("is-hero", heroOn && !monument);
-      }
+      hero.apply(heroA, state.raw * span, p > 0);
       const beatA = [
         smooth(0.29, 0.32, p) * (1 - smooth(P.done - 0.035, P.done - 0.01, p)),
         smooth(P.done - 0.02, P.done + 0.01, p) * (1 - smooth(PLATE_END, PLATE_END + 0.02, p)),
@@ -598,7 +592,7 @@ export function startInterlock() {
 
     const st = ScrollTrigger.create({
       trigger: scene,
-      start: "top top",
+      start: () => `top+=${hero.lead()} top`,
       end: "bottom bottom",
       invalidateOnRefresh: true,
       onRefresh: (self) => {
@@ -677,7 +671,7 @@ export function startInterlock() {
         "focusin",
         () => {
           if (state.p < P.done + 0.02 || state.p > PLATE_END - 0.02)
-            jumpTo(st.start + (st.end - st.start) * toRaw(P.done + 0.05));
+            jumpTo(st.start + (st.end - st.start) * toRaw(PLATE_AT));
           hot = kk;
         },
         opt,
@@ -694,12 +688,10 @@ export function startInterlock() {
       gsap.ticker.remove(tick);
       removeEventListener("pointermove", move);
       document.removeEventListener("pointerleave", leave);
-      scene.classList.remove("is-live", "is-hero");
+      scene.classList.remove("is-live");
+      hero.reset();
       canvas.style.removeProperty("opacity");
       root.classList.remove("mark-lent", "mark-return");
-      heroEl.style.removeProperty("--a");
-      held?.style.removeProperty("translate");
-      heroEl.style.visibility = "";
       beats.forEach((el) => (el.style.visibility = ""));
     };
   });
