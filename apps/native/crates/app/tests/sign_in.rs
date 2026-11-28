@@ -30,10 +30,13 @@ async fn email_code_wrong_code_resend_countdown(cx: &mut gpui::TestAppContext) {
         Some("Log in or create account")
     );
 
-    act(cx, h, |w, cx| w.click("signin-send", cx));
+    // A blank address: Enter sends nothing (the button is disabled, as on the web).
+    act(cx, h, |w, cx| w.click("signin-email", cx));
+    act(cx, h, |w, cx| w.press("enter", cx));
     assert_eq!(
-        label(cx, h, "signin-error").as_deref(),
-        Some("Enter your email address.")
+        fake.count("/auth/v1/otp"),
+        0,
+        "nothing is sent for a blank address"
     );
 
     type_in(cx, h, "signin-email", " Ola@Example.com ");
@@ -64,6 +67,12 @@ async fn email_code_wrong_code_resend_countdown(cx: &mut gpui::TestAppContext) {
         Some("Token has expired or is invalid"),
         "the server's words"
     );
+
+    // A new code pasted over the wrong one verifies too.
+    type_in(cx, h, "signin-code", "654321");
+    until(cx, h, "the second check", |_, _| {
+        fake.count("/auth/v1/verify") == 2
+    });
 
     cx.executor().advance_clock(Duration::from_secs(61));
     cx.run_until_parked();
