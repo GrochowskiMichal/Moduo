@@ -4325,6 +4325,7 @@ name = "moduo-auth"
 version = "0.0.0"
 dependencies = [
  "keyring",
+ "moduo-config",
  "reqwest",
  "serde",
  "serde_json",
