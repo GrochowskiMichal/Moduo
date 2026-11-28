@@ -22,7 +22,7 @@ fn la() -> TimeZone {
 fn local_iso(y: i16, m: i8, d: i8, h: i8, min: i8) -> String {
     date(y, m, d)
         .at(h, min, 0, 0)
-        .to_zoned(la())
+        .to_zoned_datetime(la())
         .expect("a real local time")
         .timestamp()
         .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
