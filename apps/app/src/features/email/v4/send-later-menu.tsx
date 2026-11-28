@@ -124,6 +124,8 @@ export function V4SendLaterMenu(props: {
   nowMs: number;
   onPick: (atMs: number) => void;
   keyHint: ReactNode;
+  /** The label's classes (it folds to the icon where the row is narrow). */
+  labelClass?: string;
 }) {
   const [picking, setPicking] = useState(false);
   const choices = sendLaterChoices(props.nowMs);
@@ -133,7 +135,7 @@ export function V4SendLaterMenu(props: {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" aria-expanded={props.open} className="gap-1.5 px-2">
             <Clock3 aria-hidden />
-            Send later
+            <span className={props.labelClass}>Send later</span>
             {props.keyHint}
           </Button>
         </DropdownMenuTrigger>

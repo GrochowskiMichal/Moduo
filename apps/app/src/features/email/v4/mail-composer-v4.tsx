@@ -411,6 +411,8 @@ function SendRow(
   // Under the reader's narrow widths the keys and the hint give way; the popped-out
   // window always shows them (#popped).
   const fold = popped ? "" : "@max-2xl:hidden";
+  // Narrower still (Split's reader), Send later and Template keep only their icons.
+  const narrow = popped ? undefined : "@max-xl:sr-only";
   // A hint ("Sends when the upload finishes") takes the room the secondary buttons'
   // keys had; the popped-out window is too narrow for them beside its own row's hint.
   const kbd = (text: string) => (hint || popped ? null : <Kbd className={fold}>{text}</Kbd>);
@@ -451,6 +453,7 @@ function SendRow(
           nowMs={p.now()}
           onPick={p.sending.schedule}
           keyHint={kbd(k.later)}
+          labelClass={narrow}
         />
       ) : null}
       <V4TemplatePicker
@@ -463,6 +466,7 @@ function SendRow(
         }}
         keyHint={kbd(k.template)}
         onClosed={p.onTemplateClosed}
+        labelClass={narrow}
       />
       {p.files.pick ? (
         <IconButton label="Attach a file" icon={Paperclip} onClick={p.files.pick} />

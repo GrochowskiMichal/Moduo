@@ -146,13 +146,15 @@ export function useFrom(p: BodyProps, body: ReturnType<typeof useBody>) {
     for (const addr of next) out = addEntry(out, addr);
     return out;
   };
-  // The address the compose opened with adds its automatic Bcc once.
+  // A new email (or a forward) gets the address's automatic Bcc once; a reply doesn't,
+  // as #reply draws it (16 b names it under New email; replies too is a proposed call).
+  const fresh = state.kind === "new" || state.kind === "forward";
   const autoKey = state.key;
   const seeded = useRef<string | null>(null);
   useEffect(() => {
     if (seeded.current === autoKey) return;
     seeded.current = autoKey;
-    const want = alias?.autoBcc ?? [];
+    const want = fresh ? (alias?.autoBcc ?? []) : [];
     if (state.autoBcc !== undefined || want.length === 0) return;
     // A saved draft keeps its Bcc as saved (an automatic Bcc removed from it stays off);
     // the ones still there read "added by this account".
@@ -166,7 +168,7 @@ export function useFrom(p: BodyProps, body: ReturnType<typeof useBody>) {
   const pick = (next: MailAlias) => {
     const { html, text } = body.latest.current;
     const prevAuto = state.autoBcc ?? [];
-    const nextAuto = next.autoBcc ?? [];
+    const nextAuto = fresh ? (next.autoBcc ?? []) : [];
     void session.update({
       accountId: next.accountId || state.accountId,
       fromAddr: next.address,

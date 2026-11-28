@@ -38,13 +38,15 @@ export function V4TemplatePicker(props: {
   keyHint: ReactNode;
   /** Where the keys go when it closes (the body, so ⌘↵ still sends). */
   onClosed?: () => void;
+  /** The label's classes (it folds to the icon where the row is narrow). */
+  labelClass?: string;
 }) {
   return (
     <Popover open={props.open} onOpenChange={props.onOpenChange}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" aria-expanded={props.open} className="gap-1.5 px-2">
           <FileText aria-hidden />
-          Template
+          <span className={props.labelClass}>Template</span>
           {props.keyHint}
         </Button>
       </PopoverTrigger>

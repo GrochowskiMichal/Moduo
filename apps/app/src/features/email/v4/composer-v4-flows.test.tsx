@@ -125,6 +125,8 @@ type MountOpts = {
   groups?: { id: string; name: string; members: { name: string; email: string }[] }[];
   bookingLinks?: { id: string; name: string; url: string; detail: string }[];
   uploadStall?: boolean;
+  /** A new email instead of the reply to Ana. */
+  fresh?: boolean;
 };
 
 async function mountComposer(o: MountOpts = {}) {
@@ -141,20 +143,20 @@ async function mountComposer(o: MountOpts = {}) {
     showSent,
   });
   await session.open({
-    kind: "reply",
+    kind: o.fresh ? "new" : "reply",
     accountId: "acc-northwind",
-    threadId: "v4:t1",
+    threadId: o.fresh ? null : "v4:t1",
     fromAddr: "maciej@northwind.studio",
     fromName: "Maciej",
     to: "Ana Ruiz <ana@fjordline.example>",
     cc: "",
     bcc: "",
-    subject: "Re: Spring campaign: hero photos and the launch date",
+    subject: o.fresh ? "" : "Re: Spring campaign: hero photos and the launch date",
     bodyHtml: "<p>Hi Ana,</p>",
     inReplyTo: null,
     references: [],
     attachments: o.attachments ?? [],
-    fromInbox: true,
+    fromInbox: !o.fresh,
     addressedTo: ["maciej@northwind.studio"],
     lastError: o.lastError ?? null,
   });
@@ -189,12 +191,21 @@ async function mountComposer(o: MountOpts = {}) {
 }
 
 describe("the composer (AC27–AC35)", () => {
-  it("draws From, To, the account's automatic Bcc and the Send row", async () => {
-    const { session } = await mountComposer();
+  it("a new email gets the account's automatic Bcc; a reply doesn't (#new-email, #reply)", async () => {
+    const fresh = await mountComposer({ fresh: true, mode: "column" });
+    const email = screen.getByRole("region", { name: "New email" });
+    expect(within(email).getByText("added by this account")).toBeTruthy();
+    expect(fresh.session.active?.bcc).toContain("log@crm.example");
+    expect(fresh.session.active?.autoBcc).toEqual(["log@crm.example"]);
+    cleanup();
+    const reply = await mountComposer();
+    expect(screen.queryByText("added by this account")).toBeNull();
+    expect(reply.session.active?.bcc).toBe("");
+  });
+
+  it("draws From, To and the Send row", async () => {
+    await mountComposer();
     const composer = screen.getByRole("region", { name: "Reply" });
-    expect(within(composer).getByText("added by this account")).toBeTruthy();
-    expect(session.active?.bcc).toContain("log@crm.example");
-    expect(session.active?.autoBcc).toEqual(["log@crm.example"]);
     for (const name of [/^Send/, /^Send & Done/, /^Send later/, /^Template/])
       expect(within(composer).getAllByRole("button", { name }).length).toBeGreaterThan(0);
     expect(within(composer).getByRole("button", { name: /^Pop out/ })).toBeTruthy();
@@ -590,7 +601,8 @@ describe("recipients and From (AC31, AC32)", () => {
   });
 
   it("the From picker lists the addresses; the signature and automatic Bcc follow the one picked", async () => {
-    const { session } = await mountComposer();
+    const { session } = await mountComposer({ fresh: true, mode: "column" });
+    expect(session.active?.bcc).toContain("log@crm.example");
     fireEvent.keyDown(screen.getByRole("button", { name: /^From .*change address/ }), {
       key: "Enter",
     });
@@ -607,13 +619,13 @@ describe("recipients and From (AC31, AC32)", () => {
   });
 
   it("a removed automatic Bcc stays off when the draft reopens", async () => {
-    const first = await mountComposer();
+    const first = await mountComposer({ fresh: true, mode: "column" });
     fireEvent.click(screen.getByRole("button", { name: "Remove from this email" }));
     await settle();
     expect(first.session.active?.bcc).toBe("");
     const state = await first.session.release();
     cleanup();
-    const again = await mountComposer();
+    const again = await mountComposer({ fresh: true, mode: "column" });
     await act(async () => void (await again.session.adopt({ ...state!, autoBcc: undefined })));
     await settle();
     expect(again.session.active?.bcc).toBe("");

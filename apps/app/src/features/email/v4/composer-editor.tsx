@@ -144,7 +144,8 @@ const THEME = {
   },
   link: "text-primary underline underline-offset-2",
   text: {
-    bold: "font-semibold",
+    // Notes' bold (its weight token), so bold reads the same in both editors.
+    bold: "notes-text-bold",
     italic: "italic",
     underline: "underline",
     strikethrough: "line-through",
