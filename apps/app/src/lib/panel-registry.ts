@@ -16,7 +16,7 @@ import type { LucideIcon } from "lucide-react";
 import { calendarPanelViews } from "../features/calendar/panel-views";
 import { chatPanelViews } from "../features/chat/panel-views";
 import { contactsPanelViews } from "../features/contacts/panel-views";
-import { emailPanelViews } from "../features/email/panel-views";
+import { emailPanelViews, emailV4PanelViews } from "../features/email/panel-views";
 import { notesPanelViews } from "../features/notes/panel-views";
 import { tasksPanelViews } from "../features/tasks/panel-views";
 
@@ -30,9 +30,13 @@ export type PanelViewDef = {
   label: string;
   group: PanelViewGroup;
   icon: LucideIcon;
+  /** A quiet note beside the label in the menu (Mail v4's Note: "after n"). */
+  hint?: string;
 };
 
-export type PanelModule = "tasks" | "calendar" | "email" | "notes" | "contacts" | "chat";
+// `email-v4`: Mail v4's own list (MV4-5) while today's Mail keeps `email`'s order.
+export type PanelModule =
+  "tasks" | "calendar" | "email" | "email-v4" | "notes" | "contacts" | "chat";
 
 /** At most this many views per module (72a: "about 6 per module at most"). */
 export const MAX_PANEL_VIEWS = 6;
@@ -41,6 +45,7 @@ export const PANEL_VIEWS: Record<PanelModule, readonly PanelViewDef[]> = {
   tasks: tasksPanelViews,
   calendar: calendarPanelViews,
   email: emailPanelViews,
+  "email-v4": emailV4PanelViews,
   notes: notesPanelViews,
   contacts: contactsPanelViews,
   chat: chatPanelViews,

@@ -61,12 +61,9 @@ const INTENT: Partial<Record<V4ReaderAction, MailKeyId>> = {
   assign: "email.assign",
 };
 
-/**
- * Details (⌥4) is MV4-5's view: until it lands the summary line opens the right panel
- * on the view it shows. `openMailDetails` is the one place MV4-5 points at Details.
- */
+/** The summary line under the subject opens Details (⌥4, specs/mail-v4.md §3, §8). */
 export function openMailDetails(store: MailStore): void {
-  if (store.getState().panel === null) toggleMailPanel(store);
+  showMailPanel(store, "details");
 }
 
 /** "Remove from calendar" on a cancelled invite: Calendar removes its event. Calendar
@@ -256,7 +253,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
         }
       : null;
 
-  return { render, onKey, day: panelDay };
+  return { render, onKey, day: panelDay, world };
 }
 
 /** "5 events, 1 h free" between 9:00 and 17:00 (the Today view's heading). */

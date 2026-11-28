@@ -21,11 +21,11 @@ import { undoToast } from "@/lib/undo-toast";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { MailKeyId } from "../keys";
-import { showMailPanel } from "../panels/side-panel";
+import { MAIL_V4_PANEL_ORDER, showMailPanel } from "../panels/side-panel";
 import type { SavedSearch } from "../search/palette";
 import { EMPTY_SELECTION, type MailSelection, pickRange, togglePick } from "../shell/selection";
 import type { ThreadWindow } from "../shell/use-thread-window";
-import type { MailStore } from "../store/mail-store";
+import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { formatRowTime, upcoming, upcomingDay } from "../ui/mail-row-model";
 import { MAIL_TRIAGE_TOAST } from "../ui/mail-shell-parts";
@@ -424,33 +424,22 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     a.sel.picked.length >= 2 ? (
       <div className="flex h-full min-h-0 flex-col" data-mail-panel="selection">
         <RightPanel
-          module="email"
+          module="email-v4"
           title={`${a.sel.picked.length} selected`}
-          activeId={panel ?? "today"}
-          onChange={(id) => showMailPanel(a.store, id as "today")}
-          views={{
-            today: () => (
-              <V4SelectionSummary
-                count={a.sel.picked.length}
-                rows={pickedRows}
-                companyOf={companyOf}
-              />
-            ),
-            contact: () => (
-              <V4SelectionSummary
-                count={a.sel.picked.length}
-                rows={pickedRows}
-                companyOf={companyOf}
-              />
-            ),
-            task: () => (
-              <V4SelectionSummary
-                count={a.sel.picked.length}
-                rows={pickedRows}
-                companyOf={companyOf}
-              />
-            ),
-          }}
+          activeId={panel ?? "contact"}
+          onChange={(id) => showMailPanel(a.store, id as MailPanelView)}
+          views={Object.fromEntries(
+            MAIL_V4_PANEL_ORDER.map((id) => [
+              id,
+              () => (
+                <V4SelectionSummary
+                  count={a.sel.picked.length}
+                  rows={pickedRows}
+                  companyOf={companyOf}
+                />
+              ),
+            ]),
+          )}
         />
       </div>
     ) : (

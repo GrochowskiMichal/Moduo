@@ -58,7 +58,7 @@ function fakeRuntime() {
       upsertTask: async () => (log.push("task"), { id: "task1" }),
       deleteTask: async () => void log.push("-task"),
     },
-    notes: {
+    notesV2: {
       create: async () => (log.push("note"), { id: "note1" }),
       trash: async () => void log.push("-note"),
     },

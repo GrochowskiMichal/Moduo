@@ -354,6 +354,11 @@ export type MailEngine = {
    *  download before the visible rows', so j never shows a loading body. Also re-queues a
    *  body whose download failed (the reader's Retry). */
   readAhead?(threadIds: string[]): Promise<void>;
+  /** Mail v4 (MV4-5, optional, 45 a): "Your note on this email", a private note kept on
+   *  this computer with the conversation (never synced, never sent). Null when none. */
+  threadNote?(threadId: string): Promise<string | null>;
+  /** Saves (or, with blank text, clears) the conversation's private note. */
+  setThreadNote?(threadId: string, text: string): Promise<void>;
   /** Rounds a folder now (opening it in the rail). */
   openFolder?(mailboxId: string): Promise<void>;
   /** Walks history below the synced floor; progress arrives as sync_status. */

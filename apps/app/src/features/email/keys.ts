@@ -26,6 +26,9 @@ export const V4_READER_KEYS: readonly MailKeyId[] = [
   "email.print",
 ];
 
+/** Mail v4's panel keys (MV4-5): ⌥4 Details and ⌥5 Note while the panel is hidden. */
+export const V4_PANEL_KEYS: readonly MailKeyId[] = ["email.panel-details", "email.panel-note"];
+
 export type MailKeyEntry = { id: MailKeyId; label: string; keys: string[] };
 
 /** A legend row: one or more registry keys under one label ("j k" next · previous).
@@ -38,6 +41,8 @@ type LegendRowDef = {
   show?: (isMac: boolean) => string[];
   /** The keys are alternatives: they read "z or ⌘Z". */
   or?: boolean;
+  /** Listed only with Mail v4 on (true) or only with it off (false). */
+  v4?: boolean;
 };
 
 type LegendGroupDef = { title: string; column: 0 | 1 | 2; rows: LegendRowDef[] };
@@ -111,6 +116,19 @@ const LEGEND: LegendGroupDef[] = [
       {
         label: "Today · Contact · Task",
         ids: ["email.panel-today", "email.panel-contact", "email.panel-task"],
+        v4: false,
+      },
+      // Mail v4 (MV4-5): ⌥1–⌥5 follow the panel's menu.
+      {
+        label: "Contact, Today, Task, Details, Note",
+        ids: [
+          "email.panel-today",
+          "email.panel-contact",
+          "email.panel-task",
+          "email.panel-details",
+          "email.panel-note",
+        ],
+        v4: true,
       },
       { label: "Show or hide the panel", ids: ["email.panel-toggle"] },
       // A pointer gesture: no key cap (specs/mail-improve.md §6).
@@ -198,7 +216,8 @@ export type MailLegendGroup = { title: string; column: 0 | 1 | 2; rows: MailLege
 
 /** The `?` sheet: every mail key exactly once, in rows grouped into three columns. */
 /** Today's Mail hides v4's reader keys from the ? sheet and ⌘K (MV4-3). */
-const listed = (id: MailKeyId, v4: boolean) => v4 || !V4_READER_KEYS.includes(id);
+const listed = (id: MailKeyId, v4: boolean) =>
+  v4 || (!V4_READER_KEYS.includes(id) && !V4_PANEL_KEYS.includes(id));
 
 export function mailLegend(isMac = true, v4 = readMailV4()): MailLegendGroup[] {
   const byId = new Map(mailKeys(isMac).map((e) => [e.id, e]));
@@ -212,6 +231,7 @@ export function mailLegend(isMac = true, v4 = readMailV4()): MailLegendGroup[] {
     title: g.title,
     column: g.column,
     rows: g.rows
+      .filter((row) => row.v4 === undefined || row.v4 === v4)
       .filter((row) => row.ids.length === 0 || row.ids.some((id) => listed(id, v4)))
       .map((row) => ({
         ids: row.ids,

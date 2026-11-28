@@ -25,8 +25,9 @@ export type MailUndoEntry = {
   atMs: number;
 };
 
-/** The side panel's views (specs/mail-v3.md §10, decision 16): ⌥1 Today, ⌥2 Contact, ⌥3 Task. */
-export type MailPanelView = "today" | "contact" | "task";
+/** The side panel's views (specs/mail-v3.md §10, decision 16): ⌥1 Today, ⌥2 Contact, ⌥3 Task.
+ *  Mail v4 adds Details and Note (specs/mail-v4.md §8) and puts Contact first. */
+export type MailPanelView = "today" | "contact" | "task" | "details" | "note";
 
 export type MailStoreState = {
   engine: MailEngine | null;

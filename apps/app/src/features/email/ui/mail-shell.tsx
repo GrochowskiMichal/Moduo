@@ -23,7 +23,7 @@ import { createMailCommands } from "../commands/triage";
 import type { MailDensity } from "../engine/behavior";
 import { useSavedSearches } from "../hooks/use-saved-searches";
 import { mailKeyHint, type MailKeyId, V4_READER_KEYS } from "../keys";
-import { showMailPanel, toggleMailPanel } from "../panels/side-panel";
+import { panelForKey, showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import { openMailSearch } from "../search/open";
 import { cyclePane, focusIn } from "../shell/panes";
 import { useReadOnOpen } from "../shell/read-on-open";
@@ -624,7 +624,11 @@ export function MailShell({
     intent,
     goTo: selectView,
     selectAll,
-    setPanel: (panel) => showMailPanel(store, panel),
+    setPanel: (panel) => {
+      const view = panelForKey(panel, v4);
+      if (!view) return false;
+      showMailPanel(store, view);
+    },
     togglePanel: () => toggleMailPanel(store),
     cyclePane,
     goTab: (kind) => {

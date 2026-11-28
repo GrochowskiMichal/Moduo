@@ -114,6 +114,13 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "inviteCancelled",
   "invitePast",
   "rsvpFails",
+  // MV4-5, with `v4`: the right panel's lab states (2a:panel-*): Contact loading or
+  // failing, a sender with forty open tasks, `t` failing and a task made offline.
+  "panelLoading",
+  "panelError",
+  "panelLong",
+  "taskFails",
+  "taskOffline",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
@@ -868,6 +875,13 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     engine.rsvp = reader.rsvp;
     engine.readAhead = reader.readAhead;
     engine.unsubscribe ??= reader.unsubscribe;
+    // MV4-5: the private note on a conversation (Details), seeded from the v4 world.
+    const privateNotes = reader.privateNotes();
+    engine.threadNote = async (threadId) => privateNotes.get(threadId) ?? null;
+    engine.setThreadNote = async (threadId, text) => {
+      if (text.trim()) privateNotes.set(threadId, text);
+      else privateNotes.delete(threadId);
+    };
   }
   applyScenario(scenario, {
     engine,

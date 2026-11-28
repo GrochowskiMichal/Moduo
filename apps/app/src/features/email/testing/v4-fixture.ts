@@ -519,3 +519,72 @@ export function v4Calendar(nowMs: number): { today: V4Event[]; inviteDay: V4Even
     ],
   };
 }
+
+/**
+ * Contacts stand-in for Mail v4's right panel (MV4-5, `#contact`, `#unknown`,
+ * 2a:panel-bot, 2a:panel-long): who is a contact, their open work, the next meeting and
+ * their company, as the frames draw them. Jonas isn't a contact; the automated senders
+ * never are. `long` (2a:panel-long) gives Dana forty open tasks.
+ */
+export type V4ContactFacts = {
+  contact: boolean;
+  openWork: { title: string; due: string }[];
+  openCount?: number;
+  nextMeeting?: { title: string; when: string };
+  /** An unknown sender's company size ("Fjordline Ferries, 4 people"). */
+  companyPeople?: number;
+};
+
+const DANA_LONG = [
+  ["Answer Dana's two questions", "Today"],
+  ["Q1 retainer SOW", "5 Dec"],
+  ["Kestrel moodboard", "8 Dec"],
+  ["Usage rights summary", "9 Dec"],
+  ["Phase 2 timeline", "12 Dec"],
+] as const;
+
+export function v4ContactWorld(long: boolean): Partial<Record<V4PersonKey, V4ContactFacts>> {
+  const w = (list: readonly (readonly [string, string])[]) =>
+    list.map(([title, due]) => ({ title, due }));
+  const danaLong = [
+    ...w(DANA_LONG),
+    ...Array.from({ length: 35 }, (_, i) => ({ title: `Kestrel follow-up ${i + 1}`, due: "Jan" })),
+  ];
+  return {
+    ana: {
+      contact: true,
+      openWork: w([
+        ["Send two harbour crops to Ana", "Fri"],
+        ["Print sizes for terminal screens", "Mon"],
+        ["Invoice Fjordline phase 1", "1 Dec"],
+      ]),
+      nextMeeting: { title: "Fjordline weekly", when: "Thu 10:00" },
+    },
+    sam: {
+      contact: true,
+      openWork: w([
+        ["Rebrand concepts v1", "2 Dec"],
+        ["Send Harbour Bank quote", "Fri"],
+      ]),
+    },
+    dana: long
+      ? { contact: true, openWork: danaLong, openCount: 40 }
+      : {
+          contact: true,
+          openWork: w([
+            ["Answer Dana's two questions", "Today, Tomasz"],
+            ["Q1 retainer SOW", "5 Dec"],
+          ]),
+        },
+    priya: { contact: true, openWork: w([["Lumen brand audit", "1 Dec"]]) },
+    lena: { contact: true, openWork: w([["Review the hiring plan", "Fri"]]) },
+    tom: { contact: true, openWork: [] },
+    marco: { contact: true, openWork: w([["Pay invoice 2026-114", "5 Dec"]]) },
+    ines: { contact: true, openWork: [] },
+    alexandra: { contact: true, openWork: [] },
+    oskar: { contact: true, openWork: [] },
+    mia: { contact: true, openWork: [] },
+    ruth: { contact: true, openWork: [] },
+    jonas: { contact: false, openWork: [], companyPeople: 4 },
+  };
+}

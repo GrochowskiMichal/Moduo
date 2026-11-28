@@ -125,6 +125,13 @@ export function v4ReaderParts(d: V4ReaderDeps) {
   };
 
   return {
+    /** MV4-5: the private notes the v4 world starts with ("Your note on this email"). */
+    privateNotes() {
+      const notes = new Map<string, string>();
+      for (const [id, x] of Object.entries(v4Extras(d.now())))
+        if (x.privateNote) notes.set(id, x.privateNote);
+      return notes;
+    },
     /** The message's failed download, if any (the newest message only). */
     bodyError: (threadId: string) => bodyErrors.get(threadId) ?? null,
     /** `pendingBodies`: opening a conversation starts its download, like the real engine. */

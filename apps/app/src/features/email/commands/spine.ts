@@ -239,14 +239,15 @@ export function createMailSpineCommands(port: MailSpinePort) {
         await linkOnce(plan, { source: threadRef, target, relationKind: "references" });
       });
     },
-    /** `n`: a private note linked to the thread. */
-    note(thread: MailThreadRow) {
+    /** `n`: a private note linked to the thread. Mail v4 passes its body (the quote of
+     *  the text you had selected); today's Mail names the sender. */
+    note(thread: MailThreadRow, opts: { body?: string } = {}) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
         const from = lastSender(thread);
         const note = await port.createNote({
           title: cleanTaskTitle(thread.subject),
-          body: from ? `From ${from.name || from.email}` : "",
+          body: opts.body ?? (from ? `From ${from.name || from.email}` : ""),
         });
         plan.noteId = note.id;
         await linkOnce(plan, {

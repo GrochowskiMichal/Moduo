@@ -32,6 +32,42 @@ import { TodayPanel, type TodayPanelProps } from "./today-panel";
 export const SIDE_PANEL_MIN_VIEWPORT = 1180;
 
 const lastView = new WeakMap<MailStore, MailPanelView>();
+/** The view a store's panel opens on before the person picks one: Today, or Mail v4's
+ *  Contact (specs/mail-v4.md §8, "opens first"). */
+const firstView = new WeakMap<MailStore, MailPanelView>();
+
+/** Mail v4: its panel opens on Contact (once per store, before the person picks a view). */
+export function useMailPanelFirstView(store: MailStore, enabled: boolean): void {
+  useLayoutEffect(() => {
+    if (!enabled || firstView.has(store)) return;
+    firstView.set(store, "contact");
+    const s = store.getState();
+    if (s.panelAsked === 0 && s.panel === "today" && !lastView.has(store))
+      store.setState({ panel: "contact" });
+  }, [enabled, store]);
+}
+
+/** The view the panel comes back with: the last one shown, else the store's first. */
+export function mailPanelComeback(store: MailStore): MailPanelView {
+  return lastView.get(store) ?? firstView.get(store) ?? "today";
+}
+
+/** Mail v4's views in its menu's order (⌥1 is the first). */
+export const MAIL_V4_PANEL_ORDER: readonly MailPanelView[] = [
+  "contact",
+  "today",
+  "task",
+  "details",
+  "note",
+];
+const V3_ORDER: readonly MailPanelView[] = ["today", "contact", "task", "details", "note"];
+
+/** What ⌥1–⌥5 open while the panel is hidden: the registry names today's views, so v4
+ *  reads them by position; today's Mail has no Details or Note (null leaves the key). */
+export function panelForKey(view: MailPanelView, v4: boolean): MailPanelView | null {
+  if (!v4) return view === "details" || view === "note" ? null : view;
+  return MAIL_V4_PANEL_ORDER[V3_ORDER.indexOf(view)] ?? null;
+}
 
 /** Shows `view`, remembering it for the next toggle. */
 export function showMailPanel(store: MailStore, view: MailPanelView): void {
@@ -45,7 +81,7 @@ export function toggleMailPanel(store: MailStore): void {
   if (open) {
     lastView.set(store, open);
     store.setState({ panel: null });
-  } else showMailPanel(store, lastView.get(store) ?? "today");
+  } else showMailPanel(store, mailPanelComeback(store));
 }
 
 /** "Create event from this email" makes sense only for a received conversation (AC18). */
@@ -215,45 +251,6 @@ export function MailSidePanel(props: MailSidePanelProps) {
   );
 }
 
-/**
- * Mail v4 (MV4-1): the panel's views as the shared shell's right card. The card
- * is the shell's, so this is only the title row and the open view; with the
- * panel hidden it shows the view it will come back with.
- */
-export function MailPanelCard(props: MailSidePanelProps & { day?: MailPanelDay | null }) {
-  const { store, day } = props;
-  const panel = useMailStore((s) => s.panel, store);
-  // An invite's day shows Today on that date until the email changes or another view is
-  // picked; the remembered view stays the person's (MV4-3, 31 a).
-  const [dismissed, setDismissed] = useState<string | null>(null);
-  // ⌥1–⌥3 (and anything else that asks for a view) end it too.
-  const asked = useMailStore((s) => s.panelAsked, store);
-  const askedAt = useRef(asked);
-  const dayKey = day?.key ?? null;
-  useEffect(() => {
-    if (asked === askedAt.current) return;
-    askedAt.current = asked;
-    if (dayKey) setDismissed(dayKey);
-  }, [asked, dayKey]);
-  // A new email starts over: the next invite shows its day again.
-  useEffect(() => {
-    if (!dayKey) setDismissed(null);
-  }, [dayKey]);
-  const shown = day && dismissed !== day.key ? day : null;
-  const view = shown ? "today" : (panel ?? lastView.get(store) ?? "today");
-  return (
-    <div data-mail-panel={view} className="flex h-full min-h-0 flex-col">
-      <PanelViews
-        props={props}
-        view={view}
-        day={shown}
-        onChange={(id) => showMailPanel(store, id)}
-        onHide={() => toggleMailPanel(store)}
-      />
-    </div>
-  );
-}
-
 /** Mail v4 (MV4-3): Today on an invite's date, as the right panel shows it. */
 export type MailPanelDay = { key: string; title: string; body: ReactNode };
 
@@ -284,7 +281,7 @@ export function useMailPanelFrame(store: MailStore, enabled: boolean): void {
       return;
     }
     following.current = true;
-    if (panels.right) showMailPanel(store, lastView.get(store) ?? "today");
+    if (panels.right) showMailPanel(store, mailPanelComeback(store));
     else toggleMailPanel(store);
   }, [enabled, open, panels.left, panels.right, store]);
 }

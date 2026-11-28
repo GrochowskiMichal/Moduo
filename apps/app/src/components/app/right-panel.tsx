@@ -73,6 +73,10 @@ type Props = {
   viewKeysInFields?: boolean;
   /** Adds "Hide" under the views in the title row's menu (Mail, specs/mail-v3.md §10). */
   onHide?: () => void;
+  /** How that item reads: Mail v4's "Hide the panel ⌥0" (specs/mail-v4.md §8). */
+  hideItem?: { label: string; shortcut?: string; icon?: LucideIcon };
+  /** Before the view menu: Mail v4's "← email" on its Note view. */
+  titleLeading?: ReactNode;
 };
 
 /**
@@ -124,6 +128,8 @@ export function RightPanel({
   onClearItems,
   viewKeysInFields = false,
   onHide,
+  hideItem,
+  titleLeading,
 }: Props) {
   const listed = panelViewsFor(module, (id) => Boolean(views[id]));
   const active = listed.find((v) => v.id === activeId) ?? listed[0];
@@ -213,6 +219,7 @@ export function RightPanel({
           padding and its text 8 in; the body's 4 plus a view's own 4 put the
           body's text on that same 16 px column. */}
         <div ref={titleRowRef} className="flex min-h-(--row-h) shrink-0 items-center gap-1">
+          {item ? null : titleLeading}
           {item ? (
             <ItemTitle
               item={item}
@@ -227,6 +234,7 @@ export function RightPanel({
               isMac={isMac}
               onPick={pick}
               onHide={onHide}
+              hideItem={hideItem}
             />
           ) : (
             <h2
@@ -266,6 +274,7 @@ function ViewMenu({
   isMac,
   onPick,
   onHide,
+  hideItem,
 }: {
   listed: PanelViewDef[];
   active: PanelViewDef;
@@ -274,7 +283,9 @@ function ViewMenu({
   isMac: boolean;
   onPick: (id: string) => void;
   onHide?: () => void;
+  hideItem?: Props["hideItem"];
 }) {
+  const HideIcon = hideItem?.icon ?? EyeOff;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -307,7 +318,12 @@ function ViewMenu({
               <DropdownMenuRadioItem value={view.id}>
                 <view.icon aria-hidden />
                 {view.label}
-                <DropdownMenuShortcut>{panelShortcutLabel(index, isMac)}</DropdownMenuShortcut>
+                {view.hint ? (
+                  <span className="ml-auto pl-2 text-2xs text-subtle-foreground">{view.hint}</span>
+                ) : null}
+                <DropdownMenuShortcut className={view.hint ? "ml-2" : undefined}>
+                  {panelShortcutLabel(index, isMac)}
+                </DropdownMenuShortcut>
               </DropdownMenuRadioItem>
             </Fragment>
           ))}
@@ -316,8 +332,11 @@ function ViewMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onHide}>
-              <EyeOff aria-hidden />
-              Hide
+              <HideIcon aria-hidden />
+              {hideItem?.label ?? "Hide"}
+              {hideItem?.shortcut ? (
+                <DropdownMenuShortcut>{hideItem.shortcut}</DropdownMenuShortcut>
+              ) : null}
             </DropdownMenuItem>
           </>
         ) : null}

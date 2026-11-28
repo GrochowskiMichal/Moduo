@@ -268,6 +268,10 @@ export const HOTKEYS = {
   "email.panel-today": { scope: "email", label: "Today panel", keys: ["Alt+1"] },
   "email.panel-contact": { scope: "email", label: "Contact panel", keys: ["Alt+2"] },
   "email.panel-task": { scope: "email", label: "Task panel", keys: ["Alt+3"] },
+  // Mail v4 (specs/mail-v4.md §16): ⌥1–⌥5 follow its menu (Contact, Today, Task, Details,
+  // Note); these two open Details and Note while the panel is hidden.
+  "email.panel-details": { scope: "email", label: "Details panel", keys: ["Alt+4"] },
+  "email.panel-note": { scope: "email", label: "Note panel", keys: ["Alt+5"] },
   // specs/mail-improve.md §6: ⌥0 shows or hides the panel; F6 / ⇧F6 cycle the panes.
   "email.panel-toggle": { scope: "email", label: "Show or hide the side panel", keys: ["Alt+0"] },
   "email.pane-next": { scope: "email", label: "Next pane", keys: ["F6"] },

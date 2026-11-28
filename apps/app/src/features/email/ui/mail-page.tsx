@@ -42,11 +42,11 @@ import type { MailKeyId } from "../keys";
 import type { MailContactDetail } from "../panels/contact-view";
 import {
   createEventAllowed,
-  MailPanelCard,
   MailSidePanel,
   type MailSidePanelProps,
   showMailPanel,
   toggleMailPanel,
+  useMailPanelFirstView,
   useMailPanelFrame,
 } from "../panels/side-panel";
 import type { MailTaskDetail } from "../panels/task-view";
@@ -59,6 +59,7 @@ import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
+import { useV4Panel } from "../v4/panel-card";
 import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
 import { SubscriptionsView } from "../views/subscriptions";
@@ -177,6 +178,8 @@ export type MailPageProps = {
   now?: () => number;
   /** Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards. */
   v4?: boolean;
+  /** Mail v4's Task view: completes a Tasks task; false when Tasks doesn't have it. */
+  completeTask?: (taskId: string) => boolean;
 } & V4ComposeProps;
 
 /** Changes whenever the Outbox or Drafts places may need a re-read. */
@@ -329,6 +332,7 @@ export function MailPage({
   onRsvp,
   now = Date.now,
   v4 = false,
+  completeTask,
   ...v4Compose
 }: MailPageProps) {
   const engine = useMailStore((s) => s.engine, store);
@@ -485,6 +489,7 @@ export function MailPage({
     };
   }, [v4]);
   useMailPanelFrame(store, v4);
+  useMailPanelFirstView(store, v4);
 
   // `mailto:` deep links from macOS (AC24): drain what is pending now (a cold
   // launch delivers it before this mounts), then on every nudge from Rust.
@@ -552,6 +557,7 @@ export function MailPage({
 
   const onIntent = (intent: MailKeyId, threadIds: string[]) => {
     if (v4r.onKey(intent, threadIds)) return;
+    if (v4p.onKey(intent, threadIds)) return;
     if (reader.onKey(intent, threadIds)) return;
     const kind = COMPOSE_INTENTS[intent];
     if (kind) {
@@ -668,6 +674,25 @@ export function MailPage({
     onOpenThread: (id) => shell.current?.open(id),
     onPreview: (entry) => shell.current?.open(entry.threadId),
   };
+  // Mail v4's right card (MV4-5): its five views, and `t` and `n` landing in them.
+  const more = reader.props.more;
+  const v4p = useV4Panel({
+    enabled: v4,
+    store,
+    engine,
+    version,
+    now,
+    world: v4r.world,
+    base: sidePanel,
+    day: v4r.day,
+    todayEvents,
+    spine,
+    done: (id) => void shell.current?.act("done", [id]),
+    onIntent: (intent, ids) => onIntent(intent, ids),
+    completeTask,
+    block: more ? (row, sender) => more.block(row, sender) : undefined,
+    unsubscribe: engine ? (email, ids) => void subsUnsub.unsubscribe(email, ids) : undefined,
+  });
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col" data-slot="mail-page">
@@ -731,7 +756,7 @@ export function MailPage({
           onCursorChange={setCurrent}
           v4={v4}
           closeComposer={v4c.close}
-          right={v4 ? <MailPanelCard {...sidePanel} day={v4r.day} /> : undefined}
+          right={v4 ? v4p.card : undefined}
           readerTaken={!!composer.column || subs !== null || files}
           onCloseReaderSlot={
             subs !== null || files

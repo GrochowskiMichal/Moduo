@@ -50,18 +50,20 @@ export function useMailWithPerson(
   email: string | null,
   version: number,
   fallback: MailWithPerson,
+  /** Mail v4's Contact lists rows only (`filesFrom: 0`): no conversation is opened. */
+  filesFrom?: number,
 ): MailWithPerson {
   const [found, setFound] = useState<{ key: string; data: MailWithPerson } | null>(null);
   useEffect(() => {
     if (!engine || !email) return;
     let gone = false;
-    void loadMailWithPerson(engine, email).then(
+    void loadMailWithPerson(engine, email, { filesFrom }).then(
       (data) => !gone && setFound({ key: email, data }),
       () => {},
     );
     return () => {
       gone = true;
     };
-  }, [engine, email, version]);
+  }, [engine, email, version, filesFrom]);
   return found && found.key === email ? found.data : fallback;
 }

@@ -314,6 +314,17 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     [taskCommands],
   );
 
+  // Mail v4's Task view: the check on the email's task (MV4-5).
+  const completeTask = useCallback(
+    (taskId: string) => {
+      const task = liveTasks.find((t) => t.id === taskId);
+      if (!task) return false;
+      taskCommands.toggleDone(task);
+      return true;
+    },
+    [liveTasks, taskCommands],
+  );
+
   // `/book`: the fixture's links in its v4 world, else Calendar's open booking link.
   const loadBookingLinks = useCallback(async (): Promise<BookingLink[]> => {
     if (labCompose) return labCompose.bookingLinks;
@@ -351,6 +362,7 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     contactDetailFor,
     taskFor,
     onRenameTask,
+    completeTask,
     onAddContact: (email, name) => {
       if (!runtime || !workspaceId) return;
       void runtime.contacts.createContact({ workspaceId, name: name || email, email }).then(

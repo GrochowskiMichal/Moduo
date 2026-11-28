@@ -9,6 +9,14 @@
 import { useEffect, useState } from "react";
 
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
+import {
+  clockOf,
+  dateLong,
+  dayLabel,
+  NO_FACTS,
+  type V4PanelFacts,
+  type V4PanelPerson,
+} from "./panel-model";
 import type { V4ReaderWork } from "./reader-model";
 
 export type V4CalendarEvent = {
@@ -26,21 +34,43 @@ export type V4ReaderExtras = {
   newsletter: { cadence: string; opened: number; of: number } | null;
 };
 
+/** The right panel's stand-ins (MV4-5): Contacts' facts and the email's work. */
+export type V4PanelWorld = {
+  /** True on the v4 fixture: its people and work stand in for Contacts and Tasks. */
+  fixture: boolean;
+  person(address: string): V4PanelPerson | null;
+  facts(threadId: string): V4PanelFacts | null;
+  /** Lab states: Contact still loading or failing (2a:panel-loading, -error), `t`
+   *  failing (2a:panel-taskfail). */
+  contactState: "loading" | "error" | null;
+  taskFails: boolean;
+};
+
 export type V4ReaderWorld = {
   extras(threadId: string): V4ReaderExtras | null;
   /** Calendar: whether a calendar that answers invites is connected, and a day's events. */
   calendar: { connected: boolean; eventsOn(dayMs: number): V4CalendarEvent[] };
+  panel: V4PanelWorld;
 };
 
 const REAL: V4ReaderWorld = {
   extras: () => null,
   calendar: { connected: true, eventsOn: () => [] },
+  panel: {
+    fixture: false,
+    person: () => null,
+    facts: () => null,
+    contactState: null,
+    taskFails: false,
+  },
 };
+
+const STATUS: Record<string, string> = { todo: "To do", done: "Done" };
 
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
 async function fixtureWorld(nowMs: number, scenario: readonly string[]): Promise<V4ReaderWorld> {
-  const { v4Extras, v4Calendar, V4_PEOPLE } = await import("../testing/v4-fixture");
+  const { v4Extras, v4Calendar, v4ContactWorld, V4_PEOPLE } = await import("../testing/v4-fixture");
   const all = v4Extras(nowMs);
   const cal = v4Calendar(nowMs);
   const first = (key: keyof typeof V4_PEOPLE) => V4_PEOPLE[key].name.split(" ")[0] ?? "";
@@ -72,6 +102,121 @@ async function fixtureWorld(nowMs: number, scenario: readonly string[]): Promise
       connected: !scenario.includes("inviteNoCal"),
       eventsOn: (dayMs) => events.filter((e) => sameDay(e.startMs, dayMs)),
     },
+    panel: fixturePanel(nowMs, scenario, { all, people: V4_PEOPLE, contacts: v4ContactWorld }),
+  };
+}
+
+type FixtureMod = typeof import("../testing/v4-fixture");
+
+/** The v4 fixture's people and work as the right panel reads them. */
+function fixturePanel(
+  nowMs: number,
+  scenario: readonly string[],
+  src: {
+    all: ReturnType<FixtureMod["v4Extras"]>;
+    people: FixtureMod["V4_PEOPLE"];
+    contacts: FixtureMod["v4ContactWorld"];
+  },
+): V4PanelWorld {
+  type Key = keyof FixtureMod["V4_PEOPLE"];
+  const contacts = src.contacts(scenario.includes("panelLong"));
+  const byEmail = new Map(
+    (Object.entries(src.people) as [Key, FixtureMod["V4_PEOPLE"][Key]][]).map(([k, p]) => [
+      p.email.toLowerCase(),
+      k,
+    ]),
+  );
+  const when = (ms: number) => dayLabel(ms, nowMs);
+  const clock = clockOf;
+  const noon = (day: string) => new Date(`${day}T12:00:00`).getTime();
+  const person = (address: string): V4PanelPerson | null => {
+    const key = byEmail.get(address.toLowerCase());
+    if (!key || key === "me") return null;
+    const p = src.people[key] as {
+      name: string;
+      email: string;
+      company?: string;
+      role?: string;
+      automated?: boolean;
+    };
+    const c = contacts[key];
+    const team = p.company === "Northwind Studio";
+    return {
+      name: p.name,
+      email: p.email,
+      role: p.role ?? null,
+      company: p.company ?? null,
+      companyKind: p.company ? (team ? "team" : "client") : null,
+      contact: !!c?.contact,
+      automated: !!p.automated,
+      contactId: null,
+      openWork: (c?.openWork ?? []).map((w, i) => ({ id: `${key}:${i}`, ...w })),
+      openCount: c?.openCount ?? c?.openWork.length ?? 0,
+      nextMeeting: c?.nextMeeting ? { id: null, ...c.nextMeeting } : null,
+      companyPeople: c?.companyPeople ?? null,
+    };
+  };
+  const facts = (threadId: string): V4PanelFacts | null => {
+    const x = src.all[threadId];
+    if (!x) return null;
+    const t = x.task;
+    const name = (k: Key) => src.people[k].name;
+    const links = x.links ?? {};
+    return {
+      ...NO_FACTS,
+      task: t
+        ? {
+            id: `fixture:${threadId}`,
+            title: t.title,
+            done: t.status === "done",
+            status: STATUS[t.status] ?? t.status,
+            due: t.due ? dateLong(noon(t.due)) : null,
+            dueShort: t.due ? when(noon(t.due)) : null,
+            assignee: {
+              name: t.assignee === "me" ? "You" : name(t.assignee),
+              you: t.assignee === "me",
+            },
+            project: t.project,
+            newReplyAtMs: t.newReplyAtMs ?? null,
+            offline: scenario.includes("taskOffline"),
+          }
+        : null,
+      project: links.project ?? null,
+      people: (links.people ?? []).map((k) => ({
+        name: name(k),
+        email: src.people[k].email,
+        kind:
+          (src.people[k] as { company?: string }).company === "Northwind Studio"
+            ? "Teammate"
+            : "Contact",
+      })),
+      event: links.event
+        ? {
+            title: links.event.title,
+            when: `${when(links.event.startMs)} ${clock(links.event.startMs)}`,
+          }
+        : null,
+      note: links.note ?? null,
+      chat: links.chat
+        ? { channel: links.chat.channel, excerpt: links.chat.excerpt, when: when(links.chat.atMs) }
+        : null,
+      history: (x.history ?? []).map((h) => ({
+        label: h.label,
+        when: clock(h.atMs),
+        agent: !h.label.startsWith("You "),
+      })),
+    };
+  };
+  return {
+    fixture: true,
+    person,
+    facts,
+    contactState: scenario.includes("panelLoading")
+      ? "loading"
+      : scenario.includes("panelError")
+        ? "error"
+        : null,
+    taskFails: scenario.includes("taskFails"),
   };
 }
 

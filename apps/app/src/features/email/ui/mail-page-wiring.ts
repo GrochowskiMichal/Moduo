@@ -126,9 +126,19 @@ export type SpineRuntime = {
     upsertTask(task: never): Promise<{ id: string }>;
     deleteTask(input: { workspaceId: string; taskId: string }): Promise<unknown>;
   };
-  notes: {
+  // Notes' write surface is `notesV2` (the legacy `notes` is read-only, so `n` used to
+  // fail on `notes.create`).
+  notesV2: {
     create(input: { workspaceId: string; title?: string }): Promise<{ id: string }>;
     trash(input: { workspaceId: string; noteId: string }): Promise<unknown>;
+    /** Writes a new note's first document (title line and body) once. */
+    seedDoc?(input: {
+      workspaceId: string;
+      noteId: string;
+      docStateB64: string;
+      bodyText?: string | null;
+      bodyMd?: string | null;
+    }): Promise<unknown>;
   };
   calendar: {
     createEvent(input: {
@@ -302,8 +312,31 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
       return rt.tasks.upsertTask(task as never);
     },
     deleteTask: async (taskId) => void (await rt.tasks.deleteTask({ workspaceId, taskId })),
-    createNote: (input) => rt.notes.create({ workspaceId, title: input.title }),
-    deleteNote: async (noteId) => void (await rt.notes.trash({ workspaceId, noteId })),
+    async createNote(input) {
+      const note = await rt.notesV2.create({ workspaceId, title: input.title });
+      const seed = rt.notesV2.seedDoc?.bind(rt.notesV2);
+      if (input.body.trim() && seed) {
+        // The note's first document: its title line, then the body (a quote, the sender).
+        // Loaded on demand so Notes' doc builder stays out of the first load.
+        try {
+          const { buildDocStateFromMarkdown } = await import("../../notes/editor/materialize");
+          const built = buildDocStateFromMarkdown(note.id, `${input.title}\n\n${input.body}`);
+          if (built) {
+            await seed({
+              workspaceId,
+              noteId: note.id,
+              docStateB64: built.docStateB64,
+              bodyText: built.bodyText,
+              bodyMd: built.bodyMd,
+            });
+          }
+        } catch {
+          // The note stands with its title; the body is a nicety.
+        }
+      }
+      return note;
+    },
+    deleteNote: async (noteId) => void (await rt.notesV2.trash({ workspaceId, noteId })),
     createEvent: (input) =>
       rt.calendar.createEvent({
         workspaceId,

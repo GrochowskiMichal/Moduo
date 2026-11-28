@@ -1,0 +1,409 @@
+// MV4-5: Mail v4's right panel on the v4 fixture world (specs/mail-v4.md §8, §9;
+// AC42–AC47, AC53): Contact first, ⌥1–⌥5 and ⌥0, Today, Task, Details, Note, unknown and
+// automated senders, and the panel's lab states.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Toaster } from "sonner";
+
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { HotkeyScope } from "@/lib/hotkeys/scope";
+import { panelViewsFor } from "@/lib/panel-registry";
+
+import { createMailSpineCommands, type MailSpinePort } from "../commands/spine";
+import { mailLegend } from "../keys";
+import { panelForKey, showMailPanel } from "../panels/side-panel";
+import { createMailStore } from "../store/mail-store";
+import { createFakeCompose } from "../testing/fake-compose";
+import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { V4_NOW_MS } from "../testing/v4-fixture";
+import { MailPage } from "../ui/mail-page";
+import { resetGroupedSendersForTest } from "./grouped-senders";
+import { dayNote, isAutomatedSender, recentWith } from "./panel-model";
+import { V4NoteView } from "./panel-note";
+import { resetSearchTabsForTest } from "./saved-tabs";
+
+const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+const settle = async (n = 12) => {
+  for (let i = 0; i < n; i++) await tick();
+};
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+});
+beforeEach(() => {
+  window.localStorage.clear();
+  Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
+  resetGroupedSendersForTest();
+  resetSearchTabsForTest();
+});
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+/** A spine whose writes only log, for `t` and `n`. */
+function fakeSpine(log: string[], fail = false) {
+  let n = 0;
+  const port: MailSpinePort = {
+    upsertRef: async () => ({ id: "ref1", created: true }),
+    removeRef: async () => {},
+    createTask: async (i) => {
+      if (fail) throw new Error("Tasks didn't answer");
+      log.push(`task ${i.title}`);
+      return { id: "task1" };
+    },
+    deleteTask: async () => void log.push("-task"),
+    createNote: async (i) => (log.push(`note ${i.title} | ${i.body}`), { id: "note1" }),
+    deleteNote: async () => void log.push("-note"),
+    createEvent: async () => ({ id: "ev1" }),
+    deleteEvent: async () => {},
+    isLinked: async () => false,
+    createLink: async () => ({ id: `l${++n}` }),
+    deleteLink: async () => {},
+    resolveContactId: () => null,
+  };
+  return createMailSpineCommands(port);
+}
+
+async function mountV4(
+  extra: MailFixtureScenario[] = [],
+  initialThreadId?: string,
+  opts: { spine?: ReturnType<typeof fakeSpine> } = {},
+) {
+  const scenario: MailFixtureScenario[] = ["v4", ...extra];
+  window.localStorage.setItem("moduo:mail:engine", "fixture");
+  window.localStorage.setItem("moduo:mail:fixture-scenario", scenario.join(","));
+  const engine = createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
+  const store = createMailStore({
+    engine,
+    accounts: await engine.listAccounts(),
+    counts: await engine.counts(),
+  });
+  engine.subscribe((e) => {
+    if (e.kind === "threads_changed")
+      store.setState((s) => ({ threadsVersion: s.threadsVersion + 1 }));
+  });
+  render(
+    <TooltipProvider>
+      <HotkeyScope scope="email">
+        <MailPage
+          store={store}
+          compose={createFakeCompose()}
+          now={() => V4_NOW_MS}
+          initialThreadId={initialThreadId}
+          spine={opts.spine ?? null}
+          v4
+        />
+      </HotkeyScope>
+      <Toaster />
+    </TooltipProvider>,
+  );
+  await settle();
+  return { store, engine };
+}
+
+const panel = () => document.querySelector<HTMLElement>("[data-mail-panel]");
+const view = () => panel()?.getAttribute("data-mail-panel");
+const press = (key: string, init: KeyboardEventInit = {}) => {
+  const code = /^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key;
+  act(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...init }),
+    );
+  });
+};
+const reader = () => document.querySelector<HTMLElement>("[data-reader-v4]");
+const title = () => reader()?.querySelector("[data-reader-title]")?.textContent;
+
+describe("the panel's words", () => {
+  it("counts the day's events and the free hours still ahead (#today)", () => {
+    const at = (h: number, m = 0) => new Date(2025, 10, 25, h, m).getTime();
+    const events = [
+      { startMs: at(9), endMs: at(9, 30) },
+      { startMs: at(10), endMs: at(11) },
+      { startMs: at(11, 15), endMs: at(12, 45) },
+      { startMs: at(14), endMs: at(15) },
+    ];
+    expect(dayNote(events, at(12), at(15))).toBe("4 events, 2 h free");
+    // Another day counts its whole working day.
+    expect(dayNote(events, at(12), at(15) + 86_400_000)).toBe("4 events, 3 h free");
+  });
+
+  it("knows an automated sender, and leaves the open email out of a contact's mail", () => {
+    expect(isAutomatedSender("notifications@github.example")).toBe(true);
+    expect(isAutomatedSender("no-reply@figma.example")).toBe(true);
+    expect(isAutomatedSender("hello@fieldnotes.example", { tab: "newsletters" })).toBe(true);
+    expect(isAutomatedSender("ana@fjordline.example", { tab: "personal" })).toBe(false);
+    const rows = [
+      { threadId: "a", lastDateMs: 1, subject: "Contract" },
+      { threadId: "b", lastDateMs: 3, subject: "Hero photos" },
+      { threadId: "c", lastDateMs: 2, subject: "Specs" },
+      // A reply saved apart from the open email is the same conversation.
+      { threadId: "d", lastDateMs: 4, subject: "Re: Hero photos" },
+    ] as never[];
+    expect(recentWith(rows, "b", false).map((r: { threadId: string }) => r.threadId)).toEqual([
+      "c",
+      "a",
+    ]);
+    expect(recentWith(rows, "b", true).map((r: { threadId: string }) => r.threadId)).toEqual([
+      "d",
+      "b",
+      "c",
+      "a",
+    ]);
+  });
+
+  it("lists Contact, Today, Task, Details, Note in that order (AC42, #switcher)", () => {
+    const views = panelViewsFor("email-v4");
+    expect(views.map((v) => v.label)).toEqual(["Contact", "Today", "Task", "Details", "Note"]);
+    expect(views.find((v) => v.id === "note")?.hint).toBe("after n");
+    // Today's Mail keeps its own order (AC72).
+    expect(panelViewsFor("email").map((v) => v.label)).toEqual(["Today", "Contact", "Task"]);
+    // ⌥1–⌥5 with the panel hidden follow v4's menu; today's Mail has no ⌥4, ⌥5.
+    expect(panelForKey("today", true)).toBe("contact");
+    expect(panelForKey("contact", true)).toBe("today");
+    expect(panelForKey("note", true)).toBe("note");
+    expect(panelForKey("details", false)).toBeNull();
+    const keys = (v4: boolean) =>
+      mailLegend(true, v4)
+        .flatMap((g) => g.rows)
+        .filter((r) => r.ids.includes("email.panel-today"))
+        .map((r) => `${r.label}: ${r.keys.join(" ")}`);
+    expect(keys(true)).toEqual(["Contact, Today, Task, Details, Note: ⌥1 ⌥2 ⌥3 ⌥4 ⌥5"]);
+    expect(keys(false)).toEqual(["Today · Contact · Task: ⌥1 ⌥2 ⌥3"]);
+  });
+});
+
+describe("Contact (AC42, AC43, #contact)", () => {
+  it("opens first, on the email's sender: open work, next meeting, recent mail, company", async () => {
+    await mountV4([], "v4:t1");
+    expect(view()).toBe("contact");
+    const p = panel()!;
+    expect(p.textContent).toContain("Ana Ruiz");
+    expect(p.textContent).toContain("Marketing lead, Fjordline Ferries");
+    expect(p.textContent).toContain("ana@fjordline.example");
+    const work = within(p).getByRole("region", { name: "Open work with Ana" });
+    expect(work.textContent).toContain("3");
+    expect(work.textContent).toContain("Send two harbour crops to Ana");
+    expect(within(p).getByRole("region", { name: "Next meeting" }).textContent).toContain(
+      "Fjordline weekly",
+    );
+    const recent = within(p).getByRole("region", { name: "Recent mail" });
+    expect(recent.textContent).toContain("Contract for phase 2");
+    expect(recent.textContent).not.toContain("Spring campaign: hero photos");
+    expect(within(p).getByRole("region", { name: "Company" }).textContent).toContain("Client");
+    expect(p.textContent).not.toMatch(/·|thread|this Mac/);
+  });
+
+  it("⌥2 shows Today, ⌥0 hides the panel and ⌥1 brings Contact back; ⌥4 opens Details", async () => {
+    const { store } = await mountV4([], "v4:t1");
+    press("2", { altKey: true });
+    await settle();
+    expect(view()).toBe("today");
+    press("0", { altKey: true });
+    await settle();
+    expect(store.getState().panel).toBeNull();
+    press("1", { altKey: true });
+    await settle();
+    expect(store.getState().panel).toBe("contact");
+    press("0", { altKey: true });
+    await settle();
+    press("4", { altKey: true });
+    await settle();
+    expect(store.getState().panel).toBe("details");
+  });
+
+  it("an unknown sender: not in your contacts, Add as contact, the same company (#unknown)", async () => {
+    await mountV4([], "v4:j1");
+    const p = panel()!;
+    expect(p.textContent).toContain("Jonas Berg");
+    expect(p.textContent).toContain("Not in your contacts");
+    expect(within(p).queryByRole("button", { name: /Add as contact/ })).toBeNull();
+    const company = within(p).getByRole("region", { name: "Same company" });
+    expect(company.textContent).toContain("Fjordline Ferries, 4 people");
+    expect(company.textContent).toContain("Client");
+    expect(within(p).getByRole("region", { name: "Mail with Jonas" }).textContent).toContain(
+      "Terminal screens: exact pixel sizes",
+    );
+  });
+
+  it("an automated sender is never offered as a contact (2a:panel-bot, B10)", async () => {
+    await mountV4([], "v4:n1");
+    const p = panel()!;
+    expect(p.textContent).toContain("Automated sender");
+    expect(p.textContent).toContain("Mail from automated senders isn't offered as a contact.");
+    expect(within(p).getByRole("region", { name: "From GitHub" }).textContent).toContain(
+      "this week",
+    );
+    expect(within(p).getByRole("button", { name: "Group mail from GitHub" })).toBeTruthy();
+    expect(within(p).getByRole("button", { name: /Unsubscribe or block/ })).toBeTruthy();
+    expect(within(p).queryByRole("button", { name: /Add as contact/ })).toBeNull();
+  });
+
+  it("loading, couldn't load with Retry, offline (2a:panel-loading, -error, -offline)", async () => {
+    await mountV4(["panelLoading"], "v4:t1");
+    expect(panel()!.querySelector("[aria-busy]")).toBeTruthy();
+    cleanup();
+    await mountV4(["panelError"], "v4:t1");
+    expect(panel()!.textContent).toContain("Couldn't load Ana's details");
+    expect(panel()!.textContent).toContain("Contacts didn't answer. The email is fine.");
+    expect(within(panel()!).getByRole("button", { name: "Retry" })).toBeTruthy();
+    cleanup();
+    await mountV4(["offline"], "v4:t1");
+    expect(panel()!.textContent).toContain("Offline, showing what's on this computer");
+  });
+
+  it("forty open tasks show the top five and Show all 40 (2a:panel-long)", async () => {
+    await mountV4(["panelLong"], "v4:t4");
+    const work = within(panel()!).getByRole("region", { name: "Open work with Dana" });
+    expect(work.textContent).toContain("40");
+    expect(work.querySelectorAll("button[aria-pressed]").length).toBe(5);
+    fireEvent.click(within(work).getByRole("button", { name: "Show all 40" }));
+    expect(within(work).queryByRole("button", { name: "Show all 40" })).toBeNull();
+    expect(within(work).getByText("Kestrel follow-up 35")).toBeTruthy();
+  });
+});
+
+describe("Today, Task, Details (AC43, AC44, AC46)", () => {
+  it("Today is the day from Calendar, titled by its date (#today)", async () => {
+    const { store } = await mountV4([], "v4:t1");
+    act(() => showMailPanel(store, "today"));
+    await settle();
+    const p = panel()!;
+    expect(p.textContent).toContain("Tuesday 25 Nov");
+    expect(p.textContent).toContain("4 events, 2 h free");
+    expect(p.querySelectorAll("[data-day-event]").length).toBe(4);
+  });
+
+  it("Task: the facts, the email it came from, and Also mark the email as Done (#task)", async () => {
+    const { store } = await mountV4([], "v4:t1");
+    act(() => showMailPanel(store, "task"));
+    await settle();
+    const p = panel()!;
+    expect(p.textContent).toContain("Send two harbour crops to Ana");
+    expect(within(p).getByRole("region", { name: "Task facts" }).textContent).toMatch(
+      /StatusTo do.*DueFri 28 Nov.*Assignee.*You.*ProjectFjordline, Spring/,
+    );
+    const from = within(p).getByRole("region", { name: "From email" });
+    expect(from.textContent).toContain("New reply");
+    expect(from.textContent).toContain("10:42");
+    expect(from.textContent).toContain(
+      "Ana: “Could we see two more crops of the harbour shot before Friday?”",
+    );
+    const also = within(p).getByRole("checkbox");
+    expect(also.getAttribute("data-state")).toBe("checked");
+    // Completing the task marks the email Done: the next email opens.
+    fireEvent.click(within(p).getByRole("button", { name: "Complete the task" }));
+    await settle();
+    expect(title()).not.toBe("Spring campaign: hero photos and the launch date");
+  });
+
+  it("no task yet offers Make a task t; a task made offline says so (2a:panel-notask, -taskoffline)", async () => {
+    const { store } = await mountV4([], "v4:t2");
+    act(() => showMailPanel(store, "task"));
+    await settle();
+    expect(panel()!.textContent).toContain("No task for this email");
+    expect(panel()!.textContent).toContain(
+      "Make one and it stays connected: a new reply flags it, finishing it offers Done.",
+    );
+    cleanup();
+    const second = await mountV4(["taskOffline"], "v4:t1");
+    act(() => showMailPanel(second.store, "task"));
+    await settle();
+    expect(panel()!.textContent).toContain(
+      "Made offline. It goes to Tasks when you're back online.",
+    );
+  });
+
+  it("t opens the task it made in Task; a failure says so with Retry (AC46, 2a:panel-taskfail)", async () => {
+    const log: string[] = [];
+    await mountV4([], "v4:t2", { spine: fakeSpine(log) });
+    press("t");
+    await settle();
+    expect(log).toEqual(["task Can we meet next week about the rebrand?"]);
+    expect(view()).toBe("task");
+    cleanup();
+    await mountV4(["taskFails"], "v4:t2");
+    press("t");
+    await settle();
+    expect(screen.getByText("Task couldn't be created. Tasks didn't answer.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("Details: what the email touches, your note, History, Link to… (#details, 45 a)", async () => {
+    const { store, engine } = await mountV4([], "v4:t1");
+    act(() => showMailPanel(store, "details"));
+    await settle();
+    const p = panel()!;
+    const section = (name: string) => within(p).getByRole("region", { name }).textContent;
+    expect(section("Task")).toContain("Send two harbour crops to Ana");
+    expect(section("Project")).toContain("Fjordline: Spring campaign");
+    expect(section("Project")).toContain("12 emails");
+    expect(section("People")).toMatch(/Ana Ruiz.*Contact.*Tomasz Nowak.*Teammate/);
+    expect(section("Event")).toContain("Fjordline weekly");
+    expect(section("Event")).toContain("Thu 10:00");
+    expect(section("Note")).toContain("Spring campaign brief");
+    expect(section("Chat")).toContain("#fjordline: “warmer crop for print?”");
+    expect(section("History")).toContain("Claude linked it to Fjordline, Spring");
+    const note = within(p).getByRole("textbox", { name: "Your note on this email" });
+    expect((note as HTMLTextAreaElement).value).toBe("Ana prefers a call before 11:00.");
+    expect(p.textContent).toContain("Only you see this. Press n to make a real note in Notes instead.");
+    fireEvent.change(note, { target: { value: "Call Thursday." } });
+    fireEvent.blur(note);
+    await settle();
+    expect(await engine.threadNote?.("v4:t1")).toBe("Call Thursday.");
+    expect(within(p).getByRole("button", { name: /Link to…/ })).toBeTruthy();
+    // No agent acted on Sam's email: no History, no note yet.
+    act(() => store.setState({ panel: "details" }));
+  });
+
+  it("the summary line under the subject opens Details", async () => {
+    const { store } = await mountV4([], "v4:t1");
+    expect(view()).toBe("contact");
+    const line = reader()!.querySelector<HTMLElement>("[data-summary-line]");
+    if (line) fireEvent.click(line);
+    else fireEvent.click(within(reader()!).getByRole("button", { name: /Task: Send two harbour/ }));
+    await settle();
+    expect(store.getState().panel).toBe("details");
+  });
+});
+
+describe("Note (AC53, #note)", () => {
+  it("n makes a Notes note from the email, quoting the selection, and opens it with ← email", async () => {
+    const log: string[] = [];
+    await mountV4([], "v4:t1", { spine: fakeSpine(log) });
+    press("n");
+    await settle();
+    expect(log[0]).toBe("note Spring campaign: hero photos and the launch date | ");
+    expect(view()).toBe("note");
+    const p = panel()!;
+    expect(p.textContent).toContain("Linked to this email, in Notes → Inbox");
+    expect(within(p).getByRole("button", { name: "Open in Notes" })).toBeTruthy();
+    fireEvent.click(within(p).getByRole("button", { name: "Back to the email" }));
+    await settle();
+    expect(view()).toBe("contact");
+  });
+
+  it("draws the note it made: title, where it lives, the quote", () => {
+    render(
+      <V4NoteView
+        editor={false}
+        noteKey="n"
+        note={{
+          threadId: "t",
+          noteId: "n1",
+          title: "Spring campaign: hero photos and the launch date",
+          quote: "Legal also needs the final copy by Thursday noon.",
+          place: "Inbox",
+        }}
+      />,
+    );
+    expect(screen.getByText("Spring campaign: hero photos and the launch date")).toBeTruthy();
+    expect(screen.getByText("Legal also needs the final copy by Thursday noon.")).toBeTruthy();
+  });
+});

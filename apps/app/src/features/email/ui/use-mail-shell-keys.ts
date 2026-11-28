@@ -29,10 +29,13 @@ export const MAIL_GO_TABS = {
   "email.go-newsletters": "newsletters",
 } as const satisfies Partial<Record<MailKeyId, MailTab["kind"]>>;
 
+// Mail v4 reads these by position (⌥1 is its first view, Contact): `setPanel` maps them.
 const PANEL_KEYS = {
   "email.panel-today": "today",
   "email.panel-contact": "contact",
   "email.panel-task": "task",
+  "email.panel-details": "details",
+  "email.panel-note": "note",
 } as const satisfies Partial<Record<MailKeyId, MailPanelView>>;
 
 /** Keys handed to the page as intents (pickers, compose, the spine). */
@@ -83,7 +86,8 @@ export type MailShellKeys = {
   goTo(view: MailView): void;
   /** ⌘A: every thread in the tab (AC20). */
   selectAll(): void;
-  setPanel(view: MailPanelView): void;
+  /** ⌥1–⌥5 while the panel is hidden; false leaves the key alone. */
+  setPanel(view: MailPanelView): false | undefined;
   /** ⌥0: show or hide the side panel. */
   togglePanel(): void;
   /** F6 / ⇧F6: focus the next or previous pane. */
