@@ -91,7 +91,7 @@ pub use modal::{
 pub use nav_row::{nav_row_fill, NavRow, NavRowDot, NavRowState, RenameHandle};
 pub use nav_section::NavSectionHeader;
 pub use number_input::{NumberEvent, NumberInput};
-pub use pane_scroll::{scroll_gutter, PaneScroll};
+pub use pane_scroll::{scroll_gutter, PaneScroll, PaneScrollState};
 pub use panels::{Panel, PanelGroup, PanelGroupState};
 pub use popover::{Align, Popover, Side};
 pub use pressable::OnPress;
