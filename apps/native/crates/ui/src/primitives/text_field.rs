@@ -350,3 +350,8 @@ impl Render for TextField {
         )
     }
 }
+
+/// The text-editing actions every field answers: the Edit menu's items (NF-29).
+pub mod edit {
+    pub use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+}

@@ -104,7 +104,7 @@ pub use select::{Select, SelectSize};
 pub use separator::Separator;
 pub use skeleton::Skeleton;
 pub use switch::{Switch, SwitchSize};
-pub use text_field::{FieldSize, FieldVariant, TextField, TextFieldEvent};
+pub use text_field::{edit, FieldSize, FieldVariant, TextField, TextFieldEvent};
 pub use toast::{
     toast, undo_toast, Toast, ToastId, ToastKind, ToastLayer, ToastState, TOAST_DURATION,
     UNDO_TOAST_DURATION,
