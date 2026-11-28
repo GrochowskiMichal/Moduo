@@ -15,6 +15,7 @@ import { startKeys } from "./keys";
 import { startMenu } from "./menu";
 import { startNotFound } from "./notfound";
 import { startRail } from "./rail";
+import { startShowcase } from "./showcase";
 import { startWidgets } from "./widgets";
 
 /**
@@ -39,6 +40,7 @@ export function setupMotion() {
   startConsent();
   // Home is where most visits land, so its hero and its scene ship with the first script. Dusk
   // registers before the interlock: it places the mark's box the interlock measures.
+  startShowcase();
   startDusk();
   startFirstLight();
   startInterlock();
