@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "1.8.4",
+      "date": "2026-11-28",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
       "version": "1.8.3",
       "date": "2026-11-27",
       "highlights": [
