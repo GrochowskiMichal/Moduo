@@ -78,12 +78,22 @@ fn clear_device(s: &Session) {
     }
 }
 
-/// The person chose Log out: the sign-in screen first, then the session ends.
+/// The person chose Log out. The session ends on this device in the same step as the sign-in
+/// screen appears (so that screen's restore finds nobody); the device copies go, then the server is
+/// told, best effort, so offline is the same.
 pub async fn log_out(s: &Session, navigate: impl FnOnce()) {
+    let ended = s.auth.end_local();
     navigate();
-    // Clears the Keychain entry before it tries the server, so offline is the same.
-    s.auth.sign_out().await;
     clear_device(s);
+    if let Some(session) = ended {
+        s.auth.revoke(&session).await;
+    }
+}
+
+/// Whether this session's person is still the one signed in (a slow check never acts on a newer
+/// session).
+pub fn is_current(s: &Session) -> bool {
+    s.auth.session().is_some_and(|now| now.user.id == s.user_id)
 }
 
 /// The server ended the session (a refused refresh token): what waits stays.
@@ -113,8 +123,9 @@ pub async fn check_account(s: &Session) -> AccountCheck {
         .await;
     match read {
         Ok(_) => AccountCheck::Exists,
-        Err(Error::NotFound) => {
-            s.auth.sign_out().await;
+        Err(Error::NotFound) if is_current(s) => {
+            // The account is gone, so its token is too: nothing to tell the server.
+            s.auth.end_local();
             clear_device(s);
             AccountCheck::Gone
         }
@@ -131,11 +142,13 @@ pub async fn read_min_build(client: &Client) -> Option<String> {
         .eq("key", "min_build")
         .single::<Value>()
         .await;
-    let min = read
-        .ok()
-        .and_then(|row| row.get("value").and_then(Value::as_str).map(str::to_string));
-    if min.is_some() {
-        client.set_min_build(min.as_deref());
-    }
+    let min = match read {
+        Ok(row) => row.get("value").and_then(Value::as_str).map(str::to_string),
+        // No row: no minimum.
+        Err(Error::NotFound) => None,
+        // A failed read holds nobody back, and keeps what an earlier read said.
+        Err(_) => return None,
+    };
+    client.set_min_build(min.as_deref());
     min
 }

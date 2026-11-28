@@ -97,6 +97,11 @@ impl WorkspaceGate {
         gate
     }
 
+    /// Whose workspaces these are.
+    pub fn user_id(&self) -> &str {
+        &self.user_id
+    }
+
     /// The chrome, once a workspace is open.
     pub fn chrome(&self) -> Option<&Entity<Chrome>> {
         match &self.stage {
@@ -187,6 +192,23 @@ fn labelled(id: &'static str, text: SharedString) -> impl IntoElement + Styled +
 
 impl Render for WorkspaceGate {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // "Update Moduo" stays above every stage: onboarding's create fails read-only too.
+        let strip = self
+            .client
+            .read_only()
+            .then(|| update_strip(self.minimum.as_deref(), cx));
+        let body = self.stage_view(cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(strip)
+            .child(div().flex_1().min_h_0().child(body))
+    }
+}
+
+impl WorkspaceGate {
+    fn stage_view(&mut self, cx: &mut Context<Self>) -> moduo_ui::gpui::Div {
         let muted = theme::color(cx, Token::MutedForeground);
         let page = div()
             .size_full()
@@ -225,16 +247,7 @@ impl Render for WorkspaceGate {
                         )),
                 )
             }
-            Stage::Ready(chrome) => div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .children(
-                    self.client
-                        .read_only()
-                        .then(|| update_strip(self.minimum.as_deref(), cx)),
-                )
-                .child(div().flex_1().min_h_0().child(chrome.clone())),
+            Stage::Ready(chrome) => div().size_full().child(chrome.clone()),
             Stage::Onboarding => {
                 let me = cx.entity();
                 let busy = self.busy;

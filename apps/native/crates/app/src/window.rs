@@ -208,6 +208,16 @@ impl Shell {
                     }
                     Ok(AuthEvent::SignedOut { forced: false }) => return,
                     Ok(AuthEvent::SignedIn(n)) if n.user.id != user => return,
+                    // A lagging receiver reads the session again: gone means it was ended.
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_))
+                        if s.auth.session().is_none() =>
+                    {
+                        let _ = this.update_in(cx, |shell, window, cx| {
+                            session::forced_sign_out(&s, || {});
+                            shell.back_to_sign_in(&s, window, cx);
+                        });
+                        return;
+                    }
                     Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(_) => return,
                 }
@@ -217,7 +227,9 @@ impl Shell {
     }
 
     fn back_to_sign_in(&mut self, s: &Session, window: &mut Window, cx: &mut Context<Self>) {
-        if self.gate.is_none() {
+        // Only while this session's person is still on screen (never a newer session's).
+        let shown = self.gate.as_ref().map(|g| g.read(cx).user_id().to_string());
+        if shown.as_deref() != Some(s.user_id.as_str()) {
             return;
         }
         self.show_sign_in(
