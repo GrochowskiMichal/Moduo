@@ -15,7 +15,10 @@ describe("tasks-native.json (NT-1, AC5)", () => {
   test("the committed tasks-native.json matches the contracts", () => {
     const outputs = renderAll();
     for (const [path, text] of Object.entries(outputs)) {
-      expect(readFileSync(join(root, path), "utf8"), `${path} is stale: run bun run native:contracts`).toBe(text);
+      expect(
+        readFileSync(join(root, path), "utf8"),
+        `${path} is stale: run bun run native:contracts`,
+      ).toBe(text);
     }
   });
 
