@@ -1,8 +1,13 @@
 //! The main window: what it is called, how big it opens and how small it gets.
 
+use std::sync::Arc;
+
+use moduo_auth::{Auth, KeychainStore, SystemClock};
+
+use crate::signin::SignIn;
 use crate::CurrentBackend;
 use moduo_ui::gpui::{
-    self, div, prelude::*, px, size, AnyWindowHandle, App, Bounds, Context, Pixels, Size,
+    self, div, prelude::*, px, size, AnyWindowHandle, App, Bounds, Context, Entity, Pixels, Size,
     TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use moduo_ui::theme;
@@ -52,14 +57,35 @@ pub fn main_window_options(cx: &App) -> WindowOptions {
 /// Opens the main window. It shows itself once it has drawn.
 pub fn open_main_window(cx: &mut App) -> gpui::Result<AnyWindowHandle> {
     let options = main_window_options(cx);
-    let (window, _) =
-        moduo_ui::open_window(options, cx, |_, cx| cx.new(|_| Shell { shown: false }))?;
+    let (window, _) = moduo_ui::open_window(options, cx, |window, cx| {
+        cx.new(|cx| Shell {
+            shown: false,
+            signin: sign_in(window, cx),
+        })
+    })?;
     Ok(window)
 }
 
-/// The empty app. The shell replaces it (specs/native-foundation.md, NF-26 on).
+/// Sign-in against this run's backend, with the session in this build's Keychain item. None when
+/// there is no backend or no network runtime (a bare window, as in the window test).
+fn sign_in(window: &mut Window, cx: &mut Context<Shell>) -> Option<Entity<SignIn>> {
+    let backend = cx.try_global::<CurrentBackend>()?.0.clone();
+    if !cx.has_global::<crate::runtime::Io>() {
+        return None;
+    }
+    let auth = Arc::new(Auth::new(
+        &backend.url,
+        &backend.publishable_key,
+        Arc::new(KeychainStore::for_this_build()),
+        Arc::new(SystemClock),
+    ));
+    Some(cx.new(|cx| SignIn::new(auth, window, cx)))
+}
+
+/// The app: sign-in until someone is signed in (the shell grows from NF-27 on).
 struct Shell {
     shown: bool,
+    signin: Option<Entity<SignIn>>,
 }
 
 impl Render for Shell {
@@ -90,5 +116,10 @@ impl Render for Shell {
                     .text_size(theme::px(cx, Token::TextXs))
                     .child("Cloud backend: every change here is a real change to production data.")
             }))
+            .children(
+                self.signin
+                    .clone()
+                    .map(|s| div().flex_1().min_h_0().child(s)),
+            )
     }
 }

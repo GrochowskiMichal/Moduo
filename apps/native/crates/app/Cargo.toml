@@ -21,4 +21,3 @@ tracing-subscriber = { version = "0.3", features = ["fmt"] }
 [dev-dependencies]
 moduo-ui = { workspace = true, features = ["test-support"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
-gpui-kit = { workspace = true, features = ["test-support"] }
