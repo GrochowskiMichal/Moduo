@@ -87,6 +87,8 @@ export type MailReaderV4Props = {
   apiRef?: { current: V4ReaderApi | null };
   onInviteDay: (day: V4InviteDay | null) => void;
   detailsKey: string;
+  /** Anchored under the toolbar like its ⋯ menu: Schedule's guests step (⇧C). */
+  toolbarAside?: ReactNode;
 };
 
 function NothingOpen() {
@@ -324,7 +326,10 @@ function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
   const rawMessage = engine?.getRawMessage?.bind(engine);
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-reader-v4={row.threadId}>
-      <ToolbarFor p={p} thread={thread} near={near} sender={sender ?? null} />
+      <div className="relative shrink-0">
+        <ToolbarFor p={p} thread={thread} near={near} sender={sender ?? null} />
+        {p.toolbarAside}
+      </div>
       <div className="pane-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-(--measure-thread) flex-col gap-3 px-7 pt-5 pb-10">
           <h1

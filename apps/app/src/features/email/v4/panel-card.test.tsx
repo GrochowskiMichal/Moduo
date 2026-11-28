@@ -38,7 +38,7 @@ import {
 import { V4NoteView } from "./panel-note";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { resetSearchTabsForTest } from "./saved-tabs";
-import { guestsOf } from "./use-v4-reader";
+import { guestPicks } from "./schedule-confirm";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 const settle = async (n = 12) => {
@@ -78,7 +78,10 @@ function fakeSpine(log: string[], fail = false, links: Record<string, MailThread
     deleteTask: async () => void log.push("-task"),
     createNote: async (i) => (log.push(`note ${i.title} | ${i.body}`), { id: "note1" }),
     deleteNote: async () => void log.push("-note"),
-    createEvent: async () => ({ id: "ev1" }),
+    createEvent: async (i) => (
+      log.push(`event ${(i.attendees ?? []).map((a) => a.email).join(",")}`),
+      { id: "ev1" }
+    ),
     deleteEvent: async () => {},
     isLinked: async () => false,
     createLink: async () => ({ id: `l${++n}` }),
@@ -284,26 +287,32 @@ describe("the panel's reads", () => {
     );
   });
 
-  it("invites everyone on the conversation but you with ⇧C, once each (AC48)", () => {
+  it("proposes ⇧C's guests: the newest message's people checked, outside ones marked, ten shown", () => {
     const p = (name: string, email: string) => ({ name, email });
+    const many = Array.from({ length: 12 }, (_, i) => p(`Guest ${i}`, `g${i}@kestrel.example`));
     const thread = {
       messages: [
+        {
+          from: p("Lena", "lena@northwind.studio"),
+          to: [p("Maciej", "maciej@northwind.studio")],
+          cc: many,
+        },
         {
           from: p("Ana Ruiz", "ana@fjordline.example"),
           to: [p("Maciej", "maciej@northwind.studio")],
           cc: [p("Tomasz", "tomasz@northwind.studio")],
         },
-        {
-          from: p("Maciej", "maciej@northwind.studio"),
-          to: [p("Ana", "ANA@fjordline.example")],
-          cc: [],
-        },
       ],
     } as never;
-    expect(guestsOf(thread, ["maciej@northwind.studio"])).toEqual([
-      { email: "ana@fjordline.example", name: "Ana Ruiz" },
-      { email: "tomasz@northwind.studio", name: "Tomasz" },
+    const picks = guestPicks(thread, ["maciej@northwind.studio"]);
+    expect(picks.slice(0, 2)).toEqual([
+      { email: "ana@fjordline.example", name: "Ana Ruiz", outside: true, checked: true },
+      { email: "tomasz@northwind.studio", name: "Tomasz", outside: false, checked: true },
     ]);
+    // Older messages' people are unchecked, and past ten nobody is checked.
+    expect(picks.find((g) => g.email === "lena@northwind.studio")?.checked).toBe(false);
+    expect(picks.slice(10).every((g) => !g.checked)).toBe(true);
+    expect(picks).toHaveLength(15);
   });
 
   it("keeps a subject a title line in the note it seeds", () => {
@@ -602,6 +611,33 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     fireEvent.click(reader()!.querySelector<HTMLElement>("[data-reader-summary]")!);
     await settle();
     expect(store.getState().panel).toBe("details");
+  });
+});
+
+describe("Schedule asks who gets invited (AC48)", () => {
+  it("⇧C alone makes nothing and invites no one; confirming invites only the checked guests", async () => {
+    const log: string[] = [];
+    await mountV4([], "v4:t1", { spine: fakeSpine(log) });
+    press("C", { shiftKey: true });
+    await settle();
+    const ask = screen.getByRole("dialog", { name: "Schedule" });
+    expect(log.filter((l) => l.startsWith("event"))).toEqual([]);
+    expect(within(ask).getByRole("list", { name: "Guests" }).textContent).toContain("outside");
+    // The newest message's people are checked: Ana and Tomasz. Uncheck Tomasz.
+    fireEvent.click(within(ask).getByRole("checkbox", { name: "Tomasz Nowak" }));
+    fireEvent.click(within(ask).getByRole("button", { name: /Create and invite/ }));
+    await settle();
+    expect(log.filter((l) => l.startsWith("event"))).toEqual(["event ana@fjordline.example"]);
+  });
+
+  it("Create without guests invites no one", async () => {
+    const log: string[] = [];
+    await mountV4([], "v4:t1", { spine: fakeSpine(log) });
+    press("C", { shiftKey: true });
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Create without guests" }));
+    await settle();
+    expect(log.filter((l) => l.startsWith("event"))).toEqual(["event "]);
   });
 });
 

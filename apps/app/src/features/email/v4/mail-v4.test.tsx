@@ -394,4 +394,25 @@ describe("flag on: a window under 1200 px (call 46 a)", () => {
     await tick();
     expect(card("right")?.dataset.railMode).toBe("full");
   });
+
+  it("⌥1 shows Contact over the reader and Esc closes it first (§16's Esc order)", async () => {
+    writePanelsMap({ ...readPanelsMap(), email: { left: true, right: true } });
+    setWidth(1100);
+    const { store } = await mountMail({ v4: true });
+    await tick();
+    const keydown = (key: string, init: KeyboardEventInit = {}) =>
+      act(() => {
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+        );
+      });
+    keydown("1", { code: "Digit1", altKey: true });
+    await tick();
+    expect(card("right")?.dataset.railMode).toBe("overlay");
+    expect(store.getState().panel).toBe("contact");
+    keydown("Escape", { code: "Escape" });
+    await tick();
+    expect(card("right")).toBeNull();
+    expect(store.getState().panel).toBeNull();
+  });
 });

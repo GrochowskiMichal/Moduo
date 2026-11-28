@@ -31,6 +31,7 @@ import type { MailStore } from "../store/mail-store";
 import { groupSender } from "./grouped-senders";
 import { MailReaderV4, type V4InviteDay, type V4ReaderApi } from "./mail-reader-v4";
 import type { V4ReaderAction } from "./reader-toolbar";
+import { guestPicks, type V4GuestPick, V4ScheduleConfirm } from "./schedule-confirm";
 import { useReaderWorld } from "./use-reader-extras";
 
 /** What the shell hands the v4 reader: Full or Split, the list's order and the way back. */
@@ -111,9 +112,13 @@ export type UseV4ReaderArgs = {
   onIntent: (intent: MailKeyId, threadIds: string[]) => void;
   openCompose: (kind: ComposeKind, threadId: string, messageId?: string) => void;
   act: (kind: MailOpInput["kind"], threadIds: string[]) => void;
-  /** ⇧C (Schedule): an event from the email with its people as guests (Calendar's create,
-   *  linked, AC48); only with the spine. */
-  schedule: (threadId: string, guests: { email: string; name?: string }[]) => void;
+  /** ⇧C (Schedule): an event from the email with the guests you checked (Calendar's
+   *  create, linked, AC48); `withText` false leaves the email's text out. Spine only. */
+  schedule: (
+    threadId: string,
+    guests: { email: string; name?: string }[],
+    withText: boolean,
+  ) => void;
   canSchedule: boolean;
   /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */
   sendAgain?: (threadId: string) => void;
@@ -132,14 +137,42 @@ export function useV4Reader(a: UseV4ReaderArgs) {
   const screened = !!a.wiring.props.who?.screened;
   const engine = a.engine;
   const selfAddresses = a.selfAddresses;
-  /** ⇧C: everyone on the conversation but you is a guest. */
+  // ⇧C asks first: who gets Calendar's invitation (V4ScheduleConfirm). Nothing is made
+  // until you confirm.
+  const [asking, setAsking] = useState<{
+    threadId: string;
+    subject: string;
+    picks: V4GuestPick[];
+  } | null>(null);
   const schedule = a.canSchedule
     ? (threadId: string) =>
         void (engine ? engine.getThread(threadId) : Promise.resolve(null)).then(
-          (thread) => a.schedule(threadId, guestsOf(thread, selfAddresses)),
-          () => a.schedule(threadId, []),
+          (thread) =>
+            setAsking({
+              threadId,
+              subject: thread?.row.subject || "(no subject)",
+              picks: guestPicks(thread, selfAddresses),
+            }),
+          () => setAsking({ threadId, subject: "(no subject)", picks: [] }),
         )
     : undefined;
+  const confirm = asking ? (
+    <V4ScheduleConfirm
+      key={asking.threadId}
+      subject={asking.subject}
+      picks={asking.picks}
+      onClose={() => setAsking(null)}
+      onCreate={(guests) => {
+        setAsking(null);
+        const outside = guests.some((g) => g.outside);
+        a.schedule(
+          asking.threadId,
+          guests.map(({ email, name }) => (name ? { email, name } : { email })),
+          !outside,
+        );
+      }}
+    />
+  ) : null;
 
   const onAction = (action: V4ReaderAction, thread: MailThread) => {
     const row = thread.row;
@@ -251,6 +284,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       apiRef={api}
       onInviteDay={onInviteDay}
       detailsKey={mac ? "⌥4" : "Alt+4"}
+      toolbarAside={threadId && asking?.threadId === threadId ? confirm : null}
     />
   );
 
@@ -264,23 +298,6 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       : null;
 
   return { render, onKey, day: panelDay, world };
-}
-
-/** The conversation's people but you, once each: the guests ⇧C invites (AC48). */
-export function guestsOf(
-  thread: Pick<MailThread, "messages"> | null,
-  self: readonly string[],
-): { email: string; name?: string }[] {
-  const mine = new Set(self.map((x) => x.toLowerCase()));
-  const out = new Map<string, { email: string; name?: string }>();
-  for (const m of thread?.messages ?? []) {
-    for (const p of [m.from, ...m.to, ...m.cc]) {
-      const email = p.email.trim().toLowerCase();
-      if (!email || mine.has(email) || out.has(email)) continue;
-      out.set(email, p.name?.trim() ? { email, name: p.name.trim() } : { email });
-    }
-  }
-  return [...out.values()];
 }
 
 /** "5 events, 1 h free" between 9:00 and 17:00 (the Today view's heading). */

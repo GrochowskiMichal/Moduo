@@ -100,6 +100,14 @@ export function companyKindFor(
   return mine.has(theirs) ? "team" : "client";
 }
 
+/** The address is on one of your accounts' own domains (never a free mail provider's). */
+export function isOwnDomain(email: string, selfAddresses: readonly string[]): boolean {
+  const domain = (a: string) => a.split("@")[1]?.toLowerCase() ?? "";
+  const theirs = domain(email);
+  if (!theirs || FREE_MAIL.test(theirs)) return false;
+  return selfAddresses.some((a) => domain(a) === theirs);
+}
+
 /** Contacts' facts as Contact shows them (the who-card's read and the side panel's). */
 export function personFromContacts(
   sender: { name: string; email: string },

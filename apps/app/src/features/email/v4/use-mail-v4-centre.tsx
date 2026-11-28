@@ -21,7 +21,7 @@ import { undoToast } from "@/lib/undo-toast";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { MailKeyId } from "../keys";
-import { MAIL_V4_PANEL_ORDER, showMailPanel } from "../panels/side-panel";
+import { MAIL_V4_PANEL_ORDER, showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import type { SavedSearch } from "../search/palette";
 import { EMPTY_SELECTION, type MailSelection, pickRange, togglePick } from "../shell/selection";
 import type { ThreadWindow } from "../shell/use-thread-window";
@@ -263,6 +263,11 @@ function body(a: MailV4CentreArgs, clear: ReturnType<typeof useClearNext>): V4Ce
   return { kind: "clear", facts: { ...facts, ...clear } };
 }
 
+/** The right card floats over the reader (a window under 1200 px, opened by its toggle). */
+const rightOverlayShown = () =>
+  typeof document !== "undefined" &&
+  !!document.querySelector('aside[data-side="right"][data-rail-mode="overlay"]');
+
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
   const extras = useRowExtras(nowMs, a.enabled);
@@ -472,6 +477,11 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           // Only a composer on screen: Full with the list showing hides the reader's reply.
           const readerShown = !full || a.fullOpen || a.readerTaken;
           if (readerShown && a.closeComposer?.()) return undefined;
+          // Then the panel shown over the reader in a narrow window (§16's Esc order).
+          if (rightOverlayShown() && a.store.getState().panel !== null) {
+            toggleMailPanel(a.store);
+            return undefined;
+          }
           if (full && a.fullOpen) {
             a.setFullOpen(false);
             return undefined;

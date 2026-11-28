@@ -543,8 +543,11 @@ export function MailPage({
     threadId: string,
     at = nextEventSlot(now()),
     guests?: { email: string; name?: string }[],
+    withText?: boolean,
   ) =>
-    gesture("Event created", [threadId], (row) => spine!.createEvent(row, at, undefined, guests));
+    gesture("Event created", [threadId], (row) =>
+      spine!.createEvent(row, at, undefined, guests, { withText }),
+    );
 
   const openSubscriptions = async () => {
     if (!engine) return;
@@ -585,7 +588,7 @@ export function MailPage({
     openCompose: (kind, threadId, messageId) =>
       void openCompose(kind, threadId, undefined, undefined, messageId),
     act: (kind, ids) => void shell.current?.act(kind, ids),
-    schedule: (id, guests) => createEvent(id, undefined, guests),
+    schedule: (id, guests, withText) => createEvent(id, undefined, guests, withText),
     canSchedule: !!spine,
     sendAgain: (id) => void v4c.sendAgain(id),
   });

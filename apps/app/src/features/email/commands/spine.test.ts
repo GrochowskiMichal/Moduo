@@ -36,6 +36,7 @@ function fakePort(
     notes: new Set<string>(),
     events: new Set<string>(),
     guests: [] as string[],
+    descriptions: [] as string[],
     links: [] as Link[],
     done: [] as string[],
   };
@@ -78,6 +79,7 @@ function fakePort(
       const eid = id("ev");
       state.events.add(eid);
       state.guests.push(...(input.attendees ?? []).map((a) => a.email));
+      state.descriptions.push(input.description);
       return { id: eid };
     },
     async deleteEvent(eid) {
@@ -192,6 +194,16 @@ describe("mail spine commands (AC33)", () => {
       { email: "tomasz@northwind.studio" },
     ]);
     expect(state.guests).toEqual(["ana@fjordline.example", "tomasz@northwind.studio"]);
+    expect(state.descriptions.at(-1)).toContain(thread.snippet);
+    // With a guest outside your domains the email's text stays out of the event.
+    await createMailSpineCommands(port).createEvent(
+      thread,
+      { startMs: 10, endMs: 20 },
+      undefined,
+      [{ email: "someone@elsewhere.example" }],
+      { withText: false },
+    );
+    expect(state.descriptions.at(-1)).not.toContain(thread.snippet);
   });
 
   it("also mark done: chains Done onto a convert, and its Undo reverts both", async () => {

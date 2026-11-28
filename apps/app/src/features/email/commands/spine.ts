@@ -278,8 +278,10 @@ export function createMailSpineCommands(port: MailSpinePort) {
       thread: MailThreadRow,
       at: { startMs: number; endMs: number },
       from?: { title: string; location: string | null },
-      /** Mail v4's ⇧C: the email's people (everyone but you) as guests (AC48). */
+      /** Mail v4's ⇧C: the guests you checked (AC48). */
       attendees?: { email: string; name?: string }[],
+      /** Leave the email's text out of the description (a guest outside your domains). */
+      opts: { withText?: boolean } = {},
     ) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
@@ -290,7 +292,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
           description:
             where +
             buildConvertDescription({
-              snippet: thread.snippet,
+              snippet: opts.withText === false ? "" : thread.snippet,
               subject: thread.subject,
               refId: threadRef.id,
             }),
