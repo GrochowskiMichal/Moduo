@@ -4315,6 +4315,8 @@ dependencies = [
  "moduo-config",
  "moduo-supabase",
  "moduo-ui",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-appender",
