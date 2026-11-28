@@ -14,6 +14,8 @@ test-support = ["gpui-kit/test-support"]
 [dependencies]
 gpui-kit = { workspace = true }
 moduo-tokens = { path = "../tokens" }
+# Civil dates for due days, zoned instants for times (the spike's choice; the kit uses it too).
+jiff = "=1.0.3"
 
 [dev-dependencies]
 # The test harness, also when this crate's tests run alone (`cargo test -p moduo-ui`).

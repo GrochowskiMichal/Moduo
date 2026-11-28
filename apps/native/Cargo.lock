@@ -4333,6 +4333,7 @@ name = "moduo-ui"
 version = "0.0.0"
 dependencies = [
  "gpui-kit",
+ "jiff",
  "moduo-tokens",
  "ttf-parser",
 ]

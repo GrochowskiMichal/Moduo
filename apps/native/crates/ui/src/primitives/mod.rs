@@ -4,11 +4,13 @@
 mod avatar;
 mod badge;
 mod button;
+mod calendar;
 mod checkbox;
 mod chip;
 mod collection_header;
 mod command;
 mod complete_toggle;
+mod date_field;
 mod detail_title;
 mod empty_state;
 mod eyebrow;
@@ -43,17 +45,20 @@ pub(crate) fn init(cx: &mut gpui_kit::App) {
     toast::init(cx);
 }
 
+pub use crate::dates::parse_time;
 pub use avatar::{
     avatar_hue, initials_of, label_fill, team_letters_of, AppAvatar, AppKind, AvatarGroup,
     AvatarHue, AvatarSize, PersonAvatar, Presence, PresenceBadge, TeamMark,
 };
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
+pub use calendar::{device_today, Calendar, CalendarState};
 pub use checkbox::Checkbox;
 pub use chip::{Chip, ChipShape, ChipSize, PickerPill};
 pub use collection_header::CollectionHeader;
 pub use command::{command_score, open_command, Command, CommandEntry, CommandEvent};
 pub use complete_toggle::CompleteToggle;
+pub use date_field::{DateField, DateFieldEvent, DateFieldVariant};
 pub use detail_title::{DetailTitle, DetailTitleSize};
 pub use empty_state::{EmptySize, EmptyState};
 pub use eyebrow::{Eyebrow, EyebrowTone};
