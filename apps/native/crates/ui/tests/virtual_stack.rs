@@ -52,7 +52,7 @@ impl Render for Harness {
                 };
                 let h = if i % GROUP == 0 {
                     28.
-                } else if i == 18 && tall.get() {
+                } else if i == 8 && tall.get() {
                     80.
                 } else {
                     34.
@@ -141,12 +141,12 @@ fn only_items_near_the_viewport_are_built(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_measured_height_replaces_its_estimate_without_a_jump(cx: &mut TestAppContext) {
     let (h, k) = mount(cx, 10_000);
-    ask(cx, h, &k, "r-20", 1);
-    let before = top_of(cx, h, "r-20").unwrap().0;
-    k.tall.set(true); // r-18, just above, measures 80 instead of 34
+    ask(cx, h, &k, "r-30", 1);
+    let before = top_of(cx, h, "r-30").unwrap().0;
+    k.tall.set(true); // r-8, above the view (built as overscan), measures 80 instead of 34
     frame(cx, h);
     frame(cx, h);
-    let after = top_of(cx, h, "r-20").unwrap().0;
+    let after = top_of(cx, h, "r-30").unwrap().0;
     assert!(
         (after - before).abs() <= px(1.),
         "the row in view stays put ({before:?} → {after:?})"
@@ -177,8 +177,8 @@ fn the_active_group_header_sticks_and_hands_over_at_the_next_group(cx: &mut Test
 #[gpui::test]
 fn scroll_to_key_reveals_the_item_once_per_request(cx: &mut TestAppContext) {
     let (h, k) = mount(cx, 10_000);
-    ask(cx, h, &k, "r-5000", 1);
-    let (_, shown) = top_of(cx, h, "r-5000").expect("built");
+    ask(cx, h, &k, "r-5001", 1);
+    let (_, shown) = top_of(cx, h, "r-5001").expect("built");
     assert!(shown, "the item asked for is in view");
     cx.update_window(h, |_, w, cx| {
         w.scroll("vs", ScrollDelta::Pixels(point(px(0.), px(2000.))), cx)
@@ -186,12 +186,12 @@ fn scroll_to_key_reveals_the_item_once_per_request(cx: &mut TestAppContext) {
     .unwrap();
     frame(cx, h);
     assert!(
-        top_of(cx, h, "r-5000").is_none_or(|(_, v)| !v),
+        top_of(cx, h, "r-5001").is_none_or(|(_, v)| !v),
         "a scroll moves away, and the same request does not pull back"
     );
-    ask(cx, h, &k, "r-5000", 2);
+    ask(cx, h, &k, "r-5001", 2);
     assert!(
-        top_of(cx, h, "r-5000").is_some_and(|(_, v)| v),
+        top_of(cx, h, "r-5001").is_some_and(|(_, v)| v),
         "a new request reveals it again"
     );
 }
