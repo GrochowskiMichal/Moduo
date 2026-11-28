@@ -22,6 +22,7 @@ pub struct Seen {
 pub struct Fake {
     answers: Arc<Mutex<HashMap<String, Vec<(u16, String)>>>>,
     pub seen: Arc<Mutex<Vec<Seen>>>,
+    served: Arc<Mutex<std::collections::HashSet<String>>>,
     pub url: String,
 }
 
@@ -100,19 +101,23 @@ impl Fake {
 
     /// Queue an answer for a path (its query included). The last one repeats.
     pub fn answer_with(&self, path: &str, status: u16, json: &str) {
-        self.answers
-            .lock()
-            .unwrap()
-            .entry(path.into())
-            .or_default()
-            .push((status, json.into()));
+        let mut all = self.answers.lock().unwrap();
+        let list = all.entry(path.into()).or_default();
+        // An answer already served gives way to a newer one.
+        if self.served.lock().unwrap().remove(path) {
+            list.clear();
+        }
+        list.push((status, json.into()));
     }
 
     fn answer(&self, path: &str) -> (u16, String) {
         let mut all = self.answers.lock().unwrap();
         match all.get_mut(path) {
             Some(list) if list.len() > 1 => list.remove(0),
-            Some(list) if !list.is_empty() => list[0].clone(),
+            Some(list) if !list.is_empty() => {
+                self.served.lock().unwrap().insert(path.to_string());
+                list[0].clone()
+            }
             _ => (404, "{}".into()),
         }
     }
