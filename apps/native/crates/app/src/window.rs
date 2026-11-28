@@ -134,6 +134,7 @@ impl Render for Shell {
         let (alert, alert_text) = moduo_ui::alert_colors(cx);
         div()
             .size_full()
+            .key_context(crate::hotkeys::Scope::Global.context())
             .flex()
             .flex_col()
             .bg(background)
