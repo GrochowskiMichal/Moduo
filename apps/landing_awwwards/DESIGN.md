@@ -2696,4 +2696,20 @@ the first screen; Dusk's files stay until Mike drops them.
 - **Frames:** the switcher now shows only the workspace's logo (Moduo's mark, no box), its name
   and the chevron, as in the app. The separate company mark is gone from every frame.
 - **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows out of the
-  header's own (`SCENE_HEIGHT_SVH` = 100 + `SCENE_SVH`).
+  header's own.
+- **The seam** (hero into interlock, fixed the same day): the hero is the scene's first screen
+  (`Scene.astro` renders `Hero.astro` in its hero slot), not a section before it. As a section
+  before it, the scene only started a full screen down: the hero scrolled off, the header had
+  stepped aside, and the mark appeared on a black screen out of a bar that was gone. Now the
+  first scroll takes the header's mark on its own pixels: it drops out of the bar and grows
+  over the hero, inverting what it crosses, while the hero holds where it stands and fades
+  (`P.heroOut` in `motion/interlock.ts`, timed so the hero is still there under the growing
+  mark and gone once it has grown). Scrolling back returns the mark to the bar and the hero to
+  the screen.
+  - A hero taller than the screen (a phone, or a window under 520 px) is scrolled through
+    first: the stage sits over its last screen (`margin-top: -100svh`) and the scene's scroll
+    starts when the hero's foot reaches the screen's. The bar waits for that before it steps
+    aside (`motion/header.ts`), and the hero is cut at the bar's foot while the bar is clear.
+  - The scene's height is the hero's own plus `SCENE_SVH` (a spacer), so nothing is measured
+    in script before the first paint.
+  - `/#interlock` lands on the plate (`PLATE_AT` of the scene's scroll), not on the hero.

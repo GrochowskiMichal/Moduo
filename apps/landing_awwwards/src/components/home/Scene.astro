@@ -1,17 +1,20 @@
 ---
-// The interlock (the signature): a sticky stage whose canvas motion/interlock.ts drives. Since
-// 2026-11-28 the home hero is its own section before it (components/home/Hero.astro, DESIGN.md
-// §24), so the scene's hero slot is empty and the interlock runs without a lead: the mark grows
-// out of the header's own, its three strokes deal out into six apart, close pair by pair until
-// five windows open, stand as an annotated plate, then keep growing into a ribbon. (Dusk, the
-// hero it held until then, and its lead are kept in lib/scene.ts and motion/dusk.ts.) Without
-// JS or with reduced motion it is a designed, static layout: the plate (chain, names, five
-// annotated links).
+// Hero + the interlock (the signature). One section: the hero (components/home/Hero.astro,
+// DESIGN.md §24) is the scene's first screen, under a sticky stage whose canvas
+// motion/interlock.ts drives. The first scroll takes the header's mark on its own pixels: it
+// drops out of the bar and grows over the hero, which holds where it stands and fades; then its
+// three strokes deal out into six apart, close pair by pair until five windows open, stand as an
+// annotated plate, and keep growing into a ribbon. No scroll of its own for the hero (no lead):
+// where it is taller than the screen (a phone) the page scrolls through it first and the scene
+// starts when its foot reaches the screen's. (Dusk, the hero before it, and its lead are kept in
+// lib/scene.ts and motion/dusk.ts.) Without JS or with reduced motion it is a designed, static
+// layout: the hero as one screen, then the plate (chain, names, five annotated links).
 import Chain from "../Chain.astro";
 import Btn from "../Btn.astro";
+import Hero from "./Hero.astro";
 import LinkCard from "./LinkCard.astro";
 import { interlock, modules, moduleOrder, waitlist } from "../../data/site";
-import { NAME_ROOM, SCENE_HEIGHT_SVH } from "../../lib/scene";
+import { NAME_ROOM, PLATE_AT, SCENE_SVH } from "../../lib/scene";
 import { CAP_X, STROKE, STROKE_H, chainWidth, chainX, uniformGaps } from "../../lib/stroke";
 
 const fix = (v: number) => v.toFixed(2);
@@ -26,8 +29,11 @@ const nameX = xs.map((x) => px(x + CAP_X));
 const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
 ---
 
-<section class="scene" id="interlock" data-scene aria-labelledby="scene-title" style={`--scene-h:${SCENE_HEIGHT_SVH}svh`}>
-  <div class="hero" data-hero></div>
+<section class="scene" data-scene aria-labelledby="scene-title" style={`--scene-scroll:${SCENE_SVH}svh;--plate-at:${PLATE_AT}`}>
+  <div class="hero" data-hero>
+    <Hero />
+  </div>
+  <span class="scene__anchor" id="interlock"></span>
 
   <div class="scene__stage" data-stage>
     <canvas class="scene__canvas" data-canvas aria-hidden="true"></canvas>
@@ -85,9 +91,14 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
   .scene {
     position: relative;
   }
-  /* The hero slot, empty since the hero became its own section (components/home/Hero.astro). */
+  /* The hero, one screen (components/home/Hero.astro). */
   .hero {
     position: relative;
+  }
+  /* Where a link to the scene (/#interlock) lands: the plate's words, clear of the header. */
+  .scene__anchor {
+    display: block;
+    scroll-margin-top: var(--nav-h);
   }
 
   .scene__stage {
@@ -242,34 +253,41 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
   /* ── Live (motion allowed, JS on): the layout is in place before the first paint, keyed on
      html.motion from the head script, so nothing shifts when the driver starts. The driver adds
      .is-live once its canvas has drawn; until then the hero's own artwork stands in. ── */
-  /* One screen held and the scene's own scroll (SCENE_SVH): lib/scene.ts. */
-  :global(html.motion) .scene {
-    height: var(--scene-h);
+  /* The hero's own height (one screen; taller on a phone), then the scene's scroll (SCENE_SVH,
+     lib/scene.ts), which the stage holds the screen for. */
+  :global(html.motion) .scene::after {
+    content: "";
+    display: block;
+    height: var(--scene-scroll);
   }
-  /* The hero: held on screen by the interlock for its lead (translated against the scroll), then
-     faded where it stands while the mark grows out of its window. */
+  /* The hero: held on screen by the interlock (translated against the scroll) and faded where
+     it stands while the mark grows out of the header over it. */
   :global(html.motion) .hero {
     --a: 1;
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 100svh;
-    min-height: 0;
+    min-height: 100svh;
     z-index: 2;
     pointer-events: none;
     opacity: var(--a);
   }
+  /* The link lands on the plate, the scene standing whole (PLATE_AT of its scroll). */
+  :global(html.motion) .scene__anchor {
+    position: absolute;
+    top: calc(100% - 100svh - (1 - var(--plate-at)) * var(--scene-scroll));
+    scroll-margin-top: 0;
+  }
   :global(html.motion) .hero :global(:is(form, a, button, input, label)) {
     pointer-events: auto;
   }
-  /* The stage sits over the hero, so the mark comes forward through it. Clicks pass through to
-     the hero; only the stage's own links and buttons take them. While the hero is still
-     there the stage inverts what it crosses, the strokes' own rule (motion/interlock.ts sets
-     .is-hero). */
+  /* The stage sits over the hero's last screen (pulled up by its own height), so the mark comes
+     forward through it. Clicks pass through to the hero; only the stage's own links and buttons
+     take them. While the hero is still there the stage inverts what it crosses, the strokes'
+     own rule (motion/interlock.ts sets .is-hero). */
   :global(html.motion) .scene__stage {
     position: sticky;
     z-index: 3;
     top: 0;
     height: 100svh;
+    margin-top: -100svh;
     padding: 0;
     overflow: clip;
     pointer-events: none;
@@ -280,6 +298,7 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
     position: fixed;
     left: 0;
     right: 0;
+    margin-top: 0;
   }
   :global(html.motion) .scene:global(.is-hero) .scene__stage {
     mix-blend-mode: difference;
