@@ -8,6 +8,7 @@ pub mod logging;
 pub mod panels;
 pub mod prefs;
 pub mod runtime;
+pub mod session;
 pub mod signin;
 pub mod window;
 pub mod workspaces;
@@ -54,6 +55,7 @@ pub fn run() {
         // The saved look, before the first frame.
         prefs::init(cx, &data_dir);
         panels::init(cx, &data_dir);
+        cx.set_global(session::DeviceDataRegistry::default());
         runtime::init(cx);
         hotkeys::init(cx);
         chrome::init_menus(cx);

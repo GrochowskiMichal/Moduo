@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use moduo_auth::{Auth, KeychainStore, SystemClock};
+use moduo_auth::{Auth, AuthEvent, KeychainStore, SystemClock};
 
 use moduo_supabase::Client;
 
 use crate::chrome::Person;
 use crate::gate::{GateSignedOut, WorkspaceGate};
+use crate::session::{self, AccountCheck, DeviceDataRegistry, Session};
 use crate::signin::{SignIn, SignedIn};
 use crate::workspaces::WorkspaceStore;
 use crate::CurrentBackend;
@@ -135,23 +136,110 @@ impl Shell {
                 };
                 let (client2, store2) = (client.clone(), store.clone());
                 let gate = cx.new(|cx| WorkspaceGate::new(client2, person, store2, window, cx));
+                let session = Arc::new(Session {
+                    auth: auth.clone(),
+                    client: client.clone(),
+                    store: store.clone(),
+                    data: cx
+                        .try_global::<DeviceDataRegistry>()
+                        .cloned()
+                        .unwrap_or_default(),
+                    user_id: e.0.user.id.clone(),
+                });
                 let (auth, client, store) = (auth.clone(), client.clone(), store.clone());
+                let s = session.clone();
                 shell._gate_sub = Some(cx.subscribe_in(
                     &gate,
                     window,
                     move |shell, _, _: &GateSignedOut, window, cx| {
-                        // Local first: the session is dropped on this device even offline.
-                        let a = auth.clone();
-                        crate::runtime::spawn_io(cx, async move { a.sign_out().await }).detach();
+                        // The sign-in screen first; the session ends behind it (offline too).
                         shell.show_sign_in(auth.clone(), client.clone(), store.clone(), window, cx);
                         cx.notify();
+                        let s = s.clone();
+                        crate::runtime::spawn_io(
+                            cx,
+                            async move { session::log_out(&s, || {}).await },
+                        )
+                        .detach();
                     },
                 ));
+                shell.watch_session(session, window, cx);
                 shell.gate = Some(gate);
                 cx.notify();
             },
         ));
         self.signin = Some(signin);
+    }
+}
+
+impl Shell {
+    /// While signed in: a forced sign-out (a refused refresh token) and a deleted account (found by
+    /// the first profile read) both go back to sign-in; a forced one keeps what waits to sync.
+    fn watch_session(&mut self, s: Arc<Session>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut events = s.auth.subscribe();
+        let user = s.user_id.clone();
+        let check = s.clone();
+        let account =
+            crate::runtime::spawn_io(cx, async move { session::check_account(&check).await });
+        cx.spawn_in(window, async move |this, cx| {
+            if account.await == AccountCheck::Gone {
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    shell.back_to_sign_in(&s, window, cx)
+                });
+                return;
+            }
+            loop {
+                let next = cx.update(|_, cx| {
+                    crate::runtime::spawn_io(cx, async move {
+                        let ev = events.recv().await;
+                        (ev, events)
+                    })
+                });
+                let Ok(next) = next else { return };
+                let (ev, rest) = next.await;
+                events = rest;
+                match ev {
+                    Ok(AuthEvent::SignedOut { forced: true }) => {
+                        let _ = this.update_in(cx, |shell, window, cx| {
+                            session::forced_sign_out(&s, || {});
+                            shell.back_to_sign_in(&s, window, cx);
+                        });
+                        return;
+                    }
+                    Ok(AuthEvent::SignedOut { forced: false }) => return,
+                    Ok(AuthEvent::SignedIn(n)) if n.user.id != user => return,
+                    // A lagging receiver reads the session again: gone means it was ended.
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_))
+                        if s.auth.session().is_none() =>
+                    {
+                        let _ = this.update_in(cx, |shell, window, cx| {
+                            session::forced_sign_out(&s, || {});
+                            shell.back_to_sign_in(&s, window, cx);
+                        });
+                        return;
+                    }
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(_) => return,
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn back_to_sign_in(&mut self, s: &Session, window: &mut Window, cx: &mut Context<Self>) {
+        // Only while this session's person is still on screen (never a newer session's).
+        let shown = self.gate.as_ref().map(|g| g.read(cx).user_id().to_string());
+        if shown.as_deref() != Some(s.user_id.as_str()) {
+            return;
+        }
+        self.show_sign_in(
+            s.auth.clone(),
+            s.client.clone(),
+            s.store.clone(),
+            window,
+            cx,
+        );
+        cx.notify();
     }
 }
 

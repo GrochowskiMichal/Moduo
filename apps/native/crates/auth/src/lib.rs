@@ -438,20 +438,33 @@ impl Auth {
 
     /// Signs out on this device: tells Auth (best effort) and forgets the session.
     pub async fn sign_out(&self) {
+        let session = self.end_local();
+        if let Some(s) = session {
+            self.revoke(&s).await;
+        }
+    }
+
+    /// Ends the session on this device at once: the Keychain entry goes, a refresh in flight saves
+    /// nothing, and a restore started after this finds nobody. Returns the session that ended, for
+    /// [`Auth::revoke`].
+    pub fn end_local(&self) -> Option<Session> {
         // Any refresh in flight finds a new generation and saves nothing.
         self.generation.fetch_add(1, Ordering::SeqCst);
         let session = self.session();
         let _ = self.store.clear();
         self.set(None);
-        if let Some(s) = session {
-            let _ = self
-                .http
-                .post(self.url("/auth/v1/logout"))
-                .header("apikey", &self.key)
-                .bearer_auth(&s.access_token)
-                .send()
-                .await;
-        }
         self.emit(AuthEvent::SignedOut { forced: false });
+        session
+    }
+
+    /// Tells the server the session is over (best effort: offline, it simply expires).
+    pub async fn revoke(&self, session: &Session) {
+        let _ = self
+            .http
+            .post(self.url("/auth/v1/logout"))
+            .header("apikey", &self.key)
+            .bearer_auth(&session.access_token)
+            .send()
+            .await;
     }
 }

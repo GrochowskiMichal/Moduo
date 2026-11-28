@@ -44,6 +44,7 @@ pub struct WorkspaceGate {
     name: Entity<TextField>,
     busy: bool,
     error: Option<SharedString>,
+    minimum: Option<String>,
     _sub: Subscription,
 }
 
@@ -89,10 +90,16 @@ impl WorkspaceGate {
             name,
             busy: false,
             error: None,
+            minimum: None,
             _sub: sub,
         };
         gate.reload(window, cx);
         gate
+    }
+
+    /// Whose workspaces these are.
+    pub fn user_id(&self) -> &str {
+        &self.user_id
     }
 
     /// The chrome, once a workspace is open.
@@ -109,10 +116,17 @@ impl WorkspaceGate {
             self.user_id.clone(),
             self.store.clone(),
         );
-        let task = spawn_io(cx, async move { load(&client, &user, &store).await });
+        let task = spawn_io(cx, async move {
+            // The oldest build that may save, read at boot (an unreadable one holds nobody back).
+            let min = crate::session::read_min_build(&client).await;
+            (min, load(&client, &user, &store).await)
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
+            let (min, result) = task.await;
             let _ = this.update_in(cx, |s, window, cx| {
+                if min.is_some() {
+                    s.minimum = min;
+                }
                 s.stage = match result {
                     Ok(state) if state.selected.is_some() => {
                         let (person, store) = (s.person.clone(), s.store.clone());
@@ -178,6 +192,23 @@ fn labelled(id: &'static str, text: SharedString) -> impl IntoElement + Styled +
 
 impl Render for WorkspaceGate {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // "Update Moduo" stays above every stage: onboarding's create fails read-only too.
+        let strip = self
+            .client
+            .read_only()
+            .then(|| update_strip(self.minimum.as_deref(), cx));
+        let body = self.stage_view(cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .children(strip)
+            .child(div().flex_1().min_h_0().child(body))
+    }
+}
+
+impl WorkspaceGate {
+    fn stage_view(&mut self, cx: &mut Context<Self>) -> moduo_ui::gpui::Div {
         let muted = theme::color(cx, Token::MutedForeground);
         let page = div()
             .size_full()
@@ -283,4 +314,33 @@ impl Render for WorkspaceGate {
             }
         }
     }
+}
+
+/// "Update Moduo" (`min-build-banner.tsx`): this build may not save. It cannot be dismissed, since
+/// every save would fail without it. There is no native updater yet, so it points at the web page.
+fn update_strip(minimum: Option<&str>, cx: &mut Context<WorkspaceGate>) -> impl IntoElement {
+    let version = moduo_supabase::BUILD_VERSION;
+    let newer = minimum
+        .map(|m| format!(" ({m} or newer can)"))
+        .unwrap_or_default();
+    let line: SharedString = format!(
+        "Update Moduo. This version ({version}) can't save changes any more{newer}. You can still read everything. Download the latest version from moduo.app."
+    )
+    .into();
+    text::font(
+        moduo_ui::findable(div().id("update-strip").aria_label(line.clone()))
+            .flex_none()
+            .w_full()
+            .px(sp(5.))
+            .py(sp(2.))
+            .border_b_1()
+            .border_color(theme::color_alpha(cx, Token::Warning, 30.0))
+            .bg(theme::color_alpha(cx, Token::Warning, 15.0))
+            .text_color(theme::color(cx, Token::Warning))
+            .child(line),
+        Family::Sans,
+        Token::TextXs,
+        Token::FontWeightRegular,
+        cx,
+    )
 }
