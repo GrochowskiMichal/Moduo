@@ -44,6 +44,7 @@ pub struct WorkspaceGate {
     name: Entity<TextField>,
     busy: bool,
     error: Option<SharedString>,
+    minimum: Option<String>,
     _sub: Subscription,
 }
 
@@ -89,6 +90,7 @@ impl WorkspaceGate {
             name,
             busy: false,
             error: None,
+            minimum: None,
             _sub: sub,
         };
         gate.reload(window, cx);
@@ -109,10 +111,17 @@ impl WorkspaceGate {
             self.user_id.clone(),
             self.store.clone(),
         );
-        let task = spawn_io(cx, async move { load(&client, &user, &store).await });
+        let task = spawn_io(cx, async move {
+            // The oldest build that may save, read at boot (an unreadable one holds nobody back).
+            let min = crate::session::read_min_build(&client).await;
+            (min, load(&client, &user, &store).await)
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
+            let (min, result) = task.await;
             let _ = this.update_in(cx, |s, window, cx| {
+                if min.is_some() {
+                    s.minimum = min;
+                }
                 s.stage = match result {
                     Ok(state) if state.selected.is_some() => {
                         let (person, store) = (s.person.clone(), s.store.clone());
@@ -216,7 +225,16 @@ impl Render for WorkspaceGate {
                         )),
                 )
             }
-            Stage::Ready(chrome) => div().size_full().child(chrome.clone()),
+            Stage::Ready(chrome) => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .children(
+                    self.client
+                        .read_only()
+                        .then(|| update_strip(self.minimum.as_deref(), cx)),
+                )
+                .child(div().flex_1().min_h_0().child(chrome.clone())),
             Stage::Onboarding => {
                 let me = cx.entity();
                 let busy = self.busy;
@@ -283,4 +301,33 @@ impl Render for WorkspaceGate {
             }
         }
     }
+}
+
+/// "Update Moduo" (`min-build-banner.tsx`): this build may not save. It cannot be dismissed, since
+/// every save would fail without it. There is no native updater yet, so it points at the web page.
+fn update_strip(minimum: Option<&str>, cx: &mut Context<WorkspaceGate>) -> impl IntoElement {
+    let version = moduo_supabase::BUILD_VERSION;
+    let newer = minimum
+        .map(|m| format!(" ({m} or newer can)"))
+        .unwrap_or_default();
+    let line: SharedString = format!(
+        "Update Moduo. This version ({version}) can't save changes any more{newer}. You can still read everything. Download the latest version from moduo.app."
+    )
+    .into();
+    text::font(
+        moduo_ui::findable(div().id("update-strip").aria_label(line.clone()))
+            .flex_none()
+            .w_full()
+            .px(sp(5.))
+            .py(sp(2.))
+            .border_b_1()
+            .border_color(theme::color_alpha(cx, Token::Warning, 30.0))
+            .bg(theme::color_alpha(cx, Token::Warning, 15.0))
+            .text_color(theme::color(cx, Token::Warning))
+            .child(line),
+        Family::Sans,
+        Token::TextXs,
+        Token::FontWeightRegular,
+        cx,
+    )
 }

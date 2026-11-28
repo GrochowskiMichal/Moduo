@@ -290,6 +290,33 @@ impl Chrome {
         )
     }
 
+    /// Log out, after a warning when changes still wait to sync.
+    fn ask_log_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = cx
+            .try_global::<crate::session::DeviceDataRegistry>()
+            .map_or(0, |d| d.waiting(&self.person.id));
+        if waiting == 0 {
+            cx.emit(ChromeEvent::LogOut);
+            return;
+        }
+        let me = cx.entity();
+        moduo_ui::primitives::open_alert(
+            window,
+            cx,
+            moduo_ui::primitives::AlertDialog::new("logout-warning")
+                .title(crate::session::waiting_message(waiting))
+                .description(crate::session::WAITING_DETAIL)
+                .action("Log out anyway")
+                .cancel("Stay signed in")
+                .on_action(move |window, cx| {
+                    let me = me.clone();
+                    window.defer(cx, move |_, cx| {
+                        me.update(cx, |_, cx| cx.emit(ChromeEvent::LogOut))
+                    });
+                }),
+        );
+    }
+
     fn avatar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let trigger = text::font(
             moduo_ui::findable(
@@ -329,7 +356,12 @@ impl Chrome {
                 MenuItem::separator(),
                 MenuItem::action("log-out", "Log out")
                     .icon(IconName::LogOut)
-                    .on_select(move |_, cx| me.update(cx, |_, cx| cx.emit(ChromeEvent::LogOut))),
+                    .on_select(move |window, cx| {
+                        let me = me.clone();
+                        window.defer(cx, move |window, cx| {
+                            me.update(cx, |c, cx| c.ask_log_out(window, cx))
+                        });
+                    }),
             ])
         })
     }
@@ -345,8 +377,7 @@ impl Render for Chrome {
             .collect();
         let switcher = self.switcher(cx);
         let avatar = self.avatar(cx);
-        let bar = div()
-            .id("top-bar")
+        let bar = moduo_ui::findable(div().id("top-bar").aria_label("Workspace navigation"))
             .w_full()
             .flex_none()
             .h(theme::px(cx, Token::BarH))

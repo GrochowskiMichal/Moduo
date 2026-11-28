@@ -22,6 +22,10 @@ pub mod gpui {
     mod component {}
 }
 
+/// The window's root view: the layer dialogs, sheets and toasts open in (`open_window` wraps every
+/// window in one; a test that opens a dialog wraps its view the same way).
+pub use gpui_kit::base::Root;
+
 /// The design tokens, as the rest of the app names them.
 pub use moduo_tokens as tokens;
 
