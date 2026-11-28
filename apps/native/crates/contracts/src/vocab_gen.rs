@@ -140,7 +140,7 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
 ];
 
 /// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
-pub const ENUM_WORDS: &[(&str, fn() -> Vec<&'static str>)] = &[
+pub const ENUM_WORDS: &[(&str, crate::WordsFn)] = &[
     ("task_statuses", TaskStatus::words),
     ("task_open_statuses", TaskOpenStatus::words),
     ("task_status_categories", TaskStatusCategory::words),
@@ -177,7 +177,7 @@ pub const ENUM_WORDS: &[(&str, fn() -> Vec<&'static str>)] = &[
 ];
 
 /// Every lax reader, applied (the drift test holds unknown input to LAX).
-pub const LAX_READERS: &[(&str, fn(&str) -> &'static str)] = &[
+pub const LAX_READERS: &[(&str, crate::ReadFn)] = &[
     ("task_statuses", |s| TaskStatus::normalize(s).as_str()),
     ("task_status_categories", |s| {
         TaskStatusCategory::normalize(s).as_str()

@@ -41,6 +41,11 @@ macro_rules! vocab {
     };
 }
 
+/// An enum's words, read back from it.
+pub type WordsFn = fn() -> Vec<&'static str>;
+/// A lax reader, applied to input.
+pub type ReadFn = fn(&str) -> &'static str;
+
 pub mod vocab {
     include!("vocab_gen.rs");
 }

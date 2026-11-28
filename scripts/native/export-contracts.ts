@@ -199,7 +199,7 @@ ${Object.entries(c.vocabularies)
 ];
 
 /// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
-pub const ENUM_WORDS: &[(&str, fn() -> Vec<&'static str>)] = &[
+pub const ENUM_WORDS: &[(&str, crate::WordsFn)] = &[
 ${Object.entries(c.vocabularies)
   .filter(([, vals]) => vals.every((x) => typeof x === "string"))
   .map(([n]) => `    ("${n}", ${singular(n)}::words),`)
@@ -207,7 +207,7 @@ ${Object.entries(c.vocabularies)
 ];
 
 /// Every lax reader, applied (the drift test holds unknown input to LAX).
-pub const LAX_READERS: &[(&str, fn(&str) -> &'static str)] = &[
+pub const LAX_READERS: &[(&str, crate::ReadFn)] = &[
 ${Object.keys(c.lax)
   .map((n) => `    ("${n}", |s| ${singular(n)}::normalize(s).as_str()),`)
   .join("\n")}
