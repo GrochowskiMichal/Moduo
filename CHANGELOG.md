@@ -5,6 +5,12 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 1.8.4 · 2026-11-28
+
+### Improved
+
+- Reliability improvements.
+
 ## 1.8.3 · 2026-11-27
 
 ### Fixed
