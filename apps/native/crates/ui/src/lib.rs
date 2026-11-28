@@ -26,6 +26,20 @@ pub mod gpui {
 /// window in one; a test that opens a dialog wraps its view the same way).
 pub use gpui_kit::base::Root;
 
+/// Every findable element's id and size in the last frame (the gallery's parity measurements).
+#[cfg(feature = "test-support")]
+pub fn element_boxes(window: &gpui_kit::Window) -> Vec<(String, f32, f32)> {
+    gpui_kit::base::test_support::snapshots(window)
+        .into_iter()
+        .filter(|s| s.visible())
+        .filter_map(|s| {
+            let id = s.path().last()?.to_string();
+            let b = s.bounds();
+            Some((id, f32::from(b.size.height), f32::from(b.size.width)))
+        })
+        .collect()
+}
+
 /// The design tokens, as the rest of the app names them.
 pub use moduo_tokens as tokens;
 
