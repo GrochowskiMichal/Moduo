@@ -7,11 +7,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use moduo_ui::gpui::Entity;
 use moduo_ui::gpui::{
     self, actions, div, prelude::*, App, Context, ElementId, EventEmitter, FocusHandle, KeyBinding,
     Menu, MenuItem as OsMenuItem, OsAction, SharedString, Window,
 };
-use moduo_ui::gpui::Entity;
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{dropdown, edit, initials_of, MenuItem, MenuModel};
 use moduo_ui::space::sp;
