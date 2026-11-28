@@ -43,6 +43,7 @@ import { useMailStore } from "../store/use-mail-store";
 import type { MailLeftPanelProps } from "../v4/mail-left-panel";
 import { MailV4Centre } from "../v4/mail-v4-centre";
 import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
+import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
 import { MailHintLine, restHint } from "./hint-line";
@@ -300,6 +301,8 @@ export function MailShell({
   } = useShellOpen({
     v4,
     display,
+    // A deep link (`?thread=`) opens its email in place in Full.
+    initialOpen: initialThreadId !== null,
     sel,
     rows,
     tabbed,
@@ -412,6 +415,7 @@ export function MailShell({
       const before = live.current.sel;
       const from = { view: live.current.view, tab: live.current.tab, list: live.current.ids };
       const cleared = moveFirst(kind, threadIds);
+      forgetTabUndo();
       try {
         const entry = await bulk.apply(kind, threadIds, args);
         if (entry) {
@@ -445,7 +449,11 @@ export function MailShell({
       act: (kind, threadIds, args, opts) => act(kind, threadIds, args, opts),
       undo: (entry) => undoAndOpen(entry),
       row: (id) => rows.find((r) => r.threadId === id) ?? null,
-      open: (id) => setSel({ ...EMPTY_SELECTION, cursor: id }),
+      open: (id) => {
+        setSel({ ...EMPTY_SELECTION, cursor: id });
+        // v4 Full: an email opened from outside (a link, the panel, a draft) opens in place.
+        if (v4 && display.layout === "full") setFullOpen(true);
+      },
     };
   });
 
@@ -588,7 +596,6 @@ export function MailShell({
     children: <MailLegendDialog open={legend} onOpenChange={setLegend} />,
   });
   useMailShellKeys({
-    ...v4c.keys,
     ids,
     sel,
     setSel,
@@ -599,6 +606,7 @@ export function MailShell({
     toggle: toggleKind,
     undo: () => {
       if (onUndoFirst?.()) return;
+      if (v4 && undoTabRemoval()) return;
       void undoAndOpen();
     },
     cycleTab: (delta) => {
@@ -621,6 +629,8 @@ export function MailShell({
       if (!tabbed) selectView(INBOX);
       switchTab(def.tab);
     },
+    // v4's Enter, Esc and ⇧E (none while v4 is off); v4 opens grouped senders itself.
+    ...v4c.keys,
   });
   const chord = useChordPending("email");
 

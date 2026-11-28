@@ -185,7 +185,10 @@ export function useThreadWindow(
       want.current = MAIL_PAGE;
       setLoading(true);
     }
+    const my = seq.current + 1;
     void read().catch((e: unknown) => {
+      // A read a newer one replaced says nothing about the list now.
+      if (seq.current !== my) return;
       setLoading(false);
       setError(e instanceof Error ? e.message : String(e));
     });

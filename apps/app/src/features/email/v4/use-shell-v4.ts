@@ -97,12 +97,14 @@ export type ShellOpen = {
 export function useShellOpen(a: {
   v4: boolean;
   display: MailDisplay;
+  /** Opens with an email open (a deep link). */
+  initialOpen?: boolean;
   sel: MailSelection;
   rows: readonly MailThreadRow[];
   tabbed: boolean;
   nowMs: number;
 }): ShellOpen {
-  const [fullOpen, setFullOpen] = useState(false);
+  const [fullOpen, setFullOpen] = useState(a.initialOpen === true);
   // v4 Full: the cursor moves without opening; only an open email reads.
   const closed = a.v4 && a.display.layout === "full" && !fullOpen;
   const opened = closed ? null : a.sel.cursor;

@@ -9,7 +9,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import type { MailInboxLayout } from "../engine/behavior";
-import { foldGroupedSenders, type GroupedRow } from "../views/newsletter-groups";
+import {
+  foldGroupedSenders,
+  type GroupedRow,
+  NO_GROUPED_SENDERS,
+} from "../views/newsletter-groups";
 import { useGroupedSenders } from "./grouped-senders";
 import {
   buildCards,
@@ -82,7 +86,9 @@ export function useV4List(args: {
   nowMs: number;
 }): V4List {
   const { enabled, rows, layout, openId, nowMs } = args;
-  const grouped = useGroupedSenders();
+  // Grouped senders fold in the Inbox only; other places list every conversation.
+  const allGrouped = useGroupedSenders();
+  const grouped = layout === "place" ? NO_GROUPED_SENDERS : allGrouped;
   const [groupKey, setGroupKey] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<V4Section>>(() => new Set());
   const [seen] = useState(() => (enabled ? readSeenToday(nowMs) : new Set<string>()));

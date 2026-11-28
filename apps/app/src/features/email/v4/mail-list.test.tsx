@@ -47,7 +47,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-async function mountV4(scenario: MailFixtureScenario[] = ["v4"]) {
+async function mountV4(scenario: MailFixtureScenario[] = ["v4"], initialThreadId?: string) {
   window.localStorage.setItem("moduo:mail:engine", "fixture");
   window.localStorage.setItem("moduo:mail:fixture-scenario", scenario.join(","));
   const engine = createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
@@ -60,7 +60,13 @@ async function mountV4(scenario: MailFixtureScenario[] = ["v4"]) {
     <TooltipProvider>
       <HotkeyScope scope="email">
         <BarProbe />
-        <MailPage store={store} compose={createFakeCompose()} now={() => V4_NOW_MS} v4 />
+        <MailPage
+          store={store}
+          compose={createFakeCompose()}
+          now={() => V4_NOW_MS}
+          initialThreadId={initialThreadId}
+          v4
+        />
       </HotkeyScope>
     </TooltipProvider>,
   );
@@ -147,6 +153,25 @@ describe("Mail v4's list", () => {
     expect(rowOf("v4:t1")!.getAttribute("data-cursor")).toBe("true");
   });
 
+  it("Full: an email opened from outside (a deep link) opens in place", async () => {
+    await mountV4(["v4"], "v4:t2");
+    expect(document.querySelector('[data-mail-pane="list"]')).toBeNull();
+    expect(document.querySelector('[data-mail-pane="reader"]')).toBeTruthy();
+  });
+
+  it("Enter opens a newsletter in Full on the first press", async () => {
+    await mountV4();
+    const tab = [...list().querySelectorAll<HTMLElement>("button[data-tab]")].find((b) =>
+      b.textContent?.startsWith("Newsletters"),
+    )!;
+    fireEvent.click(tab);
+    await settle();
+    await key("j");
+    await key("Enter");
+    await settle();
+    expect(document.querySelector('[data-mail-pane="reader"]')).toBeTruthy();
+  });
+
   it("Split keeps the list and the email side by side", async () => {
     await mountV4();
     fireEvent.click(screen.getByRole("button", { name: "Display" }));
@@ -180,11 +205,19 @@ describe("Mail v4's list", () => {
     expect(mode).toBeNull();
   });
 
-  it("a saved search's tab has an × that removes it at once", async () => {
-    await mountV4();
+  it("a saved search's tab has an × that removes it at once; ⌘Z puts it back, nothing else", async () => {
+    const { store } = await mountV4();
+    await key("j");
+    await key("e");
+    await settle();
+    const undoable = store.getState().undoStack.length;
     fireEvent.click(screen.getByRole("button", { name: "Remove the Fjordline tab" }));
     await settle();
     expect(tabs()).not.toContain("Fjordline");
+    await key("z", { code: "KeyZ" });
+    await settle();
+    expect(tabs()).toContain("Fjordline");
+    expect(store.getState().undoStack.length).toBe(undoable);
   });
 
   it("a grouped sender is one row; opening it lists theirs with Done all and Back (AC15)", async () => {

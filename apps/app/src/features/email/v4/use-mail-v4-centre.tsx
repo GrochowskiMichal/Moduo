@@ -36,7 +36,7 @@ import { groupDomain, ungroup } from "./grouped-senders";
 import { sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
-import { setSearchTab } from "./saved-tabs";
+import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import type { V4List } from "./use-v4-list";
@@ -166,7 +166,6 @@ function failReason(lastError: string | null): string {
   return "Its server turned the connection down.";
 }
 
-/** The lines under the header: couldn't load, offline, the first sync. */
 /** The couldn't-load lines: one per failing account, or the read's own failure. */
 function failLines(a: MailV4CentreArgs, shown: readonly MailAccount[]): ReactNode[] {
   const failing = shown.filter((x) => x.syncState === "error");
@@ -292,22 +291,29 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     if (!def.search) return;
     const search = def.search;
     setSearchTab(search, false);
+    const restore = () => setSearchTab(search, true);
+    // ⌘Z (the shell's undo) puts the tab back while this toast is the latest action.
+    rememberTabUndo(restore);
     undoToast(`Removed the ${def.label} tab`, {
-      onUndo: () => setSearchTab(search, true),
+      onUndo: () => {
+        forgetTabUndo();
+        restore();
+      },
       undoKey: mac ? "⌘Z" : "Ctrl+Z",
       id: MAIL_TRIAGE_TOAST,
       className: KEYED_TOAST,
     });
   };
 
+  const firstPicked = () => a.rows.find((r) => r.threadId === targets()[0]);
   const verbs = {
     done: () => void a.act("done", targets()),
     snooze: () => a.onIntent?.("email.snooze", targets()),
     setAside: () => a.onIntent?.("email.set-aside", targets()),
     tasks: () => a.onIntent?.("email.convert", targets()),
     move: () => a.onIntent?.("email.move", targets()),
-    unread: () => void a.act("mark_unread", targets()),
-    pin: () => void a.act("pin", targets()),
+    unread: () => void a.act(firstPicked()?.unread ? "mark_read" : "mark_unread", targets()),
+    pin: () => void a.act(firstPicked()?.pinned ? "unpin" : "pin", targets()),
     remove: () => void a.act("delete", targets()),
     spam: () => void a.act("spam", targets()),
     clear: () => a.setSel((s) => ({ ...s, picked: [] })),
@@ -434,6 +440,8 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const keys = !a.enabled
     ? {}
     : {
+        /** Today's newsletter folds are off in v4 (`open` handles grouped senders). */
+        expandAt: (): false => false,
         /** Enter: in Full the email opens in place of the list; a grouped sender opens its list. */
         open: (): false | undefined => {
           const g = a.list.groupAt(a.sel.cursor);

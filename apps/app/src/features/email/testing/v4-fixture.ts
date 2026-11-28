@@ -217,7 +217,6 @@ function threadState(c: Conv, base: DayBase): V4ThreadState | null {
   return Object.keys(state).length > 1 ? state : null;
 }
 
-/** The prototype's mailbox on the local day of `nowMs`. */
 /** The synthetic Personal mail `#long` adds under its head conversation: 300 read
  *  conversations from 60 people over the last ten weeks (MV4-2). */
 function longConversations(): Conv[] {
@@ -300,6 +299,7 @@ export function v4LongSenders(): { name: string; email: string }[] {
   ];
 }
 
+/** The prototype's mailbox on the local day of `nowMs`. */
 export function buildV4World(nowMs: number): V4World {
   const base = dayBase(nowMs);
   const messages = CONVERSATIONS.flatMap((c) => conversationMessages(c, base));

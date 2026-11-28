@@ -50,9 +50,30 @@ export function setSearchTab(search: SavedSearch, tab: boolean): void {
     .catch(() => {});
 }
 
+/** A removed tab's way back while its toast is the latest action (⌘Z). */
+let tabUndo: (() => void) | null = null;
+
+export function rememberTabUndo(restore: () => void): void {
+  tabUndo = restore;
+}
+
+/** Any other action makes the tab's Undo stale: ⌘Z then undoes that action. */
+export function forgetTabUndo(): void {
+  tabUndo = null;
+}
+
+/** ⌘Z: puts the last removed tab back; false when there is none to put back. */
+export function undoTabRemoval(): boolean {
+  const restore = tabUndo;
+  tabUndo = null;
+  restore?.();
+  return restore !== null;
+}
+
 /** Forgets this device's flags (tests). */
 export function resetSearchTabsForTest(): void {
   overrides = new Map();
+  tabUndo = null;
   emit();
 }
 
