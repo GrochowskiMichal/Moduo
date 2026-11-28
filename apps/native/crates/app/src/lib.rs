@@ -1,10 +1,12 @@
 //! The native Moduo desktop app: one window, no webview.
 
+pub mod gate;
 pub mod instance;
 pub mod logging;
 pub mod runtime;
 pub mod signin;
 pub mod window;
+pub mod workspaces;
 
 use moduo_config::backend::{self, Backend};
 use moduo_config::identity;
