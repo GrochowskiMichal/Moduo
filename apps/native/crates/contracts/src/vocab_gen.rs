@@ -139,6 +139,72 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
     ("attachment_statuses", &["pending", "ready", "failed"]),
 ];
 
+/// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
+pub const ENUM_WORDS: &[(&str, fn() -> Vec<&'static str>)] = &[
+    ("task_statuses", TaskStatus::words),
+    ("task_open_statuses", TaskOpenStatus::words),
+    ("task_status_categories", TaskStatusCategory::words),
+    ("task_open_categories", TaskOpenCategory::words),
+    ("task_closed_categories", TaskClosedCategory::words),
+    ("task_time_entry_kinds", TaskTimeEntryKind::words),
+    ("task_time_actions", TaskTimeAction::words),
+    ("task_time_statuses", TaskTimeStatus::words),
+    (
+        "task_time_adjustment_reasons",
+        TaskTimeAdjustmentReason::words,
+    ),
+    ("hour_cycles", HourCycle::words),
+    ("date_orders", DateOrder::words),
+    ("focus_run_statuses", FocusRunStatus::words),
+    ("focus_timer_modes", FocusTimerMode::words),
+    ("focus_run_phases", FocusRunPhase::words),
+    ("project_states", ProjectState::words),
+    ("task_reminder_kinds", TaskReminderKind::words),
+    ("recurrence_modes", RecurrenceMode::words),
+    ("agent_session_states", AgentSessionState::words),
+    ("task_waiting_kinds", TaskWaitingKind::words),
+    ("access_change_resources", AccessChangeResource::words),
+    ("sync_tombstone_tables", SyncTombstoneTable::words),
+    ("energy_levels", EnergyLevel::words),
+    ("priority_levels", PriorityLevel::words),
+    ("activity_actor_types", ActivityActorType::words),
+    ("relation_kinds", RelationKind::words),
+    ("tasks_roles", TasksRole::words),
+    ("task_view_scopes", TaskViewScope::words),
+    ("task_view_id_dimensions", TaskViewIdDimension::words),
+    ("task_view_word_dimensions", TaskViewWordDimension::words),
+    ("attachment_statuses", AttachmentStatus::words),
+];
+
+/// Every lax reader, applied (the drift test holds unknown input to LAX).
+pub const LAX_READERS: &[(&str, fn(&str) -> &'static str)] = &[
+    ("task_statuses", |s| TaskStatus::normalize(s).as_str()),
+    ("task_status_categories", |s| {
+        TaskStatusCategory::normalize(s).as_str()
+    }),
+    ("focus_run_statuses", |s| {
+        FocusRunStatus::normalize(s).as_str()
+    }),
+    ("focus_timer_modes", |s| {
+        FocusTimerMode::normalize(s).as_str()
+    }),
+    ("focus_run_phases", |s| FocusRunPhase::normalize(s).as_str()),
+    ("project_states", |s| ProjectState::normalize(s).as_str()),
+    ("task_reminder_kinds", |s| {
+        TaskReminderKind::normalize(s).as_str()
+    }),
+    ("agent_session_states", |s| {
+        AgentSessionState::normalize(s).as_str()
+    }),
+    ("task_waiting_kinds", |s| {
+        TaskWaitingKind::normalize(s).as_str()
+    }),
+    ("access_change_resources", |s| {
+        AccessChangeResource::normalize(s).as_str()
+    }),
+    ("relation_kinds", |s| RelationKind::normalize(s).as_str()),
+];
+
 /// The lax readers' fallbacks, by vocabulary.
 pub const LAX: &[(&str, &str)] = &[
     ("task_statuses", "todo"),

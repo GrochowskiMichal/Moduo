@@ -15,6 +15,11 @@ macro_rules! vocab {
         impl $ty {
             pub const ALL: &'static [$ty] = &[$($ty::$variant),+];
 
+            /// Every wire word, in order.
+            pub fn words() -> Vec<&'static str> {
+                Self::ALL.iter().map(|v| v.as_str()).collect()
+            }
+
             /// The wire word.
             pub const fn as_str(self) -> &'static str {
                 match self { $($ty::$variant => $word),+ }

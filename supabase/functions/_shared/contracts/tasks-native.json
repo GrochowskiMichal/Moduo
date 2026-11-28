@@ -407,6 +407,44 @@
         "bucket_id": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "assignee_id": "x",
+        "creator_unknown": false,
+        "bucket_id": "x",
+        "parent_id": "x",
+        "title": "x",
+        "description": "x",
+        "due_date": "x",
+        "scheduled_at": "x",
+        "duration_minutes": 1.5,
+        "time_spent_seconds": 1.5,
+        "recurrence": null,
+        "energy_level": "low",
+        "priority": "low",
+        "status": "x",
+        "number": 1.5,
+        "status_id": "x",
+        "status_category": "x",
+        "completed_at": "x",
+        "completed_by": "x",
+        "due_on": "x",
+        "due_time": "x",
+        "section_id": "x",
+        "team_id": "x",
+        "estimate_minutes": 1.5,
+        "imported_from": null,
+        "committed_for": "x",
+        "commit_order": 1.5,
+        "reschedule_count": 1.5,
+        "position": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "deleted_batch_id": "x"
       }
     },
     "task_completion": {
@@ -464,6 +502,16 @@
         "completed_at": "x",
         "cycle_key": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "completed_at": "x",
+        "cycle_key": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "project_status": {
@@ -529,6 +577,18 @@
         "name": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "project_id": "x",
+        "category": "x",
+        "name": "x",
+        "position": 1.5,
+        "hidden": false,
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "area": {
@@ -595,6 +655,18 @@
         "name": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "color": "x",
+        "position": 1.5,
+        "shared": false,
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "section": {
@@ -664,6 +736,18 @@
         "name": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "project_id": "x",
+        "name": "x",
+        "position": 1.5,
+        "starts_on": "x",
+        "ends_on": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "team": {
@@ -732,6 +816,18 @@
         "mark": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "mark": "x",
+        "color": "x",
+        "default_project_id": "x",
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "team_member": {
@@ -784,6 +880,15 @@
         "user_id": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "team_id": "x",
+        "user_id": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "task_session": {
@@ -846,6 +951,17 @@
         "ends_at": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "starts_at": "x",
+        "ends_at": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "task_reminder": {
@@ -921,6 +1037,19 @@
         "kind": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "kind": "x",
+        "at": "x",
+        "fired_at": "x",
+        "suspended_at": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "task_waiting": {
@@ -995,6 +1124,19 @@
         "since": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "kind": "x",
+        "ref": "x",
+        "label": "x",
+        "since": "x",
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "agent_session": {
@@ -1095,6 +1237,25 @@
         "state": "x",
         "started_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "agent": "x",
+        "state": "x",
+        "note": "x",
+        "step": 1.5,
+        "steps": 1.5,
+        "links": null,
+        "earlier": null,
+        "summary_at": "x",
+        "summary_posted_at": "x",
+        "started_at": "x",
+        "updated_at": "x",
+        "stopped_at": "x",
+        "deleted_at": "x"
       }
     },
     "bucket": {
@@ -1234,6 +1395,30 @@
         "name": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "name": "x",
+        "is_system": false,
+        "group_label": "x",
+        "position": "x",
+        "status": "x",
+        "starts_on": "x",
+        "target_on": "x",
+        "lead_id": "x",
+        "client_contact_id": "x",
+        "area_id": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "color": "x",
+        "archived_at": "x",
+        "deleted_batch_id": "x",
+        "trash_moved_task_ids": [],
+        "description": "x",
+        "client_company_id": "x"
       }
     },
     "tag": {
@@ -1291,6 +1476,16 @@
         "name": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "name": "x",
+        "color": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
       }
     },
     "tag_link": {
@@ -1338,6 +1533,14 @@
         "entity_type": "x",
         "entity_id": "x",
         "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "tag_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "created_at": "x"
       }
     },
     "task_relation": {
@@ -1374,6 +1577,13 @@
         "additionalProperties": false
       },
       "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "blocker_task_id": "x",
+        "blocked_task_id": "x",
+        "created_at": "x"
+      },
+      "example_full": {
         "id": "x",
         "workspace_id": "x",
         "blocker_task_id": "x",
@@ -1424,6 +1634,15 @@
         "additionalProperties": false
       },
       "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "user_id": "x",
+        "task_id": "x",
+        "position": "x",
+        "queued_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
         "id": "x",
         "workspace_id": "x",
         "user_id": "x",
@@ -1484,6 +1703,14 @@
       "example": {
         "status": "saved",
         "task_id": "x"
+      },
+      "example_full": {
+        "status": "saved",
+        "task_id": "x",
+        "entry_id": "x",
+        "total_seconds": 1.5,
+        "my_seconds": 1.5,
+        "my_waiting_seconds": 1.5
       }
     },
     "task_time_totals": {
@@ -1523,6 +1750,13 @@
         "total_seconds": 1.5,
         "my_seconds": 1.5,
         "my_waiting_seconds": 1.5
+      },
+      "example_full": {
+        "task_id": "x",
+        "total_seconds": 1.5,
+        "my_seconds": 1.5,
+        "my_waiting_seconds": 1.5,
+        "my_seconds_since": 1.5
       }
     },
     "task_time_entry": {
@@ -1611,6 +1845,19 @@
         "task_id": "x",
         "kind": "focus",
         "seconds": 1.5,
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "task_id": "x",
+        "kind": "focus",
+        "seconds": 1.5,
+        "started_at": "x",
+        "ended_at": "x",
+        "entry_on": "x",
+        "note": "x",
+        "reason": "give_back",
+        "run_id": "x",
         "created_at": "x"
       }
     },
@@ -1711,6 +1958,21 @@
         "entry_day": "x",
         "seconds": 1.5,
         "kind": "focus"
+      },
+      "example_full": {
+        "entry_id": "x",
+        "task_id": "x",
+        "task_title": "x",
+        "project_id": "x",
+        "project_name": "x",
+        "project_is_inbox": false,
+        "user_id": "x",
+        "is_mine": false,
+        "entry_day": "x",
+        "seconds": 1.5,
+        "kind": "focus",
+        "reason": "give_back",
+        "note": "x"
       }
     },
     "time_region": {
@@ -1796,7 +2058,20 @@
         },
         "additionalProperties": false
       },
-      "example": {}
+      "example": {},
+      "example_full": {
+        "time_zone": "x",
+        "time_zone_manual": false,
+        "week_start": 1,
+        "hour_cycle": "h12",
+        "date_order": "month_day",
+        "share_time_with_owner": false,
+        "quiet_hours": {
+          "on": false,
+          "from": "x",
+          "to": "x"
+        }
+      }
     },
     "activity": {
       "schema": {
@@ -1869,6 +2144,19 @@
         "entity_type": "x",
         "entity_id": "x",
         "op": "x",
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "module": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "op": "x",
+        "actor_type": "user",
+        "actor_id": "x",
+        "actor_label": "x",
+        "payload": null,
         "created_at": "x"
       }
     },
@@ -1987,6 +2275,23 @@
         "entity_id": "x",
         "created_at": "x",
         "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "body": "x",
+        "created_by": "x",
+        "author_kind": "x",
+        "author_label": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "edited_at": "x",
+        "anchor_id": "x",
+        "resolved_at": "x",
+        "comment_reactions": []
       }
     },
     "attachment": {
@@ -2083,6 +2388,23 @@
         "size_bytes": null,
         "status": null,
         "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "uploader_id": "x",
+        "file_name": "x",
+        "mime": "x",
+        "size_bytes": null,
+        "width": 1.5,
+        "height": 1.5,
+        "status": null,
+        "deleted_at": "x",
+        "created_at": "x",
+        "object_path": "x",
+        "preview_path": "x",
+        "preview_mime": "x"
       }
     }
   }

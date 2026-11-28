@@ -3,13 +3,17 @@
 
 use crate::vocab::{TaskStatus, TaskStatusCategory};
 
-/// Lower-cased, with runs of spaces, apostrophes, dashes and underscores made one `sep`.
+/// Lower-cased, with runs of spaces, apostrophes and dashes made one `sep` (underscores too when
+/// `sep` is empty: `normalizeTaskStatusCategory`'s pattern has them, `normalizeTaskStatus`'s not).
 fn squash(input: &str, sep: &str) -> String {
     let lower = input.trim().to_lowercase();
     let mut out = String::new();
     let mut last_sep = false;
     for ch in lower.chars() {
-        if ch.is_whitespace() || matches!(ch, '\'' | '\u{2019}' | '-' | '_') {
+        if ch.is_whitespace()
+            || matches!(ch, '\'' | '\u{2019}' | '-')
+            || (ch == '_' && sep.is_empty())
+        {
             if !last_sep {
                 out.push_str(sep);
             }

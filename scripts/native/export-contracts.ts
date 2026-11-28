@@ -110,8 +110,8 @@ function unwrap(s: Schema): { s: Schema; nullable: boolean } {
   return { s, nullable: false };
 }
 
-/** A value the schema accepts, for the Rust side to parse. */
-function example(schema: Schema): unknown {
+/** A value the schema accepts, for the Rust side to parse; `full` fills every property. */
+function example(schema: Schema, full = false): unknown {
   const { s } = unwrap(schema);
   if (s.const !== undefined) return s.const;
   if (s.enum) return s.enum[0];
@@ -128,7 +128,8 @@ function example(schema: Schema): unknown {
       return [];
     case "object": {
       const out: Record<string, unknown> = {};
-      for (const key of s.required ?? []) out[key] = example(s.properties![key]!);
+      const keys = full ? Object.keys(s.properties ?? {}) : (s.required ?? []);
+      for (const key of keys) out[key] = example(s.properties![key]!, full);
       return out;
     }
     default:
@@ -155,7 +156,7 @@ export function buildTasksNative() {
       properties: Record<string, Schema>;
     };
     delete (json as Record<string, unknown>).$schema;
-    out[name] = { schema: json, example: example(json) };
+    out[name] = { schema: json, example: example(json), example_full: example(json, true) };
   }
   return { vocabularies, lax, rows: out };
 }
@@ -194,6 +195,21 @@ function renderVocab(c: ReturnType<typeof buildTasksNative>): string {
 pub const VOCABULARIES: &[(&str, &[&str])] = &[
 ${Object.entries(c.vocabularies)
   .map(([n, vals]) => `    ("${n}", &[${vals.map((x) => JSON.stringify(String(x))).join(", ")}]),`)
+  .join("\n")}
+];
+
+/// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
+pub const ENUM_WORDS: &[(&str, fn() -> Vec<&'static str>)] = &[
+${Object.entries(c.vocabularies)
+  .filter(([, vals]) => vals.every((x) => typeof x === "string"))
+  .map(([n]) => `    ("${n}", ${singular(n)}::words),`)
+  .join("\n")}
+];
+
+/// Every lax reader, applied (the drift test holds unknown input to LAX).
+pub const LAX_READERS: &[(&str, fn(&str) -> &'static str)] = &[
+${Object.keys(c.lax)
+  .map((n) => `    ("${n}", |s| ${singular(n)}::normalize(s).as_str()),`)
   .join("\n")}
 ];
 
@@ -298,6 +314,9 @@ ${Object.keys(c.rows)
 
 /** Rust as \`cargo fmt\` leaves it, so the check and \`native:check\` agree. */
 function rustfmt(source: string): string {
+  // Without Rust on this machine the committed file is taken as is: the Rust drift test still
+  // holds the generated code to the JSON.
+  if (!Bun.which("rustfmt")) return null as unknown as string;
   const r = Bun.spawnSync(["rustfmt", "--edition", "2021", "--emit", "stdout"], {
     stdin: new TextEncoder().encode(source),
   });
@@ -305,13 +324,18 @@ function rustfmt(source: string): string {
   return r.stdout.toString();
 }
 
+function committed(path: string): string {
+  console.warn(`rustfmt is not installed: ${path} is not regenerated or checked here`);
+  return readFileSync(join(ROOT, path), "utf8");
+}
+
 /** Every generated file, by its path from the repo root. */
 export function renderAll(): Record<string, string> {
   const c = buildTasksNative();
   return {
     [JSON_PATH]: `${JSON.stringify(c, null, 2)}\n`,
-    [VOCAB_RS]: rustfmt(renderVocab(c)),
-    [ROWS_RS]: rustfmt(renderRows(c)),
+    [VOCAB_RS]: rustfmt(renderVocab(c)) ?? committed(VOCAB_RS),
+    [ROWS_RS]: rustfmt(renderRows(c)) ?? committed(ROWS_RS),
   };
 }
 
