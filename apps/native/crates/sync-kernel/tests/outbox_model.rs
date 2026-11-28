@@ -76,8 +76,17 @@ fn stamp_of(n: u32) -> String {
 
 #[derive(Clone, Debug)]
 enum Entry {
-    Create { id: String, task_id: String, op: u64 },
-    Status { id: String, task_id: String, status: Status, op: u64 },
+    Create {
+        id: String,
+        task_id: String,
+        op: u64,
+    },
+    Status {
+        id: String,
+        task_id: String,
+        status: Status,
+        op: u64,
+    },
 }
 
 impl Entry {
@@ -424,11 +433,15 @@ fn run_scenario(cmds: &[Cmd]) -> Result<(), TestCaseError> {
     }
     // Each task ends at the last check-off made.
     for (task, intents) in w.intents.borrow().iter() {
-        prop_assert_eq!(server.tasks[task].status, *intents.last().unwrap(), "{}", task);
+        prop_assert_eq!(
+            server.tasks[task].status,
+            *intents.last().unwrap(),
+            "{}",
+            task
+        );
     }
     // And the device shows what the server holds.
-    let shown: IndexMap<String, Status> =
-        shown(&w).into_iter().map(|t| (t.id, t.status)).collect();
+    let shown: IndexMap<String, Status> = shown(&w).into_iter().map(|t| (t.id, t.status)).collect();
     prop_assert_eq!(shown.len(), server.tasks.len(), "no tmp- row is left");
     for (id, row) in &server.tasks {
         prop_assert_eq!(shown.get(id), Some(&row.status), "{}", id);

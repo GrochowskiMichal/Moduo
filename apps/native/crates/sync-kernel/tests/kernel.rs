@@ -168,10 +168,7 @@ fn chats_rule_an_unknown_stamp_is_the_epoch() {
     ];
     for (a, b, want) in cases {
         assert_eq!(is_newer_row(a, Some(b)), want, "is_newer_row({a}, {b})");
-        assert_eq!(
-            is_newer_stamp(Some(a), Some(b), MissingStamp::Oldest),
-            want
-        );
+        assert_eq!(is_newer_stamp(Some(a), Some(b), MissingStamp::Oldest), want);
     }
 }
 
@@ -398,7 +395,8 @@ impl WriteHooks for Calls {
         self.0.push(format!("show {}", joined.join(",")));
     }
     fn settled(&mut self, _op: u64, answers: Option<String>) {
-        self.0.push(format!("settled {}", answers.unwrap_or_default()));
+        self.0
+            .push(format!("settled {}", answers.unwrap_or_default()));
     }
     fn failed(&mut self, _op: u64) {
         self.0.push("failed".into());
@@ -733,7 +731,10 @@ fn never_brings_back_what_this_outbox_handled() {
 #[test]
 fn backs_off_times_two_up_to_its_cap() {
     let mut b = Backoff::new(3000, 20_000);
-    assert_eq!([b.next(), b.next(), b.next(), b.next()], [3000, 6000, 12_000, 20_000]);
+    assert_eq!(
+        [b.next(), b.next(), b.next(), b.next()],
+        [3000, 6000, 12_000, 20_000]
+    );
     b.reset();
     assert_eq!(b.next(), 3000);
 }
@@ -808,7 +809,9 @@ struct MemCopies(Rc<RefCell<BTreeMap<String, Rec>>>);
 
 fn mem_copies(seed: &[(&str, Rec)]) -> MemCopies {
     MemCopies(Rc::new(RefCell::new(
-        seed.iter().map(|(k, r)| (k.to_string(), r.clone())).collect(),
+        seed.iter()
+            .map(|(k, r)| (k.to_string(), r.clone()))
+            .collect(),
     )))
 }
 
@@ -824,7 +827,10 @@ impl CopyStore<String> for MemCopies {
         _handled: &HashSet<String>,
     ) -> impl std::future::Future<Output = Result<Option<usize>, String>> {
         let mut records = self.0.borrow_mut();
-        let stored = records.get(key).map(|r| r.waiting.clone()).unwrap_or_default();
+        let stored = records
+            .get(key)
+            .map(|r| r.waiting.clone())
+            .unwrap_or_default();
         let mut waiting: Vec<String> = Vec::new();
         for w in stored.into_iter().chain(in_memory.iter().cloned()) {
             if !waiting.contains(&w) {
@@ -881,7 +887,9 @@ fn a_null_session_stops_the_stores_and_keeps_every_copy_whole() {
     let reg: Reg = Rc::new(RefCell::new(StoreRegistry::new()));
     let copies = mem_copies(&[("u1:w", rec(5, &["x"]))]);
     let lc = lifecycle(&reg, &copies);
-    let store = reg.borrow_mut().get((), "u1", "w", || make("u1", "w", &["y"]));
+    let store = reg
+        .borrow_mut()
+        .get((), "u1", "w", || make("u1", "w", &["y"]));
     block_on(lc.attach_user(None)).unwrap();
     assert!(store.disposed.get());
     assert_eq!(store.persisted.get(), Some(true));
@@ -897,7 +905,8 @@ fn someone_else_signing_in_cuts_the_others_copies_to_what_waits_empty_ones_go() 
         ("u2:w", rec(3, &[])),
     ]);
     let lc = lifecycle(&reg, &copies);
-    reg.borrow_mut().get((), "u1", "w", || make("u1", "w", &["y"]));
+    reg.borrow_mut()
+        .get((), "u1", "w", || make("u1", "w", &["y"]));
     assert_eq!(lc.waiting_count(), 1);
     assert!(waiting_everywhere() >= 1);
     block_on(lc.attach_user(Some("u2"))).unwrap();
