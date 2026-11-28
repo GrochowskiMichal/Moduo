@@ -20,8 +20,10 @@ fn a_write_is_atomic_and_survives_a_crash_mid_write() {
     let d = dir("atomic");
     let path = d.join("preferences.json");
     let store: DeviceStore<Preferences> = DeviceStore::new(path.clone());
-    let mut v1 = Preferences::default();
-    v1.reopen_last_workspace = false;
+    let v1 = Preferences {
+        reopen_last_workspace: false,
+        ..Default::default()
+    };
     store.save(&v1).unwrap();
     // A crash mid-write leaves a half-written temporary file beside the real one.
     std::fs::write(path.with_extension("json.tmp"), b"{\"reopen_last_wor").unwrap();
