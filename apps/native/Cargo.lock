@@ -4343,6 +4343,7 @@ version = "0.0.0"
 name = "moduo-contracts"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "serde",
  "serde_json",
 ]
@@ -4371,6 +4372,15 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "moduo-tasks-core"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "moduo-contracts",
+ "serde_json",
 ]
 
 [[package]]
