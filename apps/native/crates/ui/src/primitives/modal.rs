@@ -271,6 +271,13 @@ impl ModalLayer {
 
 impl gpui_kit::base::RootPlugin for ModalLayer {}
 
+/// Sets the regions in this window whose presses never count as outside a modal.
+pub(crate) fn set_pass_through(window: &Window, cx: &mut App, regions: Vec<Bounds<Pixels>>) {
+    if let Some(layer) = layer(window, cx) {
+        layer.update(cx, |l, _| l.pass_through = regions);
+    }
+}
+
 pub(crate) fn init(cx: &mut App) {
     gpui_kit::base::Root::register_plugin::<ModalLayer>(cx, |_, _| ModalLayer::default());
 }
