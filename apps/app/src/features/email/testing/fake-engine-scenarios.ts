@@ -65,7 +65,19 @@ const STEPS: [MailFixtureScenario, (d: ScenarioDeps, v4: boolean) => void][] = [
   // MV4-6: Set aside empty (its three leave the mailbox) or 25 long.
   ["asideEmpty", (d, v4) => (v4 ? d.dropThreads((t) => t.row.setAsideAtMs == null) : undefined)],
   ["asideLong", (d, v4) => (v4 ? scenarioAsideLong(d) : undefined)],
+  // MV4-7: `#sent-late`, the invoice reply to Marco went out at 9:40, due at 9:00.
+  ["sentLate", (d, v4) => (v4 ? scenarioSentLate(d) : undefined)],
 ];
+
+/** `#sent-late`: the computer slept through 9:00, so the reply went when it woke. */
+function scenarioSentLate(d: ScenarioDeps) {
+  const t = d.threads().find((x) => x.row.threadId === "v4:se1");
+  const sent = t?.messages.reduce((a, b) => (b.dateMs > a.dateMs ? b : a));
+  if (!t || !sent) return;
+  const day = new Date(sent.dateMs);
+  const due = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9, 0).getTime();
+  t.row.sentLate = { scheduledForMs: due, sentAtMs: sent.dateMs, why: "asleep" };
+}
 
 /** 2a:aside-long: the delivered conversations join the frame's three in Set aside. */
 function scenarioAsideLong(d: ScenarioDeps) {

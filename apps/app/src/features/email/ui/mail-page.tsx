@@ -63,6 +63,7 @@ import {
   useV4Aside,
   v4AsideKey,
 } from "../v4/use-v4-aside";
+import { useV4Outbox, useV4ScheduledToast } from "../v4/use-v4-outbox";
 import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
 import { SubscriptionsView } from "../views/subscriptions";
@@ -275,7 +276,16 @@ export function MailPage({
 
   const names = useRef<(email: string) => string | null>(() => null);
   const undoSend = useUndoSendToast({ now, nameFor: (email) => names.current(email), v4 });
-  const { port, session, deps } = useComposeSession(compose, store, shell, engine, undoSend.sent);
+  // v4's Send later says when it goes, with Undo (MV4-7).
+  const scheduled = useV4ScheduledToast(v4, now);
+  const { port, session, deps } = useComposeSession(
+    compose,
+    store,
+    shell,
+    engine,
+    undoSend.sent,
+    scheduled,
+  );
   const extras = useComposeExtras({ port, session, engine, accounts });
   const legacyComposer = useComposerSlot({
     session,
@@ -355,6 +365,17 @@ export function MailPage({
     const draft = draftId ? await port.getDraft(draftId) : null;
     if (draft) openDraft(draft);
   };
+  // Mail v4's Outbox (MV4-7): the compose port's sends, failed ones included.
+  const outbox = useV4Outbox({
+    enabled: v4,
+    port,
+    session,
+    refreshKey: placeKey,
+    now,
+    accounts,
+    undoSeconds: () => store.getState().behavior.undoSendSeconds,
+    openDraft: (draft) => openDraft(draft),
+  });
   const retryAccount = (accountId: string) =>
     void Promise.resolve(
       (syncAccount ?? ((id: string) => getRuntime()?.email?.syncNow({ accountId: id })))(accountId),
@@ -591,8 +612,9 @@ export function MailPage({
 
   const sidePanel: MailSidePanelProps = {
     store,
-    // On Set aside's page with no card selected the panel follows the first card.
-    threadId: asidePanelThread(current, aside),
+    // On Set aside's page with no card selected the panel follows the first card; an
+    // Outbox email shows its conversation's (a reply), else none.
+    threadId: outbox.panelThread(current, asidePanelThread(current, aside)),
     engine,
     version,
     nowMs: now(),
@@ -711,6 +733,7 @@ export function MailPage({
           v4={v4}
           closeComposer={v4c.close}
           aside={aside}
+          v4Outbox={outbox.state}
           right={v4 ? v4p.card : undefined}
           readerTaken={!!composer.column || subs !== null || files}
           onCloseReaderSlot={
@@ -759,6 +782,8 @@ export function MailPage({
             }
             // An empty list: inbox zero's next tabs, else a blank reader (spec §4, AC22).
             if (!threadId && listEmpty) return empty;
+            // v4's Outbox opens its email as you wrote it (MV4-7).
+            if (ctx.v4 && view?.kind === "outbox") return outbox.render(threadId, ctx.v4);
             if (ctx.v4) return v4r.render(threadId, ctx.v4, composer.inline(threadId));
             return (
               <MailReader
@@ -781,6 +806,7 @@ export function MailPage({
         {v4 ? null : <MailSidePanel {...sidePanel} />}
       </div>
       {v4c.popped}
+      {outbox.quit}
       {snooze.picker}
       {move ? (
         <MailMoveDialog

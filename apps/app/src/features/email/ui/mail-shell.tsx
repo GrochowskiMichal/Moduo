@@ -44,10 +44,12 @@ import { useMailStore } from "../store/use-mail-store";
 import type { MailLeftPanelProps } from "../v4/mail-left-panel";
 import { MailV4Centre } from "../v4/mail-v4-centre";
 import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
+import { isOutboxRowId } from "../v4/outbox-model";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
 import type { V4AsideSlot } from "../v4/use-v4-aside";
+import type { V4OutboxState } from "../v4/use-v4-outbox";
 import type { V4ReaderSlot } from "../v4/use-v4-reader";
 import { MailHintLine, restHint } from "./hint-line";
 import type { MailBulkAction } from "./mail-bulk-reader";
@@ -115,6 +117,18 @@ export { MAIL_TRIAGE_TOAST } from "./mail-shell-parts";
 
 /** Set aside is a place in Mail v4 on an engine that has the verb (MV4-6). */
 const asidePlace = (v4: boolean, engine: { setAside?: unknown } | null) => v4 && !!engine?.setAside;
+
+/** v4's Outbox reads the compose port (MV4-7): its rows and words while it shows, and
+ *  the left panel's place (failed sends included) whenever v4 is on. */
+function outboxFor(v4: boolean, box: V4OutboxState | null, view: MailView) {
+  const on = v4 && box !== null;
+  const shown = on && view.kind === "outbox";
+  return {
+    rows: shown ? box : null,
+    extras: shown ? box.extras : null,
+    places: on ? { outboxCount: box.place.count, outboxFailed: box.place.failed } : {},
+  };
+}
 
 /** Today's list knows two densities: v4's Dense reads as Compact there. */
 const oneLineDensity = (d: MailDensity) => (d === "dense" ? "compact" : d);
@@ -210,6 +224,8 @@ export type MailShellProps = {
   closeComposer?: () => boolean;
   /** v4: leaves Subscriptions or Attachments (Esc, the back button). */
   onCloseReaderSlot?: () => void;
+  /** v4: the Outbox (MV4-7), read from the compose port: its rows and the place's count. */
+  v4Outbox?: V4OutboxState | null;
   /** v4: Set aside's reply boxes (MV4-6), from the page while its page shows. */
   aside?: V4AsideSlot | null;
 };
@@ -250,6 +266,7 @@ export function MailShell({
   closeComposer,
   onCloseReaderSlot,
   aside = null,
+  v4Outbox = null,
 }: MailShellProps) {
   const engine = useMailStore(selEngine, store) as ReturnType<MailStore["getState"]>["engine"];
   const counts = useMailStore((s) => s.counts, store);
@@ -274,6 +291,7 @@ export function MailShell({
   const scopedInbox = scopedInboxView(mailboxes, scoped);
   // v4 (MV4-2): Display, the saved searches' tabs and their rows.
   const [picked, setTab] = useState<MailTab>({ kind: "personal" });
+  const box = outboxFor(v4, v4Outbox, view);
   const src = useShellList({
     v4,
     store,
@@ -288,6 +306,8 @@ export function MailShell({
     saved: savedSearches,
     customTabs,
     picked,
+    // v4's Outbox lists the compose port's sends, not the engine's rows (MV4-7).
+    placeRows: box.rows,
   });
   const { display, setDisplay, v4Tabs, tabs, tab, listTab, win, rows, loading } = src;
   const viewCounts = useRailViewCounts(engine, version, {
@@ -513,6 +533,8 @@ export function MailShell({
   );
   /** A key's op. In New senders the sender is decided first (AC24 edge case). */
   const actKey = (kind: MailActKind, threadIds: string[]) => {
+    // An Outbox email isn't a conversation: the triage keys leave it alone (MV4-7).
+    if (threadIds.some(isOutboxRowId)) return;
     if (view.kind === "new_senders" && threadIds.length > 0) {
       toast("Allow or block the sender first", { id: MAIL_TRIAGE_TOAST });
       return;
@@ -545,6 +567,7 @@ export function MailShell({
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
+    if (id !== "email.compose" && t.some(isOutboxRowId)) return false;
     if (!v4 && V4_ONLY_KEYS.includes(id)) return false;
     onIntent?.(id, t);
   };
@@ -586,6 +609,7 @@ export function MailShell({
     setAsideCount: viewCounts.setAside,
     asideSlot: aside,
     rows,
+    placeExtras: box.extras,
     win,
     loading,
     state,
@@ -710,6 +734,8 @@ export function MailShell({
     onScope,
     ...backfillHandlers(engine, commands),
     setAside: asidePlace(v4, engine),
+    // v4: the Outbox's place reads the compose port (failed sends included, MV4-7).
+    ...box.places,
   };
 
   const listPane = (

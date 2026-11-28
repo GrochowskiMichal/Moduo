@@ -23,10 +23,11 @@ import { useAttachmentFiles } from "../reader/engine-reader";
 import type { ReaderSendNotes } from "../reader/mail-reader";
 import type { MessageAction } from "../reader/message-card";
 import { isDarkTheme } from "../reader/reader-format";
-import { SendNote, useSendNote } from "../reader/send-note";
+import { useSendNote } from "../reader/send-note";
 import { type ReaderLinks, useThreadLinks } from "../reader/thread-links";
 import { explainWhy, tabName, type WhyNames } from "../reader/why-here";
 import { type V4InviteApi, V4InviteBar } from "./invite-bar";
+import { V4LateLine, V4SendNote } from "./outbox-lines";
 import { V4Conversation, type V4ConversationApi } from "./reader-conversation";
 import { FinishedLine, NewsletterLines, SummaryLine, WhyLine } from "./reader-lines";
 import { inviteDay, neighbours, positionText, summaryFromLinks, summaryText } from "./reader-model";
@@ -407,6 +408,7 @@ type LinesProps = {
 function ReaderLines(l: LinesProps) {
   return (
     <>
+      <LateFor {...l} />
       <NoteLine {...l} />
       <SummaryFor {...l} />
       <WhyFor {...l} />
@@ -424,16 +426,23 @@ function NoteLine({ p, thread, offline }: LinesProps) {
   // A failed reply open under the conversation says it in the composer's banner (MV4-4,
   // B7); when it isn't open here, the note says it.
   if (note.kind === "failed" && p.composer) return null;
+  const provider = p.accounts.find((a) => a.id === thread.row.accountId)?.provider ?? null;
+  // v4's words and its one banner style (AC33), never today's "Not sent · …" line.
   return (
-    <SendNote
+    <V4SendNote
       note={note}
       offline={offline}
-      onEditOutbox={sendNotes.onEditOutbox}
-      onFix={sendNotes.onFix}
+      provider={provider}
       onRetry={sendNotes.onRetry}
       onRemoveAndSend={sendNotes.onRemoveAndSend}
     />
   );
+}
+
+/** "Sent 40 min late: your computer was asleep at 9:00. It went at 9:40." (#sent-late) */
+function LateFor({ thread }: LinesProps) {
+  const late = [...thread.messages].reverse().find((m) => m.sentLate)?.sentLate ?? null;
+  return late ? <V4LateLine late={late} /> : null;
 }
 
 function SummaryFor({ p, thread, invite }: LinesProps) {

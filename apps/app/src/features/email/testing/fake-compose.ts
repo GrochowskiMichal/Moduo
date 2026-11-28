@@ -8,6 +8,8 @@ import type {
   MailOutboxItem,
 } from "@/lib/runtime.types.mail-compose";
 
+import { seedV4Outbox, V4_OUTBOX_SCENARIOS } from "./fake-compose-outbox";
+
 const UNDO_CHOICES = [5, 10, 20, 30];
 
 export type FakeComposeEngine = MailComposeEngine & {
@@ -36,6 +38,10 @@ export const FAKE_COMPOSE_SCENARIOS = [
   "uploadStall",
   // MV4-6: Sam's reply on Set aside failed to send (2a:aside-error).
   "asideFailed",
+  // MV4-7 (v4): the Outbox's lab states (fake-compose-outbox.ts) and `#offline`'s reply
+  // waiting for a connection (the port starts offline).
+  ...V4_OUTBOX_SCENARIOS,
+  "offline",
 ] as const;
 export type FakeComposeScenario = (typeof FAKE_COMPOSE_SCENARIOS)[number];
 
@@ -64,6 +70,7 @@ export function createFakeCompose(
   const now = opts.now ?? (() => Date.now());
   const drafts = new Map<string, MailDraftRow>();
   const outbox = new Map<string, MailOutboxItem>();
+  const autoSend = !!opts.scenario?.includes("v4");
   let n = 0;
   let uid = 100;
   const engine: FakeComposeEngine = {
@@ -123,14 +130,20 @@ export function createFakeCompose(
     },
     async undoSend(outboxId) {
       const item = outbox.get(outboxId);
-      const open = item?.state === "pending" || item?.state === "scheduled";
-      if (!item || !open || now() >= item.notBeforeMs) return { draftId: null };
+      // A scheduled send undoes until it goes; a pending one inside its window or while
+      // it waits offline (the engine's `undo_send` takes any pending row).
+      const open =
+        item?.state === "scheduled" ||
+        (item?.state === "pending" && (now() < item.notBeforeMs || !engine.online));
+      if (!item || !open) return { draftId: null };
       outbox.delete(outboxId);
       const d = item.draftId ? drafts.get(item.draftId) : null;
       if (d) d.queued = false;
       return { draftId: item.draftId };
     },
     async listOutbox(accountId) {
+      // The v4 world sends what's due when it's read, standing in for the engine's tick.
+      if (autoSend) engine.drain();
       return [...outbox.values()].filter((o) => !accountId || o.accountId === accountId);
     },
     async correspondents({ prefix, limit }) {
@@ -184,6 +197,7 @@ export function createFakeCompose(
         attempts: 0,
         lastError: null,
         notBeforeMs: sendAtMs,
+        scheduledForMs: sendAtMs,
       });
       return { outboxId: id, draftId, sendAtMs };
     },
@@ -202,7 +216,12 @@ export function createFakeCompose(
         if (!d) continue;
         if (engine.failNext) {
           d.queued = false;
-          d.doc = { ...d.doc, lastError: engine.failNext };
+          // A scheduled send keeps its time on the draft ("Couldn't send at 9:00").
+          d.doc = {
+            ...d.doc,
+            lastError: engine.failNext,
+            scheduledForMs: item.scheduledForMs ?? null,
+          };
           engine.failNext = null;
         } else {
           drafts.delete(d.id);
@@ -222,16 +241,18 @@ export function createFakeCompose(
       }
     },
   };
-  applyComposeScenario(new Set(opts.scenario ?? []), drafts, outbox, now);
+  const startOffline = applyComposeScenario(new Set(opts.scenario ?? []), drafts, outbox, now);
+  if (startOffline) engine.online = false;
   return engine;
 }
 
+/** Seeds the scenario; true when the port starts offline (v4 `#offline`). */
 function applyComposeScenario(
   scenario: Set<FakeComposeScenario>,
   drafts: Map<string, MailDraftRow>,
   outbox: Map<string, MailOutboxItem>,
   now: () => number,
-) {
+): boolean {
   const base = {
     fromName: "Mike",
     fromAddr: "mike@gmail.test",
@@ -244,7 +265,7 @@ function applyComposeScenario(
   };
   if (scenario.has("v4")) {
     applyV4ComposeScenario(scenario, drafts, now);
-    return;
+    return seedV4Outbox(scenario, drafts, outbox, now()).offline;
   }
   if (scenario.has("sendFailed")) {
     drafts.set("draft-failed", {
@@ -320,6 +341,7 @@ function applyComposeScenario(
       notBeforeMs: now(),
     });
   }
+  return false;
 }
 
 /** The v4 world's failed reply to Ana (#send-failed, 2a:composer-poppedfail): the

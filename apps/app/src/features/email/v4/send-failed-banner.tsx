@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { sendFailure } from "../compose/send-failure";
+import { authReason } from "./outbox-model";
 
 /** The provider as the banner names it ("Google", not "Gmail": the account's company). */
 export function failProvider(provider: MailProvider | null | undefined): string {
@@ -59,6 +60,9 @@ export function v4SendFailure(
       file: file ? { id: file.id, filename: file.filename } : null,
     };
   }
+  // A refused sign-in (2a:outbox-failed): "Google asked you to sign in again."
+  const auth = authReason(lastError, who);
+  if (auth) return { kind: "retry", text: `Couldn't send. ${auth}`, file: null };
   if (f.kind === "transient")
     return { kind: "retry", text: `Couldn't send. ${who} didn't answer.`, file: null };
   // Not drawn: the server's own words after the same opening (proposed call).
@@ -96,6 +100,8 @@ export function V4SendFailedBanner(props: {
   onShareLink?: () => void;
   onRemoveAttachment?: () => void;
   onRetry?: () => void;
+  /** "Retry now" on a scheduled send in the Outbox (2a:outbox-failed); else "Retry". */
+  retryLabel?: string;
 }) {
   const { failure } = props;
   return (
@@ -119,7 +125,7 @@ export function V4SendFailedBanner(props: {
           </>
         ) : props.onRetry ? (
           <Button size="sm" variant="secondary" onClick={props.onRetry}>
-            Retry
+            {props.retryLabel ?? "Retry"}
           </Button>
         ) : null
       }

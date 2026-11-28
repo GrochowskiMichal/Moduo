@@ -1,0 +1,404 @@
+// Mail v4's Outbox on the page (specs/mail-v4.md §6, 17 b, 55 a; #outbox, #quit,
+// 2a:outbox-failed): reads the compose port (the outbox and the drafts whose send
+// failed), hands the shell its rows and the left panel its place, opens an entry in
+// the reader, and runs Send now, Change time, Retry now and Edit. It also confirms a
+// Send later with Undo and holds the quit question. Runs either way; off, it's idle.
+
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+import type {
+  MailComposeEngine,
+  MailDraftRow,
+  MailSendHandle,
+} from "@/lib/runtime.types.mail-compose";
+import type { MailAccount, MailThreadRow } from "@/lib/runtime.types.mail-engine";
+import { undoToast } from "@/lib/undo-toast";
+
+import type { ComposeDeps, ComposeSession } from "../compose/session";
+import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
+import { KEYED_TOAST } from "../ui/mail-toast";
+import type { MailRowExtras } from "./list-model";
+import {
+  buildOutbox,
+  isOutboxRowId,
+  outboxExtras,
+  outboxPlace,
+  outboxRow,
+  quitDue,
+  sendsText,
+  type V4OutboxEntry,
+} from "./outbox-model";
+import { V4OutboxReader } from "./outbox-reader";
+import { V4QuitDialog } from "./quit-dialog";
+import { showV4UndoSendToast } from "./undo-send";
+import type { V4ReaderSlot } from "./use-v4-reader";
+
+export type V4OutboxState = {
+  /** The left panel's place: shown while it holds mail, "1 failed" in amber. */
+  place: { count: number; failed: number };
+  rows: MailThreadRow[];
+  extras: Readonly<Record<string, MailRowExtras>>;
+  loaded: boolean;
+};
+
+const EMPTY: V4OutboxState = {
+  place: { count: 0, failed: 0 },
+  rows: [],
+  extras: {},
+  loaded: false,
+};
+
+/** The outbox, its drafts and the failed drafts, read in one go. */
+async function readOutbox(port: MailComposeEngine, nowMs: number): Promise<V4OutboxEntry[]> {
+  const items = await port.listOutbox();
+  const [drafts, ...queued] = await Promise.all([
+    port.listDrafts(),
+    ...items.map((i) => (i.draftId ? port.getDraft(i.draftId) : Promise.resolve(null))),
+  ]);
+  const byId = new Map<string, MailDraftRow>();
+  for (const d of queued) if (d) byId.set(d.id, d);
+  return buildOutbox(
+    items,
+    byId,
+    drafts.filter((d) => d.doc.lastError),
+    nowMs,
+  );
+}
+
+/** When to read again: the next scheduled send's time, or soon while one is sending. */
+function nextReadIn(entries: readonly V4OutboxEntry[], nowMs: number): number | null {
+  let next: number | null = null;
+  for (const e of entries) {
+    const at = e.kind === "scheduled" ? e.atMs : e.kind === "sending" ? nowMs + 2_000 : null;
+    if (at !== null && (next === null || at < next)) next = at;
+  }
+  if (next === null) return null;
+  return Math.min(60_000, Math.max(1_000, next - nowMs + 500));
+}
+
+const errText = (e: unknown, fallback: string) =>
+  e instanceof Error && e.message ? e.message : fallback;
+
+export type UseV4OutboxArgs = {
+  enabled: boolean;
+  port: MailComposeEngine | null;
+  session: ComposeSession | null;
+  /** Changes when the engine's outbox or threads changed. */
+  refreshKey: string;
+  now: () => number;
+  accounts: readonly MailAccount[];
+  undoSeconds: () => number;
+  /** Edit: the draft opens in the composer (a reply under its conversation). */
+  openDraft: (draft: MailDraftRow) => void;
+};
+
+export function useV4Outbox(a: UseV4OutboxArgs) {
+  const { enabled, port, session, refreshKey } = a;
+  const [entries, setEntries] = useState<V4OutboxEntry[] | null>(null);
+  const [bump, setBump] = useState(0);
+  const refresh = () => setBump((n) => n + 1);
+  const live = useRef(a);
+  useEffect(() => {
+    live.current = a;
+  });
+
+  // A send, a Send later or an Undo changes the outbox without the engine saying so.
+  useEffect(() => {
+    if (!enabled || !session) return;
+    const off = session.subscribe(() => setBump((n) => n + 1));
+    return () => {
+      off();
+    };
+  }, [enabled, session]);
+
+  useEffect(() => {
+    if (!enabled || !port) return;
+    let gone = false;
+    void readOutbox(port, live.current.now()).then(
+      (got) => !gone && setEntries(got),
+      () => !gone && setEntries([]),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [enabled, port, refreshKey, bump]);
+
+  // A scheduled send goes at its time: read again then.
+  const wait = entries ? nextReadIn(entries, a.now()) : null;
+  useEffect(() => {
+    if (!enabled || wait === null) return;
+    const t = setTimeout(() => setBump((n) => n + 1), wait);
+    return () => clearTimeout(t);
+  }, [enabled, wait, entries]);
+
+  const nowMs = a.now();
+  const offlineIds = new Set(a.accounts.filter((x) => x.syncState === "offline").map((x) => x.id));
+  const offlineKey = [...offlineIds].join(",");
+  const list = entries ?? [];
+  const state = useMemo<V4OutboxState>(() => {
+    if (!enabled || !entries) return EMPTY;
+    const off = new Set(offlineKey ? offlineKey.split(",") : []);
+    return {
+      place: outboxPlace(entries),
+      rows: entries.map((e) => outboxRow(e, nowMs)),
+      extras: Object.fromEntries(
+        entries.map((e) => [e.id, outboxExtras(e, nowMs, off.has(e.accountId))]),
+      ),
+      loaded: true,
+    };
+    // `nowMs` moves every render; the words change only with the minute.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, entries, offlineKey, Math.floor(nowMs / 60_000)]);
+
+  const actions = useOutboxActions(a, refresh);
+  const quit = useV4QuitGuard(enabled, list, nowMs, entries !== null);
+
+  const render = (threadId: string | null, slot: V4ReaderSlot): ReactNode => {
+    const entry = list.find((e) => e.id === threadId) ?? null;
+    const account = entry ? a.accounts.find((x) => x.id === entry.accountId) : undefined;
+    return (
+      <V4OutboxReader
+        entry={entry}
+        slot={slot}
+        nowMs={nowMs}
+        provider={account?.provider ?? null}
+        offline={account?.syncState === "offline"}
+        canChangeTime={!!port?.scheduleSend}
+        onSendNow={(e) => {
+          moveOn(slot, e.id);
+          void actions.sendNow(e);
+        }}
+        onChangeTime={(e, at) => void actions.changeTime(e, at)}
+        onEdit={(e) => void actions.edit(e)}
+        onRemoveAttachment={(e, fileId) => void actions.removeAttachment(e, fileId)}
+        onShareLink={
+          port?.shareAttachmentLink ? (e, file) => void actions.shareLink(e, file) : undefined
+        }
+      />
+    );
+  };
+
+  /** The right panel beside an Outbox email: its conversation's (a reply), else none. */
+  const panelThread = (current: string | null, otherwise: string | null) =>
+    isOutboxRowId(current)
+      ? (list.find((e) => e.id === current)?.draft?.threadId ?? null)
+      : otherwise;
+
+  return {
+    state,
+    entries: list,
+    render,
+    panelThread,
+    quit: quit.dialog,
+    requestQuit: quit.request,
+  };
+}
+
+/** The compose session's Send later confirmation, v4 only (a ref the session reads). */
+export function useV4ScheduledToast(v4: boolean, now: () => number) {
+  const ref = useRef<ComposeDeps["showScheduled"]>(undefined);
+  ref.current = v4
+    ? (handle, actions) => showV4ScheduledToast({ handle, now, onUndo: actions.undo })
+    : undefined;
+  return ref;
+}
+
+/** After Send now the next email opens (or the list comes back in Full). */
+function moveOn(slot: V4ReaderSlot, id: string) {
+  const at = slot.ids.indexOf(id);
+  const next = slot.ids[at + 1] ?? slot.ids[at - 1];
+  if (next) slot.go(next);
+  else slot.onBack();
+}
+
+function toName(e: V4OutboxEntry): string {
+  const names = [...e.to, ...e.cc].map((p) => p.name || p.email);
+  if (names.length <= 1) return names[0] ?? "them";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]} and ${names.length - 1} others`;
+}
+
+/** Send now, Retry now, Change time, Edit and a size failure's two ways out. */
+function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
+  const mac = isMacPlatform();
+  const undoKey = mac ? "⌘Z" : "Ctrl+Z";
+  const port = a.port;
+
+  /** The draft back out of the outbox (or a failed one cleared), ready to queue again. */
+  const takeBack = async (e: V4OutboxEntry): Promise<string | null> => {
+    if (!port) return null;
+    if (e.outboxId) {
+      const { draftId } = await port.undoSend(e.outboxId);
+      return draftId;
+    }
+    const d = e.draft;
+    if (!d) return null;
+    await port.saveDraft({
+      draftId: d.id,
+      accountId: d.accountId,
+      threadId: d.threadId,
+      doc: { ...d.doc, lastError: null, scheduledForMs: null },
+    });
+    return d.id;
+  };
+
+  /** Queues it with the undo window and shows the countdown; Undo puts a scheduled
+   *  email back at its time. */
+  const queue = async (e: V4OutboxEntry, draftId: string) => {
+    if (!port) return;
+    const handle = await port.queueSend({ draftId, undoSeconds: a.undoSeconds() });
+    refresh();
+    const back = e.kind === "scheduled" ? e.atMs : null;
+    showV4UndoSendToast({
+      to: toName(e),
+      untilMs: handle.sendAtMs,
+      now: a.now,
+      undoKey,
+      onUndo: () =>
+        void (async () => {
+          const { draftId: id } = await port.undoSend(handle.outboxId);
+          if (id && back !== null && port.scheduleSend)
+            await port.scheduleSend({ draftId: id, sendAtMs: back });
+          refresh();
+        })(),
+    });
+  };
+
+  const sendNow = async (e: V4OutboxEntry) => {
+    if (!port) return;
+    try {
+      const draftId = await takeBack(e);
+      if (draftId) await queue(e, draftId);
+      else {
+        toast("It's already on its way.");
+        refresh();
+      }
+    } catch (err) {
+      toast.error(errText(err, "Couldn't send it. It's still in the Outbox."));
+      refresh();
+    }
+  };
+
+  const changeTime = async (e: V4OutboxEntry, atMs: number) => {
+    if (!port?.scheduleSend) return;
+    try {
+      const draftId = await takeBack(e);
+      if (draftId) await port.scheduleSend({ draftId, sendAtMs: atMs });
+      else toast("It's already on its way.");
+    } catch (err) {
+      toast.error(errText(err, "Couldn't change the time."));
+    }
+    refresh();
+  };
+
+  const edit = async (e: V4OutboxEntry) => {
+    if (!port) return;
+    const draftId = e.outboxId ? await takeBack(e) : e.draftId;
+    const draft = draftId ? await port.getDraft(draftId) : null;
+    refresh();
+    if (draft) a.openDraft(draft);
+    else toast("It's already on its way.");
+  };
+
+  /** A size failure: send it without the file, or with a link in its place. */
+  const resendWith = async (
+    e: V4OutboxEntry,
+    change: (doc: MailDraftRow["doc"]) => MailDraftRow["doc"],
+  ) => {
+    const d = e.draft;
+    if (!port || !d) return;
+    try {
+      await port.saveDraft({
+        draftId: d.id,
+        accountId: d.accountId,
+        threadId: d.threadId,
+        doc: change({ ...d.doc, lastError: null, scheduledForMs: null }),
+      });
+      await queue(e, d.id);
+    } catch (err) {
+      toast.error(errText(err, "Couldn't send it. It's still in the Outbox."));
+    }
+  };
+  const removeAttachment = (e: V4OutboxEntry, fileId: string) =>
+    resendWith(e, (doc) => ({
+      ...doc,
+      attachments: doc.attachments.filter((f) => f.id !== fileId),
+    }));
+  const shareLink = async (e: V4OutboxEntry, file: { id: string; filename: string }) => {
+    if (!port?.shareAttachmentLink) return;
+    try {
+      const { url } = await port.shareAttachmentLink({
+        accountId: e.accountId,
+        id: file.id,
+        filename: file.filename,
+      });
+      const line = `${file.filename}: ${url}`;
+      await resendWith(e, (doc) => ({
+        ...doc,
+        attachments: doc.attachments.filter((f) => f.id !== file.id),
+        text: `${doc.text}\n\n${line}`,
+        html: doc.html ? `${doc.html}<p>${line}</p>` : doc.html,
+      }));
+    } catch (err) {
+      toast.error(errText(err, "Couldn't share the file."));
+    }
+  };
+
+  return { sendNow, changeTime, edit, removeAttachment, shareLink };
+}
+
+/** Send later's confirmation: "Sends Mon 1 Dec, 9:00" with Undo, which reopens the draft. */
+export function showV4ScheduledToast(o: {
+  handle: MailSendHandle;
+  now: () => number;
+  onUndo: () => void;
+}) {
+  const mac = isMacPlatform();
+  undoToast(sendsText(o.handle.sendAtMs, o.now()), {
+    onUndo: o.onUndo,
+    undoKey: mac ? "⌘Z" : "Ctrl+Z",
+    className: KEYED_TOAST,
+  });
+}
+
+/**
+ * The quit question (AC38, 55 a): with an email due in the next 24 hours, quitting
+ * asks once; Keep open is the default. `request()` answers true when quitting can go
+ * ahead now. Nothing on the web or in today's desktop app asks it yet (the close hook
+ * is Rust's, Engine lane); the `quit` fixture scenario asks on load for review.
+ */
+export function useV4QuitGuard(
+  enabled: boolean,
+  entries: readonly V4OutboxEntry[],
+  nowMs: number,
+  loaded: boolean,
+) {
+  const [open, setOpen] = useState(false);
+  const due = quitDue(entries, nowMs);
+  const request = (): boolean => {
+    if (!enabled || due.length === 0) return true;
+    setOpen(true);
+    return false;
+  };
+  // The in-page stand-in: `quit` opens the question once the Outbox has loaded.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!enabled || !loaded || asked.current) return;
+    if (mailEngineMode() !== "fixture" || !mailFixtureScenario().includes("quit")) return;
+    asked.current = true;
+    if (quitDue(entries, nowMs).length > 0) setOpen(true);
+  });
+  const dialog = (
+    <V4QuitDialog
+      open={enabled && open && due.length > 0}
+      due={due}
+      nowMs={nowMs}
+      // On the desktop Quit hands back to the close hook; here it only closes.
+      onQuit={() => setOpen(false)}
+      onKeepOpen={() => setOpen(false)}
+    />
+  );
+  return { request, dialog };
+}

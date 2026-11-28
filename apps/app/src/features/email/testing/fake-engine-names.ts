@@ -1,0 +1,60 @@
+// The fixture engine's lab state names (specs/mail-v3.md MV-0, MV-12; mail-improve.md
+// MI-0; mail-v4.md): what `moduo:mail:fixture-scenario` may name for the mail engine.
+// Kept apart from fake-engine.ts, which builds the engine and re-exports these.
+
+/** Lab states the fixture can start in (specs/mail-v3.md MV-0, MV-12). */
+export const MAIL_FIXTURE_SCENARIOS = [
+  "outbox",
+  "offline",
+  "reconnect",
+  "error",
+  "firstSync",
+  "noAccount",
+  "failed",
+  "away",
+  "followups",
+  "bodyFetch",
+  "bodyOffline",
+  "intro",
+  // specs/mail-improve.md MI-0: the Screener with senders waiting, a 200-character subject
+  // at the head, and messages that open with a salutation.
+  "newSenders",
+  "long",
+  "salutation",
+  // specs/mail-v4.md MV4-2a: the final prototype's world in place of the random mailbox
+  // (testing/v4-fixture.ts); the other names still apply on top of it.
+  "v4",
+  // MV4-2, with `v4`: three more GitHub notifications (`#grouped`) and a clear Personal
+  // tab (`#empty`).
+  "grouped",
+  "clear",
+  // MV4-3, with `v4`: the reader's lab states (testing/fake-engine-reader-v4.ts): bodies
+  // that download once opened, a failed download, and the invite's variants.
+  "pendingBodies",
+  "bodyError",
+  "inviteNoCal",
+  "inviteRecurring",
+  "inviteAnswered",
+  "inviteUpdated",
+  "inviteCancelled",
+  "invitePast",
+  "rsvpFails",
+  // MV4-5, with `v4`: the right panel's lab states (2a:panel-*): Contact loading or
+  // failing, a sender with forty open tasks, `t` failing and a task made offline.
+  "panelLoading",
+  "panelError",
+  "panelLong",
+  "taskFails",
+  "taskOffline",
+  // MV4-6 (v4): Set aside's lab states (2a:aside-*).
+  "asideEmpty",
+  "asideLong",
+  "asideLoading",
+  // MV4-7 (v4): a reply you scheduled went out late (`#sent-late`).
+  "sentLate",
+] as const;
+export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
+
+export function isMailFixtureScenario(v: string): v is MailFixtureScenario {
+  return (MAIL_FIXTURE_SCENARIOS as readonly string[]).includes(v);
+}

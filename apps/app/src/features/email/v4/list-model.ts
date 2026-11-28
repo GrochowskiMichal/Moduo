@@ -19,6 +19,7 @@ import {
   type GroupedRow,
   type GroupedSenders,
 } from "../views/newsletter-groups";
+import { lateShort } from "./outbox-model";
 
 /** What a row shows beside the engine's facts: the work and calendar bits (Tasks,
  *  Calendar and the agents feed them; the v4 fixture stands in, `use-row-extras.ts`). */
@@ -37,13 +38,31 @@ export type MailRowExtras = {
   inviteAtMs?: number;
   /** A grouped sender's one-line summary ("4 updates: 2 deploy previews, …"). */
   groupSummary?: string;
+  /** Mail v4 Outbox (MV4-7): the row's name ("To Ana Ruiz"), date slot and line. */
+  who?: string;
+  when?: string;
+  snippet?: string;
+  /** "Sends Mon 1 Dec, 9:00", or "Couldn't send at 9:00" in amber. */
+  outbox?: { text: string; tone: "warn" | null };
+  /** Not a conversation (an Outbox email): no hover actions, picking or dragging. */
+  still?: boolean;
 };
 
 export type V4FlagId =
-  "task" | "reply" | "assigned" | "attachment" | "invite" | "agent" | "grouped";
+  | "task"
+  | "reply"
+  | "assigned"
+  | "attachment"
+  | "invite"
+  | "agent"
+  | "grouped"
+  | "sends"
+  | "failed"
+  | "late";
 
-/** A flag under the snippet; `hot` ones (a new reply, an agent's draft) read stronger. */
-export type V4Flag = { id: V4FlagId; text: string; hot?: boolean };
+/** A flag under the snippet; `hot` ones (a new reply, an agent's draft) read stronger,
+ *  `warn` ones (a send that failed) in amber. */
+export type V4Flag = { id: V4FlagId; text: string; hot?: boolean; warn?: boolean };
 
 const displayName = (s: { name: string; email: string }) =>
   s.name.trim() || s.email.split("@")[0] || s.email;
@@ -92,6 +111,11 @@ export function v4Flags(
   groupCount = 0,
 ): V4Flag[] {
   const out: V4Flag[] = [];
+  // An Outbox email: when it sends, or that it couldn't (MV4-7).
+  const box = extras?.outbox;
+  if (box) out.push({ id: box.tone ? "failed" : "sends", text: box.text, warn: !!box.tone });
+  // You scheduled it and it went out late (#sent-late).
+  if (row.sentLate) out.push({ id: "late", text: lateShort(row.sentLate) });
   const due = extras?.task?.due ? dayMs(extras.task.due) : null;
   if (extras?.task) {
     const text = due === null ? "Task" : `Task due ${upcomingDay(due, nowMs)}`;

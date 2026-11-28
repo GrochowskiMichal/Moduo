@@ -33,6 +33,7 @@ import type {
 import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
 import { LEAVES_SET_ASIDE, v4AsideParts } from "./fake-engine-aside";
+import type { MailFixtureScenario } from "./fake-engine-names";
 import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
@@ -76,60 +77,11 @@ export type FakeClassifyOptions = {
   knownContacts?: string[];
 };
 
-/** Lab states the fixture can start in (specs/mail-v3.md MV-0, MV-12). */
-export const MAIL_FIXTURE_SCENARIOS = [
-  "outbox",
-  "offline",
-  "reconnect",
-  "error",
-  "firstSync",
-  "noAccount",
-  "failed",
-  "away",
-  "followups",
-  "bodyFetch",
-  "bodyOffline",
-  "intro",
-  // specs/mail-improve.md MI-0: the Screener with senders waiting, a 200-character subject
-  // at the head, and messages that open with a salutation.
-  "newSenders",
-  "long",
-  "salutation",
-  // specs/mail-v4.md MV4-2a: the final prototype's world in place of the random mailbox
-  // (testing/v4-fixture.ts); the other names still apply on top of it.
-  "v4",
-  // MV4-2, with `v4`: three more GitHub notifications (`#grouped`) and a clear Personal
-  // tab (`#empty`).
-  "grouped",
-  "clear",
-  // MV4-3, with `v4`: the reader's lab states (testing/fake-engine-reader-v4.ts): bodies
-  // that download once opened, a failed download, and the invite's variants.
-  "pendingBodies",
-  "bodyError",
-  "inviteNoCal",
-  "inviteRecurring",
-  "inviteAnswered",
-  "inviteUpdated",
-  "inviteCancelled",
-  "invitePast",
-  "rsvpFails",
-  // MV4-5, with `v4`: the right panel's lab states (2a:panel-*): Contact loading or
-  // failing, a sender with forty open tasks, `t` failing and a task made offline.
-  "panelLoading",
-  "panelError",
-  "panelLong",
-  "taskFails",
-  "taskOffline",
-  // MV4-6 (v4): Set aside's lab states (2a:aside-*).
-  "asideEmpty",
-  "asideLong",
-  "asideLoading",
-] as const;
-export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
-
-export function isMailFixtureScenario(v: string): v is MailFixtureScenario {
-  return (MAIL_FIXTURE_SCENARIOS as readonly string[]).includes(v);
-}
+export {
+  isMailFixtureScenario,
+  MAIL_FIXTURE_SCENARIOS,
+  type MailFixtureScenario,
+} from "./fake-engine-names";
 
 export type FakeEngineOptions = {
   fixture?: Fixture;
@@ -618,6 +570,8 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           })),
           listUnsubscribe: m.listUnsubscribe,
           hasInvite: m.hasInvite,
+          // The newest message is the one a late send put there (MV4-7).
+          ...(t.row.sentLate && m === newest ? { sentLate: { ...t.row.sentLate } } : {}),
           ...(reader
             ? {
                 bodyError: m === newest ? reader.bodyError(threadId) : null,

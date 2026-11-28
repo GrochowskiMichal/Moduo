@@ -1,7 +1,8 @@
-// Send later's picker (specs/mail-v4.md §6, 17 b; #send-later, the picker only):
-// it opens beside its button with Tonight 18:00, Tomorrow 9:00, Monday 9:00 and
-// Pick a time…, then states the condition. The choice goes to the compose port's
-// `scheduleSend`; MV4-7 builds the Outbox rows, the late note and the quit question.
+// Send later's picker (specs/mail-v4.md §6, 17 b; #send-later): it opens beside its
+// button with Tonight 18:00, Tomorrow 9:00, Monday 9:00 and Pick a time…, then states
+// the condition. The composer's Send later hands the choice to the compose port's
+// `scheduleSend`; the Outbox's Change time (MV4-7) opens the same picker. Times read
+// on the person's clock (Settings → Time & region).
 
 import { Clock3 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -23,15 +24,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { formatDate, formatTime } from "@/lib/time-format";
 
 export const SEND_LATER_CONDITION =
   "Sends while Moduo is open on this computer. If it's closed or asleep then, it sends when Moduo next opens and says it was late.";
 
-const clock = (ms: number) =>
-  new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = (ms: number) => formatTime(ms);
 const weekday = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: "short" });
-const dayMonth = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const dayMonth = (ms: number, nowMs: number) => formatDate(ms, new Date(nowMs));
 
 function at(base: Date, addDays: number, hour: number): number {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + addDays, hour, 0, 0, 0);
@@ -61,7 +61,7 @@ export function sendLaterChoices(nowMs: number): SendLaterChoice[] {
   out.push({
     id: "monday",
     label: "Monday",
-    when: `${dayMonth(monday)}, ${clock(monday)}`,
+    when: `${dayMonth(monday, nowMs)}, ${clock(monday)}`,
     atMs: monday,
   });
   return out;
@@ -76,6 +76,7 @@ function localInput(ms: number): string {
 
 function PickTimeDialog(props: {
   open: boolean;
+  title: string;
   nowMs: number;
   onOpenChange: (open: boolean) => void;
   onPick: (atMs: number) => void;
@@ -87,7 +88,7 @@ function PickTimeDialog(props: {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Send later</DialogTitle>
+          <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>{SEND_LATER_CONDITION}</DialogDescription>
         </DialogHeader>
         <form
@@ -126,20 +127,34 @@ export function V4SendLaterMenu(props: {
   keyHint: ReactNode;
   /** The label's classes (it folds to the icon where the row is narrow). */
   labelClass?: string;
+  /** The button's words: "Send later", or the Outbox's "Change time". */
+  label?: string;
 }) {
+  const label = props.label ?? "Send later";
   const [picking, setPicking] = useState(false);
   const choices = sendLaterChoices(props.nowMs);
   return (
     <>
       <DropdownMenu open={props.open} onOpenChange={props.onOpenChange} modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" aria-expanded={props.open} className="gap-1.5 px-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={props.open}
+            aria-label={label}
+            className="gap-1.5 px-2"
+          >
             <Clock3 aria-hidden />
-            <span className={props.labelClass}>Send later</span>
+            <span className={props.labelClass}>{label}</span>
             {props.keyHint}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" className="w-76" aria-label="Send later">
+        <DropdownMenuContent
+          side={props.label ? "bottom" : "top"}
+          align="start"
+          className="w-76"
+          aria-label={label}
+        >
           {choices.map((c) => (
             <DropdownMenuItem key={c.id} onSelect={() => props.onPick(c.atMs)}>
               <span className="flex-1">{c.label}</span>
@@ -158,6 +173,7 @@ export function V4SendLaterMenu(props: {
       {picking ? (
         <PickTimeDialog
           open
+          title={label}
           nowMs={props.nowMs}
           onOpenChange={setPicking}
           onPick={(ms) => {

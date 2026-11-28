@@ -19,6 +19,8 @@ export function useComposeSession(
   shell: { current: MailShellApi | null },
   engine: ReturnType<MailStore["getState"]>["engine"],
   sent: { current: ComposeDeps["showSent"] },
+  /** Mail v4's Send later confirmation (MV4-7). */
+  scheduled?: { current: ComposeDeps["showScheduled"] },
 ) {
   // The prop wins, then the provider's (the fixture's), then the runtime's (desktop).
   const provided = useMailStore((s) => s.compose, store);
@@ -46,9 +48,10 @@ export function useComposeSession(
               : undefined,
             // The undo-send toast (spec §5): the page fills it (it knows names and the clock).
             showSent: (handle, actions, info) => sent.current?.(handle, actions, info),
+            showScheduled: (handle, actions) => scheduled?.current?.(handle, actions),
           } satisfies ComposeDeps)
         : null,
-    [port, store, shell, engine, sent],
+    [port, store, shell, engine, sent, scheduled],
   );
   const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
   return { port, session, deps };

@@ -1,0 +1,292 @@
+// MV4-7: Send later and the Outbox on the page (specs/mail-v4.md §6; AC4, AC33,
+// AC36–AC38, AC72). The Outbox shows only while it holds mail; its rows read "To Ana
+// Ruiz" with when they send; an opened one has Send now and Change time; a failed one
+// says why with Retry now; a late send says so; quitting with mail due asks once.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { toast } from "sonner";
+
+import { GlobalBottomBar } from "@/components/app/global-bottom-bar";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { HotkeyScope } from "@/lib/hotkeys/scope";
+import { formatTime } from "@/lib/time-format";
+
+import { createMailStore } from "../store/mail-store";
+import { createFakeCompose } from "../testing/fake-compose";
+import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { V4_NOW_MS } from "../testing/v4-fixture";
+import { MailPage } from "../ui/mail-page";
+import { resetGroupedSendersForTest } from "./grouped-senders";
+import { buildOutbox } from "./outbox-model";
+import { resetSearchTabsForTest } from "./saved-tabs";
+import { useV4QuitGuard } from "./use-v4-outbox";
+
+const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+const settle = async (n = 12) => {
+  for (let i = 0; i < n; i++) await tick();
+};
+
+function press(key: string, init: KeyboardEventInit = {}) {
+  act(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+    );
+  });
+}
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+  Element.prototype.scrollIntoView ??= () => {};
+});
+beforeEach(() => {
+  window.localStorage.clear();
+  Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
+  resetGroupedSendersForTest();
+  resetSearchTabsForTest();
+});
+afterEach(() => {
+  act(() => void toast.dismiss());
+  cleanup();
+  window.localStorage.clear();
+});
+
+const D = new Date(V4_NOW_MS);
+const at = (day: number, h: number, m = 0) =>
+  new Date(D.getFullYear(), D.getMonth(), D.getDate() + day, h, m).getTime();
+
+async function mount(extra: string[] = [], v4 = true) {
+  const scenario = ["v4", ...extra] as MailFixtureScenario[];
+  const engine = createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
+  const store = createMailStore({
+    engine,
+    accounts: await engine.listAccounts(),
+    counts: await engine.counts(),
+  });
+  engine.subscribe((e) => {
+    if (e.kind === "threads_changed")
+      store.setState((s) => ({ threadsVersion: s.threadsVersion + 1 }));
+  });
+  const compose = createFakeCompose({ now: () => V4_NOW_MS, scenario: scenario as never });
+  render(
+    <TooltipProvider>
+      <HotkeyScope scope="email">
+        <MailPage store={store} compose={compose} now={() => V4_NOW_MS} v4={v4} />
+        <GlobalBottomBar />
+        <Toaster />
+      </HotkeyScope>
+    </TooltipProvider>,
+  );
+  await settle();
+  return { store, engine, compose };
+}
+
+const places = () => screen.getByRole("navigation", { name: "Mail places" });
+const outboxPlace = () => within(places()).queryByText("Outbox")?.closest("[data-slot='nav-row']");
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-thread-id]")];
+
+async function openOutbox() {
+  fireEvent.click(within(places()).getByText("Outbox"));
+  await settle();
+}
+
+describe("the Outbox place (AC4, AC36)", () => {
+  it("shows only while it holds mail", async () => {
+    await mount();
+    expect(within(places()).queryByText("Outbox")).toBeNull();
+    cleanup();
+    await mount(["outbox"]);
+    expect(within(places()).getByText("Outbox")).toBeTruthy();
+    expect(outboxPlace()?.textContent).toContain("2");
+  });
+
+  it('lists each scheduled email as "To Ana Ruiz" with when it sends', async () => {
+    await mount(["outbox"]);
+    await openOutbox();
+    const [ana, marco] = rows();
+    expect(ana?.textContent).toContain("To Ana Ruiz");
+    expect(ana?.querySelector("[data-flag='sends']")?.textContent).toContain(formatTime(at(6, 9)));
+    expect(ana?.textContent).toContain("Sends while Moduo is open on this computer");
+    expect(marco?.textContent).toContain("To Marco Bellini");
+    expect(marco?.textContent).toContain(`Tomorrow ${formatTime(at(1, 9))}`);
+    // Not conversations: no hover triage on them.
+    expect(ana?.querySelector("[data-row-actions]")).toBeNull();
+  });
+});
+
+describe("an Outbox email opened (#outbox)", () => {
+  it("has Send now and Change time; Send now queues it with Undo", async () => {
+    const { compose } = await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    const bar = screen.getByRole("toolbar", { name: "Outbox email actions" });
+    expect(within(bar).getByRole("button", { name: "Send now" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Change time" })).toBeTruthy();
+    expect(screen.getByText(/while Moduo is open on this computer\./)).toBeTruthy();
+    expect(screen.getByText("to Ana Ruiz, Tomasz Nowak")).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: "Send now" }));
+    await settle();
+    const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(ana?.state).toBe("pending");
+    expect(ana?.scheduledForMs ?? null).toBeNull();
+    expect(screen.getByText(/^Sending to Ana Ruiz and Tomasz Nowak in/)).toBeTruthy();
+  });
+
+  it("⌘⇧L changes the time through the picker", async () => {
+    const { compose } = await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    press("L", { metaKey: true, shiftKey: true });
+    await settle();
+    const menu = screen.getByRole("menu", { name: "Change time" });
+    expect(within(menu).getByText(/Sends while Moduo is open on this computer/)).toBeTruthy();
+    fireEvent.click(within(menu).getByText("Tomorrow"));
+    await settle();
+    const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(ana?.scheduledForMs).toBe(at(1, 9));
+  });
+
+  it("the triage keys leave an Outbox email alone", async () => {
+    const { engine } = await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    const before = (
+      await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })
+    ).rows.length;
+    press("e");
+    await settle();
+    const after = (
+      await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })
+    ).rows.length;
+    expect(after).toBe(before);
+    expect(screen.queryByText(/didn't apply/)).toBeNull();
+  });
+});
+
+describe("a scheduled send that failed (2a:outbox-failed, AC33)", () => {
+  it('shows "1 failed" on the place and the banner with Retry now', async () => {
+    const { compose } = await mount(["outboxFailed"]);
+    expect(outboxPlace()?.textContent).toContain("1 failed");
+    await openOutbox();
+    const failed = rows().find((r) => r.textContent?.includes("Marco"))!;
+    expect(failed.querySelector("[data-flag='failed']")?.textContent).toBe(
+      `Couldn't send at ${formatTime(at(0, 9))}`,
+    );
+    fireEvent.click(failed);
+    await settle();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      `Couldn't send at ${formatTime(at(0, 9))}. Google asked you to sign in again.`,
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry now" }));
+    await settle();
+    expect((await compose.listDrafts()).some((d) => d.doc.lastError)).toBe(false);
+    expect((await compose.listOutbox()).some((o) => o.subject.startsWith("Re: Invoice"))).toBe(
+      true,
+    );
+  });
+});
+
+describe("sent late (#sent-late, AC37)", () => {
+  it("the Sent row and the email say it went late and why", async () => {
+    await mount(["sentLate"]);
+    fireEvent.click(within(places()).getByText("Sent"));
+    await settle();
+    const row = document.querySelector<HTMLElement>('[data-thread-id="v4:se1"]')!;
+    expect(row.querySelector("[data-flag='late']")?.textContent).toBe("Sent 40 min late");
+    fireEvent.click(row);
+    await settle();
+    expect(document.querySelector("[data-late-note]")?.textContent).toBe(
+      `Sent 40 min late: your computer was asleep at ${formatTime(at(0, 9))}. It went at ${formatTime(at(0, 9, 40))}.`,
+    );
+  });
+});
+
+describe("with Mail v4 off (AC72)", () => {
+  it("today's Outbox is unchanged", async () => {
+    await mount(["outbox"], false);
+    expect(document.querySelector("[data-outbox-reader]")).toBeNull();
+    expect(screen.queryByText("1 failed")).toBeNull();
+  });
+});
+
+function QuitHarness(p: { atMs: number; onAnswer: (go: boolean) => void }) {
+  const entries = buildOutbox(
+    [
+      {
+        id: "o2",
+        accountId: "acc-northwind",
+        draftId: null,
+        subject: "Re: Invoice 2026-114 for the Fjordline shoot",
+        to: ["Marco Bellini <marco@bellini.photo>"],
+        state: "scheduled",
+        attempts: 0,
+        lastError: null,
+        notBeforeMs: p.atMs,
+        scheduledForMs: p.atMs,
+      },
+    ],
+    new Map(),
+    [],
+    V4_NOW_MS,
+  );
+  const quit = useV4QuitGuard(true, entries, V4_NOW_MS, true);
+  return (
+    <>
+      <button type="button" onClick={() => p.onAnswer(quit.request())}>
+        Quit request
+      </button>
+      {quit.dialog}
+    </>
+  );
+}
+
+describe("quitting with mail due (#quit, AC38)", () => {
+  it("asks once with Keep open as the default", async () => {
+    const answers: boolean[] = [];
+    render(<QuitHarness atMs={at(1, 9)} onAnswer={(go) => answers.push(go)} />);
+    fireEvent.click(screen.getByText("Quit request"));
+    await settle();
+    expect(answers).toEqual([false]);
+    const dialog = screen.getByRole("alertdialog", { name: "Quit Moduo?" });
+    expect(dialog.textContent).toContain(
+      `1 email is scheduled for ${formatTime(at(1, 9))} tomorrow. It sends when you next open Moduo.`,
+    );
+    expect(dialog.textContent).toContain(
+      "Re: Invoice 2026-114 for the Fjordline shoot, to Marco Bellini",
+    );
+    expect(document.activeElement?.textContent).toContain("Keep open");
+    // A second quit while it asks doesn't stack a second question.
+    fireEvent.click(screen.getByText("Quit request", { selector: "button" }), {});
+    await settle();
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: /Keep open/ }));
+    await settle();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("doesn't ask when nothing is due within 24 hours", async () => {
+    const answers: boolean[] = [];
+    render(<QuitHarness atMs={at(6, 9)} onAnswer={(go) => answers.push(go)} />);
+    fireEvent.click(screen.getByText("Quit request"));
+    await settle();
+    expect(answers).toEqual([true]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("the quit scenario asks on load for review", async () => {
+    window.localStorage.setItem("moduo:mail:engine", "fixture");
+    window.localStorage.setItem("moduo:mail:fixture-scenario", "v4,quit");
+    await mount(["quit"]);
+    await settle();
+    expect(screen.getByRole("alertdialog", { name: "Quit Moduo?" })).toBeTruthy();
+  });
+});

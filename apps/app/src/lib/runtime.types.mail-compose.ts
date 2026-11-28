@@ -38,6 +38,11 @@ export type MailDraftDoc = {
   calendarReply?: string | null;
   /** Why the last send failed (set when a failure returns it to Drafts, AC22). */
   lastError: string | null;
+  /**
+   * Mail v4 (MV4-7, optional): a scheduled send that failed back to Drafts keeps the
+   * time it was due, for "Couldn't send at 9:00". Null or absent for a plain send.
+   */
+  scheduledForMs?: number | null;
 };
 
 export type MailDraftRow = {
@@ -62,6 +67,12 @@ export type MailOutboxItem = {
   attempts: number;
   lastError: string | null;
   notBeforeMs: number;
+  /**
+   * Mail v4 (MV4-7, optional): the time picked with Send later, kept while retries
+   * move `notBeforeMs`, for the Outbox's "Sends Mon 1 Dec, 9:00" and the late note.
+   * Null or absent for a plain send (the undo window, or waiting offline).
+   */
+  scheduledForMs?: number | null;
 };
 
 export type MailSaveDraftInput = {

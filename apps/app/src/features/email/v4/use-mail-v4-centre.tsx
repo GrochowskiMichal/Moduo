@@ -34,7 +34,7 @@ import type { mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
 import { groupDomain, ungroup } from "./grouped-senders";
-import { sectionOf, type V4Item } from "./list-model";
+import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
 import { emailV4PanelViews } from "./panel-views-v4";
@@ -82,6 +82,8 @@ export type MailV4CentreArgs = {
   /** Set aside's reply boxes, from the page (null off its page or without the verb). */
   asideSlot?: V4AsideSlot | null;
   rows: readonly MailThreadRow[];
+  /** The Outbox's rows say who and when themselves (MV4-7), by row id. */
+  placeExtras?: Readonly<Record<string, MailRowExtras>> | null;
   win: ThreadWindow;
   loading: boolean;
   state: ReturnType<typeof mailListState>;
@@ -325,7 +327,8 @@ function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
 
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
-  const extras = useRowExtras(nowMs, a.enabled);
+  const fixtureExtras = useRowExtras(nowMs, a.enabled);
+  const extras = a.placeExtras ?? fixtureExtras;
   const companyOf = useCompanies(a.enabled);
   const full = a.display.layout === "full";
   const panel = useMailStore((s) => s.panel, a.store);

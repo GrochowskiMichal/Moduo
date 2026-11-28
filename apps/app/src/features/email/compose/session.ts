@@ -94,6 +94,8 @@ export type ComposeDeps = {
     actions: { undo: () => void; edit: () => void },
     info: SentInfo,
   ) => void;
+  /** Mail v4 Send later (MV4-7): says when it goes; Undo hands the draft back open. */
+  showScheduled?: (handle: MailSendHandle, actions: { undo: () => void }) => void;
 };
 
 /** What the send did besides queueing, for the undo-send toast's copy (spec §5). */
@@ -308,6 +310,15 @@ export function createComposeSession(deps: ComposeDeps) {
       const handle = await deps.port.scheduleSend({ draftId: s.draftId, sendAtMs });
       active = null;
       emit();
+      const reopen = async () => {
+        const { draftId } = await deps.port.undoSend(handle.outboxId);
+        if (!draftId) return;
+        if (active) await close({ keepDraft: true });
+        active = { ...s, key: `compose-${++seq}`, draftId, saved: "local" };
+        if (s.threadId) deps.onReopen?.(s.threadId);
+        emit();
+      };
+      deps.showScheduled?.(handle, { undo: () => void reopen() });
       return { ok: true, handle };
     },
     /** Mail v4: reopens a compose handed back by `release` (or a scheduled send's Undo). */

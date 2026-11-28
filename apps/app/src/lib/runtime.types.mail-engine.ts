@@ -76,6 +76,16 @@ export type MailThreadRow = {
   /** Mail v4 (MV4-6, optional): when it was set aside ("set aside Mon"); null or absent
    *  when it isn't. A set-aside conversation is in no other place (Inbox, Snoozed). */
   setAsideAtMs?: number | null;
+  /** Mail v4 (MV4-7, optional): the newest message you scheduled went out late. */
+  sentLate?: MailSentLate | null;
+};
+
+/** Mail v4 (MV4-7): a scheduled send that went out after its time, and why. */
+export type MailSentLate = {
+  scheduledForMs: number;
+  sentAtMs: number;
+  /** The computer slept, Moduo was closed, or the account was offline at that time. */
+  why: "asleep" | "closed" | "offline";
 };
 
 export type MailReturnReason = "snooze" | "reply";
@@ -171,6 +181,8 @@ export type MailMessage = {
   /** Mail v4 (MV4-3, optional): remote images load through Moduo's image proxy, so the
    *  sender never sees you open it. Absent: the reader names only the trackers. */
   imagesProxied?: boolean;
+  /** Mail v4 (MV4-7, optional): you scheduled this message and it went out late. */
+  sentLate?: MailSentLate | null;
 };
 
 export type MailThread = {

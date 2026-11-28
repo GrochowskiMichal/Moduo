@@ -10,6 +10,7 @@
 // with commas (AC70).
 
 import {
+  AlertTriangle,
   Archive,
   CalendarDays,
   Check,
@@ -95,14 +96,47 @@ function HoverAction({
   );
 }
 
-/** The date slot: the date at rest, the four actions on hover, in the same place. */
-function DateSlot({ when, ids, actions }: { when: string; ids: string[]; actions: V4RowActions }) {
+/** The date slot: the date at rest, the four actions on hover, in the same place. An
+ *  Outbox email (`still`) keeps its time: it isn't a conversation to triage. */
+function DateSlot({
+  when,
+  ids,
+  actions,
+  still,
+}: {
+  when: string;
+  ids: string[];
+  actions: V4RowActions;
+  still?: boolean;
+}) {
   const setAside = actions.setAside;
+  const rest = still ? "" : "group-hover:hidden";
   return (
     <span data-row-slot className="flex h-5.5 w-26 shrink-0 items-center justify-end">
-      <time className="text-xs whitespace-nowrap text-subtle-foreground tabular-nums group-hover:hidden group-data-[sel]:text-muted-foreground">
+      <time
+        className={cn(
+          "text-xs whitespace-nowrap text-subtle-foreground tabular-nums group-data-[sel]:text-muted-foreground",
+          rest,
+        )}
+      >
         {when}
       </time>
+      {still ? null : <SlotActions ids={ids} actions={actions} setAside={setAside} />}
+    </span>
+  );
+}
+
+function SlotActions({
+  ids,
+  actions,
+  setAside,
+}: {
+  ids: string[];
+  actions: V4RowActions;
+  setAside: V4RowActions["setAside"];
+}) {
+  return (
+    <>
       <span data-row-actions className="hidden items-center gap-0.5 group-hover:flex">
         <HoverAction label="Done" hint="e" icon={Check} onClick={() => actions.done(ids)} />
         <HoverAction label="Snooze" hint="s" icon={Clock3} onClick={() => actions.snooze(ids)} />
@@ -111,7 +145,7 @@ function DateSlot({ when, ids, actions }: { when: string; ids: string[]; actions
         ) : null}
         <HoverAction label="Task" hint="t" icon={ListPlus} onClick={() => actions.task(ids)} />
       </span>
-    </span>
+    </>
   );
 }
 
@@ -184,6 +218,9 @@ const FLAG_ICONS: Record<V4Flag["id"], typeof Check> = {
   invite: CalendarDays,
   agent: Zap,
   grouped: Layers,
+  sends: Clock3,
+  failed: AlertTriangle,
+  late: Clock3,
 };
 
 function Flags({ flags, compact }: { flags: readonly V4Flag[]; compact: boolean }) {
@@ -202,7 +239,11 @@ function Flags({ flags, compact }: { flags: readonly V4Flag[]; compact: boolean 
           data-flag={f.id}
           className={cn(
             "inline-flex h-(--ctrl-h-xs) items-center gap-1 rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap",
-            f.hot ? "text-foreground ring-1 ring-hairline ring-inset" : "text-muted-foreground",
+            f.hot
+              ? "text-foreground ring-1 ring-hairline ring-inset"
+              : f.warn
+                ? "text-warning"
+                : "text-muted-foreground",
           )}
         >
           {(() => {
@@ -236,13 +277,16 @@ function rowFacts(p: V4RowProps) {
   const { row, group } = p;
   const summary = group ? p.extras?.groupSummary : undefined;
   const unread = group ? group.rows.some((r) => r.unread) : row.unread;
+  const x = p.extras;
   return {
-    who: group ? group.name : v4Who(row, p.self),
+    who: group ? group.name : (x?.who ?? v4Who(row, p.self)),
     subject: summary ?? v4Subject(row),
     snippet:
-      summary && group ? `${v4Subject(row)}, and ${group.rows.length - 1} more` : row.snippet,
-    flags: v4Flags(row, p.extras, p.nowMs, group?.rows.length ?? 0),
-    when: v4When(row, p.nowMs),
+      summary && group
+        ? `${v4Subject(row)}, and ${group.rows.length - 1} more`
+        : (x?.snippet ?? row.snippet),
+    flags: v4Flags(row, x, p.nowMs, group?.rows.length ?? 0),
+    when: x?.when ?? v4When(row, p.nowMs),
     unread,
     strong: unread ? "font-semibold text-foreground" : "",
   };
@@ -313,7 +357,9 @@ function RowLead({ p }: { p: V4RowProps }) {
       picked={p.picked}
       ring={p.ring}
       size={LEAD_SIZE[p.density]}
-      onPick={() => p.actions.togglePick(row.threadId)}
+      onPick={() =>
+        p.extras?.still ? p.actions.open(row.threadId) : p.actions.togglePick(row.threadId)
+      }
     />
   );
 }
@@ -327,7 +373,7 @@ function OneLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
         <RowName p={p} f={f} oneLine />
         <RowSubject p={p} f={f} oneLine />
         <Flags flags={f.flags} compact />
-        <DateSlot when={f.when} ids={ids} actions={p.actions} />
+        <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />
       </span>
     </>
   );
@@ -342,7 +388,7 @@ function TwoLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
         <span className="flex min-w-0 items-center gap-3">
           <RowName p={p} f={f} oneLine={false} />
           <span className="flex-1" />
-          <DateSlot when={f.when} ids={ids} actions={p.actions} />
+          <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />
         </span>
         <RowSubject p={p} f={f} oneLine={false} />
         <span
@@ -365,6 +411,7 @@ const ROW_HEIGHT_CLASS: Record<MailDensity, string> = {
 
 export function V4MailRow(p: V4RowProps) {
   const { row, group, cursor, picked, density, actions } = p;
+  const still = !!p.extras?.still;
   const f = rowFacts(p);
   const ids = group ? group.rows.map((r) => r.threadId) : [row.threadId];
   const spoken = v4SpokenName({
@@ -388,13 +435,15 @@ export function V4MailRow(p: V4RowProps) {
       data-sel={cursor || picked ? "" : undefined}
       data-row-density={density}
       tabIndex={-1}
-      draggable
+      draggable={!still}
       onDragStart={(e) => {
+        if (still) return;
         e.dataTransfer.setData(MAIL_THREAD_MIME, row.threadId);
         e.dataTransfer.effectAllowed = "link";
       }}
       onClick={(e) => {
-        if (e.shiftKey) actions.pickRange(row.threadId);
+        if (still) actions.open(row.threadId);
+        else if (e.shiftKey) actions.pickRange(row.threadId);
         else if (e.metaKey || e.ctrlKey) actions.togglePick(row.threadId);
         else actions.open(row.threadId);
       }}

@@ -82,6 +82,8 @@ export type MailLeftPanelProps = {
   onLoadHistory?: (accountId: string) => void;
   /** Set aside is a place (MV4-6): the engine has the verb. */
   setAside?: boolean;
+  /** Outbox sends that failed (MV4-7): "1 failed" in amber in place of the count. */
+  outboxFailed?: number;
 };
 
 export function MailLeftPanel({
@@ -102,6 +104,7 @@ export function MailLeftPanel({
   onCancelBackfill,
   onLoadHistory,
   setAside = false,
+  outboxFailed = 0,
 }: MailLeftPanelProps) {
   const currentKey = mailViewKey(current);
   // A saved search shown as an Inbox tab carries the tab mark (MV4-2, 6 a).
@@ -181,8 +184,16 @@ export function MailLeftPanel({
             <NavRow
               label="Outbox"
               icon={<ArrowUpFromLine aria-hidden />}
-              count={outboxCount}
+              count={outboxFailed > 0 ? undefined : outboxCount}
               countLabel={`${outboxCount} waiting to send`}
+              indicator={
+                outboxFailed > 0 ? (
+                  <span data-outbox-failed className="text-xs text-warning tabular-nums">
+                    <span className="sr-only">, </span>
+                    {outboxFailed} failed
+                  </span>
+                ) : undefined
+              }
               {...place({ kind: "outbox" })}
             />
           ) : null}

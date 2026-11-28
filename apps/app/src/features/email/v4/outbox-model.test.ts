@@ -1,0 +1,249 @@
+// MV4-7: what Send later and the Outbox say (specs/mail-v4.md §6, AC36–AC38). Times
+// are written through the house formatter, so these read the same on any clock.
+
+import { describe, expect, it } from "@rstest/core";
+
+import type { MailDraftRow, MailOutboxItem } from "@/lib/runtime.types.mail-compose";
+import { formatDate, formatTime } from "@/lib/time-format";
+
+import { v4Flags } from "./list-model";
+import {
+  buildOutbox,
+  isOutboxRowId,
+  lateNote,
+  lateShort,
+  outboxExtras,
+  outboxPlace,
+  outboxRecipients,
+  outboxWho,
+  quitDue,
+  quitItem,
+  quitLine,
+  sendsText,
+  type V4OutboxEntry,
+} from "./outbox-model";
+import { outboxFailure } from "./outbox-reader";
+import { SEND_LATER_CONDITION, sendLaterChoices } from "./send-later-menu";
+
+/** Tuesday 25 Nov 2025, 15:00 (the frames' day). */
+const NOW = new Date(2025, 10, 25, 15, 0).getTime();
+const at = (day: number, h: number, m = 0) => new Date(2025, 10, 25 + day, h, m).getTime();
+const wd = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: "short" });
+
+const draft = (id: string, over: Partial<MailDraftRow["doc"]> = {}, ago = 0): MailDraftRow => ({
+  id,
+  accountId: "acc-northwind",
+  threadId: null,
+  updatedAtMs: NOW - ago,
+  serverUid: null,
+  queued: true,
+  doc: {
+    messageId: "",
+    fromName: "Maciej",
+    fromAddr: "maciej@northwind.studio",
+    to: ["Ana Ruiz <ana@fjordline.example>"],
+    cc: ["Tomasz Nowak <tomasz@northwind.studio>"],
+    bcc: [],
+    subject: "Re: Spring campaign: hero photos and the launch date",
+    text: "Hi Ana,\n\nTwo crops attached.",
+    html: null,
+    inReplyTo: null,
+    references: [],
+    attachments: [],
+    lastError: null,
+    ...over,
+  },
+});
+
+const item = (id: string, draftId: string, over: Partial<MailOutboxItem> = {}): MailOutboxItem => ({
+  id,
+  accountId: "acc-northwind",
+  draftId,
+  subject: "",
+  to: [],
+  state: "scheduled",
+  attempts: 0,
+  lastError: null,
+  notBeforeMs: at(6, 9),
+  scheduledForMs: at(6, 9),
+  ...over,
+});
+
+describe("Send later's picker (#send-later, AC36)", () => {
+  it("offers Tonight 18:00, Tomorrow 9:00 and Monday 9:00, then Pick a time", () => {
+    const c = sendLaterChoices(NOW);
+    expect(c.map((x) => x.label)).toEqual(["Tonight", "Tomorrow", "Monday"]);
+    expect(c.map((x) => x.atMs)).toEqual([at(0, 18), at(1, 9), at(6, 9)]);
+    // On the person's clock: "Wed 9:00", "1 Dec, 9:00".
+    expect(c[0]!.when).toBe(formatTime(at(0, 18)));
+    expect(c[1]!.when).toBe(`${wd(at(1, 9))} ${formatTime(at(1, 9))}`);
+    expect(c[2]!.when).toBe(`${formatDate(at(6, 9), new Date(NOW))}, ${formatTime(at(6, 9))}`);
+  });
+
+  it("states the condition in the spec's words", () => {
+    expect(SEND_LATER_CONDITION).toBe(
+      "Sends while Moduo is open on this computer. If it's closed or asleep then, it sends when Moduo next opens and says it was late.",
+    );
+  });
+});
+
+describe("the Outbox's rows (#outbox, AC36)", () => {
+  const entries = buildOutbox(
+    [item("o2", "d2", { notBeforeMs: at(1, 9), scheduledForMs: at(1, 9) }), item("o1", "d1")],
+    new Map([
+      ["d1", draft("d1", {}, 10 * 60_000)],
+      [
+        "d2",
+        draft(
+          "d2",
+          {
+            to: ["Marco Bellini <marco@bellini.photo>"],
+            cc: [],
+            subject: "Re: Invoice 2026-114 for the Fjordline shoot",
+          },
+          30 * 60_000,
+        ),
+      ],
+    ]),
+    [],
+    NOW,
+  );
+
+  it("lists the newest queued first, scheduled, with rows that aren't conversations", () => {
+    expect(entries.map((e) => e.kind)).toEqual(["scheduled", "scheduled"]);
+    expect(entries.map((e) => e.outboxId)).toEqual(["o1", "o2"]);
+    expect(entries.every((e) => isOutboxRowId(e.id))).toBe(true);
+    expect(isOutboxRowId("v4:t1")).toBe(false);
+  });
+
+  it('reads "To Ana Ruiz" with "Sends Mon 1 Dec, 9:00"', () => {
+    const ana = entries[0]!;
+    expect(outboxWho(ana)).toBe("To Ana Ruiz");
+    expect(outboxRecipients(ana)).toBe("to Ana Ruiz, Tomasz Nowak");
+    expect(sendsText(at(6, 9), NOW)).toBe(
+      `Sends ${wd(at(6, 9))} ${formatDate(at(6, 9), new Date(NOW))}, ${formatTime(at(6, 9))}`,
+    );
+    expect(sendsText(at(1, 9), NOW)).toBe(`Sends ${wd(at(1, 9))} ${formatTime(at(1, 9))}`);
+    const x = outboxExtras(ana, NOW, false);
+    expect(x).toMatchObject({
+      who: "To Ana Ruiz",
+      when: `${wd(at(6, 9))} ${formatTime(at(6, 9))}`,
+      snippet: "Sends while Moduo is open on this computer",
+      still: true,
+    });
+    expect(outboxExtras(entries[1]!, NOW, false).when).toBe(`Tomorrow ${formatTime(at(1, 9))}`);
+    // The row's flag says when it sends.
+    const flags = v4Flags({ senders: [], hasAttachments: false } as never, x, NOW);
+    expect(flags[0]).toEqual({ id: "sends", text: sendsText(at(6, 9), NOW), warn: false });
+  });
+
+  it("the place shows while it holds mail and hides when empty", () => {
+    expect(outboxPlace(entries)).toEqual({ count: 2, failed: 0 });
+    expect(outboxPlace([])).toEqual({ count: 0, failed: 0 });
+  });
+});
+
+describe("a scheduled send that failed (2a:outbox-failed, AC33)", () => {
+  const failed = draft("d2", {
+    to: ["Marco Bellini <marco@bellini.photo>"],
+    cc: [],
+    lastError: "Authentication failed: sign in again (invalid_grant)",
+    scheduledForMs: at(0, 9),
+  });
+  const entries = buildOutbox([item("o1", "d1")], new Map([["d1", draft("d1")]]), [failed], NOW);
+
+  it('counts "1 failed" and names the time on the row', () => {
+    expect(outboxPlace(entries)).toEqual({ count: 2, failed: 1 });
+    const e = entries.find((x) => x.kind === "failed")!;
+    expect(e.id).toBe("outbox-draft:d2");
+    expect(outboxExtras(e, NOW, false).outbox).toEqual({
+      text: `Couldn't send at ${formatTime(at(0, 9))}`,
+      tone: "warn",
+    });
+  });
+
+  it('the banner reads "Couldn\'t send at 9:00. Google asked you to sign in again."', () => {
+    const e = entries.find((x) => x.kind === "failed")!;
+    expect(outboxFailure(e, "google_workspace").text).toBe(
+      `Couldn't send at ${formatTime(at(0, 9))}. Google asked you to sign in again.`,
+    );
+    // A plain send that failed keeps the composer's words.
+    const plain = { ...e, atMs: null, error: "Connection timed out" } as V4OutboxEntry;
+    expect(outboxFailure(plain, "gmail").text).toBe("Couldn't send. Google didn't answer.");
+  });
+});
+
+describe("waiting offline (#offline)", () => {
+  it("a due send that hasn't gone waits for a connection", () => {
+    const [e] = buildOutbox(
+      [item("o1", "d1", { state: "pending", notBeforeMs: NOW - 60_000, scheduledForMs: null })],
+      new Map([["d1", draft("d1")]]),
+      [],
+      NOW,
+    );
+    expect(e!.kind).toBe("waiting");
+    expect(outboxExtras(e!, NOW, true)).toMatchObject({
+      snippet: "Sends when you're back online",
+      outbox: { text: "Waiting for connection", tone: null },
+    });
+  });
+});
+
+describe("the late note (#sent-late, AC37)", () => {
+  it("says how late, why and when it went", () => {
+    const late = { scheduledForMs: at(0, 9), sentAtMs: at(0, 9, 40), why: "asleep" as const };
+    expect(lateShort(late)).toBe("Sent 40 min late");
+    expect(lateNote(late)).toBe(
+      `Sent 40 min late: your computer was asleep at ${formatTime(at(0, 9))}. It went at ${formatTime(at(0, 9, 40))}.`,
+    );
+    expect(lateNote({ ...late, sentAtMs: at(0, 11, 20), why: "closed" })).toBe(
+      `Sent 2 h 20 min late: Moduo was closed at ${formatTime(at(0, 9))}. It went at ${formatTime(at(0, 11, 20))}.`,
+    );
+    // A Sent row carries the short flag.
+    const flags = v4Flags({ senders: [], hasAttachments: false, sentLate: late } as never, {}, NOW);
+    expect(flags).toEqual([{ id: "late", text: "Sent 40 min late" }]);
+  });
+});
+
+describe("quitting with mail due (#quit, AC38)", () => {
+  const tomorrow = buildOutbox(
+    [item("o2", "d2", { notBeforeMs: at(1, 9), scheduledForMs: at(1, 9) })],
+    new Map([
+      [
+        "d2",
+        draft("d2", {
+          to: ["Marco Bellini <marco@bellini.photo>"],
+          cc: [],
+          subject: "Re: Invoice 2026-114 for the Fjordline shoot",
+        }),
+      ],
+    ]),
+    [],
+    NOW,
+  );
+
+  it("asks about an email due in the next 24 hours", () => {
+    // 15:00 today to 9:00 tomorrow is 18 hours.
+    const due = quitDue(tomorrow, NOW);
+    expect(due).toHaveLength(1);
+    expect(quitLine(due, NOW)).toBe(
+      `1 email is scheduled for ${formatTime(at(1, 9))} tomorrow. It sends when you next open Moduo.`,
+    );
+    expect(quitItem(due[0]!)).toBe(
+      "Re: Invoice 2026-114 for the Fjordline shoot, to Marco Bellini",
+    );
+  });
+
+  it("doesn't ask when nothing is due within 24 hours", () => {
+    const monday = buildOutbox([item("o1", "d1")], new Map([["d1", draft("d1")]]), [], NOW);
+    expect(quitDue(monday, NOW)).toEqual([]);
+    // Nor about a failed send.
+    const failed = buildOutbox(
+      [],
+      new Map(),
+      [draft("d3", { lastError: "timed out", scheduledForMs: at(1, 9) })],
+      NOW,
+    );
+    expect(quitDue(failed, NOW)).toEqual([]);
+  });
+});
