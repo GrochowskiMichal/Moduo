@@ -58,7 +58,10 @@ impl RenderOnce for RadioGroup {
         let handle = window
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
-            .clone();
+            .clone()
+            // GPUI takes Tab order from the tracked handle, not from the element's `tab_index`.
+            .tab_index(0)
+            .tab_stop(!self.disabled);
         let values: Vec<SharedString> = self.options.iter().map(|(v, _)| v.clone()).collect();
         let current = values.iter().position(|v| *v == self.selected).unwrap_or(0);
         let change = self.on_change.clone().filter(|_| !self.disabled);
