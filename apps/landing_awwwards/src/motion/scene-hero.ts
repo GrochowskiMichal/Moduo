@@ -2,14 +2,17 @@
 // under the stage motion/interlock.ts drives. The interlock says how strong the hero is and how
 // far the scene's scroll has run; this holds the hero where it stands while it fades, so the
 // mark grows over a still picture, and hands it back when the page returns to the top.
+import type { MarkFrom } from "./scene-mark";
 
 export function sceneHero(
   scene: HTMLElement,
   heroEl: HTMLElement,
   stage: HTMLElement,
-  /** The hero stands a mark of its own (First light, Dusk) and has a lead of the scroll. */
-  monument: boolean,
+  /** Whose mark the scene takes (motion/scene-mark.ts). */
+  from: MarkFrom,
 ) {
+  // The hero stands a mark of its own (First light, Dusk) and has a lead of the scroll.
+  const monument = from === "monument";
   // Held: a hero with a monument for its lead, today's (Hero.astro) while the mark takes the
   // screen. An empty slot holds nothing.
   const held = monument || heroEl.childElementCount > 0;
@@ -17,12 +20,21 @@ export function sceneHero(
   let alpha = "";
   let hold = "";
   let cut = "";
+  let out = false;
   let leadPx = 0;
   let barH = 0;
 
   /** A hero taller than the screen (a phone) is scrolled through first: the scene starts when
    *  its foot reaches the screen's, which is where the stage sticks. In px. */
   const lead = () => Math.max(0, heroEl.offsetHeight - stage.offsetHeight);
+
+  // The app on the hero's screen has lent its mark: the canvas draws it on the same pixels, so
+  // the screen's own copies step out (every frame carries one).
+  const lend = (lent: boolean) => {
+    if (out === (from === "app" && lent)) return;
+    out = !out;
+    heroEl.classList.toggle("is-lent", out);
+  };
 
   return {
     lead,
@@ -32,7 +44,7 @@ export function sceneHero(
       barH = bar;
     },
     /** a: the hero's strength (1 → 0); scrolled: the scene's scroll so far, in px; lent: the
-     *  header has lent the scene its mark, so the bar is clear. */
+     *  scene has the mark (the page has moved). */
     apply(a: number, scrolled: number, lent: boolean) {
       const next = a.toFixed(3);
       if (next !== alpha) {
@@ -49,7 +61,7 @@ export function sceneHero(
         // A hero scrolled through first has run under the bar by now, and the bar turns clear
         // to lend its mark: the hero is cut at the bar's foot, where the solid bar hid it.
         const c =
-          !monument && lent && leadPx > 0 && a > 0
+          from === "header" && lent && leadPx > 0 && a > 0
             ? `inset(${Math.round(leadPx + barH)}px 0 0 0)`
             : "";
         if (c !== cut) {
@@ -57,6 +69,7 @@ export function sceneHero(
           heroEl.style.clipPath = c;
         }
       }
+      lend(lent);
       if (on !== a >= 0.01) {
         on = a >= 0.01;
         // Over the header's mark the stage inverts the hero it crosses; over the monument it
@@ -66,6 +79,7 @@ export function sceneHero(
     },
     reset() {
       scene.classList.remove("is-hero");
+      heroEl.classList.remove("is-lent");
       for (const prop of ["--a", "translate", "clip-path", "visibility"])
         heroEl.style.removeProperty(prop);
     },

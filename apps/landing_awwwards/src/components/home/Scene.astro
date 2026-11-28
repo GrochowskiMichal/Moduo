@@ -261,13 +261,18 @@ const nameY = pct((STROKE.top - NAME_ROOM * 0.45 - plateVB.y) / plateVB.h);
     height: var(--scene-scroll);
   }
   /* The hero: held on screen by the interlock (translated against the scroll) and faded where
-     it stands while the mark grows out of the header over it. */
+     it stands while the mark grows off its screen over it. */
   :global(html.motion) .hero {
     --a: 1;
     min-height: 100svh;
     z-index: 2;
     pointer-events: none;
     opacity: var(--a);
+  }
+  /* The app on the hero's screen has lent the scene its mark: the canvas draws it on the same
+     pixels, so the screen's own copies step out until the page is back at the top. */
+  :global(html.motion) .hero:global(.is-lent) :global(.ap__mark) {
+    visibility: hidden;
   }
   /* The link lands on the plate, the scene standing whole (PLATE_AT of its scroll). */
   :global(html.motion) .scene__anchor {

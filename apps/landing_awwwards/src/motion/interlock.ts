@@ -1,14 +1,15 @@
 // The signature: one driver maps the home scene's scroll progress p (0 → 1) to everything that
 // carries the concept, so the strokes, their names, the windows, the captions and the text
 // always agree. Everything grows out of the mark. The hero (components/home/Hero.astro) is the
-// scene's first screen and the mark starts in the header: the first scroll takes it. (A hero
+// scene's first screen and the mark starts on its laptop's screen, as the app's own: the first
+// scroll takes it (motion/scene-mark.ts; a hero with no app on it lends the header's). (A hero
 // with a monument of its own, First light or Dusk, has the scene's first HERO_LEAD of scroll:
 // the first screen holds while its mark turns Paper, then this canvas takes it on the same
 // pixels and p runs over the rest.)
 //
-//   p 0.00–0.05  the hero holds where it stands and fades; the mark grows until it fills the
-//                stage (from the hero's mark, or dropping out of the header first, which lends
-//                it: html.mark-lent), inverting what it crosses
+//   p 0.00–0.05  the hero holds where it stands and fades; the mark lifts off the app's screen,
+//                stands up and grows until it fills the stage (the header's drops out of the
+//                bar first: html.mark-lent), inverting what it crosses
 //   p 0.05–0.20  the mark deals out six strokes, apart: each new stroke slides out from under
 //                the stroke of its own layer, crossing the windows on its way ("six apps")
 //   p 0.30–0.68  the five pairs close left to right; each overlap cancels into a window, and the
@@ -31,8 +32,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { interlock } from "../data/site";
 import { ease, isMobile, isTouch, jumpTo, onPage, prefersReducedMotion } from "../engine";
 import { HERO_LEAD, NAME_ROOM, PLATE_AT } from "../lib/scene";
-import { CAP_X, STROKE, STROKE_H, STROKE_PATH, windowCenter } from "../lib/stroke";
+import { CAP_X, STROKE, STROKE_PATH, windowCenter } from "../lib/stroke";
 import { sceneHero } from "./scene-hero";
+import { leanAt, markSource, type Rect } from "./scene-mark";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -75,7 +77,6 @@ const easeInOut = gsap.parseEase(ease.inOut);
 // The deal starts quickly, so a stroke never lingers half out of register with its twin.
 const easeDeal = gsap.parseEase("power3.out");
 
-type Rect = { x: number; y: number; w: number; h: number };
 const lerpRect = (a: Rect, b: Rect, t: number): Rect => ({
   x: lerp(a.x, b.x, t),
   y: lerp(a.y, b.y, t),
@@ -140,10 +141,12 @@ export function startInterlock() {
     const chips = caps.map((el) => el.querySelector<HTMLElement>("[data-chip]"));
     const readout = stage.querySelector<HTMLElement>("[data-readout]")!;
     const heroEl = scene.querySelector<HTMLElement>("[data-hero]")!;
-    // The hero's monument: when the hero stands one, the scene grows from it, not the header.
-    const monument = heroEl.querySelector<HTMLElement>("[data-light-mark]");
+    // Where the mark starts (motion/scene-mark.ts): the hero's monument, the app's mark on the
+    // hero's screen, or the header's.
+    const src = markSource(heroEl);
+    const monument = src.from === "monument";
     // The first screen holds while the mark takes it: the hero fades where it stands.
-    const hero = sceneHero(scene, heroEl, stage, !!monument);
+    const hero = sceneHero(scene, heroEl, stage, src.from);
     // With the monument the hero fades in raw progress, over the end of its lead and a little
     // past it: the mark is already growing out of the window's bar while the words go.
     const heroOutAt: readonly [number, number] = monument
@@ -153,11 +156,6 @@ export function startInterlock() {
     const toScene = (raw: number) =>
       monument ? clamp01((raw - HERO_LEAD) / (1 - HERO_LEAD)) : raw;
     const toRaw = (q: number) => (monument ? HERO_LEAD + q * (1 - HERO_LEAD) : q);
-    // The header's mark: the scene starts on it. At the very top the header draws it; once the
-    // page moves the canvas takes it over on the same pixels and the header hides its own
-    // (html.mark-lent, components/Header.astro) until the mark has grown away.
-    const lockup = document.querySelector<HTMLElement>(".hdr__brand .lockup--typed");
-    const brandMark = lockup?.querySelector<SVGSVGElement>("svg.lockup__mark") ?? null;
     // Wide screens hang every caption from its window; narrow ones show one at a time.
     const wide = matchMedia("(min-width: 1000px)");
     const strokePath = new Path2D(STROKE_PATH);
@@ -169,10 +167,10 @@ export function startInterlock() {
     let stageH = 1;
     let dpr = 1;
     let margin = 16;
-    let navRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
-    // How far the mark drops to clear the header (its top to the bar's foot), in px.
-    let dropBy = 44;
-    let barH = 0;
+    // The mark at p = 0: at the very top its owner draws it; once the page moves the canvas
+    // takes it over on the same pixels and the owner hides its own (the hero's .is-lent, the
+    // header's html.mark-lent) until the page is back at the top (or the mark has grown away).
+    let at = src.at(stage, margin, 0);
     let sceneRect: Rect = { x: 0, y: 0, w: 1, h: 1 };
     // Phones: where the ribbon rests, under the words like the chain.
     let narrowRibbon: Rect = { x: 0, y: 0, w: 1, h: 1 };
@@ -193,30 +191,8 @@ export function startInterlock() {
       const r = sceneSlot.getBoundingClientRect();
       sceneRect = { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height };
       margin = r.left - s.left;
-      // The header's mark in stage pixels. The stage holds the top of the viewport for the whole
-      // scene and the header is fixed there, so its place is measured against the header (which
-      // may be stepping aside) and the mark is found in its viewBox, which crops the artwork.
-      if (monument) {
-        // Measured against the hero's top, which is the stage's at p = 0.
-        const m = monument.getBoundingClientRect();
-        const h = heroEl.getBoundingClientRect();
-        navRect = { x: m.left - s.left, y: m.top - h.top, w: m.width, h: m.height };
-        dropBy = 0;
-      } else if (lockup && brandMark) {
-        const l = lockup.getBoundingClientRect();
-        const h = lockup.closest(".hdr")?.getBoundingClientRect() ?? s;
-        const vb = brandMark.viewBox.baseVal;
-        const k0 = l.height / vb.height;
-        navRect = {
-          x: l.left - s.left + (STROKE.x0 - OFF - vb.x) * k0,
-          y: l.top - h.top + (STROKE.top - vb.y) * k0,
-          w: MARK_W * k0,
-          h: STROKE_H * k0,
-        };
-        dropBy = Math.max(0, h.height - navRect.y);
-        barH = h.height;
-      } else navRect = { x: margin, y: 20, w: MARK_W * 0.044, h: STROKE_H * 0.044 };
-      hero.measure(barH);
+      at = src.at(stage, margin, hero.lead());
+      hero.measure(at.bar);
       if (!wide.matches) layoutNarrow(s);
     };
 
@@ -319,14 +295,14 @@ export function startInterlock() {
         }
       }
 
-      // ── Camera: from the header's mark to a close-up of it, then to the stage slot. ──
-      // The mark first drops straight down out of the bar, so it never grows over the word
-      // beside it, then grows some thirty times over: at an even rate (each bit of scroll scales
-      // it by the same factor) and about the point the two frames share, so it opens out from
-      // under the header instead of flying across the page.
+      // ── Camera: from the mark where it starts to a close-up of it, then to the stage slot. ──
+      // The header's mark first drops straight down out of the bar, so it never grows over the
+      // word beside it. Then the mark grows some thirty times over: at an even rate (each bit of
+      // scroll scales it by the same factor) and about the point the two frames share, so it
+      // opens out from where it stood instead of flying across the page.
       const nav: Rect = {
-        ...navRect,
-        y: navRect.y + dropBy * easeDeal(clamp01((p - P.drop[0]) / (P.drop[1] - P.drop[0]))),
+        ...at.rect,
+        y: at.rect.y + at.drop * easeDeal(clamp01((p - P.drop[0]) / (P.drop[1] - P.drop[0]))),
       };
       const close: Rect = { x: margin, y: stageH * 0.15, w: stageW - 2 * margin, h: stageH * 0.68 };
       const grow = Math.min(close.w / nav.w, close.h / nav.h);
@@ -409,11 +385,14 @@ export function startInterlock() {
       c.clearRect(0, 0, canvas.width, canvas.height);
       ctxB.setTransform(1, 0, 0, 1, 0, 0);
       ctxB.clearRect(0, 0, layerB.width, layerB.height);
+      // The app's mark leans with its screen: the canvas's stands up as it grows off the glass.
+      const q = leanAt(at.lean, zt, sx(MARK_W / 2), sy(STROKE.windowY), dpr);
       const fill = (x: number, index: number, color: string, alpha = 1) => {
         const g = (index & 1) === 0 ? c : ctxB;
         g.globalAlpha = alpha;
         g.fillStyle = color;
-        g.setTransform(k * dpr, 0, 0, k * dpr, (x - vx) * k * dpr, -vy * k * dpr);
+        g.setTransform(...q);
+        g.transform(k, 0, 0, k, (x - vx) * k, -vy * k);
         g.fill(strokePath);
       };
       // Ribbon first, so a stroke still under the chain stays hidden by its own layer.
@@ -424,7 +403,7 @@ export function startInterlock() {
         fill(right[j - 1], 5 + j, tone, shownR[j - 1]);
         fill(left[j - 1], -j, tone, shownR[j - 1]);
       }
-      // At the very top the header shows the mark itself (crisper than the canvas can at 3x).
+      // At the very top the mark's owner shows it itself (crisper than the canvas can at 3x).
       if (p > 0 || (monument && state.raw > 0)) xs.forEach((x, i) => fill(x, i, PAPER, fanA[i]));
       // Over the monument the canvas takes the mark once the hero has drawn it in Paper itself.
       if (monument) {
@@ -558,7 +537,7 @@ export function startInterlock() {
       const heroA = 1 - smooth(heroOutAt[0], heroOutAt[1], monument ? state.raw : p);
       // The header has its mark back once the canvas copy has grown away from it (it fades in),
       // or the page is back at the top (at once: the canvas copy is gone in the same frame).
-      if (!monument && lent !== (p > 0 && p < P.zoom[1])) {
+      if (src.from === "header" && lent !== (p > 0 && p < P.zoom[1])) {
         lent = !lent;
         root.classList.toggle("mark-return", !lent && p > 0);
         root.classList.toggle("mark-lent", lent);
@@ -603,6 +582,10 @@ export function startInterlock() {
         apply();
       },
       onUpdate: (self) => {
+        // Until it grows, the mark sits where its owner has it now (the intro and the screen's
+        // switches move the app's a little).
+        if (!monument && self.progress && self.progress < P.zoom[0])
+          at = src.at(stage, margin, hero.lead());
         state.raw = self.progress;
         state.p = toScene(self.progress);
         apply();
