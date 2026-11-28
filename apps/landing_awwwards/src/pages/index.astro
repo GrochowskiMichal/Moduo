@@ -3,6 +3,7 @@ import Faq from "../components/Faq.astro";
 import Plans from "../components/Plans.astro";
 import Ai from "../components/home/Ai.astro";
 import Board from "../components/home/Board.astro";
+import Hero from "../components/home/Hero.astro";
 import Makers from "../components/home/Makers.astro";
 import ModulesIndex from "../components/home/ModulesIndex.astro";
 import Refusals from "../components/home/Refusals.astro";
@@ -14,6 +15,7 @@ import Base from "../layouts/Base.astro";
 ---
 
 <Base intro appFont jsonLd={[app(), faqLd(faq.items)]}>
+  <Hero />
   <Scene />
   <ModulesIndex />
   <Ai />

@@ -104,6 +104,23 @@ export const hero = {
   ],
 } as const;
 
+// The home hero (components/home/Hero.astro, motion/showcase.ts, DESIGN.md §24, Mike's, 2026-11-28):
+// a two-tone line, the one action, and the app on a screen that steps through its modules in the
+// app's own tab order. `say` is set as three fixed lines: the rule in Paper, then two grey lines.
+export const showcase = {
+  title: "Meet Moduo",
+  line: "Your space to think, dream and build.",
+  say: {
+    rule: "Nothing lives in two places.",
+    rest: ["All modules in one window,", "linked while you use them."],
+  },
+  listLabel: "Modules",
+  // The app's tab order (components/app/app-chrome), Home aside.
+  order: ["notes", "tasks", "calendar", "email", "contacts", "chat"] as ModuleSlug[],
+  label:
+    "Moduo on a laptop screen, stepping through its modules: notes, tasks, calendar, email, contacts and chat.",
+} as const;
+
 // Dusk, the hero as a story (components/home/Dusk.astro, motion/dusk.ts, DESIGN.md §13): one
 // email, from before dawn to sunrise. Seven chapters; each is a line in Paper and a second thought
 // in the reading grey, two short lines each so they fit a phone (at most 16 characters a Paper
@@ -390,14 +407,26 @@ export const yours = {
   title: "Your work stays yours.",
   lead: "Take it out, keep it from every model, take a key back, or leave. Each is a setting you change yourself, not a request you send us.",
   items: [
-    { word: "Export", text: "Tasks, notes, calendar, email and contacts, whenever you want them." },
-    { word: "Import", text: "Notion and Markdown notes, and contacts from a CSV." },
-    { word: "Revoke", text: "Every assistant uses a key you control. Take it back any time." },
+    {
+      word: "Export",
+      text: "Tasks, notes, calendar, email and contacts, whenever you want them.",
+    },
+    {
+      word: "Import",
+      text: "Notion and Markdown notes, and contacts from a CSV.",
+    },
+    {
+      word: "Revoke",
+      text: "Every assistant uses a key you control. Take it back any time.",
+    },
     {
       word: "No training",
       text: "Moduo never trains on your data. There is no model of ours to feed.",
     },
-    { word: "Leave", text: "Delete your account and everything goes with it. No exit interview." },
+    {
+      word: "Leave",
+      text: "Delete your account and everything goes with it. No exit interview.",
+    },
   ],
 } as const;
 
@@ -687,13 +716,37 @@ export const footer = {
   ] as FooterLink[],
   follow: [
     { label: "X", href: "https://x.com/Moduo_App", external: true },
-    { label: "LinkedIn", href: "https://www.linkedin.com/company/moduo_app/", external: true },
-    { label: "Product Hunt", href: "https://www.producthunt.com/@moduo_app", external: true },
-    { label: "Reddit", href: "https://www.reddit.com/user/Moduo_app/", external: true },
-    { label: "Instagram", href: "https://www.instagram.com/moduo_app/", external: true },
-    { label: "TikTok", href: "https://www.tiktok.com/@moduo_app", external: true },
+    {
+      label: "LinkedIn",
+      href: "https://www.linkedin.com/company/moduo_app/",
+      external: true,
+    },
+    {
+      label: "Product Hunt",
+      href: "https://www.producthunt.com/@moduo_app",
+      external: true,
+    },
+    {
+      label: "Reddit",
+      href: "https://www.reddit.com/user/Moduo_app/",
+      external: true,
+    },
+    {
+      label: "Instagram",
+      href: "https://www.instagram.com/moduo_app/",
+      external: true,
+    },
+    {
+      label: "TikTok",
+      href: "https://www.tiktok.com/@moduo_app",
+      external: true,
+    },
     { label: "GitHub" },
-    { label: "YouTube", href: "https://www.youtube.com/@Moduo_app", external: true },
+    {
+      label: "YouTube",
+      href: "https://www.youtube.com/@Moduo_app",
+      external: true,
+    },
     { label: "Discord" },
   ] as FooterLink[],
   hello: "Questions, ideas, or a project you’d like to talk through. A person writes back.",
@@ -794,7 +847,10 @@ export const modules: Record<ModuleSlug, ModulePage> = {
         title: "Commit to a day",
         text: "Pick what you’ll do today. Unfinished work rolls forward in one move, never into a wall of red.",
       },
-      { title: "Waiting on someone", text: "Mark a task as waiting and see who’s holding it." },
+      {
+        title: "Waiting on someone",
+        text: "Mark a task as waiting and see who’s holding it.",
+      },
       {
         title: "Repeat without guilt",
         text: "Repeat a task on a schedule and skip a day without breaking it.",
@@ -834,7 +890,10 @@ export const modules: Record<ModuleSlug, ModulePage> = {
         title: "Capture first, file later",
         text: "A new note opens empty and ready. Where it belongs can wait.",
       },
-      { title: "Bring your notes", text: "Import a Notion export or a folder of Markdown files." },
+      {
+        title: "Bring your notes",
+        text: "Import a Notion export or a folder of Markdown files.",
+      },
     ],
     keys: [
       { k: "⌘ ⇧ T", does: "Make the checkbox line a task" },
@@ -858,7 +917,10 @@ export const modules: Record<ModuleSlug, ModulePage> = {
         title: "Drag to schedule",
         text: "Drop a task on the week to give it time. The block stays linked to the task.",
       },
-      { title: "Roll forward", text: "Move everything unfinished to the next day in one step." },
+      {
+        title: "Roll forward",
+        text: "Move everything unfinished to the next day in one step.",
+      },
       {
         title: "Booking pages",
         text: "Share a page where people pick a time. The booking lands on your calendar.",
@@ -902,7 +964,10 @@ export const modules: Record<ModuleSlug, ModulePage> = {
         title: "Links that suggest themselves",
         text: "An email from a known address offers to link itself. One tap accepts, and a no is remembered.",
       },
-      { title: "Import a CSV", text: "Bring the spreadsheet you’ve been running your clients in." },
+      {
+        title: "Import a CSV",
+        text: "Bring the spreadsheet you’ve been running your clients in.",
+      },
     ],
     keys: [
       { k: "@", does: "Mention a contact anywhere you write" },
@@ -926,7 +991,10 @@ export const modules: Record<ModuleSlug, ModulePage> = {
         title: "Linked channels",
         text: "A channel can belong to a client, a project or a team, and shows up there.",
       },
-      { title: "What needs you", text: "Every message addressed to you, in one place." },
+      {
+        title: "What needs you",
+        text: "Every message addressed to you, in one place.",
+      },
       {
         title: "Decisions stay findable",
         text: "Mark a message as the decision. It’s the first thing anyone sees.",
@@ -939,15 +1007,31 @@ export const modules: Record<ModuleSlug, ModulePage> = {
 };
 
 export const modulesIndex: { slug: ModuleSlug; name: string; text: string }[] = [
-  { slug: "email", name: "Email", text: "Gmail, iCloud or IMAP, in the desktop app." },
-  { slug: "tasks", name: "Tasks", text: "Lists, a daily plan, habits and focus." },
-  { slug: "notes", name: "Notes", text: "Notes and docs that mention people and tasks." },
+  {
+    slug: "email",
+    name: "Email",
+    text: "Gmail, iCloud or IMAP, in the desktop app.",
+  },
+  {
+    slug: "tasks",
+    name: "Tasks",
+    text: "Lists, a daily plan, habits and focus.",
+  },
+  {
+    slug: "notes",
+    name: "Notes",
+    text: "Notes and docs that mention people and tasks.",
+  },
   {
     slug: "calendar",
     name: "Calendar",
     text: "Events, booking pages and time blocks for your tasks.",
   },
-  { slug: "contacts", name: "Contacts", text: "People and companies, with their whole history." },
+  {
+    slug: "contacts",
+    name: "Contacts",
+    text: "People and companies, with their whole history.",
+  },
   {
     slug: "chat",
     name: "Chat",
@@ -1099,8 +1183,14 @@ export const aboutRead = {
           text: "Starts before it makes sense to.",
           proof: "First commit, 16 February, almost three months before there was a team",
         },
-        { text: "Works in bursts, mostly at night.", proof: "Busiest hour: 04:00, 340 commits" },
-        { text: "Decides fast, corrects on the way.", proof: "Shortest commit message: “.”" },
+        {
+          text: "Works in bursts, mostly at night.",
+          proof: "Busiest hour: 04:00, 340 commits",
+        },
+        {
+          text: "Decides fast, corrects on the way.",
+          proof: "Shortest commit message: “.”",
+        },
         {
           text: "Builds the tools around the work as much as the work.",
           proof: "Guard rails for the agents, a reviewer for their output, an audit of the setup",

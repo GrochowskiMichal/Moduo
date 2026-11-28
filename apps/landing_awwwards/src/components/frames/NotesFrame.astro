@@ -5,10 +5,17 @@
 import Frame from "./Frame.astro";
 import Icon from "./Icon.astro";
 
+
+interface Props {
+  /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
+  fixed?: boolean;
+}
+const { fixed = false } = Astro.props;
 ---
 
 <Frame
   active="Notes"
+  fixed={fixed}
   shadow
   label="A picture of Moduo's Notes module: the invite copy note mentions Maciej Grzywacz, its task lines are real tasks, and it links to a call."
 >

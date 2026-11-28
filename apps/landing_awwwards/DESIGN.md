@@ -2666,3 +2666,34 @@ floating in the top left of a large window with dead space under them.
   six full app pictures are in the page now).
 - The bento cards' pictures (`components/bento/*Mini`) stay for the keys palette and the other
   pages' bentos; `motion/bento.ts` still plays the palette's typing when the keys come in.
+
+## 24. The hero: the app on a screen (28 November 2026)
+
+Mike's call, after a round of artifacts modelled on polar.sh's hero. It replaces Dusk (§13) as
+the first screen; Dusk's files stay until Mike drops them.
+
+- **Layout** (`components/home/Hero.astro`): one screen tall, fitted to the window's height from
+  1280×620 up. A two-tone line top left ("Meet Moduo" in Paper, the promise in Mist) and the one
+  action. Under it, a row runs to the section's bottom edge: a wide tile with the app on a
+  laptop's screen, and a column with the rule and the modules list.
+- **The screen:** a laptop lid seen from its left at 23°, close up, running off the tile's right
+  and bottom edges. The aluminium edge is stacked slices with a light-catching chamfer, then
+  black glass with a camera dot. There's no menu bar and no notch. The app is the site's own
+  live frames (`components/frames/*`, `fixed`), not screenshots, so it stays sharp at any size.
+- **Order:** the app's tab order, Home aside: Notes, Tasks, Calendar, Email, Contacts, Chat
+  (`showcase.order` in `data/site.ts`). Tasks hides its focus clock here (`clock={false}`) so
+  every top bar matches.
+- **Motion** (`motion/showcase.ts`): every 4.2 s the screen moves on. The old view fades and
+  settles back while the next comes forward 0.15 s later, with no blur (decision 81). The
+  list's marker, one stroke of the mark at its own proportions, glides to the module. Hover,
+  focus or click picks a module and holds the auto-advance for 7 s.
+- **Backdrop:** slow smoke behind the laptop in the tile's own greys, lit from the left (a small
+  WebGL shader). It draws at most ~30 frames a second and pauses off screen and in a hidden tab.
+  Under reduced motion it's one still frame; without WebGL it's the tile's CSS gradient.
+- **The rule** is set as three fixed lines ("Nothing lives in two places." / "All modules in one
+  window," / "linked while you use them."), never rewrapped. Its size follows the column,
+  because Safari sets Oudom wider.
+- **Frames:** the switcher now shows only the workspace's logo (Moduo's mark, no box), its name
+  and the chevron, as in the app. The separate company mark is gone from every frame.
+- **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows out of the
+  header's own (`SCENE_HEIGHT_SVH` = 100 + `SCENE_SVH`).

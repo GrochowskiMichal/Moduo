@@ -6,10 +6,12 @@ import Frame from "./Frame.astro";
 import Icon from "./Icon.astro";
 
 interface Props {
+  /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
+  fixed?: boolean;
   shadow?: boolean;
   class?: string;
 }
-const { shadow = true, class: className } = Astro.props;
+const { shadow = true, class: className, fixed = false } = Astro.props;
 const people = [
   { l: "A", rows: [{ i: "AF", n: "Alpha feedback", r: "Feedback form", c: "var(--ap-blue)" }] },
   { l: "H", rows: [{ i: "HO", n: "Hosting", r: "Supplier", c: "var(--ap-amber)" }] },
@@ -39,6 +41,7 @@ const sections = [
 
 <Frame
   active="Contacts"
+  fixed={fixed}
   shadow={shadow}
   class={className}
   label="A picture of Maciej Grzywacz's contact page in Moduo: his open tasks, a note, an email and a call, all linked to him."

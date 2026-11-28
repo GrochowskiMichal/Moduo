@@ -12,10 +12,17 @@ const personal = [
   { n: "Maciej Grzywacz", s: "Onboarding copy", p: "Second pass on the first-run screens.", t: "Mon", c: "var(--ap-blue)", k: 2 },
 ];
 const notifications = [{ n: "Calendar", s: "Accepted: Invite review", p: "Maciej will attend on Thursday.", t: "Wed", c: "var(--ap-blue)" }];
+
+interface Props {
+  /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
+  fixed?: boolean;
+}
+const { fixed = false } = Astro.props;
 ---
 
 <Frame
   active="Email"
+  fixed={fixed}
   shadow
   label="A picture of Moduo's Email module: every inbox in one list, Maciej Grzywacz's email open, and the button that turns it into a task, key T."
 >
