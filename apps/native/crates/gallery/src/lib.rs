@@ -1,6 +1,7 @@
 //! The gallery: a window that lists pages down the left and draws the chosen one, under a strip
 //! that switches every appearance axis live. Each primitive block adds its page to [`pages`].
 
+mod command_page;
 mod controls_page;
 mod fields_page;
 mod floating_page;
@@ -35,6 +36,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(fields_page::FieldsPage),
         Box::new(floating_page::FloatingPage),
         Box::new(menus_page::MenusPage::default()),
+        Box::new(command_page::CommandPage::default()),
         Box::new(toasts_page::ToastsPage),
         Box::new(modals_page::ModalsPage),
         Box::new(toolbar_page::ToolbarPage::default()),
