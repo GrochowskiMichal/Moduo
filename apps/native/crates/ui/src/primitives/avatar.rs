@@ -57,6 +57,11 @@ impl AvatarHue {
         Self::SPREAD.into_iter().find(|h| h.name() == name)
     }
 
+    /// The solid hue (`--label`): dots and marks.
+    pub fn color(self, cx: &App) -> Hsla {
+        theme::color(cx, self.base())
+    }
+
     fn base(self) -> Token {
         match self {
             Self::Blue => Token::BlueBase,

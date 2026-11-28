@@ -944,6 +944,7 @@ pub struct ContextMenu {
     id: SharedString,
     area: AnyElement,
     build: Build,
+    grow: bool,
 }
 
 impl ContextMenu {
@@ -956,7 +957,14 @@ impl ContextMenu {
             id: id.into(),
             area: area.into_any_element(),
             build: Rc::new(model),
+            grow: true,
         }
+    }
+
+    /// Off: the area keeps its own size instead of filling the space (a row in a list).
+    pub fn grow(mut self, grow: bool) -> Self {
+        self.grow = grow;
+        self
     }
 }
 
@@ -970,7 +978,7 @@ impl RenderOnce for ContextMenu {
             .relative()
             .flex()
             .flex_col()
-            .flex_1()
+            .when(self.grow, |el| el.flex_1())
             .child(self.area)
             .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
                 cx.stop_propagation();
