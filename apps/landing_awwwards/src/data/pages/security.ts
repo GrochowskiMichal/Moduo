@@ -70,8 +70,8 @@ export const security = {
     things: [
       {
         id: "email",
-        name: "An email from Maciej",
-        text: "Maciej Grzywacz’s email lands in your mailbox and comes down to your computer over an encrypted connection. It stays there. Turn it into a task and Moduo keeps a short record of the thread beside it: sender, subject, a snippet, the date. The email itself, never.",
+        name: "An email from Mateo",
+        text: "Mateo Varga’s email lands in your mailbox and comes down to your computer over an encrypted connection. It stays there. Turn it into a task and Moduo keeps a short record of the thread beside it: sender, subject, a snippet, the date. The email itself, never.",
         places: ["mail", "computer", "moduo"],
         wires: ["mail-computer", "computer-moduo"],
       },

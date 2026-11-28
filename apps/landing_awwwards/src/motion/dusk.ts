@@ -12,7 +12,7 @@
 //                  opening is delivered at reading pace; the hour under each chapter rolls
 //                  (motion/dusk-words.ts)
 //   the window     the chapter's widget comes forward, the rest step back; a beat plays as each
-//                  keyframe is reached (Maciej's email arrives, his card opens, T makes the task,
+//                  keyframe is reached (Mateo's email arrives, his card opens, T makes the task,
 //                  she takes a slot, the team answers), time-based, so it reads at any scroll
 //                  speed; going back sets the states at once
 //   the rim        takes the sunrise (--sun), and the breath stills, as the scene (motion/
@@ -143,7 +143,7 @@ export function startDusk() {
     // The dashboard inside the camera's box (the window's rim and bar sit above it).
     let dkAt: Rect = { x: 0, y: 0, w: 1, h: 1 };
     let cardAt: Rect = { x: 0, y: 0, w: 1, h: 1 };
-    /** Where the contact card opens, in the board's pixels: under Maciej's row (its chips open),
+    /** Where the contact card opens, in the board's pixels: under Mateo's row (its chips open),
      *  lined up with her name, so it never covers the row it came from. */
     const cardPos = { x: 0, y: 0 };
     let markAt: Rect = { x: 0, y: 0, w: 1, h: 1 };
@@ -183,7 +183,7 @@ export function startDusk() {
       return framePose(union(spec()), P, W, (narrow.matches ? 2.6 : 2.1) / K);
     };
     const placeCard = () => gsap.set(card, cardPos);
-    /** The story's states change the board's layout (Maciej's row arrives, his chips open, a
+    /** The story's states change the board's layout (Mateo's row arrives, his chips open, a
      *  message lands), so every keyframe is measured as the story ends: all states on, with no
      *  transitions, then the board is put back exactly as it was in the same frame. */
     const DONE = [
@@ -249,7 +249,7 @@ export function startDusk() {
         return KEYS.map((k) => poseFor(k.spec));
       });
       placeCard();
-      // The room Maciej's email takes in the list, as it lands (without his chips): the list
+      // The room Mateo's email takes in the list, as it lands (without his chips): the list
       // glides down by it (dusk/InboxWidget.astro), a transform, not a layout move.
       {
         const was = dk.className;

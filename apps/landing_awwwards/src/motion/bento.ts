@@ -146,7 +146,7 @@ const builds: Record<string, Build> = {
     );
     tl.from($(el, "[data-triage]"), { autoAlpha: 0, y: 4, duration: 0.5, ease: ease.out }, 0.9);
   },
-  // Maciej's page fills in, row by row; then a new moduo.app address offers to link itself.
+  // Mateo's page fills in, row by row; then a new moduo.app address offers to link itself.
   contacts(el, tl) {
     tl.from(
       $$(el, "[data-row]"),

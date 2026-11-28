@@ -1,7 +1,7 @@
 ---
 // The story's props, over the widgets in the board's own pixels: your cursor, the contact card
-// it opens on Maciej's name, the T key with its label, the task that flies from the inbox into
-// Today, and Maciej's cursor on the calendar. The driver (motion/dusk.ts) places and shows them;
+// it opens on Mateo's name, the T key with its label, the task that flies from the inbox into
+// Today, and Mateo's cursor on the calendar. The driver (motion/dusk.ts) places and shows them;
 // here they are hidden, and opaque, so nothing under them shows through.
 import Icon from "../../frames/Icon.astro";
 ---
@@ -11,13 +11,13 @@ import Icon from "../../frames/Icon.astro";
 <svg class="dk-prop dk-cur" data-prop="cur" viewBox="0 0 24 24"><path d="M5 2.5 19.5 13l-6.6 1.2L9.6 21z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"></path></svg>
 <div class="dk-prop dk-card" data-prop="card">
   <p class="dk-lbl"><Icon name="contact" class="ap-i--xs" />Contact · matched from the email</p>
-  <div class="dk-who"><span class="ap-av ap-av--40" style="--c:var(--ap-violet)">MA</span><div class="dk-whob"><p class="dk-cname ap-ell">Maciej Grzywacz</p><p class="dk-crole ap-ell">Co-founder, design · Moduo</p></div></div>
+  <div class="dk-who"><span class="ap-av ap-av--40" style="--c:var(--ap-violet)">MA</span><div class="dk-whob"><p class="dk-cname ap-ell">Mateo Varga</p><p class="dk-crole ap-ell">Co-founder, design · Moduo</p></div></div>
   <div class="dk-chips"><span class="ap-tag"><span class="ap-dot" style="--c:var(--ap-pink)"></span>Team</span><span class="ap-tag"><span class="ap-dot" style="--c:var(--ap-violet)"></span>Open alpha</span><span class="ap-ref"><Icon name="mail" />moduo.app</span></div>
   <div class="dk-stats"><p class="dk-stat"><b data-n="48">48</b><span>emails</span></p><p class="dk-stat"><b data-n="9">9</b><span>calls</span></p><p class="dk-stat"><b data-n="12">12</b><span>notes</span></p></div>
   <p class="dk-next"><Icon name="calendar" class="ap-i--sm" /><span class="ap-ell">Last call Nov 2 · Closed alpha go</span></p>
   <div class="dk-acts"><span class="dk-act"><Icon name="mail" class="ap-i--sm" />Email</span><span class="dk-act"><Icon name="message-square" class="ap-i--sm" />Message</span><span class="dk-act"><Icon name="calendar-plus" class="ap-i--sm" />Offer times</span></div>
 </div>
-<div class="dk-prop dk-acur" data-prop="acur"><svg viewBox="0 0 24 24"><path d="M5 2.5 19.5 13l-6.6 1.2L9.6 21z" fill="#9e71fd" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"></path></svg><span>Maciej</span></div>
+<div class="dk-prop dk-acur" data-prop="acur"><svg viewBox="0 0 24 24"><path d="M5 2.5 19.5 13l-6.6 1.2L9.6 21z" fill="#9e71fd" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"></path></svg><span>Mateo</span></div>
 
 <style is:global>
   .dk-prop {
@@ -106,7 +106,7 @@ import Icon from "../../frames/Icon.astro";
     box-shadow: 0 0.4em 1em -0.3em rgb(0 0 0 / 0.6);
   }
 
-  /* The contact card: opaque, over the inbox, its arrow on Maciej's name. */
+  /* The contact card: opaque, over the inbox, its arrow on Mateo's name. */
   .dk-card {
     width: 24em;
     padding: 1.2em;

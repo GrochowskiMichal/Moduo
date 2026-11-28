@@ -1,21 +1,21 @@
 ---
-// The keyboard card's picture: ⌘K open over the workspace, "maciej" typed, and what it finds across
+// The keyboard card's picture: ⌘K open over the workspace, "mateo" typed, and what it finds across
 // the modules, grouped, the first one ready for ↵ (motion/bento.ts types the query and brings the
 // results in; the still picture is the result).
 import "../../styles/frames.css";
 import Icon from "../frames/Icon.astro";
 
 const groups = [
-  { cap: "Contacts", rows: [{ icon: "contact", t: "Maciej Grzywacz", s: "Moduo", sel: true }] },
+  { cap: "Contacts", rows: [{ icon: "contact", t: "Mateo Varga", s: "Moduo", sel: true }] },
   {
     cap: "Email",
-    rows: [{ icon: "mail", t: "Open alpha invite", s: "Maciej Grzywacz · 9:12" }],
+    rows: [{ icon: "mail", t: "Open alpha invite", s: "Mateo Varga · 9:12" }],
   },
   {
     cap: "Tasks",
     rows: [{ icon: "circle-check", t: "Review the open alpha invite", s: "Due today" }],
   },
-  { cap: "Notes", rows: [{ icon: "file-text", t: "Invite copy", s: "Mentions Maciej" }] },
+  { cap: "Notes", rows: [{ icon: "file-text", t: "Invite copy", s: "Mentions Mateo" }] },
 ] as const;
 ---
 
@@ -23,7 +23,7 @@ const groups = [
   <div class="ap-panel km-pal">
     <div class="km-field">
       <Icon name="search" />
-      <span class="grow"><span data-typed>maciej</span><span class="ap-caret"></span></span>
+      <span class="grow"><span data-typed>mateo</span><span class="ap-caret"></span></span>
       <span class="ap-kbd">esc</span>
     </div>
     <div class="km-list">

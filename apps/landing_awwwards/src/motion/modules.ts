@@ -310,7 +310,7 @@ const MOMENTS: Record<string, Moment> = {
       );
     },
   },
-  // Maciej takes Thursday 14:00: the review lands in the week.
+  // Mateo takes Thursday 14:00: the review lands in the week.
   calendar: {
     focus: '[data-t="Invite review"]',
     zoom: 1.3,
