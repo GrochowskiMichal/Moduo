@@ -13,6 +13,7 @@ mod eyebrow;
 mod icon_button;
 mod kbd;
 mod label;
+mod list;
 mod menu;
 mod meta_count;
 mod modal;
@@ -50,6 +51,11 @@ pub use eyebrow::{Eyebrow, EyebrowTone};
 pub use icon_button::{IconButton, IconButtonSize};
 pub use kbd::Kbd;
 pub use label::Label;
+pub use list::{
+    chevron_turn, row_surface, DragOverlaySurface, GroupHeader, InsertionEdge, InsertionLine,
+    ItemCard, NestPreview, PropertyAlign, PropertyRow, Row, RowSurface, SortedNote,
+    DRAG_SOURCE_OPACITY,
+};
 pub use menu::{
     context_menu, dropdown, ContextMenu, DropdownMenu, MenuItem, MenuModel, MenuState,
     TYPEAHEAD_RESET,
