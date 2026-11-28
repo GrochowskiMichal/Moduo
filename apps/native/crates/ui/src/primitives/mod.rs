@@ -1,9 +1,11 @@
 //! Moduo's primitives, one per role, each the native twin of a React primitive in
 //! `apps/app/src/components/ui`. Features draw with these, never with the component library.
 
+mod avatar;
 mod badge;
 mod button;
 mod checkbox;
+mod chip;
 mod collection_header;
 mod command;
 mod complete_toggle;
@@ -39,9 +41,14 @@ pub(crate) fn init(cx: &mut gpui_kit::App) {
     toast::init(cx);
 }
 
+pub use avatar::{
+    avatar_hue, initials_of, label_fill, team_letters_of, AppAvatar, AppKind, AvatarGroup,
+    AvatarHue, AvatarSize, PersonAvatar, Presence, PresenceBadge, TeamMark,
+};
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use checkbox::Checkbox;
+pub use chip::{Chip, ChipShape, ChipSize, PickerPill};
 pub use collection_header::CollectionHeader;
 pub use command::{command_score, open_command, Command, CommandEntry, CommandEvent};
 pub use complete_toggle::CompleteToggle;

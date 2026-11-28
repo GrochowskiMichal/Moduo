@@ -15,7 +15,7 @@ mod resolve;
 use std::collections::{BTreeSet, HashMap};
 
 pub use appearance::Appearance;
-pub use color::Rgba;
+pub use color::{mix, Rgba};
 pub use resolve::{Shadow, Unresolved, Value};
 
 use export::{AxisTest, Export, Layer};
