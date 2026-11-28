@@ -7,9 +7,9 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{ImportedFrom, Task};
 use moduo_contracts::task_rows::{
-    bucket_row_to_model, local_day_of, section_row_to_model, task_create_op_input,
-    task_due_day, task_patch_to_columns, task_patch_to_op_fields, task_reminder_row_to_model,
-    task_row_to_model, team_row_to_model, TaskFieldPatch,
+    bucket_row_to_model, local_day_of, section_row_to_model, task_create_op_input, task_due_day,
+    task_patch_to_columns, task_patch_to_op_fields, task_reminder_row_to_model, task_row_to_model,
+    team_row_to_model, TaskFieldPatch,
 };
 use moduo_contracts::vocab::{ProjectState, TaskReminderKind};
 use serde_json::{json, Map, Value};
@@ -49,7 +49,13 @@ fn local_day_of_returns_a_real_bare_day_as_it_is() {
 #[test]
 fn local_day_of_reads_an_impossible_bare_day_as_unreadable() {
     let tz = la();
-    for day in ["2026-02-31", "2026-02-29", "2026-13-01", "2026-00-10", "2026-04-31"] {
+    for day in [
+        "2026-02-31",
+        "2026-02-29",
+        "2026-13-01",
+        "2026-00-10",
+        "2026-04-31",
+    ] {
         assert_eq!(local_day_of(Some(day), &tz), None, "{day}");
     }
 }
@@ -59,8 +65,14 @@ fn local_day_of_reads_an_instant_as_its_local_day_at_0030_and_2330() {
     let tz = la();
     let early = local_iso(2026, 11, 10, 0, 30);
     let late = local_iso(2026, 11, 10, 23, 30);
-    assert_eq!(local_day_of(Some(&early), &tz).as_deref(), Some("2026-11-10"));
-    assert_eq!(local_day_of(Some(&late), &tz).as_deref(), Some("2026-11-10"));
+    assert_eq!(
+        local_day_of(Some(&early), &tz).as_deref(),
+        Some("2026-11-10")
+    );
+    assert_eq!(
+        local_day_of(Some(&late), &tz).as_deref(),
+        Some("2026-11-10")
+    );
 }
 
 #[test]
@@ -123,7 +135,10 @@ fn task_rows_read_the_section_team_estimate_and_import_key() {
     assert_eq!(t.estimate_minutes, Some(Some(240)));
     assert_eq!(
         t.imported_from,
-        Some(Some(ImportedFrom { source: "todoist".into(), key: "8812".into() }))
+        Some(Some(ImportedFrom {
+            source: "todoist".into(),
+            key: "8812".into()
+        }))
     );
     // duration_minutes is the scheduled block now; the estimate is its own.
     assert_eq!(t.duration_minutes, Some(60));
@@ -156,21 +171,37 @@ fn task_rows_send_the_new_fields_to_the_ops_by_their_column_names() {
 #[test]
 fn task_rows_create_with_them_only_when_set() {
     let tz = la();
-    let base = Task { id: "t2".into(), ..task(json!({})) };
+    let base = Task {
+        id: "t2".into(),
+        ..task(json!({}))
+    };
     assert!(!task_create_op_input(&base, &tz).contains_key("section_id"));
     let input = task_create_op_input(
         &Task {
             section_id: Some(Some("s1".into())),
             team_id: Some(Some("tm1".into())),
             estimate_minutes: Some(Some(30)),
-            imported_from: Some(Some(ImportedFrom { source: "trello".into(), key: "c1".into() })),
+            imported_from: Some(Some(ImportedFrom {
+                source: "trello".into(),
+                key: "c1".into(),
+            })),
             ..base
         },
         &tz,
     );
     assert_eq!(
-        [&input["section_id"], &input["team_id"], &input["estimate_minutes"], &input["imported_from"]],
-        [&json!("s1"), &json!("tm1"), &json!(30), &json!({ "source": "trello", "key": "c1" })]
+        [
+            &input["section_id"],
+            &input["team_id"],
+            &input["estimate_minutes"],
+            &input["imported_from"]
+        ],
+        [
+            &json!("s1"),
+            &json!("tm1"),
+            &json!(30),
+            &json!({ "source": "trello", "key": "c1" })
+        ]
     );
 }
 
@@ -247,7 +278,10 @@ fn structure_rows_a_projects_client_can_be_a_company_and_a_row_from_before_it_ha
         (person.client_contact_id, person.client_company_id),
         (Some(Some("c1".into())), Some(None))
     );
-    assert_eq!(row(json!({ "client_contact_id": "c1" })).client_company_id, None);
+    assert_eq!(
+        row(json!({ "client_contact_id": "c1" })).client_company_id,
+        None
+    );
 }
 
 #[test]
@@ -264,7 +298,12 @@ fn structure_rows_sections_teams_and_reminders_map_unknown_kinds_read_safely() {
     }))
     .expect("a section row");
     assert_eq!(
-        (s.name.as_str(), s.starts_on, s.ends_on.as_deref(), s.position),
+        (
+            s.name.as_str(),
+            s.starts_on,
+            s.ends_on.as_deref(),
+            s.position
+        ),
         ("Final exam", None, Some("2026-12-15"), 3.0)
     );
     let t = team_row_to_model(&json!({
@@ -276,7 +315,10 @@ fn structure_rows_sections_teams_and_reminders_map_unknown_kinds_read_safely() {
         "updated_at": NOW,
     }))
     .expect("a team row");
-    assert_eq!((t.mark.as_str(), t.default_project_id, t.color), ("DS", None, None));
+    assert_eq!(
+        (t.mark.as_str(), t.default_project_id, t.color),
+        ("DS", None, None)
+    );
     let r = task_reminder_row_to_model(&json!({
         "id": "r1",
         "workspace_id": "ws",

@@ -52,8 +52,20 @@ fn backlog(id: &str) -> Task {
 #[test]
 fn never_drifts_model_half() {
     let past = Some("2026-11-01T09:00:00Z".to_string());
-    assert!(is_drifted(&Task { scheduled_at: past.clone(), ..task("open") }, now()));
-    assert!(!is_drifted(&Task { scheduled_at: past, ..backlog("parked") }, now()));
+    assert!(is_drifted(
+        &Task {
+            scheduled_at: past.clone(),
+            ..task("open")
+        },
+        now()
+    ));
+    assert!(!is_drifted(
+        &Task {
+            scheduled_at: past,
+            ..backlog("parked")
+        },
+        now()
+    ));
 }
 
 fn row() -> Map<String, Value> {
@@ -85,7 +97,10 @@ fn reads_the_category_and_the_due_date_as_this_devices_midnight_of_that_day() {
     assert_eq!(t.status, TaskStatus::Todo);
     assert_eq!(t.due_on.as_deref(), Some("2026-11-08"));
     assert_eq!(t.due_time.as_deref(), Some("15:00:00"));
-    assert_eq!(local_day_of(t.due_date.as_deref(), &tz).as_deref(), Some("2026-11-08"));
+    assert_eq!(
+        local_day_of(t.due_date.as_deref(), &tz).as_deref(),
+        Some("2026-11-08")
+    );
     assert_eq!(t.due_date, due_on_to_local_instant(Some("2026-11-08"), &tz));
 }
 
@@ -110,11 +125,17 @@ fn writes_the_due_date_as_a_date_and_a_status_by_id_or_category() {
     let day = due_on_to_local_instant(Some("2026-11-20"), &tz);
     let ops = |p: TaskFieldPatch| Value::Object(task_patch_to_op_fields(&p, &tz));
     assert_eq!(
-        ops(TaskFieldPatch { due_date: Some(day.clone()), ..Default::default() }),
+        ops(TaskFieldPatch {
+            due_date: Some(day.clone()),
+            ..Default::default()
+        }),
         json!({ "due_on": "2026-11-20" })
     );
     assert_eq!(
-        ops(TaskFieldPatch { due_date: Some(None), ..Default::default() }),
+        ops(TaskFieldPatch {
+            due_date: Some(None),
+            ..Default::default()
+        }),
         json!({ "due_on": null })
     );
     assert_eq!(
@@ -144,7 +165,10 @@ fn writes_the_due_date_as_a_date_and_a_status_by_id_or_category() {
         }),
         json!({ "status_id": "s2" })
     );
-    let n = Task { due_date: day, ..backlog("n") };
+    let n = Task {
+        due_date: day,
+        ..backlog("n")
+    };
     assert_eq!(task_create_op_input(&n, &tz)["status"], json!("backlog"));
     assert_eq!(task_create_op_input(&n, &tz)["due_on"], json!("2026-11-20"));
 }
