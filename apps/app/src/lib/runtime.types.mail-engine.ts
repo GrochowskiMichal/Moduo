@@ -160,6 +160,12 @@ export type MailMessage = {
   attachments: MailAttachment[];
   listUnsubscribe: string | null;
   hasInvite: boolean;
+  /** Mail v4 (MV4-3, optional): the body couldn't be downloaded, in the server's words
+   *  ("Google's server timed out."). The reader says so with Retry (`readAhead`). */
+  bodyError?: string | null;
+  /** Mail v4 (MV4-3, optional): remote images load through Moduo's image proxy, so the
+   *  sender never sees you open it. Absent: the reader names only the trackers. */
+  imagesProxied?: boolean;
 };
 
 export type MailThread = {
@@ -208,7 +214,19 @@ export type MailInviteInfo = {
   organizer: { name: string; email: string } | null;
   myStatus: "ACCEPTED" | "TENTATIVE" | "DECLINED" | null;
   canRsvp: boolean;
+  /** Mail v4 (MV4-3, optional): a repeating event's rule in words ("Every Thursday from
+   *  27 Nov"); the reader asks "Accept which?" before answering. */
+  recurrence?: string | null;
+  /** Mail v4 (optional): how many people besides the organizer are invited. */
+  attendees?: number;
+  /** Mail v4 (optional): an update moved the event; where it started before. */
+  previousStartMs?: number | null;
+  /** Mail v4 (optional): when you answered (your `myStatus`), here or in Calendar. */
+  answeredAtMs?: number | null;
 };
+
+/** Mail v4 (MV4-3): a repeating event's answer covers this one or every one. */
+export type MailRsvpScope = "one" | "all";
 
 export type MailUnsubscribeMethod =
   | { kind: "oneClick"; url: string }
@@ -312,7 +330,12 @@ export type MailEngine = {
   /** The message's calendar invite, or null (AC18). */
   getInvite?(threadId: string, messageId: string): Promise<MailInviteInfo | null>;
   /** Queues the iTIP REPLY to the organizer. */
-  rsvp?(threadId: string, messageId: string, answer: MailRsvp): Promise<void>;
+  rsvp?(
+    threadId: string,
+    messageId: string,
+    answer: MailRsvp,
+    opts?: { scope?: MailRsvpScope },
+  ): Promise<void>;
   /** The newsletter's unsubscribe methods in the order they'd be tried (AC19). */
   unsubscribePlan?(threadId: string, messageId: string): Promise<MailUnsubscribeMethod[]>;
   /** One-click, then mailto (only when allowed, after a confirm), then the web page. */
@@ -327,6 +350,10 @@ export type MailEngine = {
   setReaderPrefs?(prefs: MailReaderPrefs): Promise<void>;
   /** Rows on screen: their bodies prefetch first after opened ones (decision 8). */
   setVisible?(threadIds: string[]): Promise<void>;
+  /** Mail v4 (MV4-3, optional, 40 a): the open email's next and previous; their bodies
+   *  download before the visible rows', so j never shows a loading body. Also re-queues a
+   *  body whose download failed (the reader's Retry). */
+  readAhead?(threadIds: string[]): Promise<void>;
   /** Rounds a folder now (opening it in the rail). */
   openFolder?(mailboxId: string): Promise<void>;
   /** Walks history below the synced floor; progress arrives as sync_status. */

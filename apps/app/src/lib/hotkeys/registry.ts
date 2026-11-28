@@ -300,6 +300,14 @@ export const HOTKEYS = {
   "email.expand-all": { scope: "email", label: "Expand all messages", keys: ["O"] },
   "email.allow": { scope: "email", label: "Allow this new sender", keys: ["Y"] },
   "email.block": { scope: "email", label: "Block this new sender", keys: ["B"] },
+  // Mail v4's reader (specs/mail-v4.md §16, MV4-3): y above answers an invite outside New
+  // senders; ⇧Y Maybe, ⇧N Decline; ⇧C Schedule, ⇧D Discuss in chat, @ Assign, ⌘P Print.
+  "email.maybe": { scope: "email", label: "Invite: Maybe", keys: ["Shift+Y"] },
+  "email.decline": { scope: "email", label: "Invite: Decline", keys: ["Shift+N"] },
+  "email.schedule": { scope: "email", label: "Schedule", keys: ["Shift+C"] },
+  "email.discuss": { scope: "email", label: "Discuss in chat", keys: ["Shift+D"] },
+  "email.assign": { scope: "email", label: "Assign to a teammate", keys: ["Shift+2"] },
+  "email.print": { scope: "email", label: "Print or Save as PDF", keys: ["Mod+P"] },
 } as const satisfies Record<string, HotkeyDef>;
 
 export type HotkeyId = keyof typeof HOTKEYS;

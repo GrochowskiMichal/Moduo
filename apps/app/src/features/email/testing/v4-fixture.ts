@@ -449,6 +449,11 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
         doneAtMs: at([0, "14:20"]),
       },
     },
+    // `#reader-long`: "Assigned to Tomasz, and 1 more" under the subject.
+    "v4:x1": {
+      assignedTo: "tom",
+      links: { project: { name: "Kestrel Labs: Q1 retainer", emails: 30 } },
+    },
     "v4:t5": { attachment: "PDF" },
     "v4:n1": { groupSummary: "4 updates: 2 deploy previews, 1 review, 1 failed check" },
     "v4:r1": { newsletter: { cadence: "weekly", opened: 2, of: 10 } },

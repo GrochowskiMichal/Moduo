@@ -59,6 +59,7 @@ import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
+import { useV4Reader } from "../v4/use-v4-reader";
 import { SubscriptionsView } from "../views/subscriptions";
 import { useSubscriptionUnsubscribe } from "../views/use-subscription-unsubscribe";
 import { ConnectSlot, type MailConnectRequest } from "./connect-slot";
@@ -522,6 +523,7 @@ export function MailPage({
   const linked = useThreadLinks(reader.links, linkFor?.threadId ?? null);
 
   const onIntent = (intent: MailKeyId, threadIds: string[]) => {
+    if (v4r.onKey(intent, threadIds)) return;
     if (reader.onKey(intent, threadIds)) return;
     const kind = COMPOSE_INTENTS[intent];
     if (kind) {
@@ -577,6 +579,27 @@ export function MailPage({
 
   const contactSet = useMemo(() => new Set(contacts.map((c) => c.email.toLowerCase())), [contacts]);
   const own = useMemo(() => accounts.map((a) => a.address.toLowerCase()), [accounts]);
+  // Mail v4's reader (MV4-3): idle while v4 is off.
+  const v4r = useV4Reader({
+    enabled: v4,
+    store,
+    engine,
+    version,
+    behavior,
+    accounts,
+    selfAddresses: own,
+    contacts: contactSet,
+    now,
+    view,
+    whyNames,
+    wiring: reader,
+    onIntent: (intent, ids) => onIntent(intent, ids),
+    openCompose: (kind, threadId, messageId) =>
+      void openCompose(kind, threadId, undefined, undefined, messageId),
+    act: (kind, ids) => void shell.current?.act(kind, ids),
+    schedule: (id) => createEvent(id),
+    canSchedule: !!spine,
+  });
 
   const sidePanel: MailSidePanelProps = {
     store,
@@ -678,7 +701,7 @@ export function MailPage({
           }}
           onCursorChange={setCurrent}
           v4={v4}
-          right={v4 ? <MailPanelCard {...sidePanel} /> : undefined}
+          right={v4 ? <MailPanelCard {...sidePanel} day={v4r.day} /> : undefined}
           readerTaken={!!composer.column || subs !== null || files}
           onCloseReaderSlot={
             subs !== null || files
@@ -689,7 +712,8 @@ export function MailPage({
               : undefined
           }
           renderSelectionActions={labels.selectionActions}
-          renderReader={(threadId, { listEmpty, empty } = { listEmpty: false, empty: null }) => {
+          renderReader={(threadId, ctx = { listEmpty: false, empty: null }) => {
+            const { listEmpty, empty } = ctx;
             // A New message takes the reader column; the list stays beside it (decision 17).
             if (composer.column) return composer.column;
             if (files && engine) {
@@ -725,6 +749,7 @@ export function MailPage({
             }
             // An empty list: inbox zero's next tabs, else a blank reader (spec §4, AC22).
             if (!threadId && listEmpty) return empty;
+            if (ctx.v4) return v4r.render(threadId, ctx.v4, composer.inline(threadId));
             return (
               <MailReader
                 engine={engine}

@@ -65,7 +65,7 @@ export type MessageCardProps = {
 
 const senderName = (m: MailMessage) => m.from.name || m.from.email;
 
-function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) {
+export function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) {
   const [height, setHeight] = useState<number | null>(null);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -82,14 +82,19 @@ function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) {
   return height;
 }
 
-function HtmlBody({
+export function HtmlBody({
   message,
   images,
   trackerBlocking,
   darkSurface,
   onAlwaysImages,
+  chrome = "bar",
 }: Required<Pick<MessageCardProps, "message" | "images" | "trackerBlocking">> &
-  Pick<MessageCardProps, "darkSurface" | "onAlwaysImages">) {
+  Pick<MessageCardProps, "darkSurface" | "onAlwaysImages"> & {
+    /** "bar": today's tracker bar above the mail. "colours" (Mail v4): the reader says
+     *  what was blocked itself, so only the dark-mode colours toggle shows here. */
+    chrome?: "bar" | "colours";
+  }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const height = useIframeHeight(ref);
   const [loadOnce, setLoadOnce] = useState(false);
@@ -104,14 +109,29 @@ function HtmlBody({
   );
   return (
     <div className="flex flex-col gap-2">
-      <TrackerBar
-        trackers={doc.trackers}
-        imagesBlocked={doc.remoteBlocked}
-        senderName={senderName(message)}
-        onLoadImages={() => setLoadOnce(true)}
-        onAlways={onAlwaysImages ? () => onAlwaysImages(message.from.email) : undefined}
-        colours={darkSurface ? { original, onToggle: () => setOriginal((o) => !o) } : null}
-      />
+      {chrome === "colours" ? (
+        darkSurface ? (
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={original}
+              onClick={() => setOriginal((o) => !o)}
+            >
+              Show original colours
+            </Button>
+          </div>
+        ) : null
+      ) : (
+        <TrackerBar
+          trackers={doc.trackers}
+          imagesBlocked={doc.remoteBlocked}
+          senderName={senderName(message)}
+          onLoadImages={() => setLoadOnce(true)}
+          onAlways={onAlwaysImages ? () => onAlwaysImages(message.from.email) : undefined}
+          colours={darkSurface ? { original, onToggle: () => setOriginal((o) => !o) } : null}
+        />
+      )}
       {/* The one sanctioned non-token surface: foreign HTML, sandboxed with
           only the nonce-pinned height reporter; never add allow-same-origin.
           Height is runtime geometry, so the inline style is fine. */}
@@ -127,7 +147,7 @@ function HtmlBody({
   );
 }
 
-function TextBody({ text, quoteOffset }: { text: string; quoteOffset: number | null }) {
+export function TextBody({ text, quoteOffset }: { text: string; quoteOffset: number | null }) {
   const [showQuote, setShowQuote] = useState(false);
   const cut = quoteOffset !== null && quoteOffset > 0 && quoteOffset < text.length;
   const head = cut ? text.slice(0, quoteOffset).trimEnd() : text;
@@ -155,7 +175,7 @@ function TextBody({ text, quoteOffset }: { text: string; quoteOffset: number | n
   );
 }
 
-function Original({
+export function Original({
   messageId,
   loadOriginal,
 }: {

@@ -32,6 +32,7 @@ import type {
 
 import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
+import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
 import { buildV4World, V4_NOW_MS, type V4World } from "./v4-fixture";
@@ -102,6 +103,17 @@ export const MAIL_FIXTURE_SCENARIOS = [
   // tab (`#empty`).
   "grouped",
   "clear",
+  // MV4-3, with `v4`: the reader's lab states (testing/fake-engine-reader-v4.ts): bodies
+  // that download once opened, a failed download, and the invite's variants.
+  "pendingBodies",
+  "bodyError",
+  "inviteNoCal",
+  "inviteRecurring",
+  "inviteAnswered",
+  "inviteUpdated",
+  "inviteCancelled",
+  "invitePast",
+  "rsvpFails",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
@@ -558,6 +570,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     async getThread(threadId): Promise<MailThread | null> {
       const t = threads.get(threadId);
       if (!t) return null;
+      reader?.opened(threadId);
       const sorted = [...t.messages].sort((a, b) => a.dateMs - b.dateMs);
       const newest = sorted[sorted.length - 1];
       const pendingBody = bodyStates.get(threadId);
@@ -589,6 +602,12 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           })),
           listUnsubscribe: m.listUnsubscribe,
           hasInvite: m.hasInvite,
+          ...(reader
+            ? {
+                bodyError: m === newest ? reader.bodyError(threadId) : null,
+                imagesProxied: true,
+              }
+            : {}),
         })),
       };
     },
@@ -840,6 +859,16 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       emit(event);
     },
   };
+  // MV4-3: the v4 reader's invite, read-ahead and body states (after the world is loaded).
+  const reader = v4
+    ? v4ReaderParts({ scenario, now, threads: () => [...threads.values()], bodyStates, touched })
+    : null;
+  if (reader) {
+    engine.getInvite = reader.getInvite;
+    engine.rsvp = reader.rsvp;
+    engine.readAhead = reader.readAhead;
+    engine.unsubscribe ??= reader.unsubscribe;
+  }
   applyScenario(scenario, {
     engine,
     threads: () => all(),

@@ -22,7 +22,7 @@ import { createBulkCommands, type ZeroAge } from "../commands/bulk";
 import { createMailCommands } from "../commands/triage";
 import type { MailDensity } from "../engine/behavior";
 import { useSavedSearches } from "../hooks/use-saved-searches";
-import { mailKeyHint, type MailKeyId } from "../keys";
+import { mailKeyHint, type MailKeyId, V4_READER_KEYS } from "../keys";
 import { showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import { openMailSearch } from "../search/open";
 import { cyclePane, focusIn } from "../shell/panes";
@@ -46,6 +46,7 @@ import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
+import type { V4ReaderSlot } from "../v4/use-v4-reader";
 import { MailHintLine, restHint } from "./hint-line";
 import type { MailBulkAction } from "./mail-bulk-reader";
 import { MailLegendDialog } from "./mail-legend-dialog";
@@ -143,7 +144,7 @@ export type MailShellProps = {
    *  stays blank (spec §4, specs/mail-improve.md AC22). */
   renderReader?: (
     threadId: string | null,
-    ctx: { listEmpty: boolean; empty: ReactNode },
+    ctx: { listEmpty: boolean; empty: ReactNode; v4?: V4ReaderSlot },
   ) => ReactNode;
   /** Runs before the undo key undoes triage: true when it undid something (a send). */
   onUndoFirst?: () => boolean;
@@ -527,6 +528,7 @@ export function MailShell({
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
+    if (!v4 && V4_READER_KEYS.includes(id)) return false;
     onIntent?.(id, t);
   };
 
@@ -590,7 +592,8 @@ export function MailShell({
         onBackToInbox={() => selectView(INBOX)}
       />
     ),
-    reader: () => renderReader?.(sel.cursor, { listEmpty: state.kind !== "rows", empty: null }),
+    reader: (slot) =>
+      renderReader?.(sel.cursor, { listEmpty: state.kind !== "rows", empty: null, v4: slot }),
     readerRef,
     right,
     children: <MailLegendDialog open={legend} onOpenChange={setLegend} />,

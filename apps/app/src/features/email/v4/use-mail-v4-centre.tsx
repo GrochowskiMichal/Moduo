@@ -40,6 +40,7 @@ import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import type { V4List } from "./use-v4-list";
+import type { V4ReaderSlot } from "./use-v4-reader";
 import type { V4TabDef, V4Tabs } from "./use-v4-tabs";
 
 type Act = (
@@ -95,7 +96,8 @@ export type MailV4CentreArgs = {
   otherState: (
     state: Exclude<ReturnType<typeof mailListState>, { kind: "rows" } | { kind: "first_sync" }>,
   ) => ReactNode;
-  reader: () => ReactNode;
+  /** The email slot: the v4 reader, told Full or Split, the order and the way back. */
+  reader: (slot: V4ReaderSlot) => ReactNode;
   readerRef: MailV4CentreProps["readerRef"];
   /** The right card as the page draws it (the side panel's views). */
   right: ReactNode;
@@ -390,12 +392,27 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     note: unavailableNote(a),
     readerOpen: a.fullOpen || a.readerTaken,
     backLabel: title,
-    canBack: a.readerTaken ? !!a.onCloseReaderSlot : a.fullOpen,
+    // An open email has its own Back on its toolbar (MV4-3); Subscriptions keeps this row.
+    canBack: a.readerTaken && !!a.onCloseReaderSlot,
     onBack: () => {
       if (a.readerTaken) a.onCloseReaderSlot?.();
       a.setFullOpen(false);
     },
-    reader: a.reader,
+    reader: () =>
+      a.reader({
+        full,
+        ids: a.list.ids,
+        // "Inbox" from Personal and the other layouts; a tab's name from its tab.
+        backLabel: a.list.group
+          ? a.list.group.name
+          : a.tabbed && a.display.inbox === "tabs" && a.tab.kind !== "personal"
+            ? (a.v4Tabs.all.find(
+                (t) => t.tab.kind === a.tab.kind && t.tab.customTabId === a.tab.customTabId,
+              )?.label ?? title)
+            : title,
+        onBack: () => a.setFullOpen(false),
+        go: (id) => a.setSel((s) => ({ ...s, cursor: id, picked: [] })),
+      }),
     readerRef: a.readerRef,
     children: a.children,
   };
@@ -456,7 +473,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           return undefined;
         },
         /** Esc after the picks: the open email, then an opened group, then Subscriptions. */
-        escape: (): false | undefined => {
+        escape: (event?: KeyboardEvent): false | undefined => {
+          // A menu or sheet took this Esc first (Radix marks it handled): nothing else closes.
+          if (event?.defaultPrevented) return undefined;
           if (full && a.fullOpen) {
             a.setFullOpen(false);
             return undefined;

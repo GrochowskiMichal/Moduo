@@ -201,3 +201,112 @@ export function TodayPanel({
     </div>
   );
 }
+
+/** One event on the day grid: an invite not answered yet is drawn dashed ("ghost"), the
+ *  event it overlaps marked ("clash"), focus time quieter. */
+export type TodayDayEvent = {
+  id: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  look?: "focus" | "ghost" | "clash";
+};
+
+const hourOf = (ms: number) => {
+  const d = new Date(ms);
+  return d.getHours() + d.getMinutes() / 60;
+};
+
+/** Side-by-side columns for events that overlap (the frame's Today rule). */
+function columns(events: readonly TodayDayEvent[]) {
+  const ev = events
+    .map((e) => ({
+      e,
+      a: hourOf(e.startMs),
+      b: Math.max(hourOf(e.endMs), hourOf(e.startMs) + 0.7),
+    }))
+    .sort((x, y) => x.a - y.a);
+  const col: number[] = [];
+  ev.forEach((x, k) => {
+    const used = ev
+      .slice(0, k)
+      .map((y, j) => (y.b > x.a ? col[j] : -1))
+      .filter((c) => c >= 0);
+    let c = 0;
+    while (used.includes(c)) c++;
+    col[k] = c;
+  });
+  return ev.map((x, k) => {
+    const n = Math.max(...ev.map((y, j) => (y.a < x.b && y.b > x.a ? (col[j] ?? 0) : 0))) + 1;
+    return { ...x, col: col[k] ?? 0, n };
+  });
+}
+
+/**
+ * Mail v4 (MV4-3, 31 a): a day as a timeline, for an invite's date: the invite drawn
+ * dashed with "Not answered" and the event it overlaps marked "overlaps the invite".
+ * MV4-5 folds this into the Today view (the right panel's day for any date).
+ */
+export function TodayDayGrid({
+  heading,
+  note,
+  events,
+  fromHour = 9,
+  toHour = 17,
+}: {
+  heading: string;
+  note?: string;
+  events: readonly TodayDayEvent[];
+  fromHour?: number;
+  toHour?: number;
+}) {
+  const hours = Array.from({ length: toHour - fromHour + 1 }, (_, i) => fromHour + i);
+  return (
+    <div className="flex flex-col gap-2 py-1" data-panel-view="today-day">
+      <h3 className="flex items-center gap-1.5 px-2 text-xs font-medium text-subtle-foreground">
+        {heading}
+        <span className="flex-1" />
+        {note}
+      </h3>
+      <ul className="relative" aria-label={`Events on ${heading}`}>
+        {hours.map((h) => (
+          <li key={h} aria-hidden className="h-(--cal-hour-h) border-t border-hairline">
+            <span className="px-2 text-2xs text-subtle-foreground tabular-nums">{h}:00</span>
+          </li>
+        ))}
+        {columns(events).map(({ e, a, b, col, n }) => (
+          <li
+            key={e.id}
+            data-day-event={e.look ?? "event"}
+            // Runtime geometry only (the event's hour and column); colours stay tokens.
+            style={{
+              top: `calc(var(--cal-hour-h) * ${a - fromHour})`,
+              height: `calc(var(--cal-hour-h) * ${b - a})`,
+              left: `calc(3rem + (100% - 3.5rem) * ${col / n})`,
+              width: `calc((100% - 3.5rem) / ${n})`,
+            }}
+            className={cn(
+              "absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs text-foreground",
+              e.look === "ghost"
+                ? "border-dashed border-primary bg-transparent"
+                : e.look === "clash"
+                  ? "border-warning bg-state-active"
+                  : e.look === "focus"
+                    ? "border-transparent bg-muted text-muted-foreground"
+                    : "border-transparent bg-state-active",
+            )}
+          >
+            <span className="text-subtle-foreground tabular-nums">
+              {Math.floor(a)}:{String(Math.round((a % 1) * 60)).padStart(2, "0")}
+            </span>{" "}
+            <b className="font-semibold">{e.title}</b>
+            {e.look === "ghost" ? <div className="text-muted-foreground">Not answered</div> : null}
+            {e.look === "clash" ? (
+              <div className="text-subtle-foreground">overlaps the invite</div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

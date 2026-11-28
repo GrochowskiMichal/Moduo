@@ -52,6 +52,13 @@ const INTENT_KEYS = [
   "email.expand-all",
   "email.allow",
   "email.block",
+  // Mail v4's reader keys (MV4-3); the shell gives them up while v4 is off.
+  "email.maybe",
+  "email.decline",
+  "email.schedule",
+  "email.discuss",
+  "email.assign",
+  "email.print",
 ] as const satisfies readonly MailKeyId[];
 
 export type MailShellKeys = {
@@ -86,7 +93,7 @@ export type MailShellKeys = {
   /** Mail v4 (MV4-2): Enter after a folded sender; false hands it to the default. */
   open?(): false | undefined;
   /** Mail v4: Esc once nothing is picked (the open email, an opened group); false: unhandled. */
-  escape?(): false | undefined;
+  escape?(event?: KeyboardEvent): false | undefined;
   /** Mail v4: ⇧E's "Done all" in a section or group; false falls back to Not done. */
   doneAll?(): false | undefined;
 };
@@ -138,8 +145,8 @@ export function mailShellHandlers(k: MailShellKeys): AppHotkeyHandlers {
     "email.extend-up": () => k.setSel((s) => extendPick(k.ids, s, -1)),
     "email.select": () => k.setSel((s) => togglePick(s)),
     "email.select-all": () => k.selectAll(),
-    "email.clear-selection": () => {
-      if (k.sel.picked.length === 0) return k.escape ? k.escape() : false;
+    "email.clear-selection": (event?: KeyboardEvent) => {
+      if (k.sel.picked.length === 0) return k.escape ? k.escape(event) : false;
       k.setSel((s) => ({ ...s, picked: [] }));
     },
     "email.archive": () => k.actKey("done", k.targets()),

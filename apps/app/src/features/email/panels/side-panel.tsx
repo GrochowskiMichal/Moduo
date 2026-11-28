@@ -8,7 +8,7 @@
 // an overlay over the reader (Esc closes it). This follows live resizes; widening
 // restores the panel as the person left it.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { RightPanel } from "@/components/app/right-panel";
 import { IconButton } from "@/components/ui/icon-button";
@@ -111,20 +111,29 @@ function PanelViews({
   view,
   onChange,
   onHide,
+  day,
 }: {
   props: MailSidePanelProps;
   view: MailPanelView;
   onChange: (view: MailPanelView) => void;
   onHide: () => void;
+  /** Mail v4: Today on another day (an invite's), titled by it. */
+  day?: MailPanelDay | null;
 }) {
   return (
     <RightPanel
       module="email"
       activeId={view}
+      title={day && view === "today" ? day.title : undefined}
       onChange={(id) => onChange(id as MailPanelView)}
       onHide={onHide}
       views={{
-        today: () => <TodayBody {...props} />,
+        today: () =>
+          day ? (
+            <div className="pane-scroll h-full overflow-y-auto">{day.body}</div>
+          ) : (
+            <TodayBody {...props} />
+          ),
         contact: () => <ContactBody {...props} />,
         task: () => <TaskBody {...props} />,
       }}
@@ -211,21 +220,42 @@ export function MailSidePanel(props: MailSidePanelProps) {
  * is the shell's, so this is only the title row and the open view; with the
  * panel hidden it shows the view it will come back with.
  */
-export function MailPanelCard(props: MailSidePanelProps) {
-  const { store } = props;
+export function MailPanelCard(props: MailSidePanelProps & { day?: MailPanelDay | null }) {
+  const { store, day } = props;
   const panel = useMailStore((s) => s.panel, store);
-  const view = panel ?? lastView.get(store) ?? "today";
+  // An invite's day shows Today on that date until the email changes or another view is
+  // picked; the remembered view stays the person's (MV4-3, 31 a).
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  // ⌥1–⌥3 (and anything else that asks for a view) end it too.
+  const asked = useMailStore((s) => s.panelAsked, store);
+  const askedAt = useRef(asked);
+  const dayKey = day?.key ?? null;
+  useEffect(() => {
+    if (asked === askedAt.current) return;
+    askedAt.current = asked;
+    if (dayKey) setDismissed(dayKey);
+  }, [asked, dayKey]);
+  // A new email starts over: the next invite shows its day again.
+  useEffect(() => {
+    if (!dayKey) setDismissed(null);
+  }, [dayKey]);
+  const shown = day && dismissed !== day.key ? day : null;
+  const view = shown ? "today" : (panel ?? lastView.get(store) ?? "today");
   return (
     <div data-mail-panel={view} className="flex h-full min-h-0 flex-col">
       <PanelViews
         props={props}
         view={view}
+        day={shown}
         onChange={(id) => showMailPanel(store, id)}
         onHide={() => toggleMailPanel(store)}
       />
     </div>
   );
 }
+
+/** Mail v4 (MV4-3): Today on an invite's date, as the right panel shows it. */
+export type MailPanelDay = { key: string; title: string; body: ReactNode };
 
 /**
  * Mail v4 (MV4-1): the right card has two switches, Mail's (⌥0, ⌥1–3, the reader's

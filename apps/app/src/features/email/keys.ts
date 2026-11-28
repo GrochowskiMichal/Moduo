@@ -11,7 +11,20 @@ import {
   keysFor,
 } from "@/lib/hotkeys/registry";
 
+import { readMailV4 } from "./v4/flag";
+
 export type MailKeyId = Extract<HotkeyId, `email.${string}`>;
+
+/** Mail v4's reader keys (MV4-3): only v4 lists and binds them; today's Mail leaves them
+ *  to the browser (⌘P stays Print). */
+export const V4_READER_KEYS: readonly MailKeyId[] = [
+  "email.maybe",
+  "email.decline",
+  "email.schedule",
+  "email.discuss",
+  "email.assign",
+  "email.print",
+];
 
 export type MailKeyEntry = { id: MailKeyId; label: string; keys: string[] };
 
@@ -79,6 +92,13 @@ const LEGEND: LegendGroupDef[] = [
       { label: "Set aside", ids: ["email.set-aside"] },
       { label: "Remind me if no reply", ids: ["email.remind"] },
       { label: "Allow · block a new sender", ids: ["email.allow", "email.block"] },
+      // Mail v4: an invite's Maybe and Decline (y accepts it outside New senders).
+      { label: "Invite: Maybe, Decline", ids: ["email.maybe", "email.decline"] },
+      // Mail v4's reader (MV4-3).
+      { label: "Schedule", ids: ["email.schedule"] },
+      { label: "Discuss in chat", ids: ["email.discuss"] },
+      { label: "Assign to a teammate", ids: ["email.assign"] },
+      { label: "Print or Save as PDF", ids: ["email.print"] },
       { label: "Pin · unread", ids: ["email.pin", "email.unread"] },
       { label: "Move · delete", ids: ["email.move", "email.delete"], all: true },
       { label: "Undo", ids: ["email.undo"], all: true, or: true },
@@ -129,6 +149,7 @@ const NOT_ACTIONS = new Set<MailKeyId>(["email.legend", "email.search", "email.c
 
 const PRETTY: Record<string, string> = {
   "Shift+3": "#",
+  "Shift+2": "@",
   "Shift+/": "?",
   Escape: "Esc",
   Enter: "↵",
@@ -176,7 +197,10 @@ export type MailLegendRow = { ids: MailKeyId[]; label: string; keys: string[]; o
 export type MailLegendGroup = { title: string; column: 0 | 1 | 2; rows: MailLegendRow[] };
 
 /** The `?` sheet: every mail key exactly once, in rows grouped into three columns. */
-export function mailLegend(isMac = true): MailLegendGroup[] {
+/** Today's Mail hides v4's reader keys from the ? sheet and ⌘K (MV4-3). */
+const listed = (id: MailKeyId, v4: boolean) => v4 || !V4_READER_KEYS.includes(id);
+
+export function mailLegend(isMac = true, v4 = readMailV4()): MailLegendGroup[] {
   const byId = new Map(mailKeys(isMac).map((e) => [e.id, e]));
   const keysOf = (row: LegendRowDef) =>
     row.show?.(isMac) ??
@@ -187,21 +211,23 @@ export function mailLegend(isMac = true): MailLegendGroup[] {
   return LEGEND.map((g) => ({
     title: g.title,
     column: g.column,
-    rows: g.rows.map((row) => ({
-      ids: row.ids,
-      label: row.label,
-      keys: keysOf(row),
-      ...(row.or ? { or: true } : {}),
-    })),
+    rows: g.rows
+      .filter((row) => row.ids.length === 0 || row.ids.some((id) => listed(id, v4)))
+      .map((row) => ({
+        ids: row.ids,
+        label: row.label,
+        keys: keysOf(row),
+        ...(row.or ? { or: true } : {}),
+      })),
   }));
 }
 
 export type MailPaletteAction = { id: MailKeyId; label: string; shortcut: string };
 
 /** ⌘K's mail actions: the registry's acting keys, with their shortcut. */
-export function mailPaletteActions(isMac = true): MailPaletteAction[] {
+export function mailPaletteActions(isMac = true, v4 = readMailV4()): MailPaletteAction[] {
   return mailKeys(isMac)
-    .filter((e) => !NOT_ACTIONS.has(e.id))
+    .filter((e) => !NOT_ACTIONS.has(e.id) && listed(e.id, v4))
     .map((e) => ({ id: e.id, label: e.label, shortcut: e.keys[0] ?? "" }));
 }
 
