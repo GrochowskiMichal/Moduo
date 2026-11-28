@@ -27,12 +27,14 @@ mod separator;
 mod skeleton;
 mod switch;
 mod text_field;
+mod toast;
 mod toolbar;
 mod tooltip;
 
 /// Registers what the primitives host in every window (the modal layer).
 pub(crate) fn init(cx: &mut gpui_kit::App) {
     modal::init(cx);
+    toast::init(cx);
 }
 
 pub use badge::{Badge, BadgeVariant};
@@ -67,5 +69,9 @@ pub use separator::Separator;
 pub use skeleton::Skeleton;
 pub use switch::{Switch, SwitchSize};
 pub use text_field::{FieldSize, FieldVariant, TextField, TextFieldEvent};
+pub use toast::{
+    toast, undo_toast, Toast, ToastId, ToastKind, ToastLayer, ToastState, TOAST_DURATION,
+    UNDO_TOAST_DURATION,
+};
 pub use toolbar::{Toolbar, ToolbarGap, ToolbarGroup, ToolbarPrimary, ToolbarSpacer};
 pub use tooltip::{tooltip, TooltipView, TOOLTIP_DELAY};
