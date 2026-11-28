@@ -10,19 +10,35 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
 import { MAX_PANEL_VIEWS, panelViewsFor } from "@/lib/panel-registry";
 
-import { createMailSpineCommands, type MailSpinePort } from "../commands/spine";
+import {
+  createMailSpineCommands,
+  type MailSpinePort,
+  type MailThreadLink,
+} from "../commands/spine";
 import { mailLegend } from "../keys";
 import { panelForKey, showMailPanel } from "../panels/side-panel";
+import type { MailTaskDetail } from "../panels/task-view";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { FIXTURE_NOW_MS, generateFixture } from "../testing/fixture";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
+import { titleLine } from "../ui/mail-page-wiring";
 import { resetGroupedSendersForTest } from "./grouped-senders";
-import { dayNote, isAutomatedSender, recentWith } from "./panel-model";
+import {
+  companyKindFor,
+  dayNote,
+  excerptOf,
+  factsFromLinks,
+  isAutomatedSender,
+  personFromContacts,
+  recentWith,
+} from "./panel-model";
 import { V4NoteView } from "./panel-note";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { resetSearchTabsForTest } from "./saved-tabs";
+import { guestsOf } from "./use-v4-reader";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 const settle = async (n = 12) => {
@@ -48,9 +64,10 @@ afterEach(() => {
 });
 
 /** A spine whose writes only log, for `t` and `n`. */
-function fakeSpine(log: string[], fail = false) {
+function fakeSpine(log: string[], fail = false, links: Record<string, MailThreadLink[]> = {}) {
   let n = 0;
   const port: MailSpinePort = {
+    linksFor: async (threadId) => links[threadId] ?? [],
     upsertRef: async () => ({ id: "ref1", created: true }),
     removeRef: async () => {},
     createTask: async (i) => {
@@ -74,7 +91,11 @@ function fakeSpine(log: string[], fail = false) {
 async function mountV4(
   extra: MailFixtureScenario[] = [],
   initialThreadId?: string,
-  opts: { spine?: ReturnType<typeof fakeSpine> } = {},
+  opts: {
+    spine?: ReturnType<typeof fakeSpine>;
+    taskFor?: (taskId: string) => MailTaskDetail | null;
+    completeTask?: (taskId: string, done: boolean) => boolean;
+  } = {},
 ) {
   const scenario: MailFixtureScenario[] = ["v4", ...extra];
   window.localStorage.setItem("moduo:mail:engine", "fixture");
@@ -98,6 +119,8 @@ async function mountV4(
           now={() => V4_NOW_MS}
           initialThreadId={initialThreadId}
           spine={opts.spine ?? null}
+          taskFor={opts.taskFor}
+          completeTask={opts.completeTask}
           v4
         />
       </HotkeyScope>
@@ -182,6 +205,110 @@ describe("the panel's words", () => {
         .map((r) => `${r.label}: ${r.keys.join(" ")}`);
     expect(keys(true)).toEqual(["Contact, Today, Task, Details, Note: ⌥1 ⌥2 ⌥3 ⌥4 ⌥5"]);
     expect(keys(false)).toEqual(["Today · Contact · Task: ⌥1 ⌥2 ⌥3"]);
+  });
+});
+
+describe("the panel's reads", () => {
+  it("reads Contacts' facts into Contact, the count from the detail when it came", () => {
+    const who = {
+      contactId: "c1",
+      name: "Ana Ruiz",
+      role: "Marketing lead",
+      company: "Fjordline Ferries",
+      lastTouch: null,
+      openTasks: 7,
+      notes: 0,
+      nextMeeting: "Thu",
+    };
+    const sender = { name: "Ana", email: "ana@fjordline.example" };
+    const self = ["maciej@northwind.studio"];
+    const bare = personFromContacts(sender, who, null, self);
+    expect(bare).toMatchObject({ contact: true, openCount: 7, companyKind: "client" });
+    expect(bare.nextMeeting).toEqual({ id: null, title: "Next meeting", when: "Thu" });
+    const full = personFromContacts(
+      sender,
+      who,
+      {
+        tasks: [{ id: "t", title: "Crops", due: "Fri" }],
+        meetings: [{ id: "e", title: "Weekly", when: "Thu 10:00" }],
+      },
+      self,
+    );
+    expect(full).toMatchObject({ openCount: 1, nextMeeting: { id: "e", title: "Weekly" } });
+    // A free mail provider names no company; your own domain is your team.
+    expect(companyKindFor("someone@gmail.com", ["me@gmail.com"])).toBeNull();
+    expect(companyKindFor("tomasz@northwind.studio", self)).toBe("team");
+  });
+
+  it("reads the email's links into Details: a Done task under any status name, the note's id", () => {
+    const link = (type: string, id: string, label: string) => ({
+      linkId: `l-${id}`,
+      entity: { type, id, label },
+      source: { type, id },
+      target: { type: "email_thread", id: "r" },
+      relationKind: "references" as const,
+    });
+    const facts = factsFromLinks(
+      [link("task", "t9", "Ship it"), link("note", "n4", "Brief"), link("project", "p1", "Spring")],
+      () => ({
+        id: "t9",
+        title: "Ship it",
+        status: "Shipped",
+        due: null,
+        project: null,
+        notes: "",
+        done: true,
+      }),
+    );
+    expect(facts?.task).toMatchObject({ id: "t9", done: true, status: "Shipped" });
+    expect(facts?.note).toEqual({ id: "n4", title: "Brief" });
+    expect(facts?.project).toEqual({ name: "Spring", emails: null });
+    expect(factsFromLinks([], undefined)).toBeNull();
+    // Tasks doesn't know the task yet: no made-up status.
+    expect(factsFromLinks([link("task", "t1", "New")], () => null)?.task?.status).toBeNull();
+  });
+
+  it("names the newest message's sender in the excerpt, you as You", () => {
+    const row = (email: string) => ({
+      snippet: "Sounds good. See you Thursday.",
+      senders: [
+        { name: "Ana Ruiz", email: "ana@fjordline.example" },
+        { name: "Maciej", email },
+      ],
+    });
+    expect(excerptOf(row("maciej@northwind.studio"), ["maciej@northwind.studio"])).toBe(
+      "You: “Sounds good.”",
+    );
+    expect(excerptOf(row("tomasz@northwind.studio"), ["maciej@northwind.studio"])).toBe(
+      "Maciej: “Sounds good.”",
+    );
+  });
+
+  it("invites everyone on the conversation but you with ⇧C, once each (AC48)", () => {
+    const p = (name: string, email: string) => ({ name, email });
+    const thread = {
+      messages: [
+        {
+          from: p("Ana Ruiz", "ana@fjordline.example"),
+          to: [p("Maciej", "maciej@northwind.studio")],
+          cc: [p("Tomasz", "tomasz@northwind.studio")],
+        },
+        {
+          from: p("Maciej", "maciej@northwind.studio"),
+          to: [p("Ana", "ANA@fjordline.example")],
+          cc: [],
+        },
+      ],
+    } as never;
+    expect(guestsOf(thread, ["maciej@northwind.studio"])).toEqual([
+      { email: "ana@fjordline.example", name: "Ana Ruiz" },
+      { email: "tomasz@northwind.studio", name: "Tomasz" },
+    ]);
+  });
+
+  it("keeps a subject a title line in the note it seeds", () => {
+    expect(titleLine("1. Kickoff")).toBe("\\1. Kickoff");
+    expect(titleLine("Spring campaign")).toBe("Spring campaign");
   });
 });
 
@@ -275,6 +402,60 @@ describe("Contact (AC42, AC43, #contact)", () => {
   });
 });
 
+describe("Contact outside the fixture's world", () => {
+  it("re-reads Contacts when they change: a sender just added shows as a contact", async () => {
+    window.localStorage.setItem("moduo:mail:engine", "fixture");
+    window.localStorage.setItem("moduo:mail:fixture-scenario", "");
+    const engine = createFakeMailEngine({
+      fixture: generateFixture({ messages: 120 }),
+      now: () => FIXTURE_NOW_MS,
+    });
+    const store = createMailStore({
+      engine,
+      accounts: await engine.listAccounts(),
+      counts: await engine.counts(),
+    });
+    const page = await engine.listThreads({ view: { kind: "unified", role: "inbox" }, limit: 5 });
+    const first = page.rows[0]!;
+    const who = (known: boolean) => async (_address: string) =>
+      known
+        ? {
+            contactId: "c1",
+            name: "Known Person",
+            role: "Buyer",
+            company: "Acme",
+            lastTouch: null,
+            openTasks: 0,
+            notes: 0,
+            nextMeeting: null,
+          }
+        : null;
+    const ui = (known: boolean) => (
+      <TooltipProvider>
+        <HotkeyScope scope="email">
+          <MailPage
+            store={store}
+            compose={createFakeCompose()}
+            now={() => FIXTURE_NOW_MS}
+            initialThreadId={first.threadId}
+            whoFor={who(known)}
+            v4
+          />
+        </HotkeyScope>
+      </TooltipProvider>
+    );
+    const { rerender } = render(ui(false));
+    await settle();
+    act(() => store.setState({ panel: "contact" }));
+    await settle();
+    expect(panel()!.textContent).toContain("Not in your contacts");
+    rerender(ui(true));
+    await settle();
+    expect(panel()!.textContent).toContain("Known Person");
+    expect(panel()!.textContent).not.toContain("Not in your contacts");
+  });
+});
+
 describe("Today, Task, Details (AC43, AC44, AC46)", () => {
   it("Today is the day from Calendar, titled by its date (#today)", async () => {
     const { store } = await mountV4([], "v4:t1");
@@ -326,6 +507,40 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     );
   });
 
+  it("the check on a real task sets the state asked for; a Done task under another name stays Done", async () => {
+    const asked: string[] = [];
+    const link = {
+      linkId: "l1",
+      entity: { type: "task", id: "task-9", label: "Ship it" },
+      source: { type: "task", id: "task-9" },
+      target: { type: "email_thread", id: "ref1" },
+      relationKind: "references" as const,
+    };
+    const spine = fakeSpine([], false, { "v4:t2": [link] });
+    const { store } = await mountV4([], "v4:t2", {
+      spine,
+      taskFor: (id) => ({
+        id,
+        title: "Ship it",
+        status: "Shipped",
+        due: null,
+        project: null,
+        notes: "",
+        done: true,
+      }),
+      completeTask: (id, done) => (asked.push(`${id}:${done}`), true),
+    });
+    act(() => showMailPanel(store, "task"));
+    await settle();
+    const check = within(panel()!).getByRole("button", { name: "Mark the task not done" });
+    expect(check.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(check);
+    await settle();
+    // Reopening asks Tasks for "not done" and leaves the email where it is.
+    expect(asked).toEqual(["task-9:false"]);
+    expect(title()).toBe("Can we meet next week about the rebrand?");
+  });
+
   it("t opens the task it made in Task; a failure says so with Retry (AC46, 2a:panel-taskfail)", async () => {
     const log: string[] = [];
     await mountV4([], "v4:t2", { spine: fakeSpine(log) });
@@ -366,16 +581,25 @@ describe("Today, Task, Details (AC43, AC44, AC46)", () => {
     await settle();
     expect(await engine.threadNote?.("v4:t1")).toBe("Call Thursday.");
     expect(within(p).getByRole("button", { name: /Link to…/ })).toBeTruthy();
-    // No agent acted on Sam's email: no History, no note yet.
-    act(() => store.setState({ panel: "details" }));
+  });
+
+  it("Details leaves out History when no agent acted, and what the email doesn't touch", async () => {
+    const { store } = await mountV4([], "v4:t2");
+    act(() => showMailPanel(store, "details"));
+    await settle();
+    const p = panel()!;
+    expect(within(p).queryByRole("region", { name: "History" })).toBeNull();
+    expect(within(p).queryByRole("region", { name: "Task" })).toBeNull();
+    expect(
+      (within(p).getByRole("textbox", { name: "Your note on this email" }) as HTMLTextAreaElement)
+        .value,
+    ).toBe("");
   });
 
   it("the summary line under the subject opens Details", async () => {
     const { store } = await mountV4([], "v4:t1");
     expect(view()).toBe("contact");
-    const line = reader()!.querySelector<HTMLElement>("[data-summary-line]");
-    if (line) fireEvent.click(line);
-    else fireEvent.click(within(reader()!).getByRole("button", { name: /Task: Send two harbour/ }));
+    fireEvent.click(reader()!.querySelector<HTMLElement>("[data-reader-summary]")!);
     await settle();
     expect(store.getState().panel).toBe("details");
   });
@@ -385,9 +609,24 @@ describe("Note (AC53, #note)", () => {
   it("n makes a Notes note from the email, quoting the selection, and opens it with ← email", async () => {
     const log: string[] = [];
     await mountV4([], "v4:t1", { spine: fakeSpine(log) });
+    // Select a sentence of the newest message (a text body, in the page).
+    const root = reader()!;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+    while (node && !(node.textContent ?? "").includes("Legal also needs")) node = walker.nextNode();
+    expect(node).toBeTruthy();
+    const text = node!.textContent ?? "";
+    const from = text.indexOf("Legal also needs");
+    const range = document.createRange();
+    range.setStart(node!, from);
+    range.setEnd(node!, text.indexOf(",", from));
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
     press("n");
     await settle();
-    expect(log[0]).toBe("note Spring campaign: hero photos and the launch date | ");
+    expect(log[0]).toBe(
+      "note Spring campaign: hero photos and the launch date | > Legal also needs the final copy by Thursday noon",
+    );
     expect(view()).toBe("note");
     const p = panel()!;
     expect(p.textContent).toContain("Linked to this email, in Notes → Inbox");
@@ -408,6 +647,7 @@ describe("Note (AC53, #note)", () => {
           title: "Spring campaign: hero photos and the launch date",
           quote: "Legal also needs the final copy by Thursday noon.",
           place: "Inbox",
+          titleLine: false,
         }}
       />,
     );

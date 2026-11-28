@@ -230,7 +230,7 @@ function Known({
       ) : null}
       <Head person={person} line={role} />
       <PanelSection title={`Open work with ${firstName(person.name)}`} aside={person.openCount}>
-        {work.length ? (
+        {person.openCount > 0 ? (
           work.map((w) => (
             <PanelRow
               key={w.id}
@@ -272,17 +272,18 @@ function Known({
           <PanelRow icon={<Users />} label={person.company} meta={companyMeta(person)} />
         </PanelSection>
       ) : null}
-      {a.onOpenContact ? (
-        <Button
-          size="sm"
-          variant="outline"
-          className="self-start"
-          onClick={() => person.contactId && a.onOpenContact?.(person.contactId)}
-        >
-          Open in Contacts
-        </Button>
+      {a.onOpenContact && person.contactId ? (
+        <OpenInContacts id={person.contactId} onOpen={a.onOpenContact} />
       ) : null}
     </>
+  );
+}
+
+function OpenInContacts({ id, onOpen }: { id: string; onOpen: (contactId: string) => void }) {
+  return (
+    <Button size="sm" variant="outline" className="self-start" onClick={() => onOpen(id)}>
+      Open in Contacts
+    </Button>
   );
 }
 
@@ -346,7 +347,14 @@ export function V4ContactView({
       {person.automated ? (
         <Automated person={person} mail={mail} nowMs={nowMs} a={actions} />
       ) : person.contact ? (
-        <Known person={person} mail={mail} nowMs={nowMs} offline={offline} a={actions} />
+        <Known
+          key={person.email}
+          person={person}
+          mail={mail}
+          nowMs={nowMs}
+          offline={offline}
+          a={actions}
+        />
       ) : (
         <Unknown person={person} mail={mail} nowMs={nowMs} a={actions} />
       )}

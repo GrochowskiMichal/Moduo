@@ -146,9 +146,11 @@ function TaskBody({
         </h3>
       </div>
       <section aria-label="Task facts" className="flex flex-col">
-        <Fact label="Status">
-          <span className="text-xs text-foreground">{task.status}</span>
-        </Fact>
+        {task.status ? (
+          <Fact label="Status">
+            <span className="text-xs text-foreground">{task.status}</span>
+          </Fact>
+        ) : null}
         <Fact label="Due">
           <span className="text-xs text-foreground">{task.due ?? "No date"}</span>
         </Fact>
@@ -221,11 +223,18 @@ function PrivateNote({
   useLayoutEffect(() => {
     latest.current = { draft, value, onSave };
   });
+  // What this field last saved, so leaving right after a save doesn't save it twice.
+  const savedText = useRef(value);
+  const save = (text: string) => {
+    if (text === latest.current.value || text === savedText.current) return;
+    savedText.current = text;
+    onSave(text);
+  };
   // Leaving the email (or the view) keeps what was typed.
   useEffect(
     () => () => {
       const l = latest.current;
-      if (l.draft !== l.value) l.onSave(l.draft);
+      if (l.draft !== l.value && l.draft !== savedText.current) l.onSave(l.draft);
     },
     [],
   );
@@ -238,9 +247,7 @@ function PrivateNote({
         value={draft}
         placeholder="A note only you see"
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== value) onSave(draft);
-        }}
+        onBlur={() => save(draft)}
         className="field-sizing-content min-h-(--ctrl-h) resize-none text-sm"
       />
       <span className="text-2xs text-subtle-foreground">
@@ -256,9 +263,12 @@ export function V4DetailsView({
   note,
   onLink,
   onOpenTask,
+  onOpenNote,
   linkKey,
 }: {
   facts: V4PanelFacts;
+  /** The linked note opens in Note. */
+  onOpenNote?: () => void;
   /** An email is open. */
   open: boolean;
   /** The private note; absent when the engine can't keep one. */
@@ -325,7 +335,7 @@ export function V4DetailsView({
       ) : null}
       {linked ? (
         <PanelSection title="Note">
-          <PanelRow icon={<NotebookPen />} label={linked.title} meta="Notes" />
+          <PanelRow icon={<NotebookPen />} label={linked.title} meta="Notes" onClick={onOpenNote} />
         </PanelSection>
       ) : null}
       {chat ? (

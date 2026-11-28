@@ -5,6 +5,11 @@
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import type { MailThreadLink } from "../commands/spine";
+import type { MailContactDetail } from "../panels/contact-view";
+import type { MailTaskDetail } from "../panels/task-view";
+import type { MailWho } from "../reader/who-card";
+
 /** The sender as Contact shows them (Contacts' facts, or the fixture's stand-in). */
 export type V4PanelPerson = {
   name: string;
@@ -32,8 +37,8 @@ export type V4PanelTask = {
   id: string;
   title: string;
   done: boolean;
-  /** "To do". */
-  status: string;
+  /** "To do"; null when Tasks doesn't know the task (yet). */
+  status: string | null;
   /** "Fri 28 Nov" (Task), "Fri" (Details). */
   due: string | null;
   dueShort: string | null;
@@ -51,7 +56,8 @@ export type V4PanelFacts = {
   project: { name: string; emails: number | null } | null;
   people: { name: string; email: string; kind: "Contact" | "Teammate" }[];
   event: { title: string; when: string } | null;
-  note: { title: string } | null;
+  /** The note linked to the email; its id opens it in Note. */
+  note: { id: string | null; title: string } | null;
   chat: { channel: string; excerpt: string; when: string } | null;
   /** Only when an agent acted (MV4-11 writes the agents line). */
   history: { label: string; when: string; agent: boolean }[];
@@ -77,11 +83,129 @@ export function isAutomatedSender(email: string, row?: Pick<MailThreadRow, "tab"
   return row?.tab === "notifications" || row?.tab === "newsletters";
 }
 
-/** "Your team" when the address shares a domain with one of your accounts, else "Client". */
-export function companyKindFor(email: string, selfAddresses: readonly string[]): "client" | "team" {
+/** Mail providers anyone can sign up to: sharing one says nothing about a company. */
+const FREE_MAIL =
+  /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|fastmail|hey|zoho|mail|yandex)\./;
+
+/** "Your team" when the address shares your accounts' own domain, "Client" for another
+ *  company's; null on a free mail provider, where the domain names no company. */
+export function companyKindFor(
+  email: string,
+  selfAddresses: readonly string[],
+): "client" | "team" | null {
   const domain = (a: string) => a.split("@")[1]?.toLowerCase() ?? "";
-  const mine = new Set(selfAddresses.map(domain).filter(Boolean));
-  return mine.has(domain(email)) ? "team" : "client";
+  const theirs = domain(email);
+  if (!theirs || FREE_MAIL.test(theirs)) return null;
+  const mine = new Set(selfAddresses.map(domain).filter((d) => d && !FREE_MAIL.test(d)));
+  return mine.has(theirs) ? "team" : "client";
+}
+
+/** Contacts' facts as Contact shows them (the who-card's read and the side panel's). */
+export function personFromContacts(
+  sender: { name: string; email: string },
+  who: MailWho,
+  detail: Pick<MailContactDetail, "tasks" | "meetings"> | null,
+  self: readonly string[],
+): V4PanelPerson {
+  const meeting = detail?.meetings[0] ?? null;
+  const next = meeting
+    ? { id: meeting.id, title: meeting.title, when: meeting.when }
+    : who.nextMeeting
+      ? { id: null, title: "Next meeting", when: who.nextMeeting }
+      : null;
+  return {
+    name: who.name || sender.name || sender.email,
+    email: sender.email,
+    role: who.role,
+    company: who.company,
+    companyKind: who.company ? companyKindFor(sender.email, self) : null,
+    contact: true,
+    automated: false,
+    contactId: who.contactId,
+    openWork: detail?.tasks ?? [],
+    openCount: detail ? detail.tasks.length : who.openTasks,
+    nextMeeting: next,
+    companyPeople: null,
+  };
+}
+
+/** A sender Contacts doesn't know: a person to add, or an automated sender. */
+export function strangerFrom(
+  sender: { name: string; email: string },
+  row: Pick<MailThreadRow, "tab"> | null,
+): V4PanelPerson {
+  return {
+    name: sender.name.trim() || sender.email,
+    email: sender.email,
+    role: null,
+    company: null,
+    companyKind: null,
+    contact: false,
+    automated: isAutomatedSender(sender.email, row),
+    contactId: null,
+    openWork: [],
+    openCount: 0,
+    nextMeeting: null,
+    companyPeople: null,
+  };
+}
+
+/** The real modules' facts about the email: its links, with the linked task from Tasks.
+ *  Null with no links. A project's email count, an event's time, the chat and History
+ *  aren't in the links yet (the spec's Engine lane). */
+export function factsFromLinks(
+  links: readonly MailThreadLink[],
+  taskFor: ((taskId: string) => MailTaskDetail | null) | undefined,
+): V4PanelFacts | null {
+  if (links.length === 0) return null;
+  const of = (type: string) => links.filter((l) => l.entity.type === type);
+  const label = (l: MailThreadLink | undefined, fallback: string) => l?.entity.label ?? fallback;
+  const t = of("task")[0];
+  const project = of("project")[0];
+  const event = of("calendar_event")[0];
+  const note = of("note")[0];
+  return {
+    ...NO_FACTS,
+    task: t ? taskFromTasks(t, taskFor?.(t.entity.id) ?? null) : null,
+    project: project ? { name: label(project, "Project"), emails: null } : null,
+    people: of("contact").map((l) => ({
+      name: label(l, "Contact"),
+      email: l.entity.id,
+      kind: "Contact" as const,
+    })),
+    event: event ? { title: label(event, "Event"), when: "" } : null,
+    note: note ? { id: note.entity.id, title: label(note, "Note") } : null,
+  };
+}
+
+function taskFromTasks(link: MailThreadLink, detail: MailTaskDetail | null): V4PanelTask {
+  return {
+    id: link.entity.id,
+    title: detail?.title ?? link.entity.label ?? "Task",
+    done: detail?.done ?? false,
+    status: detail?.status ?? null,
+    due: detail?.due ?? null,
+    dueShort: detail?.due ?? null,
+    assignee: null,
+    project: detail?.project ?? null,
+    newReplyAtMs: null,
+    offline: false,
+  };
+}
+
+/** "Ana: “Could we see two more crops…?”": the newest message's first sentence, by
+ *  whoever sent it ("You" when it was you). */
+export function excerptOf(
+  row: Pick<MailThreadRow, "snippet" | "senders"> | null,
+  self: readonly string[],
+): string | null {
+  const text = row?.snippet?.trim();
+  if (!row || !text) return null;
+  const first = text.match(/^.*?[.?!](\s|$)/)?.[0]?.trim() ?? text;
+  const by = row.senders.at(-1);
+  if (!by) return `“${first}”`;
+  const mine = self.some((a) => a.toLowerCase() === by.email.toLowerCase());
+  return `${mine ? "You" : firstName(by.name || by.email)}: “${first}”`;
 }
 
 /** The person's conversations for Contact: newest first, the open one left out when

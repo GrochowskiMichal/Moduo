@@ -22,6 +22,8 @@ export type MailTaskDetail = {
   due: string | null;
   project: string | null;
   notes: string;
+  /** In a Done-category status (any of Tasks' done statuses, whatever its name). */
+  done?: boolean;
 };
 
 export type TaskViewProps = {

@@ -111,8 +111,9 @@ export type UseV4ReaderArgs = {
   onIntent: (intent: MailKeyId, threadIds: string[]) => void;
   openCompose: (kind: ComposeKind, threadId: string, messageId?: string) => void;
   act: (kind: MailOpInput["kind"], threadIds: string[]) => void;
-  /** ⇧C (Schedule): an event from the email (Calendar's create, linked); only with the spine. */
-  schedule: (threadId: string) => void;
+  /** ⇧C (Schedule): an event from the email with its people as guests (Calendar's create,
+   *  linked, AC48); only with the spine. */
+  schedule: (threadId: string, guests: { email: string; name?: string }[]) => void;
   canSchedule: boolean;
   /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */
   sendAgain?: (threadId: string) => void;
@@ -129,7 +130,16 @@ export function useV4Reader(a: UseV4ReaderArgs) {
   const more = a.wiring.props.more;
   const sendNotes = a.wiring.props.sendNotes ?? null;
   const screened = !!a.wiring.props.who?.screened;
-  const schedule = a.canSchedule ? a.schedule : undefined;
+  const engine = a.engine;
+  const selfAddresses = a.selfAddresses;
+  /** ⇧C: everyone on the conversation but you is a guest. */
+  const schedule = a.canSchedule
+    ? (threadId: string) =>
+        void (engine ? engine.getThread(threadId) : Promise.resolve(null)).then(
+          (thread) => a.schedule(threadId, guestsOf(thread, selfAddresses)),
+          () => a.schedule(threadId, []),
+        )
+    : undefined;
 
   const onAction = (action: V4ReaderAction, thread: MailThread) => {
     const row = thread.row;
@@ -254,6 +264,23 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       : null;
 
   return { render, onKey, day: panelDay, world };
+}
+
+/** The conversation's people but you, once each: the guests ⇧C invites (AC48). */
+export function guestsOf(
+  thread: Pick<MailThread, "messages"> | null,
+  self: readonly string[],
+): { email: string; name?: string }[] {
+  const mine = new Set(self.map((x) => x.toLowerCase()));
+  const out = new Map<string, { email: string; name?: string }>();
+  for (const m of thread?.messages ?? []) {
+    for (const p of [m.from, ...m.to, ...m.cc]) {
+      const email = p.email.trim().toLowerCase();
+      if (!email || mine.has(email) || out.has(email)) continue;
+      out.set(email, p.name?.trim() ? { email, name: p.name.trim() } : { email });
+    }
+  }
+  return [...out.values()];
 }
 
 /** "5 events, 1 h free" between 9:00 and 17:00 (the Today view's heading). */

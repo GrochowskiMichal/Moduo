@@ -3,6 +3,7 @@
 // composer's aliases/snippets/contacts, the custom tabs and "Add as contact". Needs a
 // <TasksProvider> above it (the Tasks inbox and today's tasks).
 
+import { taskCategoryOf } from "@contracts/vocabularies";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
@@ -314,12 +315,13 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     [taskCommands],
   );
 
-  // Mail v4's Task view: the check on the email's task (MV4-5).
+  // Mail v4's Task view: the check on the email's task (MV4-5). It sets the state asked
+  // for, so a task already there (Done under any status name) is left as it is.
   const completeTask = useCallback(
-    (taskId: string) => {
+    (taskId: string, done: boolean) => {
       const task = liveTasks.find((t) => t.id === taskId);
       if (!task) return false;
-      taskCommands.toggleDone(task);
+      if ((taskCategoryOf(task) === "done") !== done) taskCommands.toggleDone(task);
       return true;
     },
     [liveTasks, taskCommands],

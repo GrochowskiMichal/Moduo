@@ -37,15 +37,16 @@ const BRIDGE: NotesEditorBridge = {
 export default function V4NoteEditorPane({
   noteId,
   title,
-  seeded,
+  titleLine,
   belowTitle,
   fallback,
 }: {
   noteId: string;
   title: string;
-  /** Made with a body (the quote): its document already starts with the title line, so
-   *  the editor mustn't write one in before the pull lands (it would race the sync). */
-  seeded: boolean;
+  /** Made with no body, so its document has no title line: the editor writes one. A note
+   *  made with a quote (seeded with its title line) or linked earlier gets none, since a
+   *  write before the pull lands would race the sync. */
+  titleLine: boolean;
   belowTitle: ReactNode;
   /** Shown without a workspace to sync with (signed out, a test). */
   fallback: ReactNode;
@@ -72,7 +73,7 @@ export default function V4NoteEditorPane({
       workspaceId={workspaceId}
       noteId={noteId}
       titleForLabel={title}
-      repairTitle={seeded ? null : title}
+      repairTitle={titleLine ? title : null}
       onTitleDerived={(next) => {
         const t = next.trim();
         if (!t || t === renamed.current) return;

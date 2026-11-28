@@ -16,6 +16,7 @@ import {
   NO_FACTS,
   type V4PanelFacts,
   type V4PanelPerson,
+  type V4PanelTask,
 } from "./panel-model";
 import type { V4ReaderWork } from "./reader-model";
 
@@ -149,57 +150,56 @@ function fixturePanel(
       companyKind: p.company ? (team ? "team" : "client") : null,
       contact: !!c?.contact,
       automated: !!p.automated,
-      contactId: null,
+      contactId: c?.contact ? `fixture:${key}` : null,
       openWork: (c?.openWork ?? []).map((w, i) => ({ id: `${key}:${i}`, ...w })),
       openCount: c?.openCount ?? c?.openWork.length ?? 0,
       nextMeeting: c?.nextMeeting ? { id: null, ...c.nextMeeting } : null,
       companyPeople: c?.companyPeople ?? null,
     };
   };
+  type Extras = ReturnType<FixtureMod["v4Extras"]>[string];
+  const name = (k: Key) => src.people[k].name;
+  const offline = scenario.includes("taskOffline");
+  const fixtureTask = (threadId: string, t: NonNullable<Extras["task"]>): V4PanelTask => ({
+    id: `fixture:${threadId}`,
+    title: t.title,
+    done: t.status === "done",
+    status: STATUS[t.status] ?? t.status,
+    due: t.due ? dateLong(noon(t.due)) : null,
+    dueShort: t.due ? when(noon(t.due)) : null,
+    assignee: { name: t.assignee === "me" ? "You" : name(t.assignee), you: t.assignee === "me" },
+    project: t.project,
+    newReplyAtMs: t.newReplyAtMs ?? null,
+    offline,
+  });
+  const linked = (links: NonNullable<Extras["links"]>): Partial<V4PanelFacts> => ({
+    project: links.project ?? null,
+    people: (links.people ?? []).map((k) => ({
+      name: name(k),
+      email: src.people[k].email,
+      kind:
+        (src.people[k] as { company?: string }).company === "Northwind Studio"
+          ? ("Teammate" as const)
+          : ("Contact" as const),
+    })),
+    event: links.event
+      ? {
+          title: links.event.title,
+          when: `${when(links.event.startMs)} ${clock(links.event.startMs)}`,
+        }
+      : null,
+    note: links.note ? { id: null, title: links.note.title } : null,
+    chat: links.chat
+      ? { channel: links.chat.channel, excerpt: links.chat.excerpt, when: when(links.chat.atMs) }
+      : null,
+  });
   const facts = (threadId: string): V4PanelFacts | null => {
     const x = src.all[threadId];
     if (!x) return null;
-    const t = x.task;
-    const name = (k: Key) => src.people[k].name;
-    const links = x.links ?? {};
     return {
       ...NO_FACTS,
-      task: t
-        ? {
-            id: `fixture:${threadId}`,
-            title: t.title,
-            done: t.status === "done",
-            status: STATUS[t.status] ?? t.status,
-            due: t.due ? dateLong(noon(t.due)) : null,
-            dueShort: t.due ? when(noon(t.due)) : null,
-            assignee: {
-              name: t.assignee === "me" ? "You" : name(t.assignee),
-              you: t.assignee === "me",
-            },
-            project: t.project,
-            newReplyAtMs: t.newReplyAtMs ?? null,
-            offline: scenario.includes("taskOffline"),
-          }
-        : null,
-      project: links.project ?? null,
-      people: (links.people ?? []).map((k) => ({
-        name: name(k),
-        email: src.people[k].email,
-        kind:
-          (src.people[k] as { company?: string }).company === "Northwind Studio"
-            ? "Teammate"
-            : "Contact",
-      })),
-      event: links.event
-        ? {
-            title: links.event.title,
-            when: `${when(links.event.startMs)} ${clock(links.event.startMs)}`,
-          }
-        : null,
-      note: links.note ?? null,
-      chat: links.chat
-        ? { channel: links.chat.channel, excerpt: links.chat.excerpt, when: when(links.chat.atMs) }
-        : null,
+      ...linked(x.links ?? {}),
+      task: x.task ? fixtureTask(threadId, x.task) : null,
       history: (x.history ?? []).map((h) => ({
         label: h.label,
         when: clock(h.atMs),

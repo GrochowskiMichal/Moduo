@@ -630,7 +630,7 @@ function TitleLinePlugin({ title, booted }: { title: string | null; booted: bool
  * at its bottom edge, re-measured on every editor update and every resize
  * (a title that wraps to a second line pushes the line down with it).
  */
-function BelowTitleSlot({ children, compact }: { children: ReactNode; compact: boolean }) {
+function BelowTitleSlot({ children, inset }: { children: ReactNode; inset: string }) {
   const [editor] = useLexicalComposerContext();
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
@@ -658,7 +658,7 @@ function BelowTitleSlot({ children, compact }: { children: ReactNode; compact: b
   }, [editor]);
   if (top === null) return null;
   return (
-    <div className={cn("absolute inset-x-0 pt-1", compact ? "px-0" : "px-6")} style={{ top }}>
+    <div className={cn("absolute inset-x-0 pt-1", inset)} style={{ top }}>
       {children}
     </div>
   );
@@ -771,6 +771,22 @@ function InsertEntityChipPlugin({ noteId, editable }: { noteId: string; editable
   return null;
 }
 
+/** The editor's spacing on a page and in a side panel (`compact`). */
+const PAGE_LOOK = {
+  pane: "",
+  body: "px-6 pt-10 pb-12",
+  placeholder: "top-10 px-6 font-display text-3xl",
+  inset: "px-6",
+  footer: "px-6 pb-12",
+};
+const COMPACT_LOOK = {
+  pane: "notes-editor-compact",
+  body: "px-0 pt-0 pb-4",
+  placeholder: "top-0 px-0 text-md",
+  inset: "px-0",
+  footer: "px-0 pb-4",
+};
+
 export function NoteEditor({
   engine,
   workspaceId,
@@ -784,8 +800,10 @@ export function NoteEditor({
   fullWidth = false,
   belowTitle,
   footer,
-  compact = false,
+  compact,
 }: Props) {
+  // The page's look, or a side panel's (no margins, the title at the body's emphasis).
+  const look = compact ? COMPACT_LOOK : PAGE_LOOK;
   const { userId, runtime } = useAuth();
   const keysHintId = useId();
   // The writing surface (NR-4): block handles, `[[`, ⌘K links. A view-only
@@ -929,10 +947,7 @@ export function NoteEditor({
     <div
       ref={paneRef}
       data-meta-line={belowTitle ? "" : undefined}
-      className={cn(
-        "pane-scroll notes-editor-v2 relative h-full min-h-0 overflow-auto",
-        compact && "notes-editor-compact",
-      )}
+      className={cn("pane-scroll notes-editor-v2 relative h-full min-h-0 overflow-auto", look.pane)}
     >
       <div
         data-note-column=""
@@ -954,7 +969,7 @@ export function NoteEditor({
                       aria-describedby={editable ? keysHintId : undefined}
                       className={cn(
                         "w-full text-base leading-relaxed text-foreground outline-none",
-                        compact ? "px-0 pt-0 pb-4" : "px-6 pt-10 pb-12",
+                        look.body,
                       )}
                     />
                   </div>
@@ -963,7 +978,7 @@ export function NoteEditor({
                   <div
                     className={cn(
                       "pointer-events-none absolute inset-x-0 font-semibold text-muted-foreground/60",
-                      compact ? "top-0 px-0 text-md" : "top-10 px-6 font-display text-3xl",
+                      look.placeholder,
                     )}
                   >
                     Untitled
@@ -1062,13 +1077,11 @@ export function NoteEditor({
               <TitleDerivationPlugin doc={session.doc} onTitleDerived={onTitleDerived} />
               {editable ? <TitleLinePlugin title={repairTitle} booted={booted} /> : null}
               {autoFocus && editable ? <AutoFocusPlugin /> : null}
-              {belowTitle ? <BelowTitleSlot compact={compact}>{belowTitle}</BelowTitleSlot> : null}
+              {belowTitle ? <BelowTitleSlot inset={look.inset}>{belowTitle}</BelowTitleSlot> : null}
             </LexicalComposer>
           </LexicalCollaboration>
         </NotesEditorBridgeContext.Provider>
-        {footer ? (
-          <div className={cn("w-full", compact ? "px-0 pb-4" : "px-6 pb-12")}>{footer}</div>
-        ) : null}
+        {footer ? <div className={cn("w-full", look.footer)}>{footer}</div> : null}
         {editable ? (
           <p id={keysHintId} className="sr-only">
             Type slash for blocks and tasks. Option Return opens the block menu, Option F10 the

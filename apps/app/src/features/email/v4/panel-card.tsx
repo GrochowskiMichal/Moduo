@@ -13,10 +13,10 @@ import { toast } from "sonner";
 import { RightPanel } from "@/components/app/right-panel";
 import { Button } from "@/components/ui/button";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
-import type { MailEngine, MailThreadRow } from "@/lib/runtime.types.mail-engine";
+import type { MailAccount, MailEngine, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { undoToast } from "@/lib/undo-toast";
 
-import type { MailSpineCommands, MailThreadLink } from "../commands/spine";
+import type { MailSpineCommands } from "../commands/spine";
 import { cleanTaskTitle } from "../convert";
 import type { MailKeyId } from "../keys";
 import { type MailWithPerson, useMailWithPerson } from "../panels/mail-with-person";
@@ -27,9 +27,9 @@ import {
   showMailPanel,
   toggleMailPanel,
 } from "../panels/side-panel";
-import type { MailTaskDetail } from "../panels/task-view";
 import type { TodayEvent } from "../panels/today-events";
 import { TodayDayGrid } from "../panels/today-panel";
+import type { ReaderMoreActions } from "../reader/more-menu";
 import { bumpThreadLinks, useThreadLinks } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
 import type { MailPanelView, MailStore } from "../store/mail-store";
@@ -38,30 +38,45 @@ import { groupSender } from "./grouped-senders";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
 import { PanelBody } from "./panel-kit";
 import {
-  companyKindFor,
   dayHeading,
   dayHours,
   dayNote,
-  firstName,
-  isAutomatedSender,
+  excerptOf,
+  factsFromLinks,
   NO_FACTS,
   noteBodyFor,
+  personFromContacts,
   recentWith,
   selectionIn,
+  strangerFrom,
   type V4PanelFacts,
   type V4PanelPerson,
   type V4PanelTask,
 } from "./panel-model";
 import { V4NoteView, type V4PanelNote } from "./panel-note";
 import { emailV4PanelViews } from "./panel-views-v4";
-import { V4DetailsView, type V4TaskSource, type V4TaskState, V4TaskView } from "./panel-work";
+import { V4DetailsView, type V4TaskState, V4TaskView } from "./panel-work";
 import type { V4ReaderWorld } from "./use-reader-extras";
 
 const NO_MAIL: MailWithPerson = { rows: [], messages: [] };
 const TASK_FAILED = "Task couldn't be created. Tasks didn't answer.";
+const NOTE_FAILED = "Note couldn't be made. Notes didn't answer.";
 
-/** One async read keyed by `key`, with its state: loading, failed, or its value. */
-function useRead<T>(key: string | null, read: (() => Promise<T>) | null, again: number) {
+type Read<T> = { state: "idle" | "loading" | "ready" | "error"; value: T | null };
+const IDLE: Read<never> = { state: "idle", value: null };
+const LOADING: Read<never> = { state: "loading", value: null };
+const FAILED: Read<never> = { state: "error", value: null };
+
+/**
+ * One async read per key. It re-runs when its source changes (Contacts loaded, a contact
+ * added) or on Retry, and the last answer for the same key stays on screen meanwhile.
+ */
+function useRead<T>(
+  key: string | null,
+  read: (() => Promise<T>) | null,
+  source: unknown,
+  again: number,
+): Read<T> {
   const [got, setGot] = useState<{ key: string; ok: boolean; value: T | null } | null>(null);
   const run = useRef(read);
   useLayoutEffect(() => {
@@ -72,19 +87,22 @@ function useRead<T>(key: string | null, read: (() => Promise<T>) | null, again: 
     const go = run.current;
     if (!key || !go) return;
     let gone = false;
+    // The same answer again changes nothing (no redraw, so no read loop).
+    const put = (ok: boolean, value: T | null) =>
+      setGot((g) =>
+        g && g.key === key && g.ok === ok && Object.is(g.value, value) ? g : { key, ok, value },
+      );
     void go().then(
-      (value) => !gone && setGot({ key: `${key}#${again}`, ok: true, value }),
-      () => !gone && setGot({ key: `${key}#${again}`, ok: false, value: null }),
+      (value) => !gone && put(true, value),
+      () => !gone && put(false, null),
     );
     return () => {
       gone = true;
     };
-  }, [key, has, again]);
-  if (!key || !has) return { state: "idle" as const, value: null };
-  if (!got || got.key !== `${key}#${again}`) return { state: "loading" as const, value: null };
-  return got.ok
-    ? { state: "ready" as const, value: got.value }
-    : { state: "error" as const, value: null };
+  }, [key, has, source, again]);
+  if (!key || !has) return IDLE;
+  if (!got || got.key !== key) return LOADING;
+  return got.ok ? { state: "ready", value: got.value } : FAILED;
 }
 
 /** The open email's row, re-read as the mail changes; the last one stays on screen while
@@ -125,111 +143,238 @@ function senderOf(row: MailThreadRow | null, self: readonly string[]) {
   );
 }
 
-/** Contacts' facts as Contact shows them (the who-card's and the side panel's reads). */
-function personFromContacts(
-  sender: { name: string; email: string },
-  who: MailWho,
-  detail: {
-    tasks: { id: string; title: string; due: string | null }[];
-    meetings: { id: string; title: string; when: string }[];
-  } | null,
-  self: readonly string[],
-): V4PanelPerson {
-  const meeting = detail?.meetings[0] ?? null;
+type Sender = { name: string; email: string };
+
+type ContactInputs = {
+  threadId: string | null;
+  sender: Sender | null;
+  row: MailThreadRow | null;
+  world: V4ReaderWorld;
+  who: Read<MailWho | null>;
+  detail: Read<Parameters<typeof personFromContacts>[2]>;
+  mail: readonly MailThreadRow[];
+  self: readonly string[];
+};
+
+/** Who the email is from: the fixture's stand-in, or Contacts' answer once it's here. */
+function personFor(x: ContactInputs & { sender: Sender }): V4PanelPerson | "loading" | "error" {
+  if (x.world.panel.fixture)
+    return x.world.panel.person(x.sender.email) ?? strangerFrom(x.sender, x.row);
+  if (x.who.state === "loading" || x.who.state === "error") return x.who.state;
+  if (!x.who.value) return strangerFrom(x.sender, x.row);
+  return personFromContacts(x.sender, x.who.value, x.detail.value, x.self);
+}
+
+function contactState(x: ContactInputs): V4ContactState {
+  if (!x.threadId) return { kind: "none" };
+  const sender = x.sender;
+  if (!sender) return { kind: "loading" };
+  const lab = x.world.panel.contactState;
+  const person = lab ?? personFor({ ...x, sender });
+  if (person === "loading") return { kind: "loading" };
+  if (person === "error") return { kind: "error", name: sender.name || sender.email };
+  // A contact's own email is on screen; an unknown or automated sender's mail includes it.
+  const keepOpen = !person.contact || person.automated;
+  return { kind: "person", person, mail: recentWith(x.mail, x.threadId, keepOpen) };
+}
+
+/** Contact's reads: Contacts by address (re-read as Contacts changes), and the mail. */
+function usePanelContact(a: UseV4PanelArgs, row: MailThreadRow | null, sender: Sender | null) {
+  const [again, setAgain] = useState(0);
+  const address = sender?.email.toLowerCase() ?? null;
+  const realKey = a.enabled && address && !a.world.panel.fixture ? address : null;
+  const whoFor = a.base.whoFor;
+  const detailFor = a.base.contactDetailFor;
+  const who = useRead(realKey, realKey && whoFor ? () => whoFor(realKey) : null, whoFor, again);
+  const detail = useRead(
+    realKey,
+    realKey && detailFor ? () => detailFor(realKey) : null,
+    detailFor,
+    again,
+  );
+  const mail = useMailWithPerson(a.engine, a.enabled ? address : null, a.version, NO_MAIL, 0);
+  const state = contactState({
+    threadId: a.base.threadId,
+    sender,
+    row,
+    world: a.world,
+    who,
+    detail,
+    mail: mail.rows,
+    self: a.base.selfAddresses,
+  });
+  return { state, retry: () => setAgain((n) => n + 1) };
+}
+
+/** "Your note on this email" (45 a), kept on this computer by the engine when it can. */
+function usePrivateNote(engine: MailEngine | null, threadId: string | null, enabled: boolean) {
+  // Values first, never `x!.prop` in a closure (docs/gotchas/email.md, React Compiler).
+  const readNote = engine?.threadNote ? engine.threadNote.bind(engine) : null;
+  const saveNote = engine?.setThreadNote ? engine.setThreadNote.bind(engine) : null;
+  const [saved, setSaved] = useState(0);
+  const key = enabled && readNote && saveNote && threadId ? threadId : null;
+  const read = useRead<string | null>(
+    key,
+    key && readNote ? () => readNote(key) : null,
+    engine,
+    saved,
+  );
+  if (!key || !saveNote || read.state !== "ready") return null;
   return {
-    name: who.name || sender.name || sender.email,
-    email: sender.email,
-    role: who.role,
-    company: who.company,
-    companyKind: who.company ? companyKindFor(sender.email, self) : null,
-    contact: true,
-    automated: false,
-    contactId: who.contactId,
-    openWork: detail?.tasks ?? [],
-    openCount: detail ? detail.tasks.length : who.openTasks,
-    nextMeeting: meeting
-      ? { id: meeting.id, title: meeting.title, when: meeting.when }
-      : who.nextMeeting
-        ? { id: null, title: "Next meeting", when: who.nextMeeting }
-        : null,
-    companyPeople: null,
+    key,
+    text: read.value ?? "",
+    onSave: (text: string) =>
+      void saveNote(key, text).then(
+        () => setSaved((n) => n + 1),
+        () => toast.error("Couldn't save your note."),
+      ),
   };
 }
 
-/** A sender Contacts doesn't know: a person to add, or an automated sender. */
-function stranger(
-  sender: { name: string; email: string },
-  row: MailThreadRow | null,
-): V4PanelPerson {
-  return {
-    name: sender.name.trim() || sender.email,
-    email: sender.email,
-    role: null,
-    company: null,
-    companyKind: null,
-    contact: false,
-    automated: isAutomatedSender(sender.email, row),
-    contactId: null,
-    openWork: [],
-    openCount: 0,
-    nextMeeting: null,
-    companyPeople: null,
-  };
-}
-
-/** The real modules' facts about the email: its links, with the linked task from Tasks. */
-function factsFromLinks(
-  links: readonly MailThreadLink[],
-  taskFor: ((taskId: string) => MailTaskDetail | null) | undefined,
-): V4PanelFacts | null {
-  if (links.length === 0) return null;
-  const of = (type: string) => links.filter((l) => l.entity.type === type);
-  const t = of("task")[0];
-  const detail = t ? (taskFor?.(t.entity.id) ?? null) : null;
-  const task: V4PanelTask | null = t
-    ? {
-        id: t.entity.id,
-        title: detail?.title ?? t.entity.label ?? "Task",
-        done: detail?.status === "Done",
-        status: detail?.status ?? "To do",
-        due: detail?.due ?? null,
-        dueShort: detail?.due ?? null,
-        assignee: null,
-        project: detail?.project ?? null,
-        newReplyAtMs: null,
-        offline: false,
-      }
+/** The Task view's state: the task, its check (a pending override until Tasks agrees) and
+ *  "Also mark the email as Done". */
+function usePanelTask(a: UseV4PanelArgs, facts: V4PanelFacts, row: MailThreadRow | null) {
+  const threadId = a.base.threadId;
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [also, setAlso] = useState<Record<string, boolean>>({});
+  const known = facts.task;
+  const knownId = known?.id ?? null;
+  const knownDone = known?.done ?? null;
+  // Tasks caught up: the override goes.
+  useEffect(() => {
+    if (knownId === null || pending[knownId] !== knownDone) return;
+    setPending(({ [knownId]: _done, ...rest }) => rest);
+  }, [knownId, knownDone, pending]);
+  const task: V4PanelTask | null = known
+    ? { ...known, done: pending[known.id] ?? known.done }
     : null;
-  const label = (l: MailThreadLink | undefined) => l?.entity.label ?? null;
-  const project = of("project")[0];
-  const event = of("calendar_event")[0];
-  const note = of("note")[0];
-  return {
-    ...NO_FACTS,
-    task,
-    project: project ? { name: label(project) ?? "Project", emails: null } : null,
-    people: of("contact").map((l) => ({
-      name: l.entity.label ?? "Contact",
-      email: l.entity.id,
-      kind: "Contact" as const,
-    })),
-    event: event ? { title: label(event) ?? "Event", when: "" } : null,
-    note: note ? { title: label(note) ?? "Note" } : null,
+  const alsoDone = task ? (also[task.id] ?? true) : true;
+  const state: V4TaskState = !threadId
+    ? { kind: "none" }
+    : task
+      ? {
+          kind: "task",
+          task,
+          source: {
+            subject: row?.subject ?? "",
+            excerpt: excerptOf(row, a.base.selfAddresses),
+            newReplyAt: task.newReplyAtMs ? clockOf(task.newReplyAtMs) : null,
+          },
+        }
+      : { kind: "no-task" };
+  const complete = () => {
+    if (!task || !threadId) return;
+    const next = !task.done;
+    const real = !task.id.startsWith("fixture:");
+    if (real && !a.completeTask?.(task.id, next)) return;
+    setPending((m) => ({ ...m, [task.id]: next }));
+    if (next && alsoDone) a.done(threadId);
   };
+  const setAlsoDone = (on: boolean) => {
+    if (task) setAlso((m) => ({ ...m, [task.id]: on }));
+  };
+  return { task, state, alsoDone, setAlsoDone, complete };
 }
 
-/** "Ana: “Could we see two more crops of the harbour shot before Friday?”". */
-function excerptOf(row: MailThreadRow | null, sender: { name: string } | null): string | null {
-  const text = row?.snippet?.trim();
-  if (!text) return null;
-  const first = text.match(/^.*?[.?!](\s|$)/)?.[0]?.trim() ?? text;
-  return sender ? `${firstName(sender.name)}: “${first}”` : `“${first}”`;
-}
-
-const clock = (ms: number) => {
+const clockOf = (ms: number) => {
   const d = new Date(ms);
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
+
+/** `t` and `n` in v4: the task made opens in Task, the note made in Note. */
+function usePanelGestures(a: UseV4PanelArgs) {
+  const { store, base, spine, world } = a;
+  const [notes, setNotes] = useState<Record<string, V4PanelNote>>({});
+  const backTo = useRef<MailPanelView>("contact");
+  // The email on screen when an answer lands: the panel follows only that one.
+  const open = useRef(base.threadId);
+  useLayoutEffect(() => {
+    open.current = base.threadId;
+  });
+  const show = (id: string, view: MailPanelView) => {
+    if (open.current === id) showMailPanel(store, view);
+  };
+
+  const makeTask = (id: string) => {
+    const fail = () =>
+      toast.error(TASK_FAILED, {
+        id: "mail-task",
+        action: { label: "Retry", onClick: () => makeTask(id) },
+      });
+    if (world.panel.taskFails) return fail();
+    if (!spine) return;
+    void base.rowOf(id).then(async (r) => {
+      if (!r) return;
+      try {
+        const res = await spine.convert(r);
+        bumpThreadLinks();
+        show(id, "task");
+        undoToast("Task made", {
+          id: "mail-task",
+          onUndo: () => void res.undo().then(bumpThreadLinks, () => {}),
+        });
+      } catch {
+        fail();
+      }
+    });
+  };
+
+  const forget = (id: string) => setNotes(({ [id]: _gone, ...rest }) => rest);
+
+  const makeNote = (id: string) => {
+    if (!spine) return;
+    const quote = selectionIn(document.querySelector("[data-reader-v4]"));
+    const retry = () => makeNote(id);
+    void base.rowOf(id).then(async (r) => {
+      if (!r) return;
+      try {
+        const res = await spine.note(r, { body: noteBodyFor(quote) });
+        bumpThreadLinks();
+        const noteId = res.plan.noteId;
+        if (!noteId) return;
+        const shown = store.getState().panel;
+        if (shown && shown !== "note") backTo.current = shown;
+        setNotes((m) => ({
+          ...m,
+          [id]: {
+            threadId: id,
+            noteId,
+            title: cleanTaskTitle(r.subject),
+            quote,
+            place: "Inbox",
+            titleLine: !quote,
+          },
+        }));
+        show(id, "note");
+        undoToast("Note made", {
+          onUndo: () =>
+            void res.undo().then(
+              () => (bumpThreadLinks(), forget(id)),
+              () => {},
+            ),
+        });
+      } catch {
+        toast.error(NOTE_FAILED, { action: { label: "Retry", onClick: retry } });
+      }
+    });
+  };
+
+  /** v4's t and n; true when it took the key. */
+  const onKey = (intent: MailKeyId, threadIds: string[]): boolean => {
+    const id = threadIds[0];
+    if (!a.enabled || !id || threadIds.length !== 1) return false;
+    if (intent === "email.convert" && (spine || world.panel.taskFails)) {
+      makeTask(id);
+      return true;
+    }
+    if (intent === "email.note" && spine) {
+      makeNote(id);
+      return true;
+    }
+    return false;
+  };
+  return { onKey, notes, backTo };
+}
 
 export type UseV4PanelArgs = {
   enabled: boolean;
@@ -249,294 +394,217 @@ export type UseV4PanelArgs = {
   done: (threadId: string) => void;
   /** Hands a key on to the page (Link to… l). */
   onIntent: (intent: MailKeyId, threadIds: string[]) => void;
-  /** Completes a Tasks task; false when Tasks doesn't have it. */
-  completeTask?: (taskId: string) => boolean;
-  block?: (row: MailThreadRow, sender: { name: string; email: string }) => void;
-  unsubscribe?: (email: string, threadIds: string[]) => void;
+  /** Marks a Tasks task done or not; false when Tasks doesn't have it. */
+  completeTask?: (taskId: string, done: boolean) => boolean;
+  /** The reader's ⋯ actions (Block, for an automated sender). */
+  more?: ReaderMoreActions | null;
+  /** Unsubscribe from a sender (the Subscriptions page's). */
+  unsubscribe?: (email: string, threadIds: string[]) => Promise<void> | void;
 };
 
+/** The day's events for Today: the fixture's Tuesday, else Calendar's. */
+function todayOf(a: UseV4PanelArgs, nowMs: number) {
+  const events = a.world.panel.fixture
+    ? a.world.calendar.eventsOn(nowMs)
+    : a.todayEvents.filter((e) => !e.allDay);
+  return events.map((e, i) => ({
+    id: `${i}:${e.startMs}`,
+    title: e.title,
+    startMs: e.startMs,
+    endMs: e.endMs,
+    look: "kind" in e && e.kind === "focus" ? ("focus" as const) : undefined,
+  }));
+}
+
+/** The note the Note view shows: the one `n` made here, else the one linked to the email. */
+function noteFor(
+  threadId: string | null,
+  made: Record<string, V4PanelNote>,
+  facts: V4PanelFacts,
+): V4PanelNote | null {
+  if (!threadId) return null;
+  const mine = made[threadId];
+  if (mine) return mine;
+  const linked = facts.note;
+  if (!linked?.id) return null;
+  return {
+    threadId,
+    noteId: linked.id,
+    title: linked.title,
+    quote: "",
+    place: null,
+    titleLine: false,
+  };
+}
+
+type ViewsCtx = {
+  a: UseV4PanelArgs;
+  nowMs: number;
+  threadId: string | null;
+  row: MailThreadRow | null;
+  sender: Sender | null;
+  account: MailAccount | null;
+  contact: ReturnType<typeof usePanelContact>;
+  task: ReturnType<typeof usePanelTask>;
+  facts: V4PanelFacts;
+  privateNote: ReturnType<typeof usePrivateNote>;
+  note: V4PanelNote | null;
+  day: MailPanelDay | null;
+  onKey: (intent: MailKeyId, threadIds: string[]) => boolean;
+};
+
+const openStandIn = (what: string) => () => toast(`The lab's ${what} isn't in Moduo.`);
+
+function contactView(c: ViewsCtx) {
+  const { a, contact, row, sender } = c;
+  const person = contact.state.kind === "person" ? contact.state : null;
+  const address = sender?.email ?? null;
+  const fixture = a.world.panel.fixture;
+  const more = a.more;
+  const unsubscribe = a.unsubscribe;
+  return (
+    <V4ContactView
+      state={contact.state}
+      nowMs={c.nowMs}
+      offline={c.account?.syncState === "offline"}
+      actions={{
+        onAddContact: a.base.onAddContact,
+        onOpenContact: fixture ? openStandIn("contact") : a.base.onOpenContact,
+        // The fixture's open work has no Tasks rows behind it.
+        onOpenTask: fixture ? undefined : a.base.onOpenTask,
+        onOpenThread: a.base.onOpenThread,
+        onGroupSender: (email, name) => {
+          groupSender(email);
+          toast(`Mail from ${name} is grouped in the Inbox`);
+        },
+        onUnsubscribe:
+          unsubscribe && address && person
+            ? () =>
+                void unsubscribe(
+                  address,
+                  person.mail.map((r) => r.threadId),
+                )
+            : undefined,
+        onBlock: more && row && sender ? () => more.block(row, sender) : undefined,
+        onRetry: contact.retry,
+      }}
+    />
+  );
+}
+
+function todayView(c: ViewsCtx) {
+  if (c.day) return <div className="pane-scroll h-full overflow-y-auto">{c.day.body}</div>;
+  const events = todayOf(c.a, c.nowMs);
+  const hours = dayHours(events);
+  return (
+    <PanelBody view="today">
+      <TodayDayGrid
+        heading={dayHeading(c.nowMs)}
+        note={dayNote(events, c.nowMs, c.nowMs)}
+        fromHour={hours.from}
+        toHour={hours.to}
+        events={events}
+      />
+    </PanelBody>
+  );
+}
+
+/** Open in Tasks: Tasks' own task; the fixture's says it's a stand-in. */
+function openTaskFor(c: ViewsCtx): (() => void) | undefined {
+  const id = c.task.task?.id;
+  if (!id) return undefined;
+  if (id.startsWith("fixture:")) return openStandIn("task");
+  const open = c.a.base.onOpenTask;
+  return open ? () => open(id) : undefined;
+}
+
+function taskView(c: ViewsCtx) {
+  const { task, threadId, account } = c;
+  return (
+    <V4TaskView
+      state={task.state}
+      alsoDone={task.alsoDone}
+      onAlsoDone={task.setAlsoDone}
+      onComplete={task.complete}
+      onOpenTask={openTaskFor(c)}
+      onMakeTask={threadId ? () => void c.onKey("email.convert", [threadId]) : undefined}
+      makeKey="t"
+      selfName={account?.displayName || account?.address || "You"}
+    />
+  );
+}
+
+function detailsView(c: ViewsCtx) {
+  const { a, threadId } = c;
+  const store = a.store;
+  const noteId = c.note?.noteId ?? null;
+  return (
+    <V4DetailsView
+      facts={{ ...c.facts, task: c.task.task }}
+      open={!!threadId}
+      note={c.privateNote}
+      onLink={threadId ? () => a.onIntent("email.link", [threadId]) : undefined}
+      onOpenTask={() => showMailPanel(store, "task")}
+      onOpenNote={noteId ? () => showMailPanel(store, "note") : undefined}
+      linkKey="l"
+    />
+  );
+}
+
+function noteView(c: ViewsCtx) {
+  const open = c.a.base.onOpenItem;
+  return (
+    <V4NoteView
+      note={c.note}
+      editor={!!c.a.spine}
+      noteKey="n"
+      onOpenInNotes={open ? (id) => open("note", id) : undefined}
+    />
+  );
+}
+
 export function useV4Panel(a: UseV4PanelArgs) {
-  const { store, base, world, enabled, spine } = a;
-  const day = useInviteDay(store, enabled ? a.day : null);
+  const { store, base, world, enabled } = a;
   const mac = isMacPlatform();
   const nowMs = a.now();
   const threadId = base.threadId;
+  const day = useInviteDay(store, enabled ? a.day : null);
   const panel = useMailStore((s) => s.panel, store);
   const accounts = useMailStore((s) => s.accounts, store);
-  const [notes, setNotes] = useState<Record<string, V4PanelNote>>({});
-  const [doneTasks, setDoneTasks] = useState<Record<string, boolean>>({});
-  const [alsoDone, setAlsoDone] = useState<Record<string, boolean>>({});
-  const [again, setAgain] = useState(0);
-  const backTo = useRef<MailPanelView>("contact");
-
   const row = useRow(enabled ? threadId : null, base.rowOf, a.version, a.engine);
   const sender = senderOf(row, base.selfAddresses);
-  const address = sender?.email.toLowerCase() ?? null;
-  const fixturePerson = address && world.panel.fixture ? world.panel.person(address) : null;
-  const realKey = enabled && address && !world.panel.fixture ? address : null;
-  const whoFor = base.whoFor;
-  const detailFor = base.contactDetailFor;
-  const who = useRead(realKey, realKey && whoFor ? () => whoFor(realKey) : null, again);
-  const detail = useRead(realKey, realKey && detailFor ? () => detailFor(realKey) : null, again);
-  const mail = useMailWithPerson(a.engine, enabled ? address : null, a.version, NO_MAIL, 0);
+  const contact = usePanelContact(a, row, sender);
   const linked = useThreadLinks(base.links, enabled ? threadId : null);
+  const fixtureFacts = threadId && world.panel.fixture ? world.panel.facts(threadId) : null;
+  const facts = factsFromLinks(linked, base.taskFor) ?? fixtureFacts ?? NO_FACTS;
+  const task = usePanelTask(a, facts, row);
+  const privateNote = usePrivateNote(a.engine, threadId, enabled);
+  const gestures = usePanelGestures(a);
 
-  const contact = ((): V4ContactState => {
-    if (!threadId || !sender) return threadId ? { kind: "loading" } : { kind: "none" };
-    if (world.panel.contactState === "loading") return { kind: "loading" };
-    if (world.panel.contactState === "error")
-      return { kind: "error", name: sender.name || sender.email };
-    let person: V4PanelPerson;
-    if (world.panel.fixture) person = fixturePerson ?? stranger(sender, row);
-    else if (who.state === "loading") return { kind: "loading" };
-    else if (who.state === "error") return { kind: "error", name: sender.name || sender.email };
-    else if (who.value)
-      person = personFromContacts(sender, who.value, detail.value, base.selfAddresses);
-    else person = stranger(sender, row);
-    const keepOpen = !person.contact || person.automated;
-    return { kind: "person", person, mail: recentWith(mail.rows, threadId, keepOpen) };
-  })();
-  const account = accounts.find((acc) => acc.id === row?.accountId) ?? null;
-  const offline = account?.syncState === "offline";
-
-  const realFacts = factsFromLinks(linked, base.taskFor);
-  const facts: V4PanelFacts =
-    realFacts ?? (threadId && world.panel.fixture ? world.panel.facts(threadId) : null) ?? NO_FACTS;
-  const task = facts.task
-    ? { ...facts.task, done: doneTasks[facts.task.id] ?? facts.task.done }
-    : null;
-
-  // The private note (45 a): kept on this computer by the engine, when it can.
-  // Values first, never `x!.prop` in a closure (docs/gotchas/email.md, React Compiler).
-  const engine = a.engine;
-  const readNote = engine?.threadNote?.bind(engine) ?? null;
-  const saveNote = engine?.setThreadNote?.bind(engine) ?? null;
-  const canNote = !!readNote && !!saveNote;
-  const [noteSaved, setNoteSaved] = useState(0);
-  const noteKey = enabled && canNote && threadId ? threadId : null;
-  const noteRead = useRead<string | null>(
-    noteKey ? `${noteKey}:${noteSaved}` : null,
-    noteKey && readNote ? () => readNote(noteKey) : null,
-    0,
-  );
-
-  // ── t and n ────────────────────────────────────────────────────────────────
-  const makeTask = (id: string) => {
-    const fail = () =>
-      toast.error(TASK_FAILED, {
-        id: "mail-task",
-        action: { label: "Retry", onClick: () => makeTask(id) },
-      });
-    if (world.panel.taskFails) {
-      fail();
-      return;
-    }
-    if (!spine) return;
-    void base.rowOf(id).then(async (r) => {
-      if (!r) return;
-      try {
-        const res = await spine.convert(r);
-        bumpThreadLinks();
-        showMailPanel(store, "task");
-        undoToast("Task made", {
-          id: "mail-task",
-          onUndo: () => void res.undo().then(bumpThreadLinks, () => {}),
-        });
-      } catch {
-        fail();
-      }
-    });
+  const ctx: ViewsCtx = {
+    a,
+    nowMs,
+    threadId,
+    row,
+    sender,
+    account: accounts.find((acc) => acc.id === row?.accountId) ?? null,
+    contact,
+    task,
+    facts,
+    privateNote,
+    note: noteFor(threadId, gestures.notes, facts),
+    day,
+    onKey: gestures.onKey,
   };
-
-  const makeNote = (id: string) => {
-    if (!spine) return false;
-    const quote = selectionIn(document.querySelector("[data-reader-v4]"));
-    void base.rowOf(id).then(async (r) => {
-      if (!r) return;
-      try {
-        const res = await spine.note(r, { body: noteBodyFor(quote) });
-        const noteId = res.plan.noteId;
-        bumpThreadLinks();
-        if (!noteId) return;
-        const shown = store.getState().panel;
-        if (shown && shown !== "note") backTo.current = shown;
-        setNotes((m) => ({
-          ...m,
-          [id]: { threadId: id, noteId, title: cleanTaskTitle(r.subject), quote, place: "Inbox" },
-        }));
-        showMailPanel(store, "note");
-        undoToast("Note made", {
-          onUndo: () =>
-            void res.undo().then(
-              () => {
-                bumpThreadLinks();
-                setNotes((m) => {
-                  const { [id]: _gone, ...rest } = m;
-                  return rest;
-                });
-              },
-              () => {},
-            ),
-        });
-      } catch (e) {
-        toast.error(e instanceof Error && e.message ? e.message : "Note couldn't be made.");
-      }
-    });
-    return true;
-  };
-
-  /** v4's t and n; true when it took the key. */
-  const onKey = (intent: MailKeyId, threadIds: string[]): boolean => {
-    if (!enabled) return false;
-    const id = threadIds[0];
-    if (!id) return false;
-    if (intent === "email.convert" && threadIds.length === 1) {
-      if (!spine && !world.panel.taskFails) return false;
-      makeTask(id);
-      return true;
-    }
-    if (intent === "email.note" && threadIds.length === 1) return makeNote(id);
-    return false;
-  };
-
-  // ── the views ──────────────────────────────────────────────────────────────
-  const taskState: V4TaskState = !threadId
-    ? { kind: "none" }
-    : task
-      ? {
-          kind: "task",
-          task,
-          source: {
-            subject: row?.subject ?? "",
-            excerpt: excerptOf(row, sender),
-            newReplyAt: task.newReplyAtMs ? clock(task.newReplyAtMs) : null,
-          } satisfies V4TaskSource,
-        }
-      : { kind: "no-task" };
-  const taskId = task?.id ?? null;
-  const also = taskId ? (alsoDone[taskId] ?? true) : true;
-  const completeTask = () => {
-    if (!task || !threadId) return;
-    const real = !task.id.startsWith("fixture:");
-    if (real && a.completeTask && !a.completeTask(task.id)) return;
-    const nowDone = !task.done;
-    setDoneTasks((m) => ({ ...m, [task.id]: nowDone }));
-    if (nowDone && also) a.done(threadId);
-  };
-
-  const events = world.panel.fixture
-    ? world.calendar.eventsOn(nowMs)
-    : a.todayEvents.filter((e) => !e.allDay);
-  const hours = dayHours(events);
-  const note = threadId ? (notes[threadId] ?? null) : null;
-  const key = (n: number) => (mac ? `⌥${n}` : `Alt ${n}`);
-
   const views: Record<string, () => ReactNode> = {
-    contact: () => (
-      <V4ContactView
-        state={contact}
-        nowMs={nowMs}
-        offline={offline}
-        actions={{
-          onAddContact: base.onAddContact,
-          onOpenContact: base.onOpenContact,
-          // The fixture's open work has no Tasks rows behind it.
-          onOpenTask: world.panel.fixture ? undefined : base.onOpenTask,
-          onOpenThread: base.onOpenThread,
-          onGroupSender: (email, name) => {
-            groupSender(email);
-            toast(`Mail from ${name} is grouped in the Inbox`);
-          },
-          onUnsubscribe:
-            a.unsubscribe && address && contact.kind === "person"
-              ? () =>
-                  a.unsubscribe?.(
-                    address,
-                    contact.mail.map((r) => r.threadId),
-                  )
-              : undefined,
-          onBlock: a.block && row && sender ? () => a.block?.(row, sender) : undefined,
-          onRetry: () => setAgain((n) => n + 1),
-        }}
-      />
-    ),
-    today: () =>
-      day ? (
-        <div className="pane-scroll h-full overflow-y-auto">{day.body}</div>
-      ) : (
-        <PanelBody view="today">
-          <TodayDayGrid
-            heading={dayHeading(nowMs)}
-            note={dayNote(events, nowMs, nowMs)}
-            fromHour={hours.from}
-            toHour={hours.to}
-            events={events.map((e, i) => ({
-              id: `${i}:${e.startMs}`,
-              title: e.title,
-              startMs: e.startMs,
-              endMs: e.endMs,
-              look: "kind" in e && e.kind === "focus" ? ("focus" as const) : undefined,
-            }))}
-          />
-        </PanelBody>
-      ),
-    task: () => (
-      <V4TaskView
-        state={taskState}
-        alsoDone={also}
-        onAlsoDone={(on) => taskId && setAlsoDone((m) => ({ ...m, [taskId]: on }))}
-        onComplete={completeTask}
-        onOpenTask={
-          taskId && !taskId.startsWith("fixture:") && base.onOpenTask
-            ? () => base.onOpenTask?.(taskId)
-            : taskId && world.panel.fixture
-              ? () => toast("The lab's task isn't in Tasks.")
-              : undefined
-        }
-        onMakeTask={threadId ? () => onKey("email.convert", [threadId]) || undefined : undefined}
-        makeKey="t"
-        selfName={account?.displayName || account?.address || "You"}
-      />
-    ),
-    details: () => (
-      <V4DetailsView
-        facts={{ ...facts, task }}
-        open={!!threadId}
-        note={
-          canNote && threadId && noteRead.state === "ready"
-            ? {
-                key: threadId,
-                text: (noteRead.value as string | null) ?? "",
-                onSave: (text) => {
-                  if (!saveNote) return;
-                  void saveNote(threadId, text).then(
-                    () => setNoteSaved((n) => n + 1),
-                    () => toast.error("Couldn't save your note."),
-                  );
-                },
-              }
-            : null
-        }
-        onLink={threadId ? () => a.onIntent("email.link", [threadId]) : undefined}
-        onOpenTask={
-          taskId && !taskId.startsWith("fixture:") && base.onOpenTask
-            ? () => base.onOpenTask?.(taskId)
-            : () => showMailPanel(store, "task")
-        }
-        linkKey="l"
-      />
-    ),
-    note: () => (
-      <V4NoteView
-        note={note}
-        editor={!!spine}
-        noteKey="n"
-        onOpenInNotes={(id) => base.onOpenItem?.("note", id)}
-      />
-    ),
+    contact: () => contactView(ctx),
+    today: () => todayView(ctx),
+    task: () => taskView(ctx),
+    details: () => detailsView(ctx),
+    note: () => noteView(ctx),
   };
-
   const shown = day ? "today" : (panel ?? mailPanelComeback(store));
+  const backTo = gestures.backTo;
   const card = (
     <div data-mail-panel={shown} className="flex h-full min-h-0 flex-col">
       <RightPanel
@@ -546,7 +614,11 @@ export function useV4Panel(a: UseV4PanelArgs) {
         title={day && shown === "today" ? day.title : undefined}
         onChange={(id) => showMailPanel(store, id as MailPanelView)}
         onHide={() => toggleMailPanel(store)}
-        hideItem={{ label: "Hide the panel", shortcut: key(0), icon: PanelRightClose }}
+        hideItem={{
+          label: "Hide the panel",
+          shortcut: mac ? "⌥0" : "Alt 0",
+          icon: PanelRightClose,
+        }}
         titleLeading={
           shown === "note" ? (
             <Button
@@ -565,10 +637,10 @@ export function useV4Panel(a: UseV4PanelArgs) {
       />
     </div>
   );
-  return { card, onKey };
+  return { card, onKey: gestures.onKey };
 }
 
-/** The panel's card with the invite's day ended by a new email, a picked view or ⌥. */
+/** An invite's day shows until the email changes, a view is picked or ⌥ is pressed. */
 export function useInviteDay(store: MailStore, day: MailPanelDay | null): MailPanelDay | null {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const asked = useMailStore((s) => s.panelAsked, store);

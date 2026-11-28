@@ -18,7 +18,6 @@ import type {
   MailThreadRow,
   MailView,
 } from "@/lib/runtime.types.mail-engine";
-import { undoToast } from "@/lib/undo-toast";
 
 import { openReferenceFull } from "../../spine/references/open";
 import type {
@@ -54,7 +53,7 @@ import type { TodayEvent } from "../panels/today-events";
 import type { TodayTask } from "../panels/today-panel";
 import type { MailInvite, MailPartstat } from "../reader/invite-card";
 import { MailReader } from "../reader/mail-reader";
-import { bumpThreadLinks, useThreadLinks } from "../reader/thread-links";
+import { useThreadLinks } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
@@ -68,10 +67,10 @@ import { ConnectSlot, type MailConnectRequest } from "./connect-slot";
 import { useSnoozePicker } from "./email-snooze-picker";
 import { useMailLabels } from "./mail-labels";
 import { MailMoveDialog } from "./mail-move-dialog";
+import { errText, runConvert, runGesture } from "./mail-page-gestures";
 import { localDate, nextEventSlot } from "./mail-page-wiring";
 import { AttachmentsPlace, FailedSends, OutboxPlace, useNotSentThreadIds } from "./mail-places";
 import { MailShell, type MailShellApi } from "./mail-shell";
-import { KEYED_TOAST } from "./mail-toast";
 import { makeTasks } from "./make-tasks";
 import { useUndoSendToast } from "./undo-send-toast";
 import { draftOpenSpec, useComposeExtras } from "./use-compose-extras";
@@ -178,65 +177,16 @@ export type MailPageProps = {
   now?: () => number;
   /** Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards. */
   v4?: boolean;
-  /** Mail v4's Task view: completes a Tasks task; false when Tasks doesn't have it. */
-  completeTask?: (taskId: string) => boolean;
+  /** Mail v4's Task view: marks a Tasks task done or not; false when Tasks doesn't have it. */
+  completeTask?: (taskId: string, done: boolean) => boolean;
 } & V4ComposeProps;
+
+/** A stable default, so the who-card's lookup (and v4's Contact read) keeps its identity. */
+const NO_CONTACTS: { name: string; email: string }[] = [];
 
 /** Changes whenever the Outbox or Drafts places may need a re-read. */
 const selPlaceKey = (s: ReturnType<MailStore["getState"]>) =>
   `${s.threadsVersion}:${s.counts?.outbox ?? 0}`;
-
-const errText = (e: unknown, fallback: string) =>
-  e instanceof Error && e.message ? e.message : fallback;
-
-/**
- * `t` convert with the undo toast plus "Also mark done": Done chains onto the
- * convert's plan, and the follow-up toast's one Undo reverts both (AC33).
- */
-async function runConvert(
-  spine: MailSpineCommands,
-  row: MailThreadRow,
-  onMade?: (taskId: string | null) => void,
-) {
-  let res: SpineResult;
-  try {
-    res = await spine.convert(row);
-  } catch (e) {
-    toast.error(errText(e, "That didn't go through. Nothing was changed."));
-    return;
-  }
-  // The reader's chips and the side panel's Task view show the new task (MV-8, §10).
-  bumpThreadLinks();
-  onMade?.(res.plan?.taskId ?? null);
-  const undo = () => void res.undo().then(bumpThreadLinks, () => {});
-  undoToast("Task created", {
-    onUndo: undo,
-    // One at a time, like the triage toast: the newest task's replaces the last.
-    id: "mail-task",
-    className: KEYED_TOAST,
-    // A button with its key, like Undo (specs/mail-improve.md AC13).
-    link: {
-      label: "Also mark the email Done",
-      keyHint: "e",
-      onClick: () =>
-        void spine.alsoDone(res, row).then(
-          (ok) => ok && undoToast("Task created and marked done", { onUndo: undo }),
-          (e) => toast.error(errText(e, "Couldn't mark it done.")),
-        ),
-    },
-  });
-}
-
-/** Runs a spine gesture with the one undo grammar (DF-5); the reader's chips re-read. */
-async function runGesture(label: string, run: () => Promise<{ undo: () => Promise<void> }>) {
-  try {
-    const res = await run();
-    bumpThreadLinks();
-    undoToast(label, { onUndo: () => void res.undo().then(bumpThreadLinks, () => {}) });
-  } catch (e) {
-    toast.error(errText(e, "That didn't go through. Nothing was changed."));
-  }
-}
 
 /** The side panel's Today view: only with the spine (its drops and tasks need it). */
 function todayView<T>(spine: MailSpineCommands | null, today: T): T | null {
@@ -322,7 +272,7 @@ export function MailPage({
   rules,
   priorityPeople,
   syncAccount,
-  contacts = [],
+  contacts = NO_CONTACTS,
   onAddContact,
   whoFor,
   contactDetailFor,
@@ -589,8 +539,12 @@ export function MailPage({
       spine!.drop(row, target),
     );
 
-  const createEvent = (threadId: string, at = nextEventSlot(now())) =>
-    gesture("Event created", [threadId], (row) => spine!.createEvent(row, at));
+  const createEvent = (
+    threadId: string,
+    at = nextEventSlot(now()),
+    guests?: { email: string; name?: string }[],
+  ) =>
+    gesture("Event created", [threadId], (row) => spine!.createEvent(row, at, undefined, guests));
 
   const openSubscriptions = async () => {
     if (!engine) return;
@@ -631,7 +585,7 @@ export function MailPage({
     openCompose: (kind, threadId, messageId) =>
       void openCompose(kind, threadId, undefined, undefined, messageId),
     act: (kind, ids) => void shell.current?.act(kind, ids),
-    schedule: (id) => createEvent(id),
+    schedule: (id, guests) => createEvent(id, undefined, guests),
     canSchedule: !!spine,
     sendAgain: (id) => void v4c.sendAgain(id),
   });
@@ -675,7 +629,6 @@ export function MailPage({
     onPreview: (entry) => shell.current?.open(entry.threadId),
   };
   // Mail v4's right card (MV4-5): its five views, and `t` and `n` landing in them.
-  const more = reader.props.more;
   const v4p = useV4Panel({
     enabled: v4,
     store,
@@ -690,8 +643,8 @@ export function MailPage({
     done: (id) => void shell.current?.act("done", [id]),
     onIntent: (intent, ids) => onIntent(intent, ids),
     completeTask,
-    block: more ? (row, sender) => more.block(row, sender) : undefined,
-    unsubscribe: engine ? (email, ids) => void subsUnsub.unsubscribe(email, ids) : undefined,
+    more: reader.props.more,
+    unsubscribe: subsUnsub.unsubscribe,
   });
 
   return (

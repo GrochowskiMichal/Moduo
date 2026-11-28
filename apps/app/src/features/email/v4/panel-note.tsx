@@ -22,15 +22,17 @@ export type V4PanelNote = {
   noteId: string;
   title: string;
   quote: string;
-  /** Where it lives in Notes ("Inbox"). */
-  place: string;
+  /** Where it lives in Notes ("Inbox"); null when not known (a note linked earlier). */
+  place: string | null;
+  /** Made with no body: its document has no title line yet, so the editor writes one. */
+  titleLine: boolean;
 };
 
-export function LinkedLine({ place }: { place: string }) {
+export function LinkedLine({ place }: { place: string | null }) {
   return (
     <p className="flex items-center gap-1.5 text-xs text-subtle-foreground">
       <Link2 aria-hidden className="size-icon-sm shrink-0" />
-      Linked to this email, in Notes → {place}
+      {place ? `Linked to this email, in Notes → ${place}` : "Linked to this email, in Notes"}
     </p>
   );
 }
@@ -92,7 +94,7 @@ export function V4NoteView({
             key={note.noteId}
             noteId={note.noteId}
             title={note.title}
-            seeded={!!note.quote.trim()}
+            titleLine={note.titleLine}
             belowTitle={<LinkedLine place={note.place} />}
             fallback={<StaticNote note={note} />}
           />

@@ -35,6 +35,7 @@ function fakePort(
     tasks: new Map<string, { title: string; dueDate: string | null }>(),
     notes: new Set<string>(),
     events: new Set<string>(),
+    guests: [] as string[],
     links: [] as Link[],
     done: [] as string[],
   };
@@ -73,9 +74,10 @@ function fakePort(
     async deleteNote(nid) {
       state.notes.delete(nid);
     },
-    async createEvent() {
+    async createEvent(input) {
       const eid = id("ev");
       state.events.add(eid);
+      state.guests.push(...(input.attendees ?? []).map((a) => a.email));
       return { id: eid };
     },
     async deleteEvent(eid) {
@@ -181,6 +183,15 @@ describe("mail spine commands (AC33)", () => {
     await res.undo();
     expect(state.events.size).toBe(0);
     expect(state.links).toEqual([]);
+  });
+
+  it("event from ⇧C invites the email's people (Mail v4, AC48)", async () => {
+    const { port, state } = fakePort();
+    await createMailSpineCommands(port).createEvent(thread, { startMs: 10, endMs: 20 }, undefined, [
+      { email: "ana@fjordline.example", name: "Ana Ruiz" },
+      { email: "tomasz@northwind.studio" },
+    ]);
+    expect(state.guests).toEqual(["ana@fjordline.example", "tomasz@northwind.studio"]);
   });
 
   it("also mark done: chains Done onto a convert, and its Undo reverts both", async () => {

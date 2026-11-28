@@ -147,29 +147,20 @@ function PanelViews({
   view,
   onChange,
   onHide,
-  day,
 }: {
   props: MailSidePanelProps;
   view: MailPanelView;
   onChange: (view: MailPanelView) => void;
   onHide: () => void;
-  /** Mail v4: Today on another day (an invite's), titled by it. */
-  day?: MailPanelDay | null;
 }) {
   return (
     <RightPanel
       module="email"
       activeId={view}
-      title={day && view === "today" ? day.title : undefined}
       onChange={(id) => onChange(id as MailPanelView)}
       onHide={onHide}
       views={{
-        today: () =>
-          day ? (
-            <div className="pane-scroll h-full overflow-y-auto">{day.body}</div>
-          ) : (
-            <TodayBody {...props} />
-          ),
+        today: () => <TodayBody {...props} />,
         contact: () => <ContactBody {...props} />,
         task: () => <TaskBody {...props} />,
       }}
@@ -255,7 +246,7 @@ export function MailSidePanel(props: MailSidePanelProps) {
 export type MailPanelDay = { key: string; title: string; body: ReactNode };
 
 /**
- * Mail v4 (MV4-1): the right card has two switches, Mail's (⌥0, ⌥1–3, the reader's
+ * Mail v4 (MV4-1): the right card has two switches, Mail's (⌥0, ⌥1–⌥5, the reader's
  * panel button, the title row's Hide) and the bottom bar's chevron (the shell's
  * panel state). Each follows the other, so either one press shows or hides it.
  * At mount Mail follows the shell, whose state the bar shows.

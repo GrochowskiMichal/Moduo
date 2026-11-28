@@ -147,6 +147,7 @@ export type SpineRuntime = {
       startsAt: string;
       endsAt: string;
       description?: string;
+      attendees?: { email: string; name?: string }[];
     }): Promise<{ id: string }>;
     removeEvent(input: { workspaceId: string; eventId: string }): Promise<void>;
   };
@@ -284,6 +285,12 @@ async function readThreadLinks(
     }));
 }
 
+/** A subject as a note's first line in markdown: "1. Kickoff" or "# 12" stay text, not a
+ *  list item or a heading. */
+export function titleLine(subject: string): string {
+  return subject.replace(/^(\s*)([#>*+-]|\d+[.)])/, "$1\\$2");
+}
+
 /** `MailSpinePort` over the app runtime (EM-8's client-orchestrated sequence). */
 export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
   const { runtime: rt, workspaceId } = deps;
@@ -320,7 +327,10 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
         // Loaded on demand so Notes' doc builder stays out of the first load.
         try {
           const { buildDocStateFromMarkdown } = await import("../../notes/editor/materialize");
-          const built = buildDocStateFromMarkdown(note.id, `${input.title}\n\n${input.body}`);
+          const built = buildDocStateFromMarkdown(
+            note.id,
+            `${titleLine(input.title)}\n\n${input.body}`,
+          );
           if (built) {
             await seed({
               workspaceId,
@@ -344,6 +354,7 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
         description: input.description,
         startsAt: new Date(input.startMs).toISOString(),
         endsAt: new Date(input.endMs).toISOString(),
+        ...(input.attendees?.length ? { attendees: input.attendees } : {}),
       }),
     deleteEvent: (eventId) => rt.calendar.removeEvent({ workspaceId, eventId }),
     async isLinked(a, b) {

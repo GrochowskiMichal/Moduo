@@ -2,6 +2,8 @@
 // tasks, notes and meetings from their spine links, and a linked task's facts
 // from the Tasks data. Pure, so the route hook stays a thin adapter.
 
+import { taskCategoryOf, type TaskStatusCategory } from "@contracts/vocabularies";
+
 import { dayTime, shortDay } from "../reader/reader-format";
 import type { SpineLinkRow } from "../ui/mail-page-wiring";
 import type { MailContactDetail } from "./contact-view";
@@ -12,6 +14,7 @@ type PanelTask = {
   title: string;
   status: string;
   statusId?: string | null;
+  statusCategory?: TaskStatusCategory | null;
   dueOn?: string | null;
   dueDate: string | null;
   bucketId: string;
@@ -104,6 +107,7 @@ export function taskDetailFrom(
     due: due === null ? null : shortDay(due, input.nowMs),
     project: input.projects.find((p) => p.id === task.bucketId)?.name ?? null,
     notes: task.description.trim(),
+    done: taskCategoryOf(task) === "done",
   };
 }
 

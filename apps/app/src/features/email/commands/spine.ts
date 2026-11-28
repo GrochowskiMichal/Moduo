@@ -43,6 +43,8 @@ export type MailSpinePort = {
     description: string;
     startMs: number;
     endMs: number;
+    /** The email's people as guests (Mail v4's ⇧C, AC48); absent: no guests. */
+    attendees?: { email: string; name?: string }[];
   }): Promise<{ id: string }>;
   deleteEvent(eventId: string): Promise<void>;
   /** True when the two entities are already linked, either direction. */
@@ -276,6 +278,8 @@ export function createMailSpineCommands(port: MailSpinePort) {
       thread: MailThreadRow,
       at: { startMs: number; endMs: number },
       from?: { title: string; location: string | null },
+      /** Mail v4's ⇧C: the email's people (everyone but you) as guests (AC48). */
+      attendees?: { email: string; name?: string }[],
     ) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
@@ -292,6 +296,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
             }),
           startMs: at.startMs,
           endMs: Math.max(at.endMs, at.startMs),
+          ...(attendees?.length ? { attendees } : {}),
         });
         plan.eventId = event.id;
         await linkOnce(plan, {
