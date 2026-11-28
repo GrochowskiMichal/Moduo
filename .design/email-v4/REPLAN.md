@@ -1,6 +1,6 @@
 # Mail v4: the rethink
 
-> **Status (2026-11-28): final prototype in design review with Maciej, step by step (review 1: real Moduo shell; call 63 open).** Critic rounds: 7.5 (bar 8.0 not met). Phase 1 (design, with Maciej). No product code, no migrations.
+> **Status (2026-11-28): final prototype in design review with Maciej, step by step (review 1: real Moduo shell; calls 63 to 65 open). Building in code since 2026-11-28 on `t/maciej/mail-v4`, step by step behind the `moduo:mail:v4` switch; spec draft `specs/mail-v4.md`.** Critic rounds: 7.5 (bar 8.0 not met). Phase 1 (design, with Maciej). No product code, no migrations.
 > - Branch `t/maciej/email-plan` (from `origin/maciej` @ e566e71ef). Research: [`research/`](./research/) (Spark, Superhuman and others, Mail as built). Round-1 prototype: [`prototypes/round-1.html`](./prototypes/round-1.html), published at https://claude.ai/artifact/57jvvKBZKYGE1fwQA5V5VJ.
 > - **Answered 2026-11-26:** all 51 (his words under each call, §8; 47–51 = the bottom bar in every module, §8 J). 16 b, 24 a, 29 a, 36 a after the explanations; checks settled 2026-11-27: 5 ok, 17 b, 21 a, 30 b. **Answered 2026-11-27:** 52–62 (§8, Round 2a: every surface state by state, the key map, and the calls it opens). Prototype: `prototypes/round-2a.html`, published at https://claude.ai/artifact/F1YoYXLo4nemRhraqsaeEp.
 > - **Baseline scored (2026-11-23):** Mail as built today scores **6.7** in the blind jury (Usability 6 · Craft 7 · Speed 7 · Platform 7 · Character 7; no caps, no hard fails), or 6.6 on the prototype scale, against round 1's 7.1. Holes and how they map to calls: §1.5.
@@ -796,6 +796,14 @@ Also found: Tasks' own bottom-bar mode row separates its actions with "·" today
 - Both exist in Mail today (since 1.8.0). **Subscriptions** lists every newsletter and notification sender, with one-click Unsubscribe and how often each writes. **Attachments** lists every file you've received, newest first, with Space to preview and a jump to its email.
 - **a.** No left-panel rows: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), and Attachments becomes a search filter (the bar's Search, "Files" chip, `has:attachment`). **b.** Both in the left panel's bottom row as icon-only items. **c.** Drop both.
 - *Recommend a:* each is used now and then, from the place you'd think of it (a newsletter, a search for a file), and the left panel stays places you work in.
+
+**64 · The middle dot in the bottom bar's rows, app-wide**
+- The shared bottom bar puts "·" between the actions of every module's row today (Tasks' Inbox, Tasks' selection, Chat's rows). **a.** Drop it everywhere: actions separated by spacing. **b.** Drop it in Mail only.
+- *Recommend a:* one bar, one look; it's a one-line change in the shared component.
+
+**65 · What Send & next does to the email on Set aside's page** (9 a)
+- **a.** The email you answered is Done (goes to Archive), like Send & Done. **b.** It stays in the inbox, no longer set aside. **c.** It stays set aside until you clear it.
+- *Recommend a:* answering it was the reason it was set aside; b and c leave work you've finished in a queue.
 
 ### Final prototype: blind critics (2026-11-28)
 
