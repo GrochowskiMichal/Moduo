@@ -81,7 +81,9 @@ fn the_strip_shows_below_the_minimum_and_cannot_be_dismissed(cx: &mut TestAppCon
     for _ in 0..200 {
         cx.run_until_parked();
         let ready = window
-            .update(cx, |_, window, _| window.try_find("update-strip").is_some())
+            .update(cx, |_, window, _| {
+                window.try_find("update-strip").is_some() && window.try_find("top-bar").is_some()
+            })
             .unwrap();
         if ready {
             break;
