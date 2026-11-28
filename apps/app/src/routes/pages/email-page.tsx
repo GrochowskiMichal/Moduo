@@ -7,7 +7,7 @@ import { useMailStore } from "../../features/email/store/use-mail-store";
 import { EmailWebPage } from "../../features/email/ui/email-web-view";
 import { MailPage } from "../../features/email/ui/mail-page";
 import type { EmailSearch } from "../../features/email/url-search";
-import { useMailV4 } from "../../features/email/v4-flag";
+import { useMailV4 } from "../../features/email/v4/flag";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";

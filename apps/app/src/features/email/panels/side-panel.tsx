@@ -237,15 +237,24 @@ export function useMailPanelFrame(store: MailStore, enabled: boolean): void {
   const panels = useFeaturePanelState("email");
   const open = useMailStore((s) => s.panel !== null, store);
   const lastOpen = useRef<boolean | null>(null);
+  // Set when Mail follows the shell, so that change isn't read back as Mail's own
+  // move (the shell can change again before it lands: the narrow window's hide).
+  const following = useRef(false);
   useEffect(() => {
     if (!enabled) return;
-    const mailMoved = lastOpen.current !== null && lastOpen.current !== open;
+    const changed = lastOpen.current !== null && lastOpen.current !== open;
+    const mailMoved = changed && !following.current;
+    if (changed) following.current = false;
     lastOpen.current = open;
     if (open === panels.right) return;
-    // Mail's switch moved: the shell follows. Else (the bar's chevron, or the
-    // first run) Mail follows the shell.
-    if (mailMoved) dispatchLayoutPanelsSet({ feature: "email", left: panels.left, right: open });
-    else if (panels.right) showMailPanel(store, lastView.get(store) ?? "today");
+    // Mail's switch moved: the shell follows. Else (the bar's chevron, the narrow
+    // window's hide, or the first run) Mail follows the shell.
+    if (mailMoved) {
+      dispatchLayoutPanelsSet({ feature: "email", left: panels.left, right: open });
+      return;
+    }
+    following.current = true;
+    if (panels.right) showMailPanel(store, lastView.get(store) ?? "today");
     else toggleMailPanel(store);
   }, [enabled, open, panels.left, panels.right, store]);
 }

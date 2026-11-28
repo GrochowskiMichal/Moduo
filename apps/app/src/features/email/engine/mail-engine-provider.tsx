@@ -58,7 +58,10 @@ function useFixturePorts(wanted: boolean): FixturePorts | null {
       if (gone) return;
       const scenario = mailFixtureScenario();
       const engine = fake.createFakeMailEngine({
-        fixture: fx.generateFixture({ messages: mailFixtureMessages() }),
+        // `v4` brings its own small mailbox (MV4-2a): skip generating the big one.
+        fixture: scenario.includes("v4")
+          ? undefined
+          : fx.generateFixture({ messages: mailFixtureMessages() }),
         now: () => Date.now(),
         scenario: scenario.filter(fake.isMailFixtureScenario),
         classify: settings.fixtureClassify(scenario),

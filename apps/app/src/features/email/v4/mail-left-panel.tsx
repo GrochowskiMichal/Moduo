@@ -47,8 +47,8 @@ import { cn } from "@/lib/utils";
 
 import type { SavedSearch } from "../search/palette";
 import { useRoving } from "../shell/roving";
-import { drafts } from "./mail-rail";
-import { railAccounts, type RailViewCounts } from "./rail-counts";
+import { drafts } from "../ui/mail-rail";
+import { railAccounts, type RailViewCounts } from "../ui/rail-counts";
 
 const INBOX: MailView = { kind: "unified", role: "inbox" };
 const DRAFTS: MailView = { kind: "unified", role: "drafts" };

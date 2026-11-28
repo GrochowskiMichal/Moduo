@@ -1,0 +1,403 @@
+// The `v4` lab world (specs/mail-v4.md, MV4-2a): the final prototype's small studio
+// on a Tuesday, so Mail v4's screens look like their frames on the fixture engine.
+// Source: `.design/email-v4/prototypes/final.html` (its `people`, `T`, `ASIDE`, the
+// places and readers). `moduo:mail:fixture-scenario` naming `v4` swaps the random
+// reference mailbox for this one (fake-engine.ts).
+//
+// Dates are written as (day offset, clock time) from the prototype's Tuesday and land
+// on the engine clock's own local day, so "10:42" reads 10:42 on any day. With the
+// clock pinned to `V4_NOW_MS` the weekdays read as drawn too ("Mon", "Thu 27 Nov").
+//
+// One conversation lives in one place. The prototype reuses its twelve inbox rows in
+// Set aside, Snoozed and the 30-message reader; here those places get their own
+// conversations (copies where the frame copies), so the inbox is exactly the twelve
+// `#default` rows and every count agrees with the frames.
+//
+// What the engine can't hold (a task, an assignee, an agent's draft, an invite's
+// clash, a newsletter's open rate, a scheduled time) is in `v4Extras()`, keyed by
+// thread id, for the blocks that draw it to read until the real modules feed it.
+
+import { MAIL_FLAG_BITS } from "@contracts/mail";
+
+import type { Fixture, FixtureMessage } from "./fixture";
+import {
+  type Conv,
+  CONVERSATIONS,
+  type Msg,
+  NW,
+  V4_ACCOUNTS,
+  V4_PEOPLE,
+  type V4Person,
+  type V4PersonKey,
+  type When,
+} from "./v4-conversations";
+
+export {
+  V4_ACCOUNTS,
+  V4_LONG_SUBJECT,
+  V4_LONG_SUBJECT_ROW,
+  V4_PEOPLE,
+  type V4Person,
+  type V4PersonKey,
+} from "./v4-conversations";
+
+/** The prototype's clock: Tuesday 25 Nov 2025, 15:00 on this computer (the frames' day). */
+export const V4_NOW_MS = new Date(2025, 10, 25, 15, 0).getTime();
+
+/** The thread ids the inbox holds in `#default`, newest first (the `#simple` order). */
+export const V4_INBOX_IDS = [
+  "v4:t1",
+  "v4:n1",
+  "v4:t2",
+  "v4:t3",
+  "v4:n2",
+  "v4:t4",
+  "v4:t7",
+  "v4:n3",
+  "v4:r1",
+  "v4:t5",
+  "v4:t6",
+  "v4:n4",
+] as const;
+
+/** Set aside's conversations (the engine keeps them out of the inbox; MV4-6 adds the verb). */
+export const V4_SET_ASIDE_IDS = ["v4:a1", "v4:a2", "v4:a3"] as const;
+
+/** Saved searches as the left panel draws them; Fjordline is shown as a tab (6 a). */
+export const V4_SAVED_SEARCHES = [
+  { id: "ss-fjordline", name: "Fjordline", query: "from:fjordline.example", tab: true },
+  { id: "ss-invoices", name: "Invoices this month", query: "invoice after:2025-11-01", tab: false },
+] as const;
+
+type DayBase = { y: number; m: number; d: number };
+
+function dayBase(nowMs: number): DayBase {
+  const d = new Date(nowMs);
+  return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate() };
+}
+
+/** A drawn (day, clock) on the clock's own local day. */
+function clockMs(base: DayBase, [day, hm]: When): number {
+  const [h, min] = hm.split(":").map(Number);
+  return new Date(base.y, base.m, base.d + day, h ?? 0, min ?? 0).getTime();
+}
+
+/** A drawn day as Tasks writes due dates: YYYY-MM-DD, local. */
+function dayKey(base: DayBase, day: number): string {
+  const d = new Date(base.y, base.m, base.d + day);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** What the engine keeps beside a conversation's messages. */
+export type V4ThreadState = {
+  threadId: string;
+  snoozedUntilMs?: number;
+  followUpAtMs?: number;
+  newSender?: boolean;
+  setAside?: boolean;
+};
+
+export type V4World = { fixture: Fixture; threads: V4ThreadState[] };
+
+const person = (key: V4PersonKey) => V4_PEOPLE[key] as V4Person;
+
+type Who = { name: string; email: string };
+
+/** The headers the classifier reads: a newsletter's List-Unsubscribe, a bot's Auto-Submitted. */
+function classifyHeaders(c: Conv, from: Who) {
+  return {
+    listUnsubscribe: c.newsletter ? `<https://${from.email.split("@")[1]}/unsubscribe>` : null,
+    precedence: c.newsletter ? "bulk" : null,
+    autoSubmitted: c.automated ? "auto-generated" : null,
+  };
+}
+
+/** The optional parts only some drawn messages have. */
+function optionalParts(msg: Msg, cc: Who[]): Partial<FixtureMessage> {
+  const out: Partial<FixtureMessage> = {};
+  if (cc.length > 0) out.cc = cc.map((p) => p.email);
+  if (msg.attachments) out.attachmentSizes = msg.attachments.map((a) => a.size);
+  if (msg.html) out.bodyHtml = msg.html;
+  if (msg.trackers) out.trackerCount = msg.trackers;
+  return out;
+}
+
+/** The list's line: the first line of substance, past a greeting. */
+function snippetOf(msg: Msg): string {
+  const line = msg.body.split("\n").find((l) => l.trim() && !/^(hi|hey)\b/i.test(l));
+  return msg.snippet ?? line ?? msg.body;
+}
+
+function toMessage(
+  c: Conv,
+  k: number,
+  ctx: { base: DayBase; own: Who; prevId: string | null },
+): FixtureMessage {
+  const msg = c.messages[k]!;
+  const who = (key: V4PersonKey): Who => (key === "me" ? ctx.own : person(key));
+  const from = who(msg.from);
+  const to = (msg.to ?? []).map(who);
+  const recipients = to.length > 0 ? to : [ctx.own];
+  const cc = (msg.cc ?? []).map(who);
+  const names = Object.fromEntries([...recipients, ...cc].map((p) => [p.email, p.name]));
+  const seen = msg.unread ? 0 : MAIL_FLAG_BITS.seen;
+  const reply = k > 0 && !c.subject.startsWith("Re: ");
+  return {
+    id: `${c.id}:m${k + 1}`,
+    accountId: c.account,
+    mailboxRole: c.role,
+    threadId: c.id,
+    messageId: `<${c.id.replace(":", "-")}.${k + 1}@v4.moduo.test>`,
+    inReplyTo: ctx.prevId,
+    fromName: from.name,
+    fromEmail: from.email,
+    to: recipients.map((p) => p.email),
+    subject: reply ? `Re: ${c.subject}` : c.subject,
+    snippet: snippetOf(msg),
+    bodyText: msg.body,
+    dateMs: clockMs(ctx.base, msg.at),
+    flags: c.draft ? seen | MAIL_FLAG_BITS.draft : seen,
+    ...classifyHeaders(c, from),
+    attachmentNames: (msg.attachments ?? []).map((a) => a.name),
+    hasInvite: !!c.invite && k === c.messages.length - 1,
+    names,
+    ...optionalParts(msg, cc),
+  };
+}
+
+/**
+ * A conversation's messages in the order the engine meets them. A row's senders are
+ * "newest last" (the port) by first appearance, so the newest message's sender goes
+ * last: Ana heads her conversation as drawn though Tomasz wrote in between. Dates and
+ * threading don't change.
+ */
+function conversationMessages(c: Conv, base: DayBase): FixtureMessage[] {
+  const account = V4_ACCOUNTS.find((a) => a.id === c.account)!;
+  const own = { name: V4_PEOPLE.me.name, email: account.address };
+  const out: FixtureMessage[] = [];
+  for (let k = 0; k < c.messages.length; k++) {
+    out.push(toMessage(c, k, { base, own, prevId: out.at(-1)?.messageId ?? null }));
+  }
+  const newest = out.at(-1)?.fromEmail;
+  return [
+    ...out.filter((m) => m.fromEmail !== newest),
+    ...out.filter((m) => m.fromEmail === newest),
+  ];
+}
+
+function threadState(c: Conv, base: DayBase): V4ThreadState | null {
+  const state: V4ThreadState = { threadId: c.id };
+  if (c.snoozedUntil) state.snoozedUntilMs = clockMs(base, c.snoozedUntil);
+  if (c.followUpAt) state.followUpAtMs = clockMs(base, c.followUpAt);
+  if (c.newSender) state.newSender = true;
+  if (c.setAside) state.setAside = true;
+  return Object.keys(state).length > 1 ? state : null;
+}
+
+/** The prototype's mailbox on the local day of `nowMs`. */
+export function buildV4World(nowMs: number): V4World {
+  const base = dayBase(nowMs);
+  const messages = CONVERSATIONS.flatMap((c) => conversationMessages(c, base));
+  const threads = CONVERSATIONS.map((c) => threadState(c, base)).filter(
+    (s): s is V4ThreadState => s !== null,
+  );
+  return { fixture: { accounts: V4_ACCOUNTS, messages }, threads };
+}
+
+/** The scheduled sends `#outbox` draws (the `outbox` scenario beside `v4`). */
+export function v4Outbox(nowMs: number) {
+  const base = dayBase(nowMs);
+  return [
+    {
+      threadId: "outbox:v4:o1",
+      accountId: NW,
+      subject: "Re: Spring campaign: hero photos and the launch date",
+      to: [V4_PEOPLE.ana.email],
+      toNames: [V4_PEOPLE.ana.name],
+      snippet: "Hi Ana, two crops attached: square for social, wide for the terminal screens.",
+      sendAtMs: clockMs(base, [6, "9:00"]),
+    },
+    {
+      threadId: "outbox:v4:o2",
+      accountId: NW,
+      subject: "Re: Invoice 2026-114 for the Fjordline shoot",
+      to: [V4_PEOPLE.marco.email],
+      toNames: [V4_PEOPLE.marco.name],
+      snippet: "Paid today, thanks for the quick turnaround on the shoot.",
+      sendAtMs: clockMs(base, [1, "9:00"]),
+    },
+  ];
+}
+
+/**
+ * The work and cross-module bits a frame shows on or beside a conversation, which the
+ * mail engine doesn't hold. Stand-ins until Tasks, Calendar and the agents' queue
+ * feed them: a block that draws one reads it here by thread id.
+ */
+export type V4Extras = {
+  /** The task made from this email (Tasks stand-in). `due` is YYYY-MM-DD. */
+  task?: {
+    title: string;
+    due: string | null;
+    status: "todo" | "done";
+    assignee: V4PersonKey;
+    project: string | null;
+    /** A reply came after the task was made: "New reply" (the task panel's card). */
+    newReplyAtMs?: number;
+    /** Who finished it, and when (58 a, `#finished`). */
+    doneBy?: V4PersonKey;
+    doneAtMs?: number;
+  };
+  /** The row's "Assigned to Tomasz". */
+  assignedTo?: V4PersonKey;
+  /** Written by an agent: the row's "Agent draft". */
+  agentDraft?: boolean;
+  /** Details (45 a): what the email is linked to. */
+  links?: {
+    project?: { name: string; emails: number };
+    people?: V4PersonKey[];
+    event?: { title: string; startMs: number };
+    note?: { title: string };
+    chat?: { channel: string; excerpt: string; atMs: number };
+  };
+  /** "Your note on this email". */
+  privateNote?: string;
+  /** Details' History when an agent acted. */
+  history?: { label: string; atMs: number }[];
+  /** The invite bar (31 a): Calendar's read of the invite, and its clash. */
+  invite?: {
+    title: string;
+    startMs: number;
+    endMs: number;
+    place: string;
+    organizer: V4PersonKey;
+    /** "with Priya Raman and 3 others". */
+    others: number;
+    clash: string | null;
+  };
+  /** "Field Notes, weekly. You opened 2 of the last 10." */
+  newsletter?: { cadence: string; opened: number; of: number };
+  /** Set aside: when, and the reply saved on its card. */
+  setAsideAtMs?: number;
+  asideDraft?: string;
+  /** Sent late (`#sent-late`): when it was due and why it went later. */
+  sentLate?: { dueMs: number; sentMs: number; why: string };
+  /** An Outbox row's time ("Sends Mon 1 Dec, 9:00"). */
+  sendAtMs?: number;
+};
+
+/** `V4Extras` by thread id, on the local day of `nowMs`. */
+export function v4Extras(nowMs: number): Record<string, V4Extras> {
+  const base = dayBase(nowMs);
+  const at = (when: When) => clockMs(base, when);
+  const setAsideAtMs = at([-1, "17:30"]);
+  const out: Record<string, V4Extras> = {
+    "v4:t1": {
+      task: {
+        title: "Send two harbour crops to Ana",
+        due: dayKey(base, 3),
+        status: "todo",
+        assignee: "me",
+        project: "Fjordline, Spring",
+        newReplyAtMs: at([0, "10:42"]),
+      },
+      links: {
+        project: { name: "Fjordline: Spring campaign", emails: 12 },
+        people: ["ana", "tom"],
+        event: { title: "Fjordline weekly", startMs: at([2, "10:00"]) },
+        note: { title: "Spring campaign brief" },
+        chat: { channel: "#fjordline", excerpt: "warmer crop for print?", atMs: at([-1, "12:10"]) },
+      },
+      privateNote: "Ana prefers a call before 11:00.",
+      history: [
+        { label: "Claude linked it to Fjordline, Spring", atMs: at([0, "9:14"]) },
+        { label: "Claude pinned it", atMs: at([0, "9:14"]) },
+        { label: "You opened it", atMs: at([0, "10:44"]) },
+      ],
+    },
+    "v4:t3": {
+      invite: {
+        title: "Lumen kickoff",
+        startMs: at([2, "14:00"]),
+        endMs: at([2, "15:00"]),
+        place: "Google Meet",
+        organizer: "priya",
+        others: 3,
+        clash: "Harbour Bank review",
+      },
+    },
+    "v4:t4": {
+      assignedTo: "tom",
+      task: {
+        title: "Answer Dana's two questions",
+        due: dayKey(base, 0),
+        status: "done",
+        assignee: "tom",
+        project: "Kestrel Labs: Q1 retainer",
+        doneBy: "tom",
+        doneAtMs: at([0, "14:20"]),
+      },
+    },
+    "v4:r1": { newsletter: { cadence: "weekly", opened: 2, of: 10 } },
+    "v4:a1": {
+      setAsideAtMs,
+      asideDraft: "Hi Sam, happy to. Pick any hour here: moduo.app/b/northwind/rebrand",
+    },
+    "v4:a2": { setAsideAtMs },
+    "v4:a3": { setAsideAtMs },
+    "v4:d1": { agentDraft: true },
+    "v4:se1": {
+      sentLate: {
+        dueMs: at([0, "9:00"]),
+        sentMs: at([0, "9:40"]),
+        why: "your computer was asleep",
+      },
+    },
+  };
+  for (const o of v4Outbox(nowMs)) out[o.threadId] = { sendAtMs: o.sendAtMs };
+  return out;
+}
+
+/** The agents line (60 a, `#agents`): what Claude did since 9:00 (the queue's stand-in). */
+export function v4AgentRun(nowMs: number) {
+  const base = dayBase(nowMs);
+  return {
+    agent: "Claude",
+    sinceMs: clockMs(base, [0, "9:00"]),
+    done: 7,
+    snoozed: 3,
+    linked: 2,
+    drafts: 1,
+    /** The draft it wrote, and the conversation it answers (the row's "Agent draft"). */
+    draftThreadId: "v4:d1",
+    draftForThreadId: "v4:t2",
+  };
+}
+
+export type V4Event = { title: string; startMs: number; endMs: number; kind?: "focus" | "invite" };
+
+/** Calendar stand-in: the Tuesday `#today` draws, and the invite's Thursday (`#invite`). */
+export function v4Calendar(nowMs: number): { today: V4Event[]; inviteDay: V4Event[] } {
+  const base = dayBase(nowMs);
+  const ev = (title: string, day: number, from: string, to: string, kind?: V4Event["kind"]) => ({
+    title,
+    startMs: clockMs(base, [day, from]),
+    endMs: clockMs(base, [day, to]),
+    ...(kind ? { kind } : {}),
+  });
+  return {
+    today: [
+      ev("Studio stand-up", 0, "9:00", "9:30"),
+      ev("Harbour Bank call", 0, "10:00", "11:00"),
+      ev("Focus: harbour crops", 0, "11:15", "12:45", "focus"),
+      ev("Lumen kickoff prep", 0, "14:00", "15:00"),
+    ],
+    inviteDay: [
+      ev("Studio stand-up", 2, "9:00", "10:00"),
+      ev("Fjordline weekly", 2, "10:00", "11:00"),
+      ev("Harbour Bank review", 2, "13:30", "14:30"),
+      ev("Lumen kickoff", 2, "14:00", "15:00", "invite"),
+      ev("Focus: Lumen audit", 2, "15:30", "17:00", "focus"),
+    ],
+  };
+}

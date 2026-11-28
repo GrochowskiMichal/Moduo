@@ -16,7 +16,14 @@ import {
 import { dispatchCreateNew } from "@/components/app/create-events";
 import { requestModuleSearch } from "@/components/app/search-events";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { dispatchLayoutPanelsApply } from "@/features/layout/panel-events";
+import {
+  dispatchLayoutPanelsApply,
+  LAYOUT_PANELS_SET_EVENT,
+  type LayoutPanelsApplyDetail,
+  readFeaturePanelState,
+  readPanelsMap,
+  writePanelsMap,
+} from "@/features/layout/panel-events";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
 
 import { toggleMailPanel } from "../panels/side-panel";
@@ -24,11 +31,18 @@ import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine } from "../testing/fake-engine";
 import { FIXTURE_NOW_MS, generateFixture } from "../testing/fixture";
+import { MailPage } from "../ui/mail-page";
 import { validateEmailSearch } from "../url-search";
-import { applyMailV4Param, MAIL_V4_KEY, parseMailV4Param, readMailV4, useMailV4 } from "../v4-flag";
-import { MailPage } from "./mail-page";
+import { applyMailV4Param, MAIL_V4_KEY, parseMailV4Param, readMailV4, useMailV4 } from "./flag";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+
+// The frame is drawn for a wide window; below 1200 px the right card floats (46 a).
+let width = 1440;
+function setWidth(w: number) {
+  width = w;
+  Object.defineProperty(window, "innerWidth", { configurable: true, get: () => width });
+}
 
 // The shared shell's resizable panels measure themselves; jsdom has no layout.
 beforeAll(() => {
@@ -40,6 +54,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   window.localStorage.clear();
+  setWidth(1440);
 });
 afterEach(() => {
   cleanup();
@@ -85,7 +100,7 @@ describe("the moduo:mail:v4 flag", () => {
   });
 });
 
-async function mountMail(opts: { v4?: boolean; screener?: boolean } = {}) {
+async function mountMail(opts: { v4?: boolean; screener?: boolean; panelClosed?: boolean } = {}) {
   const engine = createFakeMailEngine({
     fixture: generateFixture({ messages: 200 }),
     now: () => FIXTURE_NOW_MS,
@@ -98,6 +113,7 @@ async function mountMail(opts: { v4?: boolean; screener?: boolean } = {}) {
   if (opts.screener) {
     store.setState((s) => ({ behavior: { ...s.behavior, screener: true } }));
   }
+  if (opts.panelClosed) store.setState({ panel: null });
   const ui = render(
     <TooltipProvider>
       <HotkeyScope scope="email">
@@ -309,5 +325,70 @@ describe("flag on: the bottom bar and the panel switches", () => {
     await tick();
     expect(store.getState().panel).toBe("today");
     expect(card("right")).toBeTruthy();
+  });
+});
+
+describe("flag on: a window under 1200 px (call 46 a)", () => {
+  // The app chrome's part: a SET is stored, then applied (app-chrome.tsx).
+  function onSet(event: Event) {
+    const detail = (event as CustomEvent<LayoutPanelsApplyDetail>).detail;
+    writePanelsMap({
+      ...readPanelsMap(),
+      [detail.feature]: { left: detail.left, right: detail.right },
+    });
+    dispatchLayoutPanelsApply(detail);
+  }
+  beforeEach(() => window.addEventListener(LAYOUT_PANELS_SET_EVENT, onSet));
+  afterEach(() => window.removeEventListener(LAYOUT_PANELS_SET_EVENT, onSet));
+
+  const barToggle = () => {
+    const cur = readFeaturePanelState("email");
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(LAYOUT_PANELS_SET_EVENT, {
+          detail: { feature: "email", left: cur.left, right: !cur.right },
+        }),
+      );
+    });
+  };
+
+  it("hides the right card at mount and keeps the person's setting", async () => {
+    // Either way Mail's own panel starts: its follow of the shell isn't read as a move.
+    for (const panelClosed of [false, true]) {
+      window.localStorage.clear();
+      writePanelsMap({ ...readPanelsMap(), email: { left: true, right: true } });
+      setWidth(1100);
+      const { store, ui } = await mountMail({ v4: true, panelClosed });
+      await tick();
+      expect(card("right")).toBeNull();
+      expect(card("left")).toBeTruthy();
+      expect(store.getState().panel).toBeNull();
+      expect(readFeaturePanelState("email").right).toBe(false);
+      expect(window.localStorage.getItem("moduo:panels-right-wide:v1:email")).toBe("1");
+      ui.unmount();
+    }
+  });
+
+  it("the bar's toggle and ⌥0 each show it over the reader; widening restores it", async () => {
+    writePanelsMap({ ...readPanelsMap(), email: { left: true, right: true } });
+    setWidth(1100);
+    const { store } = await mountMail({ v4: true });
+    await tick();
+    barToggle();
+    await tick();
+    expect(card("right")?.dataset.railMode).toBe("overlay");
+    expect(store.getState().panel).not.toBeNull();
+    act(() => toggleMailPanel(store));
+    await tick();
+    expect(card("right")).toBeNull();
+    act(() => toggleMailPanel(store));
+    await tick();
+    expect(card("right")?.dataset.railMode).toBe("overlay");
+    act(() => {
+      setWidth(1440);
+      window.dispatchEvent(new Event("resize"));
+    });
+    await tick();
+    expect(card("right")?.dataset.railMode).toBe("full");
   });
 });

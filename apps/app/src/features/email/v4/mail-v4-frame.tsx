@@ -2,7 +2,8 @@
 // Tasks and Notes use it. The left card is Mail's left panel, the centre holds
 // today's list and reader side by side, and the right card the side panel's
 // views while the panel is open. Resizable like Tasks; the shell's own narrow
-// behaviour applies (no Mail-only icon strip).
+// behaviour applies (no Mail-only icon strip): below 1200 px the right card
+// hides and the bar's toggle shows it over the reader (call 46 a, MV4-2a).
 
 import type { ReactNode } from "react";
 
@@ -13,6 +14,9 @@ import type { createMailCommands } from "../commands/triage";
 import type { MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { MailLeftPanel, type MailLeftPanelProps } from "./mail-left-panel";
+
+/** Below this window width the right card floats over the reader (spec §8, 46 a). */
+export const MAIL_RIGHT_OVERLAY_BELOW = 1200;
 
 /** An account's history actions, when the engine has them (MR-14, AC6). */
 export function backfillHandlers(
@@ -47,6 +51,7 @@ export function MailV4Frame({
     <FeaturePanelsShell
       feature="email"
       flushCenter
+      rightOverlayBelow={MAIL_RIGHT_OVERLAY_BELOW}
       hideRight={!panelOpen || right == null}
       left={<MailLeftPanel {...places} />}
       center={<div className="flex h-full min-h-0 w-full min-w-0">{children}</div>}

@@ -32,9 +32,11 @@ import type {
 
 import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
+import { applyScenario } from "./fake-engine-scenarios";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
+import { buildV4World, V4_NOW_MS, type V4World } from "./v4-fixture";
 
-type ThreadState = {
+export type ThreadState = {
   row: MailThreadRow;
   role: MailMailboxRole;
   messages: FixtureMessage[];
@@ -46,9 +48,11 @@ type ThreadState = {
   repliedWhileSnoozed: boolean;
   /** Waiting in New senders (the Screener) until Allow or Block releases it. */
   newSender?: boolean;
+  /** Set aside (the `v4` world): out of the inbox, not done. MV4-6 adds the verb and view. */
+  setAside?: boolean;
 };
 
-type PendingOp = {
+export type PendingOp = {
   record: MailOpRecord;
   before: Map<string, { row: MailThreadRow; role: MailMailboxRole }>;
   notBeforeMs: number;
@@ -91,6 +95,9 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "newSenders",
   "long",
   "salutation",
+  // specs/mail-v4.md MV4-2a: the final prototype's world in place of the random mailbox
+  // (testing/v4-fixture.ts); the other names still apply on top of it.
+  "v4",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
@@ -160,6 +167,10 @@ export type FakeMailEngine = MailEngine & {
     subject: string;
     to: string[];
     state?: MailOutboxState;
+    /** The row's id (else `outbox:<n>:<account>`), the recipients' names and its line. */
+    threadId?: string;
+    toNames?: string[];
+    snippet?: string;
   }): string;
   /** Every queued send leaves (sent). */
   drainOutbox(): void;
@@ -203,15 +214,41 @@ function isAfterCursor(
   return row.threadId > after.threadId;
 }
 
+/** The mailbox and clock: the reference mailbox, or with `v4` the prototype's on the
+ *  clock's local day, in place of any other. */
+function worldFor(scenario: Set<MailFixtureScenario>, opts: FakeEngineOptions) {
+  if (!scenario.has("v4")) {
+    return {
+      fixture: opts.fixture ?? generateFixture(),
+      now: opts.now ?? (() => FIXTURE_NOW_MS),
+      v4: null,
+    };
+  }
+  const now = opts.now ?? (() => V4_NOW_MS);
+  const v4 = buildV4World(now());
+  return { fixture: v4.fixture, now, v4 };
+}
+
+/** The `v4` world's places beside the messages: snoozed, follow-ups, New senders, Set aside. */
+function applyV4States(threads: Map<string, ThreadState>, v4: V4World | null) {
+  for (const s of v4?.threads ?? []) {
+    const t = threads.get(s.threadId);
+    if (!t) continue;
+    t.row.snoozedUntilMs = s.snoozedUntilMs ?? t.row.snoozedUntilMs;
+    t.row.followUpAtMs = s.followUpAtMs ?? t.row.followUpAtMs;
+    t.newSender = s.newSender ?? t.newSender;
+    t.setAside = s.setAside;
+  }
+}
+
 export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngine {
-  const fixture = opts.fixture ?? generateFixture();
-  const now = opts.now ?? (() => FIXTURE_NOW_MS);
+  const scenario = new Set(opts.scenario ?? []);
+  const { fixture, now, v4 } = worldFor(scenario, opts);
   const windowMs = opts.undoWindowMs ?? 8000;
   const listeners = new Set<(e: MailEvent) => void>();
   const threads = new Map<string, ThreadState>();
   const classifyOpts = opts.classify ?? {};
   const ctx = classifyContext(classifyOpts);
-  const scenario = new Set(opts.scenario ?? []);
   const imagesAllowed = new Set<string>();
   const outbox = new Map<string, MailThreadRow>();
   const bodyStates = new Map<string, MailThread["messages"][number]["bodyState"]>();
@@ -222,7 +259,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
         syncState: "idle",
         lastError: null,
         backfillProgress: null,
-        lastSyncedMs: now() - 120_000,
+        lastSyncedMs: now() - (v4 ? 60_000 : 120_000),
         push: PUSH_PROVIDERS.has(a.provider),
       },
     ]),
@@ -298,6 +335,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       r.senders.push({ name: m.fromName, email: m.fromEmail });
   }
   for (const m of fixture.messages) ingest(m);
+  applyV4States(threads, v4);
 
   let sorted: ThreadState[] | null = null;
   const all = () =>
@@ -312,10 +350,12 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       case "unified":
         return view.role === "all"
           ? t.role !== "trash" && t.role !== "spam"
-          : t.role === view.role && t.row.snoozedUntilMs === null && !t.newSender;
+          : t.role === view.role && t.row.snoozedUntilMs === null && !t.newSender && !t.setAside;
       case "mailbox":
         return (
-          mailboxId(t.row.accountId, t.role) === view.mailboxId && t.row.snoozedUntilMs === null
+          mailboxId(t.row.accountId, t.role) === view.mailboxId &&
+          t.row.snoozedUntilMs === null &&
+          !t.setAside
         );
       case "snoozed":
         return t.row.snoozedUntilMs !== null;
@@ -497,22 +537,22 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           id: m.id,
           messageId: m.messageId,
           from: { name: m.fromName, email: m.fromEmail },
-          to: m.to.map((email) => ({ name: "", email })),
-          cc: (m.cc ?? []).map((email) => ({ name: "", email })),
+          to: m.to.map((email) => ({ name: m.names?.[email] ?? "", email })),
+          cc: (m.cc ?? []).map((email) => ({ name: m.names?.[email] ?? "", email })),
           dateMs: m.dateMs,
           subject: m.subject,
           snippet: m.snippet,
           unread: (m.flags & MAIL_FLAG_BITS.seen) === 0,
           bodyState: m === newest && pendingBody ? pendingBody : "full",
-          html: null,
+          html: m.bodyHtml ?? null,
           text: m === newest && pendingBody === "none" ? null : m.bodyText,
           quoteOffset: null,
-          trackerCount: 0,
+          trackerCount: m.trackerCount ?? 0,
           attachments: m.attachmentNames.map((filename, i) => ({
             id: `${m.id}:a${i}`,
             filename,
             mime: "application/octet-stream",
-            size: 1024,
+            size: m.attachmentSizes?.[i] ?? 1024,
             isInline: false,
             contentId: null,
           })),
@@ -729,14 +769,14 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
         progress: patch.backfillProgress ?? null,
       });
     },
-    queueOutbox({ accountId, subject, to, state = "pending" }) {
-      const threadId = `outbox:${outbox.size + 1}:${accountId}`;
+    queueOutbox({ accountId, subject, to, state = "pending", ...more }) {
+      const threadId = more.threadId ?? `outbox:${outbox.size + 1}:${accountId}`;
       outbox.set(threadId, {
         threadId,
         accountId,
         subject,
-        snippet: "",
-        senders: to.map((email) => ({ name: "", email })),
+        snippet: more.snippet ?? "",
+        senders: to.map((email, i) => ({ name: more.toNames?.[i] ?? "", email })),
         lastDateMs: now(),
         messageCount: 1,
         unread: false,
@@ -781,154 +821,6 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
   });
   sorted = null;
   return engine;
-}
-
-type ScenarioDeps = {
-  engine: FakeMailEngine;
-  threads: () => ThreadState[];
-  now: () => number;
-  accounts: string[];
-  bodyStates: Map<string, MailThread["messages"][number]["bodyState"]>;
-  addFailed: (op: PendingOp) => void;
-  nextOpId: () => string;
-  dropThreads: () => void;
-};
-
-const DAY_MS = 86_400_000;
-
-/** Puts the fixture in the lab states MV-12 needs; each is independent. */
-function applyScenario(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
-  scenarioAccounts(scenario, d);
-  if (scenario.has("failed")) scenarioFailed(d);
-  if (scenario.has("away")) {
-    for (const t of personalThreads(d).slice(0, 3)) t.row.snoozedUntilMs = d.now() - 3_600_000;
-  }
-  if (scenario.has("followups")) {
-    const t = personalThreads(d)[0];
-    if (t) t.row.followUpAtMs = d.now() - 7 * DAY_MS;
-  }
-  if (scenario.has("bodyFetch")) scenarioBody(d, "text_only");
-  if (scenario.has("bodyOffline")) scenarioBody(d, "none");
-  if (scenario.has("intro")) scenarioIntro(d);
-  if (scenario.has("newSenders")) {
-    for (const t of personalThreads(d).slice(3, 6)) t.newSender = true;
-  }
-  if (scenario.has("long")) scenarioLong(d);
-  if (scenario.has("salutation")) scenarioSalutation(d);
-}
-
-/** A 200-character subject heads Personal (the failed-line and title wrap states). */
-function scenarioLong(d: ScenarioDeps) {
-  const t = personalThreads(d)[0];
-  if (!t) return;
-  headTheList(t);
-  const subject =
-    "Hale & Co renewal: the revised pilot agreement, the security questionnaire answers, the updated pricing for the second year and the onboarding plan for the regional teams, final v3";
-  t.row.subject = subject.padEnd(200, ".");
-}
-
-/**
- * The head thread's messages open with "Hi Robin," as people write them; the snippet is
- * what the engine reads at read time (specs/mail-improve.md §4: salutations skipped, a
- * salutation-only message falls back to the subject).
- */
-function scenarioSalutation(d: ScenarioDeps) {
-  const t = personalThreads(d).find((x) => x.messages.length >= 2);
-  if (!t) return;
-  headTheList(t);
-  const sorted = [...t.messages].sort((a, b) => a.dateMs - b.dateMs);
-  sorted.forEach((m, i) => {
-    if (i === 1) {
-      m.bodyText = "Hi Robin,";
-      m.snippet = m.subject;
-      return;
-    }
-    const line = "Following up on today's call: can we lock the pilot dates this week?";
-    m.bodyText = `Hi Robin,\n\n${line}\n\nBest,\nJonas`;
-    m.snippet = line;
-  });
-  t.row.snippet = sorted.at(-1)!.snippet;
-}
-
-const personalThreads = (d: ScenarioDeps) =>
-  d
-    .threads()
-    .filter((t) => t.role === "inbox" && t.row.tab === "personal" && !t.row.snoozedUntilMs);
-
-function scenarioAccounts(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
-  const setAll = (syncState: MailSyncState) => {
-    for (const id of d.accounts) d.engine.setAccountState(id, { syncState });
-  };
-  if (scenario.has("outbox"))
-    d.engine.queueOutbox({
-      accountId: d.accounts[0] ?? "acc-gmail",
-      subject: "Pilot terms, signed",
-      to: ["ana@acme.test"],
-    });
-  if (scenario.has("offline")) setAll("offline");
-  // The first sync before its newest mail lands: no threads yet, skeleton rows.
-  if (scenario.has("firstSync")) {
-    setAll("first_sync");
-    d.dropThreads();
-  }
-  const [, second, third] = d.accounts;
-  if (scenario.has("reconnect") && second)
-    d.engine.setAccountState(second, { syncState: "reconnect", lastError: "invalid_grant" });
-  if (scenario.has("error") && third)
-    d.engine.setAccountState(third, {
-      syncState: "error",
-      lastError: "The server didn't answer in 30 seconds",
-    });
-}
-
-function scenarioFailed(d: ScenarioDeps) {
-  const [a, b] = personalThreads(d);
-  const kinds: [ThreadState | undefined, MailOpKind, string][] = [
-    [a, "done", "The folder is read-only on the server"],
-    [b, "move", "The server didn't answer in 30 seconds"],
-  ];
-  for (const [t, kind, cause] of kinds) {
-    if (!t) continue;
-    d.addFailed({
-      record: {
-        opId: d.nextOpId(),
-        kind,
-        threadIds: [t.row.threadId],
-        state: "failed",
-        attempts: 3,
-        lastError: cause,
-        createdAtMs: d.now() - 60_000,
-        subject: t.row.subject,
-      },
-      before: new Map([[t.row.threadId, { row: { ...t.row }, role: t.role }]]),
-      notBeforeMs: d.now(),
-    });
-  }
-}
-
-/** The newest Personal thread becomes an introduction: Priya wrote last and put Dana in Cc. */
-function scenarioIntro(d: ScenarioDeps) {
-  const t = personalThreads(d)[0];
-  const newest = t?.messages.reduce((a, b) => (b.dateMs > a.dateMs ? b : a));
-  if (!t || !newest) return;
-  headTheList(t);
-  newest.fromName = "Priya Shah";
-  newest.fromEmail = "priya@northzone.test";
-  newest.cc = ["dana@acme.test"];
-}
-
-/** Pinned, the newest Personal thread heads the list above the other pins: the row a lab
- *  state opens first. */
-function headTheList(t: ThreadState) {
-  t.row.pinned = true;
-}
-
-function scenarioBody(d: ScenarioDeps, state: "text_only" | "none") {
-  const t = personalThreads(d)[0];
-  if (!t) return;
-  headTheList(t);
-  d.bodyStates.set(t.row.threadId, state);
-  if (state === "none") d.engine.setAccountState(t.row.accountId, { syncState: "offline" });
 }
 
 function inTab(t: ThreadState, tab: MailListInput["tab"]): boolean {
