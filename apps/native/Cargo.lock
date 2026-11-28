@@ -4340,6 +4340,14 @@ name = "moduo-config"
 version = "0.0.0"
 
 [[package]]
+name = "moduo-contracts"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "moduo-gallery"
 version = "0.0.0"
 dependencies = [
