@@ -19,6 +19,8 @@ mod list;
 mod menu;
 mod meta_count;
 mod modal;
+mod nav_row;
+mod nav_section;
 mod number_input;
 mod popover;
 mod pressable;
@@ -72,6 +74,8 @@ pub use modal::{
     open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog, ModalHandle,
     ModalLayer, Sheet, SheetEntrance, SheetSide,
 };
+pub use nav_row::{nav_row_fill, NavRow, NavRowDot, NavRowState, RenameHandle};
+pub use nav_section::NavSectionHeader;
 pub use number_input::{NumberEvent, NumberInput};
 pub use popover::{Align, Popover, Side};
 pub use pressable::OnPress;
