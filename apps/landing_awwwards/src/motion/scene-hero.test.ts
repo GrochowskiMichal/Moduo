@@ -41,19 +41,19 @@ function el(height: number, children = 1) {
 
 describe("sceneHero", () => {
   it("starts the scene on the hero's own screen when the hero is one screen tall", () => {
-    const hero = sceneHero(el(0).node, el(900).node, el(900).node, false);
+    const hero = sceneHero(el(0).node, el(900).node, el(900).node, "header");
     expect(hero.lead()).toBe(0);
   });
 
   it("lets a hero taller than the screen scroll to its foot first", () => {
-    const hero = sceneHero(el(0).node, el(943).node, el(844).node, false);
+    const hero = sceneHero(el(0).node, el(943).node, el(844).node, "header");
     expect(hero.lead()).toBe(99);
   });
 
   it("holds the hero against the scroll while it fades, and inverts under the mark", () => {
     const scene = el(0);
     const slot = el(900);
-    const hero = sceneHero(scene.node, slot.node, el(900).node, false);
+    const hero = sceneHero(scene.node, slot.node, el(900).node, "header");
     hero.measure(64);
     hero.apply(0.6, 120, true);
     expect(slot.props.get("translate")).toBe("0 120.0px");
@@ -67,7 +67,7 @@ describe("sceneHero", () => {
   it("lets go once the hero has gone, and takes it out of reach", () => {
     const scene = el(0);
     const slot = el(900);
-    const hero = sceneHero(scene.node, slot.node, el(900).node, false);
+    const hero = sceneHero(scene.node, slot.node, el(900).node, "header");
     hero.apply(0.6, 120, true);
     hero.apply(0, 400, false);
     expect(slot.props.get("translate")).toBe("0 0.0px");
@@ -78,7 +78,7 @@ describe("sceneHero", () => {
   it("gives the screen back at the top", () => {
     const scene = el(0);
     const slot = el(900);
-    const hero = sceneHero(scene.node, slot.node, el(900).node, false);
+    const hero = sceneHero(scene.node, slot.node, el(900).node, "header");
     hero.apply(0, 400, false);
     hero.apply(1, 0, false);
     expect(slot.props.get("translate")).toBe("0 0.0px");
@@ -88,7 +88,7 @@ describe("sceneHero", () => {
 
   it("cuts a scrolled hero at the bar's foot while the bar is clear", () => {
     const slot = el(943);
-    const hero = sceneHero(el(0).node, slot.node, el(844).node, false);
+    const hero = sceneHero(el(0).node, slot.node, el(844).node, "header");
     hero.measure(64);
     hero.apply(1, 0, false);
     expect(slot.props.get("clip-path") ?? "").toBe("");
@@ -98,9 +98,22 @@ describe("sceneHero", () => {
     expect(slot.props.get("clip-path")).toBe("");
   });
 
+  it("hides the screen's own marks while the scene has the app's, and cuts nothing", () => {
+    const slot = el(943);
+    const hero = sceneHero(el(0).node, slot.node, el(844).node, "app");
+    hero.measure(0);
+    hero.apply(1, 0, false);
+    expect(slot.classes.has("is-lent")).toBe(false);
+    hero.apply(0.9, 30, true);
+    expect(slot.classes.has("is-lent")).toBe(true);
+    expect(slot.props.get("clip-path") ?? "").toBe("");
+    hero.apply(1, 0, false);
+    expect(slot.classes.has("is-lent")).toBe(false);
+  });
+
   it("holds nothing in an empty slot", () => {
     const slot = el(900, 0);
-    const hero = sceneHero(el(0).node, slot.node, el(900).node, false);
+    const hero = sceneHero(el(0).node, slot.node, el(900).node, "header");
     hero.apply(0.5, 80, true);
     expect(slot.props.has("translate")).toBe(false);
   });

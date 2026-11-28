@@ -2695,8 +2695,8 @@ the first screen; Dusk's files stay until Mike drops them.
   because Safari sets Oudom wider.
 - **Frames:** the switcher now shows only the workspace's logo (Moduo's mark, no box), its name
   and the chevron, as in the app. The separate company mark is gone from every frame.
-- **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows out of the
-  header's own.
+- **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows from the
+  app's own on the laptop's screen (below; first from the header's).
 - **The seam** (hero into interlock, fixed the same day): the hero is the scene's first screen
   (`Scene.astro` renders `Hero.astro` in its hero slot), not a section before it. As a section
   before it, the scene only started a full screen down: the hero scrolled off, the header had
@@ -2713,3 +2713,19 @@ the first screen; Dusk's files stay until Mike drops them.
   - The scene's height is the hero's own plus `SCENE_SVH` (a spacer), so nothing is measured
     in script before the first paint.
   - `/#interlock` lands on the plate (`PLATE_AT` of the scene's scroll), not on the hero.
+- **The mark starts on the laptop's screen** (Mike's ask, the same day): the scene takes the
+  app's own mark, the workspace switcher's at the screen's top left, not the header's. The
+  header keeps its mark and stays as it is (solid past the top, stepping aside on the way
+  down); nothing drops out of the bar and nothing of the hero is cut.
+  - The screen leans (the lid's 23° in perspective), so the mark does too. The driver reads
+    three corners of the artwork where the browser has put them (`motion/scene-mark.ts`: three
+    dots in the mark's own units, read back in client px), starts the canvas on those pixels
+    with the same lean, and stands the mark up over the first half of its growth, so it lifts
+    off the glass and faces the visitor. While the scene has it, every frame's copy on the
+    screen is hidden (`.hero.is-lent`); back at the top the screen draws it again.
+  - A frame coming up or going back sits a few px off its place (the switch's 0.988 scale), so
+    the mark is read from the frame that shows most, again each frame until it starts to grow.
+  - A hero with no app on it still gets the header's mark (the drop out of the bar, the cut at
+    the bar's foot on a phone); a hero with a monument, its own.
+  - Not checked in Safari itself. Playwright's WebKit reports the screen leaning, to the same
+    px as Chromium, but draws it flat, so there the canvas lands about 3 px off the drawn mark.
