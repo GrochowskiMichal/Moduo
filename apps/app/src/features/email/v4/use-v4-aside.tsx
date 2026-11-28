@@ -16,6 +16,18 @@ import type { V4AsideHandle } from "./mail-composer-v4";
 import { v4SendFailure } from "./send-failed-banner";
 import type { V4AsideCard } from "./set-aside-page";
 
+/** The card's newest saved draft, read from the port (the drafts map as a fallback). */
+async function savedDraft(
+  port: MailComposeEngine | null,
+  threadId: string,
+  known: ReadonlyMap<string, MailDraftRow>,
+): Promise<MailDraftRow | null> {
+  if (!port) return known.get(threadId) ?? null;
+  const rows = await port.listDrafts().catch(() => null);
+  if (!rows) return known.get(threadId) ?? null;
+  return rows.find((d) => d.threadId === threadId) ?? null;
+}
+
 /** What Set aside's page (the shell's centre) asks of the page. */
 export type V4AsideSlot = {
   /** The selected card's reply box while its reply is open, else null. */
@@ -168,10 +180,15 @@ export function useV4Aside(a: {
     await leaveNow();
     if (my !== seq.current) return;
     card.current = threadId;
-    const draft = draftsRef.current.get(threadId);
+    // The card's draft as saved now (a reply just left may still be saving).
+    await session.flush();
+    const before = session.active?.key ?? null;
+    const draft = await savedDraft(live.current.port, threadId, draftsRef.current);
     const spec = draft ? live.current.draftSpec(draft) : await live.current.replySpec(threadId);
-    // A new email holds the centre: it stays; another card was picked meanwhile: skip.
-    if (!spec || my !== seq.current || (session.active && !session.active.threadId)) return;
+    const now = session.active;
+    // Another card was picked meanwhile, a new email holds the centre, or a compose opened
+    // during this open (Undo send's): it stays.
+    if (!spec || my !== seq.current || (now && (!now.threadId || now.key !== before))) return;
     const state = await session.open({ ...spec, quiet: !focus, saveOnlyIfChanged: true });
     if (my === seq.current) opened.current = state.key;
   };

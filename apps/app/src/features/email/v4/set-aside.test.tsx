@@ -284,6 +284,46 @@ describe("Set aside (MV4-6)", () => {
     expect(cardDrafts.sort()).toEqual(["v4:a1", "v4:a2"]);
   });
 
+  it("Undo send after Send & next brings Sam's card back with his reply", async () => {
+    const { compose } = await mount();
+    await openSetAside();
+    press("j");
+    await settle(20);
+    fireEvent.click(within(modeRow()!).getByRole("button", { name: /Send & next/ }));
+    await settle(30);
+    expect(modeRow()!.textContent).toContain("1 of 2");
+    press("z");
+    await settle(40);
+    expect(modeRow()!.textContent).toContain("1 of 3");
+    const sam = cards()[0]!;
+    expect(sam.getAttribute("data-current")).toBe("true");
+    expect(sam.querySelector('[data-composer-v4="aside"]')!.textContent).toContain(
+      "Hi Sam, happy to.",
+    );
+    const drafts = (await compose.listDrafts()).map((d) => d.threadId);
+    expect(drafts.filter((id) => id === "v4:a1")).toHaveLength(1);
+    expect(drafts).not.toContain("v4:a2");
+    expect(await compose.listOutbox()).toHaveLength(0);
+  });
+
+  it("an edit survives going on and straight back (j, k)", async () => {
+    await mount();
+    await openSetAside();
+    press("j");
+    await settle(20);
+    press("j");
+    await settle(20);
+    await typeInBox("Back to this one.");
+    press("j");
+    press("k");
+    await settle(30);
+    const lena = cards()[1]!;
+    expect(lena.getAttribute("data-current")).toBe("true");
+    expect(lena.querySelector('[data-composer-v4="aside"]')!.textContent).toContain(
+      "Back to this one.",
+    );
+  });
+
   it("⌘↵ in the box sends; on the last card the mode ends and the page is clear", async () => {
     const { engine, compose } = await mount({ extra: ["asideEmpty"] });
     await engine.setAside!({ threadIds: ["v4:t5"], on: true });
