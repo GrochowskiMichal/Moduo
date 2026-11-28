@@ -3,6 +3,7 @@
 
 mod command_page;
 mod controls_page;
+mod dates_page;
 mod fields_page;
 mod floating_page;
 mod lists_page;
@@ -39,6 +40,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(fields_page::FieldsPage),
         Box::new(floating_page::FloatingPage),
         Box::new(menus_page::MenusPage::default()),
+        Box::new(dates_page::DatesPage::default()),
         Box::new(nav_page::NavPage::default()),
         Box::new(people_page::PeoplePage),
         Box::new(lists_page::ListsPage::default()),

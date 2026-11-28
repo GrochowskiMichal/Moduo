@@ -25,13 +25,18 @@ pub mod gpui {
 /// The design tokens, as the rest of the app names them.
 pub use moduo_tokens as tokens;
 
+/// Civil dates (a due day is a calendar day, never an instant).
+pub use jiff::civil;
+
 pub mod assets;
+pub mod dates;
 pub mod focus;
 pub mod fonts;
 pub mod icon;
 pub mod mark;
 pub mod motion;
 pub mod primitives;
+pub mod region;
 pub mod space;
 pub mod style;
 pub mod text;
