@@ -27,7 +27,7 @@ struct Harness {
 }
 
 fn key(i: usize) -> SharedString {
-    if i % GROUP == 0 {
+    if i.is_multiple_of(GROUP) {
         format!("h-{}", i / GROUP).into()
     } else {
         format!("r-{i}").into()
@@ -50,7 +50,7 @@ impl Render for Harness {
                 } else {
                     key(i).to_string()
                 };
-                let h = if i % GROUP == 0 {
+                let h = if i.is_multiple_of(GROUP) {
                     28.
                 } else if i == 8 && tall.get() {
                     80.
@@ -65,7 +65,13 @@ impl Render for Harness {
                     .into_any_element()
             })
             .key(key)
-            .estimate(|i| if i % GROUP == 0 { px(28.) } else { px(34.) })
+            .estimate(|i| {
+                if i.is_multiple_of(GROUP) {
+                    px(28.)
+                } else {
+                    px(34.)
+                }
+            })
             .sticky(headers)
             .pinned(vec![9999])
             .scroll_to(request),
