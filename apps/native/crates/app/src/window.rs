@@ -4,11 +4,15 @@ use std::sync::Arc;
 
 use moduo_auth::{Auth, KeychainStore, SystemClock};
 
-use crate::signin::SignIn;
+use moduo_supabase::Client;
+
+use crate::gate::WorkspaceGate;
+use crate::signin::{SignIn, SignedIn};
+use crate::workspaces::WorkspaceStore;
 use crate::CurrentBackend;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, size, AnyWindowHandle, App, Bounds, Context, Entity, Pixels, Size,
-    TitlebarOptions, Window, WindowBounds, WindowOptions,
+    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 use moduo_ui::theme;
 use moduo_ui::tokens::Token;
@@ -58,34 +62,60 @@ pub fn main_window_options(cx: &App) -> WindowOptions {
 pub fn open_main_window(cx: &mut App) -> gpui::Result<AnyWindowHandle> {
     let options = main_window_options(cx);
     let (window, _) = moduo_ui::open_window(options, cx, |window, cx| {
-        cx.new(|cx| Shell {
-            shown: false,
-            signin: sign_in(window, cx),
+        cx.new(|cx| {
+            let mut shell = Shell {
+                shown: false,
+                signin: None,
+                gate: None,
+                _sub: None,
+            };
+            shell.start(window, cx);
+            shell
         })
     })?;
     Ok(window)
 }
 
-/// Sign-in against this run's backend, with the session in this build's Keychain item. None when
-/// there is no backend or no network runtime (a bare window, as in the window test).
-fn sign_in(window: &mut Window, cx: &mut Context<Shell>) -> Option<Entity<SignIn>> {
-    let backend = cx.try_global::<CurrentBackend>()?.0.clone();
-    if !cx.has_global::<crate::runtime::Io>() {
-        return None;
-    }
-    let auth = Arc::new(Auth::new(
-        &backend.url,
-        &backend.publishable_key,
-        Arc::new(KeychainStore::for_this_build()),
-        Arc::new(SystemClock),
-    ));
-    Some(cx.new(|cx| SignIn::new(auth, window, cx)))
-}
-
-/// The app: sign-in until someone is signed in (the shell grows from NF-27 on).
+/// The app: sign-in, then the workspace step (the shell itself grows from NF-29 on).
 struct Shell {
     shown: bool,
     signin: Option<Entity<SignIn>>,
+    gate: Option<Entity<WorkspaceGate>>,
+    _sub: Option<Subscription>,
+}
+
+impl Shell {
+    /// Sign-in against this run's backend, with the session in this build's Keychain item. Nothing
+    /// when there is no backend or no network runtime (a bare window, as in the window test).
+    fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(backend) = cx.try_global::<CurrentBackend>().map(|b| b.0.clone()) else {
+            return;
+        };
+        if !cx.has_global::<crate::runtime::Io>() {
+            return;
+        }
+        let auth = Arc::new(Auth::new(
+            &backend.url,
+            &backend.publishable_key,
+            Arc::new(KeychainStore::for_this_build()),
+            Arc::new(SystemClock),
+        ));
+        let signin = cx.new(|cx| SignIn::new(auth.clone(), window, cx));
+        let client = Client::new(&backend.url, &backend.publishable_key, auth);
+        let data_dir =
+            moduo_config::identity::current_data_dir().unwrap_or_else(std::env::temp_dir);
+        let store = Arc::new(WorkspaceStore::new(data_dir));
+        self._sub = Some(cx.subscribe_in(
+            &signin,
+            window,
+            move |shell, _, e: &SignedIn, window, cx| {
+                let (client, store, user) = (client.clone(), store.clone(), e.0.user.id.clone());
+                shell.gate = Some(cx.new(|cx| WorkspaceGate::new(client, user, store, window, cx)));
+                cx.notify();
+            },
+        ));
+        self.signin = Some(signin);
+    }
 }
 
 impl Render for Shell {
@@ -116,10 +146,18 @@ impl Render for Shell {
                     .text_size(theme::px(cx, Token::TextXs))
                     .child("Cloud backend: every change here is a real change to production data.")
             }))
-            .children(
-                self.signin
+            .children(match &self.gate {
+                Some(gate) => Some(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .child(gate.clone())
+                        .into_any_element(),
+                ),
+                None => self
+                    .signin
                     .clone()
-                    .map(|s| div().flex_1().min_h_0().child(s)),
-            )
+                    .map(|s| div().flex_1().min_h_0().child(s).into_any_element()),
+            })
     }
 }

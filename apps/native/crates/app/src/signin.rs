@@ -38,6 +38,12 @@ pub enum Screen {
     Done(Session),
 }
 
+/// Sign-in finished: the session to open the app with.
+#[derive(Clone, Debug)]
+pub struct SignedIn(pub Session);
+
+impl moduo_ui::gpui::EventEmitter<SignedIn> for SignIn {}
+
 pub struct SignIn {
     auth: Arc<Auth>,
     screen: Screen,
@@ -78,7 +84,10 @@ impl SignIn {
             let kept = task.await;
             let _ = this.update(cx, |s, cx| {
                 s.screen = match kept {
-                    Some(session) => Screen::Done(session),
+                    Some(session) => {
+                        cx.emit(SignedIn(session.clone()));
+                        Screen::Done(session)
+                    }
                     None => Screen::Email,
                 };
                 cx.notify();
@@ -285,7 +294,10 @@ impl SignIn {
             let _ = this.update(cx, |s, cx| {
                 s.busy = false;
                 match result {
-                    Ok(v) => s.screen = Screen::Done(v.session),
+                    Ok(v) => {
+                        cx.emit(SignedIn(v.session.clone()));
+                        s.screen = Screen::Done(v.session)
+                    }
                     Err(AuthError::Offline) => s.error = Some(CANNOT_REACH_MESSAGE.into()),
                     Err(AuthError::Refused(m)) if !m.is_empty() => s.error = Some(m.into()),
                     Err(_) => s.error = Some("Enter the 6-digit code from your email.".into()),
