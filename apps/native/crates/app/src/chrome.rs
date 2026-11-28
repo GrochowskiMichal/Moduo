@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use moduo_ui::gpui::Entity;
 use moduo_ui::gpui::{
     self, actions, div, prelude::*, App, Context, ElementId, EventEmitter, FocusHandle, KeyBinding,
     Menu, MenuItem as OsMenuItem, OsAction, SharedString, Window,
@@ -83,6 +84,7 @@ pub struct Chrome {
     active: Option<Module>,
     switcher: Rc<Cell<bool>>,
     focus: FocusHandle,
+    shell: Option<(Module, Entity<crate::panels::PanelsShell>)>,
 }
 
 impl EventEmitter<ChromeEvent> for Chrome {}
@@ -127,6 +129,7 @@ impl Chrome {
             active: None,
             switcher: Rc::new(Cell::new(false)),
             focus,
+            shell: None,
         };
         chrome.active = chrome.visible().first().map(|r| r.module);
         chrome
@@ -176,6 +179,25 @@ impl Chrome {
         }
         cx.emit(ChromeEvent::Switched(ws));
         cx.notify();
+    }
+
+    /// The active module's panels shell, made once per module switch, when the app holds layouts.
+    fn shell_for_active(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<crate::panels::PanelsShell>> {
+        let module = self.active?;
+        if let Some((m, shell)) = &self.shell {
+            if *m == module {
+                return Some(shell.clone());
+            }
+        }
+        let layouts = cx.try_global::<crate::panels::SharedLayouts>()?.0.clone();
+        let key = MODULES.iter().find(|r| r.module == module)?.panels;
+        let shell = cx.new(|cx| crate::panels::PanelsShell::new(key, layouts, window, cx));
+        self.shell = Some((module, shell.clone()));
+        Some(shell)
     }
 
     fn switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -314,7 +336,8 @@ impl Chrome {
 }
 
 impl Render for Chrome {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let shell = self.shell_for_active(window, cx);
         let tabs: Vec<_> = self
             .visible()
             .into_iter()
@@ -382,8 +405,7 @@ impl Render for Chrome {
             .on_action(cx.listener(|c, _: &hotkeys::Module6, _, cx| c.open_nth(5, cx)))
             .on_action(cx.listener(|c, _: &hotkeys::Module7, _, cx| c.open_nth(6, cx)))
             .child(bar)
-            // The module's panels land here (NF-30).
-            .child(div().flex_1().min_h_0())
+            .child(div().flex_1().min_h_0().children(shell))
     }
 }
 
