@@ -14,6 +14,7 @@ mod kbd;
 mod label;
 mod menu;
 mod meta_count;
+mod modal;
 mod number_input;
 mod popover;
 mod pressable;
@@ -28,6 +29,11 @@ mod switch;
 mod text_field;
 mod toolbar;
 mod tooltip;
+
+/// Registers what the primitives host in every window (the modal layer).
+pub(crate) fn init(cx: &mut gpui_kit::App) {
+    modal::init(cx);
+}
 
 pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -45,6 +51,10 @@ pub use menu::{
     TYPEAHEAD_RESET,
 };
 pub use meta_count::MetaCount;
+pub use modal::{
+    open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog, ModalHandle,
+    ModalLayer, Sheet, SheetEntrance, SheetSide,
+};
 pub use number_input::{NumberEvent, NumberInput};
 pub use popover::{Align, Popover, Side};
 pub use pressable::OnPress;

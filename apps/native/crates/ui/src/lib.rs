@@ -52,6 +52,7 @@ pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
     fonts::load(cx);
     theme::init(cx);
+    primitives::init(cx);
 }
 
 /// Opens a window whose content is `build`'s view, under the layer that hosts
