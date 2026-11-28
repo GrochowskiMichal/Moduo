@@ -32,6 +32,7 @@ import {
   excerptOf,
   factsFromLinks,
   isAutomatedSender,
+  isOwnDomain,
   personFromContacts,
   recentWith,
 } from "./panel-model";
@@ -241,6 +242,20 @@ describe("the panel's reads", () => {
     // A free mail provider names no company; your own domain is your team.
     expect(companyKindFor("someone@gmail.com", ["me@gmail.com"])).toBeNull();
     expect(companyKindFor("tomasz@northwind.studio", self)).toBe("team");
+  });
+
+  it("reads the domain strictly: an address with a second @, quotes or spaces is outside", () => {
+    const self = ["maciej@northwind.studio"];
+    expect(isOwnDomain("Tomasz@Northwind.Studio", self)).toBe(true);
+    // The domain is after the last @, so a planted first @ never makes a stranger yours.
+    expect(isOwnDomain('"x@northwind.studio"@attacker.example', self)).toBe(false);
+    expect(isOwnDomain("x@northwind.studio@attacker.example", self)).toBe(false);
+    expect(isOwnDomain("x@northwind.studio ", self)).toBe(true);
+    expect(isOwnDomain("x y@northwind.studio", self)).toBe(false);
+    expect(isOwnDomain("x@northwind..studio", self)).toBe(false);
+    expect(isOwnDomain("@northwind.studio", self)).toBe(false);
+    expect(companyKindFor('"x@northwind.studio"@attacker.example', self)).toBeNull();
+    expect(companyKindFor("dana@kestrel.example", self)).toBe("client");
   });
 
   it("reads the email's links into Details: a Done task under any status name, the note's id", () => {

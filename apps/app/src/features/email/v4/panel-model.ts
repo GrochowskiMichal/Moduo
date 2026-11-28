@@ -93,19 +93,27 @@ export function companyKindFor(
   email: string,
   selfAddresses: readonly string[],
 ): "client" | "team" | null {
-  const domain = (a: string) => a.split("@")[1]?.toLowerCase() ?? "";
-  const theirs = domain(email);
+  const theirs = strictDomain(email);
   if (!theirs || FREE_MAIL.test(theirs)) return null;
-  const mine = new Set(selfAddresses.map(domain).filter((d) => d && !FREE_MAIL.test(d)));
+  const mine = new Set(selfAddresses.map(strictDomain).filter((d) => d && !FREE_MAIL.test(d)));
   return mine.has(theirs) ? "team" : "client";
 }
 
 /** The address is on one of your accounts' own domains (never a free mail provider's). */
 export function isOwnDomain(email: string, selfAddresses: readonly string[]): boolean {
-  const domain = (a: string) => a.split("@")[1]?.toLowerCase() ?? "";
-  const theirs = domain(email);
+  const theirs = strictDomain(email);
   if (!theirs || FREE_MAIL.test(theirs)) return false;
-  return selfAddresses.some((a) => domain(a) === theirs);
+  return selfAddresses.some((a) => strictDomain(a) === theirs);
+}
+
+/** A plain address: one @, no quotes, spaces or brackets, a dotted domain. */
+const PLAIN_ADDRESS =
+  /^[^\s@"<>()\\,;:]+@([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/;
+
+/** The domain of a plain address, lower-cased; "" for anything else (a second @, quotes,
+ *  spaces), so an odd address never counts as yours or names a company. */
+function strictDomain(address: string): string {
+  return PLAIN_ADDRESS.exec(address.trim().toLowerCase())?.[1] ?? "";
 }
 
 /** Contacts' facts as Contact shows them (the who-card's read and the side panel's). */
