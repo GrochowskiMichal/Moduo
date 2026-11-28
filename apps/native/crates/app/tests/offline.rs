@@ -5,10 +5,10 @@ mod support;
 
 use std::sync::Arc;
 
-use gpui_kit::test::TestWindowExt as _;
 use moduo_app::signin::CANNOT_REACH_MESSAGE;
 use moduo_auth::MemoryStore;
 use moduo_ui::gpui;
+use moduo_ui::gpui::test::TestWindowExt as _;
 use support::*;
 
 /// Nothing listens here.

@@ -5,8 +5,8 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::test::TestWindowExt as _;
 use moduo_auth::MemoryStore;
+use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{self, prelude::*};
 use support::*;
 

@@ -3,11 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::AnyWindowHandle;
 use moduo_app::signin::SignIn;
 use moduo_auth::{Auth, FixedClock, MemoryStore, Session, SessionStore, User};
 use moduo_supabase::testing::Fake;
+use moduo_ui::gpui::test::TestWindowExt as _;
+use moduo_ui::gpui::AnyWindowHandle;
 use moduo_ui::gpui::{self, div, prelude::*, Context, Entity, TestAppContext, Window};
 
 struct Harness {
