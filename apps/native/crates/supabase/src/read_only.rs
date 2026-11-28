@@ -76,7 +76,6 @@ pub const READ_RPCS: &[&str] = &[
     "tasks_time_totals",
     "user_agent_work",
     "user_chat_prefs",
-    "now",
     "chat_now",
     "user_time_region",
     "workspace_notice_pauses",

@@ -5,6 +5,7 @@
 //! leave the app (`read_only`). The service-role key never appears here.
 
 mod read_only;
+#[cfg(feature = "testing")]
 pub mod testing;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +54,8 @@ pub enum Error {
     SignedOut,
     /// This build is below the minimum: the write was not sent.
     ReadOnly,
+    /// The answer was not what was asked for (a row shape that does not match).
+    Decode(String),
 }
 
 impl Error {
@@ -69,6 +72,7 @@ impl std::fmt::Display for Error {
             Error::NotFound => f.write_str("Not found."),
             Error::SignedOut => f.write_str("Signed out."),
             Error::ReadOnly => f.write_str(READ_ONLY_MESSAGE),
+            Error::Decode(why) => write!(f, "The answer could not be read: {why}"),
         }
     }
 }
@@ -169,6 +173,16 @@ impl Client {
         name: &str,
         args: serde_json::Value,
     ) -> Result<T, Error> {
+        // A database function's name is a plain identifier: anything else could reach another path.
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(Error::Refused {
+                status: 0,
+                code: None,
+                message: format!("Not a function name: {name:?}"),
+                details: None,
+                hint: None,
+            });
+        }
         let path = format!("/rest/v1/rpc/{name}");
         let body = self
             .send("POST", &path, &[], Some(&args), None, None)
@@ -194,7 +208,11 @@ impl Client {
         accept: Option<&str>,
         prefer: Option<&str>,
     ) -> Result<String, Error> {
-        if self.read_only() && is_write(method, path) {
+        // The gate reads the path as it will be sent (dot segments resolved), as the web's does.
+        let sent_path = url::Url::parse(&url_for(&self.base, path, &[]))
+            .map(|u| u.path().to_string())
+            .unwrap_or_else(|_| path.to_string());
+        if self.read_only() && is_write(method, &sent_path) {
             return Err(Error::ReadOnly);
         }
         let auth = self.inner.auth.as_ref().ok_or(Error::SignedOut)?;
@@ -237,13 +255,21 @@ impl Client {
                 serde_json::Value::Number(n) => Some(n.to_string()),
                 _ => None,
             });
-            if code.as_deref() == Some("PGRST116") {
+            if code.as_deref() == Some("PGRST116")
+                && wire
+                    .details
+                    .as_deref()
+                    .is_some_and(|d| d.contains("0 rows"))
+            {
                 return Err(Error::NotFound);
             }
             return Err(Error::Refused {
                 status,
                 code,
-                message: wire.message.or(wire.msg).unwrap_or_default(),
+                message: wire
+                    .message
+                    .or(wire.msg)
+                    .unwrap_or_else(|| format!("The server answered {status}.")),
                 details: wire.details,
                 hint: wire.hint,
             });
@@ -283,8 +309,19 @@ impl Query {
         self
     }
 
+    /// The columns; whitespace outside quotes is dropped, as postgrest-js does.
     pub fn select(mut self, columns: &str) -> Self {
-        self.params.push(("select".into(), columns.into()));
+        let mut quoted = false;
+        let cleaned: String = columns
+            .chars()
+            .filter(|c| {
+                if *c == '"' {
+                    quoted = !quoted;
+                }
+                quoted || !c.is_whitespace()
+            })
+            .collect();
+        self.params.push(("select".into(), cleaned));
         self
     }
 
@@ -304,8 +341,19 @@ impl Query {
         self.filter(column, format!("lt.{value}"))
     }
 
+    /// `in.(…)`; a value with `,`, `(` or `)` is double-quoted, as postgrest-js does.
     pub fn in_(self, column: &str, values: &[&str]) -> Self {
-        self.filter(column, format!("in.({})", values.join(",")))
+        let list: Vec<String> = values
+            .iter()
+            .map(|v| {
+                if v.contains([',', '(', ')']) {
+                    format!("\"{v}\"")
+                } else {
+                    v.to_string()
+                }
+            })
+            .collect();
+        self.filter(column, format!("in.({})", list.join(",")))
     }
 
     pub fn is_null(self, column: &str) -> Self {
@@ -425,11 +473,5 @@ impl Query {
 }
 
 fn parse<T: DeserializeOwned>(body: &str) -> Result<T, Error> {
-    serde_json::from_str(body).map_err(|e| Error::Refused {
-        status: 200,
-        code: None,
-        message: e.to_string(),
-        details: None,
-        hint: None,
-    })
+    serde_json::from_str(body).map_err(|e| Error::Decode(e.to_string()))
 }

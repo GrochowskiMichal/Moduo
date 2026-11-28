@@ -10,11 +10,16 @@ workspace = true
 
 [dependencies]
 moduo-auth = { path = "../auth" }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync", "time", "net", "io-util", "rt"] }
+tokio = { version = "1", features = ["sync", "time"] }
 url = "2"
 
+[features]
+# The fake Supabase server, for tests in this and other crates (never in the app).
+testing = ["tokio/net", "tokio/io-util", "tokio/rt"]
+
 [dev-dependencies]
+moduo-supabase = { path = ".", features = ["testing"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
