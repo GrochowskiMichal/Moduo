@@ -796,14 +796,17 @@ Also found: Tasks' own bottom-bar mode row separates its actions with "·" today
 - Both exist in Mail today (since 1.8.0). **Subscriptions** lists every newsletter and notification sender, with one-click Unsubscribe and how often each writes. **Attachments** lists every file you've received, newest first, with Space to preview and a jump to its email.
 - **a.** No left-panel rows: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), and Attachments becomes a search filter (the bar's Search, "Files" chip, `has:attachment`). **b.** Both in the left panel's bottom row as icon-only items. **c.** Drop both.
 - *Recommend a:* each is used now and then, from the place you'd think of it (a newsletter, a search for a file), and the left panel stays places you work in.
+- **Maciej (2026-11-28): a.**
 
 **64 · The middle dot in the bottom bar's rows, app-wide**
 - The shared bottom bar puts "·" between the actions of every module's row today (Tasks' Inbox, Tasks' selection, Chat's rows). **a.** Drop it everywhere: actions separated by spacing. **b.** Drop it in Mail only.
 - *Recommend a:* one bar, one look; it's a one-line change in the shared component.
+- **Maciej (2026-11-28): a.**
 
 **65 · What Send & next does to the email on Set aside's page** (9 a)
 - **a.** The email you answered is Done (goes to Archive), like Send & Done. **b.** It stays in the inbox, no longer set aside. **c.** It stays set aside until you clear it.
 - *Recommend a:* answering it was the reason it was set aside; b and c leave work you've finished in a queue.
+- **Maciej (2026-11-28): a.** He also asked for the whole build in one go (MV4-2 to MV4-13) before he reviews: "Go through everything and then I'll modify afterwards. I'm not sure what to look at yet and it's hard to catch relevant mistakes on an unfinished product."
 
 ### Final prototype: blind critics (2026-11-28)
 

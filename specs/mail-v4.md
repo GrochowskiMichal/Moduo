@@ -111,7 +111,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 
 - ⇧S anywhere (row hover, toolbar, the selection row) takes an email out of the inbox with no date and without calling it done. g h opens Set aside.
 - **The page:** "Set aside" with the hint "⌘↵ Send & next"; each email a card with its sender, subject, "set aside Mon", the message, and its reply box open ("Reply…", or the saved draft marked "Draft"). The active card is marked.
-- **Selecting a card** (click or j) turns on the bar's mode (51 b: never before): Send & next ⌘↵ (primary), Skip j, Done e, Snooze s, More ▾, "1 of 3", Leave Esc. Send & next sends that reply (with the undo-send toast) and moves to the next card.
+- **Selecting a card** (click or j) turns on the bar's mode (51 b: never before): Send & next ⌘↵ (primary), Skip j, Done e, Snooze s, More ▾, "1 of 3", Leave Esc. Send & next sends that reply (with the undo-send toast), marks the email Done so it goes to Archive (65 a), and moves to the next card.
 - **States:** "Nothing set aside" with "⇧S on any email puts it here, to answer them all in one pass."; skeleton cards; a card's own failed-send banner; offline "In Outbox. It sends when you're back online."; Dense cards show the first 3 lines; 25 emails read "1 of 25" and scroll one card at a time.
 
 ### 8. Right panel (3 a, 45 a, 46 a, 56 a, 57 a) *(#contact, #switcher, #today, #task, #details, #note, #unknown, #narrow, 2a:panel-notask, 2a:panel-bot, 2a:panel-loading, 2a:panel-error, 2a:panel-offline, 2a:panel-long, 2a:panel-taskfail, 2a:panel-taskoffline, 2a:panel-narrowopen)*
@@ -146,7 +146,7 @@ Visuals, copy and every state are in the frames; this section states the rules a
 
 ### 12. Other places (11 b, 16 b, 23 a, 63) *(#snoozed, #drafts, #sent, #new-senders, #recent, #subscriptions, #attachments, 2a:places-follow, 2a:places-empty, 2a:places-backfill, 2a:places-move)*
 
-Each place is a list in the same row style: Snoozed ("Back tomorrow 9:00"), Follow-ups ("No reply, due today", "Remind Thu"), Drafts ("To Sam Oduya", "Agent draft"), Sent ("Send again opens a copy as a new draft"), New senders (Allow y, Block b, only here), Recently seen (g r: the last 20 you opened, "What you opened lately, wherever it went", "Done at 10:51, in Archive"), and Archive, Deleted and Spam from the footer. Each has its own empty line ("Nothing snoozed", "s on an email hides it until the time you pick."). An account's archive ends with "Mail before Sep 2023 isn't on this computer", "Bringing in 2021–2023: 4,120 of 9,800" and Load more history. Move (m) filters folders and offers "New folder “inv”"; folders can be created, renamed and deleted. Subscriptions and Attachments are drawn as places but leave the left panel; where they open is call 63 (open).
+Each place is a list in the same row style: Snoozed ("Back tomorrow 9:00"), Follow-ups ("No reply, due today", "Remind Thu"), Drafts ("To Sam Oduya", "Agent draft"), Sent ("Send again opens a copy as a new draft"), New senders (Allow y, Block b, only here), Recently seen (g r: the last 20 you opened, "What you opened lately, wherever it went", "Done at 10:51, in Archive"), and Archive, Deleted and Spam from the footer. Each has its own empty line ("Nothing snoozed", "s on an email hides it until the time you pick."). An account's archive ends with "Mail before Sep 2023 isn't on this computer", "Bringing in 2021–2023: 4,120 of 9,800" and Load more history. Move (m) filters folders and offers "New folder “inv”"; folders can be created, renamed and deleted. Subscriptions and Attachments are drawn as places but leave the left panel (63 a): Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), Attachments is search's "Files" filter (`has:attachment`) and lists files the way today's Attachments page does.
 
 ### 13. Agents (38 a, 60 a) *(#agents, 2a:agents-history)*
 
@@ -194,7 +194,7 @@ Only when an agent did something since you last looked, a line tops the inbox: "
 - **Undo after the email moved place or tab:** the place opens and the conversation is selected (MI).
 - **Done in Full on the last email:** back to the list, which shows its clear state (A, not drawn).
 - **Set aside on an email already snoozed:** it leaves Snoozed; one place at a time (A, not drawn).
-- **Send & next on the last Set aside card:** the mode ends (A); what the page then shows follows open question 3.
+- **Send & next on the last Set aside card:** the email is Done (65 a), the mode ends (A) and the page shows "Nothing set aside".
 - **Scheduled time passes while the computer sleeps:** sends on wake or next open, with the late note.
 - **Quit with mail due more than 24 h away:** no question.
 - **Quit with a draft popped out:** the draft is saved to Drafts; the window closes with the app (A, not drawn).
@@ -407,6 +407,4 @@ When all boxes are checked, state: **"Ready to execute."**
 
 ## Open questions
 
-- [ ] **63. Where Subscriptions and Attachments live.** a. No left-panel rows: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions"), Attachments becomes a search filter ("Files", `has:attachment`). b. Both as icon-only items in the footer. c. Drop both. *Recommend a:* each is used now and then from where you'd think of it, and the left panel stays places you work in.
-- [ ] **The dot between mode actions.** The shared bar (`global-bottom-bar.tsx`) separates every mode's actions with "·", Tasks' and Chat's included; Mail's rows are drawn with spacing. a. Drop the dot in the shared bar, for every module. b. Mail only. *Recommend a:* one bar, and §0's no-dot rule.
-- [ ] **What Send & next does to the email.** The page sends your reply and moves on; the email itself is undecided. a. It leaves Set aside and goes to Archive, like Send & Done. b. It goes back to the inbox. c. It stays in Set aside until you press Done. *Recommend a:* you set it aside to answer it, and answering is the end of it; Undo send brings it back.
+Calls 63 to 65 were answered on 2026-11-28 (REPLAN §8), all **a**: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions") and Attachments is the search's "Files" filter (`has:attachment`), with no left-panel rows; the shared bottom bar drops "·" between mode actions for every module; Send & next marks the answered email Done (Archive), like Send & Done.

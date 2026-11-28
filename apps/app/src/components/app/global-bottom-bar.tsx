@@ -1,5 +1,4 @@
 import { ChevronDown, Plus, Search, SquarePen } from "lucide-react";
-import { Fragment } from "react";
 
 import { formatShortcut, SHORTCUTS } from "../../lib/shortcuts";
 import { Button } from "../ui/button";
@@ -83,20 +82,14 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
     <div
       data-slot="global-bottom-bar"
       data-mode={mode.id}
-      className="flex flex-row items-center justify-center gap-1"
+      className="flex flex-row items-center justify-center gap-2"
       style={{ height: "var(--bar-h)" }}
       role="toolbar"
       aria-label={mode.label}
     >
-      {shown.map((action, i) => (
-        <Fragment key={action.id}>
-          {i > 0 ? (
-            <span aria-hidden className="text-subtle-foreground">
-              ·
-            </span>
-          ) : null}
-          <ModeButton action={action} />
-        </Fragment>
+      {/* Actions are separated by spacing only, never a "·" (call 64 a). */}
+      {shown.map((action) => (
+        <ModeButton key={action.id} action={action} />
       ))}
       {more.length > 0 ? (
         <DropdownMenu>
