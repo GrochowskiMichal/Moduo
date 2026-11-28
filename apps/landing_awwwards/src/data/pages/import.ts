@@ -55,7 +55,7 @@ export const importGuide = {
     title: "Nothing is saved until you say so.",
     text: "A task import reads the file on your computer, then asks where each list belongs and who each person is. Every run is listed afterwards, with its own undo.",
     label:
-      "Moduo's Import tasks dialog: a Trello board of 48 tasks, its four lists matched to Backlog, To do, In progress and Done, two people in the file matched to Maciej Grzywacz and Mike Grochowski, finished tasks included, and below, Your imports with an Undo button on each run.",
+      "Moduo's Import tasks dialog: a Trello board of 48 tasks, its four lists matched to Backlog, To do, In progress and Done, two people in the file matched to Mateo Varga and Milo Hartley, finished tasks included, and below, Your imports with an Undo button on each run.",
     dialog: "Import tasks",
     from: "From Trello · Moduo board.json",
     line: "48 tasks, 1 project, 0 skipped",
@@ -68,8 +68,8 @@ export const importGuide = {
     ],
     people: "People in the file. Pick who each one is here:",
     who: [
-      ["Maciej G.", "Maciej Grzywacz", "var(--ap-violet)", "MA"],
-      ["mike", "Mike Grochowski", "var(--ap-pink)", "MI"],
+      ["Mateo V.", "Mateo Varga", "var(--ap-violet)", "MA"],
+      ["milo", "Milo Hartley", "var(--ap-pink)", "MI"],
     ],
     finished: "Include finished tasks (12)",
     back: "Choose another file",

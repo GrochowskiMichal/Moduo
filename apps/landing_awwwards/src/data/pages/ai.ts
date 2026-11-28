@@ -86,7 +86,7 @@ export const ai = {
         needs: "Calendar and Tasks: Edit",
       },
       {
-        say: "Snooze the hosting invoice until Monday, and remind me if Maciej doesn’t answer by Friday.",
+        say: "Snooze the hosting invoice until Monday, and remind me if Mateo doesn’t answer by Friday.",
         calls: ["email_search", "email_snooze", "email_follow_up"],
         result: [
           { icon: "clock-3", text: "Invoice for October, back Mon 9:00" },

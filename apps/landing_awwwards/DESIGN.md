@@ -1930,6 +1930,13 @@ Mike's direction: every demo picture on the site shows Moduo's own workspace, th
   **Closed alpha**, **Website**, **Mail**, **Design**, **Release**, **Tasks v2**.
 
 ### The people (the only named humans)
+- **Placeholder names since 28 November 2026 (Mike's ask):** no real founder's name stands in a
+  picture or in the copy that tells a picture's story. Mike Grochowski is **Milo Hartley** (MI,
+  milo@moduo.app) and Maciej Grzywacz is **Mateo Varga** (MA) in every frame, card, widget and
+  use-case page; the roles, the workspace and the week are unchanged. The founders' real names
+  stay where they sign as themselves: the makers section, about, press, the manifesto, the
+  typeface's imprint and the page's structured data. The two entries below are the roles the
+  placeholders play.
 - **Mike Grochowski**: co-founder, CTO; back end and the core (sync, Mail, the desktop app,
   releases). Initials **MI**.
 - **Maciej Grzywacz**: co-founder; product, design and front end (the mark, the UI, Modus

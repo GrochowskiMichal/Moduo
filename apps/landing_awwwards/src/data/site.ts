@@ -10,8 +10,10 @@
 //   client (chat/linking.ts), snooze and follow-up, roll forward, booking pages, focus sessions,
 //   MCP keys per module (supabase/functions/moduo-mcp).
 // - Prices are the planned launch prices published on the current landing.
-// - Every demo picture is Moduo's own workspace (DESIGN.md §15, "Moduo in Moduo"): Mike and
-//   Maciej building Moduo in Moduo, this week of the open alpha. Demo content, never customer data.
+// - Every demo picture is Moduo's own workspace (DESIGN.md §15, "Moduo in Moduo"): Milo Hartley
+//   and Mateo Varga building Moduo in Moduo, this week of the open alpha. The two are placeholder
+//   names (Mike's ask, 28 November 2026: no real founder's name in a picture; the founders' own
+//   names stay where they sign: makers, about, press). Demo content, never customer data.
 
 export const site = {
   name: "Moduo",
@@ -95,12 +97,12 @@ export const hero = {
   ],
   activityLabel: "Moduo, today",
   activity: [
-    { time: "9:12", text: "Maciej emailed “Open alpha invite”" },
+    { time: "9:12", text: "Mateo emailed “Open alpha invite”" },
     { time: "9:13", text: "You turned the email into a task" },
     { time: "9:15", text: "The task joined the alpha plan note" },
     { time: "9:20", text: "You linked the note to Monday’s call" },
-    { time: "9:21", text: "The call showed up on Maciej’s page" },
-    { time: "9:24", text: "Maciej replied in #open-alpha" },
+    { time: "9:21", text: "The call showed up on Mateo’s page" },
+    { time: "9:24", text: "Mateo replied in #open-alpha" },
   ],
 } as const;
 
@@ -135,9 +137,9 @@ export const dusk = {
       lines: [["Your space", "to think, dream", "and build."]],
     },
     {
-      label: "Maciej writes",
+      label: "Mateo writes",
       when: "05:52 · Email",
-      lines: [["Maciej writes."], ["The alpha invite", "needs your eyes."]],
+      lines: [["Mateo writes."], ["The alpha invite", "needs your eyes."]],
     },
     {
       label: "Moduo knows him",
@@ -154,7 +156,7 @@ export const dusk = {
       when: "06:12 · Calendar",
       lines: [
         ["His time,", "your day."],
-        ["Three slots go out.", "Maciej takes 14:00."],
+        ["Three slots go out.", "Mateo takes 14:00."],
       ],
     },
     {
@@ -172,7 +174,7 @@ export const dusk = {
   scrollHint: "Scroll",
   // The window, for readers: what the story shows.
   windowLabel:
-    "Moduo’s own Home before dawn, the week of the open alpha: Maciej’s email about the invite arrives in the inbox, his contact card opens beside it, one key turns the email into a task, he takes Thursday 14:00 on the calendar, and the team picks it up in chat.",
+    "Moduo’s own Home before dawn, the week of the open alpha: Mateo’s email about the invite arrives in the inbox, his contact card opens beside it, one key turns the email into a task, he takes Thursday 14:00 on the calendar, and the team picks it up in chat.",
 } as const;
 
 /** The six modules, in brand order (75). */
@@ -198,7 +200,7 @@ export const interlock = {
   links: [
     {
       title: "Email to task",
-      text: "Press T on Maciej’s email. It becomes a task, and the email stays attached.",
+      text: "Press T on Mateo’s email. It becomes a task, and the email stays attached.",
     },
     {
       title: "Task to note",
@@ -210,7 +212,7 @@ export const interlock = {
     },
     {
       title: "Calendar to contact",
-      text: "Mention @Maciej in the call’s notes and the call shows up on his page, next to his emails and tasks. Nobody filed it.",
+      text: "Mention @Mateo in the call’s notes and the call shows up on his page, next to his emails and tasks. Nobody filed it.",
     },
     {
       title: "Contact to chat",
@@ -251,7 +253,7 @@ export const interlock = {
       kind: "person",
       module: "Contacts",
       icon: "contact",
-      title: "Maciej Grzywacz",
+      title: "Mateo Varga",
       initials: "MA",
       role: "Co-founder, product and design · Moduo",
       link: { icon: "calendar", text: "Invite review", rel: "Attendee" },
@@ -263,10 +265,10 @@ export const interlock = {
       title: "open-alpha",
       message: {
         initials: "MA",
-        name: "Maciej Grzywacz",
+        name: "Mateo Varga",
         text: "Links in the invite all check out.",
       },
-      link: { initials: "MA", text: "Maciej Grzywacz", rel: "Conversation" },
+      link: { initials: "MA", text: "Mateo Varga", rel: "Conversation" },
     },
   ],
 } as const;
@@ -316,13 +318,13 @@ export const modulesIntro = {
       icon: "calendar",
       title: "Accepted",
       text: "Invite review, Thu 14:00",
-      tag: "Maciej Grzywacz",
+      tag: "Mateo Varga",
     },
     contacts: {
       key: "",
       icon: "link-2",
       title: "Linked",
-      text: "Maciej to Open alpha",
+      text: "Mateo to Open alpha",
       tag: "From 3 threads",
     },
     chat: {
@@ -1474,7 +1476,7 @@ export const typeface = {
   pangram: "Zażółć gęślą jaźń",
   // Beside the clock: numbers the app shows.
   numbers: [
-    "9:12 Maciej emailed you",
+    "9:12 Mateo emailed you",
     "$12 a month, $10 yearly",
     "Mon 2 Nov, 11:00 to 11:45",
     "4,123 commits",

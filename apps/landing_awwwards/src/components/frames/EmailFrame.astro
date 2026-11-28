@@ -1,17 +1,17 @@
 ---
-// Email: every inbox in one list, Maciej's message open in the reader, and the pointer on "To task"
+// Email: every inbox in one list, Mateo's message open in the reader, and the pointer on "To task"
 // with its key, T (the module's one great moment: the email becomes a task and stays attached).
 import Frame from "./Frame.astro";
 import Icon from "./Icon.astro";
 
 const personal = [
-  { n: "Maciej Grzywacz", s: "Open alpha invite", p: "Copy is final, one small change on top…", t: "9:12", c: "var(--ap-blue)", k: 3, sel: true, unread: true },
+  { n: "Mateo Varga", s: "Open alpha invite", p: "Copy is final, one small change on top…", t: "9:12", c: "var(--ap-blue)", k: 3, sel: true, unread: true },
   { n: "Alpha feedback", s: "Bug: paste in a table", p: "Pasting two rows into a table drops one.", t: "8:40", c: "var(--ap-blue)", unread: true },
   { n: "Moduo waitlist", s: "9 new sign-ups today", p: "The first wave list is ready to review.", t: "8:02", c: "var(--ap-blue)", unread: true },
   { n: "Hosting", s: "Invoice for October", p: "Paid by card, the receipt is attached.", t: "Mon", c: "var(--ap-teal)" },
-  { n: "Maciej Grzywacz", s: "Onboarding copy", p: "Second pass on the first-run screens.", t: "Mon", c: "var(--ap-blue)", k: 2 },
+  { n: "Mateo Varga", s: "Onboarding copy", p: "Second pass on the first-run screens.", t: "Mon", c: "var(--ap-blue)", k: 2 },
 ];
-const notifications = [{ n: "Calendar", s: "Accepted: Invite review", p: "Maciej will attend on Thursday.", t: "Wed", c: "var(--ap-blue)" }];
+const notifications = [{ n: "Calendar", s: "Accepted: Invite review", p: "Mateo will attend on Thursday.", t: "Wed", c: "var(--ap-blue)" }];
 
 interface Props {
   /** Keep the wide layout at any size (the home hero scales the picture as one piece). */
@@ -24,12 +24,12 @@ const { fixed = false } = Astro.props;
   active="Email"
   fixed={fixed}
   shadow
-  label="A picture of Moduo's Email module: every inbox in one list, Maciej Grzywacz's email open, and the button that turns it into a task, key T."
+  label="A picture of Moduo's Email module: every inbox in one list, Mateo Varga's email open, and the button that turns it into a task, key T."
 >
   <nav class="ap-panel ap-panel--side">
     <div class="ef-r is-on"><Icon name="inbox" class="ap-i--sm" /><span class="grow">All inboxes</span><span class="ap-2xs ap-muted">3</span></div>
     <p class="ap-eyebrow ef-eb">Accounts</p>
-    <div class="ef-r"><span class="ef-acc" style="--c:var(--ap-blue)"></span><span class="grow ap-ell">mike@moduo.app</span><span class="ap-2xs ap-muted">3</span></div>
+    <div class="ef-r"><span class="ef-acc" style="--c:var(--ap-blue)"></span><span class="grow ap-ell">milo@moduo.app</span><span class="ap-2xs ap-muted">3</span></div>
     <div class="ef-r"><span class="ef-acc" style="--c:var(--ap-teal)"></span><span class="grow ap-ell">hello@moduo.app</span></div>
     <div class="ef-r is-sm ef-gap"><Icon name="clock-3" class="ap-i--sm" /><span class="grow">Snoozed</span><span class="ap-2xs ap-muted">2</span></div>
     <div class="ef-r is-sm"><Icon name="corner-up-left" class="ap-i--sm" /><span class="grow">Follow-ups</span><span class="ap-2xs ap-muted">1</span></div>
@@ -111,7 +111,7 @@ const { fixed = false } = Astro.props;
         <div class="ef-mhead">
           <span class="ap-av ap-av--n ap-av--24">MA</span>
           <div class="grow">
-            <p class="ef-line"><span class="grow ap-sm ap-med">Maciej Grzywacz</span><span class="ef-time">9:12</span></p>
+            <p class="ef-line"><span class="grow ap-sm ap-med">Mateo Varga</span><span class="ef-time">9:12</span></p>
             <p class="ef-snip">To: you</p>
           </div>
           <Icon name="chevron-up" class="ap-i--xs ap-muted" />
@@ -119,7 +119,7 @@ const { fixed = false } = Astro.props;
         <div class="ef-body">
           <p>Hi,</p>
           <p>Copy is final, I only changed the first line. Can you check the links today? It goes to the first wave on the 16th.</p>
-          <p>Thanks, Maciej</p>
+          <p>Thanks, Mateo</p>
         </div>
       </div>
     </div>

@@ -9,12 +9,12 @@
 // and history, a channel links to a project, a company or a contact, threads wrap up with the
 // decision marked, MCP keys are set per module and their changes are attributed, roles are Owner,
 // Admin, Member, Viewer or custom, built module by module. The cast is Moduo's own (story bible,
-// 3 November 2026): Mike Grochowski (MI) and Maciej Grzywacz (MA) building Moduo in Moduo, plus
-// You (YO) as the reader; demo content, never customers. Freelancers: Moduo is your client.
-// Founders: you're in Mike's seat. Teams: you join Moduo's two as a copywriter.
+// 3 November 2026) under placeholder names (28 November 2026): Milo Hartley (MI) and Mateo Varga
+// (MA) building Moduo in Moduo, plus You (YO) as the reader; demo content, never customers. Freelancers: Moduo is your client.
+// Founders: you're in Milo's seat. Teams: you join Moduo's two as a copywriter.
 import type { PageSlug } from "../pages";
 
-/** A mention inside a line of text: "{@Maciej Grzywacz}" renders as the app's mention chip. */
+/** A mention inside a line of text: "{@Mateo Varga}" renders as the app's mention chip. */
 export type Rich = string;
 
 export type Pic =
@@ -180,16 +180,16 @@ export const usecases: UseCase[] = [
         {
           time: "9:12",
           where: "Email",
-          title: "Maciej’s email becomes the task.",
-          text: "Maciej at Moduo wants three spot drawings for the alpha invite by Friday. Press [T] on his email and it’s a task, due Friday, with the email attached. The follow-up is on your list now, not buried in the inbox.",
+          title: "Mateo’s email becomes the task.",
+          text: "Mateo at Moduo wants three spot drawings for the alpha invite by Friday. Press [T] on his email and it’s a task, due Friday, with the email attached. The follow-up is on your list now, not buried in the inbox.",
           pic: {
             kind: "mail",
-            from: "Maciej Grzywacz",
+            from: "Mateo Varga",
             initials: "MA",
             time: "9:12",
             subject: "Alpha drawings",
             body: "The open alpha invite needs three spot drawings. Could you send first drafts by Friday?",
-            task: "Send Maciej the drawings",
+            task: "Send Mateo the drawings",
             due: "Fri",
           },
         },
@@ -205,13 +205,13 @@ export const usecases: UseCase[] = [
             now: 0.35,
             slots: [
               { t: "Weekly planning", at: 1, len: 0.75, kind: "event", meta: "10:00" },
-              { t: "Send Maciej the drawings", at: 4, len: 2, kind: "block", meta: "13:00" },
+              { t: "Send Mateo the drawings", at: 4, len: 2, kind: "block", meta: "13:00" },
               {
                 t: "Brief call",
                 at: 6.5,
                 len: 0.75,
                 kind: "event",
-                meta: "15:30 · Maciej Grzywacz",
+                meta: "15:30 · Mateo Varga",
               },
             ],
           },
@@ -224,7 +224,7 @@ export const usecases: UseCase[] = [
           text: "Start a focus session from the block. The minutes land on the task, so the next time Moduo asks for drawings, you quote what they really took.",
           pic: {
             kind: "focus",
-            task: "Send Maciej the drawings",
+            task: "Send Mateo the drawings",
             project: "Moduo",
             clock: 3121,
             est: "of ~1h",
@@ -241,7 +241,7 @@ export const usecases: UseCase[] = [
           where: "Booking page",
           joint: { key: "Link", text: "your booking page" },
           title: "Your client books himself in.",
-          text: "Maciej picked a slot on your booking page to talk through the brief. Guests don’t need an account. The call is on your calendar, with a Google Meet link waiting.",
+          text: "Mateo picked a slot on your booking page to talk through the brief. Guests don’t need an account. The call is on your calendar, with a Google Meet link waiting.",
           pic: {
             kind: "booking",
             url: "moduo.app/book/your-studio",
@@ -256,7 +256,7 @@ export const usecases: UseCase[] = [
             day: 1,
             times: ["11:00", "14:00", "15:30", "16:30"],
             time: 2,
-            guest: "Maciej Grzywacz",
+            guest: "Mateo Varga",
             when: "Thu 5 Nov, 15:30",
           },
         },
@@ -265,14 +265,14 @@ export const usecases: UseCase[] = [
           where: "Notes",
           joint: { key: "/", text: "links the note" },
           title: "The call’s notes stay with the call.",
-          text: "Type [/] in the event to link a fresh note. Write down what Maciej needs, then turn the promise into a task with [⌘ ⇧ T]. Send the sketches, tick it, and both places agree.",
+          text: "Type [/] in the event to link a fresh note. Write down what Mateo needs, then turn the promise into a task with [⌘ ⇧ T]. Send the sketches, tick it, and both places agree.",
           pic: {
             kind: "note",
             crumb: ["Moduo", "Brief call"],
             title: "Brief call",
-            text: "{@Maciej Grzywacz} wants three spots that sit with Oudom. Two rounds, one send date.",
+            text: "{@Mateo Varga} wants three spots that sit with Oudom. Two rounds, one send date.",
             lines: [
-              { t: "Send Maciej three sketches", due: "Fri" },
+              { t: "Send Mateo three sketches", due: "Fri" },
               { t: "Share three past drawings" },
               { t: "Ask which sizes the email needs", done: true },
             ],
@@ -283,10 +283,10 @@ export const usecases: UseCase[] = [
           where: "Contacts",
           joint: { key: "@", text: "files it on the client" },
           title: "Each client’s page fills itself in.",
-          text: "Open Maciej’s page: his email, the drawings task, the brief call and every note that mentions him, each with how it links to him. Every other client’s page works the same way. You filed none of it.",
+          text: "Open Mateo’s page: his email, the drawings task, the brief call and every note that mentions him, each with how it links to him. Every other client’s page works the same way. You filed none of it.",
           pic: {
             kind: "contact",
-            name: "Maciej Grzywacz",
+            name: "Mateo Varga",
             initials: "MA",
             sub: "Co-founder, design · Moduo",
             rows: [
@@ -294,7 +294,7 @@ export const usecases: UseCase[] = [
               {
                 cap: "Tasks",
                 icon: "circle-check",
-                t: "Send Maciej the drawings",
+                t: "Send Mateo the drawings",
                 rel: "Created from",
               },
               { cap: "Events", icon: "calendar", t: "Brief call · Thu 15:30", rel: "Attendee" },
@@ -359,13 +359,13 @@ export const usecases: UseCase[] = [
     planNote: "Duo is $20 a month for both of you, or $16 billed yearly.",
     day: {
       title: "Our Tuesday, between the two of us.",
-      text: "One day of Moduo’s two founders, building Moduo in Moduo. You’re in Mike’s seat.",
+      text: "One day of Moduo’s two founders, building Moduo in Moduo. You’re in Milo’s seat.",
       moments: [
         {
           time: "8:40",
           where: "Home",
           title: "The morning opens on what changed.",
-          text: "Home shows today’s tasks, the calendar and Catch up, where Maciej’s late messages wait. One of them asks you a question; the rest can wait until the coffee.",
+          text: "Home shows today’s tasks, the calendar and Catch up, where Mateo’s late messages wait. One of them asks you a question; the rest can wait until the coffee.",
           pic: {
             kind: "home",
             tasks: [
@@ -378,7 +378,7 @@ export const usecases: UseCase[] = [
               { t: "Tasks v2 design review", m: "14:00" },
             ],
             catchup: {
-              who: "Maciej Grzywacz",
+              who: "Mateo Varga",
               initials: "MA",
               c: violet,
               time: "23:48",
@@ -389,14 +389,14 @@ export const usecases: UseCase[] = [
         {
           time: "10:15",
           where: "Notes",
-          joint: { key: "@", text: "brings Maciej in" },
+          joint: { key: "@", text: "brings Mateo in" },
           title: "The release notes get a second pair of eyes.",
-          text: "You draft the 1.4.1 release notes as a note and mention Maciej on the images line. One note with both of you in it, instead of two drafts drifting apart. The line that says ship it by Friday becomes a task with [⌘ ⇧ T].",
+          text: "You draft the 1.4.1 release notes as a note and mention Mateo on the images line. One note with both of you in it, instead of two drafts drifting apart. The line that says ship it by Friday becomes a task with [⌘ ⇧ T].",
           pic: {
             kind: "note",
             crumb: ["Release", "Release 1.4.1"],
             title: "Release 1.4.1",
-            text: "Mail sync fixes, a steadier Windows build. Screenshots from {@Maciej Grzywacz}.",
+            text: "Mail sync fixes, a steadier Windows build. Screenshots from {@Mateo Varga}.",
             lines: [
               { t: "Ship 1.4.1", due: "Fri" },
               { t: "Update the changelog" },
@@ -408,8 +408,8 @@ export const usecases: UseCase[] = [
           time: "11:30",
           where: "Tasks",
           joint: { key: "T", text: "turns the ask into work" },
-          title: "A tester asks. Maciej gets the whole story.",
-          text: "An alpha tester reports that onboarding skips the invite step. [T] turns the feedback email into a task, and you assign it to Maciej. The email and its history go along, so nobody forwards anything.",
+          title: "A tester asks. Mateo gets the whole story.",
+          text: "An alpha tester reports that onboarding skips the invite step. [T] turns the feedback email into a task, and you assign it to Mateo. The email and its history go along, so nobody forwards anything.",
           pic: {
             kind: "assign",
             task: "Fix the onboarding invite step",
@@ -417,8 +417,8 @@ export const usecases: UseCase[] = [
             due: "Mon",
             from: { icon: "mail", t: "Onboarding skips a step", rel: "Created from" },
             people: [
-              { name: "Mike Grochowski", initials: "MI", c: pink },
-              { name: "Maciej Grzywacz", initials: "MA", c: violet, on: true },
+              { name: "Milo Hartley", initials: "MI", c: pink },
+              { name: "Mateo Varga", initials: "MA", c: violet, on: true },
             ],
           },
         },
@@ -434,14 +434,14 @@ export const usecases: UseCase[] = [
             linked: "Open alpha",
             msgs: [
               {
-                who: "Maciej Grzywacz",
+                who: "Mateo Varga",
                 initials: "MA",
                 c: violet,
                 time: "14:31",
                 text: "The whole waitlist on the 16th, or a small first wave?",
               },
               {
-                who: "Mike Grochowski",
+                who: "Milo Hartley",
                 initials: "MI",
                 c: pink,
                 time: "14:38",
@@ -476,12 +476,12 @@ export const usecases: UseCase[] = [
         {
           time: "18:30",
           where: "Contacts",
-          joint: { key: "@", text: "keeps it with Maciej" },
-          title: "Maciej’s page tells the whole week.",
-          text: "Maciej’s page holds his invite email, the task it became, the channel you share and the release note. When one of you is on a flight, the other opens one page and is caught up.",
+          joint: { key: "@", text: "keeps it with Mateo" },
+          title: "Mateo’s page tells the whole week.",
+          text: "Mateo’s page holds his invite email, the task it became, the channel you share and the release note. When one of you is on a flight, the other opens one page and is caught up.",
           pic: {
             kind: "contact",
-            name: "Maciej Grzywacz",
+            name: "Mateo Varga",
             initials: "MA",
             sub: "Co-founder, design · Moduo",
             rows: [
@@ -566,21 +566,21 @@ export const usecases: UseCase[] = [
           time: "9:05",
           where: "Chat",
           title: "Feedback lands in the project’s channel.",
-          text: "The first alpha feedback goes to the #open-alpha channel, so it sits with the project instead of in someone’s inbox. Maciej reads it over his first coffee.",
+          text: "The first alpha feedback goes to the #open-alpha channel, so it sits with the project instead of in someone’s inbox. Mateo reads it over his first coffee.",
           pic: {
             kind: "channel",
             name: "open-alpha",
             linked: "Open alpha",
             msgs: [
               {
-                who: "Mike Grochowski",
+                who: "Milo Hartley",
                 initials: "MI",
                 c: pink,
                 time: "9:02",
                 text: "The first alpha feedback is in. The big one: onboarding feels too long.",
               },
               {
-                who: "Maciej Grzywacz",
+                who: "Mateo Varga",
                 initials: "MA",
                 c: violet,
                 time: "9:05",
@@ -594,8 +594,8 @@ export const usecases: UseCase[] = [
           time: "9:25",
           where: "Tasks",
           joint: { key: "T", text: "on the message" },
-          title: "The message becomes Maciej’s task.",
-          text: "Press [T] on the message to make it a task, and assign it to Maciej. The message, the thread and who asked travel with it, so he starts with the whole story, not a one-line ticket.",
+          title: "The message becomes Mateo’s task.",
+          text: "Press [T] on the message to make it a task, and assign it to Mateo. The message, the thread and who asked travel with it, so he starts with the whole story, not a one-line ticket.",
           pic: {
             kind: "assign",
             task: "Redraw the onboarding flow",
@@ -607,8 +607,8 @@ export const usecases: UseCase[] = [
               rel: "Created from",
             },
             people: [
-              { name: "Mike Grochowski", initials: "MI", c: pink },
-              { name: "Maciej Grzywacz", initials: "MA", c: violet, on: true },
+              { name: "Milo Hartley", initials: "MI", c: pink },
+              { name: "Mateo Varga", initials: "MA", c: violet, on: true },
             ],
           },
         },
@@ -616,7 +616,7 @@ export const usecases: UseCase[] = [
           time: "13:00",
           where: "Calendar",
           joint: { key: "Drag", text: "into his afternoon" },
-          title: "Maciej gives it the afternoon.",
+          title: "Mateo gives it the afternoon.",
           text: "He drags the task onto Monday. When the block runs out before the redraw is done, it asks: later, longer or remove. Nothing turns red, and nothing slips off the plan.",
           pic: {
             kind: "week",
@@ -629,7 +629,7 @@ export const usecases: UseCase[] = [
                 at: 1.5,
                 len: 1,
                 kind: "event",
-                meta: "10:30 · Mike Grochowski",
+                meta: "10:30 · Milo Hartley",
               },
               { t: "Redraw the onboarding flow", at: 4, len: 2, kind: "late", meta: "13:00" },
             ],
@@ -640,12 +640,12 @@ export const usecases: UseCase[] = [
           where: "Notes",
           joint: { key: "/", text: "from the alpha call" },
           title: "The alpha checklist lives in one note.",
-          text: "Mike keeps the open alpha plan in the project note and mentions Maciej where the drawings come in. The lines he makes tasks with [⌘ ⇧ T] show up in Tasks, and tick off in both places.",
+          text: "Milo keeps the open alpha plan in the project note and mentions Mateo where the drawings come in. The lines he makes tasks with [⌘ ⇧ T] show up in Tasks, and tick off in both places.",
           pic: {
             kind: "note",
             crumb: ["Open alpha", "Open alpha plan"],
             title: "Open alpha plan",
-            text: "Opens on the 16th. Drawings from {@Maciej Grzywacz} by the 12th, then the invite.",
+            text: "Opens on the 16th. Drawings from {@Mateo Varga} by the 12th, then the invite.",
             lines: [
               { t: "Approve the invite drawings", due: "Nov 13" },
               { t: "Ship 1.4.1 before the invite", due: "Fri" },
@@ -662,8 +662,8 @@ export const usecases: UseCase[] = [
           pic: {
             kind: "roles",
             members: [
-              { name: "Mike Grochowski", initials: "MI", c: pink, role: "Owner" },
-              { name: "Maciej Grzywacz", initials: "MA", c: violet, role: "Admin" },
+              { name: "Milo Hartley", initials: "MI", c: pink, role: "Owner" },
+              { name: "Mateo Varga", initials: "MA", c: violet, role: "Admin" },
               { name: "You", initials: "YO", c: amber, role: "Copywriter", on: true },
             ],
             levels: [
@@ -678,12 +678,12 @@ export const usecases: UseCase[] = [
         {
           time: "17:45",
           where: "Contacts",
-          joint: { key: "@", text: "files it on Maciej" },
-          title: "Maciej’s page shows what the team did.",
-          text: "The channel, the task from his message, the alpha plan and the review he’s in all gather on Maciej’s page, whoever made them. Anyone back from a day off opens one page and knows where things stand.",
+          joint: { key: "@", text: "files it on Mateo" },
+          title: "Mateo’s page shows what the team did.",
+          text: "The channel, the task from his message, the alpha plan and the review he’s in all gather on Mateo’s page, whoever made them. Anyone back from a day off opens one page and knows where things stand.",
           pic: {
             kind: "contact",
-            name: "Maciej Grzywacz",
+            name: "Mateo Varga",
             initials: "MA",
             sub: "Co-founder, design · Moduo",
             rows: [
