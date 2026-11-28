@@ -102,8 +102,10 @@ impl Shell {
         ));
         let signin = cx.new(|cx| SignIn::new(auth.clone(), window, cx));
         let client = Client::new(&backend.url, &backend.publishable_key, auth);
-        let data_dir =
-            moduo_config::identity::current_data_dir().unwrap_or_else(std::env::temp_dir);
+        // Without a data folder nothing is remembered (never a shared temp folder).
+        let Some(data_dir) = moduo_config::identity::current_data_dir() else {
+            return;
+        };
         let store = Arc::new(WorkspaceStore::new(data_dir));
         self._sub = Some(cx.subscribe_in(
             &signin,

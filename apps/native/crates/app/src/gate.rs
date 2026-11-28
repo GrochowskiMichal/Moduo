@@ -27,6 +27,12 @@ enum Stage {
     Failed(SharedString),
 }
 
+/// The session ended while loading: back to sign-in.
+#[derive(Clone, Copy, Debug)]
+pub struct GateSignedOut;
+
+impl moduo_ui::gpui::EventEmitter<GateSignedOut> for WorkspaceGate {}
+
 pub struct WorkspaceGate {
     client: Client,
     user_id: String,
@@ -55,17 +61,19 @@ impl WorkspaceGate {
         cx: &mut Context<Self>,
     ) -> Self {
         let name = cx.new(|cx| {
-            TextField::single_line("workspace-name", window, cx).placeholder("My workspace")
+            TextField::single_line("workspace-name", window, cx)
+                .placeholder("My workspace")
+                .with_value("My workspace", window, cx)
         });
         let sub = cx.subscribe_in(
             &name,
             window,
-            |this, field, e: &TextFieldEvent, window, cx| {
-                if let TextFieldEvent::Commit(_) = e {
-                    if field.read(cx).focus_handle(cx).is_focused(window) {
-                        this.create(window, cx);
-                    }
+            |this, field, e: &TextFieldEvent, window, cx| match e {
+                TextFieldEvent::Commit(_) if field.read(cx).focus_handle(cx).is_focused(window) => {
+                    this.create(window, cx)
                 }
+                TextFieldEvent::Change(_) if this.error.take().is_some() => cx.notify(),
+                _ => {}
             },
         );
         let mut gate = Self {
@@ -105,6 +113,10 @@ impl WorkspaceGate {
                         let focus = s.name.read(cx).focus_handle(cx);
                         window.defer(cx, move |window, cx| focus.focus(window, cx));
                         Stage::Onboarding
+                    }
+                    Err(moduo_supabase::Error::SignedOut) => {
+                        cx.emit(GateSignedOut);
+                        Stage::Failed("Signed out.".into())
                     }
                     Err(e) => Stage::Failed(message(&e)),
                 };
@@ -169,7 +181,25 @@ impl Render for WorkspaceGate {
         };
         match &self.stage {
             Stage::Loading => page.child(small("workspace-loading", "Loading…".into(), cx)),
-            Stage::Failed(m) => page.child(small("workspace-error", m.clone(), cx)),
+            Stage::Failed(m) => {
+                let retry = cx.entity();
+                page.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(sp(3.))
+                        .child(small("workspace-error", m.clone(), cx))
+                        .child(Button::new("workspace-retry", "Try again").on_click(
+                            move |window, cx| {
+                                retry.update(cx, |s, cx| {
+                                    s.stage = Stage::Loading;
+                                    s.reload(window, cx);
+                                })
+                            },
+                        )),
+                )
+            }
             Stage::Ready(state) => {
                 let name = state
                     .selected
@@ -234,6 +264,8 @@ impl Render for WorkspaceGate {
                                 .px(sp(4.))
                                 .py(sp(3.))
                                 .rounded(theme::px(cx, Token::RadiusMd))
+                                .border_1()
+                                .border_color(theme::color_alpha(cx, Token::Destructive, 30.0))
                                 .bg(theme::color_alpha(cx, Token::Destructive, 10.0))
                                 .text_color(theme::color(cx, Token::Destructive)),
                             Family::Sans,

@@ -83,11 +83,13 @@ fn normalize_role(role: Option<&str>) -> String {
     }
 }
 
-fn legacy_lane(perm: Option<&str>) -> Access {
+/// A member row from before per-key permissions (`legacyPerms`): a lane of view or edit, capped
+/// at view for a viewer; never admin for anyone but the owner.
+fn legacy_lane(perm: Option<&str>, viewer: bool) -> Access {
     match perm {
-        Some("read" | "view") => Access::View,
         Some("none") => Access::None,
-        Some("admin") => Access::Admin,
+        Some("read" | "view") => Access::View,
+        _ if viewer => Access::View,
         _ => Access::Edit,
     }
 }
@@ -129,16 +131,23 @@ pub fn map_workspace(row: &Value, user_id: &str) -> Option<Workspace> {
                     }
                 }
                 None => {
-                    // Before per-key permissions: the notes lane, and the tasks lane for the rest.
-                    let field = if module == Module::Notes {
-                        "permissions_notes"
-                    } else {
-                        "permissions_tasks"
-                    };
-                    if module == Module::Chat {
-                        Access::None
-                    } else {
-                        legacy_lane(m.get(field).and_then(Value::as_str))
+                    // Before per-key permissions: the notes lane for notes, the tasks lane for
+                    // tasks, calendar and contacts; chat follows the role.
+                    let viewer = normalize_role(m.get("role").and_then(Value::as_str)) == "viewer";
+                    match module {
+                        Module::Notes => {
+                            legacy_lane(m.get("permissions_notes").and_then(Value::as_str), viewer)
+                        }
+                        Module::Chat => {
+                            if viewer {
+                                Access::View
+                            } else {
+                                Access::Edit
+                            }
+                        }
+                        _ => {
+                            legacy_lane(m.get("permissions_tasks").and_then(Value::as_str), viewer)
+                        }
                     }
                 }
             }
@@ -170,7 +179,8 @@ struct PersonEntry {
     list: Vec<Workspace>,
 }
 
-/// `workspaces.json` in the data folder: each person's selection and remembered list.
+/// `workspaces.json` in the data folder: each person's selection and remembered list, keyed by user
+/// id (one file for the device; a person only ever reads their own entry).
 pub struct WorkspaceStore {
     path: PathBuf,
     lock: Mutex<()>,
@@ -184,11 +194,27 @@ impl WorkspaceStore {
         }
     }
 
+    /// Everyone's entries. A file that does not read is moved aside, never silently overwritten.
     fn read(&self) -> HashMap<String, PersonEntry> {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+        let Ok(text) = std::fs::read_to_string(&self.path) else {
+            return HashMap::new();
+        };
+        serde_json::from_str(&text).unwrap_or_else(|_| {
+            let _ = std::fs::rename(&self.path, self.path.with_extension("json.unreadable"));
+            HashMap::new()
+        })
+    }
+
+    fn write(&self, all: &HashMap<String, PersonEntry>) -> std::io::Result<()> {
+        if let Some(dir) = self.path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = self.path.with_extension("json.tmp");
+        std::fs::write(
+            &tmp,
+            serde_json::to_vec(all).map_err(std::io::Error::other)?,
+        )?;
+        std::fs::rename(tmp, &self.path)
     }
 
     fn update(&self, user_id: &str, f: impl FnOnce(&mut PersonEntry)) -> std::io::Result<()> {
@@ -198,15 +224,7 @@ impl WorkspaceStore {
             .map_err(|_| std::io::Error::other("store lock"))?;
         let mut all = self.read();
         f(all.entry(user_id.to_string()).or_default());
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(
-            &tmp,
-            serde_json::to_vec(&all).map_err(std::io::Error::other)?,
-        )?;
-        std::fs::rename(tmp, &self.path)
+        self.write(&all)
     }
 
     pub fn select(&self, user_id: &str, workspace_id: &str) -> std::io::Result<()> {
@@ -237,10 +255,7 @@ impl WorkspaceStore {
             .map_err(|_| std::io::Error::other("store lock"))?;
         let mut all = self.read();
         all.remove(user_id);
-        std::fs::write(
-            &self.path,
-            serde_json::to_vec(&all).map_err(std::io::Error::other)?,
-        )
+        self.write(&all)
     }
 }
 
