@@ -121,6 +121,16 @@ impl TextField {
         self
     }
 
+    /// Changes the placeholder after the field exists (taken on its next frame).
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_placeholder = Some(placeholder.into());
+        cx.notify();
+    }
+
     pub fn variant(mut self, variant: FieldVariant) -> Self {
         self.variant = variant;
         self
