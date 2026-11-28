@@ -207,7 +207,7 @@ Paths are under `apps/native/crates/`. "Ported from" names the TypeScript test w
 
 - **Goal:** The Tasks domain types and the mapping between server rows and them exist in Rust, with the patch-to-wire functions and the local-day helpers.
 - **Acceptance criteria:** AC5 (its part) — rows map to models exactly as in TypeScript. AC6 (its part) — a patch turns into the same columns and op fields.
-- **Tests:** `crates/contracts/tests/task_rows.rs` · ported from `apps/app/src/lib/task-rows.local-day.test.ts` (5) and `task-rows.structure.test.ts` (8); `crates/tasks-core/tests/model.rs` · ported from `apps/app/src/features/tasks/model.test.ts` (18).
+- **Tests:** `crates/contracts/tests/task_rows.rs` · ported from `apps/app/src/lib/task-rows.local-day.test.ts` (5) and `task-rows.structure.test.ts` (8); `crates/tasks-core/tests/model.rs` · ported from `apps/app/src/features/tasks/model.test.ts` (the 5 model cases; its 13 cases on statuses, default views, queue, home, calendar, helpers, filters, drop writes and completed move to NT-9).
 - **Start here:**
   - Models: `apps/app/src/features/tasks/model.ts` (Task, Bucket, Tag, statuses, structure types; project description at :255-258).
   - Mappers in `apps/app/src/lib/task-rows.ts` (812 lines): `taskRowToModel` :448, completions :501, statuses :516, bucket :534, area :577, section :592, team :607, member :622, session :633, reminder :669, waiting :685, agent session :701, tag :748, tag link :762, comment mark :775, attachment mark :794, queue :342.
@@ -345,7 +345,7 @@ Paths are under `apps/native/crates/`. "Ported from" names the TypeScript test w
 
 - **Goal:** The first half of the pure `moduo-tasks-core` crate: position keys, reorder helpers, status sets and keys, check-off rules and the memoised selectors.
 - **Acceptance criteria:** AC6 (its part) — position keys, status mapping and derived data equal the TypeScript ones for every ported case.
-- **Tests:** `crates/tasks-core/tests/positions.rs` · ported from `helpers.test.ts` (6), `reorder.test.ts` (21), `order.test.ts` (5), `subtask-order.test.ts` (2), `project-order.test.ts` (5); `derived.rs` from `derived.test.ts` (8); `statuses.rs` from `status-groups.test.ts` (6), `check-off.test.ts` (10), `subtasks.test.ts` (14). All under `apps/app/src/features/tasks/`.
+- **Tests:** `crates/tasks-core/tests/positions.rs` · ported from `helpers.test.ts` (6), `reorder.test.ts` (21), `order.test.ts` (5), `subtask-order.test.ts` (2), `project-order.test.ts` (5); `derived.rs` from `derived.test.ts` (8); `statuses.rs` from `status-groups.test.ts` (6), `check-off.test.ts` (10), `subtasks.test.ts` (14). All under `apps/app/src/features/tasks/`. Plus the 13 cases of `model.test.ts` that test those modules (moved from NT-2), in `tasks-core/tests/model.rs`.
 - **Start here:**
   - Positions: `apps/app/src/features/tasks/helpers.ts:40-177` (width 10, step 2^20, `encodePos` :48, `decodePos` :51, `midpointFraction` :64, `endPosition` :98, `positionsAfter` :120, `positionsBefore` :150, `betweenPositions` :177). The spike has a first port: `git show FETCH_HEAD:apps/gpui-spike/src/model.rs` after `git fetch origin pull/841/head`.
   - Order: `reorder.ts:16,47`, `order.ts:31` (`hasManualOrder`), `subtask-order.ts:13`, `sidebar.ts:151`.

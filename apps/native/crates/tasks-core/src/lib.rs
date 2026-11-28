@@ -1,0 +1,64 @@
+//! The Tasks model (`apps/app/src/features/tasks/model.ts`, specs/native-tasks.md NT-2): the
+//! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
+
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
+
+pub use moduo_contracts::model::*;
+pub use moduo_contracts::task_rows::local_day_of;
+
+/// Name of the reserved system Inbox bucket.
+pub const INBOX_BUCKET_NAME: &str = "Inbox";
+/// What a task's project reads when you can't see that project (TV-P0).
+pub const PRIVATE_PROJECT_LABEL: &str = "Private project";
+/// Days a deleted task, project or file stays restorable.
+pub const TRASH_DAYS: i64 = 30;
+
+/// A task shown before the server has it (a `tmp-` id).
+pub fn is_unsaved_task_id(id: &str) -> bool {
+    id.starts_with("tmp-")
+}
+
+/// A task's estimate in minutes (`estimateOf`).
+pub fn estimate_of(task: &Task) -> Option<i64> {
+    task.estimate()
+}
+
+/// Open: To do or In progress (Backlog is parked).
+pub fn is_open_task(task: &Task) -> bool {
+    task.category().is_open()
+}
+
+/// Drifted (`isDrifted`): an open task whose scheduled time has passed. Backlog never drifts.
+pub fn is_drifted(task: &Task, now: Timestamp) -> bool {
+    if !is_open_task(task) {
+        return false;
+    }
+    task.scheduled_at
+        .as_deref()
+        .and_then(|s| s.parse::<Timestamp>().ok())
+        .is_some_and(|at| at < now)
+}
+
+/// Late (`isLate`): an open task whose due day is before `today` (YYYY-MM-DD in `tz`).
+pub fn is_late(task: &Task, today: &str, tz: &TimeZone) -> bool {
+    if !is_open_task(task) {
+        return false;
+    }
+    let day = task
+        .due_on
+        .clone()
+        .or_else(|| local_day_of(task.due_date.as_deref(), tz));
+    day.is_some_and(|d| d.as_str() < today)
+}
+
+/// Who a task's attention goes to (`taskAttentionUserId`): its assignee, else a known creator.
+pub fn task_attention_user_id(task: &Task) -> Option<&str> {
+    if let Some(a) = task.assignee_id.as_deref().filter(|a| !a.is_empty()) {
+        return Some(a);
+    }
+    if task.creator_unknown || task.creator_id.is_empty() {
+        return None;
+    }
+    Some(&task.creator_id)
+}

@@ -1,0 +1,16 @@
+[package]
+name = "moduo-tasks-core"
+description = "The Tasks model and its rules, without GPUI: plain cargo test."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+moduo-contracts = { path = "../contracts" }
+jiff = "=1.0.3"
+
+[dev-dependencies]
+serde_json = "1"
