@@ -252,10 +252,8 @@ impl RenderOnce for Button {
             })
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))
-            // An icon alone is read by its label.
-            .when(self.size.is_icon(), |el| {
-                el.when_some(self.label.clone(), |el, name| el.aria_label(name))
-            })
+            // Named by its label (an icon alone is read by it too).
+            .when_some(self.label.clone(), |el, name| el.aria_label(name))
             .when_some(self.tooltip.clone(), |el, t| {
                 el.tooltip(super::tooltip::tooltip(t))
                     .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)

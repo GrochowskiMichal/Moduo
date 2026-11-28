@@ -3,6 +3,7 @@
 pub mod instance;
 pub mod logging;
 pub mod runtime;
+pub mod signin;
 pub mod window;
 
 use moduo_config::backend::{self, Backend};

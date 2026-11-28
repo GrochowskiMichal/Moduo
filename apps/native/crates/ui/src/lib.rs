@@ -70,6 +70,16 @@ pub fn open_window<V: Render>(
     gpui_kit::open_window(options, cx, build)
 }
 
+/// Makes an element findable by its id in tests (inert in the app build). Crates other than this one
+/// call it so the test hooks follow this crate's build, which tests always enable.
+pub fn findable(
+    element: gpui_kit::Stateful<gpui_kit::Div>,
+) -> impl gpui_kit::IntoElement + gpui_kit::Styled + gpui_kit::ParentElement + gpui_kit::InteractiveElement
+{
+    use gpui_kit::TestSupportExt as _;
+    element.test_support()
+}
+
 /// The fill and text colour of a strip that must not be missed (the cloud warning).
 pub fn alert_colors(cx: &App) -> (Hsla, Hsla) {
     let theme = cx.theme();

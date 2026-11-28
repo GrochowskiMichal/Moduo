@@ -4311,7 +4311,9 @@ dependencies = [
 name = "moduo-app"
 version = "0.0.0"
 dependencies = [
+ "moduo-auth",
  "moduo-config",
+ "moduo-supabase",
  "moduo-ui",
  "tokio",
  "tracing",
