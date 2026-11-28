@@ -76,6 +76,7 @@ const LEGEND: LegendGroupDef[] = [
     rows: [
       { label: "Done · not done", ids: ["email.archive", "email.undone"] },
       { label: "Snooze", ids: ["email.snooze"] },
+      { label: "Set aside", ids: ["email.set-aside"] },
       { label: "Remind me if no reply", ids: ["email.remind"] },
       { label: "Allow · block a new sender", ids: ["email.allow", "email.block"] },
       { label: "Pin · unread", ids: ["email.pin", "email.unread"] },

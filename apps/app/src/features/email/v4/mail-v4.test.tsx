@@ -149,7 +149,7 @@ describe("flag off: today's Mail", () => {
 });
 
 describe("flag on: the frame (MV4-1)", () => {
-  it("renders three cards: left panel, list and reader, right panel", async () => {
+  it("renders three cards: left panel, the list (Full: the email opens in its place), right panel", async () => {
     await mountMail({ v4: true });
     const left = card("left");
     const right = card("right");
@@ -160,7 +160,8 @@ describe("flag on: the frame (MV4-1)", () => {
     // F6's panes, one or two per card.
     expect(left!.querySelector('[data-mail-pane="rail"]')).toBeTruthy();
     expect(main!.querySelector('[data-mail-pane="list"]')).toBeTruthy();
-    expect(main!.querySelector('[data-mail-pane="reader"]')).toBeTruthy();
+    // Full is a new person's layout (MV4-2): no reader beside the list until one opens.
+    expect(main!.querySelector('[data-mail-pane="reader"]')).toBeNull();
     expect(right!.querySelector("[data-mail-panel]")).toBeTruthy();
     // The right card keeps its title-row view switcher.
     within(right!).getByRole("button", { name: /Today/ });
@@ -174,7 +175,8 @@ describe("flag on: the frame (MV4-1)", () => {
     expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
     expect(screen.queryByRole("button", { name: /New message/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Connect account/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /search/i })).toBeNull();
+    // "+" makes a tab from a saved search (MV4-2); no button searches.
+    expect(screen.queryByRole("button", { name: /^search/i })).toBeNull();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(ui.container.querySelector('[data-slot="mail-hint-line"]')).toBeNull();
   });
@@ -235,7 +237,7 @@ describe("flag on: the frame (MV4-1)", () => {
     ).toBe("page");
   });
 
-  it("F6 walks the three cards: left panel, list, reader, right panel", async () => {
+  it("F6 walks the three cards: left panel, list, right panel (Full, nothing open)", async () => {
     await mountMail({ v4: true });
     const f6 = () =>
       act(() => {
@@ -256,7 +258,7 @@ describe("flag on: the frame (MV4-1)", () => {
       f6();
       seen.push(inCard());
     }
-    expect(seen).toEqual(["left", "list", "reader", "right"]);
+    expect(seen).toEqual(["left", "list", "right", "left"]);
   });
 
   it("uses no middle dot in the left panel", async () => {

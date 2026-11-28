@@ -14,6 +14,8 @@ export type BottomBarAction = {
   keyHint?: string;
   run: () => void;
   disabled?: boolean;
+  /** The mode's main action, drawn filled (Mail's Done, specs/mail-v4.md #selected). */
+  primary?: boolean;
 };
 
 export type BottomBarMode = {
@@ -25,6 +27,12 @@ export type BottomBarMode = {
   actions: readonly BottomBarAction[];
   /** Quiet words after the actions ("4 selected · Esc"). */
   note?: string;
+  /** Words before the actions ("3 selected"), in the foreground. */
+  lead?: string;
+  /** The actions behind More ▾, named by the page (else past the cap of `actions`). */
+  more?: readonly BottomBarAction[];
+  /** Actions after More ▾ ("Clear Esc"). */
+  end?: readonly BottomBarAction[];
 };
 
 /** How many actions show before More ▾ (82b's cap). */

@@ -98,6 +98,10 @@ export const MAIL_FIXTURE_SCENARIOS = [
   // specs/mail-v4.md MV4-2a: the final prototype's world in place of the random mailbox
   // (testing/v4-fixture.ts); the other names still apply on top of it.
   "v4",
+  // MV4-2, with `v4`: three more GitHub notifications (`#grouped`) and a clear Personal
+  // tab (`#empty`).
+  "grouped",
+  "clear",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
@@ -474,10 +478,51 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     emit({ kind: "counts", counts: computeCounts() });
   };
 
+  /** v4 `#error`: an account whose sync failed can't be read on the Inbox; the page says
+   *  how many of its conversations it leaves out (`MailListPage.unavailable`, MV4-2). */
+  const failingAccounts = (view: MailView): ReadonlySet<string> => {
+    if (!v4 || view.kind !== "unified" || view.role !== "inbox") return new Set();
+    return new Set([...accountStates].filter(([, a]) => a.syncState === "error").map(([id]) => id));
+  };
+
+  function listPage(input: MailListInput, after: MailListInput["after"]): MailListPage {
+    const rows: MailThreadRow[] = [];
+    const failing = failingAccounts(input.view);
+    const missing = new Map<string, number>();
+    const listed = (t: ThreadState) =>
+      (!after || isAfterCursor(t.row, after)) && inView(t, input.view) && inTab(t, input.tab);
+    for (const t of all()) {
+      if (!listed(t)) continue;
+      if (failing.has(t.row.accountId)) {
+        missing.set(t.row.accountId, (missing.get(t.row.accountId) ?? 0) + 1);
+      } else if (rows.length <= input.limit) {
+        rows.push({ ...t.row, senders: [...t.row.senders] });
+      } else if (failing.size === 0) break;
+    }
+    const more = rows.length > input.limit;
+    if (more) rows.pop();
+    const last = rows[rows.length - 1];
+    const unavailable = [...missing].map(([accountId, count]) => ({ accountId, count }));
+    return {
+      rows,
+      next: more && last ? { lastDateMs: last.lastDateMs, threadId: last.threadId } : null,
+      ...(unavailable.length > 0 ? { unavailable } : {}),
+    };
+  }
+
   const engine: FakeMailEngine = {
     async listAccounts(): Promise<MailAccount[]> {
       if (scenario.has("noAccount")) return [];
-      return fixture.accounts.map((a) => ({ ...a, ...accountStates.get(a.id)! }));
+      // v4 `#first-sync`: the first sync's message counts as drawn (MV4-2's optional field).
+      const firstSyncCounts = v4 && scenario.has("firstSync") ? { done: 2140, total: 6800 } : null;
+      return fixture.accounts.map((a, i) => {
+        const state = accountStates.get(a.id)!;
+        const counts =
+          firstSyncCounts && state.syncState === "first_sync"
+            ? { firstSyncCounts: i === 0 ? firstSyncCounts : { done: 0, total: 0 } }
+            : {};
+        return { ...a, ...state, ...counts };
+      });
     },
     async listMailboxes(accountId): Promise<MailMailbox[]> {
       const roles: MailMailboxRole[] = ["inbox", "sent", "drafts", "archive", "trash", "spam"];
@@ -501,25 +546,11 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       });
     },
     async listThreads(input: MailListInput): Promise<MailListPage> {
-      const rows: MailThreadRow[] = [];
-      const after = input.after;
       if (input.view.kind === "outbox") {
         const queued = [...outbox.values()].sort((a, b) => b.lastDateMs - a.lastDateMs);
         return { rows: queued.slice(0, input.limit).map((r) => ({ ...r })), next: null };
       }
-      for (const t of all()) {
-        if (after && !isAfterCursor(t.row, after)) continue;
-        if (!inView(t, input.view) || !inTab(t, input.tab)) continue;
-        rows.push({ ...t.row, senders: [...t.row.senders] });
-        if (rows.length > input.limit) break;
-      }
-      const more = rows.length > input.limit;
-      if (more) rows.pop();
-      const last = rows[rows.length - 1];
-      return {
-        rows,
-        next: more && last ? { lastDateMs: last.lastDateMs, threadId: last.threadId } : null,
-      };
+      return listPage(input, input.after);
     },
     async counts() {
       return computeCounts();
@@ -816,8 +847,12 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     accounts: fixture.accounts.map((a) => a.id),
     bodyStates,
     addFailed: (op) => failed.set(op.record.opId, op),
+    addPending: (op) => pending.set(op.record.opId, op),
     nextOpId: () => `op${++opSeq}`,
-    dropThreads: () => threads.clear(),
+    dropThreads: (keep) => {
+      for (const [id, t] of threads) if (!keep?.(t)) threads.delete(id);
+      sorted = null;
+    },
   });
   sorted = null;
   return engine;

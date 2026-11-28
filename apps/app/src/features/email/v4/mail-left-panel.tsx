@@ -24,6 +24,7 @@ import {
   Inbox,
   type LucideIcon,
   OctagonAlert,
+  PanelTop,
   Reply,
   Send,
   Trash2,
@@ -49,6 +50,7 @@ import type { SavedSearch } from "../search/palette";
 import { useRoving } from "../shell/roving";
 import { drafts } from "../ui/mail-rail";
 import { railAccounts, type RailViewCounts } from "../ui/rail-counts";
+import { useSearchTabs } from "./saved-tabs";
 
 const INBOX: MailView = { kind: "unified", role: "inbox" };
 const DRAFTS: MailView = { kind: "unified", role: "drafts" };
@@ -100,6 +102,8 @@ export function MailLeftPanel({
   onLoadHistory,
 }: MailLeftPanelProps) {
   const currentKey = mailViewKey(current);
+  // A saved search shown as an Inbox tab carries the tab mark (MV4-2, 6 a).
+  const tabbedSearches = new Set(useSearchTabs(savedSearches).map((s) => s.id));
   // One Tab stop with arrows inside, as Mail's rail has been (specs/mail-improve.md §6).
   const body = useRef<HTMLDivElement>(null);
   const roving = useRoving(body, { axis: "vertical" });
@@ -203,6 +207,14 @@ export function MailLeftPanel({
                   label={s.name}
                   icon={<Funnel aria-hidden />}
                   onSelect={() => onOpenSearch?.(s.query)}
+                  indicator={
+                    tabbedSearches.has(s.id) ? (
+                      <span title="Shown as a tab" className="flex text-muted-foreground">
+                        <PanelTop aria-hidden className="size-icon-sm" />
+                        <span className="sr-only">, shown as a tab</span>
+                      </span>
+                    ) : undefined
+                  }
                 />
               ))}
             </section>

@@ -8,7 +8,7 @@ import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 
 import type { FakeClassifyOptions } from "./fake-engine";
 import { FIXTURE_ACCOUNTS } from "./fixture";
-import { V4_SAVED_SEARCHES } from "./v4-fixture";
+import { V4_LONG_SAVED_SEARCHES, V4_SAVED_SEARCHES } from "./v4-fixture";
 
 export const FIXTURE_SETTINGS_SCENARIOS = ["customTabs", "aliases", "snippets"] as const;
 
@@ -71,12 +71,16 @@ export function fixtureSettingsItems(scenario: readonly string[]): EmailSettings
   if (on.has("snippets")) {
     SNIPPETS.forEach((s, i) => out.push(item(`snippet-${s.name}`, "snippet", i, s)));
   }
-  // v4: the left panel's two saved searches (MV4-2a); which one is a tab is in
-  // V4_SAVED_SEARCHES until MV4-2 stores it.
+  // v4: the left panel's saved searches; Fjordline is a tab (6 a). `long` adds the
+  // five more tabs and searches `#long` draws.
   if (on.has("v4")) {
-    V4_SAVED_SEARCHES.forEach((s, i) =>
-      out.push(item(s.id, "saved_search", i, { name: s.name, query: s.query })),
-    );
+    const searches = on.has("long")
+      ? [...V4_SAVED_SEARCHES, ...V4_LONG_SAVED_SEARCHES]
+      : V4_SAVED_SEARCHES;
+    searches.forEach((s, i) => {
+      const tab = s.tab || (on.has("long") && s.id === "ss-invoices");
+      out.push(item(s.id, "saved_search", i, { name: s.name, query: s.query, tab }));
+    });
   }
   return out;
 }

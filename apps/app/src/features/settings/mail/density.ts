@@ -12,7 +12,8 @@ export const DENSITY_CHOICES = [
 ] as const;
 
 export function densityChoice(b: Pick<MailBehavior, "density" | "previewLines">): string {
-  return b.density === "compact" ? "compact" : `comfortable:${b.previewLines}`;
+  // Mail v4's Dense reads as Compact here (one line either way).
+  return b.density === "comfortable" ? `comfortable:${b.previewLines}` : "compact";
 }
 
 export function densityPatch(value: string): Partial<MailBehavior> {

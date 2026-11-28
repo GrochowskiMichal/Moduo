@@ -15,7 +15,15 @@ export type ThreadWindow = {
   loading: boolean;
   hasMore: boolean;
   loadMore(): void;
+  /** The last read failed (the rows from the read before stay); null when it worked. */
+  error: string | null;
+  /** Accounts the engine couldn't read for this list (`MailListPage.unavailable`). */
+  unavailable: readonly { accountId: string; count: number }[];
+  /** Reads again now (Retry). */
+  retry(): void;
 };
+
+const NO_UNAVAILABLE: ThreadWindow["unavailable"] = [];
 
 /** Pinned threads float to the top of their tab; the rest keep engine order. */
 export function pinnedFirst(rows: readonly MailThreadRow[]): MailThreadRow[] {
@@ -137,6 +145,8 @@ export function useThreadWindow(
   const [rows, setRows] = useState<MailThreadRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(NO_UNAVAILABLE);
   const want = useRef(MAIL_PAGE);
   const key = JSON.stringify([view, tab, accountId]);
   const lastKey = useRef(key);
@@ -148,13 +158,17 @@ export function useThreadWindow(
     const out: MailThreadRow[] = [];
     let after = null;
     let more = false;
+    let missing = NO_UNAVAILABLE;
     do {
       const page = await engine.listThreads({ view, tab, after, limit: MAIL_PAGE });
       out.push(...(accountId ? page.rows.filter((r) => r.accountId === accountId) : page.rows));
+      if (!after && page.unavailable?.length) missing = page.unavailable;
       after = page.next;
       more = after !== null;
     } while (after && out.length < want.current);
     if (my !== seq.current) return;
+    setError(null);
+    setUnavailable((prev) => (prev.length === 0 && missing.length === 0 ? prev : missing));
     setRows(pinnedFirst(out));
     setHasMore(more);
     setLoading(false);
@@ -171,7 +185,10 @@ export function useThreadWindow(
       want.current = MAIL_PAGE;
       setLoading(true);
     }
-    void read().catch(() => setLoading(false));
+    void read().catch((e: unknown) => {
+      setLoading(false);
+      setError(e instanceof Error ? e.message : String(e));
+    });
   }, [read, key, version]);
 
   const loadMore = useCallback(() => {
@@ -180,5 +197,9 @@ export function useThreadWindow(
     void read().catch(() => {});
   }, [hasMore, read]);
 
-  return { rows, loading, hasMore, loadMore };
+  const retry = useCallback(() => {
+    void read().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [read]);
+
+  return { rows, loading, hasMore, loadMore, error, unavailable, retry };
 }

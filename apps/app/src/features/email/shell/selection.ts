@@ -48,6 +48,17 @@ export function extendPick(
   return { cursor: moved.cursor, picked, anchor };
 }
 
+/** ⇧-click: pick everything between the anchor (else the cursor) and `id`. */
+export function pickRange(ids: readonly string[], sel: MailSelection, id: string): MailSelection {
+  const anchor = sel.anchor ?? sel.cursor ?? id;
+  const a = ids.indexOf(anchor);
+  const b = ids.indexOf(id);
+  if (a < 0 || b < 0) return togglePick(sel, id);
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  const picked = [...new Set([...sel.picked, ...ids.slice(lo, hi + 1)])];
+  return { cursor: id, picked, anchor };
+}
+
 export function pickAll(ids: readonly string[], sel: MailSelection): MailSelection {
   return { ...sel, picked: [...ids] };
 }

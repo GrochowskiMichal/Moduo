@@ -528,6 +528,7 @@ export function MailPage({
       void openCompose(kind, threadIds[0] ?? null);
       return;
     }
+    // `email.set-aside` (⇧S, the row's and the bar's Set aside): MV4-6 builds the verb.
     if (intent === "email.snooze") snooze.open(threadIds);
     else if (intent === "email.move") void openMove(threadIds);
     // `t` on a selection: one task per thread, one Undo (spec §6).
@@ -678,6 +679,11 @@ export function MailPage({
           onCursorChange={setCurrent}
           v4={v4}
           right={v4 ? <MailPanelCard {...sidePanel} /> : undefined}
+          readerTaken={!!composer.column || subs !== null || files}
+          onCloseReaderSlot={() => {
+            setSubs(null);
+            setFiles(false);
+          }}
           renderSelectionActions={labels.selectionActions}
           renderReader={(threadId, { listEmpty, empty } = { listEmpty: false, empty: null }) => {
             // A New message takes the reader column; the list stays beside it (decision 17).

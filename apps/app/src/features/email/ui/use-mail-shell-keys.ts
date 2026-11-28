@@ -38,6 +38,7 @@ const PANEL_KEYS = {
 /** Keys handed to the page as intents (pickers, compose, the spine). */
 const INTENT_KEYS = [
   "email.snooze",
+  "email.set-aside",
   "email.move",
   "email.convert",
   "email.link",
@@ -82,6 +83,12 @@ export type MailShellKeys = {
   cyclePane(delta: 1 | -1): void;
   /** `g p` `g v` `g n` `g l`: a tab of the Inbox; false when there is no such tab. */
   goTab(kind: MailTab["kind"]): false | undefined;
+  /** Mail v4 (MV4-2): Enter after a folded sender; false hands it to the default. */
+  open?(): false | undefined;
+  /** Mail v4: Esc once nothing is picked (the open email, an opened group); false: unhandled. */
+  escape?(): false | undefined;
+  /** Mail v4: ⇧E's "Done all" in a section or group; false falls back to Not done. */
+  doneAll?(): false | undefined;
 };
 
 function intentHandlers(k: MailShellKeys): AppHotkeyHandlers {
@@ -110,6 +117,7 @@ function openHandler(k: MailShellKeys) {
   return (event: KeyboardEvent) => {
     if (event.target instanceof Element && event.target.closest(ACTIVATES_ON_ENTER)) return false;
     if (k.expandAt(k.sel.cursor) !== false) return;
+    if (k.open && k.open() !== false) return;
     if (!k.sel.cursor) {
       if (k.ids.length === 0) return false;
       k.setSel((s) => moveCursor(k.ids, s, 1));
@@ -131,11 +139,14 @@ export function mailShellHandlers(k: MailShellKeys): AppHotkeyHandlers {
     "email.select": () => k.setSel((s) => togglePick(s)),
     "email.select-all": () => k.selectAll(),
     "email.clear-selection": () => {
-      if (k.sel.picked.length === 0) return false;
+      if (k.sel.picked.length === 0) return k.escape ? k.escape() : false;
       k.setSel((s) => ({ ...s, picked: [] }));
     },
     "email.archive": () => k.actKey("done", k.targets()),
-    "email.undone": () => k.actKey("undone", k.targets()),
+    "email.undone": () => {
+      if (k.doneAll && k.doneAll() !== false) return;
+      k.actKey("undone", k.targets());
+    },
     "email.delete": () => k.actKey("delete", k.targets()),
     "email.pin": () => k.toggle("pin", "unpin", "pinned"),
     "email.unread": () => k.toggle("mark_unread", "mark_read", "unread"),

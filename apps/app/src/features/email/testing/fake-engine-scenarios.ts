@@ -7,7 +7,7 @@ import type { MailOpKind, MailSyncState } from "@contracts/mail";
 import type { MailThread } from "@/lib/runtime.types.mail-engine";
 
 import type { FakeMailEngine, MailFixtureScenario, PendingOp, ThreadState } from "./fake-engine";
-import { V4_LONG_SUBJECT_ROW, v4Outbox } from "./v4-fixture";
+import { V4_LONG_SUBJECT_ROW, v4LongSenders, v4Outbox, v4ScenarioMessages } from "./v4-fixture";
 
 export type ScenarioDeps = {
   engine: FakeMailEngine;
@@ -16,8 +16,11 @@ export type ScenarioDeps = {
   accounts: string[];
   bodyStates: Map<string, MailThread["messages"][number]["bodyState"]>;
   addFailed: (op: PendingOp) => void;
+  /** An op saved on this computer, not yet on the server (the offline line's "waiting"). */
+  addPending: (op: PendingOp) => void;
   nextOpId: () => string;
-  dropThreads: () => void;
+  /** Drops every thread, or all but those `keep` returns true for. */
+  dropThreads: (keep?: (t: ThreadState) => boolean) => void;
 };
 
 const DAY_MS = 86_400_000;
@@ -50,13 +53,17 @@ const STEPS: [MailFixtureScenario, (d: ScenarioDeps, v4: boolean) => void][] = [
     },
   ],
   ["long", (d, v4) => (v4 ? scenarioLongV4(d) : scenarioLong(d))],
+  // MV4-2: `#empty`, Personal and Newsletters cleared; the Fjordline tab keeps a notice.
+  ["clear", (d, v4) => (v4 ? scenarioClearV4(d) : undefined)],
   ["salutation", (d) => scenarioSalutation(d)],
 ];
 
 /** Puts the fixture in the lab states MV-12 needs; each is independent. */
 export function applyScenario(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
-  scenarioAccounts(scenario, d);
   const v4 = scenario.has("v4");
+  // MV4-2: the conversations a v4 lab state adds (`grouped`, `clear`, `long`).
+  if (v4) for (const m of v4ScenarioMessages(d.now(), scenario)) d.engine.deliver(m);
+  scenarioAccounts(scenario, d);
   for (const [name, run] of STEPS) if (scenario.has(name)) run(d, v4);
 }
 
@@ -73,6 +80,14 @@ function scenarioLongV4(d: ScenarioDeps) {
   t.role = "inbox";
   t.row.unread = true;
   t.row.subject = V4_LONG_SUBJECT_ROW;
+  t.row.senders = v4LongSenders();
+}
+
+/** v4 `#empty`: Personal and Newsletters are clear (Done); Notifications stay. */
+function scenarioClearV4(d: ScenarioDeps) {
+  for (const t of d.threads())
+    if (t.role === "inbox" && (t.row.tab === "personal" || t.row.tab === "newsletters"))
+      t.role = "archive";
 }
 
 /** A 200-character subject heads Personal (the failed-line and title wrap states). */
@@ -114,29 +129,71 @@ const personalThreads = (d: ScenarioDeps) =>
     .filter((t) => t.role === "inbox" && t.row.tab === "personal" && !t.row.snoozedUntilMs);
 
 function scenarioAccounts(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
-  const setAll = (syncState: MailSyncState) => {
-    for (const id of d.accounts) d.engine.setAccountState(id, { syncState });
-  };
   const v4 = scenario.has("v4");
-  if (scenario.has("outbox") && v4) {
-    // `#outbox`: the two scheduled replies (their times are in v4Extras).
-    for (const o of v4Outbox(d.now())) d.engine.queueOutbox(o);
-  } else if (scenario.has("outbox"))
+  if (scenario.has("outbox")) scenarioOutbox(d, v4);
+  if (scenario.has("offline")) scenarioOffline(d, v4);
+  if (scenario.has("firstSync")) scenarioFirstSync(d, v4);
+  scenarioBroken(scenario, d, v4);
+}
+
+function setAll(d: ScenarioDeps, syncState: MailSyncState) {
+  for (const id of d.accounts) d.engine.setAccountState(id, { syncState });
+}
+
+function scenarioOutbox(d: ScenarioDeps, v4: boolean) {
+  // v4 `#outbox`: the two scheduled replies (their times are in v4Extras).
+  if (v4) for (const o of v4Outbox(d.now())) d.engine.queueOutbox(o);
+  else
     d.engine.queueOutbox({
       accountId: d.accounts[0] ?? "acc-gmail",
       subject: "Pilot terms, signed",
       to: ["ana@acme.test"],
     });
-  if (scenario.has("offline")) setAll("offline");
-  // The first sync before its newest mail lands: no threads yet, skeleton rows.
-  if (scenario.has("firstSync")) {
-    setAll("first_sync");
-    d.dropThreads();
+}
+
+function scenarioOffline(d: ScenarioDeps, v4: boolean) {
+  setAll(d, "offline");
+  if (v4) offlineWaitingV4(d);
+}
+
+/** v4 `#offline`: a reply waits in the Outbox and a Done waits on this computer. */
+function offlineWaitingV4(d: ScenarioDeps) {
+  const [reply] = v4Outbox(d.now());
+  if (reply) {
+    const { sendAtMs: _at, ...queued } = reply;
+    d.engine.queueOutbox(queued);
   }
-  // v4 has two accounts; its frames break Northwind Studio, the first.
-  const [, second, third] = d.accounts;
-  const reconnectAt = v4 ? d.accounts[0] : second;
-  const errorAt = v4 ? d.accounts[0] : third;
+  const t = d.threads().find((x) => x.row.threadId === "v4:se2") ?? d.threads()[0];
+  if (!t) return;
+  d.addPending({
+    record: {
+      opId: d.nextOpId(),
+      kind: "done",
+      threadIds: [t.row.threadId],
+      state: "pending",
+      attempts: 0,
+      lastError: null,
+      createdAtMs: d.now() - 60_000,
+      subject: t.row.subject,
+    },
+    before: new Map([[t.row.threadId, { row: { ...t.row }, role: t.role }]]),
+    notBeforeMs: Number.MAX_SAFE_INTEGER,
+  });
+}
+
+/** The first sync before its newest mail lands: no threads yet, skeleton rows. v4
+ *  `#first-sync`: the three newest Personal rows have arrived, the rest still come. */
+function scenarioFirstSync(d: ScenarioDeps, v4: boolean) {
+  setAll(d, "first_sync");
+  if (v4) d.dropThreads((t) => ["v4:t1", "v4:t2", "v4:t3"].includes(t.row.threadId));
+  else d.dropThreads();
+}
+
+/** `reconnect` and `error`: v4 has two accounts; its frames break Northwind Studio, the first. */
+function scenarioBroken(scenario: Set<MailFixtureScenario>, d: ScenarioDeps, v4: boolean) {
+  const [first, second, third] = d.accounts;
+  const reconnectAt = v4 ? first : second;
+  const errorAt = v4 ? first : third;
   if (scenario.has("reconnect") && reconnectAt)
     d.engine.setAccountState(reconnectAt, { syncState: "reconnect", lastError: "invalid_grant" });
   if (scenario.has("error") && errorAt)

@@ -32,7 +32,10 @@ export function useSavedSearches(): SavedSearch[] {
     if (mailEngineMode() !== "fixture") return;
     let live = true;
     void import("../testing/fixture-settings").then((m) => {
-      const items = readSavedSearches(m.fixtureSettingsItems(mailFixtureScenario()));
+      const items = readSavedSearches(m.fixtureSettingsItems(mailFixtureScenario())).map((s) => ({
+        ...s,
+        lab: true,
+      }));
       if (live && items.length > 0) setLab(items);
     });
     return () => {

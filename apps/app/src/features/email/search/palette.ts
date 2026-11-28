@@ -79,7 +79,16 @@ export function serverMailRows(hits: readonly ServerHit[]): SearchAllRow[] {
   return out;
 }
 
-export type SavedSearch = { id: string; name: string; query: string; position: number };
+export type SavedSearch = {
+  id: string;
+  name: string;
+  query: string;
+  position: number;
+  /** Shown as an Inbox tab (Mail v4, call 6 a; the item's value carries `tab`). */
+  tab?: boolean;
+  /** A lab scenario's search (fixture mode), never written to Settings. */
+  lab?: boolean;
+};
 
 /** The `saved_search` settings item's value. */
 export function savedSearchValue(query: string, name?: string): Record<string, unknown> {
@@ -98,7 +107,8 @@ export function readSavedSearches(items: readonly EmailSettingsItem[]): SavedSea
       typeof item.value.name === "string" && item.value.name.trim()
         ? item.value.name.trim()
         : query;
-    out.push({ id: item.id, name, query, position: item.position });
+    const tab = item.value.tab === true ? { tab: true } : {};
+    out.push({ id: item.id, name, query, position: item.position, ...tab });
   }
   return out.sort((a, b) => a.position - b.position);
 }

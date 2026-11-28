@@ -76,7 +76,13 @@ export type MailThreadRow = {
 export type MailReturnReason = "snooze" | "reply";
 export type MailOutboxState = "pending" | "in_flight";
 
-export type MailListPage = { rows: MailThreadRow[]; next: MailCursor | null };
+export type MailListPage = {
+  rows: MailThreadRow[];
+  next: MailCursor | null;
+  /** Mail v4 (MV4-2, optional): accounts whose part of this list couldn't load, and how
+   *  many conversations they would add (last known). The list says so under its rows. */
+  unavailable?: { accountId: string; count: number }[];
+};
 
 export type MailListInput = {
   view: MailView;
@@ -101,6 +107,9 @@ export type MailAccount = {
   lastSyncedMs?: number | null;
   /** True when new mail is pushed (IDLE / Gmail push); false when polled every minute. */
   push?: boolean;
+  /** Mail v4 (MV4-2, optional): the first sync's messages brought in so far, of how many
+   *  ("Bringing in the last 90 days: 2,140 of 6,800"). */
+  firstSyncCounts?: { done: number; total: number } | null;
 };
 
 export type MailMailbox = {

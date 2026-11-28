@@ -59,11 +59,11 @@ const captureShortcut = SHORTCUTS.find((s) => s.id === "capture");
 function ModeButton({ action }: { action: BottomBarAction }) {
   return (
     <Button
-      variant="ghost"
+      variant={action.primary ? "default" : "ghost"}
       size="sm"
       disabled={action.disabled}
       onClick={action.run}
-      className="text-muted-foreground hover:text-foreground"
+      className={action.primary ? undefined : "text-muted-foreground hover:text-foreground"}
     >
       {action.label}
       {action.keyHint ? <Kbd>{action.keyHint}</Kbd> : null}
@@ -77,7 +77,7 @@ function ModeButton({ action }: { action: BottomBarAction }) {
  */
 function ModeRow({ mode }: { mode: BottomBarMode }) {
   const shown = mode.actions.slice(0, BOTTOM_BAR_MODE_CAP);
-  const more = mode.actions.slice(BOTTOM_BAR_MODE_CAP);
+  const more = [...mode.actions.slice(BOTTOM_BAR_MODE_CAP), ...(mode.more ?? [])];
   return (
     <div
       data-slot="global-bottom-bar"
@@ -87,6 +87,11 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
       role="toolbar"
       aria-label={mode.label}
     >
+      {mode.lead ? (
+        <span className="me-2 font-sans text-sm font-medium whitespace-nowrap text-foreground">
+          {mode.lead}
+        </span>
+      ) : null}
       {/* Actions are separated by spacing only, never a "·" (call 64 a). */}
       {shown.map((action) => (
         <ModeButton key={action.id} action={action} />
@@ -115,6 +120,9 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      {mode.end?.map((action) => (
+        <ModeButton key={action.id} action={action} />
+      ))}
       {mode.note ? (
         <span className="ms-2 font-sans text-xs whitespace-nowrap text-muted-foreground">
           {mode.note}

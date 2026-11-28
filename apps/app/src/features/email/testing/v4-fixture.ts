@@ -23,9 +23,12 @@ import type { Fixture, FixtureMessage } from "./fixture";
 import {
   type Conv,
   CONVERSATIONS,
+  HOME as HOME_ACCOUNT,
   type Msg,
   NW,
   V4_ACCOUNTS,
+  V4_CLEAR_EXTRA,
+  V4_GROUPED_EXTRA,
   V4_PEOPLE,
   type V4Person,
   type V4PersonKey,
@@ -67,6 +70,26 @@ export const V4_SET_ASIDE_IDS = ["v4:a1", "v4:a2", "v4:a3"] as const;
 export const V4_SAVED_SEARCHES = [
   { id: "ss-fjordline", name: "Fjordline", query: "from:fjordline.example", tab: true },
   { id: "ss-invoices", name: "Invoices this month", query: "invoice after:2025-11-01", tab: false },
+] as const;
+
+/** `#long`'s further saved searches (the `long` scenario beside `v4`): four more tabs
+ *  (Invoices this month becomes one too), then searches past the panel's six. */
+export const V4_LONG_SAVED_SEARCHES = [
+  { id: "ss-kestrel", name: "Kestrel Labs", query: "from:kestrel.example", tab: true },
+  { id: "ss-harbour", name: "Harbour Bank", query: "from:harbourbank.example", tab: true },
+  { id: "ss-lumen", name: "Lumen", query: "from:lumen.example", tab: true },
+  {
+    id: "ss-pdf",
+    name: "Has a PDF, this year",
+    query: "has:attachment after:2025-01-01",
+    tab: false,
+  },
+  ...["Contracts", "Receipts", "Team", "Travel", "Press"].map((name) => ({
+    id: `ss-${name.toLowerCase()}`,
+    name,
+    query: name.toLowerCase(),
+    tab: false,
+  })),
 ] as const;
 
 type DayBase = { y: number; m: number; d: number };
@@ -195,6 +218,88 @@ function threadState(c: Conv, base: DayBase): V4ThreadState | null {
 }
 
 /** The prototype's mailbox on the local day of `nowMs`. */
+/** The synthetic Personal mail `#long` adds under its head conversation: 300 read
+ *  conversations from 60 people over the last ten weeks (MV4-2). */
+function longConversations(): Conv[] {
+  const first = [
+    "Alex",
+    "Bea",
+    "Chris",
+    "Dina",
+    "Emil",
+    "Fay",
+    "Gus",
+    "Hana",
+    "Ivo",
+    "Jun",
+    "Kai",
+    "Lea",
+  ];
+  const last = ["Moreau", "Novak", "Okafor", "Petrov", "Quinn"];
+  const topics = [
+    "the Q1 plan",
+    "next week's review",
+    "the invoice",
+    "the brief",
+    "the shoot",
+    "the launch",
+  ];
+  return Array.from({ length: 300 }, (_, i) => {
+    const name = `${first[i % first.length]} ${last[Math.floor(i / first.length) % last.length]}`;
+    const email = `${name.toLowerCase().replace(" ", ".")}@clients.example`;
+    return {
+      id: `v4:long${i}`,
+      account: i % 7 === 0 ? HOME_ACCOUNT : NW,
+      role: "inbox",
+      subject: `About ${topics[i % topics.length]} (${i + 1})`,
+      from: { name, email },
+      messages: [
+        {
+          from: "me" as V4PersonKey,
+          at: [
+            -1 - Math.floor(i / 5),
+            `${9 + (i % 8)}:${String((i * 7) % 60).padStart(2, "0")}`,
+          ] as const,
+          body: `A note on ${topics[i % topics.length]}, with the numbers you asked for.`,
+        },
+      ],
+    } as Conv & { from: Who };
+  });
+}
+
+/**
+ * The messages a lab state adds to the v4 world (`grouped`, `clear`, `long`); the fake
+ * engine delivers them once the world is loaded.
+ */
+export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>): FixtureMessage[] {
+  const base = dayBase(nowMs);
+  const out: FixtureMessage[] = [];
+  if (scenario.has("grouped"))
+    out.push(...V4_GROUPED_EXTRA.flatMap((c) => conversationMessages(c, base)));
+  if (scenario.has("clear"))
+    out.push(...V4_CLEAR_EXTRA.flatMap((c) => conversationMessages(c, base)));
+  if (scenario.has("long")) {
+    for (const c of longConversations() as (Conv & { from: Who })[]) {
+      const [m] = conversationMessages(c, base);
+      if (m) out.push({ ...m, fromName: c.from.name, fromEmail: c.from.email });
+    }
+  }
+  return out;
+}
+
+/** `#long`'s head conversation is from 40 people: the two newest and "+38". */
+export function v4LongSenders(): { name: string; email: string }[] {
+  const crowd = Array.from({ length: 38 }, (_, i) => ({
+    name: `Kestrel guest ${i + 1}`,
+    email: `guest${i + 1}@kestrel.example`,
+  }));
+  return [
+    ...crowd,
+    { name: V4_PEOPLE.alexandra.name, email: V4_PEOPLE.alexandra.email },
+    { name: V4_PEOPLE.dana.name, email: V4_PEOPLE.dana.email },
+  ];
+}
+
 export function buildV4World(nowMs: number): V4World {
   const base = dayBase(nowMs);
   const messages = CONVERSATIONS.flatMap((c) => conversationMessages(c, base));
@@ -250,6 +355,12 @@ export type V4Extras = {
   };
   /** The row's "Assigned to Tomasz". */
   assignedTo?: V4PersonKey;
+  /** The row's "New reply" (a reply after the task was made, not yet seen). */
+  newReply?: boolean;
+  /** The row's attachment flag as drawn ("PDF"); the engine row only knows it has one. */
+  attachment?: string;
+  /** A grouped sender's one-line summary on its row (MV4-2, `#grouped`). */
+  groupSummary?: string;
   /** Written by an agent: the row's "Agent draft". */
   agentDraft?: boolean;
   /** Details (45 a): what the email is linked to. */
@@ -338,6 +449,8 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
         doneAtMs: at([0, "14:20"]),
       },
     },
+    "v4:t5": { attachment: "PDF" },
+    "v4:n1": { groupSummary: "4 updates: 2 deploy previews, 1 review, 1 failed check" },
     "v4:r1": { newsletter: { cadence: "weekly", opened: 2, of: 10 } },
     "v4:a1": {
       setAsideAtMs,

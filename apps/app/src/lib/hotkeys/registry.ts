@@ -239,6 +239,8 @@ export const HOTKEYS = {
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
   "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
+  // Mail v4 (specs/mail-v4.md §16): Set aside; MV4-6 builds the place and its verb.
+  "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },
   "email.reply": { scope: "email", label: "Reply", keys: ["R"] },
   // MR-9: the rebuilt shell's keys; the `?` legend and ⌘K list them from here (AC42).

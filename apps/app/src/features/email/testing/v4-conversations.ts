@@ -712,3 +712,35 @@ export const CONVERSATIONS: Conv[] = [
     ],
   },
 ];
+
+// ── Scenario conversations (MV4-2): added only when their lab state is on ─────
+
+/** `v4,grouped` (`#grouped`, 2a:inbox-groupopen): three more GitHub notifications, so
+ *  the grouped sender holds four. Read, so every count stays as `#default` draws it. */
+const GROUPED: [id: string, subject: string, at: When][] = [
+  ["v4:g2", "[moduo-site] Deploy preview ready for #211", [0, "9:02"]],
+  ["v4:g3", "Review requested: Update pricing copy", [-1, "16:20"]],
+  ["v4:g4", "Check failed: lint on #210", [-1, "11:05"]],
+];
+export const V4_GROUPED_EXTRA: Conv[] = GROUPED.map(([id, subject, at]) => ({
+  id,
+  account: NW,
+  role: "inbox",
+  subject,
+  automated: true,
+  messages: [{ from: "gh", at, body: "moduo-site, notifications@github.example" }],
+}));
+
+/** `v4,clear` (`#empty`): the Fjordline tab keeps one read booking notice. */
+export const V4_CLEAR_EXTRA: Conv[] = [
+  {
+    id: "v4:n5",
+    account: NW,
+    role: "inbox",
+    subject: "Your crossing on 12 December is confirmed",
+    automated: true,
+    messages: [
+      { from: "jonas", at: [-1, "8:10"], body: "Booking FJ-20931: Oslo to Kiel, one cabin." },
+    ],
+  },
+];

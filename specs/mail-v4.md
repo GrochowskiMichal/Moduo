@@ -408,3 +408,14 @@ When all boxes are checked, state: **"Ready to execute."**
 ## Open questions
 
 Calls 63 to 65 were answered on 2026-11-28 (REPLAN §8), all **a**: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions") and Attachments is the search's "Files" filter (`has:attachment`), with no left-panel rows; the shared bottom bar drops "·" between mode actions for every module; Send & next marks the answered email Done (Archive), like Send & Done.
+
+## Engine and server lane (Mike)
+
+What the real engine or server must do for a block's fixture-first UI; each port addition is optional, and the UI degrades quietly without it.
+
+- **MV4-2, `MailListPage.unavailable?: { accountId: string; count: number }[]`** (`lib/runtime.types.mail-engine.ts`): on a list read, the accounts whose part of the list couldn't be read (a failed sync, a store that couldn't load) and how many conversations each would add, last known. The list keeps the rows that loaded and says "6 conversations from Northwind Studio aren't shown until it loads." Without it the list shows the couldn't-load line (from the account's `syncState: "error"`) and the rows it has, no count.
+- **MV4-2, `MailAccount.firstSyncCounts?: { done: number; total: number } | null`**: during the first sync, messages brought in so far of how many, for "Bringing in the last 90 days: 2,140 of 6,800". Without it the line has no numbers and the bar follows `backfillProgress`.
+- **MV4-2, grouped senders** (Assumption 7): grouping is computed in the UI from loaded rows (`views/newsletter-groups.ts`, `foldGroupedSenders`); which senders and domains are grouped is kept on the device (`v4/grouped-senders.ts`, `moduo:mail:grouped-senders`) until the `grouped_sender` settings item kind lands (contract in `vocabularies.ts` plus the CHECK migration, Tier 2). Then the store reads and writes it there.
+- **MV4-2, a saved search shown as a tab**: stored as `tab: true` in the `saved_search` item's open value (no migration). A tab's rows are `engine.search` over the Inbox (`in:inbox`, not snoozed), up to 500; the engine's lists and counts don't know these tabs.
+- **MV4-2, Display** (Assumption 11): `layout` (full, split), `inbox` (tabs, sections, cards, simple) and `density: "dense"` live in `user_preferences.email.behavior` (open blob, no migration). Nothing for the engine.
+- **MV4-2, Set aside**: the `email.set-aside` key (⇧S), the row's hover action and the bar's mode action are wired to that one intent, a no-op until MV4-6 adds `set_aside` / `unset_aside` (Assumption 8).

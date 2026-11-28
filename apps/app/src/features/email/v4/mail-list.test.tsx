@@ -1,0 +1,219 @@
+// MV4-2: Mail v4's list on the v4 fixture world (specs/mail-v4.md §2; AC10–AC18, AC70).
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+
+import { useBottomBarMode } from "@/components/app/bottom-bar-mode";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { HotkeyScope } from "@/lib/hotkeys/scope";
+
+import { sanitizeMailBehavior } from "../engine/behavior";
+import { createMailStore } from "../store/mail-store";
+import { createFakeCompose } from "../testing/fake-compose";
+import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { V4_NOW_MS } from "../testing/v4-fixture";
+import { MailPage } from "../ui/mail-page";
+import { resetGroupedSendersForTest } from "./grouped-senders";
+import { resetSearchTabsForTest } from "./saved-tabs";
+
+const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
+const settle = async () => {
+  for (let i = 0; i < 8; i++) await tick();
+};
+
+let mode: ReturnType<typeof useBottomBarMode> = null;
+function BarProbe() {
+  mode = useBottomBarMode();
+  return null;
+}
+
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
+});
+beforeEach(() => {
+  window.localStorage.clear();
+  // Wide enough for the right card beside the centre (it floats below 1200 px).
+  Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
+  resetGroupedSendersForTest();
+  resetSearchTabsForTest();
+  mode = null;
+});
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
+
+async function mountV4(scenario: MailFixtureScenario[] = ["v4"]) {
+  window.localStorage.setItem("moduo:mail:engine", "fixture");
+  window.localStorage.setItem("moduo:mail:fixture-scenario", scenario.join(","));
+  const engine = createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
+  const store = createMailStore({
+    engine,
+    accounts: await engine.listAccounts(),
+    counts: await engine.counts(),
+  });
+  const ui = render(
+    <TooltipProvider>
+      <HotkeyScope scope="email">
+        <BarProbe />
+        <MailPage store={store} compose={createFakeCompose()} now={() => V4_NOW_MS} v4 />
+      </HotkeyScope>
+    </TooltipProvider>,
+  );
+  await settle();
+  return { ui, store, engine };
+}
+
+const key = (k: string, init: KeyboardEventInit = {}) =>
+  act(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init }),
+    );
+  });
+const list = () => document.querySelector<HTMLElement>('[data-mail-pane="list"]')!;
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-thread-id="${id}"]`);
+const tabs = () =>
+  [...list().querySelectorAll<HTMLButtonElement>("button[data-tab]")]
+    .filter((b) => !b.closest('[aria-hidden="true"]'))
+    .map((b) => b.textContent?.replace(/,| unread/g, "").trim());
+
+describe("Mail v4's list", () => {
+  it("draws the rows as #default does: the newest sender, the count, the flags", async () => {
+    await mountV4();
+    const ana = rowOf("v4:t1")!;
+    expect(ana.querySelector("[data-row-who]")?.textContent).toBe("Ana Ruiz4");
+    expect(ana.querySelector('[data-flag="task"]')?.textContent).toMatch(/^Task due /);
+    expect(rowOf("v4:t4")!.querySelector('[data-flag="assigned"]')?.textContent).toBe(
+      "Assigned to Tomasz",
+    );
+    // Two accounts: an account ring on every row.
+    expect(ana.querySelector("[data-account-ring]")).toBeTruthy();
+    // The header has no count line; the tabs carry the unread counts (AC6, AC11).
+    expect(tabs()).toEqual(["Personal3", "Fjordline", "Notifications2", "Newsletters1"]);
+    within(list()).getByRole("heading", { name: "Inbox" });
+  });
+
+  it("reads each row's parts with commas (AC70)", async () => {
+    await mountV4();
+    const name = rowOf("v4:t2")!.querySelector("[data-row-name]")?.textContent ?? "";
+    expect(name.startsWith("Sam Oduya, unread, ")).toBe(true);
+    expect(name).toContain("Can we meet next week about the rebrand?");
+  });
+
+  it("swaps the date for Done, Snooze, Set aside and Task on hover, each with its key", async () => {
+    await mountV4();
+    const actions = rowOf("v4:t2")!.querySelector("[data-row-actions]")!;
+    expect(
+      [...actions.querySelectorAll("[data-row-action]")].map((a) => a.getAttribute("title")),
+    ).toEqual(["Done (e)", "Snooze (s)", "Set aside (⇧S)", "Task (t)"]);
+  });
+
+  it("starts a new person on Full, Tabs, Comfortable and remembers a Display change (AC10)", async () => {
+    expect(sanitizeMailBehavior({})).toMatchObject({
+      layout: "full",
+      inbox: "tabs",
+      density: "comfortable",
+    });
+    await mountV4();
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    await tick();
+    fireEvent.click(screen.getByRole("radio", { name: "Sections" }));
+    await settle();
+    expect(list().querySelector('[data-section="people"]')).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem("moduo:mail:behavior") ?? "{}").inbox).toBe(
+      "sections",
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Dense" }));
+    await settle();
+    const dense = rowOf("v4:t1")!;
+    expect(dense.getAttribute("data-row-density")).toBe("dense");
+    expect(dense.querySelector("[data-row-snippet]")).toBeNull();
+  });
+
+  it("Full: Enter opens the email in place of the list; Esc comes back with the row selected", async () => {
+    await mountV4();
+    await key("j");
+    expect(rowOf("v4:t1")!.getAttribute("data-cursor")).toBe("true");
+    await key("Enter");
+    await settle();
+    expect(document.querySelector('[data-mail-pane="list"]')).toBeNull();
+    expect(document.querySelector('[data-mail-pane="reader"]')).toBeTruthy();
+    await key("Escape");
+    await settle();
+    expect(rowOf("v4:t1")!.getAttribute("data-cursor")).toBe("true");
+  });
+
+  it("Split keeps the list and the email side by side", async () => {
+    await mountV4();
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    await tick();
+    fireEvent.click(screen.getByRole("radio", { name: "Split" }));
+    await settle();
+    expect(document.querySelector('[data-mail-pane="list"]')).toBeTruthy();
+    expect(document.querySelector('[data-mail-pane="reader"]')).toBeTruthy();
+  });
+
+  it("several selected: avatars turn to checks, the bar's mode row and the who-summary (AC16)", async () => {
+    await mountV4();
+    await key("j");
+    await key("x");
+    await key("j");
+    await key("x");
+    await settle();
+    expect(rowOf("v4:t1")!.querySelector('[data-avatar][data-picked="true"]')).toBeTruthy();
+    expect(mode?.lead).toBe("2 selected");
+    expect(mode?.actions.map((a) => `${a.label} ${a.keyHint}`)).toEqual([
+      "Done E",
+      "Snooze S",
+      "Set aside ⇧S",
+      "Make tasks T",
+      "Move M",
+    ]);
+    expect(mode?.end?.map((a) => `${a.label} ${a.keyHint}`)).toEqual(["Clear Esc"]);
+    screen.getByText("2 conversations from 2 people");
+    await key("Escape");
+    await settle();
+    expect(mode).toBeNull();
+  });
+
+  it("a saved search's tab has an × that removes it at once", async () => {
+    await mountV4();
+    fireEvent.click(screen.getByRole("button", { name: "Remove the Fjordline tab" }));
+    await settle();
+    expect(tabs()).not.toContain("Fjordline");
+  });
+
+  it("a grouped sender is one row; opening it lists theirs with Done all and Back (AC15)", async () => {
+    await mountV4(["v4", "grouped"]);
+    fireEvent.click(within(list()).getByRole("button", { name: /^Notifications/ }));
+    await settle();
+    const gh = list().querySelector<HTMLElement>("[data-mail-group]")!;
+    expect(gh.querySelector('[data-flag="grouped"]')?.textContent).toBe("4 grouped");
+    fireEvent.click(gh);
+    await settle();
+    within(list()).getByRole("heading", { name: "GitHub" });
+    within(list()).getByRole("button", { name: /Done all/ });
+    expect(list().querySelectorAll("[data-mail-row]")).toHaveLength(4);
+    await key("Escape");
+    await settle();
+    expect(list().querySelector("[data-mail-group]")).toBeTruthy();
+  });
+
+  it("a clear tab says so; empty tabs hide but the current one stays (AC11, AC18)", async () => {
+    await mountV4(["v4", "clear"]);
+    screen.getByText("Personal is clear");
+    expect(tabs()).toEqual(["Personal", "Fjordline", "Notifications2"]);
+  });
+
+  it("a failed read keeps the rows that loaded and never looks clear (AC18)", async () => {
+    await mountV4(["v4", "error"]);
+    screen.getByText("Northwind Studio's mail couldn't load. Its server didn't answer.");
+    screen.getByText("6 conversations from Northwind Studio aren't shown until it loads.");
+    expect(screen.queryByText(/is clear/)).toBeNull();
+    expect(rowOf("v4:t7")).toBeTruthy();
+  });
+});
