@@ -11,6 +11,7 @@ import { isMacPlatform, useChordPending } from "@/lib/hotkeys/use-app-hotkeys";
 import { getRuntime } from "@/lib/runtime";
 import { mailViewKey } from "@/lib/runtime.types";
 import type {
+  MailAsideOp,
   MailOpInput,
   MailTab,
   MailThreadRow,
@@ -22,7 +23,7 @@ import { createBulkCommands, type ZeroAge } from "../commands/bulk";
 import { createMailCommands } from "../commands/triage";
 import type { MailDensity } from "../engine/behavior";
 import { useSavedSearches } from "../hooks/use-saved-searches";
-import { mailKeyHint, type MailKeyId, V4_READER_KEYS } from "../keys";
+import { mailKeyHint, type MailKeyId, V4_ONLY_KEYS } from "../keys";
 import { panelForKey, showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import { openMailSearch } from "../search/open";
 import { cyclePane, focusIn } from "../shell/panes";
@@ -46,6 +47,7 @@ import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
+import type { V4AsideSlot } from "../v4/use-v4-aside";
 import type { V4ReaderSlot } from "../v4/use-v4-reader";
 import { MailHintLine, restHint } from "./hint-line";
 import type { MailBulkAction } from "./mail-bulk-reader";
@@ -79,14 +81,19 @@ import { MailThreadList } from "./thread-list";
 import { useFailedAccounts } from "./use-failed-accounts";
 import { useMailShellKeys } from "./use-mail-shell-keys";
 
+/** What the shell's `act` applies: an op, or Mail v4's Set aside and back (MV4-6). */
+export type MailActKind = MailOpInput["kind"] | MailAsideOp;
+
 /** Ops that take a thread out of the current list (auto-advance after them). */
-const REMOVES = new Set<MailOpInput["kind"]>([
+const REMOVES = new Set<MailActKind>([
   "done",
   "undone",
   "delete",
   "snooze",
   "spam",
   "move",
+  "set_aside",
+  "unset_aside",
 ]);
 
 const selEngine = (s: { engine: unknown }) => s.engine;
@@ -106,6 +113,9 @@ const BULK_INTENTS: Record<Exclude<MailBulkAction, "done" | "delete">, MailKeyId
 
 export { MAIL_TRIAGE_TOAST } from "./mail-shell-parts";
 
+/** Set aside is a place in Mail v4 on an engine that has the verb (MV4-6). */
+const asidePlace = (v4: boolean, engine: { setAside?: unknown } | null) => v4 && !!engine?.setAside;
+
 /** Today's list knows two densities: v4's Dense reads as Compact there. */
 const oneLineDensity = (d: MailDensity) => (d === "dense" ? "compact" : d);
 
@@ -118,7 +128,7 @@ export type MailActOptions = { quiet?: boolean; teach?: string };
 export type MailShellApi = {
   /** Applies an op as one undoable action; answers with its undo entry (null if refused). */
   act(
-    kind: MailOpInput["kind"],
+    kind: MailActKind,
     threadIds: string[],
     args?: MailOpInput["args"],
     opts?: MailActOptions,
@@ -200,6 +210,8 @@ export type MailShellProps = {
   closeComposer?: () => boolean;
   /** v4: leaves Subscriptions or Attachments (Esc, the back button). */
   onCloseReaderSlot?: () => void;
+  /** v4: Set aside's reply boxes (MV4-6), from the page while its page shows. */
+  aside?: V4AsideSlot | null;
 };
 
 export function MailShell({
@@ -237,6 +249,7 @@ export function MailShell({
   readerTaken = false,
   closeComposer,
   onCloseReaderSlot,
+  aside = null,
 }: MailShellProps) {
   const engine = useMailStore(selEngine, store) as ReturnType<MailStore["getState"]>["engine"];
   const counts = useMailStore((s) => s.counts, store);
@@ -394,7 +407,7 @@ export function MailShell({
   }, [accounts]);
 
   /** The list's move before the engine answers: advance past removed threads, or drop the picks. */
-  const moveFirst = useCallback((kind: MailOpInput["kind"], threadIds: string[]) => {
+  const moveFirst = useCallback((kind: MailActKind, threadIds: string[]) => {
     const { ids: list, sel: s } = live.current;
     if (!REMOVES.has(kind)) {
       setSel((cur) => ({ ...cur, picked: [] }));
@@ -410,7 +423,7 @@ export function MailShell({
 
   const act = useCallback(
     async (
-      kind: MailOpInput["kind"],
+      kind: MailActKind,
       threadIds: string[],
       args?: MailOpInput["args"],
       opts: MailActOptions = {},
@@ -432,6 +445,7 @@ export function MailShell({
               boxes: boxesRef.current,
               teach: opts.teach,
               onUndo: () => void undoRef.current(entry),
+              v4,
             });
         }
         return entry;
@@ -444,7 +458,7 @@ export function MailShell({
         return null;
       }
     },
-    [bulk, moveFirst],
+    [bulk, moveFirst, v4],
   );
 
   useEffect(() => {
@@ -498,7 +512,7 @@ export function MailShell({
     [showHints],
   );
   /** A key's op. In New senders the sender is decided first (AC24 edge case). */
-  const actKey = (kind: MailOpInput["kind"], threadIds: string[]) => {
+  const actKey = (kind: MailActKind, threadIds: string[]) => {
     if (view.kind === "new_senders" && threadIds.length > 0) {
       toast("Allow or block the sender first", { id: MAIL_TRIAGE_TOAST });
       return;
@@ -531,7 +545,7 @@ export function MailShell({
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
-    if (!v4 && V4_READER_KEYS.includes(id)) return false;
+    if (!v4 && V4_ONLY_KEYS.includes(id)) return false;
     onIntent?.(id, t);
   };
 
@@ -569,6 +583,8 @@ export function MailShell({
     outboxCount,
     pendingOps,
     snoozedCount: viewCounts.snoozed,
+    setAsideCount: viewCounts.setAside,
+    asideSlot: aside,
     rows,
     win,
     loading,
@@ -613,6 +629,8 @@ export function MailShell({
     toggle: toggleKind,
     undo: () => {
       if (onUndoFirst?.()) return;
+      // v4: the toast leaves with the Undo, whichever way it came (B5).
+      if (v4) toast.dismiss(MAIL_TRIAGE_TOAST);
       if (v4 && undoTabRemoval()) return;
       void undoAndOpen();
     },
@@ -622,7 +640,11 @@ export function MailShell({
     },
     openLegend: () => setLegend(true),
     intent,
-    goTo: selectView,
+    // Set aside's page only in v4 on an engine that has it (MV4-6); today's Mail leaves g h.
+    goTo: (v) => {
+      if (v.kind === "set_aside" && !asidePlace(v4, engine)) return false;
+      selectView(v);
+    },
     selectAll,
     setPanel: (panel) => {
       const view = panelForKey(panel, v4);
@@ -687,6 +709,7 @@ export function MailShell({
     scope,
     onScope,
     ...backfillHandlers(engine, commands),
+    setAside: asidePlace(v4, engine),
   };
 
   const listPane = (

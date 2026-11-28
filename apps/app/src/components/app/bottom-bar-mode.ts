@@ -31,6 +31,8 @@ export type BottomBarMode = {
   lead?: string;
   /** The actions behind More ▾, named by the page (else past the cap of `actions`). */
   more?: readonly BottomBarAction[];
+  /** Quiet words between More ▾ and `end` (Mail's Set aside: "1 of 3"). */
+  status?: string;
   /** Actions after More ▾ ("Clear Esc"). */
   end?: readonly BottomBarAction[];
 };

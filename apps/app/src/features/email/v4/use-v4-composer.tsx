@@ -19,7 +19,7 @@ import { composePlacement, type ComposeSession, type ComposeState } from "../com
 import type { MailSnippet } from "../compose/snippets";
 import { fromAccounts } from "../ui/use-composer-slot";
 import type { BookingLink } from "./composer-editor";
-import { MailComposerV4, type V4ComposerMode } from "./mail-composer-v4";
+import { MailComposerV4, type V4AsideHandle, type V4ComposerMode } from "./mail-composer-v4";
 import { V4PoppedDraftWindow } from "./popped-draft";
 import type { V4Template } from "./templates";
 
@@ -73,11 +73,16 @@ export type UseV4ComposerArgs = {
   openThread: (threadId: string) => void;
   /** The conversation the reader shows: Esc closes only a reply you can see. */
   visibleThread: string | null;
+  /** Set aside's open reply box (MV4-6): its Send & next, and Esc back to the card. */
+  asideRef?: { current: V4AsideHandle | null };
+  onAsideEscape?: () => void;
 };
 
 export function useV4Composer(a: UseV4ComposerArgs): {
   column: ReactNode | null;
   inline: (threadId: string | null) => ReactNode | null;
+  /** A Set aside card's reply box, while that conversation's reply is open (MV4-6). */
+  aside: (threadId: string) => ReactNode | null;
   popped: ReactNode | null;
   /** Esc after the selection: closes the composer, keeping the draft. */
   close: () => boolean;
@@ -137,8 +142,10 @@ export function useV4Composer(a: UseV4ComposerArgs): {
         offline={account?.syncState === "offline"}
         spellCheck={a.spellCheck}
         now={a.now}
-        onPopOut={mode === "popped" ? undefined : () => void popOut()}
+        onPopOut={mode === "popped" || mode === "aside" ? undefined : () => void popOut()}
         onPutBack={mode === "popped" ? () => void putBack() : undefined}
+        asideRef={mode === "aside" ? a.asideRef : undefined}
+        onEscape={mode === "aside" ? a.onAsideEscape : undefined}
       />
     );
   };
@@ -151,7 +158,8 @@ export function useV4Composer(a: UseV4ComposerArgs): {
     return true;
   };
 
-  if (!a.enabled) return { column: null, inline: () => null, popped: null, close };
+  const none = () => null;
+  if (!a.enabled) return { column: null, inline: none, aside: none, popped: null, close };
 
   const poppedNode =
     popSession && popped ? (
@@ -163,13 +171,16 @@ export function useV4Composer(a: UseV4ComposerArgs): {
       </V4PoppedDraftWindow>
     ) : null;
 
-  if (!session || !active) return { column: null, inline: () => null, popped: poppedNode, close };
+  if (!session || !active)
+    return { column: null, inline: none, aside: none, popped: poppedNode, close };
   const placement = composePlacement(active);
   if (placement === "inline") {
     const node = element(session, active, "inline", mainLimit);
     return {
       column: null,
       inline: (threadId) => (threadId === active.threadId ? node : null),
+      aside: (threadId) =>
+        threadId === active.threadId ? element(session, active, "aside", mainLimit) : null,
       popped: poppedNode,
       close,
     };
@@ -198,5 +209,5 @@ export function useV4Composer(a: UseV4ComposerArgs): {
       </div>
     </div>
   );
-  return { column, inline: () => null, popped: poppedNode, close };
+  return { column, inline: none, aside: none, popped: poppedNode, close };
 }

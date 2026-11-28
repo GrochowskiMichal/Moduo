@@ -9,6 +9,7 @@ import type { MailOpKind } from "@contracts/mail";
 import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
 import type {
   MailAccount,
+  MailAsideOp,
   MailCounts,
   MailEngine,
   MailOpRecord,
@@ -20,7 +21,8 @@ import { DEFAULT_MAIL_BEHAVIOR, type MailBehavior } from "../engine/behavior";
 
 export type MailUndoEntry = {
   opIds: string[];
-  kind: MailOpKind;
+  /** The op, or Mail v4's Set aside and back (MV4-6). */
+  kind: MailOpKind | MailAsideOp;
   threadIds: string[];
   atMs: number;
 };

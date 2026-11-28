@@ -390,23 +390,30 @@ function ChangePlugin({
     live.current = onChange;
     typed.current = onTyped;
   });
-  useEffect(
-    () =>
-      editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
-        if (tags.has(SEED)) return;
-        if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
-        editorState.read(() => {
-          live.current({
-            html: $mailHtml(editor),
-            text: $mailPlainText(),
-            images: $images().map((i) => i.getContentId()),
-            openBlanks: $blanks().filter((b) => b.getBlank() === "open").length,
-          });
+  useEffect(() => {
+    // An update that leaves the mail as it was (Lexical settling the seeded text) is no
+    // change: opening a draft saves nothing, so a failed send keeps its reason (MV4-6).
+    let last = editor.read(() => $mailHtml(editor));
+    return editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
+      if (tags.has(SEED)) {
+        last = editorState.read(() => $mailHtml(editor));
+        return;
+      }
+      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
+      editorState.read(() => {
+        const html = $mailHtml(editor);
+        if (html === last) return;
+        last = html;
+        live.current({
+          html,
+          text: $mailPlainText(),
+          images: $images().map((i) => i.getContentId()),
+          openBlanks: $blanks().filter((b) => b.getBlank() === "open").length,
         });
-        if (typed.current) requestAnimationFrame(() => typed.current?.());
-      }),
-    [editor],
-  );
+      });
+      if (typed.current) requestAnimationFrame(() => typed.current?.());
+    });
+  }, [editor]);
   return null;
 }
 
@@ -856,6 +863,8 @@ export type ComposerEditorProps = {
   onOpenCalendar?: () => void;
   apiRef: RefObject<ComposerEditorApi | null>;
   className?: string;
+  /** Set aside's reply box (MV4-6): the card's small text, no minimum height. */
+  compact?: boolean;
 };
 
 function AutoFocus({ on }: { on: boolean }) {
@@ -891,11 +900,19 @@ export function ComposerEditor(p: ComposerEditorProps) {
               aria-multiline
               spellCheck={p.spellCheck ?? true}
               data-composer-body
-              className="min-h-18 text-base leading-relaxed text-foreground outline-none [&_li]:my-0.5"
+              className={cn(
+                "leading-relaxed text-foreground outline-none [&_li]:my-0.5",
+                p.compact ? "text-sm" : "min-h-18 text-base",
+              )}
             />
           }
           placeholder={
-            <div className="pointer-events-none absolute top-0 left-0 text-base leading-relaxed text-subtle-foreground">
+            <div
+              className={cn(
+                "pointer-events-none absolute top-0 left-0 leading-relaxed text-subtle-foreground",
+                p.compact ? "text-sm" : "text-base",
+              )}
+            >
               {p.placeholder}
             </div>
           }

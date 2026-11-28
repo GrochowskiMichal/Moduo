@@ -27,7 +27,9 @@ export type MailView =
   | { kind: "snoozed" }
   | { kind: "followups" }
   | { kind: "new_senders" }
-  | { kind: "outbox" };
+  | { kind: "outbox" }
+  /** Mail v4 (MV4-6, optional): Set aside, read only from an engine with `setAside`. */
+  | { kind: "set_aside" };
 
 /** A tab within a view; custom tabs carry their id. */
 export type MailTab = { kind: MailTabKind; customTabId?: string | null };
@@ -71,6 +73,9 @@ export type MailThreadRow = {
   returnReason?: MailReturnReason | null;
   /** Set while the thread's send waits in the Outbox (engine `outbox.state`). */
   outboxState?: MailOutboxState | null;
+  /** Mail v4 (MV4-6, optional): when it was set aside ("set aside Mon"); null or absent
+   *  when it isn't. A set-aside conversation is in no other place (Inbox, Snoozed). */
+  setAsideAtMs?: number | null;
 };
 
 export type MailReturnReason = "snooze" | "reply";
@@ -256,6 +261,10 @@ export type MailAvatar =
   | { kind: "logo"; dataUrl: string }
   | { kind: "initials"; initials: string };
 
+/** Mail v4 (MV4-6, Assumption 8): Set aside and back, the ops `setAside` applies. They
+ *  join `MAIL_OP_KINDS` (with `mail-local.json` and the Rust enum) in the engine's lane. */
+export type MailAsideOp = "set_aside" | "unset_aside";
+
 export type MailOpInput = {
   kind: MailOpKind;
   threadIds: string[];
@@ -370,6 +379,12 @@ export type MailEngine = {
   releaseNewSenders?(threadIds: string[]): Promise<void>;
   /** Applies locally in the same call and returns the undoable op ids (decision 12). */
   applyOp(input: MailOpInput): Promise<MailApplyOpResult>;
+  /** Mail v4 (MV4-6, optional, Assumption 8): Set aside (`on`) takes conversations out of
+   *  the Inbox (and Snoozed) with no date and without calling them done; `on: false` puts
+   *  them back in the Inbox. Applied locally in the same call; its op ids undo through
+   *  `undoOp` like `applyOp`'s. Done, Delete, Spam, Move and Snooze take a conversation
+   *  out of Set aside. Without it Mail shows no Set aside. */
+  setAside?(input: { threadIds: string[]; on: boolean }): Promise<MailApplyOpResult>;
   /** Why this thread is in its tab: the stored classifier stage, or a re-run on its headers. */
   explainThread?(threadId: string): Promise<MailExplain>;
   /** Counts (dryRun) or applies a rule to the threads already on this Mac, as one bulk op. */

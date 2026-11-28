@@ -7,7 +7,13 @@ import type { MailOpKind, MailSyncState } from "@contracts/mail";
 import type { MailThread } from "@/lib/runtime.types.mail-engine";
 
 import type { FakeMailEngine, MailFixtureScenario, PendingOp, ThreadState } from "./fake-engine";
-import { V4_LONG_SUBJECT_ROW, v4LongSenders, v4Outbox, v4ScenarioMessages } from "./v4-fixture";
+import {
+  V4_LONG_SUBJECT_ROW,
+  v4AsideLongStates,
+  v4LongSenders,
+  v4Outbox,
+  v4ScenarioMessages,
+} from "./v4-fixture";
 
 export type ScenarioDeps = {
   engine: FakeMailEngine;
@@ -56,7 +62,19 @@ const STEPS: [MailFixtureScenario, (d: ScenarioDeps, v4: boolean) => void][] = [
   // MV4-2: `#empty`, Personal and Newsletters cleared; the Fjordline tab keeps a notice.
   ["clear", (d, v4) => (v4 ? scenarioClearV4(d) : undefined)],
   ["salutation", (d) => scenarioSalutation(d)],
+  // MV4-6: Set aside empty (its three leave the mailbox) or 25 long.
+  ["asideEmpty", (d, v4) => (v4 ? d.dropThreads((t) => t.row.setAsideAtMs == null) : undefined)],
+  ["asideLong", (d, v4) => (v4 ? scenarioAsideLong(d) : undefined)],
 ];
+
+/** 2a:aside-long: the delivered conversations join the frame's three in Set aside. */
+function scenarioAsideLong(d: ScenarioDeps) {
+  const at = new Map(v4AsideLongStates(d.now()).map((s) => [s.threadId, s.setAsideAtMs]));
+  for (const t of d.threads()) {
+    const when = at.get(t.row.threadId);
+    if (when !== undefined) t.row.setAsideAtMs = when;
+  }
+}
 
 /** Puts the fixture in the lab states MV-12 needs; each is independent. */
 export function applyScenario(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
@@ -156,6 +174,12 @@ function scenarioOffline(d: ScenarioDeps, v4: boolean) {
   if (v4) offlineWaitingV4(d);
 }
 
+/** 2a:aside-offline: Sam's reply on Set aside waits in the Outbox. */
+function asideReplyWaiting(d: ScenarioDeps) {
+  const t = d.threads().find((x) => x.row.threadId === "v4:a1");
+  if (t) t.row.outboxState = "pending";
+}
+
 /** v4 `#offline`: a reply waits in the Outbox and a Done waits on this computer. */
 function offlineWaitingV4(d: ScenarioDeps) {
   const [reply] = v4Outbox(d.now());
@@ -163,6 +187,7 @@ function offlineWaitingV4(d: ScenarioDeps) {
     const { sendAtMs: _at, ...queued } = reply;
     d.engine.queueOutbox(queued);
   }
+  asideReplyWaiting(d);
   const t = d.threads().find((x) => x.row.threadId === "v4:se2") ?? d.threads()[0];
   if (!t) return;
   d.addPending({

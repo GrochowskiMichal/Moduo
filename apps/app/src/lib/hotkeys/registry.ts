@@ -239,7 +239,7 @@ export const HOTKEYS = {
   "email.delete": { scope: "email", label: "Delete", keys: ["Shift+3", "Backspace"] },
   "email.move": { scope: "email", label: "Move", keys: ["M"] },
   "email.snooze": { scope: "email", label: "Snooze", keys: ["S"] },
-  // Mail v4 (specs/mail-v4.md §16): Set aside; MV4-6 builds the place and its verb.
+  // Mail v4 (specs/mail-v4.md §16, MV4-6): Set aside, or back to the Inbox on its page.
   "email.set-aside": { scope: "email", label: "Set aside", keys: ["Shift+S"] },
   "email.convert": { scope: "email", label: "Make a task", keys: ["T"] },
   "email.reply": { scope: "email", label: "Reply", keys: ["R"] },
@@ -283,6 +283,8 @@ export const HOTKEYS = {
   "email.go-archive": { scope: "email", label: "Go to Archive", keys: [["G", "A"]] },
   "email.go-sent": { scope: "email", label: "Go to Sent", keys: [["G", "T"]] },
   "email.go-drafts": { scope: "email", label: "Go to Drafts", keys: [["G", "D"]] },
+  // Mail v4 (MV4-6): Set aside's page.
+  "email.go-set-aside": { scope: "email", label: "Go to Set aside", keys: [["G", "H"]] },
   // The inbox tabs (specs/mail-improve.md §6); `g v` is the first custom tab.
   "email.go-personal": { scope: "email", label: "Go to Personal", keys: [["G", "P"]] },
   "email.go-custom": { scope: "email", label: "Go to your first tab", keys: [["G", "V"]] },

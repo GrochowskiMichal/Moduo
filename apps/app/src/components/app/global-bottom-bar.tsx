@@ -120,6 +120,11 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
+      {mode.status ? (
+        <span className="font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {mode.status}
+        </span>
+      ) : null}
       {mode.end?.map((action) => (
         <ModeButton key={action.id} action={action} />
       ))}

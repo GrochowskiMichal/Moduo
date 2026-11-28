@@ -29,6 +29,16 @@ export const V4_READER_KEYS: readonly MailKeyId[] = [
 /** Mail v4's panel keys (MV4-5): ⌥4 Details and ⌥5 Note while the panel is hidden. */
 export const V4_PANEL_KEYS: readonly MailKeyId[] = ["email.panel-details", "email.panel-note"];
 
+/** Set aside (MV4-6): ⇧S and g h exist only in Mail v4; today's Mail leaves both keys be. */
+export const V4_SET_ASIDE_KEYS: readonly MailKeyId[] = ["email.set-aside", "email.go-set-aside"];
+
+/** Keys only Mail v4 lists and binds. */
+export const V4_ONLY_KEYS: readonly MailKeyId[] = [
+  ...V4_READER_KEYS,
+  ...V4_PANEL_KEYS,
+  ...V4_SET_ASIDE_KEYS,
+];
+
 export type MailKeyEntry = { id: MailKeyId; label: string; keys: string[] };
 
 /** A legend row: one or more registry keys under one label ("j k" next · previous).
@@ -75,6 +85,8 @@ const LEGEND: LegendGroupDef[] = [
           "email.go-newsletters",
         ],
       },
+      // Mail v4 (MV4-6).
+      { label: "Set aside", ids: ["email.go-set-aside"] },
       { label: "Next · previous pane", ids: ["email.pane-next", "email.pane-prev"] },
     ],
   },
@@ -148,6 +160,13 @@ const LEGEND: LegendGroupDef[] = [
       },
       { label: "New message", ids: ["email.compose"], all: true },
       { label: "Send", ids: [], show: (isMac) => [isMac ? "⌘↵" : "Ctrl+↵"] },
+      // Mail v4 (MV4-6): on Set aside's page ⌘↵ sends, marks the email Done and goes on.
+      {
+        label: "Send & next, on Set aside",
+        ids: [],
+        show: (isMac) => [isMac ? "⌘↵" : "Ctrl+↵"],
+        v4: true,
+      },
       { label: "Snippet", ids: [], show: () => [";;"] },
       { label: "Close, keep the draft", ids: [], show: () => ["Esc"] },
     ],
@@ -215,9 +234,8 @@ export type MailLegendRow = { ids: MailKeyId[]; label: string; keys: string[]; o
 export type MailLegendGroup = { title: string; column: 0 | 1 | 2; rows: MailLegendRow[] };
 
 /** The `?` sheet: every mail key exactly once, in rows grouped into three columns. */
-/** Today's Mail hides v4's reader keys from the ? sheet and ⌘K (MV4-3). */
-const listed = (id: MailKeyId, v4: boolean) =>
-  v4 || (!V4_READER_KEYS.includes(id) && !V4_PANEL_KEYS.includes(id));
+/** Today's Mail hides v4's keys from the ? sheet and ⌘K (MV4-3, MV4-5, MV4-6). */
+const listed = (id: MailKeyId, v4: boolean) => v4 || !V4_ONLY_KEYS.includes(id);
 
 export function mailLegend(isMac = true, v4 = readMailV4()): MailLegendGroup[] {
   const byId = new Map(mailKeys(isMac).map((e) => [e.id, e]));

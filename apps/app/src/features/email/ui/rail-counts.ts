@@ -20,6 +20,8 @@ export type RailViewCounts = {
   /** Follow-ups that came due: the amber dot beside Follow-ups. */
   followupsDue?: number;
   newSenders?: number;
+  /** Mail v4 (MV4-6): conversations set aside (only from an engine with `setAside`). */
+  setAside?: number;
   subscriptions?: number;
   attachments?: number;
 };
@@ -63,6 +65,7 @@ export function railAccounts(accounts: readonly MailAccount[]): readonly MailAcc
 const SNOOZED: MailView = { kind: "snoozed" };
 const FOLLOWUPS: MailView = { kind: "followups" };
 const NEW_SENDERS: MailView = { kind: "new_senders" };
+const SET_ASIDE: MailView = { kind: "set_aside" };
 const INBOX: MailView = { kind: "unified", role: "inbox" };
 
 async function rows(engine: MailEngine, view: MailView, tab?: MailThreadRow["tab"]) {
@@ -79,7 +82,7 @@ async function readCounts(
   screenerOn: boolean,
   nowMs: number,
 ): Promise<RailViewCounts> {
-  const [snoozed, followups, newSenders, newsletters, files] = await Promise.all([
+  const [snoozed, followups, newSenders, newsletters, files, aside] = await Promise.all([
     rows(engine, SNOOZED),
     rows(engine, FOLLOWUPS),
     screenerOn ? rows(engine, NEW_SENDERS) : Promise.resolve([]),
@@ -87,12 +90,17 @@ async function readCounts(
     engine
       .search({ query: { ...emptyMailQuery(), hasAttachment: true }, limit: RAIL_COUNT_READ })
       .catch(() => [] as MailThreadRow[]),
+    // Only an engine with Set aside knows its view (MV4-6); a failed read costs no count.
+    engine.setAside
+      ? rows(engine, SET_ASIDE).catch(() => [] as MailThreadRow[])
+      : Promise.resolve([] as MailThreadRow[]),
   ]);
   return {
     snoozed: snoozed.length,
     followups: followups.length,
     followupsDue: followups.filter((r) => r.followUpAtMs != null && r.followUpAtMs <= nowMs).length,
     newSenders: newSenders.length,
+    setAside: aside.length,
     subscriptions: groupBySender(newsletters).length,
     attachments: files.length,
   };

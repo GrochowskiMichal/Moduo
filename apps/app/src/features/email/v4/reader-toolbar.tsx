@@ -139,6 +139,8 @@ export type V4ReaderToolbarProps = {
   };
   /** A reply is open below: Done steps back from the primary look. */
   composing?: boolean;
+  /** The engine has Set aside (MV4-6); without it the button isn't there. */
+  canSetAside?: boolean;
 };
 
 export function V4ReaderToolbar({
@@ -147,7 +149,9 @@ export function V4ReaderToolbar({
   onAction,
   menu,
   composing,
+  canSetAside = true,
 }: V4ReaderToolbarProps) {
+  const tools = canSetAside ? TOOLS : TOOLS.filter((t) => t.action !== "set-aside");
   return (
     <div
       role="toolbar"
@@ -172,7 +176,7 @@ export function V4ReaderToolbar({
             <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
           </>
         ) : null}
-        {TOOLS.map((t) => (
+        {tools.map((t) => (
           <Button
             key={t.action}
             variant={t.action === "done" && !composing ? "secondary" : "ghost"}

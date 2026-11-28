@@ -19,6 +19,8 @@ export const MAIL_GO_VIEWS = {
   "email.go-archive": { kind: "unified", role: "archive" },
   "email.go-sent": { kind: "unified", role: "sent" },
   "email.go-drafts": { kind: "unified", role: "drafts" },
+  // Mail v4 (MV4-6): the shell's `goTo` declines it outside v4.
+  "email.go-set-aside": { kind: "set_aside" },
 } as const satisfies Partial<Record<MailKeyId, MailView>>;
 
 /** Where each tab chord goes (specs/mail-improve.md §6); `custom` is the first custom tab. */
@@ -83,7 +85,8 @@ export type MailShellKeys = {
   openLegend(): void;
   /** Hands a key to the page; false when it has nothing to act on. */
   intent(id: MailKeyId, threadIds: string[]): false | undefined;
-  goTo(view: MailView): void;
+  /** A place; false leaves the key alone (Set aside outside Mail v4). */
+  goTo(view: MailView): false | undefined | void;
   /** ⌘A: every thread in the tab (AC20). */
   selectAll(): void;
   /** ⌥1–⌥5 while the panel is hidden; false leaves the key alone. */

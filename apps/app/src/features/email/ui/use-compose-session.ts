@@ -1,0 +1,55 @@
+// The page's compose port and session (MR-11): the port comes from the prop, then the
+// provider's (the fixture's), then the runtime's (desktop). Sends that mark the
+// conversation Done go through the shell, so the list advances like `e`.
+
+import { useMemo } from "react";
+
+import { getRuntime } from "@/lib/runtime";
+import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
+
+import { type ComposeDeps, createComposeSession } from "../compose/session";
+import type { MailStore } from "../store/mail-store";
+import { useMailStore } from "../store/use-mail-store";
+import type { MailShellApi } from "./mail-shell";
+
+/** The compose port (prop wins over the runtime) and its session. */
+export function useComposeSession(
+  compose: MailComposeEngine | null | undefined,
+  store: MailStore,
+  shell: { current: MailShellApi | null },
+  engine: ReturnType<MailStore["getState"]>["engine"],
+  sent: { current: ComposeDeps["showSent"] },
+) {
+  // The prop wins, then the provider's (the fixture's), then the runtime's (desktop).
+  const provided = useMailStore((s) => s.compose, store);
+  const port = compose === undefined ? (provided ?? getRuntime()?.email?.compose ?? null) : compose;
+  const deps = useMemo(
+    () =>
+      port
+        ? ({
+            port,
+            settings: () => {
+              const b = store.getState().behavior;
+              return { undoSeconds: b.undoSendSeconds, doneOnSend: b.doneOnSend };
+            },
+            // Through the shell: a send that takes the thread out of the view advances
+            // like `e`, and undoing the send brings it back (specs/mail-improve.md AC12).
+            markDone: async (threadId) => {
+              const entry = await shell.current?.act("done", [threadId], undefined, {
+                quiet: true,
+              });
+              return entry ? () => shell.current?.undo(entry) ?? Promise.resolve() : undefined;
+            },
+            onReopen: (threadId) => shell.current?.open(threadId),
+            setFollowUp: engine?.setFollowUp
+              ? (threadId, dueMs) => engine.setFollowUp!(threadId, dueMs)
+              : undefined,
+            // The undo-send toast (spec §5): the page fills it (it knows names and the clock).
+            showSent: (handle, actions, info) => sent.current?.(handle, actions, info),
+          } satisfies ComposeDeps)
+        : null,
+    [port, store, shell, engine, sent],
+  );
+  const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
+  return { port, session, deps };
+}

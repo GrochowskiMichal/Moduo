@@ -56,7 +56,8 @@ function useSearchTabRows(
         const query = { ...parseMailQuery(s.query), inRole: "inbox" as const };
         const found = await engine.search({ query, limit: SEARCH_LIMIT, accountId });
         const inbox = found
-          .filter((r) => r.snoozedUntilMs === null)
+          // In the Inbox: neither snoozed nor set aside (MV4-6).
+          .filter((r) => r.snoozedUntilMs === null && r.setAsideAtMs == null)
           .sort((a, b) => b.lastDateMs - a.lastDateMs);
         return [s.id, inbox] as const;
       }),

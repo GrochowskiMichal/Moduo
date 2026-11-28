@@ -19,6 +19,7 @@ export type MailRowPlace =
   | "followups"
   | "outbox"
   | "new_senders"
+  | "set_aside"
   | "folder";
 
 const ROLE_PLACES = new Set<string>(["inbox", "sent", "drafts", "archive", "trash", "spam"]);
@@ -104,7 +105,7 @@ const startOfDay = (ms: number) => {
 };
 
 /** Whole calendar days from `nowMs` to `ms` (negative in the past). */
-const dayDelta = (ms: number, nowMs: number) =>
+export const dayDelta = (ms: number, nowMs: number) =>
   Math.round((startOfDay(ms) - startOfDay(nowMs)) / DAY_MS);
 
 const clock = (ms: number) =>

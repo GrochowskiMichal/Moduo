@@ -9,9 +9,12 @@ import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useAppearance } from "@/lib/appearance";
+import { useToastPlacement } from "@/lib/toast-placement";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { appearance } = useAppearance();
+  // A page may move toasts while it shows (Mail v4: above the bar's centre, one at a time).
+  const placement = useToastPlacement();
 
   return (
     <Sonner
@@ -19,7 +22,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // A modal dialog sets `pointer-events: none` on the body; toasts (an
       // Undo raised from inside a dialog) must stay pressable above it.
       className="toaster group pointer-events-auto"
-      position="bottom-right"
+      position={placement?.position ?? "bottom-right"}
+      {...(placement?.bottom ? { offset: { bottom: placement.bottom } } : {})}
+      {...(placement?.visible ? { visibleToasts: placement.visible } : {})}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

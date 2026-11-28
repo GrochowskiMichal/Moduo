@@ -105,7 +105,10 @@ export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | nu
 export function useBody(p: BodyProps, alias: MailAlias | null) {
   const { session, state } = p;
   const [initialHtml] = useState(() => swapSignature(state.bodyHtml, null));
-  const [openBlanks, setOpenBlanks] = useState(0);
+  // A reopened draft's open blanks count from the start (Send still asks about them).
+  const [openBlanks, setOpenBlanks] = useState(
+    () => initialHtml.match(/data-moduo-blank="open"/g)?.length ?? 0,
+  );
   const latest = useRef<{ html: string; text: string }>({
     html: initialHtml,
     text: htmlToPlainText(initialHtml),
@@ -251,26 +254,27 @@ export function useSending(
   const [sizeFail, setSizeFail] = useState(false);
   const live = files.uploads.filter((u) => !u.failed);
   const broken = files.uploads.some((u) => u.failed);
-  const run = async (opts: NonNullable<Pending>, force = false) => {
+  /** Sends (or schedules); true once it went to the Outbox. */
+  const run = async (opts: NonNullable<Pending>, force = false): Promise<boolean> => {
     setError(null);
     if (broken) {
       setError("A file couldn't be added. Remove it or add it again, then send.");
-      return;
+      return false;
     }
     if (live.length > 0) {
       setWaiting(opts);
-      return;
+      return false;
     }
     if (!force && body.openBlanks > 0) {
       setAskBlanks(opts);
-      return;
+      return false;
     }
     setAskBlanks(null);
     if (p.sizeLimit) {
       const size = checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, p.sizeLimit);
       if (!size.ok) {
         setSizeFail(true);
-        return;
+        return false;
       }
     }
     try {
@@ -281,8 +285,10 @@ export function useSending(
           ? await session.schedule(opts.atMs)
           : await session.send(p.sizeLimit, { done: opts.done });
       if (!res.ok) setError(res.reason);
+      return res.ok;
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Couldn't send it. It's still here.");
+      return false;
     }
   };
   // "Sends when the upload finishes"; a file that couldn't be added stops it.
@@ -301,6 +307,8 @@ export function useSending(
     clearSizeFail: () => setSizeFail(false),
     fail: (message: string) => setError(message),
     send: (done = false) => void run({ done }),
+    /** Mail v4's Set aside: Send & Done, answering whether it went. */
+    sendDone: () => run({ done: true }),
     sendAnyway: () => askBlanks && void run(askBlanks, true),
     keepWriting: () => {
       setAskBlanks(null);

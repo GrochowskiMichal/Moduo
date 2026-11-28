@@ -6,7 +6,13 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { mailViewKey } from "@/lib/runtime.types";
-import type { MailMailbox, MailOpInput, MailTab, MailView } from "@/lib/runtime.types.mail-engine";
+import type {
+  MailAsideOp,
+  MailMailbox,
+  MailOpInput,
+  MailTab,
+  MailView,
+} from "@/lib/runtime.types.mail-engine";
 import { undoToast } from "@/lib/undo-toast";
 
 import type { MailStore } from "../store/mail-store";
@@ -85,12 +91,14 @@ export function MailListBody({
  * action's replaces the last.
  */
 export function showTriageToast(t: {
-  kind: MailOpInput["kind"];
+  kind: MailOpInput["kind"] | MailAsideOp;
   count: number;
   args: MailOpInput["args"] | undefined;
   boxes: Record<string, MailMailbox[]>;
   teach: string | undefined;
   onUndo: () => void;
+  /** Mail v4: no middle dot ("Done, in Archive", §0.8). */
+  v4?: boolean;
 }) {
   const boxId = (t.args as { mailboxId?: string } | undefined)?.mailboxId;
   const target = boxId
@@ -98,7 +106,7 @@ export function showTriageToast(t: {
         .flat()
         .find((b) => b.id === boxId)?.name
     : null;
-  undoToast(triageToastLabel(t.kind, t.count, t.args, target), {
+  undoToast(triageToastLabel(t.kind, t.count, t.args, target, t.v4 ? ", " : " · "), {
     onUndo: t.onUndo,
     undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
     id: MAIL_TRIAGE_TOAST,

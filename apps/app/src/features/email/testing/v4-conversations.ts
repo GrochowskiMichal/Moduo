@@ -744,3 +744,54 @@ export const V4_CLEAR_EXTRA: Conv[] = [
     ],
   },
 ];
+
+/** `v4,asideLong` (2a:aside-long): twenty-two more set aside, 25 in all; Dana and Priya
+ *  come next as drawn, then older asks from the studio's people. */
+const ASIDE_LONG_PEOPLE: V4PersonKey[] = ["ana", "tom", "lena", "sam", "marco", "dana", "priya"];
+const ASIDE_LONG_ASKS = [
+  "Can you look at the cover options?",
+  "Quick check on the print run",
+  "Shoot dates for January",
+  "Your notes on the second draft",
+  "Can we move Thursday's review?",
+];
+export const V4_ASIDE_LONG_EXTRA: Conv[] = [
+  {
+    id: "v4:a4",
+    account: NW,
+    role: "inbox",
+    setAside: true,
+    subject: "Re: Proposal for Q1 retainer",
+    messages: [
+      { from: "dana", at: [-1, "9:40"], body: "Two questions on the second phase before we sign." },
+    ],
+  },
+  {
+    id: "v4:a5",
+    account: NW,
+    role: "inbox",
+    setAside: true,
+    subject: "Brand audit: first notes",
+    messages: [
+      {
+        from: "priya",
+        at: [-1, "9:10"],
+        body: "Here's what our board liked and didn't in the old identity.",
+      },
+    ],
+  },
+  ...Array.from({ length: 20 }, (_, i): Conv => ({
+    id: `v4:a${i + 6}`,
+    account: NW,
+    role: "inbox",
+    setAside: true,
+    subject: `${ASIDE_LONG_ASKS[i % ASIDE_LONG_ASKS.length]} (${i + 1})`,
+    messages: [
+      {
+        from: ASIDE_LONG_PEOPLE[i % ASIDE_LONG_PEOPLE.length]!,
+        at: [-2 - Math.floor(i / 4), `${16 - (i % 4) * 2}:00`],
+        body: "When you have a minute this week, a short answer is enough.",
+      },
+    ],
+  })),
+];

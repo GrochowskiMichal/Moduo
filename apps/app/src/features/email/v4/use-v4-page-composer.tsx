@@ -21,6 +21,7 @@ import {
 import type { MailSnippet } from "../compose/snippets";
 import type { BookingLink } from "./composer-editor";
 import { useOpenFailedDraft } from "./failed-draft";
+import type { V4AsideHandle } from "./mail-composer-v4";
 import type { V4Template } from "./templates";
 import { useV4Composer } from "./use-v4-composer";
 
@@ -62,6 +63,11 @@ export type UseV4PageComposerArgs = V4ComposeProps & {
   refreshKey: string;
   /** How a saved draft opens as a compose. */
   draftSpec: (draft: MailDraftRow) => ComposeOpenSpec;
+  /** On Set aside's page (MV4-6): each card shows its own failed send, so a failed reply
+   *  doesn't reopen by itself there. */
+  onSetAside?: boolean;
+  asideRef?: { current: V4AsideHandle | null };
+  onAsideEscape?: () => void;
 };
 
 const NONE: never[] = [];
@@ -89,9 +95,11 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
     backLabel: "Inbox",
     openThread: a.openThread,
     visibleThread: a.current,
+    asideRef: a.asideRef,
+    onAsideEscape: a.onAsideEscape,
   });
   useOpenFailedDraft({
-    enabled: a.enabled,
+    enabled: a.enabled && !a.onSetAside,
     port: a.port,
     session,
     threadId: a.current,
@@ -130,5 +138,5 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
   };
 
   const composer: Slot = a.enabled ? v4 : a.legacy;
-  return { composer, popped: v4.popped, close: v4.close, sendAgain };
+  return { composer, aside: v4.aside, popped: v4.popped, close: v4.close, sendAgain };
 }

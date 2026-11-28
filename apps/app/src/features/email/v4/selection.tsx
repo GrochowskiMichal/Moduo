@@ -17,7 +17,8 @@ import { rowSender } from "../views/newsletter-groups";
 export type V4SelectionVerbs = {
   done(): void;
   snooze(): void;
-  setAside(): void;
+  /** Absent where the engine hasn't Set aside (MV4-6). */
+  setAside?: () => void;
   tasks(): void;
   move(): void;
   unread(): void;
@@ -38,7 +39,9 @@ export function useV4SelectionMode(count: number, verbs: V4SelectionVerbs, mac: 
       actions: [
         { id: "done", label: "Done", keyHint: "E", run: verbs.done, primary: true },
         { id: "snooze", label: "Snooze", keyHint: "S", run: verbs.snooze },
-        { id: "aside", label: "Set aside", keyHint: "⇧S", run: verbs.setAside },
+        ...(verbs.setAside
+          ? [{ id: "aside", label: "Set aside", keyHint: "⇧S", run: verbs.setAside }]
+          : []),
         { id: "tasks", label: "Make tasks", keyHint: "T", run: verbs.tasks },
         { id: "move", label: "Move", keyHint: "M", run: verbs.move },
       ],

@@ -34,6 +34,8 @@ export const FAKE_COMPOSE_SCENARIOS = [
   // `uploadStall` holds a big file's staging at 43% (2a:composer-uploading).
   "v4",
   "uploadStall",
+  // MV4-6: Sam's reply on Set aside failed to send (2a:aside-error).
+  "asideFailed",
 ] as const;
 export type FakeComposeScenario = (typeof FAKE_COMPOSE_SCENARIOS)[number];
 
@@ -327,6 +329,7 @@ function applyV4ComposeScenario(
   drafts: Map<string, MailDraftRow>,
   now: () => number,
 ) {
+  seedAsideDraft(scenario, drafts, now);
   const size = scenario.has("sendFailedSize");
   if (!size && !scenario.has("sendFailed")) return;
   const body = "Hi Ana,\n\nTwo crops attached: square for social, wide for the terminal screens.";
@@ -362,6 +365,41 @@ function applyV4ComposeScenario(
       lastError: size
         ? "552 5.3.4 Message size exceeds fixed limit (attachment over 25 MB)"
         : "Connection timed out: the server didn't answer",
+    },
+  });
+}
+
+/** Set aside's first card (`#set-aside`): the reply to Sam saved as a draft; with
+ *  `asideFailed` its send failed (2a:aside-error). */
+function seedAsideDraft(
+  scenario: Set<FakeComposeScenario>,
+  drafts: Map<string, MailDraftRow>,
+  now: () => number,
+) {
+  const text = "Hi Sam, happy to. Pick any hour here: moduo.app/b/northwind/rebrand";
+  drafts.set("draft-v4-aside", {
+    id: "draft-v4-aside",
+    accountId: "acc-northwind",
+    threadId: "v4:a1",
+    updatedAtMs: now() - 900_000,
+    serverUid: 52,
+    queued: false,
+    doc: {
+      messageId: "<draft-v4-aside@moduo.local>",
+      fromName: "Maciej",
+      fromAddr: "maciej@northwind.studio",
+      to: ["Sam Oduya <sam@harbourbank.example>"],
+      cc: [],
+      bcc: [],
+      subject: "Re: Can we meet next week about the rebrand?",
+      text,
+      html: `<p>${text}</p>`,
+      inReplyTo: "<v4-a1.1@v4.moduo.test>",
+      references: ["<v4-a1.1@v4.moduo.test>"],
+      attachments: [],
+      lastError: scenario.has("asideFailed")
+        ? "Connection timed out: the server didn't answer"
+        : null,
     },
   });
 }

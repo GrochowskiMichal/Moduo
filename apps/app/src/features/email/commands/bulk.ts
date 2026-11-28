@@ -2,6 +2,7 @@
 // to zero" marks Done everything in a tab older than a day, week or month.
 
 import type {
+  MailAsideOp,
   MailOpInput,
   MailTab,
   MailThreadRow,
@@ -26,9 +27,14 @@ export function createBulkCommands(
   commands: MailCommands = createMailCommands(store, now),
 ) {
   return {
-    /** One undoable action over every selected thread. */
-    apply(kind: MailOpInput["kind"], threadIds: readonly string[], args?: MailOpInput["args"]) {
+    /** One undoable action over every selected thread (Set aside too, MV4-6). */
+    apply(
+      kind: MailOpInput["kind"] | MailAsideOp,
+      threadIds: readonly string[],
+      args?: MailOpInput["args"],
+    ) {
       const ids = [...new Set(threadIds)];
+      if (kind === "set_aside" || kind === "unset_aside") return commands.setAside(kind, ids);
       return commands.apply({ kind, threadIds: ids, ...(args ? { args } : {}) });
     },
     /** Done on everything in (view, tab) older than `age`, as one Undo entry. */

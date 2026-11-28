@@ -52,6 +52,9 @@ export type ComposeState = {
   autoBcc?: string[];
   /** Mail v4: opened by itself (a failed reply reopening), so it doesn't take the keys. */
   quiet?: boolean;
+  /** Mail v4's Set aside card (MV4-6): closing it saves only after a change, however it
+   *  closes, so walking the cards leaves no empty drafts and a failed draft keeps its reason. */
+  saveOnlyIfChanged?: boolean;
 };
 
 /** A Contacts group as a recipient (16 b): its addresses sit in `to` (or `cc`). */
@@ -181,11 +184,15 @@ export function createComposeSession(deps: ComposeDeps) {
     });
   }
 
+  // The compose changed since it opened (an update): `saveOnlyIfChanged` reads it.
+  let changedKey: string | null = null;
+
   async function close(opts: { keepDraft: boolean }) {
     const prev = active;
     if (!prev) return;
     active = null;
     emit();
+    if (opts.keepDraft && prev.saveOnlyIfChanged && changedKey !== prev.key) return;
     if (opts.keepDraft) await save(prev);
     else {
       await saving;
@@ -255,6 +262,7 @@ export function createComposeSession(deps: ComposeDeps) {
     /** Every change saves the draft locally (AC21). */
     update(patch: Partial<ComposeState>): Promise<void> {
       if (!active) return Promise.resolve();
+      changedKey = active.key;
       if (patch.accountId && patch.accountId !== active.accountId) moveAccount(active);
       Object.assign(active, patch);
       active = { ...active };

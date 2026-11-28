@@ -2,14 +2,13 @@
 // shared shell's left card, built like Tasks' and Notes' sidebars. No title row,
 // sync or settings button and no New message (New is the bottom bar's). The
 // places you work in first, each with its count: Inbox, New senders (only while
-// the Screener is on), Snoozed, Follow-ups, Drafts, Sent, then Outbox while it
-// holds mail. Then Accounts (each account's folders folded, a click scopes the
+// the Screener is on), Set aside (MV4-6, while the engine has it), Snoozed,
+// Follow-ups, Drafts, Sent, then Outbox while it holds mail. Then Accounts (each account's folders folded, a click scopes the
 // list as today) and Saved searches. Archived, Deleted and Spam sit in the
 // pinned footer, as Tasks' Archived and Recently deleted do.
 //
-// Left out of this step, on purpose: Set aside (a new verb the engine doesn't
-// have yet), Recently seen (nothing records opened conversations yet), and
-// Subscriptions and Attachments (call 63 is open).
+// Left out of this step, on purpose: Recently seen (nothing records opened
+// conversations yet), and Subscriptions and Attachments (call 63 is open).
 
 import {
   AlertTriangle,
@@ -81,6 +80,8 @@ export type MailLeftPanelProps = {
   onCancelBackfill?: (accountId: string) => void;
   /** "Load more history": walk below the synced floor (AC6). */
   onLoadHistory?: (accountId: string) => void;
+  /** Set aside is a place (MV4-6): the engine has the verb. */
+  setAside?: boolean;
 };
 
 export function MailLeftPanel({
@@ -100,6 +101,7 @@ export function MailLeftPanel({
   onScope,
   onCancelBackfill,
   onLoadHistory,
+  setAside = false,
 }: MailLeftPanelProps) {
   const currentKey = mailViewKey(current);
   // A saved search shown as an Inbox tab carries the tab mark (MV4-2, 6 a).
@@ -144,6 +146,14 @@ export function MailLeftPanel({
               icon={<UserPlus aria-hidden />}
               count={c.newSenders}
               {...place({ kind: "new_senders" })}
+            />
+          ) : null}
+          {setAside ? (
+            <NavRow
+              label="Set aside"
+              icon={<Archive aria-hidden />}
+              count={c.setAside}
+              {...place({ kind: "set_aside" })}
             />
           ) : null}
           <NavRow

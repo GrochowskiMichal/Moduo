@@ -9,7 +9,14 @@
 
 import type { MailProvider } from "@contracts/mail";
 import { Expand, ImageIcon, Paperclip, Trash2, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -58,7 +65,17 @@ import {
 import { V4SendLaterMenu } from "./send-later-menu";
 import { unfilledQuestion, type V4Template } from "./templates";
 
-export type V4ComposerMode = "inline" | "column" | "popped";
+/** `aside`: a Set aside card's reply box (MV4-6): the body alone, no fields or Send row;
+ *  the bar's Send & next (⌘↵) sends it and marks the email Done. */
+export type V4ComposerMode = "inline" | "column" | "popped" | "aside";
+
+/** What Set aside's page drives in its open reply box. */
+export type V4AsideHandle = {
+  /** Sends and marks the email Done; with nothing written the caret goes into the box.
+   *  Answers whether it went. */
+  sendNext(): Promise<boolean>;
+  focus(): void;
+};
 
 export type MailComposerV4Props = {
   session: ComposeSession;
@@ -83,6 +100,10 @@ export type MailComposerV4Props = {
   /** ⌘⇧D and the pop-out button: the draft into its own window, or back. */
   onPopOut?: () => void;
   onPutBack?: () => void;
+  /** `aside`: filled with the box's Send & next and focus. */
+  asideRef?: { current: V4AsideHandle | null };
+  /** `aside`: Esc in the box gives the keyboard back to the card. */
+  onEscape?: () => void;
 };
 
 function useActive(session: ComposeSession): ComposeState | null {
@@ -514,7 +535,7 @@ function PutBackRow({ onPutBack }: { onPutBack?: () => void }) {
  * triage; a failed reply that opened by itself (`quiet`) leaves them where they were.
  */
 function bodyTakesFocus(mode: V4ComposerMode, state: ComposeState): boolean {
-  if (mode === "inline") return !state.quiet;
+  if (mode === "inline" || mode === "aside") return !state.quiet;
   return mode === "column" && !!state.to;
 }
 
@@ -548,6 +569,41 @@ function ComposerV4Body(p: BodyProps) {
   }, [inline]);
 
   const sigText = htmlToPlainText(aliasNow?.signatureHtml ?? "");
+  // Set aside's box: Send & next sends only what was written (never a blank reply).
+  const sendNext = async () => {
+    const blank = !body.latest.current.text.trim() && state.attachments.length === 0;
+    if (!blank) return sending.sendDone();
+    editor.current?.focus();
+    return false;
+  };
+  const sendNextRef = useRef(sendNext);
+  useEffect(() => {
+    sendNextRef.current = sendNext;
+  });
+  const { asideRef, ...base } = p;
+  useEffect(() => {
+    if (!asideRef) return;
+    asideRef.current = {
+      sendNext: () => sendNextRef.current(),
+      focus: () => editor.current?.focus(),
+    };
+    return () => {
+      asideRef.current = null;
+    };
+  }, [asideRef]);
+  if (p.mode === "aside")
+    return (
+      <AsideBox
+        {...base}
+        editorRef={editor}
+        body={body}
+        files={files}
+        sending={sending}
+        failure={failure}
+        onSendNext={sendNext}
+        bookingLinks={bookingLinks}
+      />
+    );
   const over = p.sizeLimit
     ? checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, p.sizeLimit)
     : null;
@@ -639,6 +695,101 @@ function ComposerV4Body(p: BodyProps) {
         onTemplateClosed={() => editor.current?.focus()}
       />
       {p.mode === "popped" ? <PutBackRow onPutBack={p.onPutBack} /> : null}
+    </section>
+  );
+}
+
+/** A Set aside card's reply (MV4-6): its banner, then the box ("Reply…", or the saved
+ *  draft marked "Draft"); no fields and no Send row, the bar's mode has Send & next. */
+function AsideBox(
+  p: BodyProps & {
+    editorRef: { current: ComposerEditorApi | null };
+    body: ReturnType<typeof useBody>;
+    files: ReturnType<typeof useFiles>;
+    sending: ReturnType<typeof useSending>;
+    failure: ReturnType<typeof useFailureActions>;
+    onSendNext: () => Promise<boolean>;
+    bookingLinks: ReturnType<typeof useBookingLinks>;
+  },
+) {
+  const { state, session, body, sending } = p;
+  const [written, setWritten] = useState(() => !!body.latest.current.text.trim());
+  const files = state.attachments.filter((a) => !a.contentId);
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.defaultPrevented || !e.currentTarget.contains(e.target as Node)) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key === "Enter") {
+      e.preventDefault();
+      void p.onSendNext();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      p.onEscape?.();
+    }
+  };
+  return (
+    <section
+      aria-label="Reply"
+      data-composer-v4="aside"
+      className="flex flex-col gap-2"
+      onKeyDown={onKeyDown}
+    >
+      <ComposerBanner
+        {...p}
+        openBlanks={body.openBlanks}
+        sending={sending}
+        onShareLink={p.failure.shareLink}
+        onRemoveLargest={p.failure.removeLargest}
+      />
+      <div
+        data-aside-box
+        className={cn(
+          "flex min-h-16 items-baseline gap-2 rounded-md border px-3 py-2.5 text-sm",
+          written || state.saved !== "none"
+            ? "border-border bg-muted"
+            : "border-dashed border-border",
+        )}
+      >
+        {state.saved !== "none" ? (
+          <span className="shrink-0 text-2xs font-semibold text-muted-foreground">Draft</span>
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <ComposerEditor
+            initialHtml={body.initialHtml}
+            label="Reply text"
+            placeholder="Reply…"
+            compact
+            autoFocus={!state.quiet}
+            spellCheck={p.spellCheck}
+            onChange={(c) => {
+              setWritten(!!c.text.trim());
+              body.onChange(c);
+            }}
+            onFiles={p.files.onFiles}
+            snippets={p.snippets}
+            snippetCtx={{
+              recipient: snippetRecipient(state.to, p.contacts),
+              me: { name: state.fromName ?? "", email: state.fromAddr },
+            }}
+            bookingLinks={p.bookingLinks}
+            onOpenCalendar={p.onOpenCalendar}
+            apiRef={p.editorRef}
+          />
+        </div>
+      </div>
+      <FileTiles
+        files={files}
+        uploads={p.files.uploads}
+        largest={null}
+        onRemove={(id) =>
+          void session.update({ attachments: state.attachments.filter((a) => a.id !== id) })
+        }
+        onDismiss={p.files.dismiss}
+      />
+      {sending.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {sending.error}
+        </p>
+      ) : null}
     </section>
   );
 }

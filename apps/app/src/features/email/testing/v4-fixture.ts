@@ -27,6 +27,7 @@ import {
   type Msg,
   NW,
   V4_ACCOUNTS,
+  V4_ASIDE_LONG_EXTRA,
   V4_CLEAR_EXTRA,
   V4_GROUPED_EXTRA,
   V4_PEOPLE,
@@ -63,7 +64,7 @@ export const V4_INBOX_IDS = [
   "v4:n4",
 ] as const;
 
-/** Set aside's conversations (the engine keeps them out of the inbox; MV4-6 adds the verb). */
+/** Set aside's conversations (`#set-aside`), set aside on Monday at 17:30. */
 export const V4_SET_ASIDE_IDS = ["v4:a1", "v4:a2", "v4:a3"] as const;
 
 /** Saved searches as the left panel draws them; Fjordline is shown as a tab (6 a). */
@@ -117,7 +118,8 @@ export type V4ThreadState = {
   snoozedUntilMs?: number;
   followUpAtMs?: number;
   newSender?: boolean;
-  setAside?: boolean;
+  /** Set aside (MV4-6): when ("set aside Mon"). */
+  setAsideAtMs?: number;
 };
 
 export type V4World = { fixture: Fixture; threads: V4ThreadState[] };
@@ -208,12 +210,15 @@ function conversationMessages(c: Conv, base: DayBase): FixtureMessage[] {
   ];
 }
 
+/** When the frame's three were set aside ("set aside Mon"). */
+const V4_SET_ASIDE_AT: When = [-1, "17:30"];
+
 function threadState(c: Conv, base: DayBase): V4ThreadState | null {
   const state: V4ThreadState = { threadId: c.id };
   if (c.snoozedUntil) state.snoozedUntilMs = clockMs(base, c.snoozedUntil);
   if (c.followUpAt) state.followUpAtMs = clockMs(base, c.followUpAt);
   if (c.newSender) state.newSender = true;
-  if (c.setAside) state.setAside = true;
+  if (c.setAside) state.setAsideAtMs = clockMs(base, V4_SET_ASIDE_AT);
   return Object.keys(state).length > 1 ? state : null;
 }
 
@@ -277,6 +282,8 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...V4_GROUPED_EXTRA.flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("clear"))
     out.push(...V4_CLEAR_EXTRA.flatMap((c) => conversationMessages(c, base)));
+  if (scenario.has("asideLong"))
+    out.push(...V4_ASIDE_LONG_EXTRA.flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("long")) {
     for (const c of longConversations() as (Conv & { from: Who })[]) {
       const [m] = conversationMessages(c, base);
@@ -284,6 +291,15 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     }
   }
   return out;
+}
+
+/** `asideLong`'s further set-aside conversations (2a:aside-long), with when. */
+export function v4AsideLongStates(nowMs: number): V4ThreadState[] {
+  const base = dayBase(nowMs);
+  return V4_ASIDE_LONG_EXTRA.map((c) => ({
+    threadId: c.id,
+    setAsideAtMs: clockMs(base, V4_SET_ASIDE_AT),
+  }));
 }
 
 /** `#long`'s head conversation is from 40 people: the two newest and "+38". */
@@ -401,7 +417,7 @@ export type V4Extras = {
 export function v4Extras(nowMs: number): Record<string, V4Extras> {
   const base = dayBase(nowMs);
   const at = (when: When) => clockMs(base, when);
-  const setAsideAtMs = at([-1, "17:30"]);
+  const setAsideAtMs = at(V4_SET_ASIDE_AT);
   const out: Record<string, V4Extras> = {
     "v4:t1": {
       task: {

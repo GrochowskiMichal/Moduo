@@ -53,7 +53,8 @@ export type V4RowActions = {
   pickRange(threadId: string): void;
   done(threadIds: string[]): void;
   snooze(threadIds: string[]): void;
-  setAside(threadIds: string[]): void;
+  /** Absent where the engine hasn't Set aside (MV4-6). */
+  setAside?: (threadIds: string[]) => void;
   task(threadIds: string[]): void;
 };
 
@@ -96,6 +97,7 @@ function HoverAction({
 
 /** The date slot: the date at rest, the four actions on hover, in the same place. */
 function DateSlot({ when, ids, actions }: { when: string; ids: string[]; actions: V4RowActions }) {
+  const setAside = actions.setAside;
   return (
     <span data-row-slot className="flex h-5.5 w-26 shrink-0 items-center justify-end">
       <time className="text-xs whitespace-nowrap text-subtle-foreground tabular-nums group-hover:hidden group-data-[sel]:text-muted-foreground">
@@ -104,12 +106,9 @@ function DateSlot({ when, ids, actions }: { when: string; ids: string[]; actions
       <span data-row-actions className="hidden items-center gap-0.5 group-hover:flex">
         <HoverAction label="Done" hint="e" icon={Check} onClick={() => actions.done(ids)} />
         <HoverAction label="Snooze" hint="s" icon={Clock3} onClick={() => actions.snooze(ids)} />
-        <HoverAction
-          label="Set aside"
-          hint="⇧S"
-          icon={Archive}
-          onClick={() => actions.setAside(ids)}
-        />
+        {setAside ? (
+          <HoverAction label="Set aside" hint="⇧S" icon={Archive} onClick={() => setAside(ids)} />
+        ) : null}
         <HoverAction label="Task" hint="t" icon={ListPlus} onClick={() => actions.task(ids)} />
       </span>
     </span>

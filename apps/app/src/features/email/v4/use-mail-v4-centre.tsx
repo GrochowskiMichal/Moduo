@@ -11,6 +11,7 @@ import type { LabelColor } from "@/components/tag-colors";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import type {
   MailAccount,
+  MailAsideOp,
   MailEngine,
   MailOpInput,
   MailTab,
@@ -40,12 +41,14 @@ import { emailV4PanelViews } from "./panel-views-v4";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { useCompanies, useRowExtras } from "./use-row-extras";
+import { useSetAsidePage } from "./use-set-aside-page";
+import type { V4AsideSlot } from "./use-v4-aside";
 import type { V4List } from "./use-v4-list";
 import type { V4ReaderSlot } from "./use-v4-reader";
 import type { V4TabDef, V4Tabs } from "./use-v4-tabs";
 
 type Act = (
-  kind: MailOpInput["kind"],
+  kind: MailOpInput["kind"] | MailAsideOp,
   ids: string[],
   args?: MailOpInput["args"],
   opts?: { teach?: string },
@@ -74,6 +77,10 @@ export type MailV4CentreArgs = {
   outboxCount: number;
   pendingOps: number;
   snoozedCount: number | undefined;
+  /** Conversations set aside (MV4-6), for the clear state's "3 set aside". */
+  setAsideCount?: number;
+  /** Set aside's reply boxes, from the page (null off its page or without the verb). */
+  asideSlot?: V4AsideSlot | null;
   rows: readonly MailThreadRow[];
   win: ThreadWindow;
   loading: boolean;
@@ -259,7 +266,12 @@ function body(a: MailV4CentreArgs, clear: ReturnType<typeof useClearNext>): V4Ce
   if (st.kind === "rows" || st.kind === "first_sync") return { kind: "rows" };
   if (st.kind === "no_accounts" || !a.tabbed) return { kind: "other", node: a.otherState(st) };
   const tabbed = a.display.inbox === "tabs";
-  const facts = { label: clearLabel(a), setAside: null, snoozed: a.snoozedCount ?? null, tabbed };
+  const facts = {
+    label: clearLabel(a),
+    setAside: a.setAsideCount ?? null,
+    snoozed: a.snoozedCount ?? null,
+    tabbed,
+  };
   return { kind: "clear", facts: { ...facts, ...clear } };
 }
 
@@ -267,6 +279,49 @@ function body(a: MailV4CentreArgs, clear: ReturnType<typeof useClearNext>): V4Ce
 const rightOverlayShown = () =>
   typeof document !== "undefined" &&
   !!document.querySelector('aside[data-side="right"][data-rail-mode="overlay"]');
+
+/** Set aside only where the engine has it (MV4-6): the real engine leaves it out quietly. */
+function asideIntent(a: MailV4CentreArgs): ((ids: string[]) => void) | undefined {
+  if (!a.engine?.setAside) return undefined;
+  return (ids) => a.onIntent?.("email.set-aside", ids);
+}
+
+/** The bar's several-selected verbs; each reads the latest picks itself. */
+function selectionVerbs(a: MailV4CentreArgs, targets: () => string[]) {
+  const firstPicked = () => a.rows.find((r) => r.threadId === targets()[0]);
+  const setAside = asideIntent(a);
+  return {
+    done: () => void a.act("done", targets()),
+    snooze: () => a.onIntent?.("email.snooze", targets()),
+    setAside: setAside ? () => setAside(targets()) : undefined,
+    tasks: () => a.onIntent?.("email.convert", targets()),
+    move: () => a.onIntent?.("email.move", targets()),
+    unread: () => void a.act(firstPicked()?.unread ? "mark_read" : "mark_unread", targets()),
+    pin: () => void a.act(firstPicked()?.pinned ? "unpin" : "pin", targets()),
+    remove: () => void a.act("delete", targets()),
+    spam: () => void a.act("spam", targets()),
+    clear: () => a.setSel((s) => ({ ...s, picked: [] })),
+  };
+}
+
+/** Set aside's page and its mode row (MV4-6); a new email opened there takes the centre
+ *  until it closes. */
+function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
+  const aside = useSetAsidePage({
+    enabled: a.enabled && a.view.kind === "set_aside",
+    slot: a.asideSlot ?? null,
+    rows: a.rows,
+    loading: a.loading,
+    sel: a.sel,
+    setSel: a.setSel,
+    act: (kind, ids) => a.act(kind, ids),
+    onIntent: a.onIntent,
+    density: a.display.density,
+    nowMs,
+    mac,
+  });
+  return { ...aside, page: a.readerTaken ? null : aside.page };
+}
 
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
@@ -315,20 +370,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     });
   };
 
-  const firstPicked = () => a.rows.find((r) => r.threadId === targets()[0]);
-  const verbs = {
-    done: () => void a.act("done", targets()),
-    snooze: () => a.onIntent?.("email.snooze", targets()),
-    setAside: () => a.onIntent?.("email.set-aside", targets()),
-    tasks: () => a.onIntent?.("email.convert", targets()),
-    move: () => a.onIntent?.("email.move", targets()),
-    unread: () => void a.act(firstPicked()?.unread ? "mark_read" : "mark_unread", targets()),
-    pin: () => void a.act(firstPicked()?.pinned ? "unpin" : "pin", targets()),
-    remove: () => void a.act("delete", targets()),
-    spam: () => void a.act("spam", targets()),
-    clear: () => a.setSel((s) => ({ ...s, picked: [] })),
-  };
-  useV4SelectionMode(a.enabled ? a.sel.picked.length : 0, verbs, mac);
+  const setAsideIds = asideIntent(a);
+  useV4SelectionMode(a.enabled ? a.sel.picked.length : 0, selectionVerbs(a, targets), mac);
+  const aside = useCentreAside(a, nowMs, mac);
 
   const title = a.tabbed ? "Inbox" : a.folderName;
   const openedGroup = a.list.group;
@@ -369,7 +413,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         pickRange: (id) => a.setSel((s) => pickRange(a.list.ids, s, id)),
         done: (ids) => void a.act("done", ids, undefined, { teach: a.keyFor("email.archive") }),
         snooze: (ids) => a.onIntent?.("email.snooze", ids),
-        setAside: (ids) => a.onIntent?.("email.set-aside", ids),
+        setAside: setAsideIds,
         task: (ids) => a.onIntent?.("email.convert", ids),
       },
     },
@@ -422,6 +466,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         go: (id) => a.setSel((s) => ({ ...s, cursor: id, picked: [] })),
       }),
     readerRef: a.readerRef,
+    aside: aside.page,
     children: a.children,
   };
 
@@ -461,6 +506,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         expandAt: (): false => false,
         /** Enter: in Full the email opens in place of the list; a grouped sender opens its list. */
         open: (): false | undefined => {
+          if (a.view.kind === "set_aside") return aside.open();
           const g = a.list.groupAt(a.sel.cursor);
           if (g && !a.list.group) {
             open(g.rows[0]!.threadId);
@@ -474,6 +520,8 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         escape: (event?: KeyboardEvent): false | undefined => {
           // A menu or sheet took this Esc first (Radix marks it handled): nothing else closes.
           if (event?.defaultPrevented) return undefined;
+          // Set aside: Esc leaves the mode (the selected card), keeping its reply.
+          if (!a.readerTaken && a.view.kind === "set_aside") return aside.escape();
           // Only a composer on screen: Full with the list showing hides the reader's reply.
           const readerShown = !full || a.fullOpen || a.readerTaken;
           if (readerShown && a.closeComposer?.()) return undefined;

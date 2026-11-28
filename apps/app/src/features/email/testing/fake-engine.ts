@@ -32,6 +32,7 @@ import type {
 
 import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
+import { LEAVES_SET_ASIDE, v4AsideParts } from "./fake-engine-aside";
 import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
@@ -49,8 +50,6 @@ export type ThreadState = {
   repliedWhileSnoozed: boolean;
   /** Waiting in New senders (the Screener) until Allow or Block releases it. */
   newSender?: boolean;
-  /** Set aside (the `v4` world): out of the inbox, not done. MV4-6 adds the verb and view. */
-  setAside?: boolean;
 };
 
 export type PendingOp = {
@@ -121,6 +120,10 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "panelLong",
   "taskFails",
   "taskOffline",
+  // MV4-6 (v4): Set aside's lab states (2a:aside-*).
+  "asideEmpty",
+  "asideLong",
+  "asideLoading",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
@@ -260,7 +263,7 @@ function applyV4States(threads: Map<string, ThreadState>, v4: V4World | null) {
     t.row.snoozedUntilMs = s.snoozedUntilMs ?? t.row.snoozedUntilMs;
     t.row.followUpAtMs = s.followUpAtMs ?? t.row.followUpAtMs;
     t.newSender = s.newSender ?? t.newSender;
-    t.setAside = s.setAside;
+    t.row.setAsideAtMs = s.setAsideAtMs ?? null;
   }
 }
 
@@ -373,13 +376,15 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       case "unified":
         return view.role === "all"
           ? t.role !== "trash" && t.role !== "spam"
-          : t.role === view.role && t.row.snoozedUntilMs === null && !t.newSender && !t.setAside;
+          : t.role === view.role && t.row.snoozedUntilMs === null && !t.newSender && !isAside(t);
       case "mailbox":
         return (
           mailboxId(t.row.accountId, t.role) === view.mailboxId &&
           t.row.snoozedUntilMs === null &&
-          !t.setAside
+          !isAside(t)
         );
+      case "set_aside":
+        return isAside(t) && t.role !== "trash" && t.role !== "spam";
       case "snoozed":
         return t.row.snoozedUntilMs !== null;
       case "followups":
@@ -395,7 +400,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     const byViewKey: Record<string, number> = {};
     const bump = (k: string) => (byViewKey[k] = (byViewKey[k] ?? 0) + 1);
     for (const t of threads.values()) {
-      if (!t.row.unread || t.row.snoozedUntilMs !== null) continue;
+      if (!t.row.unread || t.row.snoozedUntilMs !== null || isAside(t)) continue;
       const u: MailView = { kind: "unified", role: t.role };
       bump(mailViewKey(u));
       bump(mailViewKey(u, { kind: t.row.tab, customTabId: t.customTabId }));
@@ -414,6 +419,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
 
   function effect(t: ThreadState, kind: MailOpKind, input: MailOpInput) {
     const r = t.row;
+    if (LEAVES_SET_ASIDE.has(kind)) r.setAsideAtMs = null;
     switch (kind) {
       case "done":
         if (t.role === "inbox") t.role = "archive";
@@ -476,7 +482,10 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
     sorted = null;
     emit({
       kind: "threads_changed",
-      viewKeys: LIVE_ROLES.map((role) => mailViewKey({ kind: "unified", role })),
+      viewKeys: [
+        ...LIVE_ROLES.map((role) => mailViewKey({ kind: "unified", role })),
+        ...(v4 ? [mailViewKey({ kind: "set_aside" })] : []),
+      ],
       threadIds: ids,
     });
     emit({ kind: "counts", counts: computeCounts() });
@@ -724,6 +733,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       touched([threadId]);
     },
     async undoOp(opId) {
+      if (aside?.undo(opId)) return;
       const op = pending.get(opId);
       if (op) {
         pending.delete(opId);
@@ -866,6 +876,10 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       emit(event);
     },
   };
+  // MV4-6: Set aside (fake-engine-aside.ts).
+  const nextOpId = () => `op${++opSeq}`;
+  const aside = v4 ? v4AsideParts({ threads, now, windowMs, touched, nextOpId }) : null;
+  aside?.install(engine, scenario.has("asideLoading"));
   // MV4-3: the v4 reader's invite, read-ahead and body states (after the world is loaded).
   const reader = v4
     ? v4ReaderParts({ scenario, now, threads: () => [...threads.values()], bodyStates, touched })
@@ -900,6 +914,9 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
   sorted = null;
   return engine;
 }
+
+/** Set aside (MV4-6): in no other place until it comes back or is done. */
+const isAside = (t: ThreadState) => t.row.setAsideAtMs != null;
 
 function inTab(t: ThreadState, tab: MailListInput["tab"]): boolean {
   if (!tab) return true;

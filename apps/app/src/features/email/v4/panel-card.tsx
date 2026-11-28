@@ -387,6 +387,8 @@ export type UseV4PanelArgs = {
   base: MailSidePanelProps;
   /** An invite's day (MV4-3). */
   day: MailPanelDay | null;
+  /** Nothing to show a person for (Set aside with nothing set aside, MV4-6): Today. */
+  idleToday?: boolean;
   /** Calendar's events today (the Today view outside the fixture). */
   todayEvents: readonly TodayEvent[];
   spine: MailSpineCommands | null;
@@ -603,7 +605,8 @@ export function useV4Panel(a: UseV4PanelArgs) {
     details: () => detailsView(ctx),
     note: () => noteView(ctx),
   };
-  const shown = day ? "today" : (panel ?? mailPanelComeback(store));
+  const today = !!day || (!!a.idleToday && !threadId);
+  const shown = today ? "today" : (panel ?? mailPanelComeback(store));
   const backTo = gestures.backTo;
   const card = (
     <div data-mail-panel={shown} className="flex h-full min-h-0 flex-col">

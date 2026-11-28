@@ -278,6 +278,7 @@ function ToolbarFor({
       }
       onAction={(a) => p.onAction(a, thread)}
       composing={!!p.composer}
+      canSetAside={!!p.engine?.setAside}
       menu={{
         sender: sender ? sender.name.trim() || sender.email : null,
         pinned: row.pinned,

@@ -74,6 +74,8 @@ export type MailV4CentreProps = {
   onBack: () => void;
   reader: () => ReactNode;
   readerRef: RefObject<HTMLElement | null>;
+  /** Set aside's page (MV4-6), in place of the list and the reader. */
+  aside?: ReactNode;
   /** The dialogs the list owns (the keys sheet). */
   children?: ReactNode;
 };
@@ -155,6 +157,13 @@ function Header(p: MailV4CentreProps) {
 }
 
 export function MailV4Centre(p: MailV4CentreProps) {
+  if (p.aside)
+    return (
+      <div data-mail-layout="set-aside" className="flex h-full min-h-0 w-full min-w-0">
+        {p.aside}
+        {p.children}
+      </div>
+    );
   const split = p.display.layout === "split";
   const listShown = split || !p.readerOpen;
   return (

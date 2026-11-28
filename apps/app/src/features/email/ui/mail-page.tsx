@@ -30,12 +30,7 @@ import { createMailCommands } from "../commands/triage";
 import { personEntry } from "../compose/address-list";
 import { type MailAlias, openWithAlias } from "../compose/aliases";
 import { applyMailtoPrefill, drainMailto, type MailtoPrefill } from "../compose/mailto";
-import {
-  type ComposeDeps,
-  type ComposeKind,
-  type ComposeOpenSpec,
-  createComposeSession,
-} from "../compose/session";
+import { type ComposeKind, type ComposeOpenSpec } from "../compose/session";
 import type { MailSnippet } from "../compose/snippets";
 import type { MailKeyId } from "../keys";
 import type { MailContactDetail } from "../panels/contact-view";
@@ -58,7 +53,16 @@ import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
+import type { V4AsideHandle } from "../v4/mail-composer-v4";
+import { useV4Toasts } from "../v4/op-failed-toast";
 import { useV4Panel } from "../v4/panel-card";
+import {
+  asidePanelThread,
+  focusAsideCard,
+  onAsidePage,
+  useV4Aside,
+  v4AsideKey,
+} from "../v4/use-v4-aside";
 import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
 import { SubscriptionsView } from "../views/subscriptions";
@@ -74,6 +78,7 @@ import { MailShell, type MailShellApi } from "./mail-shell";
 import { makeTasks } from "./make-tasks";
 import { useUndoSendToast } from "./undo-send-toast";
 import { draftOpenSpec, useComposeExtras } from "./use-compose-extras";
+import { useComposeSession } from "./use-compose-session";
 import { useComposerSlot } from "./use-composer-slot";
 import { useReaderWiring } from "./use-reader-wiring";
 
@@ -210,48 +215,6 @@ function knownName(
   return null;
 }
 
-/** The compose port (prop wins over the runtime) and its session. */
-function useComposeSession(
-  compose: MailPageProps["compose"],
-  store: NonNullable<MailPageProps["store"]>,
-  shell: { current: MailShellApi | null },
-  engine: ReturnType<typeof mailStore.getState>["engine"],
-  sent: { current: ComposeDeps["showSent"] },
-) {
-  // The prop wins, then the provider's (the fixture's), then the runtime's (desktop).
-  const provided = useMailStore((s) => s.compose, store);
-  const port = compose === undefined ? (provided ?? getRuntime()?.email?.compose ?? null) : compose;
-  const deps = useMemo(
-    () =>
-      port
-        ? ({
-            port,
-            settings: () => {
-              const b = store.getState().behavior;
-              return { undoSeconds: b.undoSendSeconds, doneOnSend: b.doneOnSend };
-            },
-            // Through the shell: a send that takes the thread out of the view advances
-            // like `e`, and undoing the send brings it back (specs/mail-improve.md AC12).
-            markDone: async (threadId) => {
-              const entry = await shell.current?.act("done", [threadId], undefined, {
-                quiet: true,
-              });
-              return entry ? () => shell.current?.undo(entry) ?? Promise.resolve() : undefined;
-            },
-            onReopen: (threadId) => shell.current?.open(threadId),
-            setFollowUp: engine?.setFollowUp
-              ? (threadId, dueMs) => engine.setFollowUp!(threadId, dueMs)
-              : undefined,
-            // The undo-send toast (spec §5): the page fills it (it knows names and the clock).
-            showSent: (handle, actions, info) => sent.current?.(handle, actions, info),
-          } satisfies ComposeDeps)
-        : null,
-    [port, store, shell, engine, sent],
-  );
-  const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
-  return { port, session, deps };
-}
-
 /** Rule and custom-tab names for "Why is this in {Tab}?" (MV-9). */
 function useWhyNames(rules: MailPageProps["rules"], customTabs: MailPageProps["customTabs"]) {
   return useMemo(() => ({ rules: rules ?? [], customTabs: customTabs ?? [] }), [rules, customTabs]);
@@ -329,6 +292,9 @@ export function MailPage({
   names.current = (email) =>
     knownName(email, [contacts, current ? shell.current?.row(current)?.senders : undefined]);
   const placeKey = useMailStore(selPlaceKey, store);
+  // Set aside's page (MV4-6): its selected card's reply box is the v4 composer.
+  const asideHandle = useRef<V4AsideHandle | null>(null);
+  const onAside = onAsidePage(v4, view, engine);
   const notSent = useNotSentThreadIds(port, placeKey);
   // Mail v4's composer (MV4-4); with v4 off, today's.
   const v4c = useV4PageComposer({
@@ -350,6 +316,9 @@ export function MailPage({
     current,
     refreshKey: placeKey,
     draftSpec: draftOpenSpec,
+    onSetAside: onAside,
+    asideRef: asideHandle,
+    onAsideEscape: focusAsideCard,
   });
   const composer = v4c.composer;
 
@@ -396,6 +365,20 @@ export function MailPage({
     shell.current?.row(threadId) ??
     (engine ? ((await engine.getThread(threadId))?.row ?? null) : null);
 
+  const specFor = async (kind: ComposeKind, threadId: string | null, messageId?: string) => {
+    const thread = threadId && engine ? await engine.getThread(threadId) : null;
+    const accountId = thread?.row.accountId ?? accounts[0]?.id;
+    const account = accounts.find((a) => a.id === accountId);
+    if (!account) return null;
+    // The alias the original was addressed to (else the default), its signature inserted.
+    const orig = thread?.messages.find((m) => m.id === messageId) ?? thread?.messages.at(-1);
+    const addressed = orig ? [...orig.to, ...orig.cc].map((p) => p.email) : [];
+    return openWithAlias(
+      { ...composeSpec(kind, thread, account, messageId), addressedTo: addressed },
+      aliases ?? [],
+      addressed,
+    );
+  };
   const openCompose = async (
     kind: ComposeKind,
     threadId: string | null,
@@ -403,23 +386,34 @@ export function MailPage({
     prefill?: MailtoPrefill,
     messageId?: string,
   ) => {
-    if (!session) return;
-    const thread = threadId && engine ? await engine.getThread(threadId) : null;
-    const accountId = thread?.row.accountId ?? accounts[0]?.id;
-    const account = accounts.find((a) => a.id === accountId);
-    if (!account) return;
-    // The alias the original was addressed to (else the default), its signature inserted.
-    const orig = thread?.messages.find((m) => m.id === messageId) ?? thread?.messages.at(-1);
-    const addressed = orig ? [...orig.to, ...orig.cc].map((p) => p.email) : [];
-    const spec = openWithAlias(
-      { ...composeSpec(kind, thread, account, messageId), addressedTo: addressed },
-      aliases ?? [],
-      addressed,
-    );
+    const spec = session ? await specFor(kind, threadId, messageId) : null;
+    if (!session || !spec) return;
     // v4: a reply opens under its conversation, opened in place in Full (r from the list).
     if (v4 && spec.threadId) shell.current?.open(spec.threadId);
     await session.open(prefill ? applyMailtoPrefill(spec, prefill) : to ? { ...spec, to } : spec);
   };
+
+  const aside = useV4Aside({
+    enabled: onAside,
+    session,
+    port,
+    engine,
+    accounts,
+    version,
+    refreshKey: placeKey,
+    composer: v4c.aside,
+    handle: asideHandle,
+    replySpec: (id) => specFor("reply", id),
+    draftSpec: draftOpenSpec,
+    retry: (d) => void resend(d),
+  });
+  useV4Toasts({
+    enabled: v4,
+    store,
+    engine,
+    accounts,
+    retry: (ids) => void Promise.all(ids.map((id) => commands.retry(id))).catch(() => {}),
+  });
 
   const openComposeRef = useRef(openCompose);
   openComposeRef.current = openCompose;
@@ -506,6 +500,9 @@ export function MailPage({
   const linked = useThreadLinks(reader.links, linkFor?.threadId ?? null);
 
   const onIntent = (intent: MailKeyId, threadIds: string[]) => {
+    // ⇧S, the row's and the bar's Set aside, and r on its page (MV4-6).
+    const act = (k: "set_aside" | "unset_aside", ids: string[]) => void shell.current?.act(k, ids);
+    if (v4AsideKey(intent, threadIds, { v4, engine, slot: aside, act })) return;
     if (v4r.onKey(intent, threadIds)) return;
     if (v4p.onKey(intent, threadIds)) return;
     if (reader.onKey(intent, threadIds)) return;
@@ -514,7 +511,6 @@ export function MailPage({
       void openCompose(kind, threadIds[0] ?? null);
       return;
     }
-    // `email.set-aside` (⇧S, the row's and the bar's Set aside): MV4-6 builds the verb.
     if (intent === "email.snooze") snooze.open(threadIds);
     else if (intent === "email.move") void openMove(threadIds);
     // `t` on a selection: one task per thread, one Undo (spec §6).
@@ -595,7 +591,8 @@ export function MailPage({
 
   const sidePanel: MailSidePanelProps = {
     store,
-    threadId: current,
+    // On Set aside's page with no card selected the panel follows the first card.
+    threadId: asidePanelThread(current, aside),
     engine,
     version,
     nowMs: now(),
@@ -641,6 +638,7 @@ export function MailPage({
     world: v4r.world,
     base: sidePanel,
     day: v4r.day,
+    idleToday: aside?.first === null,
     todayEvents,
     spine,
     done: (id) => void shell.current?.act("done", [id]),
@@ -712,6 +710,7 @@ export function MailPage({
           onCursorChange={setCurrent}
           v4={v4}
           closeComposer={v4c.close}
+          aside={aside}
           right={v4 ? v4p.card : undefined}
           readerTaken={!!composer.column || subs !== null || files}
           onCloseReaderSlot={
