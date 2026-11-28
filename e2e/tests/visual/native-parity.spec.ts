@@ -62,18 +62,12 @@ const FILES = [
 
 type Box = Record<string, number | string>;
 
-async function measure(
-  page: Page,
-  scope: string,
-): Promise<Record<string, Box>> {
+async function measure(page: Page, scope: string): Promise<Record<string, Box>> {
   return page.evaluate((sel) => {
-    const root =
-      document.querySelector(sel) ?? document.querySelector("#storybook-root");
+    const root = document.querySelector(sel) ?? document.querySelector("#storybook-root");
     const out: Record<string, Box> = {};
     if (!root) return out;
-    for (const el of Array.from(
-      root.querySelectorAll<HTMLElement>("[data-slot]"),
-    )) {
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>("[data-slot]"))) {
       const slot = el.dataset.slot!;
       if (out[slot]) continue;
       const r = el.getBoundingClientRect();
@@ -99,16 +93,11 @@ test("measure ported primitives in Storybook", async ({ page }) => {
   const result: Record<string, Record<string, Record<string, Box>>> = {};
   for (const file of FILES) {
     for (const story of ["densities", "default"]) {
-      const res = await page.goto(
-        `/iframe.html?id=components-ui-${file}--${story}&viewMode=story`,
-      );
+      const res = await page.goto(`/iframe.html?id=components-ui-${file}--${story}&viewMode=story`);
       if (!res?.ok()) continue;
       const root = page.locator("#storybook-root");
       try {
-        await root
-          .locator("*")
-          .first()
-          .waitFor({ state: "attached", timeout: 4000 });
+        await root.locator("*").first().waitFor({ state: "attached", timeout: 4000 });
       } catch {
         continue;
       }
@@ -128,8 +117,5 @@ test("measure ported primitives in Storybook", async ({ page }) => {
       }
     }
   }
-  writeFileSync(
-    process.env.PARITY_OUT ?? "storybook-parity.json",
-    JSON.stringify(result, null, 2),
-  );
+  writeFileSync(process.env.PARITY_OUT ?? "storybook-parity.json", JSON.stringify(result, null, 2));
 });
