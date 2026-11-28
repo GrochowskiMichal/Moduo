@@ -2,6 +2,7 @@
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::AnyWindowHandle;
+use gpui_kit::TestSupportExt as _;
 use moduo_ui::gpui::{self, div, prelude::*, px, Context, TestAppContext, Window};
 use moduo_ui::primitives::{
     DragOverlaySurface, InsertionEdge, InsertionLine, NestPreview, SortedNote,
@@ -11,7 +12,14 @@ struct All;
 
 impl Render for All {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let row = |id: &'static str| div().id(id).relative().w(px(400.)).h(px(32.));
+        let row = |id: &'static str| {
+            div()
+                .id(id)
+                .test_support()
+                .relative()
+                .w(px(400.))
+                .h(px(32.))
+        };
         div()
             .flex()
             .flex_col()
@@ -28,11 +36,13 @@ impl Render for All {
                 InsertionEdge::Top,
                 px(24.),
             )))
-            .child(div().id("nest-box").w(px(400.)).child(NestPreview::new(
-                "nest",
-                px(24.),
-                "Draft the brief",
-            )))
+            .child(
+                div()
+                    .id("nest-box")
+                    .test_support()
+                    .w(px(400.))
+                    .child(NestPreview::new("nest", px(24.), "Draft the brief")),
+            )
             .child(
                 div()
                     .w(px(300.))
