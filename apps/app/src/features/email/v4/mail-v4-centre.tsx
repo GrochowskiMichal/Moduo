@@ -69,6 +69,8 @@ export type MailV4CentreProps = {
   /** Full: the reader has the card (an open email, a new email, Subscriptions). */
   readerOpen: boolean;
   backLabel: string;
+  /** "‹ Inbox Esc" over the reader: not while a new email holds it (its own Esc closes it). */
+  canBack: boolean;
   onBack: () => void;
   reader: () => ReactNode;
   readerRef: RefObject<HTMLElement | null>;
@@ -112,18 +114,22 @@ function ListBody(p: MailV4CentreProps) {
 }
 
 function Header(p: MailV4CentreProps) {
-  if (p.group)
+  // Values first, never `x!.prop` in a closure (docs/gotchas/email.md, React Compiler).
+  const group = p.group;
+  if (group) {
+    const ids = group.row.rows.map((r) => r.threadId);
     return (
       <V4GroupHeader
-        backLabel={p.group.backLabel}
-        group={p.group.row}
-        onBack={p.group.onBack}
-        onDoneAll={() => p.onDoneAll(p.group!.row.rows.map((r) => r.threadId))}
-        onUngroup={p.group.onUngroup}
-        onGroupDomain={p.group.onGroupDomain}
-        onOpenSettings={p.group.onOpenSettings}
+        backLabel={group.backLabel}
+        group={group.row}
+        onBack={group.onBack}
+        onDoneAll={() => p.onDoneAll(ids)}
+        onUngroup={group.onUngroup}
+        onGroupDomain={group.onGroupDomain}
+        onOpenSettings={group.onOpenSettings}
       />
     );
+  }
   return (
     <V4HeaderRow>
       <h2 className="mr-2 shrink-0 truncate font-display text-lg font-semibold text-foreground">
@@ -177,7 +183,7 @@ export function MailV4Centre(p: MailV4CentreProps) {
           data-mail-pane="reader"
           className="flex min-h-0 min-w-0 flex-1 flex-col"
         >
-          {split ? null : (
+          {split || !p.canBack ? null : (
             <div className="flex shrink-0 items-center py-(--panel-pad) pr-(--panel-pad) pl-(--panel-pad)">
               <Button
                 variant="ghost"

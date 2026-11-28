@@ -680,10 +680,14 @@ export function MailPage({
           v4={v4}
           right={v4 ? <MailPanelCard {...sidePanel} /> : undefined}
           readerTaken={!!composer.column || subs !== null || files}
-          onCloseReaderSlot={() => {
-            setSubs(null);
-            setFiles(false);
-          }}
+          onCloseReaderSlot={
+            subs !== null || files
+              ? () => {
+                  setSubs(null);
+                  setFiles(false);
+                }
+              : undefined
+          }
           renderSelectionActions={labels.selectionActions}
           renderReader={(threadId, { listEmpty, empty } = { listEmpty: false, empty: null }) => {
             // A New message takes the reader column; the list stays beside it (decision 17).

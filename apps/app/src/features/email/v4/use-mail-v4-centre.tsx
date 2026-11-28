@@ -152,7 +152,7 @@ function soon(ms: number, nowMs: number): string {
   const n = new Date(nowMs);
   const today = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   const days = Math.round((day - today) / 86_400_000);
-  if (wholeDay) return days === 1 ? "Tomorrow" : upcomingDay(ms, nowMs);
+  if (wholeDay) return days === 0 ? "Today" : days === 1 ? "Tomorrow" : upcomingDay(ms, nowMs);
   return days === 1 ? `Tomorrow ${clock(ms)}` : upcoming(ms, nowMs);
 }
 
@@ -321,6 +321,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   useV4SelectionMode(a.enabled ? a.sel.picked.length : 0, verbs, mac);
 
   const title = a.tabbed ? "Inbox" : a.folderName;
+  const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {
     title,
@@ -365,20 +366,20 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     onDoneAll: (ids) => void a.act("done", ids),
     onUnfold: a.list.unfold,
     onNearEnd: a.win.loadMore,
-    group: a.list.group
+    group: openedGroup
       ? {
-          row: a.list.group,
+          row: openedGroup,
           backLabel:
             a.v4Tabs.all.find(
               (t) => t.tab.kind === a.tab.kind && t.tab.customTabId === a.tab.customTabId,
             )?.label ?? title,
           onBack: () => a.list.openGroup(null),
           onUngroup: () => {
-            ungroup(a.list.group!.key);
+            ungroup(openedGroup.key);
             a.list.openGroup(null);
           },
           onGroupDomain: () => {
-            groupDomain(a.list.group!.email);
+            groupDomain(openedGroup.email);
             a.list.openGroup(null);
           },
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),
@@ -389,6 +390,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     note: unavailableNote(a),
     readerOpen: a.fullOpen || a.readerTaken,
     backLabel: title,
+    canBack: a.readerTaken ? !!a.onCloseReaderSlot : a.fullOpen,
     onBack: () => {
       if (a.readerTaken) a.onCloseReaderSlot?.();
       a.setFullOpen(false);
