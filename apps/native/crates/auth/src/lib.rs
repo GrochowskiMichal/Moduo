@@ -10,6 +10,7 @@ pub mod copy {
 }
 mod store;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -172,8 +173,20 @@ pub struct Auth {
     session: Mutex<Option<Session>>,
     /// One refresh at a time; a caller that waited reuses the result.
     refreshing: tokio::sync::Mutex<()>,
+    /// Bumped by every sign-in and sign-out: a refresh that started before one does not save.
+    generation: AtomicU64,
     events: broadcast::Sender<AuthEvent>,
 }
+
+/// GoTrue's answers that mean the session is over (anything else is a transient failure).
+const DEAD: [&str; 6] = [
+    "refresh_token_not_found",
+    "refresh_token_already_used",
+    "session_not_found",
+    "session_expired",
+    "user_not_found",
+    "user_banned",
+];
 
 enum Refresh {
     Fresh(Session),
@@ -195,15 +208,18 @@ impl Auth {
             http: reqwest::Client::builder()
                 .timeout(std::time::Duration::from_secs(20))
                 .build()
-                .unwrap_or_default(),
+                .expect("the HTTP client builds (TLS backend present)"),
             store,
             clock,
             session: Mutex::new(None),
             refreshing: tokio::sync::Mutex::new(()),
+            generation: AtomicU64::new(0),
             events,
         }
     }
 
+    /// Every change, in order. A receiver that falls behind gets `Lagged`: it should then read
+    /// `session()` again rather than trust the events it saw.
     pub fn subscribe(&self) -> broadcast::Receiver<AuthEvent> {
         self.events.subscribe()
     }
@@ -253,6 +269,7 @@ impl Auth {
             self.emit(AuthEvent::Restored(kept.clone()));
             return Some(kept);
         }
+        let _one = self.refreshing.lock().await;
         match self.refresh(&kept).await {
             Refresh::Fresh(s) => {
                 self.emit(AuthEvent::Restored(s.clone()));
@@ -307,7 +324,11 @@ impl Auth {
             .send()
             .await
             .map_err(|_| AuthError::Offline)?;
-        if !res.status().is_success() {
+        let status = res.status();
+        if status.is_server_error() || matches!(status.as_u16(), 408 | 429) {
+            return Err(AuthError::Offline);
+        }
+        if !status.is_success() {
             let wire: WireError = res.json().await.unwrap_or_default();
             return Err(AuthError::Refused(wire.text()));
         }
@@ -319,7 +340,8 @@ impl Auth {
         let is_new_user =
             matches!((sent_at, confirmed), (Some(sent), Some(first)) if first >= sent - 30);
         let session = self.session_from(wire);
-        let _ = self.store.save(&session);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.keep(&session);
         self.set(Some(session.clone()));
         self.emit(AuthEvent::SignedIn(session.clone()));
         Ok(Verified {
@@ -328,7 +350,17 @@ impl Auth {
         })
     }
 
+    /// Saves to the store, once more if the first try fails (a lost rotated refresh token would
+    /// sign the person out on the next launch).
+    fn keep(&self, session: &Session) {
+        if self.store.save(session).is_err() {
+            let _ = self.store.save(session);
+        }
+    }
+
+    /// Call with `refreshing` held.
     async fn refresh(&self, from: &Session) -> Refresh {
+        let generation = self.generation.load(Ordering::SeqCst);
         let sent = self
             .http
             .post(self.url("/auth/v1/token?grant_type=refresh_token"))
@@ -344,14 +376,25 @@ impl Auth {
             let Ok(wire) = res.json::<WireSession>().await else {
                 return Refresh::Offline;
             };
+            if self.generation.load(Ordering::SeqCst) != generation {
+                // Signed out (or in again) meanwhile: this answer is for a session that is gone.
+                return Refresh::Dead;
+            }
             let s = self.session_from(wire);
-            let _ = self.store.save(&s);
+            self.keep(&s);
             self.set(Some(s.clone()));
             self.emit(AuthEvent::Refreshed(s.clone()));
             return Refresh::Fresh(s);
         }
-        if status.is_client_error() && status.as_u16() != 429 && status.as_u16() != 408 {
+        let dead_status = matches!(status.as_u16(), 400 | 401 | 403);
+        let wire: WireError = res.json().await.unwrap_or_default();
+        let code = wire.code().unwrap_or_default();
+        let dead = dead_status
+            && (DEAD.contains(&code.as_str())
+                || wire.text().to_lowercase().contains("invalid refresh token"));
+        if dead && self.generation.load(Ordering::SeqCst) == generation {
             // The server no longer knows this refresh token: the session is over.
+            self.generation.fetch_add(1, Ordering::SeqCst);
             let _ = self.store.clear();
             self.set(None);
             self.emit(AuthEvent::SignedOut { forced: true });
@@ -395,7 +438,12 @@ impl Auth {
 
     /// Signs out on this device: tells Auth (best effort) and forgets the session.
     pub async fn sign_out(&self) {
-        if let Some(s) = self.session() {
+        // Any refresh in flight finds a new generation and saves nothing.
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        let session = self.session();
+        let _ = self.store.clear();
+        self.set(None);
+        if let Some(s) = session {
             let _ = self
                 .http
                 .post(self.url("/auth/v1/logout"))
@@ -404,8 +452,6 @@ impl Auth {
                 .send()
                 .await;
         }
-        let _ = self.store.clear();
-        self.set(None);
         self.emit(AuthEvent::SignedOut { forced: false });
     }
 }
