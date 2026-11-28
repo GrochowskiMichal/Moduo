@@ -60,7 +60,11 @@ const D = new Date(V4_NOW_MS);
 const at = (day: number, h: number, m = 0) =>
   new Date(D.getFullYear(), D.getMonth(), D.getDate() + day, h, m).getTime();
 
-async function mount(extra: string[] = [], v4 = true) {
+async function mount(
+  extra: string[] = [],
+  v4 = true,
+  tweak?: (compose: ReturnType<typeof createFakeCompose>) => Promise<void>,
+) {
   const scenario = ["v4", ...extra] as MailFixtureScenario[];
   const engine = createFakeMailEngine({ scenario, now: () => V4_NOW_MS });
   const store = createMailStore({
@@ -73,6 +77,7 @@ async function mount(extra: string[] = [], v4 = true) {
       store.setState((s) => ({ threadsVersion: s.threadsVersion + 1 }));
   });
   const compose = createFakeCompose({ now: () => V4_NOW_MS, scenario: scenario as never });
+  await tweak?.(compose);
   render(
     <TooltipProvider>
       <HotkeyScope scope="email">
@@ -116,6 +121,28 @@ describe("the Outbox place (AC4, AC36)", () => {
     expect(marco?.textContent).toContain(`Tomorrow ${formatTime(at(1, 9))}`);
     // Not conversations: no hover triage on them.
     expect(ana?.querySelector("[data-row-actions]")).toBeNull();
+  });
+});
+
+describe("Send later from the composer (#send-later, AC36)", () => {
+  it("says when it goes, with Undo; the email waits in the Outbox with its time", async () => {
+    const { compose } = await mount();
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle();
+    press("r");
+    await settle(20);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Send later" }), { key: "Enter" });
+    await settle();
+    fireEvent.click(within(screen.getByRole("menu", { name: "Send later" })).getByText("Tomorrow"));
+    await settle(20);
+    const [queued] = await compose.listOutbox();
+    expect(queued?.scheduledForMs).toBe(at(1, 9));
+    const wd = new Date(at(1, 9)).toLocaleDateString(undefined, { weekday: "short" });
+    expect(screen.getByText(`Sends ${wd} ${formatTime(at(1, 9))}`)).toBeTruthy();
+    expect(within(places()).getByText("Outbox")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await settle(20);
+    expect(await compose.listOutbox()).toEqual([]);
   });
 });
 
@@ -192,6 +219,52 @@ describe("a scheduled send that failed (2a:outbox-failed, AC33)", () => {
     expect((await compose.listOutbox()).some((o) => o.subject.startsWith("Re: Invoice"))).toBe(
       true,
     );
+  });
+});
+
+describe("Share as a link on a failed send in the Outbox (AC33)", () => {
+  const evil = "<img src=x onerror=alert(1)>.tif";
+  /** The failed reply's file gets a name someone else chose. */
+  const rename = async (compose: ReturnType<typeof createFakeCompose>) => {
+    const d = (await compose.getDraft("draft-v4-failed"))!;
+    const files = d.doc.attachments.map((f) => ({ ...f, filename: evil }));
+    compose.serverDraft({ ...d, doc: { ...d.doc, attachments: files } });
+  };
+  const share = async () => {
+    await openOutbox();
+    fireEvent.click(rows().find((r) => r.textContent?.includes("Ana"))!);
+    await settle();
+    fireEvent.click(
+      within(screen.getByRole("alert")).getByRole("button", { name: "Share as a link" }),
+    );
+    await settle(20);
+  };
+
+  it("escapes the file's name in the HTML and keeps the text plain", async () => {
+    const { compose } = await mount(["sendFailedSize"], true, rename);
+    await share();
+    const queued = (await compose.listOutbox())[0]!;
+    const doc = (await compose.getDraft(queued.draftId!))!.doc;
+    expect(doc.attachments).toEqual([]);
+    expect(doc.html).not.toContain("<img");
+    expect(doc.html).toContain("&lt;img src=x onerror=alert(1)&gt;.tif");
+    expect(
+      doc.text.endsWith(`${evil}: https://moduo.app/f/att-v4-p/${encodeURIComponent(evil)}`),
+    ).toBe(true);
+  });
+
+  it("refuses a link that isn't a web link and changes nothing", async () => {
+    const { compose } = await mount(["sendFailedSize"], true, async (c) => {
+      await rename(c);
+      c.shareAttachmentLink = async () => ({ url: "javascript:alert(1)" });
+    });
+    await share();
+    expect(screen.getByText("Couldn't share the file.")).toBeTruthy();
+    const d = (await compose.getDraft("draft-v4-failed"))!;
+    expect(d.doc.attachments).toHaveLength(1);
+    expect(d.doc.lastError).toBeTruthy();
+    expect(d.doc.html).not.toContain("javascript:");
+    expect(await compose.listOutbox()).toEqual([]);
   });
 });
 

@@ -130,7 +130,7 @@ export function ReaderSlot({
 /** Mail's triage toasts share one id: the latest action's replaces the last. */
 export const MAIL_TRIAGE_TOAST = "mail-triage";
 
-const SMART_VIEW_NAMES: Partial<Record<MailView["kind"], string>> = {
+export const SMART_VIEW_NAMES: Partial<Record<MailView["kind"], string>> = {
   snoozed: "Snoozed",
   followups: "Follow-ups",
   new_senders: "New senders",

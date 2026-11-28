@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
-import { quitItem, quitLine, quitMeta, type V4OutboxEntry } from "./outbox-model";
+import { quitItem, quitLine, quitMeta, quitTo, type V4OutboxEntry } from "./outbox-model";
 
 export function V4QuitDialog(props: {
   open: boolean;
@@ -44,14 +44,19 @@ export function V4QuitDialog(props: {
             {quitLine(props.due, props.nowMs)}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul aria-label="Scheduled emails" className="flex flex-col gap-1">
+        <ul aria-label="Scheduled emails" className="flex min-w-0 flex-col gap-1">
           {props.due.map((e) => (
             <li
               key={e.id}
+              aria-label={quitItem(e)}
               className="flex min-w-0 items-center gap-2.5 rounded-md bg-muted px-2.5 py-2 text-sm text-foreground"
             >
               <Clock3 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{quitItem(e)}</span>
+              {/* The subject gives way first, so who it goes to stays in view. */}
+              <span aria-hidden className="flex min-w-0 flex-1">
+                <span className="min-w-0 truncate">{e.subject || "(no subject)"}</span>
+                <span className="shrink-0 whitespace-pre">{quitTo(e)}</span>
+              </span>
               {e.atMs !== null ? (
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {quitMeta(e.atMs)}
@@ -60,8 +65,8 @@ export function V4QuitDialog(props: {
             </li>
           ))}
         </ul>
-        <AlertDialogFooter>
-          <Button variant="secondary" onClick={props.onQuit}>
+        <AlertDialogFooter className="min-w-0">
+          <Button variant="ghost" onClick={props.onQuit}>
             Quit
           </Button>
           <Button ref={keep} onClick={props.onKeepOpen} className="gap-1.5">

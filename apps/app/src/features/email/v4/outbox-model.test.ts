@@ -20,6 +20,7 @@ import {
   quitItem,
   quitLine,
   sendsText,
+  sharedLinkDoc,
   type V4OutboxEntry,
 } from "./outbox-model";
 import { outboxFailure } from "./outbox-reader";
@@ -245,5 +246,33 @@ describe("quitting with mail due (#quit, AC38)", () => {
       NOW,
     );
     expect(quitDue(failed, NOW)).toEqual([]);
+  });
+});
+
+describe("Share as a link from the Outbox (AC33)", () => {
+  const evil = "<img src=x onerror=alert(1)>.pdf";
+  const doc = draft("d9", {
+    html: "<p>Hi Ana,</p>",
+    text: "Hi Ana,",
+    attachments: [{ id: "f1", filename: evil, contentType: "application/pdf", size: 1 }],
+  }).doc;
+
+  it("escapes the file's name and the link in the HTML; the text part stays plain", () => {
+    const next = sharedLinkDoc(
+      doc,
+      { id: "f1", filename: evil },
+      'https://moduo.app/f/a?x=1&y="2"',
+    )!;
+    expect(next.attachments).toEqual([]);
+    expect(next.html).not.toContain("<img");
+    expect(next.html).toContain("&lt;img src=x onerror=alert(1)&gt;.pdf");
+    expect(next.html).toContain('href="https://moduo.app/f/a?x=1&amp;y=&quot;2&quot;"');
+    expect(next.text).toBe(`Hi Ana,\n\n${evil}: https://moduo.app/f/a?x=1&y="2"`);
+  });
+
+  it("refuses a link that isn't http or https, changing nothing", () => {
+    expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "javascript:alert(1)")).toBeNull();
+    expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "data:text/html,x")).toBeNull();
+    expect(sharedLinkDoc(doc, { id: "f1", filename: evil }, "not a url")).toBeNull();
   });
 });

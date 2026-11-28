@@ -29,7 +29,7 @@ import type { ThreadWindow } from "../shell/use-thread-window";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { formatRowTime, upcoming, upcomingDay } from "../ui/mail-row-model";
-import { MAIL_TRIAGE_TOAST } from "../ui/mail-shell-parts";
+import { MAIL_TRIAGE_TOAST, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
 import type { mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
@@ -282,6 +282,13 @@ const rightOverlayShown = () =>
   typeof document !== "undefined" &&
   !!document.querySelector('aside[data-side="right"][data-rail-mode="overlay"]');
 
+/** The list's name: Inbox, a smart place by its name (the Outbox, Snoozed: never
+ *  "this view"), else the folder's. */
+function placeTitle(a: MailV4CentreArgs): string {
+  if (a.tabbed) return "Inbox";
+  return SMART_VIEW_NAMES[a.view.kind] ?? a.folderName;
+}
+
 /** Set aside only where the engine has it (MV4-6): the real engine leaves it out quietly. */
 function asideIntent(a: MailV4CentreArgs): ((ids: string[]) => void) | undefined {
   if (!a.engine?.setAside) return undefined;
@@ -377,7 +384,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   useV4SelectionMode(a.enabled ? a.sel.picked.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
 
-  const title = a.tabbed ? "Inbox" : a.folderName;
+  const title = placeTitle(a);
   const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {

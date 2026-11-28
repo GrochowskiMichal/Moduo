@@ -28,6 +28,7 @@ import {
   outboxRow,
   quitDue,
   sendsText,
+  sharedLinkDoc,
   type V4OutboxEntry,
 } from "./outbox-model";
 import { V4OutboxReader } from "./outbox-reader";
@@ -327,19 +328,23 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
       attachments: doc.attachments.filter((f) => f.id !== fileId),
     }));
   const shareLink = async (e: V4OutboxEntry, file: { id: string; filename: string }) => {
-    if (!port?.shareAttachmentLink) return;
+    if (!port?.shareAttachmentLink || !e.draft) return;
     try {
       const { url } = await port.shareAttachmentLink({
         accountId: e.accountId,
         id: file.id,
         filename: file.filename,
       });
-      const line = `${file.filename}: ${url}`;
+      // Escaped, and only a web link: otherwise nothing changes (outbox-model.ts).
+      const next = sharedLinkDoc(e.draft.doc, file, url);
+      if (!next) {
+        toast.error("Couldn't share the file.");
+        return;
+      }
       await resendWith(e, (doc) => ({
-        ...doc,
-        attachments: doc.attachments.filter((f) => f.id !== file.id),
-        text: `${doc.text}\n\n${line}`,
-        html: doc.html ? `${doc.html}<p>${line}</p>` : doc.html,
+        ...next,
+        lastError: doc.lastError,
+        scheduledForMs: doc.scheduledForMs,
       }));
     } catch (err) {
       toast.error(errText(err, "Couldn't share the file."));

@@ -15,6 +15,7 @@ import type {
 import type { MailSentLate, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { dayOffset, formatDate, formatTime } from "@/lib/time-format";
 
+import { escapeHtml } from "../compose/mailto";
 import type { MailRowExtras } from "./list-model";
 
 export type V4OutboxKind = "scheduled" | "waiting" | "sending" | "failed";
@@ -268,6 +269,40 @@ export function authReason(error: string, who: string): string | null {
   return AUTH.test(error) ? `${who} asked you to sign in again.` : null;
 }
 
+// ── Share as a link ─────────────────────────────────────────────────────────
+
+/** Only a web link goes into an email (never `javascript:` or `data:`). */
+function webLink(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A size failure's "Share as a link": the file leaves the email and its link joins
+ * the text ("name: url") and the HTML. The name can come from someone else (a
+ * forwarded file), so the HTML escapes it and the link; a link that isn't http or
+ * https changes nothing (null).
+ */
+export function sharedLinkDoc(
+  doc: MailDraftDoc,
+  file: { id: string; filename: string },
+  url: string,
+): MailDraftDoc | null {
+  if (!webLink(url)) return null;
+  const href = escapeHtml(url);
+  const para = `<p>${escapeHtml(file.filename)}: <a href="${href}">${href}</a></p>`;
+  return {
+    ...doc,
+    attachments: doc.attachments.filter((f) => f.id !== file.id),
+    text: `${doc.text}\n\n${file.filename}: ${url}`,
+    html: doc.html ? `${doc.html}${para}` : doc.html,
+  };
+}
+
 // ── Late ────────────────────────────────────────────────────────────────────
 
 /** "40 min", "2 h", "1 h 20 min", "2 days". */
@@ -335,6 +370,12 @@ export function quitLine(due: readonly V4OutboxEntry[], nowMs: number): string {
 export function quitItem(e: V4OutboxEntry): string {
   const first = e.to[0] ?? e.cc[0];
   return first ? `${e.subject || "(no subject)"}, to ${nameOf(first)}` : e.subject;
+}
+
+/** ", to Marco Bellini": the part of the item that stays in view. */
+export function quitTo(e: V4OutboxEntry): string {
+  const first = e.to[0] ?? e.cc[0];
+  return first ? `, to ${nameOf(first)}` : "";
 }
 
 /** The due time beside it: "Wed 9:00". */
