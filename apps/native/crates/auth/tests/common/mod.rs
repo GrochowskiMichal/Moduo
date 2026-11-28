@@ -18,9 +18,12 @@ pub struct Seen {
     pub apikey: Option<String>,
 }
 
+/// Canned answers per path: status and body, in order; the last one repeats.
+type Answers = HashMap<String, Vec<(u16, String)>>;
+
 #[derive(Clone, Default)]
 pub struct Fake {
-    answers: Arc<Mutex<HashMap<String, Vec<(u16, String)>>>>,
+    answers: Arc<Mutex<Answers>>,
     pub seen: Arc<Mutex<Vec<Seen>>>,
     served: Arc<Mutex<std::collections::HashSet<String>>>,
     pub url: String,
