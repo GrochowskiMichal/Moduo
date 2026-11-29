@@ -13,7 +13,6 @@ import {
   V4_LONG_SUBJECT_ROW,
   V4_NOW_MS,
   V4_SET_ASIDE_IDS,
-  v4AgentRun,
   v4Extras,
   v4Outbox,
 } from "./v4-fixture";
@@ -193,7 +192,8 @@ describe("the v4 scenario", () => {
     expect(extras["v4:t4"]?.assignedTo).toBe("tom");
     expect(extras["v4:t4"]?.task?.doneBy).toBe("tom");
     expect(extras["v4:d1"]?.agentDraft).toBe(true);
-    expect(await engine.getThread(v4AgentRun(V4_NOW_MS).draftForThreadId)).not.toBeNull();
+    // The agent's draft answers Sam's conversation (MV4-11's queue marks both rows).
+    expect(await engine.getThread("v4:t2")).not.toBeNull();
   });
 
   it("queues #outbox's two scheduled replies beside `outbox`", async () => {

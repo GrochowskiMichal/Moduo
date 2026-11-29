@@ -20,6 +20,7 @@
 import { MAIL_FLAG_BITS } from "@contracts/mail";
 
 import type { Fixture, FixtureMessage } from "./fixture";
+import { agentConversations } from "./v4-agents-world";
 import {
   type Conv,
   CONVERSATIONS,
@@ -319,6 +320,9 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...searchLongConversations(base).flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("searchFiles"))
     out.push(...searchFilesConversations(base).flatMap((c) => conversationMessages(c, base)));
+  // MV4-11: the notifications Claude files (`#agents`).
+  if (["agents", "agentsMoved", "agentsOff"].some((n) => scenario.has(n)))
+    out.push(...agentConversations().flatMap((c) => conversationMessages(c, base)));
   // MV4-9: Subscriptions' senders (`#subscriptions`).
   if (scenario.has("subscriptions"))
     out.push(
@@ -434,8 +438,6 @@ export type V4Extras = {
   };
   /** "Your note on this email". */
   privateNote?: string;
-  /** Details' History when an agent acted. */
-  history?: { label: string; atMs: number }[];
   /** The invite bar (31 a): Calendar's read of the invite, and its clash. */
   invite?: {
     title: string;
@@ -481,11 +483,6 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
         chat: { channel: "#fjordline", excerpt: "warmer crop for print?", atMs: at([-1, "12:10"]) },
       },
       privateNote: "Ana prefers a call before 11:00.",
-      history: [
-        { label: "Claude linked it to Fjordline, Spring", atMs: at([0, "9:14"]) },
-        { label: "Claude pinned it", atMs: at([0, "9:14"]) },
-        { label: "You opened it", atMs: at([0, "10:44"]) },
-      ],
     },
     "v4:t3": {
       invite: {
@@ -541,22 +538,6 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
   };
   for (const o of v4Outbox(nowMs)) out[o.threadId] = { sendAtMs: o.sendAtMs };
   return out;
-}
-
-/** The agents line (60 a, `#agents`): what Claude did since 9:00 (the queue's stand-in). */
-export function v4AgentRun(nowMs: number) {
-  const base = dayBase(nowMs);
-  return {
-    agent: "Claude",
-    sinceMs: clockMs(base, [0, "9:00"]),
-    done: 7,
-    snoozed: 3,
-    linked: 2,
-    drafts: 1,
-    /** The draft it wrote, and the conversation it answers (the row's "Agent draft"). */
-    draftThreadId: "v4:d1",
-    draftForThreadId: "v4:t2",
-  };
 }
 
 export type V4Event = { title: string; startMs: number; endMs: number; kind?: "focus" | "invite" };

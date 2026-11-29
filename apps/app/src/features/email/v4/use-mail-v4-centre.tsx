@@ -63,6 +63,7 @@ import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { requestSendAgain } from "./send-again";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import { useSetAsidePage } from "./use-set-aside-page";
+import { useV4Agents } from "./use-v4-agents";
 import type { V4AsideSlot } from "./use-v4-aside";
 import type { V4List } from "./use-v4-list";
 import type { V4ReaderSlot } from "./use-v4-reader";
@@ -392,6 +393,12 @@ function selectionVerbs(a: MailV4CentreArgs, targets: () => string[]) {
   };
 }
 
+/** The agents line (MV4-11) tops the Inbox's own list: not a place, a search or a group. */
+function inboxShown(a: MailV4CentreArgs): boolean {
+  const v = a.view;
+  return v.kind === "unified" && v.role === "inbox" && !a.list.group && !a.search?.search.open;
+}
+
 /** Set aside's page and its mode row (MV4-6); a new email opened there takes the centre
  *  until it closes. */
 function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
@@ -478,6 +485,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const setAsideIds = asideIntent(a);
   useV4SelectionMode(a.enabled ? picks.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
+  const agents = useV4Agents({ enabled: a.enabled, engine: a.engine, nowMs, inbox: inboxShown(a) });
 
   const title = centreTitle(a, place);
   const openedGroup = a.list.group;
@@ -550,6 +558,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     lines: (
       <>
         {headLines(a)}
+        {agents.line}
         <V4PlaceLine place={place} />
       </>
     ),
@@ -595,7 +604,12 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           open,
         })
       : null,
-    children: a.children,
+    children: (
+      <>
+        {a.children}
+        {agents.sheet}
+      </>
+    ),
   };
 
   const pickedRows = a.rows.filter((r) => picked.has(r.threadId));

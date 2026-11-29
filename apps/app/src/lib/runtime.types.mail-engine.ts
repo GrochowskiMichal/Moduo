@@ -88,6 +88,42 @@ export type MailThreadRow = {
   mailboxRole?: MailMailboxRole | null;
   /** Mail v4 (MV4-9, optional): when it was last marked Done, for "Done at 10:51". */
   doneAtMs?: number | null;
+  /** Mail v4 (MV4-11, optional): the agent whose unsent draft sits in this conversation
+   *  (and you haven't edited it), for the row's "Agent draft". Null or absent: none. */
+  agentDraftBy?: string | null;
+};
+
+/** Mail v4 (MV4-11, decision 15): what an agent's request may do to a conversation.
+ *  Sending is never one: the queue refuses it and it is never applied or counted. */
+export type MailAgentActionKind = "done" | "snooze" | "pin" | "label" | "link" | "draft";
+
+/** One agent request this computer applied (the agents line, Review, Details' History). */
+export type MailAgentAction = {
+  id: string;
+  /** The agent's name as its API key is named ("Claude"), shown in neutral text. */
+  agent: string;
+  kind: MailAgentActionKind;
+  threadId: string;
+  accountId: string;
+  /** The conversation as its row reads: the sender's name and the subject. */
+  from: string;
+  subject: string;
+  /** When the agent asked (what Mail shows), and when this computer applied it. */
+  askedAtMs: number;
+  appliedAtMs: number;
+  /** Snooze: until when. */
+  untilMs?: number | null;
+  /** Link: what it was linked to ("Fjordline, Spring"); label: the label's name. */
+  target?: string | null;
+  /** Draft: the draft it wrote. */
+  draftId?: string | null;
+};
+
+/** The applied requests asked for, and when you last looked. */
+export type MailAgentFeed = {
+  actions: MailAgentAction[];
+  /** When you last looked (Review opened, Undo all) on this computer; null: never. */
+  seenAtMs: number | null;
 };
 
 /** Mail v4 (MV4-7): a scheduled send that went out after its time, and why. */
@@ -135,6 +171,9 @@ export type MailAccount = {
   /** Mail v4 (MV4-2, optional): the first sync's messages brought in so far, of how many
    *  ("Bringing in the last 90 days: 2,140 of 6,800"). */
   firstSyncCounts?: { done: number; total: number } | null;
+  /** Mail v4 (MV4-11, optional): "Agents can read email bodies" for this account; off
+   *  (false or absent) by default, when agents see senders and subjects only. */
+  agentsReadBodies?: boolean;
   /** Mail v4 (MV4-9, optional): the oldest mail on this computer begins here ("Mail before
    *  Sep 2023 isn't on this computer"). Absent: read from `historyDepth`. */
   historyFloorMs?: number | null;
@@ -458,6 +497,15 @@ export type MailEngine = {
     input: MailSearchInput,
     onRows: (rows: MailThreadRow[], done: boolean) => void,
   ): () => void;
+  /** Mail v4 (MV4-11, optional, 60 a): the agents' applied requests, oldest first, undone
+   *  ones left out. With `threadId`, every one still standing on that conversation
+   *  (Details' History); else those applied since you last looked (the agents line). */
+  agentActions?(input?: { threadId?: string }): Promise<MailAgentFeed>;
+  /** You looked (Review opened, Undo all): the line goes until the next applied request. */
+  markAgentActionsSeen?(): Promise<void>;
+  /** Puts back what these requests changed, except where you've since moved the
+   *  conversation or edited the draft (your move wins). Answers the ids it undid. */
+  undoAgentActions?(ids: string[]): Promise<{ undone: string[] }>;
   setForeground(foreground: boolean): Promise<void>;
   /** Subscribe to change sets; returns the unsubscribe function. */
   subscribe(listener: (event: MailEvent) => void): () => void;

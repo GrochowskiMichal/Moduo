@@ -57,6 +57,7 @@ import {
 import { V4NoteView, type V4PanelNote } from "./panel-note";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { V4DetailsView, type V4TaskState, V4TaskView } from "./panel-work";
+import { useAgentHistory } from "./use-agent-history";
 import type { V4ReaderWorld } from "./use-reader-extras";
 import { useV4Work } from "./use-v4-work";
 
@@ -620,11 +621,14 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const contact = usePanelContact(a, row, sender);
   const linked = useThreadLinks(base.links, enabled ? threadId : null);
   const fixtureFacts = threadId && world.panel.fixture ? world.panel.facts(threadId) : null;
-  const facts = factsFromLinks(linked, base.taskFor) ?? fixtureFacts ?? NO_FACTS;
+  const { userId } = useAuth();
+  // History is the agents' queue's (MV4-11), whatever the links say.
+  const history = useAgentHistory(a.engine, enabled ? threadId : null, a.version, userId, nowMs);
+  const known = factsFromLinks(linked, base.taskFor) ?? fixtureFacts ?? NO_FACTS;
+  const facts = history ? { ...known, history } : known;
   const task = usePanelTask(a, facts, row);
   const privateNote = usePrivateNote(a.engine, threadId, enabled);
   const gestures = usePanelGestures(a);
-  const { userId } = useAuth();
   const work = usePanelWork(a, row, linked, contact.state);
   const onKey = (intent: MailKeyId, ids: string[]) =>
     gestures.onKey(intent, ids) || work.onKey(intent, ids);

@@ -151,9 +151,21 @@ export function v4Flags(
   if (row.hasAttachments) out.push({ id: "attachment", text: extras?.attachment ?? "Attachment" });
   if (extras?.inviteAtMs !== undefined)
     out.push({ id: "invite", text: upcoming(extras.inviteAtMs, nowMs) });
-  if (extras?.agentDraft) out.push({ id: "agent", text: "Agent draft", hot: true });
+  return [...out, ...agentAndGroup(row, extras, groupCount), ...placeFlags(extras)];
+}
+
+/** An agent's unsent draft in it (the engine's row, MV4-11; the fixture's extras), then
+ *  a grouped sender's count. */
+function agentAndGroup(
+  row: MailThreadRow,
+  extras: MailRowExtras | undefined,
+  groupCount: number,
+): V4Flag[] {
+  const out: V4Flag[] = [];
+  if (row.agentDraftBy || extras?.agentDraft)
+    out.push({ id: "agent", text: "Agent draft", hot: true });
   if (groupCount > 1) out.push({ id: "grouped", text: `${groupCount} grouped` });
-  return [...out, ...placeFlags(extras)];
+  return out;
 }
 
 /**

@@ -200,11 +200,6 @@ function fixturePanel(
       ...NO_FACTS,
       ...linked(x.links ?? {}),
       task: x.task ? fixtureTask(threadId, x.task) : null,
-      history: (x.history ?? []).map((h) => ({
-        label: h.label,
-        when: clock(h.atMs),
-        agent: !h.label.startsWith("You "),
-      })),
     };
   };
   return {

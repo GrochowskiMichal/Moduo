@@ -65,6 +65,11 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "subscriptions",
   // MV4-10 (v4): Discuss in chat's first post fails (2a:sheets-postfail).
   "postFails",
+  // MV4-11 (v4): Claude's twelve since 9:00 (`#agents`), the same with one conversation you
+  // moved after it asked, and four requests made while the computer was off.
+  "agents",
+  "agentsMoved",
+  "agentsOff",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 

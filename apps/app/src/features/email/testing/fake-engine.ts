@@ -32,6 +32,7 @@ import type {
 
 import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
+import { v4AgentsParts } from "./fake-engine-agents";
 import { LEAVES_SET_ASIDE, v4AsideParts } from "./fake-engine-aside";
 import type { MailFixtureScenario } from "./fake-engine-names";
 import { v4PlacesParts } from "./fake-engine-places";
@@ -873,6 +874,8 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       sorted = null;
     },
   });
+  // MV4-11: the agents' queue drains as Mail opens (fake-engine-agents.ts).
+  if (v4) v4AgentsParts({ engine, threads, scenario, now, touched });
   sorted = null;
   return engine;
 }
