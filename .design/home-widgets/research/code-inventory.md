@@ -16,15 +16,17 @@ Read-only inventory, 2026-11-29, at `origin/develop` 00bea2e90. Note that `origi
   | L | 4×4 | |
   | XL | 8×2 | Only Calendar offers it |
 
-- **Rough cell sizes** (the grid fills the content area between the bars):
+- **Cell sizes,** computed from the shell: 48 px top and bottom bars, `p-4` page padding, 8 px gaps. One cell = ((W − 88) / 8) × ((H − 152) / 4).
 
   | Window | One cell | Small (2×2) |
   | --- | --- | --- |
-  | 1024×700 | ~117×135 | ~240×280 |
-  | 1440×900 | ~170×185 | ~345×380 |
-  | 2560×1440 | ~310×310 | ~630×630 |
+  | 1024×700 | 117×137 | 242×282 |
+  | 1280×840 | 149×172 | 306×352 |
+  | 1440×900 | 169×187 | 346×382 |
+  | 2560×1440 | 309×322 | 626×652 |
 
-  Aspect stays within about 0.85–1.3. Absolute size varies by about 2.6×.
+  - The deleted spec's "226×128 at the minimum window" doesn't match the current shell.
+  - Aspect stays within about 0.85–1.0; absolute size varies by about 2.6×.
 - **The engine** (`D/engine/grid-engine.ts`). Pure, immutable and fuzz-tested.
   - Placement is first-fit.
   - Compaction runs up, then left.

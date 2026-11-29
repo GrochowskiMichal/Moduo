@@ -140,13 +140,18 @@ So by name today's S is a native small, but by pixels it's a native large.
   | Big | 4×4 | none | Home only, today's L |
   | Wide | 8×2 | none | Home only, today's XL |
 
-  - At 1440×900 the first four match native point sizes within about 5%. At the 1024 minimum they come out at iPad sizes.
+  - Each of the first four has the proportions and content budget of its native twin. The point is the budget (one fact, three rows, six or seven rows, two panes), not exact pixels.
+  - In pixels they land near native only around 1280–1440:
+    - at 1440×900: Small −1% wide, +10% tall; Medium −5%, +10%; Large −5%, 0%; Extra large −6%, +7%;
+    - at the 1280×840 default: 12–17% narrower than native;
+    - at the 1024 minimum: smaller than any native widget (a Small is 117×137 against iPad's 120×120 to 188×188).
+  - Mac sizes are unpublished, so the comparison is against iPhone and iPad sizes. Those already differ by about ±15% between devices.
   - One drawing per size serves Home, the Mac desktop and later iOS.
   - Small and Medium are also the compact sizes the dock/island asked for (seam #2).
   - Existing layouts keep their spans; only the labels change.
 
 **Recommendation: (c).**
-- It is the only option where "perfect at every size" and "reusable as native widgets" become the same work.
+- It is the only option where "perfect at every size" and "reusable as native widgets" become the same work, because each Home size gets the same content budget as its native twin.
 - It gives Home finer tiles. A one-fact widget such as Countdown, Next meeting or Focus timer stops wasting a 2×2.
 - The 8×4 grid and its engine already handle any span. Each size is just a table row.
 
@@ -214,6 +219,7 @@ Home is full-bleed with no side panels (ratified in DB-2 and the 2026-07-09 chro
 - It restores the 3×3 shape on Home instead of keeping Home the exception.
 - **Risks:**
   - The right slot gets two controls.
+  - At 1024 a Small has only about 90 px for content, so 1×1 widgets need a tight drawing at the minimum window.
   - At a 1024 window with the panel open, cells shrink to about 80 px wide, so a Small gets tight there. The prototype in round 2 checks it.
 
 ### H6 ★ Pages as spaces: a page can be about something
