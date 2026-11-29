@@ -12,10 +12,10 @@
 
 mod support;
 
-use moduo_tasks_core::statuses::StatusKey;
-use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_contracts::vocab::PriorityLevel;
 use moduo_tasks_commands::BulkWriteOptions;
+use moduo_tasks_core::statuses::StatusKey;
+use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_tasks_store::store::OutboxEntry;
 use serde_json::json;
 use support::*;
@@ -66,8 +66,11 @@ async fn a_bulk_to_do_on_a_task_whose_check_off_is_still_flushing_stays_to_do() 
             let (m, gate, flush) = mount_with_flushing_check_off().await;
             let c = m.cmds.clone();
             let bulk = spawn_local(async move {
-                c.bulk_write(&[status_write("a", StatusKey::Todo)], label("Moved to To do"))
-                    .await
+                c.bulk_write(
+                    &[status_write("a", StatusKey::Todo)],
+                    label("Moved to To do"),
+                )
+                .await
             });
             ticks().await;
             let _ = gate.send(());
@@ -89,8 +92,11 @@ async fn undo_of_that_bulk_change_puts_the_check_off_back_after_both_have_landed
             m.said.clear();
             let c = m.cmds.clone();
             let bulk = spawn_local(async move {
-                c.bulk_write(&[status_write("a", StatusKey::Todo)], label("Moved to To do"))
-                    .await
+                c.bulk_write(
+                    &[status_write("a", StatusKey::Todo)],
+                    label("Moved to To do"),
+                )
+                .await
             });
             ticks().await;
             let _ = gate.send(());
@@ -125,7 +131,8 @@ async fn a_board_drop_into_to_do_on_a_task_whose_check_off_is_still_flushing_sta
             let (m, gate, flush) = mount_with_flushing_check_off().await;
             let c = m.cmds.clone();
             let dropped = spawn_local(async move {
-                c.drop_task(&status_write("a", StatusKey::Todo), "Moved").await
+                c.drop_task(&status_write("a", StatusKey::Todo), "Moved")
+                    .await
             });
             ticks().await;
             let _ = gate.send(());
@@ -179,8 +186,11 @@ async fn a_bulk_field_edit_leaves_the_saving_task_out_and_saves_the_rest() {
             let c = m.cmds.clone();
             let writes = vec![high("a"), high("n")];
             spawn_local(async move {
-                c.bulk_write(&writes, BulkWriteOptions::new(|n, _| format!("{n} changed")))
-                    .await;
+                c.bulk_write(
+                    &writes,
+                    BulkWriteOptions::new(|n, _| format!("{n} changed")),
+                )
+                .await;
             });
             ticks().await;
             release(&m, gate, flush).await;
@@ -248,7 +258,10 @@ async fn one_bulk_change_saves_every_task_and_offers_undo_once() {
                 .collect();
             let changed = m
                 .cmds
-                .bulk_write(&writes, BulkWriteOptions::new(|n, _| format!("Completed {n} tasks")))
+                .bulk_write(
+                    &writes,
+                    BulkWriteOptions::new(|n, _| format!("Completed {n} tasks")),
+                )
                 .await;
             ticks().await;
             assert_eq!(changed.len(), 3);

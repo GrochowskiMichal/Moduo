@@ -8,7 +8,8 @@
 //!     (`!Input`), and a menu handles its own arrows and Esc before they reach the List.
 //!   - Keys that change data (NT-17): Space and x toggle done, e edits the title in place, ⌘⌫ and
 //!     ⌘⌦ delete. They act on the cursor's task and only with edit rights; the multi-selection's
-//!     come with NT-31.
+//!     come with NT-31: ⇧J ⇧K extend, ⌘A selects the view, a bare ⌫ deletes the
+//!     selection and i assigns it to me (`use-bulk-actions.tsx` :213).
 
 use moduo_ui::gpui::{self, actions};
 
@@ -32,7 +33,12 @@ actions!(
         Capture,
         NewTask,
         FocusSearch,
-        OpenFilter
+        OpenFilter,
+        ExtendNext,
+        ExtendPrev,
+        SelectAll,
+        BulkDelete,
+        AssignToMe
     ]
 );
 

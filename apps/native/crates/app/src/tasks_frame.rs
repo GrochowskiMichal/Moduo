@@ -189,6 +189,26 @@ impl TasksFrame {
             });
             let ed = editor.clone();
             l.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx));
+            // The multi-selection (NT-31): the right pane becomes the bulk panel.
+            let picker = writer.clone();
+            l.on_selection(move |ids, _, cx| {
+                picker
+                    .update(cx, |f, cx| {
+                        f.detail.update(cx, |d, cx| d.set_selection(ids, cx))
+                    })
+                    .ok();
+            });
+            let bulker = writer.clone();
+            l.on_bulk(move |intent, _, cx| {
+                let Some(f) = bulker.upgrade() else { return };
+                let (user, ws, can_edit) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.bulk(&user, &ws, can_edit, intent);
+                }
+            });
             // The List's writes run as Tasks commands on the stores' thread (NT-17).
             l.on_intent(move |intent, _, cx| {
                 let Some(f) = writer.upgrade() else { return };

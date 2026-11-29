@@ -10,8 +10,8 @@
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
-use jiff::Zoned;
-use moduo_contracts::days::due_on_to_local_instant;
+use jiff::ZonedDateTime;
+use moduo_contracts::task_rows::due_on_to_local_instant;
 use moduo_contracts::vocab::{PriorityLevel, TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::bulk::{
     bulk_result_text, end_positions, plan_bulk, positions_after, shared_value, single_project,
@@ -22,10 +22,10 @@ use moduo_tasks_core::statuses::{StatusKey, StatusTarget};
 use moduo_tasks_core::{ProjectStatus, Task};
 
 // Wednesday, Oct 14 2026, 10:00.
-fn now() -> Zoned {
+fn now() -> ZonedDateTime {
     date(2026, 10, 14)
         .at(10, 0, 0, 0)
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .unwrap()
 }
 
@@ -80,10 +80,28 @@ fn ctx(all: &[Task]) -> BulkContext<'_> {
         all,
         statuses_for: &statuses_for,
         names: BulkNames {
-            project: Box::new(|id| if id == "p2" { "Website".into() } else { id.into() }),
+            project: Box::new(|id| {
+                if id == "p2" {
+                    "Website".into()
+                } else {
+                    id.into()
+                }
+            }),
             person: Box::new(|id| if id == "sam" { "Sam".into() } else { id.into() }),
-            section: Box::new(|id| if id.is_some() { "Design".into() } else { "No section".into() }),
-            team: Box::new(|id| if id.is_some() { "Design".into() } else { "No team".into() }),
+            section: Box::new(|id| {
+                if id.is_some() {
+                    "Design".into()
+                } else {
+                    "No section".into()
+                }
+            }),
+            team: Box::new(|id| {
+                if id.is_some() {
+                    "Design".into()
+                } else {
+                    "No team".into()
+                }
+            }),
         },
         now: now(),
     }
@@ -202,7 +220,11 @@ fn move_puts_them_at_the_projects_end_in_order_a_subtask_going_with_its_parent()
         ..task("loose")
     };
     let all = vec![parent.clone(), sub.clone(), lone.clone(), end];
-    let plan = plan_bulk(&[parent, sub, lone], &BulkChange::Project("p2".into()), &ctx(&all));
+    let plan = plan_bulk(
+        &[parent, sub, lone],
+        &BulkChange::Project("p2".into()),
+        &ctx(&all),
+    );
     assert_eq!(ids(&plan), vec!["parent", "loose"]);
     let p1 = plan.writes[0].position.clone().unwrap_or_default();
     let p2 = plan.writes[1].position.clone().unwrap_or_default();
@@ -318,7 +340,10 @@ fn names_the_one_refused_task_and_counts_the_rest() {
         "Moved 4 tasks to Website",
         3,
         4,
-        &[refusal("Pricing copy", "You don't have access to this task.")],
+        &[refusal(
+            "Pricing copy",
+            "You don't have access to this task.",
+        )],
     );
     assert_eq!(
         text,
@@ -375,7 +400,10 @@ fn one_shared_value_or_mixed() {
         shared_value(&[a.clone(), b.clone()], |t| t.priority),
         Shared::Value(Some(PriorityLevel::High))
     );
-    assert_eq!(shared_value(&[a.clone(), c.clone()], |t| t.priority), Shared::Mixed);
+    assert_eq!(
+        shared_value(&[a.clone(), c.clone()], |t| t.priority),
+        Shared::Mixed
+    );
     assert_eq!(single_project(&[a.clone(), b]).as_deref(), Some("p1"));
     assert_eq!(single_project(&[a, c]), None);
 }

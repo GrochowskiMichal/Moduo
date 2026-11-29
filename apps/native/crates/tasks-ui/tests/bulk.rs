@@ -18,15 +18,15 @@ use moduo_tasks_core::bulk::BulkChange;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::detail::TaskDetail;
 use moduo_tasks_ui::keys::{
-    AssignToMe, BulkDelete, ClearCursor, CursorNext, DeleteTask, EditTitle, ExtendNext,
-    ExtendPrev, OpenSchedule, OpenStatus, SelectAll, ToggleDone, KEY_CONTEXT,
+    AssignToMe, BulkDelete, ClearCursor, CursorNext, DeleteTask, EditTitle, ExtendNext, ExtendPrev,
+    OpenSchedule, OpenStatus, SelectAll, ToggleDone, KEY_CONTEXT,
 };
 use moduo_tasks_ui::list::{BulkIntent, TaskList};
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, App, Context, Entity, KeyBinding, Modifiers,
-    TestAppContext, Window,
+    SharedString, TestAppContext, Window,
 };
 
 fn bucket(id: &str, name: &str) -> Bucket {
@@ -150,7 +150,9 @@ fn mount(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Host>, Selected, B
             });
             l.on_selection(move |ids, _, cx| {
                 *s.borrow_mut() = ids.clone();
-                h2.update(cx, |h, cx| h.detail.update(cx, |d, cx| d.set_selection(ids, cx)));
+                h2.update(cx, |h, cx| {
+                    h.detail.update(cx, |d, cx| d.set_selection(ids, cx))
+                });
             });
             l.on_bulk(move |intent, _, _| b.borrow_mut().push(intent));
         });
@@ -200,7 +202,8 @@ fn shift() -> Modifiers {
 fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Option<String> {
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        w.try_find(id).and_then(|n| n.label().map(|s| s.to_string()))
+        w.try_find(id)
+            .and_then(|n| n.label().map(|s| s.to_string()))
     })
     .unwrap()
 }
@@ -217,12 +220,20 @@ fn row_selected(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -
 fn range_toggle_extend_and_select_all(cx: &mut TestAppContext) {
     let (h, _host, selected, _) = mount(cx);
     act(cx, h, |w, cx| w.click("task-t1", cx));
-    assert!(selected.borrow().is_empty(), "a click selects one: the cursor, no set");
+    assert!(
+        selected.borrow().is_empty(),
+        "a click selects one: the cursor, no set"
+    );
 
     // ⇧-click: the range from the cursor, in the view's order.
-    act(cx, h, |w, cx| w.click_with_modifiers("task-t3", shift(), cx));
+    act(cx, h, |w, cx| {
+        w.click_with_modifiers("task-t3", shift(), cx)
+    });
     assert_eq!(sorted(&selected), ids(&["t1", "t2", "t3"]));
-    assert!(row_selected(cx, h, "task-t2"), "a row in the range is drawn selected");
+    assert!(
+        row_selected(cx, h, "task-t2"),
+        "a row in the range is drawn selected"
+    );
     assert_eq!(label(cx, h, "bulk-title").as_deref(), Some("3 tasks"));
     assert!(label(cx, h, "bulk-panel").is_some() || label(cx, h, "bulk-title").is_some());
 
@@ -235,7 +246,10 @@ fn range_toggle_extend_and_select_all(cx: &mut TestAppContext) {
     // Esc goes back to the cursor alone.
     press(cx, h, "escape");
     assert!(selected.borrow().is_empty());
-    assert!(label(cx, h, "bulk-title").is_none(), "the panel is one task's again");
+    assert!(
+        label(cx, h, "bulk-title").is_none(),
+        "the panel is one task's again"
+    );
 
     // ⇧J grows the range from the cursor, ⇧K shrinks it.
     act(cx, h, |w, cx| w.click("task-t2", cx));
@@ -247,7 +261,10 @@ fn range_toggle_extend_and_select_all(cx: &mut TestAppContext) {
 
     // ⌘A: every task the view shows.
     press(cx, h, "cmd-a");
-    assert_eq!(sorted(&selected), ids(&["t0", "t1", "t2", "t3", "t4", "t5"]));
+    assert_eq!(
+        sorted(&selected),
+        ids(&["t0", "t1", "t2", "t3", "t4", "t5"])
+    );
     assert_eq!(label(cx, h, "bulk-title").as_deref(), Some("6 tasks"));
 }
 
@@ -255,7 +272,9 @@ fn range_toggle_extend_and_select_all(cx: &mut TestAppContext) {
 fn each_bulk_key_acts_once_on_all(cx: &mut TestAppContext) {
     let (h, _host, selected, bulk) = mount(cx);
     act(cx, h, |w, cx| w.click("task-t0", cx));
-    act(cx, h, |w, cx| w.click_with_modifiers("task-t2", shift(), cx));
+    act(cx, h, |w, cx| {
+        w.click_with_modifiers("task-t2", shift(), cx)
+    });
     assert_eq!(sorted(&selected), ids(&["t0", "t1", "t2"]));
     let all = ids(&["t0", "t1", "t2"]);
 
@@ -285,8 +304,10 @@ fn each_bulk_key_acts_once_on_all(cx: &mut TestAppContext) {
         cx.update_window(h, |_, w, cx| {
             w.render_frame(cx);
             ["t0", "t1", "t2"].iter().all(|id| {
-                w.try_find(format!("task-{id}-editing").as_str()).is_none()
-                    && w.try_find(format!("task-{id}-picker").as_str()).is_none()
+                w.try_find(SharedString::from(format!("task-{id}-editing")))
+                    .is_none()
+                    && w.try_find(SharedString::from(format!("task-{id}-picker")))
+                        .is_none()
             })
         })
         .unwrap(),
