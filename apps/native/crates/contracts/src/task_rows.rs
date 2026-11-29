@@ -400,6 +400,13 @@ pub fn task_relation_row_to_model(raw: &Value) -> Result<TaskRelation, RowError>
 /// A `task_queue` row (TV-D2).
 pub fn task_queue_row_to_model(raw: &Value) -> Result<TaskQueueEntry, RowError> {
     let r: TaskQueueRow = require(raw, "task queue entry")?;
+    // The contract's `position: z.string().min(1)`: an empty key has no place in the order.
+    if r.position.is_empty() {
+        return Err(RowError {
+            what: "task queue entry",
+            reason: "an empty position".into(),
+        });
+    }
     Ok(TaskQueueEntry {
         id: r.id,
         workspace_id: r.workspace_id,
