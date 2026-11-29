@@ -1,8 +1,8 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 1 sent. Discovery and research done; 16 calls (DI1–DI16) wait for Maciej. Nothing is built.**
+> **Status (2026-11-29): round 1 sent. Discovery and research done; 17 calls (DI1–DI17) wait for Maciej. Nothing is built.**
 >
-> - **Open:** DI1–DI16, all. Answer by number; answers go under each call in his words.
+> - **Open:** DI1–DI17, all. Answer by number; answers go under each call in his words.
 > - **Prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html) (placement only: keys 1–7 switch frames, V cycles states). Artifact: https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
 > - **Seams:** hand-over note for #1 Settings, #5 cmd+K/N, #6 Themes, #7 Nav, #8 Home widgets in the hub's shared notes folder (`dock-island-seams.md`), summarized in §7.
@@ -47,7 +47,7 @@ Full notes with sources: [research/field.md](./research/field.md).
 - **Apple's rules** for Live Activities fit Moduo's quiet stance: only things with a start and an end, glanceable, one main control, update only when something changes, end at once, one rotating activity rather than many. A Mac app can't post its own Live Activity to the menu bar.
 - **Tauri can do it, with a plugin.** Stock Tauri windows steal focus and can't draw over full-screen apps; `tauri-nspanel` (v2.1) gives a non-activating panel on every Space and over full-screen apps, with mouse tracking. Transparency works without a flag since Tauri 2.12.1 (Moduo locks 2.12.4). Two traps: the webview sees no hover while the panel isn't focused (track the mouse natively and forward it), and whether file drops reach an unfocused panel is unverified (a spike). Browsers can't draw over other apps; Document Picture-in-Picture covers only Chromium and Firefox.
 
-What this changed in the calls: DI2 now weighs Poffle's edge rail fairly, DI16 adopts Poffle's peek policy, and §6 names the hover and drop spikes.
+What this changed in the calls: DI2 now weighs Poffle's edge rail fairly, DI16 adopts Poffle's peek policy, DI17 asks about screen sharing, and §6 names the hover and drop spikes.
 
 ## 3. Rules this plan has to respect
 
@@ -77,7 +77,7 @@ What no single-purpose island can do, because Moduo holds the meeting, the perso
 
 ## 5. The calls (round 1)
 
-Ordered from the tightest constraint outward: what it's for, where it lives, then what goes in it. Every call says whether people outside the first users (small agencies) would want it (48a).
+Ordered from the tightest constraint outward: what it's for, where it lives, then what goes in it. Calls about who it serves (DI1, DI8, DI11) say whether people outside the first users (small agencies) would want it (48a); the rest are about how it behaves for everyone.
 
 ### DI1. What is it for?
 
@@ -107,7 +107,7 @@ Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one o
 - **a)** In the top bar's right group, replacing the separate Soundspace and Focus chips with one capsule (frame 2). Stays inside 3×3.
 - **b)** Keep every chip as today; only add a next-meeting chip. No capsule.
 - **c)** An edge strip inside the window (frame 7). A fourth column: breaks 3×3.
-- **d)** An island floating over the centre panel, under the module tabs. Breaks the no-floating-overlays rule and covers content.
+- **d)** An island floating over the centre panel, under the module tabs. Covers the content you're working on; Home's ratified no-floating-overlays rule shows the same objection on one page.
 
 **Recommendation: a.** The top bar is the global row, and live things are global. Frame 7 is drawn only because you opened this exploration; I don't recommend it.
 
@@ -124,7 +124,7 @@ Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one o
 - **b)** Up to two, one on each side (like the Dynamic Island's two halves; frame 3 "Live").
 - **c)** All of them, as icons.
 
-**Recommendation: b**, with a fixed order: a call, then a meeting starting within 10 minutes, then Focus, then an agent waiting on you, then Soundspace. Nothing live means nothing shown: the desktop island hides and the capsule is absent.
+**Recommendation: b**, with a fixed order: a call, then a meeting starting within 10 minutes, then Focus, then an agent that needs you (agent sessions' existing "needs you" state), then Soundspace. Nothing live means nothing shown: the desktop island hides and the capsule is absent.
 
 ### DI6. Does it open on hover or on click?
 
@@ -170,7 +170,7 @@ A key that works while Moduo is in the background opens capture at the top centr
 - **b)** Yes, without autofill.
 - **c)** Not now.
 
-**Recommendation: a, autofill off until you turn it on.** It's the single most-used feature of Things and Raycast-style tools, and the link suggestion is Moduo-only. #5 owns the key.
+**Recommendation: a, autofill off until you turn it on.** Every task tool in the research has a global quick entry, and the link suggestion is Moduo-only. Outside the first users: students and developers want it as much. #5 owns the key.
 
 ### DI12. When the Moduo window is closed, does the desktop island keep running?
 
@@ -213,7 +213,16 @@ A peek is the island opening a little on its own (the meeting countdown, "Anna r
 - **b)** One fixed rule: only the meeting heads-up peeks, 5 minutes before; nothing else ever opens by itself.
 - **c)** No peeks: it only changes its at-rest content, never opens by itself.
 
-**Recommendation: a, with quiet defaults:** meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off. It's the customization pattern you already value, and the defaults keep it calm.
+**Recommendation: a, with quiet defaults:** meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off. Peeks never show while Do not disturb is on (the status menu already has it). It's the customization pattern you already value, and the defaults keep it calm.
+
+### DI17. Hide it while you share your screen?
+
+An island over other apps shows client names, meeting titles and agent work. On a call where you share your screen, that's visible to the client.
+- **a)** Hide the desktop island from screen sharing and recordings automatically (macOS lets a window opt out of capture; how reliably current macOS screen-sharing tools honour that is a spike item).
+- **b)** Keep it visible; offer a Settings switch.
+- **c)** Hide it entirely while a call is on.
+
+**Recommendation: a.** Moduo's first users are agencies who share screens with clients all day; leaking another client's name is the kind of mistake that loses trust. If the spike shows macOS doesn't honour it, fall back to c.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -240,7 +249,7 @@ Feasibility details and the spike list are in research/field.md.
 
 ## 8. What happens next
 
-1. Maciej answers DI1–DI16 by number.
+1. Maciej answers DI1–DI17 by number.
 2. Round 2: prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, a Mac without a notch, an external display), on the real shell.
 3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
 4. Spec and blocks.
