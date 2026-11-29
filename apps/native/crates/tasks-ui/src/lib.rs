@@ -24,6 +24,7 @@ pub mod pickers;
 pub mod project_panel;
 pub mod rail;
 pub mod rail_view;
+pub mod repeat_editor;
 pub mod row;
 mod row_extras;
 mod row_menu;
