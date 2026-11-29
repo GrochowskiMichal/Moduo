@@ -393,49 +393,12 @@ pub const TASK_FILTER_DIMENSIONS: [&str; 17] = [
     "attachments",
 ];
 
-/// Stored filters read back (\`sanitizeTaskFilters\`): malformed conditions and unknown
-/// dimensions are dropped; values are deduped and the operator fitted to their count.
-/// Simplification: per-dimension operator sets and single-pick dimensions aren't modelled.
+/// Stored filters read back (`sanitizeTaskFilters`), through the typed model
+/// ([`crate::filters::sanitize_task_filters`]) and back to their stored JSON.
 pub fn sanitize_task_filters(raw: Option<&Value>) -> Vec<Value> {
-    let Some(Value::Array(items)) = raw else {
-        return vec![];
-    };
-    let mut out = vec![];
-    for item in items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let Some(dimension) = obj.get("dimension").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(operator) = obj.get("operator").and_then(Value::as_str) else {
-            continue;
-        };
-        let Some(values) = obj.get("values").and_then(Value::as_array) else {
-            continue;
-        };
-        if !TASK_FILTER_DIMENSIONS.contains(&dimension)
-            || !matches!(operator, "is" | "is_not" | "any_of")
-        {
-            continue;
-        }
-        let mut kept: Vec<&str> = vec![];
-        for v in values.iter().filter_map(Value::as_str) {
-            if !kept.contains(&v) {
-                kept.push(v);
-            }
-        }
-        if kept.is_empty() {
-            continue;
-        }
-        let operator = match (operator, kept.len()) {
-            ("is", n) if n > 1 => "any_of",
-            ("any_of", 1) => "is",
-            (op, _) => op,
-        };
-        out.push(
-            serde_json::json!({ "dimension": dimension, "operator": operator, "values": kept }),
-        );
-    }
-    out
+    raw.map(crate::filters::sanitize_task_filters)
+        .unwrap_or_default()
+        .iter()
+        .map(crate::filters::FilterCondition::to_json)
+        .collect()
 }

@@ -120,7 +120,11 @@ fn ids(tasks: &[Task]) -> Vec<String> {
     tasks.iter().map(|t| t.id.clone()).collect()
 }
 
-fn run_with(tasks: &[Task], conditions: &[FilterCondition], ctx: &TaskFilterContext) -> Vec<String> {
+fn run_with(
+    tasks: &[Task],
+    conditions: &[FilterCondition],
+    ctx: &TaskFilterContext,
+) -> Vec<String> {
     ids(&filter_tasks(tasks, conditions, ctx))
 }
 
@@ -160,7 +164,7 @@ fn strs(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
 }
 
-const NO_LOOKUP: Option<&dyn Fn(&str) -> Option<TaskStatusCategory>> = None;
+const NO_LOOKUP: CategoryOf<'static> = None;
 
 // describe("Filter dimensions")
 
@@ -168,19 +172,31 @@ const NO_LOOKUP: Option<&dyn Fn(&str) -> Option<TaskStatusCategory>> = None;
 fn this_week_ends_where_time_and_regions_week_ends_tv_d14() {
     let mut sunday = ctx();
     sunday.week_starts_on = 0;
-    let due = |offset| Task { due_date: day(offset), ..task("x") };
+    let due = |offset| Task {
+        due_date: day(offset),
+        ..task("x")
+    };
     assert_eq!(values(&due(2), "due", &sunday), strs(&["week"]));
     assert!(values(&due(3), "due", &sunday).is_empty());
 }
 
 #[test]
 fn project_mod_141_the_tasks_project_the_readers_own_inbox_as_inbox() {
-    let in_inbox = Task { bucket_id: "inbox-1".into(), ..task("x") };
-    let in_project = Task { bucket_id: "p1".into(), ..task("y") };
+    let in_inbox = Task {
+        bucket_id: "inbox-1".into(),
+        ..task("x")
+    };
+    let in_project = Task {
+        bucket_id: "p1".into(),
+        ..task("y")
+    };
     let mut with_inbox = ctx();
     with_inbox.inbox_id = Some("inbox-1".into());
     assert_eq!(values(&in_project, "project", &with_inbox), strs(&["p1"]));
-    assert_eq!(values(&in_inbox, "project", &with_inbox), strs(&[INBOX_VALUE]));
+    assert_eq!(
+        values(&in_inbox, "project", &with_inbox),
+        strs(&[INBOX_VALUE])
+    );
     // Someone else's Inbox (a task handed on) is just its id.
     assert_eq!(values(&in_inbox, "project", &ctx()), strs(&["inbox-1"]));
     let tasks = [in_inbox.clone(), in_project.clone()];
@@ -193,7 +209,10 @@ fn project_mod_141_the_tasks_project_the_readers_own_inbox_as_inbox() {
         run_with(&tasks, &[cond], &with_inbox)
     };
     assert_eq!(only(&["p1"], FilterOperator::Is), strs(&["y"]));
-    assert_eq!(only(&[INBOX_VALUE, "p1"], FilterOperator::AnyOf), strs(&["x", "y"]));
+    assert_eq!(
+        only(&[INBOX_VALUE, "p1"], FilterOperator::AnyOf),
+        strs(&["x", "y"])
+    );
     assert_eq!(only(&[INBOX_VALUE], FilterOperator::IsNot), strs(&["y"]));
 }
 
@@ -209,7 +228,10 @@ fn offers_project_only_where_more_than_one_project_shows_mod_141() {
 
 #[test]
 fn offers_every_s7_dimension_yes_no_ones_take_one_value_under_is() {
-    let words: Vec<&str> = TaskFilterDimension::ALL.iter().map(|d| d.as_str()).collect();
+    let words: Vec<&str> = TaskFilterDimension::ALL
+        .iter()
+        .map(|d| d.as_str())
+        .collect();
     assert_eq!(
         words,
         [
@@ -240,7 +262,10 @@ fn offers_every_s7_dimension_yes_no_ones_take_one_value_under_is() {
 
 #[test]
 fn a_saved_view_keeps_exactly_the_filters_dimensions_tv_u8_the_servers_list() {
-    let mut ours: Vec<&str> = TaskFilterDimension::ALL.iter().map(|d| d.as_str()).collect();
+    let mut ours: Vec<&str> = TaskFilterDimension::ALL
+        .iter()
+        .map(|d| d.as_str())
+        .collect();
     ours.sort();
     let mut server = TaskViewIdDimension::words();
     server.extend(TaskViewWordDimension::words());
@@ -257,16 +282,28 @@ fn completed_tv_u8_today_this_week_last_week_this_month_not_completed() {
         ..task("x")
     };
     let cx = ctx();
-    assert_eq!(values(&done(0), "completed", &cx), strs(&["today", "week", "month"]));
-    assert_eq!(values(&done(-3), "completed", &cx), strs(&["week", "month"]));
-    assert_eq!(values(&done(-4), "completed", &cx), strs(&["last_week", "month"]));
+    assert_eq!(
+        values(&done(0), "completed", &cx),
+        strs(&["today", "week", "month"])
+    );
+    assert_eq!(
+        values(&done(-3), "completed", &cx),
+        strs(&["week", "month"])
+    );
+    assert_eq!(
+        values(&done(-4), "completed", &cx),
+        strs(&["last_week", "month"])
+    );
     assert_eq!(values(&done(-10), "completed", &cx), strs(&["last_week"]));
     assert!(values(&done(-11), "completed", &cx).is_empty());
     assert_eq!(values(&task("x"), "completed", &cx), strs(&["none"]));
     // A Sunday week start moves the line: Sunday Oct 4 is this week then.
     let mut sunday = ctx();
     sunday.week_starts_on = 0;
-    assert_eq!(values(&done(-4), "completed", &sunday), strs(&["week", "month"]));
+    assert_eq!(
+        values(&done(-4), "completed", &sunday),
+        strs(&["week", "month"])
+    );
 }
 
 #[test]
@@ -295,13 +332,22 @@ fn waiting_on_tv_u8_anything_by_kind_or_not_waiting() {
 
 #[test]
 fn team_tv_d13_a_teams_tasks_no_team() {
-    let routed = Task { team_id: Some(Some("team-ds".into())), ..task("r") };
+    let routed = Task {
+        team_id: Some(Some("team-ds".into())),
+        ..task("r")
+    };
     let cx = ctx();
     assert_eq!(values(&routed, "team", &cx), strs(&["team-ds"]));
     assert_eq!(values(&task("n"), "team", &cx), strs(&["none"]));
     let tasks = [routed, task("n")];
-    assert_eq!(run_with(&tasks, &[is("team", &["team-ds"])], &cx), strs(&["r"]));
-    assert_eq!(run_with(&tasks, &[is("team", &["none"])], &cx), strs(&["n"]));
+    assert_eq!(
+        run_with(&tasks, &[is("team", &["team-ds"])], &cx),
+        strs(&["r"])
+    );
+    assert_eq!(
+        run_with(&tasks, &[is("team", &["none"])], &cx),
+        strs(&["n"])
+    );
 }
 
 #[test]
@@ -330,7 +376,10 @@ fn tag_any_of_its_tags_and_no_tag() {
 #[test]
 fn status_including_wont_do_stored_as_archived_until_tv_d7() {
     assert_eq!(run(&[is("status", &["archived"])]), strs(&["d"]));
-    assert_eq!(run(&[is("status", &["todo", "in_progress"])]), strs(&["a", "b"]));
+    assert_eq!(
+        run(&[is("status", &["todo", "in_progress"])]),
+        strs(&["a", "b"])
+    );
     assert_eq!(run(&[is_not("status", &["done"])]), strs(&["a", "b", "d"]));
 }
 
@@ -349,7 +398,10 @@ fn due_date_today_this_week_earlier_no_date() {
     assert_eq!(run(&[is("due", &["earlier"])]), strs(&["c"]));
     assert_eq!(run(&[is("due", &["none"])]), strs(&["b", "d"]));
     // Sunday is still this week; Monday isn't (weeks start on Monday).
-    let due = |offset| Task { due_date: day(offset), ..task("x") };
+    let due = |offset| Task {
+        due_date: day(offset),
+        ..task("x")
+    };
     assert_eq!(values(&due(3), "due", &ctx()), strs(&["week"]));
     assert!(values(&due(4), "due", &ctx()).is_empty());
 }
@@ -360,8 +412,14 @@ fn scheduled_today_this_week_none_drifted() {
     assert_eq!(run(&[is("scheduled", &["week"])]), strs(&["c"]));
     assert_eq!(run(&[is("scheduled", &["none"])]), strs(&["a", "d"]));
     // A time that passed today is both Today and Drifted.
-    let passed = Task { scheduled_at: day_at(0, 8), ..task("x") };
-    assert_eq!(values(&passed, "scheduled", &ctx()), strs(&["today", "week", "drifted"]));
+    let passed = Task {
+        scheduled_at: day_at(0, 8),
+        ..task("x")
+    };
+    assert_eq!(
+        values(&passed, "scheduled", &ctx()),
+        strs(&["today", "week", "drifted"])
+    );
     // A done task never drifts.
     let done = Task {
         scheduled_at: day(-1),
@@ -384,7 +442,10 @@ fn the_yes_no_dimensions() {
 
 #[test]
 fn combines_dimensions_with_and() {
-    assert_eq!(run(&[is("tag", &["t1"]), is("priority", &["low"])]), strs(&["b"]));
+    assert_eq!(
+        run(&[is("tag", &["t1"]), is("priority", &["low"])]),
+        strs(&["b"])
+    );
     assert_eq!(
         run(&[
             is("assignee", &["u1"]),
@@ -401,8 +462,14 @@ fn combines_dimensions_with_and() {
 #[test]
 fn wont_do_joins_the_scope_only_when_status_asks_for_it() {
     assert!(shows_archived(&[is("status", &["archived"])], NO_LOOKUP));
-    assert!(shows_archived(&[is("status", &["todo", "archived"])], NO_LOOKUP));
-    assert!(!shows_archived(&[is_not("status", &["archived"])], NO_LOOKUP));
+    assert!(shows_archived(
+        &[is("status", &["todo", "archived"])],
+        NO_LOOKUP
+    ));
+    assert!(!shows_archived(
+        &[is_not("status", &["archived"])],
+        NO_LOOKUP
+    ));
     assert!(!shows_archived(&[is("priority", &["high"])], NO_LOOKUP));
 }
 
@@ -429,16 +496,25 @@ fn the_statuses_a_status_filter_lets_through_the_boards_groups() {
     };
     assert!(statuses_let_through(&[is("priority", &["high"])], NO_LOOKUP).is_none());
     assert_eq!(
-        keys(statuses_let_through(&[is("status", &["archived"])], NO_LOOKUP)),
+        keys(statuses_let_through(
+            &[is("status", &["archived"])],
+            NO_LOOKUP
+        )),
         ["archived"]
     );
     assert_eq!(
-        keys(statuses_let_through(&[is("status", &["done", "todo"])], NO_LOOKUP)),
+        keys(statuses_let_through(
+            &[is("status", &["done", "todo"])],
+            NO_LOOKUP
+        )),
         ["todo", "done"]
     );
     // "Is not" never brings Won't do in.
     assert_eq!(
-        keys(statuses_let_through(&[is_not("status", &["done"])], NO_LOOKUP)),
+        keys(statuses_let_through(
+            &[is_not("status", &["done"])],
+            NO_LOOKUP
+        )),
         ["todo", "in_progress"]
     );
 }
@@ -454,7 +530,7 @@ fn category_of(id: &str) -> Option<TaskStatusCategory> {
         _ => return None,
     })
 }
-const LOOKUP: Option<&dyn Fn(&str) -> Option<TaskStatusCategory>> = Some(&category_of);
+const LOOKUP: CategoryOf<'static> = Some(&category_of);
 
 fn project_task(id: &str, status_id: Option<&str>) -> Task {
     Task {
@@ -479,13 +555,22 @@ fn a_tasks_values_are_its_key_and_its_exact_status() {
         values(&project_task("building", Some("building")), "status", &cx),
         strs(&["in_progress", "building"])
     );
-    assert_eq!(values(&project_task("legacy", None), "status", &cx), strs(&["in_progress"]));
+    assert_eq!(
+        values(&project_task("legacy", None), "status", &cx),
+        strs(&["in_progress"])
+    );
 }
 
 #[test]
 fn matches_the_exact_status_and_older_category_values_still_match_by_category() {
-    assert_eq!(run_project(&[is("status", &["building"])]), strs(&["building"]));
-    assert_eq!(run_project(&[is_not("status", &["building"])]), strs(&["review", "legacy"]));
+    assert_eq!(
+        run_project(&[is("status", &["building"])]),
+        strs(&["building"])
+    );
+    assert_eq!(
+        run_project(&[is_not("status", &["building"])]),
+        strs(&["review", "legacy"])
+    );
     assert_eq!(
         run_project(&[is("status", &["in_progress"])]),
         strs(&["building", "review", "legacy"])
@@ -535,8 +620,12 @@ fn keep_well_formed_conditions_normalised() {
 
 #[test]
 fn keep_a_project_condition_so_a_view_saves_it_like_the_others_mod_141() {
-    let stored = json!([{ "dimension": "project", "operator": "any_of", "values": ["inbox", "p1"] }]);
-    assert_eq!(sanitize_task_filters(&stored), vec![is("project", &["inbox", "p1"])]);
+    let stored =
+        json!([{ "dimension": "project", "operator": "any_of", "values": ["inbox", "p1"] }]);
+    assert_eq!(
+        sanitize_task_filters(&stored),
+        vec![is("project", &["inbox", "p1"])]
+    );
 }
 
 #[test]
@@ -551,7 +640,9 @@ fn drop_junk_unknown_dimensions_and_operators_a_dimension_doesnt_offer() {
     .is_empty());
     // "is not" isn't offered on a yes/no dimension: it falls back to "is".
     assert_eq!(
-        sanitize_task_filters(&json!([{ "dimension": "queued", "operator": "is_not", "values": ["yes"] }])),
+        sanitize_task_filters(
+            &json!([{ "dimension": "queued", "operator": "is_not", "values": ["yes"] }])
+        ),
         vec![is("queued", &["yes"])]
     );
 }
@@ -570,7 +661,11 @@ fn creates_the_condition_adds_to_it_never_removes() {
 #[test]
 fn turns_is_not_into_is_that_value() {
     assert_eq!(
-        add_filter_value(&[is_not("assignee", &["u2"])], TaskFilterDimension::Assignee, "u2"),
+        add_filter_value(
+            &[is_not("assignee", &["u2"])],
+            TaskFilterDimension::Assignee,
+            "u2"
+        ),
         vec![is("assignee", &["u2"])]
     );
 }
@@ -587,7 +682,11 @@ fn seed(tag_ids: &[&str]) -> CaptureSeed {
 #[test]
 fn pre_fills_the_filters_tag_assignee_and_priority() {
     assert_eq!(
-        capture_seed(&[is("tag", &["t1"]), is("assignee", &["u2"]), is("priority", &["high"])]),
+        capture_seed(&[
+            is("tag", &["t1"]),
+            is("assignee", &["u2"]),
+            is("priority", &["high"])
+        ]),
         CaptureSeed {
             assignee_id: Some(Some("u2".into())),
             priority: Some(Some(PriorityLevel::High)),
@@ -607,7 +706,11 @@ fn is_any_of_gives_its_first_value_is_not_gives_nothing() {
 #[test]
 fn unassigned_and_no_priority_seed_as_empty_no_tag_seeds_nothing() {
     assert_eq!(
-        capture_seed(&[is("assignee", &["none"]), is("priority", &["none"]), is("tag", &["none"])]),
+        capture_seed(&[
+            is("assignee", &["none"]),
+            is("priority", &["none"]),
+            is("tag", &["none"])
+        ]),
         CaptureSeed {
             assignee_id: Some(None),
             priority: Some(None),
@@ -618,28 +721,49 @@ fn unassigned_and_no_priority_seed_as_empty_no_tag_seeds_nothing() {
 
 #[test]
 fn other_dimensions_dont_seed() {
-    assert_eq!(capture_seed(&[is("status", &["todo"]), is("due", &["today"])]), seed(&[]));
+    assert_eq!(
+        capture_seed(&[is("status", &["todo"]), is("due", &["today"])]),
+        seed(&[])
+    );
 }
 
 #[test]
 fn a_project_filter_names_where_new_files_the_task_mod_141() {
     assert_eq!(
         capture_seed(&[is("project", &["p2", "p1"])]),
-        CaptureSeed { project_id: Some(Some("p2".into())), ..seed(&[]) }
+        CaptureSeed {
+            project_id: Some(Some("p2".into())),
+            ..seed(&[])
+        }
     );
     // Inbox: the reader's own; "is not" says nothing.
     assert_eq!(
         capture_seed(&[is("project", &[INBOX_VALUE])]),
-        CaptureSeed { project_id: Some(None), ..seed(&[]) }
+        CaptureSeed {
+            project_id: Some(None),
+            ..seed(&[])
+        }
     );
     assert_eq!(capture_seed(&[is_not("project", &["p1"])]), seed(&[]));
     // Only a project the reader holds; the Inbox and a gone one are the
     // capture's own default (the Inbox).
     let live = strs(&["p1", "p2"]);
-    assert_eq!(seeded_project(&capture_seed(&[is("project", &["p2"])]), &live), Some("p2".into()));
-    assert_eq!(seeded_project(&capture_seed(&[is("project", &[INBOX_VALUE])]), &live), None);
-    assert_eq!(seeded_project(&capture_seed(&[is("project", &["gone"])]), &live), None);
-    assert_eq!(seeded_project(&capture_seed(&[is("tag", &["t1"])]), &live), None);
+    assert_eq!(
+        seeded_project(&capture_seed(&[is("project", &["p2"])]), &live),
+        Some("p2".into())
+    );
+    assert_eq!(
+        seeded_project(&capture_seed(&[is("project", &[INBOX_VALUE])]), &live),
+        None
+    );
+    assert_eq!(
+        seeded_project(&capture_seed(&[is("project", &["gone"])]), &live),
+        None
+    );
+    assert_eq!(
+        seeded_project(&capture_seed(&[is("tag", &["t1"])]), &live),
+        None
+    );
 }
 
 // ── search.test.ts ───────────────────────────────────────────────────────────
@@ -671,18 +795,47 @@ fn drops_an_empty_missing_or_non_string_id() {
 #[test]
 fn keeps_a_place_the_sidebar_opens_and_drops_any_other() {
     let uuid = "9d1c3a7e-1111-4222-8333-444455556666";
-    assert_eq!(search(json!({ "place": "upcoming" })), only(Some("upcoming"), None, None));
+    assert_eq!(
+        search(json!({ "place": "upcoming" })),
+        only(Some("upcoming"), None, None)
+    );
     let view = format!("view:{uuid}");
-    for place in ["inbox", "today", "mine", "all", "trash", uuid, view.as_str()] {
-        assert_eq!(search(json!({ "place": place })), only(Some(place), None, None));
+    for place in [
+        "inbox",
+        "today",
+        "mine",
+        "all",
+        "trash",
+        uuid,
+        view.as_str(),
+    ] {
+        assert_eq!(
+            search(json!({ "place": place })),
+            only(Some(place), None, None)
+        );
     }
     let tmp = format!("tmp-{uuid}");
-    assert_eq!(search(json!({ "place": tmp })), only(Some(&tmp), None, None));
-    assert_eq!(search(json!({ "place": "view:all" })), TasksSearch::default());
-    assert_eq!(search(json!({ "place": format!("{uuid}'") })), TasksSearch::default());
+    assert_eq!(
+        search(json!({ "place": tmp })),
+        only(Some(&tmp), None, None)
+    );
+    assert_eq!(
+        search(json!({ "place": "view:all" })),
+        TasksSearch::default()
+    );
+    assert_eq!(
+        search(json!({ "place": format!("{uuid}'") })),
+        TasksSearch::default()
+    );
     // The task comes last, so the address bar ends with it (MOD-28).
-    assert_eq!(search(json!({ "id": "t1", "place": "mine" })).keys(), ["place", "id"]);
-    assert_eq!(search(json!({ "place": "settings" })), TasksSearch::default());
+    assert_eq!(
+        search(json!({ "id": "t1", "place": "mine" })).keys(),
+        ["place", "id"]
+    );
+    assert_eq!(
+        search(json!({ "place": "settings" })),
+        TasksSearch::default()
+    );
     assert_eq!(search(json!({ "place": 3 })), TasksSearch::default());
     assert_eq!(search(json!({ "id": 42 })), TasksSearch::default());
     assert_eq!(search(json!({ "id": ["a"] })), TasksSearch::default());
@@ -690,16 +843,25 @@ fn keeps_a_place_the_sidebar_opens_and_drops_any_other() {
 
 #[test]
 fn drops_unknown_params() {
-    assert_eq!(search(json!({ "id": "t1", "junk": "x" })), only(None, None, Some("t1")));
+    assert_eq!(
+        search(json!({ "id": "t1", "junk": "x" })),
+        only(None, None, Some("t1"))
+    );
 }
 
 #[test]
 fn keeps_a_saved_views_id_tv_u8_and_only_an_id() {
     let id = "0b6a7c64-1111-4222-8333-944455556666";
     assert_eq!(search(json!({ "view": id })), only(None, Some(id), None));
-    assert_eq!(search(json!({ "id": "t1", "view": id })), only(None, Some(id), Some("t1")));
+    assert_eq!(
+        search(json!({ "id": "t1", "view": id })),
+        only(None, Some(id), Some("t1"))
+    );
     assert_eq!(search(json!({ "view": "all" })), TasksSearch::default());
-    assert_eq!(search(json!({ "view": format!("{id}'") })), TasksSearch::default());
+    assert_eq!(
+        search(json!({ "view": format!("{id}'") })),
+        TasksSearch::default()
+    );
     assert_eq!(search(json!({ "view": 7 })), TasksSearch::default());
 }
 
@@ -713,7 +875,11 @@ fn located(id: &str, bucket: &str) -> Task {
     }
 }
 fn deep_tasks() -> Vec<Task> {
-    vec![located("t1", "b1"), located("t2", "b-inbox"), located("sub1", "b1")]
+    vec![
+        located("t1", "b1"),
+        located("t2", "b-inbox"),
+        located("sub1", "b1"),
+    ]
 }
 fn buckets() -> Vec<String> {
     strs(&["b1", "b2"])
@@ -749,7 +915,9 @@ fn resolves_a_bucket_id_a_project_deep_link_to_a_scope_only_target() {
     );
     assert_eq!(
         resolve_tasks_deep_link("b-inbox", &deep_tasks(), &buckets(), Some("b-inbox")),
-        TasksDeepLinkTarget::Bucket { scope: "inbox".into() }
+        TasksDeepLinkTarget::Bucket {
+            scope: "inbox".into()
+        }
     );
 }
 
@@ -848,7 +1016,10 @@ fn only_a_whole_handle_counts_its_key_or_a_digit_alone_doesnt_find_every_task() 
     assert!(!task_matches_query(&seventeen, "mod 1", Some("MOD")));
     // "mod" alone is a word like any other: "Fix the Capture modal" has it.
     assert!(task_matches_query(&seventeen, "mod", Some("MOD")));
-    let plan = Task { title: "Plan Q3".into(), ..seventeen };
+    let plan = Task {
+        title: "Plan Q3".into(),
+        ..seventeen
+    };
     assert!(!task_matches_query(&plan, "mod", Some("MOD")));
 }
 
@@ -930,33 +1101,66 @@ fn handle_tasks() -> Vec<Task> {
 
 #[test]
 fn finds_the_loaded_task_by_its_number_under_the_current_key_any_case() {
-    assert_eq!(task_id_for_handle("MOD-142", &handle_tasks(), Some("MOD")), Some("a".into()));
-    assert_eq!(task_id_for_handle("mod-7", &handle_tasks(), Some("MOD")), Some("b".into()));
+    assert_eq!(
+        task_id_for_handle("MOD-142", &handle_tasks(), Some("MOD")),
+        Some("a".into())
+    );
+    assert_eq!(
+        task_id_for_handle("mod-7", &handle_tasks(), Some("MOD")),
+        Some("b".into())
+    );
 }
 
 #[test]
 fn leaves_another_key_an_unknown_number_or_no_key_to_the_server() {
-    assert_eq!(task_id_for_handle("ML-142", &handle_tasks(), Some("MOD")), None);
-    assert_eq!(task_id_for_handle("MOD-9", &handle_tasks(), Some("MOD")), None);
+    assert_eq!(
+        task_id_for_handle("ML-142", &handle_tasks(), Some("MOD")),
+        None
+    );
+    assert_eq!(
+        task_id_for_handle("MOD-9", &handle_tasks(), Some("MOD")),
+        None
+    );
     assert_eq!(task_id_for_handle("MOD-142", &handle_tasks(), None), None);
 }
 
 #[test]
 fn reads_a_space_as_the_hyphen_as_typed_in_cmd_k_mod_144() {
-    assert_eq!(task_id_for_handle("mod 142", &handle_tasks(), Some("MOD")), Some("a".into()));
-    assert_eq!(task_id_for_handle(" MOD  7 ", &handle_tasks(), Some("MOD")), Some("b".into()));
+    assert_eq!(
+        task_id_for_handle("mod 142", &handle_tasks(), Some("MOD")),
+        Some("a".into())
+    );
+    assert_eq!(
+        task_id_for_handle(" MOD  7 ", &handle_tasks(), Some("MOD")),
+        Some("b".into())
+    );
     // A key alone, a number alone or more words name no task.
-    assert_eq!(task_id_for_handle("mod", &handle_tasks(), Some("MOD")), None);
-    assert_eq!(task_id_for_handle("142", &handle_tasks(), Some("MOD")), None);
-    assert_eq!(task_id_for_handle("mod 142 copy", &handle_tasks(), Some("MOD")), None);
+    assert_eq!(
+        task_id_for_handle("mod", &handle_tasks(), Some("MOD")),
+        None
+    );
+    assert_eq!(
+        task_id_for_handle("142", &handle_tasks(), Some("MOD")),
+        None
+    );
+    assert_eq!(
+        task_id_for_handle("mod 142 copy", &handle_tasks(), Some("MOD")),
+        None
+    );
 }
 
 // describe("a task link, either form (MOD-28)")
 
 fn link_tasks() -> Vec<Task> {
     vec![
-        Task { bucket_id: "p1".into(), ..numbered_id("f2968388-7a0f-4cd7-9d01-7b9242ebc1ce", 142) },
-        Task { bucket_id: "inbox".into(), ..numbered_id("b", 7) },
+        Task {
+            bucket_id: "p1".into(),
+            ..numbered_id("f2968388-7a0f-4cd7-9d01-7b9242ebc1ce", 142)
+        },
+        Task {
+            bucket_id: "inbox".into(),
+            ..numbered_id("b", 7)
+        },
     ]
 }
 
@@ -968,7 +1172,8 @@ fn what_the_app_writes_the_handle_and_an_old_link_the_id_open_the_same_task() {
     assert_eq!(written, "MOD-142");
     let from_handle = task_id_for_handle(&written, &tasks, Some("MOD"));
     assert_eq!(from_handle.as_deref(), Some(tasks[0].id.as_str()));
-    let via_handle = resolve_tasks_deep_link(&from_handle.unwrap(), &tasks, &bucket_ids, Some("inbox"));
+    let via_handle =
+        resolve_tasks_deep_link(&from_handle.unwrap(), &tasks, &bucket_ids, Some("inbox"));
     let via_id = resolve_tasks_deep_link(&tasks[0].id, &tasks, &bucket_ids, Some("inbox"));
     assert_eq!(via_handle, on_task(&tasks[0].id, "p1"));
     assert_eq!(via_id, via_handle);
@@ -995,28 +1200,48 @@ fn open_step(id: &str) -> HandleLinkStep {
 #[test]
 fn opens_a_loaded_task_at_once_an_archived_projects_too() {
     let tasks = [numbered_id("open", 1), numbered_id("arch", 2)];
-    assert_eq!(handle_link_step("MOD-1", &tasks, Some("MOD"), false), open_step("open"));
-    assert_eq!(handle_link_step("MOD-2", &tasks, Some("MOD"), false), open_step("arch"));
+    assert_eq!(
+        handle_link_step("MOD-1", &tasks, Some("MOD"), false),
+        open_step("open")
+    );
+    assert_eq!(
+        handle_link_step("MOD-2", &tasks, Some("MOD"), false),
+        open_step("arch")
+    );
 }
 
 #[test]
 fn waits_for_done_wont_do_and_backlog_tasks_before_asking_the_server() {
     let live = [numbered_id("open", 1)];
-    assert_eq!(handle_link_step("MOD-3", &live, Some("MOD"), false), HandleLinkStep::Wait);
+    assert_eq!(
+        handle_link_step("MOD-3", &live, Some("MOD"), false),
+        HandleLinkStep::Wait
+    );
     // Loaded now: the Done task opens here, no lookup.
     let loaded = [numbered_id("open", 1), numbered_id("done", 3)];
-    assert_eq!(handle_link_step("MOD-3", &loaded, Some("MOD"), true), open_step("done"));
+    assert_eq!(
+        handle_link_step("MOD-3", &loaded, Some("MOD"), true),
+        open_step("done")
+    );
     // Still not here (an old key, a task not loaded): only then the server.
-    assert_eq!(handle_link_step("ML-3", &live, Some("MOD"), true), HandleLinkStep::Lookup);
+    assert_eq!(
+        handle_link_step("ML-3", &live, Some("MOD"), true),
+        HandleLinkStep::Lookup
+    );
 }
 
 #[test]
 fn tells_the_servers_no_such_task_from_a_lookup_that_couldnt_answer_offline() {
     assert_eq!(
         lookup_handle_link("MOD-9", |_| Ok::<_, String>(Some("t9".into()))),
-        HandleLookup::Task { task_id: "t9".into() }
+        HandleLookup::Task {
+            task_id: "t9".into()
+        }
     );
-    assert_eq!(lookup_handle_link("MOD-9", |_| Ok::<_, String>(None)), HandleLookup::Gone);
+    assert_eq!(
+        lookup_handle_link("MOD-9", |_| Ok::<_, String>(None)),
+        HandleLookup::Gone
+    );
     assert_eq!(
         lookup_handle_link("MOD-9", |_| Err::<Option<String>, _>("Failed to fetch")),
         HandleLookup::Failed
@@ -1028,44 +1253,95 @@ fn tells_the_servers_no_such_task_from_a_lookup_that_couldnt_answer_offline() {
 fn token_ctx() -> SearchTokenContext {
     SearchTokenContext {
         tags: vec![
-            SearchTag { id: "t1".into(), name: "design".into() },
-            SearchTag { id: "t2".into(), name: "Bug".into() },
-            SearchTag { id: "t3".into(), name: "backend".into() },
+            SearchTag {
+                id: "t1".into(),
+                name: "design".into(),
+            },
+            SearchTag {
+                id: "t2".into(),
+                name: "Bug".into(),
+            },
+            SearchTag {
+                id: "t3".into(),
+                name: "backend".into(),
+            },
         ],
         people: vec![
-            SearchPerson { user_id: "u1".into(), name: "Me".into(), is_me: true },
-            SearchPerson { user_id: "u2".into(), name: "Mike Grochowski".into(), is_me: false },
-            SearchPerson { user_id: "u3".into(), name: "Ola".into(), is_me: false },
+            SearchPerson {
+                user_id: "u1".into(),
+                name: "Me".into(),
+                is_me: true,
+            },
+            SearchPerson {
+                user_id: "u2".into(),
+                name: "Mike Grochowski".into(),
+                is_me: false,
+            },
+            SearchPerson {
+                user_id: "u3".into(),
+                name: "Ola".into(),
+                is_me: false,
+            },
         ],
     }
 }
 fn tag(v: &str) -> SearchToken {
-    SearchToken { dimension: TaskFilterDimension::Tag, value: v.into() }
+    SearchToken {
+        dimension: TaskFilterDimension::Tag,
+        value: v.into(),
+    }
 }
 fn person(v: &str) -> SearchToken {
-    SearchToken { dimension: TaskFilterDimension::Assignee, value: v.into() }
+    SearchToken {
+        dimension: TaskFilterDimension::Assignee,
+        value: v.into(),
+    }
 }
 fn taken(query: &str, tokens: Vec<SearchToken>) -> TakenSearch {
-    TakenSearch { query: query.into(), tokens }
+    TakenSearch {
+        query: query.into(),
+        tokens,
+    }
 }
 
 #[test]
 fn a_finished_tag_word_becomes_a_tag_value_and_leaves_the_query() {
-    assert_eq!(take_search_tokens("modal #design ", &token_ctx(), false), taken("modal ", vec![tag("t1")]));
-    assert_eq!(take_search_tokens("#bug ", &token_ctx(), false), taken("", vec![tag("t2")]));
+    assert_eq!(
+        take_search_tokens("modal #design ", &token_ctx(), false),
+        taken("modal ", vec![tag("t1")])
+    );
+    assert_eq!(
+        take_search_tokens("#bug ", &token_ctx(), false),
+        taken("", vec![tag("t2")])
+    );
 }
 
 #[test]
 fn waits_while_the_word_is_still_being_typed_enter_finishes_it() {
-    assert_eq!(take_search_tokens("#des", &token_ctx(), false), taken("#des", vec![]));
-    assert_eq!(take_search_tokens("fix #des", &token_ctx(), true), taken("fix", vec![tag("t1")]));
+    assert_eq!(
+        take_search_tokens("#des", &token_ctx(), false),
+        taken("#des", vec![])
+    );
+    assert_eq!(
+        take_search_tokens("fix #des", &token_ctx(), true),
+        taken("fix", vec![tag("t1")])
+    );
 }
 
 #[test]
 fn name_becomes_an_assignee_value_me_a_first_name_a_unique_prefix() {
-    assert_eq!(take_search_tokens("@me ", &token_ctx(), false).tokens, vec![person("u1")]);
-    assert_eq!(take_search_tokens("@mike ", &token_ctx(), false).tokens, vec![person("u2")]);
-    assert_eq!(take_search_tokens("@ol ", &token_ctx(), false).tokens, vec![person("u3")]);
+    assert_eq!(
+        take_search_tokens("@me ", &token_ctx(), false).tokens,
+        vec![person("u1")]
+    );
+    assert_eq!(
+        take_search_tokens("@mike ", &token_ctx(), false).tokens,
+        vec![person("u2")]
+    );
+    assert_eq!(
+        take_search_tokens("@ol ", &token_ctx(), false).tokens,
+        vec![person("u3")]
+    );
 }
 
 #[test]
@@ -1078,8 +1354,20 @@ fn several_at_once() {
 
 #[test]
 fn no_match_or_more_than_one_stays_text_so_do_123_and_c_sharp() {
-    assert_eq!(take_search_tokens("#b ", &token_ctx(), false), taken("#b ", vec![]));
-    assert_eq!(take_search_tokens("#123 ", &token_ctx(), false), taken("#123 ", vec![]));
-    assert_eq!(take_search_tokens("C# ", &token_ctx(), false), taken("C# ", vec![]));
-    assert_eq!(take_search_tokens("@nobody ", &token_ctx(), false), taken("@nobody ", vec![]));
+    assert_eq!(
+        take_search_tokens("#b ", &token_ctx(), false),
+        taken("#b ", vec![])
+    );
+    assert_eq!(
+        take_search_tokens("#123 ", &token_ctx(), false),
+        taken("#123 ", vec![])
+    );
+    assert_eq!(
+        take_search_tokens("C# ", &token_ctx(), false),
+        taken("C# ", vec![])
+    );
+    assert_eq!(
+        take_search_tokens("@nobody ", &token_ctx(), false),
+        taken("@nobody ", vec![])
+    );
 }
