@@ -225,10 +225,12 @@ fn refused(reason: WriteRefusal, project_name: Option<&str>) -> WritePlan {
 
 // planTaskWrite: refusals
 
+type Tweak = Box<dyn Fn(&mut WritePlanContext)>;
+
 #[test]
 fn refusals() {
     let done = set_status(TaskStatus::Done);
-    let cases: Vec<(&str, Task, Box<dyn Fn(&mut WritePlanContext)>, WritePlan)> = vec![
+    let cases: Vec<(&str, Task, Tweak, WritePlan)> = vec![
         (
             "without edit access",
             task("t1"),
