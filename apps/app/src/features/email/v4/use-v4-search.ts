@@ -16,6 +16,7 @@ import type {
   MailThreadRow,
 } from "@/lib/runtime.types.mail-engine";
 import { useTimeRegion } from "@/lib/time-region";
+import { useAuth } from "@/providers/auth-provider";
 
 import { openMailSearch } from "../search/open";
 import {
@@ -32,7 +33,7 @@ import {
 } from "../views/attachments-model";
 import { formatBytes } from "../views/format";
 import { isOutboxRowId } from "./outbox-model";
-import { rememberSearch } from "./recent-searches";
+import { readRecentSearches, rememberSearch } from "./recent-searches";
 import { fileKind } from "./search-model";
 
 /** The most results a search lists; past it the line says "More than 2,000". */
@@ -71,6 +72,8 @@ export type V4Search = {
   files: readonly AttachmentEntry[] | null;
   /** "Narrow with a date" opened the field: its first date is highlighted. */
   narrowing: boolean;
+  /** The signed-in person's recent searches on this device (none signed out). */
+  recents(): string[];
   start(text?: string): void;
   stop(): void;
   setText(text: string): void;
@@ -233,6 +236,7 @@ export function useV4Search(a: {
   nowMs: number;
 }): V4Search {
   const region = useTimeRegion();
+  const { userId } = useAuth();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
@@ -278,6 +282,7 @@ export function useV4Search(a: {
     active,
     ...shown,
     narrowing,
+    recents: () => readRecentSearches(userId),
     start: (next) => {
       setOpen(true);
       if (next === undefined) {
@@ -286,7 +291,7 @@ export function useV4Search(a: {
       }
       setText(next);
       setEditing(false);
-      rememberSearch(next);
+      rememberSearch(userId, next);
     },
     stop: () => {
       setOpen(false);
@@ -304,7 +309,7 @@ export function useV4Search(a: {
     },
     commit: (next = text) => {
       if (next !== text) setText(next);
-      rememberSearch(next);
+      rememberSearch(userId, next);
       setEditing(false);
       setNarrowing(false);
     },

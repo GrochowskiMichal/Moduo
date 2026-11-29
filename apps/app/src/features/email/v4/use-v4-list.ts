@@ -2,11 +2,12 @@
 // items the chosen Inbox layout lists, the ids j/k walk, an opened grouped sender,
 // unfolded sections and cards, and "Seen today" (conversations opened today and
 // left in the inbox, read once when the list mounts so rows never jump while you
-// triage). Pure layout lives in list-model.ts; this hook only holds the state.
+// triage; kept per person, seen-today.ts). Pure layout lives in list-model.ts; this hook only holds the state.
 
 import { useEffect, useMemo, useState } from "react";
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
+import { useAuth } from "@/providers/auth-provider";
 
 import type { MailInboxLayout } from "../engine/behavior";
 import {
@@ -24,40 +25,7 @@ import {
   v4NavigableIds,
   type V4Section,
 } from "./list-model";
-
-const SEEN_KEY = "moduo:mail:seen-today";
-
-function today(nowMs: number) {
-  return new Date(nowMs).toDateString();
-}
-
-/** The conversations opened today on this device. */
-export function readSeenToday(nowMs: number): Set<string> {
-  try {
-    const raw = JSON.parse(window.localStorage.getItem(SEEN_KEY) ?? "null") as {
-      day?: string;
-      ids?: unknown;
-    } | null;
-    if (raw?.day !== today(nowMs) || !Array.isArray(raw.ids)) return new Set();
-    return new Set(raw.ids.filter((x): x is string => typeof x === "string"));
-  } catch {
-    return new Set();
-  }
-}
-
-function markSeen(id: string, nowMs: number) {
-  const ids = readSeenToday(nowMs);
-  if (ids.has(id)) return;
-  ids.add(id);
-  try {
-    window.localStorage.setItem(
-      SEEN_KEY,
-      JSON.stringify({ day: today(nowMs), ids: [...ids].slice(-500) }),
-    );
-  } catch {
-    /* storage disabled: nothing remembered */
-  }
-}
+import { markSeen, readSeenToday } from "./seen-today";
 
 export type V4ListLayout = MailInboxLayout | "place";
 
@@ -87,13 +55,14 @@ export function useV4List(args: {
 }): V4List {
   const { enabled, rows, layout, openId, nowMs } = args;
   // Grouped senders fold in the Inbox only; other places list every conversation.
-  const allGrouped = useGroupedSenders();
+  const { userId } = useAuth();
+  const allGrouped = useGroupedSenders(userId);
   const grouped = layout === "place" ? NO_GROUPED_SENDERS : allGrouped;
   const [groupKey, setGroupKey] = useState<string | null>(null);
   const [open, setOpen] = useState<ReadonlySet<V4Section>>(() => new Set());
-  const [seen] = useState(() => (enabled ? readSeenToday(nowMs) : new Set<string>()));
+  const [seen] = useState(() => (enabled ? readSeenToday(userId, nowMs) : new Set<string>()));
   useEffect(() => {
-    if (enabled && openId) markSeen(openId, nowMs);
+    if (enabled && openId) markSeen(userId, openId, nowMs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, openId]);
 

@@ -19,6 +19,7 @@ import { resetAddedSearchesForTest } from "../hooks/use-saved-searches";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { SignedIn, TEST_PERSON } from "../testing/signed-in";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
@@ -77,13 +78,15 @@ async function mount(opts: { v4?: boolean; extra?: string[] } = {}) {
   });
   const compose = createFakeCompose({ now: () => V4_NOW_MS, scenario: scenario as never });
   render(
-    <TooltipProvider>
-      <HotkeyScope scope="email">
-        <MailPage store={store} compose={compose} now={() => V4_NOW_MS} v4={opts.v4 ?? true} />
-        <GlobalBottomBar />
-        <Toaster />
-      </HotkeyScope>
-    </TooltipProvider>,
+    <SignedIn>
+      <TooltipProvider>
+        <HotkeyScope scope="email">
+          <MailPage store={store} compose={compose} now={() => V4_NOW_MS} v4={opts.v4 ?? true} />
+          <GlobalBottomBar />
+          <Toaster />
+        </HotkeyScope>
+      </TooltipProvider>
+    </SignedIn>,
   );
   await settle();
   return { store, engine };
@@ -140,7 +143,10 @@ describe("Mail's search (flag on)", () => {
 
   it("suggests dates with their ranges, filters and recent searches; arrows and ↵ pick", async () => {
     await mount();
-    window.localStorage.setItem("moduo:mail:recent-searches", JSON.stringify(["from:sam rebrand"]));
+    window.localStorage.setItem(
+      `moduo:mail:recent-searches:${TEST_PERSON}`,
+      JSON.stringify(["from:sam rebrand"]),
+    );
     await search("from:ana last", { enter: false });
     const listbox = screen.getByRole("listbox", { name: "Suggestions" });
     const list = { textContent: (listbox.textContent ?? "").replace(/\u00a0/g, " ") };

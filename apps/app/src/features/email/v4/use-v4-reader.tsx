@@ -16,6 +16,7 @@ import type {
   MailThread,
   MailView,
 } from "@/lib/runtime.types.mail-engine";
+import { useAuth } from "@/providers/auth-provider";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { ComposeKind } from "../compose/session";
@@ -28,7 +29,7 @@ import type { ReaderMoreActions } from "../reader/more-menu";
 import type { ReaderLinks } from "../reader/thread-links";
 import { openMailRules, type WhyNames } from "../reader/why-here";
 import type { MailStore } from "../store/mail-store";
-import { groupSender } from "./grouped-senders";
+import { groupSenderFor } from "./grouped-senders";
 import { MailReaderV4, type V4InviteDay, type V4ReaderApi } from "./mail-reader-v4";
 import type { V4ReaderAction } from "./reader-toolbar";
 import { guestPicks, type V4GuestPick, V4ScheduleConfirm } from "./schedule-confirm";
@@ -135,6 +136,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
   const more = a.wiring.props.more;
   const sendNotes = a.wiring.props.sendNotes ?? null;
   const screened = !!a.wiring.props.who?.screened;
+  const { userId } = useAuth();
   const engine = a.engine;
   const selfAddresses = a.selfAddresses;
   // ⇧C asks first: who gets Calendar's invitation (V4ScheduleConfirm). Nothing is made
@@ -208,7 +210,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
         return a.sendAgain?.(id);
       case "group": {
         if (!sender) return;
-        groupSender(sender.email);
+        groupSenderFor(userId, sender.email);
         toast(`Mail from ${sender.name.trim() || sender.email} is grouped in the Inbox`);
         return;
       }

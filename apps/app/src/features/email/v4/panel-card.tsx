@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import type { MailAccount, MailEngine, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { undoToast } from "@/lib/undo-toast";
+import { useAuth } from "@/providers/auth-provider";
 
 import type { MailSpineCommands } from "../commands/spine";
 import { cleanTaskTitle } from "../convert";
@@ -34,7 +35,7 @@ import { bumpThreadLinks, useThreadLinks } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
-import { groupSender } from "./grouped-senders";
+import { groupSenderFor } from "./grouped-senders";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
 import { PanelBody } from "./panel-kit";
 import {
@@ -453,6 +454,8 @@ type ViewsCtx = {
   note: V4PanelNote | null;
   day: MailPanelDay | null;
   onKey: (intent: MailKeyId, threadIds: string[]) => boolean;
+  /** The signed-in person (grouped senders are kept per person). */
+  userId: string | null;
 };
 
 const openStandIn = (what: string) => () => toast(`The lab's ${what} isn't in Moduo.`);
@@ -476,7 +479,7 @@ function contactView(c: ViewsCtx) {
         onOpenTask: fixture ? undefined : a.base.onOpenTask,
         onOpenThread: a.base.onOpenThread,
         onGroupSender: (email, name) => {
-          groupSender(email);
+          groupSenderFor(c.userId, email);
           toast(`Mail from ${name} is grouped in the Inbox`);
         },
         onUnsubscribe:
@@ -582,6 +585,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const task = usePanelTask(a, facts, row);
   const privateNote = usePrivateNote(a.engine, threadId, enabled);
   const gestures = usePanelGestures(a);
+  const { userId } = useAuth();
 
   const ctx: ViewsCtx = {
     a,
@@ -597,6 +601,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
     note: noteFor(threadId, gestures.notes, facts),
     day,
     onKey: gestures.onKey,
+    userId,
   };
   const views: Record<string, () => ReactNode> = {
     contact: () => contactView(ctx),

@@ -11,6 +11,7 @@ import { sanitizeMailBehavior } from "../engine/behavior";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { SignedIn } from "../testing/signed-in";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
@@ -57,18 +58,20 @@ async function mountV4(scenario: MailFixtureScenario[] = ["v4"], initialThreadId
     counts: await engine.counts(),
   });
   const ui = render(
-    <TooltipProvider>
-      <HotkeyScope scope="email">
-        <BarProbe />
-        <MailPage
-          store={store}
-          compose={createFakeCompose()}
-          now={() => V4_NOW_MS}
-          initialThreadId={initialThreadId}
-          v4
-        />
-      </HotkeyScope>
-    </TooltipProvider>,
+    <SignedIn>
+      <TooltipProvider>
+        <HotkeyScope scope="email">
+          <BarProbe />
+          <MailPage
+            store={store}
+            compose={createFakeCompose()}
+            now={() => V4_NOW_MS}
+            initialThreadId={initialThreadId}
+            v4
+          />
+        </HotkeyScope>
+      </TooltipProvider>
+    </SignedIn>,
   );
   await settle();
   return { ui, store, engine };

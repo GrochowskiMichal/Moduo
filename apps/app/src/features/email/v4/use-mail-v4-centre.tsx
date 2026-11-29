@@ -19,6 +19,7 @@ import type {
   MailView,
 } from "@/lib/runtime.types.mail-engine";
 import { undoToast } from "@/lib/undo-toast";
+import { useAuth } from "@/providers/auth-provider";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { MailKeyId } from "../keys";
@@ -33,7 +34,7 @@ import { MAIL_TRIAGE_TOAST, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
 import type { mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
-import { groupDomain, ungroup } from "./grouped-senders";
+import { groupDomainFor, ungroupFor } from "./grouped-senders";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
@@ -341,6 +342,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const fixtureExtras = useRowExtras(nowMs, a.enabled);
   const extras = a.placeExtras ?? fixtureExtras;
   const companyOf = useCompanies(a.enabled);
+  const { userId } = useAuth();
   const full = a.display.layout === "full";
   const panel = useMailStore((s) => s.panel, a.store);
   const clearOn = a.enabled && a.tabbed && a.rows.length === 0 && !a.loading;
@@ -445,11 +447,11 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
             )?.label ?? title,
           onBack: () => a.list.openGroup(null),
           onUngroup: () => {
-            ungroup(openedGroup.key);
+            ungroupFor(userId, openedGroup.key);
             a.list.openGroup(null);
           },
           onGroupDomain: () => {
-            groupDomain(openedGroup.email);
+            groupDomainFor(userId, openedGroup.email);
             a.list.openGroup(null);
           },
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),

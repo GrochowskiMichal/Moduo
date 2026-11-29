@@ -22,7 +22,6 @@ import { formatRowTime } from "../ui/mail-row-model";
 import type { AttachmentEntry } from "../views/attachments-model";
 import type { V4Item } from "./list-model";
 import { V4SkeletonRows, V4SystemLine } from "./mail-list-states";
-import { readRecentSearches } from "./recent-searches";
 import { V4SearchHead } from "./search-head";
 import {
   fileKind,
@@ -234,7 +233,7 @@ function slotHead(a: SlotArgs): ReactNode {
   return (
     <V4SearchHead
       search={s}
-      recents={s.editing ? readRecentSearches() : []}
+      recents={s.editing ? s.recents() : []}
       count={s.files ? filesCount(s.files.length) : null}
       onSave={canSave ? () => void addSavedSearch(s.text.trim(), a.saved.length) : null}
       onClose={a.binding.close}
