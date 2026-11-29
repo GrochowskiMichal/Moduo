@@ -17,8 +17,10 @@ use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_tasks_core::plan_state::PlanState;
 use moduo_tasks_store::store::Snapshot;
-use moduo_tasks_ui::keys::{ClearCursor, CursorNext, CursorPrev, KEY_CONTEXT};
-use moduo_tasks_ui::list::TaskList;
+use moduo_tasks_ui::keys::{
+    ClearCursor, CursorNext, CursorPrev, DeleteTask, EditTitle, ToggleDone, KEY_CONTEXT,
+};
+use moduo_tasks_ui::list::{ListIntent, TaskList};
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
@@ -128,6 +130,11 @@ fn bind(cx: &mut App) {
         KeyBinding::new("up", CursorPrev, Some(&p)),
         KeyBinding::new("k", CursorPrev, Some(&p)),
         KeyBinding::new("escape", ClearCursor, Some(&p)),
+        KeyBinding::new("space", ToggleDone, Some(&p)),
+        KeyBinding::new("x", ToggleDone, Some(&p)),
+        KeyBinding::new("e", EditTitle, Some(&p)),
+        KeyBinding::new("cmd-backspace", DeleteTask, Some(&p)),
+        KeyBinding::new("cmd-delete", DeleteTask, Some(&p)),
     ]);
 }
 
@@ -263,4 +270,200 @@ fn a_key_from_a_field_or_a_menu_is_ignored(cx: &mut TestAppContext) {
         Some("t3"),
         "a menu's keys stay the menu's"
     );
+}
+
+// ---- NT-17: keys that change data (AC8, AC17 its part). The host stands in for the commands:
+// it records each intent and applies it to its snapshot, as the store's overlay would.
+
+use moduo_contracts::vocab::TaskStatus;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+type Log = Rc<RefCell<Vec<ListIntent>>>;
+
+fn wire_intents(cx: &mut TestAppContext, host: &Entity<Host>) -> (Log, Rc<RefCell<Vec<Task>>>) {
+    let log: Log = Rc::default();
+    let tasks: Rc<RefCell<Vec<Task>>> = Rc::new(RefCell::new((0..20).map(task).collect()));
+    let (l, t, h) = (log.clone(), tasks.clone(), host.clone());
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |list, _| {
+            list.on_intent(move |intent, _, cx| {
+                l.borrow_mut().push(intent.clone());
+                {
+                    let mut ts = t.borrow_mut();
+                    match &intent {
+                        ListIntent::ToggleDone(id) => {
+                            if let Some(x) = ts.iter_mut().find(|x| &x.id == id) {
+                                x.status = if x.status == TaskStatus::Done {
+                                    TaskStatus::Todo
+                                } else {
+                                    TaskStatus::Done
+                                };
+                            }
+                        }
+                        ListIntent::Rename { id, title } => {
+                            if let Some(x) = ts.iter_mut().find(|x| &x.id == id) {
+                                x.title = title.clone();
+                            }
+                        }
+                        ListIntent::Delete(id) => ts.retain(|x| &x.id != id),
+                    }
+                }
+                let snap = Arc::new(snapshot(t.borrow().clone()));
+                h.update(cx, |h, cx| {
+                    h.list.update(cx, |l, cx| l.set_snapshot(snap, cx))
+                });
+            });
+        });
+    });
+    (log, tasks)
+}
+
+fn status_of(tasks: &Rc<RefCell<Vec<Task>>>, id: &str) -> TaskStatus {
+    tasks.borrow().iter().find(|t| t.id == id).unwrap().status
+}
+
+#[gpui::test]
+fn space_and_x_toggle_done(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, tasks) = wire_intents(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t2", cx));
+    press(cx, h, "space");
+    assert_eq!(status_of(&tasks, "t2"), TaskStatus::Done, "Space completes");
+    press(cx, h, "x");
+    assert_eq!(status_of(&tasks, "t2"), TaskStatus::Todo, "x reopens");
+    assert_eq!(
+        *log.borrow(),
+        vec![
+            ListIntent::ToggleDone("t2".into()),
+            ListIntent::ToggleDone("t2".into())
+        ]
+    );
+    press(cx, h, "escape");
+    press(cx, h, "space");
+    assert_eq!(log.borrow().len(), 2, "no cursor, no write");
+}
+
+#[gpui::test]
+fn e_edits_in_place_enter_saves_esc_restores(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, tasks) = wire_intents(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t4", cx));
+    press(cx, h, "e");
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(
+            w.find("task-t4-editor").focused() == Some(true),
+            "the title field takes focus"
+        );
+    })
+    .unwrap();
+    act(cx, h, |w, cx| w.input(" renamed", cx));
+    press(cx, h, "enter");
+    assert_eq!(
+        tasks.borrow().iter().find(|t| t.id == "t4").unwrap().title,
+        "Task number 4 renamed",
+        "Enter saves"
+    );
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("task-t4-editor").is_none(), "the field closes");
+    })
+    .unwrap();
+
+    press(cx, h, "e");
+    act(cx, h, |w, cx| w.input(" again", cx));
+    press(cx, h, "escape");
+    assert_eq!(log.borrow().len(), 1, "Esc writes nothing");
+    assert_eq!(
+        tasks.borrow().iter().find(|t| t.id == "t4").unwrap().title,
+        "Task number 4 renamed",
+        "Esc restores the title"
+    );
+    assert_eq!(
+        cursor(cx, &host).as_deref(),
+        Some("t4"),
+        "Esc in the field keeps the cursor"
+    );
+    press(cx, h, "j");
+    assert_eq!(
+        cursor(cx, &host).as_deref(),
+        Some("t5"),
+        "the list has its keys back"
+    );
+}
+
+#[gpui::test]
+fn cmd_backspace_deletes_and_undo_restores(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, tasks) = wire_intents(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t6", cx));
+    press(cx, h, "cmd-backspace");
+    assert_eq!(*log.borrow(), vec![ListIntent::Delete("t6".into())]);
+    assert!(tasks.borrow().iter().all(|t| t.id != "t6"), "the row goes");
+    // Undo is the command's toast (NT-12): the host puts the task back and the row returns.
+    tasks.borrow_mut().insert(6, task(6));
+    let snap = Arc::new(snapshot(tasks.borrow().clone()));
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |l, cx| l.set_snapshot(snap, cx));
+    });
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("task-t6").is_some(), "Undo brings the row back");
+    })
+    .unwrap();
+    press(cx, h, "cmd-delete");
+    assert_eq!(log.borrow().len(), 2, "⌘⌦ deletes too");
+}
+
+#[gpui::test]
+fn a_row_button_keeps_its_own_space_and_enter(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, _) = wire_intents(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t1", cx));
+    // A control inside the list (a row's menu trigger, here the hosted menu) has focus.
+    let s = cx.update(|cx| {
+        let field = cx
+            .update_window(h, |_, w, cx| {
+                cx.new(|cx| TextField::single_line("field", w, cx))
+            })
+            .unwrap();
+        cx.new(|_| Surfaces { field })
+    });
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |l, cx| l.set_accessory(Some(s.into()), cx));
+    });
+    act(cx, h, |w, cx| w.click("row-menu-btn", cx));
+    press(cx, h, "escape");
+    press(cx, h, "space");
+    press(cx, h, "enter");
+    press(cx, h, "x");
+    assert!(
+        log.borrow().is_empty(),
+        "the control's keys never write: {:?}",
+        log.borrow()
+    );
+}
+
+#[gpui::test]
+fn without_edit_rights_the_keys_write_nothing(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, _) = wire_intents(cx, &host);
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |l, cx| l.set_can_edit(false, cx));
+    });
+    act(cx, h, |w, cx| w.click("task-t1", cx));
+    for k in ["space", "x", "e", "cmd-backspace"] {
+        press(cx, h, k);
+    }
+    assert!(log.borrow().is_empty());
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.try_find("task-t1-editor").is_none());
+    })
+    .unwrap();
 }
