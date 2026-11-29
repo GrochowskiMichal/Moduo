@@ -102,6 +102,7 @@
     },
     "//#test:scripts": {
       "inputs": [
+        "$TURBO_ROOT$/apps/native/crates/contracts/src/**",
         "scripts/**",
         "tools/ast-grep/**",
         ".claude/hooks/guard-release*",
