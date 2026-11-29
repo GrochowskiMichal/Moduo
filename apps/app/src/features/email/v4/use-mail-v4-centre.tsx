@@ -42,6 +42,8 @@ import { MAIL_TRIAGE_TOAST, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
 import type { mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
+import { dragActions } from "./drag-actions";
+import { useV4Drag } from "./drag-state";
 import { groupDomainFor, ungroupFor } from "./grouped-senders";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
@@ -426,6 +428,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     [fixtureExtras, a.placeExtras, own],
   );
   const companyOf = useCompanies(a.enabled);
+  const dragging = useV4Drag() !== null;
   const { userId } = useAuth();
   const full = a.display.layout === "full";
   const panel = useMailStore((s) => s.panel, a.store);
@@ -517,6 +520,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         snooze: (ids) => a.onIntent?.("email.snooze", ids),
         setAside: setAsideIds,
         task: (ids) => a.onIntent?.("email.convert", ids),
+        ...dragActions(a.rows, picks),
         ...placeActions(a, place),
       },
     },
@@ -595,8 +599,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   };
 
   const pickedRows = a.rows.filter((r) => picked.has(r.threadId));
+  // While rows are dragged the email's card shows its "Drop to link" targets (MV4-10).
   const right =
-    picks.length >= 2 ? (
+    picks.length >= 2 && !dragging ? (
       <div className="flex h-full min-h-0 flex-col" data-mail-panel="selection">
         <RightPanel
           module="email"

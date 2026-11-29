@@ -811,6 +811,7 @@ export function MailPage({
         {v4 ? null : <MailSidePanel {...sidePanel} />}
       </div>
       {v4c.popped}
+      {v4p.sheets}
       {outbox.quit}
       {snooze.picker}
       <MoveSlot

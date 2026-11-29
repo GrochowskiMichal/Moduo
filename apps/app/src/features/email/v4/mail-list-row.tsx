@@ -26,7 +26,7 @@ import {
   User,
   Zap,
 } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { DragEvent, MouseEvent } from "react";
 
 import type { LabelColor } from "@/components/tag-colors";
 import { avatarHue } from "@/components/ui/avatar";
@@ -66,6 +66,9 @@ export type V4RowActions = {
   /** New senders (MV4-9): Allow y and Block b on the row, only there. */
   allow?: (threadId: string) => void;
   block?: (threadId: string) => void;
+  /** MV4-10: a drag takes the picked rows when this one is picked (#drag). */
+  dragStart?: (threadId: string, e: DragEvent) => void;
+  dragEnd?: () => void;
 };
 
 /** Row heights for the virtual list: Comfortable grows with its flags line. */
@@ -523,9 +526,11 @@ export function V4MailRow(p: V4RowProps) {
       draggable={!still}
       onDragStart={(e) => {
         if (still) return;
+        if (actions.dragStart) return actions.dragStart(row.threadId, e);
         e.dataTransfer.setData(MAIL_THREAD_MIME, row.threadId);
         e.dataTransfer.effectAllowed = "link";
       }}
+      onDragEnd={actions.dragEnd}
       onClick={(e) => {
         if (still) actions.open(row.threadId);
         else if (e.shiftKey) actions.pickRange(row.threadId);

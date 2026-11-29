@@ -61,6 +61,8 @@ export type MailSpinePort = {
   /** The open thread's links (the reader's chip row, MV-8): every live link where one
    *  side is this thread's `email_ref`. Empty when the thread has no ref yet. */
   linksFor?(threadId: string): Promise<MailThreadLink[]>;
+  /** Mail v4's Assign (@, AC49): gives the task made to a teammate (Tasks' assign op). */
+  assignTask?(taskId: string, assigneeId: string): Promise<void>;
 };
 
 /** One link of a thread, as the reader's chip row shows it (specs/mail-v3.md §8). */
@@ -153,6 +155,12 @@ export function createMailSpineCommands(port: MailSpinePort) {
     return { type: "email_thread", id: r.id, label: subjectOf(thread) };
   }
 
+  /** Mail v4's gestures that reach teammates (Assign, Discuss in chat, a drop, Quick
+   *  capture's offer) keep the email's text out of the ref: subject and sender only. */
+  async function bareRef(plan: SpinePlan, thread: MailThreadRow): Promise<SpineEntity> {
+    return ref(plan, { ...thread, snippet: "" });
+  }
+
   /** Link unless already linked; only a link this call made goes on the plan. */
   async function linkOnce(plan: SpinePlan, input: SpineLinkInput) {
     if (await port.isLinked(input.source, input.target)) return;
@@ -234,12 +242,45 @@ export function createMailSpineCommands(port: MailSpinePort) {
       result.plan.undoDone = await port.markDone(thread.threadId);
       return true;
     },
-    /** `l`: link the thread to a task, contact, note or project. */
-    link(thread: MailThreadRow, target: SpineEntity) {
+    /** `l`: link the thread to a task, contact, note or project. Mail v4's drop passes
+     *  `bare`: the ref carries the subject and sender, never the email's text. */
+    link(thread: MailThreadRow, target: SpineEntity, opts: { bare?: boolean } = {}) {
       return run(async (plan) => {
-        const threadRef = await ref(plan, thread);
+        const threadRef = await (opts.bare ? bareRef : ref)(plan, thread);
         await linkOnce(plan, { source: threadRef, target, relationKind: "references" });
       });
+    },
+    /** Mail v4's Assign (@, AC49): a teammate's task with your note, the excerpt you
+     *  picked and the due date, spawned from the email. The email's own text stays out
+     *  (the ref is bare, the description is the note and excerpt only). */
+    assign(thread: MailThreadRow, input: AssignInput) {
+      return run(async (plan) => {
+        const assignTask = port.assignTask?.bind(port);
+        if (!assignTask) throw new Error("Tasks can't assign from here yet.");
+        const threadRef = await bareRef(plan, thread);
+        const title = cleanTaskTitle(thread.subject);
+        const task = await port.createTask({
+          title,
+          description: buildConvertDescription({
+            snippet: assignText(input.note, input.excerpt),
+            subject: thread.subject,
+            refId: threadRef.id,
+          }),
+          dueDate: input.dueDate,
+        });
+        plan.taskId = task.id;
+        await assignTask(task.id, input.assigneeId);
+        await linkOnce(plan, {
+          source: { type: "task", id: task.id, label: title },
+          target: threadRef,
+          relationKind: "spawned-from",
+        });
+      });
+    },
+    /** The email as a registry item (Discuss in chat's card, Quick capture's offer), with
+     *  its subject and sender only. */
+    async refFor(thread: MailThreadRow): Promise<SpineEntity> {
+      return bareRef(emptyPlan(), thread);
     },
     /** `n`: a private note linked to the thread. Mail v4 passes its body (the quote of
      *  the text you had selected); today's Mail names the sender. */
@@ -310,6 +351,20 @@ export function createMailSpineCommands(port: MailSpinePort) {
       });
     },
   };
+}
+
+/** What Assign sends: the teammate, your note, the excerpt you picked, the due day. */
+export type AssignInput = {
+  assigneeId: string;
+  note: string;
+  excerpt: string;
+  dueDate: string | null;
+};
+
+/** The task's text from Assign: your note, then the excerpt quoted. */
+export function assignText(note: string, excerpt: string): string {
+  const q = excerpt.trim();
+  return [note.trim(), q ? `> ${q}` : ""].filter(Boolean).join("\n\n");
 }
 
 export type MailSpineCommands = ReturnType<typeof createMailSpineCommands>;

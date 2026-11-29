@@ -5,9 +5,10 @@
 // the fixture stays out of the main bundle). Anywhere else the rows show the
 // engine's own facts only.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
+import { useAssignedMarks } from "./assigned-marks";
 import type { MailRowExtras } from "./list-model";
 
 const NONE: Readonly<Record<string, MailRowExtras>> = {};
@@ -32,7 +33,20 @@ async function fixtureExtras(nowMs: number): Promise<Record<string, MailRowExtra
   return out;
 }
 
-/** The extras for the rows on screen, by thread id (empty outside the v4 fixture). */
+/** The rows you assigned this session say so (MV4-10): "Assigned to Tomasz". */
+export function withAssigned(
+  extras: Readonly<Record<string, MailRowExtras>>,
+  marks: Readonly<Record<string, string>>,
+): Readonly<Record<string, MailRowExtras>> {
+  const ids = Object.keys(marks);
+  if (ids.length === 0) return extras;
+  const out = { ...extras };
+  for (const id of ids) out[id] = { ...out[id], assignedTo: marks[id] };
+  return out;
+}
+
+/** The extras for the rows on screen, by thread id (empty outside the v4 fixture, but
+ *  for the rows you assigned this session). */
 export function useRowExtras(
   nowMs: number,
   enabled = true,
@@ -53,7 +67,8 @@ export function useRowExtras(
       live = false;
     };
   }, [day, enabled]);
-  return extras;
+  const marks = useAssignedMarks();
+  return useMemo(() => withAssigned(extras, marks), [extras, marks]);
 }
 
 /** People's companies (Contacts' stand-in in the v4 fixture), by lower-case address. */

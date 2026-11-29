@@ -58,6 +58,7 @@ import { V4NoteView, type V4PanelNote } from "./panel-note";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { V4DetailsView, type V4TaskState, V4TaskView } from "./panel-work";
 import type { V4ReaderWorld } from "./use-reader-extras";
+import { useV4Work } from "./use-v4-work";
 
 const NO_MAIL: MailWithPerson = { rows: [], messages: [] };
 const TASK_FAILED = "Task couldn't be created. Tasks didn't answer.";
@@ -568,6 +569,44 @@ function noteView(c: ViewsCtx) {
   );
 }
 
+/** Assign, Discuss in chat, the drop targets and Quick capture's offer (MV4-10). */
+function usePanelWork(
+  a: UseV4PanelArgs,
+  row: MailThreadRow | null,
+  linked: ReturnType<typeof useThreadLinks>,
+  contact: V4ContactState,
+) {
+  return useV4Work({
+    enabled: a.enabled,
+    fixture: a.world.panel.fixture,
+    store: a.store,
+    spine: a.spine,
+    rowOf: a.base.rowOf,
+    threadId: a.base.threadId,
+    row,
+    selfAddresses: a.base.selfAddresses,
+    now: a.now,
+    linked,
+    person: contact.kind === "person" ? contact.person : null,
+  });
+}
+
+/** The view on show: Details while rows are dragged (its "Drop to link"), an invite's
+ *  day or nothing open on Set aside's page Today, else the one picked. */
+function shownView(
+  a: UseV4PanelArgs,
+  s: {
+    day: MailPanelDay | null;
+    threadId: string | null;
+    panel: MailPanelView | null;
+    dropping: boolean;
+  },
+): MailPanelView {
+  if (s.dropping) return "details";
+  if (s.day || (a.idleToday && !s.threadId)) return "today";
+  return s.panel ?? mailPanelComeback(a.store);
+}
+
 export function useV4Panel(a: UseV4PanelArgs) {
   const { store, base, world, enabled } = a;
   const mac = isMacPlatform();
@@ -586,6 +625,9 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const privateNote = usePrivateNote(a.engine, threadId, enabled);
   const gestures = usePanelGestures(a);
   const { userId } = useAuth();
+  const work = usePanelWork(a, row, linked, contact.state);
+  const onKey = (intent: MailKeyId, ids: string[]) =>
+    gestures.onKey(intent, ids) || work.onKey(intent, ids);
 
   const ctx: ViewsCtx = {
     a,
@@ -607,11 +649,10 @@ export function useV4Panel(a: UseV4PanelArgs) {
     contact: () => contactView(ctx),
     today: () => todayView(ctx),
     task: () => taskView(ctx),
-    details: () => detailsView(ctx),
+    details: () => work.dropBody ?? detailsView(ctx),
     note: () => noteView(ctx),
   };
-  const today = !!day || (!!a.idleToday && !threadId);
-  const shown = today ? "today" : (panel ?? mailPanelComeback(store));
+  const shown = shownView(a, { day, threadId, panel, dropping: !!work.dropBody });
   const backTo = gestures.backTo;
   const card = (
     <div data-mail-panel={shown} className="flex h-full min-h-0 flex-col">
@@ -645,7 +686,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
       />
     </div>
   );
-  return { card, onKey: gestures.onKey };
+  return { card, onKey, sheets: work.sheets };
 }
 
 /** An invite's day shows until the email changes, a view is picked or ⌥ is pressed. */

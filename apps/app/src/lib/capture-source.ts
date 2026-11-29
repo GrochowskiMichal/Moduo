@@ -24,6 +24,9 @@ export type CaptureSource = {
    * registry on first link). Called once, on create, only if the chip is kept.
    */
   resolve?: () => Promise<EntityRef | null>;
+  /** Offered, not linked: the chip reads "Link to: …" and links only once clicked
+   *  (Mail v4's email, 2a:bar-capture). */
+  offer?: boolean;
 };
 
 let current: { owner: symbol; source: CaptureSource } | null = null;

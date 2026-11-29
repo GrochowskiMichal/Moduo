@@ -125,6 +125,8 @@ export type SpineRuntime = {
   tasks: {
     upsertTask(task: never): Promise<{ id: string }>;
     deleteTask(input: { workspaceId: string; taskId: string }): Promise<unknown>;
+    /** Tasks' assign op (Mail v4's Assign, AC49). */
+    opAssign?(input: { workspaceId: string; taskId: string; assigneeId: string }): Promise<unknown>;
   };
   // Notes' write surface is `notesV2` (the legacy `notes` is read-only, so `n` used to
   // fail on `notes.create`).
@@ -319,6 +321,12 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
       return rt.tasks.upsertTask(task as never);
     },
     deleteTask: async (taskId) => void (await rt.tasks.deleteTask({ workspaceId, taskId })),
+    ...(rt.tasks.opAssign
+      ? {
+          assignTask: async (taskId: string, assigneeId: string) =>
+            void (await rt.tasks.opAssign?.({ workspaceId, taskId, assigneeId })),
+        }
+      : {}),
     async createNote(input) {
       const note = await rt.notesV2.create({ workspaceId, title: input.title });
       const seed = rt.notesV2.seedDoc?.bind(rt.notesV2);

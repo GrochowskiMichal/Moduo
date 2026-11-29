@@ -19,19 +19,7 @@
 //   one Undo).
 
 import { $createTextNode, type NodeKey } from "lexical";
-import {
-  CalendarDays,
-  ChevronDown,
-  Circle,
-  FileText,
-  Inbox,
-  LayoutTemplate,
-  Mail,
-  MessageSquare,
-  Paperclip,
-  Plus,
-  User,
-} from "lucide-react";
+import { ChevronDown, Circle, Inbox, LayoutTemplate, Paperclip, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -52,7 +40,6 @@ import { Input } from "../../../components/ui/input";
 import { Kbd } from "../../../components/ui/kbd";
 import { dispatchOpenCapture } from "../../../lib/capture-open";
 import type { CaptureBodyProps } from "../../../lib/capture-registry";
-import type { CaptureSourceKind } from "../../../lib/capture-source";
 import { isMacPlatform } from "../../../lib/shortcuts";
 import { useStoreSnapshot, useWorkspaceStore } from "../../../lib/sync/react";
 import { localDayOf } from "../../../lib/task-rows";
@@ -117,16 +104,9 @@ import {
   tagEntries,
 } from "./capture-menus";
 import { CapturePills, type OpenPill, type PillChange, type PillValues } from "./capture-pills";
+import { captureFooterHint, CaptureSourceChip, sourceStartsOn } from "./source-chip";
 import { $tokensToText, type MenuPick, TitleEditor, type TitleEditorApi } from "./title-editor";
 import { $createCaptureTokenNode, type TokenPerson, TokenPersonContext } from "./token-node";
-
-const SOURCE_ICON: Record<CaptureSourceKind, typeof Mail> = {
-  email: Mail,
-  note: FileText,
-  event: CalendarDays,
-  contact: User,
-  message: MessageSquare,
-};
 
 /**
  * The title's words as the Task body last told the shell (a prefilled open's
@@ -390,7 +370,7 @@ export function TaskCaptureBody({
     projectId: context?.destination?.projectId ?? null,
     sectionId: context?.destination?.sectionId ?? null,
   }));
-  const [sourceOn, setSourceOn] = useState(true);
+  const [sourceOn, setSourceOn] = useState(() => sourceStartsOn(context?.source));
   const [restoredNotice, setRestoredNotice] = useState(initial.restored);
   const [pasted, setPasted] = useState<string | null>(initial.draft.pasted ?? null);
   const pastedRef = useRef(pasted);
@@ -1542,12 +1522,11 @@ export function TaskCaptureBody({
     titleApi.current?.focus();
   };
 
-  const SourceIcon = context?.source ? SOURCE_ICON[context.source.kind] : null;
-  const footerHint = needsProject
-    ? "A task for a team needs a project its members can see"
-    : unfiledFor
-      ? `Unfiled · ${personName(unfiledFor)} finds it in My tasks`
-      : null;
+  const footerHint = captureFooterHint({
+    needsProject,
+    unfiledFor: unfiledFor ? personName(unfiledFor) : null,
+    offered: Boolean(context?.source?.offer) && !sourceOn,
+  });
 
   return (
     // A drop zone for files (the AT-2/AT-3 seam); the keyboard path is paste.
@@ -1627,27 +1606,12 @@ export function TaskCaptureBody({
             Template: {template.name}
           </Chip>
         ) : null}
-        {context?.source && sourceOn && SourceIcon ? (
-          <Chip
-            size="sm"
-            icon={SourceIcon}
-            tabIndex={0}
-            title="Becomes a link when you create"
-            aria-label={`From: ${context.source.label}. Backspace removes it.`}
-            onRemove={() => setSourceOn(false)}
-            removeLabel="Don't link it"
-            onKeyDown={(e) => {
-              if (e.key === "Backspace" || e.key === "Delete") {
-                e.preventDefault();
-                setSourceOn(false);
-                titleApi.current?.focus();
-              }
-            }}
-            className="max-w-64 focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            From: {context.source.label}
-          </Chip>
-        ) : null}
+        <CaptureSourceChip
+          source={context?.source}
+          on={sourceOn}
+          setOn={setSourceOn}
+          titleApi={titleApi}
+        />
       </div>
 
       <div className="flex flex-col gap-1 px-4 pt-1">

@@ -63,6 +63,8 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "recent",
   "backfill",
   "subscriptions",
+  // MV4-10 (v4): Discuss in chat's first post fails (2a:sheets-postfail).
+  "postFails",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 
