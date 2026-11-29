@@ -63,8 +63,6 @@ tr:last-child td { border-bottom: 0; }
 
 /* Sign-in card, real px */
 .ac { width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px; display: grid; gap: 16px; }
-.mk { width: 34px; height: 28px; display: block; margin-bottom: 8px; }
-.mk path { fill: var(--fg); }
 .t { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; margin: 0; }
 .s { color: var(--fg2); margin: 0; }
 .s b { color: var(--fg); font-weight: 500; }
@@ -137,19 +135,45 @@ tr:last-child td { border-bottom: 0; }
 .toast { position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); background: var(--well); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; gap: 16px; align-items: center; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .perm { display: flex; gap: 10px; align-items: flex-start; }
 .perm .chk { margin-top: 3px; }
+
+.mk { width: 40px; height: 40px; display: block; margin-bottom: 8px; color: var(--fg); }
+.i { flex: none; display: block; }
+.shell { grid-template-rows: 48px 1fr 48px !important; }
+.tb { display: grid !important; grid-template-columns: 1fr auto 1fr; padding: 0 8px !important; gap: 4px; }
+.tbl, .tbc, .tbr { display: flex; align-items: center; gap: 4px; }
+.tbr { justify-content: flex-end; gap: 6px; }
+.tab { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px !important; border-radius: 8px; font-size: 14px !important; }
+.ws { margin-right: 0 !important; height: 32px; padding: 0 8px; border-radius: 8px; gap: 8px; }
+.ib { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: var(--fg2); }
+.bb { display: grid !important; grid-template-columns: 1fr auto 1fr; padding: 0 8px !important; }
+.bbl, .bbc, .bbr { display: flex; align-items: center; gap: 2px; }
+.bbr { justify-content: flex-end; }
+.wrow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fg); padding: 5px 0; }
+.wrow .m { color: var(--fg3); font-size: 12px; margin-left: auto; }
+.rv { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--page-line); border-radius: 10px; background: #0c0c0c; }
+.rvtop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rvb { font: 500 12.5px/1 var(--sans); color: var(--page-muted); background: transparent; border: 1px solid var(--page-line); border-radius: 999px; padding: 6px 11px; cursor: pointer; }
+.rvb:hover { color: var(--page-ink); border-color: var(--page-faint); }
+.rvb:focus-visible, .rvt:focus-visible { outline: 2px solid #8a8a8a; outline-offset: 2px; }
+.rvb[aria-pressed="true"] { color: #0a0a0a; background: #eaeaea; border-color: #eaeaea; }
+.rvs { margin-left: auto; font-size: 12px; color: var(--page-faint); }
+.rvt { width: 100%; min-height: 64px; resize: vertical; background: #080808; color: var(--page-ink); border: 1px solid var(--page-line); border-radius: 8px; padding: 9px 10px; font: 400 14px/1.5 var(--sans); }
+.rvt::placeholder { color: var(--page-faint); }
+.howto { background: #0f0f0f; border: 1px solid var(--page-line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; max-width: 80ch; }
+.howto p { margin: 0; color: var(--page-muted); }
+.howto b { color: var(--page-ink); font-weight: 500; }
+.count { font-family: var(--mono); font-size: 13px; color: var(--page-ink); }
 @media (prefers-reduced-motion: no-preference) { .toc a { transition: color .15s, border-color .15s; } }
 </style>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs><g id="m"><path d="M10 78 L40 22 L58 22 L28 78 Z"/><path d="M36 78 L66 22 L84 22 L54 78 Z" opacity=".55"/><path d="M62 78 L92 22 L110 22 L80 78 Z"/></g></defs>
-</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="m" viewBox="0 0 1000 1000"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M621.122 228.124C634.336 227.102 647.241 232.464 655.842 242.551C665.755 254.176 665.755 279.231 665.755 329.34V363.215L746.907 282.348C782.394 246.985 800.138 229.303 815.367 228.125C828.58 227.103 841.485 232.465 850.087 242.552C859.999 254.177 860 279.232 860 329.341V472.45C860 482.617 860 487.701 858.849 492.483C857.829 496.723 856.147 500.776 853.864 504.491C851.289 508.681 847.688 512.268 840.488 519.443L641.582 717.653C606.095 753.016 588.351 770.698 573.122 771.876C559.909 772.898 547.004 767.535 538.403 757.449C528.49 745.824 528.489 720.769 528.489 670.66V637.249L653.561 512.616C661.367 504.838 665.755 494.268 665.755 483.245V363.679L540.684 488.312C532.878 496.091 528.489 506.661 528.489 517.683V636.785L447.338 717.653C411.85 753.016 394.106 770.697 378.878 771.875C365.664 772.897 352.759 767.534 344.158 757.448C334.245 745.823 334.245 720.769 334.245 670.66V636.785L253.093 717.653C217.606 753.016 199.862 770.698 184.633 771.876C171.42 772.898 158.515 767.535 149.913 757.449C140.001 745.824 140 720.769 140 670.66V527.551C140 517.385 140 512.3 141.151 507.518C142.171 503.278 143.853 499.226 146.136 495.511C148.711 491.32 152.312 487.732 159.512 480.557L358.418 282.348C393.905 246.985 411.649 229.303 426.878 228.125C440.091 227.103 452.996 232.465 461.597 242.552C471.51 254.177 471.511 279.232 471.511 329.341V363.214L552.662 282.347C588.15 246.984 605.894 229.302 621.122 228.124ZM346.439 487.848C338.633 495.627 334.245 506.197 334.245 517.219V636.785L459.316 512.152C467.122 504.373 471.511 493.804 471.511 482.781V363.214L346.439 487.848Z"/></symbol><symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol><symbol id="i-notes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol><symbol id="i-tasks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></symbol><symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol><symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol><symbol id="i-contact" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="11" r="3"/><path d="M7 20a5 5 0 0 1 10 0M16 2v2M8 2v2"/></symbol><symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol><symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol><symbol id="i-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></symbol><symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol><symbol id="i-chl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></symbol><symbol id="i-chr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 17 5-5-5-5M13 17l5-5-5-5"/></symbol><symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol><symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol><symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol></defs></svg>
 
 <div class="wrap">
   <header>
     <div class="eyebrow">Mini-project 3, round 3</div>
     <h1>Sign-in and onboarding, every screen</h1>
-    <p>Every screen and state from all 34 decided calls, drawn at real size on the Dark surface: a 400-pixel card, 36-pixel controls, 8-pixel radii and 16-pixel panels. Sign-in states are cropped around the card; everything else shows the full 1440 by 900 window. The mark is a stand-in until the brand master is placed.</p>
-    <p>Review the screens and the copy. Each screen has an ID, so "fix S6" is enough. After your notes the spec gets written.</p>
+    <p>Every screen and state from all 35 calls, drawn at real size on the Dark surface: a 400-pixel card, 36-pixel controls, 8-pixel radii and 16-pixel panels. Sign-in states are cropped around the card; everything else shows the full 1440 by 900 window. The mark is a stand-in until the brand master is placed.</p>
+    <div class="howto"><p><b>How to review.</b> No ratings needed. Under every screen there is a box: mark it <b>Right</b>, <b>Close</b> or <b>Wrong</b> if that helps, and write whatever you'd say about it, however long. Notes save as you type, and I read them straight from this page, so you don't have to paste anything back. Mike can write in the same boxes.</p><p><b>Still placeholders on purpose:</b> Tobi's photo (Mike sends one), the first-visit clip (recorded once Calendar is rebuilt) and the launch reveal's animation (brand decision 55, drawn as its last frame). Everything else is meant to look finished; if something doesn't, say so in its box.</p><p class="count" id="rv-count">Notes load when the page connects.</p></div>
     <nav class="toc" aria-label="Sections">
       <a href="#signin">Sign in</a><a href="#code">The code</a><a href="#first">First run</a><a href="#invite">Invites</a><a href="#after">After onboarding</a><a href="#copy">All the copy</a>
     </nav>
@@ -162,7 +186,7 @@ tr:last-child td { border-bottom: 0; }
     <div class="grid2">
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen"><div class="center">
         <div class="ac">
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in on">you@example.com</div>
@@ -172,7 +196,7 @@ tr:last-child td { border-bottom: 0; }
 
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen"><div class="center">
         <div class="ac">
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in val">tom@becker.studio</div>
@@ -183,7 +207,7 @@ tr:last-child td { border-bottom: 0; }
       <figure><div class="frame" data-w="720" data-h="620"><div class="screen"><div class="center">
         <div class="ac">
           <p class="notice">Your address is confirmed. Enter it below to get your code.</p>
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in on">you@example.com</div>
@@ -194,7 +218,7 @@ tr:last-child td { border-bottom: 0; }
       <figure><div class="frame" data-w="720" data-h="620"><div class="screen"><div class="center">
         <div class="ac">
           <p class="notice"><b>Claude</b> wants to connect to your Moduo. Sign in to continue.</p>
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in on">you@example.com</div>
@@ -216,13 +240,25 @@ tr:last-child td { border-bottom: 0; }
         <div class="ac">
           <p class="t">You're on the list</p>
           <p class="s">We'll email <b>tom@becker.studio</b> when there's a spot for you.</p>
-          <p class="s small"><span class="lk">Back to sign in</span></p>
+          <p class="s small"><span class="lk">Look at Mike's dog</span></p>
         </div></div></div></div>
-        <figcaption><span class="id">S6</span><b>Joined the waitlist.</b> Joining twice shows the same screen; nobody gets told they're already on it.</figcaption></figure>
+        <figcaption><span class="id">S6</span><b>Joined the waitlist.</b> Joining twice shows the same screen. "Back to sign in" is gone (there's nothing to sign in to yet); the link opens S6b.</figcaption></figure>
+      <figure><div class="frame" data-w="720" data-h="720"><div class="screen"><div class="center">
+        <div class="ac"><div style="height:260px;border-radius:10px;border:1px dashed var(--fg3);display:grid;place-items:center;color:var(--fg3);font-size:13px;text-align:center">Tobi's photo<br>(one real photo from Mike)</div><p class="t">This is Tobi</p><p class="s">Mike's dog. He has a say in who gets in next.</p><div class="row"><div class="b">Good boy</div><div class="b2">Good boy</div></div></div></div></div></div>
+        <figcaption><span class="id">S6b</span><b>Tobi</b> (call 35). Two buttons, one primary and one secondary, and both say the same thing. Either one moves this address up the waitlist.</figcaption></figure>
+
+      <figure><div class="frame" data-w="720" data-h="720"><div class="screen"><div class="center">
+        <div class="ac"><div style="height:260px;border-radius:10px;border:1px dashed var(--fg3);display:grid;place-items:center;color:var(--fg3);font-size:13px;text-align:center">Tobi's photo<br>(one real photo from Mike)</div><p class="t">This is Tobi</p><p class="s">Mike's dog. He has a say in who gets in next.</p><p class="s" style="color:var(--fg);height:36px;display:flex;align-items:center">Tobi moved you up 50 places on the waitlist.</p></div></div></div></div>
+        <figcaption><span class="id">S6c</span><b>After "Good boy".</b> The line takes the buttons' place, at the same height, so nothing jumps. How many places is call 35 (recommended 50).</figcaption></figure>
+
+      <figure><div class="frame" data-w="720" data-h="720"><div class="screen"><div class="center">
+        <div class="ac"><div style="height:260px;border-radius:10px;border:1px dashed var(--fg3);display:grid;place-items:center;color:var(--fg3);font-size:13px;text-align:center">Tobi's photo<br>(one real photo from Mike)</div><p class="t">This is Tobi</p><p class="s">Mike's dog. He has a say in who gets in next.</p><p class="s" style="color:var(--fg);height:36px;display:flex;align-items:center">Tobi already moved you up. He's still a good boy.</p></div></div></div></div>
+        <figcaption><span class="id">S6d</span><b>Coming back.</b> One bump per address; a second visit gets this line instead of the buttons.</figcaption></figure>
+
 
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen"><div class="center">
         <div class="ac">
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in val">tom@becker.studio</div>
@@ -233,7 +269,7 @@ tr:last-child td { border-bottom: 0; }
 
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen"><div class="center">
         <div class="ac">
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in val">tom@becker.studio</div>
@@ -244,7 +280,7 @@ tr:last-child td { border-bottom: 0; }
 
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen light"><div class="center">
         <div class="ac">
-          <svg class="mk" viewBox="0 0 120 100"><use href="#m"/></svg>
+          <svg class="mk" aria-hidden="true"><use href="#m"/></svg>
           <p class="t">Sign in to Moduo</p>
           <p class="s">We'll email you a 6-digit code.</p>
           <div class="in on">you@example.com</div>
@@ -253,7 +289,7 @@ tr:last-child td { border-bottom: 0; }
         <figcaption><span class="id">S9</span><b>Light</b> (call 32c). Shown only when this device last used Light. A first visit is always Dark.</figcaption></figure>
 
       <figure><div class="frame" data-w="720" data-h="560"><div class="screen"><div class="center" style="align-content:center;gap:0">
-        <svg viewBox="0 0 120 100" style="width:64px;height:54px"><use href="#m" style="fill:var(--fg)"/></svg>
+        <svg class="mk" aria-hidden="true" style="width:72px;height:72px;margin:0"><use href="#m"/></svg>
         </div></div></div>
         <figcaption><span class="id">S0</span><b>Launch.</b> The reveal (brand decision 55) plays on canvas, then the S1 card fades in beneath where the mark settles. Desktop paints the stored canvas first, so there's no white flash.</figcaption></figure>
     </div>
@@ -343,7 +379,7 @@ tr:last-child td { border-bottom: 0; }
           <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
           <p class="t">What should we call you?</p>
           <p class="s">Your teammates see this on tasks, comments and messages.</p>
-          <div class="row" style="gap:14px"><div class="av add" style="flex:none">Photo</div><div class="in on" style="flex:1">Tom Becker</div></div>
+          <div class="row" style="gap:14px"><div class="av add" style="flex:none" title="Add a photo"><svg class="i" style="width:20px;height:20px" aria-hidden="true"><use href="#i-camera"/></svg></div><div class="in on" style="flex:1">Tom Becker</div></div>
           <div class="b">Continue</div>
         </div>
         <div class="pv"><span class="pvlabel">Preview</span>
@@ -387,12 +423,7 @@ tr:last-child td { border-bottom: 0; }
           <div class="b">Continue</div>
         </div>
         <div class="pv"><span class="pvlabel">Your first Home</span>
-          <div style="position:absolute;left:40px;right:40px;top:56px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:8px">
-            <div class="w" style="grid-column:1/3;grid-row:1/3;padding:12px"><p class="wt" style="font-size:12px">Getting started</p><div class="ln" style="width:70%;margin-bottom:8px"></div><div class="ln" style="width:55%;margin-bottom:8px"></div><div class="ln" style="width:62%"></div></div>
-            <div class="w" style="grid-column:3/5;padding:12px"><p class="wt" style="font-size:12px">Clients</p><div class="ln" style="width:50%"></div></div>
-            <div class="w" style="grid-column:3/5;padding:12px"><p class="wt" style="font-size:12px">Team now</p><div class="row" style="gap:4px"><span class="mini" style="flex:none">TB</span></div></div>
-            <div class="w" style="grid-column:1/3;padding:12px"><p class="wt" style="font-size:12px">On my plate</p><div class="ln" style="width:40%"></div></div>
-            <div class="free" style="grid-column:3/5"></div>
+          <div style="position:absolute;left:40px;right:40px;top:48px;bottom:32px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:8px"><div class="w" style="grid-column:1/3;grid-row:1/3;padding:14px"><p class="wt" style="font-size:12.5px">Getting started</p><div class="wrow"><span class="chk"></span>Capture a task</div><div class="wrow"><span class="chk"></span>Connect a calendar</div><div class="wrow"><span class="chk"></span>Get the Mac app for Mail</div><div class="wrow"><span class="chk"></span>Invite your team</div><div class="wrow"><span class="chk"></span>Make it yours</div></div><div class="w" style="grid-column:3/5;padding:14px"><p class="wt" style="font-size:12.5px">Clients</p><div class="wrow" style="color:var(--fg3)">Your clients show here</div></div><div class="w" style="grid-column:3/5;padding:14px"><p class="wt" style="font-size:12.5px">Team now</p><div class="wrow"><span class="mini">TB</span>Tom Becker<span class="m">Here</span></div></div><div class="w" style="grid-column:1/3;padding:14px"><p class="wt" style="font-size:12.5px">On my plate</p><div class="wrow"><span class="chk"></span>Try the three starter tasks</div></div><div class="free" style="grid-column:3/5"></div>
           </div></div>
       </div></div></div>
         <figcaption><span class="id">O3</span><b>What you'll run</b>, as a team (calls 28, 34). Six tiles in every column, worded by the step-2 answer; "Something else" is a link. The preview is the Home page #8 seeds from both answers.</figcaption></figure>
@@ -434,11 +465,7 @@ tr:last-child td { border-bottom: 0; }
           <p class="s small" style="color:var(--fg3)">You're on Pro for 14 days. No card needed.</p>
         </div>
         <div class="pv"><span class="pvlabel">Your first Home</span>
-          <div style="position:absolute;left:40px;right:40px;top:56px;bottom:40px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:8px">
-            <div class="w" style="grid-column:1/3;grid-row:1/3;padding:12px"><p class="wt" style="font-size:12px">Getting started</p><div class="ln" style="width:70%;margin-bottom:8px"></div><div class="ln" style="width:55%"></div></div>
-            <div class="w" style="grid-column:3/5;padding:12px"><p class="wt" style="font-size:12px">Today</p><div class="ln" style="width:50%"></div></div>
-            <div class="w" style="grid-column:3/5;padding:12px"><p class="wt" style="font-size:12px">Projects</p><div class="ln" style="width:40%"></div></div>
-            <div class="free" style="grid-column:1/3"></div><div class="free" style="grid-column:3/5"></div>
+          <div style="position:absolute;left:40px;right:40px;top:48px;bottom:32px;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:8px"><div class="w" style="grid-column:1/3;grid-row:1/3;padding:14px"><p class="wt" style="font-size:12.5px">Getting started</p><div class="wrow"><span class="chk"></span>Capture a task</div><div class="wrow"><span class="chk"></span>Connect a calendar</div><div class="wrow"><span class="chk"></span>Get the Mac app for Mail</div><div class="wrow"><span class="chk"></span>Make it yours</div></div><div class="w" style="grid-column:3/5;padding:14px"><p class="wt" style="font-size:12.5px">Today</p><div class="wrow" style="color:var(--fg3)">Nothing scheduled</div></div><div class="w" style="grid-column:3/5;padding:14px"><p class="wt" style="font-size:12.5px">Projects</p><div class="wrow"><span class="chk"></span>Client onboarding</div></div><div class="free" style="grid-column:1/3"></div><div class="free" style="grid-column:3/5"></div>
           </div></div>
       </div></div></div>
         <figcaption><span class="id">O5</span><b>Just me, last step.</b> Three dots instead of four; the button says what happens next; the trial line names Pro.</figcaption></figure>
@@ -539,7 +566,7 @@ tr:last-child td { border-bottom: 0; }
     <h2 id="t-after">After onboarding</h2>
     <div class="grid1">
       <figure><div class="frame" data-w="1440" data-h="900"><div class="screen"><div class="shell">
-        <div class="tb"><span class="ws"><span class="wsq">B</span>Becker Studio</span><span class="tab on">Home</span><span class="tab">Notes</span><span class="tab">Tasks</span><span class="tab">Calendar</span><span class="tab">Email</span><span class="tab">Contacts</span><span class="tab">Chat</span><span style="flex:1"></span><span class="mini">TB</span></div>
+        <div class="tb"><div class="tbl"><span class="ws"><span class="wsq">B</span>Becker Studio<svg class="i" style="width:12px;height:12px;color:var(--fg3)" aria-hidden="true"><use href="#i-chev"/></svg></span></div><div class="tbc"><span class="tab on"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-home"/></svg>Home</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-notes"/></svg>Notes</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-tasks"/></svg>Tasks</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-mail"/></svg>Email</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-contact"/></svg>Contacts</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-chat"/></svg>Chat</span></div><div class="tbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-help"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="mini">TB</span></div></div>
         <div class="hg">
           <div class="w" style="grid-column:1/3;grid-row:1/3;display:grid;gap:12px;align-content:start">
             <div class="row" style="justify-content:space-between"><p class="wt" style="margin:0;flex:none">Getting started</p><span style="color:var(--fg3);font-size:12px;flex:none">1 of 5</span></div>
@@ -549,36 +576,51 @@ tr:last-child td { border-bottom: 0; }
             <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Invite your team</span></div>
             <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Make it yours</span></div>
           </div>
-          <div class="w" style="grid-column:3/5;grid-row:1/3"><p class="wt">Clients</p><div style="display:grid;gap:12px"><div class="row" style="gap:10px"><span class="mini" style="flex:none">AC</span><span>Acme</span></div><div class="row" style="gap:10px"><span class="mini" style="flex:none">NS</span><span>Northwind</span></div></div></div>
+          <div class="w" style="grid-column:3/5;grid-row:1/3"><p class="wt">Clients</p><p style="margin:0;color:var(--fg2)">Clients you add in Contacts show here, with their open tasks and next meeting.</p><p style="margin:12px 0 0;color:var(--fg)"><span class="lk" style="color:var(--fg)">Add a client</span></p></div>
           <div class="w" style="grid-column:5/7;grid-row:1/2"><p class="wt">Team now</p><div class="row" style="gap:6px"><span class="mini" style="flex:none">TB</span><span class="mini" style="flex:none;background:#262626;color:var(--fg3)">A</span><span class="mini" style="flex:none;background:#262626;color:var(--fg3)">M</span></div></div>
           <div class="w" style="grid-column:7/9;grid-row:1/3"><p class="wt">Today</p><p style="margin:0;color:var(--fg2)">Nothing scheduled.</p></div>
-          <div class="w" style="grid-column:5/7;grid-row:2/3"><p class="wt">On my plate</p><p style="margin:0;color:var(--fg2)">3 starter tasks in Inbox</p></div>
+          <div class="w" style="grid-column:5/7;grid-row:2/3"><p class="wt">On my plate</p><div class="wrow"><span class="chk"></span>Capture something with the bottom bar</div><div class="wrow"><span class="chk"></span>Drag a task onto your calendar</div><div class="wrow"><span class="chk"></span>Link a task to a client</div></div>
           <div class="free" style="grid-column:1/5;grid-row:3/5"></div>
           <div class="free" style="grid-column:5/9;grid-row:3/5"></div>
         </div>
-        <div class="bb"><span class="ic"></span><span style="display:flex;gap:14px"><span class="ic"></span><span class="ic"></span></span></div>
+        <div class="bb"><div class="bbl"></div><div class="bbc"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-pen"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-plus"/></svg></span></div><div class="bbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-pencil"/></svg></span></div></div>
       </div></div></div>
-        <figcaption><span class="id">H1</span><b>The first Home</b> (calls 17, 30). W51 Getting started at top left on the Agency starter page; half the page is left free so "Add widget" works on day one. Capture ticked itself when the person pressed the key; the key text comes from the keys registry. The starter-task count is real (found issue: today's widget says "No open tasks").</figcaption></figure>
+        <figcaption><span class="id">H1</span><b>The first Home</b> (calls 17, 30). W51 Getting started at top left on the Agency starter page; half the page is left free so "Add widget" works on day one. Capture ticked itself when the person pressed the key; the key text comes from the keys registry. On my plate lists the three starter tasks (found issue: today's widget says "No open tasks"). Clients starts empty, with one way in.</figcaption></figure>
 
       <figure><div class="frame" data-w="1440" data-h="900"><div class="screen"><div class="shell">
-        <div class="tb"><span class="ws"><span class="wsq">B</span>Becker Studio</span><span class="tab">Home</span><span class="tab">Notes</span><span class="tab">Tasks</span><span class="tab on">Calendar</span><span class="tab">Email</span><span class="tab">Contacts</span><span class="tab">Chat</span><span style="flex:1"></span><span class="mini">TB</span></div>
-        <div style="display:grid;grid-template-columns:260px 1fr;gap:8px;padding:0 8px;min-height:0"><div class="w"></div><div class="w"></div></div>
-        <div class="bb"><span class="ic"></span><span class="ic"></span></div>
+        <div class="tb"><div class="tbl"><span class="ws"><span class="wsq">B</span>Becker Studio<svg class="i" style="width:12px;height:12px;color:var(--fg3)" aria-hidden="true"><use href="#i-chev"/></svg></span></div><div class="tbc"><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-home"/></svg>Home</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-notes"/></svg>Notes</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-tasks"/></svg>Tasks</span><span class="tab on"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-mail"/></svg>Email</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-contact"/></svg>Contacts</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-chat"/></svg>Chat</span></div><div class="tbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-help"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="mini">TB</span></div></div>
+        <div style="display:grid;grid-template-columns:260px 1fr;gap:8px;padding:0 8px;min-height:0"><div class="w"><p class="wt">Unscheduled</p><div class="wrow"><span class="chk"></span>Send the moodboard to Acme</div><div class="wrow"><span class="chk"></span>Invoice Northwind</div></div><div class="w"><p class="wt">December 2026</p></div></div>
+        <div class="bb"><div class="bbl"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-chl"/></svg></span></div><div class="bbc"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-pen"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-plus"/></svg></span></div><div class="bbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-chr"/></svg></span></div></div>
       </div><div class="scrim"></div>
       <div class="center"><div class="ac" style="width:520px;gap:14px">
-        <div style="height:240px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);display:grid;place-items:center;color:var(--fg3);font-size:13px">Clip: drag a task from the side onto Thursday</div>
+        <div style="height:240px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);position:relative;overflow:hidden;display:grid;grid-template-columns:repeat(5,1fr)"><div style="border-left:1px solid var(--line);padding:8px 6px;font-size:11px;color:var(--fg3)">Mon 7</div><div style="border-left:1px solid var(--line);padding:8px 6px;font-size:11px;color:var(--fg3)">Tue 8</div><div style="border-left:1px solid var(--line);padding:8px 6px;font-size:11px;color:var(--fg3)">Wed 9</div><div style="border-left:1px solid var(--line);padding:8px 6px;font-size:11px;color:var(--fg3)">Thu 10</div><div style="border-left:1px solid var(--line);padding:8px 6px;font-size:11px;color:var(--fg3)">Fri 11</div><div style="position:absolute;left:3%;top:36%;width:17%;height:18%;background:#262626;border-radius:6px;font-size:11px;padding:4px 6px;color:var(--fg2)">Acme call</div><div style="position:absolute;left:43%;top:58%;width:17%;height:20%;background:#262626;border-radius:6px;font-size:11px;padding:4px 6px;color:var(--fg2)">Review</div><div style="position:absolute;left:62.5%;top:30%;width:17%;height:22%;border:1.5px dashed var(--fg3);border-radius:6px"></div><div style="position:absolute;left:58%;top:24%;width:19%;padding:6px 8px;background:var(--well);border:1px solid #555;border-radius:6px;font-size:11px;color:var(--fg);box-shadow:0 8px 20px rgba(0,0,0,.5);transform:rotate(-2deg)">Send the moodboard to Acme</div></div>
         <p class="t" style="font-size:20px">Calendar plans your day</p>
         <p class="s">Drag a task onto the day to give it time. Your connected calendars sit beside your tasks.</p>
         <div class="row" style="justify-content:space-between"><div class="dots" style="flex:none"><i class="on"></i><i></i><i></i></div><div class="row" style="flex:none;gap:8px"><div class="b2" style="padding:0 14px">Skip</div><div class="b" style="padding:0 18px">Next</div></div></div>
       </div></div></div></div>
-        <figcaption><span class="id">M1</span><b>A first-visit modal</b> (call 31). Opens only when the module is opened from its tab or ⌘ number, once per person. Three highlights at most; Skip or Esc ends it for good; "Show me around" in Help reopens it. Call 34's setup card ("Connect a calendar") shows after it.</figcaption></figure>
+        <figcaption><span class="id">M1</span><b>A first-visit modal</b> (call 31). The clip is drawn here as a still; the real one is recorded once Calendar's rebuild lands. Opens only when the module is opened from its tab or ⌘ number, once per person. Three highlights at most; Skip or Esc ends it for good; "Show me around" in Help reopens it. Call 34's setup card ("Connect a calendar") shows after it.</figcaption></figure>
 
       <figure><div class="frame" data-w="1440" data-h="900"><div class="screen"><div class="shell">
-        <div class="tb"><span class="ws"><span class="wsq">B</span>Becker Studio</span><span class="tab on">Home</span><span class="tab">Notes</span><span class="tab">Tasks</span><span class="tab">Calendar</span><span class="tab">Email</span><span class="tab" style="background:var(--hover);color:var(--fg)">Contacts</span><span class="tab">Chat</span><span style="flex:1"></span><span class="mini">TB</span></div>
-        <div class="hg"><div class="w" style="grid-column:1/5;grid-row:1/5"></div><div class="w" style="grid-column:5/9;grid-row:1/5"></div></div>
-        <div class="bb"><span class="ic"></span><span class="ic"></span></div>
+        <div class="tb"><div class="tbl"><span class="ws"><span class="wsq">B</span>Becker Studio<svg class="i" style="width:12px;height:12px;color:var(--fg3)" aria-hidden="true"><use href="#i-chev"/></svg></span></div><div class="tbc"><span class="tab on"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-home"/></svg>Home</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-notes"/></svg>Notes</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-tasks"/></svg>Tasks</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-mail"/></svg>Email</span><span class="tab" style="background:var(--hover);color:var(--fg)"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-contact"/></svg>Contacts</span><span class="tab"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-chat"/></svg>Chat</span></div><div class="tbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-help"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-bell"/></svg></span><span class="mini">TB</span></div></div>
+        <div class="hg">
+          <div class="w" style="grid-column:1/3;grid-row:1/3;display:grid;gap:12px;align-content:start">
+            <div class="row" style="justify-content:space-between"><p class="wt" style="margin:0;flex:none">Getting started</p><span style="color:var(--fg3);font-size:12px;flex:none">1 of 5</span></div>
+            <div class="row" style="gap:10px"><span class="chk done" style="flex:none"></span><span style="color:var(--fg3);text-decoration:line-through">Capture a task <span class="k">⌘⇧K</span></span></div>
+            <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Connect a calendar</span></div>
+            <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Get the Mac app for Mail</span></div>
+            <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Invite your team</span></div>
+            <div class="row" style="gap:10px"><span class="chk" style="flex:none"></span><span>Make it yours</span></div>
+          </div>
+          <div class="w" style="grid-column:3/5;grid-row:1/3"><p class="wt">Clients</p><p style="margin:0;color:var(--fg2)">Clients you add in Contacts show here, with their open tasks and next meeting.</p><p style="margin:12px 0 0;color:var(--fg)"><span class="lk" style="color:var(--fg)">Add a client</span></p></div>
+          <div class="w" style="grid-column:5/7;grid-row:1/2"><p class="wt">Team now</p><div class="row" style="gap:6px"><span class="mini" style="flex:none">TB</span><span class="mini" style="flex:none;background:#262626;color:var(--fg3)">A</span><span class="mini" style="flex:none;background:#262626;color:var(--fg3)">M</span></div></div>
+          <div class="w" style="grid-column:7/9;grid-row:1/3"><p class="wt">Today</p><p style="margin:0;color:var(--fg2)">Nothing scheduled.</p></div>
+          <div class="w" style="grid-column:5/7;grid-row:2/3"><p class="wt">On my plate</p><div class="wrow"><span class="chk"></span>Capture something with the bottom bar</div><div class="wrow"><span class="chk"></span>Drag a task onto your calendar</div><div class="wrow"><span class="chk"></span>Link a task to a client</div></div>
+          <div class="free" style="grid-column:1/5;grid-row:3/5"></div>
+          <div class="free" style="grid-column:5/9;grid-row:3/5"></div>
+        </div>
+        <div class="bb"><div class="bbl"></div><div class="bbc"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-search"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-pen"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-plus"/></svg></span></div><div class="bbr"><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="ib"><svg class="i" style="width:16px;height:16px" aria-hidden="true"><use href="#i-pencil"/></svg></span></div></div>
       </div>
-      <div class="menu" style="position:absolute;left:560px;top:40px;width:270px"><div>Open in a new window</div><hr><div class="hl">Hide Contacts from the top bar</div><div>Edit tabs</div></div>
+      <div class="menu" style="position:absolute;left:870px;top:44px;width:270px"><div>Open in a new window</div><hr><div class="hl">Hide Contacts from the top bar</div><div>Edit tabs</div></div>
       <div class="toast"><span>Contacts is hidden. Open it from search or any link.</span><span style="font-weight:500">Undo</span></div>
       </div></div>
         <figcaption><span class="id">T1</span><b>Hiding a tab</b> (call 29). Right-click a tab; the toast confirms and offers Undo. "Edit tabs" opens the list in Settings. Home can't be hidden.</figcaption></figure>
@@ -616,7 +658,8 @@ tr:last-child td { border-bottom: 0; }
         <tr><td><b>Notice: signed out elsewhere</b></td><td>You were signed out on this device.</td></tr>
         <tr><td><b>Notice: account deleted</b></td><td>Your account has been deleted.</td></tr>
         <tr><td><b>S5 not on the list</b></td><td>Not on the list yet / Moduo is invite-only for now. Join the waitlist and we'll email [address] when there's a spot. / Join the waitlist / Use another email / Invited? Use the address the invite was sent to.</td></tr>
-        <tr><td><b>S6 joined</b></td><td>You're on the list / We'll email [address] when there's a spot for you. / Back to sign in</td></tr>
+        <tr><td><b>S6 joined</b></td><td>You're on the list / We'll email [address] when there's a spot for you. / Look at Mike's dog</td></tr>
+        <tr><td><b>S6b–S6d Tobi</b></td><td>This is Tobi / Mike's dog. He has a say in who gets in next. / Good boy, Good boy / Tobi moved you up 50 places on the waitlist. / Tobi already moved you up. He's still a good boy.</td></tr>
         <tr><td><b>S7, S8</b></td><td>Too many codes asked for. Try again in [m:ss]. / We couldn't send your code. Try again in a minute. / Try again</td></tr>
         <tr><td><b>C1–C6 code</b></td><td>Check your email / We sent a code to [address]. Change / It works once, for 10 minutes. / Send a new code in [m:ss] / Send a new code / Checking / That code isn't right. Check the newest email from Moduo. / That code has expired. / We sent a new code to [address]. The earlier one no longer works. / Open Gmail, Open Outlook, Open iCloud Mail, Open Proton Mail, Open Yahoo Mail / Open [Mac mail app]</td></tr>
         <tr><td><b>O1</b></td><td>What should we call you? / Your teammates see this on tasks, comments and messages. / Continue</td></tr>
@@ -630,6 +673,7 @@ tr:last-child td { border-bottom: 0; }
         <tr><td><b>K1</b></td><td>[App] wants to use [workspace] / Signed in as [address]. Change / Read: your tasks, notes, calendar, email and contacts / Make changes: as you, recorded as [App] / Cancel / Allow / You can remove access any time in Settings, under Connected apps.</td></tr>
       </tbody>
     </table></div>
+    <figure><figcaption><span class="id">COPY</span><b>Notes on any of the words above.</b></figcaption></figure>
   </section>
 </div>
 
@@ -648,5 +692,93 @@ tr:last-child td { border-bottom: 0; }
   fit();
   window.addEventListener("resize", fit);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+</script>
+
+<script>
+(function () {
+  var figs = Array.prototype.slice.call(document.querySelectorAll("figure"));
+  var boxes = {};
+  figs.forEach(function (f) {
+    var idEl = f.querySelector(".id");
+    if (!idEl) return;
+    var id = idEl.textContent.trim();
+    var box = document.createElement("div");
+    box.className = "rv";
+    var top = document.createElement("div"); top.className = "rvtop";
+    ["Right", "Close", "Wrong"].forEach(function (lab) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "rvb"; b.textContent = lab; b.setAttribute("aria-pressed", "false");
+      b.dataset.v = lab.toLowerCase();
+      top.appendChild(b);
+    });
+    var st = document.createElement("span"); st.className = "rvs"; top.appendChild(st);
+    var ta = document.createElement("textarea");
+    ta.className = "rvt"; ta.id = "note-" + id; ta.placeholder = "Notes on " + id;
+    ta.setAttribute("aria-label", "Notes on " + id);
+    box.appendChild(top); box.appendChild(ta);
+    f.appendChild(box);
+    boxes[id] = { box: box, ta: ta, st: st, btns: top.querySelectorAll(".rvb"), status: "", dirty: false, timer: 0 };
+  });
+  var store = null, mode = "none";
+  function setStatus(id, v) {
+    var r = boxes[id]; r.status = v;
+    r.btns.forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === v ? "true" : "false"); });
+  }
+  function count() {
+    var n = 0, t = 0;
+    Object.keys(boxes).forEach(function (k) { t++; if (boxes[k].status || boxes[k].ta.value.trim()) n++; });
+    var el = document.getElementById("rv-count");
+    if (el) el.textContent = n + " of " + t + " screens have notes" + (mode === "local" ? " (saved in this browser only)" : "");
+  }
+  function local(id, data) {
+    try { if (data) localStorage.setItem("rv:" + id, JSON.stringify(data)); else return JSON.parse(localStorage.getItem("rv:" + id) || "null"); } catch (e) { return null; }
+  }
+  function save(id) {
+    var r = boxes[id];
+    var data = { screen: id, status: r.status, note: r.ta.value, at: new Date().toISOString() };
+    if (mode === "db") {
+      r.st.textContent = "Saving";
+      store.collection("notes").doc(id).set(data).then(function () { r.dirty = false; r.st.textContent = "Saved"; }, function () { r.st.textContent = "Not saved: you may only have view access"; });
+    } else { local(id, data); r.dirty = false; r.st.textContent = "Saved in this browser"; }
+    count();
+  }
+  Object.keys(boxes).forEach(function (id) {
+    var r = boxes[id];
+    r.btns.forEach(function (b) {
+      b.addEventListener("click", function () { setStatus(id, r.status === b.dataset.v ? "" : b.dataset.v); save(id); });
+    });
+    r.ta.addEventListener("input", function () {
+      r.dirty = true; r.st.textContent = "Typing";
+      clearTimeout(r.timer); r.timer = setTimeout(function () { save(id); }, 900);
+    });
+    r.ta.addEventListener("blur", function () { if (r.dirty) { clearTimeout(r.timer); save(id); } });
+  });
+  function useLocal() {
+    mode = "local";
+    Object.keys(boxes).forEach(function (id) {
+      var d = local(id); if (d) { boxes[id].ta.value = d.note || ""; setStatus(id, d.status || ""); }
+    });
+    count();
+  }
+  var settled = false;
+  var guard = setTimeout(function () { if (!settled) { settled = true; useLocal(); } }, 10000);
+  var use = window.claude && window.claude.use;
+  if (!use) { clearTimeout(guard); settled = true; useLocal(); return; }
+  window.claude.use("db").then(function (db) {
+    if (settled) return;
+    if (!db) { clearTimeout(guard); settled = true; useLocal(); return; }
+    store = db; mode = "db";
+    db.collection("notes").onSnapshot(function (snap) {
+      clearTimeout(guard); settled = true;
+      snap.docs.forEach(function (d) {
+        var r = boxes[d.id]; var v = d.data() || {};
+        if (!r) return;
+        if (!r.dirty && document.activeElement !== r.ta) r.ta.value = typeof v.note === "string" ? v.note : "";
+        setStatus(d.id, typeof v.status === "string" ? v.status : "");
+      });
+      count();
+    }, function () { clearTimeout(guard); if (!settled) { settled = true; } useLocal(); });
+  }, function () { clearTimeout(guard); settled = true; useLocal(); });
 })();
 </script>

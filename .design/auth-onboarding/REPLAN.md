@@ -4,7 +4,7 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** every call (1–34) answered 2026-11-29. Round 3 sent the same day: every screen and state at real size on Dark, IDs S0–S9, C1–C6, O1–O6, I1–I6, H1, M1, T1, K1, plus all the copy. Waiting on Maciej's notes by screen ID.
+- **Round:** every call (1–34) answered 2026-11-29; call 35 (Tobi, places per bump) open. Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Artifact (round 3):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq (source: `prototypes/round-3.html`).
