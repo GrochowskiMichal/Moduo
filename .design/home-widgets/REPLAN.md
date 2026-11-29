@@ -2,13 +2,13 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W50, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
   - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
   - Prototype: `prototypes/round-1-sizes.html`, published at https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy (keys 1–4 window, V variant, N native outlines).
-  - `round-2-catalogue.md`: 50 widget ideas (W01–W50) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
+  - `round-2-catalogue.md`: 51 widget ideas (W01–W51) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
   - the size system;
@@ -430,7 +430,7 @@ Round 1 answered 2026-11-29.
 - H7: "tell me more" → still open; detail in §7 H7.
 - H8: "b"
 - H9: "b or c, not sure. not in scope anytime soon." → recorded as (b): not now; the layout format keeps room.
-- H10: "I think we need even more. I want the users to really make this space theirs and aligned with their workflow needs. let's ideate here and figure out what deserves to be in the first wave. let's also have a look at everything that we have now and take care of it as well." → `round-2-catalogue.md` (50 ideas, W01–W50) and calls H16–H19.
+- H10: "I think we need even more. I want the users to really make this space theirs and aligned with their workflow needs. let's ideate here and figure out what deserves to be in the first wave. let's also have a look at everything that we have now and take care of it as well." → `round-2-catalogue.md` (51 ideas, W01–W51) and calls H16–H19.
 - H11: "ok"
 - H12: "design with native in mind, but only build home now." → (a) for design; nothing native is built in this project.
 - H13: "a"
@@ -501,7 +501,7 @@ The round-2 artifact (https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL, H7 Page
 
 ### H16 ★ The first wave of new widgets
 
-The catalogue is `round-2-catalogue.md`: 50 ideas by job (W01–W50), each with what it reads, its sizes, whether it follows a page's scope, and whether it has a native core.
+The catalogue is `round-2-catalogue.md`: 51 ideas by job (W01–W51), each with what it reads, its sizes, whether it follows a page's scope, and whether it has a native core.
 
 **Proposed wave 1 (10 new):**
 - W01 Today

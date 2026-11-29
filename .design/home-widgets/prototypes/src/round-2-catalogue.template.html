@@ -135,7 +135,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-of
 <div class="page">
 <header>
   <h1>Home widgets, round 2</h1>
-  <p>The proposed first wave sketched at true size in a 1440×900 window, the full catalogue of 50 ideas, the page-name options (H7), scrolling against a fitted list (H4), and what happens to each of the 20 shipped widgets (H19). Sample data is invented.</p>
+  <p>The proposed first wave sketched at true size in a 1440×900 window, the full catalogue of 51 ideas, the page-name options (H7), scrolling against a fitted list (H4), and what happens to each of the 20 shipped widgets (H19). Sample data is invented.</p>
   <nav class="toc"><a href="#wave-1">Wave 1 sketches</a><a href="#catalogue">Catalogue</a><a href="#page-names">H7 Page names</a><a href="#scrolling">H4 Scrolling</a><a href="#shipped">H19 Shipped widgets</a></nav>
 </header>
 
@@ -146,7 +146,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-of
 </section>
 
 <section id="catalogue">
-  <h2>Catalogue <small>W01–W50, by the job someone opens Home for</small></h2>
+  <h2>Catalogue <small>W01–W51, by the job someone opens Home for</small></h2>
   <div class="filters">
     <div><span class="lbl">Wave</span> <div class="seg" id="f-wave"></div></div>
     <div><span class="lbl">Show</span> <div class="seg" id="f-scope"></div></div>
@@ -276,7 +276,7 @@ document.getElementById('sketches').innerHTML = SKETCHES.map(s => `<div class="s
 const WAVES = [['all','All'],['1','Wave 1'],['H11','Approved in H11'],['existing','Shipped (20)'],['2','Wave 2'],['later','Later']];
 const SCOPES = [['all','Everything'],['scope','Follows a page scope'],['native','Has a native core']];
 let fw = 'all', fs = 'all';
-function waveKey(w) { const l = w.toLowerCase(); if (l.startsWith('later')) return 'later'; if (l.startsWith('existing')) return 'existing'; return w; }
+function waveKey(w) { const l = w.toLowerCase(); if (l.startsWith('later')) return 'later'; if (l.startsWith('existing')) return 'existing'; if (l.startsWith('1')) return '1'; return w; }
 const inWave = (c, k) => k === 'all' || (k === 'existing' ? c.shipped : waveKey(c.wave) === k);
 function seg(el, opts, get, set) {
   el.innerHTML = opts.map(([k,l]) => `<button type="button" id="${el.id}-${k}" data-k="${k}" aria-pressed="${get()===k}">${l}</button>`).join('');
@@ -288,7 +288,7 @@ function renderCat() {
   const out = JOBS.map(j => {
     const items = CATALOGUE.filter(c => c.job === j && inWave(c, fw) && (fs === 'all' || (fs === 'scope' ? c.scope.startsWith('yes') : c.native)));
     if (!items.length) return '';
-    return `<div class="job"><h3>${j}</h3><div class="cards">${items.map(c => `<div class="card"><div class="top"><span class="nm">${c.name}</span><span class="id">${c.id}</span></div><p>${c.what}</p><div class="meta">${c.wave === '1' ? '<span class="chip w1">Wave 1</span>' : `<span class="chip">${c.wave === '2' ? 'Wave 2' : c.wave}</span>`}${c.sizes.split(',').map(s => `<span class="chip">${s.trim()}</span>`).join('')}${c.shipped && c.wave !== 'existing' && !c.wave.startsWith('existing') ? '<span class="chip">replaces a shipped widget</span>' : ''}${c.scope.startsWith('yes') ? '<span class="chip">follows scope</span>' : ''}${c.native ? '<span class="chip nat">native core</span>' : ''}</div></div>`).join('')}</div></div>`;
+    return `<div class="job"><h3>${j}</h3><div class="cards">${items.map(c => `<div class="card"><div class="top"><span class="nm">${c.name}</span><span class="id">${c.id}</span></div><p>${c.what}</p><div class="meta">${waveKey(c.wave) === '1' ? '<span class="chip w1">Wave 1</span>' : `<span class="chip">${c.wave === '2' ? 'Wave 2' : c.wave}</span>`}${c.sizes.split(',').map(s => `<span class="chip">${s.trim()}</span>`).join('')}${c.shipped && c.wave !== 'existing' && !c.wave.startsWith('existing') ? '<span class="chip">replaces a shipped widget</span>' : ''}${c.scope.startsWith('yes') ? '<span class="chip">follows scope</span>' : ''}${c.native ? '<span class="chip nat">native core</span>' : ''}</div></div>`).join('')}</div></div>`;
   }).join('');
   document.getElementById('jobs').innerHTML = out || '<p class="empty">Nothing matches both filters.</p>';
 }
