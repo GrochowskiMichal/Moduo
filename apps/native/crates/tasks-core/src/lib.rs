@@ -2,6 +2,7 @@
 //! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
 
 pub mod activity;
+pub mod capture_parser;
 pub mod change;
 pub mod check_off;
 mod dates;

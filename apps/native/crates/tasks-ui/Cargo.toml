@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde_json = "1"
 jiff = "=1.0.3"
 moduo-contracts = { path = "../contracts" }
 moduo-tasks-core = { path = "../tasks-core" }
@@ -23,5 +24,4 @@ name = "list"
 harness = false
 
 [dev-dependencies]
-serde_json = "1"
 moduo-ui = { workspace = true, features = ["test-support"] }

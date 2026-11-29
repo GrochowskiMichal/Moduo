@@ -105,6 +105,8 @@ pub struct TaskList {
     capture: Option<(Entity<TextField>, Vec<Subscription>, String)>,
     capture_queue: bool,
     capture_draft: (String, String),
+    /// Text pasted as a list, waiting on "Add N tasks" or "Keep as one" (NT-28).
+    capture_paste: Option<String>,
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
@@ -173,6 +175,7 @@ impl TaskList {
             capture: None,
             capture_queue: false,
             capture_draft: (String::new(), String::new()),
+            capture_paste: None,
             can_edit: true,
             editing: None,
         };
@@ -804,6 +807,7 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();
+                let extra = self.capture_extras(cx);
                 crate::capture::capture_bar(
                     field.clone(),
                     self.capture_queue,
@@ -814,6 +818,7 @@ impl Render for TaskList {
                         })
                         .ok();
                     },
+                    extra,
                     cx,
                 )
             }))
