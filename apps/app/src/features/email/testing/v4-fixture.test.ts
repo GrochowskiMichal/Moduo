@@ -115,7 +115,8 @@ describe("the v4 scenario", () => {
     const drafts = (await engine.listMailboxes("acc-northwind")).find((b) => b.role === "drafts");
     expect(drafts?.total).toBe(2);
     expect(await ids(engine, { kind: "snoozed" })).toEqual(["v4:s1", "v4:s2"]);
-    expect(await ids(engine, { kind: "followups" })).toEqual(["v4:f1"]);
+    // Every armed follow-up, due first (2a:places-follow, MV4-9).
+    expect(await ids(engine, { kind: "followups" })).toEqual(["v4:f1", "v4:f2"]);
     expect(await ids(engine, { kind: "new_senders" })).toEqual(["v4:j1"]);
   });
 
@@ -173,7 +174,10 @@ describe("the v4 scenario", () => {
       2026, 10, 28, 10, 42,
     ]);
     // "No reply, due today" is due from the start of the day.
-    expect(await ids(engine, { kind: "followups" })).toEqual(["v4:f1"]);
+    const due = (await engine.listThreads({ view: { kind: "followups" }, limit: 10 })).rows;
+    expect(due.filter((r) => (r.followUpAtMs ?? 0) <= saturday).map((r) => r.threadId)).toEqual([
+      "v4:f1",
+    ]);
   });
 
   it("names a real conversation for every stand-in it keeps beside the engine", async () => {

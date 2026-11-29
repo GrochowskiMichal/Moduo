@@ -57,6 +57,12 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "searchLong",
   "searchLoading",
   "searchFiles",
+  // MV4-9 (v4): Recently seen with Dana's and Stripe's conversations Done (`#recent`),
+  // Northwind's older history coming in (2a:places-backfill), and more newsletter
+  // senders for Subscriptions (`#subscriptions`).
+  "recent",
+  "backfill",
+  "subscriptions",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 

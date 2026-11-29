@@ -25,7 +25,9 @@ import {
   v4NavigableIds,
   type V4Section,
 } from "./list-model";
+import { noteOpened } from "./recently-seen";
 import { markSeen, readSeenToday } from "./seen-today";
+import { isStillRowId } from "./use-v4-search";
 
 export type V4ListLayout = MailInboxLayout | "place";
 
@@ -62,7 +64,10 @@ export function useV4List(args: {
   const [open, setOpen] = useState<ReadonlySet<V4Section>>(() => new Set());
   const [seen] = useState(() => (enabled ? readSeenToday(userId, nowMs) : new Set<string>()));
   useEffect(() => {
-    if (enabled && openId) markSeen(userId, openId, nowMs);
+    if (!enabled || !openId) return;
+    markSeen(userId, openId, nowMs);
+    // Recently seen (MV4-9): conversations only, never an Outbox email or a file.
+    if (!isStillRowId(openId)) noteOpened(userId, openId, nowMs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, openId]);
 

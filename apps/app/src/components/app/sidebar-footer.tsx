@@ -24,6 +24,8 @@ export type SidebarFooterItem = {
   /** Always the icon alone (named, with its tooltip): a secondary item that
    * must not push the main ones' words into truncation. */
   iconOnly?: boolean;
+  /** Sits at the far end, apart from the rest (Mail's Recently seen). */
+  push?: boolean;
 };
 
 export function SidebarFooter({
@@ -46,7 +48,7 @@ export function SidebarFooter({
     >
       <ul className="flex min-w-0 items-center gap-1">
         {items.map((item) => (
-          <li key={item.label} className="flex min-w-0">
+          <li key={item.label} className={cn("flex min-w-0", item.push && "ml-auto")}>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button

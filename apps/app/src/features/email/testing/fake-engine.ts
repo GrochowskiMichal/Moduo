@@ -34,6 +34,7 @@ import { isMailQueryEmpty } from "../search/query";
 import { type ClassifyContext, classifyTab, type MailTabResult } from "./classify";
 import { LEAVES_SET_ASIDE, v4AsideParts } from "./fake-engine-aside";
 import type { MailFixtureScenario } from "./fake-engine-names";
+import { v4PlacesParts } from "./fake-engine-places";
 import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
 import { fakeFileHit, v4SearchParts } from "./fake-engine-search";
@@ -839,6 +840,8 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
   const aside = v4 ? v4AsideParts({ threads, now, windowMs, touched, nextOpId }) : null;
   aside?.install(engine, scenario.has("asideLoading"));
   if (v4) v4SearchParts(engine, scenario);
+  const own = new Map(fixture.accounts.map((a) => [a.id, a.address]));
+  if (v4) v4PlacesParts({ engine, threads, scenario, now, touched, own });
   // MV4-3: the v4 reader's invite, read-ahead and body states (after the world is loaded).
   const reader = v4
     ? v4ReaderParts({ scenario, now, threads: () => [...threads.values()], bodyStates, touched })

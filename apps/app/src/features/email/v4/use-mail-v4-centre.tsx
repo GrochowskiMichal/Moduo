@@ -4,7 +4,14 @@
 // goes back, ⇧E is "Done all" in a section or an opened group), the bar's mode
 // row and the right card's who-summary while several are picked.
 
-import { type Dispatch, type ReactNode, type SetStateAction, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import { RightPanel } from "@/components/app/right-panel";
 import type { LabelColor } from "@/components/tag-colors";
@@ -13,6 +20,7 @@ import type {
   MailAccount,
   MailAsideOp,
   MailEngine,
+  MailMailbox,
   MailOpInput,
   MailTab,
   MailThreadRow,
@@ -39,9 +47,18 @@ import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
 import { emailV4PanelViews } from "./panel-views-v4";
+import { V4ArchiveHistory, V4PlaceEmpty, V4PlaceLine } from "./place-parts";
+import {
+  mergeExtras,
+  v4PlaceExtras,
+  type V4PlaceKey,
+  v4PlaceKey,
+  v4PlaceTitle,
+} from "./places-model";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { v4SearchSlot } from "./search-states";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
+import { requestSendAgain } from "./send-again";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import { useSetAsidePage } from "./use-set-aside-page";
 import type { V4AsideSlot } from "./use-v4-aside";
@@ -67,6 +84,8 @@ export type MailV4CentreArgs = {
   tabbed: boolean;
   /** The place's name outside the Inbox. */
   folderName: string;
+  /** Each account's folders: an account's Archive is a place too (MV4-9). */
+  mailboxes?: Readonly<Record<string, readonly MailMailbox[]>>;
   display: MailDisplay;
   setDisplay: (patch: Partial<MailDisplay>) => void;
   v4Tabs: V4Tabs;
@@ -264,13 +283,20 @@ function clearLabel(a: MailV4CentreArgs): string {
   return a.state.kind === "tab_clear" ? a.state.tabLabel : "Personal";
 }
 
-function body(a: MailV4CentreArgs, clear: ReturnType<typeof useClearNext>): V4CentreBody {
+function body(
+  a: MailV4CentreArgs,
+  clear: ReturnType<typeof useClearNext>,
+  place: V4PlaceKey | null,
+): V4CentreBody {
   const syncing = a.accounts.some((x) => x.syncState === "first_sync");
   if (a.rows.length > 0) return { kind: "rows", arriving: syncing };
   if (a.loading || syncing) return { kind: "loading" };
   if (readFailed(a)) return { kind: "rows" };
   const st = a.state;
   if (st.kind === "rows" || st.kind === "first_sync") return { kind: "rows" };
+  // Each place has its own empty line (2a:places-empty, MV4-9).
+  if (place && st.kind !== "no_accounts")
+    return { kind: "other", node: <V4PlaceEmpty place={place} /> };
   if (st.kind === "no_accounts" || !a.tabbed) return { kind: "other", node: a.otherState(st) };
   const tabbed = a.display.inbox === "tabs";
   const facts = {
@@ -292,6 +318,32 @@ const rightOverlayShown = () =>
 function placeTitle(a: MailV4CentreArgs): string {
   if (a.tabbed) return "Inbox";
   return SMART_VIEW_NAMES[a.view.kind] ?? a.folderName;
+}
+
+/** The accounts an Archive shows: the scoped one, the folder's, else all of them. */
+function archiveAccounts(a: MailV4CentreArgs): readonly MailAccount[] {
+  const view = a.view;
+  if (view.kind === "mailbox") {
+    const owner = Object.values(a.mailboxes ?? {})
+      .flat()
+      .find((b) => b.id === view.mailboxId)?.accountId;
+    return a.accounts.filter((x) => x.id === owner);
+  }
+  return a.scope ? a.accounts.filter((x) => x.id === a.scope) : a.accounts;
+}
+
+/** The end of an account's Archive (AC60), once the list has no more to read. */
+function archiveFooter(a: MailV4CentreArgs, place: V4PlaceKey | null, nowMs: number): ReactNode {
+  if (place !== "archive" || a.win.hasMore || a.rows.length === 0) return null;
+  const engine = a.engine;
+  const load = engine?.backfill;
+  return (
+    <V4ArchiveHistory
+      accounts={archiveAccounts(a)}
+      nowMs={nowMs}
+      onLoadMore={load ? (id) => void load.call(engine, id).catch(() => {}) : undefined}
+    />
+  );
 }
 
 /** Set aside only where the engine has it (MV4-6): the real engine leaves it out quietly. */
@@ -340,7 +392,19 @@ function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
   const fixtureExtras = useRowExtras(nowMs, a.enabled);
-  const extras = a.placeExtras ?? fixtureExtras;
+  // Each place's rows say their own things (MV4-9): "To Sam Oduya", "Back tomorrow 9:00".
+  const place = a.enabled && !a.tabbed ? v4PlaceKey(a.view, a.mailboxes) : null;
+  const minute = Math.floor(nowMs / 60_000);
+  const own = useMemo(
+    () => v4PlaceExtras(place, a.rows, nowMs),
+    // The words change only with the minute.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [place, a.rows, minute],
+  );
+  const extras = useMemo(
+    () => mergeExtras(mergeExtras(fixtureExtras, a.placeExtras ?? {}), own),
+    [fixtureExtras, a.placeExtras, own],
+  );
   const companyOf = useCompanies(a.enabled);
   const { userId } = useAuth();
   const full = a.display.layout === "full";
@@ -392,7 +456,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   useV4SelectionMode(a.enabled ? picks.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
 
-  const title = placeTitle(a);
+  const title = v4PlaceTitle(place, a.folderName) ?? placeTitle(a);
   const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {
@@ -433,6 +497,10 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         snooze: (ids) => a.onIntent?.("email.snooze", ids),
         setAside: setAsideIds,
         task: (ids) => a.onIntent?.("email.convert", ids),
+        sendAgain: requestSendAgain,
+        // y and b decide a new sender only in New senders (§16).
+        allow: place === "new_senders" ? (id) => a.onIntent?.("email.allow", [id]) : undefined,
+        block: place === "new_senders" ? (id) => a.onIntent?.("email.block", [id]) : undefined,
       },
     },
     onDoneAll: (ids) => void a.act("done", ids),
@@ -457,8 +525,14 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),
         }
       : null,
-    body: body(a, clear),
-    lines: headLines(a),
+    body: body(a, clear, place),
+    lines: (
+      <>
+        {headLines(a)}
+        <V4PlaceLine place={place} />
+      </>
+    ),
+    footer: archiveFooter(a, place, nowMs),
     note: unavailableNote(a),
     readerOpen: a.fullOpen || a.readerTaken,
     backLabel: title,

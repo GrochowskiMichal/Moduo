@@ -29,7 +29,10 @@ export type MailView =
   | { kind: "new_senders" }
   | { kind: "outbox" }
   /** Mail v4 (MV4-6, optional): Set aside, read only from an engine with `setAside`. */
-  | { kind: "set_aside" };
+  | { kind: "set_aside" }
+  /** Mail v4 (MV4-9, UI only): Recently seen, the last 20 you opened on this computer.
+   *  Never sent to `listThreads`; its rows come from `rowsFor` (else `getThread`). */
+  | { kind: "recent" };
 
 /** A tab within a view; custom tabs carry their id. */
 export type MailTab = { kind: MailTabKind; customTabId?: string | null };
@@ -78,6 +81,13 @@ export type MailThreadRow = {
   setAsideAtMs?: number | null;
   /** Mail v4 (MV4-7, optional): the newest message you scheduled went out late. */
   sentLate?: MailSentLate | null;
+  /** Mail v4 (MV4-9, optional): who the newest message you wrote goes to, for "To Marco
+   *  Bellini" in Sent, Drafts and Follow-ups. Absent: the row names the senders. */
+  to?: { name: string; email: string }[];
+  /** Mail v4 (MV4-9, optional): the place it sits in now, for Recently seen's "in Archive". */
+  mailboxRole?: MailMailboxRole | null;
+  /** Mail v4 (MV4-9, optional): when it was last marked Done, for "Done at 10:51". */
+  doneAtMs?: number | null;
 };
 
 /** Mail v4 (MV4-7): a scheduled send that went out after its time, and why. */
@@ -125,6 +135,12 @@ export type MailAccount = {
   /** Mail v4 (MV4-2, optional): the first sync's messages brought in so far, of how many
    *  ("Bringing in the last 90 days: 2,140 of 6,800"). */
   firstSyncCounts?: { done: number; total: number } | null;
+  /** Mail v4 (MV4-9, optional): the oldest mail on this computer begins here ("Mail before
+   *  Sep 2023 isn't on this computer"). Absent: read from `historyDepth`. */
+  historyFloorMs?: number | null;
+  /** Mail v4 (MV4-9, optional): while history comes in, messages brought in of how many,
+   *  back to `fromMs` ("Bringing in 2021–2023: 4,120 of 9,800"). */
+  backfillCounts?: { done: number; total: number; fromMs: number } | null;
 };
 
 export type MailMailbox = {
@@ -391,8 +407,21 @@ export type MailEngine = {
   setThreadNote?(threadId: string, text: string): Promise<void>;
   /** Rounds a folder now (opening it in the rail). */
   openFolder?(mailboxId: string): Promise<void>;
-  /** Walks history below the synced floor; progress arrives as sync_status. */
+  /** Walks history below the synced floor; progress arrives as sync_status. Mail v4's Load
+   *  more history (MV4-9) calls it again while it runs: each call reaches one step further. */
   backfill?(accountId: string): Promise<void>;
+  /** Mail v4 (MV4-9, optional): rows for these conversations wherever they are (Recently
+   *  seen), with `mailboxRole` and `doneAtMs`; ids it no longer has are left out. Reading
+   *  them marks nothing as opened. */
+  rowsFor?(threadIds: string[]): Promise<MailThreadRow[]>;
+  /** Mail v4 (MV4-9, optional, Move's "New folder"): makes a folder in the account (on the
+   *  server too) and answers it. */
+  createFolder?(input: { accountId: string; name: string }): Promise<MailMailbox>;
+  /** Mail v4 (MV4-9, optional): renames a folder you made (role `custom`). */
+  renameFolder?(input: { mailboxId: string; name: string }): Promise<void>;
+  /** Mail v4 (MV4-9, optional): deletes a folder you made; its conversations move to the
+   *  account's Archive first (none is deleted). Answers how many moved. */
+  deleteFolder?(input: { mailboxId: string }): Promise<{ moved: number }>;
   cancelBackfill?(accountId: string): Promise<void>;
   /** Arms (dueMs) or clears (null) "Remind me if no reply"; feeds the followups view. */
   setFollowUp?(threadId: string, dueMs: number | null): Promise<void>;

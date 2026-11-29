@@ -272,6 +272,34 @@ function longConversations(): Conv[] {
   });
 }
 
+/** `subscriptions` (#subscriptions): Field Notes weekly (2 of 10 opened, its newest in the
+ *  Inbox already), Figma and Linear daily (0 and 12 of 30) and Stripe's receipts (4 of 9). */
+function subscriptionConversations(): Conv[] {
+  const senders: [key: V4PersonKey, n: number, every: number, read: number, what: string][] = [
+    ["fn", 9, 7, 2, "Field Notes"],
+    ["figma", 30, 1, 0, "What's new in Figma"],
+    ["linear", 30, 1, 12, "Your Linear digest"],
+    ["stripe", 9, 3, 4, "Your receipt"],
+  ];
+  return senders.flatMap(([from, n, every, read, what]) =>
+    Array.from({ length: n }, (_, i): Conv => ({
+      id: `v4:sub-${from}-${i}`,
+      account: from === "fn" ? HOME_ACCOUNT : NW,
+      role: i < 3 ? "inbox" : "archive",
+      newsletter: true,
+      subject: `${what} #${n - i}`,
+      messages: [
+        {
+          from,
+          at: [-1 - i * every - (from === "stripe" ? i % 2 : 0), "7:00"],
+          body: `${what}: this issue's notes.`,
+          unread: i >= read,
+        },
+      ],
+    })),
+  );
+}
+
 /**
  * The messages a lab state adds to the v4 world (`grouped`, `clear`, `long`); the fake
  * engine delivers them once the world is loaded.
@@ -290,6 +318,9 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...searchLongConversations(base).flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("searchFiles"))
     out.push(...searchFilesConversations(base).flatMap((c) => conversationMessages(c, base)));
+  // MV4-9: Subscriptions' senders (`#subscriptions`).
+  if (scenario.has("subscriptions"))
+    out.push(...subscriptionConversations().flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("long")) {
     for (const c of longConversations() as (Conv & { from: Who })[]) {
       const [m] = conversationMessages(c, base);

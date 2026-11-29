@@ -67,6 +67,8 @@ export type MailV4CentreProps = {
   lines: ReactNode;
   /** Under the rows: "6 conversations from Northwind Studio aren't shown until it loads." */
   note?: string | null;
+  /** After the rows: the end of an account's Archive (2a:places-backfill, MV4-9). */
+  footer?: ReactNode;
   /** Full: the reader has the card (an open email, a new email, Subscriptions). */
   readerOpen: boolean;
   backLabel: string;
@@ -109,10 +111,11 @@ function ListBody(p: MailV4CentreProps) {
       label={p.group ? p.group.row.name : p.title}
       onNearEnd={p.onNearEnd}
       bottom={
-        note || arriving ? (
+        note || arriving || p.footer ? (
           <>
             {note}
             {arriving}
+            {p.footer}
           </>
         ) : null
       }

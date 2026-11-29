@@ -5,10 +5,10 @@
 // the Screener is on), Set aside (MV4-6, while the engine has it), Snoozed,
 // Follow-ups, Drafts, Sent, then Outbox while it holds mail. Then Accounts (each account's folders folded, a click scopes the
 // list as today) and Saved searches. Archived, Deleted and Spam sit in the
-// pinned footer, as Tasks' Archived and Recently deleted do.
-//
-// Left out of this step, on purpose: Recently seen (nothing records opened
-// conversations yet), and Subscriptions and Attachments (call 63 is open).
+// pinned footer, as Tasks' Archived and Recently deleted do, with Recently seen
+// (MV4-9) at its far end. Folders you made can be renamed and deleted from their
+// menu (folder-menu.tsx). Subscriptions opens from the Newsletters tab's menu and
+// Attachments is search's Files filter (call 63 a), so neither is a place here.
 
 import {
   AlertTriangle,
@@ -20,6 +20,7 @@ import {
   FileText,
   Folder,
   Funnel,
+  History,
   Inbox,
   type LucideIcon,
   OctagonAlert,
@@ -49,6 +50,7 @@ import type { SavedSearch } from "../search/palette";
 import { useRoving } from "../shell/roving";
 import { drafts } from "../ui/mail-rail";
 import { railAccounts, type RailViewCounts } from "../ui/rail-counts";
+import { folderLabel, type FolderOps, useFolderMenu } from "./folder-menu";
 import { useSearchTabs } from "./saved-tabs";
 
 const INBOX: MailView = { kind: "unified", role: "inbox" };
@@ -57,6 +59,7 @@ const SENT: MailView = { kind: "unified", role: "sent" };
 const ARCHIVE: MailView = { kind: "unified", role: "archive" };
 const TRASH: MailView = { kind: "unified", role: "trash" };
 const SPAM: MailView = { kind: "unified", role: "spam" };
+const RECENT: MailView = { kind: "recent" };
 
 export type MailLeftPanelProps = {
   current: MailView;
@@ -84,7 +87,7 @@ export type MailLeftPanelProps = {
   setAside?: boolean;
   /** Outbox sends that failed (MV4-7): "1 failed" in amber in place of the count. */
   outboxFailed?: number;
-};
+} & FolderOps;
 
 export function MailLeftPanel({
   current,
@@ -105,6 +108,8 @@ export function MailLeftPanel({
   onLoadHistory,
   setAside = false,
   outboxFailed = 0,
+  onRenameFolder,
+  onDeleteFolder,
 }: MailLeftPanelProps) {
   const currentKey = mailViewKey(current);
   // A saved search shown as an Inbox tab carries the tab mark (MV4-2, 6 a).
@@ -214,6 +219,7 @@ export function MailLeftPanel({
                   onSelect={onSelect}
                   onCancelBackfill={onCancelBackfill}
                   onLoadHistory={onLoadHistory}
+                  folderOps={{ onRenameFolder, onDeleteFolder }}
                 />
               ))}
             </section>
@@ -245,11 +251,13 @@ export function MailLeftPanel({
       {/* Pinned under the scrolling rows, as Tasks' and Notes' (MOD-140). Spam is
           the icon alone, so Archived and Deleted keep their words. */}
       <SidebarFooter
-        label="Archived, deleted and spam"
+        label="Archived, deleted, spam and recently seen"
         items={[
           footer(Archive, "Archived", ARCHIVE),
           footer(Trash2, "Deleted", TRASH),
           { ...footer(OctagonAlert, "Spam", SPAM), iconOnly: true },
+          // Recently seen (MV4-9, g r): icon-only, at the right (§0.5).
+          { ...footer(History, "Recently seen", RECENT), iconOnly: true, push: true },
         ]}
       />
     </div>
@@ -281,6 +289,7 @@ function AccountPlace({
   onSelect,
   onCancelBackfill,
   onLoadHistory,
+  folderOps,
 }: {
   account: MailAccount;
   boxes: readonly MailMailbox[];
@@ -293,6 +302,7 @@ function AccountPlace({
   onSelect: (view: MailView) => void;
   onCancelBackfill?: (accountId: string) => void;
   onLoadHistory?: (accountId: string) => void;
+  folderOps: FolderOps;
 }) {
   const [open, setOpen] = useState(false);
   const label = a.displayName || a.address;
@@ -362,6 +372,7 @@ function AccountPlace({
           currentKey={currentKey}
           onSelect={onSelect}
           onLoadHistory={onLoadHistory}
+          folderOps={folderOps}
         />
       ) : null}
     </div>
@@ -376,6 +387,7 @@ function AccountFolders({
   currentKey,
   onSelect,
   onLoadHistory,
+  folderOps,
 }: {
   account: MailAccount;
   label: string;
@@ -383,21 +395,25 @@ function AccountFolders({
   currentKey: string;
   onSelect: (view: MailView) => void;
   onLoadHistory?: (accountId: string) => void;
+  folderOps: FolderOps;
 }) {
+  const folders = useFolderMenu(folderOps, label);
   return (
     <div role="group" aria-label={`Folders in ${label}`} className="flex flex-col gap-px">
+      {folders.dialog}
       {boxes.map((b) => {
         const view: MailView = { kind: "mailbox", mailboxId: b.id };
         return (
           <NavRow
             key={b.id}
             level={1}
-            label={b.name}
+            label={folderLabel(b)}
             icon={<Folder aria-hidden />}
             count={b.unread}
             countLabel={`${b.unread} unread`}
             current={currentKey === mailViewKey(view)}
             onSelect={() => onSelect(view)}
+            {...folders.rowProps(b)}
           />
         );
       })}

@@ -22,6 +22,7 @@ import type { MailSnippet } from "../compose/snippets";
 import type { BookingLink } from "./composer-editor";
 import { useOpenFailedDraft } from "./failed-draft";
 import type { V4AsideHandle } from "./mail-composer-v4";
+import { useSendAgainHandler } from "./send-again";
 import type { V4Template } from "./templates";
 import { useV4Composer } from "./use-v4-composer";
 
@@ -136,6 +137,9 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
     };
     await session.open(openWithAlias(spec, aliases ?? [], [sent.from.email]));
   };
+
+  // A Sent row's Send again chip runs this same action (MV4-9).
+  useSendAgainHandler(a.enabled, (id) => void sendAgain(id));
 
   const composer: Slot = a.enabled ? v4 : a.legacy;
   return { composer, aside: v4.aside, popped: v4.popped, close: v4.close, sendAgain };

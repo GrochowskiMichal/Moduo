@@ -20,6 +20,7 @@ export type MailRowPlace =
   | "outbox"
   | "new_senders"
   | "set_aside"
+  | "recent"
   | "folder";
 
 const ROLE_PLACES = new Set<string>(["inbox", "sent", "drafts", "archive", "trash", "spam"]);

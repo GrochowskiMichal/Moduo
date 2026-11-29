@@ -46,7 +46,16 @@ export type MailRowExtras = {
   outbox?: { text: string; tone: "warn" | null };
   /** Not a conversation (an Outbox email): no hover actions, picking or dragging. */
   still?: boolean;
+  /** Mail v4 places (MV4-9): the place's own chip ("Back tomorrow 9:00", "Remind Thu",
+   *  "Done at 10:51, in Archive"), drawn after the work flags. */
+  place?: { id: V4PlaceFlagId; text: string; hot?: boolean };
+  /** Sent: a "Send again" chip that opens a copy as a new draft. */
+  sendAgain?: boolean;
+  /** New senders: the address beside the name, and Allow y and Block b in the slot. */
+  screen?: { address: string };
 };
+
+export type V4PlaceFlagId = "back" | "followup" | "done" | "in" | "moved";
 
 export type V4FlagId =
   | "task"
@@ -58,7 +67,9 @@ export type V4FlagId =
   | "grouped"
   | "sends"
   | "failed"
-  | "late";
+  | "late"
+  | "send-again"
+  | V4PlaceFlagId;
 
 /** A flag under the snippet; `hot` ones (a new reply, an agent's draft) read stronger,
  *  `warn` ones (a send that failed) in amber. */
@@ -128,6 +139,9 @@ export function v4Flags(
     out.push({ id: "invite", text: upcoming(extras.inviteAtMs, nowMs) });
   if (extras?.agentDraft) out.push({ id: "agent", text: "Agent draft", hot: true });
   if (groupCount > 1) out.push({ id: "grouped", text: `${groupCount} grouped` });
+  if (extras?.sendAgain) out.push({ id: "send-again", text: "Send again" });
+  const place = extras?.place;
+  if (place) out.push({ id: place.id, text: place.text, hot: place.hot });
   return out;
 }
 

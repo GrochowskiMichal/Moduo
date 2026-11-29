@@ -54,8 +54,10 @@ import { openMailSearch } from "../search/open";
 import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import type { V4AsideHandle } from "../v4/mail-composer-v4";
+import { MoveSlot } from "../v4/move-dialog-v4";
 import { useV4Toasts } from "../v4/op-failed-toast";
 import { useV4Panel } from "../v4/panel-card";
+import { SubscriptionsSlot } from "../v4/subscriptions-v4";
 import {
   asidePanelThread,
   focusAsideCard,
@@ -66,12 +68,10 @@ import {
 import { useV4Outbox, useV4ScheduledToast } from "../v4/use-v4-outbox";
 import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
-import { SubscriptionsView } from "../views/subscriptions";
 import { useSubscriptionUnsubscribe } from "../views/use-subscription-unsubscribe";
 import { ConnectSlot, type MailConnectRequest } from "./connect-slot";
 import { useSnoozePicker } from "./email-snooze-picker";
 import { useMailLabels } from "./mail-labels";
-import { MailMoveDialog } from "./mail-move-dialog";
 import { errText, runConvert, runGesture } from "./mail-page-gestures";
 import { localDate, nextEventSlot } from "./mail-page-wiring";
 import { AttachmentsPlace, FailedSends, OutboxPlace, useNotSentThreadIds } from "./mail-places";
@@ -571,7 +571,8 @@ export function MailPage({
   const openSubscriptions = async () => {
     if (!engine) return;
     const page = await engine.listThreads({
-      view: { kind: "unified", role: "inbox" },
+      // v4 counts what you opened across all your mail (MV4-9).
+      view: { kind: "unified", role: v4 ? "all" : "inbox" },
       tab: { kind: "newsletters" },
       limit: 500,
     });
@@ -765,11 +766,13 @@ export function MailPage({
             }
             if (subs) {
               return (
-                <div className="pane-scroll min-h-0 flex-1 overflow-y-auto">
+                <>
                   {subsUnsub.confirm}
-                  <SubscriptionsView
+                  <SubscriptionsSlot
+                    v4={v4}
                     rows={subs}
                     nowMs={now()}
+                    facts={(id) => v4r.world.extras(id)?.newsletter ?? null}
                     unsubscribed={subsUnsub.unsubscribed}
                     onUnsubscribe={(g) => void subsUnsub.unsubscribe(g.email, g.threadIds)}
                     onDoneAll={(g) => {
@@ -779,7 +782,7 @@ export function MailPage({
                       );
                     }}
                   />
-                </div>
+                </>
               );
             }
             // An empty list: inbox zero's next tabs, else a blank reader (spec §4, AC22).
@@ -810,17 +813,14 @@ export function MailPage({
       {v4c.popped}
       {outbox.quit}
       {snooze.picker}
-      {move ? (
-        <MailMoveDialog
-          mailboxes={move.boxes}
-          onClose={() => setMove(null)}
-          onPick={(mailboxId) => {
-            const ids = move.ids;
-            setMove(null);
-            void shell.current?.act("move", ids, { mailboxId });
-          }}
-        />
-      ) : null}
+      <MoveSlot
+        v4={v4}
+        engine={engine}
+        move={move}
+        accountName={(id) => accounts.find((a) => a.id === id)?.displayName ?? ""}
+        onClose={() => setMove(null)}
+        onPick={(ids, mailboxId) => void shell.current?.act("move", ids, { mailboxId })}
+      />
       {labels.dialog}
       {reader.remindPicker}
       {renderLinkPicker && linkFor

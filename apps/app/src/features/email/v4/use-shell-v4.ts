@@ -53,8 +53,8 @@ export function useShellList(a: {
   saved: readonly SavedSearch[];
   customTabs: readonly { id: string; label: string }[];
   picked: MailTab;
-  /** v4's Outbox (MV4-7): its entries as rows, read from the compose port; null to read
-   *  the engine's window. */
+  /** v4's Outbox (MV4-7, the compose port's entries) and Recently seen (MV4-9) as rows;
+   *  null to read the engine's window. */
   placeRows?: { rows: MailThreadRow[]; loaded: boolean } | null;
 }): ShellList {
   const [display, setDisplay] = useMailDisplay(a.store);
@@ -82,7 +82,9 @@ export function useShellList(a: {
   const tabbedList = a.tabbed && (!a.v4 || v4Tabbed);
   const listTab = tabbedList ? tab : null;
   const searchRows = v4Tabbed ? v4Tabs.rowsFor(tab) : null;
-  const win = useThreadWindow(searchRows ? null : a.engine, a.view, listTab, a.version, a.scoped);
+  // Recently seen (MV4-9) is never the engine's list: its rows come in `placeRows`.
+  const unlisted = !!searchRows || a.view.kind === "recent";
+  const win = useThreadWindow(unlisted ? null : a.engine, a.view, listTab, a.version, a.scoped);
   const place = a.placeRows ?? null;
   const rows = place?.rows ?? searchRows ?? win.rows;
   const loading = place ? !place.loaded : searchRows ? !v4Tabs.searchLoaded(tab) : win.loading;

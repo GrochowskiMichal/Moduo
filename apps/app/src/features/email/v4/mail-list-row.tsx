@@ -15,11 +15,14 @@ import {
   CalendarDays,
   Check,
   Clock3,
+  Folder,
+  Inbox,
   Layers,
   ListPlus,
   ListTodo,
   Paperclip,
   Reply,
+  Send,
   User,
   Zap,
 } from "lucide-react";
@@ -27,6 +30,7 @@ import type { MouseEvent } from "react";
 
 import type { LabelColor } from "@/components/tag-colors";
 import { avatarHue } from "@/components/ui/avatar";
+import { Kbd } from "@/components/ui/kbd";
 import { initialsOf } from "@/lib/initials";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { cn } from "@/lib/utils";
@@ -57,6 +61,11 @@ export type V4RowActions = {
   /** Absent where the engine hasn't Set aside (MV4-6). */
   setAside?: (threadIds: string[]) => void;
   task(threadIds: string[]): void;
+  /** Sent (MV4-9): the "Send again" chip opens a copy as a new draft. */
+  sendAgain?: (threadId: string) => void;
+  /** New senders (MV4-9): Allow y and Block b on the row, only there. */
+  allow?: (threadId: string) => void;
+  block?: (threadId: string) => void;
 };
 
 /** Row heights for the virtual list: Comfortable grows with its flags line. */
@@ -221,9 +230,24 @@ const FLAG_ICONS: Record<V4Flag["id"], typeof Check> = {
   sends: Clock3,
   failed: AlertTriangle,
   late: Clock3,
+  "send-again": Send,
+  back: Clock3,
+  followup: Reply,
+  done: Archive,
+  in: Inbox,
+  moved: Folder,
 };
 
-function Flags({ flags, compact }: { flags: readonly V4Flag[]; compact: boolean }) {
+function Flags({
+  flags,
+  compact,
+  onSendAgain,
+}: {
+  flags: readonly V4Flag[];
+  compact: boolean;
+  /** Pointer-only, as the hover actions (the reader's ⋯ has Send again for the keys). */
+  onSendAgain?: () => void;
+}) {
   if (flags.length === 0) return null;
   return (
     <span
@@ -237,7 +261,10 @@ function Flags({ flags, compact }: { flags: readonly V4Flag[]; compact: boolean 
         <span
           key={f.id}
           data-flag={f.id}
+          title={f.id === "send-again" ? "Send again opens a copy as a new draft" : undefined}
+          onClick={f.id === "send-again" && onSendAgain ? stop(onSendAgain) : undefined}
           className={cn(
+            f.id === "send-again" && onSendAgain && "cursor-pointer hover:bg-state-active",
             "inline-flex h-(--ctrl-h-xs) items-center gap-1 rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap",
             f.hot
               ? "text-foreground ring-1 ring-hairline ring-inset"
@@ -319,6 +346,11 @@ function RowName({ p, f, oneLine }: { p: V4RowProps; f: Facts; oneLine: boolean 
         className={cn("size-1.5 shrink-0 rounded-full bg-foreground", !f.unread && "invisible")}
       />
       <span className="truncate">{f.who}</span>
+      {p.extras?.screen ? (
+        <span className="truncate text-xs font-normal text-subtle-foreground">
+          {p.extras.screen.address}
+        </span>
+      ) : null}
       {count > 1 ? (
         <span className="shrink-0 font-normal text-subtle-foreground">{count}</span>
       ) : null}
@@ -372,8 +404,8 @@ function OneLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
       <span aria-hidden className="contents">
         <RowName p={p} f={f} oneLine />
         <RowSubject p={p} f={f} oneLine />
-        <Flags flags={f.flags} compact />
-        <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />
+        <Flags flags={f.flags} compact onSendAgain={sendAgainOf(p)} />
+        <RowSlot p={p} f={f} ids={ids} />
       </span>
     </>
   );
@@ -388,19 +420,72 @@ function TwoLine({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
         <span className="flex min-w-0 items-center gap-3">
           <RowName p={p} f={f} oneLine={false} />
           <span className="flex-1" />
-          <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />
+          <RowSlot p={p} f={f} ids={ids} />
         </span>
         <RowSubject p={p} f={f} oneLine={false} />
-        <span
-          data-row-snippet
-          className="min-w-0 truncate text-sm text-subtle-foreground group-data-[sel]:text-muted-foreground"
-        >
-          {f.snippet}
-        </span>
-        <Flags flags={f.flags} compact={false} />
+        {p.extras?.screen ? null : (
+          <span
+            data-row-snippet
+            className="min-w-0 truncate text-sm text-subtle-foreground group-data-[sel]:text-muted-foreground"
+          >
+            {f.snippet}
+          </span>
+        )}
+        <Flags flags={f.flags} compact={false} onSendAgain={sendAgainOf(p)} />
       </span>
     </>
   );
+}
+
+/** Sent's Send again, when the page has it and the row offers it. */
+function sendAgainOf(p: V4RowProps): (() => void) | undefined {
+  const send = p.actions.sendAgain;
+  return send && p.extras?.sendAgain ? () => send(p.row.threadId) : undefined;
+}
+
+/** A pointer-only button in the slot (New senders' Allow and Block). */
+function SlotButton({
+  label,
+  hint,
+  primary,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  primary?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <span
+      aria-hidden
+      data-row-action={label}
+      title={`${label} (${hint})`}
+      onClick={stop(onClick)}
+      className={cn(
+        "inline-flex h-(--ctrl-h-xs) cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground",
+        primary
+          ? "bg-state-active hover:bg-state-active-hover"
+          : "ring-1 ring-hairline ring-inset hover:bg-state-hover",
+      )}
+    >
+      {label}
+      <Kbd>{hint}</Kbd>
+    </span>
+  );
+}
+
+/** The date slot, or New senders' Allow y and Block b in its place (only there). */
+function RowSlot({ p, f, ids }: { p: V4RowProps; f: Facts; ids: string[] }) {
+  const { allow, block } = p.actions;
+  const id = p.row.threadId;
+  if (p.extras?.screen && allow && block)
+    return (
+      <span data-row-slot className="flex shrink-0 items-center justify-end gap-1.5">
+        <SlotButton label="Allow" hint="y" primary onClick={() => allow(id)} />
+        <SlotButton label="Block" hint="b" onClick={() => block(id)} />
+      </span>
+    );
+  return <DateSlot when={f.when} ids={ids} actions={p.actions} still={p.extras?.still} />;
 }
 
 const ROW_HEIGHT_CLASS: Record<MailDensity, string> = {

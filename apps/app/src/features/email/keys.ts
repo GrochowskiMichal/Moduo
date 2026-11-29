@@ -32,11 +32,15 @@ export const V4_PANEL_KEYS: readonly MailKeyId[] = ["email.panel-details", "emai
 /** Set aside (MV4-6): ⇧S and g h exist only in Mail v4; today's Mail leaves both keys be. */
 export const V4_SET_ASIDE_KEYS: readonly MailKeyId[] = ["email.set-aside", "email.go-set-aside"];
 
+/** Recently seen (MV4-9): g r exists only in Mail v4. */
+export const V4_PLACE_KEYS: readonly MailKeyId[] = ["email.go-recent"];
+
 /** Keys only Mail v4 lists and binds. */
 export const V4_ONLY_KEYS: readonly MailKeyId[] = [
   ...V4_READER_KEYS,
   ...V4_PANEL_KEYS,
   ...V4_SET_ASIDE_KEYS,
+  ...V4_PLACE_KEYS,
 ];
 
 export type MailKeyEntry = { id: MailKeyId; label: string; keys: string[] };
@@ -87,6 +91,8 @@ const LEGEND: LegendGroupDef[] = [
       },
       // Mail v4 (MV4-6).
       { label: "Set aside", ids: ["email.go-set-aside"] },
+      // Mail v4 (MV4-9).
+      { label: "Recently seen", ids: ["email.go-recent"] },
       { label: "Next · previous pane", ids: ["email.pane-next", "email.pane-prev"] },
     ],
   },

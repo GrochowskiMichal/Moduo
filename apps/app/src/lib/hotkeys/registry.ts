@@ -285,6 +285,8 @@ export const HOTKEYS = {
   "email.go-drafts": { scope: "email", label: "Go to Drafts", keys: [["G", "D"]] },
   // Mail v4 (MV4-6): Set aside's page.
   "email.go-set-aside": { scope: "email", label: "Go to Set aside", keys: [["G", "H"]] },
+  // Mail v4 (MV4-9): Recently seen.
+  "email.go-recent": { scope: "email", label: "Go to Recently seen", keys: [["G", "R"]] },
   // The inbox tabs (specs/mail-improve.md §6); `g v` is the first custom tab.
   "email.go-personal": { scope: "email", label: "Go to Personal", keys: [["G", "P"]] },
   "email.go-custom": { scope: "email", label: "Go to your first tab", keys: [["G", "V"]] },

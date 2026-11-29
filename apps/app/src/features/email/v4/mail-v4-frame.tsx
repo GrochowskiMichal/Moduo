@@ -6,6 +6,7 @@
 // hides and the bar's toggle shows it over the reader (call 46 a, MV4-2a).
 
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
 import { FeaturePanelsShell } from "@/components/app/feature-panels-shell";
 import type { MailEngine } from "@/lib/runtime.types.mail-engine";
@@ -18,17 +19,36 @@ import { MailLeftPanel, type MailLeftPanelProps } from "./mail-left-panel";
 /** Below this window width the right card floats over the reader (spec §8, 46 a). */
 export const MAIL_RIGHT_OVERLAY_BELOW = 1200;
 
-/** An account's history actions, when the engine has them (MR-14, AC6). */
+/** An account's history and folder actions, when the engine has them (MR-14, AC6, MV4-9). */
 export function backfillHandlers(
   engine: MailEngine | null,
   commands: ReturnType<typeof createMailCommands>,
-): Pick<MailLeftPanelProps, "onCancelBackfill" | "onLoadHistory"> {
+): Pick<
+  MailLeftPanelProps,
+  "onCancelBackfill" | "onLoadHistory" | "onRenameFolder" | "onDeleteFolder"
+> {
+  // Folders you made (MV4-9): renamed in place and deleted (their mail to Archive) where
+  // the engine has the optional methods.
+  const rename = engine?.renameFolder;
+  const remove = engine?.deleteFolder;
   return {
     onCancelBackfill: engine?.cancelBackfill
       ? (id) => void commands.cancelBackfill(id).catch(() => {})
       : undefined,
     onLoadHistory: engine?.backfill
       ? (id) => void commands.backfill(id).catch(() => {})
+      : undefined,
+    onRenameFolder: rename
+      ? (mailboxId, name) =>
+          void rename
+            .call(engine, { mailboxId, name })
+            .catch(() => toast.error("Couldn't rename the folder."))
+      : undefined,
+    onDeleteFolder: remove
+      ? (mailboxId) =>
+          void remove
+            .call(engine, { mailboxId })
+            .catch(() => toast.error("Couldn't delete the folder."))
       : undefined,
   };
 }

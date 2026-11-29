@@ -47,8 +47,9 @@ export type MailListState =
 /** Which empty copy a view gets. */
 export function emptyPlace(view: MailView): MailEmptyPlace {
   if (view.kind === "unified") return view.role === "archive" ? "archive" : "other";
-  // Set aside's page draws its own empty line (MV4-6).
-  if (view.kind === "mailbox" || view.kind === "set_aside") return "other";
+  // Set aside's page and v4's Recently seen (MV4-9) draw their own empty lines.
+  if (view.kind === "mailbox" || view.kind === "set_aside" || view.kind === "recent")
+    return "other";
   return view.kind;
 }
 

@@ -21,6 +21,8 @@ export const MAIL_GO_VIEWS = {
   "email.go-drafts": { kind: "unified", role: "drafts" },
   // Mail v4 (MV4-6): the shell's `goTo` declines it outside v4.
   "email.go-set-aside": { kind: "set_aside" },
+  // Mail v4 (MV4-9): V4_ONLY_KEYS keeps g r out of today's Mail.
+  "email.go-recent": { kind: "recent" },
 } as const satisfies Partial<Record<MailKeyId, MailView>>;
 
 /** Where each tab chord goes (specs/mail-improve.md §6); `custom` is the first custom tab. */

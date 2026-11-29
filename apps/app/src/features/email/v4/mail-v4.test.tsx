@@ -134,7 +134,8 @@ async function mountMail(opts: { v4?: boolean; screener?: boolean; panelClosed?:
 const card = (side: "left" | "right") =>
   document.querySelector<HTMLElement>(`aside[data-side="${side}"]`);
 const places = () => screen.getByRole("navigation", { name: "Mail places" });
-const footer = () => screen.getByRole("navigation", { name: "Archived, deleted and spam" });
+const footer = () =>
+  screen.getByRole("navigation", { name: "Archived, deleted, spam and recently seen" });
 
 describe("flag off: today's Mail", () => {
   it("keeps its own rail, title row and hint line, and no shell cards", async () => {
@@ -208,10 +209,15 @@ describe("flag on: the frame (MV4-1)", () => {
     expect(rows.slice(0, 2)).toEqual(["Inbox", "New senders"]);
   });
 
-  it("puts Archived, Deleted and Spam in the footer; a click goes there and marks it", async () => {
+  it("puts Archived, Deleted, Spam and Recently seen in the footer; a click goes there and marks it", async () => {
     const { ui } = await mountMail({ v4: true });
     const items = within(footer()).getAllByRole("button");
-    expect(items.map((b) => b.getAttribute("aria-label"))).toEqual(["Archived", "Deleted", "Spam"]);
+    expect(items.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Archived",
+      "Deleted",
+      "Spam",
+      "Recently seen",
+    ]);
     const archived = within(footer()).getByRole("button", { name: "Archived" });
     expect(archived.getAttribute("aria-current")).toBeNull();
     fireEvent.click(archived);

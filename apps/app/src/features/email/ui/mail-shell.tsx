@@ -48,6 +48,7 @@ import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
 import type { V4AsideSlot } from "../v4/use-v4-aside";
 import type { V4OutboxState } from "../v4/use-v4-outbox";
+import { useV4Recent, v4PlaceRows } from "../v4/use-v4-places";
 import type { V4ReaderSlot } from "../v4/use-v4-reader";
 import {
   isStillRowId,
@@ -122,18 +123,6 @@ export { MAIL_TRIAGE_TOAST } from "./mail-shell-parts";
 
 /** Set aside is a place in Mail v4 on an engine that has the verb (MV4-6). */
 const asidePlace = (v4: boolean, engine: { setAside?: unknown } | null) => v4 && !!engine?.setAside;
-
-/** v4's Outbox reads the compose port (MV4-7): its rows and words while it shows, and
- *  the left panel's place (failed sends included) whenever v4 is on. */
-function outboxFor(v4: boolean, box: V4OutboxState | null, view: MailView) {
-  const on = v4 && box !== null;
-  const shown = on && view.kind === "outbox";
-  return {
-    rows: shown ? box : null,
-    extras: shown ? box.extras : null,
-    places: on ? { outboxCount: box.place.count, outboxFailed: box.place.failed } : {},
-  };
-}
 
 /** Today's list knows two densities: v4's Dense reads as Compact there. */
 const oneLineDensity = (d: MailDensity) => (d === "dense" ? "compact" : d);
@@ -298,7 +287,12 @@ export function MailShell({
   const scopedInbox = scopedInboxView(mailboxes, scoped);
   // v4 (MV4-2): Display, the saved searches' tabs and their rows.
   const [picked, setTab] = useState<MailTab>({ kind: "personal" });
-  const box = outboxFor(v4, v4Outbox, view);
+  const box = v4PlaceRows(
+    v4,
+    v4Outbox,
+    useV4Recent({ enabled: v4 && view.kind === "recent", engine, version }),
+    view,
+  );
   // v4: Mail's own search (MV4-8); its results stand in for the place's rows.
   const search = useV4Search({
     enabled: v4,
@@ -322,7 +316,7 @@ export function MailShell({
     saved: savedSearches,
     customTabs,
     picked,
-    // v4's Outbox lists the compose port's sends, not the engine's rows (MV4-7).
+    // v4's Outbox (the compose port's sends) and Recently seen aren't the engine's rows.
     placeRows: searchRowsOr(search, box.rows),
   });
   const { display, setDisplay, v4Tabs, tabs, tab, listTab, win, rows, loading } = src;
@@ -613,6 +607,7 @@ export function MailShell({
     view,
     tabbed,
     folderName,
+    mailboxes,
     display,
     setDisplay,
     v4Tabs,
@@ -685,9 +680,10 @@ export function MailShell({
     },
     openLegend: () => setLegend(true),
     intent,
-    // Set aside's page only in v4 on an engine that has it (MV4-6); today's Mail leaves g h.
+    // Set aside (on an engine that has it) and Recently seen only in v4; today's Mail leaves g h, g r.
     goTo: (v) => {
       if (v.kind === "set_aside" && !asidePlace(v4, engine)) return false;
+      if (v.kind === "recent" && !v4) return false;
       selectView(v);
     },
     selectAll,
