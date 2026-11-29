@@ -1,7 +1,9 @@
 //! The Tasks model (`apps/app/src/features/tasks/model.ts`, specs/native-tasks.md NT-2): the
 //! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
 
+pub mod change;
 pub mod check_off;
+mod dates;
 pub mod derived;
 mod helpers;
 pub mod memo;
@@ -9,10 +11,14 @@ pub mod order;
 pub mod positions;
 pub mod project_order;
 pub mod queue;
+pub mod recurrence;
 pub mod reorder;
+pub mod repeat;
+pub mod repeat_history;
 pub mod statuses;
 pub mod subtask_order;
 pub mod subtasks;
+pub mod write_plan;
 
 pub use helpers::{make_task, show_bucket_pill, spans_projects, GroupBy, NewTask};
 
