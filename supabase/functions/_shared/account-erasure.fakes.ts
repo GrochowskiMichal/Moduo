@@ -33,6 +33,16 @@ export function likeToRegExp(pattern: string): RegExp {
   return new RegExp(`^${body}$`, "is");
 }
 
+/** A row's column, or PostgREST's `col->>key` (a jsonb field as text). */
+function cell(row: Row, column: string): unknown {
+  const [col, key] = column.split("->>");
+  if (key === undefined) return row[col];
+  const json = row[col];
+  if (json == null || typeof json !== "object") return null;
+  const value = (json as Record<string, unknown>)[key];
+  return value == null ? null : String(value);
+}
+
 export class FakeQuery implements DbFilter {
   private readonly tests: ((row: Row) => boolean)[] = [];
   private window: [number, number] | null = null;
@@ -45,7 +55,7 @@ export class FakeQuery implements DbFilter {
   ) {}
 
   eq(column: string, value: string): DbFilter {
-    this.tests.push((row) => row[column] === value);
+    this.tests.push((row) => cell(row, column) === value);
     return this;
   }
 

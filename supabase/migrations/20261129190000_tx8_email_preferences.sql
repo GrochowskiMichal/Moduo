@@ -178,6 +178,22 @@ COMMENT ON FUNCTION public.email_build_updates_set(boolean) IS
 -- whose kind has a switch, sent to an account that turned that switch off, is
 -- 'skipped_pref'. Rows without an account (to_user_id NULL) and accounts with no
 -- email_preferences row send: both switches default to on.
+-- Guard: this replaces the claim as 20261008233000 wrote it (lost leases, then
+-- suppressions). If anything has re-cut it since, stop rather than drop that change.
+DO $guard$
+DECLARE
+  v_src text := (SELECT prosrc FROM pg_proc
+                  WHERE oid = 'public.email_outbox__claim(integer, integer)'::regprocedure);
+BEGIN
+  IF position('worker_lost' IN v_src) = 0
+     OR position('Due rows to a suppressed address are never sent' IN v_src) = 0
+     OR (position('skipped_pref' IN v_src) > 0
+         AND position('Due rows the recipient switched off' IN v_src) = 0) THEN
+    RAISE EXCEPTION 'email_outbox__claim is not the body TX-8 expects; merge its change into this migration first';
+  END IF;
+END
+$guard$;
+
 CREATE OR REPLACE FUNCTION public.email_outbox__claim(
   p_limit integer DEFAULT 10,
   p_lease_seconds integer DEFAULT 300

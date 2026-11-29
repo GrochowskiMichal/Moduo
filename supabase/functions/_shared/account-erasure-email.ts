@@ -46,7 +46,10 @@ export async function farewellFacts(
 /** Every email record of the account and its address but the do-not-email entry.
  *  Outbox rows to the account's id would go in the daily purge an hour later; rows to
  *  the address with no account id (a waitlist invite) would stay 30 days, so both go
- *  now. */
+ *  now. So do rows to other people that name this address in their payload: an
+ *  invite the person sent (B3 `inviter_email`) and the owner and removal notices
+ *  (B4/B5 `by_email`, TX-7); a queued one is dropped rather than sent naming a
+ *  deleted account. */
 export async function deleteEmailRecords(db: ErasureDb, user: AccountUser): Promise<void> {
   const email = user.email;
   await deleteRows(db, "email_outbox", (q) => q.eq("to_user_id", user.id));
@@ -54,7 +57,13 @@ export async function deleteEmailRecords(db: ErasureDb, user: AccountUser): Prom
   if (!email) return;
   await deleteRows(db, "email_outbox", (q) => q.eq("to_email", email));
   await deleteRows(db, "email_subscriptions", (q) => q.eq("email", email));
+  for (const field of PAYLOAD_ADDRESS_FIELDS) {
+    await deleteRows(db, "email_outbox", (q) => q.eq(`payload->>${field}`, email));
+  }
 }
+
+/** Payload fields that hold an address other than the recipient's (TX-7's B3–B5). */
+const PAYLOAD_ADDRESS_FIELDS = ["inviter_email", "by_email"] as const;
 
 /** After the auth delete and A2: the address's do-not-email entry. Never throws. A
  *  bounce or complaint on A2 itself doesn't bring it back (resend-webhook.ts). */

@@ -40,6 +40,19 @@ describe("deleteAccount — email records and the A2 email (TX-8)", () => {
     ]);
   });
 
+  it("erases other people's emails that name the address (an invite it sent, owner and removal notices)", async () => {
+    const { db, deps } = world();
+    db.tables.email_outbox.push(
+      { id: "invite-from-me", to_email: "guest@example.com", to_user_id: null, payload: { inviter_email: MY_EMAIL } },
+      { id: "owner-by-me", to_email: "other@example.com", to_user_id: OTHER, payload: { by_email: MY_EMAIL } },
+      { id: "invite-from-other", to_email: "guest@example.com", to_user_id: null, payload: { inviter_email: "other@example.com" } },
+    );
+
+    await deleteAccount(deps, me);
+
+    expect(ids(db.rows("email_outbox"))).toEqual(["out-4", "out-5", "invite-from-other"]);
+  });
+
   it("sends A2 once, after the auth user is gone and the email rows are erased", async () => {
     const { db, farewell, deps } = world();
     let seenAtSend: { userGone: boolean; outbox: unknown[] } | null = null;
