@@ -190,3 +190,59 @@ fn a_changed_task_redraws_its_row_only(cx: &mut TestAppContext) {
     let renamed = list.read_with(cx, |l, _| l.facts_of("t7")).unwrap();
     assert_eq!(renamed.title.as_ref(), "Renamed");
 }
+
+/// NT-14 (AC7, its part): the list shows each place. The centre reads the place
+/// (`plan-body.tsx` cases :111-197): the Inbox, a project, My tasks and All list their rows;
+/// Focus and Upcoming bring their own content later (NT-40, NT-36) and list nothing here.
+#[gpui::test]
+fn each_place_shows_its_rows(cx: &mut TestAppContext) {
+    let mut inbox = bucket("inbox-b", "Inbox");
+    inbox.is_system = true;
+    let in_inbox = Task {
+        bucket_id: "inbox-b".into(),
+        ..task(1)
+    };
+    let mine = Task {
+        assignee_id: Some("u1".into()),
+        ..task(2)
+    };
+    let theirs = Task {
+        assignee_id: Some("u2".into()),
+        bucket_id: "b2".into(),
+        ..task(3)
+    };
+    let mut snap = (*snapshot(vec![in_inbox, mine, theirs])).clone();
+    snap.buckets = Arc::new(vec![
+        inbox,
+        bucket("b1", "Acme rebrand"),
+        bucket("b2", "Ops"),
+    ]);
+    let snap = Arc::new(snap);
+    let rows = |place: &str| -> Vec<String> {
+        moduo_tasks_ui::list::place_tasks(&snap, place)
+            .into_iter()
+            .map(|t| t.id)
+            .collect()
+    };
+    assert_eq!(rows("inbox"), ["t1"]);
+    assert_eq!(rows("b1"), ["t2"]);
+    assert_eq!(rows("b2"), ["t3"]);
+    assert_eq!(rows("mine"), ["t2"]);
+    assert_eq!(rows("all"), ["t1", "t2", "t3"]);
+    assert!(rows("today").is_empty() && rows("upcoming").is_empty());
+
+    let (h, list) = mount(cx, snap.clone());
+    list.update(cx, |l, cx| l.set_place("b2", cx));
+    frame(cx, h);
+    cx.update_window(h, |_, w, _| {
+        assert!(
+            w.try_find("task-t3").is_some(),
+            "the project's row is drawn"
+        );
+        assert!(
+            w.try_find("task-t1").is_none(),
+            "another place's row is not"
+        );
+    })
+    .unwrap();
+}
