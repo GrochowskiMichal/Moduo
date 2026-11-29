@@ -37,6 +37,11 @@ impl Undos {
         id
     }
 
+    /// Every waiting Undo goes (sign-out).
+    pub fn clear(&self) {
+        self.waiting.borrow_mut().clear();
+    }
+
     /// The Undo for this id, once.
     pub fn take(&self, id: u64) -> Option<Undo> {
         self.waiting.borrow_mut().remove(&id)
@@ -75,7 +80,14 @@ pub async fn run(
 ) {
     match intent {
         ListIntent::ToggleDone(_) => {
-            if let Some(task) = snapshot_task {
+            let Some(task) = snapshot_task else { return };
+            // `activateTask` (task-context-menu.tsx :37-46): Done flips back; another closed
+            // task (Won't do) reopens to To do; an open one completes.
+            use moduo_contracts::vocab::TaskStatusCategory as C;
+            if task.category() == C::WontDo {
+                let target = moduo_tasks_core::statuses::StatusTarget::Category(C::Todo);
+                commands.set_task_status(&task.id, target).await;
+            } else {
                 commands.toggle_done(&task).await;
             }
         }

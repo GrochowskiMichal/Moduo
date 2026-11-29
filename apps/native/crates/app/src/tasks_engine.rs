@@ -318,6 +318,8 @@ async fn serve(
                     }
                 }
                 e.sockets.remove(&user);
+                // An Undo offered before sign-out would write through the ended session.
+                e.undos.clear();
                 let _ = done.send(());
             }
         }

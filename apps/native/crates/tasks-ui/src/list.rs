@@ -75,7 +75,7 @@ pub struct TaskList {
     on_intent: Option<OnIntent>,
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
-    editing: Option<(String, Entity<TextField>, Subscription)>,
+    editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
 }
 
 /// A write the list asks its owner for (NT-17).
@@ -240,32 +240,45 @@ impl TaskList {
             &field,
             window,
             move |l, _, e: &TextFieldEvent, w, cx| match e {
-                TextFieldEvent::Commit(v) => {
-                    let next = v.trim().to_string();
-                    let id = l.editing.as_ref().map(|(id, ..)| id.clone());
-                    l.end_edit(w, cx);
-                    if let Some(id) = id {
-                        let old = l.kept.get(&id).map(|k| k.task.title.clone());
-                        if !next.is_empty() && old.as_deref() != Some(next.as_str()) {
-                            l.intent(ListIntent::Rename { id, title: next }, w, cx);
-                        }
-                    }
-                }
-                TextFieldEvent::Cancel => l.end_edit(w, cx),
+                TextFieldEvent::Commit(_) => l.finish_edit(true, true, w, cx),
+                TextFieldEvent::Cancel => l.finish_edit(false, true, w, cx),
                 TextFieldEvent::Change(_) => {}
             },
         );
         let handle = field.read(cx).focus_handle(cx);
+        // Focus leaving the field ends the edit (`TitleEditor`'s blur), saving a change, and
+        // leaves focus where it went.
+        let blur = cx.on_blur(&handle, window, |l, w, cx| {
+            l.finish_edit(true, false, w, cx)
+        });
         handle.focus(window, cx);
-        self.editing = Some((id, field, sub));
+        self.editing = Some((id, field, vec![sub, blur]));
         cx.notify();
     }
 
-    fn end_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editing.take().is_some() {
-            self.focus_handle(cx).focus(window, cx);
-            cx.notify();
+    /// Ends the edit once: saves a trimmed, changed title when `commit`, and hands focus back to
+    /// the list when `refocus` (Enter, Esc; not a blur to somewhere else).
+    fn finish_edit(
+        &mut self,
+        commit: bool,
+        refocus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((id, field, _subs)) = self.editing.take() else {
+            return;
+        };
+        if commit {
+            let next = field.read(cx).value(cx).trim().to_string();
+            let old = self.kept.get(&id).map(|k| k.task.title.clone());
+            if !next.is_empty() && old.as_deref() != Some(next.as_str()) {
+                self.intent(ListIntent::Rename { id, title: next }, window, cx);
+            }
         }
+        if refocus {
+            self.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
     }
 
     /// The task being edited, if any.
@@ -451,6 +464,13 @@ impl TaskList {
         }
         self.kept = kept;
         self.rows = Rc::new(rows);
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|(id, ..)| !self.kept.contains_key(id))
+        {
+            self.editing = None;
+        }
         let queued: HashSet<String> = (*data.queued_task_ids).clone();
         let claims = data.queue_claims.clone();
         let ctx = RowColumnsContext {
@@ -554,15 +574,10 @@ impl Render for TaskList {
             .as_ref()
             .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
         let can_edit = self.can_edit;
-        let done_of: Rc<HashMap<String, bool>> = Rc::new(
+        let done_of: Rc<HashMap<String, ToggleLabel>> = Rc::new(
             self.kept
                 .iter()
-                .map(|(id, k)| {
-                    (
-                        id.clone(),
-                        k.task.status == moduo_contracts::vocab::TaskStatus::Done,
-                    )
-                })
+                .map(|(id, k)| (id.clone(), toggle_label(&k.task)))
                 .collect(),
         );
         let body = if !self.snapshot.loaded {
@@ -578,14 +593,23 @@ impl Render for TaskList {
                     return task_row_editing(f, field.clone(), selected, cx);
                 }
                 let (id, this) = (f.id.to_string(), this.clone());
-                let row = task_row(f, &columns, cx).selected(selected).on_click({
-                    let (id, this) = (id.clone(), this.clone());
-                    move |w, cx| {
-                        let id = id.clone();
-                        this.update(cx, |l, cx| l.click(id, w, cx)).ok();
-                    }
-                });
-                let done = done_of.get(&id).copied().unwrap_or(false);
+                let row = task_row(f, &columns, cx)
+                    .selected(selected)
+                    .on_click({
+                        let (id, this) = (id.clone(), this.clone());
+                        move |w, cx| {
+                            let id = id.clone();
+                            this.update(cx, |l, cx| l.click(id, w, cx)).ok();
+                        }
+                    })
+                    .on_double_click({
+                        let (id, this) = (id.clone(), this.clone());
+                        move |w, cx| {
+                            let id = id.clone();
+                            this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
+                        }
+                    });
+                let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
                 ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
                     row_menu(&id, done, can_edit, &this)
                 })
@@ -637,7 +661,24 @@ fn task_row_editing(
 
 /// The row's menu (`task-context-menu.tsx` :128-220, its NT-17 part): Rename, Mark done or Mark not
 /// done, Delete, on the pressed row. Without edit rights the write items are disabled.
-fn row_menu(id: &str, done: bool, can_edit: bool, list: &WeakEntity<TaskList>) -> MenuModel {
+/// The menu's status item: "Mark not done" on a done task, "Reopen" on another closed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToggleLabel {
+    MarkDone,
+    MarkNotDone,
+    Reopen,
+}
+
+fn toggle_label(t: &Task) -> ToggleLabel {
+    use moduo_contracts::vocab::TaskStatusCategory as C;
+    match t.category() {
+        C::Done => ToggleLabel::MarkNotDone,
+        C::WontDo => ToggleLabel::Reopen,
+        _ => ToggleLabel::MarkDone,
+    }
+}
+
+fn row_menu(id: &str, done: ToggleLabel, can_edit: bool, list: &WeakEntity<TaskList>) -> MenuModel {
     let rename = {
         let (id, list) = (id.to_string(), list.clone());
         MenuItem::action("row-rename", "Rename")
@@ -650,13 +691,20 @@ fn row_menu(id: &str, done: bool, can_edit: bool, list: &WeakEntity<TaskList>) -
     };
     let toggle = {
         let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action("row-done", if done { "Mark not done" } else { "Mark done" })
-            .disabled(!can_edit)
-            .on_select(move |w, cx| {
-                let id = id.clone();
-                list.update(cx, |l, cx| l.intent(ListIntent::ToggleDone(id), w, cx))
-                    .ok();
-            })
+        MenuItem::action(
+            "row-done",
+            match done {
+                ToggleLabel::MarkDone => "Mark done",
+                ToggleLabel::MarkNotDone => "Mark not done",
+                ToggleLabel::Reopen => "Reopen",
+            },
+        )
+        .disabled(!can_edit)
+        .on_select(move |w, cx| {
+            let id = id.clone();
+            list.update(cx, |l, cx| l.intent(ListIntent::ToggleDone(id), w, cx))
+                .ok();
+        })
     };
     let delete = {
         let (id, list) = (id.to_string(), list.clone());

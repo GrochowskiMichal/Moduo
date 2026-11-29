@@ -467,3 +467,47 @@ fn without_edit_rights_the_keys_write_nothing(cx: &mut TestAppContext) {
     })
     .unwrap();
 }
+
+// ---- NT-17 review: blur ends the edit; a double press edits; Won't do offers Reopen.
+
+#[gpui::test]
+fn clicking_another_row_ends_the_edit(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let (log, _) = wire_intents(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t4", cx));
+    press(cx, h, "e");
+    act(cx, h, |w, cx| w.click("task-t8", cx));
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(
+            w.try_find("task-t4-editor").is_none(),
+            "no editor left open"
+        );
+    })
+    .unwrap();
+    assert!(log.borrow().is_empty(), "an unchanged title writes nothing");
+    press(cx, h, "e");
+    act(cx, h, |w, cx| w.input("  ", cx));
+    press(cx, h, "enter");
+    assert!(
+        log.borrow().is_empty(),
+        "trailing spaces only: unchanged after trim"
+    );
+    press(cx, h, "j");
+    assert_eq!(
+        cursor(cx, &host).as_deref(),
+        Some("t9"),
+        "Enter hands the keys back"
+    );
+}
+
+#[gpui::test]
+fn a_double_press_edits_the_title(cx: &mut TestAppContext) {
+    let (h, _) = mount(cx, 20);
+    act(cx, h, |w, cx| w.double_click("task-t3", cx));
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert!(w.find("task-t3-editor").focused() == Some(true));
+    })
+    .unwrap();
+}

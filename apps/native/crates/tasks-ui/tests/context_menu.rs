@@ -242,3 +242,28 @@ fn without_edit_rights_the_write_items_do_nothing(cx: &mut TestAppContext) {
     }
     assert!(log.borrow().is_empty());
 }
+
+#[gpui::test]
+fn a_wont_do_row_offers_reopen(cx: &mut TestAppContext) {
+    cx.update(moduo_ui::init);
+    cx.update(bind);
+    let mut tasks: Vec<Task> = (0..3).map(task).collect();
+    tasks[1].status = TaskStatus::Archived;
+    let snap = Arc::new(snapshot(tasks));
+    let window = cx.add_window(move |_, cx| {
+        let list = cx.new(|_| TaskList::new(snap, clock()));
+        Host {
+            plan: PlanState::open("w", None, None, false),
+            list,
+        }
+    });
+    window.update(cx, |_, w, _| w.activate_window()).unwrap();
+    let h: AnyWindowHandle = window.into();
+    cx.run_until_parked();
+    right_click(cx, h, "task-t1");
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        assert_eq!(w.find("row-done").label(), Some("Reopen"));
+    })
+    .unwrap();
+}

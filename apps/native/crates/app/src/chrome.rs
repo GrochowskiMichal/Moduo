@@ -185,7 +185,7 @@ impl Chrome {
             }
         } else if let Some(frame) = &self.tasks {
             let id = ws.id.clone();
-            let can_edit = can_edit_tasks(&ws);
+            let can_edit = can_edit_tasks(&ws, cx);
             frame.update(cx, |f, cx| {
                 f.open_workspace(&id, cx);
                 f.set_can_edit(can_edit, cx);
@@ -230,7 +230,7 @@ impl Chrome {
             Some(f) => f.clone(),
             None => {
                 let (user, ws) = (self.person.id.clone(), self.workspace().id.clone());
-                let can_edit = can_edit_tasks(self.workspace());
+                let can_edit = can_edit_tasks(self.workspace(), cx);
                 let f = cx.new(|cx| {
                     let mut f = crate::tasks_frame::TasksFrame::new(&user, &ws, cx);
                     f.set_can_edit(can_edit, cx);
@@ -583,10 +583,15 @@ pub fn window_actions<E: InteractiveElement>(el: E) -> E {
 #[allow(unused)]
 fn _assert_gpui(_: gpui::Pixels) {}
 
-/// Edit rights to Tasks in a workspace (a viewer sees the List's write controls disabled).
-fn can_edit_tasks(ws: &crate::workspaces::Workspace) -> bool {
-    matches!(
-        ws.access(Module::Tasks),
-        crate::workspaces::Access::Edit | crate::workspaces::Access::Admin
-    )
+/// Edit rights to Tasks in a workspace (a viewer sees the List's write controls disabled), and
+/// none in a build the server holds read-only (`min_build`).
+fn can_edit_tasks(ws: &crate::workspaces::Workspace, cx: &App) -> bool {
+    let read_only = cx
+        .try_global::<crate::tasks_frame::TasksConnection>()
+        .is_some_and(|c| c.client.read_only());
+    !read_only
+        && matches!(
+            ws.access(Module::Tasks),
+            crate::workspaces::Access::Edit | crate::workspaces::Access::Admin
+        )
 }
