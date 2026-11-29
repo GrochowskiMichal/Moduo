@@ -18,6 +18,7 @@ INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system) VALUES
   (test.id('P'), test.id('W'), test.id('owner'), 'Project HV16-SECRET', false),
   (test.id('PE'), test.id('W'), test.id('owner'), 'Empty project HV16-SECRET', false),
   (test.id('PO'), test.id('W'), test.id('owner'), 'Owner only HV16-SECRET', false),
+  (test.id('PV'), test.id('W'), test.id('owner'), 'Team project', false),
   (test.id('P2'), test.id('W2'), test.id('outsider'), 'Outsider project', false);
 INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status) VALUES
   (test.id('T'), test.id('W'), test.id('P'), test.id('owner'), 'Task HV16-SECRET', 'todo');
@@ -31,6 +32,21 @@ INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, su
 SELECT test.id('W'), r.t, test.id(r.n), 'member', test.id(s.p), s.l, test.id('owner')
 FROM (VALUES ('bucket', 'P'), ('bucket', 'PE'), ('note', 'N'), ('contact', 'C')) AS r(t, n),
      (VALUES ('viewer', 'view'), ('editor', 'edit'), ('capped', 'edit')) AS s(p, l);
+-- PV: the whole team can view it, only the owner can edit it.
+INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by)
+VALUES (test.id('W'), 'bucket', test.id('PV'), 'workspace', NULL, 'view', test.id('owner'));
+
+-- P's section and status, a workspace status, P's (private) area and a shared one.
+INSERT INTO public.areas (id, workspace_id, name, shared, created_by) VALUES
+  (test.id('AR'), test.id('W'), 'Area of P', false, test.id('owner')),
+  (test.id('ARS'), test.id('W'), 'Shared area', true, test.id('owner'));
+UPDATE public.buckets SET area_id = test.id('AR') WHERE id = test.id('P');
+INSERT INTO public.sections (id, workspace_id, project_id, name, position) VALUES
+  (test.id('SE'), test.id('W'), test.id('P'), 'Section of P', 1),
+  (test.id('SEX'), test.id('W2'), test.id('P'), 'Filed elsewhere', 2);
+INSERT INTO public.project_statuses (id, workspace_id, project_id, category, name, position) VALUES
+  (test.id('ST'), test.id('W'), test.id('P'), 'todo', 'Status of P', 90),
+  (test.id('STW'), test.id('W'), NULL, 'todo', 'Workspace status', 90);
 
 -- A private channel with owner, editor and viewer; a public one.
 SET LOCAL session_replication_role = replica;
