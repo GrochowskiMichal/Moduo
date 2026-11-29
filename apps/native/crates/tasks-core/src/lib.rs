@@ -17,6 +17,7 @@ pub mod recurrence;
 pub mod reorder;
 pub mod repeat;
 pub mod repeat_history;
+pub mod selection;
 pub mod sidebar;
 pub mod statuses;
 pub mod subtask_order;

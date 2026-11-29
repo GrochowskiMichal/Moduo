@@ -1,0 +1,16 @@
+//! The List's movement keys (`list-keys.ts` `listKeyAction`: ↓ j next, ↑ k prev, Esc), as actions
+//! the app's registry binds in the `Tasks` scope (`moduo_app::hotkeys`, NF-28).
+//!
+//! The traps this file exists for:
+//!   - **Modified keys aren't the List's** (`docs/decisions/tasks.md`, TV-Q1): only bare keys bind
+//!     here; ⌘/Ctrl/Alt combos stay the app's and the OS's.
+//!   - **A field or a menu keeps its keys**: the registry binds these minus text fields
+//!     (`!Input`), and a menu handles its own arrows and Esc before they reach the List.
+//!   - Keys that change data arrive with NT-17 on; the multi-selection's with NT-31.
+
+use moduo_ui::gpui::{self, actions};
+
+actions!(tasks, [CursorNext, CursorPrev, ClearCursor]);
+
+/// The key context the List's container sets: the registry's `tasks` scope.
+pub const KEY_CONTEXT: &str = "Tasks";
