@@ -8,6 +8,7 @@ import type {
   DbFilter,
   DbResult,
   ErasureDb,
+  ErasureDeps,
   ErasureFarewell,
   ErasureStripe,
   FarewellEmail,
