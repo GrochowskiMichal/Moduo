@@ -135,6 +135,8 @@ fn bind(cx: &mut App) {
         KeyBinding::new("e", EditTitle, Some(&p)),
         KeyBinding::new("cmd-backspace", DeleteTask, Some(&p)),
         KeyBinding::new("cmd-delete", DeleteTask, Some(&p)),
+        KeyBinding::new("shift-s", moduo_tasks_ui::keys::OpenStatus, Some(&p)),
+        KeyBinding::new("b", moduo_tasks_ui::keys::OpenProject, Some(&p)),
     ]);
 }
 
@@ -510,4 +512,43 @@ fn a_double_press_edits_the_title(cx: &mut TestAppContext) {
         assert!(w.find("task-t3-editor").focused() == Some(true));
     })
     .unwrap();
+}
+
+// ---- NT-21: ⇧S opens the status menu, b the project picker, on the cursor row (AC8).
+
+#[gpui::test]
+fn shift_s_and_b_open_their_pickers_on_the_cursor_row(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, 20);
+    let log: Rc<RefCell<Vec<moduo_tasks_ui::edit::TaskEdit>>> = Rc::default();
+    let l = log.clone();
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |list, _| {
+            list.on_edit(move |e, _, _| l.borrow_mut().push(e))
+        });
+    });
+    act(cx, h, |w, cx| w.click("task-t3", cx));
+    press(cx, h, "shift-s");
+    act(cx, h, |w, cx| w.click("status-done", cx));
+    assert_eq!(
+        *log.borrow(),
+        vec![moduo_tasks_ui::edit::TaskEdit::Status {
+            id: "t3".into(),
+            target: moduo_tasks_core::statuses::StatusTarget::Category(
+                moduo_contracts::vocab::TaskStatusCategory::Done
+            ),
+        }]
+    );
+    press(cx, h, "b");
+    act(cx, h, |w, cx| w.click("project-b1", cx));
+    assert_eq!(
+        log.borrow().last(),
+        Some(&moduo_tasks_ui::edit::TaskEdit::Patch {
+            id: "t3".into(),
+            change: moduo_tasks_core::change::TaskChange {
+                bucket_id: Some("b1".into()),
+                ..Default::default()
+            },
+        })
+    );
 }
