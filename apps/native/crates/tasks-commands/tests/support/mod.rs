@@ -354,6 +354,37 @@ impl TasksServer for Fake {
 }
 
 impl CommandServer for Fake {
+    async fn update_project(
+        &self,
+        _ws: &str,
+        project_id: &str,
+        patch: &serde_json::Map<String, Value>,
+    ) -> Result<Value, ServerError> {
+        ticks_inner().await;
+        self.0.log.borrow_mut().push(format!(
+            "project {project_id} {}",
+            Value::Object(patch.clone())
+        ));
+        let mut tables = self.0.tables.borrow_mut();
+        let buckets = tables.entry(SyncTable::Buckets).or_default();
+        let row = buckets
+            .iter_mut()
+            .find(|b| s(b, "id") == project_id)
+            .ok_or_else(|| ServerError::Refused("Project not found.".into()))?;
+        if let Some(a) = patch.get("archived_at") {
+            let at = if a.is_null() {
+                Value::Null
+            } else {
+                json!("2026-10-20T10:00:00.000Z")
+            };
+            row["archived_at"] = at;
+        }
+        for (k, v) in patch.iter().filter(|(k, _)| k.as_str() != "archived_at") {
+            row[k] = v.clone();
+        }
+        Ok(row.clone())
+    }
+
     async fn update_task(
         &self,
         _ws: &str,
