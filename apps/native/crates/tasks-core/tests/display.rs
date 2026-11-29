@@ -107,18 +107,36 @@ fn defaults_standard_rows_board_by_status_all_by_project_mine_by_status() {
 #[test]
 fn timeline_opens_all_at_quarter_by_area_project_at_month_by_section() {
     let all = defaults("all");
-    assert_eq!((all.timeline_zoom, all.timeline_group), (TimelineZoom::Quarter, TimelineGroup::Area));
+    assert_eq!(
+        (all.timeline_zoom, all.timeline_group),
+        (TimelineZoom::Quarter, TimelineGroup::Area)
+    );
     let project = defaults("b-42");
-    assert_eq!((project.timeline_zoom, project.timeline_group), (TimelineZoom::Month, TimelineGroup::Section));
+    assert_eq!(
+        (project.timeline_zoom, project.timeline_group),
+        (TimelineZoom::Month, TimelineGroup::Section)
+    );
     let mine = defaults("mine");
-    assert_eq!((mine.timeline_zoom, mine.timeline_group), (TimelineZoom::Month, TimelineGroup::Project));
-    let student = tasks_display_defaults("b-42", RowPreset::Standard, TimelineRoleDefaults { due_per_week: true });
+    assert_eq!(
+        (mine.timeline_zoom, mine.timeline_group),
+        (TimelineZoom::Month, TimelineGroup::Project)
+    );
+    let student = tasks_display_defaults(
+        "b-42",
+        RowPreset::Standard,
+        TimelineRoleDefaults { due_per_week: true },
+    );
     assert_eq!(student.timeline_show, vec![TimelineShow::DuePerWeek]);
 }
 
 #[test]
 fn scope_without_stored_layout_starts_with_the_old_workspace_wide_one() {
-    assert_eq!(tasks_view_defaults("b1", Some(TaskLayout::Board), None, None).display.layout, TaskLayout::Board);
+    assert_eq!(
+        tasks_view_defaults("b1", Some(TaskLayout::Board), None, None)
+            .display
+            .layout,
+        TaskLayout::Board
+    );
     assert_eq!(view_defaults("b1").display.layout, TaskLayout::List);
     assert!(view_defaults("b1").filters.is_empty());
 }
@@ -171,7 +189,10 @@ fn falls_back_to_the_defaults_for_anything_it_does_not_know() {
         "detailedColumns": "all",
         "filters": [{ "dimension": "mood", "operator": "is", "values": ["happy"] }, "junk"],
     });
-    let mut expected = TasksViewPrefs { display: tasks_display_base(), filters: vec![] };
+    let mut expected = TasksViewPrefs {
+        display: tasks_display_base(),
+        filters: vec![],
+    };
     expected.display.group = GroupBy::Section;
     expected.display.timeline_group = TimelineGroup::Section;
     expected.display.properties = vec![RowProperty::Priority];
@@ -189,29 +210,53 @@ fn falls_back_to_the_defaults_for_anything_it_does_not_know() {
 fn project_grouping_only_across_projects_even_from_storage() {
     let stored = json!({ "group": "bucket", "boardGroup": "bucket" });
     let one = sanitize(stored.clone(), "b1").display;
-    assert_eq!((one.group, one.board_group), (GroupBy::Section, BoardGroupBy::Status));
+    assert_eq!(
+        (one.group, one.board_group),
+        (GroupBy::Section, BoardGroupBy::Status)
+    );
     let all = sanitize(stored, "all").display;
-    assert_eq!((all.group, all.board_group), (GroupBy::Bucket, BoardGroupBy::Bucket));
+    assert_eq!(
+        (all.group, all.board_group),
+        (GroupBy::Bucket, BoardGroupBy::Bucket)
+    );
 }
 
 #[test]
 fn section_grouping_only_inside_one_project_even_from_storage() {
-    assert_eq!(sanitize(json!({ "group": "section" }), "all").display.group, GroupBy::Bucket);
-    assert_eq!(sanitize(json!({ "group": "section" }), "b1").display.group, GroupBy::Section);
-    assert_eq!(sanitize(json!({ "group": "team" }), "all").display.group, GroupBy::Team);
+    assert_eq!(
+        sanitize(json!({ "group": "section" }), "all").display.group,
+        GroupBy::Bucket
+    );
+    assert_eq!(
+        sanitize(json!({ "group": "section" }), "b1").display.group,
+        GroupBy::Section
+    );
+    assert_eq!(
+        sanitize(json!({ "group": "team" }), "all").display.group,
+        GroupBy::Team
+    );
 }
 
 #[test]
 fn v2_groupings_fall_back_to_the_scope_default() {
     for group in ["tag", "energy", "time", "due", "scheduled"] {
-        assert_eq!(sanitize(json!({ "group": group }), "mine").display.group, GroupBy::Status);
+        assert_eq!(
+            sanitize(json!({ "group": group }), "mine").display.group,
+            GroupBy::Status
+        );
     }
 }
 
 #[test]
 fn is_remembered_per_workspace_and_scope() {
-    assert_eq!(tasks_display_key("w1", "inbox").as_deref(), Some("moduo:tasks:view:w1:inbox"));
-    assert_eq!(tasks_display_key("w1", "b-42").as_deref(), Some("moduo:tasks:view:w1:b-42"));
+    assert_eq!(
+        tasks_display_key("w1", "inbox").as_deref(),
+        Some("moduo:tasks:view:w1:inbox")
+    );
+    assert_eq!(
+        tasks_display_key("w1", "b-42").as_deref(),
+        Some("moduo:tasks:view:w1:b-42")
+    );
     assert_eq!(tasks_display_key("", "inbox"), None);
 }
 
@@ -221,22 +266,47 @@ fn is_remembered_per_workspace_and_scope() {
 fn the_list_controls() {
     assert_eq!(
         list_ids("inbox", TaskLayout::List),
-        vec!["layout", "group", "order", "completed", "subtasks", "rows", "properties"]
+        vec![
+            "layout",
+            "group",
+            "order",
+            "completed",
+            "subtasks",
+            "rows",
+            "properties"
+        ]
     );
 }
 
 #[test]
 fn columns_joins_only_the_lists_detailed_rows() {
     for scope in ["b1", "all", "inbox", "upcoming", "today"] {
-        assert_eq!(control_ids(scope, TaskLayout::List, RowPreset::Detailed).last(), Some(&"detailedColumns"));
-        assert!(!control_ids(scope, TaskLayout::List, RowPreset::Standard).contains(&"detailedColumns"));
-        assert!(!control_ids(scope, TaskLayout::Board, RowPreset::Detailed).contains(&"detailedColumns"));
-        assert!(!control_ids(scope, TaskLayout::Timeline, RowPreset::Detailed).contains(&"detailedColumns"));
+        assert_eq!(
+            control_ids(scope, TaskLayout::List, RowPreset::Detailed).last(),
+            Some(&"detailedColumns")
+        );
+        assert!(
+            !control_ids(scope, TaskLayout::List, RowPreset::Standard).contains(&"detailedColumns")
+        );
+        assert!(!control_ids(scope, TaskLayout::Board, RowPreset::Detailed)
+            .contains(&"detailedColumns"));
+        assert!(
+            !control_ids(scope, TaskLayout::Timeline, RowPreset::Detailed)
+                .contains(&"detailedColumns")
+        );
     }
-    let controls = tasks_display_controls("b1", TaskLayout::List, GroupChoices::ALL, RowPreset::Detailed);
+    let controls = tasks_display_controls(
+        "b1",
+        TaskLayout::List,
+        GroupChoices::ALL,
+        RowPreset::Detailed,
+    );
     let columns = controls.last().unwrap();
     assert_eq!(columns.label, "Columns");
-    assert_eq!(option_labels(columns), vec!["ID", "Project", "Status", "Time", "Waiting on", "Updated"]);
+    assert_eq!(
+        option_labels(columns),
+        vec!["ID", "Project", "Status", "Time", "Waiting on", "Updated"]
+    );
 }
 
 #[test]
@@ -251,14 +321,25 @@ fn columns_starts_with_project_only_across_projects_and_updated_off() {
         assert_eq!(defaults(scope).detailed_columns, inside);
     }
     let old = json!({ "layout": "list", "rows": "detailed", "properties": ["priority"] });
-    assert_eq!(sanitize(old.clone(), "b-42").display.detailed_columns, inside);
+    assert_eq!(
+        sanitize(old.clone(), "b-42").display.detailed_columns,
+        inside
+    );
     assert_eq!(sanitize(old, "all").display.detailed_columns, across);
-    assert!(sanitize(json!({ "detailedColumns": [] }), "all").display.detailed_columns.is_empty());
+    assert!(sanitize(json!({ "detailedColumns": [] }), "all")
+        .display
+        .detailed_columns
+        .is_empty());
 }
 
 #[test]
 fn rows_is_standard_detailed() {
-    let controls = tasks_display_controls("b1", TaskLayout::List, GroupChoices::ALL, RowPreset::Standard);
+    let controls = tasks_display_controls(
+        "b1",
+        TaskLayout::List,
+        GroupChoices::ALL,
+        RowPreset::Standard,
+    );
     let rows = controls.iter().find(|c| c.id == "rows").unwrap();
     assert_eq!(rows.label, "Rows");
     assert_eq!(option_labels(rows), vec!["Standard", "Detailed"]);
@@ -267,11 +348,22 @@ fn rows_is_standard_detailed() {
 #[test]
 fn group_by_choices_never_tag_or_energy() {
     let groups = |scope: &str, teams: bool| {
-        let controls = tasks_display_controls(scope, TaskLayout::List, GroupChoices { teams, areas: true }, RowPreset::Standard);
+        let controls = tasks_display_controls(
+            scope,
+            TaskLayout::List,
+            GroupChoices { teams, areas: true },
+            RowPreset::Standard,
+        );
         option_labels(controls.iter().find(|c| c.id == "group").unwrap())
     };
-    assert_eq!(groups("all", true), vec!["Status", "Priority", "Assignee", "Team", "Date", "Project", "None"]);
-    assert_eq!(groups("b1", true), vec!["Section", "Status", "Priority", "Assignee", "Team", "Date", "None"]);
+    assert_eq!(
+        groups("all", true),
+        vec!["Status", "Priority", "Assignee", "Team", "Date", "Project", "None"]
+    );
+    assert_eq!(
+        groups("b1", true),
+        vec!["Section", "Status", "Priority", "Assignee", "Team", "Date", "None"]
+    );
     assert!(!groups("b1", false).contains(&"Team"));
     let every: Vec<&str> = GROUP_BYS.iter().map(|g| group_label(*g)).collect();
     for gone in ["Tag", "Energy", "Time", "Due date", "Scheduled", "Bucket"] {
@@ -283,19 +375,64 @@ fn group_by_choices_never_tag_or_energy() {
 fn the_board_says_group_by_never_columns_lanes_rows_and_description_too() {
     assert_eq!(
         list_ids("all", TaskLayout::Board),
-        vec!["layout", "boardGroup", "boardLanes", "order", "completed", "subtasks", "rows", "properties", "cardDescription"]
+        vec![
+            "layout",
+            "boardGroup",
+            "boardLanes",
+            "order",
+            "completed",
+            "subtasks",
+            "rows",
+            "properties",
+            "cardDescription"
+        ]
     );
     let option = |scope: &str, id: &str, teams: bool, areas: bool| {
-        let controls = tasks_display_controls(scope, TaskLayout::Board, GroupChoices { teams, areas }, RowPreset::Standard);
+        let controls = tasks_display_controls(
+            scope,
+            TaskLayout::Board,
+            GroupChoices { teams, areas },
+            RowPreset::Standard,
+        );
         option_labels(controls.iter().find(|c| c.id == id).unwrap())
     };
-    assert_eq!(option("all", "boardGroup", true, true), vec!["Status", "Assignee", "Team", "Priority", "Project", "Area", "Waiting on"]);
-    assert_eq!(option("b1", "boardGroup", true, true), vec!["Status", "Section", "Assignee", "Team", "Priority", "Waiting on"]);
+    assert_eq!(
+        option("all", "boardGroup", true, true),
+        vec![
+            "Status",
+            "Assignee",
+            "Team",
+            "Priority",
+            "Project",
+            "Area",
+            "Waiting on"
+        ]
+    );
+    assert_eq!(
+        option("b1", "boardGroup", true, true),
+        vec![
+            "Status",
+            "Section",
+            "Assignee",
+            "Team",
+            "Priority",
+            "Waiting on"
+        ]
+    );
     assert!(!option("b1", "boardGroup", false, true).contains(&"Team"));
     assert!(!option("all", "boardGroup", true, false).contains(&"Area"));
-    assert_eq!(option("all", "boardLanes", true, true), vec!["None", "Assignee", "Priority", "Project", "Team"]);
-    assert_eq!(option("b1", "boardLanes", false, true), vec!["None", "Assignee", "Priority"]);
-    assert_eq!(option("all", "cardDescription", true, true), vec!["Hidden", "Preview"]);
+    assert_eq!(
+        option("all", "boardLanes", true, true),
+        vec!["None", "Assignee", "Priority", "Project", "Team"]
+    );
+    assert_eq!(
+        option("b1", "boardLanes", false, true),
+        vec!["None", "Assignee", "Priority"]
+    );
+    assert_eq!(
+        option("all", "cardDescription", true, true),
+        vec!["Hidden", "Preview"]
+    );
     let labels = |scope: &str, layout: TaskLayout| -> Vec<&'static str> {
         tasks_display_controls(scope, layout, GroupChoices::ALL, RowPreset::Standard)
             .iter()
@@ -312,22 +449,42 @@ fn the_board_says_group_by_never_columns_lanes_rows_and_description_too() {
 fn stored_board_grouping_a_scope_cannot_offer_falls_back_to_status() {
     let stored = json!({ "boardGroup": "section", "boardLanes": "bucket" });
     let all = sanitize(stored.clone(), "all").display;
-    assert_eq!((all.board_group, all.board_lanes), (BoardGroupBy::Status, BoardLanes::Bucket));
+    assert_eq!(
+        (all.board_group, all.board_lanes),
+        (BoardGroupBy::Status, BoardLanes::Bucket)
+    );
     let one = sanitize(stored, "b1").display;
-    assert_eq!((one.board_group, one.board_lanes), (BoardGroupBy::Section, BoardLanes::None));
+    assert_eq!(
+        (one.board_group, one.board_lanes),
+        (BoardGroupBy::Section, BoardLanes::None)
+    );
 }
 
 #[test]
 fn the_queue_is_a_line_up() {
-    assert_eq!(list_ids("today", TaskLayout::List), vec!["layout", "rows", "properties"]);
-    assert_eq!(list_ids("today", TaskLayout::Board), vec!["layout", "rows", "properties", "cardDescription"]);
+    assert_eq!(
+        list_ids("today", TaskLayout::List),
+        vec!["layout", "rows", "properties"]
+    );
+    assert_eq!(
+        list_ids("today", TaskLayout::Board),
+        vec!["layout", "rows", "properties", "cardDescription"]
+    );
 }
 
 #[test]
 fn the_timeline_has_its_own_controls() {
     assert_eq!(
         list_ids("inbox", TaskLayout::Timeline),
-        vec!["layout", "timelineGroup", "completed", "colorBy", "timelineDeps", "timelineShow", "timelineSubtasks"]
+        vec![
+            "layout",
+            "timelineGroup",
+            "completed",
+            "colorBy",
+            "timelineDeps",
+            "timelineShow",
+            "timelineSubtasks"
+        ]
     );
     assert_eq!(defaults("inbox").timeline_deps, TimelineDeps::Selected);
 }
@@ -398,20 +555,32 @@ fn titles_a_to_z_numbers_in_order_statuses_in_progress_first() {
     t2.title = "step 2".into();
     let mut blank = task("blank");
     blank.title = String::new();
-    assert_eq!(ordered(&[t10, blank, t2], TaskOrder::Title, ASC), ["t2", "t10", "blank"]);
+    assert_eq!(
+        ordered(&[t10, blank, t2], TaskOrder::Title, ASC),
+        ["t2", "t10", "blank"]
+    );
     let mut todo = task("todo");
     todo.status = TaskStatus::Todo;
     let mut doing = task("doing");
     doing.status = TaskStatus::InProgress;
     let mut done = task("done");
     done.status = TaskStatus::Done;
-    assert_eq!(ordered(&[done, todo, doing], TaskOrder::Status, ASC), ["doing", "todo", "done"]);
+    assert_eq!(
+        ordered(&[done, todo, doing], TaskOrder::Status, ASC),
+        ["doing", "todo", "done"]
+    );
 }
 
 #[test]
 fn descending_turns_a_sort_around_and_no_value_stays_last() {
-    assert_eq!(ordered(&abc(), TaskOrder::Due, OrderDirection::Desc), ["a", "c", "b"]);
-    assert_eq!(ordered(&abc(), TaskOrder::Priority, OrderDirection::Desc), ["a", "b", "c"]);
+    assert_eq!(
+        ordered(&abc(), TaskOrder::Due, OrderDirection::Desc),
+        ["a", "c", "b"]
+    );
+    assert_eq!(
+        ordered(&abc(), TaskOrder::Priority, OrderDirection::Desc),
+        ["a", "b", "c"]
+    );
 }
 
 #[test]
@@ -421,34 +590,85 @@ fn ids_run_in_number_order_both_ways_unsaved_last() {
         t.number = n;
         t
     };
-    let mixed = [numbered("m10", Some(10)), numbered("unsaved", None), numbered("m999", Some(999)), numbered("m2", Some(2))];
-    assert_eq!(ordered(&mixed, TaskOrder::Id, ASC), ["m2", "m10", "m999", "unsaved"]);
-    assert_eq!(ordered(&mixed, TaskOrder::Id, OrderDirection::Desc), ["m999", "m10", "m2", "unsaved"]);
+    let mixed = [
+        numbered("m10", Some(10)),
+        numbered("unsaved", None),
+        numbered("m999", Some(999)),
+        numbered("m2", Some(2)),
+    ];
+    assert_eq!(
+        ordered(&mixed, TaskOrder::Id, ASC),
+        ["m2", "m10", "m999", "unsaved"]
+    );
+    assert_eq!(
+        ordered(&mixed, TaskOrder::Id, OrderDirection::Desc),
+        ["m999", "m10", "m2", "unsaved"]
+    );
 }
 
 #[test]
 fn order_by_offers_id_last_on_the_list_and_the_board() {
     for layout in [TaskLayout::List, TaskLayout::Board] {
-        let controls = tasks_display_controls("all", layout, GroupChoices::ALL, RowPreset::Standard);
+        let controls =
+            tasks_display_controls("all", layout, GroupChoices::ALL, RowPreset::Standard);
         let order = controls.iter().find(|c| c.id == "order").unwrap();
         let last = order.options.last().unwrap();
         assert_eq!((last.value, last.label), ("id", "ID"));
     }
-    assert_eq!(sanitize(json!({ "order": "id" }), "b1").display.order, TaskOrder::Id);
+    assert_eq!(
+        sanitize(json!({ "order": "id" }), "b1").display.order,
+        TaskOrder::Id
+    );
 }
 
 // ── Detailed headers (TV-U10) ───────────────────────────────────────────────
 
 #[test]
 fn ascending_then_descending_then_back_to_the_views_own_order() {
-    let mut state = HeaderSort { order: TaskOrder::Manual, order_dir: ASC };
+    let mut state = HeaderSort {
+        order: TaskOrder::Manual,
+        order_dir: ASC,
+    };
     state = next_header_sort(state, TaskOrder::Due, TaskOrder::Manual);
-    assert_eq!(state, HeaderSort { order: TaskOrder::Due, order_dir: ASC });
+    assert_eq!(
+        state,
+        HeaderSort {
+            order: TaskOrder::Due,
+            order_dir: ASC
+        }
+    );
     state = next_header_sort(state, TaskOrder::Due, TaskOrder::Manual);
-    assert_eq!(state, HeaderSort { order: TaskOrder::Due, order_dir: OrderDirection::Desc });
+    assert_eq!(
+        state,
+        HeaderSort {
+            order: TaskOrder::Due,
+            order_dir: OrderDirection::Desc
+        }
+    );
     state = next_header_sort(state, TaskOrder::Due, TaskOrder::Manual);
-    assert_eq!(state, HeaderSort { order: TaskOrder::Manual, order_dir: ASC });
-    let due_desc = HeaderSort { order: TaskOrder::Due, order_dir: OrderDirection::Desc };
-    assert_eq!(next_header_sort(due_desc, TaskOrder::Title, TaskOrder::Manual), HeaderSort { order: TaskOrder::Title, order_dir: ASC });
-    assert_eq!(next_header_sort(due_desc, TaskOrder::Due, TaskOrder::Due), HeaderSort { order: TaskOrder::Due, order_dir: ASC });
+    assert_eq!(
+        state,
+        HeaderSort {
+            order: TaskOrder::Manual,
+            order_dir: ASC
+        }
+    );
+    let due_desc = HeaderSort {
+        order: TaskOrder::Due,
+        order_dir: OrderDirection::Desc,
+    };
+    assert_eq!(
+        next_header_sort(due_desc, TaskOrder::Title, TaskOrder::Manual),
+        HeaderSort {
+            order: TaskOrder::Title,
+            order_dir: ASC
+        }
+    );
+    assert_eq!(
+        next_header_sort(due_desc, TaskOrder::Due, TaskOrder::Due),
+        HeaderSort {
+            order: TaskOrder::Due,
+            order_dir: ASC
+        }
+    );
 }
