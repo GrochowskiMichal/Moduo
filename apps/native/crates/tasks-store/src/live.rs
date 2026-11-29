@@ -21,7 +21,7 @@ use moduo_realtime::{Change, Channel, ChannelEvent, Client, PostgresChanges};
 use serde_json::Value;
 
 use crate::reads::{AccessChange, SyncTable};
-use crate::store::LiveChange;
+use crate::store::{LiveChange, Store, TasksServer};
 
 /// A table Realtime carries for Tasks (`LiveTable`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -303,6 +303,10 @@ impl TasksLive {
                         return Some(TasksLiveEvent::Access(change));
                     }
                 }
+                // The server couldn't send a change: read what it was.
+                (_, ChannelEvent::Missed(_)) => {
+                    return Some(TasksLiveEvent::Resync(ResyncReason::Reconnect));
+                }
                 (_, ChannelEvent::Change(c)) => {
                     let Some(table) = LiveTable::from_name(&c.table) else {
                         continue;
@@ -315,4 +319,25 @@ impl TasksLive {
             }
         }
     }
+}
+
+/// Lands what Realtime hears in a store until the socket task is gone: each event goes to
+/// `Store::on_live`, then `Store::run` does what it asked (a read after a rejoin or a project
+/// change). The app runs it beside the store on the window's executor; that wiring comes with
+/// the Tasks frame (NT-14).
+pub async fn pump_live<S: TasksServer>(store: &Store<S>, live: &mut TasksLive) {
+    while let Some(event) = live.next().await {
+        if store.is_disposed() {
+            return;
+        }
+        store.on_live(event);
+        store.run().await;
+    }
+}
+
+/// The app's auth refresh calls this with the new access token: open channels get it now, and
+/// every later join carries it (a channel holding an expired token is closed by the server).
+/// Wired into the auth refresh with the Tasks frame (NT-14).
+pub fn token_refreshed(client: &Client, access_token: &str) {
+    client.set_auth(access_token.to_string());
 }
