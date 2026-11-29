@@ -111,6 +111,21 @@ describe("Mail v4's list", () => {
     within(list()).getByRole("heading", { name: "Inbox" });
   });
 
+  it("rings avatars only where the list mixes accounts, as the frames do", async () => {
+    await mountV4();
+    // Personal holds Home's mail beside Northwind's: every row has its account ring.
+    expect(rowOf("v4:t1")!.querySelector("[data-account-ring]")).toBeTruthy();
+    // Fjordline's rows come from Northwind only: plain filled avatars.
+    const fjordline = [...list().querySelectorAll<HTMLButtonElement>("button[data-tab]")].find(
+      (b) => !b.closest('[aria-hidden="true"]') && b.textContent?.startsWith("Fjordline"),
+    )!;
+    fireEvent.click(fjordline);
+    await settle();
+    expect(rowOf("v4:t1")).toBeTruthy();
+    expect(rowOf("v4:t1")!.querySelector("[data-account-ring]")).toBeNull();
+    expect(rowOf("v4:t1")!.querySelector("[data-avatar]")).toBeTruthy();
+  });
+
   it("reads each row's parts with commas (AC70)", async () => {
     await mountV4();
     const name = rowOf("v4:t2")!.querySelector("[data-row-name]")?.textContent ?? "";

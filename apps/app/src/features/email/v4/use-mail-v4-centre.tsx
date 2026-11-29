@@ -439,6 +439,14 @@ function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
   return { ...aside, page: a.readerTaken ? null : aside.page };
 }
 
+/** The account ring shows only where the list mixes two or more accounts, as the
+ *  frames draw it: the Inbox with Home's mail beside Northwind's rings every row;
+ *  an Outbox, Sent or a search from one account draws plain avatars. */
+export function mixedAccounts(rows: readonly MailThreadRow[]): boolean {
+  const first = rows[0]?.accountId;
+  return rows.some((r) => r.accountId !== first);
+}
+
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
   const fixtureExtras = useRowExtras(nowMs, a.enabled);
@@ -537,7 +545,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       density: a.display.density,
       nowMs,
       self: a.self,
-      hues: a.accounts.length > 1 && a.scope === null ? a.hues : null,
+      hues: mixedAccounts(a.rows) && a.scope === null ? a.hues : null,
       accountNames: a.accountNames,
       extras,
       readNow: a.readNow,
