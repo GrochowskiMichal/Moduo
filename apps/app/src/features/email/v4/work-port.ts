@@ -3,8 +3,8 @@
 // capture's offer. One port, two backends: the real one over Tasks' assign op, Chat's
 // send and the spine (below), and the v4 fixture's stand-in (`testing/v4-work-world.ts`,
 // loaded on demand). Only the excerpt you pick leaves Mail: refs are bare (subject and
-// sender), a task holds your note and the excerpt, a chat message your words, the card
-// and the excerpt.
+// sender), a task holds your note and the excerpt, a chat message your words, the
+// email's sender and subject and the excerpt.
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
@@ -43,13 +43,15 @@ export type V4PostInput = {
   excerpt: string;
   /** Minted once per sheet, so a Retry never posts twice. */
   messageId: string;
+  /** Each email's sender as the card names them, in the rows' order. */
+  senders: readonly string[];
 };
 
 export type V4WorkPort = {
   teammates(): Promise<V4Teammate[]>;
   places(): Promise<V4ChatPlace[]>;
-  /** The teammate's task, linked to the email. */
-  assign(row: MailThreadRow, input: V4AssignInput): Promise<void>;
+  /** The teammate's task, linked to the email; resolves with its Undo. */
+  assign(row: MailThreadRow, input: V4AssignInput): Promise<() => Promise<void>>;
   post(rows: MailThreadRow[], input: V4PostInput): Promise<void>;
   /** Links every row to the target; resolves with one Undo for all of them. */
   link(rows: MailThreadRow[], target: V4DropTarget): Promise<() => Promise<void>>;
@@ -95,16 +97,22 @@ export function senderOfRow(row: MailThreadRow, self: readonly string[]) {
   );
 }
 
-/** The chat message Discuss in chat posts: your words, then each email's card (a
- *  `moduo://email_thread/…` reference: Chat draws its subject and sender), the first one
- *  followed by the excerpt you picked. With no excerpt the card is subject and sender only. */
-export function chatBody(message: string, refIds: readonly string[], excerpt: string): string {
+/** One email as the chat message carries it. */
+export type V4ChatEmail = { refId: string; subject: string; sender: string };
+
+/** The chat message Discuss in chat posts: your words, then each email as a line with
+ *  its sender and subject in words (an email's ref is yours alone, PERM-0, so teammates
+ *  read the line) and its `moduo://email_thread/…` reference (it opens the email for
+ *  you), the first followed by the excerpt you picked. Never the email's own text. */
+export function chatBody(message: string, emails: readonly V4ChatEmail[], excerpt: string): string {
   const lines: string[] = [];
   const said = message.trim();
   if (said) lines.push(said, "");
-  refIds.forEach((id, i) => {
-    lines.push(`moduo://email_thread/${id}`);
-    const q = excerpt.replace(/\s+/g, " ").trim();
+  const q = excerpt.replace(/\s+/g, " ").trim();
+  emails.forEach((e, i) => {
+    const subject = e.subject.trim() || "(no subject)";
+    lines.push(e.sender ? `Email from ${e.sender}: ${subject}` : `Email: ${subject}`);
+    lines.push(`moduo://email_thread/${e.refId}`);
     if (i === 0 && q) lines.push(`> “${q}”`);
   });
   return lines.join("\n");
@@ -191,12 +199,13 @@ export function createRuntimeWork(d: {
       return [...named, ...people];
     },
     async assign(row, input) {
-      await spine.assign(row, {
+      const res = await spine.assign(row, {
         assigneeId: input.to.id,
         note: input.note,
         excerpt: input.excerpt,
         dueDate: input.dueDate,
       });
+      return res.undo;
     },
     async post(rows, input) {
       if (!chat || !workspaceId) throw new Error("Chat isn't available here.");
@@ -210,7 +219,11 @@ export function createRuntimeWork(d: {
         channelId,
         body: chatBody(
           input.message,
-          refs.map((r) => r.id),
+          rows.map((r, i) => ({
+            refId: refs[i]?.id ?? "",
+            subject: r.subject,
+            sender: input.senders[i] ?? "",
+          })),
           input.excerpt,
         ),
         replyToId: null,

@@ -98,13 +98,17 @@ export function createFixtureWork(scenario: readonly string[]): V4WorkPort {
       ...TEAMMATES.map((t): V4ChatPlace => ({ id: t.id, name: t.name, kind: "person" })),
     ],
     async assign(row, input) {
-      log.assigned.push({
+      const entry = {
         threadId: row.threadId,
         to: input.to.name,
         note: input.note,
         excerpt: input.excerpt,
         dueDate: input.dueDate,
-      });
+      };
+      log.assigned.push(entry);
+      return async () => {
+        log.assigned = log.assigned.filter((x) => x !== entry);
+      };
     },
     async post(rows, input) {
       if (failsLeft > 0) {
@@ -116,7 +120,11 @@ export function createFixtureWork(scenario: readonly string[]): V4WorkPort {
         to: input.to.name,
         body: chatBody(
           input.message,
-          rows.map((r) => `fixture-ref-${r.threadId}`),
+          rows.map((r, i) => ({
+            refId: `fixture-ref-${r.threadId}`,
+            subject: r.subject,
+            sender: input.senders[i] ?? "",
+          })),
           input.excerpt,
         ),
         messageId: input.messageId,

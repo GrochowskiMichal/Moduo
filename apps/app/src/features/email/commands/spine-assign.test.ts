@@ -71,8 +71,11 @@ describe("Assign (@, AC49)", () => {
     expect(task?.dueDate).toBe("2026-11-25");
     expect(task?.description).toContain("Can you draft the answer to her two questions?");
     expect(task?.description).toContain("> 1. Is the rate for phase 2 fixed?");
-    expect(f.log).toContain("assign task1 u-tom");
-    expect(f.log).toContain("link task>email_thread");
+    // Linked first, then handed over.
+    expect(f.log.filter((l) => l.startsWith("link") || l.startsWith("assign"))).toEqual([
+      "link task>email_thread",
+      "assign task1 u-tom",
+    ]);
     // The email's text stays on the computer: not in the task, not in the ref.
     expect(task?.description).not.toContain("SECRET");
     expect(f.refs.every((r) => r.snippet === "")).toBe(true);
@@ -118,5 +121,34 @@ describe("the bare ref (Discuss in chat, a drop, Quick capture's offer)", () => 
     await spine.link(thread, { type: "task", id: "t9" }, { bare: true });
     expect(f.refs).toHaveLength(2);
     expect(f.refs.every((r) => r.snippet === "" && r.subject === thread.subject)).toBe(true);
+  });
+});
+
+describe("the runtime's assign (Tasks' assign op)", () => {
+  it("hands the task over through tasks_op_assign, and is absent where Tasks can't assign", async () => {
+    const { createRuntimeSpinePort } = await import("../ui/mail-page-wiring");
+    const calls: unknown[] = [];
+    const runtime = {
+      email: { upsertRef: async () => ({ id: "r" }), removeRef: async () => {} },
+      tasks: {
+        upsertTask: async () => ({ id: "t" }),
+        deleteTask: async () => {},
+        opAssign: async (i: unknown) => void calls.push(i),
+      },
+      notesV2: { create: async () => ({ id: "n" }), trash: async () => {} },
+      calendar: { createEvent: async () => ({ id: "e" }), removeEvent: async () => {} },
+      spine: {
+        listLinks: async () => [],
+        createLink: async () => null,
+        deleteLink: async () => {},
+      },
+    };
+    const deps = { workspaceId: "ws", makeTask: () => ({}), hasRef: () => false, contacts: [] };
+    const port = createRuntimeSpinePort({ ...deps, runtime: runtime as never });
+    await port.assignTask?.("t1", "u-tom");
+    expect(calls).toEqual([{ workspaceId: "ws", taskId: "t1", assigneeId: "u-tom" }]);
+    const { opAssign: _none, ...tasks } = runtime.tasks;
+    const without = createRuntimeSpinePort({ ...deps, runtime: { ...runtime, tasks } as never });
+    expect(without.assignTask).toBeUndefined();
   });
 });

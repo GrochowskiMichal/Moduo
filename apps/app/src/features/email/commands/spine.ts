@@ -156,7 +156,8 @@ export function createMailSpineCommands(port: MailSpinePort) {
   }
 
   /** Mail v4's gestures that reach teammates (Assign, Discuss in chat, a drop, Quick
-   *  capture's offer) keep the email's text out of the ref: subject and sender only. */
+   *  capture's offer) send no snippet with the ref: subject and sender only. Refs are the
+   *  owner's alone (PERM-0); this keeps the email's text out of new ones as well. */
   async function bareRef(plan: SpinePlan, thread: MailThreadRow): Promise<SpineEntity> {
     return ref(plan, { ...thread, snippet: "" });
   }
@@ -269,12 +270,14 @@ export function createMailSpineCommands(port: MailSpinePort) {
           dueDate: input.dueDate,
         });
         plan.taskId = task.id;
-        await assignTask(task.id, input.assigneeId);
+        // Linked while the task is still yours, then handed over (Tasks lands an edit
+        // before an assignment for the same reason).
         await linkOnce(plan, {
           source: { type: "task", id: task.id, label: title },
           target: threadRef,
           relationKind: "spawned-from",
         });
+        await assignTask(task.id, input.assigneeId);
       });
     },
     /** The email as a registry item (Discuss in chat's card, Quick capture's offer), with

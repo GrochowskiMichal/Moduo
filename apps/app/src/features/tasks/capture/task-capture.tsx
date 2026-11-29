@@ -1525,7 +1525,8 @@ export function TaskCaptureBody({
   const footerHint = captureFooterHint({
     needsProject,
     unfiledFor: unfiledFor ? personName(unfiledFor) : null,
-    offered: Boolean(context?.source?.offer) && !sourceOn,
+    // A restored draft's "Clear" comes first; the offer's line waits for it.
+    offered: Boolean(context?.source?.offer) && !sourceOn && !restoredNotice,
   });
 
   return (

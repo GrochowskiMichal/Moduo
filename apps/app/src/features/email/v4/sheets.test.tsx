@@ -137,10 +137,13 @@ describe("the sheets' words", () => {
   });
 
   it("posts the card with the excerpt, or subject and sender only without one", () => {
-    expect(chatBody("Which crop?", ["r1"], "the harbour shot")).toBe(
-      "Which crop?\n\nmoduo://email_thread/r1\n> “the harbour shot”",
+    const ana = { refId: "r1", subject: "Spring campaign", sender: "Ana Ruiz" };
+    expect(chatBody("Which crop?", [ana], "the harbour shot")).toBe(
+      "Which crop?\n\nEmail from Ana Ruiz: Spring campaign\nmoduo://email_thread/r1\n> “the harbour shot”",
     );
-    expect(chatBody("", ["r1", "r2"], "")).toBe("moduo://email_thread/r1\nmoduo://email_thread/r2");
+    expect(chatBody("", [ana, { refId: "r2", subject: "Invoice", sender: "" }], "")).toBe(
+      "Email from Ana Ruiz: Spring campaign\nmoduo://email_thread/r1\nEmail: Invoice\nmoduo://email_thread/r2",
+    );
   });
 
   it("offers the email's links, its sender and the channel linked to its project as targets", () => {
@@ -198,9 +201,14 @@ describe("Assign (@, AC49)", () => {
     ]);
     expect(sheet("assign")).toBeNull();
     expect(row("v4:t1")?.textContent).toContain("Assigned to Tomasz");
-    expect(
-      await screen.findByText("Assigned to Tomasz", { selector: "[data-title]" }),
-    ).toBeTruthy();
+    // Its Undo takes the task back and the row stops saying it.
+    const toastEl = (
+      await screen.findByText("Assigned to Tomasz", { selector: "[data-title]" })
+    ).closest("[data-sonner-toast]") as HTMLElement;
+    fireEvent.click(within(toastEl).getByRole("button", { name: "Undo" }));
+    await settle();
+    expect(v4WorkLog().assigned).toHaveLength(0);
+    expect(row("v4:t1")?.textContent).not.toContain("Assigned to");
   });
 
   it("Cancel makes nothing; a teammate without Mail gets the task, never the email", async () => {
@@ -259,8 +267,10 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     await settle();
     const post = v4WorkLog().posts[0];
     expect(post?.to).toBe("#fjordline");
-    // No excerpt: the card is subject and sender only, nothing quoted.
-    expect(post?.body).toBe("moduo://email_thread/fixture-ref-v4:t1");
+    // No excerpt: subject and sender only, nothing quoted, never the email's text.
+    expect(post?.body).toBe(
+      "Email from Ana Ruiz: Spring campaign: hero photos and the launch date\nmoduo://email_thread/fixture-ref-v4:t1",
+    );
   });
 
   it("a failed post keeps the message and Retry posts it once", async () => {
@@ -286,7 +296,7 @@ describe("Discuss in chat (⇧D, AC50)", () => {
     await settle();
     expect(v4WorkLog().posts).toHaveLength(1);
     expect(v4WorkLog().posts[0]?.body).toBe(
-      "Which crop?\n\nmoduo://email_thread/fixture-ref-v4:t1\n> “Legal also needs the final copy”",
+      "Which crop?\n\nEmail from Ana Ruiz: Spring campaign: hero photos and the launch date\nmoduo://email_thread/fixture-ref-v4:t1\n> “Legal also needs the final copy”",
     );
     expect(sheet("chat")).toBeNull();
   });

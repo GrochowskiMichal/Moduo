@@ -1,0 +1,124 @@
+// MV4-10: the real backend behind Discuss in chat and a drop (`createRuntimeWork`): a post
+// to a person opens their direct message, the message carries your words, the email's
+// sender and subject, its reference and the excerpt (never the email's text), a refused
+// post throws so the sheet keeps the message, and one Undo takes back every link a drop
+// made.
+
+import { describe, expect, it } from "@rstest/core";
+
+import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
+
+import type { ChatRuntime } from "../../chat/model";
+import { createMailSpineCommands, type MailSpinePort } from "../commands/spine";
+import { createRuntimeWork } from "./work-port";
+
+const row = (id: string): MailThreadRow => ({
+  threadId: id,
+  accountId: "acc",
+  subject: "Spring campaign",
+  snippet: "SECRET BODY",
+  senders: [{ name: "Ana Ruiz", email: "ana@fjordline.example" }],
+  lastDateMs: 1,
+  messageCount: 1,
+  unread: false,
+  pinned: false,
+  hasAttachments: false,
+  hasInvite: false,
+  tab: "personal",
+  priority: false,
+  muted: false,
+  snoozedUntilMs: null,
+});
+
+function spineWith(log: string[]) {
+  let n = 0;
+  const port: MailSpinePort = {
+    upsertRef: async (t) => ({ id: `ref-${t.threadId}`, created: true }),
+    removeRef: async () => {},
+    createTask: async () => ({ id: "t" }),
+    deleteTask: async () => {},
+    createNote: async () => ({ id: "n" }),
+    deleteNote: async () => {},
+    createEvent: async () => ({ id: "e" }),
+    deleteEvent: async () => {},
+    isLinked: async () => false,
+    createLink: async (i) => (log.push(`link ${i.source.id}>${i.target.id}`), { id: `l${++n}` }),
+    deleteLink: async (id) => void log.push(`-${id}`),
+    resolveContactId: () => null,
+  };
+  return createMailSpineCommands(port);
+}
+
+function chatWith(sent: unknown[], fail = false) {
+  return {
+    listChannels: async () => [],
+    openDm: async () => ({ id: "dm-1" }),
+    send: async (a: unknown) => {
+      sent.push(a);
+      return fail
+        ? { data: null, error: { code: null, message: "refused" } }
+        : { data: {}, error: null };
+    },
+  } as unknown as ChatRuntime;
+}
+
+describe("the real Discuss in chat and drop", () => {
+  it("posts to a person's direct message with the sender, subject, reference and excerpt", async () => {
+    const sent: { channelId: string; body: string; id: string }[] = [];
+    const work = createRuntimeWork({
+      spine: spineWith([]),
+      chat: chatWith(sent),
+      workspaceId: "ws",
+      teammates: [],
+    });
+    await work.post([row("t1")], {
+      to: { id: "u-tom", name: "Tomasz Nowak", kind: "person" },
+      message: "Which crop?",
+      excerpt: "the harbour shot",
+      messageId: "m-1",
+      senders: ["Ana Ruiz"],
+    });
+    expect(sent[0]).toMatchObject({ id: "m-1", channelId: "dm-1" });
+    expect(sent[0]?.body).toBe(
+      "Which crop?\n\nEmail from Ana Ruiz: Spring campaign\nmoduo://email_thread/ref-t1\n> “the harbour shot”",
+    );
+    expect(sent[0]?.body).not.toContain("SECRET");
+  });
+
+  it("throws when Chat refuses, so the sheet keeps the message", async () => {
+    const work = createRuntimeWork({
+      spine: spineWith([]),
+      chat: chatWith([], true),
+      workspaceId: "ws",
+      teammates: [],
+    });
+    await expect(
+      work.post([row("t1")], {
+        to: { id: "c1", name: "#kestrel", kind: "channel" },
+        message: "",
+        excerpt: "",
+        messageId: "m-2",
+        senders: [""],
+      }),
+    ).rejects.toThrow("refused");
+  });
+
+  it("links every dragged email and one Undo takes them all back", async () => {
+    const log: string[] = [];
+    const work = createRuntimeWork({
+      spine: spineWith(log),
+      chat: null,
+      workspaceId: "ws",
+      teammates: [],
+    });
+    const undo = await work.link([row("a"), row("b")], {
+      kind: "task",
+      entity: { type: "task", id: "hero" },
+      label: "Hero photos",
+      meta: "Fri",
+    });
+    expect(log).toEqual(["link ref-a>hero", "link ref-b>hero"]);
+    await undo();
+    expect(log.filter((l) => l.startsWith("-"))).toHaveLength(2);
+  });
+});

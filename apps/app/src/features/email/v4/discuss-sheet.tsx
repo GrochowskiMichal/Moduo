@@ -36,7 +36,7 @@ export function V4DiscussSheet(props: {
   place: string | null;
   card: V4DiscussCard;
   excerpt: string;
-  onPost: (input: V4PostInput) => Promise<void>;
+  onPost: (input: Omit<V4PostInput, "senders">) => Promise<void>;
   onClose: () => void;
 }) {
   const [placeId, setPlaceId] = useState(props.place ?? "");

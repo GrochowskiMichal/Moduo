@@ -23,7 +23,7 @@ import { showMailPanel } from "../panels/side-panel";
 import { bumpThreadLinks } from "../reader/thread-links";
 import type { MailStore } from "../store/mail-store";
 import { V4AssignSheet } from "./assign-sheet";
-import { markAssigned } from "./assigned-marks";
+import { markAssigned, unmarkAssigned } from "./assigned-marks";
 import { V4DiscussSheet } from "./discuss-sheet";
 import { endV4Drag, moveV4Drag, useV4Drag } from "./drag-state";
 import { V4DragGhost, V4DropPanel } from "./drop-panel";
@@ -271,13 +271,21 @@ export function useV4Work(a: UseV4WorkArgs) {
         today={new Date(nowMs)}
         onClose={close}
         onAssign={async (input) => {
-          await port.assign(sheet.row, input);
+          const undo = await port.assign(sheet.row, input);
+          const id = sheet.row.threadId;
           const name = firstName(input.to.name);
-          markAssigned(sheet.row.threadId, name);
+          markAssigned(id, name);
           bumpThreadLinks();
           close();
-          // No Undo: the task is in the teammate's Inbox now, out of your hands (TV-D13).
-          toast(`Assigned to ${name}`, { id: "mail-assigned" });
+          // You made the task, so you can take it back (Tasks keeps it in your sight).
+          undoToast(`Assigned to ${name}`, {
+            id: "mail-assigned",
+            onUndo: () =>
+              void undo().then(
+                () => (unmarkAssigned(id), bumpThreadLinks()),
+                () => {},
+              ),
+          });
         }}
       />
     );
@@ -296,7 +304,11 @@ export function useV4Work(a: UseV4WorkArgs) {
         excerpt={sheet.excerpt}
         onClose={close}
         onPost={async (input) => {
-          await port.post(sheet.rows, input);
+          const senders = sheet.rows.map((r) => {
+            const s = senderOfRow(r, a.selfAddresses);
+            return s?.name || s?.email || "";
+          });
+          await port.post(sheet.rows, { ...input, senders });
           close();
           toast(`Posted to ${input.to.name}`, { id: "mail-posted" });
         }}
