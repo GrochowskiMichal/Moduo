@@ -1,12 +1,14 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 1 sent. Discovery and research done; 17 calls (DI1–DI17) wait for Maciej. Nothing is built.**
+> **Status (2026-11-29): round 2 sent, about DI3 only. Maciej answered DI1 and DI2 and proposed a new DI3 (the island in the bottom bar, Search and New in the top bar); he asked to settle DI3 before the rest. Nothing is built.**
 >
-> - **Open:** DI1–DI17, all. Answer by number; answers go under each call in his words.
-> - **Prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html) (placement only: keys 1–7 switch frames, V cycles states). Artifact: https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1
+> - **Answered:** DI1 (a + b), DI2 (e on by default, d opt-in). Answers sit under each call.
+> - **Open now:** DI3.1–DI3.7 (his bottom-bar idea, worked through). Artifact: https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html), keys 1–9, V cycles states; frame 6 measures the 1024 px fit live).
+> - **Waiting on DI3:** DI4, DI5. **Open but parked until DI3 lands:** DI6–DI17. DI6, DI13, DI15 and DI17 were written for the notch host, which DI2 dropped; they get reworded for the menu bar and edge rail when they come back.
+> - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
-> - **Seams:** hand-over note for #1 Settings, #5 cmd+K/N, #6 Themes, #7 Nav, #8 Home widgets in the hub's shared notes folder (`dock-island-seams.md`), summarized in §7.
-> - **Base:** branch `t/maciej/dock-island-plan`, cut from `origin/maciej` @ `e566e71ef`. Inventory (§1) was read at `origin/develop` @ `00bea2e90`, which is 408 commits ahead of `origin/maciej`; every file cited exists on both. Syncing `maciej` is Maciej's call.
+> - **Seams:** hand-over note for #1 Settings, #5 cmd+K/N, #6 Themes, #7 Nav, #8 Home widgets in the hub's shared notes folder (`dock-island-seams.md`), summarized in §7. DI3.1 touches #5 and #7 directly.
+> - **Base:** branch `t/maciej/dock-island-plan`, merged with `origin/maciej` @ `26749c9cf` on 2026-11-29 (5506118dc). `origin/maciej` now carries everything on `origin/develop` (7 ahead, 0 behind), so the earlier 408-commit gap is gone.
 > - **Uncommitted:** nothing.
 >
 > **Numbering:** calls are **DI1, DI2, …**, numbered once and never renumbered. Tasks v3 calls are cited as "Tasks 96".
@@ -51,7 +53,7 @@ What this changed in the calls: DI2 now weighs Poffle's edge rail fairly, DI16 a
 
 ## 3. Rules this plan has to respect
 
-- **3×3 layout** (principle 48b, memory "3×3 layout is sacred"): top bar global, middle three panels, bottom bar tools and panel toggles. No edge strips or extra columns. Maciej opened this exploration himself, so every placement that touches it is a call (DI3), not assumed either way.
+- **3×3 layout** (principle 48b, memory "3×3 layout is sacred"): top bar global, middle three panels, bottom bar tools and panel toggles. No edge strips or extra columns. Maciej opened this exploration himself, so every placement that touches it is a call (DI3), not assumed either way. His DI3 idea keeps 3×3 (no new strip or column) but rewrites 48b's split of the two bars: DI3.1.
 - **Tasks 96:** the Focus timer's place and look in the top bar was his call. Folding it into anything is DI4.
 - **No floating overlays on Home** (decisions/dashboard.md 2026-07-09).
 - **Brand rule 53:** "Things arrive, they don't perform": fade + micro-blur, ≤320 ms, no bounce, sparkle or glow. An Apple-style spring morph would need an exception (DI7).
@@ -89,6 +91,8 @@ Ordered from the tightest constraint outward: what it's for, where it lives, the
 
 **Recommendation: d.** Live status and filing are where links make the value; clipboard and media fail own/connect/skip. Outside the first users: freelancers and students want exactly this too.
 
+**Maciej, 2026-11-29: "a and b."** Live status plus a tool dock. Which tools are in the dock is DI8 (later); the shelf and capture come back there only as candidate tools, not as a purpose of their own. Own/connect/skip still screens each tool.
+
 ### DI2. Where does it live?
 
 See frames 2–6.
@@ -102,6 +106,8 @@ See frames 2–6.
 
 Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one or two live things and a drop target, which fits the top centre, where every Mac user already glances and where people already drag files (notch apps taught them). Poffle's rail earns its height by holding many tools (clipboard, recorder, media) that Moduo skips. The rail's real strengths are that it works the same on every display and needs no notch geometry; b gets most of that with a slim pill on screens without a notch. Both are the same kind of native panel, so "top centre or screen edge" can become a position setting later if dogfooding asks for it. Rejected: c (covers content, looks like every timer app); e alone is ordinary, though it stays the cheap fallback if b proves unreliable over full-screen apps (§6).
 
+**Maciej, 2026-11-29: "d and e. d is a user setting if they want it, e is active by default. Both should have their configs in settings, both can be active at the same time."** So on the desktop: the menu bar is on by default; the edge rail is opt-in; both have their own settings and can run together. No notch island. The in-app place is DI3, below. My recommendation (a + b) is overruled; the notch-specific parts of §6, DI6, DI13, DI15 and DI17 are stale and get reworded when those calls come back.
+
 ### DI3. Inside the window, where does it sit? (the 3×3 question)
 
 - **a)** In the top bar's right group, replacing the separate Soundspace and Focus chips with one capsule (frame 2). Stays inside 3×3.
@@ -111,7 +117,75 @@ Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one o
 
 **Recommendation: a.** The top bar is the global row, and live things are global. Frame 7 is drawn only because you opened this exploration; I don't recommend it.
 
+**Maciej, 2026-11-29, a new option:** *"What if we moved search and create new to the right side of the top panel, and used the empty space at the bottom for this? The icons take less space and the bottom panel would give us much more room for creativity. It would also keep the top bar much cleaner for daily use and navigation."* He asked to settle this before DI4 onwards. Worked through in round 2 below.
+
+#### Round 2: the island in the bottom bar (DI3.1–DI3.7)
+
+Prototype: https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT (frame numbers below). Measured in frame 6, at the 1024 px minimum with all seven tabs labelled and Geist loaded: the top bar's right column is **181 px**; Search, New, Help, bell and you need **176** (5 spare). A third icon needs 212 (over by 31). An "Offline" chip in the top bar needs 254 (over by 73). With the Inbox triage row on, the bottom bar has **53 px** spare beside the compact island.
+
+What it touches, so nothing is overturned by accident:
+- **Principle 48b** (2026-10-10): "the top bar is global, the bottom bar holds the viewed module's tools". The idea changes it to "the top bar is where you go and what you start; the bottom bar is what's going on."
+- **Tasks 96:** moves the Focus timer out of the top bar, and Search, New out of the bottom bar's centre.
+- **Wording that says "the bottom bar's Search":** Notes 2026-11-26 (no Search row in the sidebar) and Chat CV19-5. Both keep working; only the button's place changes.
+- **#5 ⌘K/⌘N plan:** its call 17 ("the bottom bar's centre after this") and call 4 (retire Quick capture) are about exactly these buttons. #5 still owns what the buttons open and their keys.
+- **#7 nav layout:** in the side-rail layout there's no top bar, so Search and New need a place in the rail; the island stays in the bottom bar in both layouts (answers #7's call 5 with its option c).
+
+##### DI3.1. The split: going and starting at the top, what's happening at the bottom?
+
+- **a)** Your idea (frame 2). Top bar: workspace, modules, Search, New, Help, bell, you. It never changes shape. Bottom bar: the island in the centre, the view's modes (triage, multi-select), the panel toggles at the ends.
+- **b)** The one alternative (frame 9): Search and New stay in the bottom bar's centre and the island sits beside them. 48b stands, and #5's plan is untouched.
+
+**Recommendation: a.** The top bar stops changing shape, the island gets the bar's width instead of 72 px, and live status at the bottom of a window is a place people already read (a code editor's status bar, a music app's player, a voice app's "connected" panel). Modes already sit there, and they are also "what's going on now", so the bottom bar's meaning gets clearer, not muddier. The honest cost: Search and New act on the module you're in, so two module-aware buttons sit in the global row. #5's bar shows its scope when it opens, which keeps that clear. b keeps today's rules but gives up the clean split you described.
+
+##### DI3.2. Search and New in the top bar: where and how?
+
+- **a)** Two icons at the start of the right group: Search, New, then Help, bell, you (frame 2). Name and key in the tooltip, like today's bottom icons.
+- **b)** Search as a wide "Search ⌘K" field on wide windows, an icon at 1024 px.
+
+**Recommendation: a.** It fits the 1024 px minimum (frame 6) and looks the same at every width. A field needs about 160 px that only wide windows have, and a control that changes form with the window is one more thing to learn.
+
+##### DI3.3. Quick capture's button doesn't fit. What happens to it?
+
+#5's call 4 recommends retiring Quick capture (⌘N in "all" does its job); you haven't answered it yet. If it stays:
+- **a)** It keeps its key (⌘⇧K) and loses its button.
+- **b)** Help moves into your avatar menu to make room for a third icon.
+
+**Recommendation: a.** One button per verb (Search, New), and the key stays for people who use it. Help is the first thing a new person looks for, so it keeps its own button. If you take #5's call 4 a, this call disappears.
+
+##### DI3.4. What does the island show when nothing is live?
+
+- **a)** The dock's tools as quiet icons, each growing in place into its live form when it runs (frame 2, "Nothing live" then "Focus running"). The bar looks about as calm as today's three icons.
+- **b)** Nothing: the island appears only when something is live.
+
+**Recommendation: a.** You picked a tool dock (DI1 b), and it needs a resting place. "A tool grows into its live state" is one rule that covers the dock and the island, and it's the same unit the menu bar and the edge rail draw (frame 8). Which tools, and their order, is DI8; the five in the prototype are placeholders.
+
+##### DI3.5. When a mode holds the bottom bar's centre (Inbox triage, multi-select), where does the island go?
+
+- **a)** It tucks to the right, beside the right panel toggle, in compact form: the time, the minutes to the meeting (frame 4). It returns to the centre when the mode ends.
+- **b)** It hides until the mode ends.
+
+**Recommendation: a.** It fits at 1024 px with the full six-action triage row (53 px spare). Hiding it loses the timer and the meeting countdown exactly when you're heads-down triaging.
+
+##### DI3.6. Look: one capsule, or flat like today's timer?
+
+- **a)** One capsule on the panels' card colour with their border (frame 7).
+- **b)** Flat: no box until hovered, like today's Focus timer.
+
+**Recommendation: a.** The island becomes a thing you can point at and name, and it's the same object that opens upward, sits in the menu bar's popover and stands on the edge rail. It uses the panels' own colour and border, so no new surface token. b is calmer, but three live things read as loose words.
+
+##### DI3.7. Opening: one card per slot, or one list for everything?
+
+- **a)** Each slot opens its own card upward from where it sits (frame 3): the Focus card, the meeting card with its linked note, task and thread. Esc or a click outside closes it.
+- **b)** Any click opens one list of everything live (round 1's capsule list).
+
+**Recommendation: a.** The click lands on the thing you meant, and each card has room for the links that make it Moduo's. On Home the card sits over the grid only while open, like the bell's panel, so Home's no-floating-overlays rule (about controls that stay over widgets) doesn't apply (frame 5). Hover or click is DI6, after this.
+
+**Found while drawing (not a call yet):** on Home, the Up next and Focus widgets can show the same thing as the island. It's worth a rule later ("a slot rests while its widget is on screen") or nothing at all; I'll bring it back with DI8.
+
 ### DI4. What happens to the Focus timer (Tasks 96)?
+
+**Waits on DI3** (Maciej, 2026-11-29). If DI3.1 is a, the Focus timer becomes the island's Focus slot in the bottom bar, and the original options below no longer apply as written.
+
 
 - **a)** It becomes the capsule's first item, with the same look (dot, clock, hover pause). With only Focus running, the capsule looks exactly like today's timer; it gains siblings when something else is live.
 - **b)** The Focus timer stays its own chip, exactly as Tasks 96 drew it; the capsule sits to its left for everything else.
@@ -119,6 +193,8 @@ Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one o
 **Recommendation: a.** Tasks 96's look survives untouched in the common case, and one capsule fits the 1024 px minimum better than three chips.
 
 ### DI5. At rest, how many live things show?
+
+**Waits on DI3** (Maciej, 2026-11-29). With the island in the bottom bar there is room for several side by side (frame 2, "Four live"), so this comes back as "how many before the rest fold into +N, and in what order".
 
 - **a)** One, the most urgent (like iOS's minimal state).
 - **b)** Up to two, one on each side (like the Dynamic Island's two halves; frame 3 "Live").
@@ -228,6 +304,8 @@ An island over other apps shows client names, meeting titles and agent work. On 
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
 
+> **Stale after DI2 (2026-11-29):** the notch host is gone. The same `tauri-nspanel` panel still carries the **edge rail** (non-activating, every Space, over full-screen apps, mouse tracking for hover), so most of this holds; the notch geometry, "level above the menu bar" and the top-centre pill don't. The **menu bar** host is the existing tray icon with a title (the first live slot) and a popover window anchored under it. "The top-bar capsule" below now reads "the bottom-bar island" if DI3.1 is a. Rewritten after DI3.
+
 - **One content model, many hosts.** Modules register "live activity" providers (id, priority, at-rest view, open view, actions); the top-bar capsule and the desktop island both draw from it. · Avoids two diverging islands. · Rejected: each host built bespoke.
 - **Desktop island = a second Tauri webview turned into a native panel with `tauri-nspanel` v2.1** (non-activating, transparent, joins every Space and full-screen apps, level above the menu bar, shown with `panel.show()` and never `set_focus()`, sized to its visible shape so it never swallows clicks or covers menu-bar items). It loads a small entry file of the same app (not a route). · Same React components and tokens as the app; stock Tauri windows steal focus and can't draw over full-screen apps (tauri#9557, #9065, #14102). · Rejected: a native SwiftUI island (a second UI stack to keep in sync with the design system).
 - **Hover comes from native mouse tracking**, forwarded to the webview, because WKWebView sees no hover while the panel isn't key (tauri#11386). A short open delay and ignoring pointer paths heading to another display guard against accidental opens (boring.notch #427). · Rejected: making the panel key on every hover (steals typing focus from the app you're in).
@@ -241,15 +319,16 @@ Feasibility details and the spike list are in research/field.md.
 
 ## 7. Seams with the other mini-projects
 
-- **#8 Home widgets:** asked for a compact widget size a renderer can draw outside the Home grid (DI9 b). The island never floats over Home.
-- **#5 cmd+K / cmd+N:** reserve two rebindable entries: open the island, and system-wide quick capture (DI11).
-- **#1 Settings:** options listed in the seam note (on/off per host, which live things, hover-to-open, which screen). No cog inside the island.
-- **#6 Themes:** a desktop island over other apps needs its own surface tokens (near-black at the notch, whatever the theme).
-- **#7 Nav layout:** keep a global slot for live status in both layouts.
+- **#8 Home widgets:** they answered: Small 1×1 and Medium 2×1 are the compact sizes, and the dock may reuse their renderers (their H1 c, H13 a). Home keeps page dots and Edit in the bottom bar's corners; the island takes the centre between them (frame 5).
+- **#5 cmd+K / cmd+N:** reserve two rebindable entries: open the island, and system-wide quick capture (DI11). **New (DI3.1–DI3.3):** if Maciej takes the split, the Search and New buttons move to the top bar's right side; #5's call 17 then reads "the top bar's Search and New", and Quick capture has no room for a button (their call 4).
+- **#1 Settings:** two desktop hosts with their own settings (menu bar on by default, edge rail opt-in, both can run at once), plus which live things show, peeks (DI16) and hiding from screen sharing (DI17). No cog inside the island.
+- **#6 Themes:** the in-app island uses `--card` and `--border`, no new tokens. The edge rail and menu-bar popover sit over other apps; whether they follow the Moduo theme or stay dark is a later question.
+- **#7 Nav layout:** if DI3.1 is a, the live chips leave the top bar for the bottom bar's island in both layouts (their call 5, option c), and Search and New need a place in the side rail (their call 3 c already sketches a Create button there).
 
 ## 8. What happens next
 
-1. Maciej answers DI1–DI17 by number.
-2. Round 2: prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, a Mac without a notch, an external display), on the real shell.
+1. Maciej answers DI3.1–DI3.7.
+2. Round 3: DI4 and DI5 reworded for the bottom bar, DI6–DI17 reworded for the menu bar and edge rail, and DI8 (which tools) with the tool list drawn in the island, the menu bar and the rail.
+3. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
 3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
 4. Spec and blocks.
