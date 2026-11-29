@@ -47,4 +47,9 @@ pub trait Notifier {
     fn toast(&self, toast: Toast);
     /// "Task deleted · Undo" (8 s in the web app).
     fn undo_toast(&self, label: &str, undo: Undo);
+    /// A toast with its own action ("Restore the reminder? · Restore"); run once when pressed.
+    fn action_toast(&self, label: &str, action: &str, run: Undo) {
+        let _ = action;
+        self.undo_toast(label, run);
+    }
 }

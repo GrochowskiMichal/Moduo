@@ -10,11 +10,13 @@ mod due;
 mod estimate;
 mod late;
 mod schedule;
+mod sessions;
 
 pub use due::{due_menu, due_time_menu};
 pub use estimate::estimate_menu;
 pub use late::{is_late_row, move_menu};
 pub use schedule::schedule_menu;
+pub use sessions::{add_session_menu, is_paused, reminder_label, reminder_menu, session_menu};
 
 use jiff::civil::Date;
 use moduo_contracts::task_rows::{due_on_to_local_instant, iso_string};

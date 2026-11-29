@@ -63,6 +63,15 @@ impl Notifier for EngineNotifier {
         });
     }
 
+    fn action_toast(&self, label: &str, action: &str, run: Undo) {
+        let id = self.undos.keep(run);
+        let _ = self.events.send(StoreEvent::Action {
+            id,
+            label: label.to_string(),
+            action: action.to_string(),
+        });
+    }
+
     fn undo_toast(&self, label: &str, undo: Undo) {
         let id = self.undos.keep(undo);
         let _ = self.events.send(StoreEvent::Undo {
@@ -126,6 +135,16 @@ pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
             }
             toast(cx, t);
         }
+        StoreEvent::Action { id, label, action } => {
+            toast(
+                cx,
+                UiToast::new(label).action(action, move |_, cx| {
+                    if let Some(engine) = crate::tasks_engine::engine(cx) {
+                        engine.undo(id);
+                    }
+                }),
+            );
+        }
         StoreEvent::Undo { id, label } => {
             undo_toast(cx, label, move |_, cx| {
                 if let Some(engine) = crate::tasks_engine::engine(cx) {
@@ -144,5 +163,25 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         TaskEdit::Status { id, target } => commands.set_task_status(&id, target).await,
         TaskEdit::ToggleTag { id, tag_id } => commands.toggle_task_tag(&id, &tag_id).await,
         TaskEdit::CreateTag { id, name } => commands.create_tag_for_task(&name, &id).await,
+        TaskEdit::AddSession {
+            id,
+            starts_at,
+            ends_at,
+        } => commands.add_session(&id, &starts_at, &ends_at).await,
+        TaskEdit::UpdateSession {
+            session_id,
+            starts_at,
+            ends_at,
+        } => {
+            commands
+                .update_session(&session_id, &starts_at, &ends_at)
+                .await
+        }
+        TaskEdit::RemoveSession { session_id } => commands.remove_session(&session_id).await,
+        TaskEdit::AddReminder { id, kind, at } => {
+            commands.add_reminder(&id, kind, at.as_deref()).await
+        }
+        TaskEdit::RemoveReminder { reminder_id } => commands.remove_reminder(&reminder_id).await,
+        TaskEdit::RestoreReminders { id } => commands.restore_reminders(&id).await,
     }
 }

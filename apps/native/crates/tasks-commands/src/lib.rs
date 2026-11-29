@@ -12,6 +12,7 @@
 //!     a lone status change waits on the device behind it.
 //!   - **Undo is offered once** and restores only what is still in the changed state (AC17).
 
+mod activity;
 mod drop;
 mod notify;
 pub mod rows;

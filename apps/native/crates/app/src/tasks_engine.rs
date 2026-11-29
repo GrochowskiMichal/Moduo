@@ -57,6 +57,12 @@ pub enum StoreEvent {
     },
     /// "Task deleted · Undo": pressing it sends `id` back (`TasksEngine::undo`).
     Undo { id: u64, label: String },
+    /// A toast with its own action ("Restore the reminder? · Restore"), run like an Undo.
+    Action {
+        id: u64,
+        label: String,
+        action: String,
+    },
 }
 
 enum Cmd {

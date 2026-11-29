@@ -71,6 +71,61 @@ pub trait CommandServer {
         workspace_id: &str,
         relation_id: &str,
     ) -> impl Future<Output = Result<(), ServerError>>;
+    /// Work sessions and reminders (NT-23): each answers that table's rows for the task.
+    fn session_add(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        starts_at: &str,
+        ends_at: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, task_id, starts_at, ends_at);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    fn session_update(
+        &self,
+        workspace_id: &str,
+        session_id: &str,
+        starts_at: &str,
+        ends_at: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, session_id, starts_at, ends_at);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    fn session_remove(
+        &self,
+        workspace_id: &str,
+        session_id: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, session_id);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    fn reminder_add(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        kind: moduo_contracts::vocab::TaskReminderKind,
+        at: Option<&str>,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, task_id, kind, at);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    fn reminder_remove(
+        &self,
+        workspace_id: &str,
+        reminder_id: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, reminder_id);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    fn reminders_restore(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, task_id);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
     /// A new workspace tag by name (TV-T1); the tag's row.
     fn create_tag(
         &self,
@@ -222,5 +277,57 @@ impl CommandServer for ClientServer {
 
     async fn detach_tag(&self, ws: &str, tag_id: &str, task_id: &str) -> Result<(), ServerError> {
         Ok(self.ops().detach_tag(ws, tag_id, "task", task_id).await?)
+    }
+
+    async fn session_add(
+        &self,
+        ws: &str,
+        task_id: &str,
+        starts_at: &str,
+        ends_at: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        Ok(self
+            .ops()
+            .session_add(ws, task_id, starts_at, ends_at)
+            .await?)
+    }
+
+    async fn session_update(
+        &self,
+        ws: &str,
+        session_id: &str,
+        starts_at: &str,
+        ends_at: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        Ok(self
+            .ops()
+            .session_update(ws, session_id, Some(starts_at), Some(ends_at))
+            .await?)
+    }
+
+    async fn session_remove(&self, ws: &str, session_id: &str) -> Result<Vec<Value>, ServerError> {
+        Ok(self.ops().session_remove(ws, session_id).await?)
+    }
+
+    async fn reminder_add(
+        &self,
+        ws: &str,
+        task_id: &str,
+        kind: moduo_contracts::vocab::TaskReminderKind,
+        at: Option<&str>,
+    ) -> Result<Vec<Value>, ServerError> {
+        Ok(self.ops().reminder_add(ws, task_id, kind, at).await?)
+    }
+
+    async fn reminder_remove(
+        &self,
+        ws: &str,
+        reminder_id: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        Ok(self.ops().reminder_remove(ws, reminder_id).await?)
+    }
+
+    async fn reminders_restore(&self, ws: &str, task_id: &str) -> Result<Vec<Value>, ServerError> {
+        Ok(self.ops().reminders_restore(ws, task_id).await?)
     }
 }
