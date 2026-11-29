@@ -2,8 +2,8 @@
  * Keyed MCP round-trip (MCP-1): what a real API key can see and do through the
  * deployed connector, module by module.
  *
- *   MODUO_MCP_KEY=moduo_sk_… bun scripts/mcp-roundtrip.ts            # reads only
- *   MODUO_MCP_KEY=moduo_sk_… bun scripts/mcp-roundtrip.ts --write    # + reversible writes
+ *   MODUO_API_KEY=moduo_sk_… bun scripts/mcp-roundtrip.ts            # reads only
+ *   MODUO_API_KEY=moduo_sk_… bun scripts/mcp-roundtrip.ts --write    # + reversible writes
  *
  * Create the key in Moduo → Settings → API keys (a test workspace is best) and
  * run it once with a View-everywhere key and once with an Edit-everywhere key.
@@ -24,12 +24,12 @@
 
 const URL_ =
   process.env.MODUO_MCP_URL ?? "https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/moduo-mcp";
-const KEY = process.env.MODUO_MCP_KEY ?? "";
+const KEY = process.env.MODUO_API_KEY ?? "";
 const WRITE = process.argv.includes("--write");
 const CHAT_AT = process.argv.indexOf("--chat-write");
 const CHAT_CHANNEL = CHAT_AT > 0 ? (process.argv[CHAT_AT + 1] ?? "") : "";
 if (!/^moduo_sk_[a-f0-9]{48}$/i.test(KEY)) {
-  console.error("Set MODUO_MCP_KEY to a key from Settings → API keys (moduo_sk_…).");
+  console.error("Set MODUO_API_KEY to a key from Settings → API keys (moduo_sk_…).");
   process.exit(2);
 }
 

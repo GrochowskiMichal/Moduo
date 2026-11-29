@@ -259,7 +259,7 @@ describe("sandbox and environment", () => {
       HOME: "/h",
       SUPABASE_URL: "x",
       PUBLIC_SUPABASE_URL: "x",
-      MODUO_MCP_KEY: "k",
+      MODUO_CI_KEY: "k",
       GH_TOKEN: "t",
       CLOUDFLARE_API_TOKEN: "c",
       ANTHROPIC_BASE_URL: "https://elsewhere.example",

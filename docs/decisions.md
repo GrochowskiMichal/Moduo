@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-11-29 · The harness reaches Moduo only through the session's OAuth connector; `MODUO_MCP_KEY` is gone, and scripts ask the agent for connector calls (`--moduo <file>`).
 - 2026-11-26 · Releases take about 8–15 minutes, not 35 (up to 25 when desktop builds on GitHub's Mac): the canary soaks 3 minutes in lean mode, desktop builds alongside web, and the release PR's checks count for its merge commit.
 - 2026-11-26 · Claude Ship: the Claude GitHub App is on Moduo with Review on, Steward and Approve off; `ai-review.yml` stays.
 - 2026-11-26 · The release command is `/release`, because Claude Code's own `/ship` took the name.

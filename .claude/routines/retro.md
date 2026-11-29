@@ -30,7 +30,7 @@ Never edit an applied migration, a spec's acceptance criteria, `docs/local/`, or
 
 1. `bun run verify` must exit 0. If you can't make it pass, drop the change that breaks it.
 2. If anything changed: stage the files by explicit path (never `git add -A` or a directory), commit (`Weekly retro · <Monday> week` with the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`), `git push -u origin HEAD`, and, if `gh` is signed in, open a draft PR into `mike` titled `Weekly retro · <start> → <end>`. Never push to `mike`, `maciej` or `develop`, never force-push, never merge.
-3. Write the week's note, even when nothing changed: a short markdown file with **Lessons** (one line each, with the escape, gotcha or PR it came from), **Compiled** (what became which check, or "nothing this week"), **Rules to delete** (from the table) and the PR or compare link. Then `bun run routine note "Weekly retro · <start> → <end>" /tmp/retro.md`. A re-run updates the same note.
+3. Write the week's note, even when nothing changed: a short markdown file with **Lessons** (one line each, with the escape, gotcha or PR it came from), **Compiled** (what became which check, or "nothing this week"), **Rules to delete** (from the table) and the PR or compare link. Then `bun run routine note "Weekly retro · <start> → <end>" /tmp/retro.md --moduo /tmp/moduo-note.json`. If it exits 3, it printed the Moduo connector calls it still needs: make each with the moduo connector's tool of that name, record each answer with the `connector-bridge.ts record` line it prints, and run the same command again until it exits 0. A re-run updates the same note.
 
 ## Report (your last message)
 

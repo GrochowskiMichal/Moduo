@@ -13,17 +13,18 @@
 // A block task is a task tagged `block` whose title starts with "<ID> — " or
 // ends with "(<ID>)" (moduo-sync.ts, the moduo-agent skill). Ready blocks keep
 // Moduo's order: Closed alpha, Open alpha, Beta & later, then the rest, each
-// by its position in the project. Without Moduo (no MODUO_MCP_KEY, the
-// connector down) the queue falls back to the spec tables and PR state and
-// says so. New blocks reach Moduo through `bun run queue:import`
-// (queue-import.ts). Env: MODUO_MCP_KEY (your agent's key, the one .mcp.json
-// sends), MODUO_MCP_URL (default https://mcp.moduo.app).
+// by its position in the project. Moduo is read through the session's moduo
+// connector (connector-bridge.ts): `--moduo <file>` replays its answers and
+// exits 3 with the calls still needed. Without `--moduo`, or when a call
+// failed, the queue falls back to the spec tables and PR state and says so.
+// New blocks reach Moduo through `bun run queue:import` (queue-import.ts).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { blockIdFromTitle, connectorRpc, type Rpc } from "./moduo-sync";
+import { bridgeFile, exitIfMissing, moduoFile, NeedCall } from "./connector-bridge";
+import { blockIdFromTitle, type Rpc } from "./moduo-sync";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -205,20 +206,17 @@ export async function fetchBlockers(
   tasks: readonly BlockTask[],
 ): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
+  // All at once: the agent makes the connector calls and paces them (connector-bridge.ts).
   const flagged = tasks.filter((t) => t.blocked);
-  for (let i = 0; i < flagged.length; i += 4) {
-    await Promise.all(
-      flagged.slice(i, i + 4).map(async (t) => {
-        const got = (await rpc("tasks_get", { task_id: t.handle })) as {
-          blockers?: { title: string }[];
-        };
-        const ids = (got.blockers ?? [])
-          .map((b) => blockIdOfTask(b.title))
-          .filter((x) => x !== null);
-        out.set(t.handle, ids);
-      }),
-    );
-  }
+  await Promise.all(
+    flagged.map(async (t) => {
+      const got = (await rpc("tasks_get", { task_id: t.handle })) as {
+        blockers?: { title: string }[];
+      };
+      const ids = (got.blockers ?? []).map((b) => blockIdOfTask(b.title)).filter((x) => x !== null);
+      out.set(t.handle, ids);
+    }),
+  );
   return out;
 }
 
@@ -443,7 +441,10 @@ export async function buildQueue(
       const tasks = await fetchBlockTasks(src.rpc);
       const [blockers, focus] = await Promise.all([
         fetchBlockers(src.rpc, tasks),
-        fetchFocus(src.rpc).catch(() => null),
+        fetchFocus(src.rpc).catch((err: unknown) => {
+          if (err instanceof NeedCall) throw err;
+          return null;
+        }),
       ]);
       return {
         queue: queueFromModuo(tasks, specs, open, blockers),
@@ -451,11 +452,12 @@ export async function buildQueue(
         ...(prNotice ? { notice: prNotice.trim() } : {}),
       };
     } catch (err) {
+      if (err instanceof NeedCall) throw err;
       const why = err instanceof Error ? err.message.slice(0, 120) : String(err);
       return fallback(src, specs, open, `Moduo unreachable (${why}).${prNotice}`);
     }
   }
-  return fallback(src, specs, open, `Moduo unreachable (MODUO_MCP_KEY is not set).${prNotice}`);
+  return fallback(src, specs, open, `Moduo not read (run with --moduo <file>).${prNotice}`);
 }
 
 function fallback(src: Sources, specs: Map<string, SpecBlock>, open: Pr[], why: string) {
@@ -472,18 +474,22 @@ function fallback(src: Sources, specs: Map<string, SpecBlock>, open: Pr[], why: 
   };
 }
 
-export function moduoRpcFromEnv(): Rpc | null {
-  const key = process.env.MODUO_MCP_KEY ?? "";
-  return key ? connectorRpc(process.env.MODUO_MCP_URL || "https://mcp.moduo.app", key) : null;
-}
-
 async function main(argv: string[]): Promise<void> {
-  const { queue, focus, notice } = await buildQueue({
-    rpc: moduoRpcFromEnv(),
-    specs: () => readSpecBlocks(),
-    prs: openPrs,
-    history: () => idsInHistory(),
-  });
+  const file = moduoFile(argv);
+  const bridge = file ? bridgeFile(file) : null;
+  let built: Awaited<ReturnType<typeof buildQueue>> | undefined;
+  try {
+    built = await buildQueue({
+      rpc: bridge?.rpc ?? null,
+      specs: () => readSpecBlocks(),
+      prs: openPrs,
+      history: () => idsInHistory(),
+    });
+  } catch (err) {
+    if (!(err instanceof NeedCall)) throw err;
+  }
+  if (file && bridge) exitIfMissing(file, bridge);
+  const { queue, focus, notice } = built!;
   if (argv[0] === "next") {
     if (notice) console.error(notice);
     const first = queue.ready[0];

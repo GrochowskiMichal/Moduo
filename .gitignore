@@ -80,7 +80,7 @@ ds-bundle/
 .design-sync/ds-types/
 .design-sync/*.log
 .claude/SESSION_TITLE
-# The Moduo task this worktree's agent claimed (moduo-agent skill, moduo-report.sh)
+# The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
 .claude/MODUO_TASK
 # /release's one-time release approvals (guard-release.sh), never committed
 .claude/release-approved/

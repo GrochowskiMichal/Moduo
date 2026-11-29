@@ -40,7 +40,7 @@ Before planning or building UI, read the [designer brief](./docs/agents/designer
 - **Fast lane:** a change that fits one sentence. Branch, edit, run the checks it touches, open a PR with a
   short Test-this, merge into the personal branch on green. A bug fix starts with a failing test.
 - **Block lane:** everything else. `/s1` plans (read-only) and writes a spec with a brief per block,
-  `/s2` builds one block, `/s3` lands it. Blocks are tasks in Moduo (the queue is in Moduo): `bun run queue`.
+  `/s2` builds one block, `/s3` lands it. Blocks are tasks in Moduo (the queue is in Moduo): `bun run queue --moduo <file>`.
 
 Report once, at the end, short: **Status**, **Changed · Test this**, and
 **❓ Needs you / ⚠ Broke** only when they apply.
