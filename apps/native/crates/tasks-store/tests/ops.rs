@@ -19,11 +19,11 @@ use std::sync::Arc;
 use jiff::tz::TimeZone;
 use moduo_auth::{Auth, FixedClock, MemoryStore, Session, SessionStore, User};
 use moduo_contracts::model::{Bucket, Tag, Task};
-use moduo_contracts::patch::{editable_task_fields, task_patch_to_columns, TaskFieldPatch};
+use moduo_contracts::task_rows::{editable_task_fields, task_patch_to_columns, TaskFieldPatch};
 use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatusCategory};
 use moduo_supabase::testing::Fake;
 use moduo_supabase::{Client, Error};
-use moduo_tasks_core::helpers::{make_task, NewTask};
+use moduo_tasks_core::{make_task, NewTask};
 use moduo_tasks_store::ops::{CatchUpItem, StatusPatch, TaskOps};
 use serde_json::{json, Map, Value};
 use support::{project, queue_row, relation, tag_link, task, with, ME, WS};
@@ -169,13 +169,25 @@ async fn re_saves_an_existing_project_with_an_update_of_its_editable_fields_only
         &rows(&[with(existing, json!({ "name": "Renamed" }))]),
     );
     let client = signed_in(&fake).await;
-    let saved = ops(&client).upsert_bucket(&bucket_model("b-1")).await.unwrap();
+    let saved = ops(&client)
+        .upsert_bucket(&bucket_model("b-1"))
+        .await
+        .unwrap();
 
     let w = writes(&fake, "buckets");
-    assert_eq!(w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(), ["PATCH"]);
+    assert_eq!(
+        w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(),
+        ["PATCH"]
+    );
     assert_eq!(
         keys(&w[0].1),
-        names(&["deleted_at", "group_label", "name", "position", "updated_at"])
+        names(&[
+            "deleted_at",
+            "group_label",
+            "name",
+            "position",
+            "updated_at"
+        ])
     );
     assert_eq!(saved.name, "Renamed");
     assert_eq!(saved.owner_id, "");
@@ -190,7 +202,10 @@ async fn creates_a_new_project_with_an_insert_that_carries_its_owner_and_workspa
     ops(&client).upsert_bucket(&bucket_model("")).await.unwrap();
 
     let w = writes(&fake, "buckets");
-    assert_eq!(w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(), ["POST"]);
+    assert_eq!(
+        w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(),
+        ["POST"]
+    );
     let sent = &w[0].1;
     assert_eq!(sent["workspace_id"], WS);
     assert_eq!(sent["owner_id"], ME);
@@ -209,7 +224,10 @@ async fn re_saves_an_existing_tag_with_an_update_of_its_editable_fields_only() {
     ops(&client).upsert_tag(&tag_model(OWNER)).await.unwrap();
 
     let w = writes(&fake, "tags");
-    assert_eq!(w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(), ["PATCH"]);
+    assert_eq!(
+        w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(),
+        ["PATCH"]
+    );
     assert_eq!(
         keys(&w[0].1),
         names(&["color", "deleted_at", "name", "updated_at"])
@@ -225,7 +243,10 @@ async fn creates_a_new_tag_with_an_insert_that_carries_its_owner_and_workspace()
     ops(&client).upsert_tag(&tag_model("")).await.unwrap();
 
     let w = writes(&fake, "tags");
-    assert_eq!(w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(), ["POST"]);
+    assert_eq!(
+        w.iter().map(|(m, _)| m.as_str()).collect::<Vec<_>>(),
+        ["POST"]
+    );
     let sent = &w[0].1;
     assert_eq!(sent["workspace_id"], WS);
     assert_eq!(sent["owner_id"], ME);
@@ -289,7 +310,14 @@ fn never_sends_the_creator_the_assignee_the_id_or_the_workspace() {
     };
     let cols = task_patch_to_columns(&editable_task_fields(&t), NOW);
     assert_eq!(cols["energy_level"], "low");
-    for k in ["id", "workspace_id", "creator_id", "owner_id", "assignee_id", "created_at"] {
+    for k in [
+        "id",
+        "workspace_id",
+        "creator_id",
+        "owner_id",
+        "assignee_id",
+        "created_at",
+    ] {
         assert!(!cols.contains_key(k), "{k} is sent");
     }
 }
@@ -354,7 +382,10 @@ async fn moving_a_task_to_a_project_never_sends_it_to_the_inbox_because_the_proj
         bucket_id: Some("project-1".into()),
         ..Default::default()
     };
-    let err = ops(&client).update_task(WS, "t-1", &patch).await.unwrap_err();
+    let err = ops(&client)
+        .update_task(WS, "t-1", &patch)
+        .await
+        .unwrap_err();
     assert!(err.to_string().contains("Failed to fetch"), "{err}");
     assert_eq!(fake.count("/rest/v1/rpc/tasks_op_update"), 0);
 }
@@ -382,8 +413,8 @@ async fn a_project_that_really_isnt_there_still_files_into_the_inbox() {
 }
 
 #[tokio::test]
-async fn re_saving_an_existing_task_never_goes_down_the_create_path_because_its_existence_read_failed()
-{
+async fn re_saving_an_existing_task_never_goes_down_the_create_path_because_its_existence_read_failed(
+) {
     let fake = Fake::start().await;
     fake.answer("/rest/v1/buckets", 200, &rows(&[inbox_row()]));
     fake.answer("/rest/v1/tasks", 503, FAILED);
@@ -457,20 +488,35 @@ async fn each_op_posts_the_web_clients_argument_names() {
         ..Default::default()
     };
     assert_eq!(o.op_update_task(WS, "t-1", &patch).await.unwrap().len(), 1);
-    let sent = expect("tasks_op_update", &["p_workspace_id", "p_task_id", "p_patch"]);
+    let sent = expect(
+        "tasks_op_update",
+        &["p_workspace_id", "p_task_id", "p_patch"],
+    );
     assert_eq!(sent["p_patch"], json!({ "title": "New" }));
     o.delete_task(WS, "t-1").await.unwrap();
-    let sent = expect("tasks_op_update", &["p_workspace_id", "p_task_id", "p_patch"]);
+    let sent = expect(
+        "tasks_op_update",
+        &["p_workspace_id", "p_task_id", "p_patch"],
+    );
     assert_eq!(keys(&sent["p_patch"]), names(&["deleted_at"]));
 
     o.set_status(WS, "t-1", "done", None, None).await.unwrap();
     let sent = expect(
         "tasks_op_set_status",
-        &["p_workspace_id", "p_task_id", "p_status", "p_recurrence", "p_position"],
+        &[
+            "p_workspace_id",
+            "p_task_id",
+            "p_status",
+            "p_recurrence",
+            "p_position",
+        ],
     );
     assert_eq!(sent["p_recurrence"], Value::Null);
     o.assign(WS, "t-1", None).await.unwrap();
-    let sent = expect("tasks_op_assign", &["p_workspace_id", "p_task_id", "p_assignee_id"]);
+    let sent = expect(
+        "tasks_op_assign",
+        &["p_workspace_id", "p_task_id", "p_assignee_id"],
+    );
     assert_eq!(sent["p_assignee_id"], Value::Null);
     o.claim(WS, "t-1").await.unwrap();
     expect("tasks_op_claim", &["p_workspace_id", "p_task_id"]);
@@ -486,7 +532,13 @@ async fn each_op_posts_the_web_clients_argument_names() {
         .unwrap();
     expect(
         "tasks_op_skip_occurrence",
-        &["p_workspace_id", "p_task_id", "p_scheduled_at", "p_recurrence", "p_release_commit"],
+        &[
+            "p_workspace_id",
+            "p_task_id",
+            "p_scheduled_at",
+            "p_recurrence",
+            "p_release_commit",
+        ],
     );
     o.move_occurrence(WS, "t-1", Some("2026-10-02"), None)
         .await
@@ -515,7 +567,10 @@ async fn each_op_posts_the_web_clients_argument_names() {
     expect("tasks_op_history", &["p_workspace_id", "p_task_id"]);
 
     assert_eq!(o.queue_add(WS, "t-1", None).await.unwrap().len(), 1);
-    let sent = expect("tasks_op_queue_add", &["p_workspace_id", "p_task_id", "p_at"]);
+    let sent = expect(
+        "tasks_op_queue_add",
+        &["p_workspace_id", "p_task_id", "p_at"],
+    );
     assert_eq!(sent["p_at"], "end");
     o.queue_remove(WS, "t-1").await.unwrap();
     expect("tasks_op_queue_remove", &["p_workspace_id", "p_task_id"]);
@@ -525,7 +580,10 @@ async fn each_op_posts_the_web_clients_argument_names() {
         &["p_workspace_id", "p_task_id", "p_after_task_id"],
     );
     o.queue_move_to_end(WS, "t-1").await.unwrap();
-    expect("tasks_op_queue_move_to_end", &["p_workspace_id", "p_task_id"]);
+    expect(
+        "tasks_op_queue_move_to_end",
+        &["p_workspace_id", "p_task_id"],
+    );
 
     let created = o
         .create_status(WS, None, TaskStatusCategory::Todo, "Next")
@@ -548,19 +606,34 @@ async fn each_op_posts_the_web_clients_argument_names() {
     assert_eq!(sent["p_patch"], json!({ "hidden": true }));
     let gone = o.delete_status(WS, "s-1").await.unwrap();
     assert_eq!(
-        (gone.moved, gone.moved_to.as_deref(), gone.moved_to_name.as_deref()),
+        (
+            gone.moved,
+            gone.moved_to.as_deref(),
+            gone.moved_to_name.as_deref()
+        ),
         (2, Some("s-2"), Some("Next"))
     );
-    expect("project_statuses_op_delete", &["p_workspace_id", "p_status_id"]);
+    expect(
+        "project_statuses_op_delete",
+        &["p_workspace_id", "p_status_id"],
+    );
 }
 
 #[tokio::test]
 async fn tags_and_relations_write_the_web_clients_columns() {
     let fake = Fake::start().await;
     fake.answer("/rest/v1/tag_links", 200, "[]");
-    fake.answer("/rest/v1/tag_links", 200, &rows(&[tag_link("l-1", "t-1", AT)]));
+    fake.answer(
+        "/rest/v1/tag_links",
+        200,
+        &rows(&[tag_link("l-1", "t-1", AT)]),
+    );
     fake.answer("/rest/v1/task_relations", 200, "[]");
-    fake.answer("/rest/v1/task_relations", 200, &rows(&[relation("r-1", AT)]));
+    fake.answer(
+        "/rest/v1/task_relations",
+        200,
+        &rows(&[relation("r-1", AT)]),
+    );
     let client = signed_in(&fake).await;
     let o = ops(&client);
 
