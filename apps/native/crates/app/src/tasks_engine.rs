@@ -320,7 +320,44 @@ async fn serve(
                 if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
                     let commands = r.commands.clone();
                     commands.set_can_edit(can_edit);
-                    spawn_local(async move { crate::tasks_ops::run_edit(&commands, *edit).await });
+                    let edit = *edit;
+                    // A capture lands in the place's project, or the Inbox for a place that spans projects.
+                    let edit = match edit {
+                        moduo_tasks_ui::edit::TaskEdit::Create {
+                            title,
+                            place,
+                            queue,
+                        } => {
+                            let snap = r.store.snapshot();
+                            let bucket = snap
+                                .buckets
+                                .iter()
+                                .find(|b| b.id == place)
+                                .or_else(|| {
+                                    snap.buckets
+                                        .iter()
+                                        .find(|b| b.is_system && b.owner_id == snap.user_id)
+                                })
+                                .or_else(|| snap.buckets.iter().find(|b| b.is_system))
+                                .map(|b| b.id.clone());
+                            let Some(bucket) = bucket else { continue };
+                            spawn_local(async move {
+                                let fields = moduo_tasks_commands::NewTaskInput {
+                                    bucket_id: bucket,
+                                    title,
+                                    parent_id: None,
+                                };
+                                if queue {
+                                    commands.create_queued_task(fields).await;
+                                } else {
+                                    commands.create_task(fields).await;
+                                }
+                            });
+                            continue;
+                        }
+                        other => other,
+                    };
+                    spawn_local(async move { crate::tasks_ops::run_edit(&commands, edit).await });
                 }
             }
             Cmd::Undo(id) => {

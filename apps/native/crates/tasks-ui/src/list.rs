@@ -31,7 +31,7 @@ use moduo_tokens::Token;
 use moduo_ui::gpui::{
     div, prelude::*, AnyView, App, Context, Entity, FocusHandle, SharedString, Subscription, Window,
 };
-use moduo_ui::primitives::{ContextMenu, TextField, TextFieldEvent, VirtualStack};
+use moduo_ui::primitives::{ContextMenu, TextField, VirtualStack};
 use moduo_ui::theme;
 
 use crate::columns::{
@@ -39,8 +39,8 @@ use crate::columns::{
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
 use crate::keys::{
-    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, Nest,
-    OpenDue, OpenProject, OpenSchedule, OpenStatus, ToggleDone, Unnest, KEY_CONTEXT,
+    Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow,
+    Nest, NewTask, OpenDue, OpenProject, OpenSchedule, OpenStatus, ToggleDone, Unnest, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -54,6 +54,8 @@ use moduo_tasks_core::GroupBy;
 use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
+#[path = "list_capture.rs"]
+mod capture_impl;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_groups.rs"]
@@ -99,6 +101,10 @@ pub struct TaskList {
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
     picker: Option<(Picker, String, Rc<Cell<bool>>)>,
+    /// Quick add (NT-27): its field and subscriptions, "Add to Focus", the draft and the one before.
+    capture: Option<(Entity<TextField>, Vec<Subscription>, String)>,
+    capture_queue: bool,
+    capture_draft: (String, String),
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
@@ -164,6 +170,9 @@ impl TaskList {
             on_intent: None,
             on_edit: None,
             picker: None,
+            capture: None,
+            capture_queue: false,
+            capture_draft: (String::new(), String::new()),
             can_edit: true,
             editing: None,
         };
@@ -273,65 +282,6 @@ impl TaskList {
         if let Some(id) = self.cursor_target(window, cx) {
             self.start_edit(id, window, cx);
         }
-    }
-
-    /// Opens the title editor on a row (e, or the menu's Rename).
-    pub fn start_edit(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.can_edit {
-            return;
-        }
-        let Some(title) = self.kept.get(&id).map(|k| k.task.title.clone()) else {
-            return;
-        };
-        let field_id = SharedString::from(format!("task-{id}-editor"));
-        let field = cx.new(|cx| {
-            let mut f = TextField::single_line(field_id, window, cx);
-            f.set_value(title.clone(), window, cx);
-            f
-        });
-        let sub = cx.subscribe_in(
-            &field,
-            window,
-            move |l, _, e: &TextFieldEvent, w, cx| match e {
-                TextFieldEvent::Commit(_) => l.finish_edit(true, true, w, cx),
-                TextFieldEvent::Cancel => l.finish_edit(false, true, w, cx),
-                TextFieldEvent::Change(_) => {}
-            },
-        );
-        let handle = field.read(cx).focus_handle(cx);
-        // Focus leaving the field ends the edit (`TitleEditor`'s blur), saving a change, and
-        // leaves focus where it went.
-        let blur = cx.on_blur(&handle, window, |l, w, cx| {
-            l.finish_edit(true, false, w, cx)
-        });
-        handle.focus(window, cx);
-        self.editing = Some((id, field, vec![sub, blur]));
-        cx.notify();
-    }
-
-    /// Ends the edit once: saves a trimmed, changed title when `commit`, and hands focus back to
-    /// the list when `refocus` (Enter, Esc; not a blur to somewhere else).
-    fn finish_edit(
-        &mut self,
-        commit: bool,
-        refocus: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((id, field, _subs)) = self.editing.take() else {
-            return;
-        };
-        if commit {
-            let next = field.read(cx).value(cx).trim().to_string();
-            let old = self.kept.get(&id).map(|k| k.task.title.clone());
-            if !next.is_empty() && old.as_deref() != Some(next.as_str()) {
-                self.intent(ListIntent::Rename { id, title: next }, window, cx);
-            }
-        }
-        if refocus {
-            self.focus_handle(cx).focus(window, cx);
-        }
-        cx.notify();
     }
 
     /// The task being edited, if any.
@@ -836,6 +786,12 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
             .on_action(cx.listener(|l, _: &Nest, w, cx| l.nest(w, cx)))
+            .on_action(cx.listener(|l, _: &Capture, w, cx| {
+                if l.owns_key(w, cx) {
+                    l.open_capture(w, cx);
+                }
+            }))
+            .on_action(cx.listener(|l, _: &NewTask, w, cx| l.open_capture(w, cx)))
             .on_action(cx.listener(|l, _: &Unnest, w, cx| l.unnest(w, cx)))
             .on_action(cx.listener(|l, _: &OpenStatus, w, cx| l.open_picker(Picker::Status, w, cx)))
             .on_action(
@@ -846,6 +802,21 @@ impl Render for TaskList {
             )
             .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.open_picker(Picker::Due, w, cx)))
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
+            .children(self.capture.as_ref().map(|(field, _, _)| {
+                let me = cx.entity().downgrade();
+                crate::capture::capture_bar(
+                    field.clone(),
+                    self.capture_queue,
+                    move |_, cx| {
+                        me.update(cx, |l, cx| {
+                            l.capture_queue = !l.capture_queue;
+                            cx.notify();
+                        })
+                        .ok();
+                    },
+                    cx,
+                )
+            }))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
             .child(div().flex_1().min_h_0().child(body))
             .children(self.accessory.clone())

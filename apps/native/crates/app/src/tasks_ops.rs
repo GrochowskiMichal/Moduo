@@ -191,5 +191,7 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         TaskEdit::PostComment { .. }
         | TaskEdit::EditComment { .. }
         | TaskEdit::DeleteComment { .. } => {}
+        // A capture is placed by the engine, which knows the place's project (`tasks_engine`).
+        TaskEdit::Create { .. } => {}
     }
 }

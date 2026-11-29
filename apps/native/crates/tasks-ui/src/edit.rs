@@ -82,6 +82,12 @@ pub enum TaskEdit {
     DeleteComment {
         comment_id: String,
     },
+    /// A new task in the place being looked at (NT-27), into my queue when `queue`.
+    Create {
+        title: String,
+        place: String,
+        queue: bool,
+    },
 }
 
 /// Where edits are reported.
