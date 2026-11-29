@@ -14,7 +14,9 @@ use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::{task_row_to_model, TaskFieldPatch};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::positions::end_position;
-use moduo_tasks_core::write_plan::{plan_task_write, TaskWrite, WritePlan, WriteRefusal};
+use moduo_tasks_core::write_plan::{
+    handed_out_of_sight, plan_task_write, queue_follow_of, TaskWrite, WritePlan, WriteRefusal,
+};
 use moduo_tasks_core::{is_unsaved_task_id, make_task, NewTask};
 use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{
@@ -177,57 +179,100 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         }
         let mut shown = w.shown.clone();
         shown.assignee_id = None;
-        // Assignment is an intent op: the rest of the patch, if any, saves first.
+        // Assignment is an intent op (tasks.assign); the rest of the patch, if any, lands first,
+        // and an edit that failed (or couldn't start) assigns nothing.
         if let Some(assignee) = w.assignee_id.clone() {
-            if !is_empty(&w.columns) {
-                self.save_fields(id, w, &shown).await;
+            // Offline or without access: said once, nothing goes.
+            if ctx.edit_blocked() {
+                return Some(plan);
             }
-            self.assign(id, assignee.as_deref()).await;
+            let in_inbox = ctx
+                .store
+                .snapshot()
+                .buckets
+                .iter()
+                .any(|b| b.id == existing.bucket_id && b.is_system);
+            if in_inbox && !is_empty(&w.columns) {
+                self.edit_and_assign(&existing, w, assignee.as_deref())
+                    .await;
+                return Some(plan);
+            }
+            if !is_empty(&w.columns) && self.write_rest(&existing, w, &shown).await.is_err() {
+                return Some(plan);
+            }
+            self.assign(&existing, assignee.as_deref()).await;
             return Some(plan);
         }
+        let _ = self.write_rest(&existing, w, &shown).await;
+        Some(plan)
+    }
+
+    /// The patch without its assignment, by the op it goes by: a lone status change through the
+    /// status op, a scheduled time on its own through reschedule / unschedule, anything else a
+    /// field-level save. Err when it failed or couldn't start (it said so).
+    async fn write_rest(
+        &self,
+        existing: &Task,
+        w: &TaskWrite,
+        shown: &TaskChange,
+    ) -> Result<(), ()> {
+        let ctx = &self.0;
+        let id = existing.id.as_str();
         // A lone status change is an intent op (tasks.set_status); a check-off is the one edit
-        // that waits on the device (offline, or behind an older write for its task).
+        // that waits on the device (offline, or behind an older write for its task). Done,
+        // Won't do or Backlog leaves every queue (TV-D2): the same write takes it out of the
+        // queues shown.
         if let (Some(op), true) = (&w.status, is_empty(&w.fields) && w.scheduled_at.is_none()) {
-            let input = StatusInput {
-                task_id: id.to_string(),
-                status: op.status.clone(),
-                fields: change_fields(&shown),
-                recurrence: op.recurrence.clone().flatten(),
+            let mut input = StatusInput::new(id, &op.status, Value::Object(change_fields(shown)));
+            input.recurrence = op.recurrence.clone().flatten();
+            input.position = op.position.clone();
+            input.alongside = overlays(&w.alongside);
+            input.forget_queue = w.queue.row_ids.clone();
+            return match ctx.store.send_status(input).await {
+                Ok(_) => Ok(()),
+                Err(e) => {
+                    ctx.failed(&e, "Something went wrong.");
+                    Err(())
+                }
             };
-            if let Err(e) = ctx.store.send_status(input).await {
-                ctx.failed(&e, "Something went wrong.");
-            }
-            return Some(plan);
         }
         // A scheduled time on its own is an intent op (reschedule / unschedule, TV-P0).
         if let (None, Some(at), true) = (&w.status, &w.scheduled_at, is_empty(&w.fields)) {
             if existing.scheduled_at == *at {
-                return Some(plan);
+                return Ok(());
             }
-            let write = ctx.store.begin(vec![task_patch(id, &shown)]);
+            if ctx.edit_blocked() {
+                return Err(());
+            }
+            let write = ctx.store.begin(vec![task_patch(id, shown)]);
             let sent = match at {
                 Some(at) => ctx.server.reschedule(&ctx.ws, id, at).await,
                 None => ctx.server.unschedule(&ctx.ws, id).await,
             };
-            match sent {
-                Ok(row) => write.settle(vec![(SyncTable::Tasks, vec![row])]),
+            return match sent {
+                Ok(row) => {
+                    write.settle(vec![(SyncTable::Tasks, vec![row])]);
+                    Ok(())
+                }
                 Err(e) => {
                     write.fail();
                     ctx.failed(&e, "Something went wrong.");
+                    Err(())
                 }
-            }
-            return Some(plan);
+            };
         }
-        self.save_fields(id, w, &shown).await;
-        Some(plan)
+        self.save_fields(id, w, shown).await
     }
 
     /// The field-level save (TV-D1): only the changed columns go; a move is one op that carries
     /// the subtasks (TV-D8) and answers every row it changed.
-    async fn save_fields(&self, id: &str, w: &TaskWrite, shown: &TaskChange) {
+    async fn save_fields(&self, id: &str, w: &TaskWrite, shown: &TaskChange) -> Result<(), ()> {
         let ctx = &self.0;
-        if is_empty(&w.columns) || ctx.edit_blocked() {
-            return;
+        if is_empty(&w.columns) {
+            return Ok(());
+        }
+        if ctx.edit_blocked() {
+            return Err(());
         }
         let mut changes = vec![task_patch(id, shown)];
         changes.extend(overlays(&w.alongside));
@@ -241,16 +286,68 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                 .map(|r| vec![r])
         };
         match saved {
-            Ok(rows) => write.settle(vec![(SyncTable::Tasks, rows)]),
+            Ok(rows) => {
+                write.settle(vec![(SyncTable::Tasks, rows)]);
+                ctx.forget_queue(&w.queue.row_ids);
+                Ok(())
+            }
             Err(e) => {
+                write.fail();
+                ctx.failed(&e, "Something went wrong.");
+                Err(())
+            }
+        }
+    }
+
+    /// An Inbox task assigned and edited in one gesture ("Assign to Mike · in Bugs", 20a): the
+    /// edit lands first, then the assignment, so a hand-over can't take the task away before the
+    /// edit does. One settle for every row both answered.
+    async fn edit_and_assign(&self, existing: &Task, w: &TaskWrite, assignee: Option<&str>) {
+        let ctx = &self.0;
+        let id = existing.id.as_str();
+        let mut changes = vec![task_patch(id, &w.shown)];
+        changes.extend(overlays(&w.alongside));
+        let write = ctx.store.begin(changes);
+        let mut edited: Vec<Value> = Vec::new();
+        let result = async {
+            edited = ctx.server.op_update_task(&ctx.ws, id, &w.columns).await?;
+            ctx.server.assign(&ctx.ws, id, assignee).await
+        }
+        .await;
+        match result {
+            Ok(row) => {
+                let mut rows: Vec<Value> = edited
+                    .into_iter()
+                    .filter(|r| r.get("id").and_then(Value::as_str) != Some(id))
+                    .collect();
+                rows.push(row.clone());
+                write.settle(vec![(SyncTable::Tasks, rows)]);
+                ctx.forget_queue(&w.queue.row_ids);
+                self.forget_out_of_sight(existing, &row);
+            }
+            Err(e) => {
+                // What already saved stays (its rows become the copy).
+                if !edited.is_empty() {
+                    ctx.store.answer(SyncTable::Tasks, edited);
+                }
                 write.fail();
                 ctx.failed(&e, "Something went wrong.");
             }
         }
     }
 
-    async fn assign(&self, id: &str, assignee: Option<&str>) {
+    /// Someone else's unfiled task handed on into another Inbox (TV-D13, call 20) is out of my
+    /// sight now: it and the steps that went with it leave the copy.
+    fn forget_out_of_sight(&self, before: &Task, saved: &Value) {
         let ctx = &self.0;
+        if let Ok(saved) = task_row_to_model(saved, &ctx.tz) {
+            ctx.forget_tasks(&handed_out_of_sight(&saved, before, &ctx.plan_context()));
+        }
+    }
+
+    async fn assign(&self, existing: &Task, assignee: Option<&str>) {
+        let ctx = &self.0;
+        let id = existing.id.as_str();
         if ctx.edit_blocked() {
             return;
         }
@@ -260,7 +357,10 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         };
         let write = ctx.store.begin(vec![task_patch(id, &shown)]);
         match ctx.server.assign(&ctx.ws, id, assignee).await {
-            Ok(row) => write.settle(vec![(SyncTable::Tasks, vec![row])]),
+            Ok(row) => {
+                write.settle(vec![(SyncTable::Tasks, vec![row.clone()])]);
+                self.forget_out_of_sight(existing, &row);
+            }
             Err(e) => {
                 write.fail();
                 ctx.failed(&e, "Something went wrong.");
@@ -294,22 +394,37 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             parent_id: Some(None),
             ..TaskChange::default()
         };
+        // A deleted task leaves every queue; Undo doesn't put it back (TV-D2).
+        let snap = ctx.store.snapshot();
+        let mine: Vec<_> = snap
+            .queue
+            .iter()
+            .filter(|e| e.user_id == ctx.user_id)
+            .cloned()
+            .collect();
+        let follow = queue_follow_of(id, None, &snap.queue, &mine);
+        drop(snap);
         let mut changes = vec![Overlay::remove(SyncTable::Tasks, id)];
         changes.extend(children.iter().map(|c| task_patch(&c.id, &lifted)));
+        changes.extend(overlays(&follow.changes));
         let write = ctx.store.begin(changes);
         match ctx.server.delete_task(&ctx.ws, id).await {
             Ok(row) => {
                 write.settle(vec![(SyncTable::Tasks, vec![row])]);
+                // Only the parent link changes in the copy: each subtask as the copy has it now,
+                // so an edit that landed meanwhile stays.
                 let promoted: Vec<Value> = children
                     .iter()
-                    .map(|c| {
+                    .filter_map(|c| ctx.find(&c.id))
+                    .map(|now| {
                         task_to_row(&Task {
                             parent_id: None,
-                            ..c.clone()
+                            ..now
                         })
                     })
                     .collect();
                 ctx.store.answer(SyncTable::Tasks, promoted);
+                ctx.forget_queue(&follow.row_ids);
                 let me = self.clone();
                 let id = id.to_string();
                 let kids: Vec<String> = children.iter().map(|c| c.id.clone()).collect();
@@ -326,35 +441,39 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// Delete's Undo: clear the stamp (unless it came back meanwhile) and re-attach each subtask
-    /// still at the top level.
+    /// still at the top level. Every step runs; a failure is said once.
     async fn undo_delete(&self, id: &str, kids: &[String]) {
         let ctx = &self.0;
         let mut rows = Vec::new();
-        let back = TaskFieldPatch {
-            deleted_at: Some(None),
-            ..TaskFieldPatch::default()
-        };
-        let result: Result<(), moduo_tasks_store::store::ServerError> = async {
-            if ctx.find(id).is_none() {
-                rows.push(ctx.server.update_task(&ctx.ws, id, &back).await?);
+        let mut failed = false;
+        if ctx.find(id).is_none() {
+            let back = TaskFieldPatch {
+                deleted_at: Some(None),
+                ..TaskFieldPatch::default()
+            };
+            match ctx.server.update_task(&ctx.ws, id, &back).await {
+                Ok(row) => rows.push(row),
+                Err(_) => failed = true,
             }
-            for kid in kids {
-                let still_lifted = ctx.find(kid).is_some_and(|t| t.parent_id.is_none());
-                if still_lifted {
-                    let under = TaskFieldPatch {
-                        parent_id: Some(Some(id.to_string())),
-                        ..TaskFieldPatch::default()
-                    };
-                    rows.push(ctx.server.update_task(&ctx.ws, kid, &under).await?);
-                }
-            }
-            Ok(())
         }
-        .await;
+        for kid in kids {
+            let still_lifted = ctx.find(kid).is_some_and(|t| t.parent_id.is_none());
+            if !still_lifted {
+                continue;
+            }
+            let under = TaskFieldPatch {
+                parent_id: Some(Some(id.to_string())),
+                ..TaskFieldPatch::default()
+            };
+            match ctx.server.update_task(&ctx.ws, kid, &under).await {
+                Ok(row) => rows.push(row),
+                Err(_) => failed = true,
+            }
+        }
         if !rows.is_empty() {
             ctx.store.answer(SyncTable::Tasks, rows);
         }
-        if result.is_err() {
+        if failed {
             ctx.say_error("Couldn't restore the task.");
         }
     }

@@ -21,7 +21,7 @@ use moduo_tasks_core::write_plan::{
     children_by_parent_of, OverlayChange, WritePlanContext, WriteRefusal,
 };
 use moduo_tasks_store::reads::SyncTable;
-use moduo_tasks_store::store::{OutboxEntry, Overlay, ServerError, TasksServer};
+use moduo_tasks_store::store::{LiveChange, OutboxEntry, Overlay, ServerError, TasksServer};
 use serde_json::Value;
 
 use crate::rows::change_fields;
@@ -209,6 +209,31 @@ impl<S: TasksServer, C: CommandServer> Ctx<S, C> {
             .or_default()
             .clone()
     }
+
+    /// A chain's turn ended: with nobody else holding or waiting on it, the entry goes.
+    pub fn release_chain(&self, task_id: &str, chain: Rc<tokio::sync::Mutex<()>>) {
+        let mut chains = self.chains.borrow_mut();
+        // Ours and the map's: nobody waits behind it.
+        if Rc::strong_count(&chain) == 2 {
+            chains.remove(task_id);
+        }
+    }
+
+    /// Take the queue rows the server dropped with a write out of the copy.
+    pub fn forget_queue(&self, row_ids: &[String]) {
+        for id in row_ids {
+            self.store
+                .apply_live(SyncTable::Queue, LiveChange::Delete(id.clone()));
+        }
+    }
+
+    /// Take tasks now out of my sight out of the copy.
+    pub fn forget_tasks(&self, ids: &[String]) {
+        for id in ids {
+            self.store
+                .apply_live(SyncTable::Tasks, LiveChange::Delete(id.clone()));
+        }
+    }
 }
 
 pub fn task_patch(id: &str, change: &TaskChange) -> Overlay {
@@ -224,6 +249,16 @@ pub fn overlays(changes: &[OverlayChange]) -> Vec<Overlay> {
             OverlayChange::QueueRemove { id } => Overlay::remove(SyncTable::Queue, id),
         })
         .collect()
+}
+
+/// A status as an Undo compares it: the exact `key|statusId`, not just the category (a teammate's
+/// move to another status of the same category is a newer change Undo keeps).
+pub fn status_exact(t: &Task) -> String {
+    format!(
+        "{}|{}",
+        moduo_tasks_core::statuses::status_key_of(t).as_str(),
+        t.status_id.as_deref().unwrap_or("")
+    )
 }
 
 /// A task's status as it was, for an Undo: its own status when it has one (`statusBack`).

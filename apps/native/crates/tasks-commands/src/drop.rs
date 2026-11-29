@@ -22,7 +22,7 @@ use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{ServerError, StatusOp, TasksServer};
 use serde_json::Value;
 
-use crate::shared::overlays;
+use crate::shared::{overlays, status_exact};
 use crate::{CommandServer, TaskCommands, Toast};
 
 /// Undo's write, and the fields it left alone because they changed again since.
@@ -66,11 +66,7 @@ fn exact(t: &Task, field: &str) -> Option<String> {
         "priority" => t.priority.map(|p| p.as_str().to_string()),
         "section_id" => t.section_id.clone().flatten(),
         "team_id" => t.team_id.clone().flatten(),
-        "status" => Some(format!(
-            "{}|{}",
-            status_key_of(t).as_str(),
-            t.status_id.as_deref().unwrap_or("")
-        )),
+        "status" => Some(status_exact(t)),
         _ => t.assignee_id.clone(),
     }
 }
@@ -160,7 +156,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         }
         let shown = ctx.store.begin(overlays(&w.overlay));
         let chain = ctx.chain(&id);
-        let _turn = chain.lock().await;
+        let turn = chain.lock().await;
         let mut saved: Vec<Value> = Vec::new();
         let result: Result<(), ServerError> = async {
             if has_fields {
@@ -190,6 +186,8 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             Ok(())
         }
         .await;
+        drop(turn);
+        ctx.release_chain(&id, chain);
         match result {
             Ok(()) => {
                 // The last answer for a row is the newest.
@@ -204,6 +202,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                 }
                 let mine = by_id.get(&id).cloned();
                 shown.settle(vec![(SyncTable::Tasks, by_id.into_values().collect())]);
+                ctx.forget_queue(&w.queue.row_ids);
                 if let Some(next) = &w.follow_ups.next_occurrence {
                     ctx.say(Toast::info(format!("Done — next: {next}")));
                 }

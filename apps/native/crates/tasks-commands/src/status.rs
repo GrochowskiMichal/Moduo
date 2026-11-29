@@ -12,14 +12,14 @@
 use futures::future::LocalBoxFuture;
 use futures::FutureExt;
 use moduo_contracts::model::Task;
-use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
+use moduo_contracts::vocab::TaskStatus;
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::check_off::subtasks_to_finish;
 use moduo_tasks_core::statuses::{status_set_for, StatusTarget};
 use moduo_tasks_core::write_plan::WritePlan;
 use moduo_tasks_store::store::TasksServer;
 
-use crate::shared::status_back;
+use crate::shared::{status_back, status_exact};
 use crate::{CommandServer, TaskCommands};
 
 /// How many open subtasks a check-off finished, and the Undo that puts them back.
@@ -43,21 +43,22 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         if open.is_empty() {
             return None;
         }
-        for subtask in &open {
+        // Each with its status right after the check-off: Undo puts back only what still shows it.
+        let mut finished = Vec::new();
+        for subtask in open {
             self.patch_task(&subtask.id, &status(TaskStatus::Done))
                 .await;
+            let after = self.0.find(&subtask.id).map(|t| status_exact(&t));
+            finished.push((subtask, after));
         }
         let me = self.clone();
-        let count = open.len();
+        let count = finished.len();
         Some(Finished {
             count,
             undo: Box::new(move || {
                 async move {
-                    for subtask in &open {
-                        let still_done =
-                            me.0.find(&subtask.id)
-                                .is_some_and(|now| now.category() == TaskStatusCategory::Done);
-                        if still_done {
+                    for (subtask, after) in &finished {
+                        if me.still_shows(&subtask.id, after.as_deref()) {
                             me.patch_task(&subtask.id, &status_back(subtask)).await;
                         }
                     }
@@ -68,7 +69,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// "Done · also 2 subtasks" with one Undo for the parent and its subtasks.
-    fn say_finished_with(&self, before: &Task, finished: Finished) {
+    fn say_finished_with(&self, before: &Task, after: Option<String>, finished: Finished) {
         let label = if finished.count == 1 {
             "Done · also 1 subtask".to_string()
         } else {
@@ -81,10 +82,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             Box::new(move || {
                 async move {
                     (finished.undo)().await;
-                    let still_done =
-                        me.0.find(&before.id)
-                            .is_some_and(|now| now.category() == TaskStatusCategory::Done);
-                    if still_done {
+                    if me.still_shows(&before.id, after.as_deref()) {
                         me.patch_task(&before.id, &status_back(&before)).await;
                     }
                 }
@@ -102,9 +100,21 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         if !w.follow_ups.finish_open_subtasks {
             return;
         }
+        let after = self.0.find(&before.id).map(|t| status_exact(&t));
         if let Some(finished) = self.finish_open_subtasks(before).await {
-            self.say_finished_with(before, finished);
+            self.say_finished_with(before, after, finished);
         }
+    }
+
+    /// Whether a task still shows the exact status (`key|statusId`) a write left it in: a move
+    /// since, even to another status of the same category, is a newer change Undo keeps.
+    fn still_shows(&self, id: &str, after: Option<&str>) -> bool {
+        let Some(after) = after else {
+            return false;
+        };
+        self.0
+            .find(id)
+            .is_some_and(|now| status_exact(&now) == after)
     }
 
     /// Set a task's status: one of its project's statuses by id, or a category (the project's
@@ -153,8 +163,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     pub async fn toggle_done(&self, task: &Task) {
+        // The store's row now, not the caller's (it may be a render behind).
         let before = self.0.find(&task.id).unwrap_or_else(|| task.clone());
-        let next = if task.status == TaskStatus::Done {
+        let next = if before.status == TaskStatus::Done {
             TaskStatus::Todo
         } else {
             TaskStatus::Done
