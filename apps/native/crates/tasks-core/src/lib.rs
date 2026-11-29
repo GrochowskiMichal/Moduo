@@ -8,6 +8,7 @@ pub mod check_off;
 mod dates;
 pub mod derived;
 pub mod description;
+pub mod display;
 pub mod feed;
 pub mod folds;
 pub mod grouping;

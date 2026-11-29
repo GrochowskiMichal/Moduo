@@ -60,6 +60,8 @@ mod capture_impl;
 mod edits;
 #[path = "list_groups.rs"]
 mod groups;
+#[path = "list_header.rs"]
+mod header;
 
 struct Kept {
     task: Task,
@@ -107,6 +109,9 @@ pub struct TaskList {
     capture_draft: (String, String),
     /// Text pasted as a list, waiting on "Add N tasks" or "Keep as one" (NT-28).
     capture_paste: Option<String>,
+    /// The Display choices made per place (NT-29), and where a change is reported to be kept.
+    displays: HashMap<String, moduo_tasks_core::display::TasksDisplay>,
+    on_display: Option<OnDisplay>,
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
@@ -139,6 +144,10 @@ pub type OnIntent = Rc<dyn Fn(ListIntent, &mut Window, &mut App)>;
 
 /// A fold the person chose: the group key and whether it is folded (the owner keeps it).
 pub type OnFold = Rc<dyn Fn(String, bool, &mut Window, &mut App)>;
+
+/// Where a Display choice is reported, to be kept for its place.
+pub type OnDisplay =
+    Rc<dyn Fn(String, moduo_tasks_core::display::TasksDisplay, &mut Window, &mut App)>;
 
 /// A cursor gesture, reported to the owner: the task to select, or none (Esc).
 pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
@@ -176,6 +185,8 @@ impl TaskList {
             capture_queue: false,
             capture_draft: (String::new(), String::new()),
             capture_paste: None,
+            displays: HashMap::new(),
+            on_display: None,
             can_edit: true,
             editing: None,
         };
@@ -416,7 +427,13 @@ impl TaskList {
             .iter()
             .map(|x| (x.id.as_str(), x.name.as_str()))
             .collect();
-        let shown = rows_of(&data, &self.place, user_of(&s));
+        let mut shown = rows_of(&data, &self.place, user_of(&s));
+        // A chosen sort orders the rows before they group (Manual keeps their position order).
+        if let Some(d) = self.displays.get(&self.place) {
+            if d.order != moduo_tasks_core::order::TaskOrder::Manual {
+                shown = moduo_tasks_core::display::order_tasks(&shown, d.order, d.order_dir);
+            }
+        }
         self.title = match self.place.as_str() {
             "inbox" => "Inbox".into(),
             "mine" => "My tasks".into(),
@@ -805,6 +822,7 @@ impl Render for TaskList {
             )
             .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.open_picker(Picker::Due, w, cx)))
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
+            .child(self.view_header(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();
                 let extra = self.capture_extras(cx);
