@@ -32,7 +32,7 @@ fn clock() -> Clock {
 fn entry(id: &str, seconds: f64) -> TaskTimeEntryRow {
     serde_json::from_value(json!({
         "id": id, "task_id": "t1", "kind": "manual", "seconds": seconds,
-        "entry_on": "2026-10-13", "note": null, "reason": null
+        "entry_on": "2026-10-13", "note": null, "reason": null, "created_at": "2026-10-13T10:00:00Z"
     }))
     .unwrap()
 }
@@ -171,7 +171,8 @@ fn track_edit_report(cx: &mut TestAppContext) {
         "a section per day"
     );
     act(cx, h, |w, cx| w.click("time-report-export", cx));
-    match seen.borrow().last().cloned() {
+    let last = seen.borrow().last().cloned();
+    match last {
         Some(TimeIntent::Export { csv, .. }) => {
             assert!(csv.contains("Brief") && csv.contains("Design"), "{csv}")
         }

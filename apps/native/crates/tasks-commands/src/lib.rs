@@ -25,6 +25,7 @@ mod status;
 mod structure_cmds;
 mod tags;
 mod task;
+mod time_cmds;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -41,6 +42,7 @@ pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit};
 pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;
+pub use time_cmds::TimeEntryChange;
 
 /// What the commands are built from.
 pub struct CommandContext<S: TasksServer, C: CommandServer> {
@@ -65,6 +67,8 @@ pub(crate) struct Ctx<S: TasksServer, C: CommandServer> {
     pub tz: TimeZone,
     /// One chain per task: its drops (and their Undos) go out in order.
     pub chains: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
+    /// Each running Focus timer's start, by task (`start_timer`).
+    pub timers: RefCell<HashMap<String, jiff::Timestamp>>,
 }
 
 /// The commands. Cheap to clone: an Undo keeps a clone and runs the commands when pressed.
@@ -89,6 +93,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             notifier: ctx.notifier,
             tz: ctx.tz,
             chains: RefCell::default(),
+            timers: RefCell::default(),
         }))
     }
 

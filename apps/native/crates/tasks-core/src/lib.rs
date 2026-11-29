@@ -36,6 +36,7 @@ pub mod sidebar;
 pub mod statuses;
 pub mod subtask_order;
 pub mod subtasks;
+pub mod time_report;
 pub mod upcoming;
 pub mod write_plan;
 
