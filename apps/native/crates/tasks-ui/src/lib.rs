@@ -11,6 +11,7 @@ pub mod detail_description;
 pub mod detail_subtasks;
 pub mod edit;
 pub mod facts;
+pub mod feed;
 pub mod keys;
 pub mod layout;
 pub mod list;

@@ -17,6 +17,7 @@ pub mod signin;
 pub mod sync_status;
 pub mod tasks_data;
 pub mod tasks_engine;
+pub mod tasks_feed;
 pub mod tasks_frame;
 pub mod tasks_ops;
 pub mod window;
