@@ -4466,6 +4466,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "moduo-tasks-commands"
+version = "0.0.0"
+dependencies = [
+ "futures",
+ "futures-channel",
+ "jiff",
+ "moduo-contracts",
+ "moduo-supabase",
+ "moduo-sync-kernel",
+ "moduo-tasks-core",
+ "moduo-tasks-store",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "moduo-tasks-core"
 version = "0.0.0"
 dependencies = [

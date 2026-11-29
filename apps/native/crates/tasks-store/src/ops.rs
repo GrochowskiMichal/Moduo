@@ -88,6 +88,11 @@ fn said(message: &str) -> Error {
     }
 }
 
+/// An answer with no row where one was due: unreadable, never a refusal the server didn't make.
+fn empty(what: &str) -> Error {
+    Error::Decode(what.into())
+}
+
 fn unreadable(e: RowError) -> Error {
     Error::Decode(e.to_string())
 }
@@ -133,7 +138,7 @@ impl<'a> TaskOps<'a> {
     /// A single-task op (\`taskOpRpc\`): its one row, as a task.
     async fn task_op(&self, f: &str, args: Value) -> Result<Task, Error> {
         let row = first(self.rpc(f, args).await?)
-            .ok_or_else(|| said("The operation returned nothing."))?;
+            .ok_or_else(|| empty("The operation returned nothing."))?;
         task_row_to_model(&row, &self.tz).map_err(unreadable)
     }
 
@@ -199,7 +204,7 @@ impl<'a> TaskOps<'a> {
             Ok(rows) => rows
                 .into_iter()
                 .next()
-                .ok_or_else(|| said("The Inbox wasn't made."))?,
+                .ok_or_else(|| empty("The Inbox wasn't made."))?,
             // Lost a create race (a unique partial index): read the winner.
             Err(e) => match self.find_inbox(workspace_id).await {
                 Ok(Some(row)) => row,
@@ -245,7 +250,7 @@ impl<'a> TaskOps<'a> {
             "p_task": task_create_op_input(&created, &self.tz),
         });
         let row = first(self.rpc("tasks_op_create", args).await?)
-            .ok_or_else(|| said("The operation returned nothing."))?;
+            .ok_or_else(|| empty("The operation returned nothing."))?;
         task_row_to_model(&row, &self.tz).map_err(unreadable)
     }
 
@@ -260,13 +265,14 @@ impl<'a> TaskOps<'a> {
                 bucket_id: Some(bucket_id),
                 ..editable_task_fields(task)
             };
+            // The project is resolved already: the edit op doesn't look it up again.
             let saved = self
-                .op_update_task(&task.workspace_id, &task.id, &patch)
+                .op_update_resolved(&task.workspace_id, &task.id, &patch)
                 .await?;
             return saved
                 .into_iter()
                 .next()
-                .ok_or_else(|| said("The task edit returned nothing."));
+                .ok_or_else(|| empty("The task edit returned nothing."));
         }
         let mut created = task.clone();
         created.bucket_id = bucket_id;
@@ -283,7 +289,7 @@ impl<'a> TaskOps<'a> {
         let rows = self.op_update_task(workspace_id, task_id, patch).await?;
         rows.into_iter()
             .next()
-            .ok_or_else(|| said("The task edit returned nothing."))
+            .ok_or_else(|| empty("The task edit returned nothing."))
     }
 
     /// The edit op (\`tasks_op_update\`): the task, then any subtasks it carried along.
@@ -297,15 +303,26 @@ impl<'a> TaskOps<'a> {
         if let Some(bucket_id) = &patch.bucket_id {
             fields.bucket_id = Some(self.live_bucket_or_inbox(workspace_id, bucket_id).await?);
         }
+        self.op_update_resolved(workspace_id, task_id, &fields)
+            .await
+    }
+
+    /// `tasks_op_update` with the project already resolved (`live_bucket_or_inbox`).
+    async fn op_update_resolved(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        fields: &TaskFieldPatch,
+    ) -> Result<Vec<Task>, Error> {
         let args = json!({
             "p_workspace_id": workspace_id,
             "p_task_id": task_id,
-            "p_patch": task_patch_to_op_fields(&fields, &self.tz),
+            "p_patch": task_patch_to_op_fields(fields, &self.tz),
         });
         let data = self.rpc("tasks_op_update", args).await?;
         let rows = known(data, |r| task_row_to_model(r, &self.tz));
         if rows.is_empty() {
-            return Err(said("The task edit returned nothing."));
+            return Err(empty("The task edit returned nothing."));
         }
         Ok(rows)
     }

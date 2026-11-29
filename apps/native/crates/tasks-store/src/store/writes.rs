@@ -30,6 +30,7 @@ use serde_json::{Map, Value};
 use super::flush::{keep_late, Flush};
 use super::server::StatusOp;
 use super::status_order::{self, StatusTurns};
+use super::LiveChange;
 use super::{Row, ServerError, Store, StoreOptions, TasksServer};
 use crate::device_copy::OutboxRow;
 use crate::reads::SyncTable;
@@ -196,6 +197,12 @@ pub struct StatusInput {
     /// What the row shows meanwhile (snake_case columns).
     pub fields: Map<String, Value>,
     pub recurrence: Option<Value>,
+    /// Where it goes in its new column (a Board drop): the place doesn't snap back.
+    pub position: Option<String>,
+    /// Shown with it under the same op (the queue rows a check-off takes out).
+    pub alongside: Vec<Overlay>,
+    /// The queue rows the server drops with it, gone from the copy once it saved.
+    pub forget_queue: Vec<String>,
 }
 
 impl StatusInput {
@@ -205,6 +212,9 @@ impl StatusInput {
             status: status.into(),
             fields: object(fields),
             recurrence: None,
+            position: None,
+            alongside: Vec::new(),
+            forget_queue: Vec::new(),
         }
     }
 }
@@ -492,7 +502,7 @@ impl<S: TasksServer> Store<S> {
             task_id: input.task_id.clone(),
             status: input.status.clone(),
             recurrence: input.recurrence.clone(),
-            position: None,
+            position: input.position.clone(),
             fields: input.fields.clone(),
         };
         if self.is_disposed() {
@@ -505,20 +515,25 @@ impl<S: TasksServer> Store<S> {
         }
         // On its way until its fallback is done too.
         let _live = status_order::track(self.live_key(&input.task_id));
-        let write = self.begin(vec![Overlay::Patch {
+        let mut shown = vec![Overlay::Patch {
             table: SyncTable::Tasks,
             id: input.task_id.clone(),
             fields: input.fields.clone(),
-        }]);
+        }];
+        shown.extend(input.alongside.iter().cloned());
+        let write = self.begin(shown);
         let op = StatusOp {
             task_id: input.task_id.clone(),
             status: input.status.clone(),
             recurrence: input.recurrence.clone(),
-            position: None,
+            position: input.position.clone(),
         };
         match self.server.set_status(&self.workspace_id, &op).await {
             Ok(saved) => {
                 write.settle(vec![(SyncTable::Tasks, vec![saved])]);
+                for id in &input.forget_queue {
+                    self.apply_live(SyncTable::Queue, LiveChange::Delete(id.clone()));
+                }
                 Ok(Sent::Saved)
             }
             Err(ServerError::Network) => {
