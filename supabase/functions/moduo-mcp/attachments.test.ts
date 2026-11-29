@@ -53,10 +53,12 @@ function fakeDb(tables: Record<string, Row[]>, visible: string[]) {
     };
     return query;
   }
-  const rpc = async (fn: string) =>
+  const rpc = async (fn: string, args: { p_id?: string } = {}) =>
     fn === "share_visible_ids"
       ? { data: visible, error: null }
-      : { data: null, error: { message: `unexpected rpc ${fn}` } };
+      : fn === "perm_can_see_entity"
+        ? { data: visible.includes(args.p_id ?? ""), error: null }
+        : { data: null, error: { message: `unexpected rpc ${fn}` } };
   const storage = {
     from: (bucket: string) => ({
       createSignedUrls: async (paths: string[], ttl: number) => {

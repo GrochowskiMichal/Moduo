@@ -15,10 +15,12 @@ import {
   queueTaskIds,
   readAllPages,
   rowTaskState,
+  type ShapeData,
   shapeTask,
   subtaskCounts,
 } from "../_shared/tasks-connector.ts";
 import type { ToolContext } from "./registry.ts";
+import { forget, held, once } from "./request-memo.ts";
 import { visibleIds } from "./share.ts";
 import { resolveTaskRef, TASK_NOT_FOUND, workspaceTaskKey } from "./task-ref.ts";
 
@@ -87,11 +89,15 @@ export async function unwrap<T = unknown>(
   return data as T;
 }
 
-/** The key creator's queue rows here (TV-D2). Before the migration: none. */
-export async function myQueueRows(ctx: ToolContext): Promise<Row[]> {
-  const { data, error } = await ctx.db.from("task_queue")
+/** The key creator's queue rows here (TV-D2): all of them, or only these
+ *  tasks'. Before the migration: none. */
+export async function myQueueRows(ctx: ToolContext, taskIds?: string[]): Promise<Row[]> {
+  if (taskIds && !taskIds.length) return [];
+  let query = ctx.db.from("task_queue")
     .select("id, task_id, position")
     .eq("workspace_id", ctx.key.workspaceId).eq("user_id", ctx.key.createdBy);
+  if (taskIds) query = query.in("task_id", taskIds);
+  const { data, error } = await query;
   if (error) {
     // PostgREST's "no such table" (PGRST205) or Postgres's (42P01): the
     // migration isn't there yet. Anything else is a real failure.
@@ -102,121 +108,313 @@ export async function myQueueRows(ctx: ToolContext): Promise<Row[]> {
   return data ?? [];
 }
 
-/** The workspace's members (the owner is one too), with names and permissions. */
-export async function workspaceMembers(
+/** The workspace's members (the owner is one too), with names and
+ *  permissions. Read once per tool call (request-memo.ts). */
+export function workspaceMembers(
   ctx: ToolContext,
 ): Promise<{ user_id: string; perms: string[] | null; name: string }[]> {
-  const found = await rows(
-    ctx.db.from("workspace_members")
-      .select("user_id, perms, profiles(display_name)")
-      .eq("workspace_id", ctx.key.workspaceId),
-  );
-  return found.map((m) => ({
-    user_id: m.user_id as string,
-    perms: (m.perms as string[] | null) ?? null,
-    name: ((m.profiles?.display_name as string | null) ?? "").trim() || "Member",
-  }));
+  return once(ctx, "members", async () => {
+    const found = await rows(
+      ctx.db.from("workspace_members")
+        .select("user_id, perms, profiles(display_name)")
+        .eq("workspace_id", ctx.key.workspaceId),
+    );
+    return found.map((m) => ({
+      user_id: m.user_id as string,
+      perms: (m.perms as string[] | null) ?? null,
+      name: ((m.profiles?.display_name as string | null) ?? "").trim() || "Member",
+    }));
+  });
 }
 
-/** Tasks + the cross-row context needed for computed state, one fetch. The
- * big reads go page by page: PostgREST stops at 1,000 rows a request, and a
- * list past that used to lose tasks silently (TV-D8, AC1.13). */
-export async function loadWorkspace(ctx: ToolContext) {
-  const ws = ctx.key.workspaceId;
-  const visible = await visibleIds(ctx, "task");
-  const [allTasks, relations, tags, tagLinks, members, queueRows, taskKey, bucketRows] = await Promise.all([
-    readAllPages<Row>((from, to) =>
-      ctx.db.from("tasks").select("*").eq("workspace_id", ws).is("deleted_at", null)
-        .order("id").range(from, to)),
-    readAllPages<Row>((from, to) =>
-      ctx.db.from("task_relations").select("*").eq("workspace_id", ws).order("id").range(from, to)),
-    rows(ctx.db.from("tags").select("id, name, color").eq("workspace_id", ws).is("deleted_at", null)),
-    readAllPages<Row>((from, to) =>
-      ctx.db.from("tag_links").select("id, tag_id, entity_type, entity_id").eq("workspace_id", ws)
-        .eq("entity_type", "task").order("id").range(from, to)),
-    workspaceMembers(ctx),
-    myQueueRows(ctx),
-    workspaceTaskKey(ctx),
-    // select("*"): a database without TV-U6's archived_at still answers.
-    rows(ctx.db.from("buckets").select("*").eq("workspace_id", ws).is("deleted_at", null)),
+// ── Who can see what, read as little as a call needs ────────────────────────
+
+const VISIBLE_TASKS = "visible:task";
+
+/** Past this many tasks, one share_visible_ids read (every task the person
+ *  can see) beats a perm_can_see_entity check per task. */
+export const PER_TASK_CHECKS = 16;
+
+/** Every task the key's person can see (share_visible_ids), once per call.
+ *  For the reads that walk many tasks; one task is perm_can_see_entity's. */
+export function visibleTasksOnce(ctx: ToolContext): Promise<Set<string>> {
+  return once(ctx, VISIBLE_TASKS, () => visibleIds(ctx, "task"));
+}
+
+/** Every project the key's person can see, once per call. */
+export function visibleProjectsOnce(ctx: ToolContext): Promise<Set<string>> {
+  return once(ctx, "visible:bucket", () => visibleIds(ctx, "bucket"));
+}
+
+/** A write may change who sees a task (a hand-over into someone else's
+ *  Inbox): the answer after it reads visibility again. */
+export function forgetVisibility(ctx: ToolContext): void {
+  forget(ctx, VISIBLE_TASKS);
+}
+
+/**
+ * Which of these tasks the key's person can see, by the creator's gate
+ * (can_access view, the rule share_visible_ids applies to every task): the
+ * whole visible set when the call already read it or there are many, else one
+ * perm_can_see_entity per task, all at once. Existence (live, this workspace)
+ * is the caller's read.
+ */
+export async function seenAmong(ctx: ToolContext, ids: string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Set();
+  const whole = held<Set<string>>(ctx, VISIBLE_TASKS)
+    ?? (unique.length > PER_TASK_CHECKS ? visibleTasksOnce(ctx) : null);
+  if (whole) {
+    const all = await whole;
+    return new Set(unique.filter((id) => all.has(id)));
+  }
+  const answers = await Promise.all(unique.map((id) =>
+    ctx.db.rpc("perm_can_see_entity", { p_workspace_id: ctx.key.workspaceId, p_type: "task", p_id: id })
+  ));
+  const out = new Set<string>();
+  answers.forEach((answer, i) => {
+    if (answer.error) throw new Error(answer.error.message);
+    if (answer.data === true) out.add(unique[i]!);
+  });
+  return out;
+}
+
+/** The workspace's archived projects (TV-U6), once per call. */
+export function archivedProjectsOnce(ctx: ToolContext): Promise<Set<string>> {
+  return once(ctx, "archived_buckets", async () =>
+    archivedBucketIds(await rows(
+      ctx.db.from("buckets").select("id, archived_at, is_system")
+        .eq("workspace_id", ctx.key.workspaceId).is("deleted_at", null).not("archived_at", "is", null),
+    )));
+}
+
+/** What a task around a shaped one needs: state, project, parent, handle, title. */
+export const TASK_EDGE_COLUMNS = "id, number, title, status, status_category, bucket_id, parent_id";
+
+/** shapeTask's context for a handful of tasks, plus what tasks_get lists. */
+export type ShapeContext = ShapeData & {
+  byId: Map<string, Row>;
+  /** The shaped tasks as they are now, by id (deleted ones absent). */
+  rows: Map<string, Row>;
+  /** Shaped tasks the key's person can see (live or in an archived project). */
+  seen: Set<string>;
+  /** Seen tasks in an archived project (TV-U6). */
+  archived: Set<string>;
+  /** The key creator's queue among the shaped tasks, in order (TV-D2). */
+  queue: string[];
+  /** Edges where a shaped task is the blocked one, by id. */
+  blockedBy: Row[];
+  /** Edges where a shaped task is the blocker (only with `edges`), by id. */
+  blocking: Row[];
+  /** Live, visible subtasks of the shaped tasks, by id. */
+  children: Row[];
+  taskKey: string | null;
+};
+
+export type ShapeInput = {
+  /** The tasks to shape. */
+  ids: string[];
+  /** Their rows when the caller has them (an op's answer, a list's page). */
+  rows?: Row[];
+  /** `rows` were just read live from this workspace and their person sees them. */
+  seen?: boolean;
+  /** Also the edges where they block (tasks_get's `blocking`). */
+  edges?: boolean;
+  /** The key creator's queue rows, when already read. */
+  queueRows?: Row[];
+};
+
+const uniq = (ids: unknown[]): string[] =>
+  [...new Set(ids.filter((id): id is string => typeof id === "string" && id !== ""))];
+
+const NO_ROWS = Promise.resolve([] as Row[]);
+
+/** Every page of the workspace's `table` rows whose `column` is one of `ids`, by id. */
+function rowsAmong(ctx: ToolContext, table: string, select: string, column: string, ids: string[], live = false) {
+  return readAllPages<Row>((from, to) => {
+    let q = ctx.db.from(table).select(select).eq("workspace_id", ctx.key.workspaceId);
+    if (live) q = q.is("deleted_at", null);
+    return q.in(column, ids).order("id").range(from, to);
+  });
+}
+
+/** Live tasks by id, with what a task around a shaped one needs. */
+function edgeTasks(ctx: ToolContext, ids: string[]): Promise<Row[]> {
+  return ids.length ? rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "id", ids, true) : NO_ROWS;
+}
+
+/** The first wave: the shaped tasks (as they are now, unless the caller just
+ *  read them), their tags, edges, subtasks, queue rows and early-known
+ *  parents, who sees the tasks and those parents, and the per-call reads. */
+async function readAround(ctx: ToolContext, ids: string[], input: ShapeInput) {
+  const trusted = input.seen && input.rows ? input.rows : null;
+  const idSet = new Set(ids);
+  const earlyParents = uniq((input.rows ?? []).map((r) => r.parent_id)).filter((p) => !idSet.has(p));
+  const shaped = trusted
+    ? Promise.resolve(trusted)
+    : rowsAmong(ctx, "tasks", input.rows ? TASK_EDGE_COLUMNS : "*", "id", ids, true);
+  const relation = "id, blocker_task_id, blocked_task_id";
+  const [fresh, seen, links, blockedBy, blocking, children, queueRows, archivedProjects, members, taskKey, parents] =
+    await Promise.all([
+      shaped,
+      seenAmong(ctx, [...(trusted ? [] : ids), ...earlyParents]),
+      readAllPages<Row>((from, to) =>
+        ctx.db.from("tag_links").select("id, tag_id, entity_id").eq("workspace_id", ctx.key.workspaceId)
+          .eq("entity_type", "task").in("entity_id", ids).order("id").range(from, to)),
+      rowsAmong(ctx, "task_relations", relation, "blocked_task_id", ids),
+      input.edges ? rowsAmong(ctx, "task_relations", relation, "blocker_task_id", ids) : NO_ROWS,
+      rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "parent_id", ids, true),
+      input.queueRows ? Promise.resolve(input.queueRows) : myQueueRows(ctx, ids),
+      archivedProjectsOnce(ctx),
+      workspaceMembers(ctx),
+      workspaceTaskKey(ctx),
+      edgeTasks(ctx, earlyParents),
+    ]);
+  const loaded = new Map<string, Row>();
+  for (const r of [...parents, ...children, ...fresh]) loaded.set(r.id, r);
+  const visible = new Set<string>([...(trusted ?? []).map((r) => r.id as string), ...seen]);
+  const checked = new Set<string>([...(trusted ? trusted.map((r) => r.id as string) : ids), ...earlyParents]);
+  return { fresh, links, blockedBy, blocking, children, queueRows, archivedProjects, members, taskKey, loaded, visible, checked };
+}
+
+type Around = Awaited<ReturnType<typeof readAround>>;
+
+/** The second wave: the tasks at the other end of an edge and parents the
+ *  first wave couldn't name, who sees them and the subtasks, the tag names. */
+async function readFarEnds(ctx: ToolContext, a: Around): Promise<Row[]> {
+  const toRead = uniq([
+    ...a.blockedBy.map((r) => r.blocker_task_id),
+    ...a.blocking.map((r) => r.blocked_task_id),
+    ...a.fresh.map((r) => r.parent_id),
+  ]).filter((id) => !a.loaded.has(id) && !a.checked.has(id));
+  const toCheck = uniq([
+    ...toRead,
+    ...a.children.filter((c) => !a.archivedProjects.has(c.bucket_id)).map((c) => c.id),
+  ]).filter((id) => !a.checked.has(id));
+  const tagIds = uniq(a.links.map((l) => l.tag_id));
+  const [more, seenMore, tags] = await Promise.all([
+    edgeTasks(ctx, toRead),
+    seenAmong(ctx, toCheck),
+    tagIds.length
+      ? rows(ctx.db.from("tags").select("id, name").eq("workspace_id", ctx.key.workspaceId)
+        .is("deleted_at", null).in("id", tagIds))
+      : NO_ROWS,
   ]);
-  // TV-U6: an archived project's tasks are out of every list and queue; only
-  // search and `include_archived` reach them (labelled).
-  const archived = archivedBucketIds(bucketRows);
-  const tasks = allTasks.filter((t) => visible.has(t.id) && !archived.has(t.bucket_id));
-  const archivedTasks = allTasks.filter((t) => visible.has(t.id) && archived.has(t.bucket_id));
-  // TV-D2: the key creator's own queue, in order (live, visible tasks only).
-  const queue = queueTaskIds(queueRows as { id: string; task_id: string; position: string }[],
-    new Set(tasks.map((t) => t.id)));
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const open = (id: string) => {
-    const t = byId.get(id);
-    // A backlog blocker still blocks (TV-D9): only finished ones don't.
-    return !!t && !isClosedTask(rowTaskState(t));
-  };
-  const blockedIds = new Set(
-    relations.filter((r) => open(r.blocker_task_id) && byId.has(r.blocked_task_id))
-      .map((r) => r.blocked_task_id),
-  );
-  // Assignees and creators by name; someone no longer a member reads "Former member".
-  const names = new Map(members.map((m) => [m.user_id, m.name]));
-  const tagName = new Map(tags.map((t) => [t.id, t.name]));
-  // Tags on the tasks the key's person can see, and nothing else: a count over
-  // every task would tell about hidden ones (TV-D16).
-  const seen = new Set([...tasks, ...archivedTasks].map((t) => t.id));
-  const taskTags = new Map<string, string[]>();
-  for (const link of tagLinks) {
+  for (const r of more) if (!a.loaded.has(r.id)) a.loaded.set(r.id, r);
+  for (const id of seenMore) a.visible.add(id);
+  return tags;
+}
+
+/** Tag names per task, in link order, for tasks the key's person can see (TV-D16). */
+function tagsOf(links: Row[], tags: Row[], seen: Set<string>): Map<string, string[]> {
+  const tagName = new Map(tags.map((t) => [t.id, t.name as string]));
+  const out = new Map<string, string[]>();
+  for (const link of links) {
     const name = tagName.get(link.tag_id);
     if (!name || !seen.has(link.entity_id)) continue;
-    const list = taskTags.get(link.entity_id) ?? [];
-    list.push(name);
-    taskTags.set(link.entity_id, list);
+    out.set(link.entity_id, [...(out.get(link.entity_id) ?? []), name]);
   }
+  return out;
+}
+
+function emptyContext(): ShapeContext {
   return {
-    tasks, relations, tags, byId, blockedIds, taskTags, names,
-    subtaskCounts: subtaskCounts(tasks),
-    queue,
-    queuedByMe: new Set(queue),
-    taskKey,
-    archivedTasks,
+    byId: new Map(), rows: new Map(), seen: new Set(), archived: new Set(), blockedIds: new Set(),
+    blockedBy: [], blocking: [], children: [], taskTags: new Map(), subtaskCounts: new Map(),
+    names: new Map(), queue: [], queuedByMe: new Set(), taskKey: null,
   };
 }
 
-export type WorkspaceData = Awaited<ReturnType<typeof loadWorkspace>>;
+/**
+ * Exactly the context shapeTask / shapeTaskSummary read for these tasks, and
+ * nothing about the rest of the workspace: their tags, the edges blocking
+ * them, their subtasks, their parents, the caller's queue rows for them, and
+ * who can see each of those. Two waves of parallel reads. "Live" is what
+ * the whole-workspace load used to mean: not deleted, in this workspace, seen
+ * by the key's person, and not in an archived project.
+ */
+export async function shapeContext(ctx: ToolContext, input: ShapeInput): Promise<ShapeContext> {
+  const ids = uniq(input.ids);
+  if (!ids.length) return emptyContext(); // nothing to shape: nothing to read
+  const a = await readAround(ctx, ids, input);
+  const tags = await readFarEnds(ctx, a);
+  const live = (id: string): boolean => {
+    const r = a.loaded.get(id);
+    return !!r && a.visible.has(id) && !a.archivedProjects.has(r.bucket_id);
+  };
+  const freshById = new Map(a.fresh.map((r) => [r.id as string, r]));
+  const seen = new Set(ids.filter((id) => freshById.has(id) && a.visible.has(id)));
+  // A backlog blocker still blocks (TV-D9): only finished ones don't.
+  const blockedIds = new Set(
+    a.blockedBy.filter((r) =>
+      live(r.blocked_task_id) && live(r.blocker_task_id)
+      && !isClosedTask(rowTaskState(a.loaded.get(r.blocker_task_id)!))
+    ).map((r) => r.blocked_task_id as string),
+  );
+  const children = a.children.filter((c) => live(c.id));
+  // TV-D2: the key creator's own queue, in order (live, visible tasks only).
+  const queue = queueTaskIds(a.queueRows as { id: string; task_id: string; position: string }[],
+    new Set(ids.filter(live)));
+  return {
+    byId: new Map([...a.loaded].filter(([id]) => live(id))),
+    rows: freshById,
+    seen,
+    archived: new Set([...seen].filter((id) => a.archivedProjects.has(freshById.get(id)!.bucket_id))),
+    blockedIds,
+    blockedBy: a.blockedBy,
+    blocking: a.blocking,
+    children,
+    taskTags: tagsOf(a.links, tags, seen),
+    subtaskCounts: subtaskCounts(children),
+    names: new Map(a.members.map((m) => [m.user_id, m.name])),
+    queue,
+    queuedByMe: new Set(queue),
+    taskKey: a.taskKey,
+  };
+}
 
 /** The key creator's queue, shaped, in order. */
 export async function shapedQueue(ctx: ToolContext): Promise<Row[]> {
-  const data = await loadWorkspace(ctx);
+  forgetVisibility(ctx);
+  const queueRows = await myQueueRows(ctx);
+  const data = await shapeContext(ctx, { ids: queueRows.map((r) => r.task_id), queueRows });
   const now = new Date();
-  return data.queue.map((id) => shapeTask(data.byId.get(id)!, data, now));
+  return data.queue.map((id) => shapeTask(data.rows.get(id)!, data, now));
 }
 
-/** One live task the key's person can see (by uuid or handle), or not found. */
+/** One live task the key's person can see (by uuid or handle), or not found.
+ *  The row and the person's gate (perm_can_see_entity) are read together. */
 export async function fetchTask(ctx: ToolContext, ref: string): Promise<Row> {
   const id = await resolveTaskRef(ctx, ref);
-  const { data, error } = await ctx.db.from("tasks").select("*")
-    .eq("workspace_id", ctx.key.workspaceId).eq("id", id).is("deleted_at", null);
+  const [{ data, error }, seen] = await Promise.all([
+    ctx.db.from("tasks").select("*")
+      .eq("workspace_id", ctx.key.workspaceId).eq("id", id).is("deleted_at", null),
+    ctx.db.rpc("perm_can_see_entity", { p_workspace_id: ctx.key.workspaceId, p_type: "task", p_id: id }),
+  ]);
   // Not an id Postgres reads (22P02): there's no such task.
   if (error && (error as { code?: string }).code === "22P02") throw new Error(TASK_NOT_FOUND);
   if (error) throw new Error(error.message);
   const found = (data ?? []) as Row[];
+  if (!found.length) throw new Error(TASK_NOT_FOUND);
   // Service role sees every row: only tasks shared with the key's creator exist.
-  if (!found.length || !(await visibleIds(ctx, "task")).has(found[0]!.id)) {
-    throw new Error(TASK_NOT_FOUND);
-  }
+  if (seen.error) throw new Error(seen.error.message);
+  if (seen.data !== true) throw new Error(TASK_NOT_FOUND);
   return found[0]!;
 }
 
 /** A live project the key's person can see, or not found. */
 export async function fetchProject(ctx: ToolContext, id: string): Promise<Row> {
   if (!UUID.test(id)) throw new Error(PROJECT_NOT_FOUND);
-  const found = await rows(
-    ctx.db.from("buckets").select("*")
-      .eq("workspace_id", ctx.key.workspaceId).eq("id", id).is("deleted_at", null),
-  );
-  if (!found.length || !(await visibleIds(ctx, "bucket")).has(found[0]!.id)) {
-    throw new Error(PROJECT_NOT_FOUND);
-  }
+  const [found, seen] = await Promise.all([
+    rows(
+      ctx.db.from("buckets").select("*")
+        .eq("workspace_id", ctx.key.workspaceId).eq("id", id).is("deleted_at", null),
+    ),
+    ctx.db.rpc("perm_can_see_entity", { p_workspace_id: ctx.key.workspaceId, p_type: "bucket", p_id: id }),
+  ]);
+  if (!found.length) throw new Error(PROJECT_NOT_FOUND);
+  if (seen.error) throw new Error(seen.error.message);
+  if (seen.data !== true) throw new Error(PROJECT_NOT_FOUND);
   return found[0]!;
 }
 
@@ -237,19 +435,20 @@ export async function callOp(ctx: ToolContext, fn: string, args: Row): Promise<R
   return shapeOne(ctx, row);
 }
 
-/** A task row as agents see it, with the workspace's context. A row the key's
- *  person can't see any more (a hand-over into someone else's Inbox) comes
- *  back as its handle and id only. */
+/** A task row as agents see it, with the context it needs (shapeContext). A
+ *  row the key's person can't see any more (a hand-over into someone else's
+ *  Inbox) comes back as its handle and id only. */
 export async function shapeOne(ctx: ToolContext, row: Row): Promise<Row> {
-  const ws = await loadWorkspace(ctx);
-  if (!ws.byId.has(row.id) && !ws.archivedTasks.some((t) => t.id === row.id)) {
+  forgetVisibility(ctx);
+  const data = await shapeContext(ctx, { ids: [row.id], rows: [row] });
+  if (!data.seen.has(row.id)) {
     return {
-      ...(ws.taskKey && row.number != null ? { handle: `${ws.taskKey}-${row.number}` } : {}),
+      ...(data.taskKey && row.number != null ? { handle: `${data.taskKey}-${row.number}` } : {}),
       id: row.id,
       note: "Handed on: it's no longer in your view.",
     };
   }
-  return shapeTask(row, ws, new Date(), true);
+  return shapeTask(row, data, new Date(), true);
 }
 
 /** At most this many tags get a colour in one call (the first call after this
