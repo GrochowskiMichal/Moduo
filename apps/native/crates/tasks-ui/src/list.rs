@@ -29,12 +29,9 @@ use moduo_tasks_core::selection::step_cursor;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::gpui::{
-    div, prelude::*, AnyView, App, Context, Entity, FocusHandle, SharedString, Subscription,
-    WeakEntity, Window,
+    div, prelude::*, AnyView, App, Context, Entity, FocusHandle, SharedString, Subscription, Window,
 };
-use moduo_ui::primitives::{
-    ContextMenu, MenuItem, MenuModel, TextField, TextFieldEvent, VirtualStack,
-};
+use moduo_ui::primitives::{ContextMenu, TextField, TextFieldEvent, VirtualStack};
 use moduo_ui::theme;
 
 use crate::columns::{
@@ -42,11 +39,23 @@ use crate::columns::{
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
 use crate::keys::{
-    ClearCursor, CursorNext, CursorPrev, DeleteTask, EditTitle, ToggleDone, KEY_CONTEXT,
+    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, ToggleDone,
+    KEY_CONTEXT,
 };
+use crate::layout::Item;
 use crate::row::task_row;
+use crate::row_menu::{row_menu, task_row_editing, toggle_label, ToggleLabel};
 use crate::states;
 use crate::words::Clock;
+use moduo_contracts::model::ProjectStatus;
+use moduo_tasks_core::folds::FoldChoices;
+use moduo_tasks_core::grouping::{group_tasks, GroupContext, TaskGroup};
+use moduo_tasks_core::GroupBy;
+use moduo_ui::primitives::GroupHeader;
+use moduo_ui::space::sp;
+
+#[path = "list_groups.rs"]
+mod groups;
 
 struct Kept {
     task: Task,
@@ -60,7 +69,19 @@ pub struct TaskList {
     clock: Clock,
     selectors: TasksSelectors,
     kept: HashMap<String, Kept>,
-    rows: Rc<Vec<Rc<RowFacts>>>,
+    /// What is drawn, in order (`layout`).
+    items: Rc<Vec<Item>>,
+    groups: Vec<TaskGroup>,
+    /// Subtasks under each listed parent, in order.
+    children: HashMap<String, Vec<String>>,
+    /// The grouping; None: the place's default.
+    group_by: Option<GroupBy>,
+    folds: FoldChoices,
+    expanded: HashSet<String>,
+    open_backlogs: HashSet<String>,
+    on_fold: Option<OnFold>,
+    /// One project's statuses (Status grouping inside it).
+    statuses: Vec<ProjectStatus>,
     columns: RowColumns,
     facts_built: usize,
     rows_built: Rc<Cell<usize>>,
@@ -94,6 +115,9 @@ pub enum ListIntent {
 /// Where the list reports intents (the owner runs the commands).
 pub type OnIntent = Rc<dyn Fn(ListIntent, &mut Window, &mut App)>;
 
+/// A fold the person chose: the group key and whether it is folded (the owner keeps it).
+pub type OnFold = Rc<dyn Fn(String, bool, &mut Window, &mut App)>;
+
 /// A cursor gesture, reported to the owner: the task to select, or none (Esc).
 pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
@@ -105,7 +129,15 @@ impl TaskList {
             clock,
             selectors: TasksSelectors::default(),
             kept: HashMap::new(),
-            rows: Rc::default(),
+            items: Rc::default(),
+            groups: Vec::new(),
+            children: HashMap::new(),
+            group_by: None,
+            folds: FoldChoices::new(),
+            expanded: HashSet::new(),
+            open_backlogs: HashSet::new(),
+            on_fold: None,
+            statuses: Vec::new(),
             columns: RowColumns::default(),
             facts_built: 0,
             rows_built: Rc::default(),
@@ -184,7 +216,7 @@ impl TaskList {
         self.can_edit
     }
 
-    fn intent(&self, intent: ListIntent, window: &mut Window, cx: &mut App) {
+    pub(crate) fn intent(&self, intent: ListIntent, window: &mut Window, cx: &mut App) {
         if !self.can_edit {
             return;
         }
@@ -293,6 +325,8 @@ impl TaskList {
         }
         self.cursor = id;
         self.scroll_seq += 1;
+        // A folded group, a Backlog line or a parent holding the cursor opens for it.
+        self.relayout();
         cx.notify();
     }
 
@@ -308,7 +342,10 @@ impl TaskList {
 
     /// The task ids of the rows, in order.
     pub fn order(&self) -> Vec<String> {
-        self.rows.iter().map(|f| f.id.to_string()).collect()
+        self.items
+            .iter()
+            .filter_map(|i| i.task_id().map(str::to_string))
+            .collect()
     }
 
     pub fn focus_handle(&mut self, cx: &mut App) -> FocusHandle {
@@ -379,12 +416,13 @@ impl TaskList {
         self.kept.get(task_id).map(|k| k.facts.clone())
     }
 
+    /// Task rows drawn (open groups only).
     pub fn len(&self) -> usize {
-        self.rows.len()
+        self.items.iter().filter(|i| i.task_id().is_some()).count()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.len() == 0
     }
 
     fn data(&self) -> Arc<TasksData> {
@@ -420,9 +458,21 @@ impl TaskList {
                 })
                 .unwrap_or_else(|| "this place".into()),
         };
-        let mut kept = HashMap::with_capacity(shown.len());
-        let mut rows = Vec::with_capacity(shown.len());
-        for task in &shown {
+        // Subtasks nest under a listed parent (one level, spec §11), in their order.
+        let listed: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+        let mut children: HashMap<String, Vec<String>> = HashMap::new();
+        let mut subtasks: Vec<Task> = Vec::new();
+        for t in data.live_tasks.iter() {
+            if let Some(p) = t.parent_id.as_deref().filter(|p| listed.contains(p)) {
+                children
+                    .entry(p.to_string())
+                    .or_default()
+                    .push(t.id.clone());
+                subtasks.push(t.clone());
+            }
+        }
+        let mut kept = HashMap::with_capacity(shown.len() + subtasks.len());
+        for task in shown.iter().chain(subtasks.iter()) {
             let section = task
                 .section_id
                 .clone()
@@ -452,7 +502,6 @@ impl TaskList {
                     Rc::new(row_facts(task, &input, &self.clock))
                 }
             };
-            rows.push(facts.clone());
             kept.insert(
                 task.id.clone(),
                 Kept {
@@ -463,7 +512,46 @@ impl TaskList {
             );
         }
         self.kept = kept;
-        self.rows = Rc::new(rows);
+        self.children = children;
+        self.statuses = s
+            .statuses
+            .iter()
+            .filter(|st| st.project_id.as_deref() == Some(self.place.as_str()))
+            .cloned()
+            .collect();
+        let by = self.effective_group_by();
+        let gctx = GroupContext {
+            bucket_names: data
+                .all_buckets
+                .iter()
+                .chain(data.archived_buckets.iter())
+                .map(|b| (b.id.clone(), b.name.clone()))
+                .collect(),
+            sections: s
+                .sections
+                .iter()
+                .filter(|x| x.project_id == self.place)
+                .map(|x| (x.id.clone(), x.name.clone(), x.position))
+                .collect(),
+            teams: s
+                .teams
+                .iter()
+                .map(|t| (t.id.clone(), t.name.clone()))
+                .collect(),
+            bucket_order: data
+                .inbox
+                .as_ref()
+                .as_ref()
+                .map(|b| b.id.clone())
+                .into_iter()
+                .chain(data.all_buckets.iter().map(|b| b.id.clone()))
+                .collect(),
+            assignees: Vec::new(),
+            statuses: self.statuses.clone(),
+            now: Some(self.clock.now.clone()),
+        };
+        self.groups = group_tasks(&shown, by, &gctx);
+        self.relayout();
         if self
             .editing
             .as_ref()
@@ -560,8 +648,17 @@ fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
 impl Render for TaskList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focus = self.focus_handle(cx);
-        let rows = self.rows.clone();
-        let keys = self.rows.clone();
+        let items = self.items.clone();
+        let keys = self.items.clone();
+        let heights = self.items.clone();
+        let sticky: Vec<usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| matches!(i, Item::Header { .. }))
+            .map(|(n, _)| n)
+            .collect();
+        let row_h_sm = theme::px(cx, Token::RowHSm);
         let columns = self.columns;
         let built = self.rows_built.clone();
         built.set(0);
@@ -582,12 +679,38 @@ impl Render for TaskList {
         );
         let body = if !self.snapshot.loaded {
             states::skeleton(cx)
-        } else if rows.is_empty() {
+        } else if items.is_empty() {
             states::empty_place(&self.title)
         } else {
-            VirtualStack::new("task-list", rows.len(), move |i, _, _, cx| {
+            VirtualStack::new("task-list", items.len(), move |i, _, _, cx| {
+                let (f, depth) = match &items[i] {
+                    Item::Header {
+                        key,
+                        label,
+                        count,
+                        folded,
+                    } => {
+                        let (key, this) = (key.to_string(), this.clone());
+                        return GroupHeader::new(format!("group-{key}"), label.clone())
+                            .count(count.to_string())
+                            .collapsed(*folded)
+                            .on_toggle(move |w, cx| {
+                                let key = key.clone();
+                                this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
+                            })
+                            .into_any_element();
+                    }
+                    Item::Backlog { key, count, shown } => {
+                        let (key, this) = (key.to_string(), this.clone());
+                        let id = key.clone();
+                        return states::backlog_line(&id, *count, *shown, cx, move |_, cx| {
+                            let key = key.clone();
+                            this.update(cx, |l, cx| l.toggle_backlog(key, cx)).ok();
+                        });
+                    }
+                    Item::Task { facts, depth, .. } => (facts, *depth),
+                };
                 built.set(built.get() + 1);
-                let f = &rows[i];
                 let selected = cursor.as_ref() == Some(&f.id);
                 if let Some((_, field)) = editing.as_ref().filter(|(id, _)| *id == f.id) {
                     return task_row_editing(f, field.clone(), selected, cx);
@@ -610,14 +733,23 @@ impl Render for TaskList {
                         }
                     });
                 let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
-                ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
+                let menu = ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
                     row_menu(&id, done, can_edit, &this)
                 })
-                .grow(false)
-                .into_any_element()
+                .grow(false);
+                if depth > 0 {
+                    // A subtask sits one step in, under its parent.
+                    div().pl(sp(6.)).child(menu).into_any_element()
+                } else {
+                    menu.into_any_element()
+                }
             })
-            .key(move |i| keys[i].id.clone())
-            .estimate(move |_| row_h)
+            .key(move |i| keys[i].key())
+            .estimate(move |i| match heights[i] {
+                Item::Task { .. } => row_h,
+                _ => row_h_sm,
+            })
+            .sticky(sticky)
             .scroll_to(scroll)
             .into_any_element()
         };
@@ -635,87 +767,10 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &ToggleDone, w, cx| l.toggle_done(w, cx)))
             .on_action(cx.listener(|l, _: &EditTitle, w, cx| l.edit_key(w, cx)))
             .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
+            .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
+            .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
             .child(div().flex_1().min_h_0().child(body))
             .children(self.accessory.clone())
     }
-}
-
-/// The row while its title is edited: the glyph and the field in the title's place.
-fn task_row_editing(
-    f: &RowFacts,
-    field: Entity<TextField>,
-    selected: bool,
-    cx: &mut App,
-) -> moduo_ui::gpui::AnyElement {
-    let _ = selected;
-    let row_h = theme::px(cx, Token::RowH);
-    div()
-        .id(SharedString::from(format!("task-{}-editing", f.id)))
-        .flex()
-        .items_center()
-        .min_h(row_h)
-        .child(div().flex_1().min_w_0().child(field))
-        .into_any_element()
-}
-
-/// The row's menu (`task-context-menu.tsx` :128-220, its NT-17 part): Rename, Mark done or Mark not
-/// done, Delete, on the pressed row. Without edit rights the write items are disabled.
-/// The menu's status item: "Mark not done" on a done task, "Reopen" on another closed one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ToggleLabel {
-    MarkDone,
-    MarkNotDone,
-    Reopen,
-}
-
-fn toggle_label(t: &Task) -> ToggleLabel {
-    use moduo_contracts::vocab::TaskStatusCategory as C;
-    match t.category() {
-        C::Done => ToggleLabel::MarkNotDone,
-        C::WontDo => ToggleLabel::Reopen,
-        _ => ToggleLabel::MarkDone,
-    }
-}
-
-fn row_menu(id: &str, done: ToggleLabel, can_edit: bool, list: &WeakEntity<TaskList>) -> MenuModel {
-    let rename = {
-        let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action("row-rename", "Rename")
-            .disabled(!can_edit)
-            .after_close()
-            .on_select(move |w, cx| {
-                let id = id.clone();
-                list.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
-            })
-    };
-    let toggle = {
-        let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action(
-            "row-done",
-            match done {
-                ToggleLabel::MarkDone => "Mark done",
-                ToggleLabel::MarkNotDone => "Mark not done",
-                ToggleLabel::Reopen => "Reopen",
-            },
-        )
-        .disabled(!can_edit)
-        .on_select(move |w, cx| {
-            let id = id.clone();
-            list.update(cx, |l, cx| l.intent(ListIntent::ToggleDone(id), w, cx))
-                .ok();
-        })
-    };
-    let delete = {
-        let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action("row-delete", "Delete")
-            .destructive()
-            .disabled(!can_edit)
-            .on_select(move |w, cx| {
-                let id = id.clone();
-                list.update(cx, |l, cx| l.intent(ListIntent::Delete(id), w, cx))
-                    .ok();
-            })
-    };
-    MenuModel::new(vec![rename, toggle, MenuItem::separator(), delete])
 }

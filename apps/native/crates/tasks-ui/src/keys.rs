@@ -20,7 +20,9 @@ actions!(
         ClearCursor,
         ToggleDone,
         EditTitle,
-        DeleteTask
+        DeleteTask,
+        ExpandRow,
+        CollapseRow
     ]
 );
 

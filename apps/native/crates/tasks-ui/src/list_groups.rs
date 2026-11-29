@@ -1,0 +1,151 @@
+//! The List's groups, folds and subtask expansion (NT-18), apart from the host in `list.rs`.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use moduo_tasks_core::folds::FoldChoices;
+use moduo_tasks_core::GroupBy;
+use moduo_ui::gpui::{App, Context, Window};
+
+use super::TaskList;
+use crate::facts::RowFacts;
+use crate::layout::{layout, Item, LayoutInput};
+
+impl TaskList {
+    /// The grouping in force: the chosen one, else the place's default (All by project, a
+    /// project by section; the Display menu chooses from NT-29).
+    pub fn effective_group_by(&self) -> GroupBy {
+        if let Some(by) = self.group_by {
+            return by;
+        }
+        match self.place.as_str() {
+            "all" => GroupBy::Bucket,
+            "inbox" | "mine" | "today" | "upcoming" => GroupBy::None,
+            p if self.snapshot.sections.iter().any(|s| s.project_id == p) => GroupBy::Section,
+            _ => GroupBy::None,
+        }
+    }
+
+    /// Choose the grouping (None goes back to the place's default with `clear_group_by`).
+    pub fn set_group_by(&mut self, by: GroupBy, cx: &mut Context<Self>) {
+        self.group_by = Some(by);
+        self.rebuild();
+        cx.notify();
+    }
+
+    /// The remembered folds for this place and grouping.
+    pub fn set_folds(&mut self, folds: FoldChoices, cx: &mut Context<Self>) {
+        self.folds = folds;
+        self.relayout();
+        cx.notify();
+    }
+
+    /// Where a fold the person chose is reported.
+    pub fn on_fold(&mut self, f: impl Fn(String, bool, &mut Window, &mut App) + 'static) {
+        self.on_fold = Some(Rc::new(f));
+    }
+
+    pub(super) fn relayout(&mut self) {
+        let facts: HashMap<String, Rc<RowFacts>> = self
+            .kept
+            .iter()
+            .map(|(id, k)| (id.clone(), k.facts.clone()))
+            .collect();
+        let by = self.effective_group_by();
+        let grouped = !(self.groups.len() == 1
+            && self.groups[0].key == "all"
+            && self.groups[0].label.is_empty());
+        self.items = Rc::new(layout(&LayoutInput {
+            groups: &self.groups,
+            grouped,
+            status_grouping: by == GroupBy::Status,
+            statuses: &self.statuses,
+            facts: &facts,
+            children: &self.children,
+            folds: &self.folds,
+            expanded: &self.expanded,
+            open_backlogs: &self.open_backlogs,
+            cursor: self.cursor.as_deref(),
+        }));
+    }
+
+    pub(super) fn toggle_fold(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        let folded = self
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Header { key: k, folded: true, .. } if k.as_ref() == key));
+        let next = !folded;
+        self.folds.insert(key.clone(), next);
+        if !next {
+            // Opening a group the cursor held open stays open; folding it lets the cursor go.
+        } else if self
+            .cursor
+            .as_deref()
+            .is_some_and(|c| self.group_of(c).as_deref() == Some(key.as_str()))
+        {
+            self.report(None, window, cx);
+        }
+        self.relayout();
+        if let Some(f) = self.on_fold.clone() {
+            window.defer(cx, move |w, cx| f(key, next, w, cx));
+        }
+        cx.notify();
+    }
+
+    fn group_of(&self, task_id: &str) -> Option<String> {
+        let top = self
+            .children
+            .iter()
+            .find(|(_, kids)| kids.iter().any(|k| k == task_id))
+            .map_or(task_id, |(p, _)| p.as_str());
+        self.groups
+            .iter()
+            .find(|g| g.tasks.iter().any(|t| t.id == top))
+            .map(|g| g.key.clone())
+    }
+
+    pub(super) fn toggle_backlog(&mut self, key: String, cx: &mut Context<Self>) {
+        if !self.open_backlogs.remove(&key) {
+            self.open_backlogs.insert(key);
+        }
+        self.relayout();
+        cx.notify();
+    }
+
+    pub(super) fn expand(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) {
+            return;
+        }
+        let Some(id) = self.cursor.clone() else {
+            return;
+        };
+        if self.children.get(&id).is_some_and(|k| !k.is_empty()) && self.expanded.insert(id) {
+            self.relayout();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn collapse(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) {
+            return;
+        }
+        let Some(id) = self.cursor.clone() else {
+            return;
+        };
+        if let Some(parent) = self
+            .children
+            .iter()
+            .find(|(_, kids)| kids.contains(&id))
+            .map(|(p, _)| p.clone())
+        {
+            // On a subtask: to its parent.
+            self.expanded.insert(parent.clone());
+            self.report(Some(parent), window, cx);
+            return;
+        }
+        if self.expanded.remove(&id) {
+            self.relayout();
+            cx.notify();
+        }
+    }
+}

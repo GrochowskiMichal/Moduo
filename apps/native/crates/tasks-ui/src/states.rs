@@ -138,3 +138,46 @@ pub fn truncation_strip(truncated: &[Truncation], cx: &App) -> Option<AnyElement
         .into_any_element(),
     )
 }
+
+/// The folded "Backlog · n" line (`BacklogLine`, REPLAN 53b): a group's Backlog tasks wait behind it
+/// until asked for.
+pub fn backlog_line(
+    key: &str,
+    count: usize,
+    shown: bool,
+    cx: &App,
+    on_toggle: impl Fn(&mut moduo_ui::gpui::Window, &mut App) + 'static,
+) -> AnyElement {
+    let quiet = theme::color(cx, Token::MutedForeground);
+    let label = format!(
+        "Backlog, {count} {}, {}",
+        if count == 1 { "task" } else { "tasks" },
+        if shown { "hide" } else { "show" }
+    );
+    let chevron = if shown {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    let line = findable(
+        div()
+            .id(SharedString::from(format!("backlog-{key}")))
+            .aria_label(SharedString::from(label)),
+    )
+    .flex()
+    .items_center()
+    .gap(sp(1.5))
+    .text_color(quiet)
+    .child(Icon::new(IconName::CircleDashed).size(IconSize::Xs))
+    .child(format!("Backlog · {count}"))
+    .child(Icon::new(chevron).size(IconSize::Xs));
+    div()
+        .id(SharedString::from(format!("backlog-{key}-press")))
+        .flex()
+        .items_center()
+        .min_h(theme::px(cx, Token::RowHSm))
+        .px(sp(2.5))
+        .on_click(move |_, w, cx| on_toggle(w, cx))
+        .child(line)
+        .into_any_element()
+}
