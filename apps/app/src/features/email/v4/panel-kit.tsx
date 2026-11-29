@@ -56,6 +56,7 @@ export function PanelRow({
   meta,
   onClick,
   className,
+  wrap,
 }: {
   icon?: ReactNode;
   /** Before the label: an avatar or a check. */
@@ -64,23 +65,41 @@ export function PanelRow({
   meta?: ReactNode;
   onClick?: () => void;
   className?: string;
+  /** The label wraps to a second line instead of cutting off (History's sentences). */
+  wrap?: boolean;
 }) {
   const body = (
     <>
       {icon ? (
-        <span className="flex shrink-0 text-muted-foreground [&>svg]:size-icon-sm" aria-hidden>
+        <span
+          className={cn(
+            "flex shrink-0 items-center text-muted-foreground [&>svg]:size-icon-sm",
+            wrap && "h-5",
+          )}
+          aria-hidden
+        >
           {icon}
         </span>
       ) : null}
       {lead}
-      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <span className={cn("min-w-0 flex-1 text-left", wrap ? "line-clamp-2" : "truncate")}>
+        {label}
+      </span>
       {meta !== undefined && meta !== null ? (
-        <span className="shrink-0 text-xs whitespace-nowrap text-subtle-foreground">{meta}</span>
+        <span
+          className={cn(
+            "shrink-0 text-xs whitespace-nowrap text-subtle-foreground",
+            wrap && "leading-5",
+          )}
+        >
+          {meta}
+        </span>
       ) : null}
     </>
   );
   const look = cn(
-    "-mx-1 flex min-h-(--row-h-sm) min-w-0 items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground",
+    "-mx-1 flex min-h-(--row-h-sm) min-w-0 gap-2 rounded-md px-1 py-1 text-sm text-foreground",
+    wrap ? "items-start" : "items-center",
     "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active",
     className,
   );

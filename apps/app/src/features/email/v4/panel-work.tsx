@@ -368,6 +368,7 @@ export function V4DetailsView({
               icon={h.agent ? <Zap /> : <User />}
               label={h.label}
               meta={h.when}
+              wrap
             />
           ))}
         </PanelSection>
