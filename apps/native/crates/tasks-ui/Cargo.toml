@@ -12,6 +12,7 @@ workspace = true
 jiff = "=1.0.3"
 moduo-contracts = { path = "../contracts" }
 moduo-tasks-core = { path = "../tasks-core" }
+moduo-sync-kernel = { path = "../sync-kernel" }
 moduo-tasks-store = { path = "../tasks-store" }
 moduo-tokens = { path = "../tokens" }
 moduo-ui = { workspace = true }

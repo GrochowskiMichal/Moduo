@@ -9,6 +9,10 @@
 //!     highlight the selection.
 //!   - **The app reopens on the last place**, per workspace, in a device file; a place that is gone
 //!     falls back to the Inbox once the data has loaded (never on a cold start).
+//!   - **The cursor has one owner, `PlanState`** (NT-15): the List reports gestures; the frame
+//!     settles the cursor after each change of rows (a neighbour, else the backstop's pick) and hands
+//!     it back. Focus and Upcoming opt out of the backstop and may keep nothing selected. The cursor
+//!     is the right pane's subject (`cursor`).
 //!   - **A new workspace's Inbox doesn't exist until first opened**: the Inbox place waits for it
 //!     and shows nothing meanwhile.
 
@@ -93,6 +97,14 @@ pub struct TasksFrame {
     list: Entity<TaskList>,
     places: Option<DeviceStore<Places>>,
     _feed: Option<Task<()>>,
+    /// The List's rows when the cursor was last settled, and the place and load state then.
+    settled_rows: Vec<String>,
+    settled_key: (String, bool),
+}
+
+/// Views that keep a task selected (the backstop); Focus and Upcoming may keep none.
+fn has_backstop(place: &str) -> bool {
+    !matches!(place, "today" | "upcoming")
 }
 
 impl TasksFrame {
@@ -116,6 +128,12 @@ impl TasksFrame {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
         let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
+        let this = cx.weak_entity();
+        list.update(cx, |l, _| {
+            l.on_cursor(move |id, _, cx| {
+                this.update(cx, |f, cx| f.select(id, cx)).ok();
+            })
+        });
         let mut frame = Self {
             user: user.into(),
             workspace: String::new(),
@@ -126,6 +144,8 @@ impl TasksFrame {
             list,
             places: places_store(data_dir),
             _feed: None,
+            settled_rows: Vec::new(),
+            settled_key: (String::new(), false),
         };
         frame.open_workspace(workspace, cx);
         frame
@@ -134,6 +154,29 @@ impl TasksFrame {
     /// The place the centre shows.
     pub fn place(&self) -> String {
         self.plan.place(&self.inputs)
+    }
+
+    /// The centre's List.
+    pub fn list(&self) -> &Entity<TaskList> {
+        &self.list
+    }
+
+    /// The selected task: the List's cursor, the right pane's subject.
+    pub fn cursor(&self) -> Option<&str> {
+        self.plan.cursor()
+    }
+
+    /// A cursor gesture from the List (a click, a key), or a deep link's task.
+    pub fn select(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        if self.plan.set_cursor(id) {
+            self.push_cursor(cx);
+            cx.notify();
+        }
+    }
+
+    fn push_cursor(&self, cx: &mut Context<Self>) {
+        let cursor = self.plan.cursor().map(str::to_string);
+        self.list.update(cx, |l, cx| l.set_cursor(cursor, cx));
     }
 
     pub fn workspace(&self) -> &str {
@@ -232,6 +275,16 @@ impl TasksFrame {
         }
         let place = self.place();
         self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        let rows = self.list.read(cx).order();
+        let key = (place.clone(), self.snapshot.loaded);
+        let fresh = key != self.settled_key;
+        if self.snapshot.loaded {
+            let list = has_backstop(&place).then_some(rows.as_slice());
+            self.plan.settle_cursor(&self.settled_rows, list, fresh);
+            self.settled_rows = rows;
+            self.settled_key = key;
+        }
+        self.push_cursor(cx);
         cx.notify();
     }
 }

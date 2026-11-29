@@ -9,6 +9,10 @@
 //!   - **The first screen paints first** (`docs/decisions/data.md`, TS-R1): facts are cheap and
 //!     worked out once per change, never per frame; drawing builds only the visible rows.
 //!   - **Columns come from every row the view can show**, so scrolling never pops a column in.
+//!   - **The cursor has one owner** (NT-15, `PlanState`): the list reports a gesture (a click, ↓ j
+//!     ↑ k, Esc) through `on_cursor` and draws the cursor the owner hands back with `set_cursor`;
+//!     it never moves its own copy. The container holds focus quietly (no ring) and scrolls the
+//!     cursor's row into view.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -18,9 +22,10 @@ use std::sync::Arc;
 use moduo_contracts::model::Task;
 use moduo_tasks_core::derived::{TasksData, TasksSelectors, TasksTables};
 use moduo_tasks_core::place::my_tasks_scope;
+use moduo_tasks_core::selection::step_cursor;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
-use moduo_ui::gpui::{div, prelude::*, Context, Window};
+use moduo_ui::gpui::{div, prelude::*, AnyView, App, Context, FocusHandle, SharedString, Window};
 use moduo_ui::primitives::VirtualStack;
 use moduo_ui::theme;
 
@@ -28,7 +33,9 @@ use crate::columns::{
     row_columns, RowColumns, RowColumnsContext, RowPreset, DEFAULT_ROW_PROPERTIES,
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
+use crate::keys::{ClearCursor, CursorNext, CursorPrev, KEY_CONTEXT};
 use crate::row::task_row;
+use crate::states;
 use crate::words::Clock;
 
 struct Kept {
@@ -47,7 +54,18 @@ pub struct TaskList {
     columns: RowColumns,
     facts_built: usize,
     rows_built: Rc<Cell<usize>>,
+    /// What the empty state names (the Inbox, a project).
+    title: String,
+    focus: Option<FocusHandle>,
+    /// The owner's cursor, as last handed in; never moved here.
+    cursor: Option<String>,
+    scroll_seq: u64,
+    on_cursor: Option<OnCursor>,
+    accessory: Option<AnyView>,
 }
+
+/// A cursor gesture, reported to the owner: the task to select, or none (Esc).
+pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
 impl TaskList {
     pub fn new(snapshot: Arc<Snapshot>, clock: Clock) -> Self {
@@ -61,6 +79,12 @@ impl TaskList {
             columns: RowColumns::default(),
             facts_built: 0,
             rows_built: Rc::default(),
+            title: String::new(),
+            focus: None,
+            cursor: None,
+            scroll_seq: 0,
+            on_cursor: None,
+            accessory: None,
         };
         list.rebuild();
         list
@@ -99,6 +123,90 @@ impl TaskList {
         self.kept.clear();
         self.rebuild();
         cx.notify();
+    }
+
+    /// Where the list reports cursor gestures (the cursor's owner).
+    pub fn on_cursor(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
+        self.on_cursor = Some(Rc::new(f));
+    }
+
+    /// The owner's cursor: drawn selected and scrolled into view.
+    pub fn set_cursor(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        if id == self.cursor {
+            return;
+        }
+        self.cursor = id;
+        self.scroll_seq += 1;
+        cx.notify();
+    }
+
+    pub fn cursor(&self) -> Option<&str> {
+        self.cursor.as_deref()
+    }
+
+    /// A surface the list hosts inside its key scope (an inline field, a row's menu).
+    pub fn set_accessory(&mut self, view: Option<AnyView>, cx: &mut Context<Self>) {
+        self.accessory = view;
+        cx.notify();
+    }
+
+    /// The task ids of the rows, in order.
+    pub fn order(&self) -> Vec<String> {
+        self.rows.iter().map(|f| f.id.to_string()).collect()
+    }
+
+    pub fn focus_handle(&mut self, cx: &mut App) -> FocusHandle {
+        self.focus.get_or_insert_with(|| cx.focus_handle()).clone()
+    }
+
+    fn report(&self, id: Option<String>, window: &mut Window, cx: &mut App) {
+        if let Some(f) = self.on_cursor.clone() {
+            // The owner hands the cursor back into this entity: after this update ends.
+            window.defer(cx, move |w, cx| f(id, w, cx));
+        }
+    }
+
+    /// Whether a key is the list's: only while the container itself holds focus. A surface it hosts
+    /// (a row's menu, an inline field) gets its keys after the bindings, so a binding that fired
+    /// here would steal them: hand them on instead.
+    fn owns_key(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mine = self.focus_handle(cx).is_focused(window);
+        if !mine {
+            cx.propagate();
+        }
+        mine
+    }
+
+    fn step(&mut self, delta: i32, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) {
+            return;
+        }
+        let order = self.order();
+        if let Some(next) = step_cursor(self.cursor.as_deref(), delta, &order) {
+            if Some(next.as_str()) != self.cursor.as_deref() {
+                self.report(Some(next), window, cx);
+            }
+        }
+    }
+
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) {
+            return;
+        }
+        if self.cursor.is_none() {
+            // Nothing to clear: Esc belongs to a wider scope.
+            cx.propagate();
+            return;
+        }
+        self.report(None, window, cx);
+    }
+
+    fn click(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.focus_handle(cx);
+        focus.focus(window, cx);
+        if Some(id.as_str()) != self.cursor.as_deref() {
+            self.report(Some(id), window, cx);
+        }
     }
 
     /// Rows built in the last frame.
@@ -141,6 +249,21 @@ impl TaskList {
             .map(|x| (x.id.as_str(), x.name.as_str()))
             .collect();
         let shown = rows_of(&data, &self.place, user_of(&s));
+        self.title = match self.place.as_str() {
+            "inbox" => "Inbox".into(),
+            "mine" => "My tasks".into(),
+            "all" => "All tasks".into(),
+            p => projects
+                .get(p)
+                .map(|n| n.to_string())
+                .or_else(|| {
+                    data.archived_buckets
+                        .iter()
+                        .find(|b| b.id == p)
+                        .map(|b| b.name.clone())
+                })
+                .unwrap_or_else(|| "this place".into()),
+        };
         let mut kept = HashMap::with_capacity(shown.len());
         let mut rows = Vec::with_capacity(shown.len());
         for task in &shown {
@@ -272,20 +395,53 @@ fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
 }
 
 impl Render for TaskList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus_handle(cx);
         let rows = self.rows.clone();
         let keys = self.rows.clone();
         let columns = self.columns;
         let built = self.rows_built.clone();
         built.set(0);
         let row_h = theme::px(cx, Token::RowH);
-        div().size_full().child(
+        let cursor: Option<SharedString> = self.cursor.clone().map(Into::into);
+        let scroll = cursor.clone().map(|c| (c, self.scroll_seq));
+        let this = cx.entity().downgrade();
+        let body = if !self.snapshot.loaded {
+            states::skeleton(cx)
+        } else if rows.is_empty() {
+            states::empty_place(&self.title)
+        } else {
             VirtualStack::new("task-list", rows.len(), move |i, _, _, cx| {
                 built.set(built.get() + 1);
-                task_row(&rows[i], &columns, cx).into_any_element()
+                let f = &rows[i];
+                let selected = cursor.as_ref() == Some(&f.id);
+                let (id, this) = (f.id.to_string(), this.clone());
+                task_row(f, &columns, cx)
+                    .selected(selected)
+                    .on_click(move |w, cx| {
+                        let id = id.clone();
+                        this.update(cx, |l, cx| l.click(id, w, cx)).ok();
+                    })
+                    .into_any_element()
             })
             .key(move |i| keys[i].id.clone())
-            .estimate(move |_| row_h),
-        )
+            .estimate(move |_| row_h)
+            .scroll_to(scroll)
+            .into_any_element()
+        };
+        let _ = window;
+        div()
+            .id("task-list-keys")
+            .key_context(KEY_CONTEXT)
+            .track_focus(&focus)
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_action(cx.listener(|l, _: &CursorNext, w, cx| l.step(1, w, cx)))
+            .on_action(cx.listener(|l, _: &CursorPrev, w, cx| l.step(-1, w, cx)))
+            .on_action(cx.listener(|l, _: &ClearCursor, w, cx| l.clear(w, cx)))
+            .children(states::truncation_strip(&self.snapshot.truncated, cx))
+            .child(div().flex_1().min_h_0().child(body))
+            .children(self.accessory.clone())
     }
 }

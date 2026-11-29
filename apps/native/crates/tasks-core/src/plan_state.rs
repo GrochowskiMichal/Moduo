@@ -7,10 +7,14 @@
 //!     entry point (the rail, a deep link, a fallback) writes it through `pick`, never around it.
 //!   - **A pick shows at once.** It is shown until the committed place moves off the one it held
 //!     when the pick was made (to the pick, or elsewhere: then that wins).
+//!   - **The cursor lives here too, and only here** (NT-15): views report a gesture and draw what
+//!     this hands back. When the selected task leaves the List a neighbour takes it, else the
+//!     backstop's pick; a view without the backstop (Focus, Timeline) may keep nothing selected.
 //!   - **The default is written only once settled**: after the data loaded, and never over a deep
 //!     link still waiting (`hold_default`). A place you only pass through is never remembered.
 
 use crate::place::{remembers_place, resolve_entry_place, EntryPlaceInput};
+use crate::selection::{backstop_pick, neighbour_pick, BackstopInput};
 
 /// What the place is resolved against, read from the store's snapshot each time.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -55,6 +59,8 @@ pub struct PlanState {
     /// Where you left Tasks, read once when the workspace opened.
     pub remembered: Option<String>,
     pub legacy_mode: bool,
+    /// The selected task: the List's cursor and the right pane's subject.
+    cursor: Option<String>,
 }
 
 impl PlanState {
@@ -73,7 +79,58 @@ impl PlanState {
             pending: None,
             remembered,
             legacy_mode,
+            cursor: None,
         }
+    }
+
+    /// The selected task.
+    pub fn cursor(&self) -> Option<&str> {
+        self.cursor.as_deref()
+    }
+
+    /// A gesture moved the cursor (a click, ↓ j ↑ k, Esc); answers whether it changed.
+    pub fn set_cursor(&mut self, id: Option<String>) -> bool {
+        if self.cursor == id {
+            return false;
+        }
+        self.cursor = id;
+        true
+    }
+
+    /// After the rows changed: keep the cursor on a row the List shows. `list` is the centre's
+    /// rows in order, `None` for a view that opts out of the backstop; `before` the rows it showed
+    /// last time. `fresh` (a new place, a first load) also fills an empty cursor; otherwise an
+    /// empty one stays empty (Esc cleared it). Answers whether the cursor changed.
+    pub fn settle_cursor(
+        &mut self,
+        before: &[String],
+        list: Option<&[String]>,
+        fresh: bool,
+    ) -> bool {
+        let Some(list) = list else {
+            return false;
+        };
+        if self.cursor.is_none() && !fresh {
+            return false;
+        }
+        let shown = |id: &str| list.iter().any(|r| r == id);
+        let order: Vec<&str> = list.iter().map(String::as_str).collect();
+        let pick = backstop_pick(&BackstopInput {
+            selected_id: self.cursor.as_deref(),
+            selected_parent_id: None,
+            in_scope: &shown,
+            list_order: Some(&order),
+            first_in_scope: None,
+        });
+        let Some(pick) = pick else {
+            return false;
+        };
+        let next = self
+            .cursor
+            .as_deref()
+            .and_then(|gone| neighbour_pick(gone, before, list))
+            .or(pick);
+        self.set_cursor(next)
     }
 
     pub fn committed(&self) -> Option<&str> {

@@ -4,7 +4,8 @@
 //! and a handled action stop there. A binding not marked for fields leaves out every text field
 //! (`!Input`), so typing never fires it. The shortcuts sheet and tooltips read the same table.
 //!
-//! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules.
+//! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules:
+//! Tasks' (NT-15) binds the List's movement keys, whose actions live in `moduo_tasks_ui::keys`.
 
 use moduo_ui::gpui::{self, actions, App, KeyBinding};
 
@@ -46,6 +47,8 @@ pub enum Scope {
     Global,
     /// The right panel, while focus is in it.
     Panel,
+    /// The Tasks List, while focus is in it.
+    Tasks,
 }
 
 impl Scope {
@@ -54,6 +57,7 @@ impl Scope {
         match self {
             Self::Global => "Moduo",
             Self::Panel => "Panel",
+            Self::Tasks => moduo_tasks_ui::keys::KEY_CONTEXT,
         }
     }
 }
@@ -70,7 +74,7 @@ pub struct Binding {
 }
 
 macro_rules! binding {
-    ($id:literal, $scope:ident, $label:literal, [$($key:literal),+], $action:ident $(, $in:ident)?) => {
+    ($id:literal, $scope:ident, $label:literal, [$($key:literal),+], $action:path $(, $in:ident)?) => {
         Binding {
             id: $id,
             scope: Scope::$scope,
@@ -143,6 +147,27 @@ pub const BINDINGS: &[Binding] = &[
     binding!("panel.view-7", Panel, "Panel view 7", ["alt-7"], PanelView7),
     binding!("panel.view-8", Panel, "Panel view 8", ["alt-8"], PanelView8),
     binding!("panel.view-9", Panel, "Panel view 9", ["alt-9"], PanelView9),
+    binding!(
+        "tasks.next",
+        Tasks,
+        "Next task",
+        ["down", "j"],
+        moduo_tasks_ui::keys::CursorNext
+    ),
+    binding!(
+        "tasks.prev",
+        Tasks,
+        "Previous task",
+        ["up", "k"],
+        moduo_tasks_ui::keys::CursorPrev
+    ),
+    binding!(
+        "tasks.clear",
+        Tasks,
+        "Clear the selection",
+        ["escape"],
+        moduo_tasks_ui::keys::ClearCursor
+    ),
 ];
 
 impl Binding {
