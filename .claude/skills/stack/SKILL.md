@@ -8,7 +8,7 @@ description: Use when a task touches an outside service — Stripe (billing), Re
 Every server below is in the project's `.mcp.json`, the vendor's own remote server, signing in
 with OAuth once per Claude profile (`/mcp` → the server → sign in). No keys in the repo.
 `guard-mcp-writes.sh` asks before any write through Stripe, Resend, PostHog or Cloudflare;
-`guard-prod-db.sh` before any Supabase write. Reads never ask.
+`guard-prod-db.sh` before any Supabase write. A tool the guard can't read as a read asks too.
 
 | Service | What we use it for | Code | Reach it with |
 | --- | --- | --- | --- |

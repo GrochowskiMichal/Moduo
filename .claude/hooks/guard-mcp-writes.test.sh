@@ -54,6 +54,34 @@ expect ask mcp__1a937cc8-1e72-4264-8c7b-43a46412fd2d__send-email '' 'UUID Resend
 expect ask mcp__0000__stripe_api_write '' 'UUID Stripe write asks'
 expect none mcp__1a937cc8-1e72-4264-8c7b-43a46412fd2d__list-emails '' 'UUID Resend list passes'
 
+# Unknown writes fail closed; noun-named reads pass.
+expect ask mcp__stripe__finalize_invoice '' 'Stripe finalize_invoice asks'
+expect ask mcp__stripe__void_invoice '' 'Stripe void_invoice asks'
+expect ask mcp__stripe__close_dispute '' 'Stripe close_dispute asks'
+expect none mcp__stripe__retrieve_charge '' 'Stripe retrieve_charge passes'
+expect none mcp__stripe__get_refund '' 'Stripe get_refund passes'
+expect none mcp__stripe__stripe_api_search '' 'Stripe API search passes'
+expect none mcp__stripe__stripe_implementation_planner '' 'Stripe planner passes'
+expect ask mcp__stripe__send_stripe_mcp_feedback '' 'Stripe feedback (outward) asks'
+expect ask mcp__resend__schedule-email '' 'Resend schedule asks'
+expect ask mcp__resend__unsubscribe-contact '' 'Resend unsubscribe asks'
+expect ask mcp__posthog__experiment-launch '' 'PostHog experiment launch asks'
+expect ask mcp__posthog__hog-function-edit '' 'PostHog hog function edit asks'
+expect ask mcp__posthog__insight-create-from-query '' 'PostHog create-from-query asks'
+expect ask mcp__posthog__createFeatureFlag '' 'camelCase write asks'
+expect none mcp__posthog__getFeatureFlags '' 'camelCase read passes'
+expect none mcp__posthog__switch-project '' 'PostHog switch-project passes'
+expect none mcp__posthog__query-generate-hogql-from-question '' 'PostHog HogQL generation passes'
+expect ask mcp__posthog__some-new-tool '' 'an unknown PostHog tool asks'
+expect ask mcp__posthog__get-or-create-dashboard '' 'get-or-create asks'
+expect ask mcp__0e80d6ce-3725-4afa-8570-38b3383322a6__execute '' 'UUID execute asks'
+expect ask mcp__0000__finalize_invoice '' 'UUID Stripe finalize asks'
+expect ask mcp__1a937cc8__schedule-email '' 'UUID Resend schedule asks'
+
+# Unreadable input fails closed.
+got=$(printf 'not json' | bash "$hook" 2>/dev/null | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)
+if [ "$got" = "ask" ]; then echo "ok   unreadable input asks"; else echo "FAIL unreadable input asks (got $got)"; fails=$((fails + 1)); fi
+
 # Not ours to gate.
 expect none mcp__moduo__tasks_create '' 'Moduo connector passes'
 expect none mcp__supabase__execute_sql '' 'Supabase is guard-prod-db.sh'"'"'s'

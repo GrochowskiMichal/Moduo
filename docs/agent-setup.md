@@ -97,7 +97,7 @@ alias claude3='CLAUDE_CONFIG_DIR="$HOME/.claude-account3" claude'
   (plus that profile's optional `settings.profile.json` overrides, e.g. `{"model": "sonnet"}`),
   your personal skills, agents and commands are linked in, and the base's enabled plugins are
   installed. Change settings in `~/.claude` (or the desktop app), then run it again;
-  `--check` reports drift. Replaced files are kept as `*.pre-share-<time>`. It finds every
+  `--check` reports drift. Replaced files are kept in `<profile>/.pre-share/<time>/`. It finds every
   `~/.claude-account<n>` with a sign-in; name others with `CLAUDE_PROFILE_DIRS` or as arguments.
 - **What stays per profile:** the claude.ai sign-in, each MCP server's OAuth sign-in, history,
   projects and sessions. So each profile signs in once to each MCP server (`/mcp`), and to the
