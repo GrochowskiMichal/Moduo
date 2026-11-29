@@ -48,6 +48,14 @@ impl Global for TasksConnection {}
 /// Where you left Tasks, per person and workspace, on this device.
 type Places = HashMap<String, String>;
 
+/// Folds per person and List (`<user>:<workspace>:<place>:<group by>`), on this device until NT-19
+/// makes them follow the person.
+type FoldsFile = HashMap<String, moduo_tasks_core::folds::FoldChoices>;
+
+fn folds_store(data_dir: Option<PathBuf>) -> Option<DeviceStore<FoldsFile>> {
+    data_dir.map(|dir| DeviceStore::new(dir.join("tasks-folds.json")))
+}
+
 fn places_store(data_dir: Option<PathBuf>) -> Option<DeviceStore<Places>> {
     data_dir.map(|dir| DeviceStore::new(dir.join("tasks-places.json")))
 }
@@ -96,6 +104,9 @@ pub struct TasksFrame {
     rail: RailModel,
     list: Entity<TaskList>,
     places: Option<DeviceStore<Places>>,
+    folds: Option<DeviceStore<FoldsFile>>,
+    /// The fold key the List shows now.
+    fold_key: String,
     _feed: Option<Task<()>>,
     /// The List's rows when the cursor was last settled, and the place and load state then.
     settled_rows: Vec<String>,
@@ -132,9 +143,13 @@ impl TasksFrame {
         let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
         let this = cx.weak_entity();
         let writer = this.clone();
+        let folder = this.clone();
         list.update(cx, |l, _| {
             l.on_cursor(move |id, _, cx| {
                 this.update(cx, |f, cx| f.select(id, cx)).ok();
+            });
+            l.on_fold(move |group, folded, _, cx| {
+                folder.update(cx, |f, _| f.save_fold(group, folded)).ok();
             });
             // The List's writes run as Tasks commands on the stores' thread (NT-17).
             l.on_intent(move |intent, _, cx| {
@@ -156,7 +171,9 @@ impl TasksFrame {
             inputs: PlanInputs::default(),
             rail: RailModel::default(),
             list,
-            places: places_store(data_dir),
+            places: places_store(data_dir.clone()),
+            folds: folds_store(data_dir),
+            fold_key: String::new(),
             _feed: None,
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
@@ -270,6 +287,38 @@ impl TasksFrame {
         self.apply(cx);
     }
 
+    /// The List's remembered folds for this place and grouping, once per change of key.
+    fn load_folds(&mut self, place: &str, cx: &mut Context<Self>) {
+        let by = self.list.read(cx).effective_group_by();
+        let key = format!(
+            "{}:{}",
+            self.user,
+            moduo_tasks_core::folds::list_fold_key(&self.workspace, place, by.as_str())
+        );
+        if key == self.fold_key {
+            return;
+        }
+        self.fold_key = key.clone();
+        let saved = self
+            .folds
+            .as_ref()
+            .and_then(|s| s.load().get(&key).cloned())
+            .unwrap_or_default();
+        self.list.update(cx, |l, cx| l.set_folds(saved, cx));
+    }
+
+    /// A fold the person chose: kept for this List.
+    fn save_fold(&mut self, group: String, folded: bool) {
+        let Some(store) = &self.folds else { return };
+        let mut all = store.load();
+        all.entry(self.fold_key.clone())
+            .or_default()
+            .insert(group, folded);
+        if let Err(e) = store.save(&all) {
+            tracing::warn!("tasks-folds.json not saved: {e}");
+        }
+    }
+
     /// Open a place (the rail, a deep link).
     pub fn pick(&mut self, place: &str, cx: &mut Context<Self>) {
         if let Some(write) = self.plan.pick(place) {
@@ -296,6 +345,7 @@ impl TasksFrame {
         }
         let place = self.place();
         self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        self.load_folds(&place, cx);
         let rows = self.list.read(cx).order();
         let key = (place.clone(), self.snapshot.loaded);
         let fresh = key != self.settled_key;

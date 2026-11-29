@@ -20,7 +20,7 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::keys::{CollapseRow, CursorNext, ExpandRow, KEY_CONTEXT};
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
-use moduo_ui::gpui::test::{TestQueryExt as _, TestWindowExt as _};
+use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, Context, Entity, KeyBinding, TestAppContext, Window,
 };
@@ -163,7 +163,7 @@ fn grouping_folds_and_the_sticky_header(cx: &mut TestAppContext) {
     cx.update_window(h, |_, w, _| {
         let header = w.try_find("group-b1").expect("a header per project");
         assert!(header.visible());
-        assert_eq!(header.label().as_deref(), Some("Acme rebrand"));
+        assert_eq!(header.label(), Some("Acme rebrand"));
     })
     .unwrap();
 

@@ -189,6 +189,20 @@ pub const BINDINGS: &[Binding] = &[
         ["cmd-backspace", "cmd-delete"],
         moduo_tasks_ui::keys::DeleteTask
     ),
+    binding!(
+        "tasks.expand",
+        Tasks,
+        "Show subtasks",
+        ["right"],
+        moduo_tasks_ui::keys::ExpandRow
+    ),
+    binding!(
+        "tasks.collapse",
+        Tasks,
+        "Hide subtasks, or go to the parent",
+        ["left"],
+        moduo_tasks_ui::keys::CollapseRow
+    ),
 ];
 
 impl Binding {

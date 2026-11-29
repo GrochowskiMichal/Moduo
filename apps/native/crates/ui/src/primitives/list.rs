@@ -574,6 +574,8 @@ impl RenderOnce for GroupHeader {
         };
         div()
             .id(ElementId::Name(self.id.clone()))
+            .test_support()
+            .aria_label(self.label.clone())
             .group(group.clone())
             .flex()
             .items_center()
