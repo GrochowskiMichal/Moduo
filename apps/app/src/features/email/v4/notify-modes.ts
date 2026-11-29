@@ -151,7 +151,7 @@ export function followNotifyModes(a: {
     }
     apply();
   };
-  apply();
+  // Applied once each account's Inbox is known, so the badge never reads 0 first.
   void readInboxes();
   const offStore = store.subscribe(() => {
     const next = store.getState().accounts;

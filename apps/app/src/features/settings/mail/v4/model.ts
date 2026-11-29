@@ -164,3 +164,46 @@ export function agentsLine(a: Pick<MailAccount, "displayName" | "address">, on: 
     ? `${name} is on: agents can read the text of its emails`
     : `${name} is off: agents see senders and subjects only`;
 }
+
+/** An account's state on its page, in its own words (never "Up to date" when it isn't). */
+export function accountState(
+  a: Pick<MailAccount, "syncState" | "lastError" | "provider" | "signedOutAtMs">,
+): { title: string; line?: string } {
+  switch (a.syncState) {
+    case "reconnect":
+      return { title: "Needs reconnecting", line: reconnectLine(a) };
+    case "error":
+      return { title: "Couldn't sync", line: a.lastError?.trim() || "The server didn't answer." };
+    case "offline":
+      return { title: "Offline", line: "It syncs when you're back online." };
+    case "first_sync":
+      return { title: "Bringing in your mail" };
+    case "backfilling":
+      return { title: "Bringing in older mail" };
+    case "syncing":
+      return { title: "Syncing" };
+    default:
+      return { title: "Up to date" };
+  }
+}
+
+const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+/** An account row from the engine, or the web runtime's older shape (`email`, `username`,
+ *  `status`, `needsReauth`), as Settings → Mail reads it. */
+export function toV4Account(raw: Record<string, unknown>): MailAccount {
+  const reconnect = raw.syncState === "reconnect" || raw.needsReauth === true;
+  return {
+    ...(raw as Partial<MailAccount>),
+    id: String(raw.id ?? raw.accountId ?? ""),
+    address: text(raw.address) ?? text(raw.email) ?? text(raw.username) ?? "",
+    displayName: text(raw.displayName) ?? "",
+    provider: (text(raw.provider) ?? "imap") as MailAccount["provider"],
+    hue: typeof raw.hue === "number" ? raw.hue : 0,
+    syncState: (reconnect
+      ? "reconnect"
+      : (text(raw.syncState) ?? "idle")) as MailAccount["syncState"],
+    backfillProgress: typeof raw.backfillProgress === "number" ? raw.backfillProgress : null,
+    lastError: text(raw.lastError),
+  };
+}

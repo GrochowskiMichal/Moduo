@@ -18,11 +18,17 @@ import type { MailStorageStats } from "@/lib/runtime.types.mail-settings";
 
 import { PrefGroup, PrefRow } from "../../sections/preferences-section";
 import { ChoiceSelect } from "../controls";
-import { AddressList, AliasesGroup, type ItemActions, RulesGroup } from "../items-groups";
+import {
+  AddressList,
+  AliasesGroup,
+  AskBeforeRemove,
+  type ItemActions,
+  RulesGroup,
+} from "../items-groups";
 import { capChoiceGb, DISK_CAP_CHOICES_GB, formatGb } from "../model";
 import type { RuleApplyPort } from "../rule-apply";
 import type { MailPageV4 } from "./mail-view-v4";
-import { aliasesOf, needsReconnect, reconnectLine } from "./model";
+import { accountState, aliasesOf, needsReconnect } from "./model";
 import { TemplatesEditor } from "./templates-editor";
 
 const TITLE: Record<Exclude<MailPageV4["kind"], "manage">, string> = {
@@ -114,16 +120,12 @@ function AccountPage({
   actions: AccountPageActions;
 }) {
   const broken = needsReconnect(a);
+  const state = accountState(a);
   const caps = DISK_CAP_CHOICES_GB.map((g) => ({ value: String(g), label: `${g} GB` }));
   return (
     <div className="flex flex-col gap-8">
       <PrefGroup label={a.address}>
-        <PrefRow
-          title={
-            broken ? "Needs reconnecting" : a.syncState === "offline" ? "Offline" : "Up to date"
-          }
-          description={broken ? reconnectLine(a) : undefined}
-        >
+        <PrefRow title={state.title} description={state.line}>
           {broken ? (
             <Button size="sm" onClick={() => actions.reconnect(a.id)}>
               Reconnect
@@ -376,7 +378,7 @@ export function MailPagesV4(p: MailPagesV4Props) {
           />
         ) : null
       ) : (
-        pageBody(p)
+        <AskBeforeRemove.Provider value>{pageBody(p)}</AskBeforeRemove.Provider>
       )}
     </div>
   );

@@ -49,18 +49,17 @@ function notifyBrowser(title: string, body: string, threadId?: string): void {
 }
 
 export async function notifyDesktop(title: string, body: string, threadId?: string) {
-  if (!isTauriRuntime()) return notifyBrowser(title, body, threadId);
+  if (threadId && !isTauriRuntime()) return notifyBrowser(title, body, threadId);
   try {
     const notification = await import("@tauri-apps/plugin-notification");
     let granted = await notification.isPermissionGranted();
     if (!granted) granted = (await notification.requestPermission()) === "granted";
     if (!granted) return;
+    if (!threadId) return notification.sendNotification({ title, body });
     const id = nextId++;
-    if (threadId) {
-      opens.set(id, threadId);
-      await listen(notification);
-    }
-    notification.sendNotification({ id, title, body, extra: threadId ? { threadId } : undefined });
+    opens.set(id, threadId);
+    await listen(notification);
+    notification.sendNotification({ id, title, body, extra: { threadId } });
   } catch {
     /* no notifications on this platform */
   }

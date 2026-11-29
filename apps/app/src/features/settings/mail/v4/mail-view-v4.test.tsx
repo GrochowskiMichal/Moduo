@@ -10,6 +10,7 @@ import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 
 import { type MailPageV4, MailViewV4, type MailViewV4Props } from "./mail-view-v4";
+import { toV4Account } from "./model";
 import { MailPagesV4 } from "./pages-v4";
 
 const NOV_24 = new Date(2026, 10, 24, 9).getTime();
@@ -354,5 +355,82 @@ describe("the pages behind Manage and Edit", () => {
     expect(actions.remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Delete Invoice reminder" }));
     expect(actions.remove).toHaveBeenCalledWith("t1");
+  });
+});
+
+describe("MV4-12a review fixes", () => {
+  function page(p: MailPageV4, over: Partial<Parameters<typeof MailPagesV4>[0]> = {}) {
+    const actions = { add: rstest.fn(() => "new-rule"), update: rstest.fn(), remove: rstest.fn() };
+    render(
+      <TooltipProvider>
+        <MailPagesV4
+          page={p}
+          onBack={() => {}}
+          accounts={[NW, HOME]}
+          items={ITEMS}
+          actions={actions}
+          ruleApply={null}
+          grouped={[]}
+          onUngroup={() => {}}
+          behavior={DEFAULT_MAIL_BEHAVIOR}
+          onBehavior={() => {}}
+          stats={[]}
+          account={{ reconnect: () => {}, remove: () => {} }}
+          {...over}
+        />
+      </TooltipProvider>,
+    );
+    return actions;
+  }
+
+  it("an account that couldn't sync never reads Up to date on its page", () => {
+    page(
+      { kind: "manage", accountId: NW.id },
+      {
+        accounts: [
+          account({ syncState: "error", lastError: "The server didn't answer in 30 seconds" }),
+        ],
+      },
+    );
+    expect(screen.getByText("Couldn't sync")).toBeTruthy();
+    expect(screen.getByText("The server didn't answer in 30 seconds")).toBeTruthy();
+    expect(screen.queryByText("Up to date")).toBeNull();
+  });
+
+  it("a new rule offers to apply itself to the mail on your computer", async () => {
+    const ruleApply = { count: rstest.fn(async () => 3), apply: rstest.fn(), undo: rstest.fn() };
+    page({ kind: "rules" }, { ruleApply: ruleApply as never });
+    fireEvent.change(screen.getByRole("textbox", { name: "Condition value" }), {
+      target: { value: "news@x.example" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    expect(await screen.findByText("Also apply to the 3 already on your computer?")).toBeTruthy();
+    expect(ruleApply.count).toHaveBeenCalledWith("new-rule");
+    expect(document.body.textContent).not.toMatch(BANNED);
+  });
+
+  it("every removal on a page asks first", () => {
+    const actions = page({ kind: "blocked" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove deals@promo.example" }));
+    expect(actions.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove deals@promo.example" }));
+    expect(actions.remove).toHaveBeenCalledWith("b1");
+  });
+
+  it("reads the web runtime's older account rows", () => {
+    const row = toV4Account({
+      id: "w1",
+      email: "me@old.example",
+      provider: "gmail",
+      needsReauth: true,
+    });
+    expect(row).toMatchObject({
+      address: "me@old.example",
+      syncState: "reconnect",
+      displayName: "",
+    });
+    setup({ accounts: [row] });
+    expect(screen.getAllByText("me@old.example").length).toBeGreaterThan(0);
+    expect(screen.getByText("Needs reconnecting. Google signed Moduo out.")).toBeTruthy();
   });
 });

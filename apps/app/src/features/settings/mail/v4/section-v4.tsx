@@ -46,7 +46,7 @@ import type { ItemActions } from "../items-groups";
 import { gbToBytes, itemsOfKind, newItemId, nextPosition } from "../model";
 import { ruleApplyPort } from "../rule-apply-port";
 import { type MailComputerV4, type MailPageV4, MailViewV4 } from "./mail-view-v4";
-import { TODAY_DEPTHS } from "./model";
+import { TODAY_DEPTHS, toV4Account } from "./model";
 import { type AccountPageActions, MailPagesV4 } from "./pages-v4";
 
 const EMPTY: EmailSettingsItem[] = [];
@@ -60,7 +60,7 @@ function fail(what: string) {
 type LabModule = typeof import("@/features/email/testing/fixture-settings-lab");
 
 /** The settings items: the mirror's, or the lab's on the fixture engine. */
-function useItems(userId: string | null) {
+function useItems(userId: string | null, pending: Map<string, Promise<unknown>>) {
   const [mirror, setMirror] = useState<EmailSettingsMirror | null>(null);
   const [labMod, setLab] = useState<LabModule | null>(null);
   useEffect(() => {
@@ -82,7 +82,14 @@ function useItems(userId: string | null) {
   const actions = useMemo<ItemActions>(() => {
     const write = (input: Pick<EmailSettingsItem, "id" | "kind" | "value" | "position">) => {
       if (labMod) return labMod.upsertLabSetting(input);
-      void mirror?.upsert(input).then(announceEmailSettingsChanged, fail("save that"));
+      const saved = mirror?.upsert(input);
+      if (!saved) return;
+      // A new rule's "apply to existing" waits for this save (rule-apply-port.ts).
+      pending.set(
+        input.id,
+        saved.catch(() => {}),
+      );
+      void saved.then(announceEmailSettingsChanged, fail("save that"));
     };
     return {
       add: (kind, value) => {
@@ -97,7 +104,7 @@ function useItems(userId: string | null) {
         void mirror?.remove(id).then(announceEmailSettingsChanged, fail("delete that"));
       },
     };
-  }, [items, labMod, mirror]);
+  }, [items, labMod, mirror, pending]);
   return { items, actions };
 }
 
@@ -111,7 +118,7 @@ function useAccountsV4() {
   useEffect(() => {
     if (engine || !email) return;
     void email.listAccounts().then(
-      (rows) => setRead(rows as MailAccount[]),
+      (rows) => setRead((rows as Record<string, unknown>[]).map(toV4Account)),
       () => setRead([]),
     );
   }, [engine, email]);
@@ -291,7 +298,8 @@ function accountActions(a: {
 export function MailSectionV4() {
   const { userId } = useAuth();
   const email = getRuntime()?.email;
-  const { items, actions } = useItems(userId);
+  const [pending] = useState(() => new Map<string, Promise<unknown>>());
+  const { items, actions } = useItems(userId, pending);
   const { engine, accounts, loaded, reread } = useAccountsV4();
   const { settings, setDepth } = useComputerPort(engine);
   const { stats, isDefault, reload } = useStorage(settings, accounts.map((a) => a.id).join());
@@ -301,7 +309,6 @@ export function MailSectionV4() {
   const bookingLink = useBookingLink();
   const [page, setPage] = useState<MailPageV4 | null>(null);
   const [connect, setConnect] = useState<MailConnectRequest | null>(null);
-  const [pending] = useState(() => new Map<string, Promise<unknown>>());
   const ruleApply = useMemo(() => ruleApplyPort(engine, pending), [engine, pending]);
 
   const groupedEntries = useMemo(

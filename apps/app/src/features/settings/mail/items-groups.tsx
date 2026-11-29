@@ -5,7 +5,7 @@
 import { MAIL_RULE_ACTIONS, MAIL_RULE_CONDITIONS } from "@contracts/mail";
 import type { EmailSettingsKind } from "@contracts/vocabularies";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -43,8 +43,31 @@ export type ItemActions = {
   remove: (id: string) => void;
 };
 
+/** Mail v4 (MV4-12a): each removal asks in the page first. Today's Settings doesn't. */
+export const AskBeforeRemove = createContext(false);
+
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return <IconButton icon={X} label={label} onClick={onClick} />;
+  const ask = useContext(AskBeforeRemove);
+  const [asking, setAsking] = useState(false);
+  if (!ask || !asking)
+    return <IconButton icon={X} label={label} onClick={ask ? () => setAsking(true) : onClick} />;
+  return (
+    <div className="flex items-center gap-2">
+      <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+        Keep
+      </Button>
+      <Button
+        size="sm"
+        variant="destructive"
+        onClick={() => {
+          setAsking(false);
+          onClick();
+        }}
+      >
+        {label}
+      </Button>
+    </div>
+  );
 }
 
 /** Priority people and blocked senders: a list of addresses with an add field. */

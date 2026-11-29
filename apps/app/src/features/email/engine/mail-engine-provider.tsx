@@ -108,7 +108,10 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
       behavior: deps?.behavior ?? readMailBehavior(),
       setDockBadge: (n) => showAppBadgeSource("mail", n),
       notify: (title, body, id) =>
-        void import("./notify-desktop").then((m) => m.notifyDesktop(title, body, id)),
+        void import("./notify-desktop").then((m) =>
+          // Mail v4 only: the click opens the conversation (flag off sends as before).
+          m.notifyDesktop(title, body, readMailV4() ? id : undefined),
+        ),
       ...deps,
     });
     live.current = controller;
