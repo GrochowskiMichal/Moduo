@@ -23,7 +23,6 @@
 // Environment: CLAUDE_BASE_DIR (default ~/.claude), CLAUDE_PROFILE_DIRS
 // (space-separated; default every ~/.claude-account<n> holding a .claude.json).
 
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -31,6 +30,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   symlinkSync,
   writeFileSync,
@@ -107,28 +107,60 @@ function readJson(file: string): Json {
   }
 }
 
-function profileDirs(args: string[], base: string): string[] {
-  if (args.length > 0) return args.map((d) => path.resolve(d));
+function real(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+/** True when `p` resolves to `dir` or somewhere inside it (through any symlink). */
+export function isInside(p: string, dir: string): boolean {
+  const rel = path.relative(real(dir), real(p));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
+/** The profiles to sync, never the base itself or anything that resolves into it. */
+export function profileDirs(args: string[], base: string, home = os.homedir()): string[] {
   const fromEnv = process.env.CLAUDE_PROFILE_DIRS?.trim();
-  if (fromEnv) return fromEnv.split(/\s+/).map((d) => path.resolve(d.replace(/^~/, os.homedir())));
-  const home = os.homedir();
-  return readdirSync(home)
-    .filter((name) => /^\.claude-account\d+$/.test(name))
-    .map((name) => path.join(home, name))
-    .filter((dir) => dir !== base && existsSync(path.join(dir, ".claude.json")));
+  const given = args.length > 0 ? args : fromEnv ? fromEnv.split(/\s+/) : null;
+  const dirs = given
+    ? given.map((d) => path.resolve(d.replace(/^~/, home)))
+    : readdirSync(home)
+        .filter((name) => /^\.claude-account\d+$/.test(name))
+        .map((name) => path.join(home, name))
+        .filter((dir) => existsSync(path.join(dir, ".claude.json")));
+  return dirs.filter((dir) => {
+    const ok = !isInside(dir, base) && !isInside(base, dir);
+    if (!ok) console.log(`! skipping ${dir}: it is, or contains, the base ${base}`);
+    return ok;
+  });
+}
+
+/** Move `p` into `<profile>/.pre-share/<stamp>/…`, out of every folder Claude Code loads from. */
+export function backUp(profile: string, p: string, stamp: string): string {
+  let dest = path.join(profile, ".pre-share", stamp, path.relative(profile, p));
+  for (let n = 2; existsSync(dest); n += 1) dest = `${dest.replace(/~\d+$/, "")}~${n}`;
+  mkdirSync(path.dirname(dest), { recursive: true });
+  renameSync(p, dest);
+  return dest;
 }
 
 function claude(profile: string, args: string[]): boolean {
-  const run = spawnSync("claude", args, {
-    env: { ...process.env, CLAUDE_CONFIG_DIR: profile },
-    encoding: "utf8",
-    timeout: 180_000,
-  });
-  if (run.status !== 0)
-    console.log(
-      `    ! claude ${args.join(" ")}: ${(run.stderr || run.stdout).trim().split("\n").pop()}`,
-    );
-  return run.status === 0;
+  let why: string;
+  try {
+    const run = Bun.spawnSync(["claude", ...args], {
+      env: { ...process.env, CLAUDE_CONFIG_DIR: profile },
+      timeout: 180_000,
+    });
+    if (run.exitCode === 0) return true;
+    why = (run.stderr.toString() || run.stdout.toString()).trim().split("\n").pop() ?? "";
+  } catch (error) {
+    why = error instanceof Error ? error.message : String(error); // `claude` not on PATH
+  }
+  console.log(`    ! claude ${args.join(" ")}: ${why}`);
+  return false;
 }
 
 /** The marketplace's source in the base (`owner/repo`, URL or path), for `claude plugin marketplace add`. */
@@ -149,7 +181,7 @@ function installPlugin(profile: string, id: string, baseMarkets: Json, profileMa
   return claude(profile, ["plugin", "install", id, "--scope", "user"]);
 }
 
-type Run = { base: string; baseSettings: Json; fix: boolean; stamp: string };
+export type Run = { base: string; baseSettings: Json; fix: boolean; stamp: string };
 
 function syncPlugins(run: Run, profile: string, settings: Json): number {
   const installed = readJson(path.join(profile, "plugins", "installed_plugins.json"));
@@ -169,7 +201,11 @@ function syncPlugins(run: Run, profile: string, settings: Json): number {
   return failed;
 }
 
-function syncSettings(run: Run, settingsFile: string, want: string): number {
+function syncSettings(run: Run, profile: string, settingsFile: string, want: string): number {
+  if (existsSync(settingsFile) && isInside(settingsFile, run.base)) {
+    console.log("  ! settings.json points into the base; left alone");
+    return 0;
+  }
   const have = existsSync(settingsFile) ? readFileSync(settingsFile, "utf8") : "";
   if (have === want) {
     console.log("  ✓ settings.json");
@@ -179,39 +215,42 @@ function syncSettings(run: Run, settingsFile: string, want: string): number {
     console.log("  ✗ settings.json differs from the base");
     return 1;
   }
-  if (have) renameSync(settingsFile, `${settingsFile}.pre-share-${run.stamp}`);
+  const kept = have ? ` (old one kept at ${backUp(profile, settingsFile, run.stamp)})` : "";
   writeFileSync(settingsFile, want);
-  const kept = have ? ` (old one kept as settings.json.pre-share-${run.stamp})` : "";
   console.log(`  + settings.json${kept}`);
   return 0;
 }
 
 function syncLink(run: Run, profile: string, link: Link): number {
   const state = linkState(link);
-  if (state === "ok") return 0;
+  // A profile folder that already resolves into the base (profile/skills -> ~/.claude/skills)
+  // shares everything in it: nothing to link, and nothing there may be moved.
+  if (state === "ok" || isInside(path.dirname(link.at), run.base)) return 0;
   const label = path.relative(profile, link.at);
   if (!run.fix) {
     console.log(`  ✗ ${label} ${state === "missing" ? "missing" : "is not the shared copy"}`);
     return 1;
   }
-  if (state === "other") renameSync(link.at, `${link.at}.pre-share-${run.stamp}`);
+  if (state === "other") backUp(profile, link.at, run.stamp);
   mkdirSync(path.dirname(link.at), { recursive: true });
   symlinkSync(link.to, link.at);
   console.log(`  + ${label} → base`);
   return 0;
 }
 
-function syncProfile(run: Run, profile: string): number {
+export function syncProfile(run: Run, profile: string): number {
   console.log(profile);
   const settings = mergeSettings(run.baseSettings, readJson(path.join(profile, OVERRIDES)));
   const want = render(settings);
   const settingsFile = path.join(profile, "settings.json");
-  let drift = syncSettings(run, settingsFile, want);
+  let drift = syncSettings(run, profile, settingsFile, want);
   for (const link of plannedLinks(run.base, profile)) drift += syncLink(run, profile, link);
   drift += syncPlugins(run, profile, settings);
   // `claude plugin marketplace add` / `install` write to the profile's settings.json; put the
   // shared copy back so the next --check stays clean (the installs themselves live in plugins/).
-  if (run.fix && readFileSync(settingsFile, "utf8") !== want) writeFileSync(settingsFile, want);
+  if (run.fix && !isInside(settingsFile, run.base) && readFileSync(settingsFile, "utf8") !== want) {
+    writeFileSync(settingsFile, want);
+  }
   return drift;
 }
 

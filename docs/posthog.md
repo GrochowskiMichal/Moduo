@@ -22,7 +22,7 @@ counted one project on the free plan.
 
 ## Telling surfaces apart
 
-Every event carries super properties, registered once at init:
+Every app event carries these properties (the app stamps them in `before_send`; the landing registers `surface` and `environment`, and should add `platform: "web"`):
 
 | Property | Values | Set by |
 | --- | --- | --- |
