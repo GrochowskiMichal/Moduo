@@ -109,7 +109,12 @@ pub fn completion(id: &str, task_id: &str, updated_at: &str) -> Value {
     })
 }
 
-pub fn change(id: &str, kind: AccessChangeResource, resource_id: &str, changed_at: &str) -> AccessChange {
+pub fn change(
+    id: &str,
+    kind: AccessChangeResource,
+    resource_id: &str,
+    changed_at: &str,
+) -> AccessChange {
     AccessChange {
         id: id.into(),
         resource_type: kind,
@@ -167,7 +172,10 @@ impl Fake {
     pub fn graves(&self, table: SyncTable, graves: &[(&str, &str)]) {
         self.0.graves.borrow_mut().insert(
             table,
-            graves.iter().map(|(id, at)| (id.to_string(), at.to_string())).collect(),
+            graves
+                .iter()
+                .map(|(id, at)| (id.to_string(), at.to_string()))
+                .collect(),
         );
     }
 
@@ -193,7 +201,12 @@ impl Fake {
             .reads
             .borrow()
             .iter()
-            .filter(|r| r.table == table && r.ids.as_ref().is_some_and(|ids| ids.iter().any(|i| i == id)))
+            .filter(|r| {
+                r.table == table
+                    && r.ids
+                        .as_ref()
+                        .is_some_and(|ids| ids.iter().any(|i| i == id))
+            })
             .count()
     }
 
@@ -269,7 +282,13 @@ impl TasksServer for Fake {
         }
         self.fail()?;
         self.0.reads.borrow_mut().push(input.clone());
-        let all = self.0.tables.borrow().get(&input.table).cloned().unwrap_or_default();
+        let all = self
+            .0
+            .tables
+            .borrow()
+            .get(&input.table)
+            .cloned()
+            .unwrap_or_default();
         if input.since.is_some() && self.0.whole_only.borrow().contains(&input.table) {
             let live: Vec<Value> = all.into_iter().filter(|r| !is_deleted(r)).collect();
             let max = newest(live.iter().map(|r| s(r, "updated_at").to_string()));
@@ -286,7 +305,9 @@ impl TasksServer for Fake {
                 .filter(|r| ids.iter().any(|i| i == s(r, "id")) && !is_deleted(r))
                 .collect()
         } else if let Some(since) = &input.since {
-            all.into_iter().filter(|r| s(r, "updated_at") >= since.as_str()).collect()
+            all.into_iter()
+                .filter(|r| s(r, "updated_at") >= since.as_str())
+                .collect()
         } else {
             let live = all.into_iter().filter(|r| !is_deleted(r));
             match (input.table, input.part) {
@@ -314,7 +335,11 @@ impl TasksServer for Fake {
                 .map(|r| s(r, "updated_at").to_string())
                 .chain(buried.iter().map(|(_, at)| at.clone())),
         );
-        let mut deleted: Vec<String> = rows.iter().filter(|r| is_deleted(r)).map(|r| s(r, "id").to_string()).collect();
+        let mut deleted: Vec<String> = rows
+            .iter()
+            .filter(|r| is_deleted(r))
+            .map(|r| s(r, "id").to_string())
+            .collect();
         deleted.extend(buried.into_iter().map(|(id, _)| id));
         Ok(CollectionRead {
             rows: rows.into_iter().filter(|r| !is_deleted(r)).collect(),
@@ -333,7 +358,12 @@ impl TasksServer for Fake {
             .tables
             .borrow()
             .get(&table)
-            .map(|rows| rows.iter().filter(|r| !is_deleted(r)).map(|r| s(r, "id").to_string()).collect())
+            .map(|rows| {
+                rows.iter()
+                    .filter(|r| !is_deleted(r))
+                    .map(|r| s(r, "id").to_string())
+                    .collect()
+            })
             .unwrap_or_default();
         Ok(IdsResult {
             ids,
@@ -359,7 +389,10 @@ impl TasksServer for Fake {
                 supported: true,
             });
         };
-        let changes: Vec<AccessChange> = sorted.into_iter().filter(|c| c.changed_at >= since).collect();
+        let changes: Vec<AccessChange> = sorted
+            .into_iter()
+            .filter(|c| c.changed_at >= since)
+            .collect();
         Ok(AccessResult {
             max_changed_at: changes.last().map(|c| c.changed_at.clone()),
             changes,
@@ -368,7 +401,12 @@ impl TasksServer for Fake {
     }
 
     /// Every live task whose title has every word (the server's \`tasks_search\`).
-    async fn search(&self, _workspace_id: &str, query: &str, _limit: usize) -> Result<SearchResult, ServerError> {
+    async fn search(
+        &self,
+        _workspace_id: &str,
+        query: &str,
+        _limit: usize,
+    ) -> Result<SearchResult, ServerError> {
         self.fail()?;
         self.0.search_calls.set(self.0.search_calls.get() + 1);
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -388,7 +426,10 @@ impl TasksServer for Fake {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(SearchResult { ids, supported: true })
+        Ok(SearchResult {
+            ids,
+            supported: true,
+        })
     }
 }
 
@@ -425,7 +466,10 @@ pub fn new_store(server: &Fake, copies: &Rc<DeviceCopies>, timing: Timing) -> Rc
 }
 
 /// A store, held (\`makeStore\`).
-pub fn make_store(server: &Fake, copies: &Rc<DeviceCopies>) -> (Rc<TestStore>, moduo_sync_kernel::registry::Hold) {
+pub fn make_store(
+    server: &Fake,
+    copies: &Rc<DeviceCopies>,
+) -> (Rc<TestStore>, moduo_sync_kernel::registry::Hold) {
     let store = new_store(server, copies, timing());
     let hold = store.acquire();
     (store, hold)
@@ -453,7 +497,12 @@ pub fn sorted(mut v: Vec<String>) -> Vec<String> {
 }
 
 pub fn title_of(store: &TestStore, id: &str) -> Option<String> {
-    store.snapshot().tasks.iter().find(|t| t.id == id).map(|t| t.title.clone())
+    store
+        .snapshot()
+        .tasks
+        .iter()
+        .find(|t| t.id == id)
+        .map(|t| t.title.clone())
 }
 
 pub async fn copy_keys(copies: &Rc<DeviceCopies>) -> Vec<String> {
@@ -463,7 +512,12 @@ pub async fn copy_keys(copies: &Rc<DeviceCopies>) -> Vec<String> {
 }
 
 /// The ids a table holds in the device copy.
-pub async fn copied_ids(copies: &Rc<DeviceCopies>, user: &str, ws: &str, table: &str) -> Vec<String> {
+pub async fn copied_ids(
+    copies: &Rc<DeviceCopies>,
+    user: &str,
+    ws: &str,
+    table: &str,
+) -> Vec<String> {
     let copy = copies.read(user, ws).await.unwrap().unwrap_or_default();
     copy.tables
         .get(table)
@@ -478,7 +532,10 @@ pub async fn seed_waiting(copies: &Rc<DeviceCopies>, user: &str, ws: &str, id: &
             user,
             ws,
             CopyWrite {
-                outbox: Some(vec![OutboxRow { id: id.into(), json: "{}".into() }]),
+                outbox: Some(vec![OutboxRow {
+                    id: id.into(),
+                    json: "{}".into(),
+                }]),
                 ..CopyWrite::default()
             },
         )

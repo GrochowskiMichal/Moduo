@@ -60,7 +60,10 @@ async fn a_first_load_reads_open_tasks_shows_them_then_the_rest() {
         SyncTable::Tasks,
         vec![
             task("open"),
-            with(task("done"), json!({"status": "done", "status_category": "done"})),
+            with(
+                task("done"),
+                json!({"status": "done", "status_category": "done"}),
+            ),
         ],
     );
     let (_dir, copies) = copies();
@@ -91,9 +94,15 @@ async fn opens_from_the_device_copy_then_fetches_only_rows_changed_since_its_cur
 
     // Meanwhile on the server: b renamed, c added, a deleted.
     server.edit(SyncTable::Tasks, |rows| {
-        rows[1] = with(rows[1].clone(), json!({"title": "b renamed", "updated_at": at(10)}));
+        rows[1] = with(
+            rows[1].clone(),
+            json!({"title": "b renamed", "updated_at": at(10)}),
+        );
         rows.push(with(task("c"), json!({"updated_at": at(11)})));
-        rows[0] = with(rows[0].clone(), json!({"deleted_at": at(12), "updated_at": at(12)}));
+        rows[0] = with(
+            rows[0].clone(),
+            json!({"deleted_at": at(12), "updated_at": at(12)}),
+        );
     });
     server.clear_reads();
 
@@ -143,18 +152,27 @@ async fn opening_from_the_device_copy_the_first_delta_drops_rows_whose_access_wa
 #[tokio::test]
 async fn a_live_change_lands_only_when_the_server_stamped_it_later() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
     store.apply_live(
         SyncTable::Tasks,
-        LiveChange::Upsert(with(task("a"), json!({"title": "older", "updated_at": at(4)}))),
+        LiveChange::Upsert(with(
+            task("a"),
+            json!({"title": "older", "updated_at": at(4)}),
+        )),
     );
     assert_eq!(title_of(&store, "a").as_deref(), Some("a"));
     store.apply_live(
         SyncTable::Tasks,
-        LiveChange::Upsert(with(task("a"), json!({"title": "newer", "updated_at": at(6)}))),
+        LiveChange::Upsert(with(
+            task("a"),
+            json!({"title": "newer", "updated_at": at(6)}),
+        )),
     );
     assert_eq!(title_of(&store, "a").as_deref(), Some("newer"));
 }
@@ -166,7 +184,10 @@ async fn shows_what_the_collection_holds_and_keeps_arrays_while_nothing_changed(
     let server = Fake::new();
     server.set(
         SyncTable::Tasks,
-        vec![with(task("a"), json!({"title": "Server", "updated_at": at(5)}))],
+        vec![with(
+            task("a"),
+            json!({"title": "Server", "updated_at": at(5)}),
+        )],
     );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
@@ -185,7 +206,10 @@ async fn shows_what_the_collection_holds_and_keeps_arrays_while_nothing_changed(
     assert_eq!(task_ids(&second), ["a", "b"]);
     // Tables nothing touched keep their arrays (no redraw).
     assert!(std::sync::Arc::ptr_eq(&second.buckets, &first.buckets));
-    assert!(std::sync::Arc::ptr_eq(&second.completions, &first.completions));
+    assert!(std::sync::Arc::ptr_eq(
+        &second.completions,
+        &first.completions
+    ));
 
     // A delete leaves both.
     store.apply_live(SyncTable::Tasks, LiveChange::Delete("b".into()));
@@ -196,7 +220,10 @@ async fn shows_what_the_collection_holds_and_keeps_arrays_while_nothing_changed(
 #[tokio::test]
 async fn dispose_cleans_the_collections_up_and_makes_none_again() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
@@ -213,7 +240,10 @@ async fn dispose_cleans_the_collections_up_and_makes_none_again() {
 #[tokio::test]
 async fn nor_before_a_teammates_delete_arriving_live() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
@@ -222,7 +252,10 @@ async fn nor_before_a_teammates_delete_arriving_live() {
         ticks().await;
         store.apply_live(
             SyncTable::Tasks,
-            LiveChange::Upsert(with(task("a"), json!({"deleted_at": at(20), "updated_at": at(20)}))),
+            LiveChange::Upsert(with(
+                task("a"),
+                json!({"deleted_at": at(20), "updated_at": at(20)}),
+            )),
         );
         release
             .send(vec![with(task("a"), json!({"updated_at": at(5)}))])
@@ -281,7 +314,11 @@ async fn sign_out_keeps_what_waits_to_sync_rows_go() {
     hold.release();
 
     // Someone else signs in on this device: the first person's capture stays.
-    people.lifecycle.attach_user(Some("user-other")).await.unwrap();
+    people
+        .lifecycle
+        .attach_user(Some("user-other"))
+        .await
+        .unwrap();
     let copy = copies.read(ME, WS).await.unwrap().unwrap();
     assert_eq!(copy.outbox.len(), 1);
 }
@@ -331,7 +368,11 @@ async fn copies_of_workspaces_no_longer_on_your_list_go() {
         persisted(&store).await;
         hold.release();
     }
-    people.lifecycle.keep_workspaces(ME, &["ws-kept"]).await.unwrap();
+    people
+        .lifecycle
+        .keep_workspaces(ME, &["ws-kept"])
+        .await
+        .unwrap();
     assert_eq!(copy_keys(&copies).await, [format!("{ME}:ws-kept")]);
 }
 
@@ -352,7 +393,10 @@ async fn another_person_never_sees_the_first_ones_copy() {
 
     // B signs in on the same device: A's copy goes; B's store starts empty.
     people.lifecycle.attach_user(Some("user-b")).await.unwrap();
-    assert!(!copy_keys(&copies).await.iter().any(|k| k.starts_with("user-a:")));
+    assert!(!copy_keys(&copies)
+        .await
+        .iter()
+        .any(|k| k.starts_with("user-a:")));
     server.set(SyncTable::Tasks, vec![]);
     let b = people.store("user-b", WS);
     assert!(!Rc::ptr_eq(&a, &b));
@@ -409,7 +453,10 @@ async fn a_projects_tasks_leave_the_device_once_access_to_it_is_taken_away() {
 #[tokio::test]
 async fn a_task_shared_with_you_since_arrives_at_the_access_check_read_by_id() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     let (_dir, copies) = copies();
     let store = new_store(
         &server,
@@ -453,10 +500,18 @@ async fn a_project_shared_with_you_brings_its_statuses_at_once() {
     store.sync_now().await;
     settled(&store).await;
     server.set(SyncTable::Buckets, vec![mate("mine"), mate("shared")]);
-    server.set(SyncTable::Statuses, vec![status_row("st-shared", "shared", OLD)]);
+    server.set(
+        SyncTable::Statuses,
+        vec![status_row("st-shared", "shared", OLD)],
+    );
     store.sync_now().await;
     settled(&store).await;
-    let ids: Vec<String> = store.snapshot().statuses.iter().map(|s| s.id.clone()).collect();
+    let ids: Vec<String> = store
+        .snapshot()
+        .statuses
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
     assert_eq!(ids, ["st-shared"]);
     hold.release();
 }
@@ -469,7 +524,12 @@ async fn projects_and_areas_are_read_whole_each_time() {
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
     let areas = |store: &TestStore| -> Vec<String> {
-        store.snapshot().areas.iter().map(|a| a.id.clone()).collect()
+        store
+            .snapshot()
+            .areas
+            .iter()
+            .map(|a| a.id.clone())
+            .collect()
     };
     assert_eq!(areas(&store), ["work"]);
     // A project in "home" was shared with you; "work"'s only project wasn't any more.
@@ -512,29 +572,52 @@ async fn a_later_read_the_server_refuses_says_the_copy_isnt_up_to_date_and_keeps
 async fn the_queue_and_tag_links_read_only_what_changed_and_a_hard_delete_leaves_the_copy() {
     let server = Fake::new();
     server.set(SyncTable::Tasks, vec![task("a"), task("b")]);
-    server.set(SyncTable::Queue, vec![queue_row("q-a", "a", &at(2)), queue_row("q-b", "b", &at(2))]);
-    server.set(SyncTable::TagLinks, vec![tag_link("l-a", "a", &at(2)), tag_link("l-b", "b", &at(2))]);
+    server.set(
+        SyncTable::Queue,
+        vec![queue_row("q-a", "a", &at(2)), queue_row("q-b", "b", &at(2))],
+    );
+    server.set(
+        SyncTable::TagLinks,
+        vec![tag_link("l-a", "a", &at(2)), tag_link("l-b", "b", &at(2))],
+    );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
     let queue = |store: &TestStore| -> Vec<String> {
-        store.snapshot().queue.iter().map(|e| e.id.clone()).collect()
+        store
+            .snapshot()
+            .queue
+            .iter()
+            .map(|e| e.id.clone())
+            .collect()
     };
     assert_eq!(sorted(queue(&store)), ["q-a", "q-b"]);
 
     // A teammate takes b out of my queue and a tag off a; a new link lands.
     server.set(SyncTable::Queue, vec![queue_row("q-a", "a", &at(2))]);
     server.graves(SyncTable::Queue, &[("q-b", &at(20))]);
-    server.set(SyncTable::TagLinks, vec![tag_link("l-b", "b", &at(2)), tag_link("l-c", "a", &at(21))]);
+    server.set(
+        SyncTable::TagLinks,
+        vec![tag_link("l-b", "b", &at(2)), tag_link("l-c", "a", &at(21))],
+    );
     server.graves(SyncTable::TagLinks, &[("l-a", &at(20))]);
     server.clear_reads();
     store.sync_now().await;
     settled(&store).await;
 
-    let read = server.reads().into_iter().find(|r| r.table == SyncTable::Queue).unwrap();
+    let read = server
+        .reads()
+        .into_iter()
+        .find(|r| r.table == SyncTable::Queue)
+        .unwrap();
     assert_eq!(read.since, Some(stamp_minus(&at(2), LAG)));
     assert_eq!(queue(&store), ["q-a"]);
-    let links: Vec<String> = store.snapshot().tag_links.iter().map(|l| l.id.clone()).collect();
+    let links: Vec<String> = store
+        .snapshot()
+        .tag_links
+        .iter()
+        .map(|l| l.id.clone())
+        .collect();
     assert_eq!(sorted(links), ["l-b", "l-c"]);
 }
 
@@ -542,13 +625,21 @@ async fn the_queue_and_tag_links_read_only_what_changed_and_a_hard_delete_leaves
 async fn a_database_without_tombstones_answers_whole_and_the_copy_follows_it() {
     let server = Fake::new();
     server.set(SyncTable::Tasks, vec![task("a")]);
-    server.set(SyncTable::Relations, vec![relation("r-1", &at(2)), relation("r-2", &at(2))]);
+    server.set(
+        SyncTable::Relations,
+        vec![relation("r-1", &at(2)), relation("r-2", &at(2))],
+    );
     server.whole_only(SyncTable::Relations);
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
     let relations = |store: &TestStore| -> Vec<String> {
-        store.snapshot().relations.iter().map(|r| r.id.clone()).collect()
+        store
+            .snapshot()
+            .relations
+            .iter()
+            .map(|r| r.id.clone())
+            .collect()
     };
     assert_eq!(sorted(relations(&store)), ["r-1", "r-2"]);
     // r-2 deleted for real, and no tombstone to say so: the whole answer does.
@@ -567,19 +658,30 @@ async fn a_tombstone_older_than_a_row_the_copy_got_since_doesnt_take_it_away() {
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
     // Live: my queue op re-added it after the delete the delta is about to report.
-    store.apply_live(SyncTable::Queue, LiveChange::Upsert(queue_row("q-new", "a", &at(25))));
+    store.apply_live(
+        SyncTable::Queue,
+        LiveChange::Upsert(queue_row("q-new", "a", &at(25))),
+    );
     server.set(SyncTable::Queue, vec![queue_row("q-new", "a", &at(25))]);
     server.graves(SyncTable::Queue, &[("q-a", &at(20))]);
     store.sync_now().await;
     settled(&store).await;
-    let queue: Vec<String> = store.snapshot().queue.iter().map(|e| e.id.clone()).collect();
+    let queue: Vec<String> = store
+        .snapshot()
+        .queue
+        .iter()
+        .map(|e| e.id.clone())
+        .collect();
     assert_eq!(queue, ["q-new"]);
 }
 
 // ── the grant feed (TV-D11b) ────────────────────────────────────────────────
 
 /// Not the periodic check: only the feed can bring these at once.
-fn shared_store(server: &Fake, copies: &Rc<moduo_tasks_store::device_copy::DeviceCopies>) -> Rc<TestStore> {
+fn shared_store(
+    server: &Fake,
+    copies: &Rc<moduo_tasks_store::device_copy::DeviceCopies>,
+) -> Rc<TestStore> {
     new_store(
         server,
         copies,
@@ -594,7 +696,10 @@ fn shared_store(server: &Fake, copies: &Rc<moduo_tasks_store::device_copy::Devic
 #[tokio::test]
 async fn a_task_shared_with_you_alone_arrives_at_once_read_by_id_with_its_own_rows() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     let (_dir, copies) = copies();
     let store = shared_store(&server, &copies);
     let hold = store.acquire();
@@ -619,7 +724,10 @@ async fn a_task_shared_with_you_alone_arrives_at_once_read_by_id_with_its_own_ro
 async fn a_task_moved_into_a_project_you_cant_see_leaves_at_once_with_its_rows() {
     let server = Fake::new();
     server.set(SyncTable::Tasks, vec![task("a"), task("moved")]);
-    server.set(SyncTable::Completions, vec![completion("done-1", "moved", &at(2))]);
+    server.set(
+        SyncTable::Completions,
+        vec![completion("done-1", "moved", &at(2))],
+    );
     let (_dir, copies) = copies();
     let store = shared_store(&server, &copies);
     let hold = store.acquire();
@@ -660,7 +768,10 @@ async fn a_project_shared_or_unshared_runs_the_whole_check() {
 #[tokio::test]
 async fn a_change_missed_while_away_is_read_with_the_next_delta_and_handled_once() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("a"), json!({"updated_at": at(5)}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("a"), json!({"updated_at": at(5)}))],
+    );
     server.feed(change("0", AccessChangeResource::Task, "old", &at(1)));
     let (_dir, copies) = copies();
     let offset = Rc::new(Cell::new(0_i64));
@@ -670,7 +781,9 @@ async fn a_change_missed_while_away_is_read_with_the_next_delta_and_handled_once
         ME,
         WS,
         moduo_tasks_store::store::StoreOptions {
-            clock: Some(Rc::new(move || moduo_sync_kernel::landing::now_ms() + clock.get())),
+            clock: Some(Rc::new(move || {
+                moduo_sync_kernel::landing::now_ms() + clock.get()
+            })),
             ..options(
                 &copies,
                 moduo_tasks_store::store::Timing {
@@ -703,17 +816,18 @@ async fn a_change_missed_while_away_is_read_with_the_next_delta_and_handled_once
     settled(&store).await;
     offset.set(0);
     assert_eq!(server.read_by_id(SyncTable::Tasks, "shared"), once);
-    assert!(!server
-        .reads()
-        .iter()
-        .any(|r| r.ids.as_ref().is_some_and(|ids| ids.iter().any(|i| i == "old"))));
+    assert!(!server.reads().iter().any(|r| r
+        .ids
+        .as_ref()
+        .is_some_and(|ids| ids.iter().any(|i| i == "old"))));
     hold.release();
 }
 
 // ── search (TV-D11b) ────────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn while_the_closed_tasks_are_still_loading_the_server_finds_them_and_the_store_reads_them_in() {
+async fn while_the_closed_tasks_are_still_loading_the_server_finds_them_and_the_store_reads_them_in(
+) {
     let server = Fake::new();
     server.set(
         SyncTable::Tasks,
@@ -734,7 +848,10 @@ async fn while_the_closed_tasks_are_still_loading_the_server_finds_them_and_the_
         assert!(!store.snapshot().rest_loaded);
         assert!(!store.covers_search());
         let ids = store.search_tasks("quokka").await;
-        assert_eq!(ids.map(sorted), Some(vec!["done-quokka".into(), "open-quokka".into()]));
+        assert_eq!(
+            ids.map(sorted),
+            Some(vec!["done-quokka".into(), "open-quokka".into()])
+        );
         assert!(server.read_by_id(SyncTable::Tasks, "done-quokka") > 0);
         assert!(store.snapshot().tasks.iter().any(|t| t.id == "done-quokka"));
         release.send(()).unwrap();
@@ -751,7 +868,10 @@ async fn while_the_closed_tasks_are_still_loading_the_server_finds_them_and_the_
 #[tokio::test]
 async fn a_copy_cut_at_its_ceiling_asks_the_server_and_reads_only_the_matches_it_lacks() {
     let server = Fake::new();
-    server.set(SyncTable::Tasks, vec![with(task("held"), json!({"title": "plan held"}))]);
+    server.set(
+        SyncTable::Tasks,
+        vec![with(task("held"), json!({"title": "plan held"}))],
+    );
     let (_dir, copies) = copies();
     let (store, _hold) = make_store(&server, &copies);
     settled(&store).await;
@@ -801,10 +921,23 @@ async fn sets_an_archived_project_and_its_tasks_apart_and_keeps_each_lists_ident
     settled(&store).await;
     let ids = |v: Vec<String>| v;
     let first = store.snapshot();
-    assert_eq!(ids(first.buckets.iter().map(|b| b.id.clone()).collect()), ["inbox-mine", "live"]);
-    assert_eq!(ids(first.archived_buckets.iter().map(|b| b.id.clone()).collect()), ["old"]);
+    assert_eq!(
+        ids(first.buckets.iter().map(|b| b.id.clone()).collect()),
+        ["inbox-mine", "live"]
+    );
+    assert_eq!(
+        ids(first
+            .archived_buckets
+            .iter()
+            .map(|b| b.id.clone())
+            .collect()),
+        ["old"]
+    );
     assert_eq!(task_ids(&first), ["t-live"]);
-    assert_eq!(ids(first.archived_tasks.iter().map(|t| t.id.clone()).collect()), ["t-old"]);
+    assert_eq!(
+        ids(first.archived_tasks.iter().map(|t| t.id.clone()).collect()),
+        ["t-old"]
+    );
 
     // A task edit: both project lists, and the archived tasks, stay the same arrays.
     store.answer(
@@ -817,17 +950,27 @@ async fn sets_an_archived_project_and_its_tasks_apart_and_keeps_each_lists_ident
     let second = store.snapshot();
     assert_eq!(second.tasks[0].title, "renamed");
     assert!(Arc::ptr_eq(&second.buckets, &first.buckets));
-    assert!(Arc::ptr_eq(&second.archived_buckets, &first.archived_buckets));
+    assert!(Arc::ptr_eq(
+        &second.archived_buckets,
+        &first.archived_buckets
+    ));
     assert!(Arc::ptr_eq(&second.archived_tasks, &first.archived_tasks));
 
     // A project rename (the archived set unchanged): both task lists stay.
     store.answer(
         SyncTable::Buckets,
-        vec![with(project("live"), json!({"name": "Live!", "updated_at": at(6)}))],
+        vec![with(
+            project("live"),
+            json!({"name": "Live!", "updated_at": at(6)}),
+        )],
     );
     let third = store.snapshot();
     assert_eq!(
-        third.buckets.iter().find(|b| b.id == "live").map(|b| b.name.as_str()),
+        third
+            .buckets
+            .iter()
+            .find(|b| b.id == "live")
+            .map(|b| b.name.as_str()),
         Some("Live!")
     );
     assert!(Arc::ptr_eq(&third.tasks, &second.tasks));
