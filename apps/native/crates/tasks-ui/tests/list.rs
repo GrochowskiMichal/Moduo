@@ -136,10 +136,10 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestA
     cx.update_window(h, |_, w, _| {
         assert!(w.try_find("task-t1-glyph").is_some(), "the status glyph");
         assert!(w.try_find("task-t1-title").is_some(), "the title");
-        assert!(w.try_find_by_label("Acme rebrand").is_some(), "the project");
-        assert!(w.try_find_by_label("Due Today").is_some(), "the date");
+        assert!(w.try_find_by_label("Project: Acme rebrand").is_some(), "the project");
+        assert!(w.try_find_by_label("Due Oct 9").is_some(), "the date");
         assert!(w.try_find_by_label("3 comments").is_some(), "the comment count");
-        assert!(w.try_find_by_label("2 attachments").is_some(), "the file count");
+        assert!(w.try_find_by_label("2 files").is_some(), "the file count");
         assert!(w.try_find_by_label("1 of 2 subtasks done").is_some(), "the subtask count");
     })
     .unwrap();
