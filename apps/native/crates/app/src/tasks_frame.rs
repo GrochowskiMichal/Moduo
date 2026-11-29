@@ -326,8 +326,9 @@ impl CenterPane {
 }
 
 impl Render for CenterPane {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = self.frame.read(cx);
+        crate::perf::watch_first_rows(&f.list, window);
         let place = f.place();
         let body = match place.as_str() {
             // Focus and Upcoming bring their own content (NT-40, NT-36).
