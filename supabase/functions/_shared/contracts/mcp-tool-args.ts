@@ -30,6 +30,7 @@ const listStatusSchema = z.union([z.literal("open"), taskStatusSchema]);
 const listCategorySchema = z.union([z.literal("open"), z.literal("closed"), taskStatusCategorySchema]);
 const minutes = z.coerce.number().int().min(0).max(100000);
 const tagName = z.string().trim().min(1).max(50);
+const projectDescription = z.string().max(20000);
 /** A repeat: an RRULE string, or {rrule, mode}. */
 const repeatSchema = z.union([
   z.string().trim().min(1).max(500),
@@ -40,6 +41,19 @@ const importedFromSchema = z
   .object({ source: z.string().trim().min(1).max(40), key: z.string().trim().min(1).max(200) })
   .strict();
 
+/** A calendar event's place, link, privacy, calendar and people (CALR-21). `link: ""` and
+ *  `calendar_id: null` clear them on an update. */
+const eventDetailFields = {
+  place: z.string().optional(),
+  link: z.string().nullable().optional(),
+  private: z.boolean().optional(),
+  calendar_id: z.string().trim().min(1).nullable().optional(),
+  people: z.array(z.object({ email: z.string().trim().min(1), name: z.string().optional() })).max(100).optional(),
+};
+
+// What a call keeps: `parseToolArgs` strips any key a schema here lacks, even one the tool's
+// `inputSchema` promises (MOD-92). Add a field to both; moduo-mcp/tool-schemas.test.ts checks they
+// agree, and handler tests should call through `parseToolArgs` (tasks-v3.test.ts's `call`).
 export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>> = {
   // ── Tasks (TV-D16: v3 surface; tasks take a handle or a uuid) ───────────
   projects_list: z.object({ include_archived: z.boolean().optional() }),
@@ -62,6 +76,8 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     completed_to: ymd.optional(),
     top_level: z.boolean().optional(),
     include_archived: z.boolean().optional(),
+    // MOD-113: the short row (default) or each task's full shape.
+    fields: z.enum(["summary", "full"]).optional(),
     limit,
     offset: z.coerce.number().int().min(0).optional(),
   }),
@@ -192,6 +208,11 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     target_on: ymd.optional(),
     color: nonempty.optional(),
     lead_id: nonempty.optional(),
+    // MOD-155: the client is a person or a company, never both.
+    client_contact_id: nonempty.optional(),
+    client_company_id: nonempty.optional(),
+    // TV-U16's description, plain text ('' for none); the ops cap it at 20,000.
+    description: projectDescription.optional(),
     import_id: nonempty.optional(),
   }),
   projects_update: z.object({
@@ -203,6 +224,9 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     target_on: z.union([ymd, z.null()]).optional(),
     color: z.union([nonempty, z.null()]).optional(),
     lead_id: z.union([nonempty, z.null()]).optional(),
+    client_contact_id: z.union([nonempty, z.null()]).optional(),
+    client_company_id: z.union([nonempty, z.null()]).optional(),
+    description: z.union([projectDescription, z.null()]).optional(),
     archived: z.boolean().optional(),
   }),
   projects_duplicate: z.object({
@@ -244,6 +268,7 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     description: z.string().optional(),
     all_day: z.boolean().optional(),
     rrule: z.string().optional(),
+    ...eventDetailFields,
   }),
   calendar_update_event: z.object({
     event_id: nonempty,
@@ -253,12 +278,23 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     description: z.string().optional(),
     all_day: z.boolean().optional(),
     rrule: z.string().optional(),
+    ...eventDetailFields,
   }),
   calendar_delete_event: z.object({ event_id: nonempty }),
   calendar_schedule_task: z.object({ task_id: nonempty, scheduled_at: iso }),
   calendar_move_block: z.object({ task_id: nonempty, scheduled_at: iso }),
   calendar_complete_block: z.object({ task_id: nonempty }),
   calendar_roll_forward: z.object({}),
+  calendar_offer_times: z.object({
+    times: z.array(iso).min(1).max(10),
+    link_id: nonempty.optional(),
+    hold: z.boolean().optional(),
+    title: z.string().optional(),
+    duration_minutes: z.coerce.number().int().min(1).max(1440).optional(),
+    video_provider: z.enum(["google_meet", "zoom", "guest_choice"]).optional(),
+  }),
+  calendar_release_offer: z.object({ offer_id: nonempty }),
+  calendar_who_sees: z.object({ event_id: nonempty.optional() }),
 
   contacts_list: z.object({ limit: wideLimit }),
   contacts_get: z.object({ entity_id: nonempty, entity_type: nonempty.optional() }),
@@ -307,14 +343,31 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
   }),
   email_remove: z.object({ ref_id: nonempty }),
 
-  // Chat (specs/chat.md §Agents) — public channels only; channel = name or id.
+  // Chat (specs/chat-v2.md §14, CV-21) — what the key reads; channel = name as
+  // shown or id; ids of messages are checked by the tool.
   chat_list_channels: z.object({}),
-  chat_read: z.object({ channel: nonempty, thread_id: nonempty.optional(), limit }),
-  chat_search: z.object({ query: nonempty, limit }),
+  chat_read: z.object({
+    channel: nonempty,
+    chain_id: nonempty.optional(),
+    thread_id: nonempty.optional(),
+    before: nonempty.optional(),
+    limit,
+  }),
+  chat_search: z.object({ query: z.string().trim().min(1).max(256), channel: nonempty.optional(), limit }),
+  chat_addressed_to_me: z.object({ limit }),
   chat_post: z.object({
     channel: nonempty,
     text: z.string().trim().min(1).max(8000),
     thread_id: nonempty.optional(),
+  }),
+  chat_reply: z.object({ message_id: nonempty, text: z.string().trim().min(1).max(8000) }),
+  chat_react: z.object({ message_id: nonempty, emoji: z.string().trim().min(1).max(64), on: z.boolean().optional() }),
+  chat_mark_decision: z.object({ message_id: nonempty, on: z.boolean().optional() }),
+  chat_wrap_up: z.object({ chain_id: nonempty, settled_by: nonempty, mark_decision: z.boolean().optional() }),
+  chat_create_channel: z.object({
+    name: z.string().trim().min(1).max(80),
+    topic: z.string().max(250).optional(),
+    private: z.boolean().optional(),
   }),
 
   links_search_entities: z.object({
@@ -333,6 +386,7 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
   }),
   links_set_kind: z.object({ link_id: nonempty, relation_kind: relationKindSchema }),
   links_delete: z.object({ link_id: nonempty }),
+  comments_list: z.object({ entity_type: nonempty, entity_id: nonempty, limit }),
   comments_add: z.object({
     entity_type: nonempty,
     entity_id: nonempty,
@@ -359,6 +413,9 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     target_id: nonempty,
     relation_kind: relationKindSchema.optional(),
   }),
+
+  // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
+  search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
 };
 
 export function parseToolArgs(

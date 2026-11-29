@@ -1,6 +1,6 @@
 # Email runbook
 
-How Moduo's own emails are switched on, checked and rolled back. The build plan is [specs/transactional-email.md](../specs/transactional-email.md); every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
+How Moduo's own emails are switched on, checked and rolled back. The build plan is specs/transactional-email.md; every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
 
 ## Pieces
 
@@ -30,13 +30,15 @@ The worker's own secret is not an Edge Function secret: the TX-3 migration gener
 
 ## TX-2 · Sign-in codes through Resend: going live
 
+**Live since 2026-11-22.** The hook was switched on that day; the first designed code went out at 03:53 UTC. Checked 2026-11-29: `supabase config diff` shows the Send Email hook enabled at the URL below and Email OTP Expiration `600`; the dashboard shows the email rate limit at `300` per hour; a real code arrived in the designed template with the logo. The capacity test and the rollback drill in step 8 have not been run.
+
 Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the session; steps 4–8 are Maciej's, in the Supabase dashboard (project `wtoonrvuqumihpkbvwvs`) and his own terminal.
 
-1. **Logos are real files.** All four must answer `content-type: image/png` (a 200 alone proves nothing: a missing file returns the app's HTML). Expect `image/png` four times:
+1. **Logos are real files.** All four must answer `content-type: image/png` (a 200 alone proves nothing: a missing file returns the app's HTML). app.moduo.app first answers `307` to the `%40` spelling of `@`; `-L` follows it, as mail apps do. Expect `image/png` four times:
    ```bash
-   for f in lockup-light lockup-dark mark-light mark-dark; do curl -sI "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
+   for f in lockup-light lockup-dark mark-light mark-dark; do curl -sIL "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
    ```
-   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `prod-app`, which only moves when someone runs Actions → "Promote to production" → `app` (Mike so far). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
+   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vX.Y.Z` tags through `/release` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
 1b. **The privacy policy says it first.** Once the hook is on, Resend sends sign-in codes and `email_outbox` keeps a 30-day record, so moduo.app/privacy must already say both. The lines ship through PR #319 into `prod-landing` (Mike merges it with a merge commit). Check that the page shows the "Emails we sent you" entry:
    ```bash
    curl -s https://moduo.app/privacy | grep -c 'Emails we sent you'
@@ -48,14 +50,14 @@ Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the sess
    supabase functions deploy auth-email-hook --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
    then `bun run functions:reconcile`. Until the hook is switched on, nothing calls it.
-4. **Code lifetime.** Authentication → Sign In / Providers → Email → "Email OTP Expiration": `600` seconds. Save. (Dashboard invite links follow the same lifetime.)
-5. **Create the hook, switched off.** Authentication → Auth Hooks → Add hook → "Send Email hook" → type HTTPS → URL `https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/auth-email-hook` → "Generate secret". Leave **Enable** off and save. Copy the secret (`v1,whsec_…`), then in your own terminal:
+4. ✅ (checked 2026-11-29: `600`) **Code lifetime.** Authentication → Sign In / Providers → Email → "Email OTP Expiration": `600` seconds. Save. (Dashboard invite links follow the same lifetime.)
+5. ✅ (2026-11-22, secret set 00:35 UTC) **Create the hook, switched off.** Authentication → Auth Hooks → Add hook → "Send Email hook" → type HTTPS → URL `https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/auth-email-hook` → "Generate secret". Leave **Enable** off and save. Copy the secret (`v1,whsec_…`), then in your own terminal:
    ```bash
    supabase secrets set --project-ref wtoonrvuqumihpkbvwvs SEND_EMAIL_HOOK_SECRET='<paste here>'
    ```
-6. **Switch the hook on**, only once steps 1 and 1b pass. Same dialog → Enable → save. From now on Auth sends no email itself.
-7. **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
-8. **Test** with the checklist in `docs/testing/t-maciej-tx-2-sign-in-codes.md`: web sign-in, desktop sign-in, 31+ codes in an hour, the rollback drill below.
+6. ✅ (2026-11-22) **Switch the hook on**, only once steps 1 and 1b pass. Same dialog → Enable → save. From now on Auth sends no email itself.
+7. ✅ (checked 2026-11-29: `300`) **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
+8. **Test** with the checklist that was in `docs/testing/t-maciej-tx-2-sign-in-codes.md` (removed with the testing folder; read it with `git show 0365de526^:docs/testing/t-maciej-tx-2-sign-in-codes.md`): web sign-in, desktop sign-in, 31+ codes in an hour, the rollback drill below.
 
 Nothing about the old sender changes: the custom SMTP settings (Hostinger) stay as they are, unused while the hook is on.
 
@@ -230,19 +232,78 @@ All agent steps, each needing Maciej's OK in the session, in this order. The wor
    supabase functions deploy booking-public --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
    then `bun run functions:reconcile`. From here on `booking-public` sends nothing itself (the old `sendGuestEmail` and its `RESEND_FROM` are gone).
-4. **Booking page copy** ships with the app (develop → staging-app → prod-app). Until then the confirmation keeps saying a calendar invite is coming on Zoom-only links.
+4. **Booking page copy** ships with the app (develop, then the next `/release` release). Until then the confirmation keeps saying a calendar invite is coming on Zoom-only links.
 5. **Live check:** book a slot on a Google-connected link and on a Zoom-only link (docs/testing/ checklist for TX-5), cancel each, and read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key from public.email_outbox
    where kind like 'booking_%' order by created_at desc limit 20;
    ```
 
+## TX-6 · Reminders + host cancel: going live
+
+Prod changes ship with a release train (docs/decisions/workflow.md). In this order, each with Maciej's OK:
+
+1. ✅ (2026-10-16, with Maciej's OK, one train for TX-6 + TX-7: `email-worker` v5 from `develop` 56c9c27d) **Worker** from a branch holding every kind the live worker sends (TX-4 + TX-5 + TX-6), then `bun run functions:reconcile`:
+   ```bash
+   supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+   It must be live before step 2: the migration's triggers start queueing C6/C7.
+2. ✅ (2026-10-16, history `20261014170000`, pushed with TX-7's from a scratch folder; both triggers present, 3/3 links at 1440) **Migration** `20261014170000_tx6_booking_reminders.sql`. Check:
+   ```sql
+   select tgname from pg_trigger where tgname in ('calendar_events_booking_follow', 'slot_bookings_email_follow');
+   select count(*) filter (where guest_reminder_minutes = 1440), count(*) from public.exposed_slot_links;
+   ```
+   Expect both triggers, and every existing link at 1440.
+3. ✅ (2026-10-16, v25 from `develop` 56c9c27d; unknown slug answers 404) **Booking function** (`booking-public`), so new bookings save their email context:
+   ```bash
+   supabase functions deploy booking-public --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+4. **The app** (the link editor's "Remind guests") ships with the train's app promotion. Until then links keep the 24-hour default.
+5. **Watch:** `select kind, status, send_after, last_error from public.email_outbox where kind in ('booking_guest_reminder', 'booking_guest_host_cancelled') order by created_at desc limit 20;`
+
+Bookings confirmed before step 3 have no email context and get no reminder or C6.
+
+## TX-7 · Workspace emails: going live
+
+All agent steps, each needing Maciej's OK in the session, in this order. Until step 2, prod keeps its old invite trigger, which posts to `send-workspace-invite` and gets a 503 (no email, no harm), so don't undeploy that function before the migration.
+
+1. ✅ (2026-10-16, v5 from `develop` 56c9c27d, together with TX-6) **Worker** (agent, with OK), **from `maciej` after TX-7 has merged.** It must hold every kind the live worker sends: `waitlist_invite` (TX-4), the five `booking_*` kinds of TX-5 and the two of TX-6 (`booking_guest_host_cancelled`, `booking_guest_reminder`), `ops_alert` (TX-3) and now `workspace_invite`, `workspace_owner`, `workspace_removed`. A test pins that list (`templates/workspace.test.ts` › "the worker's templates"). Check no newer worker is live first (`supabase functions list --project-ref wtoonrvuqumihpkbvwvs`):
+   ```bash
+   supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+2. ✅ (2026-10-16, history `20261015153935`; checks as expected, helpers closed to clients, a rolled-back invite on prod queued one B3 with a 7-day expiry) **Migration** `20261015153935_tx7_workspace_emails.sql` (agent, with OK, per the release-train rule). It drops `on_workspace_invite_inserted` and `trigger_send_workspace_invite()`, adds the B3 trigger, the 20-a-day cap, the address check on accept, and B4/B5. Check:
+   ```sql
+   select tgname from pg_trigger where tgrelid = 'public.workspace_invites'::regclass and not tgisinternal order by 1;
+   select to_regprocedure('public.trigger_send_workspace_invite()');
+   select position('invite_email_mismatch' in prosrc) > 0 from pg_proc where proname = 'workspace_op_accept_invite';
+   ```
+   Expect `perm_invites_validate` and `workspace_invites_enqueue_email` (no `on_workspace_invite_inserted`), `null`, `true`.
+3. ✅ (2026-10-16: deleted, gateway `404 NOT_FOUND`, reconcile clean) **Retire the old function** (agent, with OK):
+   ```bash
+   supabase functions delete send-workspace-invite --project-ref wtoonrvuqumihpkbvwvs
+   curl -s -o /dev/null -w '%{http_code}\n' https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/send-workspace-invite
+   bun run functions:reconcile
+   ```
+   Expect `404` (the gateway's `NOT_FOUND`) and a clean reconcile. Its secret `WORKSPACE_INVITE_WEBHOOK_SECRET` was never set, so there is nothing to remove.
+4. **The app** (join page mismatch state, the pending-join fix, the "Invite sent" toast) ships through develop and the next `/release` release, **in the same train as step 2 or after it**: before the migration, the toast says "Invite sent" while the old trigger still sends nothing. Until then an invitee on the old build who signs in with a code lands in onboarding and has to open the invite link again, and a mismatched address sees the raw `invite_email_mismatch`.
+5. **Live check** (docs/testing/ checklist for TX-7): invite a throwaway address you can read from Settings → Members and access → B3 "<you> invited you to <workspace>" from "<you> via Moduo", reply-to you → "Accept invite" opens `app.moduo.app/join?invite=…` → sign in with a code → you land in the workspace, not onboarding. Read the rows:
+   ```sql
+   select kind, status, attempts, last_error, dedupe_key from public.email_outbox
+   where kind like 'workspace_%' order by created_at desc limit 20;
+   ```
+
+### Day to day
+
+- **Invites** need the invite power (owners and admins, or a custom role that has it). 20 per workspace per 24 hours, counted from the emails queued, so revoking or deleting invites doesn't free a slot. The 21st says "You've sent 20 invites today. You can send more tomorrow."
+- **Revoking** a pending invite cancels its B3 if it hasn't gone out, and takes the address off the allow-list (TX-4's hook stops matching). It can't undo an account the address already created by asking for a code.
+- **An invite only works for its address.** Anyone else signed in sees "This invite is for t•••@becker.studio. Sign in with that address to join." with Sign out.
+- **Stop B3** without touching the rest of the queue: `alter table public.workspace_invites disable trigger workspace_invites_enqueue_email;` (and `enable` to resume). The daily cap counts queued emails, so while it's off the cap only counts invite rows.
 
 ## TX-8 · Email settings + the "account deleted" email: going live
 
 All agent steps, each needing Maciej's OK in the session, on a release train (AGENTS.md). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
 
-1. **Migration** `20261015153000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
+1. **Migration** `20261129190000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
    ```sql
    select to_regclass('public.email_preferences') is not null,
           has_function_privilege('anon', 'public.email_prefs()', 'EXECUTE'),
@@ -262,7 +323,7 @@ All agent steps, each needing Maciej's OK in the session, on a release train (AG
    ```
    then `bun run functions:reconcile`.
 4. **Settings → Preferences → Email** ships with the app (develop → staging-app → prod-app).
-5. **Policy:** merge PR #387 into `prod-landing` only after steps 1 and 3 are live.
+5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
 6. **Live check** (throwaway account): turn Bookings off, book one of its links from another browser, and read the rows; then delete the account and look for A2 in the inbox and for no rows left:
    ```sql
    select kind, status from public.email_outbox where to_email = '<address>' order by created_at desc;
@@ -275,3 +336,25 @@ All agent steps, each needing Maciej's OK in the session, on a release train (AG
 ### Rollback
 
 The switches only ever stop email: to send everything again, `update public.email_preferences set bookings = true, trial_billing = true;`. An older `delete-account` still works with the table in place (it just doesn't erase email rows or send A2).
+
+## Mail rebuild · OAuth console setup (desktop engine)
+
+The desktop engine (`apps/desktop/src-tauri/src/mail/auth/`) signs in with PKCE on a loopback redirect, so both apps are "desktop/public" clients: nothing in the binary is a real secret (Google's desktop client secret is not confidential by Google's own rules). These are the only OAuth apps mail uses; the legacy engine and its commands were deleted in MR-16.
+
+### Google (Gmail and Workspace)
+
+1. Google Cloud console → the Moduo project → **APIs & Services → OAuth consent screen**: External, add the scopes `https://mail.google.com/`, `openid`, `email`. `mail.google.com` is a restricted scope: until the app passes Google's verification and security assessment, only listed **test users** (max 100) can sign in, and their refresh tokens expire after 7 days.
+2. **Credentials → Create OAuth client ID → Desktop app.** Put the client id in `MODUO_EMAIL_GOOGLE_CLIENT_ID` and its secret in `MODUO_EMAIL_GOOGLE_CLIENT_SECRET` (read at runtime or baked in at build time, `src-tauri/src/config.rs`; handed to the engine in `commands/auth.rs`). The loopback redirect `http://127.0.0.1:<random port>/oauth/callback` needs no registration for a Desktop app client.
+3. Workspace accounts: a Workspace admin may need to allow the app under **Security → API controls → App access control** (an `admin_consent_required:google_workspace` error means this).
+
+### Microsoft (Outlook.com and Microsoft 365)
+
+1. Entra admin center → **App registrations → New registration**, "Accounts in any organizational directory and personal Microsoft accounts".
+2. **Authentication → Add a platform → Mobile and desktop applications**, redirect `http://localhost`; turn **Allow public client flows** on.
+3. **API permissions → Add → APIs my organization uses → Office 365 Exchange Online**: delegated `IMAP.AccessAsUser.All`, `SMTP.Send`; plus `offline_access`; and **Microsoft Graph** delegated `Mail.Send` (the sendMail fallback when SMTP AUTH is disabled, `535 5.7.139`).
+4. Put the application (client) id in `MODUO_EMAIL_MICROSOFT_CLIENT_ID` at build time (it falls back to the calendar app id).
+5. A tenant that blocks user consent returns `admin_consent_required:outlook`: its admin grants consent once from **Enterprise applications → Moduo → Permissions**. A tenant with SMTP AUTH off needs nothing extra: send goes through Graph.
+
+### Upgrade cutover
+
+The first launch of the new engine runs `mail::migrate::run`: legacy accounts (`email:accounts_v1` and `email_accounts_v2` in redb) are copied into SQLite with their ids unchanged, so the keychain entries `email_<user>_<account id>` are reused and nobody signs in again; then the redb mail tables are deleted and mail re-downloads. A row with an unknown provider is skipped and reported, never fatal; a row that won't decode stops the cutover before anything is dropped (it retries next launch). A fresh install has no redb mail tables at all: they are defined only in `store_redb/legacy_mail.rs`, outside `ALL_TABLES`.

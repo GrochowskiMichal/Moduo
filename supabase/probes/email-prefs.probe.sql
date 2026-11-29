@@ -1,4 +1,4 @@
--- Probe for supabase/migrations/20261015153000_tx8_email_preferences.sql (TX-8,
+-- Probe for supabase/migrations/20261129190000_tx8_email_preferences.sql (TX-8,
 -- specs/transactional-email.md AC40–AC42). Runs on the local stack
 -- (docs/local-dev.md) after `bun run local:reset` has applied the migration.
 -- One transaction, rolled back at the end, so it leaves nothing behind:

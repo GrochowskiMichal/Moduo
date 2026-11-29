@@ -23,35 +23,27 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno";
 
+import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
 import { forgetAnalytics } from "../_shared/analytics-forget.ts";
 import { postHogEraserFromEnv } from "../_shared/posthog-erasure.ts";
+import { withAppCors } from "../_shared/cors.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const CORS = { methods: "POST, OPTIONS", headers: "authorization, content-type" };
 
-const json = (body: unknown, init?: ResponseInit) =>
-  Response.json(body, { ...init, headers: { ...CORS, ...(init?.headers ?? {}) } });
+const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+Deno.serve(withAppCors(CORS, async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, { status: 405 });
-
-  const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", getDefaultSecretKey(), {
       auth: { persistSession: false },
     });
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
-    if (authError || !user) return json({ error: "Unauthorized" }, { status: 401 });
+    const caller = await verifiedPerson(supabase.auth, req.headers.get("Authorization"));
+    if (caller.kind === "app") return json(APP_TOKEN_REFUSAL, { status: 403 });
+    if (caller.kind !== "person") return json({ error: "Unauthorized" }, { status: 401 });
+    const user = caller.user;
 
     const { status, body } = await forgetAnalytics(
       {
@@ -66,4 +58,4 @@ Deno.serve(async (req: Request) => {
     console.error("[analytics-forget]", err);
     return json({ error: "Couldn't delete your analytics right now. Try again later." }, { status: 502 });
   }
-});
+}));

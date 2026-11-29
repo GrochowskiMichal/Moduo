@@ -26,6 +26,7 @@ import {
   mailboxProviderSchema,
   normalizeEmailProvider,
   normalizeRelationKind,
+  noteShareModeSchema,
   priorityLevelSchema,
   relationKindSchema,
   taskTimeAdjustmentReasonSchema,
@@ -257,18 +258,20 @@ export const noteRowSchema = z.object({
   parent_id: optStr,
   title: z.string().optional(),
   icon: optStr,
-  is_pinned: z.union([z.boolean(), z.number()]).optional(),
   position: z.string().optional(),
   is_archived: z.union([z.boolean(), z.number()]).optional(),
   published_at: optStr,
   publish_token: optStr,
   doc_version: optNum,
   // PERM-3: a sub-note follows its parent ("inherit") or has its own sharing.
-  share_mode: z.enum(["inherit", "custom"]).optional(),
+  share_mode: noteShareModeSchema.optional(),
   workspace_shared: z.boolean().optional(),
   // NR-1: stored Inbox + per-note reading width (optional until deployed).
   in_inbox: z.boolean().optional(),
   full_width: z.boolean().optional(),
+  // NR-6: the last human editor (optional until deployed).
+  edited_by: optStr,
+  edited_at: optStr,
   created_at: z.string(),
   updated_at: z.string(),
   deleted_at: optStr,
@@ -288,6 +291,9 @@ export const noteUpdateRowSchema = z.object({
   client_id: z.string().optional(),
   client_seq: z.union([z.number(), z.string()]).optional(),
   update_b64: z.string().optional(),
+  // NR-6: who wrote the update (optional until deployed; absent = "user").
+  origin: z.string().optional(),
+  actor_key_id: optStr,
 });
 export type NoteUpdateRowDto = z.infer<typeof noteUpdateRowSchema>;
 
@@ -318,6 +324,8 @@ export const bucketRowSchema = z.object({
   trash_moved_task_ids: z.union([z.array(z.string()), z.null()]).optional(),
   /** TV-U16: the project's description (plain text, '' for none). Absent before its migration. */
   description: optStr,
+  /** MOD-155: the client when it's a company (never set with client_contact_id). Absent before its migration. */
+  client_company_id: optStr,
 });
 export type BucketRow = z.infer<typeof bucketRowSchema>;
 
@@ -422,6 +430,14 @@ export const timeRegionRowSchema = z.object({
   hour_cycle: z.union([hourCycleSchema, z.null()]).optional(),
   date_order: z.union([dateOrderSchema, z.null()]).optional(),
   share_time_with_owner: z.boolean().optional(),
+  // CV-18: quiet hours, "HH:MM" in the person's zone (the range may cross midnight).
+  quiet_hours: z
+    .object({
+      on: z.boolean(),
+      from: z.union([z.string(), z.null()]).optional(),
+      to: z.union([z.string(), z.null()]).optional(),
+    })
+    .optional(),
 });
 
 export const activityRowSchema = z.object({
@@ -486,6 +502,9 @@ export const commentRowSchema = z.object({
   deleted_at: optStr,
   // TV-U13: absent before 20261013100000.
   edited_at: optStr,
+  // NR-8: absent before 20261016180000 (then every comment is note-level).
+  anchor_id: optStr,
+  resolved_at: optStr,
   comment_reactions: z
     .array(z.object({ user_id: z.string(), reaction: z.string() }))
     .nullable()
@@ -637,7 +656,7 @@ export const calendarEventRowSchema = z.object({
   external_event_id: optStr,
   calendar_id: z.string().optional(),
   title: z.string().optional(),
-  description: z.string().optional(),
+  description: optStr, // NULL in the masked read (CALR-15)
   start_time: z.string(),
   end_time: z.string(),
   all_day: z.boolean().optional(),
@@ -648,6 +667,24 @@ export const calendarEventRowSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   deleted_at: optStr,
+  // CALR-6 (20261027230000_calendar_event_data_v2): optional, rows from before it lack them.
+  calendar_ref: optStr,
+  is_private: z.boolean().optional(),
+  conference_url: optStr,
+  conference_provider: optStr,
+  kind: optStr,
+  focus_task_id: optStr,
+  offer_id: optStr,
+  attendees: z.unknown().optional(),
+  // CALR-11: repeat exceptions (columns from CALR-6).
+  series_id: optStr,
+  original_start: optStr,
+  exdates: z.array(z.string()).nullable().optional(),
+  external_series_id: optStr,
+  // Google's iCalUID: one meeting reached through two logins shows once.
+  ical_uid: optStr,
+  // Google's organizer.self: you organize it (NULL: the provider didn't say).
+  is_organizer: z.boolean().nullable().optional(),
 });
 
 export const calendarAccountRowSchema = z.object({
@@ -662,6 +699,9 @@ export const calendarAccountRowSchema = z.object({
   last_sync_at: optStr,
   status: calendarAccountStatusSchema.optional(),
   sync_token: optStr,
+  read_only: z.boolean().optional(),
+  busy_default: z.boolean().optional(),
+  last_error: optStr,
   deleted_at: optStr,
 });
 

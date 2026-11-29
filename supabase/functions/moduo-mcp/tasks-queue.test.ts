@@ -13,6 +13,8 @@ rs.mock("https://esm.sh/rrule@2.8.1?target=deno", () => ({ RRule: class {} }));
 
 import { tasksConnectorModule } from "./modules/tasks.ts";
 import type { ToolContext } from "./registry.ts";
+import { callThroughSdk } from "./through-sdk.ts";
+import { TOOL_OUTPUT_SCHEMAS } from "./tool-outputs.ts";
 
 type Row = Record<string, unknown>;
 
@@ -162,6 +164,8 @@ function setup(opts: { missingQueue?: boolean; hidden?: string[]; buckets?: Row[
 function call(name: string, args: Row, ctx: ToolContext): Promise<any> {
   const tool = tasksConnectorModule.tools.find((t) => t.name === name);
   if (!tool) throw new Error(`${name} is not registered`);
+  // A main read goes through the SDK, so its answer is checked against its output schema (MCPO-6).
+  if (TOOL_OUTPUT_SCHEMAS[name]) return callThroughSdk(name, args, ctx);
   return tool.handler(args, ctx) as Promise<any>;
 }
 const ids = (queue: Row[]) => queue.map((t) => t.id);
@@ -228,13 +232,16 @@ describe("the queue tools act on the key creator's queue (TV-D2)", () => {
 
   it("marks queued_by_me in other reads too, never for Bea's queue", async () => {
     const { ctx } = setup();
-    const list = await call("tasks_list", {}, ctx);
-    const byId = new Map(list.map((t: Row) => [t.id, t]));
-    expect((byId.get("t1") as Row).queued_by_me).toBe(true);
-    expect("queued_by_me" in (byId.get("t3") as Row)).toBe(false);
-    // The old shared day column is still shown, apart from the queue (until TV-D7).
-    expect((byId.get("old") as Row).committed_for).toBe("2026-10-08");
-    expect("queued_by_me" in (byId.get("old") as Row)).toBe(false);
+    for (const fields of ["summary", "full"]) {
+      const list = await call("tasks_list", { fields }, ctx);
+      const byId = new Map(list.map((t: Row) => [t.id, t]));
+      expect((byId.get("t1") as Row).queued_by_me).toBe(true);
+      expect("queued_by_me" in (byId.get("t3") as Row)).toBe(false);
+      expect("queued_by_me" in (byId.get("old") as Row)).toBe(false);
+    }
+    // The old shared day column is still in the full shape, apart from the queue (until TV-D7).
+    const full = await call("tasks_list", { fields: "full" }, ctx);
+    expect(full.find((t: Row) => t.id === "old").committed_for).toBe("2026-10-08");
   });
 
   it("tasks_queue_add / remove call the ops for the task and return the queue", async () => {

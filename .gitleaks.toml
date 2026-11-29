@@ -1,0 +1,24 @@
+# Extends the default gitleaks rules; the only addition is the allowlist below.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "NR-6: the generated, minified Lexical + Yjs bundle the notes connector loads. Library identifiers (e.g. `_.focus.key`) match generic-api-key: false positives, confirmed by the owner 2026-10-15. Rebuilt with `bun run build:notes-doc`, so a per-commit fingerprint would go stale on every rebuild."
+paths = ['''supabase/functions/_shared/notes-doc/notes-doc\.bundle\.js''']
+
+[[allowlists]]
+description = "PLAT-4: Supabase publishable keys (sb_publishable_…) are public by design: every browser gets them in the app bundle and the edge config, and RLS is what protects data. Secret keys (sb_secret_…) stay flagged."
+regexTarget = "match"
+regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']
+
+[[allowlists]]
+description = "PostHog project tokens (phc_…) are public by design: the landing ships one to every browser to send events, and it can't read data. Personal API keys (phx_…) stay flagged."
+regexTarget = "match"
+regexes = ['''phc_[A-Za-z0-9]+''']
+
+[[allowlists]]
+description = "HV-16: the generated RLS matrix files (bun run db:matrix) write each fixture id as a '<uuid>'::uuid literal (md5('db-test:' || name)); next to words like api_keys they match generic-api-key. Only those literals, only in those files; regenerated, so per-commit fingerprints would go stale."
+condition = "AND"
+paths = ['''supabase/tests/rls_matrix_[a-z_]+\.test\.sql''']
+regexTarget = "line"
+regexes = ['''\'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\'::uuid''']

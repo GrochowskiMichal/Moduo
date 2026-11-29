@@ -7,9 +7,34 @@
 
 # A provider key in a since-removed backup file (removed 2026-10-07 in b7645011), rotated at the provider.
 795f4c3c944630afba9e2f5824dd2a69003716f0:opencode.json.openchamber.backup:generic-api-key:10
+# NR-6: minified Lexical/Yjs bundle; identifiers flagged as generic-api-key (false positives, confirmed by the owner 2026-10-15)
+95da36e2e47d8f28925918bb562b62bbc347194f:supabase/functions/_shared/notes-doc/notes-doc.bundle.js:generic-api-key:14
+13a209a519eedbcfb281bb85d036949cb112587f:supabase/functions/_shared/notes-doc/notes-doc.bundle.js:generic-api-key:16
+2ef20c3ea453c68147b4139a1b36ffb443ed134e:supabase/functions/_shared/notes-doc/notes-doc.bundle.js:generic-api-key:14
 
 # A test fixture uses the Push API's published example subscription key (a public sample value, not a credential).
 d10c10b76c14e0369549d63c575d912e3840f24b:supabase/tests/notifications.test.sql:generic-api-key:287
 
 # A sign-in email test uses a made-up token hash (a fixture value, not a credential).
 d6447e9e326d7f8a3fc1fd2980b92efe61498c61:supabase/functions/auth-email-hook/handler.test.ts:generic-api-key:10
+
+# The workspace invite email fixture uses a made-up invite token (base64 of plain words, not a credential).
+746423d9c08bd3f7e6b9940583461c7385aaff68:supabase/functions/_shared/email/templates/fixtures.ts:generic-api-key:69
+# Chat v2 research note: a local-stack test user's id in a cleanup example (a UUID, not a secret)
+fe4ad9821a96de1a91440d46884544a1e6b4e68c:.design/chat-v2/research/current-state.md:generic-api-key:223
+
+# HV-24 risk-hook redaction fixtures (fake values, assembled at runtime since the follow-up commit).
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:aws-access-token:110
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:curl-auth-header:101
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:curl-auth-header:102
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:curl-auth-user:116
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:curl-auth-user:117
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:generic-api-key:100
+9f68d8fefcee25ac285fc7705f1fe5a692ff8edf:scripts/agent/risk-hook.test.ts:stripe-access-token:109
+ca67ab1aad4cfda5b40179a2b3dce9cff5aeba0d:scripts/agent/risk-hook.test.ts:curl-auth-header:128
+
+# NS-5: a fake publish_token in a test fixture ("0f64…"); low-entropy since.
+38201c7f18a093f7afa3ea87be745c7f3f5600ee:apps/app/src/lib/runtime.web.notes.test.ts:generic-api-key:37
+
+# CALR-19: a fake 32-hex offer token in a test fixture (offer.test.ts); not a secret.
+05ff780902317979180a6896e9e64764d7550705:supabase/functions/booking-public/offer.test.ts:generic-api-key:126

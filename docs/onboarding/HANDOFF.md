@@ -6,15 +6,15 @@
 
 > This doc is a **map**, not a replacement for the source-of-truth docs. Where it points you at `docs/…`, read that — it's more detailed and kept current per-block. There is a companion memo, [backend-refactor-memo.md](./backend-refactor-memo.md), specifically for the "should we change the backend?" question.
 >
-> **⚠ Authority:** [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md) is the **status of record** — what is done, what is next, what is blocked. This file is a narrative snapshot that goes stale between reconciles; where the two disagree, **the ledger wins**. (It has drifted before: between 2026-07-11 and 2026-08-14 it listed ~14 already-shipped blocks as "ready" or "blocked".)
+> **⚠ Authority:** the block queue in Moduo (`bun run queue`; `specs/BUILD_ORDER.md` points to it since 2026-10-26) is the **status of record** — what is done, what is next, what is blocked. This file is a narrative snapshot that goes stale between reconciles; where the two disagree, **the queue wins**. (It has drifted before: between 2026-07-11 and 2026-08-14 it listed ~14 already-shipped blocks as "ready" or "blocked".)
 
 ---
 
 ## 0. Read-these-first (in order)
 
 1. [`docs/PRODUCT_BRIEF.md`](../PRODUCT_BRIEF.md) — what Moduo is and the "spine is the moat" thesis.
-2. [`docs/ROADMAP.md`](../ROADMAP.md) — waves, scored backlog, open questions/risks.
-3. [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md) — **the live status ledger.** What's done, what's next.
+2. `docs/ROADMAP.md` — waves, scored backlog, open questions/risks.
+3. `specs/BUILD_ORDER.md` — **the live status ledger.** What's done, what's next.
 4. [`docs/architecture.md`](../architecture.md) + [`docs/moduo-module-contract.md`](../moduo-module-contract.md) — code layout + how a module is built (the 4-pillar contract).
 5. [`docs/data-layers.md`](../data-layers.md) + [`docs/moduo-architecture-vocabulary.md`](../moduo-architecture-vocabulary.md) — the two-runtime data model, the spine, the vocabulary. **⚠ its status table is stale — read it for the *why*, not current status (see §11).**
 6. [`CONTRIBUTING.md`](../../CONTRIBUTING.md) + [`docs/gotchas.md`](../gotchas.md) — branching model + the footguns that will bite you.
@@ -32,7 +32,7 @@ Roughly **eight feature waves** landed since you were last involved. Everything 
 
 ## 2. What changed since you last touched it (the delta)
 
-Framed by **feature wave**, newest-first. Each is fully shipped unless noted. (Per-wave detail: [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md); rationale: [`docs/decisions.md`](../decisions.md).)
+Framed by **feature wave**, newest-first. Each is fully shipped unless noted. (Per-wave detail: `specs/BUILD_ORDER.md`; rationale: [`docs/decisions.md`](../decisions.md).)
 
 | Wave | What landed | Blocks |
 |---|---|---|
@@ -60,8 +60,8 @@ Also shipped along the way: the **MCP connector** now exposes **6 modules (~60 t
 
 ## 4. Architecture at a glance
 
-- **Stack:** Tauri 2 + React 19 + Rspack/Rsbuild + TanStack Router + Tailwind v4 · Lexical (rich text) · Yjs (Notes collab) · XYFlow (Mindmap) · Storybook 10 · Rstest/Playwright · Bun.
-- **Two runtimes, one seam.** Everything data goes through `getRuntime()` → a `ModuoRuntime` interface. `src/lib/runtime.web.ts` is the **only** implementation with real logic (a single Supabase client; the **only** file in the app that calls `.rpc()`/`.from()`). `src/lib/runtime.tauri.ts` is a desktop composite that delegates almost everything back to the web runtime and only uses Tauri `invoke()` for genuinely-native surfaces.
+- **Stack:** Tauri 2 + React 19 + Rspack/Rsbuild + TanStack Router + Tailwind v4 · Lexical (rich text) · Yjs (Notes collab) · Storybook 10 · Rstest/Playwright · Bun.
+- **Two runtimes, one seam.** Everything data goes through `getRuntime()` → a `ModuoRuntime` interface. The web runtime is the **only** implementation with real logic: `apps/app/src/lib/runtime.web.ts` composes one file per module (`runtime.web.<module>.ts`) over a single Supabase client (`runtime.web.client.ts`); only `lib/runtime*` files call `.rpc()`/`.from()` (2026-10-20 split; see docs/architecture.md). `src/lib/runtime.tauri.ts` is a desktop composite that delegates almost everything back to the web runtime and only uses Tauri `invoke()` for genuinely-native surfaces.
 - **Cloud-first.** **Supabase is the source of truth for every new model.** redb (desktop) is **paused** — kept only for the future offline/"lite" tier and legacy modules not yet migrated. *Never make redb load-bearing for a new feature.*
 - **Writes = intent ops.** State-changing mutations go through `SECURITY DEFINER` Postgres RPCs named `<module>_op_<name>` (permission-check + activity-log + invariant-keeping, all in one transaction). **No raw client table writes for state changes.** Reads are RLS-filtered `.from()` selects.
 - **The module contract (4 pillars).** A module isn't "done" until it has: (1) intent ops, (2) spine wiring, (3) MCP tools (a manifest the connector exposes), (4) a dashboard widget. This is why new modules get AI access + activity + notifications nearly for free. See [`docs/moduo-module-contract.md`](../moduo-module-contract.md).
@@ -83,7 +83,7 @@ Pillars: **Ops** (intent-op RPCs) · **Spine** (registry + links + activity) · 
 | **Email** — desktop IMAP/SMTP, lazy tissue refs, convert→task | **Shipped** | ✅ / ✅ (refs) / ✅ (9) / ✅ | `src/features/email/`, Rust `src-tauri/src/commands/email*` |
 | **Dashboard / Home** — widget grid + registry (the widget host) | **Shipped** | grid ops / consumes spine / ✅ / *is the host* | `src/features/dashboard/`, `home-page.tsx` |
 | **Settings** — account, billing, workspace, appearance, preferences, advanced, API keys | **Shipped** — the DF-19 overhaul landed 2026-07-11/12 (DF-19a…i: grouped Personal/Workspace/App nav, Preferences + Advanced filled for real, API keys their own section, workspace mgmt inlined, delete-account edge fn, notification toggles) | raw RLS writes + `user_preferences` / — / — / — | `src/features/settings/` |
-| **Mindmap** — XYFlow mind-mapping | **Built but HIDDEN — and now OUT of alpha** (designer call 2026-07-29; the rethink is post-alpha, and MCP-1 no longer waits on it) | ❌ (redb-local, not spine-wired) | `src/features/mindmap/`, route `/mindmap` reachable but off-nav |
+| **Mindmap** | **Removed from the product** (Maciej, 2026-10-21; the old code is still in the repo, hidden from nav) | ❌ (redb-local, not spine-wired) | `src/features/mindmap/`, route `/mindmap` reachable but off-nav |
 | **Time-tracking** — time→invoice | **Paused (stub)** | ❌ | native Rust command + a desktop-only widget shell; revives with Finance post-alpha |
 | **Finance** — CSV-first money-flow + invoicing | **Planned — post-alpha, out of v1** | — | design brief only: [`.design/finance/BRIEF.md`](../../.design/finance/BRIEF.md) |
 
@@ -95,9 +95,9 @@ Pillars: **Ops** (intent-op RPCs) · **Spine** (registry + links + activity) · 
 
 - **Shell:** `src/components/app/app-chrome.tsx` (left module nav, top panel, notification center, command palette) + `feature-panels-shell.tsx` (the shared 3-pane list/main/right-panel that Tasks/Calendar/Contacts/Notes compose). `src/routes/layouts/app-gate.tsx` resolves auth+workspace before any page mounts.
 - **Tokens are the single source of truth:** `src/styles/tokens.css` (OKLCH). Customization axes: `data-theme` (light/dark/system) · `data-shade` (6) · `data-accent` (8, AA-verified, default mono/white — hues are opt-in) · `data-density` (comfortable/compact/dense) · `data-font` (default Geist). **Density is the size axis** (the text-size picker was retired). Cross-device sync via `src/lib/prefs-sync.ts`.
-- **Hard rules** (enforced by `lint:css`/`lint:tw` + the `moduo-design-quality` skill): no raw hex, no arbitrary Tailwind values for color/spacing/radius/font, no inline-style color overrides, primitives wrap shadcn. Full rules: [`DESIGN_RULES.md`](../../docs/DESIGN_RULES.md) (R1–R10).
+- **Hard rules** (enforced by `lint:css`/`lint:tw`): no raw hex, no arbitrary Tailwind values for color/spacing/radius/font, no inline-style color overrides, primitives wrap shadcn. Full rules: [`DESIGN_RULES.md`](../../docs/DESIGN_RULES.md) (R1–R10).
 - **Primitives:** **39** components in `src/components/ui/` — mostly shadcn wrappers, plus ~12 bespoke Moduo primitives (`eyebrow`, `detail-title`, `complete-toggle`, `property-row`, `segmented-control`, `empty-state`, `icon-button`, `tag-input`, `date-field`, `kbd`, `field`, `moduo-mark`). **69 Storybook stories**, 37 of them on the primitives. *(Counts as of 2026-08-14.)*
-- **Route convergence:** the app converged from **23 exploratory routes to ~7 core features** — Home, Notes, Tasks, Calendar, Email, Contacts, Settings (Mindmap hidden). 14 page files in `src/routes/pages/`. **Don't add top-level routes without an explicit ask** (a new route needs 5 separate wirings — see gotchas).
+- **Route convergence:** the app converged from **23 exploratory routes to ~7 core features** — Home, Notes, Tasks, Calendar, Email, Contacts, Settings. 14 page files in `src/routes/pages/`. **Don't add top-level routes without an explicit ask** (a new route needs 5 separate wirings — see gotchas).
 - **Dependency health:** a `npx madge --circular` sweep (2026-07-11) found **zero circular dependencies** across 599 modules — the import graph is clean, not tangled. (The 82 warnings are unresolved `@/` path-aliases, not cycles; pass `--ts-config tsconfig.json` to silence them.)
 - **In-flight / half-migrated:** the `src/tw/` React-Native compat shim is **gone from the app's own pages** (DF-17 rebuilt onboarding + paywall onto shadcn/tokens; remaining users are the legacy plan/brainstorm/templates trees); fonts are **not installed yet** — `--font-*` fall back to system fonts (the one real code-level TODO, `tokens.css:21`).
 
@@ -187,7 +187,7 @@ Full list: [`docs/gotchas.md`](../gotchas.md). The sharp edges:
 
 ## 10. What's left — the future backlog
 
-**The authoritative backlog is [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md) + [`docs/ROADMAP.md`](../ROADMAP.md).** This project tracks future work in the ledger/roadmap, **not** in code comments (a full `TODO/FIXME` sweep of `src/` + `src-tauri/` returns exactly one benign marker) — so grepping for TODOs understates the backlog by design. Summary:
+**The authoritative backlog is `specs/BUILD_ORDER.md` + `docs/ROADMAP.md`.** This project tracks future work in the ledger/roadmap, **not** in code comments (a full `TODO/FIXME` sweep of `src/` + `src-tauri/` returns exactly one benign marker) — so grepping for TODOs understates the backlog by design. Summary:
 
 ### The DF wave is done — 23 of 24
 Everything the 2026-07-11 version of this file listed as "ready now" or "blocked on a sibling" — **except DF-15** — has shipped: DF-2, DF-7, DF-8, DF-9, DF-10, DF-11, DF-12, DF-16, DF-17, DF-19 (a…i, the full Settings overhaul), DF-20, DF-21 (Universal Inbox), DF-22 (cross-pane drag), DF-23, DF-24 between 2026-07-10 and 07-27, then **DF-18** (eyebrow / detail-title / toolbar standardization) on 2026-08-14. Spec + per-block ✅ markers: [`docs/reviews/whole-app-critique-2026-07-plan.md`](../reviews/whole-app-critique-2026-07-plan.md).
@@ -198,7 +198,7 @@ Everything the 2026-07-11 version of this file listed as "ready now" or "blocked
 DF-18 is worth knowing about as a *constraint*, not just a completed block: there is now one `Eyebrow` primitive, one `DetailTitle` scale and a `Toolbar` with real roving-tabindex keyboard nav, and **a unit test fails the build on any hand-rolled `uppercase` class outside the primitive** — including an on-recipe copy. `lint:tw` also now rejects named Tailwind palette utilities (`text-red-400`). Write new chrome through the primitives.
 
 ### Pre-alpha, in progress — Wave D (added 2026-07-29)
-The designer's two goals decomposed: **(1) move my real data in and use Moduo daily**, **(2) send it to friends for a real alpha**. Full detail + checkboxes in [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md) §Wave D.
+The designer's two goals decomposed: **(1) move my real data in and use Moduo daily**, **(2) send it to friends for a real alpha**. Full detail + checkboxes in `specs/BUILD_ORDER.md` §Wave D.
 
 - ✅ **OPS-1 / OPS-2** — applied every pending migration, de-duplicated migration timestamps, reconciled prod schema against the files, and closed a real anon-EXECUTE hole (§7).
 - ✅ **IM-1** Notion export hardening · ✅ **IM-2a/2b/2c-a** email store path, backward backfill engine, sync-depth picker · ✅ **NOTE-FIX-1** (imported notes rendered blank after reload) · ✅ **SCALE-1** (the silent 1000-row PostgREST truncation).
@@ -206,7 +206,7 @@ The designer's two goals decomposed: **(1) move my real data in and use Moduo da
 - 🔴 **`/s1 ALPHA`** — **not DoR-ready, and the real blocker on goal 2.** A friend currently **cannot obtain the app at all**: no web deploy anywhere (`PUBLIC_WEB_ORIGIN` is empty, so invite links and `/p/<token>` share links point at `localhost`), and the macOS build is signed with an Apple *Development* certificate — no notarization, no updater — so Gatekeeper refuses it on anyone else's Mac. Beyond distribution: the trial is 7 days then hard-paywalls with **Stripe in test mode**; **invites are gated on the Team tier while trials provision Pro**, so friends can't be invited at all; email OTP runs on Supabase's default sender; and the invite→join→redeem loop has never been run by two humans. Needs designer answers (hosting target, domain, trial length, transactional-email provider).
 
 ### Pre-alpha gates (after Wave D)
-- ~~**Mindmap rethink**~~ — **removed from alpha 2026-07-29** (designer call). Post-alpha; the module stays hidden from nav but URL-reachable. **It no longer gates MCP-1.**
+- ~~**Mindmap rethink**~~ — **removed from the product 2026-10-21** (Maciej). **It no longer gates MCP-1.**
 - **MCP-1** — connector hardening: redeploy `moduo-mcp` (it hasn't been redeployed since the calendar module landed) + a keyed **write** round-trip per module (a read-only smoke test misses dead writes — see §9). **Its dependencies are now all met** (it was previously gated behind the mindmap rework, which no longer exists as an alpha block) — so it is buildable with no further planning. It is still *designed* to run late: the redeploy picks up everything since the last one, so schedule it after the rest of Wave D rather than in the middle.
 - **DESKTOP-1** — macOS auto-updater + CI release (deferred until the app is "ready"; macOS-first, Windows deprioritized). Overlaps `/s1 ALPHA`'s signing/notarization question — sequence them together.
 
@@ -230,10 +230,10 @@ Nearly every shipped block has a `docs/testing/<block>.md` checklist (80 files) 
 
 ## 11. Doc-accuracy caveats (so you're not misled)
 
-**The general rule: [`specs/BUILD_ORDER.md`](../../specs/BUILD_ORDER.md) is the only status-of-record. Every other doc here — including this one — is narrative that goes stale between reconciles.** Specific known offsets:
+**The general rule: the block queue in Moduo (`bun run queue`) is the only status-of-record. Every other doc here — including this one — is narrative that goes stale between reconciles.** Specific known offsets:
 
 - **[`docs/data-layers.md`](../data-layers.md) is stale on *status*** (dated 2026-06-24; describes "~16 migrations, only Tasks cloud-first, spine aspirational"). Reality: 43 migrations, 7+ modules cloud-first, spine built, MCP exposes 6 modules. It carries its own ⚠ banner saying so. Read it for **intent/philosophy**, not current status — where doc and code disagree, the code wins.
-- **[`docs/ROADMAP.md`](../ROADMAP.md) is a *direction* doc, not a status doc** — reconciled 2026-08-14, but most of its wave sections describe the plan as conceived 2026-06-24. The DF wave, Wave 6 (Dashboard) and Wave D were added after it was written; short back-filled sections now cover them, but the ledger is the authority on their contents.
+- **`docs/ROADMAP.md` is a *direction* doc, not a status doc** — reconciled 2026-08-14, but most of its wave sections describe the plan as conceived 2026-06-24. The DF wave, Wave 6 (Dashboard) and Wave D were added after it was written; short back-filled sections now cover them, but the ledger is the authority on their contents.
 - **[`docs/improvement-plan.md`](../improvement-plan.md) and [`docs/build-log.md`](../build-log.md) are the *completed* Tasks-era logs** — history, not the live plan.
 - **Migration-status wording anywhere is history, not state.** "Deploy-ready but unapplied", "deploy-gated", "post-deploy" and friends appear on **~115 lines** across `docs/` and `specs/` — roughly 25 of them completed-block notes in `BUILD_ORDER.md`/`decisions.md`, the rest testing-checklist rows. Essentially all of it predates OPS-1/OPS-2 (§7), and DOC-1 chose to neutralize it with banners rather than rewrite the history. **The one real exception: edge-function deploys.** "Redeploy `moduo-mcp`" is genuinely outstanding. Probe the database, not the docs.
 - *(Resolved since 2026-07-11: ROADMAP §B Q5's trigger-based-validation lean now carries its resolution inline, and `specs/contacts-v2.md` reads "Done" — both caveats this section used to carry are closed.)*

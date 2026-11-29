@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Build src-tauri/icons/icon.icns + the cross-platform PNG fallbacks from
+ * Build apps/desktop/src-tauri/icons/icon.icns + the cross-platform PNG fallbacks from
  * scripts/icons/source/macos-icon-1024.svg.
  *
  * Renders the source SVG via @resvg/resvg-js (Rust-backed; no native deps,
@@ -11,16 +11,16 @@
  *   bun scripts/icons/build-macos-icon.ts
  */
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
 import { Resvg } from "@resvg/resvg-js";
 
 const repoRoot = process.cwd();
 const sourceSvg = join(repoRoot, "scripts/icons/source/macos-icon-1024.svg");
-const icnsOut = join(repoRoot, "src-tauri/icons/icon.icns");
-const iconsDir = join(repoRoot, "src-tauri/icons");
+const icnsOut = join(repoRoot, "apps/desktop/src-tauri/icons/icon.icns");
+const iconsDir = join(repoRoot, "apps/desktop/src-tauri/icons");
 
 const svg = readFileSync(sourceSvg);
 
@@ -36,7 +36,7 @@ function write(path: string, buf: Buffer): void {
 
 const workDir = mkdtempSync(join(tmpdir(), "moduo-icon-"));
 const iconsetDir = join(workDir, "icon.iconset");
-spawnSync("mkdir", ["-p", iconsetDir]);
+Bun.spawnSync(["mkdir", "-p", iconsetDir]);
 
 console.log("rendering iconset PNGs");
 
@@ -59,10 +59,10 @@ for (const { name, px } of entries) {
 }
 
 console.log("packaging icon.icns");
-const pack = spawnSync("iconutil", ["-c", "icns", iconsetDir, "-o", icnsOut], {
-  stdio: "inherit",
+const pack = Bun.spawnSync(["iconutil", "-c", "icns", iconsetDir, "-o", icnsOut], {
+  stdio: ["inherit", "inherit", "inherit"],
 });
-if (pack.status !== 0) {
+if (pack.exitCode !== 0) {
   console.error("iconutil failed");
   process.exit(1);
 }

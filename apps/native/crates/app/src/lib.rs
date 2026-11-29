@@ -1,0 +1,84 @@
+//! The native Moduo desktop app: one window, no webview.
+
+pub mod chrome;
+pub mod gate;
+pub mod hotkeys;
+pub mod instance;
+pub mod logging;
+pub mod panels;
+pub mod prefs;
+pub mod runtime;
+pub mod session;
+pub mod signin;
+pub mod sync_status;
+pub mod tasks_data;
+pub mod window;
+pub mod workspaces;
+
+use moduo_config::backend::{self, Backend};
+use moduo_config::identity;
+use moduo_ui::gpui::Global;
+
+/// The backend this run talks to (the window title and the cloud strip read it).
+pub struct CurrentBackend(pub Backend);
+
+impl Global for CurrentBackend {}
+
+/// Starts the app and opens its window. Returns when the app quits, or at once when another
+/// launch already owns the app (it is brought forward instead).
+pub fn run() {
+    let backend = match backend::from_process() {
+        Ok(backend) => backend,
+        Err(err) => {
+            eprintln!("moduo: {err}");
+            std::process::exit(2);
+        }
+    };
+    let Some(data_dir) = identity::current_data_dir() else {
+        eprintln!("moduo: HOME is not set, so there is no data folder");
+        std::process::exit(2);
+    };
+    logging::init(&data_dir);
+    let owner = match instance::claim(&data_dir) {
+        Ok(instance::Claim::First(owner)) => Some(owner),
+        Ok(instance::Claim::Second) => {
+            tracing::info!("another launch owns the app; it was brought forward");
+            return;
+        }
+        Err(err) => {
+            tracing::warn!("no single-instance lock: {err}");
+            None
+        }
+    };
+    tracing::info!(backend = backend.label(), "starting");
+
+    moduo_ui::application().run(move |cx| {
+        moduo_ui::init(cx);
+        // The saved look, before the first frame.
+        prefs::init(cx, &data_dir);
+        panels::init(cx, &data_dir);
+        let device_data = session::DeviceDataRegistry::default();
+        // The Tasks copy: sign-out counts what waits in it and keeps that (NT-8).
+        if let Some(copies) = moduo_tasks_store::device_copy::DeviceCopies::for_this_build() {
+            device_data.register(std::sync::Arc::new(tasks_data::TasksData::new(copies)));
+        }
+        cx.set_global(device_data);
+        cx.set_global(sync_status::TasksSync::default());
+        runtime::init(cx);
+        hotkeys::init(cx);
+        chrome::init_menus(cx);
+        cx.set_global(CurrentBackend(backend));
+        if let Some(owner) = owner {
+            instance::listen(owner, cx);
+        }
+        window::open_main_window(cx).expect("the main window opens");
+        // One window: closing it quits.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
+}
