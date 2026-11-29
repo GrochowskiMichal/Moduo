@@ -337,6 +337,10 @@ impl Query {
         self.filter(column, format!("gt.{value}"))
     }
 
+    pub fn gte(self, column: &str, value: &str) -> Self {
+        self.filter(column, format!("gte.{value}"))
+    }
+
     pub fn lt(self, column: &str, value: &str) -> Self {
         self.filter(column, format!("lt.{value}"))
     }

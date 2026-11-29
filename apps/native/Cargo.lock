@@ -4446,10 +4446,17 @@ version = "0.0.0"
 dependencies = [
  "futures",
  "futures-channel",
+ "jiff",
+ "moduo-auth",
  "moduo-config",
+ "moduo-contracts",
+ "moduo-supabase",
  "moduo-sync-kernel",
  "rusqlite",
+ "serde_json",
  "tempfile",
+ "tokio",
+ "url",
 ]
 
 [[package]]
