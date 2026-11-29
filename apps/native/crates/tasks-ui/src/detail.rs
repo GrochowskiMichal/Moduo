@@ -81,6 +81,8 @@ pub struct TaskDetail {
     /// The comment the composer edits, when it does.
     editing_comment: Option<String>,
     on_feed_request: Option<OnFeedRequest>,
+    /// Two or more selected (NT-31): the pane is the bulk panel.
+    selection: Vec<String>,
 }
 
 impl TaskDetail {
@@ -102,6 +104,7 @@ impl TaskDetail {
             composer: None,
             editing_comment: None,
             on_feed_request: None,
+            selection: Vec::new(),
         }
     }
 
@@ -119,7 +122,10 @@ impl TaskDetail {
         let before = self.task().cloned();
         let rest = self.snapshot.rest_loaded;
         self.snapshot = snapshot;
-        if self.task().cloned() != before || rest != self.snapshot.rest_loaded {
+        if self.task().cloned() != before
+            || rest != self.snapshot.rest_loaded
+            || self.selection.len() >= 2
+        {
             cx.notify();
         }
     }
@@ -135,6 +141,14 @@ impl TaskDetail {
             if let Some(id) = self.task_id.clone() {
                 self.request_feed(id, crate::feed::FeedReason::Opened, cx);
             }
+            cx.notify();
+        }
+    }
+
+    /// The multi-selection, in the view's order: two or more show the bulk panel.
+    pub fn set_selection(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if ids != self.selection {
+            self.selection = ids;
             cx.notify();
         }
     }
@@ -810,6 +824,9 @@ impl Render for TaskDetail {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let found = self.task().cloned();
         let body = match (&self.task_id, found) {
+            _ if self.selection.len() >= 2 => {
+                crate::detail_bulk::bulk_panel(&self.selection, &self.snapshot, &self.clock, cx)
+            }
             (None, _) => self.empty(),
             (Some(_), Some(t)) => self.panel(&t, window, cx),
             // Not read yet: a Done or Won't do task may still be on its way.

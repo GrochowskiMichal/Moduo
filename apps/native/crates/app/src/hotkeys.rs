@@ -274,6 +274,41 @@ pub const BINDINGS: &[Binding] = &[
         ["f"],
         moduo_tasks_ui::keys::OpenFilter
     ),
+    binding!(
+        "tasks.extend_next",
+        Tasks,
+        "Extend the selection down",
+        ["shift-j", "shift-down"],
+        moduo_tasks_ui::keys::ExtendNext
+    ),
+    binding!(
+        "tasks.extend_prev",
+        Tasks,
+        "Extend the selection up",
+        ["shift-k", "shift-up"],
+        moduo_tasks_ui::keys::ExtendPrev
+    ),
+    binding!(
+        "tasks.select_all",
+        Tasks,
+        "Select every task shown",
+        ["cmd-a"],
+        moduo_tasks_ui::keys::SelectAll
+    ),
+    binding!(
+        "tasks.bulk_delete",
+        Tasks,
+        "Delete the selected tasks",
+        ["backspace", "delete"],
+        moduo_tasks_ui::keys::BulkDelete
+    ),
+    binding!(
+        "tasks.assign_me",
+        Tasks,
+        "Assign to me",
+        ["i"],
+        moduo_tasks_ui::keys::AssignToMe
+    ),
 ];
 
 impl Binding {

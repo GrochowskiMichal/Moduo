@@ -8,6 +8,7 @@ pub mod capture;
 pub mod columns;
 pub mod date_pickers;
 pub mod detail;
+pub mod detail_bulk;
 pub mod detail_description;
 pub mod detail_subtasks;
 pub mod edit;

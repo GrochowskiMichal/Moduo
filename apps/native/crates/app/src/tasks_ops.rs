@@ -111,6 +111,75 @@ pub async fn run(
     }
 }
 
+/// Runs a write on the List's whole selection (NT-31): the change planned once over the tasks as
+/// the store has them now, then one store write with one Undo.
+pub async fn run_bulk(
+    commands: &Commands,
+    snap: &moduo_tasks_store::store::Snapshot,
+    intent: moduo_tasks_ui::list::BulkIntent,
+) {
+    use moduo_tasks_core::bulk::{plan_bulk, BulkContext, BulkNames};
+    use moduo_tasks_ui::list::BulkIntent;
+    let (ids, change) = match intent {
+        BulkIntent::Delete(ids) => {
+            commands.bulk_delete(&ids).await;
+            return;
+        }
+        BulkIntent::Change { ids, change } => (ids, change),
+    };
+    let tasks: Vec<_> = ids
+        .iter()
+        .filter_map(|id| snap.tasks.iter().find(|t| &t.id == id).cloned())
+        .collect();
+    let statuses = snap.statuses.clone();
+    let statuses_for = move |bucket: &str| {
+        statuses
+            .iter()
+            .filter(|s| s.project_id.as_deref() == Some(bucket))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let buckets = snap.buckets.clone();
+    let teams = snap.teams.clone();
+    let me = snap.user_id.clone();
+    let names = BulkNames {
+        project: Box::new(move |id| {
+            buckets
+                .iter()
+                .find(|b| b.id == id)
+                .map_or_else(|| "a project".into(), |b| b.name.clone())
+        }),
+        person: Box::new(move |id| {
+            if id == me {
+                "you".into()
+            } else {
+                "a member".into()
+            }
+        }),
+        section: Box::new(|id| {
+            if id.is_some() {
+                "the section".into()
+            } else {
+                "No section".into()
+            }
+        }),
+        team: Box::new(move |id| {
+            id.and_then(|id| teams.iter().find(|t| t.id == id).map(|t| t.name.clone()))
+                .unwrap_or_else(|| "No team".into())
+        }),
+    };
+    let ctx = BulkContext {
+        all: &snap.tasks,
+        statuses_for: &statuses_for,
+        names,
+        now: jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system()),
+    };
+    let plan = plan_bulk(&tasks, &change, &ctx);
+    let label = plan.label;
+    let opts = moduo_tasks_commands::BulkWriteOptions::new(label).with_followers(plan.followers);
+    commands.bulk_write(&plan.writes, opts).await;
+}
+
 /// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
 pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};

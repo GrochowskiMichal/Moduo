@@ -13,6 +13,7 @@
 //!   - **Undo is offered once** and restores only what is still in the changed state (AC17).
 
 mod activity;
+mod bulk;
 mod drop;
 mod notify;
 pub mod rows;
@@ -29,6 +30,7 @@ use std::rc::Rc;
 use jiff::tz::TimeZone;
 use moduo_tasks_store::store::{Store, TasksServer};
 
+pub use bulk::BulkWriteOptions;
 pub use drop::{undo_write, UndoWrite};
 pub use notify::{Notifier, Toast, Undo};
 pub use server::{ClientServer, CommandServer};

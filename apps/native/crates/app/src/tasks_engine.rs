@@ -89,6 +89,12 @@ enum Cmd {
         can_edit: bool,
         intent: moduo_tasks_ui::list::ListIntent,
     },
+    Bulk {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        intent: moduo_tasks_ui::list::BulkIntent,
+    },
     Undo(u64),
     Search {
         user: String,
@@ -173,6 +179,22 @@ impl TasksEngine {
         intent: moduo_tasks_ui::list::ListIntent,
     ) {
         let _ = self.tx.send(Cmd::Act {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            intent,
+        });
+    }
+
+    /// A write on the List's whole selection (NT-31): one change, one Undo.
+    pub fn bulk(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        intent: moduo_tasks_ui::list::BulkIntent,
+    ) {
+        let _ = self.tx.send(Cmd::Bulk {
             user: user.into(),
             workspace: workspace.into(),
             can_edit,
@@ -332,6 +354,21 @@ async fn serve(
                     spawn_local(
                         async move { crate::tasks_ops::run(&commands, task, intent).await },
                     );
+                }
+            }
+            Cmd::Bulk {
+                user,
+                workspace,
+                can_edit,
+                intent,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    let snap = r.store.snapshot();
+                    spawn_local(async move {
+                        crate::tasks_ops::run_bulk(&commands, &snap, intent).await
+                    });
                 }
             }
             Cmd::Edit {

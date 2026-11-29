@@ -23,6 +23,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use moduo_contracts::model::Task;
+use moduo_tasks_core::bulk::BulkChange;
 use moduo_tasks_core::derived::{TasksData, TasksSelectors, TasksTables};
 use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_core::selection::step_cursor;
@@ -37,9 +38,9 @@ use moduo_ui::theme;
 use crate::columns::RowColumns;
 use crate::facts::{FactsInput, RowFacts};
 use crate::keys::{
-    Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow,
-    FocusSearch, Nest, NewTask, OpenDue, OpenFilter, OpenProject, OpenSchedule, OpenStatus,
-    ToggleDone, Unnest, KEY_CONTEXT,
+    AssignToMe, BulkDelete, Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask,
+    EditTitle, ExpandRow, ExtendNext, ExtendPrev, FocusSearch, Nest, NewTask, OpenDue, OpenFilter,
+    OpenProject, OpenSchedule, OpenStatus, SelectAll, ToggleDone, Unnest, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -65,6 +66,10 @@ mod groups;
 mod header;
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
+#[path = "list_select.rs"]
+mod select_impl;
+
+pub use select_impl::{BulkIntent, OnBulk, OnSelection};
 
 struct Kept {
     task: Task,
@@ -127,6 +132,11 @@ pub struct TaskList {
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
+    /// The multi-selection besides the cursor (NT-31), its owner's callbacks and ⇧S's menu.
+    selection: moduo_tasks_core::selection::TaskSelection,
+    on_selection: Option<OnSelection>,
+    on_bulk: Option<OnBulk>,
+    bulk_status_open: Rc<Cell<bool>>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -211,6 +221,10 @@ impl TaskList {
             server_matches: (String::new(), HashSet::new()),
             can_edit: true,
             editing: None,
+            selection: Default::default(),
+            on_selection: None,
+            on_bulk: None,
+            bulk_status_open: Rc::new(Cell::new(false)),
         };
         list.rebuild();
         list
@@ -223,6 +237,7 @@ impl TaskList {
         }
         self.snapshot = snapshot;
         self.rebuild();
+        self.prune_selection();
         cx.notify();
     }
 
@@ -393,6 +408,9 @@ impl TaskList {
         if !self.owns_key(window, cx) {
             return;
         }
+        if self.clear_selection(window, cx) {
+            return;
+        }
         if self.cursor.is_none() {
             // Nothing to clear: Esc belongs to a wider scope.
             cx.propagate();
@@ -404,9 +422,7 @@ impl TaskList {
     fn click(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let focus = self.focus_handle(cx);
         focus.focus(window, cx);
-        if Some(id.as_str()) != self.cursor.as_deref() {
-            self.report(Some(id), window, cx);
-        }
+        self.click_with_mods(id, window, cx);
     }
 
     /// Rows built in the last frame.
@@ -531,6 +547,8 @@ impl Render for TaskList {
             .as_ref()
             .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
         let can_edit = self.can_edit;
+        let multi: Rc<HashSet<SharedString>> =
+            Rc::new(self.selected().into_iter().map(Into::into).collect());
         let picker = self.picker.clone();
         let clock = self.clock.clone();
         // Late or drifted rows (their Move shows while selected).
@@ -600,7 +618,7 @@ impl Render for TaskList {
                     Item::Task { facts, depth, .. } => (facts, *depth),
                 };
                 built.set(built.get() + 1);
-                let selected = cursor.as_ref() == Some(&f.id);
+                let selected = cursor.as_ref() == Some(&f.id) || multi.contains(&f.id);
                 if let Some((_, field)) = editing.as_ref().filter(|(id, _)| *id == f.id) {
                     return task_row_editing(f, field.clone(), selected, cx);
                 }
@@ -677,11 +695,41 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &CursorNext, w, cx| l.step(1, w, cx)))
             .on_action(cx.listener(|l, _: &CursorPrev, w, cx| l.step(-1, w, cx)))
             .on_action(cx.listener(|l, _: &ClearCursor, w, cx| l.clear(w, cx)))
-            .on_action(cx.listener(|l, _: &ToggleDone, w, cx| l.toggle_done(w, cx)))
-            .on_action(cx.listener(|l, _: &EditTitle, w, cx| l.edit_key(w, cx)))
-            .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
+            .on_action(cx.listener(|l, _: &ToggleDone, w, cx| {
+                if !l.bulk_key(Some(BulkChange::Complete), w, cx) {
+                    l.toggle_done(w, cx)
+                }
+            }))
+            .on_action(cx.listener(|l, _: &EditTitle, w, cx| {
+                if !l.bulk_key(None, w, cx) {
+                    l.edit_key(w, cx)
+                }
+            }))
+            .on_action(cx.listener(|l, _: &DeleteTask, w, cx| {
+                if !l.bulk_delete(w, cx) {
+                    l.delete(w, cx)
+                }
+            }))
+            .on_action(cx.listener(|l, _: &BulkDelete, w, cx| {
+                if !l.bulk_delete(w, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|l, _: &AssignToMe, w, cx| {
+                let me = Some(l.snapshot.user_id.clone());
+                if !l.bulk_key(Some(BulkChange::Assign(me)), w, cx) {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|l, _: &ExtendNext, w, cx| l.extend(1, w, cx)))
+            .on_action(cx.listener(|l, _: &ExtendPrev, w, cx| l.extend(-1, w, cx)))
+            .on_action(cx.listener(|l, _: &SelectAll, w, cx| l.select_every(w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
-            .on_action(cx.listener(|l, _: &Nest, w, cx| l.nest(w, cx)))
+            .on_action(cx.listener(|l, _: &Nest, w, cx| {
+                if !l.bulk_key(None, w, cx) {
+                    l.nest(w, cx)
+                }
+            }))
             .on_action(cx.listener(|l, _: &Capture, w, cx| {
                 if l.owns_key(w, cx) {
                     l.open_capture(w, cx);
@@ -699,17 +747,26 @@ impl Render for TaskList {
                     cx.notify();
                 }
             }))
-            .on_action(cx.listener(|l, _: &Unnest, w, cx| l.unnest(w, cx)))
-            .on_action(cx.listener(|l, _: &OpenStatus, w, cx| l.open_picker(Picker::Status, w, cx)))
+            .on_action(cx.listener(|l, _: &Unnest, w, cx| {
+                if !l.bulk_key(None, w, cx) {
+                    l.unnest(w, cx)
+                }
+            }))
+            .on_action(cx.listener(|l, _: &OpenStatus, w, cx| {
+                if !l.open_bulk_status(w, cx) {
+                    l.open_picker(Picker::Status, w, cx)
+                }
+            }))
             .on_action(
-                cx.listener(|l, _: &OpenProject, w, cx| l.open_picker(Picker::Project, w, cx)),
+                cx.listener(|l, _: &OpenProject, w, cx| l.key_picker(Picker::Project, w, cx)),
             )
             .on_action(
-                cx.listener(|l, _: &OpenSchedule, w, cx| l.open_picker(Picker::Schedule, w, cx)),
+                cx.listener(|l, _: &OpenSchedule, w, cx| l.key_picker(Picker::Schedule, w, cx)),
             )
-            .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.open_picker(Picker::Due, w, cx)))
+            .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.key_picker(Picker::Due, w, cx)))
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .child(self.view_header(cx))
+            .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();
                 let extra = self.capture_extras(cx);
