@@ -2,6 +2,7 @@
 //! `timeline-rows.ts`, `timeline-scale.ts` and `timeline-keys.ts`. No GPUI.
 
 mod build;
+pub mod drag;
 pub mod keys;
 pub mod rows;
 pub mod scale;

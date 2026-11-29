@@ -11,12 +11,13 @@
 //!   - **The cursor may be None**: the Timeline can keep nothing selected (Esc clears it).
 //!   - **Today is in view on open**: the scroll puts it a quarter of the way across the track.
 
-use std::cell::Cell;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use moduo_contracts::model::Task;
+use moduo_tasks_core::timeline::drag::SpanEdge;
 use moduo_tasks_core::timeline::{
     build_timeline_rows, day_center_x, day_num_of_date, initial_range, scroll_left_for, step_zoom,
     undated_tasks, visible_days, zoom_anchor, DaySpan, DayWindow, Extent, TimelineGroup,
@@ -26,11 +27,14 @@ use moduo_tasks_core::timeline::{
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, App, Context, FocusHandle, Pixels, SharedString, Window};
+use moduo_ui::gpui::{
+    div, prelude::*, App, Bounds, Context, FocusHandle, MouseButton, Pixels, SharedString, Window,
+};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
 use crate::keys::*;
+use crate::timeline_drag::TimelineDrag;
 use crate::words::Clock;
 
 /// What the owner is asked to do; the Timeline never writes.
@@ -46,6 +50,28 @@ pub enum TimelineIntent {
     ClearDate(Vec<String>),
     /// ⇧↓/↑: extend from the cursor, one row down (1) or up (−1) (NT-47).
     Extend(i32),
+    /// A point dragged from one day to another (its due date, or its session's day) (NT-47).
+    Move {
+        task_id: String,
+        from: String,
+        to: String,
+    },
+    /// A band moved or resized from an edge: a section's dates, a project's (NT-47).
+    Resize {
+        target: SpanTarget,
+        edge: SpanEdge,
+        from: DaySpan,
+        to: DaySpan,
+    },
+    /// A task from the no-date panel dropped on the track: due on `day` ("2026-10-14") (NT-47).
+    DropUndated { task_id: String, day: String },
+}
+
+/// What a band's dates belong to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpanTarget {
+    Project(String),
+    Section(String),
 }
 
 pub type OnTimelineIntent = Rc<dyn Fn(TimelineIntent, &mut Window, &mut App)>;
@@ -73,6 +99,8 @@ pub struct TimelineItem {
     pub milestone: Option<i64>,
     pub foldable: bool,
     pub folded: bool,
+    /// Whose dates the band is, when a drag may edit them.
+    pub target: Option<SpanTarget>,
 }
 
 impl TimelineItem {
@@ -88,6 +116,7 @@ impl TimelineItem {
             milestone: None,
             foldable: false,
             folded: false,
+            target: None,
         };
         match row {
             TimelineRow::Area { label, .. } => item.label = label.clone(),
@@ -112,6 +141,7 @@ impl TimelineItem {
                     start: b.start,
                     end: b.end,
                 });
+                item.target = Some(SpanTarget::Project(project.id.clone()));
                 item.foldable = *expandable;
                 item.folded = *expandable && !*expanded;
             }
@@ -128,6 +158,7 @@ impl TimelineItem {
                 item.depth = *depth;
                 item.band = *band;
                 item.milestone = *milestone;
+                item.target = section.map(|s| SpanTarget::Section(s.id.clone()));
                 item.foldable = true;
                 item.folded = *folded;
             }
@@ -181,6 +212,10 @@ pub struct TimelineView {
     pub(crate) track_width: Rc<Cell<f32>>,
     pub(crate) scroll_to: Option<(SharedString, u64)>,
     pub(crate) seq: u64,
+    pub(crate) drag: Option<TimelineDrag>,
+    pub(crate) swallow_click: bool,
+    pub(crate) track_rect: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(crate) mark_rects: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
 }
 
 impl TimelineView {
@@ -211,6 +246,10 @@ impl TimelineView {
             track_width: Rc::default(),
             scroll_to: None,
             seq: 0,
+            drag: None,
+            swallow_click: false,
+            track_rect: Rc::default(),
+            mark_rects: Rc::default(),
         };
         v.rebuild();
         v
@@ -463,6 +502,7 @@ impl TimelineView {
 impl Render for TimelineView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.built.set(0);
+        self.mark_rects.borrow_mut().clear();
         let track_w = self.track_w(window);
         if self.pending_today && track_w > 0.0 {
             self.scroll_to_today(track_w);
@@ -475,12 +515,18 @@ impl Render for TimelineView {
         let header = self.header(track_w, cx);
         let body = self.body(track_w, cx);
         let panel = self.no_date_panel(cx);
+        let capture = self.drag_capture(window, cx);
         let root = div()
             .size_full()
             .flex()
             .flex_col()
             .bg(bg)
             .key_context(KEY_CONTEXT)
+            .on_mouse_move(cx.listener(|v, e, _, cx| v.drag_move(e, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|v, e, w, cx| v.drag_up(e, w, cx)),
+            )
             .child(toolbar)
             .child(
                 findable(div().id("timeline").aria_label("Timeline"))
@@ -493,7 +539,8 @@ impl Render for TimelineView {
                     .child(header)
                     .child(body),
             )
-            .children(panel);
+            .children(panel)
+            .children(capture);
         self.with_actions(root, cx)
     }
 }
