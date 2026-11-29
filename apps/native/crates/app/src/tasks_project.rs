@@ -21,7 +21,7 @@ use crate::tasks_frame::TasksFrame;
 use crate::tasks_ops::StructureCmd;
 
 /// Send one structure command for the frame's person and workspace.
-fn send(frame: &WeakEntity<TasksFrame>, cmd: StructureCmd, cx: &mut App) {
+pub fn send(frame: &WeakEntity<TasksFrame>, cmd: StructureCmd, cx: &mut App) {
     let Some(f) = frame.upgrade() else { return };
     let (user, ws, can_edit) = {
         let f = f.read(cx);
@@ -171,4 +171,18 @@ pub fn mount_project_panel(
         })
     });
     panel
+}
+
+/// The Focus place, wired to the frame (NT-40).
+pub fn mount_focus(
+    frame: WeakEntity<TasksFrame>,
+    snapshot: Arc<Snapshot>,
+    cx: &mut App,
+) -> Entity<moduo_tasks_ui::focus_view::FocusView> {
+    let view =
+        cx.new(|_| moduo_tasks_ui::focus_view::FocusView::new(snapshot, Clock::system(false)));
+    view.update(cx, |v, _| {
+        v.on_intent(move |intent, _, cx| send(&frame, StructureCmd::Focus(intent), cx))
+    });
+    view
 }

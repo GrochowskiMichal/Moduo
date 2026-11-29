@@ -28,7 +28,6 @@ use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::rail::RailModel;
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, Global, Task, Window};
-use moduo_ui::primitives::EmptyState;
 
 use crate::prefs::DeviceStore;
 use crate::sync_status::{SyncInput, SyncRetry, TasksSync};
@@ -108,6 +107,8 @@ pub struct TasksFrame {
     project: Entity<moduo_tasks_ui::project_panel::ProjectPanel>,
     /// The Board, shown when the place's layout is Board (NT-38).
     board: Entity<moduo_tasks_ui::board::TaskBoard>,
+    /// The Focus place (NT-40).
+    focus: Entity<moduo_tasks_ui::focus_view::FocusView>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -150,7 +151,8 @@ impl TasksFrame {
         let detail =
             cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
         let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
-        let board = crate::tasks_board::mount_board(cx.weak_entity(), s, cx);
+        let board = crate::tasks_board::mount_board(cx.weak_entity(), s.clone(), cx);
+        let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -255,6 +257,15 @@ impl TasksFrame {
                     engine.drop_task(&user, &ws, can_edit, write);
                 }
             });
+            // q: in or out of my queue (NT-40).
+            let queuer = writer.clone();
+            l.on_toggle_queue(move |id, _, cx| {
+                crate::tasks_project::send(
+                    &queuer,
+                    crate::tasks_ops::StructureCmd::ToggleQueue(id),
+                    cx,
+                )
+            });
             // The Inbox's triage (NT-37).
             let triager = writer.clone();
             l.on_inbox(move |intent, _, cx| crate::tasks_inbox::run(&triager, intent, cx));
@@ -281,6 +292,7 @@ impl TasksFrame {
             detail,
             project,
             board,
+            focus,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -638,9 +650,12 @@ impl Render for CenterPane {
         let place = f.place();
         let body = match place.as_str() {
             // Focus and Upcoming bring their own content (NT-40, NT-36).
-            "today" => EmptyState::new("Focus")
-                .description("Your focus for today shows here.")
-                .into_any_element(),
+            "today" => {
+                let snap = f.snapshot.clone();
+                let view = f.focus.clone();
+                view.update(cx, |v, cx| v.set_snapshot(snap, cx));
+                view.into_any_element()
+            }
             _ => f.list.clone().into_any_element(),
         };
         let body = match crate::tasks_board::sync_board(&self.frame, cx) {

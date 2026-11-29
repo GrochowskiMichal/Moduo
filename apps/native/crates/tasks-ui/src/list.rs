@@ -55,6 +55,9 @@ mod actions_impl;
 mod inbox_impl;
 
 pub use inbox_impl::{InboxIntent, OnInbox};
+
+/// A task id reported to the owner (q).
+pub type OnCursorId = Rc<dyn Fn(String, &mut Window, &mut App)>;
 #[path = "list_capture.rs"]
 mod capture_impl;
 #[path = "list_drag.rs"]
@@ -162,6 +165,8 @@ pub struct TaskList {
     triage: inbox_impl::Triage,
     /// This person's snoozes here: held ones leave the Inbox until their day.
     snoozed: Vec<(String, moduo_tasks_core::inbox::InboxSnooze)>,
+    /// q: the cursor's task in or out of my queue (NT-40).
+    on_toggle_queue: Option<OnCursorId>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -230,6 +235,7 @@ impl TaskList {
             on_inbox: None,
             triage: Default::default(),
             snoozed: Vec::new(),
+            on_toggle_queue: None,
         };
         list.rebuild();
         list

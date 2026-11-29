@@ -89,6 +89,21 @@ impl TaskList {
             .collect()
     }
 
+    /// q on a row: in or out of my queue.
+    pub fn on_toggle_queue(&mut self, f: impl Fn(String, &mut Window, &mut App) + 'static) {
+        self.on_toggle_queue = Some(Rc::new(f));
+    }
+
+    pub(super) fn toggle_queue_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) || !self.can_edit {
+            return;
+        }
+        let (Some(id), Some(f)) = (self.cursor.clone(), self.on_toggle_queue.clone()) else {
+            return;
+        };
+        window.defer(cx, move |w, cx| f(id, w, cx));
+    }
+
     pub fn on_inbox(&mut self, f: impl Fn(InboxIntent, &mut Window, &mut App) + 'static) {
         self.on_inbox = Some(Rc::new(f));
     }

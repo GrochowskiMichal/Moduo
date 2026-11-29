@@ -50,7 +50,14 @@ actions!(
         TriageDuplicate,
         TriageSnooze,
         MoveLeft,
-        MoveRight
+        MoveRight,
+        FocusEnter,
+        FocusDecline,
+        FocusCapture,
+        FocusSkip,
+        FocusHandOff,
+        FocusPromote,
+        ToggleQueue
     ]
 );
 

@@ -51,6 +51,8 @@ pub enum Scope {
     Tasks,
     /// The Tasks Board, inside the Tasks scope (NT-38).
     Board,
+    /// The Focus screen (NT-40).
+    Focus,
 }
 
 impl Scope {
@@ -61,6 +63,7 @@ impl Scope {
             Self::Panel => "Panel",
             Self::Tasks => moduo_tasks_ui::keys::KEY_CONTEXT,
             Self::Board => moduo_tasks_ui::keys::BOARD_CONTEXT,
+            Self::Focus => moduo_tasks_ui::focus_view::FOCUS_CONTEXT,
         }
     }
 }
@@ -395,6 +398,55 @@ pub const BINDINGS: &[Binding] = &[
         "Move to the next column",
         ["alt-shift-right"],
         moduo_tasks_ui::keys::MoveRight
+    ),
+    binding!(
+        "tasks.toggle_queue",
+        Tasks,
+        "Add to or remove from Focus",
+        ["q"],
+        moduo_tasks_ui::keys::ToggleQueue
+    ),
+    binding!(
+        "focus.enter",
+        Focus,
+        "Done · take the offer",
+        ["enter"],
+        moduo_tasks_ui::keys::FocusEnter
+    ),
+    binding!(
+        "focus.decline",
+        Focus,
+        "Decline the offer",
+        ["escape"],
+        moduo_tasks_ui::keys::FocusDecline
+    ),
+    binding!(
+        "focus.capture",
+        Focus,
+        "Capture",
+        ["c"],
+        moduo_tasks_ui::keys::FocusCapture
+    ),
+    binding!(
+        "focus.skip",
+        Focus,
+        "Skip",
+        ["s"],
+        moduo_tasks_ui::keys::FocusSkip
+    ),
+    binding!(
+        "focus.hand-off",
+        Focus,
+        "Hand off",
+        ["w"],
+        moduo_tasks_ui::keys::FocusHandOff
+    ),
+    binding!(
+        "focus.promote",
+        Focus,
+        "Make it the Now card",
+        ["shift-f"],
+        moduo_tasks_ui::keys::FocusPromote
     ),
 ];
 
