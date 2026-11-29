@@ -224,6 +224,10 @@ describe("Mail's own key hints under a preset", () => {
     expect(keyAria("e", true)).toBe("e");
     act(() => setKeyMap(presetMap("apple")));
     expect(keyAria("e", true)).toBe("Control+Meta+A");
+    // Off a Mac a preset's key reads in words ("Ctrl+⇧R"), never letter by letter.
+    expect(keyText("a", false)).toBe("Ctrl+Shift+R");
+    expect(keyAria("a", false)).toBe("Control+Shift+R");
+    expect(keyAria("Esc", false)).toBe("Escape");
     // The reader's toolbar reads it too: Snooze under Superhuman is h, not s.
     act(() => setKeyMap(presetMap("superhuman")));
     render(

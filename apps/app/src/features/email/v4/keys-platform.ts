@@ -64,17 +64,28 @@ export function keyText(label: string, mac = isMacPlatform()): string {
   return keyWords(presetLabel(label, mac), mac);
 }
 
-const ARIA: Record<string, string> = { "⌥": "Alt", "⇧": "Shift", "⌃": "Control", "↵": "Enter" };
+const ARIA: Record<string, string> = {
+  "⌥": "Alt",
+  "⇧": "Shift",
+  "⌃": "Control",
+  "↵": "Enter",
+  Ctrl: "Control",
+  Win: "Meta",
+  Esc: "Escape",
+  Del: "Delete",
+};
 
 /** The same key for `aria-keyshortcuts`, through the same preset lookup as `keyText`:
- *  "⇧S" reads "Shift+S", "⌘↵" "Meta+Enter" on a Mac ("Control+Enter" elsewhere), and
- *  under Superhuman the Snooze button's "s" reads "h". */
+ *  "⇧S" reads "Shift+S", "⌘↵" "Meta+Enter" on a Mac ("Control+Enter" elsewhere), a
+ *  preset's "Ctrl+⇧R" "Control+Shift+R", and under Superhuman the Snooze button's "s"
+ *  reads "h". */
 export function keyAria(label: string, mac = isMacPlatform()): string {
-  const key = presetLabel(label, mac);
-  return key
+  return presetLabel(label, mac)
     .split(" ")
     .map((part) =>
-      [...part].map((ch) => (ch === "⌘" ? (mac ? "Meta" : "Control") : (ARIA[ch] ?? ch))).join("+"),
+      (part.match(/Ctrl|Alt|Win|Esc|Del|[⌘⌥⇧⌃↵]|[^⌘⌥⇧⌃↵+]+/g) ?? [])
+        .map((t) => (t === "⌘" ? (mac ? "Meta" : "Control") : (ARIA[t] ?? t)))
+        .join("+"),
     )
     .join(" ");
 }
