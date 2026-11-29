@@ -486,15 +486,18 @@ impl TaskDetail {
                         cx,
                     ))
                     .children(sessions.iter().map(|ss| {
-                        let (ss2, on) = (ss.clone(), on.clone());
                         let when = format_short_date(&ss.starts_at, &self.clock);
-                        DropdownMenu::new(
-                            format!("session-{}-menu", ss.id),
+                        let value =
                             labelled(format!("session-{}", ss.id), format!("Session: {when}"))
                                 .text_color(theme::color(cx, Token::Foreground))
-                                .child(when),
-                            move |_, _| session_menu(&ss2, &on),
-                        )
+                                .child(when);
+                        if !editable {
+                            return value.into_any_element();
+                        }
+                        let (ss2, on, ck) = (ss.clone(), on.clone(), self.clock.clone());
+                        DropdownMenu::new(format!("session-{}-menu", ss.id), value, move |_, _| {
+                            session_menu(&ss2, &ck, &on)
+                        })
                         .into_any_element()
                     }))
                     .children(editable.then(|| {
@@ -552,7 +555,8 @@ impl TaskDetail {
                             first.clone().unwrap_or_else(|| "add one".into())
                         ),
                         first.unwrap_or_else(|| "Add reminder".into()),
-                        editable,
+                        // Anyone who can see the task keeps their own reminders (D10-10).
+                        true,
                         move || reminder_menu(&tt, &mine2, &cc, &on2),
                         cx,
                     ))
@@ -632,10 +636,16 @@ impl TaskDetail {
                     "Energy" => Some(Box::new(menu(|t, _, on| energy_menu(t, on)))),
                     "Scheduled" => Some(Box::new(dmenu(schedule_menu))),
                     "Estimate" => Some(Box::new(dmenu(estimate_menu))),
+                    "Reminder" => {
+                        let (tt, cc, on2) = (task.clone(), clock.clone(), on.clone());
+                        Some(Box::new(move || reminder_menu(&tt, &[], &cc, &on2)))
+                    }
                     _ => None,
                 };
                 let key = name.to_lowercase().replace(' ', "-");
-                line = match open.filter(|_| editable) {
+                // A reminder is your own: anyone who can see the task may set one.
+                let allowed = editable || *name == "Reminder";
+                line = match open.filter(|_| allowed) {
                     Some(open) => line.child(DropdownMenu::new(
                         format!("add-{key}-menu"),
                         labelled(format!("add-{key}"), format!("Add {name}"))

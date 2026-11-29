@@ -63,6 +63,15 @@ impl Notifier for EngineNotifier {
         });
     }
 
+    fn action_toast(&self, label: &str, action: &str, run: Undo) {
+        let id = self.undos.keep(run);
+        let _ = self.events.send(StoreEvent::Action {
+            id,
+            label: label.to_string(),
+            action: action.to_string(),
+        });
+    }
+
     fn undo_toast(&self, label: &str, undo: Undo) {
         let id = self.undos.keep(undo);
         let _ = self.events.send(StoreEvent::Undo {
@@ -125,6 +134,16 @@ pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
                 t = t.kind(ToastKind::Error);
             }
             toast(cx, t);
+        }
+        StoreEvent::Action { id, label, action } => {
+            toast(
+                cx,
+                UiToast::new(label).action(action, move |_, cx| {
+                    if let Some(engine) = crate::tasks_engine::engine(cx) {
+                        engine.undo(id);
+                    }
+                }),
+            );
         }
         StoreEvent::Undo { id, label } => {
             undo_toast(cx, label, move |_, cx| {

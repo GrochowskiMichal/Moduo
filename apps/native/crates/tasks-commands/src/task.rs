@@ -177,6 +177,36 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         if let Some(next) = &follow.next_occurrence {
             ctx.say(Toast::info(format!("Done — next: {next}")));
         }
+        // Out of Backlog or Won't do into an open status: offer the paused reminders back, once
+        // (TV-D12, `offerReminderRestore`). Not offline, never with nothing paused.
+        if follow.restore_reminders && !ctx.offline() {
+            let now = jiff::Timestamp::now();
+            let paused = ctx
+                .store
+                .snapshot()
+                .reminders
+                .iter()
+                .filter(|r| r.task_id == id && r.user_id == ctx.user_id)
+                .filter(|r| r.suspended_at.is_some() && r.fired_at.is_none())
+                .filter(|r| !crate::activity::passed(r, now))
+                .count();
+            if paused > 0 {
+                let me = self.clone();
+                let task_id = id.to_string();
+                let label = if paused == 1 {
+                    "Restore the reminder?".to_string()
+                } else {
+                    format!("Restore {paused} reminders?")
+                };
+                ctx.notifier.action_toast(
+                    &label,
+                    "Restore",
+                    Box::new(move || {
+                        async move { me.restore_reminders(&task_id).await }.boxed_local()
+                    }),
+                );
+            }
+        }
         let mut shown = w.shown.clone();
         shown.assignee_id = None;
         // Assignment is an intent op (tasks.assign); the rest of the patch, if any, lands first,

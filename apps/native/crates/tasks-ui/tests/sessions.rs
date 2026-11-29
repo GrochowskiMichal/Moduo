@@ -286,3 +286,21 @@ fn removing_the_due_date_offers_to_restore_its_reminders(cx: &mut TestAppContext
         vec![TaskEdit::RestoreReminders { id: "t1".into() }]
     );
 }
+
+// ---- NT-23 review: a first reminder from the Add property line; before-due needs a due date.
+
+#[gpui::test]
+fn a_first_reminder_is_added_from_the_add_property_line(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, with(vec![], vec![]));
+    let log = edits(cx, &host);
+    open(cx, &host, "t1");
+    pick(cx, h, "add-reminder", "reminder-at-tomorrow");
+    assert_eq!(
+        *log.borrow(),
+        vec![TaskEdit::AddReminder {
+            id: "t1".into(),
+            kind: TaskReminderKind::At,
+            at: Some(utc(2026, 10, 10, 9))
+        }]
+    );
+}
