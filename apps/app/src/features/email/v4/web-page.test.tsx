@@ -117,6 +117,20 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     expect(opened).toEqual(["note:web-note:rebrand"]);
   });
 
+  it("a row with many links shows the first three, then +N; its name still reads them all", async () => {
+    const world = v4WebWorld();
+    const many = Array.from({ length: 7 }, (_, i) => ({
+      kind: "note" as const,
+      id: `n${i}`,
+      title: `Note ${i + 1}`,
+    }));
+    await mount(source({ links: { ...world.links, "web:ana": many } }));
+    const ana = rows().find((r) => r.dataset.threadRefId === "web:ana")!;
+    expect(ana.querySelectorAll("button[data-flag]")).toHaveLength(3);
+    expect(ana.querySelector("[data-flag-more]")?.textContent).toBe("+4");
+    expect(ana.getAttribute("aria-label")).toContain("Note: Note 7");
+  });
+
   it("a ?thread= deep link selects its conversation", async () => {
     await mount(source(), "web:dana");
     expect(

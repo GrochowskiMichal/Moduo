@@ -56,6 +56,9 @@ const FLAG: Record<WebLinkedEntity["kind"], { word: string; icon: typeof Link2 }
 
 const msOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number.NaN);
 
+/** A row shows its first three links, then "+N" for the rest (the row's name reads all). */
+export const WEB_FLAGS_SHOWN = 3;
+
 /** The linked ones, newest first (every ref while the links are unknown). */
 export function linkedRefs(source: WebMailSource): EmailThreadRef[] {
   return [...source.refs]
@@ -159,9 +162,19 @@ function WebRow({
         ) : null}
         {links.length > 0 ? (
           <span data-row-flags className="mt-1 flex min-w-0 flex-wrap gap-1.5">
-            {links.map((l) => (
+            {links.slice(0, WEB_FLAGS_SHOWN).map((l) => (
               <LinkFlag key={`${l.kind}:${l.id}`} link={l} onOpen={() => onOpenEntity?.(l)} />
             ))}
+            {links.length > WEB_FLAGS_SHOWN ? (
+              <span
+                aria-hidden
+                data-flag-more
+                title={flags.slice(WEB_FLAGS_SHOWN).join("\n")}
+                className="inline-flex h-(--ctrl-h-xs) items-center rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
+              >
+                +{links.length - WEB_FLAGS_SHOWN}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </span>
