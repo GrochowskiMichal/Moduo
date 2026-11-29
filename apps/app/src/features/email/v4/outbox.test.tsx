@@ -4,7 +4,7 @@
 // says why with Retry now; a late send says so; quitting with mail due asks once.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
 
 import { GlobalBottomBar } from "@/components/app/global-bottom-bar";
@@ -352,6 +352,10 @@ describe("sent late (#sent-late, AC37)", () => {
     expect(document.querySelector("[data-late-note]")?.textContent).toBe(
       `Sent 40 min late: your computer was asleep at ${formatTime(at(0, 9))}. It went at ${formatTime(at(0, 9, 40))}.`,
     );
+    // Mail only you wrote: Contact is the person it went to, as #sent-late draws it.
+    const right = document.querySelector<HTMLElement>('aside[data-side="right"]')!;
+    await waitFor(() => expect(right.textContent).toContain("Marco Bellini"));
+    expect(right.textContent).not.toContain("maciej@northwind.studio");
   });
 });
 

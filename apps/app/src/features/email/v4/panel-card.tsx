@@ -137,14 +137,14 @@ function useRow(
   return got && got.threadId === threadId ? got.row : null;
 }
 
-/** The email's other person: the newest sender who isn't you. */
+/** The email's other person: the newest sender who isn't you; on mail only you wrote
+ *  (Sent, #sent-late), the person it went to. */
 function senderOf(row: MailThreadRow | null, self: readonly string[]) {
   if (!row) return null;
   const mine = new Set(self.map((a) => a.toLowerCase()));
+  const other = (p: Sender) => !mine.has(p.email.toLowerCase());
   const senders = row.senders ?? [];
-  return (
-    [...senders].reverse().find((s) => !mine.has(s.email.toLowerCase())) ?? senders.at(-1) ?? null
-  );
+  return [...senders].reverse().find(other) ?? row.to?.find(other) ?? senders.at(-1) ?? null;
 }
 
 type Sender = { name: string; email: string };
