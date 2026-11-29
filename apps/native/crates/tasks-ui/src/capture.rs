@@ -15,6 +15,7 @@ pub fn capture_bar(
     field: Entity<TextField>,
     queue: bool,
     on_queue: impl Fn(&mut Window, &mut App) + 'static,
+    extra: Vec<AnyElement>,
     cx: &App,
 ) -> AnyElement {
     let tone = if queue {
@@ -27,7 +28,7 @@ pub fn capture_bar(
     } else {
         "Add to Focus"
     };
-    div()
+    let bar = div()
         .flex()
         .items_center()
         .gap(sp(2.))
@@ -47,6 +48,84 @@ pub fn capture_bar(
             .text_color(theme::color(cx, tone))
             .child(label)
             .on_click(move |_, w, cx| on_queue(w, cx)),
+        );
+    div()
+        .flex()
+        .flex_col()
+        .gap(sp(1.))
+        .child(bar)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(sp(1.))
+                .px(sp(2.))
+                .children(extra),
+        )
+        .into_any_element()
+}
+
+/// A recognised part, shown under the field with its remove button.
+pub fn pill(
+    i: usize,
+    text: &str,
+    on_remove: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(sp(1.))
+        .px(sp(1.5))
+        .rounded(theme::px(cx, Token::RadiusSm))
+        .bg(theme::color(cx, Token::Muted))
+        .child(
+            findable(
+                div()
+                    .id(SharedString::from(format!("capture-pill-{i}")))
+                    .aria_label(SharedString::from(text.to_string())),
+            )
+            .child(text.to_string()),
+        )
+        .child(
+            findable(
+                div()
+                    .id(SharedString::from(format!("capture-pill-{i}-remove")))
+                    .aria_label(SharedString::from(format!("Remove {text}"))),
+            )
+            .text_color(theme::color(cx, Token::MutedForeground))
+            .child("×")
+            .on_click(move |_, w, cx| on_remove(w, cx)),
+        )
+        .into_any_element()
+}
+
+/// "Add 3 tasks" · "Keep as one" for a pasted list.
+pub fn paste_offer(
+    count: usize,
+    on_add: impl Fn(&mut Window, &mut App) + 'static,
+    on_one: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> AnyElement {
+    let label = format!("Add {count} {}", if count == 1 { "task" } else { "tasks" });
+    div()
+        .flex()
+        .items_center()
+        .gap(sp(2.))
+        .child(
+            findable(
+                div()
+                    .id("capture-paste")
+                    .aria_label(SharedString::from(label.clone())),
+            )
+            .child(label)
+            .on_click(move |_, w, cx| on_add(w, cx)),
+        )
+        .child(
+            findable(div().id("capture-paste-one").aria_label("Keep as one"))
+                .text_color(theme::color(cx, Token::MutedForeground))
+                .child("Keep as one")
+                .on_click(move |_, w, cx| on_one(w, cx)),
         )
         .into_any_element()
 }

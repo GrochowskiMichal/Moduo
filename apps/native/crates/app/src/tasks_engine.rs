@@ -355,6 +355,60 @@ async fn serve(
                             });
                             continue;
                         }
+                        moduo_tasks_ui::edit::TaskEdit::CreateParsed {
+                            title,
+                            place,
+                            queue,
+                            due_day,
+                            scheduled_at,
+                            recurrence,
+                        } => {
+                            let snap = r.store.snapshot();
+                            let bucket = snap
+                                .buckets
+                                .iter()
+                                .find(|b| b.id == place)
+                                .or_else(|| {
+                                    snap.buckets
+                                        .iter()
+                                        .find(|b| b.is_system && b.owner_id == snap.user_id)
+                                })
+                                .or_else(|| snap.buckets.iter().find(|b| b.is_system))
+                                .map(|b| b.id.clone());
+                            let Some(bucket) = bucket else { continue };
+                            spawn_local(async move {
+                                let fields = moduo_tasks_commands::NewTaskInput {
+                                    bucket_id: bucket,
+                                    title,
+                                    parent_id: None,
+                                };
+                                let saved = if queue {
+                                    commands.create_queued_task(fields).await
+                                } else {
+                                    commands.create_task(fields).await
+                                };
+                                // The words' dates and repeat follow the create.
+                                if let Some(t) = saved {
+                                    let tz = jiff::tz::TimeZone::system();
+                                    let change = moduo_tasks_core::change::TaskChange {
+                                        due_date: due_day.as_ref().map(|d| {
+                                            moduo_contracts::task_rows::due_on_to_local_instant(
+                                                Some(d),
+                                                &tz,
+                                            )
+                                        }),
+                                        due_on: due_day.map(Some),
+                                        scheduled_at: scheduled_at.map(Some),
+                                        recurrence: recurrence.map(Some),
+                                        ..Default::default()
+                                    };
+                                    if change != moduo_tasks_core::change::TaskChange::default() {
+                                        commands.patch_task(&t.id, &change).await;
+                                    }
+                                }
+                            });
+                            continue;
+                        }
                         other => other,
                     };
                     spawn_local(async move { crate::tasks_ops::run_edit(&commands, edit).await });

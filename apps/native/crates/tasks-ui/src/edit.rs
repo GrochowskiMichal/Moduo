@@ -88,6 +88,15 @@ pub enum TaskEdit {
         place: String,
         queue: bool,
     },
+    /// A capture whose words carried dates or a repeat (NT-28): created, then given them.
+    CreateParsed {
+        title: String,
+        place: String,
+        queue: bool,
+        due_day: Option<String>,
+        scheduled_at: Option<String>,
+        recurrence: Option<serde_json::Value>,
+    },
 }
 
 /// Where edits are reported.
