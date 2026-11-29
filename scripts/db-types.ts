@@ -19,7 +19,7 @@
 // formats. The local output goes through `bun fmt` first, in the hosted style, so the
 // step above finds the members it knows and a local regen diffs line by line.
 
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const OUT = "apps/app/src/types/supabase.ts";
 const PROD_REF = "wtoonrvuqumihpkbvwvs";
@@ -75,6 +75,16 @@ export function nullableRpcArgs(src: string): string {
   }
 }
 
+/**
+ * CLI 3's local generator leaves out the block that tells the client which PostgREST it
+ * talks to (the hosted one writes it). Keep the block the current file has.
+ */
+export function keepInternals(next: string, current: string): string {
+  if (/\b__InternalSupabase:/.test(next)) return next;
+  const block = current.match(/(?:^ *\/\/.*\n)*^ *__InternalSupabase: \{[^}]*\}\n/m)?.[0];
+  return block ? next.replace("export type Database = {\n", (open) => open + block) : next;
+}
+
 function formatted(src: string): string {
   const fmt = Bun.spawnSync(
     [
@@ -110,6 +120,7 @@ if (import.meta.main) {
     );
     process.exit(1);
   }
-  writeFileSync(OUT, nullableRpcArgs(local ? formatted(stdout) : stdout));
+  const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
+  writeFileSync(OUT, nullableRpcArgs(local ? keepInternals(formatted(stdout), current) : stdout));
   console.log(`✓ ${OUT} regenerated from ${local ? "the local stack" : "prod"}.`);
 }

@@ -33,12 +33,14 @@ esac
 
 cmd=$(jq -r '.tool_input.command // ""' <<<"$input")
 b='(^|[^[:alnum:]_.-])'
+# Global flags between supabase and its subcommand: --yes, --workdir <dir>, --agent=no.
+g='(--?[[:alnum:]][[:alnum:]-]*(=[^[:space:]]+|[[:space:]]+[^-[:space:]][^[:space:]]*)?[[:space:]]+)*'
 patterns=(
   "${b}wrangler[[:space:]]+((pages|versions)[[:space:]]+)?deploy"
   "${b}wrangler[[:space:]]+(rollback|secret[[:space:]]+put|versions[[:space:]]+upload)"
   "${b}scripts/release/canary\.ts[[:space:]]+(run|abort)"
-  "${b}supabase[[:space:]]+(db[[:space:]]+push|functions[[:space:]]+deploy|secrets[[:space:]]+set|link)"
-  "${b}supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--(linked|remote)"
+  "${b}supabase[[:space:]]+${g}(db[[:space:]]+push|functions[[:space:]]+deploy|secrets[[:space:]]+set|link)"
+  "${b}supabase[[:space:]]+${g}(db[[:space:]]+(query|reset)|migration[[:space:]]+(up|down|repair))([[:space:]].*)?--(linked|remote|project-ref|db-url)"
   "${b}gh[[:space:]]+(workflow[[:space:]]+run|release[[:space:]]+create)"
   "${b}gh[[:space:]]+api([[:space:]].*)?/dispatches"
   "${b}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]].*)?[[:space:]](--tags|--follow-tags|(refs/tags/|tags/)?v[0-9])"
