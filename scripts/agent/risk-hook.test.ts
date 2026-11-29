@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,6 +11,19 @@ import {
   type RiskDecision,
   runShadow,
 } from "./risk-hook";
+
+function spawnText(
+  cmd: string[],
+  o: { input?: string; env?: Record<string, string | undefined>; cwd?: string; timeout?: number },
+) {
+  const r = Bun.spawnSync(cmd, {
+    stdin: o.input === undefined ? undefined : Buffer.from(o.input),
+    env: o.env,
+    cwd: o.cwd,
+    timeout: o.timeout,
+  });
+  return { status: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
+}
 
 // The Haiku risk hook in shadow (HV-24, specs/harness-v3.md AC36): it logs a decision
 // for prod-touching commands and risky edits and never returns a block.
@@ -34,6 +46,8 @@ describe("classify", () => {
     ["supabase db push", "supabase-cloud"],
     ["bunx supabase functions deploy moduo-mcp", "supabase-cloud"],
     ["supabase db query --linked 'select 1'", "supabase-cloud"],
+    ["supabase db query --remote 'select 1'", "supabase-cloud"],
+    ["supabase db dump --remote=abcdefghijklmnopqrst -f x.sql", "supabase-cloud"],
     ["cd infra && bunx wrangler deploy", "wrangler"],
     ["gh workflow run deploy-prod.yml", "gh-write"],
     ["gh pr merge 12 --merge", "gh-write"],
@@ -47,6 +61,10 @@ describe("classify", () => {
     ["bash -c 'supabase db push'", "supabase-cloud"],
     ["bunx supabase@latest db push", "supabase-cloud"],
     ["supabase migration up --linked", "supabase-cloud"],
+    ["supabase migration up --remote", "supabase-cloud"],
+    ["supabase migration down --remote --yes", "supabase-cloud"],
+    ["supabase db query --project-ref abcdefghijklmnopqrst 'select 1'", "supabase-cloud"],
+    ["supabase --yes db query --remote -f x.sql", "supabase-cloud"],
     ["supabase functions delete x", "supabase-cloud"],
     ["bunx wrangler@4 deploy", "wrangler"],
     ["wrangler --env production deploy", "wrangler"],
@@ -68,6 +86,7 @@ describe("classify", () => {
     "git push --force-with-lease origin t/mike/x",
     "bun run verify",
     "supabase status",
+    "supabase db query 'select 1'",
     "psql postgresql://postgres@127.0.0.1:54322/postgres -1 -f x.sql",
     "gh pr view 12",
     "git log --oneline mike",
@@ -297,7 +316,7 @@ describe("the hook process", () => {
     delete env.MODUO_RISK_HOOK_CHILD;
     delete env.MODUO_RISK_HOOK;
     Object.assign(env, extra);
-    return spawnSync("bun", [HOOK], { input, encoding: "utf8", env, timeout: 30_000 });
+    return spawnText(["bun", HOOK], { input, env, timeout: 30_000 });
   };
   const logRows = () => readDecisions(path.join(dir, "log", "risk.jsonl"));
 
@@ -343,9 +362,8 @@ describe("the hook process", () => {
     ])
       delete env[k];
     const input = JSON.stringify({ ...bash("git push --tags"), cwd: dir });
-    const out = spawnSync("bun", [HOOK], {
+    const out = spawnText(["bun", HOOK], {
       input,
-      encoding: "utf8",
       env,
       cwd: dir,
       timeout: 30_000,
@@ -356,9 +374,7 @@ describe("the hook process", () => {
 
   it("writes the log owner-only", () => {
     run(JSON.stringify(bash("git push --tags")), fakeClaude(`echo '{"decision":"allow"}'`));
-    const mode = spawnSync("stat", ["-f", "%Lp", path.join(dir, "log", "risk.jsonl")], {
-      encoding: "utf8",
-    });
+    const mode = spawnText(["stat", "-f", "%Lp", path.join(dir, "log", "risk.jsonl")], {});
     if (mode.status === 0) expect(mode.stdout.trim()).toBe("600");
     else expect(readFileSync(path.join(dir, "log", "risk.jsonl"), "utf8")).toContain('"v":1');
   });

@@ -13,12 +13,12 @@ W=.claude/worktrees/routine-numbers
 cd "$W"
 git checkout --quiet --detach origin/mike
 bun install --frozen-lockfile >/dev/null
-bun run numbers
+bun run numbers -- --save /tmp/numbers.md
 ```
 
-`bun run numbers` computes last week's numbers (Mon–Sun UTC) from GitHub, git and Entire, prints the note and writes it to Moduo under "Harness weekly numbers" with `MODUO_MCP_KEY`; a re-run for the same week updates that note. It needs `gh` signed in. It takes two to three minutes.
+`bun run numbers` computes last week's numbers (Mon–Sun UTC) from GitHub, git and Entire and prints and saves the note. It needs `gh` signed in and takes two to three minutes. Then, in the same worktree, write it to Moduo under "Harness weekly numbers" through the moduo connector: `bun run numbers -- --write /tmp/numbers.md --moduo /tmp/moduo-numbers.json`. If it exits 3, it printed the Moduo connector calls it still needs: make each with the moduo connector's tool of that name, record each answer with the `connector-bridge.ts record` line it prints, and run the same command again until it exits 0. A re-run for the same week updates that note.
 
-Rules: never commit, push, pull into or reset the main checkout, never delete or push `refs/entire/*`, and never edit files. If `MODUO_MCP_KEY` is missing or `gh` isn't signed in, stop and say so; don't work around it.
+Rules: never commit, push, pull into or reset the main checkout, never delete or push `refs/entire/*`, and never edit files. If the moduo connector isn't available or `gh` isn't signed in, stop and say so; don't work around it.
 
 ## Report (your last message)
 

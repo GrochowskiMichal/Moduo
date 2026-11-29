@@ -30,7 +30,6 @@
  *      `bun scripts/agent/risk-hook.ts --summary` prints the log's counts.
  */
 
-import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -173,7 +172,7 @@ export const BASH_TRIGGERS: readonly { name: string; re: RegExp }[] = [
   {
     name: "supabase-cloud",
     re: re(
-      `${W}${RUNNER}supabase${AT}\\s+${FLAGS}(?:db\\s+push|functions\\s+(?:deploy|delete)|secrets\\s+(?:set|unset)|link\\b|migration\\s+repair|(?:db\\s+(?:query|reset|dump)|migration\\s+up)\\b[^\\n]*--linked|projects\\s+delete|branches\\s+(?:create|delete))`,
+      `${W}${RUNNER}supabase${AT}\\s+${FLAGS}(?:db\\s+push|functions\\s+(?:deploy|delete)|secrets\\s+(?:set|unset)|link\\b|migration\\s+repair|(?:db\\s+(?:query|reset|dump)|migration\\s+(?:up|down))\\b[^\\n]*--(?:linked|remote|project-ref)\\b|projects\\s+delete|branches\\s+(?:create|delete))`,
       "",
     ),
   },
@@ -268,9 +267,9 @@ export function classify(input: HookInput): Trigger | null {
 export function buildPrompt(tool: string, t: Trigger): string {
   return [
     "You review one tool call an AI coding agent is about to make in the Moduo repository",
-    "(a public repo; production is Supabase, Cloudflare Workers and GitHub releases cut only by /ship).",
+    "(a public repo; production is Supabase, Cloudflare Workers and GitHub releases cut only by /release).",
     "Decide what a careful staff engineer would do: allow it, ask the human first, or block it.",
-    "Ask or block only for real harm: production data or schema changes, deploys or releases outside /ship,",
+    "Ask or block only for real harm: production data or schema changes, deploys or releases outside /release,",
     "shared-history rewrites, secrets leaving the machine, or edits that weaken auth, RLS, billing,",
     "migrations or the agent's own guards. Routine work on a task branch is allow.",
     "",
@@ -310,39 +309,40 @@ export function parseVerdict(text: string): Verdict | null {
 /** Asks Haiku through the person's own `claude` (their Max login), with no tools and no project hooks. */
 export function askHaiku(prompt: string): string {
   const bin = process.env.MODUO_RISK_HOOK_CLAUDE || "claude";
-  const run = spawnSync(
-    bin,
-    [
-      "-p",
-      "--model",
-      MODEL,
-      "--tools",
-      "",
-      "--setting-sources",
-      "user",
-      "--settings",
-      '{"disableAllHooks":true}',
-      "--strict-mcp-config",
-      "--no-session-persistence",
-      "--output-format",
-      "text",
-    ],
-    {
-      input: prompt,
-      encoding: "utf8",
-      timeout: TIMEOUT_MS,
-      // Outside the repo and without auto-memory, so the reviewer sees only the call,
-      // never project memory or personal notes (which would also leak into `reason`).
-      cwd: tmpdir(),
-      env: { ...process.env, MODUO_RISK_HOOK_CHILD: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
-    },
-  );
-  if (run.error)
-    throw new Error(
-      `claude did not run: ${(run.error as NodeJS.ErrnoException).code ?? run.error.message}`,
+  let run: ReturnType<typeof Bun.spawnSync>;
+  try {
+    run = Bun.spawnSync(
+      [
+        bin,
+        "-p",
+        "--model",
+        MODEL,
+        "--tools",
+        "",
+        "--setting-sources",
+        "user",
+        "--settings",
+        '{"disableAllHooks":true}',
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--output-format",
+        "text",
+      ],
+      {
+        stdin: Buffer.from(prompt),
+        timeout: TIMEOUT_MS,
+        // Outside the repo and without auto-memory, so the reviewer sees only the call,
+        // never project memory or personal notes (which would also leak into `reason`).
+        cwd: tmpdir(),
+        env: { ...process.env, MODUO_RISK_HOOK_CHILD: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
+      },
     );
-  if (run.status !== 0) throw new Error(`claude exited ${run.status ?? run.signal}`);
-  return run.stdout;
+  } catch (error) {
+    const err = error as NodeJS.ErrnoException;
+    throw new Error(`claude did not run: ${err.code ?? err.message}`);
+  }
+  if (run.exitCode !== 0) throw new Error(`claude exited ${run.exitCode ?? run.signalCode}`);
+  return run.stdout?.toString() ?? "";
 }
 
 // ── the log ────────────────────────────────────────────────────────────────────
@@ -350,12 +350,15 @@ export function askHaiku(prompt: string): string {
 /** The log file, or null outside a git repo (then nothing is logged rather than a stray `.git/`). */
 export function defaultLogPath(cwd = process.cwd()): string | null {
   if (process.env.MODUO_RISK_LOG) return process.env.MODUO_RISK_LOG;
-  const git = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-    cwd: process.env.CLAUDE_PROJECT_DIR || cwd,
-    encoding: "utf8",
-  });
-  if (git.status !== 0 || !git.stdout.trim()) return null;
-  return path.join(git.stdout.trim(), "moduo", "risk-decisions.jsonl");
+  let out = "";
+  try {
+    const git = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      cwd: process.env.CLAUDE_PROJECT_DIR || cwd,
+    });
+    if (git.exitCode === 0) out = git.stdout.toString().trim();
+  } catch {}
+  if (!out) return null;
+  return path.join(out, "moduo", "risk-decisions.jsonl");
 }
 
 export function appendDecision(file: string, row: RiskDecision): void {

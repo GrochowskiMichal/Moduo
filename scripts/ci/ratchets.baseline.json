@@ -2,7 +2,6 @@
   "sizeLimit": 32768,
   "complexityLimit": 15,
   "size": {
-    ".claude/skills/product-lab/scripts/lab.mjs": 40059,
     "apps/app/src/features/calendar/ui/booking-link-dialog.tsx": 33840,
     "apps/app/src/features/calendar/ui/calendar-grid.tsx": 42404,
     "apps/app/src/features/chat/files/files.test.ts": 32872,
@@ -40,6 +39,7 @@
     "apps/app/src/routes/pages/contacts-page.tsx": 33011,
     "apps/desktop/src-tauri/src/commands/caldav.rs": 33474,
     "apps/desktop/src-tauri/src/store_redb/mod.rs": 46031,
+    "apps/landing_awwwards/src/data/site.ts": 61573,
     "supabase/functions/_shared/account-erasure.test.ts": 40575,
     "supabase/functions/_shared/contracts/vocabularies.test.ts": 34466,
     "supabase/functions/_shared/description-markdown.ts": 35789,
@@ -49,24 +49,6 @@
     "supabase/functions/moduo-mcp/tasks-v3.test.ts": 64176
   },
   "complexity": {
-    ".claude/skills/product-lab/scripts/lab.mjs": {
-      "easingClass": 17,
-      "step": 33
-    },
-    ".claude/skills/product-lab/scripts/lib/probe.mjs": {
-      "inventory>map(cb)": 24,
-      "pageInfo": 24
-    },
-    ".claude/skills/product-lab/scripts/lib/report.mjs": {
-      "gates": 31,
-      "measurementsMd": 18
-    },
-    ".claude/skills/product-lab/scripts/lib/tokens.mjs": {
-      "harvest": 42,
-      "resolveTokens": 24,
-      "score": 33,
-      "score>classify": 78
-    },
     "apps/app/public/push-display.js": {
       "<anonymous>>pushDisplay": 17
     },
@@ -925,6 +907,48 @@
       "cssBlocks": 26,
       "stripComments": 18
     },
+    "apps/landing_awwwards/scripts/typeface-data.mjs": {
+      "plist>value": 18
+    },
+    "apps/landing_awwwards/src/dev/devtools.ts": {
+      "render>draw#3": 18
+    },
+    "apps/landing_awwwards/src/lib/specimen.ts": {
+      "cast": 46
+    },
+    "apps/landing_awwwards/src/lib/typeface-plate.ts": {
+      "wordPlate>line.glyphs.map(cb)": 18
+    },
+    "apps/landing_awwwards/src/lib/typeface.ts": {
+      "kerning": 24
+    },
+    "apps/landing_awwwards/src/motion/bento.ts": {
+      "startBento>onPage(cb)": 17
+    },
+    "apps/landing_awwwards/src/motion/colophon.ts": {
+      "story>strokeAt": 19
+    },
+    "apps/landing_awwwards/src/motion/dusk-words.ts": {
+      "makeWords>show": 25
+    },
+    "apps/landing_awwwards/src/motion/first-light.ts": {
+      "mount": 17,
+      "mount>tick": 23
+    },
+    "apps/landing_awwwards/src/motion/interlock.ts": {
+      "startInterlock>onPage(cb)>apply": 62,
+      "startInterlock>onPage(cb)>apply>caps.forEach(cb)": 16,
+      "startInterlock>onPage(cb)>tick": 20
+    },
+    "apps/landing_awwwards/src/motion/modules.ts": {
+      "startModules>onPage(cb)>draw": 19
+    },
+    "apps/landing_awwwards/src/motion/pages/help.ts": {
+      "startHelp>onPage(cb)>run": 43
+    },
+    "apps/landing_awwwards/src/motion/pages/login.ts": {
+      "startLogin>onPage(cb)>draw": 27
+    },
     "infra/turbo-cache/src/index.ts": {
       "handle": 38
     },
@@ -1014,26 +1038,20 @@
       "planEmails": 26
     },
     "supabase/functions/booking-google-connect/index.ts": {
-      "Deno.serve(cb)": 26
+      "withAppCors(cb)": 22
     },
     "supabase/functions/booking-public/index.ts": {
       "busyIntervals": 26,
       "Deno.serve(cb)": 154
     },
     "supabase/functions/booking-zoom-connect/index.ts": {
-      "Deno.serve(cb)": 29
+      "withAppCors(cb)": 25
     },
     "supabase/functions/calendar-google-web/index.ts": {
-      "Deno.serve(cb)": 25
+      "withAppCors(cb)": 20
     },
     "supabase/functions/create-checkout-session/index.ts": {
-      "Deno.serve(cb)": 45
-    },
-    "supabase/functions/create-portal-session/index.ts": {
-      "Deno.serve(cb)": 18
-    },
-    "supabase/functions/delete-account/index.ts": {
-      "Deno.serve(cb)": 17
+      "withAppCors(cb)": 24
     },
     "supabase/functions/manage-integration/index.ts": {
       "Deno.serve(cb)": 23
