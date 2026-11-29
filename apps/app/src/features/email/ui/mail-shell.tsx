@@ -575,7 +575,7 @@ export function MailShell({
     [act, keyFor, onIntent],
   );
 
-  const cur = () => targets(live.current.sel);
+  const cur = () => found.targets(targets(live.current.sel));
   const toggleKind = (
     on: MailOpInput["kind"],
     off: MailOpInput["kind"],

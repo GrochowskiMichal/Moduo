@@ -234,6 +234,39 @@ describe("Mail's search (flag on)", () => {
     expect(document.querySelector("[data-reader-v4]")).toBeTruthy();
   });
 
+  it("an empty field leaves the place's list as it was (Cards)", async () => {
+    const { store } = await mount();
+    act(() => store.setState((st) => ({ behavior: { ...st.behavior, inbox: "cards" } })));
+    await settle();
+    expect(document.querySelectorAll("[data-card]").length).toBeGreaterThan(0);
+    press("/");
+    await settle();
+    expect(document.activeElement).toBe(field());
+    expect(document.querySelectorAll("[data-card]").length).toBeGreaterThan(0);
+  });
+
+  it("a file's conversation, once opened, takes the keys (e is Done on it)", async () => {
+    const { engine } = await mount({ extra: ["searchFiles"] });
+    const applied: string[][] = [];
+    const apply = engine.applyOp.bind(engine);
+    engine.applyOp = (input) => {
+      applied.push(input.threadIds);
+      return apply(input);
+    };
+    act(() => void requestModuleSearch());
+    await settle();
+    fireEvent.click(screen.getByText("Files"));
+    await searched();
+    press("e");
+    await settle();
+    expect(applied).toEqual([]);
+    press("Enter");
+    await settle();
+    press("e");
+    await settle();
+    expect(applied).toEqual([["v4:t5"]]);
+  });
+
   it("Esc gives back the place and the selection you came from", async () => {
     await mount();
     fireEvent.click(document.querySelector('[data-thread-id="v4:t3"]')!);

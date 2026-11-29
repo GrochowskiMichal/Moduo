@@ -127,7 +127,9 @@ describe("v4Suggestions", () => {
     const { groups, active } = v4Suggestions("has:pdf ha", ctx, []);
     const filters = groups.find((g) => g.id === "filters")!;
     expect(filters.rows.flat().map((o) => o.text)).toEqual(["has:image", "has:attachment"]);
-    expect(flatSuggestions(groups)[active ?? -1]?.text).toBe("has:image");
+    expect(active).toBeNull();
+    const colon = v4Suggestions("has:pdf has:", ctx, []);
+    expect(flatSuggestions(colon.groups)[colon.active ?? -1]?.text).toBe("has:image");
   });
 
   it("picks: finishes the word being typed, joins the end, or replaces with a recent", () => {
@@ -141,6 +143,24 @@ describe("v4Suggestions", () => {
       applySuggestion("crops", { id: "r", label: "x", text: "from:sam rebrand", whole: true }),
     ).toBe("from:sam rebrand ");
     expect(partialOf("from:ana last w")).toEqual({ partial: "last w", start: 9 });
+  });
+});
+
+describe("v4Suggestions: what ↵ takes", () => {
+  it("highlights a date from four letters and a filter once its colon is typed", () => {
+    const flat = (t: string) => {
+      const { groups, active } = v4Suggestions(t, ctx, []);
+      return active === null ? null : flatSuggestions(groups)[active]!.text;
+    };
+    expect(flat("invoice yes")).toBeNull();
+    expect(flat("invoice to")).toBeNull();
+    expect(flat("invoice has")).toBeNull();
+    expect(flat("invoice yest")).toBe("yesterday");
+    expect(flat("invoice has:")).toBe("has:pdf");
+  });
+
+  it("reads a quoted date word as a word", () => {
+    expect(parseV4Query('"today"', ctx).query.words).toEqual(["today"]);
   });
 });
 

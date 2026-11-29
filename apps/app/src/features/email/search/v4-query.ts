@@ -166,8 +166,10 @@ function liftToken(tok: Token, ctx: V4QueryContext): Lifted | null {
 
 /** Two tokens from `i` that make a two-word plain date ("last week"), else one. */
 function datePhraseAt(toks: readonly Token[], i: number): { phrase: DatePhrase; used: number } {
-  const one = toks[i]?.value.toLowerCase() ?? "";
-  const two = `${one} ${toks[i + 1]?.value.toLowerCase() ?? ""}`;
+  // A quoted word is a word ("today" in quotes searches for it).
+  const word = (t: Token | undefined) => (t && !t.raw.includes('"') ? t.value.toLowerCase() : "");
+  const one = word(toks[i]);
+  const two = `${one} ${word(toks[i + 1])}`;
   if ((DATE_PHRASES as readonly string[]).includes(two))
     return { phrase: two as DatePhrase, used: 2 };
   if ((DATE_PHRASES as readonly string[]).includes(one))
@@ -349,9 +351,13 @@ export function v4Suggestions(
   if (recent.length > 0) groups.push({ id: "recent", rows: recent.map((r) => [r]) });
   // The word being typed starts an option: it is highlighted, so ↵ takes it.
   const flat = flatSuggestions(groups);
-  // A word already finished ("last month") highlights nothing: ↵ runs the search.
+  // The highlight needs a clear start: four letters of a date ("last"), or a filter's
+  // colon ("has:"); a finished word ("last month") highlights nothing, so ↵ runs it.
+  const clear = (s: V4Suggestion) => (s.text.includes(":") ? p.includes(":") : p.length >= 4);
   const hit = p
-    ? flat.findIndex((s) => !s.whole && s.text.toLowerCase().startsWith(p) && s.text !== p)
+    ? flat.findIndex(
+        (s) => !s.whole && s.text.toLowerCase().startsWith(p) && s.text !== p && clear(s),
+      )
     : -1;
   return { groups, active: hit >= 0 ? hit : null };
 }

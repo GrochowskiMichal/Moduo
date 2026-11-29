@@ -84,7 +84,8 @@ export type MailV4CentreProps = {
 };
 
 function ListBody(p: MailV4CentreProps) {
-  if (p.search) return <SearchBody {...p} search={p.search} />;
+  // Only while a query is on: an empty field leaves the place's list as it was.
+  if (p.search?.items) return <SearchBody {...p} search={p.search} />;
   if (p.body.kind === "loading") return <V4SkeletonRows density={p.ctx.density} />;
   if (p.body.kind === "clear") return <V4ClearState facts={p.body.facts} />;
   if (p.body.kind === "other")
@@ -199,7 +200,7 @@ export function MailV4Centre(p: MailV4CentreProps) {
           )}
         >
           <Header {...p} />
-          {p.search ? p.search.lines : p.lines}
+          {p.search?.items ? p.search.lines : p.lines}
           <ListBody {...p} />
         </section>
       ) : null}

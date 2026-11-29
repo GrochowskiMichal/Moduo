@@ -167,13 +167,12 @@ function useFiles(
 ) {
   const [files, setFiles] = useState<{ key: string; entries: AttachmentEntry[] } | null>(null);
   const key = on && found?.done ? found.key : null;
-  const rows = found?.rows;
+  const ids = (found?.rows ?? []).slice(0, FILE_THREADS).map((r) => r.threadId);
+  const idsKey = ids.join("|");
   useEffect(() => {
-    if (!engine || !key || !rows) return;
+    if (!engine || !key) return;
     let live = true;
-    void Promise.all(
-      rows.slice(0, FILE_THREADS).map((r) => engine.getThread(r.threadId).catch(() => null)),
-    ).then((threads) => {
+    void Promise.all(ids.map((id) => engine.getThread(id).catch(() => null))).then((threads) => {
       if (!live) return;
       const messages = threads.flatMap((t) =>
         t ? t.messages.map((m) => ({ ...m, threadId: t.row.threadId })) : [],
@@ -186,8 +185,9 @@ function useFiles(
     return () => {
       live = false;
     };
+    // The same conversations aren't read again when mail changes elsewhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, key, rows]);
+  }, [engine, key, idsKey]);
   return files && files.key === key ? files.entries : null;
 }
 
@@ -268,7 +268,8 @@ export function useV4Search(a: {
   const shown = shownResults({ found, key, active, parsed: run, files });
 
   return {
-    enabled: a.enabled,
+    // Without an engine (Mail on the web) there is nothing to search here: ⌘K answers.
+    enabled: a.enabled && !!a.engine,
     open,
     text,
     editing,
@@ -329,6 +330,8 @@ export type V4SearchBinding = {
   selectAll(): boolean;
   /** The conversation the reader shows for the cursor (a file row's own). */
   readerId: string | null;
+  /** What a key acts on: with a file's conversation open, that conversation. */
+  targets(ids: string[]): string[];
 };
 
 /** The Inbox's layouts and tabs step aside while a query is on: results are one list. */
@@ -388,5 +391,9 @@ export function useV4SearchBinding(
       return true;
     },
     readerId: search.active ? search.threadOf(sel.cursor) : sel.cursor,
+    targets: (picked) => {
+      if (!a.fullOpen || !picked.some(isFileRowId)) return picked;
+      return picked.map((id) => search.threadOf(id)).filter((id): id is string => !!id);
+    },
   };
 }
