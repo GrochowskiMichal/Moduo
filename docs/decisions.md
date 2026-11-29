@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-11-29 · The harness reaches Moduo only through the session's OAuth connector; `MODUO_MCP_KEY` is gone, and scripts ask the agent for connector calls (`--moduo <file>`).
 - 2026-11-26 · Releases take about 8–15 minutes, not 35 (up to 25 when desktop builds on GitHub's Mac): the canary soaks 3 minutes in lean mode, desktop builds alongside web, and the release PR's checks count for its merge commit.
 - 2026-11-26 · Claude Ship: the Claude GitHub App is on Moduo with Review on, Steward and Approve off; `ai-review.yml` stays.
 - 2026-11-26 · The release command is `/release`, because Claude Code's own `/ship` took the name.
@@ -117,6 +118,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-11-28 · A native macOS app on GPUI lives in `apps/native`, beside the Tauri app, and replaces it module by module.
 - 2026-11-02 · The Calendar sign-in clients are baked into desktop release builds.
 - 2026-10-20 · The desktop shell is trimmed: 33 dead commands gone, `opt-level = "s"`, the window starts hidden, macOS 14 is the floor, and IMAP/SMTP stay on native-tls for now.
 - 2026-10-19 · Release builds use `lto = true`, `codegen-units = 1` and `strip = true`.
@@ -138,6 +140,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
+- 2026-11-28 · GPUI comes from crates.io, exactly pinned (`gpui-kit = "=0.11.0"` on its `gpui-pre` snapshot), and stays behind one crate, `moduo-ui`.
 - 2026-11-26 · The `scripts/` and `tools/ast-grep` tests run on `bun test`, not Rstest; the app, backend and infra suites stay on Rstest.
 - 2026-10-22 · Biome is gone: `bun lint` (a pinned canary) lints, `bun fmt` formats.
 - 2026-10-22 · Bun 1.4.4: `bun check` type-checks, `bun fmt` formats, Biome only lints (MOD-517). *(partly superseded)*

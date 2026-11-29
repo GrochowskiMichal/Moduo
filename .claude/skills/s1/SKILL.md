@@ -30,7 +30,7 @@ You are planning a Moduo feature with a **product designer, not an engineer**. Y
 - For a UI feature, **reference** the `.design/<module>` briefs and the module contract — don't restate them.
 
 ## 4. Decompose into execution blocks
-- Cut tracer-bullet blocks with explicit blocking edges and write them where [docs/agents/issue-tracker.md](../../../docs/agents/issue-tracker.md) says (the spec's *Execution blocks* table, with the dependencies in its last column), then put them in the Moduo queue with `bun run queue:import specs/<feature>.md`.
+- Cut tracer-bullet blocks with explicit blocking edges and write them where [docs/agents/issue-tracker.md](../../../docs/agents/issue-tracker.md) says (the spec's *Execution blocks* table, with the dependencies in its last column), then put them in the Moduo queue with `bun run queue:import specs/<feature>.md --moduo /tmp/moduo-import.json` (the connector loop, docs/agent-setup.md §Moduo connector).
 - Block-sizing is **your** responsibility: size each block to complete within one execution's context budget, vertical-slice where possible, sequence with dependencies, each self-contained (its behavior + acceptance criteria + tests). Make blocks recoverable — a fresh session must be able to read the block's brief and resume.
 
 ## 5. Definition-of-Ready gate

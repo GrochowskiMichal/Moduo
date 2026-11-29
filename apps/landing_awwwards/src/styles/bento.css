@@ -58,7 +58,7 @@
 }
 .bcard__title {
   font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.625rem);
-  font-weight: var(--w-display);
+  font-weight: var(--w-ui);
   letter-spacing: var(--tr-l);
   line-height: 1.15;
 }
@@ -187,8 +187,8 @@
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 1px;
-  background: var(--c-line-strong);
-  box-shadow: 0 0 0 1px var(--c-line-strong);
+  background: var(--c-line);
+  box-shadow: 0 0 0 1px var(--c-line);
 }
 .lcell {
   position: relative;
@@ -214,7 +214,7 @@
 }
 .lcell__title {
   font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.625rem);
-  font-weight: var(--w-display);
+  font-weight: var(--w-ui);
   letter-spacing: var(--tr-l);
   line-height: 1.15;
 }

@@ -42,6 +42,22 @@ function steps(text: string): string[] {
 }
 
 describe("workflows", () => {
+  it("pins one Supabase CLI version, on the major stack.sh asks for", () => {
+    // CLI 3 changed where an unmarked db command goes (the local stack, not the linked
+    // project) and what the prod snapshot needs (--remote, --read-only), so CI's CLI and
+    // the scripts move together.
+    const pins = workflows.flatMap(({ file, text }) =>
+      steps(text)
+        .filter((step) => /uses:\s*supabase\/setup-cli@/.test(step))
+        .map((step) => ({ file, version: step.match(/^\s+version:\s*(\S+)/m)?.[1] })),
+    );
+    expect(pins.length).toBeGreaterThan(0);
+    expect([...new Set(pins.map((pin) => pin.version))]).toHaveLength(1);
+    const minimum = read("scripts/local/stack.sh").match(/>= (\d+) \)\)/)?.[1];
+    expect(minimum).toBeDefined();
+    expect(pins[0]?.version?.split(".")[0]).toBe(minimum);
+  });
+
   it("never hides a failing command behind export", () => {
     // `export X="$(cmd)"` returns 0 when cmd fails: assign first, then export.
     const shells = [
@@ -110,6 +126,54 @@ describe("workflows", () => {
     expect(builds.length).toBeGreaterThan(0);
     for (const step of builds) {
       expect(step).not.toMatch(/\bAPPLE_(ID|PASSWORD|CERTIFICATE)\s*:/);
+    }
+  });
+
+  it("runs the native app's gate when apps/native changes", () => {
+    // `bun run verify` covers no Rust: without this job a broken apps/native lands green
+    // (specs/native-foundation.md, NF-2).
+    const checks = code(read(`${workflowDir}/checks.yml`));
+    const jobs = checks.split(/\n(?=  [\w-]+:\n)/);
+    const job = (name: string) =>
+      jobs.find((j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`)) ?? "";
+
+    const paths = job("oracle-paths");
+    expect(paths).toMatch(/native: \$\{\{ steps\.paths\.outputs\.native \}\}/);
+    expect(paths).toMatch(/apps\/native\/\*[^)]*\) native=true/);
+
+    const native = job("native-check");
+    expect(native).toMatch(/if: needs\.oracle-paths\.outputs\.native == 'true'/);
+    // GitHub's Mac, never the self-hosted one: this runs on any push (ci-release.md).
+    expect(native).toMatch(/runs-on: macos-latest/);
+    expect(native).not.toMatch(/self-hosted/);
+    expect(native).toMatch(/working-directory: apps\/native/);
+    expect(native).toMatch(/rust-toolchain\.toml/);
+    for (const command of [
+      "cargo fmt --all --check",
+      "cargo clippy --locked --all-targets -- -D warnings",
+      "cargo test --locked",
+    ]) {
+      expect(native).toContain(command);
+    }
+
+    const gate = job("static-checks");
+    expect(gate).toMatch(/needs: \[[^\]]*\bnative-check\b/);
+    expect(gate).toMatch(
+      /native-check \$\{\{ needs\.oracle-paths\.outputs\.native \}\} \$\{\{ needs\.native-check\.result \}\}/,
+    );
+  });
+
+  it("keeps native:check and the CI job running the same commands", () => {
+    const script = JSON.parse(read("package.json")).scripts["native:check"] as string;
+    const native =
+      code(read(`${workflowDir}/checks.yml`))
+        .split(/\n(?=  [\w-]+:\n)/)
+        .find((j) => j.startsWith("  native-check:\n")) ?? "";
+    for (const command of script
+      .split("&&")
+      .map((c) => c.trim())
+      .filter((c) => c.startsWith("cargo"))) {
+      expect(native).toContain(command);
     }
   });
 });

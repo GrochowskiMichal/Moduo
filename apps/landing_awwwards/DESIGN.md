@@ -128,7 +128,8 @@ visible text.
 - **Three hanging lines: columns 1, 5 and 9.** Every text block starts on one of them, the way
   the mark is three strokes on exact offsets. Phones collapse to one line plus an indent.
 - Section rhythm varies on purpose: full viewport (hero, interlock), airy (statements, 28u),
-  normal (16u), tight (8u, the index and the FAQ).
+  normal (16u), tight (8u, the index and the FAQ). Since 29 November the home page keeps one
+  rhythm instead (§25).
 
 ### Shape
 
@@ -1930,6 +1931,13 @@ Mike's direction: every demo picture on the site shows Moduo's own workspace, th
   **Closed alpha**, **Website**, **Mail**, **Design**, **Release**, **Tasks v2**.
 
 ### The people (the only named humans)
+- **Placeholder names since 28 November 2026 (Mike's ask):** no real founder's name stands in a
+  picture or in the copy that tells a picture's story. Mike Grochowski is **Milo Hartley** (MI,
+  milo@moduo.app) and Maciej Grzywacz is **Mateo Varga** (MA) in every frame, card, widget and
+  use-case page; the roles, the workspace and the week are unchanged. The founders' real names
+  stay where they sign as themselves: the makers section, about, press, the manifesto, the
+  typeface's imprint and the page's structured data. The two entries below are the roles the
+  placeholders play.
 - **Mike Grochowski**: co-founder, CTO; back end and the core (sync, Mail, the desktop app,
   releases). Initials **MI**.
 - **Maciej Grzywacz**: co-founder; product, design and front end (the mark, the UI, Modus
@@ -2695,5 +2703,72 @@ the first screen; Dusk's files stay until Mike drops them.
   because Safari sets Oudom wider.
 - **Frames:** the switcher now shows only the workspace's logo (Moduo's mark, no box), its name
   and the chevron, as in the app. The separate company mark is gone from every frame.
-- **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows out of the
-  header's own (`SCENE_HEIGHT_SVH` = 100 + `SCENE_SVH`).
+- **The interlock** (`Scene.astro`) runs without a hero lead now: the mark grows from the
+  app's own on the laptop's screen (below; first from the header's).
+- **The seam** (hero into interlock, fixed the same day): the hero is the scene's first screen
+  (`Scene.astro` renders `Hero.astro` in its hero slot), not a section before it. As a section
+  before it, the scene only started a full screen down: the hero scrolled off, the header had
+  stepped aside, and the mark appeared on a black screen out of a bar that was gone. Now the
+  first scroll takes the header's mark on its own pixels: it drops out of the bar and grows
+  over the hero, inverting what it crosses, while the hero holds where it stands and fades
+  (`P.heroOut` in `motion/interlock.ts`, timed so the hero is still there under the growing
+  mark and gone once it has grown). Scrolling back returns the mark to the bar and the hero to
+  the screen.
+  - A hero taller than the screen (a phone, or a window under 520 px) is scrolled through
+    first: the stage sits over its last screen (`margin-top: -100svh`) and the scene's scroll
+    starts when the hero's foot reaches the screen's. The bar waits for that before it steps
+    aside (`motion/header.ts`), and the hero is cut at the bar's foot while the bar is clear.
+  - The scene's height is the hero's own plus `SCENE_SVH` (a spacer), so nothing is measured
+    in script before the first paint.
+  - `/#interlock` lands on the plate (`PLATE_AT` of the scene's scroll), not on the hero.
+- **The mark starts on the laptop's screen** (Mike's ask, the same day): the scene takes the
+  app's own mark, the workspace switcher's at the screen's top left, not the header's. The
+  header keeps its mark and stays as it is (solid past the top, stepping aside on the way
+  down); nothing drops out of the bar and nothing of the hero is cut.
+  - The screen leans (the lid's 23° in perspective), so the mark does too. The driver reads
+    three corners of the artwork where the browser has put them (`motion/scene-mark.ts`: three
+    dots in the mark's own units, read back in client px), starts the canvas on those pixels
+    with the same lean, and stands the mark up over the first half of its growth, so it lifts
+    off the glass and faces the visitor. While the scene has it, every frame's copy on the
+    screen is hidden (`.hero.is-lent`); back at the top the screen draws it again.
+  - A frame coming up or going back sits a few px off its place (the switch's 0.988 scale), so
+    the mark is read from the frame that shows most, again each frame until it starts to grow.
+  - A hero with no app on it still gets the header's mark (the drop out of the bar, the cut at
+    the bar's foot on a phone); a hero with a monument, its own.
+  - Not checked in Safari itself. Playwright's WebKit reports the screen leaning, to the same
+    px as Chromium, but draws it flat, so there the canvas lands about 3 px off the drawn mark.
+
+## 25. The home page at the hero's pace (29 November 2026)
+
+Mike's ask: the hero (§24) has room around everything and reads calmer and more professional
+than the page under it, so the rest of the home page follows it. Nothing moved or left; the
+sections keep their order, grid and pictures.
+
+- **One voice for titles.** Every section title on the home page is now `t-l` at weight 400
+  (46 px at 1440), the size the scene's beats and the modules' names already had and a step from
+  the hero's 40 px line. Before, eight titles were `t-xl` at weight 600 (80 px): "Then the next
+  email", AI, Home, Yours, the refusals, Plans, Makers and Questions. No title on the page is
+  bold any more.
+- **Two tones where a title has two sentences**, as the hero's line: "Bring any AI." in Paper,
+  "It only sees what you allow." in Mist (`ai.title` and `ai.titleRest` in `data/site.ts`).
+- **Leads at reading size.** A section's lead is body size in Mist on the third hanging line,
+  as the scene's beats set theirs. Before it was `t-m` (25 px).
+- **One rhythm**, two tokens in `tokens.css`: `--sec` (12u, 160 px at 1440, 96 px on a phone)
+  above and below every section, so two sections stand 320 px apart; `--sec-head` (7u, 93 px)
+  between a section's words and its picture. Before, sections stood 160 to 290 px apart and the
+  FAQ sat 80 px over the footer.
+- **Smaller things, quieter:**
+  - Card and cell titles (`bento.css`), plan names and the makers' names: weight 500, not 600.
+  - The ledger's hairlines and the plans' top rule: `--c-line`, not `--c-line-strong`. The
+    picked plan's rule is 1 px.
+  - Prices: `t-l` at weight 400, not `t-xl` at 600.
+  - The refusals: the struck lines one step under the title (33 px), what we do instead at body
+    size in Paper. The title wraps to two lines so it keeps clear of the list.
+  - The footer's address: weight 400.
+- **Shared parts.** `Plans.astro` keeps its display size and spacing as a page's opening
+  (`/pricing`, `headingLevel="h1"`); only the prices, plan names and rules changed there.
+  `Faq.astro` lost its `size` prop (the home page was the only "xl") and takes `airy` for the
+  home page's spacing. The inner pages' FAQ is as it was.
+- **Not done:** the inner pages (module pages, security, about and the rest) still open with
+  `t-mega` names and `t-xl` bold section titles. They are the next pass if Mike wants the
+  whole site at this pace.

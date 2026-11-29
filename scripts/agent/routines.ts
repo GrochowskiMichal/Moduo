@@ -19,7 +19,8 @@
  *   bug <seed> <title> [file]     file a confirmed variant as a `bug` task in the Moduo project
  *
  * Nothing here creates a schedule: `body` and `task` print what a person creates (docs/agent-setup.md
- * §Routines). Moduo writes go through the connector with the agent's own key (MODUO_MCP_KEY), and
+ * §Routines). Moduo writes go through the session's moduo connector (`--moduo <file>`,
+ * connector-bridge.ts: exit 3 lists the calls the agent makes, then it runs the command again), and
  * every body passes numbers.ts's `assertPublishable` first: the repo and the workspace are shared.
  * Run with bun (extensionless imports, like numbers.ts).
  */
@@ -27,6 +28,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { bridgeFile, exitIfMissing, moduoFile, NeedCall } from "./connector-bridge";
 import type { Rpc } from "./moduo-sync";
 import { assertPublishable, isoDay, weekWindow, type Window } from "./numbers";
 import { expired, globToRegExp, loadRules, type Rule } from "./rules";
@@ -53,8 +55,22 @@ export interface Routine {
   needs: string[];
 }
 
-const WRITE_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep"];
-const CLOUD_KEY = "MODUO_MCP_KEY in the cloud environment (a dedicated agent key, see §Routines)";
+/** The Moduo claude.ai connector's tool prefix (a routine writes to Moduo only through it). */
+export const MODUO_CONNECTOR = "mcp__claude_ai_Moduo";
+const moduoTools = (...names: string[]) => names.map((n) => `${MODUO_CONNECTOR}__${n}`);
+/** What routine post / note / bug ask the agent to call (routines.ts, numbers.ts writeNote). */
+const MODUO_WRITE_TOOLS = moduoTools(
+  "chat_list_channels",
+  "chat_post",
+  "notes_search",
+  "notes_create",
+  "notes_update",
+  "projects_list",
+  "tasks_create",
+);
+const WRITE_TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", ...MODUO_WRITE_TOOLS];
+const CLOUD_KEY =
+  "the Moduo connector attached to the routine (signed in as the account it writes as, see §Routines)";
 
 export const ROUTINES: readonly Routine[] = [
   {
@@ -86,7 +102,8 @@ export const ROUTINES: readonly Routine[] = [
     model: "claude-haiku-5-5",
     // Read-only by construction: no file edits, and the only Bash it is told to run is this
     // script's GET-only `watch` and the chat `post`.
-    allowedTools: ["Bash", "Read"],
+    // Its one write, the chat post, goes through these two connector tools and no other.
+    allowedTools: ["Bash", "Read", ...moduoTools("chat_list_channels", "chat_post")],
     needs: [
       CLOUD_KEY,
       "network access to app.moduo.app, moduo.app, mcp.moduo.app, *.supabase.co and api.github.com",
@@ -100,7 +117,7 @@ export const ROUTINES: readonly Routine[] = [
     cron: "0 7 * * 1",
     cadence: "Mondays, 07:00 Warsaw, on Mike's Mac (runs on next app launch if it was closed)",
     needs: [
-      "MODUO_MCP_KEY in the desktop app's environment (Notes at Edit)",
+      "the moduo connector signed in on that Mac (Notes at Edit)",
       "`gh` signed in",
       "the Entire checkpoint refs in the main checkout (Mike's Mac only)",
     ],
@@ -619,12 +636,26 @@ async function readBody(file: string | undefined): Promise<string> {
   return await new Response(Bun.stdin.stream()).text();
 }
 
-async function moduo(): Promise<Rpc> {
-  const key = process.env.MODUO_MCP_KEY ?? "";
-  if (!key)
-    throw new Error("MODUO_MCP_KEY is not set (the agent's own Moduo key); nothing was written.");
-  const { connectorRpc } = await import("./moduo-sync");
-  return connectorRpc(process.env.MODUO_MCP_URL || "https://mcp.moduo.app", key);
+/** Runs one Moduo write over the calls file; exits 3 with the calls the agent still has to make. */
+async function viaConnector<T>(rest: string[], write: (rpc: Rpc) => Promise<T>): Promise<T> {
+  const file = moduoFile(rest);
+  if (!file)
+    throw new Error(
+      "pass --moduo <file> to write through the moduo connector; nothing was written.",
+    );
+  const bridge = bridgeFile(file);
+  const out = await write(bridge.rpc).catch((err: unknown) => {
+    if (err instanceof NeedCall) return undefined;
+    throw err;
+  });
+  exitIfMissing(file, bridge);
+  return out as T;
+}
+
+/** The positional arguments, without `--moduo <file>`. */
+function positional(rest: string[]): string[] {
+  const at = rest.indexOf("--moduo");
+  return at < 0 ? rest : [...rest.slice(0, at), ...rest.slice(at + 2)];
 }
 
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
@@ -642,7 +673,7 @@ export const COMMANDS: Record<string, (rest: string[]) => Promise<void>> = {
     print(createBody(r, readPrompt(r.id), { environmentId: flag(rest, "--env") }));
     // The server attaches every claude.ai connector to a new routine, whatever the body says.
     console.error(
-      `${r.id}: after create, run RemoteTrigger update {"clear_mcp_connections": true} and check get shows no connectors (docs/agent-setup.md §Routines).`,
+      `${r.id}: after create, check get shows the Moduo connector and remove every other one (docs/agent-setup.md §Routines).`,
     );
   },
   task: async (rest) => {
@@ -663,21 +694,26 @@ export const COMMANDS: Record<string, (rest: string[]) => Promise<void>> = {
   "retro-facts": async (rest) => {
     console.log(renderRetroFacts(gatherRetro(weekWindow(new Date(), flag(rest, "--week")))));
   },
-  post: async ([channel, file]) => {
+  post: async (rest) => {
+    const [channel, file] = positional(rest);
     if (!channel) throw new Error("post needs a channel name");
-    const id = await postToChannel(await moduo(), channel, (await readBody(file)).trim());
+    const text = (await readBody(file)).trim();
+    const id = await viaConnector(rest, (rpc) => postToChannel(rpc, channel, text));
     console.log(`routine: posted to #${channel} (${id})`);
   },
-  note: async ([title, file]) => {
+  note: async (rest) => {
+    const [title, file] = positional(rest);
     if (!title) throw new Error("note needs a title");
     const { writeNote } = await import("./numbers");
     const body = (await readBody(file)).trim();
-    const done = await writeNote(await moduo(), title, body, RETRO_PARENT);
+    const done = await viaConnector(rest, (rpc) => writeNote(rpc, title, body, RETRO_PARENT));
     console.log(`routine: note ${done.action} in Moduo: "${title}" (${done.id})`);
   },
-  bug: async ([seed, title, file]) => {
+  bug: async (rest) => {
+    const [seed, title, file] = positional(rest);
     if (!seed || !title) throw new Error("bug needs a seed and a title");
-    console.log(await fileBug(await moduo(), seed, title, (await readBody(file)).trim()));
+    const body = (await readBody(file)).trim();
+    console.log(await viaConnector(rest, (rpc) => fileBug(rpc, seed, title, body)));
   },
 };
 
@@ -685,7 +721,7 @@ async function main([cmd, ...rest]: string[]): Promise<void> {
   const run = cmd ? COMMANDS[cmd] : undefined;
   if (!run)
     throw new Error(
-      "usage: bun run routine list | body <id> | task <id> | seed | watch | retro-facts | post <channel> [file] | note <title> [file] | bug <seed> <title> [file]",
+      "usage: bun run routine list | body <id> | task <id> | seed | watch | retro-facts | post <channel> [file] --moduo <calls> | note <title> [file] --moduo <calls> | bug <seed> <title> [file] --moduo <calls>",
     );
   await run(rest);
 }

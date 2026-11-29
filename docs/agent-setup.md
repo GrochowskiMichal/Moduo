@@ -27,12 +27,11 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
   - `guard-prod-db.sh`: asks before any Supabase MCP `apply_migration` / `execute_sql` / `deploy_edge_function`.
   - `guard-design-tokens.sh`: re-runs `lint:tw` + `lint:css` after UI edits, and wakes Claude only on a violation.
   - `notify.sh`: desktop notifications when a block finishes or Claude needs you.
-  - `moduo-report.sh` (in `tools/claude-plugins/moduo-agent/hooks/`): Moduo presence, "online" at session start and "idle" at each stop, on the task this worktree claimed (see §Moduo connector).
   - Entire capture hooks.
   - Every guard fails closed (`onFailure: "block"` with a timeout): a guard that crashes, times out or can't find `jq` blocks the command it guards. All hook tests run in `verify` through `scripts/agent/hooks.test.ts`; the settings contract is `scripts/agent/settings.test.ts`.
 - **Permission modes:** interactive sessions use **auto mode**. Claude Code ignores `defaultMode: "auto"` in project settings, so run `bun run agent:auto-mode` once per machine (writes it to `~/.claude/settings.json`) and pick Auto in the desktop app. Bypass runs only in unattended lanes inside the `srt` sandbox: `bash scripts/agent/lane.sh "<prompt>"` (needs `npm install -g @anthropic-ai/sandbox-runtime`, tested with 0.0.81; profile `.claude/sandbox/lane.srt.json`, lane rules `.claude/settings.lane.json`). **Frozen tests (implement phase):** `bash scripts/agent/lane.sh --implement "<prompt>"` adds `.claude/settings.implement.json` (Edit denied on `**/*.test.*`, `**/*.spec.*`, `supabase/tests/**`, `benchmarks/**`) and `.claude/sandbox/implement.srt.json` (shell writes denied there, macOS only), so the agent can't edit a test while it implements; an interactive session gets the file-tool half with `claude --settings .claude/settings.implement.json`. A one-machine stopgap while you switch: `"env": {"MODUO_ALLOW_BYPASS": "1"}` in your own `.claude/settings.local.json`.
 - **`/release` is user-only** (`disable-model-invocation`): only a person typing it starts a release.
-- **Permissions:** `.env` files can't be read, and production deploys and migrations (`supabase db push`, `supabase db query --linked`, `supabase functions deploy`, `az deployment … create`, Supabase MCP `apply_migration` / `execute_sql` / `deploy_edge_function`) always ask first.
+- **Permissions:** `.env` files can't be read, and production deploys and migrations (`supabase db push`, `supabase db query --remote`, `supabase functions deploy`, `az deployment … create`, Supabase MCP `apply_migration` / `execute_sql` / `deploy_edge_function`) always ask first.
 - **MCP servers** (`.mcp.json`): `supabase` (scoped to the Moduo project) and `moduo`, our own connector at `https://mcp.moduo.app` (see §Moduo connector). A session should see exactly these two; `scripts/agent/mcp-config.test.ts` holds the file to that, and §One Moduo, one Supabase removes the copies that come from elsewhere. Vercel's was removed with Vercel (PLAT-8); Cloudflare is driven by `wrangler` in CI. There is no GitHub MCP: GitHub's server rejects Claude Code's sign-in (no dynamic client registration), and agents use the `gh` CLI for everything GitHub.
 - **Review rules** ([REVIEW.md](../REVIEW.md)) and the risk tiers in `scripts/ci/tier.ts` (the Tier 2 steps are `/s2` step 6).
 
@@ -50,18 +49,18 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
    - **One Moduo, one Supabase:** clean up the duplicate connections once, see §One Moduo, one Supabase.
    - **Storybook MCP** (optional, for UI work): `claude mcp add --transport http storybook http://localhost:6006/mcp`. It works only while `bun run storybook` runs, and gives Claude component docs, props and story previews.
 5. **Trust the project** when Claude Code asks; that installs the project plugins and the Supabase skills marketplace.
-5b. **Moduo connector** (optional, recommended): your agent's key, see §Moduo connector.
+5b. **Moduo connector** (optional, recommended): approve `moduo` and sign in, see §Moduo connector.
 6. **Max plan only:** `/advisor fable`, which lets Fable 5.1 advise Opus 5.5 at decision points (saved in your user settings). On Pro, skip it: Fable bills usage credits there.
 7. **Auto mode** for `/s2` runs (the default for new sessions on Pro and Max). Phone pushes need `agentPushNotifEnabled` / `inputNeededNotifEnabled` plus Remote Control.
 8. **Personal notes** (optional): `docs/local/` (gitignored), or machine-wide rules in `~/.claude/CLAUDE.md`.
 
 ## One Moduo, one Supabase
 
-The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase servers in every session: 471 tools, most of them twice. The project's `.mcp.json` is the one copy we keep: `moduo` at `https://mcp.moduo.app` with your agent's key, and `supabase` scoped to the project. Everything else is personal and lives outside git. **Once per person:**
+The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase servers in every session: 471 tools, most of them twice. The project's `.mcp.json` is the one copy we keep: `moduo` at `https://mcp.moduo.app` (OAuth sign-in, no key), and `supabase` scoped to the project. Everything else is personal and lives outside git. **Once per person:**
 
 1. **The user-level `moduo`** (an old `claude mcp add` in `~/.claude.json`): `claude mcp list` shows it as user scope; remove it with `claude mcp remove moduo --scope user`.
-2. **The API-key connection named "Claude"** in Moduo (**Workspace settings → API keys**): revoke it. Your agent's key (**MichaśAI** / **MaciuśAI**) is the one the project server uses.
-3. **The claude.ai Moduo connector**, if you have one: reconnect it at `https://mcp.moduo.app` (claude.ai → Settings → Connectors). Claude Code then sees the same endpoint as the project's `moduo` and hides the connector (the project entry wins, with your agent's key). A connector still on the old `…supabase.co/functions/v1/moduo-mcp` address is a different endpoint and loads as a second Moduo.
+2. **Old API keys made for agents** in Moduo (**Workspace settings → API keys**: a "Claude" connection, **MichaśAI** / **MaciuśAI**): revoke them, and drop any `MODUO_MCP_KEY` from your shell profile. The project server signs in with OAuth (its connection shows up in the same list).
+3. **The claude.ai Moduo connector**, if you have one: reconnect it at `https://mcp.moduo.app` (claude.ai → Settings → Connectors). Claude Code then sees the same endpoint as the project's `moduo` and hides the connector (the project entry wins). A connector still on the old `…supabase.co/functions/v1/moduo-mcp` address is a different endpoint and loads as a second Moduo.
 4. **Turn off the copies in your gitignored `.claude/settings.local.json`** (`bun run wt` copies it into each new worktree):
    ```json
    {
@@ -79,22 +78,17 @@ The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase
 
 ## Moduo connector (agents phase 0: dogfood)
 
-Our agents track their build work in Moduo through our own connector, `moduo-mcp`: Mike's agent is **MichaśAI**, Maciej's **MaciuśAI**. `/s2` takes the block's task in the dogfood workspace's **Build** project and posts "working · step n of 7" with the draft PR; `/s3` posts "ready" with the PR and a summary, and completes the task after the merge; hand-offs to the other founder are comments on that task, never instructions to their agent ([decision](decisions/workflow.md), 2026-10-20). Without the key, every Moduo step is skipped and nothing else changes.
+Our agents track their build work in Moduo through our own connector, `moduo-mcp`: Mike's agent is **MichaśAI**, Maciej's **MaciuśAI**. `/s2` takes the block's task in the dogfood workspace's **Build** project and posts "working · step n of 7" with the draft PR; `/s3` posts "ready" with the PR and a summary, and completes the task after the merge; hand-offs to the other founder are comments on that task, never instructions to their agent ([decision](decisions/workflow.md), 2026-10-20). Without the connector, every Moduo step is skipped and nothing else changes.
 
 **Once per person:**
 
-1. In the dogfood workspace: **Workspace settings → API keys → New key**. Name it after your agent (**MichaśAI** or **MaciuśAI**, so the trail reads "Mike · via MichaśAI"). Scopes: **Tasks, Notes, Links and Chat at Edit**, everything else **None**. Expiry: **90 days**. Copy the `moduo_sk_…` key; it is shown once.
-2. Export two variables where Claude Code starts (your shell profile, e.g. `~/.zshrc`, or `env` in `~/.claude/settings.json`), **never in the repo**:
-   ```bash
-   export MODUO_MCP_KEY=moduo_sk_…        # the key from step 1
-   export MODUO_AGENT_NAME="MichaśAI"     # or "MaciuśAI": your name on the status line
-   ```
-   Then restart Claude Code (desktop: quit and reopen, so it picks up the profile).
-3. Approve the project's `moduo` server when Claude Code asks (or in `/mcp`). It talks to `https://mcp.moduo.app`, which forwards to the `moduo-mcp` function; then do §One Moduo, one Supabase.
-4. **Check:** ask Claude to call the `moduo` server's `tasks_list` with `assignee: "me"`. Your open tasks come back. A "Missing, invalid, revoked or expired API key" error means the variable didn't reach Claude Code.
-5. When the key expires (90 days), make a new one with the same name and swap the variable.
+1. Approve the project's `moduo` server when Claude Code asks (or in `/mcp`) and sign in to Moduo in the browser it opens. The connector signs in with OAuth: no key, no environment variable. It talks to `https://mcp.moduo.app`, which forwards to the `moduo-mcp` function; then do §One Moduo, one Supabase.
+2. Optional: `export MODUO_AGENT_NAME="MichaśAI"` (or `"MaciuśAI"`) where Claude Code starts, for your name on the status line.
+3. **Check:** ask Claude to call the `moduo` server's `tasks_list` with `assignee: "me"`. Your open tasks come back. If `/mcp` shows `moduo` as needing sign-in, sign in again there.
 
-**Without a key:** the `moduo` server shows as failed in `/mcp` and everything else works. To hide it, add `"disabledMcpjsonServers": ["moduo"]` to `.claude/settings.local.json`.
+**Scripts reach Moduo through the session's connector, never with a key of their own** (decision 2026-11-29 in [decisions/workflow.md](decisions/workflow.md)). A script can't use the session's sign-in, so `bun run queue`, `queue:import`, `numbers -- --write` and `routine post | note | bug` take `--moduo <file>` (`scripts/agent/connector-bridge.ts`): they replay the connector's answers from that file, and when one is missing they print the calls still needed and exit 3. The agent makes each call with the `moduo` tool of the same name, records the answer (`bun scripts/agent/connector-bridge.ts record <file> <tool> '<args>'`, the answer on stdin; a call that failed with `--error '<message>'` instead, never as a plain answer) and runs the command again. Writes are replayed too, so a re-run never repeats one. Use a fresh file for each run: an old one replays old reads. Without `--moduo`, `bun run queue` reads only the specs, open PRs and git history, and says so.
+
+API keys (Workspace settings → API keys) stay a product feature for clients that can't sign in with a browser; the harness doesn't use them, except the CI key `moduo-sync.yml` uses (`MODUO_CI_KEY`).
 
 **Testing the connector itself** runs against the local stack, never the dogfood workspace. Register it only on your machine, named `moduo-local`, with a key made in the local app (`bun run local:up`):
 ```bash
@@ -103,12 +97,11 @@ claude mcp add --scope local --transport http moduo-local http://127.0.0.1:54321
 (`--scope local` keeps it out of git: it lands in your user config for this project, key included, so use a local-stack key only.)
 
 **How the pieces fit** (all in `tools/claude-plugins/moduo-agent/`, laid out as a Claude Code plugin):
-- `.mcp.json`: the `moduo` server. The root `.mcp.json` carries the same entry for phase 0; keep them equal.
+- `.mcp.json`: the `moduo` server (OAuth, no key). The root `.mcp.json` carries the same entry for phase 0; keep them equal.
 - `skills/moduo-agent/SKILL.md`: pick up, checkpoint, needs you, hand back, finish, hand off. `.claude/skills/moduo-agent` links to it; `/s2` and `/s3` follow it.
-- `hooks/moduo-report.sh` (+ `hooks.json` in plugin form): presence. It reads `.claude/MODUO_TASK` (gitignored; written by the skill: `task=MOD-123`, `state=working`, `step`, `steps`) and posts only while the state is `working`, in the background, with the key on stdin. Tests: `hooks/moduo-report.test.sh`, run in verify.
-- Phase 2 (decision A9, needs Maciej) turns the folder into a plugin: add a plugin manifest (`plugin.json` in `.claude-plugin/`) and an entry in `.claude-plugin/marketplace.json`, hold the key as a sensitive plugin setting, and drop the root copies.
+- Phase 2 (decision A9, needs Maciej) turns the folder into a plugin: add a plugin manifest (`plugin.json` in `.claude-plugin/`) and an entry in `.claude-plugin/marketplace.json`, and drop the root copies.
 
-**The queue** is Moduo: one task per open block in the milestone projects, titled `<ID> — <block name>`, tagged `block`, with "blocks" edges for its dependencies (`bun run queue:import`, idempotent). `bun run queue` reads it with your key; GitHub events move each task's stage (`moduo-sync.yml`, the CI key). A task assigned to someone else is left alone.
+**The queue** is Moduo: one task per open block in the milestone projects, titled `<ID> — <block name>`, tagged `block`, with "blocks" edges for its dependencies (`bun run queue:import`, idempotent). `bun run queue --moduo <file>` reads it through your session's connector; GitHub events move each task's stage (`moduo-sync.yml`, the CI key). A task assigned to someone else is left alone.
 
 ## Routines
 
@@ -116,21 +109,21 @@ The learn loop's four scheduled jobs (specs/harness-v3.md HV-22, AC35). The prom
 
 | Routine | Cadence | Where, model | What it does | Needs |
 | --- | --- | --- | --- | --- |
-| Moduo nightly variant hunt (`variant-hunt`) | daily 01:00 UTC | cloud, Opus 5.5 | `bun run routine seed` picks an escape (a new one the night after it lands, else they take turns), then the `variant-hunt` skill; confirmed variants become parked proof tests on a `t/mike/hunt-<date>` draft PR into `mike` and `bug` tasks in the Moduo project. Quiet nights push nothing. | GitHub App, cloud key |
-| Moduo weekly retro (`retro`) | Mondays 08:00 UTC | cloud, Opus 5.5 | `bun run routine retro-facts` (escapes, new gotchas and decisions, path-rule activity over 30 days) plus the weekly numbers; at most three lessons compiled into an ast-grep rule, hook or test, else a path rule with an incident and an expiry; stale or expired path rules deleted in the same draft PR into `mike`; a "Weekly retro · …" note under "Harness weekly retro". | GitHub App, cloud key |
-| Moduo daily prod watch (`prod-watch`) | daily 06:00 UTC | cloud, Haiku 5.5, Bash and Read only | `bun run routine watch` (GET only: app and landing smoke, MCP connector, Supabase auth health, red Actions runs on shared branches, tags and schedules), then a digest of at most 12 lines to the Moduo chat channel `prod-watch`. One line when all is clear, so silence means the watch itself broke. | cloud key, network allowlist, the channel |
-| Moduo weekly numbers (`numbers`) | Mondays 07:00 Warsaw | Mike's Mac, desktop scheduled task | `bun run numbers` in a detached worktree at `origin/mike`. Local because the per-block usage section reads the Entire refs, which are never pushed. | `MODUO_MCP_KEY` in the app's environment, `gh` signed in |
+| Moduo nightly variant hunt (`variant-hunt`) | daily 01:00 UTC | cloud, Opus 5.5 | `bun run routine seed` picks an escape (a new one the night after it lands, else they take turns), then the `variant-hunt` skill; confirmed variants become parked proof tests on a `t/mike/hunt-<date>` draft PR into `mike` and `bug` tasks in the Moduo project. Quiet nights push nothing. | GitHub App, Moduo connector |
+| Moduo weekly retro (`retro`) | Mondays 08:00 UTC | cloud, Opus 5.5 | `bun run routine retro-facts` (escapes, new gotchas and decisions, path-rule activity over 30 days) plus the weekly numbers; at most three lessons compiled into an ast-grep rule, hook or test, else a path rule with an incident and an expiry; stale or expired path rules deleted in the same draft PR into `mike`; a "Weekly retro · …" note under "Harness weekly retro". | GitHub App, Moduo connector |
+| Moduo daily prod watch (`prod-watch`) | daily 06:00 UTC | cloud, Haiku 5.5, Bash and Read only | `bun run routine watch` (GET only: app and landing smoke, MCP connector, Supabase auth health, red Actions runs on shared branches, tags and schedules), then a digest of at most 12 lines to the Moduo chat channel `prod-watch`. One line when all is clear, so silence means the watch itself broke. | Moduo connector, network allowlist, the channel |
+| Moduo weekly numbers (`numbers`) | Mondays 07:00 Warsaw | Mike's Mac, desktop scheduled task | `bun run numbers -- --save`, then `--write` through the connector, in a detached worktree at `origin/mike`. Local because the per-block usage section reads the Entire refs, which are never pushed. | the moduo connector signed in on the Mac, `gh` signed in |
 
-**Read-only prod watch.** It has no file tools, its prompt allows only `watch` and `post`, and the cloud environment holds no Supabase or Cloudflare credentials, so it has no way to migrate or deploy. Its one write path to GitHub is the app's repo access every routine in the environment shares; the repo's guard hooks still apply in the cloud session (no pushes to shared branches, no release tags), and the rulesets hold server-side. Edge Function logs and database advisors aren't in it: they need a Supabase token, and every Supabase token can also write.
+**Read-only prod watch.** It has no file tools, its prompt allows only `watch` and `post`, its only Moduo tools are `chat_list_channels` and `chat_post`, and the cloud environment holds no Supabase or Cloudflare credentials, so it has no way to migrate or deploy. Its one write path to GitHub is the app's repo access every routine in the environment shares; the repo's guard hooks still apply in the cloud session (no pushes to shared branches, no release tags), and the rulesets hold server-side. Edge Function logs and database advisors aren't in it: they need a Supabase token, and every Supabase token can also write.
 
-**Moduo writes** go only through the connector with an agent key (`bun run routine post | note | bug`), and every body passes the same leak check as the numbers note. `post` never creates a channel.
+**Moduo writes** go only through the routine session's Moduo connector (`bun run routine post | note | bug --moduo <file>`), and every body passes the same leak check as the numbers note. `post` never creates a channel.
 
 **Setting them up (Mike, once):**
 
 1. Install the [Claude GitHub App](https://github.com/apps/claude) on `GrochowskiMichal/Moduo` (the hunt and the retro push branches). Done 2026-11-26, through Claude Ship's admin page; that page also has Review on for `Moduo` only (not `moduo-releases`, which never gets PRs), Steward and Approve off. See [agents/models-and-review.md](./agents/models-and-review.md).
-2. Make a Moduo agent key "Routines" (Tasks, Notes and Chat at Edit, nothing else) and add it as `MODUO_MCP_KEY` to the cloud environment "Default" at claude.ai/code. In the same environment, allow network access to `app.moduo.app`, `moduo.app`, `mcp.moduo.app`, `*.supabase.co`, `api.github.com` and the npm registry (or use Full access).
-3. Create each cloud routine from a session in this repo: `bun run --silent routine body <id> > /tmp/<id>.json`, then RemoteTrigger `create` with that file's JSON as the body (or `/schedule` and paste it). `--env <id>` names another environment. **Then strip the connectors:** the server attaches every claude.ai connector you have (Supabase, Stripe, Cloudflare, Resend, Moduo…) to a new routine, even with `mcp_connections: []` in the body, so follow each create with RemoteTrigger `update` and the body `{"clear_mcp_connections": true}`, and check that `get` shows `"mcp_connections": []`. A routine with Supabase or Cloudflare attached is no longer read-only.
-4. Create the local task: `bun run --silent routine task numbers` prints the desktop app's `create_scheduled_task` arguments. Create it as a **Code** tab scheduled task, which runs on the Mac itself; a Cowork task runs in a Linux VM without `gh`, `bun`, the SSH key or `MODUO_MCP_KEY`, and stops. It runs while the app is open, or at the next launch.
+2. Connect Moduo as a claude.ai connector (claude.ai/customize/connectors, `https://mcp.moduo.app`), signed in as the account the routines write as. In the cloud environment "Default" at claude.ai/code, allow network access to `app.moduo.app`, `moduo.app`, `mcp.moduo.app`, `*.supabase.co`, `api.github.com` and the npm registry (or use Full access).
+3. Create each cloud routine from a session in this repo: `bun run --silent routine body <id> > /tmp/<id>.json`, then RemoteTrigger `create` with that file's JSON as the body (or `/schedule` and paste it). `--env <id>` names another environment. **Then strip every connector but Moduo:** the server attaches every claude.ai connector you have (Supabase, Stripe, Cloudflare, Resend, Moduo…) to a new routine, even with `mcp_connections: []` in the body, so follow each create with RemoteTrigger `update` leaving only the Moduo connection, and check that `get` lists Moduo alone. A routine with Supabase or Cloudflare attached is no longer read-only. The routines allow only the Moduo tools they call (`allowed_tools`, from `routines.ts`); after the first run, check with `get` that the connector's tool prefix matches `mcp__claude_ai_Moduo`.
+4. Create the local task: `bun run --silent routine task numbers` prints the desktop app's `create_scheduled_task` arguments. Create it as a **Code** tab scheduled task, which runs on the Mac itself; a Cowork task runs in a Linux VM without `gh`, `bun`, the SSH key or the Moduo connector sign-in, and stops. It runs while the app is open, or at the next launch.
 5. Run each once by hand (RemoteTrigger `run`, or Run now on the task) and check its output: the `prod-watch` post, the "Weekly numbers" note, and the hunt's and retro's run logs (`list_runs`, then `get_run_log`).
 
 Manage them at [claude.ai/code/routines](https://claude.ai/code/routines) and in the desktop app's scheduled tasks. A routine can't be deleted from the API: delete it on that page.

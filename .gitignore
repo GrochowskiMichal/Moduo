@@ -50,6 +50,9 @@ apps/desktop/src-tauri/*.sqlite3
 apps/desktop/src-tauri/*.redb
 apps/desktop/src-tauri/*.redb.lock
 
+# the native (GPUI) app's build output
+apps/native/target/
+
 # Supabase CLI per-machine state (update-check cache, `supabase link` output) — see docs/gotchas/supabase.md
 supabase/.temp/
 
@@ -77,7 +80,7 @@ ds-bundle/
 .design-sync/ds-types/
 .design-sync/*.log
 .claude/SESSION_TITLE
-# The Moduo task this worktree's agent claimed (moduo-agent skill, moduo-report.sh)
+# The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
 .claude/MODUO_TASK
 # /release's one-time release approvals (guard-release.sh), never committed
 .claude/release-approved/

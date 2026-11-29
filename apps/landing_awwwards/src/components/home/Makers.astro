@@ -14,8 +14,8 @@ const photos = { maciej, mike } as const;
   <div class="wrap grid">
     <div class="makers__head">
       <StrokePair class="makers__glyph" size="clamp(2rem, 3.4vw, 3.25rem)" data-join />
-      <h2 class="makers__title t-xl" id="makers-title" data-split>{makers.title}</h2>
-      <p class="makers__text t-m muted" data-reveal>{makers.text}</p>
+      <h2 class="makers__title t-l" id="makers-title" data-split>{makers.title}</h2>
+      <p class="makers__text muted" data-reveal>{makers.text}</p>
       <p class="makers__name t-s" data-reveal>{makers.name}</p>
       <p class="makers__links" data-reveal>
         <a class="makers__more link t-s" href="/about">{makers.more}</a>
@@ -49,7 +49,7 @@ const photos = { maciej, mike } as const;
 
 <style>
   .makers {
-    padding: calc(var(--u) * 8) 0 calc(var(--u) * 6);
+    padding: var(--sec) 0;
   }
   .makers__head {
     grid-column: 1 / span 4;
@@ -99,7 +99,7 @@ const photos = { maciej, mike } as const;
   }
   .maker__name {
     font-size: var(--t-m);
-    font-weight: var(--w-display);
+    font-weight: var(--w-ui);
     letter-spacing: var(--tr-m);
   }
   .maker__quote {

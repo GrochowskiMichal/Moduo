@@ -1,5 +1,5 @@
 ---
-// Mail inbox, Moduo's own (DESIGN.md §15): Maciej's email about the open alpha invite at the top
+// Mail inbox, Moduo's own (DESIGN.md §15): Mateo's email about the open alpha invite at the top
 // (it arrives in chapter 2: .dk.m-new brings its row in, m-glow lights it, m-hover underlines
 // his name, c-id and t-key pop its two chips), then the week's mail. Every row is one block: an avatar on the first line, then name and time,
 // subject, snippet and tags. Rows divide with a hairline at the content's width; a lit row's
@@ -9,7 +9,7 @@ import Widget from "./Widget.astro";
 
 const rows = [
   { av: "WL", c: "amber", n: "Moduo waitlist", t: "Yesterday", s: "9 new sign-ups", p: "Nine people joined the waitlist. Wave one closes Friday.", tag: ["violet", "Open alpha"], unread: true },
-  { av: "MA", c: "violet", n: "Maciej Grzywacz", t: "Yesterday", s: "Re: the mark at 16 px", p: "Both versions attached, dark and light, as SVG.", tag: ["green", "Design"], unread: true, m: "3" },
+  { av: "MA", c: "violet", n: "Mateo Varga", t: "Yesterday", s: "Re: the mark at 16 px", p: "Both versions attached, dark and light, as SVG.", tag: ["green", "Design"], unread: true, m: "3" },
   { av: "AF", c: "blue", n: "Alpha feedback", t: "Tue", s: "Week view starts on Sunday", p: "A tester asks for Monday first in the week view.", tag: ["blue", "Calendar"] },
   { av: "HO", c: "green", n: "Hosting", t: "Tue", s: "Invoice 0142 paid", p: "Payment received for the October plan.", tag: ["teal", "Finance"] },
   { av: "DO", c: "pink", n: "moduo.app", t: "Mon", s: "Domain renews in 30 days", p: "Auto-renew is on. Nothing to do.", tag: ["amber", "Admin"] },
@@ -24,7 +24,7 @@ const rows = [
       <div class="dk-m dk-anna" data-anna>
         <span class="ap-av" style="--c:var(--ap-violet)">MA</span>
         <div class="dk-mb">
-          <p class="dk-ml"><span class="dk-un"></span><span class="dk-mn ap-ell"><span class="dk-whoname" data-who>Maciej Grzywacz</span></span><span class="ap-meta">now</span></p>
+          <p class="dk-ml"><span class="dk-un"></span><span class="dk-mn ap-ell"><span class="dk-whoname" data-who>Mateo Varga</span></span><span class="ap-meta">now</span></p>
           <p class="dk-ms ap-ell">Open alpha invite</p>
           <p class="dk-snip ap-ell">Final copy for the invite is in the note. Can you check the links today?</p>
           <p class="dk-mrow"><span class="ap-ref dk-pop dk-c-chip"><Icon name="contact" />Moduo · Co-founder</span><span class="ap-ref dk-pop dk-t-chip"><Icon name="square-check-big" />Task</span></p>

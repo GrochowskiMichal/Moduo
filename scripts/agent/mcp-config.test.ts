@@ -19,12 +19,8 @@ describe(".mcp.json", () => {
     expect(urls.filter((u) => u.includes("mcp.supabase.com"))).toHaveLength(1);
   });
 
-  it("points moduo at https://mcp.moduo.app with the agent's key from MODUO_MCP_KEY", () => {
-    expect(servers.moduo).toEqual({
-      type: "http",
-      url: "https://mcp.moduo.app",
-      headers: { Authorization: "Bearer ${MODUO_MCP_KEY:-}" },
-    });
+  it("points moduo at https://mcp.moduo.app with no key: the connector signs in with OAuth", () => {
+    expect(servers.moduo).toEqual({ type: "http", url: "https://mcp.moduo.app" });
   });
 
   it("matches the moduo-agent plugin's copy", () => {

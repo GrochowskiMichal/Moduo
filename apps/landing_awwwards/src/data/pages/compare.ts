@@ -26,13 +26,13 @@ export const compare = {
   // The signature: one morning of Moduo's own work, kept in a stack and in Moduo.
   where: {
     title: "One morning, ten copies.",
-    text: "Follow one email from Maciej through a typical stack. Every copy is something you made by hand, and something that can drift from the original.",
+    text: "Follow one email from Mateo through a typical stack. Every copy is something you made by hand, and something that can drift from the original.",
     toggle: { stack: "Your stack", moduo: "Moduo" },
     // Column k is the app (and in Moduo the module) where thing k lives.
     apps: ["Mail", "To-do list", "Notes", "Calendar", "CRM", "Team chat"],
     modules: ["Email", "Tasks", "Notes", "Calendar", "Contacts", "Chat"],
     things: [
-      { name: "Maciej’s email", copies: [1, 4], why: "pasted into a task, logged in the CRM" },
+      { name: "Mateo’s email", copies: [1, 4], why: "pasted into a task, logged in the CRM" },
       {
         name: "The task it became",
         copies: [2, 3],
@@ -40,7 +40,7 @@ export const compare = {
       },
       { name: "The invite note", copies: [3, 5], why: "pasted into the event, shared in chat" },
       { name: "The invite review", copies: [4], why: "logged in the CRM" },
-      { name: "Maciej Grzywacz", copies: [0, 3], why: "a contact in mail, a guest on the call" },
+      { name: "Mateo Varga", copies: [0, 3], why: "a contact in mail, a guest on the call" },
       { name: "The alpha channel", copies: [2], why: "its decision copied into a note" },
     ],
     stackCount: { places: "places", copies: "copies" },

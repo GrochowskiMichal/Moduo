@@ -18,17 +18,18 @@
 // siblings (blocks with the same ID prefix), else in Beta & later; a spec block
 // a commit on HEAD already names is taken as built and not created. Then every
 // dependency whose task is open gets a "blocks" edge (links_create is
-// idempotent). Writes go through the moduo connector with your agent's key
-// (MODUO_MCP_KEY), never the service role.
+// idempotent). Reads and writes go through the session's moduo connector
+// (connector-bridge.ts: `--moduo <file>`, exit 3 with the calls still needed;
+// writes are replayed on the re-run, never repeated), never the service role.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { type Bridge, bridgeFile, exitIfMissing, moduoFile, NeedCall } from "./connector-bridge";
 import { blockIdFromTitle, type Rpc } from "./moduo-sync";
 import {
   FOCUS_NOTE_TITLE,
   idsInHistory,
-  moduoRpcFromEnv,
   openPrs as listOpenPrs,
   parseExecutionBlocks,
   readSpecBlocks,
@@ -230,44 +231,16 @@ export function planImport(input: PlanInput): Step[] {
 
 // ── Applying it ──────────────────────────────────────────────────────────
 
-// Reads, and links_create (idempotent on the server): safe to send twice.
-const RETRYABLE = new Set([
-  "tasks_search",
-  "tasks_get",
-  "projects_list",
-  "notes_list",
-  "links_create",
-]);
-
-/**
- * Retries a read or an edge that timed out (the connector is slow under a burst), twice.
- * A burst can take a call to 7–20 s against `connectorRpc`'s 20 s limit: keep bursts to about four calls.
- */
-export function retryingReads(rpc: Rpc): Rpc {
-  return async (tool, args) => {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await rpc(tool, args);
-      } catch (err) {
-        if (!RETRYABLE.has(tool) || attempt >= 2 || !/timed out|timeout/i.test(String(err)))
-          throw err;
-      }
-    }
-  };
-}
-
 /** Looks every ID up by search (substring over title and description, so filtered here). */
 export async function lookUp(rpc: Rpc, ids: readonly string[]): Promise<Map<string, Lookup>> {
   const out = new Map<string, Lookup>();
   const uniq = [...new Set(ids)];
-  for (let i = 0; i < uniq.length; i += 4) {
-    const batch = uniq.slice(i, i + 4);
-    const rows = await Promise.all(batch.map((q) => rpc("tasks_search", { q, limit: 100 })));
-    batch.forEach((id, j) => {
-      const list = Array.isArray(rows[j]) ? (rows[j] as FoundTask[]) : [];
-      out.set(id, findBlockTask(list, id));
-    });
-  }
+  // All at once: the agent makes the connector calls and paces them (connector-bridge.ts).
+  const rows = await Promise.all(uniq.map((q) => rpc("tasks_search", { q, limit: 100 })));
+  uniq.forEach((id, j) => {
+    const list = Array.isArray(rows[j]) ? (rows[j] as FoundTask[]) : [];
+    out.set(id, findBlockTask(list, id));
+  });
   return out;
 }
 
@@ -352,15 +325,23 @@ export async function applyPlan(
   for (const [id, t] of found) if (typeof t !== "string") handles.set(id, t.handle);
   const run: Run = { rpc, handles, log };
   const tally: Tally = { created: 0, updated: 0, edges: 0, failed: 0 };
+  let waiting = false;
   for (const s of steps) {
     try {
       await applyStep(run, s, tally);
     } catch (err) {
+      // A call still waiting for the connector's answer isn't a failure: the re-run makes it.
+      if (err instanceof NeedCall) {
+        waiting = true;
+        continue;
+      }
       tally.failed++;
       log(`failed ${stepName(s)}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  if (run.importId) await rpc("imports_finish", { import_id: run.importId }).catch(() => undefined);
+  // A finished import takes no more rows: close it only once every write has its answer.
+  if (run.importId && !waiting)
+    await rpc("imports_finish", { import_id: run.importId }).catch(() => undefined);
   return tally;
 }
 
@@ -416,14 +397,12 @@ async function fullDescriptions(
     return [t.handle];
   });
   const out = new Map<string, string>();
-  for (let i = 0; i < toRead.length; i += 4) {
-    await Promise.all(
-      toRead.slice(i, i + 4).map(async (handle) => {
-        const full = (await rpc("tasks_get", { task_id: handle })) as { description?: string };
-        out.set(handle, full.description ?? "");
-      }),
-    );
-  }
+  await Promise.all(
+    toRead.map(async (handle) => {
+      const full = (await rpc("tasks_get", { task_id: handle })) as { description?: string };
+      out.set(handle, full.description ?? "");
+    }),
+  );
   return out;
 }
 
@@ -456,11 +435,23 @@ async function focus(rpc: Rpc, text: string, dryRun: boolean): Promise<void> {
 }
 
 async function main(argv: string[]): Promise<void> {
+  const file = moduoFile(argv);
+  if (!file)
+    throw new Error(
+      "pass --moduo <file>: the import reads and writes through the session's moduo connector.",
+    );
+  const bridge = bridgeFile(file);
+  try {
+    await run(argv, bridge);
+  } catch (err) {
+    if (!(err instanceof NeedCall)) throw err;
+  }
+  exitIfMissing(file, bridge);
+}
+
+async function run(argv: string[], bridge: Bridge): Promise<void> {
   const dryRun = argv.includes("--dry-run");
-  const env = moduoRpcFromEnv();
-  if (!env)
-    throw new Error("MODUO_MCP_KEY is not set: the import writes through your agent's key.");
-  const rpc = retryingReads(env);
+  const rpc = bridge.rpc;
   const focusAt = argv.indexOf("--focus");
   if (focusAt >= 0) return focus(rpc, argv[focusAt + 1] ?? "", dryRun);
   const blocks = blocksFrom(argv);
@@ -482,7 +473,11 @@ async function main(argv: string[]): Promise<void> {
     for (const s of steps) console.log(planLine(s));
     return;
   }
-  const tally = await applyPlan(rpc, steps, found, (l) => console.log(l));
+  const lines: string[] = [];
+  const tally = await applyPlan(rpc, steps, found, (l) => lines.push(l));
+  // Writes still waiting for an answer: ask for them first, print nothing yet.
+  if (bridge.missing.length) return;
+  for (const l of lines) console.log(l);
   console.log(
     `queue:import: ${tally.created} created, ${tally.updated} updated, ${tally.edges} edges, ${tally.failed} failed.`,
   );

@@ -9,6 +9,13 @@ export function startHeader() {
   // (home's Dusk) the bar stays clear until the picture has gone by.
   let last = 0;
   let clearUntil = 40;
+  // Home's scene takes the bar's mark where its hero ends (motion/interlock.ts): one screen in
+  // on a desktop (no scroll), further on a phone, whose hero is taller. The bar stays until then.
+  let awayFrom = 160;
+  const sceneLead = () => {
+    const hero = document.querySelector<HTMLElement>("[data-scene] [data-hero]");
+    return hero ? Math.max(0, hero.offsetHeight - innerHeight) : 0;
+  };
   const solidFrom = () => {
     const hero = document.querySelector<HTMLElement>("[data-light], [data-dusk]");
     const bar = document.querySelector<HTMLElement>(".hdr__in");
@@ -18,13 +25,14 @@ export function startHeader() {
     const root = document.documentElement;
     root.classList.toggle("hdr-solid", y > clearUntil);
     if (Math.abs(y - last) < 6) return;
-    const away = y > 160 && y > last && !root.classList.contains("menu-open");
+    const away = y > awayFrom && y > last && !root.classList.contains("menu-open");
     root.classList.toggle("hdr-away", away);
     last = y;
   });
 
   onPage(() => {
     clearUntil = solidFrom();
+    awayFrom = 160 + sceneLead();
     document.documentElement.classList.remove("hdr-away");
     document.documentElement.classList.toggle("hdr-solid", scrollY > clearUntil);
     const nav = document.querySelector<HTMLElement>(".hdr__nav");

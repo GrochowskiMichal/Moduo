@@ -13,7 +13,7 @@ interface Props {
 }
 const { pic } = Astro.props;
 
-// "{@Maciej Grzywacz}" in a line becomes the app's mention chip.
+// "{@Mateo Varga}" in a line becomes the app's mention chip.
 const rich = (s: string) =>
   s.split(/\{@([^}]+)\}/).map((part, i) => ({ mention: i % 2 === 1, text: part }));
 // The app's initials for the two of us are the first two letters of the first name (MA, MI),

@@ -9,17 +9,17 @@ interface Props {
   text?: string;
   items: readonly { q: string; a: string }[];
   email?: string;
-  /** The home page's display size ("xl"); inner pages set their FAQ as a section ("l"). */
-  size?: "xl" | "l";
+  /** The home page's section: its other sections' room above and below (DESIGN.md §25). */
+  airy?: boolean;
 }
-const { id = "faq", title, text, items, email, size = "l" } = Astro.props;
+const { id = "faq", title, text, items, email, airy = false } = Astro.props;
 const [before, after] = text && email ? text.split(email) : [text, undefined];
 ---
 
-<section class:list={["faq", `faq--${size}`]} id={id} aria-labelledby={`${id}-title`}>
+<section class:list={["faq", airy && "faq--airy"]} id={id} aria-labelledby={`${id}-title`}>
   <div class="wrap grid">
     <div class="faq__head">
-      <h2 class:list={["faq__title", `t-${size}`]} id={`${id}-title`} data-split>{title}</h2>
+      <h2 class="faq__title t-l" id={`${id}-title`} data-split>{title}</h2>
       {
         text && (
           <p class="faq__text muted" data-reveal>
@@ -56,6 +56,9 @@ const [before, after] = text && email ? text.split(email) : [text, undefined];
   .faq {
     padding: calc(var(--u) * 6) 0;
   }
+  .faq--airy {
+    padding: var(--sec) 0;
+  }
   .faq__head {
     grid-column: 1 / span 4;
     display: grid;
@@ -68,13 +71,10 @@ const [before, after] = text && email ? text.split(email) : [text, undefined];
   .faq__text {
     max-width: 24rem;
   }
-  /* The list hangs on line 5, like every side list; a display-size title needs one column more. */
+  /* The list hangs on line 5, like every side list. */
   .faq__list {
     grid-column: 5 / span 8;
     border-top: 1px solid var(--c-line-strong);
-  }
-  .faq--xl .faq__list {
-    grid-column: 6 / span 7;
   }
   .faq__item {
     border-bottom: 1px solid var(--c-line-strong);
@@ -127,12 +127,10 @@ const [before, after] = text && email ? text.split(email) : [text, undefined];
       translate: -12px 0;
     }
   }
-  /* One column on a phone, the home page's display-size FAQ included (its list rule is more
-     specific, so it is named here too). */
+  /* One column on a phone. */
   @media (max-width: 900px) {
     .faq__head,
-    .faq__list,
-    .faq--xl .faq__list {
+    .faq__list {
       grid-column: 1 / -1;
     }
     .faq__list {

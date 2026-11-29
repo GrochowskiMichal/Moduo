@@ -1,7 +1,7 @@
 ---
 // Home: the dashboard, every module's widget on one page (the app's grid of 8 columns, 8 px apart,
 // no side panels): today's tasks, the day's calendar, the inbox, what was linked lately and what
-// the team said, on a morning when Maciej's email has already become a task (it carries the
+// the team said, on a morning when Mateo's email has already become a task (it carries the
 // email) and the prep task already has its slot at 13:00. The hero's window
 // (components/home/HeroWindow.astro), with a focus session running in the bar. On a narrow
 // window Home is one column, the inbox over Tasks, as the app lays it out.
@@ -19,10 +19,10 @@ const day = [
   { h: 0, l: 0.75, t: "Daily check-in", m: "9:00", kind: "event" },
   { h: 1.5, l: 1.25, t: "1.4.1 notes", m: "10:30", kind: "block" },
   { h: 4, l: 0.85, t: "Prep the invite review", m: "13:00", kind: "block" },
-  { h: 5, l: 1, t: "Invite review", m: "14:00 · Maciej Grzywacz", kind: "event" },
+  { h: 5, l: 1, t: "Invite review", m: "14:00 · Mateo Varga", kind: "event" },
 ];
 const mail = [
-  { n: "Maciej Grzywacz", s: "Open alpha invite", t: "9:12", unread: true },
+  { n: "Mateo Varga", s: "Open alpha invite", t: "9:12", unread: true },
   { n: "Alpha feedback", s: "Bug: paste in a table", t: "8:40", unread: true },
   { n: "Moduo waitlist", s: "9 new sign-ups today", t: "8:02" },
 ];
@@ -33,7 +33,7 @@ const mail = [
   home
   shadow
   timer={1452}
-  label="Moduo's Home: today's tasks, one made from Maciej's email and one placed on the calendar at 13:00, beside the day, the inbox, recent links and the team's messages."
+  label="Moduo's Home: today's tasks, one made from Mateo's email and one placed on the calendar at 13:00, beside the day, the inbox, recent links and the team's messages."
 >
   <div class="hf">
     <section class="hf-w hf-tasks">
@@ -127,7 +127,7 @@ const mail = [
       <p class="hf-h">Catch up <span class="ap-muted">2</span></p>
       <div class="hf-msg">
         <span class="ap-av ap-av--24" style="--c:var(--ap-violet)">MA</span>
-        <p class="grow"><span class="ap-med">Maciej Grzywacz</span> <span class="ap-xs ap-subtle">9:24</span><br /><span class="ap-muted hf-say">Old mark or new in the invite?</span></p>
+        <p class="grow"><span class="ap-med">Mateo Varga</span> <span class="ap-xs ap-subtle">9:24</span><br /><span class="ap-muted hf-say">Old mark or new in the invite?</span></p>
       </div>
     </section>
 

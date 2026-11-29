@@ -1,6 +1,6 @@
 ---
 // Every change carries a name: a task's activity as the app lists it, where the assistant's work
-// reads as the person it works for, through the app it came from ("Maciej Grzywacz · via
+// reads as the person it works for, through the app it came from ("Mateo Varga · via
 // Claude Desktop"), in the same neutral style as anyone's (brand §8: no AI color, no sparkle), and its
 // comment reads as written by the app. Beside it, a note the assistant added to, with Undo.
 import "../../styles/frames.css";
@@ -10,9 +10,9 @@ import { ai } from "../../data/pages/ai";
 const n = ai.names;
 const via = "via Claude Desktop";
 const trail = [
-  { who: "You", av: "MI", c: "var(--ap-pink)", what: "created this from Maciej’s email", t: "9:13" },
-  { who: "Maciej Grzywacz", via, av: "MA", c: "var(--ap-violet)", what: "set the due date to Nov 16", t: "9:41" },
-  { who: "Maciej Grzywacz", via, av: "MA", c: "var(--ap-violet)", what: "linked Invite copy", t: "9:41" },
+  { who: "You", av: "MI", c: "var(--ap-pink)", what: "created this from Mateo’s email", t: "9:13" },
+  { who: "Mateo Varga", via, av: "MA", c: "var(--ap-violet)", what: "set the due date to Nov 16", t: "9:41" },
+  { who: "Mateo Varga", via, av: "MA", c: "var(--ap-violet)", what: "linked Invite copy", t: "9:41" },
   { who: "You", av: "MI", c: "var(--ap-pink)", what: "started a focus session", t: "10:02" },
 ];
 ---
@@ -35,7 +35,7 @@ const trail = [
     </div>
 
     <figure class="names__fig" data-reveal="frame">
-      <div class="ap names__pic" role="img" aria-label="A task's activity in Moduo: you created it from Maciej's email; Maciej Grzywacz, via Claude Desktop, set the due date to Friday and linked the invite copy note; Claude Desktop left a comment under its own name. Beside it, a note Maciej's assistant added a line to, with Undo.">
+      <div class="ap names__pic" role="img" aria-label="A task's activity in Moduo: you created it from Mateo's email; Mateo Varga, via Claude Desktop, set the due date to Friday and linked the invite copy note; Claude Desktop left a comment under its own name. Beside it, a note Mateo's assistant added a line to, with Undo.">
         <div class="ap-panel names__task" aria-hidden="true">
           <div class="names__head">
             <span class="ap-proj grow ap-ell"><span class="ap-dot" style="--c:var(--ap-blue)"></span>Open alpha <Icon name="chevron-right" class="ap-i--xs" /> Invite</span>
@@ -70,7 +70,7 @@ const trail = [
           <p class="names__nt">{n.note}</p>
           <p class="names__p ap-muted">Agenda</p>
           <ul class="names__ul">
-            <li>Invite copy, Maciej to sign off</li>
+            <li>Invite copy, Mateo to sign off</li>
             <li>First wave list from the waitlist</li>
           </ul>
           <p class="names__added">
