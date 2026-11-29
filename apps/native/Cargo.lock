@@ -4378,6 +4378,7 @@ dependencies = [
  "jiff",
  "moduo-auth",
  "moduo-config",
+ "moduo-contracts",
  "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",

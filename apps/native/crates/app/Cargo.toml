@@ -32,3 +32,5 @@ tracing-subscriber = { version = "0.3", features = ["fmt"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 moduo-ui = { workspace = true, features = ["test-support"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
+moduo-realtime = { path = "../realtime", features = ["testing"] }
+moduo-contracts = { path = "../contracts" }
