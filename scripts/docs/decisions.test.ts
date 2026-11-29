@@ -1,14 +1,17 @@
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "@rstest/core";
-
 import {
   DecisionsError,
+  FIND_MAX_HITS,
+  findEntries,
   parseArea,
+  pruneArea,
   readAreas,
   renderCurrent,
+  renderFound,
   renderIndex,
   validate,
 } from "./decisions.ts";
@@ -189,6 +192,68 @@ describe("the current view", () => {
     expect(index).toContain("- 2026-10-05 · A rule partly replaced. *(partly superseded)*");
     expect(index).not.toContain("Old rule");
     expect(index).toContain("2 superseded or dropped entries are left out");
+  });
+});
+
+describe("prune", () => {
+  it("deletes superseded entries and the links to them, and leaves a valid log", () => {
+    const areas = [parseArea("things", FLAT), parseArea("sections", SECTIONS)];
+    const gone = new Set(areas.flatMap((a) => a.entries.filter((e) => e.status === "superseded")));
+    expect([...gone].map((e) => e.title)).toEqual(["Old rule."]);
+    const things = pruneArea(areas, areas[0]!, FLAT, gone);
+    expect(things).not.toContain("Old rule.");
+    // The successor no longer names what was removed; a partly superseded entry keeps its link.
+    expect(things).toContain(
+      "- **2026-10-20 · New rule wins.** Replaces the old one.\n  - status: current\n",
+    );
+    expect(things).toContain('  - status: current · by: sections 2026-10-20 "A heading entry"');
+    expect(things).not.toMatch(/\n\n\n/);
+    const after = [
+      parseArea("things", things),
+      parseArea("sections", pruneArea(areas, areas[1]!, SECTIONS, gone)),
+    ];
+    expect(validate(after)).toEqual([]);
+    expect(after[0]?.entries).toHaveLength(areas[0]!.entries.length - 1);
+  });
+});
+
+describe("find", () => {
+  const areas = [parseArea("things", FLAT), parseArea("sections", SECTIONS)];
+
+  it("returns current entries holding every word, title matches first", () => {
+    const found = findEntries(areas, "things", ["rule", "true"]);
+    expect(found.hits.map((e) => e.title)).toEqual([
+      "A rule partly replaced.",
+      "A rule nobody touched.",
+    ]);
+    expect(found.hidden).toBe(0);
+  });
+
+  it("counts superseded and dropped matches without showing them, unless asked", () => {
+    const found = findEntries(areas, "things", ["old"]);
+    expect(found.hits.map((e) => e.title)).toEqual(["New rule wins."]);
+    expect(found.hidden).toBe(1);
+    expect(findEntries(areas, "things", ["old"], { all: true }).hits).toHaveLength(2);
+  });
+
+  it("searches every area for 'all' and names the file and line of each hit", () => {
+    const found = findEntries(areas, "all", ["heading"]);
+    const text = renderFound(found, ["heading"]);
+    expect(text).toMatch(/^docs\/decisions\/sections\.md:\d+\n/);
+    expect(text).toContain("A heading entry");
+  });
+
+  it("says so when nothing matches", () => {
+    expect(renderFound(findEntries(areas, "things", ["zebra"]), ["zebra"])).toMatch(
+      /No current decision/,
+    );
+  });
+
+  it("stays small on the largest real area", () => {
+    const real = readAreas();
+    const found = findEntries(real, "tasks", ["late"]);
+    expect(found.hits.length).toBeLessThanOrEqual(FIND_MAX_HITS);
+    expect(renderFound(found, ["late"]).length).toBeLessThan(5000);
   });
 });
 

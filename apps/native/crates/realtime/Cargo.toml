@@ -1,0 +1,28 @@
+[package]
+name = "moduo-realtime"
+description = "Supabase Realtime (Phoenix channels over a websocket): postgres_changes, heartbeat, rejoin, token refresh. No GPUI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-channel = "0.3"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net"] }
+# The websocket: exactly pinned (no websocket crate was in Cargo.lock before NT-7).
+tracing = "0.1"
+tokio-tungstenite = { version = "=0.30.0", features = ["rustls-tls-native-roots"] }
+url = "2"
+
+[features]
+# The in-process Realtime server, for tests in this and other crates (never in the app).
+testing = []
+
+[dev-dependencies]
+futures = "0.3"
+moduo-realtime = { path = ".", features = ["testing"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }

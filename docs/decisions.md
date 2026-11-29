@@ -4,12 +4,21 @@
 
 The current decisions, one line each, grouped by area, in each area file's order (newest first). Superseded and dropped entries are left out. The full entry lives in the area file linked in each heading; `bun run docs:current <area>` prints an area's current entries in full.
 
-**Adding a decision:** write the full entry at the top of `docs/decisions/<area>.md` (one bold title sentence, then the why and a pointer to the authoritative doc) with `  - status: current` (two spaces in) as its first sub-bullet (a `##` entry takes `status: current` as its first paragraph). When it replaces an earlier entry, add `· supersedes: <area> <date> "<title start>"` to its status line and mark the old one `status: superseded · by: <area> <date> "<title start>"` (when only part of it changes, it stays `current` and takes the same `· by:`). `bun run lint:decisions` checks both ends. Then run `bun run docs:index`. If no area fits, use `product`.
+**Adding a decision:** write the full entry at the top of `docs/decisions/<area>.md` (one bold title sentence, then the why and a pointer to the authoritative doc) with `  - status: current` (two spaces in) as its first sub-bullet (a `##` entry takes `status: current` as its first paragraph). When it replaces an earlier entry, add `· supersedes: <area> <date> "<title start>"` to its status line and mark the old one `status: superseded · by: <area> <date> "<title start>"` (when only part of it changes, it stays `current` and takes the same `· by:`). `bun run lint:decisions` checks both ends. A superseded entry is then deleted with `bun run docs:prune` (git history keeps it; a partly superseded one stays). Then run `bun run docs:index`. If no area fits, use `product`.
 
 > Migration-status clauses inside older entries ("deploy-ready but unapplied") describe the day they were written, not today. Probe the database before treating one as a task. See [decisions/data.md](decisions/data.md).
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-11-29 · The harness reaches Moduo only through the session's OAuth connector; `MODUO_MCP_KEY` is gone, and scripts ask the agent for connector calls (`--moduo <file>`).
+- 2026-11-26 · Releases take about 8–15 minutes, not 35 (up to 25 when desktop builds on GitHub's Mac): the canary soaks 3 minutes in lean mode, desktop builds alongside web, and the release PR's checks count for its merge commit.
+- 2026-11-26 · Claude Ship: the Claude GitHub App is on Moduo with Review on, Steward and Approve off; `ai-review.yml` stays.
+- 2026-11-26 · The release command is `/release`, because Claude Code's own `/ship` took the name.
+- 2026-11-26 · Every spec is removed from the repository; a new feature still gets one, and it is deleted when its blocks ship.
+- 2026-11-26 · `docs/ROADMAP.md` and `specs/BUILD_ORDER.md` are removed; what to build and in what order lives only in the Moduo queue.
+- 2026-11-26 · Six project skills and the product lab are removed.
+- 2026-11-26 · Diet, second pass: the path rules were audited line by line, the router speaks only for the bug and block lanes, superseded decisions and unreferenced shipped specs are deleted. *(partly superseded)*
+- 2026-11-26 · The context diet: what a session carries without asking is budgeted in bytes, and knowledge is opened in slices.
 - 2026-10-27 · HV-30: Harness v3 is closed out; work runs in two lanes, and AGENTS.md maps what landed rather than what was planned.
 - 2026-10-27 · HV-22: the hunt, retro and prod watch are Claude cloud routines and the weekly numbers a desktop scheduled task on Mike's Mac; each routine's deterministic half is `bun run routine <command>`, and the agent only judges and writes.
 - 2026-10-27 · HV-29: the MCP agent-experience eval runs on its own Supabase stack (project `moduo-mcp-eval`, ports 553xx), and its agent has no tools but the connector.
@@ -24,7 +33,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-26 · HV-7: GitHub events move a block's Moduo task through `moduo-sync.yml`, on `pull_request_target`, planning without the key and applying in the `moduo-sync` environment.
 - 2026-10-26 · HV-6: the AI review runs once per PR into develop, advisory, on Sonnet 5, with the workflow token and a Max OAuth token in its own environment.
 - 2026-10-26 · HV-16: the RLS access matrix is a markdown table generated into the existing SQL test harness, not pgTAP; policy mutants run in the test's own rolled-back transaction, and equivalent mutants are listed with a reason.
-- 2026-10-26 · HV-10: area rules are `.claude/rules/*.md` with `paths:`, `incident:` and `expires:`, and `lint:rules` fails `verify` on a rule or agent doc that names a missing file or `bun run` script.
+- 2026-10-26 · HV-10: area rules are `.claude/rules/*.md` with `paths:`, `incident:` and `expires:`, and `lint:rules` fails `verify` on a rule or agent doc that names a missing file or `bun run` script. *(partly superseded)*
 - 2026-10-23 · HV-11: supersession is data. Every decision entry has a status line (current, superseded, dropped) and links to what it replaces or what replaced it; `docs/decisions.md` is generated from the area files and CI fails when it is stale.
 - 2026-10-23 · HV-9: Cloudflare's security-audit skill is vendored at a pinned commit, its runs live outside the repo, and unfixed findings never reach git.
 - 2026-10-24 · MOD-552: the releases-repo token lives in tag-only environments, and builds after the bridge stop listing GitHub as an update endpoint.
@@ -46,7 +55,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-17 · PLAT-8: cutover. moduo.app's DNS is a Cloudflare zone; every host is a Worker custom domain declared in its `wrangler.jsonc`; production ships through the owner-only `deploy-prod.yml`, which rebuilds a staging-tested develop commit with the prod version.
 - 2026-10-17 · PLAT-7: desktop Mac builds run on Mike's Mac (`moduo-mac`) when it's online and idle, else on GitHub's `macos-latest`; the Mac's own hook, not just the workflow, decides which jobs it accepts.
 - 2026-10-17 · PLAT-5: the landing is its own static-assets Worker that hands `/book*` and `/static/*` to the app Worker through a service binding; no zone routes, also after cutover.
-- 2026-10-17 · PLAT-4: the web app on Cloudflare: the Worker serves the SPA shell itself (`not_found_handling: "none"`), config is injected per environment, previews are versions of the staging Worker, no preview redirect allowlist.
+- 2026-10-17 · PLAT-4: the web app on Cloudflare: the Worker serves the SPA shell itself (`not_found_handling: "none"`), config is injected per environment, previews are versions of the staging Worker, no preview redirect allowlist. *(partly superseded)*
 - 2026-10-17 · PLAT-3: CI skips work through the Turborepo cache, not `--affected`; PR runs read the cache with the signing key but can't write.
 - 2026-10-17 · The workspace layout as built in PLAT-2 (agent's choices inside the approved spec).
 - 2026-10-19 · Release v2: a release is `/ship` → a `vX.Y.Z` tag → one workflow for web, landing and desktop; agent-written release notes behind a leak check; mirror branches retired.
@@ -66,10 +75,11 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-02 · Session naming convention + title hook.
 - 2026-06-25 · Claude Code workflow upgrade.
 
-2 superseded or dropped entries are left out; they stay in the area file.
-
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-11-27 · The signed-in Edge Functions answer only Moduo's own origins; public ones keep `*` (MOD-75, Mike's engineer-mode call).
+- 2026-11-27 · `manage-integration` takes only a desktop Google Calendar token and has no disconnect; the desktop has no Zoom/Meet sign-in (EB-1, Mike's engineer-mode call).
+- 2026-11-22 · Stored OAuth tokens are written only for the signed-in person, and the token encryption secret stays on the server; a CalDAV password goes only to its server's own domain (MOD-554, MOD-551, Mike's engineer-mode call). *(partly superseded)*
 - 2026-10-26 · A new link needs Edit on at least one of its two items; `exposed_notes` takes no writes (MOD-593, MOD-594, Mike's call).
 - 2026-10-24 · Four item checks closed (MOD-553, MOD-572, MOD-549, MOD-573): a note's new parent needs Edit and putting a note on the web by moving it needs ws.publish and Full; contact ops check the contact; removing a task dependency through its link needs Edit on the waiting task; member exceptions are checked as stored and when a role change would switch them on.
 - 2026-10-14 · Chat v1 per-person sending and typing limits: at most 10 messages in 10 s and 30 in 60 s per person per workspace (a workspace's apps share one budget of the same size), and one "typing" broadcast per 2.5 s per person and conversation.
@@ -108,6 +118,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-11-28 · A native macOS app on GPUI lives in `apps/native`, beside the Tauri app, and replaces it module by module.
 - 2026-11-02 · The Calendar sign-in clients are baked into desktop release builds.
 - 2026-10-20 · The desktop shell is trimmed: 33 dead commands gone, `opt-level = "s"`, the window starts hidden, macOS 14 is the floor, and IMAP/SMTP stay on native-tls for now.
 - 2026-10-19 · Release builds use `lto = true`, `codegen-units = 1` and `strip = true`.
@@ -129,6 +140,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
+- 2026-11-28 · GPUI comes from crates.io, exactly pinned (`gpui-kit = "=0.11.0"` on its `gpui-pre` snapshot), and stays behind one crate, `moduo-ui`.
+- 2026-11-26 · The `scripts/` and `tools/ast-grep` tests run on `bun test`, not Rstest; the app, backend and infra suites stay on Rstest.
 - 2026-10-22 · Biome is gone: `bun lint` (a pinned canary) lints, `bun fmt` formats.
 - 2026-10-22 · Bun 1.4.4: `bun check` type-checks, `bun fmt` formats, Biome only lints (MOD-517). *(partly superseded)*
 - 2026-10-20 · `optimization.moduleIds: 'compact-hashed'` is not added: Rsbuild 2 already sets it in production.
@@ -155,8 +169,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-07 · Unit tests run on Rstest 0.12, not Vitest.
 - 2026-07-29 · Compiler-codegen violations fixed app-wide; heavy routes code-split.
 - 2026-07-28 · React Compiler v1.0 enabled — automatic memoization across the app.
-
-3 superseded or dropped entries are left out; they stay in the area file.
 
 ## Email and import of mail → [decisions/email.md](decisions/email.md)
 
@@ -201,8 +213,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-29 · IM-2a: the email store reads by key prefix and writes per chunk — and the order index stays timestamp-keyed on purpose.
 - 2026-07-30 · IM-2b: email history depth is a per-device FLOOR, and the depth state machine keys off the UID generation.
 - 2026-07-30 · IM-2c-a: the depth picker ships without progress/cancel, and AC9's transport is amended from Tauri events to a cursor-backed status read.
-
-1 superseded or dropped entry is left out; they stay in the area file.
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
@@ -289,6 +299,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-28 · NS-6: every Notes op checks its level once, through `notes__require`, `notes__require_module` or `notes__require_parent`
 - 2026-10-28 · NS-3: deleting a parent freezes its inherit children by trigger, without writing their rows
 - 2026-10-28 · Notes schema hardening planned: client grants read-only, one tree per workspace by key, deleting a parent never takes access away, trash purged on the server, one guard per op, reads and writes checked once, legacy out, content split into `note_bodies`
+- 2026-11-26 · Notes' sidebar has no Search row; the bottom bar's Search is the one way in
 - 2026-10-23 · The Impeccable pass on Notes: search is back in the sidebar, publish names what goes public, every note action has a key, and the spine leads the slash menu.
 - 2026-10-24 · NR-12 flipped early: the new Notes is the only Notes; NR-5, NR-10 and NR-11 follow it.
 - 2026-10-22 · New Notes retires in-body page rows (MOD-81 follow-up).
@@ -336,6 +347,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Dashboard (Home) → [decisions/dashboard.md](decisions/dashboard.md)
 
+- 2026-11-25 · Home draws at once on a return: its layout and widget data live for the session, not the page
 - 2026-10-16 · A sideways swipe over a widget turns Home's page, and Home's widgets sit 8 px apart, the panels' gap
 - 2026-07-09 · Dashboard DB-8 (gallery + config popovers) landed — Wave 6 (Dashboard rebuild, DB-1…DB-8) COMPLETE
 - 2026-07-09 · Dashboard DB-6 (6 utility widgets + config-write mechanism) + DB-7 (habits) landed
@@ -401,6 +413,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Tasks and Timeline → [decisions/tasks.md](decisions/tasks.md)
 
+- 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 - 2026-10-20 · The plan view is a controller and a layout (PV-B3)
 - 2026-10-20 · One state machine decides what an `?id=` in the address bar is (PV-B2, DF-1, MOD-28)
 - 2026-10-20 · The plan view's place lives in the address bar (PV-B1, DF-1)
@@ -575,6 +588,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Brand → [decisions/brand.md](decisions/brand.md)
 
+- 2026-11-26 · The app's top bar has no Moduo mark; the workspace switcher leads it
 - 2026-10-08 · BRAND-4: the landing uses the lockup artwork, and the mark reveals itself in the nav on a first visit
 - 2026-10-08 · BRAND-1: every brand file is generated from `brand/masters/` by `bun run brand:export`
 - 2026-10-08 · Pink is not Moduo's accent and there is no "AI disc"; pink stays only as one ordinary accent/tag option
@@ -597,7 +611,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-12 · DF-19e (Settings → Workspace: management inlined; standalone modal retired) landed
 - 2026-07-12 · DF-19h (Settings → Account: delete account) landed
 - 2026-07-12 · DF-7 (Rollup snippets + CompanyHub last-touch) landed
-- 2026-07-12 · DF-19i (Settings: About cloud-first + Integrations cleanup) landed
+- 2026-07-12 · DF-19i (Settings: About cloud-first + Integrations cleanup) landed *(partly superseded)*
 - 2026-07-12 · DF-19g (Settings → Advanced: data export · reset-cache · diagnostics) landed
 - 2026-07-11 · DF-19b/c/d (Settings: Appearance grouping · Account identity+password · API-keys section) landed
 - 2026-07-11 · DF-19a (Settings grouped-nav backbone) landed

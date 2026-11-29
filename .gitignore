@@ -50,6 +50,9 @@ apps/desktop/src-tauri/*.sqlite3
 apps/desktop/src-tauri/*.redb
 apps/desktop/src-tauri/*.redb.lock
 
+# the native (GPUI) app's build output
+apps/native/target/
+
 # Supabase CLI per-machine state (update-check cache, `supabase link` output) — see docs/gotchas/supabase.md
 supabase/.temp/
 
@@ -77,9 +80,9 @@ ds-bundle/
 .design-sync/ds-types/
 .design-sync/*.log
 .claude/SESSION_TITLE
-# The Moduo task this worktree's agent claimed (moduo-agent skill, moduo-report.sh)
+# The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
 .claude/MODUO_TASK
-# /ship's one-time release approvals (guard-release.sh), never committed
+# /release's one-time release approvals (guard-release.sh), never committed
 .claude/release-approved/
 
 # Email live-test credentials (EM-1 imap_live harness — MODUO_TEST_IMAP_CREDS_PATH)
@@ -119,10 +122,12 @@ storybook-static/
 # Deno writes a lock wherever it runs; the real one is supabase/functions/deno.lock.
 /deno.lock
 
-# Product lab dossiers (/product-lab, /product-jury): screenshots of seeded data, never source.
+# Dossiers of the product lab (removed 2026-11-26): old local screenshots of seeded data, never source.
 .lab/
 # A/B rig results, transcripts and diffs (scripts/harness-ab/)
 .harness-ab/
 
 # Mail integration harness data (scripts/mail/test-server.sh)
 .mail-it/
+# The agent's local session and screenshots (scripts/agent/look.ts).
+/.auth/
