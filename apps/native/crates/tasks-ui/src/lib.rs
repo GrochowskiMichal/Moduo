@@ -29,4 +29,5 @@ mod row_extras;
 mod row_menu;
 pub mod states;
 pub mod statuses_dialog;
+pub mod time_view;
 pub mod words;

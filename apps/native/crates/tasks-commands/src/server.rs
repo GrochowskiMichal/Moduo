@@ -15,6 +15,7 @@ use moduo_contracts::task_rows::TaskFieldPatch;
 use moduo_supabase::Client;
 use moduo_tasks_store::ops::TaskOps;
 use moduo_tasks_store::store::ServerError;
+use moduo_tasks_store::time::{TaskTimeResult, TimeOps, TrackTimeInput};
 use serde_json::Value;
 
 use crate::rows::{relation_to_row, task_to_row};
@@ -125,6 +126,14 @@ pub trait CommandServer {
     ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
         let _ = (workspace_id, task_id);
         async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
+    /// One time write (TV-D3, `tasks_op_track_time`): the server's answer and totals.
+    fn track_time(
+        &self,
+        input: &TrackTimeInput,
+    ) -> impl Future<Output = Result<TaskTimeResult, ServerError>> {
+        let _ = input;
+        async { Err(ServerError::Refused("Time can't be saved here.".into())) }
     }
     /// A project's fields (NT-34, `projects_op_update`): the project's row.
     fn update_project(
@@ -344,6 +353,11 @@ impl ClientServer {
 }
 
 impl CommandServer for ClientServer {
+    /// Through `TimeOps`, the one place the time op's `p_*` names live.
+    async fn track_time(&self, input: &TrackTimeInput) -> Result<TaskTimeResult, ServerError> {
+        Ok(TimeOps::new(&self.client).track_time(input).await?)
+    }
+
     /// The queue ops' names and arguments are NT-11's (`TaskOps::queue_*`); the rows come back raw.
     async fn queue_op(&self, ws: &str, op: QueueEdit) -> Result<Vec<Value>, ServerError> {
         let (f, args) = match op {
