@@ -56,6 +56,8 @@ use moduo_ui::space::sp;
 
 #[path = "list_capture.rs"]
 mod capture_impl;
+#[path = "list_drag.rs"]
+mod drag_impl;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_filters.rs"]
@@ -68,6 +70,8 @@ mod header;
 mod rebuild_impl;
 #[path = "list_select.rs"]
 mod select_impl;
+
+pub use drag_impl::{Drag, OnDrop, Rects};
 
 pub use select_impl::{BulkIntent, OnBulk, OnSelection};
 
@@ -137,6 +141,12 @@ pub struct TaskList {
     on_selection: Option<OnSelection>,
     on_bulk: Option<OnBulk>,
     bulk_status_open: Rc<Cell<bool>>,
+    /// A row drag (NT-32): its owner's callback, the drag, the press before it and the rects
+    /// rows record while painted.
+    on_drop: Option<OnDrop>,
+    drag: Option<Drag>,
+    press: Option<(String, moduo_ui::gpui::Point<moduo_ui::gpui::Pixels>)>,
+    rects: Rects,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -225,6 +235,10 @@ impl TaskList {
             on_selection: None,
             on_bulk: None,
             bulk_status_open: Rc::new(Cell::new(false)),
+            on_drop: None,
+            drag: None,
+            press: None,
+            rects: Rects::default(),
         };
         list.rebuild();
         list
@@ -408,7 +422,7 @@ impl TaskList {
         if !self.owns_key(window, cx) {
             return;
         }
-        if self.clear_selection(window, cx) {
+        if self.cancel_drag(cx) || self.clear_selection(window, cx) {
             return;
         }
         if self.cursor.is_none() {
@@ -589,6 +603,11 @@ impl Render for TaskList {
         } else if items.is_empty() {
             states::empty_place(&self.title)
         } else {
+            let rects = self.rects.clone();
+            let this_press = cx.entity().downgrade();
+            let decor = Rc::new(std::cell::RefCell::new(self.drag_decor()));
+            let pinned = self.drag_pinned();
+            let scroll_by = self.drag.as_ref().map(|d| d.scroll);
             VirtualStack::new("task-list", items.len(), move |i, _, _, cx| {
                 let (f, depth) = match &items[i] {
                     Item::Header {
@@ -598,13 +617,19 @@ impl Render for TaskList {
                         folded,
                     } => {
                         let (key, this) = (key.to_string(), this.clone());
-                        return GroupHeader::new(format!("group-{key}"), label.clone())
-                            .count(count.to_string())
-                            .collapsed(*folded)
-                            .on_toggle(move |w, cx| {
-                                let key = key.clone();
-                                this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
-                            })
+                        let measured = TaskList::measure(&rects, format!("h:{key}").into());
+                        return div()
+                            .relative()
+                            .child(
+                                GroupHeader::new(format!("group-{key}"), label.clone())
+                                    .count(count.to_string())
+                                    .collapsed(*folded)
+                                    .on_toggle(move |w, cx| {
+                                        let key = key.clone();
+                                        this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
+                                    }),
+                            )
+                            .child(measured)
                             .into_any_element();
                     }
                     Item::Backlog { key, count, shown } => {
@@ -618,6 +643,7 @@ impl Render for TaskList {
                     Item::Task { facts, depth, .. } => (facts, *depth),
                 };
                 built.set(built.get() + 1);
+                let id_key = f.id.clone();
                 let selected = cursor.as_ref() == Some(&f.id) || multi.contains(&f.id);
                 if let Some((_, field)) = editing.as_ref().filter(|(id, _)| *id == f.id) {
                     return task_row_editing(f, field.clone(), selected, cx);
@@ -668,12 +694,22 @@ impl Render for TaskList {
                     row_menu(&id, done, can_edit, &this)
                 })
                 .grow(false);
-                if depth > 0 {
-                    // A subtask sits one step in, under its parent.
-                    div().pl(sp(6.)).child(menu).into_any_element()
-                } else {
-                    menu.into_any_element()
-                }
+                let measured = TaskList::measure(&rects, id_key.clone());
+                let mark = decor.borrow_mut().remove(id_key.as_ref());
+                // A subtask sits one step in, under its parent.
+                let presser = this_press.clone();
+                let pressed = id_key.to_string();
+                div()
+                    .relative()
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |e, w, cx| {
+                        let id = pressed.clone();
+                        presser.update(cx, |l, cx| l.press_row(id, e, w, cx)).ok();
+                    })
+                    .when(depth > 0, |d| d.pl(sp(6.)))
+                    .child(menu)
+                    .child(measured)
+                    .children(mark)
+                    .into_any_element()
             })
             .key(move |i| keys[i].key())
             .estimate(move |i| match heights[i] {
@@ -682,13 +718,20 @@ impl Render for TaskList {
             })
             .sticky(sticky)
             .scroll_to(scroll)
+            .pinned(pinned)
+            .scroll_by(scroll_by)
             .into_any_element()
         };
         let _ = window;
-        div()
-            .id("task-list-keys")
+        moduo_ui::findable(div().id("task-list-keys"))
             .key_context(KEY_CONTEXT)
             .track_focus(&focus)
+            .relative()
+            .on_mouse_move(cx.listener(|l, e, w, cx| l.drag_move(e, w, cx)))
+            .on_mouse_up(
+                moduo_ui::gpui::MouseButton::Left,
+                cx.listener(|l, e, w, cx| l.drag_up(e, w, cx)),
+            )
             .size_full()
             .flex()
             .flex_col()
@@ -765,6 +808,8 @@ impl Render for TaskList {
             )
             .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.key_picker(Picker::Due, w, cx)))
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
+            .child(self.list_measure())
+            .children(self.drag_overlay())
             .child(self.view_header(cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {

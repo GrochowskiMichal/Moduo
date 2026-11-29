@@ -35,6 +35,8 @@ pub struct VirtualStackState {
     /// The item at the top of the view and its layout offset, to hold it still.
     anchor: Option<(SharedString, Pixels)>,
     seq: Option<u64>,
+    /// The last `scroll_by` request applied.
+    by_seq: Option<u64>,
 }
 
 #[derive(IntoElement)]
@@ -47,6 +49,7 @@ pub struct VirtualStack {
     sticky: Vec<usize>,
     pinned: Vec<usize>,
     scroll_to: Option<(SharedString, u64)>,
+    scroll_by: Option<(Pixels, u64)>,
     virtualize_from: usize,
     overscan: usize,
 }
@@ -66,6 +69,7 @@ impl VirtualStack {
             sticky: Vec::new(),
             pinned: Vec::new(),
             scroll_to: None,
+            scroll_by: None,
             virtualize_from: VIRTUALIZE_FROM,
             overscan: 8,
         }
@@ -101,6 +105,12 @@ impl VirtualStack {
         self
     }
 
+    /// Scroll by this much (down when positive), once per new `seq` (a drag's auto-scroll).
+    pub fn scroll_by(mut self, request: Option<(Pixels, u64)>) -> Self {
+        self.scroll_by = request;
+        self
+    }
+
     pub fn virtualize_from(mut self, n: usize) -> Self {
         self.virtualize_from = n;
         self
@@ -123,11 +133,25 @@ impl RenderOnce for VirtualStack {
                 viewport: Pixels::ZERO,
                 anchor: None,
                 seq: None,
+                by_seq: None,
             },
         );
         let scroll = state.read(cx).scroll.clone();
         let viewport_id = ElementId::Name(self.id.clone());
+        // A new scroll-by request moves the view once.
+        let mut by = Pixels::ZERO;
+        if let Some((delta, seq)) = self.scroll_by {
+            if state.read(cx).by_seq != Some(seq) {
+                by = delta;
+                state.update(cx, |s, _| s.by_seq = Some(seq));
+            }
+        }
         if self.count < self.virtualize_from {
+            if by != Pixels::ZERO {
+                let max = scroll.max_offset().y;
+                let y = (-scroll.offset().y + by).max(Pixels::ZERO).min(max);
+                scroll.set_offset(point(scroll.offset().x, -y));
+            }
             let items: Vec<AnyElement> = (0..self.count)
                 .map(|i| (self.render)(i, Place { sticky: false }, window, cx))
                 .collect();
@@ -198,7 +222,7 @@ impl RenderOnce for VirtualStack {
                 state.update(cx, |s, _| s.seq = Some(seq));
             }
         }
-        top = top.max(Pixels::ZERO).min(max_top);
+        top = (top + by).max(Pixels::ZERO).min(max_top);
         scroll.set_offset(point(scroll.offset().x, -top));
 
         let first = offsets

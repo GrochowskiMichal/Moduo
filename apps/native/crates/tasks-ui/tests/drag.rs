@@ -13,7 +13,7 @@ use std::sync::Arc;
 use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, Task};
-use moduo_tasks_core::display::TasksDisplay;
+use moduo_tasks_core::display::{tasks_display_base, TasksDisplay};
 use moduo_tasks_core::order::TaskOrder;
 use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_tasks_store::store::Snapshot;
@@ -22,7 +22,7 @@ use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::test::{TestEventExt as _, TestWindowExt as _};
 use moduo_ui::gpui::{
-    self, div, point, prelude::*, px, AnyWindowHandle, App, Bounds, Context, Entity, KeyBinding,
+    self, div, point, prelude::*, px, AnyWindowHandle, Bounds, Context, Entity, KeyBinding,
     MouseButton, Pixels, TestAppContext, Window,
 };
 
@@ -277,7 +277,7 @@ fn a_sorted_list_shows_the_note_and_refuses(cx: &mut TestAppContext) {
         list.update(cx, |l, cx| {
             let display = TasksDisplay {
                 order: TaskOrder::Title,
-                ..TasksDisplay::default()
+                ..tasks_display_base()
             };
             l.set_display("b1", display, cx)
         });

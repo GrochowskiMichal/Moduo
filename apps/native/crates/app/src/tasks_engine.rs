@@ -95,6 +95,12 @@ enum Cmd {
         can_edit: bool,
         intent: moduo_tasks_ui::list::BulkIntent,
     },
+    Drop {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        write: Box<moduo_tasks_core::write_plan::BulkWrite>,
+    },
     Undo(u64),
     Search {
         user: String,
@@ -199,6 +205,22 @@ impl TasksEngine {
             workspace: workspace.into(),
             can_edit,
             intent,
+        });
+    }
+
+    /// A List drop (NT-32): one write with one Undo.
+    pub fn drop_task(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        write: moduo_tasks_core::write_plan::BulkWrite,
+    ) {
+        let _ = self.tx.send(Cmd::Drop {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            write: Box::new(write),
         });
     }
 
@@ -368,6 +390,21 @@ async fn serve(
                     let snap = r.store.snapshot();
                     spawn_local(async move {
                         crate::tasks_ops::run_bulk(&commands, &snap, intent).await
+                    });
+                }
+            }
+            Cmd::Drop {
+                user,
+                workspace,
+                can_edit,
+                write,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    let snap = r.store.snapshot();
+                    spawn_local(async move {
+                        crate::tasks_ops::run_drop(&commands, &snap, *write).await
                     });
                 }
             }
