@@ -78,6 +78,7 @@ import {
   dayOrThrow,
   fetchProject,
   fetchTask,
+  inBatches,
   isoOrThrow,
   personZone,
   recurrenceFromArg,
@@ -659,14 +660,10 @@ export const tasksConnectorModule: ConnectorModule = {
         const statusIds = [...new Set(list.map((t) => t.status_id).filter(Boolean))];
         const [data, sections, statuses] = await Promise.all([
           shapeContext(ctx, page),
-          sectionIds.length
-            ? rows(ctx.db.from("sections").select("id, name, project_id")
-              .eq("workspace_id", ws).in("id", sectionIds))
-            : Promise.resolve([] as Row[]),
-          statusIds.length
-            ? rows(ctx.db.from("project_statuses").select("id, name, project_id")
-              .eq("workspace_id", ws).in("id", statusIds))
-            : Promise.resolve([] as Row[]),
+          inBatches(sectionIds, (batch) =>
+            rows(ctx.db.from("sections").select("id, name, project_id").eq("workspace_id", ws).in("id", batch))),
+          inBatches(statusIds, (batch) =>
+            rows(ctx.db.from("project_statuses").select("id, name, project_id").eq("workspace_id", ws).in("id", batch))),
         ]);
         const named = (x: Row) => !x.project_id || seenProjects.has(x.project_id);
         const names: SummaryNames = {

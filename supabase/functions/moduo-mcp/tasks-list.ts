@@ -63,9 +63,11 @@ function categoriesOf(category: string): string[] | null {
   return (TASK_STATUS_CATEGORIES as readonly string[]).includes(category) ? [category] : null;
 }
 
-/** YYYY-MM-DD moved by `days`. */
-function shiftDay(day: string, days: number): string {
+/** YYYY-MM-DD moved by `days`, or null for a day no calendar has
+ *  (2026-02-31, 2026-13-45): those keep the plain text comparison only. */
+function shiftDay(day: string, days: number): string | null {
   const at = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== day) return null;
   at.setUTCDate(at.getUTCDate() + days);
   return at.toISOString().slice(0, 10);
 }
@@ -128,8 +130,10 @@ function readFiltered(ctx: ToolContext, f: ListFilters): Promise<Row[]> {
     if (categories) q = q.in("status_category", categories);
     // A day's margin each way: whatever zone the database compares in,
     // nothing the exact day rule keeps is left out.
-    if (f.fromDay) q = q.gte("completed_at", shiftDay(f.fromDay, -1));
-    if (f.toDay) q = q.lt("completed_at", shiftDay(f.toDay, 2));
+    const after = f.fromDay ? shiftDay(f.fromDay, -1) : null;
+    const before = f.toDay ? shiftDay(f.toDay, 2) : null;
+    if (after) q = q.gte("completed_at", after);
+    if (before) q = q.lt("completed_at", before);
     return q.order("id").range(a, b);
   });
 }
@@ -184,15 +188,18 @@ export async function listedPage(ctx: ToolContext, args: Row, projectId: string)
   return { list, full: f.full, archived, buckets, seenProjects };
 }
 
+/** How many subtasks the cascade finishes at once. */
+const FINISH_AT_ONCE = 8;
+
 /**
  * Call 87, as the app does: finishing a top-level task that isn't a repeat
  * finishes its open subtasks, the ones the key's person can edit (a refused
  * one stays open and isn't counted). `finish` sends one subtask's status
  * (the tool names its RPC, so the key-lane check sees it). Only the task's
- * own subtasks are read, and they are sent all at once: each is its own row
- * and its own op, so their order changes nothing but the trail's timestamps
- * (they are still asked for in the old order: live projects' first, then
- * archived ones', each by id).
+ * own subtasks are read, and they are sent FINISH_AT_ONCE at a time: each is
+ * its own row and its own op, so their order changes nothing but the trail's
+ * timestamps (they are still asked for in the old order: live projects'
+ * first, then archived ones', each by id).
  */
 export async function finishOpenSubtasks(
   ctx: ToolContext,
@@ -218,6 +225,11 @@ export async function finishOpenSubtasks(
     ...open.filter((t) => !archived.has(t.bucket_id)),
     ...open.filter((t) => archived.has(t.bucket_id)),
   ].filter((t) => seen.has(t.id));
-  const results = await Promise.all(work.map((t) => finish(t.id as string)));
-  return results.filter((res) => !res.error).length;
+  let finished = 0;
+  // At most FINISH_AT_ONCE ops in flight; asked for in order.
+  for (let i = 0; i < work.length; i += FINISH_AT_ONCE) {
+    const results = await Promise.all(work.slice(i, i + FINISH_AT_ONCE).map((t) => finish(t.id as string)));
+    finished += results.filter((res) => !res.error).length;
+  }
+  return finished;
 }

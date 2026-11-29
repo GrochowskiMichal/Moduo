@@ -89,10 +89,26 @@ export async function unwrap<T = unknown>(
   return data as T;
 }
 
+/** At most this many ids in one `in.(…)`, so a request stays short (as
+ *  account-erasure.ts's IN_BATCH). */
+export const IN_BATCH = 100;
+
+/** `read` for each batch of at most IN_BATCH ids, all at once; the answers
+ *  joined in batch order. */
+export async function inBatches<T>(ids: string[], read: (batch: string[]) => Promise<T[]>): Promise<T[]> {
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += IN_BATCH) batches.push(ids.slice(i, i + IN_BATCH));
+  return (await Promise.all(batches.map(read))).flat();
+}
+
 /** The key creator's queue rows here (TV-D2): all of them, or only these
  *  tasks'. Before the migration: none. */
 export async function myQueueRows(ctx: ToolContext, taskIds?: string[]): Promise<Row[]> {
-  if (taskIds && !taskIds.length) return [];
+  if (!taskIds) return await queueRead(ctx);
+  return await inBatches(taskIds, (batch) => queueRead(ctx, batch));
+}
+
+async function queueRead(ctx: ToolContext, taskIds?: string[]): Promise<Row[]> {
   let query = ctx.db.from("task_queue")
     .select("id, task_id, position")
     .eq("workspace_id", ctx.key.workspaceId).eq("user_id", ctx.key.createdBy);
@@ -229,18 +245,30 @@ const uniq = (ids: unknown[]): string[] =>
 
 const NO_ROWS = Promise.resolve([] as Row[]);
 
-/** Every page of the workspace's `table` rows whose `column` is one of `ids`, by id. */
-function rowsAmong(ctx: ToolContext, table: string, select: string, column: string, ids: string[], live = false) {
-  return readAllPages<Row>((from, to) => {
-    let q = ctx.db.from(table).select(select).eq("workspace_id", ctx.key.workspaceId);
-    if (live) q = q.is("deleted_at", null);
-    return q.in(column, ids).order("id").range(from, to);
-  });
+/** Every page of the workspace's `table` rows whose `column` is one of `ids`
+ *  (and `kind`'s entity_type, for links), by id; IN_BATCH ids a request. */
+async function rowsAmong(
+  ctx: ToolContext,
+  table: string,
+  select: string,
+  column: string,
+  ids: string[],
+  opts: { live?: boolean; kind?: string } = {},
+): Promise<Row[]> {
+  const found = await inBatches(ids, (batch) =>
+    readAllPages<Row>((from, to) => {
+      let q = ctx.db.from(table).select(select).eq("workspace_id", ctx.key.workspaceId);
+      if (opts.live) q = q.is("deleted_at", null);
+      if (opts.kind) q = q.eq("entity_type", opts.kind);
+      return q.in(column, batch).order("id").range(from, to);
+    }));
+  // Batches each come by id; joined, they're put back in one order.
+  return ids.length > IN_BATCH ? found.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) : found;
 }
 
 /** Live tasks by id, with what a task around a shaped one needs. */
 function edgeTasks(ctx: ToolContext, ids: string[]): Promise<Row[]> {
-  return ids.length ? rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "id", ids, true) : NO_ROWS;
+  return ids.length ? rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "id", ids, { live: true }) : NO_ROWS;
 }
 
 /** The first wave: the shaped tasks (as they are now, unless the caller just
@@ -252,18 +280,16 @@ async function readAround(ctx: ToolContext, ids: string[], input: ShapeInput) {
   const earlyParents = uniq((input.rows ?? []).map((r) => r.parent_id)).filter((p) => !idSet.has(p));
   const shaped = trusted
     ? Promise.resolve(trusted)
-    : rowsAmong(ctx, "tasks", input.rows ? TASK_EDGE_COLUMNS : "*", "id", ids, true);
+    : rowsAmong(ctx, "tasks", input.rows ? TASK_EDGE_COLUMNS : "*", "id", ids, { live: true });
   const relation = "id, blocker_task_id, blocked_task_id";
   const [fresh, seen, links, blockedBy, blocking, children, queueRows, archivedProjects, members, taskKey, parents] =
     await Promise.all([
       shaped,
       seenAmong(ctx, [...(trusted ? [] : ids), ...earlyParents]),
-      readAllPages<Row>((from, to) =>
-        ctx.db.from("tag_links").select("id, tag_id, entity_id").eq("workspace_id", ctx.key.workspaceId)
-          .eq("entity_type", "task").in("entity_id", ids).order("id").range(from, to)),
+      rowsAmong(ctx, "tag_links", "id, tag_id, entity_id", "entity_id", ids, { kind: "task" }),
       rowsAmong(ctx, "task_relations", relation, "blocked_task_id", ids),
       input.edges ? rowsAmong(ctx, "task_relations", relation, "blocker_task_id", ids) : NO_ROWS,
-      rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "parent_id", ids, true),
+      rowsAmong(ctx, "tasks", TASK_EDGE_COLUMNS, "parent_id", ids, { live: true }),
       input.queueRows ? Promise.resolve(input.queueRows) : myQueueRows(ctx, ids),
       archivedProjectsOnce(ctx),
       workspaceMembers(ctx),
@@ -295,10 +321,9 @@ async function readFarEnds(ctx: ToolContext, a: Around): Promise<Row[]> {
   const [more, seenMore, tags] = await Promise.all([
     edgeTasks(ctx, toRead),
     seenAmong(ctx, toCheck),
-    tagIds.length
-      ? rows(ctx.db.from("tags").select("id, name").eq("workspace_id", ctx.key.workspaceId)
-        .is("deleted_at", null).in("id", tagIds))
-      : NO_ROWS,
+    inBatches(tagIds, (batch) =>
+      rows(ctx.db.from("tags").select("id, name").eq("workspace_id", ctx.key.workspaceId)
+        .is("deleted_at", null).in("id", batch))),
   ]);
   for (const r of more) if (!a.loaded.has(r.id)) a.loaded.set(r.id, r);
   for (const id of seenMore) a.visible.add(id);
@@ -375,11 +400,11 @@ export async function shapeContext(ctx: ToolContext, input: ShapeInput): Promise
 
 /** The key creator's queue, shaped, in order. */
 export async function shapedQueue(ctx: ToolContext): Promise<Row[]> {
-  forgetVisibility(ctx);
   const queueRows = await myQueueRows(ctx);
   const data = await shapeContext(ctx, { ids: queueRows.map((r) => r.task_id), queueRows });
   const now = new Date();
-  return data.queue.map((id) => shapeTask(data.rows.get(id)!, data, now));
+  // A queued task deleted between the reads is left out, like any gone task.
+  return data.queue.filter((id) => data.rows.has(id)).map((id) => shapeTask(data.rows.get(id)!, data, now));
 }
 
 /** One live task the key's person can see (by uuid or handle), or not found.
