@@ -4,7 +4,7 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (answers under each call in §4). Round 2 sent 2026-11-29 (§8): calls 15 and 16 reopened, 22–32 new; calls 2, 13 and 18 continue as 22, 29 and 31.
+- **Round:** rounds 1 and 2 answered 2026-11-29 (answers under each call in §4 and §8). Round 2b sent the same day (§10): calls 33 (Team trial seats) and 34 (role wording per team size). After those: round 3.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
@@ -255,16 +255,19 @@ The cleared slots and one plain line carry the same message, and they carry it t
   - Nothing for founders.
 - (b) No line.
 - **Recommend (a).**
+- **Maciej, 2026-11-29:** a.
 
 **16 (reopened) · Inviting teammates.**
 - (a) An invite step after "Two of us" or "A team", within the trial's seats. "Later" is a plain link.
 - (b) No invite step; a Getting started item instead.
 - **Recommend (a).** Pro has one seat, so under today's trial the invite step can't work; it depends on 25.
+- **Maciej, 2026-11-29:** a.
 
 **22 ★ · Card or no card (continues call 2).** Drawn on Dark in the artifact for sign-in, code, not on the list, and onboarding with the preview.
 - (a) **Card.** A panel on canvas for sign-in, code and invite. In onboarding the card stays and a preview panel opens beside it.
 - (b) **No card.** A column on canvas. In onboarding the preview panel opens on the right.
 - **Recommend (a), changed from round 1.**
+- **Maciej, 2026-11-29:** a.
   - Round 1 was drawn on pure black with a glow, where a card read as a dialog floating in a void. On Dark the card is simply the app's panel.
   - Onboarding's two panels on canvas are the app's own layout.
   - States change inside one edge.
@@ -287,11 +290,13 @@ The cleared slots and one plain line carry the same message, and they carry it t
 - (b) The web provider buttons only, on both.
 - (c) No button.
 - **Recommend (a).** Agency people often use their own domain, and only the Mac app can serve them.
+- **Maciej, 2026-11-29:** a.
 
 **24 ★ · Step order.** Maciej asked for "who it's for" before the role.
 - (a) You (name, photo) → Who's it for (Just me / Two of us / A team, plus the workspace name) → What you'll run (the list depends on the previous answer) → Invite (two or a team only).
 - (b) Who's it for first, then You.
 - **Recommend (a).** The name is the easiest first answer, and the invites and activity need it.
+- **Maciej, 2026-11-29:** a.
 - There are three answers because Duo is exactly two seats.
 
 **25 ★ · Which trial starts.**
@@ -307,17 +312,20 @@ The cleared slots and one plain line carry the same message, and they carry it t
 - (b) Everyone gets a Team trial and picks a plan at the end.
 - (c) Everyone gets Pro, and inviting asks to upgrade.
 - **Recommend (a).** It's honest and keeps checkout out of the path. This is a Pricing v2 change on Mike's side.
+- **Maciej, 2026-11-29:** a. "You mean 3 or more, right?" Yes: Team is 3 seats or more. How many seats the trial gives is call 33.
 
 **26 · Trials for people who join someone else's workspace.** Today joining also starts the joiner's own Pro trial, and it's their only one.
 - (a) Their trial starts the first time they create a workspace of their own.
 - (b) Keep today's behaviour.
 - **Recommend (a).**
+- **Maciej, 2026-11-29:** a.
 
 **27 · When a Duo or Team trial ends unpaid.** Today nobody is removed; only new invites are refused.
 - (a) Members keep full access, as today.
 - (b) Members can read, and the workspace is read-only for them until the owner picks a plan.
 - (c) Members lose access.
 - **Recommend (b).** Nothing is lost, and the end is felt. This belongs to Pricing v2, but the trial line promises something about it.
+- **Maciej, 2026-11-29:** b.
 
 **28 ★ · Roles (from call 12).**
 - (a) One list, worded by the step-2 answer. Each role is shown as Just me / Two of us / A team, with the Home page it seeds:
@@ -331,6 +339,7 @@ The cleared slots and one plain line carry the same message, and they carry it t
 - (b) The same list for everyone, unfiltered.
 - (c) Fewer roles: Client work, Business, Personal, Something else.
 - **Recommend (a).**
+- **Maciej, 2026-11-29:** a. "What can we replace the school with for teams so it keeps the grid size?" Call 34.
 - **Notes:**
   - "pm" (Projects for a team) folds into the company and software answers.
   - The `TASKS_ROLES` contract gains `personal` and drops `pm`, with old `pm` answers normalized to `founder`.
@@ -346,6 +355,7 @@ The cleared slots and one plain line carry the same message, and they carry it t
 - (b) As (a), plus an onboarding step with every module ticked.
 - (c) No hiding.
 - **Recommend (a).**
+- **Maciej, 2026-11-29:** a.
   - At minute one nobody knows that Moduo's Contacts and Notes are where a client's work meets.
   - A fifth step with seven switches would be the longest step in the flow.
   - ⌘1–7 follow the visible tabs (#5), so hiding on day one shifts keys before anyone learns them.
@@ -368,6 +378,7 @@ The cleared slots and one plain line carry the same message, and they carry it t
   - it isn't shown in the dock and isn't a native widget.
 - (b) A card above the grid.
 - **Recommend (a).** Home is a fixed 8×4 grid that never scrolls, so a card above it breaks the grid.
+- **Maciej, 2026-11-29:** a.
 
 **31 ★ · First visit to each module (continues call 18).**
 - **The record:**
@@ -384,12 +395,14 @@ The cleared slots and one plain line carry the same message, and they carry it t
 - (b) A first-visit card inside each module.
 - (c) Modals for Tasks, Calendar and Email; cards elsewhere.
 - **Recommend (a).** A short modal is fine. The real risk is interrupting someone mid-thought, and the "opened on purpose" rule removes it.
+- **Maciej, 2026-11-29:** a.
 
 **32 · Which surface the signed-out screens use** (asked by #6; supersedes A4). Themes made Dark the default and put Light in scope.
 - (a) Always Dark.
 - (b) Follow the system (Dark or Light).
 - (c) Dark, or the surface this device used last. A returning Light user doesn't get a dark flash, and a new person sees the default they'll get.
 - **Recommend (c).**
+- **Maciej, 2026-11-29:** c.
 
 Accept every round-2 recommendation: **15a 16a 22a 23a 24a 25a 26a 27b 28a 29a 30a 31a 32c**
 
@@ -419,3 +432,29 @@ It's one flow, not one per state. Three switches decide what changes, and each c
 - A way to read an invite's workspace and inviter names before accepting (call 19).
 
 All of it is Mike's area and part of Pricing v2.
+
+## 10. Round 2b calls (follow-ups, 2026-11-29)
+
+**33 · How many seats a Team trial gives** (from 25). Team is 3 seats or more. A trial with no card costs nothing, but it needs some limit.
+- (a) Start at 3, and add a seat for each invite sent during the trial, up to 10. Past 10 the team picks a plan.
+- (b) A fixed 3 seats.
+- (c) No limit during the trial.
+- **Recommend (a).** A 4- or 6-person agency can try Moduo with the whole team. 10 keeps a no-card trial from becoming free Team for a big company. The number is Mike's to tune.
+
+**34 · Keep the role grid the same size in every column** (from 28). Every role shows in all three columns, and only the wording changes. Six options make a 2×3 grid. "Something else" is a quiet link under the grid, not a seventh tile.
+
+| Role | Just me | Two of us | A team | Home page (#8) |
+| --- | --- | --- | --- | --- |
+| client_work | Client work | Client work | An agency or studio | Freelancer, or Agency for a team |
+| founder | My own business | Our business | A company or startup | Founder |
+| developer | Software | Software | A software team | Founder |
+| creator | Content | Content | A content team | Freelancer |
+| student | School or study | Studying together | **A class or study group** | Student, plus team widgets |
+| personal | My life outside work | Our home | **A club or community** | Personal, plus team widgets |
+
+- (a) The table above. A class or study group replaces school for a team. A club or community replaces "outside work". There are no new roles, so #8 keeps its five pages and adds team widgets.
+- (b) For a team, replace both with one new role: "A nonprofit". That makes a seventh role, and #8 needs a page or a fallback for it.
+- (c) Leave the gaps. Team gets 4 tiles, Two of us 5, Just me 6.
+- **Recommend (a).** Same grid everywhere and no new vocabulary. Clubs and study groups are real teams that use tasks, calendars and chat.
+
+Accept both: **33a 34a**
