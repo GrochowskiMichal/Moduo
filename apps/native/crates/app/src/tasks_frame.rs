@@ -209,6 +209,18 @@ impl TasksFrame {
                     engine.bulk(&user, &ws, can_edit, intent);
                 }
             });
+            // A row drop (NT-32): the drop command with its one Undo.
+            let dropper = writer.clone();
+            l.on_drop(move |write, _, cx| {
+                let Some(f) = dropper.upgrade() else { return };
+                let (user, ws, can_edit) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.drop_task(&user, &ws, can_edit, write);
+                }
+            });
             // The List's writes run as Tasks commands on the stores' thread (NT-17).
             l.on_intent(move |intent, _, cx| {
                 let Some(f) = writer.upgrade() else { return };

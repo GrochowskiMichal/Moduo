@@ -180,6 +180,50 @@ pub async fn run_bulk(
     commands.bulk_write(&plan.writes, opts).await;
 }
 
+/// Runs a List drop (NT-32): the drop's write with its one Undo, said the drop's way.
+pub async fn run_drop(
+    commands: &Commands,
+    snap: &moduo_tasks_store::store::Snapshot,
+    write: moduo_tasks_core::write_plan::BulkWrite,
+) {
+    use moduo_tasks_core::drops::{drop_label, DropNames};
+    let buckets = snap.buckets.clone();
+    let tasks = snap.tasks.clone();
+    let statuses = snap.statuses.clone();
+    let me = snap.user_id.clone();
+    let names = DropNames {
+        bucket_name: Box::new(move |id| {
+            buckets
+                .iter()
+                .find(|b| b.id == id)
+                .map_or_else(|| "a project".into(), |b| b.name.clone())
+        }),
+        assignee_name: Box::new(move |id| {
+            if id == me {
+                "you".into()
+            } else {
+                "a member".into()
+            }
+        }),
+        task_title: Box::new(move |id| {
+            tasks
+                .iter()
+                .find(|t| t.id == id)
+                .map_or_else(|| "Untitled".into(), |t| t.title.clone())
+        }),
+        status_name: Box::new(move |id| {
+            statuses.iter().find(|s| s.id == id).map(|s| s.name.clone())
+        }),
+    };
+    let before = snap
+        .tasks
+        .iter()
+        .find(|t| t.id == write.task_id)
+        .and_then(|t| t.parent_id.clone());
+    let label = drop_label(&write, &names, before.as_deref());
+    commands.drop_task(&write, &label).await;
+}
+
 /// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
 pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};

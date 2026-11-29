@@ -10,6 +10,7 @@ mod dates;
 pub mod derived;
 pub mod description;
 pub mod display;
+pub mod drops;
 pub mod feed;
 pub mod filters;
 pub mod folds;

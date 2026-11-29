@@ -15,107 +15,15 @@ use std::collections::HashMap;
 use futures::FutureExt;
 use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::task_row_to_model;
+pub use moduo_tasks_core::drops::{undo_write, UndoWrite};
 use moduo_tasks_core::positions::end_position;
-use moduo_tasks_core::statuses::status_key_of;
 use moduo_tasks_core::write_plan::{patch_of_write, plan_task_write, BulkWrite, WritePlan};
 use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{ServerError, StatusOp, TasksServer};
 use serde_json::Value;
 
-use crate::shared::{overlays, status_exact};
+use crate::shared::overlays;
 use crate::{CommandServer, TaskCommands, Toast};
-
-/// Undo's write, and the fields it left alone because they changed again since.
-#[derive(Clone, Debug, PartialEq)]
-pub struct UndoWrite {
-    pub write: Option<BulkWrite>,
-    pub kept: Vec<&'static str>,
-}
-
-/// The fields a drop can change, in the order Undo checks them.
-const DROP_FIELDS: [&str; 8] = [
-    "parent_id",
-    "bucket_id",
-    "position",
-    "priority",
-    "section_id",
-    "team_id",
-    "status",
-    "assignee_id",
-];
-
-fn written(w: &BulkWrite, field: &str) -> bool {
-    match field {
-        "parent_id" => w.parent_id.is_some(),
-        "bucket_id" => w.bucket_id.is_some(),
-        "position" => w.position.is_some(),
-        "priority" => w.priority.is_some(),
-        "section_id" => w.section_id.is_some(),
-        "team_id" => w.team_id.is_some(),
-        "status" => w.status.is_some(),
-        _ => w.assignee_id.is_some(),
-    }
-}
-
-/// A field as compared: a status by its exact `key|statusId`.
-fn exact(t: &Task, field: &str) -> Option<String> {
-    match field {
-        "parent_id" => t.parent_id.clone(),
-        "bucket_id" => Some(t.bucket_id.clone()),
-        "position" => Some(t.position.clone()),
-        "priority" => t.priority.map(|p| p.as_str().to_string()),
-        "section_id" => t.section_id.clone().flatten(),
-        "team_id" => t.team_id.clone().flatten(),
-        "status" => Some(status_exact(t)),
-        _ => t.assignee_id.clone(),
-    }
-}
-
-fn revert(out: &mut BulkWrite, before: &Task, field: &str) {
-    match field {
-        "parent_id" => out.parent_id = Some(before.parent_id.clone()),
-        "bucket_id" => out.bucket_id = Some(before.bucket_id.clone()),
-        "position" => out.position = Some(before.position.clone()),
-        "priority" => out.priority = Some(before.priority),
-        "section_id" => out.section_id = Some(before.section_id.clone().flatten()),
-        "team_id" => out.team_id = Some(before.team_id.clone().flatten()),
-        "status" => {
-            out.status = Some(status_key_of(before));
-            // By id, so its project's own name comes back too.
-            out.status_id = before.status_id.clone().filter(|s| !s.is_empty());
-        }
-        _ => out.assignee_id = Some(before.assignee_id.clone()),
-    }
-}
-
-/// Each field the drop changed goes back, unless it changed again since (`undoWrite`). `write`
-/// is the one that was saved; `after` the row it saved; `current` the row now.
-pub fn undo_write(write: &BulkWrite, before: &Task, after: &Task, current: &Task) -> UndoWrite {
-    let mut out = BulkWrite {
-        task_id: write.task_id.clone(),
-        ..BulkWrite::default()
-    };
-    let mut kept = Vec::new();
-    let mut any = false;
-    for field in DROP_FIELDS {
-        if !written(write, field) {
-            continue;
-        }
-        if exact(current, field) != exact(after, field) {
-            kept.push(field);
-            continue;
-        }
-        if exact(before, field) == exact(current, field) {
-            continue;
-        }
-        revert(&mut out, before, field);
-        any = true;
-    }
-    UndoWrite {
-        write: any.then_some(out),
-        kept,
-    }
-}
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     /// Save one task's drop: shown at once, then sent in order after the task's earlier drop,
