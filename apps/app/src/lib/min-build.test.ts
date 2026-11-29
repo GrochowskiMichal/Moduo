@@ -132,6 +132,8 @@ const NAMED_WRITE_RPCS = new Set([
   "contact_group_add",
   "contact_group_create",
   "contact_merge",
+  "email_build_updates_set",
+  "email_prefs_set",
   // NR-7: the live heartbeat records "I have this note open".
   "notes_live_here",
   "share_defaults_set",

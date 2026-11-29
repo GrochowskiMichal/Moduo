@@ -43,6 +43,7 @@ import {
   CUSTOM_EMOJI_PER_WORKSPACE,
   DATE_ORDERS,
   EMAIL_KINDS,
+  EMAIL_KINDS_BY_SWITCH,
   EMAIL_OUTBOX_STATUSES,
   EMAIL_STREAMS,
   EMAIL_SUBSCRIPTION_SOURCES,
@@ -183,6 +184,16 @@ describe("cross-runtime drift guards", () => {
     expect(kinds).toContain(`CHECK (kind IN (${inList(EMAIL_KINDS)}))`);
     expect(sql).toContain(`stream IN (${inList(EMAIL_STREAMS)})`);
     expect(sql).toContain(`status IN (${inList(EMAIL_OUTBOX_STATUSES)})`);
+  });
+
+  it("the worker's preference filter lists the canonical kinds per switch (TX-8)", () => {
+    const file = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_tx8_email_preferences.sql"));
+    expect(file).toBeDefined();
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, file ?? ""), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect(sql).toContain(`NOT p.bookings AND o.kind IN (${inList(EMAIL_KINDS_BY_SWITCH.bookings)})`);
+    expect(sql).toContain(`NOT p.trial_billing AND o.kind IN (${inList(EMAIL_KINDS_BY_SWITCH.trial_billing)})`);
+    expect(Object.keys(EMAIL_KINDS_BY_SWITCH).sort()).toEqual(["bookings", "trial_billing"]);
   });
 
   it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7)", () => {

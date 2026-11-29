@@ -299,6 +299,44 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
 - **An invite only works for its address.** Anyone else signed in sees "This invite is for t•••@becker.studio. Sign in with that address to join." with Sign out.
 - **Stop B3** without touching the rest of the queue: `alter table public.workspace_invites disable trigger workspace_invites_enqueue_email;` (and `enable` to resume). The daily cap counts queued emails, so while it's off the cap only counts invite rows.
 
+## TX-8 · Email settings + the "account deleted" email: going live
+
+All agent steps, each needing Maciej's OK in the session, on a release train (AGENTS.md). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
+
+1. **Migration** `20261129190000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
+   ```sql
+   select to_regclass('public.email_preferences') is not null,
+          has_function_privilege('anon', 'public.email_prefs()', 'EXECUTE'),
+          has_function_privilege('authenticated', 'public.email_prefs_set(boolean, boolean)', 'EXECUTE'),
+          has_function_privilege('authenticated', 'public.email_outbox__claim(integer, integer)', 'EXECUTE'),
+          position('skipped_pref' in (select prosrc from pg_proc where oid = 'public.email_outbox__claim(integer, integer)'::regprocedure)) > 0;
+   ```
+   Expect `true, false, true, false, true`. Until it's applied, the Settings group stays hidden and every booking/trial email sends.
+2. **`email-worker`: no deploy.** The filter lives in the claim (SQL); `OUTBOX_TEMPLATES` is unchanged (`waitlist_invite`, `ops_alert`, TX-5's booking kinds).
+   **`resend-webhook`: deploy** (agent, with OK, from `maciej`), before or with step 3: it now ignores a bounce, complaint or Resend refusal of A2 (tag `kind=account_deleted`), so a deleted address doesn't land back on the do-not-email list. Harmless until Maciej connects the Resend webhook.
+   ```bash
+   supabase functions deploy resend-webhook --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+3. **`delete-account`** (agent, with OK), **from `maciej` after TX-8 has merged**. It uses `RESEND_API_KEY` (already set); without it the deletion still finishes and logs `farewell_not_configured`.
+   ```bash
+   supabase functions deploy delete-account --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+   then `bun run functions:reconcile`.
+4. **Settings → Preferences → Email** ships with the app (develop → staging-app → prod-app).
+5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
+6. **Live check** (throwaway account): turn Bookings off, book one of its links from another browser, and read the rows; then delete the account and look for A2 in the inbox and for no rows left:
+   ```sql
+   select kind, status from public.email_outbox where to_email = '<address>' order by created_at desc;
+   select count(*) from public.email_subscriptions where email = '<address>';
+   ```
+   Expect `booking_host_new | skipped_pref` before the deletion and nothing after it.
+7. **A2 bounce check** (once the Resend webhook is connected): delete a throwaway account whose address is Resend's bounce test address (`bounced@resend.dev`), then `select * from public.email_suppressions where email = 'bounced@resend.dev';` must return nothing. A row means Resend's bounce event doesn't carry our `kind` tag and `resend-webhook` re-suppressed the deleted address: delete the row and fix the classifier.
+8. **`suppression_not_erased`** in the `delete-account` logs means the do-not-email entry of a deleted account stayed behind (the step after the auth delete only warns). Delete it by hand: `delete from public.email_suppressions where email = '<address>';`.
+
+### Rollback
+
+The switches only ever stop email: to send everything again, `update public.email_preferences set bookings = true, trial_billing = true;`. An older `delete-account` still works with the table in place (it just doesn't erase email rows or send A2).
+
 ## TX-9a · Welcome and trial emails: going live
 
 All agent steps, each needing Maciej's OK in the session, in this order.
