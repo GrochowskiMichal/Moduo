@@ -1,0 +1,394 @@
+<title>Moduo Island Placement</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a frame picker on top, then one stage that draws either the real Moduo
+   window (3×3 shell) or a macOS screen with Moduo's surface on it. Dark-first:
+   Moduo's default theme. Values mirror apps/app/src/styles/tokens.css. */
+:root {
+  color-scheme: dark;
+  --background: oklch(0 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.14 0 0);
+  --popover: oklch(0.18 0 0);
+  --border: oklch(0.22 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --subtle-foreground: oklch(0.62 0 0);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --desk: oklch(0.30 0.02 250);
+  --desk-2: oklch(0.22 0.03 280);
+  --menubar: color-mix(in oklab, oklch(0.16 0 0) 82%, transparent);
+  --other-app: oklch(0.96 0 0);
+  --other-app-fg: oklch(0.25 0 0);
+  --other-app-line: oklch(0.88 0 0);
+  --island: oklch(0.06 0 0);
+  --live: oklch(0.78 0.12 150);
+  --note: oklch(0.80 0.10 85);
+  --radius: 8px; --radius-lg: 12px; --radius-xl: 16px;
+  --bar-h: 48px; --panel-gap: 8px; --panel-pad: 8px; --panel-inset: 16px;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--background); color: var(--foreground); font-family: var(--font); font-size: 14px; margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px; }
+button { font: inherit; color: inherit; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- picker ---------- */
+.head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: baseline; max-width: 1280px; margin: 0 auto 12px; }
+.head h1 { font-size: 16px; font-weight: 600; margin: 0; }
+.head p { margin: 0; color: var(--muted-foreground); font-size: 13px; }
+.picker { display: flex; flex-wrap: wrap; gap: 4px; max-width: 1280px; margin: 0 auto 8px; }
+.picker button { border: 1px solid var(--border); background: transparent; border-radius: var(--radius); padding: 6px 10px; color: var(--muted-foreground); cursor: pointer; font-size: 13px; }
+.picker button[aria-pressed="true"] { background: var(--state-active); color: var(--foreground); }
+.picker button:focus-visible, .variants button:focus-visible { outline: 2px solid color-mix(in oklab, var(--foreground) 50%, transparent); outline-offset: 1px; }
+.variants { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 1280px; margin: 0 auto 12px; min-height: 30px; }
+.variants span { color: var(--subtle-foreground); font-size: 12px; margin-right: 4px; }
+.variants button { border: 0; background: transparent; border-radius: var(--radius); padding: 4px 8px; color: var(--muted-foreground); cursor: pointer; font-size: 12px; }
+.variants button[aria-pressed="true"] { background: var(--state-active); color: var(--foreground); }
+.caption { max-width: 1280px; margin: 0 auto 12px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; font-size: 13px; color: var(--muted-foreground); line-height: 1.5; }
+.caption b { color: var(--foreground); font-weight: 500; }
+.caption .good b { color: var(--live); } .caption .bad b { color: var(--note); }
+.caption p { margin: 0; }
+@media (max-width: 720px) { .caption { grid-template-columns: minmax(0, 1fr); } }
+.stagewrap { max-width: 1280px; margin: 0 auto; overflow-x: auto; }
+.stage { width: 1240px; height: 760px; position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+
+/* ---------- Moduo window ---------- */
+.win { position: absolute; inset: 0; background: var(--background); display: flex; flex-direction: column; }
+.win.framed { inset: 46px 60px 40px 60px; border-radius: 12px; border: 1px solid oklch(0.3 0 0); box-shadow: 0 20px 60px oklch(0 0 0 / 0.5); overflow: hidden; }
+.topbar { height: var(--bar-h); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 20px; flex: none; }
+.ws { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.ws i { width: 20px; height: 20px; border-radius: 6px; background: oklch(0.32 0 0); display: inline-block; }
+.tabs { display: flex; gap: 2px; }
+.tab { height: 32px; padding: 0 10px; border-radius: var(--radius); display: flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 13px; }
+.tab.on { background: var(--state-active); color: var(--foreground); }
+.tab svg { width: 14px; height: 14px; }
+.right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; position: relative; }
+.chip { height: 32px; min-width: 32px; border-radius: var(--radius); display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted-foreground); font-size: 12px; padding: 0 6px; }
+.chip svg { width: 16px; height: 16px; }
+.dot { width: 6px; height: 6px; border-radius: 99px; background: var(--muted-foreground); display: inline-block; }
+.dot.live { background: var(--live); }
+.bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 10px; }
+.bars i { width: 2px; background: var(--foreground); border-radius: 1px; }
+.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:9px}.bars i:nth-child(3){height:6px}
+.avatar { width: 24px; height: 24px; border-radius: 99px; background: oklch(0.45 0.05 250); font-size: 11px; display: grid; place-items: center; }
+.mid { flex: 1; min-height: 0; display: flex; gap: var(--panel-gap); padding: 0 16px; }
+.panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); min-height: 0; overflow: hidden; }
+.p-left { width: 240px; padding: var(--panel-pad); display: flex; flex-direction: column; gap: 2px; }
+.p-center { flex: 1; padding: 14px var(--panel-inset) var(--panel-inset); }
+.p-right { width: 300px; padding: var(--panel-pad); }
+.nav { height: 30px; border-radius: var(--radius); display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: var(--muted-foreground); font-size: 13px; }
+.nav.on { background: var(--state-active); color: var(--foreground); }
+.nav small { color: var(--subtle-foreground); font-size: 12px; }
+.eyebrow { font-size: 11px; color: var(--subtle-foreground); letter-spacing: .04em; text-transform: uppercase; padding: 10px 8px 4px; }
+.ptitle { font-size: 15px; font-weight: 600; margin: 4px 0 14px; }
+.row { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px; border-radius: var(--radius); font-size: 13px; color: var(--foreground); }
+.row .box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid oklch(0.45 0 0); flex: none; }
+.row .meta { margin-left: auto; color: var(--subtle-foreground); font-size: 12px; }
+.row.sel { background: color-mix(in oklab, var(--foreground) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent); }
+.rtitle { height: 32px; display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 13px; font-weight: 500; }
+.rtitle svg { width: 12px; height: 12px; color: var(--muted-foreground); }
+.prop { display: flex; justify-content: space-between; padding: 7px 8px; font-size: 13px; color: var(--muted-foreground); }
+.prop b { color: var(--foreground); font-weight: 400; }
+.bottombar { height: var(--bar-h); display: flex; align-items: center; padding: 0 16px; flex: none; }
+.bottombar .side { flex: 1; display: flex; }
+.bottombar .side.end { justify-content: flex-end; }
+.bottombar .centre { display: flex; gap: 8px; }
+.ib { width: 32px; height: 32px; border-radius: var(--radius); display: grid; place-items: center; color: var(--muted-foreground); }
+.ib svg { width: 16px; height: 16px; }
+
+/* ---------- Now capsule (in the top bar) ---------- */
+.now { height: 32px; border-radius: var(--radius); display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--muted-foreground); }
+.now.hover { background: var(--state-hover); color: var(--foreground); }
+.now .sep { width: 1px; height: 14px; background: var(--border); }
+.dropcard { position: absolute; top: 40px; right: 92px; width: 340px; background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 6px; box-shadow: 0 12px 32px oklch(0 0 0 / .45); z-index: 5; }
+.act { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: var(--radius); font-size: 13px; }
+.act + .act { border-top: 1px solid var(--border); border-radius: 0; }
+.act .t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.act .t small { color: var(--muted-foreground); font-size: 12px; }
+.act .k { font-family: var(--mono); font-size: 12px; color: var(--foreground); }
+.btn { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: transparent; font-size: 12px; display: inline-flex; align-items: center; color: var(--foreground); white-space: nowrap; }
+.btn.primary { background: var(--foreground); color: var(--background); border-color: transparent; }
+.ico { width: 28px; height: 28px; border-radius: 8px; background: var(--state-active); display: grid; place-items: center; flex: none; }
+.ico svg { width: 14px; height: 14px; color: var(--muted-foreground); }
+
+/* ---------- macOS desktop ---------- */
+.desk { position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 20%, var(--desk), var(--desk-2)); }
+.menubar { position: absolute; top: 0; left: 0; right: 0; height: 32px; background: var(--menubar); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-size: 13px; color: oklch(0.95 0 0); z-index: 3; }
+.menubar .l, .menubar .r { display: flex; gap: 18px; align-items: center; }
+.menubar .r svg { width: 15px; height: 15px; }
+.mbitem { display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 5px; }
+.mbitem.on { background: oklch(1 0 0 / .18); }
+.notch { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 190px; height: 32px; background: oklch(0 0 0); border-radius: 0 0 12px 12px; z-index: 4; }
+.otherapp { position: absolute; inset: 52px 90px 30px 140px; background: var(--other-app); border-radius: 12px; box-shadow: 0 24px 60px oklch(0 0 0 / .5); color: var(--other-app-fg); overflow: hidden; }
+.otherapp .chrome { height: 40px; border-bottom: 1px solid var(--other-app-line); display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+.otherapp .chrome i { width: 11px; height: 11px; border-radius: 99px; background: oklch(0.82 0 0); display: inline-block; }
+.otherapp .chrome .url { margin-left: 20px; flex: 1; max-width: 420px; height: 24px; border-radius: 6px; background: oklch(0.92 0 0); font-size: 12px; display: flex; align-items: center; padding: 0 10px; color: oklch(0.45 0 0); }
+.otherapp .doc { padding: 40px 80px; }
+.otherapp .doc h2 { font-size: 22px; margin: 0 0 16px; font-weight: 600; }
+.line { height: 9px; border-radius: 4px; background: var(--other-app-line); margin: 0 0 12px; }
+
+/* island at the notch */
+.island { position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: var(--island); color: var(--foreground); z-index: 5; border-radius: 0 0 16px 16px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.island.live { width: 390px; height: 32px; padding: 0 14px; }
+.island.open { width: 560px; padding: 40px 14px 14px; flex-direction: column; align-items: stretch; gap: 10px; border-radius: 0 0 24px 24px; box-shadow: 0 18px 50px oklch(0 0 0 / .55); }
+.island .side { display: flex; align-items: center; gap: 6px; }
+.ip { background: oklch(0.13 0 0); border: 1px solid oklch(0.2 0 0); border-radius: 12px; padding: 10px; }
+.igrid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; }
+.ip h4 { margin: 0 0 6px; font-size: 11px; color: var(--subtle-foreground); text-transform: uppercase; letter-spacing: .05em; font-weight: 500; }
+.ip .big { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
+.ip .sub { color: var(--muted-foreground); font-size: 12px; margin-bottom: 8px; }
+.ilink { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 5px 0; color: var(--foreground); }
+.ilink svg { width: 13px; height: 13px; color: var(--muted-foreground); flex: none; }
+.ilink span:last-child { margin-left: auto; color: var(--subtle-foreground); }
+.drop { border: 1px dashed oklch(0.36 0 0); border-radius: 10px; padding: 10px; font-size: 12px; color: var(--muted-foreground); display: flex; align-items: center; gap: 10px; }
+.drop .file { display: flex; align-items: center; gap: 6px; background: oklch(0.18 0 0); border-radius: 8px; padding: 6px 8px; color: var(--foreground); }
+.targets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.targets .btn { border-color: oklch(0.26 0 0); }
+.row2 { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* floating mini window */
+.mini { position: absolute; z-index: 5; background: oklch(0.1 0 0 / .96); border: 1px solid oklch(0.24 0 0); border-radius: 14px; box-shadow: 0 16px 40px oklch(0 0 0 / .55); color: var(--foreground); }
+.mini.pill { right: 28px; bottom: 28px; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 12px; border-radius: 99px; }
+.mini.card { right: 28px; bottom: 28px; width: 340px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.grip { width: 28px; height: 4px; border-radius: 4px; background: oklch(0.3 0 0); align-self: center; }
+
+/* screen-edge dock */
+.edgehandle { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 6px; height: 120px; border-radius: 6px 0 0 6px; background: oklch(0.9 0 0 / .45); z-index: 5; }
+.edgedock { position: absolute; right: 8px; top: 64px; bottom: 24px; width: 300px; z-index: 5; display: flex; flex-direction: column; gap: 8px; }
+.tile { background: oklch(0.1 0 0 / .95); border: 1px solid oklch(0.24 0 0); border-radius: 14px; padding: 10px; box-shadow: 0 10px 30px oklch(0 0 0 / .4); }
+.tile h4 { margin: 0 0 6px; font-size: 11px; color: var(--subtle-foreground); text-transform: uppercase; letter-spacing: .05em; font-weight: 500; }
+
+/* menu bar popover */
+.mbpop { position: absolute; top: 38px; right: 150px; width: 330px; background: oklch(0.14 0 0 / .97); border: 1px solid oklch(0.26 0 0); border-radius: 12px; padding: 6px; z-index: 6; box-shadow: 0 16px 40px oklch(0 0 0 / .5); }
+
+/* in-window edge dock (breaks 3×3) */
+.windock { width: 52px; flex: none; display: flex; flex-direction: column; gap: 6px; align-items: center; padding-top: 4px; }
+.windock .wd { width: 40px; height: 40px; border-radius: 10px; background: var(--card); border: 1px solid var(--border); display: grid; place-items: center; font-size: 11px; color: var(--muted-foreground); }
+.windock .wd.live { color: var(--foreground); }
+.badge-rule { position: absolute; left: 16px; bottom: 56px; background: var(--note); color: oklch(0.2 0 0); font-size: 12px; padding: 4px 8px; border-radius: 6px; z-index: 6; }
+
+.cursor { position: absolute; width: 14px; height: 20px; z-index: 9; }
+.ann { position: absolute; z-index: 8; font-size: 12px; color: oklch(0.2 0 0); background: var(--note); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="head">
+  <h1>Dock and island: where it lives</h1>
+  <p>Round 1, placement only. Keys 1 to 7 switch frames, V cycles a frame's states. Content is example data.</p>
+</div>
+<div class="picker" role="toolbar" aria-label="Frames" id="picker"></div>
+<div class="variants" id="variants" aria-label="States"></div>
+<div class="caption" id="caption"></div>
+<div class="stagewrap"><div class="stage" id="stage"></div></div>
+
+<script>
+const I = {
+  focus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+  task: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg>',
+  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h0"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></svg>',
+  rightc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m13 17 5-5-5-5M6 17l5-5-5-5"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>',
+  wifi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>',
+  agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4M9 13h0M15 13h0"/></svg>',
+  logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 19 12 5M12 19 19 5M5 12h14"/></svg>',
+};
+
+const TABS = [["Home","home"],["Notes","note"],["Tasks","task"],["Calendar","cal"],["Email","mail"],["Contacts","person"],["Chat","chat"]];
+
+function topbar(rightHtml) {
+  return `<div class="topbar">
+    <div class="ws"><i></i>Northwind Studio</div>
+    <div class="tabs">${TABS.map(([l,k])=>`<div class="tab ${l==="Tasks"?"on":""}">${I[k]}${l}</div>`).join("")}</div>
+    <div class="right">${rightHtml}</div></div>`;
+}
+const todayRight = `
+  <div class="chip"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>Rain on glass</div>
+  <div class="chip tabular"><span class="dot"></span>18:02</div>
+  <div class="chip">${I.help}</div>
+  <div class="chip">${I.bell}</div>
+  <div class="chip"><span class="avatar">MG</span></div>`;
+
+function middle(extraLeft = "") {
+  return `<div class="mid">${extraLeft}
+    <div class="panel p-left">
+      <div class="nav">Inbox<small>3</small></div>
+      <div class="nav on">Today<small>7</small></div>
+      <div class="nav">Upcoming</div>
+      <div class="nav">Focus</div>
+      <div class="eyebrow">Projects</div>
+      <div class="nav">Northwind rebrand<small>12</small></div>
+      <div class="nav">Website</div>
+      <div class="nav">Hiring</div>
+    </div>
+    <div class="panel p-center">
+      <div class="ptitle">Today</div>
+      <div class="row sel"><span class="box"></span>Northwind proposal<span class="meta">Focus</span></div>
+      <div class="row"><span class="box"></span>Send revised quote to Anna<span class="meta">Anna Nowak</span></div>
+      <div class="row"><span class="box"></span>Review homepage copy<span class="meta">Website</span></div>
+      <div class="row"><span class="box"></span>Book photographer<span class="meta">Fri</span></div>
+      <div class="row"><span class="box"></span>Interview notes for Leo<span class="meta">Hiring</span></div>
+    </div>
+    <div class="panel p-right">
+      <div class="rtitle">Details ${I.down}</div>
+      <div class="prop">Status<b>In progress</b></div>
+      <div class="prop">Project<b>Northwind rebrand</b></div>
+      <div class="prop">Contact<b>Anna Nowak</b></div>
+      <div class="prop">Estimate<b>45m</b></div>
+    </div></div>`;
+}
+const bottombar = `<div class="bottombar">
+  <div class="side"><div class="ib">${I.left}</div></div>
+  <div class="centre"><div class="ib">${I.search}</div><div class="ib">${I.pen}</div><div class="ib">${I.plus}</div></div>
+  <div class="side end"><div class="ib">${I.rightc}</div></div></div>`;
+
+function moduoWindow(rightHtml, opts = {}) {
+  return `<div class="win ${opts.framed ? "framed" : ""}">${topbar(rightHtml)}${middle(opts.extraLeft || "")}${bottombar}${opts.overlay || ""}</div>`;
+}
+
+/* Shared island content */
+const nextMeeting = `<div class="ip">
+  <h4>Next</h4>
+  <div class="big">Call with Anna Nowak</div>
+  <div class="sub tabular">14:00, in 6 min, Google Meet</div>
+  <div class="ilink">${I.note}<span>Northwind kickoff notes</span><span>agenda</span></div>
+  <div class="ilink">${I.task}<span>Send revised quote to Anna</span><span>open</span></div>
+  <div class="ilink">${I.mail}<span>Re: Quote v2</span><span>2d ago</span></div>
+  <div class="row2" style="margin-top:8px"><span class="btn primary">Join</span><span class="btn">Open notes</span></div>
+</div>`;
+const focusCard = `<div class="ip">
+  <h4>Focus</h4>
+  <div class="big">Northwind proposal</div>
+  <div class="sub tabular">18:02 of 45m</div>
+  <div class="ilink">${I.mail}<span>Brief from Anna</span><span>thread</span></div>
+  <div class="ilink">${I.note}<span>Proposal draft</span><span>note</span></div>
+  <div class="row2" style="margin-top:8px"><span class="btn">Pause</span><span class="btn">Done, next</span></div>
+</div>`;
+const shelf = `<div class="drop"><span class="file">${I.file}brief-v3.pdf</span><span>Dropped. File it into</span></div>
+  <div class="targets"><span class="btn">Northwind proposal</span><span class="btn">Anna Nowak</span><span class="btn">Northwind kickoff notes</span><span class="btn">Somewhere else</span></div>`;
+const agentLine = `<div class="ilink">${I.agent}<span>Claude, writing tests, step 3 of 5</span><span>Website</span></div>`;
+
+function desktop(inner, opts = {}) {
+  return `<div class="desk">
+    <div class="menubar"><div class="l"><b>Safari</b><span>File</span><span>Edit</span><span>View</span><span>History</span></div>
+    <div class="r">${opts.menuItem || ""}${I.wifi}${I.bolt}<span class="tabular">Mon 13:54</span></div></div>
+    ${opts.notch === false ? "" : '<div class="notch"></div>'}
+    <div class="otherapp"><div class="chrome"><i></i><i></i><i></i><div class="url">northwind.example/brand-guidelines</div></div>
+      <div class="doc"><h2>Brand guidelines</h2>${'<div class="line"></div>'.repeat(3)}<div class="line" style="width:70%"></div><br>${'<div class="line"></div>'.repeat(4)}<div class="line" style="width:55%"></div></div></div>
+    ${inner}</div>`;
+}
+
+const FRAMES = [
+  {
+    key: "today", label: "1 Today",
+    states: [{ name: "As built", html: () => moduoWindow(todayRight) }],
+    good: "What Moduo already has: the top bar's right side holds live things (a playing Soundspace, the Focus timer), then Help, the bell and you. Each chip appears only while it's live.",
+    bad: "It only exists inside the Moduo window. Nothing shows the next meeting, and each live thing is its own chip, so a third or fourth one crowds the 1024 px minimum.",
+  },
+  {
+    key: "capsule", label: "2 In the top bar",
+    states: [
+      { name: "At rest", html: () => moduoWindow(`<div class="now tabular"><span class="dot live"></span>18:02<span class="sep"></span>${I.cal.replace('<svg','<svg width="14" height="14"')}Anna in 6m</div><div class="chip">${I.help}</div><div class="chip">${I.bell}</div><div class="chip"><span class="avatar">MG</span></div>`) },
+      { name: "Open", html: () => moduoWindow(`<div class="now hover tabular"><span class="dot live"></span>18:02<span class="sep"></span>${I.cal.replace('<svg','<svg width="14" height="14"')}Anna in 6m</div><div class="chip">${I.help}</div><div class="chip">${I.bell}</div><div class="chip"><span class="avatar">MG</span></div>
+        <div class="dropcard">
+          <div class="act"><span class="ico">${I.focus}</span><span class="t">Northwind proposal<small class="tabular">Focus, 18:02 of 45m</small></span><span class="btn">Pause</span></div>
+          <div class="act"><span class="ico">${I.cal}</span><span class="t">Call with Anna Nowak<small>14:00, notes and 2 linked items</small></span><span class="btn primary">Join</span></div>
+          <div class="act"><span class="ico">${I.agent}</span><span class="t">Claude on Website<small>Writing tests, step 3 of 5</small></span></div>
+          <div class="act"><span class="ico"><span class="bars"><i></i><i></i><i></i></span></span><span class="t">Rain on glass<small>Soundspace</small></span><span class="btn">Pause</span></div>
+        </div>`) },
+    ],
+    good: "One capsule in the global row replaces the separate chips, shows the one or two most urgent things, and opens a list on hover or click. Stays inside the 3×3 layout. Works on web and desktop.",
+    bad: "Visible only while the Moduo window is in front, so it can't remind you of a meeting while you're in Figma. It re-opens call 96 (the Focus timer's own spot).",
+  },
+  {
+    key: "notch", label: "3 At the notch",
+    states: [
+      { name: "Idle", html: () => desktop(``) },
+      { name: "Live", html: () => desktop(`<div class="island live tabular"><span class="side"><span class="dot live"></span>18:02</span><span class="side">${I.cal.replace('<svg','<svg width="13" height="13"')}Anna in 6m</span></div>`) },
+      { name: "Open", html: () => desktop(`<div class="island open"><div class="igrid">${focusCard}${nextMeeting}</div>${agentLine}</div>`) },
+      { name: "Dropping a file", html: () => desktop(`<div class="island open"><div class="ip">${shelf}</div></div><div class="ann" style="top:250px;left:640px">dragged from Finder</div>`) },
+    ],
+    good: "Desktop only, over any app, in the one place every Mac user already glances. Hidden when nothing is live; grows around the notch when something is; opens on hover. A file dragged to the top of the screen gets filed into a task, note or contact.",
+    bad: "The newest and riskiest to build: a second window at menu-bar level, hover tracking without focus, and a pill on Macs without a notch or on an external display. Feels like Apple's Dynamic Island, so the spring motion would need an exception to brand rule 53.",
+  },
+  {
+    key: "mini", label: "4 Floating mini",
+    states: [
+      { name: "Pill", html: () => desktop(`<div class="mini pill tabular"><span class="dot live"></span>Northwind proposal 18:02<span class="sep" style="width:1px;height:14px;background:oklch(0.3 0 0)"></span>Anna in 6m</div>`, { notch: false }) },
+      { name: "Card", html: () => desktop(`<div class="mini card"><div class="grip"></div>${focusCard}${nextMeeting}</div>`, { notch: false }) },
+    ],
+    good: "A small always-on-top window you place yourself (like Session's or Raycast's floating windows). Same content as the island, on any Mac, any screen. Simpler to build than the notch.",
+    bad: "Covers whatever is under it, so people move it around or close it. Less special: many timer apps look like this.",
+  },
+  {
+    key: "edge", label: "5 Screen-edge dock",
+    states: [
+      { name: "Hidden", html: () => desktop(`<div class="edgehandle"></div>`, { notch: false }) },
+      { name: "Slid out", html: () => desktop(`<div class="edgedock">
+        <div class="tile">${focusCard.replace('class="ip"','')}</div>
+        <div class="tile">${nextMeeting.replace('class="ip"','')}</div>
+        <div class="tile"><h4>Shelf</h4><div class="drop"><span class="file">${I.file}brief-v3.pdf</span><span>File into</span></div></div>
+      </div>`, { notch: false }) },
+    ],
+    good: "Poffle's model: a rail at the screen's edge that slides out when the pointer touches it, can be pinned open, and \"peeks\" on its own for a meeting countdown. Room for several tiles (focus, next meeting, today, a shelf) at once, and a natural drop target.",
+    bad: "Edge-hover fights other apps' edges and scroll bars; people trigger it by accident. Taller content invites a mini Home, which overlaps #8.",
+  },
+  {
+    key: "menubar", label: "6 Menu bar",
+    states: [
+      { name: "Item", html: () => desktop(``, { menuItem: `<span class="mbitem tabular">${I.logo.replace('<svg','<svg width="14" height="14"')}18:02</span>`, notch: true }) },
+      { name: "Open", html: () => desktop(`<div class="mbpop">
+          <div class="act"><span class="ico">${I.focus}</span><span class="t">Northwind proposal<small class="tabular">Focus, 18:02 of 45m</small></span><span class="btn">Pause</span></div>
+          <div class="act"><span class="ico">${I.cal}</span><span class="t">Call with Anna Nowak<small>14:00, in 6 min</small></span><span class="btn primary">Join</span></div>
+          <div class="act"><span class="ico">${I.task}</span><span class="t">Today<small>3 of 7 done</small></span></div>
+          <div class="act"><span class="ico">${I.pen}</span><span class="t">Quick capture<small>anything, from anywhere</small></span></div>
+        </div>`, { menuItem: `<span class="mbitem on tabular">${I.logo.replace('<svg','<svg width="14" height="14"')}18:02</span>`, notch: true }) },
+    ],
+    good: "Moduo already has a menu-bar icon (it keeps running when the window closes). Showing the clock or the next meeting there and a popover on click is how Amie, Notion Calendar and Session do it. Cheapest system-level option, very native.",
+    bad: "Ordinary. Menu-bar space is crowded and hidden behind the notch on smaller Macs. Not a stand-out feature on its own.",
+  },
+  {
+    key: "windock", label: "7 Edge strip in the window",
+    states: [{ name: "As drawn", html: () => moduoWindow(todayRight, { extraLeft: `<div class="windock"><div class="wd live">${I.focus.replace('<svg','<svg width="16" height="16"')}</div><div class="wd">${I.cal.replace('<svg','<svg width="16" height="16"')}</div><div class="wd">${I.file.replace('<svg','<svg width="16" height="16"')}</div><div class="wd">${I.agent.replace('<svg','<svg width="16" height="16"')}</div></div>`, overlay: '<div class="badge-rule">Adds a fourth column: breaks the 3×3 rule</div>' }) }],
+    good: "Drawn only so the option is on the table, since you opened this exploration: a strip of live icons inside the window, like a dock.",
+    bad: "A fourth column at the window's edge, the thing the 3×3 rule forbids. Not recommended.",
+  },
+];
+
+let fi = 0, vi = 0;
+const picker = document.getElementById("picker"), variants = document.getElementById("variants"), stage = document.getElementById("stage"), caption = document.getElementById("caption");
+function render() {
+  const f = FRAMES[fi]; vi = Math.min(vi, f.states.length - 1);
+  picker.innerHTML = FRAMES.map((x, i) => `<button type="button" id="f-${x.key}" aria-pressed="${i === fi}" data-i="${i}">${x.label}</button>`).join("");
+  variants.innerHTML = f.states.length > 1 ? `<span>States</span>` + f.states.map((s, i) => `<button type="button" id="v-${f.key}-${i}" aria-pressed="${i === vi}" data-v="${i}">${s.name}</button>`).join("") : "";
+  caption.innerHTML = `<p class="good"><b>Good at.</b> ${f.good}</p><p class="bad"><b>Weak at.</b> ${f.bad}</p>`;
+  stage.innerHTML = f.states[vi].html();
+}
+picker.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { fi = +b.dataset.i; vi = 0; render(); } });
+variants.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { vi = +b.dataset.v; render(); } });
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= FRAMES.length) { fi = n - 1; vi = 0; render(); }
+  else if (e.key === "v" || e.key === "V") { vi = (vi + 1) % FRAMES[fi].states.length; render(); }
+});
+render();
+</script>
