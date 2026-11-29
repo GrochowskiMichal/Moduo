@@ -236,8 +236,12 @@ export function historyFloor(account: MailAccount, nowMs: number): number | null
   return new Date(d.getFullYear(), d.getMonth() - months, 1).getTime();
 }
 
-const monthYear = (ms: number) =>
-  new Date(ms).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "Sep 2023", the same on every computer. */
+const monthYear = (ms: number) => {
+  const d = new Date(ms);
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 /** The end of an account's Archive (2a:places-backfill): what isn't on this computer and,
