@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 // TH-1 (specs/themes.md): the theme model — ratified surface values, the AC6
 // readability sweep over every tint on Black and Dark, and presets as points on
 // the model so presets and Custom can't drift.
@@ -18,6 +21,8 @@ import {
   roleChroma,
   SURFACES,
   sweep,
+  themeTokensCss,
+  type Tint,
   TINT_AMOUNT_CAP,
   TINT_CHROMA_PER_AMOUNT,
   TINT_PRESET_IDS,
@@ -223,11 +228,18 @@ describe("theme model (TH-1)", () => {
       indigo: 280,
       plum: 320,
     });
+    // Each preset's generated block carries exactly the model's hue and chroma,
+    // the values a Custom tint at the same (hue, amount) would set inline.
+    const css = themeTokensCss();
     for (const id of TINT_PRESET_IDS) {
-      const { hue, amount } = TINT_PRESETS[id];
-      for (const s of DARK_SURFACES) {
-        expect(resolveSurface(s, TINT_PRESETS[id])).toEqual(resolveSurface(s, { hue, amount }));
-      }
+      const block = new RegExp(
+        `\\[data-tint="${id}"\\] \\{\\s*--tint-h: ([\\d.]+);\\s*--tint-c: ([\\d.]+);`,
+      ).exec(css);
+      expect({ id, hue: Number(block?.[1]), chroma: Number(block?.[2]) }).toEqual({
+        id,
+        hue: TINT_PRESETS[id].hue,
+        chroma: Number(tintChroma(TINT_PRESETS[id]).toFixed(4)),
+      });
     }
     expect(ACCENT_PRESETS).toEqual({
       mono: null,
@@ -266,6 +278,45 @@ describe("theme model (TH-1)", () => {
       expect(contrastRatio(oklchToRgb(high.mutedForeground), card)).toBeGreaterThan(
         contrastRatio(oklchToRgb(std.mutedForeground), card),
       );
+    }
+  });
+  it("Chromium computes the model's colours from the composed tokens", () => {
+    // golden.json is what Chromium computes for each token from tokens.css
+    // (scripts/native/tokens-golden.ts). The composed CSS must paint exactly the
+    // model's colour, legacy bridge included, within one 8-bit step.
+    const golden = JSON.parse(
+      readFileSync(path.join(process.cwd(), "../native/crates/tokens/tests/golden.json"), "utf8"),
+    ) as { tokens: Record<string, Record<string, { color?: number[] }>> };
+    const cases: [string, "black" | "dark", Tint, "standard" | "high"][] = [
+      ["dark", "black", TINT_PRESETS.neutral, "standard"], // legacy data-shade="black"
+      ["dark-warm-violet", "black", TINT_PRESETS.sand, "standard"], // legacy "warm"
+      ["surface-dark", "dark", TINT_PRESETS.neutral, "standard"],
+      ["surface-black-sand", "black", TINT_PRESETS.sand, "standard"],
+      ["surface-dark-teal-high", "dark", TINT_PRESETS.teal, "high"],
+    ];
+    const roles = {
+      background: "background",
+      card: "card",
+      popover: "popover",
+      muted: "well",
+      input: "well",
+      accent: "fill",
+      secondary: "fill",
+      border: "border",
+      "muted-foreground": "mutedForeground",
+    } as const;
+    for (const [appearance, surfaceId, tint, contrast] of cases) {
+      const model = resolveSurface(surfaceId, tint, contrast);
+      for (const [token, role] of Object.entries(roles)) {
+        const got = golden.tokens[appearance]?.[token]?.color;
+        const want = oklchToRgb(model[role]);
+        const off = got ? Math.max(...want.map((c, i) => Math.abs(c - got[i]))) * 255 : Infinity;
+        expect({ appearance, token, within: off <= 1 }).toEqual({
+          appearance,
+          token,
+          within: true,
+        });
+      }
     }
   });
 });

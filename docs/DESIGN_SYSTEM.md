@@ -85,7 +85,7 @@ User preferences map to `data-*` attributes on `<html>`. The cascade does the wo
 
 ### Themes: surfaces, tints and contrast (specs/themes.md)
 
-One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for every surface × tint hue and amount × accent hue × contrast.
+One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for Black and Dark × every tint hue and amount × accent hue × contrast (Light joins with TH-3). One clause waits: the focus ring is measured at full strength, while the primitives still draw it at 50% (TH-2).
 
 - **Surfaces** set lightness steps: `--s-bg`, `--s-card`, `--s-pop`, `--s-well`, `--s-fill`, `--s-line` (`--s-line-high`), `--s-muted` (`--s-muted-high`), plus how strongly a tint shows (`--s-tint`) and whether the canvas takes it (`--s-bg-tint`; Black's pure canvas doesn't). Dark (the default): canvas #0b0b0b, panels #161616, menus and wells #1f1f1f, borders #2a2a2a. Black: pure canvas, panels #0e0e0e, menus #171717, borders #222222. Light is a stub with today's values until TH-3.
 - **Tints** set `--tint-h` (degrees) and `--tint-c` (chroma). Presets: Sand 70°, Rust 35°, Olive 115°, Forest 160°, Teal 195°, Slate 255°, Indigo 280°, Plum 320°. `data-tint="custom"` has no block: it reads `--tint-h` and `--tint-c` set inline on its element. The amount is capped at 0.6, the highest at which every accent's "selected" row stays apart from hover.
@@ -94,7 +94,7 @@ One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.t
 - **Generated.** The surface, tint and contrast blocks and the composed block live between the `@generated tokens:themes` markers in tokens.css. Change the model, then run `bun run tokens:themes`, then `bun run native:tokens` and `bun scripts/native/tokens-golden.ts` (the native app reads tokens.css too). `tokens.test.ts` fails when the region drifts from the model.
 - **Legacy bridge (until TH-4).** `appearance.ts` still stamps `data-theme` and `data-shade`: a dark page or wrapper with them renders as Black, a light one as Light, and each shade as its nearest tint (Warm → Sand, Cool and Slate → Slate). Explicit `data-surface` / `data-tint` come later in the file and win.
 
-Storybook's toolbar has the same six axes (theme, shade, accent, density, radius, font), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
+Storybook's toolbar has six axes (theme, shade, accent, density, radius, font; surface, tint and contrast join with TH-4), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
 
 The Settings page is the UI for setting these. The values persist to Tauri-backed local storage and are applied on app launch before first paint.
 

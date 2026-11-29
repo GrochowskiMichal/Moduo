@@ -391,7 +391,12 @@ export interface Readability {
   tertiary: number;
   /** Button text on the accent fill. */
   button: number;
-  /** Focus ring (the accent) against the panel. */
+  /**
+   * The focus ring's colour (the accent at full strength) against the panel.
+   * The primitives draw it at 50% today (`ring-ring/50`), which measures
+   * 2.1–3.3:1 as drawn, on the old panels as on the new; AC6's 3:1 holds for
+   * the drawn ring only once TH-2 draws it at full strength (a product call).
+   */
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
   selectedApart: number;
