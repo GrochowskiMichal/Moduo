@@ -724,3 +724,82 @@ async fn re_saving_an_existing_task_looks_its_project_up_once() {
     assert_eq!(fake.count("/rest/v1/buckets"), 1);
     assert_eq!(fake.count("/rest/v1/rpc/tasks_op_update"), 1);
 }
+
+// ---- NT-23: work sessions and reminders (`runtime.web.structure.ts` :676-762).
+
+#[tokio::test]
+async fn session_and_reminder_ops_post_the_web_clients_arguments() {
+    use moduo_contracts::vocab::TaskReminderKind;
+    let fake = Fake::start().await;
+    for f in [
+        "tasks_op_session_add",
+        "tasks_op_session_update",
+        "tasks_op_session_remove",
+        "tasks_op_reminder_add",
+        "tasks_op_reminder_remove",
+        "tasks_op_reminders_restore",
+    ] {
+        fake.answer(&format!("/rest/v1/rpc/{f}"), 200, "[]");
+    }
+    let client = signed_in(&fake).await;
+    let o = ops(&client);
+    let expect = |f: &str, args: &[&str]| {
+        let sent = body(&fake, &format!("/rest/v1/rpc/{f}"));
+        assert_eq!(keys(&sent), names(args), "{f}");
+        sent
+    };
+    o.session_add(
+        WS,
+        "t-1",
+        "2026-10-10T09:00:00.000Z",
+        "2026-10-10T10:00:00.000Z",
+    )
+    .await
+    .unwrap();
+    let s = expect(
+        "tasks_op_session_add",
+        &["p_workspace_id", "p_task_id", "p_session"],
+    );
+    assert_eq!(
+        s["p_session"],
+        json!({ "starts_at": "2026-10-10T09:00:00.000Z", "ends_at": "2026-10-10T10:00:00.000Z" })
+    );
+    o.session_update(WS, "s-1", Some("2026-10-11T09:00:00.000Z"), None)
+        .await
+        .unwrap();
+    let s = expect(
+        "tasks_op_session_update",
+        &["p_workspace_id", "p_session_id", "p_patch"],
+    );
+    assert_eq!(
+        s["p_patch"],
+        json!({ "starts_at": "2026-10-11T09:00:00.000Z" }),
+        "only what changes"
+    );
+    o.session_remove(WS, "s-1").await.unwrap();
+    expect(
+        "tasks_op_session_remove",
+        &["p_workspace_id", "p_session_id"],
+    );
+    o.reminder_add(WS, "t-1", TaskReminderKind::DayBefore, None)
+        .await
+        .unwrap();
+    let r = expect(
+        "tasks_op_reminder_add",
+        &["p_workspace_id", "p_task_id", "p_kind", "p_at"],
+    );
+    assert_eq!(
+        (r["p_kind"].clone(), r["p_at"].clone()),
+        (json!("day_before"), Value::Null)
+    );
+    o.reminder_remove(WS, "r-1").await.unwrap();
+    expect(
+        "tasks_op_reminder_remove",
+        &["p_workspace_id", "p_reminder_id"],
+    );
+    o.reminders_restore(WS, "t-1").await.unwrap();
+    expect(
+        "tasks_op_reminders_restore",
+        &["p_workspace_id", "p_task_id"],
+    );
+}
