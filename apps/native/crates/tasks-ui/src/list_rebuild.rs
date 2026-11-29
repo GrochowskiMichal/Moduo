@@ -116,6 +116,7 @@ impl TaskList {
                     .map(|p| (p.done, p.total)),
                 comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
                 attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
+                blocked: data.blocked_ids.contains(&task.id),
             };
             let facts = match self.kept.remove(&task.id) {
                 Some(k) if k.task == *task && k.input == input => k.facts,
