@@ -103,6 +103,7 @@ pub fn sync_board(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<Tas
         b.set_snapshot(snap, cx);
         b.set_place(&place, cx);
         b.set_display(display.board_group, display.board_lanes, cx);
+        b.set_order(display.order, cx);
         b.set_folds(folds, cx);
         b.set_cursor(cursor, cx);
     });

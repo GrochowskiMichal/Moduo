@@ -33,6 +33,9 @@ use moduo_ui::primitives::{ItemCard, VirtualStack};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
+#[path = "board_drag.rs"]
+mod drag_impl;
+
 use crate::keys::*;
 use crate::list::{ListIntent, OnCursor, OnIntent};
 use crate::words::Clock;
@@ -62,6 +65,11 @@ pub struct TaskBoard {
     on_drop: Option<OnBoardDrop>,
     on_fold: Option<OnBoardFold>,
     built: Rc<Cell<usize>>,
+    /// The drag (NT-39): the press before it, the card dragged, the rects painted, the order.
+    press: Option<(String, moduo_ui::gpui::Point<moduo_ui::gpui::Pixels>)>,
+    dragging: Option<String>,
+    rects: drag_impl::BoardRects,
+    order: moduo_tasks_core::order::TaskOrder,
 }
 
 /// The write a drop into a column (or lane) makes for one task.
@@ -104,6 +112,10 @@ impl TaskBoard {
             on_drop: None,
             on_fold: None,
             built: Rc::default(),
+            press: None,
+            dragging: None,
+            rects: Rc::default(),
+            order: moduo_tasks_core::order::TaskOrder::Manual,
         };
         b.rebuild();
         b
@@ -137,6 +149,12 @@ impl TaskBoard {
     /// The folds the owner keeps for this board (`board_fold_key`).
     pub fn set_folds(&mut self, folds: HashMap<String, bool>, cx: &mut Context<Self>) {
         self.folds = folds;
+        cx.notify();
+    }
+
+    /// The place's order: a reorder by drag only in Manual.
+    pub fn set_order(&mut self, order: moduo_tasks_core::order::TaskOrder, cx: &mut Context<Self>) {
+        self.order = order;
         cx.notify();
     }
 
@@ -433,6 +451,7 @@ impl TaskBoard {
         let me = cx.entity().downgrade();
         let cursor = self.cursor.clone();
         let built = self.built.clone();
+        let rects = self.rects.clone();
         let n = tasks.len();
         let tasks = Rc::new(tasks);
         let keys = tasks.clone();
@@ -450,10 +469,17 @@ impl TaskBoard {
                 };
                 div()
                     .pb(sp(1.))
-                    .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                    .relative()
+                    .on_mouse_down(MouseButton::Left, move |e, w, cx| {
                         let id = tid.clone();
-                        me.update(cx, |b, cx| b.select(id, w, cx)).ok();
+                        let at = e.position;
+                        me.update(cx, |b, cx| {
+                            b.press_card(id.clone(), at);
+                            b.select(id, w, cx)
+                        })
+                        .ok();
                     })
+                    .child(TaskBoard::measure(&rects, format!("card:{}", t.id)))
                     .child(
                         ItemCard::new(SharedString::from(format!("card-{}", t.id)), title)
                             .selected(cursor.as_deref() == Some(t.id.as_str()))
@@ -476,26 +502,33 @@ impl TaskBoard {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let folded = self.folded(c);
-        div()
-            .w(sp(72.))
-            .h_full()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .child(self.header(c, cx))
-            .children((!folded).then(|| {
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(sp(1.))
-                    .child(self.cards(stack, tasks, cx))
-            }))
-            .into_any_element()
+        let cell = stack.clone();
+        findable(
+            div()
+                .id(SharedString::from(cell.clone()))
+                .aria_label(SharedString::from(c.label.clone())),
+        )
+        .relative()
+        .child(Self::measure(&self.rects, format!("cell:{cell}")))
+        .w(sp(72.))
+        .h_full()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .child(self.header(c, cx))
+        .children((!folded).then(|| {
+            div()
+                .flex_1()
+                .min_h_0()
+                .px(sp(1.))
+                .child(self.cards(stack, tasks, cx))
+        }))
+        .into_any_element()
     }
 }
 
 impl Render for TaskBoard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.built.set(0);
         let focus = self.focus_handle(cx);
         let fg = theme::color(cx, Token::Foreground);
@@ -507,7 +540,7 @@ impl Render for TaskBoard {
                     .flex()
                     .gap(sp(2.))
                     .children(columns.iter().map(|c| {
-                        let stack = format!("col-{}", c.key);
+                        let stack = format!("colcell-{}", c.key);
                         self.column(c, c.tasks.clone(), stack, cx)
                     }))
                     .into_any_element()
@@ -548,27 +581,37 @@ impl Render for TaskBoard {
                     }))
                     .into_any_element()
             };
-        div().size_full().key_context(KEY_CONTEXT).child(
-            div()
-                .id("task-board")
-                .key_context(BOARD_CONTEXT)
-                .track_focus(&focus)
-                .size_full()
-                .on_action(cx.listener(|b, _: &CursorNext, w, cx| b.go(GridDir::Down, w, cx)))
-                .on_action(cx.listener(|b, _: &CursorPrev, w, cx| b.go(GridDir::Up, w, cx)))
-                .on_action(cx.listener(|b, _: &ExpandRow, w, cx| b.go(GridDir::Right, w, cx)))
-                .on_action(cx.listener(|b, _: &CollapseRow, w, cx| b.go(GridDir::Left, w, cx)))
-                .on_action(
-                    cx.listener(|b, _: &ToggleDone, w, cx| b.intent(ListIntent::ToggleDone, w, cx)),
-                )
-                .on_action(
-                    cx.listener(|b, _: &DeleteTask, w, cx| b.intent(ListIntent::Delete, w, cx)),
-                )
-                .on_action(cx.listener(|b, _: &MoveUp, w, cx| b.move_in_column(-1, w, cx)))
-                .on_action(cx.listener(|b, _: &MoveDown, w, cx| b.move_in_column(1, w, cx)))
-                .on_action(cx.listener(|b, _: &MoveLeft, w, cx| b.move_to_column(-1, w, cx)))
-                .on_action(cx.listener(|b, _: &MoveRight, w, cx| b.move_to_column(1, w, cx)))
-                .child(body),
-        )
+        let capture = self.drag_capture(window, cx);
+        div()
+            .size_full()
+            .key_context(KEY_CONTEXT)
+            .on_mouse_move(cx.listener(|b, e, w, cx| b.drag_move(e, w, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|b, e, w, cx| b.drag_up(e, w, cx)),
+            )
+            .children(capture)
+            .child(
+                div()
+                    .id("task-board")
+                    .key_context(BOARD_CONTEXT)
+                    .track_focus(&focus)
+                    .size_full()
+                    .on_action(cx.listener(|b, _: &CursorNext, w, cx| b.go(GridDir::Down, w, cx)))
+                    .on_action(cx.listener(|b, _: &CursorPrev, w, cx| b.go(GridDir::Up, w, cx)))
+                    .on_action(cx.listener(|b, _: &ExpandRow, w, cx| b.go(GridDir::Right, w, cx)))
+                    .on_action(cx.listener(|b, _: &CollapseRow, w, cx| b.go(GridDir::Left, w, cx)))
+                    .on_action(cx.listener(|b, _: &ToggleDone, w, cx| {
+                        b.intent(ListIntent::ToggleDone, w, cx)
+                    }))
+                    .on_action(
+                        cx.listener(|b, _: &DeleteTask, w, cx| b.intent(ListIntent::Delete, w, cx)),
+                    )
+                    .on_action(cx.listener(|b, _: &MoveUp, w, cx| b.move_in_column(-1, w, cx)))
+                    .on_action(cx.listener(|b, _: &MoveDown, w, cx| b.move_in_column(1, w, cx)))
+                    .on_action(cx.listener(|b, _: &MoveLeft, w, cx| b.move_to_column(-1, w, cx)))
+                    .on_action(cx.listener(|b, _: &MoveRight, w, cx| b.move_to_column(1, w, cx)))
+                    .child(body),
+            )
     }
 }

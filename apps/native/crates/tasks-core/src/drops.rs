@@ -28,6 +28,9 @@ pub use write::{drop_label, undo_write, write_from_plan, DropNames, UndoWrite};
 #[path = "drop_rail.rs"]
 mod rail;
 pub use rail::*;
+#[path = "drop_board.rs"]
+mod board;
+pub use board::*;
 
 /// How far into a row (px) the pointer must be to nest instead of reorder: the nested-row indent.
 pub const NEST_INDENT_PX: f32 = 40.0;
