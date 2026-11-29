@@ -18,7 +18,9 @@ use moduo_tasks_ui::facts::Glyph;
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::test::{TestQueryExt as _, TestWindowExt as _};
-use moduo_ui::gpui::{self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window};
+use moduo_ui::gpui::{
+    self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window,
+};
 
 fn bucket(id: &str, name: &str) -> Bucket {
     Bucket {
@@ -69,7 +71,10 @@ fn snapshot(tasks: Vec<Task>) -> Arc<Snapshot> {
 
 fn clock() -> Clock {
     Clock {
-        now: date(2026, 10, 9).at(12, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap(),
+        now: date(2026, 10, 9)
+            .at(12, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap(),
         hour12: true,
     }
 }
@@ -106,7 +111,10 @@ fn ten_thousand_rows_build_only_what_is_visible(cx: &mut TestAppContext) {
     assert!(built > 0 && built < 120, "built {built} rows of 10,000");
     cx.update_window(h, |_, w, _| {
         assert!(w.try_find("task-t0").is_some(), "the first row is drawn");
-        assert!(w.try_find("task-t9999").is_none(), "the last row is not built");
+        assert!(
+            w.try_find("task-t9999").is_none(),
+            "the last row is not built"
+        );
     })
     .unwrap();
 }
@@ -115,7 +123,14 @@ fn ten_thousand_rows_build_only_what_is_visible(cx: &mut TestAppContext) {
 fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestAppContext) {
     let mut t = task(1);
     t.title = "Write the brief".into();
-    t.due_date = Some(date(2026, 10, 9).at(0, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap().timestamp().to_string());
+    t.due_date = Some(
+        date(2026, 10, 9)
+            .at(0, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            .to_string(),
+    );
     let mut done = task(2);
     done.parent_id = Some("t1".into());
     done.status = moduo_contracts::vocab::TaskStatus::Done;
@@ -126,7 +141,9 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestA
     snap.attachment_counts = Arc::new(HashMap::from([("t1".to_string(), 2)]));
     let (h, list) = mount(cx, Arc::new(snap));
     frame(cx, h);
-    let facts = list.read_with(cx, |l, _| l.facts_of("t1")).expect("facts for t1");
+    let facts = list
+        .read_with(cx, |l, _| l.facts_of("t1"))
+        .expect("facts for t1");
     assert_eq!(facts.glyph, Glyph::Todo);
     assert_eq!(facts.title.as_ref(), "Write the brief");
     assert_eq!(facts.project.as_deref(), Some("Acme rebrand"));
@@ -136,11 +153,20 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestA
     cx.update_window(h, |_, w, _| {
         assert!(w.try_find("task-t1-glyph").is_some(), "the status glyph");
         assert!(w.try_find("task-t1-title").is_some(), "the title");
-        assert!(w.try_find_by_label("Project: Acme rebrand").is_some(), "the project");
+        assert!(
+            w.try_find_by_label("Project: Acme rebrand").is_some(),
+            "the project"
+        );
         assert!(w.try_find_by_label("Due Oct 9").is_some(), "the date");
-        assert!(w.try_find_by_label("3 comments").is_some(), "the comment count");
+        assert!(
+            w.try_find_by_label("3 comments").is_some(),
+            "the comment count"
+        );
         assert!(w.try_find_by_label("2 files").is_some(), "the file count");
-        assert!(w.try_find_by_label("1 of 2 subtasks done").is_some(), "the subtask count");
+        assert!(
+            w.try_find_by_label("1 of 2 subtasks done").is_some(),
+            "the subtask count"
+        );
     })
     .unwrap();
 }
@@ -156,7 +182,11 @@ fn a_changed_task_redraws_its_row_only(cx: &mut TestAppContext) {
     list.update(cx, |l, cx| l.set_snapshot(snapshot(next), cx));
     frame(cx, h);
     let after = list.read_with(cx, |l, _| l.facts_built());
-    assert_eq!(after - before, 1, "only the changed task's facts are rebuilt");
+    assert_eq!(
+        after - before,
+        1,
+        "only the changed task's facts are rebuilt"
+    );
     let renamed = list.read_with(cx, |l, _| l.facts_of("t7")).unwrap();
     assert_eq!(renamed.title.as_ref(), "Renamed");
 }
