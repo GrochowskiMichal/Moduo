@@ -20,7 +20,7 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::keys::{ClearCursor, CursorNext, CursorPrev, KEY_CONTEXT};
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
-use moduo_ui::gpui::test::{TestQueryExt as _, TestWindowExt as _};
+use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, App, Context, Entity, KeyBinding, TestAppContext,
     Window,
@@ -245,6 +245,9 @@ fn a_key_from_a_field_or_a_menu_is_ignored(cx: &mut TestAppContext) {
         Some("t3"),
         "typing in a field moves nothing"
     );
+    // The harness's `press` sends the keystroke without its text: type the letters as the
+    // platform would, which lands in the field only while it still has focus.
+    act(cx, h, |w, cx| w.input("jk", cx));
     let typed = cx.update(|cx| surfaces.read(cx).field.read(cx).value(cx).to_string());
     assert!(
         typed.contains('j') && typed.contains('k'),
