@@ -193,6 +193,27 @@ describe("an Outbox email opened (#outbox)", () => {
     expect(screen.getByText(/^Sending to Ana Ruiz in/)).toBeTruthy();
   });
 
+  it("in Split its toolbar says 1 of 2 with previous and next, as #outbox draws it", async () => {
+    await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    await settle();
+    fireEvent.click(screen.getByRole("radio", { name: "Split" }));
+    await settle();
+    expect(document.querySelector('[data-mail-pane="list"]')).toBeTruthy();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    const bar = screen.getByRole("toolbar", { name: "Outbox email actions" });
+    expect(within(bar).getByText("1 of 2")).toBeTruthy();
+    // Back stays Full only (spec §3's toolbar); Split keeps the list beside the email.
+    expect(within(bar).queryByTitle("Back (Esc)")).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "Next email (j)" }));
+    await settle();
+    expect(
+      within(screen.getByRole("toolbar", { name: "Outbox email actions" })).getByText("2 of 2"),
+    ).toBeTruthy();
+  });
+
   it("⌘Z takes Send now back to its time and leaves an earlier Done alone", async () => {
     const { compose, engine } = await mount(["outbox"]);
     const archived = async () =>

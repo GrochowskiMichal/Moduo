@@ -226,7 +226,8 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="flex-1" />
-        {slot.full && at >= 0 ? (
+        {/* "1 of 2" with previous and next in Split too, as #outbox draws it. */}
+        {at >= 0 ? (
           <>
             <span className="px-1.5 text-xs whitespace-nowrap text-subtle-foreground tabular-nums">
               {`${at + 1} of ${slot.ids.length}`}
