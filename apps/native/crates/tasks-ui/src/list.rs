@@ -43,6 +43,7 @@ use crate::keys::{
     OpenDue, OpenFilter, OpenProject, OpenSchedule, OpenStatus, SelectAll, ToggleDone, Unnest,
     KEY_CONTEXT,
 };
+use crate::keys::{DayEarlier, DayLater, WeekEarlier, WeekLater};
 use crate::layout::Item;
 use crate::row::task_row;
 use crate::row_menu::{row_menu, task_row_editing, toggle_label, ToggleLabel};
@@ -752,6 +753,10 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &SelectAll, w, cx| l.select_every(w, cx)))
             .on_action(cx.listener(|l, _: &MoveUp, w, cx| l.step_move(-1, w, cx)))
             .on_action(cx.listener(|l, _: &MoveDown, w, cx| l.step_move(1, w, cx)))
+            .on_action(cx.listener(|l, _: &DayLater, w, cx| l.move_days(1, w, cx)))
+            .on_action(cx.listener(|l, _: &DayEarlier, w, cx| l.move_days(-1, w, cx)))
+            .on_action(cx.listener(|l, _: &WeekLater, w, cx| l.move_days(7, w, cx)))
+            .on_action(cx.listener(|l, _: &WeekEarlier, w, cx| l.move_days(-7, w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
             .on_action(cx.listener(|l, _: &Nest, w, cx| {
                 if !l.bulk_key(None, w, cx) {

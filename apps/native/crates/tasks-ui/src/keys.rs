@@ -40,7 +40,11 @@ actions!(
         BulkDelete,
         AssignToMe,
         MoveUp,
-        MoveDown
+        MoveDown,
+        DayLater,
+        DayEarlier,
+        WeekLater,
+        WeekEarlier
     ]
 );
 

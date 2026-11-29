@@ -59,6 +59,16 @@ pub fn skeleton(cx: &App) -> AnyElement {
 
 /// A loaded place with no tasks: name it.
 pub fn empty_place(title: &str) -> AnyElement {
+    // Upcoming with nothing dated (`view-empty-states.tsx` UpcomingEmpty).
+    if title == "Upcoming" {
+        return findable(div().id("upcoming-empty").aria_label("Nothing dated yet"))
+            .size_full()
+            .child(
+                EmptyState::new("Nothing dated yet")
+                    .hint("Tasks with a due date or a work session show here, by day."),
+            )
+            .into_any_element();
+    }
     let label = format!("No tasks in {title}");
     findable(
         div()

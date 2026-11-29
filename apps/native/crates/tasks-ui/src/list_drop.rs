@@ -203,6 +203,39 @@ impl TaskList {
         }
     }
 
+    /// Upcoming's ⌥← ⌥→ (a day) and ⇧ (a week): the cursor's task moves its own date (a session
+    /// keeps its time of day), from where it is now.
+    pub(super) fn move_days(&mut self, days: i64, window: &mut Window, cx: &mut Context<Self>) {
+        use moduo_tasks_core::upcoming::{move_to_day, row_day, shift_day, UpcomingMove};
+        if !self.owns_key(window, cx) || !self.can_edit || self.place != "upcoming" {
+            return;
+        }
+        let Some(id) = self.cursor.clone() else {
+            return;
+        };
+        let Some(task) = self.kept.get(&id).map(|k| k.task.clone()) else {
+            return;
+        };
+        let tz = self.clock.now.time_zone().clone();
+        let Some(day) = row_day(&task, &tz) else {
+            return;
+        };
+        let mut write = BulkWrite {
+            task_id: id,
+            ..BulkWrite::default()
+        };
+        match move_to_day(&task, &shift_day(&day, days), &tz) {
+            Some(UpcomingMove::Due { due_date, .. }) => write.due_date = Some(Some(due_date)),
+            Some(UpcomingMove::Session { scheduled_at, .. }) => {
+                write.scheduled_at = Some(scheduled_at)
+            }
+            None => return,
+        }
+        if let Some(f) = self.on_drop.clone() {
+            window.defer(cx, move |w, cx| f(write, w, cx));
+        }
+    }
+
     /// While dragging: a layer over the whole window takes the pointer (the rail included).
     pub(super) fn drag_capture(
         &self,
