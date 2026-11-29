@@ -7,10 +7,8 @@
 //! completion, the queue following status and subtasks following their parent. TypeScript runs the
 //! file in Europe/Warsaw; here the zone is the context's.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use jiff::Timestamp;
 use moduo_contracts::task_rows::TaskFieldPatch;
 use moduo_contracts::vocab::{PriorityLevel, TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::change::TaskChange;
@@ -19,209 +17,14 @@ use moduo_tasks_core::recurrence::RecurrenceRule;
 use moduo_tasks_core::statuses::StatusKey;
 use moduo_tasks_core::write_plan::{
     children_by_parent_of, handed_out_of_sight, patch_of_write, plan_task_write, BulkWrite,
-    OverlayChange, StatusOp, TaskWrite, WritePlan, WritePlanContext, WriteRefusal,
+    OverlayChange, StatusOp, WritePlan, WritePlanContext, WriteRefusal,
 };
-use moduo_tasks_core::{Bucket, ProjectStatus, Task, TaskQueueEntry};
+use moduo_tasks_core::{ProjectStatus, Task};
 
-const ME: &str = "u1";
+#[path = "support/write_plan_fixtures.rs"]
+mod fixtures;
 
-fn now() -> Timestamp {
-    "2026-10-20T10:00:00.000Z".parse().expect("an instant")
-}
-
-fn s(v: &str) -> Option<String> {
-    Some(v.to_string())
-}
-
-fn ss(v: &str) -> Option<Option<String>> {
-    Some(Some(v.to_string()))
-}
-
-fn bucket(id: &str, is_system: bool) -> Bucket {
-    Bucket {
-        id: id.into(),
-        workspace_id: "w1".into(),
-        owner_id: ME.into(),
-        name: id.to_uppercase(),
-        is_system,
-        group: None,
-        position: id.into(),
-        status: None,
-        starts_on: None,
-        target_on: None,
-        lead_id: None,
-        client_contact_id: None,
-        client_company_id: None,
-        area_id: None,
-        created_at: String::new(),
-        updated_at: String::new(),
-        deleted_at: None,
-        color: None,
-        archived_at: None,
-        description: None,
-    }
-}
-
-fn status(
-    id: &str,
-    category: TaskStatusCategory,
-    project: Option<&str>,
-    position: f64,
-) -> ProjectStatus {
-    ProjectStatus {
-        id: id.into(),
-        workspace_id: "w1".into(),
-        project_id: project.map(Into::into),
-        category,
-        name: id.into(),
-        position,
-        hidden: false,
-        created_at: String::new(),
-        updated_at: String::new(),
-    }
-}
-
-fn statuses() -> Vec<ProjectStatus> {
-    use TaskStatusCategory::*;
-    vec![
-        status("s-backlog", Backlog, Some("p1"), 1.0),
-        status("s-todo", Todo, Some("p1"), 1.0),
-        status("s-doing", InProgress, Some("p1"), 1.0),
-        status("s-review", InProgress, Some("p1"), 2.0),
-        status("s-done", Done, Some("p1"), 1.0),
-        status("s-wont", WontDo, Some("p1"), 1.0),
-        status("p2-todo", Todo, Some("p2"), 1.0),
-        status("p2-done", Done, Some("p2"), 1.0),
-        status("d-todo", Todo, None, 1.0),
-    ]
-}
-
-fn task(id: &str) -> Task {
-    Task {
-        id: id.into(),
-        workspace_id: "w1".into(),
-        bucket_id: "p1".into(),
-        title: id.into(),
-        position: id.into(),
-        creator_id: ME.into(),
-        assignee_id: s(ME),
-        status_id: s("s-todo"),
-        status_category: Some(TaskStatusCategory::Todo),
-        created_at: "2026-10-01T07:00:00.000Z".into(),
-        updated_at: "2026-10-01T07:00:00.000Z".into(),
-        ..Task::default()
-    }
-}
-
-fn closed(id: &str, status: TaskStatus, category: TaskStatusCategory) -> Task {
-    Task {
-        status,
-        status_category: Some(category),
-        ..task(id)
-    }
-}
-
-fn backlog(id: &str) -> Task {
-    Task {
-        status_category: Some(TaskStatusCategory::Backlog),
-        status_id: s("s-backlog"),
-        ..task(id)
-    }
-}
-
-fn child(id: &str, parent: &str) -> Task {
-    Task {
-        parent_id: s(parent),
-        ..task(id)
-    }
-}
-
-fn queue_row(task_id: &str, user_id: &str) -> TaskQueueEntry {
-    TaskQueueEntry {
-        id: format!("q-{task_id}-{user_id}"),
-        workspace_id: "w1".into(),
-        user_id: user_id.into(),
-        task_id: task_id.into(),
-        position: "a0".into(),
-        queued_at: String::new(),
-        updated_at: String::new(),
-    }
-}
-
-fn ctx_of(live: &[Task], queue: &[TaskQueueEntry]) -> WritePlanContext {
-    let buckets = [
-        bucket("inbox", true),
-        bucket("p1", false),
-        bucket("p2", false),
-    ];
-    WritePlanContext {
-        user_id: s(ME),
-        can_edit: true,
-        archived_task_ids: HashSet::new(),
-        buckets_by_id: buckets
-            .into_iter()
-            .map(|b| (b.id.clone(), b))
-            .collect::<HashMap<_, _>>(),
-        statuses: statuses(),
-        subtasks_by_parent: children_by_parent_of(live),
-        still_saving: None,
-        queue_rows: queue.to_vec(),
-        my_queue_entries: queue.iter().filter(|e| e.user_id == ME).cloned().collect(),
-        now: now(),
-        zone: "Europe/Warsaw".into(),
-    }
-}
-
-fn ctx() -> WritePlanContext {
-    ctx_of(&[], &[])
-}
-
-fn written(plan: WritePlan) -> TaskWrite {
-    match plan {
-        WritePlan::Write(w) => *w,
-        other => panic!("expected a write, got {other:?}"),
-    }
-}
-
-fn change() -> TaskChange {
-    TaskChange::default()
-}
-
-fn set_status(status: TaskStatus) -> TaskChange {
-    TaskChange {
-        status: Some(status),
-        ..change()
-    }
-}
-
-fn set_category(category: TaskStatusCategory, status: Option<TaskStatus>) -> TaskChange {
-    TaskChange {
-        status_category: Some(Some(category)),
-        status,
-        ..change()
-    }
-}
-
-fn daily() -> RecurrenceRule {
-    RecurrenceRule {
-        next_occurrence: s("2026-10-20T07:00:00.000Z"),
-        ..RecurrenceRule::new("FREQ=DAILY", Some("2026-10-01T07:00:00.000Z"))
-    }
-}
-
-fn with_rule(t: Task, rule: &RecurrenceRule) -> Task {
-    Task {
-        recurrence: Some(rule.to_value()),
-        ..t
-    }
-}
-
-fn refused(reason: WriteRefusal, project_name: Option<&str>) -> WritePlan {
-    WritePlan::Refused {
-        reason,
-        project_name: project_name.map(Into::into),
-    }
-}
+use fixtures::*;
 
 // planTaskWrite: refusals
 
@@ -795,33 +598,6 @@ fn queue_follow() {
 }
 
 // planTaskWrite: subtasks follow a move (TV-P0, TV-D8)
-
-fn family() -> Vec<Task> {
-    vec![
-        task("p"),
-        child("c-open", "p"),
-        Task {
-            parent_id: s("p"),
-            ..closed("c-done", TaskStatus::Done, TaskStatusCategory::Done)
-        },
-        Task {
-            parent_id: s("p"),
-            ..closed("c-wont", TaskStatus::Archived, TaskStatusCategory::WontDo)
-        },
-        Task {
-            bucket_id: "p2".into(),
-            ..child("c-there", "p")
-        },
-        child("other", "x"),
-    ]
-}
-
-fn to_p2() -> TaskChange {
-    TaskChange {
-        bucket_id: s("p2"),
-        ..change()
-    }
-}
 
 #[test]
 fn moving_a_parent_shows_its_subtasks_there_too_done_and_wont_do_ones_as_well() {
