@@ -300,7 +300,7 @@ fn label35(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> Option<Stri
 #[gpui::test]
 fn the_panel_shows_progress_and_sections(cx: &mut TestAppContext) {
     let section = moduo_contracts::task_rows::section_row_to_model(&serde_json::json!({
-        "id": "s1", "workspace_id": "w", "project_id": "p1", "name": "Design", "position": "a",
+        "id": "s1", "workspace_id": "w", "project_id": "p1", "name": "Design", "position": 1,
         "starts_on": null, "ends_on": null, "created_at": "", "updated_at": "", "deleted_at": null
     }))
     .unwrap();

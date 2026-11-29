@@ -21,6 +21,7 @@ pub mod rows;
 mod server;
 mod shared;
 mod status;
+mod structure_cmds;
 mod tags;
 mod task;
 
@@ -35,7 +36,7 @@ pub use bulk::BulkWriteOptions;
 pub use drop::{undo_write, UndoWrite};
 pub use notify::{Notifier, Toast, Undo};
 pub use projects::CloseChoice;
-pub use server::{ClientServer, CommandServer};
+pub use server::{ClientServer, CommandServer, StatusEdit};
 pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;

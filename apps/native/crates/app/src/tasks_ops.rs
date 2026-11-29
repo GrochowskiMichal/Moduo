@@ -295,6 +295,91 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
     }
 }
 
+/// A project panel, statuses or drift triage edit (NT-35).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StructureCmd {
+    Project(moduo_tasks_ui::project_panel::ProjectIntent),
+    Status {
+        project_id: Option<String>,
+        intent: moduo_tasks_ui::statuses_dialog::StatusIntent,
+    },
+    Triage(moduo_tasks_ui::drift_triage::TriageIntent),
+}
+
+pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
+    use moduo_tasks_commands::{CloseChoice, StatusEdit};
+    use moduo_tasks_store::ops::StatusPatch;
+    use moduo_tasks_ui::drift_triage::TriageIntent as T;
+    use moduo_tasks_ui::project_panel::ProjectIntent as P;
+    use moduo_tasks_ui::statuses_dialog::StatusIntent as S;
+    match cmd {
+        StructureCmd::Project(P::SetState { project_id, state }) => {
+            commands
+                .set_project_state(&project_id, state, CloseChoice::Keep)
+                .await
+        }
+        StructureCmd::Project(P::AddSection { project_id, name }) => {
+            commands.create_section(&project_id, &name).await
+        }
+        StructureCmd::Project(P::RenameSection { id, name }) => {
+            commands.update_section(&id, Some(&name), false).await
+        }
+        StructureCmd::Project(P::DeleteSection { id }) => {
+            commands.update_section(&id, None, true).await
+        }
+        StructureCmd::Project(P::EditStatuses { .. } | P::Triage { .. }) => {}
+        StructureCmd::Status { project_id, intent } => {
+            let op = match intent {
+                S::Create { category, name } => StatusEdit::Create {
+                    project_id,
+                    category,
+                    name,
+                },
+                S::Rename { id, name } => StatusEdit::Update {
+                    id,
+                    patch: StatusPatch {
+                        name: Some(name),
+                        ..StatusPatch::default()
+                    },
+                },
+                S::SetHidden { id, hidden } => StatusEdit::Update {
+                    id,
+                    patch: StatusPatch {
+                        hidden: Some(hidden),
+                        ..StatusPatch::default()
+                    },
+                },
+                S::Move { id, after } => StatusEdit::Update {
+                    id,
+                    patch: StatusPatch {
+                        after: Some(after),
+                        ..StatusPatch::default()
+                    },
+                },
+                S::Delete { id } => StatusEdit::Delete { id },
+                S::Close => return,
+            };
+            commands.edit_status(op).await;
+        }
+        StructureCmd::Triage(T::Reschedule { ids, days }) => {
+            for id in ids {
+                commands.reschedule_by_days(&id, days).await;
+            }
+        }
+        StructureCmd::Triage(T::Archive { ids }) => {
+            for id in ids {
+                commands.archive_task_status(&id).await;
+            }
+        }
+        StructureCmd::Triage(T::Ignore { ids }) => {
+            for id in ids {
+                commands.clear_schedule(&id).await;
+            }
+        }
+        StructureCmd::Triage(T::Close) => {}
+    }
+}
+
 /// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
 pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};
