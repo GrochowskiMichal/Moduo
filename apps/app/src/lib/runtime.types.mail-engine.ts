@@ -501,8 +501,9 @@ export type MailEngine = {
    *  ones left out. With `threadId`, every one still standing on that conversation
    *  (Details' History); else those applied since you last looked (the agents line). */
   agentActions?(input?: { threadId?: string }): Promise<MailAgentFeed>;
-  /** You looked (Review opened, Undo all): the line goes until the next applied request. */
-  markAgentActionsSeen?(): Promise<void>;
+  /** You looked at these (Review opened, Undo all): the line goes until the next applied
+   *  request. Only the ids you were shown, so one applied meanwhile still shows. */
+  markAgentActionsSeen?(ids: string[]): Promise<void>;
   /** Puts back what these requests changed, except where you've since moved the
    *  conversation or edited the draft (your move wins). Answers the ids it undid. */
   undoAgentActions?(ids: string[]): Promise<{ undone: string[] }>;

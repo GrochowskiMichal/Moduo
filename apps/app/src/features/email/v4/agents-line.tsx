@@ -114,9 +114,10 @@ export function V4AgentsReview(props: {
         showCloseButton={false}
         className="max-w-xl gap-0 p-0"
         data-agents-review
-        // The list's keys (e, j, s) stay on the list: nothing here triages by key.
+        // The list's keys (e, ⌫, ⌘Z, ⌘A, arrows) never reach the list behind: only Esc
+        // (the dialog's own) and Tab (focus) go on.
         onKeyDown={(e) => {
-          if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) e.stopPropagation();
+          if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
         }}
       >
         <DialogHeader className="flex-row items-center gap-2 px-4 pt-3.5 pb-1.5">

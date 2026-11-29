@@ -4,10 +4,10 @@
 // until the next applied request; Undo all undoes every one and says so in one toast.
 // Idle while v4 is off, outside the Inbox, or with an engine that has no agents' queue.
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import type { MailAgentFeed, MailEngine } from "@/lib/runtime.types.mail-engine";
+import type { MailAgentAction, MailAgentFeed, MailEngine } from "@/lib/runtime.types.mail-engine";
 
 import { KEYED_TOAST } from "../ui/mail-toast";
 import { type V4AgentReviewRow, V4AgentsLine, V4AgentsReview } from "./agents-line";
@@ -65,20 +65,19 @@ export function useV4Agents(a: {
   const since = actions.length > 0 ? agentWhen(agentSinceMs(actions, seenAtMs), a.nowMs) : "";
   const who = agentNames(actions);
 
-  const markSeen = async () => {
+  // Only what you were shown is marked seen: a request applied meanwhile keeps the line.
+  const markSeen = async (ids: readonly string[]) => {
     const mark = engine?.markAgentActionsSeen;
-    if (engine && mark) await mark.call(engine).catch(() => {});
+    if (engine && mark && ids.length > 0) await mark.call(engine, [...ids]).catch(() => {});
     reload();
   };
-  const undo = async (ids: string[]): Promise<string[]> => {
+  /** The ids undone, or null when the undo failed (nothing changes, so you can retry). */
+  const undo = async (ids: string[]): Promise<string[] | null> => {
     const run = engine?.undoAgentActions;
-    if (!engine || !run) return [];
+    if (!engine || !run) return null;
     const res = await run.call(engine, ids).catch(() => null);
-    if (!res) {
-      toast.error("Couldn't undo. Try again in a moment.");
-      return [];
-    }
-    return res.undone;
+    if (!res) toast.error("Couldn't undo. Try again in a moment.");
+    return res ? res.undone : null;
   };
   const settle = (ids: readonly string[], undone: readonly string[]) =>
     setReview((r) =>
@@ -94,14 +93,28 @@ export function useV4Agents(a: {
         : r,
     );
 
-  const undoAll = async (ids: string[], words: { who: string; since: string }) => {
-    if (ids.length === 0) return;
+  // One Undo all at a time: a second click while it runs does nothing (one toast).
+  const busy = useRef(false);
+  const undoAll = async (
+    list: readonly MailAgentAction[],
+    shown: readonly string[],
+    words: { who: string; since: string },
+  ) => {
+    if (list.length === 0 || busy.current) return;
+    busy.current = true;
+    const ids = list.map((x) => x.id);
     const undone = await undo(ids);
+    busy.current = false;
+    if (!undone) return;
     settle(ids, undone);
-    toast(undoAllText(undone.length, ids.length, words.who, words.since), {
+    // Counted as the line counts: things, with drafts beside them.
+    const things = (xs: readonly MailAgentAction[]) =>
+      xs.filter((x) => x.kind !== "draft").length || xs.length;
+    const done = list.filter((x) => undone.includes(x.id));
+    toast(undoAllText(things(done), things(list), words.who, words.since), {
       className: KEYED_TOAST,
     });
-    await markSeen();
+    await markSeen(shown);
   };
 
   const openReview = () => {
@@ -115,7 +128,7 @@ export function useV4Agents(a: {
         state: null,
       })),
     });
-    void markSeen();
+    void markSeen(actions.map((x) => x.id));
   };
 
   const line =
@@ -126,6 +139,7 @@ export function useV4Agents(a: {
         onReview={openReview}
         onUndoAll={() =>
           void undoAll(
+            actions,
             actions.map((x) => x.id),
             { who, since },
           )
@@ -136,10 +150,15 @@ export function useV4Agents(a: {
     <V4AgentsReview
       title={`What ${review.who} did since ${review.since}`}
       rows={review.rows}
-      onUndo={(id) => void undo([id]).then((undone) => settle([id], undone))}
+      onUndo={(id) =>
+        void undo([id]).then((undone) => {
+          if (undone) settle([id], undone);
+        })
+      }
       onUndoAll={() =>
         void undoAll(
-          review.rows.filter((r) => r.state === null).map((r) => r.action.id),
+          review.rows.filter((r) => r.state === null).map((r) => r.action),
+          review.rows.map((r) => r.action.id),
           review,
         )
       }

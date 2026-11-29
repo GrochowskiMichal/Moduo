@@ -76,6 +76,11 @@ describe("the row's name (as drawn)", () => {
 });
 
 describe("flags and the spoken name", () => {
+  it("an agent's draft from the engine's row reads Agent draft (MV4-11)", () => {
+    const flags = v4Flags({ ...row("1"), agentDraftBy: "Claude" }, undefined, NOW);
+    expect(flags).toEqual([{ id: "agent", text: "Agent draft", hot: true }]);
+  });
+
   it("draws task, assignee, file, invite, agent and group in order", () => {
     const r = row("1", { hasAttachments: true });
     const flags = v4Flags(

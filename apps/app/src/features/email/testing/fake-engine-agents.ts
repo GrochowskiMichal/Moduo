@@ -84,9 +84,14 @@ function applyKind(t: ThreadState, r: FakeAgentRequest, threads: Map<string, Thr
 }
 
 function undoKind(a: Applied, t: ThreadState, threads: Map<string, ThreadState>) {
-  if (a.kind === "done") t.role = a.before.role;
-  else if (a.kind === "snooze") t.row.snoozedUntilMs = a.before.row.snoozedUntilMs;
-  else if (a.kind === "pin") t.row.pinned = a.before.row.pinned;
+  if (a.kind === "done") {
+    t.role = a.before.role;
+    t.row.setAsideAtMs = a.before.row.setAsideAtMs ?? null;
+    t.row.doneAtMs = a.before.row.doneAtMs ?? null;
+  } else if (a.kind === "snooze") {
+    t.row.snoozedUntilMs = a.before.row.snoozedUntilMs;
+    t.row.setAsideAtMs = a.before.row.setAsideAtMs ?? null;
+  } else if (a.kind === "pin") t.row.pinned = a.before.row.pinned;
   else if (a.kind === "draft") {
     t.row.agentDraftBy = null;
     if (a.draftId) threads.delete(a.draftId);
@@ -111,7 +116,7 @@ export function v4AgentsParts(d: {
   const moved = new Map<string, { ms: number; seq: number }>();
   const youMoved = (id: string, ms = now()) => void moved.set(id, { ms, seq: ++seq });
   const bodies = new Set<string>();
-  let seenSeq = 0;
+  const seen = new Set<string>();
   let seenAtMs: number | null = null;
 
   const apply = (r: FakeAgentRequest & { kind: MailAgentActionKind }, t: ThreadState) => {
@@ -184,14 +189,14 @@ export function v4AgentsParts(d: {
     const live = applied.filter((a) => !a.undone);
     const actions = threadId
       ? live.filter((a) => a.threadId === threadId)
-      : live.filter((a) => a.seq > seenSeq);
+      : live.filter((a) => !seen.has(a.id));
     return {
       actions: actions.map(strip).sort((a, b) => a.askedAtMs - b.askedAtMs),
       seenAtMs,
     };
   };
-  engine.markAgentActionsSeen = async () => {
-    seenSeq = seq;
+  engine.markAgentActionsSeen = async (ids) => {
+    for (const id of ids) seen.add(id);
     seenAtMs = now();
   };
   engine.undoAgentActions = async (ids) => {
@@ -217,7 +222,7 @@ export function v4AgentsParts(d: {
   }
   pending.push(...world.seen);
   lab.drain();
-  seenSeq = seq;
+  for (const a of applied) seen.add(a.id);
   seenAtMs = world.seenAtMs;
   pending.push(...world.queued);
   lab.drain();

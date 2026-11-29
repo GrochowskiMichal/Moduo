@@ -80,7 +80,7 @@ describe("the agents' queue (MV4-11)", () => {
 
   it("looking hides the line until the next applied request", async () => {
     const engine = make("agents");
-    await engine.markAgentActionsSeen!();
+    await engine.markAgentActionsSeen!((await engine.agentActions!()).actions.map((a) => a.id));
     expect(await line(engine)).toBeNull();
     const lab = fakeAgentsOf(engine)!;
     lab.queue({ id: "p", agent: "Claude", kind: "pin", threadId: "v4:t3", askedAtMs: V4_NOW_MS });
@@ -96,7 +96,7 @@ describe("the agents' queue (MV4-11)", () => {
       return [c.badge, c.byViewKey[mailViewKey({ kind: "unified", role: "inbox" })]];
     };
     expect(await counts(agents)).toEqual(await counts(base));
-    await agents.markAgentActionsSeen!();
+    await agents.markAgentActionsSeen!((await agents.agentActions!()).actions.map((a) => a.id));
     expect(await counts(agents)).toEqual(await counts(base));
   });
 
@@ -113,6 +113,36 @@ describe("the agents' queue (MV4-11)", () => {
     expect(live).not.toContain("v4:ag8");
     expect((await engine.getThread("v4:t2"))?.row.agentDraftBy ?? null).toBeNull();
     expect((await engine.agentActions!()).actions.map((a) => a.id)).toEqual(["ag-s1"]);
+  });
+
+  it("marking seen covers only the ids shown: a request applied meanwhile still shows", async () => {
+    const engine = make("agents");
+    const shown = (await engine.agentActions!()).actions.map((a) => a.id);
+    const lab = fakeAgentsOf(engine)!;
+    lab.queue({
+      id: "late",
+      agent: "Claude",
+      kind: "pin",
+      threadId: "v4:t3",
+      askedAtMs: V4_NOW_MS,
+    });
+    lab.drain();
+    await engine.markAgentActionsSeen!(shown);
+    expect((await engine.agentActions!()).actions.map((a) => a.id)).toEqual(["late"]);
+  });
+
+  it("Undo of a Done on a set-aside conversation puts it back in Set aside", async () => {
+    const engine = make();
+    const lab = fakeAgentsOf(engine)!;
+    lab.queue({ id: "sa", agent: "Claude", kind: "done", threadId: "v4:a1", askedAtMs: V4_NOW_MS });
+    lab.drain();
+    const aside = async () =>
+      (await engine.listThreads({ view: { kind: "set_aside" }, limit: 100 })).rows.map(
+        (r) => r.threadId,
+      );
+    expect(await aside()).not.toContain("v4:a1");
+    await engine.undoAgentActions!(["sa"]);
+    expect(await aside()).toContain("v4:a1");
   });
 
   it("agents read bodies only where the account allows it, off by default", async () => {

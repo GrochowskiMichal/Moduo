@@ -13,6 +13,7 @@ import { showMailPanel } from "../panels/side-panel";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
+import { fakeAgentsOf } from "../testing/fake-engine-agents";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { agentLineText, agentsCanReadBodies, agentWhen, undoAllText } from "./agents-model";
@@ -143,13 +144,72 @@ describe("the agents line (MV4-11, #agents)", () => {
     expect(agentsLine()).toBeNull();
   });
 
-  it("Undo all undoes every one and toasts once, without an Undo of its own", async () => {
+  it("keys pressed in Review never reach the list behind it", async () => {
+    const { engine } = await mount(["agents"]);
+    fireEvent.keyDown(document.body, { key: "j", code: "KeyJ" });
+    await settle();
+    const before = await inboxIds(engine);
+    fireEvent.click(within(agentsLine()!).getByRole("button", { name: "Review" }));
+    await settle();
+    const first = within(review()!).getAllByRole("button", { name: /^Undo .*: / })[0]!;
+    act(() => first.focus());
+    for (const init of [
+      { key: "Backspace", code: "Backspace" },
+      { key: "e", code: "KeyE" },
+      { key: "z", code: "KeyZ", metaKey: true },
+      { key: "z", code: "KeyZ", ctrlKey: true },
+      { key: "a", code: "KeyA", metaKey: true },
+      { key: "a", code: "KeyA", ctrlKey: true },
+      { key: "ArrowDown", code: "ArrowDown" },
+    ])
+      fireEvent.keyDown(first, init);
+    await settle();
+    expect(await inboxIds(engine)).toEqual(before);
+    expect(document.body.textContent).not.toMatch(/\d+ selected/);
+  });
+
+  it("a failed undo changes nothing: the line and the rows stay to retry", async () => {
+    const { engine } = await mount(["agents"]);
+    engine.undoAgentActions = async () => {
+      throw new Error("store busy");
+    };
+    fireEvent.click(within(agentsLine()!).getByRole("button", { name: "Undo all" }));
+    await settle();
+    expect(screen.getByText("Couldn't undo. Try again in a moment.")).toBeTruthy();
+    expect(screen.queryByText(/^Undid|^Nothing to undo/)).toBeNull();
+    expect(agentsLine()).toBeTruthy();
+    fireEvent.click(within(agentsLine()!).getByRole("button", { name: "Review" }));
+    await settle();
+    const row = review()!.querySelector<HTMLElement>('[data-agent-action="ag-d1"]')!;
+    fireEvent.click(within(row).getByRole("button"));
+    await settle();
+    expect(within(row).getByRole("button", { name: /^Undo / })).toBeTruthy();
+  });
+
+  it("the line comes back when Claude acts again after you looked", async () => {
     const { engine } = await mount(["agents"]);
     fireEvent.click(within(agentsLine()!).getByRole("button", { name: "Undo all" }));
+    await settle();
+    expect(agentsLine()).toBeNull();
+    const lab = fakeAgentsOf(engine)!;
+    act(() => {
+      lab.queue({ id: "p", agent: "Claude", kind: "pin", threadId: "v4:t3", askedAtMs: V4_NOW_MS });
+      lab.drain();
+    });
+    await settle();
+    expect(agentsLine()?.textContent).toContain("Claude did 1 thing since 15:00: 1 pinned");
+  });
+
+  it("Undo all undoes every one and toasts once, without an Undo of its own", async () => {
+    const { engine } = await mount(["agents"]);
+    const undoAll = within(agentsLine()!).getByRole("button", { name: "Undo all" });
+    fireEvent.click(undoAll);
+    fireEvent.click(undoAll);
     await settle();
     const live = await inboxIds(engine);
     for (let i = 1; i <= 10; i++) expect(live).toContain(`v4:ag${i}`);
     expect(screen.getAllByText("Undid everything Claude did since 9:00")).toHaveLength(1);
+    expect(screen.queryByText(/^Nothing to undo/)).toBeNull();
     expect(screen.queryByRole("button", { name: /^Undo$/ })).toBeNull();
     expect(agentsLine()).toBeNull();
   });
