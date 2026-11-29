@@ -214,7 +214,8 @@ pub struct IdsResult {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccessChange {
     pub id: String,
-    pub resource_type: String,
+    /// Read laxly: a type this build doesn't know is `Workspace` (check everything).
+    pub resource_type: moduo_contracts::vocab::AccessChangeResource,
     pub resource_id: String,
     pub changed_at: String,
 }
@@ -397,8 +398,10 @@ pub async fn read_raw(client: &Client, input: &ReadInput) -> Result<ReadResult<V
     let mut deleted = Vec::new();
     for row in res.rows {
         let gone = row.get("deleted_at").is_some_and(|d| match d {
+            // JS truthiness: null, false, 0 and "" are not deleted.
             Value::Null | Value::Bool(false) => false,
             Value::String(s) => !s.is_empty(),
+            Value::Number(n) => n.as_f64() != Some(0.0),
             _ => true,
         });
         if gone {
@@ -575,7 +578,7 @@ pub async fn access_changes(
         }
         changes.push(AccessChange {
             id: text_at(row, "id"),
-            resource_type: kind.into(),
+            resource_type: moduo_contracts::vocab::AccessChangeResource::normalize(kind),
             resource_id: resource.into(),
             changed_at,
         });
