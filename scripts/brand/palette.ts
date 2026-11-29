@@ -6,7 +6,7 @@
  * See .design/brand/BRAND_BRIEF.md §7.
  */
 
-/** Canvas black: pure black. Mirrors `--background` (dark). */
+/** Canvas black: pure black. Mirrors the Black surface's canvas (`--s-bg` under `[data-surface="black"]`). */
 export const CANVAS = "#000000";
 
 /** Paper: type and the mark on black. Mirrors `--neutral-50` = oklch(0.985 0 0). */

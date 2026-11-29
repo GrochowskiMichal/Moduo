@@ -450,6 +450,20 @@ export interface SweepResult {
   worst: Readability;
 }
 
+/** Every surface × contrast × tint hue × amount the options name, resolved. */
+function sweepSurfaces(o: SweepOptions) {
+  return o.surfaces.flatMap((surfaceId) =>
+    o.contrasts.flatMap((contrast) =>
+      o.tintHues.flatMap((hue) =>
+        o.tintAmounts.map((amount) => ({
+          label: `${surfaceId}/${contrast} tint ${hue}°×${amount}`,
+          surface: resolveSurface(surfaceId, { hue, amount }, contrast),
+        })),
+      ),
+    ),
+  );
+}
+
 /** Every combination of the options, with each failure named. */
 export function sweep(o: SweepOptions): SweepResult {
   const failures: string[] = [];
@@ -460,28 +474,20 @@ export function sweep(o: SweepOptions): SweepResult {
     ring: Infinity,
     selectedApart: Infinity,
   };
+  const keys = Object.keys(worst) as (keyof Readability)[];
+  const accents = {
+    dark: o.accentHues.map((h) => [h, resolveAccent("dark", h)] as const),
+    light: o.accentHues.map((h) => [h, resolveAccent("light", h)] as const),
+  };
   let cases = 0;
-  for (const surfaceId of o.surfaces) {
-    const mode = SURFACES[surfaceId].mode;
-    const accents = o.accentHues.map((h) => [h, resolveAccent(mode, h)] as const);
-    for (const contrast of o.contrasts) {
-      for (const hue of o.tintHues) {
-        for (const amount of o.tintAmounts) {
-          const surface = resolveSurface(surfaceId, { hue, amount }, contrast);
-          for (const [accentHue, accent] of accents) {
-            cases++;
-            const r = readability(surface, accent);
-            for (const k of Object.keys(worst) as (keyof Readability)[]) {
-              worst[k] = Math.min(worst[k], r[k]);
-            }
-            const missed = readabilityFailures(r);
-            if (missed.length > 0) {
-              failures.push(
-                `${surfaceId}/${contrast} tint ${hue}°×${amount} accent ${accentHue ?? "mono"}: ${missed.join(", ")}`,
-              );
-            }
-          }
-        }
+  for (const { label, surface } of sweepSurfaces(o)) {
+    for (const [accentHue, accent] of accents[surface.mode]) {
+      cases++;
+      const r = readability(surface, accent);
+      for (const k of keys) worst[k] = Math.min(worst[k], r[k]);
+      const missed = readabilityFailures(r);
+      if (missed.length > 0) {
+        failures.push(`${label} accent ${accentHue ?? "mono"}: ${missed.join(", ")}`);
       }
     }
   }

@@ -71,14 +71,28 @@ User preferences map to `data-*` attributes on `<html>`. The cascade does the wo
 
 | Attribute | Values | Default |
 | --- | --- | --- |
-| `data-theme` | `dark`, `light` | `dark` |
-| `data-shade` | `black`, `warm`, `cool`, `slate`, `plum`, `forest` | `black` |
+| `data-surface` | `black`, `dark`, `light` | `dark` |
+| `data-tint` | `neutral`, `sand`, `rust`, `olive`, `forest`, `teal`, `slate`, `indigo`, `plum`, `custom` | `neutral` |
+| `data-contrast` | `standard`, `high` | `standard` |
+| `data-theme` | `dark`, `light` (kept, derived from the surface) | `dark` |
+| `data-shade` | `black`, `warm`, `cool`, `slate`, `plum`, `forest` (legacy, until TH-4) | `black` |
 | `data-accent` | `mono`, `pink`, `violet`, `blue`, `green`, `amber`, `red`, `teal` | `mono` |
 | `data-density` | `comfortable`, `compact`, `dense` | `comfortable` |
 | `data-radius` | `sharp`, `soft`, `round` | `soft` |
 | `data-font` | `geist`, `inter`, `pilat`, `cal`, `fraunces`, `serif`, `mono` | `geist` |
 
 (`data-text-size` was retired 2026-06-13 — density is the size axis.)
+
+### Themes: surfaces, tints and contrast (specs/themes.md)
+
+One model, [`apps/app/src/lib/theme-model.ts`](../apps/app/src/lib/theme-model.ts), decides every surface colour. **Lightness comes from the surface; a tint is only a hue and an amount.** So no tint can make text unreadable, and the model's sweep (`theme-model.test.ts`) proves it for every surface × tint hue and amount × accent hue × contrast.
+
+- **Surfaces** set lightness steps: `--s-bg`, `--s-card`, `--s-pop`, `--s-well`, `--s-fill`, `--s-line` (`--s-line-high`), `--s-muted` (`--s-muted-high`), plus how strongly a tint shows (`--s-tint`) and whether the canvas takes it (`--s-bg-tint`; Black's pure canvas doesn't). Dark (the default): canvas #0b0b0b, panels #161616, menus and wells #1f1f1f, borders #2a2a2a. Black: pure canvas, panels #0e0e0e, menus #171717, borders #222222. Light is a stub with today's values until TH-3.
+- **Tints** set `--tint-h` (degrees) and `--tint-c` (chroma). Presets: Sand 70°, Rust 35°, Olive 115°, Forest 160°, Teal 195°, Slate 255°, Indigo 280°, Plum 320°. `data-tint="custom"` has no block: it reads `--tint-h` and `--tint-c` set inline on its element. The amount is capped at 0.6, the highest at which every accent's "selected" row stays apart from hover.
+- **Contrast** sets `--contrast-high` (0 or 1): High lifts borders by 0.075, secondary text to 0.80 and hairlines to 16%.
+- **Composed tokens.** `--background`, `--card`, `--popover`, `--muted`, `--input`, `--accent`, `--secondary`, `--border` and `--muted-foreground` are `oklch(<surface step> calc(var(--tint-c) × <role factor>) var(--tint-h))`, declared once, in a zero-specificity block on every appearance scope (like §5b), so a swatch with its own `data-surface` or `data-tint` previews itself. They keep their meaning; never set them anywhere else (`tokens.test.ts` fails a stray).
+- **Generated.** The surface, tint and contrast blocks and the composed block live between the `@generated tokens:themes` markers in tokens.css. Change the model, then run `bun run tokens:themes`, then `bun run native:tokens` and `bun scripts/native/tokens-golden.ts` (the native app reads tokens.css too). `tokens.test.ts` fails when the region drifts from the model.
+- **Legacy bridge (until TH-4).** `appearance.ts` still stamps `data-theme` and `data-shade`: a dark page or wrapper with them renders as Black, a light one as Light, and each shade as its nearest tint (Warm → Sand, Cool and Slate → Slate). Explicit `data-surface` / `data-tint` come later in the file and win.
 
 Storybook's toolbar has the same six axes (theme, shade, accent, density, radius, font), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
 
