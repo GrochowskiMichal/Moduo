@@ -137,19 +137,8 @@ fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, 
     cx.run_until_parked();
 }
 
-fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Option<String> {
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id)
-            .and_then(|n| n.label().map(|s| s.to_string()))
-    })
-    .unwrap()
-}
-
 use std::cell::RefCell;
 use std::rc::Rc;
-
-use moduo_tasks_core::change::TaskChange;
 
 type Log = Rc<RefCell<Vec<TaskEdit>>>;
 
@@ -180,13 +169,6 @@ fn utc(y: i16, m: i8, d: i8, hh: i8) -> String {
         .timestamp()
         .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
         .to_string()
-}
-
-fn patch(id: &str, change: TaskChange) -> TaskEdit {
-    TaskEdit::Patch {
-        id: id.into(),
-        change,
-    }
 }
 
 use moduo_contracts::model::{TaskReminder, TaskSession};

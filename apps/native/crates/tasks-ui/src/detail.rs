@@ -30,7 +30,10 @@ use moduo_ui::primitives::{
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
-use crate::date_pickers::{due_menu, due_time_menu, estimate_menu, schedule_menu};
+use crate::date_pickers::{
+    add_session_menu, due_menu, due_time_menu, estimate_menu, is_paused, reminder_label,
+    reminder_menu, schedule_menu, session_menu,
+};
 use crate::edit::{OnEdit, TaskEdit};
 use crate::pickers::{
     assignee_menu, energy_menu, priority_menu, project_menu, section_menu, shown_status,
@@ -447,6 +450,12 @@ impl TaskDetail {
             },
         ];
         let set = set_properties(t, s);
+        let sessions: Vec<_> = s
+            .sessions
+            .iter()
+            .filter(|x| x.task_id == t.id)
+            .cloned()
+            .collect();
         if let Some(e) = t.energy_level {
             rows.push(
                 PropertyRow::new("Energy")
@@ -476,6 +485,29 @@ impl TaskDetail {
                         dmenu(schedule_menu),
                         cx,
                     ))
+                    .children(sessions.iter().map(|ss| {
+                        let (ss2, on) = (ss.clone(), on.clone());
+                        let when = format_short_date(&ss.starts_at, &self.clock);
+                        DropdownMenu::new(
+                            format!("session-{}-menu", ss.id),
+                            labelled(format!("session-{}", ss.id), format!("Session: {when}"))
+                                .text_color(theme::color(cx, Token::Foreground))
+                                .child(when),
+                            move |_, _| session_menu(&ss2, &on),
+                        )
+                        .into_any_element()
+                    }))
+                    .children(editable.then(|| {
+                        let open = dmenu(add_session_menu);
+                        DropdownMenu::new(
+                            "add-session-menu",
+                            labelled("add-session", "Add session")
+                                .text_color(muted)
+                                .child("+ Session"),
+                            move |_, _| open(),
+                        )
+                        .into_any_element()
+                    }))
                     .into_any_element(),
             );
         }
@@ -496,7 +528,39 @@ impl TaskDetail {
                     .into_any_element(),
             );
         }
-        for (key, name) in [("reminder", "Reminder"), ("repeat", "Repeat")] {
+        if set.contains(&"reminder") {
+            let mine: Vec<_> = s
+                .reminders
+                .iter()
+                .filter(|r| r.task_id == t.id && r.user_id == s.user_id)
+                .cloned()
+                .collect();
+            let first = mine.first().map(|r| {
+                format!(
+                    "{}{}",
+                    reminder_label(r, &self.clock),
+                    if is_paused(r) { " · paused" } else { "" }
+                )
+            });
+            let (tt, cc, on2, mine2) = (t.clone(), self.clock.clone(), on.clone(), mine.clone());
+            rows.push(
+                PropertyRow::new("Reminder")
+                    .child(picker(
+                        "detail-reminder",
+                        format!(
+                            "Reminder: {}",
+                            first.clone().unwrap_or_else(|| "add one".into())
+                        ),
+                        first.unwrap_or_else(|| "Add reminder".into()),
+                        editable,
+                        move || reminder_menu(&tt, &mine2, &cc, &on2),
+                        cx,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        {
+            let (key, name) = ("repeat", "Repeat");
             if set.contains(&key) {
                 rows.push(
                     PropertyRow::new(name)

@@ -740,6 +740,113 @@ impl<'a> TaskOps<'a> {
         .await
     }
 
+    /// An op that answers rows of one table (sessions: the task's; reminders: mine).
+    async fn rows_op(&self, f: &str, args: Value) -> Result<Vec<Value>, Error> {
+        Ok(match self.rpc(f, args).await? {
+            Value::Array(rows) => rows,
+            Value::Null => Vec::new(),
+            row => vec![row],
+        })
+    }
+
+    /// Schedule a work session; the task's sessions in time order.
+    pub async fn session_add(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        starts_at: &str,
+        ends_at: &str,
+    ) -> Result<Vec<Value>, Error> {
+        self.rows_op(
+            "tasks_op_session_add",
+            json!({
+                "p_workspace_id": workspace_id,
+                "p_task_id": task_id,
+                "p_session": { "starts_at": starts_at, "ends_at": ends_at },
+            }),
+        )
+        .await
+    }
+
+    /// Move or resize a session (only what changes is sent); its person stays.
+    pub async fn session_update(
+        &self,
+        workspace_id: &str,
+        session_id: &str,
+        starts_at: Option<&str>,
+        ends_at: Option<&str>,
+    ) -> Result<Vec<Value>, Error> {
+        let mut patch = serde_json::Map::new();
+        if let Some(s) = starts_at {
+            patch.insert("starts_at".into(), json!(s));
+        }
+        if let Some(e) = ends_at {
+            patch.insert("ends_at".into(), json!(e));
+        }
+        self.rows_op(
+            "tasks_op_session_update",
+            json!({ "p_workspace_id": workspace_id, "p_session_id": session_id, "p_patch": patch }),
+        )
+        .await
+    }
+
+    pub async fn session_remove(
+        &self,
+        workspace_id: &str,
+        session_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        self.rows_op(
+            "tasks_op_session_remove",
+            json!({ "p_workspace_id": workspace_id, "p_session_id": session_id }),
+        )
+        .await
+    }
+
+    /// One of my reminders: at a time, or a day or an hour before due.
+    pub async fn reminder_add(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        kind: moduo_contracts::vocab::TaskReminderKind,
+        at: Option<&str>,
+    ) -> Result<Vec<Value>, Error> {
+        self.rows_op(
+            "tasks_op_reminder_add",
+            json!({
+                "p_workspace_id": workspace_id,
+                "p_task_id": task_id,
+                "p_kind": kind.as_str(),
+                "p_at": at,
+            }),
+        )
+        .await
+    }
+
+    pub async fn reminder_remove(
+        &self,
+        workspace_id: &str,
+        reminder_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        self.rows_op(
+            "tasks_op_reminder_remove",
+            json!({ "p_workspace_id": workspace_id, "p_reminder_id": reminder_id }),
+        )
+        .await
+    }
+
+    /// Bring back reminders Backlog or Won't do paused, once the task is open again (TV-D12).
+    pub async fn reminders_restore(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+    ) -> Result<Vec<Value>, Error> {
+        self.rows_op(
+            "tasks_op_reminders_restore",
+            json!({ "p_workspace_id": workspace_id, "p_task_id": task_id }),
+        )
+        .await
+    }
+
     pub async fn unschedule(&self, workspace_id: &str, task_id: &str) -> Result<Task, Error> {
         self.task_op(
             "tasks_op_unschedule",

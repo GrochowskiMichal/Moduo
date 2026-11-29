@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use moduo_contracts::vocab::TaskReminderKind;
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::statuses::StatusTarget;
 use moduo_ui::gpui::{App, Window};
@@ -13,13 +14,52 @@ use moduo_ui::gpui::{App, Window};
 #[derive(Clone, Debug, PartialEq)]
 pub enum TaskEdit {
     /// Fields of the task's own row (assignee, team, level, project, section).
-    Patch { id: String, change: TaskChange },
+    Patch {
+        id: String,
+        change: TaskChange,
+    },
     /// A status or a category (`setTaskStatus`).
-    Status { id: String, target: StatusTarget },
+    Status {
+        id: String,
+        target: StatusTarget,
+    },
     /// Attach or detach an existing tag.
-    ToggleTag { id: String, tag_id: String },
+    ToggleTag {
+        id: String,
+        tag_id: String,
+    },
     /// Make the tag with this name and attach it (TV-T1).
-    CreateTag { id: String, name: String },
+    CreateTag {
+        id: String,
+        name: String,
+    },
+    /// A work session for the task (NT-23).
+    AddSession {
+        id: String,
+        starts_at: String,
+        ends_at: String,
+    },
+    UpdateSession {
+        session_id: String,
+        starts_at: String,
+        ends_at: String,
+    },
+    RemoveSession {
+        session_id: String,
+    },
+    /// One of my reminders: at a time, or a day or an hour before due.
+    AddReminder {
+        id: String,
+        kind: TaskReminderKind,
+        at: Option<String>,
+    },
+    RemoveReminder {
+        reminder_id: String,
+    },
+    /// Bring back the reminders Backlog or Won't do paused.
+    RestoreReminders {
+        id: String,
+    },
 }
 
 /// Where edits are reported.
