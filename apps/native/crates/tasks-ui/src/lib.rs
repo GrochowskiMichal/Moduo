@@ -1,0 +1,11 @@
+//! The Tasks views, drawn with `moduo-ui` from the store's snapshot.
+//!
+//! The trap this crate exists for: rows take facts and ids, never the store or the project list
+//! (`.claude/rules/ui-react.md`, "Long lists"), and GPUI redraws a whole entity on `notify`, so
+//! rows and cells are plain elements built from facts kept per task.
+
+pub mod columns;
+pub mod facts;
+pub mod list;
+pub mod row;
+pub mod words;

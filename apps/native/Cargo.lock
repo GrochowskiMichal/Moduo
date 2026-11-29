@@ -4517,6 +4517,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "moduo-tasks-ui"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "moduo-contracts",
+ "moduo-tasks-core",
+ "moduo-tasks-store",
+ "moduo-tokens",
+ "moduo-ui",
+]
+
+[[package]]
 name = "moduo-tokens"
 version = "0.0.0"
 dependencies = [

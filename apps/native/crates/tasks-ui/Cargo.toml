@@ -1,0 +1,20 @@
+[package]
+name = "moduo-tasks-ui"
+description = "The Tasks views (NT-13 on): the List's rows and columns, drawn from the store's facts."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff = "=1.0.3"
+moduo-contracts = { path = "../contracts" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-tasks-store = { path = "../tasks-store" }
+moduo-tokens = { path = "../tokens" }
+moduo-ui = { workspace = true }
+
+[dev-dependencies]
+moduo-ui = { workspace = true, features = ["test-support"] }
