@@ -1,11 +1,26 @@
 //! The Tasks model (`apps/app/src/features/tasks/model.ts`, specs/native-tasks.md NT-2): the
 //! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
 
+pub mod check_off;
+pub mod derived;
+mod helpers;
+pub mod memo;
+pub mod order;
+pub mod positions;
+pub mod project_order;
+pub mod queue;
+pub mod reorder;
+pub mod statuses;
+pub mod subtask_order;
+pub mod subtasks;
+
+pub use helpers::{make_task, show_bucket_pill, spans_projects, GroupBy, NewTask};
+
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
 pub use moduo_contracts::model::*;
-pub use moduo_contracts::task_rows::local_day_of;
+pub use moduo_contracts::task_rows::{due_on_to_local_instant, local_day_of};
 
 /// Name of the reserved system Inbox bucket.
 pub const INBOX_BUCKET_NAME: &str = "Inbox";
