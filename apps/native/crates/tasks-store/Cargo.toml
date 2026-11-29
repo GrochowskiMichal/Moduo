@@ -1,0 +1,20 @@
+[package]
+name = "moduo-tasks-store"
+description = "The Tasks store's device copy on SQLite: one file per person. No GPUI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-channel = "0.3"
+moduo-config = { path = "../config" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+# The desktop crate's choice (apps/desktop/src-tauri/Cargo.toml), exactly pinned.
+rusqlite = { version = "=0.36.0", features = ["bundled"] }
+
+[dev-dependencies]
+futures = "0.3"
+tempfile = "3"
