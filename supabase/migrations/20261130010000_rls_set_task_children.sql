@@ -26,8 +26,13 @@
 --   twice and put a point read at about 2 ms.
 -- The new text calls no function whose body this file depends on beyond
 -- rls__workspace_ids and tasks_read, which RLS-1 guards and its parity test
--- holds; so no md5 guard here. rls_set_parity_task_children.test.sql checks
--- every row against the old functions.
+-- holds; so no md5 guard here. The preflight checks the premises the rules
+-- lean on instead: tasks_read is RLS-1's set rule and tasks' only permissive
+-- read rule (the EXISTS inherits whatever it says), a relation's ends differ,
+-- and no task sits in a bucket of another workspace.
+-- rls_set_parity_task_children.test.sql checks every row against the old
+-- functions. Each fk inside an EXISTS is table-qualified: a bare name would
+-- bind to tasks first if tasks ever had a column of that name.
 
 -- Swapping a policy takes the table's ACCESS EXCLUSIVE lock: give up rather
 -- than queue every Tasks read behind a long one.
@@ -36,7 +41,24 @@ SET LOCAL lock_timeout = '5s';
 DO $do$
 DECLARE
   v_bad bigint;
+  v_tasks_read text;
 BEGIN
+  SELECT qual INTO v_tasks_read FROM pg_policies
+   WHERE schemaname = 'public' AND tablename = 'tasks' AND policyname = 'tasks_read' AND cmd = 'SELECT';
+  IF v_tasks_read IS NULL OR v_tasks_read !~ 'rls__bucket_ids\(' OR v_tasks_read ~ 'can_access\(' THEN
+    RAISE EXCEPTION 'RLS-2: tasks_read is not RLS-1''s set rule (apply 20261129200000 first)';
+  END IF;
+  IF (SELECT count(*) FROM pg_policies
+       WHERE schemaname = 'public' AND tablename = 'tasks' AND permissive = 'PERMISSIVE'
+         AND cmd IN ('SELECT', 'ALL')) <> 1 THEN
+    RAISE EXCEPTION 'RLS-2: tasks has a permissive read rule besides tasks_read; re-derive the child rules';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                  WHERE conrelid = 'public.task_relations'::regclass AND conname = 'task_relations_not_self'
+                    AND contype = 'c' AND convalidated) THEN
+    RAISE EXCEPTION 'RLS-2: CHECK task_relations_not_self is gone; the relations rule counts two distinct ends';
+  END IF;
+
   SELECT count(*) INTO v_bad
   FROM public.tasks t JOIN public.buckets b ON b.id = t.bucket_id
   WHERE b.workspace_id IS DISTINCT FROM t.workspace_id;
@@ -49,36 +71,36 @@ $do$;
 DROP POLICY IF EXISTS task_completions_read ON public.task_completions;
 CREATE POLICY task_completions_read ON public.task_completions FOR SELECT TO authenticated USING (
   workspace_id IN (SELECT public.rls__workspace_ids('tasks'))
-  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id)
+  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_completions.task_id)
 );
 
 DROP POLICY IF EXISTS task_relations_read ON public.task_relations;
 CREATE POLICY task_relations_read ON public.task_relations FOR SELECT TO authenticated USING (
   workspace_id IN (SELECT public.rls__workspace_ids('tasks'))
-  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id IN (blocker_task_id, blocked_task_id) HAVING count(*) = 2)
+  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id IN (task_relations.blocker_task_id, task_relations.blocked_task_id) HAVING count(*) = 2)
 );
 
 DROP POLICY IF EXISTS task_sessions_read ON public.task_sessions;
 CREATE POLICY task_sessions_read ON public.task_sessions FOR SELECT TO authenticated USING (
-  EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id)
+  EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_sessions.task_id)
 );
 
 DROP POLICY IF EXISTS task_reminders_read ON public.task_reminders;
 CREATE POLICY task_reminders_read ON public.task_reminders FOR SELECT TO authenticated USING (
   user_id = (SELECT auth.uid())
-  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id)
+  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_reminders.task_id)
 );
 
 DROP POLICY IF EXISTS task_waiting_read ON public.task_waiting;
 CREATE POLICY task_waiting_read ON public.task_waiting FOR SELECT TO authenticated USING (
-  EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id)
+  EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_waiting.task_id)
 );
 
 DROP POLICY IF EXISTS task_time_entries_read_own ON public.task_time_entries;
 CREATE POLICY task_time_entries_read_own ON public.task_time_entries FOR SELECT TO authenticated USING (
   user_id = (SELECT auth.uid())
   AND workspace_id IN (SELECT public.rls__workspace_ids('tasks'))
-  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_id)
+  AND EXISTS (SELECT 1 FROM public.tasks t WHERE t.id = task_time_entries.task_id)
 );
 
 -- Grants as prod holds them, minus what no rule uses: anon loses everything,
