@@ -12,4 +12,8 @@ workspace = true
 moduo-contracts = { path = "../contracts" }
 jiff = "=1.0.3"
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# Assumption 6 (specs/native-tasks.md NT-10): the engine is rrule 0.14, read in floating time.
+rrule = "=0.14.0"
 
