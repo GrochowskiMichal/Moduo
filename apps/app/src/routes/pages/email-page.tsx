@@ -8,6 +8,7 @@ import { EmailWebPage } from "../../features/email/ui/email-web-view";
 import { MailPage } from "../../features/email/ui/mail-page";
 import type { EmailSearch } from "../../features/email/url-search";
 import { useMailV4 } from "../../features/email/v4/flag";
+import { MailV4WebRoute, mailWebLab } from "../../features/email/v4/web-route";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -58,6 +59,10 @@ export function EmailPage() {
     });
   }, [navigate]);
 
+  // Mail v4 on the web (MV4-13): the linked conversations' page; the lab's `web` world
+  // shows it on the fixture engine too.
+  if (v4 && (!onEngine || mailWebLab()))
+    return <MailV4WebRoute urlThreadId={urlThreadId} onConsumeThreadDeepLink={clearThreadParam} />;
   if (onEngine) {
     return (
       <EngineMailPage

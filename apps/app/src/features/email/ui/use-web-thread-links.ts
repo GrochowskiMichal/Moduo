@@ -9,12 +9,13 @@ import type { EntityRef } from "@/lib/entity-links";
 import type { EmailThreadRef, ModuoRuntime } from "@/lib/runtime.types";
 
 export type WebLinkedEntity = {
-  kind: "task" | "note" | "calendar_event";
+  /** Contacts only on Mail v4's web page (MV4-13: tasks, notes and contacts). */
+  kind: "task" | "note" | "calendar_event" | "contact";
   id: string;
   title: string;
 };
 
-const KINDS = new Set<string>(["task", "note", "calendar_event"]);
+const KINDS: ReadonlySet<string> = new Set(["task", "note", "calendar_event"]);
 /** The newest threads whose links are read (the page lists the linked ones). */
 const MAX_REFS = 50;
 
@@ -25,6 +26,7 @@ export async function readThreadLinks(
   spine: Spine,
   workspaceId: string,
   refs: readonly EmailThreadRef[],
+  kinds: ReadonlySet<string> = KINDS,
 ): Promise<Record<string, WebLinkedEntity[]>> {
   const newest = [...refs]
     .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))
@@ -43,7 +45,7 @@ export async function readThreadLinks(
             ? { type: l.targetType, id: l.targetId }
             : { type: l.sourceType, id: l.sourceId },
         )
-        .filter((e) => KINDS.has(e.type));
+        .filter((e) => kinds.has(e.type));
       return [ref.id, others] as const;
     }),
   );
@@ -72,6 +74,7 @@ export function useWebThreadLinks(
   runtime: ModuoRuntime | null,
   workspaceId: string | null,
   refs: readonly EmailThreadRef[],
+  kinds?: ReadonlySet<string>,
 ): { links: Record<string, WebLinkedEntity[]> | undefined; loading: boolean } {
   const [state, setState] = useState<{
     key: string;
@@ -81,7 +84,7 @@ export function useWebThreadLinks(
   useEffect(() => {
     if (!runtime || !workspaceId || refs.length === 0) return;
     let gone = false;
-    void readThreadLinks(runtime.spine, workspaceId, refs).then(
+    void readThreadLinks(runtime.spine, workspaceId, refs, kinds).then(
       (links) => !gone && setState({ key, links }),
       () => !gone && setState({ key, links: undefined }),
     );

@@ -61,8 +61,11 @@ export function V4TaskView({
   onMakeTask,
   makeKey,
   selfName,
+  alsoDoneFixed,
 }: {
   state: V4TaskState;
+  /** Mail on the web (MV4-13): the setting shows, but there is no mail here to mark. */
+  alsoDoneFixed?: boolean;
   /** Your name, for your avatar when the task is yours. */
   selfName: string;
   alsoDone: boolean;
@@ -101,7 +104,11 @@ export function V4TaskView({
     );
   }
   const { task, source } = state;
-  return <TaskBody {...{ task, source, alsoDone, onAlsoDone, onComplete, onOpenTask, selfName }} />;
+  return (
+    <TaskBody
+      {...{ task, source, alsoDone, onAlsoDone, onComplete, onOpenTask, selfName, alsoDoneFixed }}
+    />
+  );
 }
 
 function TaskBody({
@@ -112,9 +119,11 @@ function TaskBody({
   onComplete,
   onOpenTask,
   selfName,
+  alsoDoneFixed,
 }: {
   task: V4PanelTask;
   source: V4TaskSource;
+  alsoDoneFixed?: boolean;
   alsoDone: boolean;
   onAlsoDone: (on: boolean) => void;
   onComplete?: () => void;
@@ -189,6 +198,7 @@ function TaskBody({
           <Checkbox
             id={alsoId}
             checked={alsoDone}
+            disabled={alsoDoneFixed}
             onCheckedChange={(v) => onAlsoDone(v === true)}
           />
           <span className="flex-1">Also mark the email as Done</span>

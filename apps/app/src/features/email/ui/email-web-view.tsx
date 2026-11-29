@@ -4,7 +4,7 @@
 // Snoozes and follow-ups stay on the Mac, so the page never lists them. Cards
 // carry the ref + thread ids so a `?thread=` deep link can scroll to one (DF-2).
 
-import { CalendarDays, FileText, Laptop, Mail, SquareCheck } from "lucide-react";
+import { CalendarDays, FileText, Laptop, Mail, SquareCheck, UserRound } from "lucide-react";
 
 import { useHideBottomBarTools } from "../../../components/app/bottom-bar-mode";
 import { Button } from "../../../components/ui/button";
@@ -25,15 +25,22 @@ const KIND_LABEL: Record<WebLinkedEntity["kind"], string> = {
   task: "task",
   note: "note",
   calendar_event: "event",
+  contact: "contact",
 };
 
-const KIND_ICON = { task: SquareCheck, note: FileText, calendar_event: CalendarDays } as const;
+const KIND_ICON = {
+  task: SquareCheck,
+  note: FileText,
+  calendar_event: CalendarDays,
+  contact: UserRound,
+} as const;
 
 /** The type `moduo:entity:open` routes by (a calendar event opens as `event`). */
-const OPEN_TYPE: Record<WebLinkedEntity["kind"], string> = {
+export const OPEN_TYPE: Record<WebLinkedEntity["kind"], string> = {
   task: "task",
   note: "note",
   calendar_event: "event",
+  contact: "contact",
 };
 
 /** Where "Open Moduo for Mac" goes: the Mac app's download (no app URL scheme ships yet). */
