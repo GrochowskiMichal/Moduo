@@ -43,15 +43,29 @@ export type V4ContactActions = {
   onRetry: () => void;
 };
 
-function Head({ person, line }: { person: V4PanelPerson; line: string | null }) {
+/** The name, then a contact's role above the address, or a stranger's "Not in your
+ *  contacts" below it (#contact, #unknown). */
+function Head({
+  person,
+  line,
+  lineLast = false,
+}: {
+  person: V4PanelPerson;
+  line: string | null;
+  lineLast?: boolean;
+}) {
+  const extra = line ? (
+    <span className="truncate text-xs text-muted-foreground">{line}</span>
+  ) : null;
   return (
     <div className="flex min-w-0 items-center gap-3">
       {/* The hue the list gives the sender, so the person reads the same in both. */}
       <PersonAvatar name={person.name} id={person.email.toLowerCase()} size="lg" />
       <div className="flex min-w-0 flex-col">
         <span className="truncate text-md font-semibold text-foreground">{person.name}</span>
-        {line ? <span className="truncate text-xs text-muted-foreground">{line}</span> : null}
+        {lineLast ? null : extra}
         <span className="truncate text-xs text-muted-foreground">{person.email}</span>
+        {lineLast ? extra : null}
       </div>
     </div>
   );
@@ -168,7 +182,7 @@ function Unknown({
 }) {
   return (
     <>
-      <Head person={person} line="Not in your contacts" />
+      <Head person={person} line="Not in your contacts" lineLast />
       {a.onAddContact ? (
         <Button
           size="sm"

@@ -379,7 +379,8 @@ describe("Contact (AC42, AC43, #contact)", () => {
     await mountV4([], "v4:j1");
     const p = panel()!;
     expect(p.textContent).toContain("Jonas Berg");
-    expect(p.textContent).toContain("Not in your contacts");
+    // The address, then "Not in your contacts" under it, as #unknown draws them.
+    expect(p.textContent).toMatch(/jonas@fjordline\.example\s*Not in your contacts/);
     expect(within(p).queryByRole("button", { name: /Add as contact/ })).toBeNull();
     const company = within(p).getByRole("region", { name: "Same company" });
     expect(company.textContent).toContain("Fjordline Ferries, 4 people");
