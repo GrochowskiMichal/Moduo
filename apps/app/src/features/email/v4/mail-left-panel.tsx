@@ -31,7 +31,7 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { SidebarFooter, type SidebarFooterItem } from "@/components/app/sidebar-footer";
 import type { LabelColor } from "@/components/tag-colors";
@@ -397,46 +397,12 @@ function AccountPlace({
         >
           {multi ? <NavRowDot color={hue} /> : null}
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          {a.syncState === "reconnect" ? (
-            <AlertTriangle
-              className="size-icon-xs shrink-0 text-warning"
-              role="img"
-              aria-label=", needs you to sign in again"
-            />
-          ) : null}
-          {a.syncState === "error" ? <span className="sr-only">, couldn't sync</span> : null}
-          {a.syncState === "first_sync" ? <CountSkeleton /> : null}
-          {/* Offline reads "Offline" in place of the count; a failed sync keeps the
-              count it last knew ("last known 4"), as #offline and #error draw them. */}
-          {a.syncState === "offline" ? (
-            <span className="font-sans text-xs text-muted-foreground">Offline</span>
-          ) : unread && a.syncState !== "first_sync" ? (
-            <span
-              aria-hidden
-              className={cn(
-                "font-sans text-xs tabular-nums",
-                a.syncState === "error" ? "text-subtle-foreground" : "text-muted-foreground",
-              )}
-            >
-              {a.syncState === "error" ? `last known ${unread}` : unread}
-            </span>
-          ) : null}
-          {unread && a.syncState !== "offline" ? (
-            <span className="sr-only">, {unread} unread</span>
-          ) : null}
+          <AccountStatus account={a} unread={unread} />
         </button>
       </div>
       <Backfill account={a} onCancel={onCancelBackfill} />
       <ReconnectLine account={a} onReconnect={onReconnect} />
-      {a.syncState === "error" ? (
-        <div
-          data-account-error={a.id}
-          className="flex items-center gap-2 pr-1.5 pb-1 pl-8 text-xs text-muted-foreground"
-        >
-          <AlertCircle aria-hidden className="size-icon-xs shrink-0" />
-          <span className="min-w-0 flex-1 truncate">Couldn't sync</span>
-        </div>
-      ) : null}
+      <SyncFailedLine account={a} />
       {open ? (
         <AccountFolders
           account={a}
@@ -530,6 +496,58 @@ function Backfill({
 
 /** "Needs reconnecting" under an account Google (or its server) signed out, with
  *  Reconnect (Assumption 17), as Settings → Mail says it (2a:settings-reconnect). */
+/** The account row's right end: the reconnect mark, then its count. Offline reads
+ *  "Offline" in place of the count; a failed sync keeps the count it last knew ("last
+ *  known 4"), as #offline and #error draw them. */
+function AccountStatus({ account: a, unread }: { account: MailAccount; unread: number }) {
+  const st = a.syncState;
+  const failed = st === "error";
+  let count: ReactNode = null;
+  if (st === "offline")
+    count = <span className="font-sans text-xs text-muted-foreground">Offline</span>;
+  else if (unread && st !== "first_sync")
+    count = (
+      <span
+        aria-hidden
+        className={cn(
+          "font-sans text-xs tabular-nums",
+          failed ? "text-subtle-foreground" : "text-muted-foreground",
+        )}
+      >
+        {failed ? `last known ${unread}` : unread}
+      </span>
+    );
+  return (
+    <>
+      {st === "reconnect" ? (
+        <AlertTriangle
+          className="size-icon-xs shrink-0 text-warning"
+          role="img"
+          aria-label=", needs you to sign in again"
+        />
+      ) : null}
+      {failed ? <span className="sr-only">, couldn't sync</span> : null}
+      {st === "first_sync" ? <CountSkeleton /> : null}
+      {count}
+      {unread && st !== "offline" ? <span className="sr-only">, {unread} unread</span> : null}
+    </>
+  );
+}
+
+/** "Couldn't sync" under an account whose sync failed (#error). */
+function SyncFailedLine({ account: a }: { account: MailAccount }) {
+  if (a.syncState !== "error") return null;
+  return (
+    <div
+      data-account-error={a.id}
+      className="flex items-center gap-2 pr-1.5 pb-1 pl-8 text-xs text-muted-foreground"
+    >
+      <AlertCircle aria-hidden className="size-icon-xs shrink-0" />
+      <span className="min-w-0 flex-1 truncate">Couldn't sync</span>
+    </div>
+  );
+}
+
 function ReconnectLine({
   account: a,
   onReconnect,
