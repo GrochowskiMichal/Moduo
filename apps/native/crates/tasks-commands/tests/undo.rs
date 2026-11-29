@@ -23,7 +23,10 @@ fn family() -> Fake {
 }
 
 fn set(status: TaskStatus) -> TaskChange {
-    TaskChange { status: Some(status), ..TaskChange::default() }
+    TaskChange {
+        status: Some(status),
+        ..TaskChange::default()
+    }
 }
 
 #[tokio::test]
@@ -74,7 +77,10 @@ async fn undo_raises_no_second_undo() {
             // Nor does a delete's Undo.
             m.cmds.delete_task("s1").await;
             ticks().await;
-            assert_eq!(m.said.undo_labels().last().map(String::as_str), Some("Task deleted"));
+            assert_eq!(
+                m.said.undo_labels().last().map(String::as_str),
+                Some("Task deleted")
+            );
             let count = m.said.undos.borrow().len();
             let undo = m.said.take_undo(count - 1);
             undo().await;

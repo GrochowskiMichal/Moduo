@@ -34,20 +34,34 @@ fn local() -> LocalSet {
 }
 
 fn title(t: &str) -> TaskChange {
-    TaskChange { title: Some(t.into()), ..TaskChange::default() }
+    TaskChange {
+        title: Some(t.into()),
+        ..TaskChange::default()
+    }
 }
 
 fn done() -> TaskChange {
-    TaskChange { status: Some(TaskStatus::Done), ..TaskChange::default() }
+    TaskChange {
+        status: Some(TaskStatus::Done),
+        ..TaskChange::default()
+    }
 }
 
 fn drop_at(id: &str, position: &str) -> BulkWrite {
-    BulkWrite { task_id: id.into(), position: Some(position.into()), ..BulkWrite::default() }
+    BulkWrite {
+        task_id: id.into(),
+        position: Some(position.into()),
+        ..BulkWrite::default()
+    }
 }
 
 // ── task.509-2.test.ts: a live write never jumps a waiting capture ─────────
 
-async fn mount_with_flushing_capture() -> (Mounted, futures_channel::oneshot::Sender<()>, tokio::task::JoinHandle<()>) {
+async fn mount_with_flushing_capture() -> (
+    Mounted,
+    futures_channel::oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+) {
     let fake = Fake::new(vec![task("a", "a")]);
     let gate = fake.hold_first_create();
     let m = mount(&fake).await;
@@ -57,7 +71,11 @@ async fn mount_with_flushing_capture() -> (Mounted, futures_channel::oneshot::Se
     (m, gate, flush)
 }
 
-async fn release(m: &Mounted, gate: futures_channel::oneshot::Sender<()>, flush: tokio::task::JoinHandle<()>) {
+async fn release(
+    m: &Mounted,
+    gate: futures_channel::oneshot::Sender<()>,
+    flush: tokio::task::JoinHandle<()>,
+) {
     let _ = gate.send(());
     ticks().await;
     let _ = flush.await;
@@ -77,7 +95,11 @@ async fn renaming_a_task_whose_capture_is_still_flushing_never_reaches_the_serve
             ticks().await;
             release(&m, gate, flush).await;
             assert_eq!(m.fake.refusals(), Vec::<String>::new());
-            let held = m.said.errors().iter().any(|e| e.starts_with("Still saving"));
+            let held = m
+                .said
+                .errors()
+                .iter()
+                .any(|e| e.starts_with("Still saving"));
             assert!(held || m.fake.field("n", "title") == "Call Ana about the lease");
         })
         .await;
@@ -93,7 +115,11 @@ async fn deleting_a_task_whose_capture_is_still_flushing_doesnt_leave_it_on_the_
             ticks().await;
             release(&m, gate, flush).await;
             assert_eq!(m.fake.refusals(), Vec::<String>::new());
-            let held = m.said.errors().iter().any(|e| e.starts_with("Still saving"));
+            let held = m
+                .said
+                .errors()
+                .iter()
+                .any(|e| e.starts_with("Still saving"));
             assert!(held || !m.fake.field("n", "deleted_at").is_empty());
         })
         .await;
@@ -111,7 +137,11 @@ async fn moving_a_task_whose_capture_is_still_flushing_says_so_and_sends_nothing
             let moved = moved.await.unwrap();
             assert_eq!(m.fake.refusals(), Vec::<String>::new());
             assert_eq!(m.fake.0.update_calls.get(), 0);
-            assert!(m.said.errors().iter().any(|e| e.starts_with("Still saving")));
+            assert!(m
+                .said
+                .errors()
+                .iter()
+                .any(|e| e.starts_with("Still saving")));
             assert!(!moved);
         })
         .await;
@@ -188,7 +218,11 @@ async fn online_a_subtask_under_a_capture_being_sent_goes_after_it_and_lands_und
             release(&m, gate, flush).await;
             assert_eq!(m.fake.refusals(), Vec::<String>::new());
             assert!(!m.said.said_still_saving());
-            let sub = m.fake.tasks().into_iter().find(|t| t["title"] == "Bring the keys");
+            let sub = m
+                .fake
+                .tasks()
+                .into_iter()
+                .find(|t| t["title"] == "Bring the keys");
             assert_eq!(sub.map(|t| t["parent_id"].clone()), Some(json!("n")));
             assert_eq!(m.fake.field("n", "title"), "Call Ana");
         })
@@ -203,7 +237,8 @@ async fn offline_a_subtask_under_a_task_captured_offline_waits_on_the_device_and
             let gate = fake.hold_first_create();
             let m = mount(&fake).await;
             m.store.went_offline();
-            m.store.enqueue(OutboxEntry::create("op-cap", task("n", "Call Ana")));
+            m.store
+                .enqueue(OutboxEntry::create("op-cap", task("n", "Call Ana")));
             ticks().await;
             m.said.clear();
             m.cmds.add_subtask("n", "Bring the keys").await;
@@ -214,20 +249,32 @@ async fn offline_a_subtask_under_a_task_captured_offline_waits_on_the_device_and
                 .outbox()
                 .iter()
                 .map(|e| match e {
-                    OutboxEntry::Create { task, .. } => task["title"].as_str().unwrap_or("").to_string(),
+                    OutboxEntry::Create { task, .. } => {
+                        task["title"].as_str().unwrap_or("").to_string()
+                    }
                     OutboxEntry::Status { .. } => "status".into(),
                 })
                 .collect();
             assert_eq!(titles, vec!["Call Ana", "Bring the keys"]);
             // Shown at once, under its parent.
-            let shown = m.store.snapshot().tasks.iter().find(|t| t.title == "Bring the keys").cloned();
+            let shown = m
+                .store
+                .snapshot()
+                .tasks
+                .iter()
+                .find(|t| t.title == "Bring the keys")
+                .cloned();
             assert_eq!(shown.and_then(|t| t.parent_id), Some("n".to_string()));
             let _ = gate.send(());
             m.store.sync_now().await;
             m.store.flush().await;
             ticks().await;
             assert_eq!(m.fake.refusals(), Vec::<String>::new());
-            let sub = m.fake.tasks().into_iter().find(|t| t["title"] == "Bring the keys");
+            let sub = m
+                .fake
+                .tasks()
+                .into_iter()
+                .find(|t| t["title"] == "Bring the keys");
             assert_eq!(sub.map(|t| t["parent_id"].clone()), Some(json!("n")));
             assert!(m.store.waiting_entries().is_empty());
         })
@@ -242,7 +289,8 @@ async fn offline_a_task_command_on_a_task_captured_offline_says_offline_as_any_e
                 let fake = Fake::new(vec![task("a", "a")]);
                 let m = mount(&fake).await;
                 m.store.went_offline();
-                m.store.enqueue(OutboxEntry::create("op-cap", task("n", "Call Ana")));
+                m.store
+                    .enqueue(OutboxEntry::create("op-cap", task("n", "Call Ana")));
                 ticks().await;
                 m.said.clear();
                 run_row(m.cmds.clone(), row).await;
@@ -257,7 +305,11 @@ async fn offline_a_task_command_on_a_task_captured_offline_says_offline_as_any_e
 
 // ── task-move.733.test.ts: Move while a subtask's capture is still saving ──
 
-async fn setup_733() -> (Mounted, futures_channel::oneshot::Sender<()>, tokio::task::JoinHandle<()>) {
+async fn setup_733() -> (
+    Mounted,
+    futures_channel::oneshot::Sender<()>,
+    tokio::task::JoinHandle<()>,
+) {
     let fake = Fake::new(vec![task("a", "a")]);
     // The subtask's create checks its parent; hold it like a capture.
     let gate = fake.hold_first_create();
@@ -267,15 +319,25 @@ async fn setup_733() -> (Mounted, futures_channel::oneshot::Sender<()>, tokio::t
     (m, gate, flush)
 }
 
-async fn land_and_check(m: &Mounted, gate: futures_channel::oneshot::Sender<()>, flush: tokio::task::JoinHandle<()>) {
+async fn land_and_check(
+    m: &Mounted,
+    gate: futures_channel::oneshot::Sender<()>,
+    flush: tokio::task::JoinHandle<()>,
+) {
     release(m, gate, flush).await;
     assert_eq!(m.fake.0.op_update_calls.get(), 0);
-    assert_eq!(m.fake.field("s", "bucket_id"), m.fake.field("a", "bucket_id"));
+    assert_eq!(
+        m.fake.field("s", "bucket_id"),
+        m.fake.field("a", "bucket_id")
+    );
     assert_eq!(m.fake.field("a", "bucket_id"), "p1");
 }
 
 fn to_p2() -> TaskChange {
-    TaskChange { bucket_id: Some("p2".into()), ..TaskChange::default() }
+    TaskChange {
+        bucket_id: Some("p2".into()),
+        ..TaskChange::default()
+    }
 }
 
 #[tokio::test]
@@ -296,7 +358,11 @@ async fn a_drop_into_another_project_says_still_saving_and_sends_nothing() {
     local()
         .run_until(async {
             let (m, gate, flush) = setup_733().await;
-            let write = BulkWrite { task_id: "a".into(), bucket_id: Some("p2".into()), ..BulkWrite::default() };
+            let write = BulkWrite {
+                task_id: "a".into(),
+                bucket_id: Some("p2".into()),
+                ..BulkWrite::default()
+            };
             let saved = m.cmds.drop_task(&write, "Moved").await;
             assert!(!saved);
             assert!(m.said.said_still_saving());
@@ -328,7 +394,12 @@ fn card() -> Fake {
 }
 
 fn old_check_off() -> OutboxEntry {
-    OutboxEntry::status("op-old", "a", "done", json!({"status": "done", "status_category": "done"}))
+    OutboxEntry::status(
+        "op-old",
+        "a",
+        "done",
+        json!({"status": "done", "status_category": "done"}),
+    )
 }
 
 fn into_in_progress_at_m() -> BulkWrite {
@@ -355,7 +426,8 @@ async fn a_reorder_made_while_the_cards_drop_into_in_progress_waits_its_turn_kee
 
             // The person drags the card into In progress at "m": it waits its turn.
             let c = m.cmds.clone();
-            let first = spawn_local(async move { c.drop_task(&into_in_progress_at_m(), "Moved").await });
+            let first =
+                spawn_local(async move { c.drop_task(&into_in_progress_at_m(), "Moved").await });
             ticks().await;
             // Then reorders it inside In progress, to "z" (no status change).
             let c = m.cmds.clone();
@@ -377,7 +449,11 @@ async fn a_reorder_made_while_the_cards_drop_into_in_progress_waits_its_turn_kee
             // In the order they were made: the newer place is the one that stays.
             assert_eq!(
                 fake.log(),
-                vec!["status done", "status in_progress @m", r#"update {"position":"z"}"#]
+                vec![
+                    "status done",
+                    "status in_progress @m",
+                    r#"update {"position":"z"}"#
+                ]
             );
             assert_eq!(fake.field("a", "position"), "z");
             assert_eq!(shown(&m, "a").unwrap().position, "z");
@@ -387,7 +463,10 @@ async fn a_reorder_made_while_the_cards_drop_into_in_progress_waits_its_turn_kee
 
 #[tokio::test]
 async fn a_check_off_made_while_the_cards_drop_waits_its_turn_lands_after_the_drop() {
-    for way in ["the list's check-off", "a check-off from Home or a reference card"] {
+    for way in [
+        "the list's check-off",
+        "a check-off from Home or a reference card",
+    ] {
         local()
             .run_until(async {
                 let fake = card();
@@ -397,7 +476,10 @@ async fn a_check_off_made_while_the_cards_drop_waits_its_turn_lands_after_the_dr
                 let flush = spawn_flush(&m.store);
                 ticks().await;
                 let c = m.cmds.clone();
-                let drop = spawn_local(async move { c.drop_task(&into_in_progress_at_m(), "Moved").await });
+                let drop =
+                    spawn_local(
+                        async move { c.drop_task(&into_in_progress_at_m(), "Moved").await },
+                    );
                 ticks().await;
                 if way == "the list's check-off" {
                     let c = m.cmds.clone();
@@ -417,7 +499,11 @@ async fn a_check_off_made_while_the_cards_drop_waits_its_turn_lands_after_the_dr
                     });
                 }
                 ticks().await;
-                assert_eq!(shown(&m, "a").unwrap().status_category, Some(TaskStatusCategory::Done), "{way}");
+                assert_eq!(
+                    shown(&m, "a").unwrap().status_category,
+                    Some(TaskStatusCategory::Done),
+                    "{way}"
+                );
 
                 let _ = gate.send(());
                 let _ = drop.await;
@@ -426,9 +512,17 @@ async fn a_check_off_made_while_the_cards_drop_waits_its_turn_lands_after_the_dr
                 ticks().await;
 
                 // In the order they were made: the check-off is the last word.
-                assert_eq!(fake.log(), vec!["status done", "status in_progress @m", "status done"], "{way}");
+                assert_eq!(
+                    fake.log(),
+                    vec!["status done", "status in_progress @m", "status done"],
+                    "{way}"
+                );
                 assert_eq!(fake.field("a", "status_category"), "done", "{way}");
-                assert_eq!(shown(&m, "a").unwrap().status_category, Some(TaskStatusCategory::Done), "{way}");
+                assert_eq!(
+                    shown(&m, "a").unwrap().status_category,
+                    Some(TaskStatusCategory::Done),
+                    "{way}"
+                );
             })
             .await;
     }
@@ -437,14 +531,20 @@ async fn a_check_off_made_while_the_cards_drop_waits_its_turn_lands_after_the_dr
 // ── task.822-1.variant.test.ts ─────────────────────────────────────────────
 
 #[tokio::test]
-async fn reopening_and_renaming_a_task_in_one_edit_while_its_check_off_still_flushes_leaves_it_to_do() {
+async fn reopening_and_renaming_a_task_in_one_edit_while_its_check_off_still_flushes_leaves_it_to_do(
+) {
     local()
         .run_until(async {
             let fake = Fake::new(vec![task("a", "Call Ana")]);
             let gate = fake.hold_first_status();
             let m = mount(&fake).await;
             // A check-off made offline waits in the outbox; back online, the flush is sending it now.
-            m.store.enqueue(OutboxEntry::status("op-done", "a", "done", json!({"status_category": "done"})));
+            m.store.enqueue(OutboxEntry::status(
+                "op-done",
+                "a",
+                "done",
+                json!({"status_category": "done"}),
+            ));
             let flush = spawn_flush(&m.store);
             ticks().await;
             assert!(m.store.has_outbox_entries("a"));
@@ -464,7 +564,11 @@ async fn reopening_and_renaming_a_task_in_one_edit_while_its_check_off_still_flu
             let _ = gate.send(());
             let _ = flush.await;
             ticks().await;
-            let held = m.said.errors().iter().any(|e| e.starts_with("Still saving"));
+            let held = m
+                .said
+                .errors()
+                .iter()
+                .any(|e| e.starts_with("Still saving"));
             // Either the newer edit was held back, or it landed after the check-off and wins.
             if held {
                 return;

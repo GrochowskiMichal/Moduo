@@ -89,7 +89,11 @@ impl Fake {
         let fake = Fake::default();
         fake.0.tables.borrow_mut().insert(
             SyncTable::Buckets,
-            vec![bucket("inbox", true), bucket("p1", false), bucket("p2", false)],
+            vec![
+                bucket("inbox", true),
+                bucket("p1", false),
+                bucket("p2", false),
+            ],
         );
         fake.0.tables.borrow_mut().insert(SyncTable::Tasks, tasks);
         fake
@@ -118,11 +122,18 @@ impl Fake {
     }
 
     pub fn field(&self, id: &str, key: &str) -> String {
-        self.row(id).map(|r| s(&r, key).to_string()).unwrap_or_default()
+        self.row(id)
+            .map(|r| s(&r, key).to_string())
+            .unwrap_or_default()
     }
 
     pub fn tasks(&self) -> Vec<Value> {
-        self.0.tables.borrow().get(&SyncTable::Tasks).cloned().unwrap_or_default()
+        self.0
+            .tables
+            .borrow()
+            .get(&SyncTable::Tasks)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn log(&self) -> Vec<String> {
@@ -189,10 +200,18 @@ impl TasksServer for Fake {
         if self.0.offline.get() {
             return Err(ServerError::Network);
         }
-        let all = self.0.tables.borrow().get(&input.table).cloned().unwrap_or_default();
+        let all = self
+            .0
+            .tables
+            .borrow()
+            .get(&input.table)
+            .cloned()
+            .unwrap_or_default();
         let live = all.into_iter().filter(|r| s(r, "deleted_at").is_empty());
         let rows: Vec<Value> = match (&input.ids, input.table, input.part) {
-            (Some(ids), _, _) => live.filter(|r| ids.iter().any(|i| i == s(r, "id"))).collect(),
+            (Some(ids), _, _) => live
+                .filter(|r| ids.iter().any(|i| i == s(r, "id")))
+                .collect(),
             (None, SyncTable::Tasks, Some(part)) => live
                 .filter(|r| {
                     let open = matches!(s(r, "status_category"), "todo" | "in_progress");
@@ -201,8 +220,18 @@ impl TasksServer for Fake {
                 .collect(),
             _ => live.collect(),
         };
-        let max = rows.iter().map(|r| s(r, "updated_at").to_string()).filter(|x| !x.is_empty()).max();
-        Ok(CollectionRead { rows, deleted: vec![], max_updated_at: max, truncated: None, whole: false })
+        let max = rows
+            .iter()
+            .map(|r| s(r, "updated_at").to_string())
+            .filter(|x| !x.is_empty())
+            .max();
+        Ok(CollectionRead {
+            rows,
+            deleted: vec![],
+            max_updated_at: max,
+            truncated: None,
+            whole: false,
+        })
     }
 
     async fn ids(&self, _ws: &str, table: SyncTable) -> Result<IdsResult, ServerError> {
@@ -221,15 +250,34 @@ impl TasksServer for Fake {
                     .collect()
             })
             .unwrap_or_default();
-        Ok(IdsResult { ids, complete: true })
+        Ok(IdsResult {
+            ids,
+            complete: true,
+        })
     }
 
-    async fn access_changes(&self, _ws: &str, _since: Option<String>) -> Result<AccessResult, ServerError> {
-        Ok(AccessResult { changes: vec![], max_changed_at: None, supported: true })
+    async fn access_changes(
+        &self,
+        _ws: &str,
+        _since: Option<String>,
+    ) -> Result<AccessResult, ServerError> {
+        Ok(AccessResult {
+            changes: vec![],
+            max_changed_at: None,
+            supported: true,
+        })
     }
 
-    async fn search(&self, _ws: &str, _q: &str, _limit: usize) -> Result<SearchResult, ServerError> {
-        Ok(SearchResult { ids: vec![], supported: true })
+    async fn search(
+        &self,
+        _ws: &str,
+        _q: &str,
+        _limit: usize,
+    ) -> Result<SearchResult, ServerError> {
+        Ok(SearchResult {
+            ids: vec![],
+            supported: true,
+        })
     }
 
     async fn create_task(&self, _ws: &str, task: &Value) -> Result<Value, ServerError> {
@@ -250,8 +298,16 @@ impl TasksServer for Fake {
             return Ok(held);
         }
         let saved = with(task.clone(), json!({ "updated_at": self.stamp() }));
-        self.0.tables.borrow_mut().entry(SyncTable::Tasks).or_default().push(saved.clone());
-        self.0.log.borrow_mut().push(format!("create {}", s(task, "title")));
+        self.0
+            .tables
+            .borrow_mut()
+            .entry(SyncTable::Tasks)
+            .or_default()
+            .push(saved.clone());
+        self.0
+            .log
+            .borrow_mut()
+            .push(format!("create {}", s(task, "title")));
         Ok(saved)
     }
 
@@ -278,7 +334,10 @@ impl TasksServer for Fake {
         self.0.log.borrow_mut().push(format!(
             "status {}{}",
             op.status,
-            op.position.as_ref().map(|p| format!(" @{p}")).unwrap_or_default()
+            op.position
+                .as_ref()
+                .map(|p| format!(" @{p}"))
+                .unwrap_or_default()
         ));
         let mut patch = Map::new();
         patch.insert("status".into(), json!(legacy));
@@ -295,7 +354,12 @@ impl TasksServer for Fake {
 }
 
 impl CommandServer for Fake {
-    async fn update_task(&self, _ws: &str, task_id: &str, patch: &TaskFieldPatch) -> Result<Value, ServerError> {
+    async fn update_task(
+        &self,
+        _ws: &str,
+        task_id: &str,
+        patch: &TaskFieldPatch,
+    ) -> Result<Value, ServerError> {
         self.0.update_calls.set(self.0.update_calls.get() + 1);
         if let Some(Some(parent)) = &patch.parent_id {
             self.known(parent, "parent")?;
@@ -303,16 +367,27 @@ impl CommandServer for Fake {
         self.known(task_id, "update")?;
         ticks_inner().await;
         let cols = Self::columns(patch);
-        self.0.log.borrow_mut().push(format!("update {}", Value::Object(cols.clone())));
+        self.0
+            .log
+            .borrow_mut()
+            .push(format!("update {}", Value::Object(cols.clone())));
         Ok(self.write(task_id, cols))
     }
 
-    async fn op_update_task(&self, _ws: &str, task_id: &str, patch: &TaskFieldPatch) -> Result<Vec<Value>, ServerError> {
+    async fn op_update_task(
+        &self,
+        _ws: &str,
+        task_id: &str,
+        patch: &TaskFieldPatch,
+    ) -> Result<Vec<Value>, ServerError> {
         self.0.op_update_calls.set(self.0.op_update_calls.get() + 1);
         self.known(task_id, "update")?;
         ticks_inner().await;
         let cols = Self::columns(patch);
-        self.0.log.borrow_mut().push(format!("opUpdate {}", Value::Object(cols.clone())));
+        self.0
+            .log
+            .borrow_mut()
+            .push(format!("opUpdate {}", Value::Object(cols.clone())));
         let mut saved = vec![self.write(task_id, cols)];
         if let Some(b) = &patch.bucket_id {
             let kids: Vec<String> = self
@@ -334,7 +409,10 @@ impl CommandServer for Fake {
         self.known(task_id, "delete")?;
         ticks_inner().await;
         let mut m = Map::new();
-        m.insert("deleted_at".into(), json!("2026-10-20T10:00:00.000000+00:00"));
+        m.insert(
+            "deleted_at".into(),
+            json!("2026-10-20T10:00:00.000000+00:00"),
+        );
         let saved = self.write(task_id, m);
         // Its live subtasks move to the top level in the same op.
         let kids: Vec<String> = self
@@ -351,7 +429,12 @@ impl CommandServer for Fake {
         Ok(saved)
     }
 
-    async fn assign(&self, _ws: &str, task_id: &str, assignee: Option<&str>) -> Result<Value, ServerError> {
+    async fn assign(
+        &self,
+        _ws: &str,
+        task_id: &str,
+        assignee: Option<&str>,
+    ) -> Result<Value, ServerError> {
         self.known(task_id, "assign")?;
         let mut m = Map::new();
         m.insert("assignee_id".into(), json!(assignee));
@@ -372,7 +455,12 @@ impl CommandServer for Fake {
         Ok(self.write(task_id, m))
     }
 
-    async fn create_relation(&self, _ws: &str, blocker: &str, blocked: &str) -> Result<Value, ServerError> {
+    async fn create_relation(
+        &self,
+        _ws: &str,
+        blocker: &str,
+        blocked: &str,
+    ) -> Result<Value, ServerError> {
         self.known(blocker, "blocker")?;
         self.known(blocked, "blocked")?;
         let row = json!({
@@ -380,7 +468,12 @@ impl CommandServer for Fake {
             "blocker_task_id": blocker, "blocked_task_id": blocked,
             "created_at": OLD, "updated_at": self.stamp(),
         });
-        self.0.tables.borrow_mut().entry(SyncTable::Relations).or_default().push(row.clone());
+        self.0
+            .tables
+            .borrow_mut()
+            .entry(SyncTable::Relations)
+            .or_default()
+            .push(row.clone());
         Ok(row)
     }
 
@@ -405,7 +498,9 @@ impl Notifier for Recorder {
     }
 
     fn undo_toast(&self, label: &str, undo: Undo) {
-        self.undos.borrow_mut().push((label.to_string(), Some(undo)));
+        self.undos
+            .borrow_mut()
+            .push((label.to_string(), Some(undo)));
     }
 }
 
@@ -421,7 +516,12 @@ impl Recorder {
                 .to_lowercase()
                 .contains("still saving")
         });
-        toasts || self.undos.borrow().iter().any(|(l, _)| l.to_lowercase().contains("still saving"))
+        toasts
+            || self
+                .undos
+                .borrow()
+                .iter()
+                .any(|(l, _)| l.to_lowercase().contains("still saving"))
     }
 
     pub fn said_offline(&self) -> bool {
@@ -429,7 +529,12 @@ impl Recorder {
     }
 
     pub fn errors(&self) -> Vec<String> {
-        self.toasts.borrow().iter().filter(|t| t.error).map(|t| t.title.clone()).collect()
+        self.toasts
+            .borrow()
+            .iter()
+            .filter(|t| t.error)
+            .map(|t| t.title.clone())
+            .collect()
     }
 
     pub fn undo_labels(&self) -> Vec<String> {
@@ -438,7 +543,10 @@ impl Recorder {
 
     /// The `i`th Undo, taken (it runs once).
     pub fn take_undo(&self, i: usize) -> Undo {
-        self.undos.borrow_mut()[i].1.take().expect("an Undo not yet taken")
+        self.undos.borrow_mut()[i]
+            .1
+            .take()
+            .expect("an Undo not yet taken")
     }
 }
 
@@ -454,7 +562,12 @@ pub struct Mounted {
 }
 
 pub fn timing() -> Timing {
-    Timing { persist_ms: 0, throttle_ms: 0, retry_ms: 60_000, ..Timing::default() }
+    Timing {
+        persist_ms: 0,
+        throttle_ms: 0,
+        retry_ms: 60_000,
+        ..Timing::default()
+    }
 }
 
 /// A store on `fake`, loaded, and the commands on it (`renderTasksHook` with edit access).
@@ -463,7 +576,12 @@ pub async fn mount(fake: &Fake) -> Mounted {
         fake.clone(),
         ME,
         WS,
-        StoreOptions { copies: None, timing: timing(), tz: TimeZone::UTC, clock: None },
+        StoreOptions {
+            copies: None,
+            timing: timing(),
+            tz: TimeZone::UTC,
+            clock: None,
+        },
     );
     let hold = store.acquire();
     store.run().await;
@@ -477,7 +595,13 @@ pub async fn mount(fake: &Fake) -> Mounted {
         notifier: said.clone(),
         tz: TimeZone::UTC,
     });
-    Mounted { fake: fake.clone(), store, cmds, said, _hold: hold }
+    Mounted {
+        fake: fake.clone(),
+        store,
+        cmds,
+        said,
+        _hold: hold,
+    }
 }
 
 /// Let what was spawned run.
@@ -496,7 +620,8 @@ pub fn spawn_flush(store: &Rc<TestStore>) -> tokio::task::JoinHandle<()> {
 /// A capture of `id` waits in the outbox; the flush is sending it now (held).
 pub async fn flushing_capture(m: &Mounted, row: Value) -> tokio::task::JoinHandle<()> {
     let id = s(&row, "id").to_string();
-    m.store.enqueue(OutboxEntry::create(&format!("op-{id}"), row));
+    m.store
+        .enqueue(OutboxEntry::create(&format!("op-{id}"), row));
     let flush = spawn_flush(&m.store);
     ticks().await;
     assert!(m.store.has_outbox_entries(&id));
@@ -505,5 +630,10 @@ pub async fn flushing_capture(m: &Mounted, row: Value) -> tokio::task::JoinHandl
 
 /// A shown task's field (overlays on top).
 pub fn shown(m: &Mounted, id: &str) -> Option<moduo_contracts::model::Task> {
-    m.store.snapshot().tasks.iter().find(|t| t.id == id).cloned()
+    m.store
+        .snapshot()
+        .tasks
+        .iter()
+        .find(|t| t.id == id)
+        .cloned()
 }
