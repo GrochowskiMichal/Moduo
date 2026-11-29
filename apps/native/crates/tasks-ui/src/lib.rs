@@ -33,4 +33,7 @@ pub mod saved_views;
 pub mod states;
 pub mod statuses_dialog;
 pub mod time_view;
+pub mod timeline_keys;
+mod timeline_track;
+pub mod timeline_view;
 pub mod words;

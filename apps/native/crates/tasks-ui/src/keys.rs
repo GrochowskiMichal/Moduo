@@ -61,8 +61,40 @@ actions!(
     ]
 );
 
+actions!(
+    timeline,
+    [
+        TimelineNext,
+        TimelinePrev,
+        TimelineFold,
+        TimelineUnfold,
+        TimelineOpen,
+        TimelineToggle,
+        TimelineToday,
+        TimelineZoomIn,
+        TimelineZoomOut,
+        TimelineNameColumn,
+        TimelineClear,
+        TimelineFit,
+        TimelineSelectAll,
+        TimelineLate,
+        TimelineShiftEarlier,
+        TimelineShiftLater,
+        TimelineShiftEarlierWeek,
+        TimelineShiftLaterWeek,
+        TimelineDate,
+        TimelineClearDate,
+        TimelineExtendNext,
+        TimelineExtendPrev
+    ]
+);
+
 /// The key context the List's container sets: the registry's `tasks` scope.
 pub const KEY_CONTEXT: &str = "Tasks";
 
 /// The Board's own key context, inside the `Tasks` scope: ⌥⇧←/→ move a card between columns there.
 pub const BOARD_CONTEXT: &str = "Board";
+
+/// The Timeline's own key context, inside the `Tasks` scope (`timeline-keys.ts`, NT-46): its keys
+/// are bare letters and arrows that mean other things in the List.
+pub const TIMELINE_CONTEXT: &str = "Timeline";

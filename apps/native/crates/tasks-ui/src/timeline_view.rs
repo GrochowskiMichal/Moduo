@@ -1,0 +1,499 @@
+//! The Timeline (NT-46; `task-timeline-view.tsx`, `timeline-row.tsx`, `timeline-header.tsx`,
+//! `timeline-toolbar.tsx`, `timeline-no-date-panel.tsx`, `use-timeline-viewport.ts`): a name column and
+//! a track of days, with a two-tier header, zoom, folds and a no-date panel. Read only: the
+//! editing keys (⌥←/→, d, ⇧D, ⇧↑/↓) emit a [`TimelineIntent`] the owner runs (NT-47).
+//!
+//! The traps this file exists for:
+//!   - **Rows are plain elements in one `VirtualStack`**, so 2,000 tasks build only what shows;
+//!     the rows are worked out once per change (`build_timeline_rows`), never per frame.
+//!   - **Days, not dates, are the unit** (`moduo_tasks_core::timeline::scale`): x = (day − range
+//!     start) × day width, so marks never drift across a DST change.
+//!   - **The cursor may be None**: the Timeline can keep nothing selected (Esc clears it).
+//!   - **Today is in view on open**: the scroll puts it a quarter of the way across the track.
+
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use moduo_contracts::model::Task;
+use moduo_tasks_core::timeline::{
+    build_timeline_rows, day_center_x, day_num_of_date, initial_range, scroll_left_for, step_zoom,
+    undated_tasks, visible_days, zoom_anchor, DaySpan, DayWindow, Extent, TimelineGroup,
+    TimelinePoint, TimelineRange, TimelineRow, TimelineRowsInput, TimelineScope, TimelineSubtasks,
+    TimelineZoom,
+};
+use moduo_tasks_store::store::Snapshot;
+use moduo_tokens::Token;
+use moduo_ui::findable;
+use moduo_ui::gpui::{div, prelude::*, App, Context, FocusHandle, Pixels, SharedString, Window};
+use moduo_ui::space::sp;
+use moduo_ui::theme;
+
+use crate::keys::*;
+use crate::words::Clock;
+
+/// What the owner is asked to do; the Timeline never writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TimelineIntent {
+    /// Enter: open the task.
+    Open(String),
+    /// ⌥←/→ (⇧ a week): move these tasks' dates by `days` (NT-47).
+    Shift { task_ids: Vec<String>, days: i64 },
+    /// d: pick a date for these tasks (NT-47).
+    Date(Vec<String>),
+    /// ⇧D: clear these tasks' dates (NT-47).
+    ClearDate(Vec<String>),
+    /// ⇧↓/↑: extend from the cursor, one row down (1) or up (−1) (NT-47).
+    Extend(i32),
+}
+
+pub type OnTimelineIntent = Rc<dyn Fn(TimelineIntent, &mut Window, &mut App)>;
+
+/// What a row is, for drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimelineItemKind {
+    Area,
+    Group,
+    Project,
+    Section,
+    Task,
+}
+
+/// One row as the view draws it: owned facts out of a [`TimelineRow`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct TimelineItem {
+    pub key: String,
+    pub kind: TimelineItemKind,
+    pub label: String,
+    pub depth: usize,
+    pub task_id: Option<String>,
+    pub point: Option<TimelinePoint>,
+    pub band: Option<DaySpan>,
+    pub milestone: Option<i64>,
+    pub foldable: bool,
+    pub folded: bool,
+}
+
+impl TimelineItem {
+    fn of(row: &TimelineRow<'_>, group_folds: &HashSet<String>) -> Self {
+        let mut item = TimelineItem {
+            key: row.key().to_string(),
+            kind: TimelineItemKind::Area,
+            label: String::new(),
+            depth: 0,
+            task_id: None,
+            point: None,
+            band: None,
+            milestone: None,
+            foldable: false,
+            folded: false,
+        };
+        match row {
+            TimelineRow::Area { label, .. } => item.label = label.clone(),
+            TimelineRow::Group { key, label, .. } => {
+                item.kind = TimelineItemKind::Group;
+                item.label = label.clone();
+                item.foldable = true;
+                item.folded = group_folds.contains(key);
+            }
+            TimelineRow::Project {
+                project,
+                depth,
+                bar,
+                expandable,
+                expanded,
+                ..
+            } => {
+                item.kind = TimelineItemKind::Project;
+                item.label = project.name.clone();
+                item.depth = *depth;
+                item.band = bar.as_ref().map(|b| DaySpan {
+                    start: b.start,
+                    end: b.end,
+                });
+                item.foldable = *expandable;
+                item.folded = *expandable && !*expanded;
+            }
+            TimelineRow::Section {
+                section,
+                depth,
+                band,
+                milestone,
+                folded,
+                ..
+            } => {
+                item.kind = TimelineItemKind::Section;
+                item.label = section.map_or_else(|| "No section".to_string(), |s| s.name.clone());
+                item.depth = *depth;
+                item.band = *band;
+                item.milestone = *milestone;
+                item.foldable = true;
+                item.folded = *folded;
+            }
+            TimelineRow::Task {
+                task,
+                depth,
+                point,
+                band,
+                ..
+            } => {
+                item.kind = TimelineItemKind::Task;
+                item.label = if task.title.is_empty() {
+                    "Untitled".to_string()
+                } else {
+                    task.title.clone()
+                };
+                item.depth = *depth;
+                item.task_id = Some(task.id.clone());
+                item.point = *point;
+                item.band = *band;
+            }
+        }
+        item
+    }
+}
+
+pub struct TimelineView {
+    pub(crate) snapshot: Arc<Snapshot>,
+    pub(crate) clock: Clock,
+    pub(crate) place: String,
+    pub(crate) zoom: TimelineZoom,
+    pub(crate) range: TimelineRange,
+    pub(crate) extent: Option<Extent>,
+    pub(crate) items: Vec<TimelineItem>,
+    pub(crate) undated: Vec<(String, String)>,
+    /// Section rows folded, projects expanded (the model's), group rows folded (the view's).
+    pub(crate) folded: HashSet<String>,
+    pub(crate) expanded: HashSet<String>,
+    pub(crate) group_folds: HashSet<String>,
+    pub(crate) cursor: Option<String>,
+    pub(crate) selected: Vec<String>,
+    pub(crate) scroll_left: f64,
+    /// Today goes in view once the track's width is known.
+    pub(crate) pending_today: bool,
+    pub(crate) names_shown: bool,
+    pub(crate) no_date_open: bool,
+    pub(crate) can_edit: bool,
+    pub(crate) focus: Option<FocusHandle>,
+    pub(crate) on_intent: Option<OnTimelineIntent>,
+    pub(crate) built: Rc<Cell<usize>>,
+    pub(crate) track_width: Rc<Cell<f32>>,
+    pub(crate) scroll_to: Option<(SharedString, u64)>,
+    pub(crate) seq: u64,
+}
+
+impl TimelineView {
+    pub fn new(snapshot: Arc<Snapshot>, clock: Clock) -> Self {
+        let today = day_num_of_date(clock.now.date());
+        let mut v = Self {
+            snapshot,
+            clock,
+            place: "all".into(),
+            zoom: TimelineZoom::Month,
+            range: initial_range(today, None),
+            extent: None,
+            items: Vec::new(),
+            undated: Vec::new(),
+            folded: HashSet::new(),
+            expanded: HashSet::new(),
+            group_folds: HashSet::new(),
+            cursor: None,
+            selected: Vec::new(),
+            scroll_left: 0.0,
+            pending_today: true,
+            names_shown: true,
+            no_date_open: false,
+            can_edit: true,
+            focus: None,
+            on_intent: None,
+            built: Rc::default(),
+            track_width: Rc::default(),
+            scroll_to: None,
+            seq: 0,
+        };
+        v.rebuild();
+        v
+    }
+
+    pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        if !Arc::ptr_eq(&snapshot, &self.snapshot) {
+            self.snapshot = snapshot;
+            self.rebuild();
+            cx.notify();
+        }
+    }
+
+    pub fn set_place(&mut self, place: &str, cx: &mut Context<Self>) {
+        self.place = place.into();
+        self.cursor = None;
+        self.selected.clear();
+        self.rebuild();
+        self.pending_today = true;
+        cx.notify();
+    }
+
+    pub fn set_clock(&mut self, clock: Clock) {
+        self.clock = clock;
+    }
+
+    pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
+        self.can_edit = can_edit;
+        cx.notify();
+    }
+
+    pub fn on_intent(&mut self, f: impl Fn(TimelineIntent, &mut Window, &mut App) + 'static) {
+        self.on_intent = Some(Rc::new(f));
+    }
+
+    /// Takes the keys (the owner focuses the Timeline when it opens).
+    pub fn focus(&mut self, window: &mut Window, cx: &mut App) {
+        self.focus_handle(cx).focus(window, cx);
+    }
+
+    /// Row elements built in the last frame.
+    pub fn rows_built(&self) -> usize {
+        self.built.get()
+    }
+
+    /// The rows the view shows now (folded rows left out).
+    pub fn rows(&self) -> &[TimelineItem] {
+        &self.items
+    }
+
+    /// The cursor's row key; None when nothing is selected.
+    pub fn cursor(&self) -> Option<&str> {
+        self.cursor.as_deref()
+    }
+
+    /// The selected task ids, in the order they were picked.
+    pub fn selected(&self) -> Vec<String> {
+        self.selected.clone()
+    }
+
+    pub fn zoom(&self) -> TimelineZoom {
+        self.zoom
+    }
+
+    pub fn set_zoom(&mut self, zoom: TimelineZoom, cx: &mut Context<Self>) {
+        self.zoom_to(zoom);
+        cx.notify();
+    }
+
+    pub fn scroll_left(&self) -> f64 {
+        self.scroll_left
+    }
+
+    pub fn set_scroll_left(&mut self, x: f64, cx: &mut Context<Self>) {
+        self.scroll_left = x.max(0.0);
+        self.pending_today = false;
+        cx.notify();
+    }
+
+    pub fn name_column_shown(&self) -> bool {
+        self.names_shown
+    }
+
+    pub(crate) fn today(&self) -> i64 {
+        day_num_of_date(self.clock.now.date())
+    }
+
+    pub(crate) fn day_width(&self) -> f64 {
+        self.zoom.day_width()
+    }
+
+    pub(crate) fn name_width(&self) -> Pixels {
+        if self.names_shown {
+            sp(60.)
+        } else {
+            Pixels::ZERO
+        }
+    }
+
+    /// The track's width: measured once drawn, else the window less the name column.
+    pub(crate) fn track_w(&self, window: &Window) -> f64 {
+        let w = self.track_width.get();
+        if w > 0.0 {
+            return f64::from(w);
+        }
+        f64::from(f32::from(window.viewport_size().width - self.name_width()))
+    }
+
+    pub(crate) fn window_days(&self, track_w: f64) -> DayWindow {
+        visible_days(self.range, self.day_width(), self.scroll_left, track_w)
+    }
+
+    pub(crate) fn focus_handle(&mut self, cx: &mut App) -> FocusHandle {
+        self.focus.get_or_insert_with(|| cx.focus_handle()).clone()
+    }
+
+    pub(crate) fn emit(&self, intent: TimelineIntent, window: &mut Window, cx: &mut App) {
+        if let Some(f) = self.on_intent.clone() {
+            window.defer(cx, move |w, cx| f(intent, w, cx));
+        }
+    }
+
+    /// Today a quarter of the way across.
+    pub(crate) fn scroll_to_today(&mut self, track_w: f64) {
+        self.scroll_left =
+            scroll_left_for(self.range, self.day_width(), self.today(), track_w, 0.25);
+    }
+
+    /// A new zoom, holding Today (or the middle) still.
+    pub(crate) fn zoom_to(&mut self, zoom: TimelineZoom) {
+        if zoom == self.zoom {
+            return;
+        }
+        let track_w = f64::from(self.track_width.get());
+        let a = zoom_anchor(
+            self.range,
+            self.day_width(),
+            self.scroll_left,
+            track_w,
+            self.today(),
+            None,
+        );
+        self.zoom = zoom;
+        self.scroll_left = ((a.day - self.range.start as f64) * zoom.day_width() - a.at).max(0.0);
+    }
+
+    pub(crate) fn step(&mut self, direction: i32) {
+        self.zoom_to(step_zoom(self.zoom, direction));
+    }
+
+    pub(crate) fn rebuild(&mut self) {
+        let snap = self.snapshot.clone();
+        let tasks: Vec<Task> = crate::list::place_tasks(&snap, &self.place);
+        let tz = self.clock.now.time_zone().clone();
+        let today = self.today();
+        let now = self.clock.now.timestamp();
+        let me = snap.user_id.clone();
+        let inbox = snap
+            .buckets
+            .iter()
+            .find(|b| b.is_system && b.owner_id == me)
+            .map(|b| b.id.clone());
+        let is_project = snap
+            .buckets
+            .iter()
+            .any(|b| b.id == self.place && !b.is_system);
+        let (scope, group) = match self.place.as_str() {
+            "all" if !is_project => (TimelineScope::Workspace, TimelineGroup::Area),
+            _ if is_project => (
+                TimelineScope::Project(self.place.clone()),
+                TimelineGroup::Section,
+            ),
+            _ => (TimelineScope::Tasks, TimelineGroup::Project),
+        };
+        let hidden = |t: &Task| t.category().is_closed();
+        let person = |id: &str| id.to_string();
+        let input = TimelineRowsInput {
+            scope,
+            tasks: &tasks,
+            all_tasks: Some(snap.tasks.as_slice()),
+            projects: snap.buckets.as_slice(),
+            areas: snap.areas.as_slice(),
+            sections: snap.sections.as_slice(),
+            sessions: snap.sessions.as_slice(),
+            group,
+            subtasks: TimelineSubtasks::Hidden,
+            show_undated: false,
+            show_sessions: true,
+            is_hidden: &hidden,
+            expanded: &self.expanded,
+            folded: &self.folded,
+            today,
+            now,
+            filtering: false,
+            inbox_id: inbox.as_deref(),
+            person_name: &person,
+            tz: &tz,
+        };
+        let result = build_timeline_rows(&input);
+        let mut items = Vec::with_capacity(result.rows.len());
+        let mut skipping = false;
+        for row in &result.rows {
+            let item = TimelineItem::of(row, &self.group_folds);
+            if matches!(item.kind, TimelineItemKind::Group | TimelineItemKind::Area) {
+                skipping = item.folded;
+                items.push(item);
+            } else if !skipping {
+                items.push(item);
+            }
+        }
+        self.items = items;
+        self.undated = undated_tasks(&tasks, &snap.sessions, today, now, &tz)
+            .into_iter()
+            .map(|t| (t.id.clone(), t.title.clone()))
+            .collect();
+        self.extent = result.extent;
+        let range = initial_range(today, result.extent);
+        if range != self.range {
+            let shift = (self.range.start - range.start) as f64 * self.day_width();
+            self.scroll_left = (self.scroll_left + shift).max(0.0);
+            self.range = range;
+        }
+        if let Some(c) = &self.cursor {
+            if !self.items.iter().any(|i| &i.key == c) {
+                self.cursor = None;
+            }
+        }
+    }
+
+    /// The x of a day's middle on the track, as drawn now.
+    pub(crate) fn x_on_track(&self, day: i64) -> f64 {
+        day_center_x(self.range, self.day_width(), day) - self.scroll_left
+    }
+
+    pub(crate) fn set_cursor_row(&mut self, key: Option<String>) {
+        if let Some(k) = &key {
+            self.seq += 1;
+            self.scroll_to = Some((SharedString::from(k.clone()), self.seq));
+        }
+        self.cursor = key;
+    }
+
+    pub(crate) fn click_row(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus(window, cx);
+        self.cursor = Some(key);
+        cx.notify();
+    }
+}
+
+impl Render for TimelineView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.built.set(0);
+        let track_w = self.track_w(window);
+        if self.pending_today && track_w > 0.0 {
+            self.scroll_to_today(track_w);
+            // Held until the track has been measured: the fallback width is only a guess.
+            self.pending_today = self.track_width.get() <= 0.0;
+        }
+        let focus = self.focus_handle(cx);
+        let bg = theme::color(cx, Token::Background);
+        let toolbar = self.toolbar(cx);
+        let header = self.header(track_w, cx);
+        let body = self.body(track_w, cx);
+        let panel = self.no_date_panel(cx);
+        let root = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(bg)
+            .key_context(KEY_CONTEXT)
+            .child(toolbar)
+            .child(
+                findable(div().id("timeline").aria_label("Timeline"))
+                    .key_context(TIMELINE_CONTEXT)
+                    .track_focus(&focus)
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .child(body),
+            )
+            .children(panel);
+        self.with_actions(root, cx)
+    }
+}
