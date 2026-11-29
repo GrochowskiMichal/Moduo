@@ -34,13 +34,12 @@ use moduo_ui::gpui::{
 use moduo_ui::primitives::{ContextMenu, TextField, VirtualStack};
 use moduo_ui::theme;
 
-use crate::columns::{
-    row_columns, RowColumns, RowColumnsContext, RowPreset, DEFAULT_ROW_PROPERTIES,
-};
-use crate::facts::{row_facts, FactsInput, RowFacts};
+use crate::columns::RowColumns;
+use crate::facts::{FactsInput, RowFacts};
 use crate::keys::{
     Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow,
-    Nest, NewTask, OpenDue, OpenProject, OpenSchedule, OpenStatus, ToggleDone, Unnest, KEY_CONTEXT,
+    FocusSearch, Nest, NewTask, OpenDue, OpenFilter, OpenProject, OpenSchedule, OpenStatus,
+    ToggleDone, Unnest, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -49,7 +48,7 @@ use crate::states;
 use crate::words::Clock;
 use moduo_contracts::model::ProjectStatus;
 use moduo_tasks_core::folds::FoldChoices;
-use moduo_tasks_core::grouping::{group_tasks, GroupContext, TaskGroup};
+use moduo_tasks_core::grouping::TaskGroup;
 use moduo_tasks_core::GroupBy;
 use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
@@ -58,10 +57,14 @@ use moduo_ui::space::sp;
 mod capture_impl;
 #[path = "list_edits.rs"]
 mod edits;
+#[path = "list_filters.rs"]
+mod filters_impl;
 #[path = "list_groups.rs"]
 mod groups;
 #[path = "list_header.rs"]
 mod header;
+#[path = "list_rebuild.rs"]
+mod rebuild_impl;
 
 struct Kept {
     task: Task,
@@ -112,6 +115,15 @@ pub struct TaskList {
     /// The Display choices made per place (NT-29), and where a change is reported to be kept.
     displays: HashMap<String, moduo_tasks_core::display::TasksDisplay>,
     on_display: Option<OnDisplay>,
+    /// Filters and search (NT-30): the conditions, the query, the search field, the filter menu's
+    /// open request, how many tasks they hide, where a server search is asked, its matches.
+    filters: Vec<moduo_tasks_core::filters::FilterCondition>,
+    query: String,
+    search_field: Option<(Entity<TextField>, Subscription)>,
+    filter_open: Rc<Cell<bool>>,
+    hidden_by_filters: usize,
+    on_server_search: Option<OnServerSearch>,
+    server_matches: (String, HashSet<String>),
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
@@ -148,6 +160,9 @@ pub type OnFold = Rc<dyn Fn(String, bool, &mut Window, &mut App)>;
 /// Where a Display choice is reported, to be kept for its place.
 pub type OnDisplay =
     Rc<dyn Fn(String, moduo_tasks_core::display::TasksDisplay, &mut Window, &mut App)>;
+
+/// Where a search is asked of the server.
+pub type OnServerSearch = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
 /// A cursor gesture, reported to the owner: the task to select, or none (Esc).
 pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
@@ -187,6 +202,13 @@ impl TaskList {
             capture_paste: None,
             displays: HashMap::new(),
             on_display: None,
+            filters: Vec::new(),
+            query: String::new(),
+            search_field: None,
+            filter_open: Rc::new(Cell::new(false)),
+            hidden_by_filters: 0,
+            on_server_search: None,
+            server_matches: (String::new(), HashSet::new()),
             can_edit: true,
             editing: None,
         };
@@ -413,162 +435,6 @@ impl TaskList {
     fn data(&self) -> Arc<TasksData> {
         data_of(&self.selectors, &self.snapshot)
     }
-
-    fn rebuild(&mut self) {
-        let data = self.data();
-        let s = self.snapshot.clone();
-        let projects: HashMap<&str, &str> = data
-            .all_buckets
-            .iter()
-            .map(|b| (b.id.as_str(), b.name.as_str()))
-            .collect();
-        let sections: HashMap<&str, &str> = s
-            .sections
-            .iter()
-            .map(|x| (x.id.as_str(), x.name.as_str()))
-            .collect();
-        let mut shown = rows_of(&data, &self.place, user_of(&s));
-        // A chosen sort orders the rows before they group (Manual keeps their position order).
-        if let Some(d) = self.displays.get(&self.place) {
-            if d.order != moduo_tasks_core::order::TaskOrder::Manual {
-                shown = moduo_tasks_core::display::order_tasks(&shown, d.order, d.order_dir);
-            }
-        }
-        self.title = match self.place.as_str() {
-            "inbox" => "Inbox".into(),
-            "mine" => "My tasks".into(),
-            "all" => "All tasks".into(),
-            p => projects
-                .get(p)
-                .map(|n| n.to_string())
-                .or_else(|| {
-                    data.archived_buckets
-                        .iter()
-                        .find(|b| b.id == p)
-                        .map(|b| b.name.clone())
-                })
-                .unwrap_or_else(|| "this place".into()),
-        };
-        // Subtasks nest under a listed parent (one level, spec §11), in their order.
-        let listed: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
-        let mut children: HashMap<String, Vec<String>> = HashMap::new();
-        let mut subtasks: Vec<Task> = Vec::new();
-        for t in data.live_tasks.iter() {
-            if let Some(p) = t.parent_id.as_deref().filter(|p| listed.contains(p)) {
-                children
-                    .entry(p.to_string())
-                    .or_default()
-                    .push(t.id.clone());
-                subtasks.push(t.clone());
-            }
-        }
-        let mut kept = HashMap::with_capacity(shown.len() + subtasks.len());
-        for task in shown.iter().chain(subtasks.iter()) {
-            let section = task
-                .section_id
-                .clone()
-                .flatten()
-                .and_then(|id| sections.get(id.as_str()).map(|n| n.to_string()));
-            let input = FactsInput {
-                task_key: None,
-                project: projects
-                    .get(task.bucket_id.as_str())
-                    .map(|p| crate::words::project_label(p, section.as_deref())),
-                status_name: task
-                    .status_id
-                    .as_ref()
-                    .and_then(|id| data.status_by_id.get(id))
-                    .map(|st| st.name.clone()),
-                progress: data
-                    .subtask_progress_by_task
-                    .get(&task.id)
-                    .map(|p| (p.done, p.total)),
-                comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
-                attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
-            };
-            let facts = match self.kept.remove(&task.id) {
-                Some(k) if k.task == *task && k.input == input => k.facts,
-                _ => {
-                    self.facts_built += 1;
-                    Rc::new(row_facts(task, &input, &self.clock))
-                }
-            };
-            kept.insert(
-                task.id.clone(),
-                Kept {
-                    task: task.clone(),
-                    input,
-                    facts,
-                },
-            );
-        }
-        self.kept = kept;
-        self.children = children;
-        self.statuses = s
-            .statuses
-            .iter()
-            .filter(|st| st.project_id.as_deref() == Some(self.place.as_str()))
-            .cloned()
-            .collect();
-        let by = self.effective_group_by();
-        let gctx = GroupContext {
-            bucket_names: data
-                .all_buckets
-                .iter()
-                .chain(data.archived_buckets.iter())
-                .map(|b| (b.id.clone(), b.name.clone()))
-                .collect(),
-            sections: s
-                .sections
-                .iter()
-                .filter(|x| x.project_id == self.place)
-                .map(|x| (x.id.clone(), x.name.clone(), x.position))
-                .collect(),
-            teams: s
-                .teams
-                .iter()
-                .map(|t| (t.id.clone(), t.name.clone()))
-                .collect(),
-            bucket_order: data
-                .inbox
-                .as_ref()
-                .as_ref()
-                .map(|b| b.id.clone())
-                .into_iter()
-                .chain(data.all_buckets.iter().map(|b| b.id.clone()))
-                .collect(),
-            assignees: Vec::new(),
-            statuses: self.statuses.clone(),
-            now: Some(self.clock.now.clone()),
-        };
-        self.groups = group_tasks(&shown, by, &gctx);
-        self.relayout();
-        if self
-            .editing
-            .as_ref()
-            .is_some_and(|(id, ..)| !self.kept.contains_key(id))
-        {
-            self.editing = None;
-        }
-        let queued: HashSet<String> = (*data.queued_task_ids).clone();
-        let claims = data.queue_claims.clone();
-        let ctx = RowColumnsContext {
-            properties: DEFAULT_ROW_PROPERTIES
-                .iter()
-                .map(|p| p.to_string())
-                .collect(),
-            rows: RowPreset::Standard,
-            detailed_columns: None,
-            show_assignee: s.team_members.len() > 1,
-            can_edit: false,
-            is_queued: Box::new(move |id| queued.contains(id)),
-            is_claimed: Box::new(move |id| claims.get(id).is_some_and(|c| !c.is_empty())),
-            task_key: None,
-            is_waiting: None,
-            has_when: None,
-        };
-        self.columns = row_columns(&shown, &ctx);
-    }
 }
 
 /// The top-level tasks a place lists.
@@ -640,6 +506,7 @@ fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
 
 impl Render for TaskList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.ensure_search_field(window, cx);
         let focus = self.focus_handle(cx);
         let items = self.items.clone();
         let keys = self.items.clone();
@@ -692,6 +559,15 @@ impl Render for TaskList {
         );
         let body = if !self.snapshot.loaded {
             states::skeleton(cx)
+        } else if items.is_empty() && (!self.filters.is_empty() || !self.query.trim().is_empty()) {
+            let me = cx.entity().downgrade();
+            states::no_match(
+                self.hidden_by_filters,
+                self.filters.len() + usize::from(!self.query.trim().is_empty()),
+                move |w, cx| {
+                    me.update(cx, |l, cx| l.clear_filters(w, cx)).ok();
+                },
+            )
         } else if items.is_empty() {
             states::empty_place(&self.title)
         } else {
@@ -812,6 +688,17 @@ impl Render for TaskList {
                 }
             }))
             .on_action(cx.listener(|l, _: &NewTask, w, cx| l.open_capture(w, cx)))
+            .on_action(cx.listener(|l, _: &FocusSearch, w, cx| {
+                if l.owns_key(w, cx) {
+                    l.focus_search(w, cx);
+                }
+            }))
+            .on_action(cx.listener(|l, _: &OpenFilter, w, cx| {
+                if l.owns_key(w, cx) {
+                    l.filter_open.set(true);
+                    cx.notify();
+                }
+            }))
             .on_action(cx.listener(|l, _: &Unnest, w, cx| l.unnest(w, cx)))
             .on_action(cx.listener(|l, _: &OpenStatus, w, cx| l.open_picker(Picker::Status, w, cx)))
             .on_action(

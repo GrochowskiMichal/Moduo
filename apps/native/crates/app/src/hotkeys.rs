@@ -260,6 +260,20 @@ pub const BINDINGS: &[Binding] = &[
         moduo_tasks_ui::keys::NewTask,
         in_inputs
     ),
+    binding!(
+        "tasks.search",
+        Tasks,
+        "Search",
+        ["/"],
+        moduo_tasks_ui::keys::FocusSearch
+    ),
+    binding!(
+        "tasks.filter",
+        Tasks,
+        "Filter",
+        ["f"],
+        moduo_tasks_ui::keys::OpenFilter
+    ),
 ];
 
 impl Binding {

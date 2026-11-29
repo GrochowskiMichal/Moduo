@@ -10,7 +10,6 @@ use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::detail::TaskDetail;
-use moduo_tasks_ui::edit::TaskEdit;
 use moduo_tasks_ui::keys::{
     CursorNext, FocusSearch, OpenDue, OpenFilter, OpenSchedule, KEY_CONTEXT,
 };
@@ -149,46 +148,6 @@ fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Optio
 
 use std::cell::RefCell;
 use std::rc::Rc;
-
-use moduo_tasks_core::change::TaskChange;
-
-type Log = Rc<RefCell<Vec<TaskEdit>>>;
-
-fn edits(cx: &mut TestAppContext, host: &Entity<Host>) -> Log {
-    let log: Log = Rc::default();
-    let (l1, l2) = (log.clone(), log.clone());
-    cx.update(|cx| {
-        let (list, detail) = {
-            let h = host.read(cx);
-            (h.list.clone(), h.detail.clone())
-        };
-        detail.update(cx, |d, _| d.on_edit(move |e, _, _| l1.borrow_mut().push(e)));
-        list.update(cx, |l, _| l.on_edit(move |e, _, _| l2.borrow_mut().push(e)));
-    });
-    log
-}
-
-fn pick(cx: &mut TestAppContext, h: AnyWindowHandle, trigger: &'static str, item: &'static str) {
-    act(cx, h, |w, cx| w.click(trigger, cx));
-    act(cx, h, |w, cx| w.click(item, cx));
-}
-
-fn utc(y: i16, m: i8, d: i8, hh: i8) -> String {
-    date(y, m, d)
-        .at(hh, 0, 0, 0)
-        .to_zoned_datetime(TimeZone::UTC)
-        .unwrap()
-        .timestamp()
-        .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string()
-}
-
-fn patch(id: &str, change: TaskChange) -> TaskEdit {
-    TaskEdit::Patch {
-        id: id.into(),
-        change,
-    }
-}
 
 #[gpui::test]
 fn slash_focuses_search_f_opens_the_filter_menu(cx: &mut TestAppContext) {

@@ -158,6 +158,24 @@ impl TasksFrame {
             l.on_cursor(move |id, _, cx| {
                 this.update(cx, |f, cx| f.select(id, cx)).ok();
             });
+            let searcher = folder.clone();
+            l.on_server_search(move |query, _, cx| {
+                let Some(f) = searcher.upgrade() else { return };
+                let (user, ws, list) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.list.clone())
+                };
+                let Some(engine) = engine(cx) else { return };
+                let rx = engine.search(&user, &ws, &query);
+                cx.spawn(async move |cx| {
+                    if let Ok(Some(ids)) = rx.await {
+                        cx.update(|cx| {
+                            list.update(cx, |l, cx| l.set_server_matches(&query, ids, cx))
+                        });
+                    }
+                })
+                .detach();
+            });
             let shower = folder.clone();
             l.on_display(move |place, display, _, cx| {
                 shower
