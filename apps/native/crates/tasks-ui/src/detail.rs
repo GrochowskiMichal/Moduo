@@ -25,7 +25,7 @@ use moduo_ui::gpui::{
 };
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
-    DetailTitle, DropdownMenu, EmptyState, MenuModel, PropertyRow, TextField, TextFieldEvent,
+    DetailTitle, DropdownMenu, EmptyState, MenuModel, PropertyRow, TextField,
 };
 use moduo_ui::space::sp;
 use moduo_ui::theme;
@@ -37,7 +37,7 @@ use crate::date_pickers::{
 use crate::edit::{OnEdit, TaskEdit};
 use crate::pickers::{
     assignee_menu, energy_menu, priority_menu, project_menu, section_menu, shown_status,
-    status_menu, tag_from_name, tag_menu, team_menu,
+    status_menu, tag_menu, team_menu,
 };
 use crate::words::{due_label, format_short_date, Clock};
 
@@ -50,6 +50,12 @@ pub const OPTIONAL_PROPERTIES: [(&str, &str); 6] = [
     ("repeat", "Repeat"),
     ("waiting", "Waiting on"),
 ];
+
+/// Where the pane asks for a task's thread.
+pub type OnFeedRequest = Rc<dyn Fn(String, crate::feed::FeedReason, &mut App)>;
+
+#[path = "detail_fields.rs"]
+mod fields;
 
 pub struct TaskDetail {
     snapshot: Arc<Snapshot>,
@@ -67,6 +73,14 @@ pub struct TaskDetail {
     desc_expanded: bool,
     /// The pane's own focus: a press outside a field takes it, so the field's blur ends its edit.
     focus: Option<moduo_ui::gpui::FocusHandle>,
+    /// The feed (NT-26): the thread read for a task, how it shows, its composer.
+    feed: Option<(String, crate::feed::FeedData)>,
+    feed_opened: std::collections::HashSet<String>,
+    feed_comments_only: bool,
+    composer: Option<(Entity<TextField>, Subscription)>,
+    /// The comment the composer edits, when it does.
+    editing_comment: Option<String>,
+    on_feed_request: Option<OnFeedRequest>,
 }
 
 impl TaskDetail {
@@ -82,12 +96,24 @@ impl TaskDetail {
             desc_editing: None,
             desc_expanded: false,
             focus: None,
+            feed: None,
+            feed_opened: Default::default(),
+            feed_comments_only: false,
+            composer: None,
+            editing_comment: None,
+            on_feed_request: None,
         }
     }
 
     pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         if Arc::ptr_eq(&snapshot, &self.snapshot) {
             return;
+        }
+        // A comment of this task changed (a post, an edit, a delete, live): read its thread again.
+        if let Some(id) = self.task_id.clone() {
+            if self.snapshot.comment_counts.get(&id) != snapshot.comment_counts.get(&id) {
+                self.request_feed(id, crate::feed::FeedReason::Changed, cx);
+            }
         }
         // Only a change to this task (or to whether it can be found) redraws the pane.
         let before = self.task().cloned();
@@ -104,6 +130,11 @@ impl TaskDetail {
             self.task_id = id;
             self.desc_expanded = false;
             self.desc_editing = None;
+            self.feed_opened.clear();
+            self.editing_comment = None;
+            if let Some(id) = self.task_id.clone() {
+                self.request_feed(id, crate::feed::FeedReason::Opened, cx);
+            }
             cx.notify();
         }
     }
@@ -121,92 +152,6 @@ impl TaskDetail {
                 f(e, w, cx);
             }
         })
-    }
-
-    fn ensure_tag_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tag_field.is_some() {
-            return;
-        }
-        let field = cx.new(|cx| {
-            TextField::single_line("detail-tag-field", window, cx).placeholder("Add tag")
-        });
-        let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
-            if let TextFieldEvent::Commit(name) = e {
-                let edit = d.task().and_then(|t| tag_from_name(t, &d.snapshot, name));
-                f.update(cx, |f, cx| f.set_value("", w, cx));
-                if let (Some(edit), Some(on)) = (edit, d.on_edit.clone()) {
-                    on(edit, w, cx);
-                }
-            }
-        });
-        self.tag_field = Some((field, sub));
-    }
-
-    fn ensure_subtask_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.subtask_field.is_some() {
-            return;
-        }
-        let field = cx.new(|cx| {
-            TextField::single_line("detail-subtask-field", window, cx).placeholder("Add subtask")
-        });
-        let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
-            if let TextFieldEvent::Commit(title) = e {
-                let title = title.trim().to_string();
-                let parent = d.task_id.clone();
-                f.update(cx, |f, cx| f.set_value("", w, cx));
-                if let (false, Some(parent), Some(on)) =
-                    (title.is_empty(), parent, d.on_edit.clone())
-                {
-                    on(TaskEdit::AddSubtask { parent, title }, w, cx);
-                }
-            }
-        });
-        self.subtask_field = Some((field, sub));
-    }
-
-    fn start_description(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(text) = self.task().map(|t| t.description.clone()) else {
-            return;
-        };
-        let field = cx.new(|cx| {
-            let mut f = TextField::multi_line("detail-description-field", 4, 24, window, cx);
-            f.set_value(text.clone(), window, cx);
-            f
-        });
-        let sub = cx.subscribe_in(&field, window, |d, _, e: &TextFieldEvent, w, cx| match e {
-            TextFieldEvent::Commit(_) => d.finish_description(true, w, cx),
-            TextFieldEvent::Cancel => d.finish_description(false, w, cx),
-            TextFieldEvent::Change(_) => {}
-        });
-        let handle = field.read(cx).focus_handle(cx);
-        let blur = cx.on_blur(&handle, window, |d, w, cx| {
-            d.finish_description(true, w, cx)
-        });
-        handle.focus(window, cx);
-        self.desc_editing = Some((field, vec![sub, blur], text));
-        cx.notify();
-    }
-
-    /// Ends the edit once: saves exactly what was typed when it changed; Esc saves nothing.
-    fn finish_description(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((field, _subs, original)) = self.desc_editing.take() else {
-            return;
-        };
-        cx.notify();
-        if !commit {
-            return;
-        }
-        let typed = field.read(cx).value(cx).to_string();
-        if typed == original {
-            return;
-        }
-        if let (Some(id), Some(on)) = (self.task_id.clone(), self.on_edit.clone()) {
-            let change = moduo_tasks_core::change::TaskChange {
-                description: Some(typed),
-                ..Default::default()
-            };
-            on(TaskEdit::Patch { id, change }, window, cx);
-        }
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -367,6 +312,14 @@ impl TaskDetail {
             self.ensure_subtask_field(window, cx);
         }
         let subtask_field = self.subtask_field.as_ref().map(|(f, _)| f.clone());
+        self.ensure_composer(window, cx);
+        let composer = self.composer.as_ref().map(|(f, _)| f.clone());
+        let feed_on: crate::feed::OnFeedPress = {
+            let me = cx.entity().downgrade();
+            Rc::new(move |p, w, cx| {
+                me.update(cx, |d, cx| d.feed_press(p, w, cx)).ok();
+            })
+        };
         let tag_field = self.tag_field.as_ref().map(|(f, _)| f.clone());
         let snap = self.snapshot.clone();
         let task = t.clone();
@@ -820,6 +773,27 @@ impl TaskDetail {
                     )
                 }
             })
+            .child(crate::feed::feed_view(
+                t,
+                &self.snapshot.user_id,
+                self.feed
+                    .as_ref()
+                    .filter(|(id, _)| *id == t.id)
+                    .map(|(_, d)| d),
+                self.feed_comments_only,
+                &self.feed_opened,
+                self.clock.now.time_zone(),
+                feed_on,
+                cx,
+            ))
+            .children(composer.map(|f| {
+                div()
+                    .w_full()
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation()
+                    })
+                    .child(f)
+            }))
             .children(crate::detail_subtasks::subtasks_section(
                 t,
                 &self.snapshot,

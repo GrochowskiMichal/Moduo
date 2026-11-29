@@ -70,6 +70,18 @@ pub enum TaskEdit {
         id: String,
         parent: Option<String>,
     },
+    /// A comment on the task (NT-26), an edit of mine, a delete.
+    PostComment {
+        id: String,
+        body: String,
+    },
+    EditComment {
+        comment_id: String,
+        body: String,
+    },
+    DeleteComment {
+        comment_id: String,
+    },
 }
 
 /// Where edits are reported.

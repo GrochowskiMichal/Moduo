@@ -1,11 +1,13 @@
 //! The Tasks model (`apps/app/src/features/tasks/model.ts`, specs/native-tasks.md NT-2): the
 //! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
 
+pub mod activity;
 pub mod change;
 pub mod check_off;
 mod dates;
 pub mod derived;
 pub mod description;
+pub mod feed;
 pub mod folds;
 pub mod grouping;
 mod helpers;

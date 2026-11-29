@@ -439,12 +439,74 @@ impl Render for CenterPane {
     }
 }
 
+/// Read a task's thread and hand it to the pane.
+fn load_feed(frame: &moduo_ui::gpui::WeakEntity<TasksFrame>, task_id: String, cx: &mut App) {
+    let Some(f) = frame.upgrade() else { return };
+    let Some(conn) = cx.try_global::<TasksConnection>().cloned() else {
+        return;
+    };
+    let ws = f.read(cx).workspace.clone();
+    let detail = f.read(cx).detail.clone();
+    let id = task_id.clone();
+    let task = crate::runtime::spawn_io(cx, crate::tasks_feed::read_feed(conn.client, ws, task_id));
+    cx.spawn(async move |cx| {
+        let data = task.await;
+        cx.update(|cx| detail.update(cx, |d, cx| d.set_feed(&id, data, cx)));
+    })
+    .detach();
+}
+
+/// A comment op, then the thread read again.
+fn send_comment(
+    frame: &moduo_ui::gpui::WeakEntity<TasksFrame>,
+    edit: moduo_tasks_ui::edit::TaskEdit,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    let Some(conn) = cx.try_global::<TasksConnection>().cloned() else {
+        return;
+    };
+    let (ws, task_id) = {
+        let f = f.read(cx);
+        (f.workspace.clone(), f.plan.cursor().map(String::from))
+    };
+    let weak = frame.clone();
+    let op = crate::runtime::spawn_io(cx, crate::tasks_feed::comment_op(conn.client, ws, edit));
+    cx.spawn(async move |cx| {
+        let done = op.await;
+        cx.update(|cx| {
+            if let Err(why) = done {
+                moduo_ui::primitives::toast(
+                    cx,
+                    moduo_ui::primitives::Toast::new("Couldn’t save the comment.")
+                        .description(why)
+                        .kind(moduo_ui::primitives::ToastKind::Error),
+                );
+            }
+            if let Some(id) = task_id {
+                load_feed(&weak, id, cx);
+            }
+        });
+    })
+    .detach();
+}
+
 /// A property edit, to this workspace's store.
 fn send_edit(
     frame: &moduo_ui::gpui::WeakEntity<TasksFrame>,
     edit: moduo_tasks_ui::edit::TaskEdit,
     cx: &mut App,
 ) {
+    use moduo_tasks_ui::edit::TaskEdit;
+    if matches!(
+        edit,
+        TaskEdit::PostComment { .. }
+            | TaskEdit::EditComment { .. }
+            | TaskEdit::DeleteComment { .. }
+    ) {
+        send_comment(frame, edit, cx);
+        return;
+    }
     let Some(f) = frame.upgrade() else { return };
     let (user, ws, can_edit) = {
         let f = f.read(cx);

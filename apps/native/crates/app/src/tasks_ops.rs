@@ -187,5 +187,9 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         TaskEdit::SetParent { id, parent } => {
             commands.set_task_parent(&id, parent.as_deref()).await
         }
+        // Comments go straight to the server from the app (`tasks_feed`), never through the store.
+        TaskEdit::PostComment { .. }
+        | TaskEdit::EditComment { .. }
+        | TaskEdit::DeleteComment { .. } => {}
     }
 }
