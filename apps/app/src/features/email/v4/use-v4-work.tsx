@@ -283,7 +283,7 @@ export function useV4Work(a: UseV4WorkArgs) {
             onUndo: () =>
               void undo().then(
                 () => (unmarkAssigned(id), bumpThreadLinks()),
-                () => {},
+                () => toast.error("Couldn't take it back.", { id: "mail-assigned" }),
               ),
           });
         }}

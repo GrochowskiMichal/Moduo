@@ -298,6 +298,23 @@ describe("Assign (@, AC49)", () => {
     expect(row("v4:t1")?.textContent).not.toContain("Assigned to");
   });
 
+  it("an Undo that can't take the task back keeps the row's mark and says so", async () => {
+    await mountV4(["undoFails"], "v4:t1");
+    key("@", "Digit2", true);
+    await settle();
+    fireEvent.click(within(sheet("assign") as HTMLElement).getByRole("button", { name: /Assign/ }));
+    await settle();
+    expect(row("v4:t1")?.textContent).toContain("Assigned to Tomasz");
+    const toastEl = (
+      await screen.findByText("Assigned to Tomasz", { selector: "[data-title]" })
+    ).closest("[data-sonner-toast]") as HTMLElement;
+    fireEvent.click(within(toastEl).getByRole("button", { name: "Undo" }));
+    await settle();
+    expect(v4WorkLog().assigned).toHaveLength(1);
+    expect(row("v4:t1")?.textContent).toContain("Assigned to Tomasz");
+    expect(await screen.findByText("Couldn't take it back.")).toBeTruthy();
+  });
+
   it("Cancel makes nothing; a teammate without Mail gets the task, never the email", async () => {
     await mountV4([], "v4:t5");
     key("@", "Digit2", true);

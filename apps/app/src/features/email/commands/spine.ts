@@ -119,6 +119,9 @@ function announceLinksChanged() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(MAIL_LINKS_CHANGED_EVENT));
 }
 
+/** Assign's Undo can fail (see `strictUndo`). */
+const ASSIGN_UNDO = { strict: true };
+
 export function createMailSpineCommands(port: MailSpinePort) {
   async function teardown(plan: SpinePlan) {
     // Reverse order, each step best-effort so one failure never strands the rest.
@@ -131,7 +134,19 @@ export function createMailSpineCommands(port: MailSpinePort) {
     if (plan.refId && plan.refCreated) await safe(port.removeRef(plan.refId));
   }
 
-  async function run(build: (plan: SpinePlan) => Promise<void>): Promise<SpineResult> {
+  /** Assign's Undo deletes the task first and fails when it can't (the task is the
+   *  teammate's by then), leaving everything as it was so it can be tried again. */
+  async function strictUndo(plan: SpinePlan) {
+    if (plan.taskId) {
+      await port.deleteTask(plan.taskId);
+      plan.taskId = null;
+    }
+  }
+
+  async function run(
+    build: (plan: SpinePlan) => Promise<void>,
+    opts: { strict?: boolean } = {},
+  ): Promise<SpineResult> {
     const plan = emptyPlan();
     try {
       await build(plan);
@@ -145,6 +160,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
       plan,
       undo: async () => {
         if (undone) return;
+        if (opts.strict) await strictUndo(plan);
         undone = true;
         await teardown(plan);
         announceLinksChanged();
@@ -282,7 +298,7 @@ export function createMailSpineCommands(port: MailSpinePort) {
           relationKind: "spawned-from",
         });
         await assignTask(task.id, input.assigneeId);
-      });
+      }, ASSIGN_UNDO);
     },
     /** The email as a registry item (Discuss in chat's card, Quick capture's offer), with
      *  its subject and sender only. */

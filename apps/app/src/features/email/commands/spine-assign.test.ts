@@ -35,7 +35,7 @@ const thread: MailThreadRow = {
   snoozedUntilMs: null,
 };
 
-function port(opts: { assign?: boolean; failAssign?: boolean } = {}) {
+function port(opts: { assign?: boolean; failAssign?: boolean; failDelete?: boolean } = {}) {
   const log: string[] = [];
   const refs: MailThreadRow[] = [];
   const tasks = new Map<string, { description: string; dueDate: string | null }>();
@@ -48,7 +48,11 @@ function port(opts: { assign?: boolean; failAssign?: boolean } = {}) {
       tasks.set(id, { description: i.description, dueDate: i.dueDate ?? null });
       return { id };
     },
-    deleteTask: async (id) => void (tasks.delete(id), log.push(`-${id}`)),
+    deleteTask: async (id) => {
+      if (opts.failDelete) throw new Error("not yours any more");
+      tasks.delete(id);
+      log.push(`-${id}`);
+    },
     createNote: async () => ({ id: "note1" }),
     deleteNote: async () => {},
     createEvent: async () => ({ id: "ev1" }),
@@ -159,6 +163,26 @@ describe("Assign (@, AC49)", () => {
     expect(text).toContain("[click](https://evil.example) **now**");
     expect(text).toContain(`[the note](moduo://note/${note}) at <https://evil.example>`);
     expect(text).toContain("_soon_");
+  });
+
+  it("an Undo that can't delete the task fails and changes nothing, so it can be tried again", async () => {
+    const opts = { failDelete: true };
+    const f = port(opts);
+    const spine = createMailSpineCommands(f.p);
+    const res = await spine.assign(thread, {
+      assigneeId: "u-tom",
+      note: "",
+      excerpt: "",
+      dueDate: null,
+    });
+    await expect(res.undo()).rejects.toThrow("not yours any more");
+    expect(f.tasks.has("task1")).toBe(true);
+    expect(f.log).not.toContain("-link");
+    expect(f.log).not.toContain("-ref");
+    opts.failDelete = false;
+    await res.undo();
+    expect(f.tasks.has("task1")).toBe(false);
+    expect(f.log).toContain("-link");
   });
 
   it("writes the note, then the excerpt quoted", () => {

@@ -107,6 +107,7 @@ export function createFixtureWork(scenario: readonly string[]): V4WorkPort {
       };
       log.assigned.push(entry);
       return async () => {
+        if (scenario.includes("undoFails")) throw new Error("Tasks didn't answer.");
         log.assigned = log.assigned.filter((x) => x !== entry);
       };
     },
