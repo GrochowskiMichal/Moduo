@@ -20,11 +20,10 @@
 
 mod support;
 
-use moduo_contracts::vocab::TaskStatus;
+use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::statuses::StatusKey;
 use moduo_tasks_core::write_plan::BulkWrite;
-use moduo_tasks_core::TaskStatusCategory;
 use moduo_tasks_store::store::{OutboxEntry, StatusInput};
 use serde_json::json;
 use support::*;
