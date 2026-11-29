@@ -6,8 +6,8 @@
 //!   - **The order.** Offline first; then a copy that couldn't be refreshed (a refused session, an
 //!     ended trial: never shown as if it were live); then what is being sent.
 //!   - **Fed, not owned.** The store runs where the Tasks module starts it (NT-14); it publishes
-//!     its offline flag, its outbox length and its sync error into `TasksSync`, and this reads
-//!     them. The retry click (`reload`) is wired there too.
+//!     its offline flag, its outbox length and its sync error into `TasksSync` (`publish` redraws the windows), and
+//!     this reads them. The retry click (`reload`) is wired there too.
 
 use std::sync::{Arc, Mutex};
 
@@ -105,9 +105,18 @@ pub struct TasksSync(Arc<Mutex<SyncInput>>);
 impl Global for TasksSync {}
 
 impl TasksSync {
-    pub fn publish(&self, input: SyncInput) {
-        if let Ok(mut now) = self.0.lock() {
+    /// The store's new state: kept, and every window redraws (the top bar reads it). Observers
+    /// of the global are told too.
+    pub fn publish(cx: &mut App, input: SyncInput) {
+        let sync = cx.default_global::<TasksSync>().clone();
+        let changed = sync.0.lock().map(|mut now| {
+            let changed = *now != input;
             *now = input;
+            changed
+        });
+        if changed.unwrap_or(true) {
+            cx.update_global::<TasksSync, _>(|_, _| {});
+            cx.refresh_windows();
         }
     }
 

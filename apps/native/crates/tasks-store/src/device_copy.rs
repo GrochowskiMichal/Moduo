@@ -498,6 +498,37 @@ impl DeviceCopies {
         .await
     }
 
+    /// How many writes wait in this person's copies, every workspace: a count, no table read.
+    pub async fn waiting_count(&self, user_id: &str) -> Result<usize, CopyError> {
+        let user = user_id.to_string();
+        self.call(move |files| match files.conn(&user, false)? {
+            Some(conn) => {
+                let n: i64 = conn.query_row("SELECT count(*) FROM outbox", [], |r| r.get(0))?;
+                Ok(usize::try_from(n).unwrap_or(0))
+            }
+            None => Ok(0),
+        })
+        .await
+    }
+
+    /// The ids of the writes waiting in this person's copies, as (workspace, entry id): no
+    /// table read.
+    pub async fn waiting_ids(&self, user_id: &str) -> Result<Vec<(String, String)>, CopyError> {
+        let user = user_id.to_string();
+        self.call(move |files| match files.conn(&user, false)? {
+            Some(conn) => {
+                let mut stmt =
+                    conn.prepare("SELECT workspace_id, entry_id FROM outbox ORDER BY 1, seq")?;
+                let ids = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(ids)
+            }
+            None => Ok(vec![]),
+        })
+        .await
+    }
+
     /// Apply one write in one transaction.
     pub async fn write(
         &self,
