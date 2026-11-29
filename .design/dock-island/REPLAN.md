@@ -1,8 +1,8 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 1 sent. Discovery and research done; 15 calls (DI1–DI15) wait for Maciej. Nothing is built.**
+> **Status (2026-11-29): round 1 sent. Discovery and research done; 16 calls (DI1–DI16) wait for Maciej. Nothing is built.**
 >
-> - **Open:** DI1–DI15, all. Answer by number; answers go under each call in his words.
+> - **Open:** DI1–DI16, all. Answer by number; answers go under each call in his words.
 > - **Prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html) (placement only: keys 1–7 switch frames, V cycles states). Artifact: https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
 > - **Seams:** hand-over note for #1 Settings, #5 cmd+K/N, #6 Themes, #7 Nav, #8 Home widgets in the hub's shared notes folder (`dock-island-seams.md`), summarized in §7.
@@ -41,7 +41,13 @@ Process: discovery → research → numbered calls (this round) → prototypes o
 
 Full notes with sources: [research/field.md](./research/field.md).
 
-_(Filled from the research lane; see that file.)_
+- **Poffle is a rail at the right edge of the screen, not a notch app.** A black capsule whose corners flare into the bezel. It moves through four states: hidden → rail (icons) → **peek** (a small card that slides out by itself, e.g. a meeting countdown) → an expanded tool. You pin it open by dragging it inward. Each source's peek is Off, Briefly (2–15 s) or While active, and the meeting heads-up comes 1–30 minutes ahead. Tools: agenda, meeting countdown, voice capture with local transcripts, now playing, clipboard history, file tray, reminders, local meeting recording with action items, and inline suggestions in any app. Mac only, macOS 26, $25 one-time. No independent reviews found.
+- **Notch apps** (boring.notch, NotchNook, Alcove, DynamicLake) converge on: hover to expand; next meeting with Join; a file shelf you reach by dragging to the top of the screen; music; a slim pill at top centre on screens without a notch. NotchNook even approves Claude Code actions from the notch. Their known failures are accidental hover-opens (pointer crossing to a display above) and covering menu-bar items.
+- **Floating tools** split three ways: global quick entry (Things with Autofill of the current page, Sunsama, Akiflow, Todoist), the menu bar's "next thing" with a global "join next meeting" key (Notion Calendar, Amie, Motion, Fantastical's Mini Window, which you can drag off to float), and opt-in always-on-top focus HUDs (Sunsama Focus Bar, Session, Flow).
+- **Apple's rules** for Live Activities fit Moduo's quiet stance: only things with a start and an end, glanceable, one main control, update only when something changes, end at once, one rotating activity rather than many. A Mac app can't post its own Live Activity to the menu bar.
+- **Tauri can do it, with a plugin.** Stock Tauri windows steal focus and can't draw over full-screen apps; `tauri-nspanel` (v2.1) gives a non-activating panel on every Space and over full-screen apps, with mouse tracking. Transparency works without a flag since Tauri 2.12.1 (Moduo locks 2.12.4). Two traps: the webview sees no hover while the panel isn't focused (track the mouse natively and forward it), and whether file drops reach an unfocused panel is unverified (a spike). Browsers can't draw over other apps; Document Picture-in-Picture covers only Chromium and Firefox.
+
+What this changed in the calls: DI2 now weighs Poffle's edge rail fairly, DI16 adopts Poffle's peek policy, and §6 names the hover and drop spikes.
 
 ## 3. Rules this plan has to respect
 
@@ -92,7 +98,9 @@ See frames 2–6.
 - **d)** **A screen-edge rail** (frame 5), poffle's model.
 - **e)** **The menu bar** (frame 6): the existing Moduo menu-bar icon shows the clock or next meeting, and a popover on click.
 
-**Recommendation: a + b, one content model drawn by two hosts.** a for everyone (it replaces the chips that already sit there); b as the desktop stand-out, since the notch is where every Mac user already glances. Build a first, then b. Rejected: d (edge hover misfires, and a tall rail turns into a second Home); c (covers content, looks like every timer app); e alone is ordinary, though it stays the cheap fallback if b proves unreliable over full-screen apps (§6).
+**Recommendation: a + b, one content model drawn by two hosts.** a for everyone (it replaces the chips that already sit there); b as the desktop stand-out. Build a first, then b.
+
+Why b over Poffle's rail (d), since you named Poffle: Moduo's island holds one or two live things and a drop target, which fits the top centre, where every Mac user already glances and where people already drag files (notch apps taught them). Poffle's rail earns its height by holding many tools (clipboard, recorder, media) that Moduo skips. The rail's real strengths are that it works the same on every display and needs no notch geometry; b gets most of that with a slim pill on screens without a notch. Both are the same kind of native panel, so "top centre or screen edge" can become a position setting later if dogfooding asks for it. Rejected: c (covers content, looks like every timer app); e alone is ordinary, though it stays the cheap fallback if b proves unreliable over full-screen apps (§6).
 
 ### DI3. Inside the window, where does it sit? (the 3×3 question)
 
@@ -198,14 +206,25 @@ One name per concept, app-wide; it shows in Settings and Help.
 
 **Recommendation: c.** Notch apps that pin to one screen get "lost" on external-display setups; following you is the better default, and some people want it fixed.
 
+### DI16. Peeks: when does it show something without being asked?
+
+A peek is the island opening a little on its own (the meeting countdown, "Anna replied"). Poffle lets you set each source to Off, Briefly or While active.
+- **a)** Poffle's model: per source (meeting, Focus, agents, replies) Off, Briefly (a few seconds) or While active, plus how early the meeting heads-up comes (default 5 minutes). All in Settings.
+- **b)** One fixed rule: only the meeting heads-up peeks, 5 minutes before; nothing else ever opens by itself.
+- **c)** No peeks: it only changes its at-rest content, never opens by itself.
+
+**Recommendation: a, with quiet defaults:** meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off. It's the customization pattern you already value, and the defaults keep it calm.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
 
 - **One content model, many hosts.** Modules register "live activity" providers (id, priority, at-rest view, open view, actions); the top-bar capsule and the desktop island both draw from it. · Avoids two diverging islands. · Rejected: each host built bespoke.
-- **Desktop island = a second Tauri webview window** loading the same app bundle through its own entry file (not a route), transparent, borderless, above the menu bar, on every Space and over full-screen apps, non-activating so it never steals focus. · Same React components and tokens as the app. · Rejected: a native SwiftUI island (a second UI stack to keep in sync with the design system).
+- **Desktop island = a second Tauri webview turned into a native panel with `tauri-nspanel` v2.1** (non-activating, transparent, joins every Space and full-screen apps, level above the menu bar, shown with `panel.show()` and never `set_focus()`, sized to its visible shape so it never swallows clicks or covers menu-bar items). It loads a small entry file of the same app (not a route). · Same React components and tokens as the app; stock Tauri windows steal focus and can't draw over full-screen apps (tauri#9557, #9065, #14102). · Rejected: a native SwiftUI island (a second UI stack to keep in sync with the design system).
+- **Hover comes from native mouse tracking**, forwarded to the webview, because WKWebView sees no hover while the panel isn't key (tauri#11386). A short open delay and ignoring pointer paths heading to another display guard against accidental opens (boring.notch #427). · Rejected: making the panel key on every hover (steals typing focus from the app you're in).
+- **Screen changes** (plugging a display, notch vs no notch) are observed natively and re-place the panel. · Tauri has no event for it (#8405).
 - **Talking between the two windows** through Tauri events, with the main window's engines (the Focus time engine, Soundspace) as the source of truth. · Engines already live in the main webview. · Rejected: a second copy of each engine in the island window.
-- **Drops on the island** through the webview's own HTML drop events (the island window keeps `dragDropEnabled: false`, like `main`). · That's how the main window already receives files. · Rejected: Tauri's native drop handler (paths only, no text or links).
+- **Drops on the island** through the webview's own HTML drop events (the island window keeps `dragDropEnabled: false`, like `main`). · That's how the main window already receives files, and it carries text and links too. · Rejected: Tauri's native drop handler (paths only). **Unverified:** whether drops reach an unfocused, non-activating panel; the spike tests both paths first.
 - **Capabilities** get a second window label for the island, with only what it needs. · Least privilege. · Rejected: widening `default.json` to every window.
 - **Web:** the in-app capsule only. · Browsers can't draw over other apps; Document Picture-in-Picture works only in Chromium and is a later option. · Rejected: a web pop-out in v1.
 
@@ -221,7 +240,7 @@ Feasibility details and the spike list are in research/field.md.
 
 ## 8. What happens next
 
-1. Maciej answers DI1–DI15 by number.
+1. Maciej answers DI1–DI16 by number.
 2. Round 2: prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, a Mac without a notch, an external display), on the real shell.
 3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
 4. Spec and blocks.
