@@ -5,6 +5,7 @@ pub mod change;
 pub mod check_off;
 mod dates;
 pub mod derived;
+pub mod description;
 pub mod folds;
 pub mod grouping;
 mod helpers;

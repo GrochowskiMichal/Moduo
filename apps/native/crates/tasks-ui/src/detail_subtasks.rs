@@ -189,7 +189,15 @@ pub fn subtasks_section(
             .gap(sp(1.))
             .child(header)
             .child(rows)
-            .children(field.filter(|_| editable).map(|f| div().w_full().child(f)))
+            .children(field.filter(|_| editable).map(|f| {
+                div()
+                    .w_full()
+                    // A press in the field stays the field's (the pane's own press would blur it).
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation()
+                    })
+                    .child(f)
+            }))
             .into_any_element(),
     )
 }

@@ -146,8 +146,6 @@ fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Optio
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use moduo_tasks_core::change::TaskChange;
-
 type Log = Rc<RefCell<Vec<TaskEdit>>>;
 
 fn edits(cx: &mut TestAppContext, host: &Entity<Host>) -> Log {
@@ -162,28 +160,6 @@ fn edits(cx: &mut TestAppContext, host: &Entity<Host>) -> Log {
         list.update(cx, |l, _| l.on_edit(move |e, _, _| l2.borrow_mut().push(e)));
     });
     log
-}
-
-fn pick(cx: &mut TestAppContext, h: AnyWindowHandle, trigger: &'static str, item: &'static str) {
-    act(cx, h, |w, cx| w.click(trigger, cx));
-    act(cx, h, |w, cx| w.click(item, cx));
-}
-
-fn utc(y: i16, m: i8, d: i8, hh: i8) -> String {
-    date(y, m, d)
-        .at(hh, 0, 0, 0)
-        .to_zoned_datetime(TimeZone::UTC)
-        .unwrap()
-        .timestamp()
-        .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string()
-}
-
-fn patch(id: &str, change: TaskChange) -> TaskEdit {
-    TaskEdit::Patch {
-        id: id.into(),
-        change,
-    }
 }
 
 const TASK: &str = "11111111-1111-4111-8111-111111111111";
@@ -217,7 +193,8 @@ fn markdown_round_trips_byte_for_byte_when_unchanged(cx: &mut TestAppContext) {
     act(cx, h, |w, cx| w.click("detail-description", cx));
     act(cx, h, |w, cx| w.input("!", cx));
     act(cx, h, |w, cx| w.click("detail-title", cx));
-    match log.borrow().last() {
+    let last = log.borrow().last().cloned();
+    match last.as_ref() {
         Some(TaskEdit::Patch { id, change }) => {
             assert_eq!(id, "t1");
             let saved = change.description.clone().expect("the description");

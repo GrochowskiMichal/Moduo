@@ -61,6 +61,12 @@ pub struct TaskDetail {
     tag_field: Option<(Entity<TextField>, Subscription)>,
     /// "Add subtask" (NT-24).
     subtask_field: Option<(Entity<TextField>, Subscription)>,
+    /// The description's source box while editing, its subscriptions, and the text it opened on.
+    desc_editing: Option<(Entity<TextField>, Vec<Subscription>, String)>,
+    /// The description shows whole (Show more).
+    desc_expanded: bool,
+    /// The pane's own focus: a press outside a field takes it, so the field's blur ends its edit.
+    focus: Option<moduo_ui::gpui::FocusHandle>,
 }
 
 impl TaskDetail {
@@ -73,6 +79,9 @@ impl TaskDetail {
             on_edit: None,
             tag_field: None,
             subtask_field: None,
+            desc_editing: None,
+            desc_expanded: false,
+            focus: None,
         }
     }
 
@@ -93,6 +102,8 @@ impl TaskDetail {
     pub fn set_task(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         if id != self.task_id {
             self.task_id = id;
+            self.desc_expanded = false;
+            self.desc_editing = None;
             cx.notify();
         }
     }
@@ -151,6 +162,51 @@ impl TaskDetail {
             }
         });
         self.subtask_field = Some((field, sub));
+    }
+
+    fn start_description(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = self.task().map(|t| t.description.clone()) else {
+            return;
+        };
+        let field = cx.new(|cx| {
+            let mut f = TextField::multi_line("detail-description-field", 4, 24, window, cx);
+            f.set_value(text.clone(), window, cx);
+            f
+        });
+        let sub = cx.subscribe_in(&field, window, |d, _, e: &TextFieldEvent, w, cx| match e {
+            TextFieldEvent::Commit(_) => d.finish_description(true, w, cx),
+            TextFieldEvent::Cancel => d.finish_description(false, w, cx),
+            TextFieldEvent::Change(_) => {}
+        });
+        let handle = field.read(cx).focus_handle(cx);
+        let blur = cx.on_blur(&handle, window, |d, w, cx| {
+            d.finish_description(true, w, cx)
+        });
+        handle.focus(window, cx);
+        self.desc_editing = Some((field, vec![sub, blur], text));
+        cx.notify();
+    }
+
+    /// Ends the edit once: saves exactly what was typed when it changed; Esc saves nothing.
+    fn finish_description(&mut self, commit: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((field, _subs, original)) = self.desc_editing.take() else {
+            return;
+        };
+        cx.notify();
+        if !commit {
+            return;
+        }
+        let typed = field.read(cx).value(cx).to_string();
+        if typed == original {
+            return;
+        }
+        if let (Some(id), Some(on)) = (self.task_id.clone(), self.on_edit.clone()) {
+            let change = moduo_tasks_core::change::TaskChange {
+                description: Some(typed),
+                ..Default::default()
+            };
+            on(TaskEdit::Patch { id, change }, window, cx);
+        }
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -635,7 +691,14 @@ impl TaskDetail {
                     menu(tag_menu),
                     cx,
                 ))
-                .children(tag_field.map(|f| div().w_full().child(f)))
+                .children(tag_field.map(|f| {
+                    div()
+                        .w_full()
+                        .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                            cx.stop_propagation()
+                        })
+                        .child(f)
+                }))
                 .into_any_element(),
         );
         let quiet: Vec<&str> = OPTIONAL_PROPERTIES
@@ -725,6 +788,38 @@ impl TaskDetail {
             .children(wontdo_line)
             .child(div().flex().flex_col().gap(sp(0.5)).children(rows))
             .children(add_line)
+            .child(match self.desc_editing.as_ref() {
+                Some((field, _, _)) => div()
+                    .w_full()
+                    // A press in the box stays the box's (the pane's own press would blur it).
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation()
+                    })
+                    .child(field.clone())
+                    .into_any_element(),
+                None => {
+                    let me = cx.entity().downgrade();
+                    let me2 = me.clone();
+                    crate::detail_description::description_view(
+                        t,
+                        &self.snapshot,
+                        self.desc_expanded,
+                        move |_, cx| {
+                            me.update(cx, |d, cx| {
+                                d.desc_expanded = !d.desc_expanded;
+                                cx.notify();
+                            })
+                            .ok();
+                        },
+                        editable.then(|| -> crate::detail_description::OnPress {
+                            Box::new(move |w, cx| {
+                                me2.update(cx, |d, cx| d.start_description(w, cx)).ok();
+                            })
+                        }),
+                        cx,
+                    )
+                }
+            })
             .children(crate::detail_subtasks::subtasks_section(
                 t,
                 &self.snapshot,
@@ -747,6 +842,14 @@ impl Render for TaskDetail {
             (Some(_), None) if !self.snapshot.rest_loaded => div().into_any_element(),
             (Some(_), None) => self.private(cx),
         };
-        div().size_full().child(body)
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let take = focus.clone();
+        div()
+            .size_full()
+            .track_focus(&focus)
+            .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |_, w, cx| {
+                take.focus(w, cx)
+            })
+            .child(body)
     }
 }
