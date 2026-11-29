@@ -354,6 +354,54 @@ impl TasksServer for Fake {
 }
 
 impl CommandServer for Fake {
+    /// `tasks_op_track_time`: a task it can't find answers {status: 'gone'}.
+    async fn track_time(
+        &self,
+        input: &moduo_tasks_store::time::TrackTimeInput,
+    ) -> Result<moduo_tasks_store::time::TaskTimeResult, ServerError> {
+        use moduo_contracts::vocab::{TaskTimeAction, TaskTimeStatus};
+        use moduo_tasks_store::time::TaskTimeResult;
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        let id = input.task_id.as_str();
+        let action = input.action.as_str();
+        let Some(row) = self.row(id) else {
+            self.0.refusals.borrow_mut().push(format!("{action} {id}"));
+            return Ok(TaskTimeResult {
+                status: TaskTimeStatus::Gone,
+                task_id: id.into(),
+                entry_id: None,
+                total_seconds: None,
+                my_seconds: None,
+                my_waiting_seconds: None,
+            });
+        };
+        ticks_inner().await;
+        let before = row["time_spent_seconds"].as_i64().unwrap_or(0);
+        let secs = input.seconds.unwrap_or(0.0) as i64;
+        let total = if input.action == TaskTimeAction::SetTotal {
+            secs
+        } else {
+            before + secs
+        };
+        self.0
+            .log
+            .borrow_mut()
+            .push(format!("time {action} {id} {total}"));
+        let mut m = Map::new();
+        m.insert("time_spent_seconds".into(), json!(total));
+        self.write(id, m);
+        Ok(TaskTimeResult {
+            status: TaskTimeStatus::Saved,
+            task_id: id.into(),
+            entry_id: Some(format!("e-{}", self.stamp())),
+            total_seconds: Some(total),
+            my_seconds: Some(total),
+            my_waiting_seconds: Some(0),
+        })
+    }
+
     async fn update_project(
         &self,
         _ws: &str,
