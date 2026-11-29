@@ -38,3 +38,13 @@ How the numbers were taken, so a later round can redo them.
 | Arc, Things 3 | — | nothing published or extractable | — | — |
 
 Superhuman's web app wasn't signed in, so its values come only from its CSS.
+
+## Light themes (measured live 2026-11-29)
+
+| App | Canvas / sidebar | Main panel | Border | Text 1 / 2 | Source |
+|---|---|---|---|---|---|
+| Linear | #efeff0 | #f9f9fa | #e2e2e2 | — | live splash vars |
+| Notion | #f9f8f7 | #ffffff | #e6e5e3 | #2c2c2b / #7d7a75 (3rd #a19e99) | live `.notion-light-theme` vars |
+| GitHub | #f6f8fa | #ffffff | #d1d9e0 | #1f2328 / #59636e | live Primer vars |
+| Discord | #f3f3f4 frame, #fbfbfb sidebar | #ffffff | #97979e at 28% | #2e2e34 / #6c6d76 | live vars (`theme-light`) |
+| macOS 27 | #f6f6f6 underPage | #ffffff window | black at 10% | black at 85% / 50% | AppKit on this Mac |

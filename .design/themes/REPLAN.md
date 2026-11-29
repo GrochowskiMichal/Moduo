@@ -2,13 +2,15 @@
 
 ## Status (re-entry point)
 
-- **Phase:** round 1 of calls sent 2026-11-29. Nothing built. Read-only until Maciej ratifies.
-- **Open:** calls 1–12 below, all unanswered.
-- **Prototype:** [round-1.html](./prototypes/round-1.html), published as artifact `TMVjUeq8MtPWLas9jtzbYx` (https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx). The real 3×3 shell in four lightness steps × six tints × two contrast levels × eight accents × three densities, with a "Compare lightness" 4-up view and the measured ladder chart.
-- **Evidence:** [research/measurements.md](./research/measurements.md) (competitor values, sources, confidence) and §2 below.
+- **Phase:** round 1 answered 2026-11-29; round 2 sent the same day. Nothing built. Read-only until Maciej ratifies.
+- **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
+- **Open (round 2):** 1 (which Black), 4 (tint model), 9 (accent model), 10 (Light look and "Match system"), 13 (which tint presets stay), 14 (a zoom control in Settings).
+- **Prototypes:** round 2 = [round-2.html](./prototypes/round-2.html), artifact https://claude.ai/artifact/BTo4BKNiJo1va213nMGkvf (Compare Black, Black/Dark/Light, preset + custom tint and accent with live checks). Round 1 = [round-1.html](./prototypes/round-1.html), https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx.
+- **Evidence:** [research/measurements.md](./research/measurements.md), §2 and §4b below.
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
-- **Seams:** #1 Settings hosts the pickers; #3 login/onboarding (pre-workspace surfaces, welcome images); #5 command registry (theme commands); #7 nav layout is a sibling axis; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** record answers under each call, then round 2 (only what answers open), then the spec and blocks.
+- **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
+- **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
+- **Next:** record round-2 answers, then the spec and blocks.
 
 ## 1. Where themes stand today (audit)
 
@@ -65,7 +67,7 @@ High contrast (any step): borders +0.075 L, hairlines 16% instead of 10%, second
 
 The full sweep, every surface × tint × contrast × accent × surface type (1,152 cases), passes; worst state step ΔE 0.0249 (Black + Cool, teal accent, menu), worst subtle text 5.2:1 (Dim + Warm, menu).
 
-## 4. Round 1 calls
+## 4. Round 1 calls (answered 2026-11-29)
 
 ### 1. Which lightness becomes the default dark?
 
@@ -78,6 +80,8 @@ a and b are close (you may barely tell them apart in the compare view), so a vs 
 
 **Recommendation: b.** It answers "slightly less dark" without leaving the near-black band, and it reuses a black the brand already named instead of inventing one.
 
+**Answer (Maciej, 2026-11-29):** "something between today and linear level should be the darker, alternative theme. Closer to linear level than today, but still a bit darker than linear. the proposed default works well for me as the default. notion/macos is too bright for me and I don't think we should add it, but it could also be another theme for those that like something like that if you think it adds value (but I don't think it does)." → Dark (b) is the default. Black is re-tuned; re-asked in round 2 under this number.
+
 ### 2. How many lightness steps ship?
 
 - a) Two: Black and Dark.
@@ -85,6 +89,8 @@ a and b are close (you may barely tell them apart in the compare view), so a vs 
 - c) Four: add Dark − between Black and Dark.
 
 **Recommendation: b.** Three steps cover the measured range with clear jumps; four puts two steps too close to tell apart (0.185 vs 0.20).
+
+**Answer (Maciej, 2026-11-29):** "black (between linear and today) and dark are in, and the dim version only if valuable enough to maintain." → **Agent's choice, deferred to by Maciej (confirmed for building, may be reconsidered):** Dim is dropped. Why: Light now covers people who want less dark, and a third dark step is another ladder to test on every change. Rejected: shipping Dim as a niche option.
 
 ### 3. Does a lighter app default fit "black is the brand's home"?
 
@@ -95,6 +101,8 @@ Brand decisions #37 and #39 name two blacks, Canvas (pure) and Reading (oklch 0.
 
 **Recommendation: a.** Monochrome is kept (no hue enters); only which brand black carries the panels changes.
 
+**Answer (Maciej, 2026-11-29):** "a".
+
 ### 4. Lightness and tint: one row or two?
 
 Today "Shade" mixes them: Black is the dark one, and every tint is also the lighter one.
@@ -103,6 +111,8 @@ Today "Shade" mixes them: Black is the dark one, and every tint is also the ligh
 - c) Keep today's row and only add Dark and Dim to it.
 
 **Recommendation: a.** Two short rows are fewer decisions than one long mixed row, and nobody has to take a hue to get a lighter app. Today's tint users land on Tint + Dark, a touch lighter than now (0.185 → 0.20).
+
+**Answer (Maciej, 2026-11-29):** "a but consider light themes as well, some will prefer them. not sure if only one light theme is enough or if we should have 2 levels as well. I'd prefer to go with black, dark and light for the surfaces, without overcomplicating it. I also want to rethink the tints and which ones deserve to stay, and how to handle them. Figure out if we should have more tints, keep what we have, give the users a hue/saturation slider to cover it, or have a tint selection and a \"custom\" one which is the slider. Also consider the accents and how these should be managed. This is important to figure out before we start working on the settings screen." → Surfaces are Black, Dark, Light. Tint and accent models re-asked in round 2 (4, 9, 13).
 
 ### 5. Who moves to the new default?
 
@@ -113,6 +123,8 @@ The app stores "black" for everyone, chosen or not, so it can't tell your choice
 
 **Recommendation: a.** The alpha is small (I haven't counted accounts), the quiet-UI rule argues against a notice, and you'll set Black yourself.
 
+**Answer (Maciej, 2026-11-29):** "a, we have no users yet."
+
 ### 6. A contrast setting?
 
 - a) **Contrast: Standard or High,** and High switches on by itself when macOS "Increase contrast" is on (the user can still override it). High = stronger borders and hairlines and brighter secondary text. Try it in the prototype.
@@ -121,6 +133,8 @@ The app stores "black" for everyone, chosen or not, so it can't tell your choice
 
 **Recommendation: a.** It's cheap (token values only), it's an accessibility win, and it gives anyone who finds the lighter default too soft a way to sharpen it.
 
+**Answer (Maciej, 2026-11-29):** "a".
+
 ### 7. Primary text brightness
 
 Moduo's text is #fafafa (17.3:1 on Dark). Linear uses pure white; Discord and Slack soften to #d4–#e3, which reads calmer on lighter greys but less crisp.
@@ -128,6 +142,8 @@ Moduo's text is #fafafa (17.3:1 on Dark). Linear uses pure white; Discord and Sl
 - b) Soften to about #ececec on Dark and Dim only.
 
 **Recommendation: a.** The measurements show Moduo isn't brighter than Linear, and High contrast (call 6) covers the opposite need.
+
+**Answer (Maciej, 2026-11-29):** "a".
 
 ### 8. Bring text size back as its own setting?
 
@@ -138,12 +154,16 @@ Retired 2026-06-13: "density is the size axis". But density changes rows, contro
 
 **Recommendation: a.** It closes the Linear gap for people who want it without making Dense cramped for those who only want tighter rows. (This is a Settings #1 seam: the row would sit under Type.)
 
+**Answer (Maciej, 2026-11-29):** "Can we cover this need by just using UI zoom and have one less thing to maintain? It's what I do with most apps like Notion and similar, just cmd and + or - until it feels right. Not sure if there's value in changing font sizes, and if there is, I don't think it's worth the maintenance." → Yes: no text-size setting. See call 14.
+
 ### 9. Accent: keep the eight presets, or add a custom colour?
 
 - a) **Keep the eight presets, mono default.** Each is tuned to stay readable as a fill and a selection tint on every lightness.
 - b) Add a custom hue picker (Linear's custom theme does this).
 
 **Recommendation: a** for now: a free hue can fail contrast on Dim or with High contrast, and nobody has asked for it yet.
+
+**Answer (Maciej, 2026-11-29):** "a works for now, but as mentioned above, I think we could figure it out by using hue and saturation, and lightness/brightness could be harcoded to just work and have enough contrast across the range. if that's okay, I'd prefer talking about it for accents and tints before I decide to drop it for now." → Re-asked in round 2 with the test results.
 
 ### 10. Light themes in this project?
 
@@ -154,6 +174,8 @@ AGENTS.md puts light-mode tuning out of scope.
 
 **Recommendation: a.** Offering System would ship the untuned light theme to anyone whose Mac switches at sunset.
 
+**Answer (Maciej, 2026-11-29):** "b plus what I mentioned above" → a "Match system" option plus a tuned Light surface. Re-asked in round 2 (Light look, one level or two).
+
 ### 11. Named theme presets?
 
 - a) **Knobs only** (Surface, Tint, Contrast, Accent, Text size, Density, Radius, Font).
@@ -161,6 +183,8 @@ AGENTS.md puts light-mode tuning out of scope.
 - c) Shareable custom themes (Linear, Slack).
 
 **Recommendation: a** now, b later if people ask: presets add a second way to reach the same result.
+
+**Answer (Maciej, 2026-11-29):** "a".
 
 ### 12. Switching themes outside Settings
 
@@ -170,6 +194,69 @@ AGENTS.md puts light-mode tuning out of scope.
 
 **Recommendation: a.** Fast for keyboard users, no new chrome.
 
+**Answer (Maciej, 2026-11-29):** "I think c works best for me now, but if there's good reason for something else then explain it to me" → c. The only case for a palette command was people who flip themes by hand during the day; "Match system" (call 10) covers that, so there's no strong reason. #5 can add the commands later at no design cost.
+
+## 4b. Round 2 (sent 2026-11-29)
+
+### What round 2 found
+
+- **Light, measured live:** Linear is #efeff0 sidebar and #f9f9fa main; Notion #f9f8f7 and #ffffff; GitHub #f6f8fa and #ffffff; Discord #f3f3f4 and #ffffff; macOS 27 #f6f6f6 and #ffffff. Two looks exist: white panels on a light-grey canvas (Notion, GitHub, Discord, macOS), and soft off-white panels (Linear).
+- **Tints work with only a hue and an amount.** Lightness stays fixed by the surface, so every hue at every amount keeps text contrast (worst tertiary text, the faintest readable level, 4.8:1 across all combinations).
+- **Accents work with only a hue.** With lightness and vividness fixed per surface, every hue from 0 to 359 passes: button text at least 4.7:1, focus ring at least 3:1, "selected" clearly apart from "hover" (on Light the selection tint goes from 13% to 18%).
+- **A saturation slider for accents breaks "selected".** As saturation drops, a selected row's tint turns grey and looks like a hovered or pressed row. Up to 37% of combinations failed at low saturation; no floor short of "fairly vivid" fixed it. Try "Saturation (test only)" under Custom accent in the prototype: the frame label turns red.
+- **One edge case:** an accent whose hue matches a maxed-out tint (blue accent on a strong blue tint) sits just under the threshold in 0.13% of cases; the selected row's hairline still marks it. The build caps the tint amount where the test fails.
+
+### 1. (re-ask) Which Black?
+
+Black now sits between today and Linear: panels #0e0e0e (today #090909, Linear #121213, Dark #161616). The three options differ in the canvas around the panels. "Compare Black" in the prototype shows all three next to Dark.
+- a) **Black 1: pure-black canvas**, panels #0e0e0e. The name stays literally true and it keeps the brand's Canvas black; the panels do the lightening.
+- b) Black 2: near-black canvas #050505, the same panels. Barely different from a; softer edges between canvas and panels.
+- c) Black 3: Linear's canvas level (#090909) with panels #0f0f0f, a notch darker than Linear's #121213. The flattest of the three.
+
+**Recommendation: a.** Black should feel like a choice, not a slightly darker Dark; the pure canvas gives it that with the panels already near Linear.
+
+### 4. (re-ask) How tints work
+
+Lightness is fixed by the surface; a tint is a hue plus an amount.
+- a) **Presets plus Custom.** A short row of named tints (call 13), and Custom opens two sliders: Hue and Amount (0 to a capped maximum, so a tint never overwhelms text or the accent). Works on Black, Dark and Light (on Light the same amount is about a third as strong, because tints show more on white).
+- b) Sliders only (Hue and Amount, with Neutral at zero amount).
+- c) Presets only, as today.
+
+**Recommendation: a.** Presets are one click for most people; Custom covers everyone else without more presets to maintain.
+
+### 9. (re-ask) How accents work
+
+- a) **Presets plus Custom hue.** The eight presets stay (mono default). Custom opens one Hue slider; lightness and vividness are fixed per surface, so any hue is readable as a button, a ring and a selection, on Black, Dark and Light. The presets become named points on the same model, so each gets a correct Light version for free (Blue, Violet and Red move about 0.04 lighter on dark).
+- b) Presets plus Custom hue and saturation, restricted to "calm to vivid", with the selection tint raised to 16% everywhere. Still 2% of combinations fail; the calm end barely differs from vivid.
+- c) Presets only.
+
+**Recommendation: a.** It gives you the free choice you asked for where it's safe (hue), and drops the one knob the tests show breaks selection.
+
+### 10. (re-ask) Light: which look, and one level or two?
+
+- a) **One Light, "white panels":** canvas #f3f3f3, panels #ffffff, borders #e3e3e3. Like Notion, GitHub, Discord and macOS; the three panels read clearly as cards.
+- b) One Light, "soft panels": canvas #ededed, panels #fafafa, borders #dedede. Like Linear; less glare, panels a touch flatter.
+- c) Both, as two light levels.
+
+**Recommendation: a**, one level. White panels on grey are what most light apps do, and one Light keeps the surface row at three (your "without overcomplicating it").
+
+### 13. Which tint presets stay?
+
+Today: Warm (hue 60), Cool (245), Slate (260), Plum (325), Forest (160). Cool and Slate are the same blue-grey at two strengths.
+- a) **Neutral, Warm, Slate, Forest, Plum, then Custom.** Cool and Slate merge into one Slate at a middle strength.
+- b) Keep all five tints, plus Custom.
+- c) Neutral, Warm, Slate, then Custom (fewer presets; Custom covers green and purple).
+
+**Recommendation: a.** It removes the one duplicate and keeps a warm, a cool, a green and a purple family.
+
+### 14. A zoom control in Settings?
+
+From call 8: no text-size setting; zoom covers it. In a browser that's the browser's own ⌘+ and ⌘−. The desktop app has no zoom today, so it gets ⌘+, ⌘− and ⌘0, remembered per device.
+- a) **Keys plus a small Zoom row in Settings → Appearance** (the current %, − and +, Reset), because a desktop app's zoom is otherwise invisible.
+- b) Keys only.
+
+**Recommendation: a.** People who don't know the keys can still find it, and it shows when zoom is why the app looks "too big".
+
 ## 5. Agent's choices (technical; recorded, not asked)
 
 - **Data model** (verify before the spec: how `prefs-sync.ts` merges an older client's write, so it can't drop the new keys). A new synced key `surface: black | dark | dim` and a synced `contrast: standard | high | system`. `shade` keeps its values, with `black` meaning "no tint", so an older desktop build that reads a new account doesn't hit an unknown value and fall back. Rejected: renaming `black` to `neutral` (an older client would `.catch()` it to the default and could write it back).
@@ -177,18 +264,25 @@ AGENTS.md puts light-mode tuning out of scope.
 - **First paint.** Tauri's `backgroundColor` and a new `theme-color` meta follow the default canvas; `main.tsx` already stamps the stored attributes before React mounts.
 - **Verification.** Extend `tokens.test.ts`'s DS-1 sweep to every surface × tint × contrast × accent.
 
+- **Round 2 model (agent's choices, after Maciej's round-1 answers).**
+  - Appearance keys: `surface: black | dark | light` (synced), `matchSystem: boolean` (synced; uses the chosen dark surface at night and Light by day), `tint: preset | custom` with `tintHue` and `tintAmount`, `accent: preset | custom` with `accentHue`, `contrast`, and per-device `zoom`. Rejected: a separate `theme` key beside `surface` (two settings for one choice).
+  - Accent lightness and vividness are fixed per mode (dark 0.70, lifted to 0.80 around yellow; light 0.53), chroma = the most the sRGB gamut allows at that lightness, capped at 0.20. Button text picks dark or white by contrast. Rejected: hand-tuned per-preset values (no correct Light versions).
+  - Selection tint: 13% on dark (unchanged), 18% on Light. Tint amount capped where the same-hue accent test fails.
+  - The retired `textSize` key and `data-text-size` attribute are deleted. Desktop zoom uses the Tauri webview's zoom, stored per device.
+  - Dim is not built (call 2).
+
 ## 6. Seams with the other mini-projects
 
-- **#1 Settings:** Appearance → Color gets Surface (3), Tint (6), Contrast (2 + "Match system"), Accent (8); Type gets Text size if call 8 is a. Surface, tint, contrast and accent sync; text size and density stay per device.
+- **#1 Settings:** Appearance → Color gets Surface (Black, Dark, Light) with "Match system", Tint (presets + Custom with Hue and Amount sliders), Contrast, Accent (presets + Custom with a Hue slider); a Zoom row if call 14 is a. No text-size row. Surface, tint, contrast and accent sync; zoom and density stay per device. Wait for calls 4, 9 and 13 before laying out the Color group.
 - **Top bar:** develop has dropped the Moduo mark from the app's top bar (Mike, 2026-11-26, brand.md); the prototype follows develop.
 - **#3 Login and onboarding:** pre-workspace screens are "always monochrome" (2026-07-27). Do they follow the Dark default? The welcome screenshots are baked in Black and need re-shooting after call 1. An onboarding "pick a look" step is possible but not proposed.
-- **#5 Command registry:** register the theme commands of call 12.
+- **#5 Keymap:** reserve ⌘+, ⌘− and ⌘0 for zoom (desktop). No theme commands (call 12c).
 - **#7 Nav layout:** another Appearance axis. Any new surface it adds must use `--background` and `--card`, never a literal.
 - **#8 Widgets, #2 dock:** render through `--card`, `--popover` and the state layer; check on Black, Dark and Dim.
 
 ## 7. Found (not needed for this project)
 
 - `pilat` is still in the font picker although the brand made Geist the only face.
-- `textSize` is typed and stamped but inert (call 8 either revives or removes it).
+- `textSize` is typed and stamped but inert (removed with call 8).
 - Mindmap carries about 80 raw hex values (module is out of the product).
 - The shade picker's description says "Black is the classic pure-black look"; it changes with call 4.
