@@ -224,3 +224,76 @@ fn enter_adds_and_stays_esc_closes_and_keeps_the_draft(cx: &mut TestAppContext) 
     let draft = host.read_with(cx, |h, cx| h.list.read(cx).capture_draft(cx));
     assert_eq!(draft.as_deref(), Some("draft"), "and keeps the draft");
 }
+
+// ---- NT-28: the recognised parts show as pills; a pasted list offers one task per line.
+
+#[gpui::test]
+fn a_pill_removes_its_part_from_the_result_and_leaves_the_words(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
+    let log = edits(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t1", cx));
+    act(cx, h, |w, cx| w.press("c", cx));
+    act(cx, h, |w, cx| w.input("Call Ana tomorrow", cx));
+    let pill = cx
+        .update_window(h, |_, w, cx| {
+            w.render_frame(cx);
+            w.try_find("capture-pill-0")
+                .and_then(|n| n.label().map(String::from))
+        })
+        .unwrap();
+    assert_eq!(
+        pill.as_deref(),
+        Some("tomorrow"),
+        "the date shows as a pill"
+    );
+    act(cx, h, |w, cx| w.click("capture-pill-0-remove", cx));
+    let draft = host.read_with(cx, |h, cx| h.list.read(cx).capture_draft(cx));
+    assert_eq!(
+        draft.as_deref(),
+        Some("Call Ana"),
+        "removing it leaves the words"
+    );
+    act(cx, h, |w, cx| w.click("capture-field", cx));
+    act(cx, h, |w, cx| w.press("enter", cx));
+    assert_eq!(
+        *log.borrow(),
+        vec![TaskEdit::Create {
+            title: "Call Ana".into(),
+            place: "all".into(),
+            queue: false
+        }]
+    );
+}
+
+#[gpui::test]
+fn a_pasted_list_offers_one_task_per_line(cx: &mut TestAppContext) {
+    let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
+    let log = edits(cx, &host);
+    act(cx, h, |w, cx| w.click("task-t1", cx));
+    act(cx, h, |w, cx| w.press("c", cx));
+    let list = host.read_with(cx, |h, _| h.list.clone());
+    cx.update_window(h, |_, w, cx| {
+        list.update(cx, |l, cx| {
+            l.paste_into_capture("- Buy milk\n- Call Ana\n- Book flights", w, cx)
+        })
+    })
+    .unwrap();
+    let offer = cx
+        .update_window(h, |_, w, cx| {
+            w.render_frame(cx);
+            w.try_find("capture-paste")
+                .and_then(|n| n.label().map(String::from))
+        })
+        .unwrap();
+    assert_eq!(offer.as_deref(), Some("Add 3 tasks"));
+    act(cx, h, |w, cx| w.click("capture-paste", cx));
+    let titles: Vec<String> = log
+        .borrow()
+        .iter()
+        .filter_map(|e| match e {
+            TaskEdit::Create { title, .. } => Some(title.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(titles, ["Buy milk", "Call Ana", "Book flights"]);
+}
