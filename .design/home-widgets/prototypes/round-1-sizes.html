@@ -1,0 +1,285 @@
+<title>Home Widget Sizes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a control strip, then the real Moduo window drawn at true pixels and scaled to fit, then the size table. Moduo dark tokens, mono accent. */
+:root {
+  color-scheme: dark;
+  --bg: oklch(0.07 0 0);
+  --canvas: oklch(0 0 0);
+  --card: oklch(0.14 0 0);
+  --raised: oklch(0.18 0 0);
+  --border: oklch(0.22 0 0);
+  --fg: oklch(0.985 0 0);
+  --muted: oklch(0.72 0 0);
+  --faint: oklch(0.45 0 0);
+  --state-hover: oklch(0.22 0 0);
+  --state-active: oklch(0.26 0 0);
+  --native: oklch(0.80 0.13 85);
+  --native-soft: oklch(0.80 0.13 85 / 0.10);
+  --now: oklch(0.70 0.17 25);
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; }
+.page { padding-block: 20px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1500px; margin: 0 auto; display: grid; gap: 16px; }
+.head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.head p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; line-height: 1.5; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.seg button:hover { background: var(--state-hover); color: var(--fg); }
+.seg button[aria-pressed="true"] { background: var(--state-active); color: var(--fg); }
+.seg button:focus-visible, .toggle:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.lbl { font-size: 12px; color: var(--faint); letter-spacing: 0.04em; text-transform: uppercase; margin-right: 6px; }
+.toggle { font: inherit; font-size: 13px; color: var(--muted); background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px; cursor: pointer; }
+.toggle[aria-pressed="true"] { color: var(--native); border-color: var(--native); }
+.variant-note { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; line-height: 1.55; color: var(--muted); }
+.variant-note b { color: var(--fg); font-weight: 600; }
+.stage { width: 100%; overflow: hidden; border-radius: 12px; border: 1px solid var(--border); }
+.scaler { transform-origin: 0 0; }
+/* the drawn Moduo window, true pixels */
+.win { background: var(--canvas); display: flex; flex-direction: column; font-size: 13px; }
+.bar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.tabs { display: flex; gap: 2px; }
+.tab { height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 6px; color: var(--muted); }
+.tab.on { background: var(--state-active); color: var(--fg); }
+.ws { display: flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 500; }
+.ws i { width: 20px; height: 20px; border-radius: 6px; background: var(--raised); border: 1px solid var(--border); display: inline-block; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--raised); border: 1px solid var(--border); }
+.ib { width: 32px; height: 32px; display: grid; place-items: center; color: var(--muted); border-radius: 6px; }
+.ib svg { width: 16px; height: 16px; }
+.dots { display: flex; gap: 8px; align-items: center; }
+.dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.dots span.on { background: var(--fg); }
+.center { display: flex; gap: 4px; }
+.content { flex: 1; min-height: 0; padding: 16px; }
+.grid { height: 100%; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px; }
+.w { position: relative; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; min-width: 0; min-height: 0; }
+.w-in { position: absolute; inset: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.w-title { font-size: 12px; color: var(--muted); font-weight: 500; display: flex; justify-content: space-between; align-items: center; flex: none; }
+.span-tag { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 10px; height: 30px; flex: none; min-width: 0; }
+.row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.row .m { color: var(--muted); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.cb { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
+.cb.done { background: var(--muted); border-color: var(--muted); }
+.more { color: var(--muted); font-size: 12px; flex: none; }
+.hero { font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; }
+.sub { color: var(--muted); font-size: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--border); color: var(--fg); font-size: 12px; font-weight: 500; flex: none; }
+.field { height: 34px; border-radius: 8px; border: 1px solid var(--border); background: var(--canvas); color: var(--faint); display: flex; align-items: center; padding: 0 10px; }
+.tl { position: relative; flex: 1; border-left: 1px solid var(--border); margin-left: 34px; }
+.tl .hr { position: absolute; left: -34px; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; transform: translateY(-50%); }
+.tl .blk { position: absolute; left: 6px; right: 0; border-radius: 6px; background: var(--raised); border: 1px solid var(--border); padding: 3px 8px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tl .blk.task { background: transparent; border-style: dashed; }
+.tl .now { position: absolute; left: -4px; right: 0; height: 0; border-top: 1.5px solid var(--now); }
+.ring { flex: none; }
+.native { position: absolute; border: 1.5px dashed var(--native); background: var(--native-soft); border-radius: 18px; pointer-events: none; display: flex; align-items: flex-end; justify-content: flex-start; }
+.native span { font-size: 11px; color: var(--native); background: var(--canvas); padding: 2px 6px; border-radius: 6px; margin: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tablewrap { overflow-x: auto; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+tr:last-child td { border-bottom: 0; }
+td.n { color: var(--native); }
+.keys { color: var(--faint); font-size: 12px; }
+@media (prefers-reduced-motion: no-preference) { .scaler { transition: none; } }
+</style>
+
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>Home widget sizes, round 1</h1>
+      <p>Call H1: how Home's sizes map to native macOS and iOS widgets. The window is drawn at its real pixel size and scaled to fit. Dashed outlines are native widgets at their real point size.</p>
+    </div>
+    <div class="keys">Keys 1 to 4 switch the window, V cycles the variant, N shows native outlines</div>
+  </div>
+  <div class="controls">
+    <span><span class="lbl">Window</span><span class="seg" id="winSeg"></span></span>
+    <span><span class="lbl">Variant</span><span class="seg" id="varSeg"></span></span>
+    <button class="toggle" id="nativeBtn" aria-pressed="true">Native outlines</button>
+  </div>
+  <div class="variant-note" id="note"></div>
+  <div class="stage" id="stage"><div class="scaler" id="scaler"></div></div>
+  <div class="tablewrap"><table id="tbl"></table></div>
+</div>
+
+<script>
+(function () {
+  var WINDOWS = [[1024, 700, "1024×700 minimum"], [1280, 840, "1280×840 desktop default"], [1440, 900, "1440×900"], [2560, 1440, "2560×1440"]];
+  var VARIANTS = ["a", "b", "c"];
+  var NATIVE = {
+    small: [170, 170, "native small 170×170"],
+    medium: [364, 170, "native medium 364×170"],
+    large: [364, 382, "native large 364×382"],
+    xl: [748, 356, "native extra large 748×356 (iPad)"]
+  };
+  var NOTES = {
+    a: "<b>(a) Keep today's four sizes, Home only.</b> S 2×2, M 4×2, L 4×4, XL 8×2. Native widgets get separate designs fed by the same data. Nothing carries over, so each widget is drawn twice.",
+    b: "<b>(b) Map by name.</b> S is native small, M medium, L large. The outlines show the catch: at 1440 a Home S is about twice a native small, so its Home design (a list) and its native design (one fact) are still two drawings.",
+    c: "<b>(c) Map by pixels, recommended.</b> Add Small 1×1 and Medium 2×1; today's S becomes Large 2×2 and today's M becomes Extra large 4×2. Big 4×4 and Wide 8×2 stay Home only. At 1440 the outlines sit on the tiles within about 5 percent, so one drawing per size serves Home, the Mac desktop and the dock."
+  };
+  var state = { win: 2, variant: "c", native: true };
+  try { var saved = JSON.parse(localStorage.getItem("hw-r1") || "null"); if (saved) { state.win = saved.win; state.variant = saved.variant; state.native = saved.native; } } catch (e) {}
+
+  var ICON = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>'
+  };
+
+  var FOCUS = ["Send Acme homepage review", "Draft proposal for Northwind", "Fix the booking link on the site", "Reply to Ola about the invoice", "Prepare Q1 retainer numbers", "Review Kasia's wireframes", "Update the client page copy", "Book flights for the Berlin workshop", "Clean up the Notion export", "Renew the font licence"];
+  var WAITING = [["Logo files from Halden", "Mail", "3d"], ["Contract signature, Northwind", "Task", "5d"], ["Kasia: is the copy final?", "Chat", "1d"], ["Invoice 0142 approval", "Mail", "2d"], ["Wireframe feedback, Acme", "Task", "1d"], ["Venue quote, Berlin", "Mail", "4d"]];
+  var UPCOMING = [["Tomorrow", ["Acme launch checklist", "Retainer report"]], ["Friday", ["Invoice Northwind", "Team retro"]], ["Next week", ["Q1 planning", "Berlin workshop prep", "Renew the domain"]]];
+  var NOTE = [["Book the venue", true], ["Draft the agenda", true], ["Send invites", false], ["Order materials", false], ["Plan the dinner", false], ["Collect dietary needs", false]];
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // A list fits as many 30 px rows as the body has room for, then a "N more" line. No scrolling (H4b).
+  function fitRows(items, bodyH, render) {
+    var rowH = 30 + 2;
+    var n = Math.floor(bodyH / rowH);
+    if (n < items.length) n = Math.max(0, Math.floor((bodyH - 20) / rowH));
+    var out = items.slice(0, n).map(render).join("");
+    if (n < items.length) out += '<div class="more">' + (items.length - n) + " more</div>";
+    return out;
+  }
+
+  // Renderers: (kind, width, height) -> inner HTML. Hero values scale with the tile (H2c); lists add rows.
+  var R = {
+    clock: function (w, h) {
+      var f = clamp(Math.min(w * 0.30, h * 0.36), 22, 120);
+      return '<div class="w-title">Kraków</div><div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="hero" style="font-size:' + f + 'px">10:18</div><div class="sub">Tuesday 1 December</div></div>';
+    },
+    countdown: function (w, h) {
+      var f = clamp(Math.min(w * 0.26, h * 0.32), 20, 110);
+      return '<div class="w-title">Acme launch</div><div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="hero" style="font-size:' + f + 'px">3d 6h</div><div class="sub">Friday 4 December, 16:00</div></div>';
+    },
+    timer: function (w, h) {
+      var f = clamp(Math.min(w * 0.27, h * 0.32), 20, 110);
+      return '<div class="w-title">Focus</div><div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0"><div class="hero" style="font-size:' + f + 'px">18:42</div><div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Draft proposal for Northwind</div></div><div style="display:flex"><span class="btn">' + ICON.pause.replace("<svg", '<svg width="12" height="12"') + "Pause</span></div>";
+    },
+    progress: function (w, h) {
+      var d = clamp(Math.min(w, h) * 0.42, 36, 170), r = d / 2 - 5, c = 2 * Math.PI * r, p = 14 / 20;
+      return '<div class="w-title">Acme site</div><div style="flex:1;display:flex;align-items:center;gap:12px"><svg class="ring" width="' + d + '" height="' + d + '"><circle cx="' + d / 2 + '" cy="' + d / 2 + '" r="' + r + '" fill="none" stroke="var(--border)" stroke-width="6"/><circle cx="' + d / 2 + '" cy="' + d / 2 + '" r="' + r + '" fill="none" stroke="var(--fg)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + c * p + " " + c + '" transform="rotate(-90 ' + d / 2 + " " + d / 2 + ')"/></svg><div><div class="hero" style="font-size:' + clamp(d * 0.3, 16, 44) + 'px">14 of 20</div><div class="sub">next due Friday</div></div></div>';
+    },
+    upnext: function (w, h) {
+      var f = clamp(Math.min(w * 0.12, h * 0.26), 18, 72);
+      return '<div class="w-title">Up next</div><div style="flex:1;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0"><div style="min-width:0"><div class="hero" style="font-size:' + f + 'px">in 12 min</div><div class="sub" style="margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Acme weekly sync, 10:30 to 11:00</div></div><span class="btn">' + ICON.video.replace("<svg", '<svg width="13" height="13"') + "Join</span></div>";
+    },
+    capture: function (w, h) {
+      var tall = h > 160;
+      return '<div class="w-title">Quick capture</div><div style="flex:1;display:flex;flex-direction:column;justify-content:' + (tall ? "flex-start" : "center") + ';gap:8px"><div class="field">Capture a task</div>' + (tall ? '<div class="sub">Goes to Inbox. Type @ for a person, # for a project.</div>' : "") + "</div>";
+    },
+    focus: function (w, h, title) {
+      var body = h - 24 - 16 - 8;
+      return '<div class="w-title">' + (title || "Focus") + '</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + fitRows(FOCUS, body, function (t, i) { return '<div class="row"><span class="cb' + (i === 0 && false ? " done" : "") + '"></span><span class="t">' + esc(t) + "</span></div>"; }) + "</div>";
+    },
+    waiting: function (w, h) {
+      var body = h - 24 - 16 - 8;
+      return '<div class="w-title">Waiting on</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + fitRows(WAITING, body, function (r) { return '<div class="row"><span class="t">' + esc(r[0]) + '</span><span class="m">' + r[1] + "</span><span class=\"m\" style=\"width:22px;text-align:right\">" + r[2] + "</span></div>"; }) + "</div>";
+    },
+    note: function (w, h) {
+      var body = h - 24 - 16 - 8 - 26;
+      return '<div class="w-title">Pinned note</div><div style="font-weight:600;font-size:14px;flex:none">Berlin workshop plan</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + fitRows(NOTE, body, function (r) { return '<div class="row"><span class="cb' + (r[1] ? " done" : "") + '" style="border-radius:4px"></span><span class="t" style="' + (r[1] ? "color:var(--muted);text-decoration:line-through" : "") + '">' + esc(r[0]) + "</span></div>"; }) + "</div>";
+    },
+    upcoming: function (w, h) {
+      var flat = [];
+      UPCOMING.forEach(function (g) { flat.push({ g: g[0] }); g[1].forEach(function (t) { flat.push({ t: t }); }); });
+      var body = h - 24 - 16 - 8;
+      return '<div class="w-title">Upcoming</div><div style="flex:1;min-height:0;display:flex;flex-direction:column">' + fitRows(flat, body, function (r) { return r.g ? '<div class="row" style="height:30px;color:var(--muted);font-size:12px">' + r.g + "</div>" : '<div class="row"><span class="cb"></span><span class="t">' + esc(r.t) + "</span></div>"; }) + "</div>";
+    },
+    today: function (w, h) {
+      var listW = w > 560 ? Math.round(w * 0.42) : 0;
+      var tlH = h - 24 - 16 - 8;
+      var start = 9, end = 17, span = end - start;
+      function y(hr) { return ((hr - start) / span) * 100; }
+      var ev = [[9, 9.5, "Standup", ""], [10.5, 11, "Acme weekly sync", ""], [13, 14, "Northwind proposal", "task"], [15.5, 16, "Call with Ola, Halden", ""]];
+      var hrs = ""; for (var k = start; k <= end; k += 2) hrs += '<div class="hr" style="top:' + y(k) + '%">' + k + ":00</div>";
+      var blocks = ev.map(function (e) { return '<div class="blk ' + e[3] + '" style="top:' + y(e[0]) + "%;height:calc(" + (y(e[1]) - y(e[0])) + '% - 2px)">' + esc(e[2]) + "</div>"; }).join("");
+      var now = '<div class="now" style="top:' + y(10.3) + '%"></div>';
+      var list = listW ? '<div style="width:' + listW + 'px;flex:none;display:flex;flex-direction:column;gap:10px;min-width:0"><div><div class="sub">Now</div><div style="margin-top:4px">Nothing, free until 10:30</div></div><div><div class="sub">Next, in 12 min</div><div style="margin-top:4px;display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Acme weekly sync</span><span class="btn">' + ICON.video.replace("<svg", '<svg width="13" height="13"') + 'Join</span></div></div><div><div class="sub">Then</div><div class="row"><span class="cb"></span><span class="t">Northwind proposal, 13:00</span></div><div class="row"><span class="t">Call with Ola, 15:30</span></div></div></div>' : "";
+      return '<div class="w-title">Today</div><div style="flex:1;min-height:0;display:flex;gap:18px"><div class="tl" style="height:' + (tlH - 10) + 'px;margin-top:6px">' + hrs + blocks + now + "</div>" + list + "</div>";
+    }
+  };
+
+  // Layouts per variant: [kind, x, y, w, h, sizeName, nativeKey|null, title?]
+  var LAYOUTS = {
+    a: [["focus", 0, 0, 4, 4, "L 4×4", null, "Tasks"], ["today", 4, 0, 4, 2, "M 4×2", null], ["capture", 4, 2, 2, 2, "S 2×2", null], ["clock", 6, 2, 2, 2, "S 2×2", null]],
+    b: [["focus", 0, 0, 4, 4, "L 4×4", "large", "Tasks"], ["today", 4, 0, 4, 2, "M 4×2", "medium"], ["capture", 4, 2, 2, 2, "S 2×2", "small"], ["clock", 6, 2, 2, 2, "S 2×2", "small"]],
+    c: [["today", 0, 0, 4, 2, "Extra large 4×2", "xl"], ["focus", 4, 0, 2, 2, "Large 2×2", "large"], ["upnext", 6, 0, 2, 1, "Medium 2×1", "medium"], ["timer", 6, 1, 1, 1, "Small 1×1", "small"], ["countdown", 7, 1, 1, 1, "Small 1×1", "small"],
+        ["waiting", 0, 2, 2, 2, "Large 2×2", "large"], ["clock", 2, 2, 1, 1, "Small 1×1", "small"], ["progress", 3, 2, 1, 1, "Small 1×1", "small"], ["capture", 2, 3, 2, 1, "Medium 2×1", "medium"], ["note", 4, 2, 2, 2, "Large 2×2", "large"], ["upcoming", 6, 2, 2, 2, "Large 2×2", "large"]]
+  };
+
+  function cell(W, H) { return { cw: (W - 88) / 8, ch: (H - 152) / 4 }; }
+  function spanPx(n, c) { return Math.round(n * c + (n - 1) * 8); }
+
+  function drawWindow() {
+    var W = WINDOWS[state.win][0], H = WINDOWS[state.win][1];
+    var m = cell(W, H);
+    var tiles = LAYOUTS[state.variant].map(function (t) {
+      var pw = spanPx(t[3], m.cw), ph = spanPx(t[4], m.ch);
+      var nat = "";
+      if (state.native && t[6]) {
+        var n = NATIVE[t[6]];
+        nat = '<div class="native" style="width:' + n[0] + "px;height:" + n[1] + "px;left:" + Math.round((pw - n[0]) / 2) + "px;top:" + Math.round((ph - n[1]) / 2) + 'px"><span>' + n[2] + "</span></div>";
+      }
+      var inner = R[t[0]](pw - 28, ph - 24, t[7]);
+      return '<div class="w" style="grid-column:' + (t[1] + 1) + " / span " + t[3] + ";grid-row:" + (t[2] + 1) + " / span " + t[4] + '"><div class="w-in">' + inner.replace('</div>', '<span class="span-tag">' + t[5] + "</span></div>") + "</div>" + nat + "</div>";
+    }).join("");
+    var tabs = ["Home", "Tasks", "Calendar", "Notes", "Mail", "Contacts", "Chat"].map(function (t, i) { return '<div class="tab' + (i === 0 ? " on" : "") + '">' + t + "</div>"; }).join("");
+    var html = '<div class="win" style="width:' + W + "px;height:" + H + 'px">' +
+      '<div class="bar"><div class="ws"><i></i>Halden Studio</div><div class="tabs">' + tabs + '</div><div class="avatar"></div></div>' +
+      '<div class="content"><div class="grid">' + tiles + "</div></div>" +
+      '<div class="bar"><div class="dots"><span class="on"></span><span></span><span></span></div><div class="center"><span class="ib">' + ICON.search + '</span><span class="ib">' + ICON.capture + '</span><span class="ib">' + ICON.plus + '</span></div><span class="ib">' + ICON.pencil + "</span></div></div>";
+    var scaler = document.getElementById("scaler"), stage = document.getElementById("stage");
+    scaler.innerHTML = html;
+    var s = stage.clientWidth / W;
+    scaler.style.transform = "scale(" + s + ")";
+    stage.style.height = Math.round(H * s) + "px";
+  }
+
+  function drawTable() {
+    var rows = [["Small 1×1", 1, 1, "small 170×170"], ["Medium 2×1", 2, 1, "medium 364×170"], ["Large 2×2 (today's S)", 2, 2, "large 364×382"], ["Extra large 4×2 (today's M)", 4, 2, "extra large 748×356"], ["Big 4×4 (today's L)", 4, 4, "none, Home only"], ["Wide 8×2 (today's XL)", 8, 2, "none, Home only"]];
+    var head = "<tr><th>Size (variant c)</th>" + WINDOWS.map(function (w) { return "<th>" + w[2] + "</th>"; }).join("") + "<th>Native match</th></tr>";
+    var body = rows.map(function (r) {
+      return "<tr><td>" + r[0] + "</td>" + WINDOWS.map(function (w, i) { var m = cell(w[0], w[1]); var v = spanPx(r[1], m.cw) + "×" + spanPx(r[2], m.ch); return "<td" + (i === state.win ? ' style="color:var(--fg);font-weight:600"' : ' style="color:var(--muted)"') + ">" + v + "</td>"; }).join("") + '<td class="n">' + r[3] + "</td></tr>";
+    }).join("");
+    document.getElementById("tbl").innerHTML = head + body;
+  }
+
+  function seg(id, items, cur, onPick) {
+    var el = document.getElementById(id);
+    el.innerHTML = items.map(function (it, i) { return '<button type="button" id="' + id + "-" + i + '" aria-pressed="' + (i === cur) + '">' + it + "</button>"; }).join("");
+    Array.prototype.forEach.call(el.children, function (b, i) { b.addEventListener("click", function () { onPick(i); }); });
+  }
+
+  function render() {
+    seg("winSeg", WINDOWS.map(function (w) { return w[0] + "×" + w[1]; }), state.win, function (i) { state.win = i; render(); });
+    seg("varSeg", ["(a) keep", "(b) by name", "(c) by pixels"], VARIANTS.indexOf(state.variant), function (i) { state.variant = VARIANTS[i]; render(); });
+    var nb = document.getElementById("nativeBtn");
+    nb.setAttribute("aria-pressed", String(state.native));
+    document.getElementById("note").innerHTML = NOTES[state.variant];
+    drawWindow();
+    drawTable();
+    try { localStorage.setItem("hw-r1", JSON.stringify(state)); } catch (e) {}
+  }
+
+  document.getElementById("nativeBtn").addEventListener("click", function () { state.native = !state.native; render(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key >= "1" && e.key <= "4") { state.win = Number(e.key) - 1; render(); }
+    else if (e.key === "v" || e.key === "V") { state.variant = VARIANTS[(VARIANTS.indexOf(state.variant) + 1) % 3]; render(); }
+    else if (e.key === "n" || e.key === "N") { state.native = !state.native; render(); }
+  });
+  var raf; window.addEventListener("resize", function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(drawWindow); });
+  render();
+})();
+</script>

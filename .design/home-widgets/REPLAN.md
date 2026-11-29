@@ -7,7 +7,7 @@
 - **Files:**
   - `research/code-inventory.md`: Home today.
   - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
-  - Prototype: the size-system artifact (link under H1).
+  - Prototype: `prototypes/round-1-sizes.html`, published at https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy (keys 1–4 window, V variant, N native outlines).
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
   - the size system;
@@ -150,7 +150,7 @@ So by name today's S is a native small, but by pixels it's a native large.
 - It gives Home finer tiles. A one-fact widget such as Countdown, Next meeting or Focus timer stops wasting a 2×2.
 - The 8×4 grid and its engine already handle any span. Each size is just a table row.
 
-**Out of scope for H1.** The size picker shows shapes, not names, and the gallery and the shape icons come in round 2. **Prototype:** the size-system artifact, with frames per window size and variants a/b/c.
+**Out of scope for H1.** The size picker shows shapes, not names, and the gallery and the shape icons come in round 2. **Prototype:** https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy draws each variant in a real Home window at 1024, 1280, 1440 and 2560 px, with native widgets outlined at their true size.
 
 ### H2 ★ What a widget does with extra room on a big screen
 
