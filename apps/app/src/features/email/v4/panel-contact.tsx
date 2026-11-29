@@ -248,7 +248,12 @@ function Known({
           </p>
         )}
         {more ? (
-          <Button size="sm" variant="ghost" className="self-start text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="self-start text-muted-foreground hover:text-foreground"
+            onClick={() => setAll(true)}
+          >
             Show all {person.openCount}
           </Button>
         ) : null}
@@ -281,7 +286,12 @@ function Known({
 
 function OpenInContacts({ id, onOpen }: { id: string; onOpen: (contactId: string) => void }) {
   return (
-    <Button size="sm" variant="ghost" className="self-start text-muted-foreground hover:text-foreground" onClick={() => onOpen(id)}>
+    <Button
+      size="sm"
+      variant="ghost"
+      className="self-start text-muted-foreground hover:text-foreground"
+      onClick={() => onOpen(id)}
+    >
       Open in Contacts
     </Button>
   );
