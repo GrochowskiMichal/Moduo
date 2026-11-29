@@ -172,7 +172,7 @@ export const BASH_TRIGGERS: readonly { name: string; re: RegExp }[] = [
   {
     name: "supabase-cloud",
     re: re(
-      `${W}${RUNNER}supabase${AT}\\s+${FLAGS}(?:db\\s+push|functions\\s+(?:deploy|delete)|secrets\\s+(?:set|unset)|link\\b|migration\\s+repair|(?:db\\s+(?:query|reset|dump)|migration\\s+up)\\b[^\\n]*--linked|projects\\s+delete|branches\\s+(?:create|delete))`,
+      `${W}${RUNNER}supabase${AT}\\s+${FLAGS}(?:db\\s+push|functions\\s+(?:deploy|delete)|secrets\\s+(?:set|unset)|link\\b|migration\\s+repair|(?:db\\s+(?:query|reset|dump)|migration\\s+(?:up|down))\\b[^\\n]*--(?:linked|remote|project-ref)\\b|projects\\s+delete|branches\\s+(?:create|delete))`,
       "",
     ),
   },

@@ -317,7 +317,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
         with:
-          version: 2.120.0
+          version: 3.4.0
 
       - name: Start the stack and build the database
         run: bash scripts/local/stack.sh ci

@@ -7,7 +7,7 @@ The whole loop runs on your Mac: Postgres, Auth, Storage, Realtime, Edge Functio
 | Need | Install |
 | --- | --- |
 | Docker runtime | `brew install --cask orbstack`, then open OrbStack once |
-| Supabase CLI | `brew install supabase/tap/supabase` (logged in: `supabase login`) |
+| Supabase CLI 3 or newer | `brew install supabase/tap/supabase` (logged in: `supabase login`). From CLI 2: `brew upgrade supabase/tap/supabase`; `stack.sh` refuses an older one. CI pins its version in `checks.yml` and `db-snapshot.yml`. |
 | `psql` | `brew install libpq && brew link --force libpq` |
 | Stripe CLI | runs in Docker, nothing to install; log in once: `docker run --rm -it -v "$HOME/.config/stripe:/root/.config/stripe" stripe/stripe-cli login` |
 

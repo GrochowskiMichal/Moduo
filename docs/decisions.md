@@ -140,6 +140,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Toolchain and libraries → [decisions/toolchain.md](decisions/toolchain.md)
 
+- 2026-11-29 · The Supabase CLI is 3: CI pins 3.4.0, and `scripts/local/stack.sh` refuses anything older.
 - 2026-11-28 · GPUI comes from crates.io, exactly pinned (`gpui-kit = "=0.11.0"` on its `gpui-pre` snapshot), and stays behind one crate, `moduo-ui`.
 - 2026-11-26 · The `scripts/` and `tools/ast-grep` tests run on `bun test`, not Rstest; the app, backend and infra suites stay on Rstest.
 - 2026-10-22 · Biome is gone: `bun lint` (a pinned canary) lints, `bun fmt` formats.

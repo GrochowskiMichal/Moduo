@@ -33,8 +33,10 @@ Before either path:
 **Many files (a big release): a scratch-folder push.**
 
 1. Make a scratch folder with `supabase/migrations/` holding only the release files, plus one empty placeholder file per version prod already has.
-2. Dry run: `supabase db push --include-all --skip-vault --dry-run`. It must list only the release files.
-3. Push: `supabase db push --include-all --skip-vault`. Always `--skip-vault`: without it the CLI writes `config.toml`'s Vault secrets to prod.
+2. Dry run: `supabase db push --remote --include-all --skip-vault --dry-run`. It must list only the release files.
+3. Push: `supabase db push --remote --include-all --skip-vault`. Always `--skip-vault`: without it the CLI writes `config.toml`'s Vault secrets to prod.
+
+**`--remote` is what makes it prod.** Supabase CLI 3 sends `db push`, `db query`, `db dump` and `migration list` to this Mac's local stack unless the command says `--remote` (the linked project) or `--remote=<ref>`. A change to prod (a push, a query, a function deploy) then asks first, and the default answer is No. A run with no terminal, such as an agent's, fails unless it passes `--yes`: add it only after the person has confirmed (rule 11).
 
 The scratch folder also needs `supabase/templates/` copied next to it (the auth email templates are config paths) and `[db.migrations] enabled = true` in its copy of `config.toml` only, or the push silently says "up to date". Another session may apply a migration to prod between your snapshot and your push: re-read prod's history count and newest version right before pushing, and grep your release files for every function the newcomer redefines.
 
@@ -48,7 +50,7 @@ VALUES ('<version>', '<name>', ARRAY[]::text[]);
 COMMIT;
 ```
 
-Run it with `supabase db query --linked -f <file>`, so the history row carries the file's version.
+Run it with `supabase db query --remote -f <file>`, so the history row carries the file's version.
 
 **After either path, verify:** `schema_migrations` has the new versions; catalog checks for what the migration adds (`pg_proc` signatures and argument counts, `pg_constraint`, `pg_policies`, grants via `has_function_privilege`); and the release's own read-only checks of the data it converts.
 
