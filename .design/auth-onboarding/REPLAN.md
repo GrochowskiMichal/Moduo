@@ -4,9 +4,9 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** 1 sent 2026-11-29. Calls 1–21 open, ★ on the load-bearing ones (1, 2, 7, 11, 12, 17, 19).
+- **Round:** round 1 answered 2026-11-29 (answers under each call in §4). Calls 2, 13 and 18 are still open; 8, 9, 11, 12 and 17 brought follow-ups. Round 2 (calls 22 onward) is being drafted.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
-- **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef). `origin/maciej` is 408 commits behind `origin/develop`; the auth code is identical on both, so nothing here depends on the gap. Syncing is Maciej's call.
+- **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
 - **Next:** record answers under each call in his words → round 2 (prototype frames of the chosen direction, every state) → spec (`specs/auth-onboarding.md`) → blocks.
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
@@ -71,6 +71,7 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - (b) Everything a person sees before they're in and on their first day: signed-out states and notices, code, onboarding, the invite path, the app-connect consent screen (restyle only), the launch reveal, the first Home and the first visit to each module.
 - (c) (b) plus choosing a plan.
 - **Recommend (b).** The dated parts sit on both sides of the sign-in; plans belong to Pricing v2, which isn't built.
+- **Maciej, 2026-11-29:** b.
 
 **2 ★ · The look of every signed-out screen.**
 - (a) **Refreshed card:** keep the centred card on black, drop the glow, quieter type, the reveal on top.
@@ -78,6 +79,7 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - (c) **Split:** a narrow form column on the left and a drawn product frame on the right that changes per step (a quiet Home on sign-in; on onboarding, a live preview of each answer).
 - (d) **Mixed:** (b) for sign-in, code and invite; (c)'s right-hand preview only on onboarding steps where an answer changes what you'll see.
 - **Recommend (d).** Black is home and the product is the only picture; a drawn app frame on the sign-in page has to be redrawn every time the UI changes, which is why the landing parked its live hero.
+- **Maciej, 2026-11-29:** Open. "I actually like the card more than no card, don't know why. Split works for onboarding." Asked for more content and the case for (b): round 2, call 22.
 
 ### Signing in
 
@@ -86,22 +88,26 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - (b) Add "Continue with Google" when public sign-up opens.
 - (c) Add passkeys for returning people.
 - **Recommend (a) now; (b) as its own block with Mike when sign-ups open.** Google sign-in needs a browser round trip and a PKCE callback (Moduo takes no session from a URL today); passkeys are still beta in Supabase.
+- **Maciej, 2026-11-29:** a.
 
 **4 · The first line.** Today "Log in or create account" / "We'll email you a secure code to continue."
 - (a) "Sign in to Moduo" / "We'll email you a 6-digit code." One screen for new and returning people.
 - (b) Keep today's words.
 - **Recommend (a).** The code email says "sign in"; nobody can create an account here while it's invite-only, and when sign-ups open the same screen creates it.
+- **Maciej, 2026-11-29:** a.
 
 **5 · An address that isn't invited.** Today a red error box pointing to moduo.app.
 - (a) Same words, as a calm notice instead of a red error.
 - (b) A "Not on the list yet" state: "Join the waitlist" adds the typed address in one click, plus "Use another email" and "Invited? Use the address the invite went to."
 - (c) Send them to moduo.app.
 - **Recommend (b).** It's the most common first visit while invite-only, and it isn't an error.
+- **Maciej, 2026-11-29:** b.
 
 **6 · Desktop sign-in.**
 - (a) Type the code in the app (today).
 - (b) "Continue in browser", then hand back to the app.
 - **Recommend (a).** A code works anywhere and can't loop; a browser handoff only becomes necessary with Google sign-in (3b).
+- **Maciej, 2026-11-29:** a.
 
 ### The code
 
@@ -109,16 +115,19 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - Field: (a) one wide field, refreshed; (b) six slots; (c) six slots split 3–3 (Slack).
 - Behaviour (same for all): one real input underneath, paste anywhere fills it, spaces and dashes are ignored, it submits by itself on the 6th digit (Enter also works), the Continue button goes, "Checking…" shows inline.
 - **Recommend (c).** Three-and-three is easier to read back from the email; it asks #4 to print the code as "482 913" so the two match.
+- **Maciej, 2026-11-29:** c.
 
 **8 · What the code screen says.** Today: "Check your email", back arrow, "Resend in 0:57", no address.
 - (a) "Check your email" / "We sent a code to tom@becker.studio" with **Change**, "It works for 10 minutes" (the email's words), resend after 60 s as "Send a new code", plus quiet **Open Gmail** / **Open Outlook** when the address is on those services.
 - (b) (a) without the open-mail buttons.
 - **Recommend (a).** Naming the address catches typos; the open-mail buttons save the most common next step and only show when they'd work.
+- **Maciej, 2026-11-29:** a. "Can we also add a button opening the default mail client? Does it make sense?" Round 2, call 23.
 
 **9 · Wrong or expired code.** Today Auth's raw "Token has expired or is invalid".
 - (a) The slots clear and a line says "That code isn't right. Check the newest email from Moduo." or, after 10 minutes, "That code has expired. Send a new one." No shake.
 - (b) Keep the digits and highlight them for correction.
 - **Recommend (a).** Clearing is faster for a 6-digit code; things arrive, they don't perform.
+- **Maciej, 2026-11-29:** a. "Out of curiosity, why no shake?" Answered in round 2 (§8, note on call 9).
 
 ### First run
 
@@ -126,66 +135,78 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - (a) One quiet line style for all of them, neutral words. The invite-confirm case becomes "Your address is confirmed. Enter it below to get your code."
 - (b) Keep today's boxes.
 - **Recommend (a).** Today the invitee's happy path reads as an error.
+- **Maciej, 2026-11-29:** a.
 
 **11 ★ · What a new person is asked (overturns "onboarding is one screen").** Today: workspace name only; the person's name is never asked, so avatars and invites show email letters.
 - (a) One screen: your name and the workspace name together.
 - (b) Three short steps, one decision each, with dots: **You** (name, optional photo) → **How you'll use Moduo** (the role question) → **Workspace** (name; "Just me" or "With a team", which adds invite fields). Skip on everything but your name.
 - (c) A long setup: look, modules, connect accounts, invites, plan, desktop app.
 - **Recommend (b).** Your name is needed for invites and activity; three screens is what Linear and Slack ask; (c) puts things in the path that belong on day one, not minute one.
+- **Maciej, 2026-11-29:** b, with two changes. "A team would require a team plan, right? Or should we offer Pro/Team depending on whether the user wants to test it alone or with someone else?" Mike asked him to cover every subscription state and whether people start with a plan. And: "the solo/team decision should come before the role selection; it can change the available role answers completely." Round 2, calls 24–27.
 
 **12 ★ · Where the role question lives.** Today it opens Tasks' welcome (an agent's choice, U17-1), so someone who stays on Home never meets it.
 - (a) Move it to onboarding (step 2 of 11b), for people who create a workspace and people who join one. Tasks' welcome starts at the basics.
 - (b) Keep it in Tasks.
 - **Recommend (a).** It's a question about the person, and its defaults can reach Home too. It still only sets defaults (your call 34).
+- **Maciej, 2026-11-29:** a. "Let's think about what roles make the most sense." Round 2, call 28.
 
 **13 · Picking modules.** Your call 34 says the role question never turns features on or off, and there are no per-workspace module switches.
 - (a) No picking. Every module is there; each teaches itself on first visit.
 - (b) "Which do you want in your top bar?" Hides tabs only, reversible in Settings. Needs #7 and #1 to decide that hiding tabs exists and where it lives.
 - (c) Pick and connect Mail and Calendar right away.
 - **Recommend (a) now; (b) only if #7 adds hiding tabs.** Moduo's point is that modules link; hiding them on day one hides the links.
+- **Maciej, 2026-11-29:** Leaning (b). "I want an ability to hide tabs for those that don't need it, possibly with all modules marked as visible at the start. It's cool if your analysis shows that we shouldn't." Round 2, call 29.
 
 **14 · Choosing a look at first run.**
 - (a) No look step; the first Home's getting-started list has "Make it yours", which opens Appearance.
 - (b) One optional step: theme and density with a live preview.
 - **Recommend (a).** Keeps onboarding at three steps; customization stays one click away. #6 owns the themes.
+- **Maciej, 2026-11-29:** a.
 
 **15 · The trial.** Today a footnote "Your 7-day trial is active…" (the trial is 14 days).
 - (a) Nothing about plans during onboarding.
 - (b) One quiet line on the last step: "You're on Pro for 14 days. No card needed." (founding members see their founding line).
 - (c) A plan-choice step.
 - **Recommend (b).** Honest and quiet; checkout never sits in the path. The line follows whatever billing is live when this ships.
+- **Maciej, 2026-11-29:** b.
 
 **16 · Inviting teammates.**
 - (a) Only when "With a team" is picked in step 3: a few email fields plus "Copy invite link"; "Later" is a plain link, never the focused button.
 - (b) Never in onboarding; a getting-started item instead.
 - **Recommend (a).** The first user is a 2–5 person agency; asking once, at the moment they said "team", is natural.
+- **Maciej, 2026-11-29:** a.
 
 **17 ★ · The first Home.** Today mostly empty widgets, and the Tasks widget says "No open tasks" while Inbox holds three starter tasks.
 - (a) A **Getting started** card on Home: capture a task (⌘⇧K), get the Mac app for Mail, connect a calendar, invite your team, make it yours. Items tick themselves; dismiss it for good.
 - (b) Quiet Home as today; fix only the starter-task mismatch.
 - (c) A sample workspace (Northwind Studio) to explore, removable.
 - **Recommend (a).** Linear and Notion start you on a checklist, not a tour; sample data mixes with real work. #8 builds the card's widget.
+- **Maciej, 2026-11-29:** a, "but talk with the widgets session and consult whether this will work well as an addition to the first flow." Asked #8 on 2026-11-29; its answer goes in round 2, call 30.
 
 **18 · First visit to each module.** Tasks opens a modal welcome with clips; Calendar, Notes, Mail and Contacts show a first-visit card or empty state.
 - (a) Keep both shapes.
 - (b) Tasks matches the others: a first-visit card, with the clip steps behind "Show me around" (the role question has moved, call 12).
 - (c) Modal welcomes everywhere.
 - **Recommend (b).** Your call 34 asked for a first-open moment, not a tour; one shape app-wide.
+- **Maciej, 2026-11-29:** Leaning (c). "C was the plan. I think all modules deserve the first-visit modal to highlight the most important features, prove me wrong." Round 2, call 31.
 
 **19 ★ · The invite path.** Today: invite email → "You've been invited" (no names) → the generic sign-in → code → "Join this workspace" (no names) → Accept → straight in, never asked a name.
 - (a) One page: "Jamie Ross invited you to Northwind Studio", the invited address already filled in, the code on the same page, then **You** and **How you'll use Moduo** (steps 1–2 of call 11), then you land in that workspace. Wrong-address and expired-invite states included.
 - (b) Keep today's steps, add the names.
 - **Recommend (a).** Five screens become three and the invitee always knows where they're going. Showing the names before accepting needs a small read of the invite (Mike's area; noted for him).
+- **Maciej, 2026-11-29:** a.
 
 **20 · Getting the Mac app from the web.**
 - (a) The last onboarding step.
 - (b) A getting-started item plus Mail's existing "Mail lives on your Mac" card.
 - **Recommend (b).** Not everyone needs it on day one.
+- **Maciej, 2026-11-29:** b.
 
 **21 · App-connect consent screen** (when Claude or another app connects).
 - (a) Restyle it into the new look, no flow change.
 - (b) Leave it.
 - **Recommend (a).**
+- **Maciej, 2026-11-29:** a.
 
 ## 5. Agent's choices (not asked; confirmed for building, may be reconsidered)
 
