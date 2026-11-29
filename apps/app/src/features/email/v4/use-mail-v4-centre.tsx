@@ -323,6 +323,15 @@ function body(
   return { kind: "clear", facts: { ...facts, ...clear } };
 }
 
+/** First run before everything else, then the list's own states. */
+function centreBody(
+  a: MailV4CentreArgs,
+  clear: ReturnType<typeof useClearNext>,
+  place: V4PlaceKey | null,
+): V4CentreBody {
+  return firstRunBody(a) ?? body(a, clear, place);
+}
+
 /** The right card floats over the reader (a window under 1200 px, opened by its toggle). */
 const rightOverlayShown = () =>
   typeof document !== "undefined" &&
@@ -566,7 +575,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),
         }
       : null,
-    body: firstRunBody(a) ?? body(a, clear, place),
+    body: centreBody(a, clear, place),
     lines: (
       <>
         {headLines(a)}

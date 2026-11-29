@@ -89,6 +89,31 @@ export type MailLeftPanelProps = {
   outboxFailed?: number;
 } & FolderOps;
 
+/**
+ * The places' counts. First run (no account yet, once the store has loaded) lists the
+ * places without counts or the Follow-ups dot, and no Accounts or Saved searches (§1,
+ * AC65); while it loads, Saved searches stay hidden too.
+ */
+function placeCounts(p: {
+  loading: boolean;
+  accounts: readonly MailAccount[];
+  counts: MailCounts | null;
+  mailboxes: Readonly<Record<string, readonly MailMailbox[]>>;
+  c: RailViewCounts;
+}) {
+  const none = !p.loading && p.accounts.length === 0;
+  const inbox = p.counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
+  return {
+    /** Saved searches hide while loading and at first run. */
+    hideSaved: p.loading || p.accounts.length === 0,
+    n: (count: number | undefined) => (none ? undefined : count),
+    inbox,
+    inboxLabel: none ? undefined : `${inbox} unread`,
+    draftCount: drafts(p.counts, p.mailboxes),
+    due: none ? 0 : (p.c.followupsDue ?? 0),
+  };
+}
+
 export function MailLeftPanel({
   current,
   counts,
@@ -127,13 +152,13 @@ export function MailLeftPanel({
     active: currentKey === mailViewKey(view),
     onSelect: () => onSelect(view),
   });
-  // First run (no account yet): the places without counts, no Accounts or Saved
-  // searches (§1, AC65).
-  const first = !loading && accounts.length === 0;
-  const n = (count: number | undefined) => (first ? undefined : count);
-  const inbox = counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
-  const draftCount = drafts(counts, mailboxes);
-  const due = first ? 0 : (c.followupsDue ?? 0);
+  const { hideSaved, n, inbox, inboxLabel, draftCount, due } = placeCounts({
+    loading,
+    accounts,
+    counts,
+    mailboxes,
+    c,
+  });
   const shown = railAccounts(accounts);
   return (
     <div data-mail-pane="rail" className="flex h-full min-h-0 flex-col gap-3">
@@ -149,7 +174,7 @@ export function MailLeftPanel({
             label="Inbox"
             icon={<Inbox aria-hidden />}
             count={n(inbox)}
-            countLabel={first ? undefined : `${inbox} unread`}
+            countLabel={inboxLabel}
             {...place(INBOX)}
           />
           {screenerOn ? (
@@ -229,27 +254,13 @@ export function MailLeftPanel({
             </section>
           ) : null}
 
-          {!loading && !first && savedSearches.length > 0 ? (
-            <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
-              <NavSectionHeader label="Saved searches" />
-              {savedSearches.map((s) => (
-                <NavRow
-                  key={s.id}
-                  label={s.name}
-                  icon={<Funnel aria-hidden />}
-                  onSelect={() => onOpenSearch?.(s.query)}
-                  indicator={
-                    tabbedSearches.has(s.id) ? (
-                      <span title="Shown as a tab" className="flex text-muted-foreground">
-                        <PanelTop aria-hidden className="size-icon-sm" />
-                        <span className="sr-only">, shown as a tab</span>
-                      </span>
-                    ) : undefined
-                  }
-                />
-              ))}
-            </section>
-          ) : null}
+          {hideSaved ? null : (
+            <SavedSearches
+              searches={savedSearches}
+              tabbed={tabbedSearches}
+              onOpenSearch={onOpenSearch}
+            />
+          )}
         </nav>
       </div>
       {/* Pinned under the scrolling rows, as Tasks' and Notes' (MOD-140). Spam is
@@ -457,5 +468,39 @@ function Backfill({
         </Button>
       ) : null}
     </div>
+  );
+}
+
+/** Saved searches: each opens Mail's search on its query; one shown as a tab says so. */
+function SavedSearches({
+  searches,
+  tabbed,
+  onOpenSearch,
+}: {
+  searches: readonly SavedSearch[];
+  tabbed: ReadonlySet<string>;
+  onOpenSearch?: (query: string) => void;
+}) {
+  if (searches.length === 0) return null;
+  return (
+    <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
+      <NavSectionHeader label="Saved searches" />
+      {searches.map((s) => (
+        <NavRow
+          key={s.id}
+          label={s.name}
+          icon={<Funnel aria-hidden />}
+          onSelect={() => onOpenSearch?.(s.query)}
+          indicator={
+            tabbed.has(s.id) ? (
+              <span title="Shown as a tab" className="flex text-muted-foreground">
+                <PanelTop aria-hidden className="size-icon-sm" />
+                <span className="sr-only">, shown as a tab</span>
+              </span>
+            ) : undefined
+          }
+        />
+      ))}
+    </section>
   );
 }
