@@ -217,8 +217,10 @@ export function V4InviteBar({
           <b className="block text-md font-semibold text-foreground">{d.getDate()}</b>
         </span>
       </div>
-      <div className="min-w-48 flex-1">
-        <div className="font-semibold text-foreground">
+      {/* The date line never breaks ("14:00 – 15:00" stays one piece): when the row is
+          too narrow for it beside the buttons, the buttons wrap below instead. */}
+      <div className="flex-1">
+        <div className="font-semibold whitespace-nowrap text-foreground">
           <When info={info} struck={state === "cancelled"} />
         </div>
         <InviteWho info={info} note={note} clash={state === "default" && !!clash} />
