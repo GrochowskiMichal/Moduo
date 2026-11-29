@@ -51,7 +51,8 @@ pub struct Timing {
     pub throttle_ms: i64,
     /// The device copy is written this long after the first change since the last write.
     pub persist_ms: i64,
-    /// While offline, the server is tried again this often.
+    /// While offline, the server is tried again this often. The store schedules no retry itself:
+    /// the caller's timer (NT-7) calls `sync_now` this long after a read that left it offline.
     pub retry_ms: i64,
     /// A delete keeps a row out of older reads this long.
     pub gone_ttl_ms: i64,
@@ -60,7 +61,8 @@ pub struct Timing {
     /// Everything is read whole again at least this often: a delta never re-reads a row the
     /// server changed without a new stamp (a backfill with triggers off).
     pub full_read_ms: i64,
-    /// Grant feed changes that arrive together are handled once, after this (the caller's timer).
+    /// Grant feed changes that arrive together are handled once, after this. The caller's timer
+    /// (NT-7) waits it out before calling `run`; the store never sleeps.
     pub access_debounce_ms: i64,
 }
 
@@ -212,7 +214,6 @@ pub(crate) struct Inner {
     pub access_tasks: BTreeSet<String>,
     /// The last whole read of projects added or dropped one.
     pub projects_changed: bool,
-    pub hydrated: bool,
     pub syncing: bool,
     pub again: bool,
     pub disposed: bool,
@@ -236,6 +237,12 @@ pub struct Store<S> {
     open_wanted: Rc<Cell<bool>>,
     /// The last hold went: the copy is written.
     stop_wanted: Rc<Cell<bool>>,
+    /// The device copy went in (`store.ts` `hydrated ??= this.hydrate()`): every read awaits it.
+    hydrated: tokio::sync::OnceCell<()>,
+    /// Reads started, and the last one done (`u64::MAX`: stopped), so `sync_now` can wait for
+    /// the follow-up read it asked for.
+    pub(crate) sync_started: Cell<u64>,
+    pub(crate) sync_done: watch::Sender<u64>,
     inner: RefCell<Inner>,
     tx: watch::Sender<Arc<Snapshot>>,
 }
@@ -283,6 +290,9 @@ impl<S: TasksServer> Store<S> {
             holds,
             open_wanted,
             stop_wanted,
+            hydrated: tokio::sync::OnceCell::new(),
+            sync_started: Cell::new(0),
+            sync_done: watch::channel(0).0,
             inner: RefCell::new(inner),
             tx,
         };
@@ -313,7 +323,10 @@ impl<S: TasksServer> Store<S> {
         if disposed() {
             return;
         }
-        let _ = rx.wait_for(|s| s.loaded || s.error.is_some()).await;
+        // `dispose` publishes a snapshot too: a waiter lets go then.
+        let _ = rx
+            .wait_for(|s| s.loaded || s.error.is_some() || disposed())
+            .await;
     }
 
     pub fn is_disposed(&self) -> bool {
@@ -503,10 +516,12 @@ impl<S: TasksServer> Store<S> {
 
     /// Read the device copy into the tables, once. A copy from another version is read again
     /// from the server (its outbox stays in the file for NT-8).
+    /// Every caller waits for the one read: a read racing it never lands before the copy.
     pub async fn hydrate(&self) {
-        if std::mem::replace(&mut self.inner.borrow_mut().hydrated, true) {
-            return;
-        }
+        self.hydrated.get_or_init(|| self.hydrate_once()).await;
+    }
+
+    async fn hydrate_once(&self) {
         let Some(copies) = self.copies.clone() else {
             return;
         };
@@ -633,6 +648,9 @@ impl<S: TasksServer> Store<S> {
                 for t in i.tables.values_mut() {
                     t.replace_slice(|_| false, &[]);
                 }
+                drop(i);
+                // Due again: the next `run` writes it whole.
+                self.mark_dirty();
             }
         }
     }

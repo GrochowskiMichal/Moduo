@@ -48,27 +48,44 @@ impl<S: TasksServer> Store<S> {
 
     /// One read at a time: one asked for while another runs follows it, once.
     pub(super) async fn sync(&self, kind: Kind) {
-        {
+        let wait_for = {
             let mut i = self.inner.borrow_mut();
             if i.disposed {
                 return;
             }
             if i.syncing {
                 i.again = true;
-                return;
+                // Resolve once the follow-up read (the next one to start) is done.
+                Some(self.sync_started.get() + 1)
+            } else {
+                i.syncing = true;
+                None
             }
-            i.syncing = true;
+        };
+        if let Some(target) = wait_for {
+            let mut rx = self.sync_done.subscribe();
+            let _ = rx.wait_for(|done| *done >= target).await;
+            return;
         }
         let mut kind = kind;
         loop {
+            self.sync_started.set(self.sync_started.get() + 1);
             self.sync_once(kind).await;
             let mut i = self.inner.borrow_mut();
             if i.again && !i.disposed {
                 i.again = false;
                 kind = Kind::Quiet;
+                self.sync_done.send_replace(self.sync_started.get());
                 continue;
             }
             i.syncing = false;
+            let done = if i.disposed {
+                u64::MAX
+            } else {
+                self.sync_started.get()
+            };
+            drop(i);
+            self.sync_done.send_replace(done);
             break;
         }
     }
@@ -93,13 +110,18 @@ impl<S: TasksServer> Store<S> {
         };
         // The grant feed's starting point is taken before the tables are read, so a change made
         // while they load is still seen by the next read.
-        if feed_first {
-            self.read_access_feed().await;
-        }
-        let read = if delta {
-            self.read_changes(started).await
+        let tables = async {
+            if delta {
+                self.read_changes(started).await
+            } else {
+                self.read_first(started).await
+            }
+        };
+        // Together (`store.ts`): the feed's read is sent first, so its start predates the tables'.
+        let read = if feed_first {
+            join(self.read_access_feed(), tables).await.1
         } else {
-            self.read_first(started).await
+            tables.await
         };
         if let Err(e) = read {
             self.on_read_failed(e);
