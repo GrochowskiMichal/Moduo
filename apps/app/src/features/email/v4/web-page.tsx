@@ -123,6 +123,7 @@ function WebRow({
   const when = Number.isNaN(at) ? "" : formatRowTime(at, nowMs);
   const subject = r.subject || "(No subject)";
   const flags = links.map((l) => `${FLAG[l.kind].word}: ${l.title}`);
+  const [allFlags, setAllFlags] = useState(false);
   return (
     <div
       role="option"
@@ -162,18 +163,23 @@ function WebRow({
         ) : null}
         {links.length > 0 ? (
           <span data-row-flags className="mt-1 flex min-w-0 flex-wrap gap-1.5">
-            {links.slice(0, WEB_FLAGS_SHOWN).map((l) => (
+            {(allFlags ? links : links.slice(0, WEB_FLAGS_SHOWN)).map((l) => (
               <LinkFlag key={`${l.kind}:${l.id}`} link={l} onOpen={() => onOpenEntity?.(l)} />
             ))}
-            {links.length > WEB_FLAGS_SHOWN ? (
-              <span
-                aria-hidden
+            {!allFlags && links.length > WEB_FLAGS_SHOWN ? (
+              <button
+                type="button"
                 data-flag-more
+                aria-label={`Show ${links.length - WEB_FLAGS_SHOWN} more links`}
                 title={flags.slice(WEB_FLAGS_SHOWN).join("\n")}
-                className="inline-flex h-(--ctrl-h-xs) items-center rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setAllFlags(true);
+                }}
+                className="inline-flex h-(--ctrl-h-xs) items-center rounded-sm bg-state-hover px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-state-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 +{links.length - WEB_FLAGS_SHOWN}
-              </span>
+              </button>
             ) : null}
           </span>
         ) : null}

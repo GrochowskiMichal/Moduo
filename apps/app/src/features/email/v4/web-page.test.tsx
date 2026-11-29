@@ -129,6 +129,11 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     expect(ana.querySelectorAll("button[data-flag]")).toHaveLength(3);
     expect(ana.querySelector("[data-flag-more]")?.textContent).toBe("+4");
     expect(ana.getAttribute("aria-label")).toContain("Note: Note 7");
+    // +4 shows the rest, each one opening what it links to.
+    fireEvent.click(within(ana).getByRole("button", { name: "Show 4 more links" }));
+    await tick();
+    expect(ana.querySelectorAll("button[data-flag]")).toHaveLength(7);
+    expect(ana.querySelector("[data-flag-more]")).toBeNull();
   });
 
   it("a ?thread= deep link selects its conversation", async () => {
