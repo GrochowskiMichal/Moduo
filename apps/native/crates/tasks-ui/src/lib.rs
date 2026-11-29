@@ -29,6 +29,7 @@ pub mod repeat_editor;
 pub mod row;
 mod row_extras;
 mod row_menu;
+pub mod saved_views;
 pub mod states;
 pub mod statuses_dialog;
 pub mod time_view;
