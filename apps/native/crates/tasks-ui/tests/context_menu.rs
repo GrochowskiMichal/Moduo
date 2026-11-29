@@ -21,7 +21,6 @@ use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, App, Context, Entity, KeyBinding, TestAppContext,
     Window,
 };
-use moduo_ui::primitives::{Button, DropdownMenu, MenuItem, MenuModel, TextField};
 
 fn bucket(id: &str, name: &str) -> Bucket {
     Bucket {
@@ -92,30 +91,6 @@ impl Render for Host {
     }
 }
 
-/// A field and a menu the list hosts (an inline edit, a row's menu).
-struct Surfaces {
-    field: Entity<TextField>,
-}
-
-impl Render for Surfaces {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .gap_4()
-            .child(div().w_64().child(self.field.clone()))
-            .child(DropdownMenu::new(
-                "row-menu",
-                Button::new("row-menu-btn", "More"),
-                |_, _| {
-                    MenuModel::new(vec![
-                        MenuItem::action("rename", "Rename"),
-                        MenuItem::action("dup", "Duplicate"),
-                    ])
-                },
-            ))
-    }
-}
-
 fn bind(cx: &mut App) {
     let p = format!("{KEY_CONTEXT} && !Input");
     cx.bind_keys([
@@ -168,14 +143,6 @@ fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, 
     })
     .unwrap();
     cx.run_until_parked();
-}
-
-fn press(cx: &mut TestAppContext, h: AnyWindowHandle, key: &str) {
-    act(cx, h, |w, cx| w.press(key, cx));
-}
-
-fn cursor(cx: &mut TestAppContext, host: &Entity<Host>) -> Option<String> {
-    host.read_with(cx, |h, _| h.plan.cursor().map(str::to_string))
 }
 
 use moduo_contracts::vocab::TaskStatus;
@@ -250,13 +217,13 @@ fn a_done_row_offers_mark_not_done(cx: &mut TestAppContext) {
     right_click(cx, h, "task-t2");
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        assert_eq!(w.find("row-done").label().as_deref(), Some("Mark not done"));
+        assert_eq!(w.find("row-done").label(), Some("Mark not done"));
     })
     .unwrap();
     right_click(cx, h, "task-t1");
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        assert_eq!(w.find("row-done").label().as_deref(), Some("Mark done"));
+        assert_eq!(w.find("row-done").label(), Some("Mark done"));
     })
     .unwrap();
 }

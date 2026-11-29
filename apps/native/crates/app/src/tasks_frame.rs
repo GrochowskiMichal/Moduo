@@ -100,6 +100,8 @@ pub struct TasksFrame {
     /// The List's rows when the cursor was last settled, and the place and load state then.
     settled_rows: Vec<String>,
     settled_key: (String, bool),
+    /// Edit rights to Tasks in this workspace.
+    can_edit: bool,
 }
 
 /// Views that keep a task selected (the backstop); Focus and Upcoming may keep none.
@@ -129,10 +131,22 @@ impl TasksFrame {
         let s = snapshot.clone();
         let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
         let this = cx.weak_entity();
+        let writer = this.clone();
         list.update(cx, |l, _| {
             l.on_cursor(move |id, _, cx| {
                 this.update(cx, |f, cx| f.select(id, cx)).ok();
-            })
+            });
+            // The List's writes run as Tasks commands on the stores' thread (NT-17).
+            l.on_intent(move |intent, _, cx| {
+                let Some(f) = writer.upgrade() else { return };
+                let (user, ws, can_edit) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.act(&user, &ws, can_edit, intent);
+                }
+            });
         });
         let mut frame = Self {
             user: user.into(),
@@ -146,9 +160,16 @@ impl TasksFrame {
             _feed: None,
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
+            can_edit: true,
         };
         frame.open_workspace(workspace, cx);
         frame
+    }
+
+    /// Edit rights to Tasks here (the workspace's access): without them the List writes nothing.
+    pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
+        self.can_edit = can_edit;
+        self.list.update(cx, |l, cx| l.set_can_edit(can_edit, cx));
     }
 
     /// The place the centre shows.

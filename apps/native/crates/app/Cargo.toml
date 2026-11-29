@@ -17,6 +17,8 @@ moduo-sync-kernel = { path = "../sync-kernel" }
 moduo-tasks-store = { path = "../tasks-store" }
 moduo-tasks-core = { path = "../tasks-core" }
 moduo-tasks-ui = { path = "../tasks-ui" }
+moduo-tasks-commands = { path = "../tasks-commands" }
+moduo-contracts = { path = "../contracts" }
 moduo-realtime = { path = "../realtime" }
 jiff = "=1.0.3"
 futures = "0.3"
@@ -33,4 +35,3 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 moduo-ui = { workspace = true, features = ["test-support"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 moduo-realtime = { path = "../realtime", features = ["testing"] }
-moduo-contracts = { path = "../contracts" }

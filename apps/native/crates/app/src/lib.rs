@@ -16,6 +16,7 @@ pub mod sync_status;
 pub mod tasks_data;
 pub mod tasks_engine;
 pub mod tasks_frame;
+pub mod tasks_ops;
 pub mod window;
 pub mod workspaces;
 
@@ -82,16 +83,8 @@ pub fn run() {
         let (engine, mut refusals) = tasks_engine::TasksEngine::start(outboxes);
         cx.set_global(engine);
         cx.spawn(async move |cx| {
-            while let Some(tasks_engine::StoreEvent::Refused { title, why }) = refusals.recv().await
-            {
-                cx.update(|cx| {
-                    moduo_ui::primitives::toast(
-                        cx,
-                        moduo_ui::primitives::Toast::new(title)
-                            .description(why)
-                            .kind(moduo_ui::primitives::ToastKind::Error),
-                    );
-                });
+            while let Some(event) = refusals.recv().await {
+                cx.update(|cx| tasks_ops::show(event, cx));
             }
         })
         .detach();

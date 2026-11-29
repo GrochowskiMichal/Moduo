@@ -49,6 +49,14 @@ pub struct LiveConfig {
 pub enum StoreEvent {
     /// A queued write the server refused: a toast, in the server's words.
     Refused { title: String, why: String },
+    /// A command's toast (NT-17).
+    Toast {
+        title: String,
+        description: Option<String>,
+        error: bool,
+    },
+    /// "Task deleted · Undo": pressing it sends `id` back (`TasksEngine::undo`).
+    Undo { id: u64, label: String },
 }
 
 enum Cmd {
@@ -69,6 +77,13 @@ enum Cmd {
         user: String,
         done: oneshot::Sender<()>,
     },
+    Act {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        intent: moduo_tasks_ui::list::ListIntent,
+    },
+    Undo(u64),
 }
 
 /// The handle the app holds (a global): commands go to the stores' thread.
@@ -131,6 +146,27 @@ impl TasksEngine {
         rx
     }
 
+    /// A List write for this person and workspace's store (NT-17).
+    pub fn act(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        intent: moduo_tasks_ui::list::ListIntent,
+    ) {
+        let _ = self.tx.send(Cmd::Act {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            intent,
+        });
+    }
+
+    /// The Undo of an offered toast, once.
+    pub fn undo(&self, id: u64) {
+        let _ = self.tx.send(Cmd::Undo(id));
+    }
+
     /// Read the server now (the status's retry click).
     pub fn sync_now(&self, user: &str, workspace: &str) {
         let _ = self.tx.send(Cmd::SyncNow {
@@ -172,6 +208,7 @@ pub fn engine(cx: &App) -> Option<TasksEngine> {
 }
 
 struct Running {
+    commands: crate::tasks_ops::Commands,
     store: Rc<Store<Client>>,
     wake: Rc<Notify>,
     tasks: Vec<JoinHandle<()>>,
@@ -183,6 +220,7 @@ struct Engine {
     stores: HashMap<(String, String), Running>,
     sockets: HashMap<String, moduo_realtime::Client>,
     data_dir: Option<PathBuf>,
+    undos: Rc<crate::tasks_ops::Undos>,
 }
 
 async fn serve(
@@ -219,6 +257,36 @@ async fn serve(
                         store.sync_now().await;
                         wake.notify_one();
                     });
+                }
+            }
+            Cmd::Act {
+                user,
+                workspace,
+                can_edit,
+                intent,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    let task = match &intent {
+                        moduo_tasks_ui::list::ListIntent::ToggleDone(id) => r
+                            .store
+                            .snapshot()
+                            .tasks
+                            .iter()
+                            .find(|t| &t.id == id)
+                            .cloned(),
+                        _ => None,
+                    };
+                    spawn_local(
+                        async move { crate::tasks_ops::run(&commands, task, intent).await },
+                    );
+                }
+            }
+            Cmd::Undo(id) => {
+                let undo = engine.borrow().undos.take(id);
+                if let Some(undo) = undo {
+                    spawn_local(undo());
                 }
             }
             Cmd::Token(token) => {
@@ -319,6 +387,11 @@ fn open(
             )
         })
         .clone();
+    let server = Rc::new(moduo_tasks_commands::ClientServer {
+        client: client.clone(),
+        user_id: user.clone(),
+        tz: TimeZone::system(),
+    });
     let store = Store::shared(
         client,
         &user,
@@ -331,6 +404,18 @@ fn open(
         },
     );
     let hold = store.acquire();
+    let commands = moduo_tasks_commands::TaskCommands::new(moduo_tasks_commands::CommandContext {
+        store: store.clone(),
+        server,
+        user_id: user.clone(),
+        workspace_id: workspace.clone(),
+        can_edit: true,
+        notifier: Rc::new(crate::tasks_ops::EngineNotifier {
+            events: events.clone(),
+            undos: e.undos.clone(),
+        }),
+        tz: TimeZone::system(),
+    });
     let wake = Rc::new(Notify::new());
     let mut channels = TasksLive::open(&socket, &workspace, &user);
     let pump = {
@@ -350,6 +435,7 @@ fn open(
     e.stores.insert(
         key,
         Running {
+            commands,
             store,
             wake,
             tasks: vec![pump, driver, feeder],

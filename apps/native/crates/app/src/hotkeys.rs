@@ -168,6 +168,27 @@ pub const BINDINGS: &[Binding] = &[
         ["escape"],
         moduo_tasks_ui::keys::ClearCursor
     ),
+    binding!(
+        "tasks.toggle-done",
+        Tasks,
+        "Mark done or not done",
+        ["space", "x"],
+        moduo_tasks_ui::keys::ToggleDone
+    ),
+    binding!(
+        "tasks.edit",
+        Tasks,
+        "Rename",
+        ["e"],
+        moduo_tasks_ui::keys::EditTitle
+    ),
+    binding!(
+        "tasks.delete",
+        Tasks,
+        "Delete",
+        ["cmd-backspace", "cmd-delete"],
+        moduo_tasks_ui::keys::DeleteTask
+    ),
 ];
 
 impl Binding {

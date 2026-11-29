@@ -185,7 +185,11 @@ impl Chrome {
             }
         } else if let Some(frame) = &self.tasks {
             let id = ws.id.clone();
-            frame.update(cx, |f, cx| f.open_workspace(&id, cx));
+            let can_edit = can_edit_tasks(&ws);
+            frame.update(cx, |f, cx| {
+                f.open_workspace(&id, cx);
+                f.set_can_edit(can_edit, cx);
+            });
         }
         if !self.visible().iter().any(|r| Some(r.module) == self.active) {
             self.active = self.visible().first().map(|r| r.module);
@@ -226,7 +230,12 @@ impl Chrome {
             Some(f) => f.clone(),
             None => {
                 let (user, ws) = (self.person.id.clone(), self.workspace().id.clone());
-                let f = cx.new(|cx| crate::tasks_frame::TasksFrame::new(&user, &ws, cx));
+                let can_edit = can_edit_tasks(self.workspace());
+                let f = cx.new(|cx| {
+                    let mut f = crate::tasks_frame::TasksFrame::new(&user, &ws, cx);
+                    f.set_can_edit(can_edit, cx);
+                    f
+                });
                 self.tasks = Some(f.clone());
                 f
             }
@@ -573,3 +582,11 @@ pub fn window_actions<E: InteractiveElement>(el: E) -> E {
 
 #[allow(unused)]
 fn _assert_gpui(_: gpui::Pixels) {}
+
+/// Edit rights to Tasks in a workspace (a viewer sees the List's write controls disabled).
+fn can_edit_tasks(ws: &crate::workspaces::Workspace) -> bool {
+    matches!(
+        ws.access(Module::Tasks),
+        crate::workspaces::Access::Edit | crate::workspaces::Access::Admin
+    )
+}
