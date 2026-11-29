@@ -138,9 +138,11 @@ function rowExtras(key: V4PlaceKey, row: MailThreadRow, nowMs: number): MailRowE
       return { place: { id: "back", text: backText(row.snoozedUntilMs, nowMs), hot } };
     }
     case "followups": {
-      if (row.followUpAtMs == null) return who ? { who } : null;
+      // Waiting on a reply: the newest message is yours ("You: Here are the three…").
+      const snippet = row.snippet ? `You: ${row.snippet}` : undefined;
+      if (row.followUpAtMs == null) return { who, snippet };
       const f = followUpText(row.followUpAtMs, nowMs);
-      return { who, place: { id: "followup", text: f.text, hot: f.hot } };
+      return { who, snippet, place: { id: "followup", text: f.text, hot: f.hot } };
     }
     case "drafts":
       return who ? { who } : null;
@@ -249,10 +251,13 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 export function backfillLines(
   account: MailAccount,
   nowMs: number,
+  /** More than one account's history ends this Archive: each line names its account. */
+  named = false,
 ): { missing: string; progress: number | null; bringing: string | null } | null {
   const floor = historyFloor(account, nowMs);
   if (floor === null) return null;
-  const missing = `Mail before ${monthYear(floor)} isn't on this computer`;
+  const whose = named ? `${account.displayName || account.address}'s mail` : "Mail";
+  const missing = `${whose} before ${monthYear(floor)} isn't on this computer`;
   const c = account.backfillCounts;
   if (account.syncState !== "backfilling" && !c) return { missing, progress: null, bringing: null };
   const progress = c && c.total > 0 ? c.done / c.total : account.backfillProgress;

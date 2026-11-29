@@ -70,6 +70,10 @@ describe("the end of Archive (AC60)", () => {
       bringing: null,
     });
     expect(backfillLines(account({ historyDepth: "everything" }), NOW)).toBeNull();
+    // With two accounts' ends in one Archive, each names its account.
+    expect(backfillLines(account({ historyDepth: "twelveMonths" }), NOW, true)?.missing).toBe(
+      "Northwind Studio's mail before Nov 2024 isn't on this computer",
+    );
   });
 
   it("says how far history has come while it comes in", () => {

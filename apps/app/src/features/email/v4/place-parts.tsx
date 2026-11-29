@@ -59,13 +59,15 @@ export function V4PlaceEmpty({ place }: { place: V4PlaceKey }) {
 function AccountHistory({
   account,
   nowMs,
+  named,
   onLoadMore,
 }: {
   account: MailAccount;
   nowMs: number;
+  named: boolean;
   onLoadMore?: (accountId: string) => void;
 }) {
-  const lines = backfillLines(account, nowMs);
+  const lines = backfillLines(account, nowMs, named);
   if (!lines) return null;
   return (
     <div
@@ -92,7 +94,8 @@ function AccountHistory({
   );
 }
 
-/** The end of Archive for every account it shows (AC60). */
+/** The end of Archive for every account it shows whose older mail isn't here (AC60);
+ *  with more than one, each names its account. */
 export function V4ArchiveHistory({
   accounts,
   nowMs,
@@ -107,7 +110,13 @@ export function V4ArchiveHistory({
   return (
     <>
       {shown.map((a) => (
-        <AccountHistory key={a.id} account={a} nowMs={nowMs} onLoadMore={onLoadMore} />
+        <AccountHistory
+          key={a.id}
+          account={a}
+          nowMs={nowMs}
+          named={shown.length > 1}
+          onLoadMore={onLoadMore}
+        />
       ))}
     </>
   );

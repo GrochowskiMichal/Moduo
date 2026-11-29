@@ -144,7 +144,12 @@ export function v4PlacesParts(d: {
       ? { ...input, args: { ...input.args, mailboxId: `${f.accountId}:custom` } }
       : input;
     const res = await apply(next);
-    if (f) for (const id of input.threadIds) f.members.add(id);
+    // One folder at a time: moving in takes it out of any other folder you made.
+    if (f)
+      for (const id of input.threadIds) {
+        for (const other of folders.values()) other.members.delete(id);
+        f.members.add(id);
+      }
     if (input.kind === "done") for (const id of input.threadIds) doneAt.set(id, d.now());
     return res;
   };

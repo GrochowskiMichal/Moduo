@@ -462,10 +462,10 @@ function SlotButton({
       title={`${label} (${hint})`}
       onClick={stop(onClick)}
       className={cn(
-        "inline-flex h-(--ctrl-h-xs) cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-foreground",
+        "inline-flex h-(--ctrl-h-xs) cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium",
         primary
-          ? "bg-state-active hover:bg-state-active-hover"
-          : "ring-1 ring-hairline ring-inset hover:bg-state-hover",
+          ? "bg-state-active text-foreground hover:bg-state-active-hover"
+          : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
       )}
     >
       {label}

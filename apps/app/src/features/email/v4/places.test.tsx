@@ -283,9 +283,24 @@ describe("empty lines (2a:places-empty)", () => {
   });
 });
 
+async function scopeNorthwind() {
+  fireEvent.click(within(places()).getByRole("button", { name: /^Northwind Studio/ }));
+  await settle();
+}
+
 describe("the end of an account's Archive (AC60)", () => {
+  it("all accounts together: only the account missing older mail, as drawn", async () => {
+    await mount();
+    fireEvent.click(within(footer()).getByRole("button", { name: "Archived" }));
+    await settle(20);
+    const ends = [...list().querySelectorAll<HTMLElement>("[data-archive-history]")];
+    expect(ends.map((e) => e.dataset.archiveHistory)).toEqual(["acc-northwind"]);
+    expect(ends[0]?.textContent).toContain("Mail before Sep 2023 isn't on this computer");
+  });
+
   it("says what isn't on this computer, with Load more history", async () => {
     await mount();
+    await scopeNorthwind();
     fireEvent.click(within(footer()).getByRole("button", { name: "Archived" }));
     await settle(20);
     const end = list().querySelector<HTMLElement>("[data-archive-history='acc-northwind']")!;
@@ -297,6 +312,7 @@ describe("the end of an account's Archive (AC60)", () => {
 
   it('shows how far it has come: "Bringing in 2021–2023: 4,120 of 9,800"', async () => {
     await mount(["backfill"]);
+    await scopeNorthwind();
     fireEvent.click(within(footer()).getByRole("button", { name: "Archived" }));
     await settle(20);
     const end = list().querySelector<HTMLElement>("[data-archive-history='acc-northwind']")!;
@@ -367,10 +383,19 @@ describe("Move and folders (AC59)", () => {
     });
     expect(archive.rows.some((r) => r.threadId === "v4:t5")).toBe(true);
 
-    await engine.renameFolder?.({ mailboxId: "acc-northwind:folder:invoices-2026", name: "2027" });
-    expect(
-      (await engine.listMailboxes("acc-northwind")).some((b) => b.path === "Invoices/2027"),
-    ).toBe(true);
+    // Rename in place: the row shows the path; what's typed names the folder itself.
+    const nested = within(places()).getByRole("button", { name: "Invoices / 2026 options" });
+    fireEvent.keyDown(nested, { key: "Enter" });
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+    await settle();
+    const field = document.querySelector<HTMLInputElement>("[data-slot='nav-row-input']")!;
+    fireEvent.change(field, { target: { value: "Invoices / 2027" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await settle(20);
+    const paths = (await engine.listMailboxes("acc-northwind")).map((b) => b.path);
+    expect(paths).toContain("Invoices/2027");
+    within(places()).getByText("Invoices / 2027");
   });
 
   it("with v4 off, Move is today's dialog (AC72)", async () => {

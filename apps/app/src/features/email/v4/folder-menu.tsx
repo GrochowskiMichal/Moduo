@@ -28,6 +28,9 @@ export type FolderOps = {
 export const folderLabel = (b: Pick<MailMailbox, "name" | "path" | "role">) =>
   b.role === "custom" && b.path ? b.path.split("/").join(" / ") : b.name;
 
+/** "Invoices / 2027" typed over the path names the folder "2027". */
+export const leafName = (typed: string) => typed.split("/").at(-1)?.trim() ?? typed.trim();
+
 /** What deleting says about the mail in it. */
 export function deleteFolderLine(b: Pick<MailMailbox, "total">, account: string): string {
   if (b.total === 0) return "It's empty. Nothing else changes.";
@@ -42,7 +45,8 @@ export function useFolderMenu(ops: FolderOps, account: string) {
     if (b.role !== "custom") return {};
     const { onRenameFolder: rename, onDeleteFolder: remove } = ops;
     return {
-      onRename: rename ? (name: string) => rename(b.id, name) : undefined,
+      // The row shows the whole path ("Invoices / 2026"); a rename names the folder itself.
+      onRename: rename ? (name: string) => rename(b.id, leafName(name)) : undefined,
       menu:
         rename || remove
           ? (kit: MenuKit) => (

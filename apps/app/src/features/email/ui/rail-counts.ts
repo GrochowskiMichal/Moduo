@@ -95,10 +95,13 @@ async function readCounts(
       ? rows(engine, SET_ASIDE).catch(() => [] as MailThreadRow[])
       : Promise.resolve([] as MailThreadRow[]),
   ]);
+  // The count is the due ones: Follow-ups may also list the reminders still to come
+  // (MV4-9, "Remind Thu"), which the count and the dot leave out.
+  const due = followups.filter((r) => r.followUpAtMs != null && r.followUpAtMs <= nowMs).length;
   return {
     snoozed: snoozed.length,
-    followups: followups.length,
-    followupsDue: followups.filter((r) => r.followUpAtMs != null && r.followUpAtMs <= nowMs).length,
+    followups: due,
+    followupsDue: due,
     newSenders: newSenders.length,
     setAside: aside.length,
     subscriptions: groupBySender(newsletters).length,

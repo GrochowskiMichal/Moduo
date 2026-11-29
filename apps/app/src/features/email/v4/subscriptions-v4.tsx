@@ -4,6 +4,8 @@
 // opened ("Weekly, opened 2 of 10"), and one Unsubscribe each. With v4 off, today's view
 // (AC72).
 
+import type { ReactNode } from "react";
+
 import { Button } from "@/components/ui/button";
 import { initialsOf } from "@/lib/initials";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
@@ -160,6 +162,8 @@ export function V4Subscriptions({
 /** The page's Subscriptions: v4's rows, or today's view with v4 off (AC72). */
 export function SubscriptionsSlot(p: {
   v4: boolean;
+  /** The mailto unsubscribe's question, above the list. */
+  confirm?: ReactNode;
   rows: readonly MailThreadRow[];
   nowMs: number;
   facts?: (threadId: string) => NewsletterFacts | null;
@@ -169,15 +173,19 @@ export function SubscriptionsSlot(p: {
 }) {
   if (p.v4)
     return (
-      <V4Subscriptions
-        rows={p.rows}
-        facts={p.facts}
-        unsubscribed={p.unsubscribed}
-        onUnsubscribe={p.onUnsubscribe}
-      />
+      <>
+        {p.confirm}
+        <V4Subscriptions
+          rows={p.rows}
+          facts={p.facts}
+          unsubscribed={p.unsubscribed}
+          onUnsubscribe={p.onUnsubscribe}
+        />
+      </>
     );
   return (
     <div className="pane-scroll min-h-0 flex-1 overflow-y-auto">
+      {p.confirm}
       <SubscriptionsView
         rows={p.rows}
         nowMs={p.nowMs}

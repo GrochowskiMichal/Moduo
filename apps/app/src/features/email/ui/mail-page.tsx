@@ -570,12 +570,14 @@ export function MailPage({
 
   const openSubscriptions = async () => {
     if (!engine) return;
-    const page = await engine.listThreads({
-      // v4 counts what you opened across all your mail (MV4-9).
-      view: { kind: "unified", role: v4 ? "all" : "inbox" },
-      tab: { kind: "newsletters" },
-      limit: 500,
-    });
+    const read = (role: "all" | "inbox") =>
+      engine.listThreads({
+        view: { kind: "unified", role },
+        tab: { kind: "newsletters" },
+        limit: 500,
+      });
+    // v4 counts what you opened across all your mail (MV4-9); the Inbox if that can't be read.
+    const page = await (v4 ? read("all").catch(() => read("inbox")) : read("inbox"));
     setFiles(false);
     setSubs(page.rows);
   };
@@ -766,23 +768,21 @@ export function MailPage({
             }
             if (subs) {
               return (
-                <>
-                  {subsUnsub.confirm}
-                  <SubscriptionsSlot
-                    v4={v4}
-                    rows={subs}
-                    nowMs={now()}
-                    facts={(id) => v4r.world.extras(id)?.newsletter ?? null}
-                    unsubscribed={subsUnsub.unsubscribed}
-                    onUnsubscribe={(g) => void subsUnsub.unsubscribe(g.email, g.threadIds)}
-                    onDoneAll={(g) => {
-                      void shell.current?.act("done", g.threadIds);
-                      setSubs(
-                        (rows) => rows?.filter((r) => !g.threadIds.includes(r.threadId)) ?? null,
-                      );
-                    }}
-                  />
-                </>
+                <SubscriptionsSlot
+                  v4={v4}
+                  confirm={subsUnsub.confirm}
+                  rows={subs}
+                  nowMs={now()}
+                  facts={(id) => v4r.world.extras(id)?.newsletter ?? null}
+                  unsubscribed={subsUnsub.unsubscribed}
+                  onUnsubscribe={(g) => void subsUnsub.unsubscribe(g.email, g.threadIds)}
+                  onDoneAll={(g) => {
+                    void shell.current?.act("done", g.threadIds);
+                    setSubs(
+                      (rows) => rows?.filter((r) => !g.threadIds.includes(r.threadId)) ?? null,
+                    );
+                  }}
+                />
               );
             }
             // An empty list: inbox zero's next tabs, else a blank reader (spec §4, AC22).
