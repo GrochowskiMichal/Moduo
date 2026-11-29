@@ -31,7 +31,11 @@
 -- read rule (the EXISTS inherits whatever it says), a relation's ends differ,
 -- and no task sits in a bucket of another workspace.
 -- rls_set_parity_task_children.test.sql checks every row against the old
--- functions. Each fk inside an EXISTS is table-qualified: a bare name would
+-- functions. The bucket-in-workspace premise is checked here, at apply
+-- time; a later system write (share.bypass, no actor) could break it for one
+-- task, and then that task's children would show to whoever can open its
+-- bucket, exactly as tasks_read already shows the task itself.
+-- Each fk inside an EXISTS is table-qualified: a bare name would
 -- bind to tasks first if tasks ever had a column of that name.
 
 -- Swapping a policy takes the table's ACCESS EXCLUSIVE lock: give up rather
@@ -52,6 +56,12 @@ BEGIN
        WHERE schemaname = 'public' AND tablename = 'tasks' AND permissive = 'PERMISSIVE'
          AND cmd IN ('SELECT', 'ALL')) <> 1 THEN
     RAISE EXCEPTION 'RLS-2: tasks has a permissive read rule besides tasks_read; re-derive the child rules';
+  END IF;
+  -- The EXISTS inherits restrictive rules too: today only app_tokens_refused.
+  IF (SELECT coalesce(array_agg(policyname::text ORDER BY policyname), '{}') FROM pg_policies
+       WHERE schemaname = 'public' AND tablename = 'tasks' AND permissive = 'RESTRICTIVE')
+     IS DISTINCT FROM ARRAY['app_tokens_refused'] THEN
+    RAISE EXCEPTION 'RLS-2: tasks'' restrictive rules changed; re-derive the child rules';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint
                   WHERE conrelid = 'public.task_relations'::regclass AND conname = 'task_relations_not_self'

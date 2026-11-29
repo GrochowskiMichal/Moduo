@@ -294,6 +294,10 @@ INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status) 
   (test.id('H-open'), test.id('WH'), test.id('H-shared'), test.id('O1'), 'In the shared project', 'todo'),
   (test.id('H-hidden'), test.id('WH'), test.id('H-private'), test.id('O1'), 'In the private project', 'todo'),
   (test.id('H-trashed'), test.id('WH'), test.id('H-shared'), test.id('O1'), 'Trashed', 'todo');
+INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status) VALUES
+  (test.id('H-open2'), test.id('WH'), test.id('H-shared'), test.id('O1'), 'Second open task', 'todo');
+INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('WZ'), test.id('O1'), 'No Tasks for E');
+INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES (test.id('WZ'), test.id('E'), 'member');
 UPDATE public.tasks SET deleted_at = now() WHERE id = test.id('H-trashed');
 DELETE FROM public.resource_grants WHERE workspace_id = test.id('WH');
 INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by) VALUES
@@ -307,6 +311,23 @@ INSERT INTO public.task_reminders (id, workspace_id, task_id, user_id, kind) VAL
   (test.id('M-v'), test.id('WH'), test.id('H-open'), test.id('V'), 'day_before');
 INSERT INTO public.task_waiting (id, workspace_id, task_id, kind, label) VALUES
   (test.id('W-trashed'), test.id('WH'), test.id('H-trashed'), 'text', 'On a trashed task');
+-- Rows filed under a workspace where E can't read Tasks (WZ, where E's role
+-- lost tasks.*), on a task E can read in WH: the rules with a workspace term
+-- hide them, the rules without one still show them.
+UPDATE public.workspace_members SET perms = ARRAY(SELECT p FROM unnest(perms) p WHERE p NOT LIKE 'tasks.%')
+ WHERE user_id = test.id('E') AND workspace_id = test.id('WZ');
+INSERT INTO public.task_completions (id, workspace_id, task_id, user_id, cycle_key) VALUES
+  (test.id('Z-completion'), test.id('WZ'), test.id('H-open'), test.id('E'), 'elsewhere');
+INSERT INTO public.task_relations (id, workspace_id, blocker_task_id, blocked_task_id) VALUES
+  (test.id('Z-relation'), test.id('WZ'), test.id('H-open'), test.id('H-open2'));
+INSERT INTO public.task_time_entries (id, workspace_id, task_id, user_id, kind, seconds) VALUES
+  (test.id('Z-entry'), test.id('WZ'), test.id('H-open'), test.id('E'), 'adjustment', 60);
+INSERT INTO public.task_sessions (id, workspace_id, task_id, user_id, starts_at, ends_at) VALUES
+  (test.id('Z-session'), test.id('WZ'), test.id('H-open'), test.id('E'), now(), now() + interval '1 hour');
+INSERT INTO public.task_waiting (id, workspace_id, task_id, kind, label) VALUES
+  (test.id('Z-waiting'), test.id('WZ'), test.id('H-open'), 'text', 'Filed elsewhere');
+INSERT INTO public.task_reminders (id, workspace_id, task_id, user_id, kind) VALUES
+  (test.id('Z-reminder'), test.id('WZ'), test.id('H-open'), test.id('E'), 'hour_before');
 SET LOCAL session_replication_role = origin;
 
 CREATE FUNCTION test.sees(p_who text, p_table text, p_name text) RETURNS boolean LANGUAGE sql AS $$
@@ -319,6 +340,12 @@ SELECT test.ok(test.sees('E', 'task_reminders', 'M-e') AND NOT test.sees('E', 't
   'a reminder is its person''s alone, even on a task both can read');
 SELECT test.ok(test.sees('E', 'task_waiting', 'W-trashed'),
   'a child of a trashed task stays readable to whoever could read the task (callers filter deleted_at)');
+SELECT test.ok(NOT test.sees('E', 'task_completions', 'Z-completion') AND NOT test.sees('E', 'task_relations', 'Z-relation')
+           AND NOT test.sees('E', 'task_time_entries', 'Z-entry'),
+  'completions, relations and time entries filed where E can''t read Tasks stay hidden, on a task E can read');
+SELECT test.ok(test.sees('E', 'task_sessions', 'Z-session') AND test.sees('E', 'task_waiting', 'Z-waiting')
+           AND test.sees('E', 'task_reminders', 'Z-reminder'),
+  'sessions, waiting lines and reminders have no workspace term: the task decides');
 
 -- The rules really are the set-based ones: each reaches its task through an
 -- EXISTS on tasks, and no per-row access function is left in them.
@@ -352,3 +379,10 @@ SELECT test.ok(bool_and(has_table_privilege('authenticated', t, 'SELECT'))
 SELECT test.ok(has_table_privilege('authenticated', 'public.task_relations', 'INSERT')
                AND has_table_privilege('authenticated', 'public.task_relations', 'DELETE'),
   'authenticated keeps INSERT and DELETE on task_relations (its write rules decide)');
+SELECT test.ok(NOT has_table_privilege('authenticated', 'public.task_relations', 'UPDATE')
+               AND NOT bool_or(has_table_privilege('authenticated', t, 'INSERT') OR has_table_privilege('authenticated', t, 'UPDATE')
+                               OR has_table_privilege('authenticated', t, 'DELETE'))
+               AND NOT bool_or(has_table_privilege('anon', t, 'UPDATE') OR has_table_privilege('anon', t, 'DELETE')),
+  'nobody signed in updates a relation; the other five are read-only for the app; anon writes nothing')
+  FROM unnest(ARRAY['public.task_completions', 'public.task_sessions', 'public.task_reminders',
+                    'public.task_waiting', 'public.task_time_entries']) t;
