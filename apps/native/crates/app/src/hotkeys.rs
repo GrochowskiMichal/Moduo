@@ -49,6 +49,8 @@ pub enum Scope {
     Panel,
     /// The Tasks List, while focus is in it.
     Tasks,
+    /// The Tasks Board, inside the Tasks scope (NT-38).
+    Board,
 }
 
 impl Scope {
@@ -58,6 +60,7 @@ impl Scope {
             Self::Global => "Moduo",
             Self::Panel => "Panel",
             Self::Tasks => moduo_tasks_ui::keys::KEY_CONTEXT,
+            Self::Board => moduo_tasks_ui::keys::BOARD_CONTEXT,
         }
     }
 }
@@ -378,6 +381,20 @@ pub const BINDINGS: &[Binding] = &[
         "Snooze (Inbox)",
         ["h"],
         moduo_tasks_ui::keys::TriageSnooze
+    ),
+    binding!(
+        "tasks.board_move_left",
+        Board,
+        "Move to the column before",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::MoveLeft
+    ),
+    binding!(
+        "tasks.board_move_right",
+        Board,
+        "Move to the next column",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::MoveRight
     ),
 ];
 

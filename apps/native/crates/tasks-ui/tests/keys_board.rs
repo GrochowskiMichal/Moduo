@@ -4,6 +4,8 @@
 //! The trap: ↑↓ stay inside a column, ←→ go to the nearest card of the next column that has cards;
 //! ⌥⇧←/→ belong to the Board (its own key context), never Upcoming's day moves.
 
+#![allow(dead_code, unused_imports)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

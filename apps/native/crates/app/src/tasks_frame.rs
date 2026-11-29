@@ -106,6 +106,8 @@ pub struct TasksFrame {
     detail: Entity<moduo_tasks_ui::detail::TaskDetail>,
     /// The right pane with no task open (NT-35).
     project: Entity<moduo_tasks_ui::project_panel::ProjectPanel>,
+    /// The Board, shown when the place's layout is Board (NT-38).
+    board: Entity<moduo_tasks_ui::board::TaskBoard>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -147,7 +149,8 @@ impl TasksFrame {
         let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
         let detail =
             cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
-        let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s, cx);
+        let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
+        let board = crate::tasks_board::mount_board(cx.weak_entity(), s, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -277,6 +280,7 @@ impl TasksFrame {
             list,
             detail,
             project,
+            board,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -323,6 +327,10 @@ impl TasksFrame {
     }
 
     /// The centre's List.
+    pub fn board(&self) -> &Entity<moduo_tasks_ui::board::TaskBoard> {
+        &self.board
+    }
+
     pub fn list(&self) -> &Entity<TaskList> {
         &self.list
     }
@@ -633,10 +641,11 @@ impl Render for CenterPane {
             "today" => EmptyState::new("Focus")
                 .description("Your focus for today shows here.")
                 .into_any_element(),
-            "upcoming" => EmptyState::new("Upcoming")
-                .description("What's coming up shows here.")
-                .into_any_element(),
             _ => f.list.clone().into_any_element(),
+        };
+        let body = match crate::tasks_board::sync_board(&self.frame, cx) {
+            Some(board) => board.into_any_element(),
+            None => body,
         };
         moduo_ui::findable(
             div()

@@ -48,9 +48,14 @@ actions!(
         TriageAccept,
         TriageDecline,
         TriageDuplicate,
-        TriageSnooze
+        TriageSnooze,
+        MoveLeft,
+        MoveRight
     ]
 );
 
 /// The key context the List's container sets: the registry's `tasks` scope.
 pub const KEY_CONTEXT: &str = "Tasks";
+
+/// The Board's own key context, inside the `Tasks` scope: ⌥⇧←/→ move a card between columns there.
+pub const BOARD_CONTEXT: &str = "Board";

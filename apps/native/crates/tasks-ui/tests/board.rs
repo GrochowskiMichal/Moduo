@@ -5,6 +5,8 @@
 //! The traps: cards take facts and id callbacks, never the store; the Board's folds are its own
 //! (`board_fold_key`), reported to the owner, never the List's.
 
+#![allow(dead_code, unused_imports)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
