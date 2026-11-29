@@ -96,8 +96,8 @@ pub enum CopyError {
     BadKey,
     /// A table name that isn't lower-case letters and underscores.
     BadTable,
-    /// The writer thread is gone.
-    Gone,
+    /// The writer thread is gone (with why it never started, when it didn't).
+    Gone(Option<String>),
     Io(std::io::Error),
     Sqlite(rusqlite::Error),
 }
@@ -107,7 +107,8 @@ impl fmt::Display for CopyError {
         match self {
             Self::BadKey => f.write_str("device copy: bad person or key"),
             Self::BadTable => f.write_str("device copy: bad table name"),
-            Self::Gone => f.write_str("device copy: writer thread gone"),
+            Self::Gone(None) => f.write_str("device copy: writer thread gone"),
+            Self::Gone(Some(why)) => write!(f, "device copy: writer thread gone: {why}"),
             Self::Io(e) => write!(f, "device copy: {e}"),
             Self::Sqlite(e) => write!(f, "device copy: {e}"),
         }
@@ -140,6 +141,8 @@ struct Files {
 /// its own thread, which ends when this is dropped.
 pub struct DeviceCopies {
     jobs: mpsc::Sender<Job>,
+    /// Why the writer thread failed to start, if it did.
+    spawn_error: Option<String>,
 }
 
 fn safe_user(user_id: &str) -> bool {
@@ -166,20 +169,14 @@ impl Files {
                 }
                 std::fs::create_dir_all(&dir)?;
             }
-            let conn = Connection::open(&path)?;
-            conn.pragma_update(None, "journal_mode", "WAL")?;
-            conn.pragma_update(None, "synchronous", "NORMAL")?;
-            conn.execute_batch(
-                "CREATE TABLE IF NOT EXISTS rows(tbl TEXT NOT NULL, workspace_id TEXT NOT NULL,
-                   id TEXT NOT NULL, stamp TEXT, json TEXT NOT NULL,
-                   PRIMARY KEY(tbl, workspace_id, id));
-                 CREATE TABLE IF NOT EXISTS cursors(tbl TEXT NOT NULL, workspace_id TEXT NOT NULL,
-                   cursor TEXT, PRIMARY KEY(tbl, workspace_id));
-                 CREATE TABLE IF NOT EXISTS outbox(workspace_id TEXT NOT NULL, seq INTEGER NOT NULL,
-                   entry_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(workspace_id, seq));
-                 CREATE TABLE IF NOT EXISTS meta(workspace_id TEXT PRIMARY KEY,
-                   rest_loaded INTEGER NOT NULL, full_read_at INTEGER, version INTEGER NOT NULL);",
-            )?;
+            let conn = match open_file(&path) {
+                Err(CopyError::Sqlite(e)) if is_damaged(&e) => {
+                    // Unreadable: set it aside (never read again here) and start empty.
+                    set_aside(&path)?;
+                    open_file(&path)?
+                }
+                other => other?,
+            };
             self.open.insert(user_id.to_string(), conn);
         }
         Ok(self.open.get_mut(user_id))
@@ -199,6 +196,50 @@ impl Files {
         people.sort();
         people
     }
+}
+
+fn is_damaged(e: &rusqlite::Error) -> bool {
+    matches!(
+        e.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt)
+    )
+}
+
+/// Moves an unreadable file (and its WAL files) to `tasks.db.unreadable`.
+fn set_aside(path: &Path) -> Result<(), CopyError> {
+    for suffix in ["", "-wal", "-shm"] {
+        let from = PathBuf::from(format!("{}{suffix}", path.display()));
+        if from.exists() {
+            std::fs::rename(&from, format!("{}.unreadable{suffix}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn open_file(path: &Path) -> Result<Connection, CopyError> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    // A sign-out's deletes leave nothing readable in free pages.
+    conn.pragma_update(None, "secure_delete", "ON")?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS rows(tbl TEXT NOT NULL, workspace_id TEXT NOT NULL,
+                   id TEXT NOT NULL, stamp TEXT, json TEXT NOT NULL,
+                   PRIMARY KEY(tbl, workspace_id, id));
+                 CREATE TABLE IF NOT EXISTS cursors(tbl TEXT NOT NULL, workspace_id TEXT NOT NULL,
+                   cursor TEXT, PRIMARY KEY(tbl, workspace_id));
+                 CREATE TABLE IF NOT EXISTS outbox(workspace_id TEXT NOT NULL, seq INTEGER NOT NULL,
+                   entry_id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(workspace_id, seq));
+                 CREATE TABLE IF NOT EXISTS meta(workspace_id TEXT PRIMARY KEY,
+                   rest_loaded INTEGER NOT NULL, full_read_at INTEGER, version INTEGER NOT NULL);",
+    )?;
+    Ok(conn)
+}
+
+/// After a wipe: nothing deleted stays in the WAL file.
+fn checkpoint(conn: &Connection) -> Result<(), CopyError> {
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+    Ok(())
 }
 
 fn workspaces(conn: &Connection) -> Result<Vec<String>, CopyError> {
@@ -257,6 +298,15 @@ fn valid_table(name: &str) -> bool {
 fn apply(conn: &mut Connection, ws: &str, write: &CopyWrite) -> Result<(), CopyError> {
     // One transaction: anything that fails part way lands nothing.
     let tx = conn.transaction()?;
+    if write
+        .meta
+        .as_ref()
+        .is_some_and(|m| m.version == COPY_VERSION)
+        && !is_current(&tx, ws)?
+    {
+        // Another version's rows and cursors must not come back beside this one's.
+        drop_rows(&tx, ws)?;
+    }
     for (tbl, change) in &write.tables {
         if !valid_table(tbl) {
             return Err(CopyError::BadTable);
@@ -304,6 +354,26 @@ fn apply(conn: &mut Connection, ws: &str, write: &CopyWrite) -> Result<(), CopyE
     Ok(())
 }
 
+/// Whether the stored meta is this version's (none stored counts as current only when no rows are).
+fn is_current(tx: &Connection, ws: &str) -> Result<bool, CopyError> {
+    let version: Option<i64> = tx
+        .query_row(
+            "SELECT version FROM meta WHERE workspace_id = ?",
+            [ws],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(match version {
+        Some(v) => v == COPY_VERSION,
+        None => !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM rows WHERE workspace_id = ?)
+               OR EXISTS(SELECT 1 FROM cursors WHERE workspace_id = ?)",
+            [ws, ws],
+            |r| r.get::<_, bool>(0),
+        )?,
+    })
+}
+
 fn read(conn: &mut Connection, ws: &str) -> Result<Option<DeviceCopy>, CopyError> {
     let tx = conn.transaction()?;
     let meta = tx
@@ -330,6 +400,9 @@ fn read(conn: &mut Connection, ws: &str) -> Result<Option<DeviceCopy>, CopyError
         if outbox.is_empty() && !has_rows {
             return Ok(None);
         }
+        // Read again from the server: the old rows, cursors and meta go now.
+        drop_rows(&tx, ws)?;
+        tx.commit()?;
         return Ok(Some(DeviceCopy {
             outbox,
             ..DeviceCopy::default()
@@ -372,7 +445,7 @@ impl DeviceCopies {
     /// The copies under `data_dir` (tests pass a temporary folder).
     pub fn open(data_dir: PathBuf) -> Self {
         let (jobs, rx) = mpsc::channel::<Job>();
-        thread::Builder::new()
+        let spawn_error = thread::Builder::new()
             .name("moduo-device-copy".into())
             .spawn(move || {
                 let mut files = Files {
@@ -383,8 +456,9 @@ impl DeviceCopies {
                     job(&mut files);
                 }
             })
-            .ok();
-        Self { jobs }
+            .err()
+            .map(|e| e.to_string());
+        Self { jobs, spawn_error }
     }
 
     /// This build's data folder; `None` without a home folder.
@@ -406,8 +480,8 @@ impl DeviceCopies {
             .send(Box::new(move |files| {
                 let _ = tx.send(f(files));
             }))
-            .map_err(|_| CopyError::Gone)?;
-        rx.await.map_err(|_| CopyError::Gone)?
+            .map_err(|_| CopyError::Gone(self.spawn_error.clone()))?;
+        rx.await.map_err(|_| CopyError::Gone(None))?
     }
 
     /// One workspace's copy; `None` when there is none.
@@ -447,9 +521,14 @@ impl CopyStore<OutboxRow> for DeviceCopies {
         self.call(|files| {
             let mut keys = vec![];
             for user in files.people() {
-                if let Some(conn) = files.conn(&user, false)? {
-                    keys.extend(workspaces(conn)?.iter().map(|ws| owner_key(&user, ws)));
-                }
+                // A file that won't open is skipped: one damaged file must not stop the wipe.
+                let Ok(Some(conn)) = files.conn(&user, false) else {
+                    continue;
+                };
+                let Ok(ws) = workspaces(conn) else {
+                    continue;
+                };
+                keys.extend(ws.iter().map(|ws| owner_key(&user, ws)));
             }
             Ok(keys)
         })
@@ -486,6 +565,7 @@ impl CopyStore<OutboxRow> for DeviceCopies {
                 write_outbox(&tx, &ws, &outbox)?;
             }
             tx.commit()?;
+            checkpoint(conn)?;
             Ok(Some(outbox.len()))
         })
         .await
@@ -504,6 +584,7 @@ impl CopyStore<OutboxRow> for DeviceCopies {
                     let tx = conn.transaction()?;
                     drop_all(&tx, ws)?;
                     tx.commit()?;
+                    checkpoint(conn)?;
                 }
             }
             Ok(())
