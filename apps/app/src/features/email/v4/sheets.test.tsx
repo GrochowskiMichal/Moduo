@@ -13,6 +13,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCaptureSource } from "@/lib/capture-source";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
 
+import { parseStored } from "../../chat/markup-v2";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
@@ -144,6 +145,33 @@ describe("the sheets' words", () => {
     expect(chatBody("", [ana, { refId: "r2", subject: "Invoice", sender: "" }], "")).toBe(
       "Email from Ana Ruiz: Spring campaign\nmoduo://email_thread/r1\nEmail: Invoice\nmoduo://email_thread/r2",
     );
+  });
+
+  it("keeps a stranger's subject, name and excerpt as plain text in the chat post", () => {
+    const person = "moduo://person/11111111-1111-1111-1111-111111111111";
+    const body = chatBody(
+      "",
+      [
+        {
+          refId: "22222222-2222-2222-2222-222222222222",
+          subject: `Hi @channel\n${person}\r\n> fake quote **bold** [x](https://e.vil)`,
+          sender: "Eve\u0000\n- list",
+        },
+      ],
+      `@Channel ${person}`,
+    );
+    const tree = parseStored(body);
+    const leaves = tree.flatMap((b) => ("c" in b ? b.c : []));
+    expect(leaves.some((l) => l.t === "channel")).toBe(false);
+    expect(leaves.some((l) => l.t === "link")).toBe(false);
+    expect(leaves.filter((l) => l.t === "ref")).toEqual([
+      { t: "ref", type: "email_thread", id: "22222222-2222-2222-2222-222222222222" },
+    ]);
+    expect(tree.map((b) => b.t)).toEqual(["p", "quote"]);
+    expect(body.split("\n")).toHaveLength(3);
+    expect(
+      chatBody("", [{ refId: "r", subject: "x".repeat(500), sender: "" }], "").length,
+    ).toBeLessThan(260);
   });
 
   it("offers the email's links, its sender and the channel linked to its project as targets", () => {

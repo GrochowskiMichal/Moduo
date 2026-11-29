@@ -8,6 +8,7 @@
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import { serializeBlocks } from "../../chat/markup-v2/serialize";
 import type { ChatChannel, ChatRuntime } from "../../chat/model";
 import type { MailSpineCommands, MailThreadLink } from "../commands/spine";
 
@@ -108,14 +109,30 @@ export function chatBody(message: string, emails: readonly V4ChatEmail[], excerp
   const lines: string[] = [];
   const said = message.trim();
   if (said) lines.push(said, "");
-  const q = excerpt.replace(/\s+/g, " ").trim();
+  const q = plainLine(excerpt, 600);
   emails.forEach((e, i) => {
-    const subject = e.subject.trim() || "(no subject)";
-    lines.push(e.sender ? `Email from ${e.sender}: ${subject}` : `Email: ${subject}`);
+    const subject = plainLine(e.subject, 200) || "(no subject)";
+    const sender = plainLine(e.sender, 100);
+    lines.push(literal("p", sender ? `Email from ${sender}: ${subject}` : `Email: ${subject}`));
     lines.push(`moduo://email_thread/${e.refId}`);
-    if (i === 0 && q) lines.push(`> “${q}”`);
+    if (i === 0 && q) lines.push(literal("quote", `“${q}”`));
   });
   return lines.join("\n");
+}
+
+/** A stranger's words (subject, name, excerpt) on one line, capped, and never read as
+ *  a room-wide `@channel` (Mail keeps the word but not the ping). */
+function plainLine(s: string, max: number): string {
+  const one = s
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, " ")
+    .trim()
+    .replace(/@(?=channel)/gi, "@⁠");
+  return one.length > max ? `${one.slice(0, max - 1)}…` : one;
+}
+
+/** Text that stays text in Chat's stored form, as a paragraph or a quote line. */
+function literal(t: "p" | "quote", v: string): string {
+  return serializeBlocks([{ t, c: [{ t: "text", v, m: 0 }] }]);
 }
 
 const DROP_KIND: Readonly<Record<string, V4DropKind>> = {
