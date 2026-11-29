@@ -102,15 +102,27 @@ function placeCounts(p: {
   c: RailViewCounts;
 }) {
   const none = !p.loading && p.accounts.length === 0;
+  // First sync (#first-sync): the counts are still coming, so each shows as a skeleton.
+  const syncing = p.accounts.length > 0 && p.accounts.every((a) => a.syncState === "first_sync");
+  const hidden = none || syncing;
   const inbox = p.counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
+  const due = none ? 0 : (p.c.followupsDue ?? 0);
+  const pending = syncing ? <CountSkeleton /> : undefined;
   return {
     /** Saved searches hide while loading and at first run. */
     hideSaved: p.loading || p.accounts.length === 0,
-    n: (count: number | undefined) => (none ? undefined : count),
+    n: (count: number | undefined) => (hidden ? undefined : count),
     inbox,
-    inboxLabel: none ? undefined : `${inbox} unread`,
+    inboxLabel: hidden ? undefined : `${inbox} unread`,
     draftCount: drafts(p.counts, p.mailboxes),
-    due: none ? 0 : (p.c.followupsDue ?? 0),
+    pending,
+    followMark:
+      due > 0 || pending ? (
+        <>
+          {due > 0 ? <DueDot due={due} /> : null}
+          {pending}
+        </>
+      ) : undefined,
   };
 }
 
@@ -152,7 +164,7 @@ export function MailLeftPanel({
     active: currentKey === mailViewKey(view),
     onSelect: () => onSelect(view),
   });
-  const { hideSaved, n, inbox, inboxLabel, draftCount, due } = placeCounts({
+  const { hideSaved, n, inbox, inboxLabel, draftCount, pending, followMark } = placeCounts({
     loading,
     accounts,
     counts,
@@ -174,6 +186,7 @@ export function MailLeftPanel({
             label="Inbox"
             icon={<Inbox aria-hidden />}
             count={n(inbox)}
+            indicator={pending}
             countLabel={inboxLabel}
             {...place(INBOX)}
           />
@@ -182,6 +195,7 @@ export function MailLeftPanel({
               label="New senders"
               icon={<UserPlus aria-hidden />}
               count={n(c.newSenders)}
+              indicator={pending}
               {...place({ kind: "new_senders" })}
             />
           ) : null}
@@ -190,6 +204,7 @@ export function MailLeftPanel({
               label="Set aside"
               icon={<Archive aria-hidden />}
               count={n(c.setAside)}
+              indicator={pending}
               {...place({ kind: "set_aside" })}
             />
           ) : null}
@@ -197,19 +212,21 @@ export function MailLeftPanel({
             label="Snoozed"
             icon={<Clock aria-hidden />}
             count={n(c.snoozed)}
+            indicator={pending}
             {...place({ kind: "snoozed" })}
           />
           <NavRow
             label="Follow-ups"
             icon={<Reply aria-hidden />}
             count={n(c.followups)}
-            indicator={due > 0 ? <DueDot due={due} /> : undefined}
+            indicator={followMark}
             {...place({ kind: "followups" })}
           />
           <NavRow
             label="Drafts"
             icon={<FileText aria-hidden />}
             count={n(draftCount)}
+            indicator={pending}
             {...place(DRAFTS)}
           />
           <NavRow label="Sent" icon={<Send aria-hidden />} {...place(SENT)} />
@@ -281,6 +298,18 @@ export function MailLeftPanel({
 }
 
 /** Follow-ups that came due: the amber dot, read out as "N due". */
+/** A count still on its way: a skeleton where the number goes (§1 States). */
+function CountSkeleton() {
+  // A span (not Skeleton's div): it sits inside the account row's button too.
+  return (
+    <span
+      aria-hidden
+      data-count-pending
+      className="h-2 w-5 shrink-0 animate-pulse rounded-full bg-state-active motion-reduce:animate-none"
+    />
+  );
+}
+
 function DueDot({ due }: { due: number }) {
   return (
     <span data-slot="rail-due-dot" className="flex items-center">
@@ -371,7 +400,8 @@ function AccountPlace({
               }
             />
           ) : null}
-          {unread ? (
+          {a.syncState === "first_sync" ? <CountSkeleton /> : null}
+          {unread && a.syncState !== "first_sync" ? (
             <span aria-hidden className="font-sans text-xs text-muted-foreground tabular-nums">
               {unread}
             </span>

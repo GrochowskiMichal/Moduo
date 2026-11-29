@@ -161,7 +161,8 @@ const personalThreads = (d: ScenarioDeps) =>
 function scenarioAccounts(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
   const v4 = scenario.has("v4");
   if (scenario.has("outbox")) scenarioOutbox(d, v4);
-  if (scenario.has("offline")) scenarioOffline(d, v4);
+  // First run offline (2a:first-offline) has no account to queue anything from.
+  if (scenario.has("offline")) scenarioOffline(d, v4 && !scenario.has("noAccount"));
   if (scenario.has("firstSync")) scenarioFirstSync(d, v4);
   scenarioBroken(scenario, d, v4);
 }

@@ -120,11 +120,15 @@ export function V4FirstRun({
           return (
             <Button
               key={p.id}
-              variant="secondary"
+              variant="outline"
+              size="lg"
               disabled={offline || busy !== null}
               aria-label={retry ? `${p.label}, try again` : p.label}
               onClick={() => onPick(p.id)}
-              className={cn("h-10 w-52 gap-2 px-3", retry ? "justify-start" : "justify-center")}
+              className={cn(
+                "w-52 gap-2 bg-control-raised px-3 text-sm",
+                retry ? "justify-start" : "justify-center",
+              )}
             >
               <Mail aria-hidden className="text-muted-foreground" />
               {busy === p.id ? "Opening browser…" : p.label}
@@ -144,7 +148,7 @@ export function V4FirstRun({
           onCheckedChange={(v) => onScreener(v === true)}
           className="mt-0.5"
         />
-        <label htmlFor={screenerId}>
+        <label htmlFor={screenerId} className="font-normal">
           Screen new senders: mail from people you haven't written to waits until you allow it
         </label>
       </div>

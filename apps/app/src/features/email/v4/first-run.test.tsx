@@ -120,7 +120,7 @@ describe("first run (#first-run, AC65)", () => {
       .getAllByRole("button")
       .map((b) => b.textContent);
     expect(names).toEqual(["Inbox", "Set aside", "Snoozed", "Follow-ups", "Drafts", "Sent"]);
-    expect(nav.querySelector('[title="One due"], [data-due-dot]')).toBeNull();
+    expect(nav.querySelector('[data-slot="rail-due-dot"], [data-count-pending]')).toBeNull();
   });
 
   it("the right panel shows Today", async () => {
@@ -225,8 +225,11 @@ describe("first sync (#first-sync)", () => {
     expect(list.textContent).toContain("Bringing in the last 90 days: 2,140 of 6,800");
     expect(within(list).getByRole("progressbar", { name: "First sync" })).toBeTruthy();
     expect(list.querySelectorAll("[data-mail-row]")).toHaveLength(3);
-    // Never "clear" while it syncs.
+    // Never "clear" while it syncs; the places' counts are on their way.
     expect(list.textContent).not.toMatch(/is clear/);
+    const nav = places();
+    expect(nav.querySelectorAll("[data-count-pending]").length).toBeGreaterThanOrEqual(6);
+    expect(within(nav).getByText("Inbox").closest("button")?.textContent).toBe("Inbox");
     fireEvent.click(within(places()).getByText("Snoozed"));
     await settle();
     screen.getByRole("heading", { name: "Snoozed" });
