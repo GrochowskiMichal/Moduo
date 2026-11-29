@@ -4,7 +4,9 @@
 // everyone shared is dropped on first read and never moved into anyone's scope.
 
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
+import { act, renderHook } from "@testing-library/react";
 
+import { markAssigned, resetAssignedMarksForTest, useAssignedMarks } from "./assigned-marks";
 import {
   groupSenderFor,
   readGroupedSenders,
@@ -116,5 +118,20 @@ describe("seen today is per person", () => {
     );
     expect(readSeenToday("ana", NOW).size).toBe(0);
     expect(window.localStorage.getItem("moduo:mail:seen-today")).toBeNull();
+  });
+});
+
+describe("Assigned to marks are per person", () => {
+  it("the next person to sign in sees none of the previous person's marks", () => {
+    resetAssignedMarksForTest();
+    const ana = renderHook(() => useAssignedMarks("u-ana"));
+    const tom = renderHook(() => useAssignedMarks("u-tom"));
+    act(() => markAssigned("u-ana", "t1", "Tomasz"));
+    expect(ana.result.current).toEqual({ t1: "Tomasz" });
+    expect(tom.result.current).toEqual({});
+    act(() => markAssigned("u-tom", "t2", "Ola"));
+    expect(tom.result.current).toEqual({ t2: "Ola" });
+    expect(ana.result.current).toEqual({});
+    resetAssignedMarksForTest();
   });
 });

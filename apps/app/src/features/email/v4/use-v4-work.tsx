@@ -148,6 +148,7 @@ function useDragWatch(store: MailStore, dragging: boolean) {
 
 export function useV4Work(a: UseV4WorkArgs) {
   const port = useWorkPort(a);
+  const { userId } = useAuth();
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const drag = useV4Drag();
   useDragWatch(a.store, a.enabled && drag !== null);
@@ -274,7 +275,7 @@ export function useV4Work(a: UseV4WorkArgs) {
           const undo = await port.assign(sheet.row, input);
           const id = sheet.row.threadId;
           const name = firstName(input.to.name);
-          markAssigned(id, name);
+          markAssigned(userId, id, name);
           bumpThreadLinks();
           close();
           // You made the task, so you can take it back (Tasks keeps it in your sight).

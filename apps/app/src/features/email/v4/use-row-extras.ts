@@ -7,6 +7,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { useAuth } from "@/providers/auth-provider";
+
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import { useAssignedMarks } from "./assigned-marks";
 import type { MailRowExtras } from "./list-model";
@@ -67,7 +69,7 @@ export function useRowExtras(
       live = false;
     };
   }, [day, enabled]);
-  const marks = useAssignedMarks();
+  const marks = useAssignedMarks(useAuth().userId);
   return useMemo(() => withAssigned(extras, marks), [extras, marks]);
 }
 
