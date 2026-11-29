@@ -45,6 +45,7 @@ import type { MailDisplay } from "./display";
 import { dragActions } from "./drag-actions";
 import { useV4Drag } from "./drag-state";
 import { groupDomainFor, ungroupFor } from "./grouped-senders";
+import { keyText } from "./keys-platform";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
@@ -476,7 +477,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         forgetTabUndo();
         restore();
       },
-      undoKey: mac ? "⌘Z" : "Ctrl+Z",
+      undoKey: keyText("⌘Z", mac),
       id: MAIL_TRIAGE_TOAST,
       className: KEYED_TOAST,
     });

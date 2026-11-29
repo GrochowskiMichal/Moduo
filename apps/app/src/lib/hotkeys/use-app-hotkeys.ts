@@ -37,7 +37,24 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return !!target.closest('[contenteditable]:not([contenteditable="false"])');
 }
 
+/**
+ * Dev builds only (specs/mail-v4.md MV4-13): `moduo:mail:platform` = "windows" or "mac"
+ * in this device's storage stands in for the computer, so the Windows look (its key
+ * words, bindings and window buttons) can be reviewed on a Mac. Production never reads it.
+ */
+export function devPlatform(): "windows" | "mac" | null {
+  if (process.env.NODE_ENV !== "development") return null;
+  try {
+    const forced = window.localStorage.getItem("moduo:mail:platform");
+    return forced === "windows" || forced === "mac" ? forced : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isMacPlatform(): boolean {
+  const forced = devPlatform();
+  if (forced) return forced === "mac";
   if (typeof navigator === "undefined") return false;
   return navigator.platform?.toLowerCase().includes("mac") ?? false;
 }

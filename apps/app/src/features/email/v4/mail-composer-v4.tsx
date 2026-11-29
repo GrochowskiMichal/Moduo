@@ -23,7 +23,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Progress } from "@/components/ui/progress";
-import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +55,7 @@ import {
   useSending,
 } from "./composer-hooks";
 import { V4FromPicker, V4TemplatePicker } from "./composer-pickers";
+import { keyText } from "./keys-platform";
 import {
   V4ComposerBanner,
   V4OfflineBanner,
@@ -120,15 +120,12 @@ export type BodyProps = MailComposerV4Props & { state: ComposeState };
 
 /** The keys as this platform writes them. */
 function keys() {
-  const mac = isMacPlatform();
-  const mod = mac ? "⌘" : "Ctrl+";
-  const shift = mac ? "⇧" : "Shift+";
   return {
-    send: `${mod}↵`,
-    done: `${mod}${shift}↵`,
-    later: `${mod}${shift}L`,
-    template: `${mod};`,
-    pop: `${mod}${shift}D`,
+    send: keyText("⌘↵"),
+    done: keyText("⌘⇧↵"),
+    later: keyText("⌘⇧L"),
+    template: keyText("⌘;"),
+    pop: keyText("⌘⇧D"),
   };
 }
 

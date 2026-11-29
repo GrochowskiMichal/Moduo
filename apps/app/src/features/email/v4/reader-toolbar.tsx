@@ -43,7 +43,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
-import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+
+import { keyText } from "./keys-platform";
 
 export type V4ReaderAction =
   | "done"
@@ -79,9 +80,6 @@ const TOOLS: { action: V4ReaderAction; label: string; key: string; icon: Icon }[
   { action: "task", label: "Task", key: "t", icon: ListPlus },
 ];
 
-/** The keys as this platform writes them: ⌘P on a Mac, Ctrl+P elsewhere. */
-const modKey = (k: string) => (isMacPlatform() ? `⌘${k}` : `Ctrl+${k}`);
-
 type MenuEntry = { action: V4ReaderAction; label: string; key?: string; icon?: Icon };
 
 function menuGroups(o: {
@@ -112,7 +110,7 @@ function menuGroups(o: {
       ...(o.sender
         ? [{ action: "group" as const, label: `Group mail from ${o.sender}`, icon: Layers }]
         : []),
-      { action: "print", label: "Print or Save as PDF", key: modKey("P"), icon: Printer },
+      { action: "print", label: "Print or Save as PDF", key: "⌘P", icon: Printer },
     ],
     [
       { action: "unread", label: o.unread ? "Mark read" : "Mark unread", key: "u" },
@@ -181,7 +179,7 @@ export function V4ReaderToolbar({
             key={t.action}
             variant={t.action === "done" && !composing ? "secondary" : "ghost"}
             size="sm"
-            title={`${t.label} (${t.key})`}
+            title={`${t.label} (${keyText(t.key)})`}
             aria-label={t.label}
             aria-keyshortcuts={t.key === "⇧S" ? "Shift+S" : t.key}
             className="gap-1.5 px-2"
@@ -189,7 +187,7 @@ export function V4ReaderToolbar({
           >
             <t.icon aria-hidden />
             <span className="@max-xl:hidden">{t.label}</span>
-            <Kbd className="@max-3xl:hidden">{t.key}</Kbd>
+            <Kbd className="@max-3xl:hidden">{keyText(t.key)}</Kbd>
           </Button>
         ))}
         <DropdownMenu>
@@ -214,7 +212,7 @@ export function V4ReaderToolbar({
                     {m.icon ? <m.icon aria-hidden /> : null}
                     <span className="min-w-0 flex-1 truncate">{m.label}</span>
                     {m.key ? (
-                      <DropdownMenuShortcut aria-hidden>{m.key}</DropdownMenuShortcut>
+                      <DropdownMenuShortcut aria-hidden>{keyText(m.key)}</DropdownMenuShortcut>
                     ) : null}
                   </DropdownMenuItem>
                 ))}

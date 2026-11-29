@@ -13,6 +13,7 @@ import { initialsOf } from "@/lib/initials";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { rowSender } from "../views/newsletter-groups";
+import { keyText } from "./keys-platform";
 
 export type V4SelectionVerbs = {
   done(): void;
@@ -40,7 +41,7 @@ export function useV4SelectionMode(count: number, verbs: V4SelectionVerbs, mac: 
         { id: "done", label: "Done", keyHint: "E", run: verbs.done, primary: true },
         { id: "snooze", label: "Snooze", keyHint: "S", run: verbs.snooze },
         ...(verbs.setAside
-          ? [{ id: "aside", label: "Set aside", keyHint: "⇧S", run: verbs.setAside }]
+          ? [{ id: "aside", label: "Set aside", keyHint: keyText("⇧S", mac), run: verbs.setAside }]
           : []),
         { id: "tasks", label: "Make tasks", keyHint: "T", run: verbs.tasks },
         { id: "move", label: "Move", keyHint: "M", run: verbs.move },

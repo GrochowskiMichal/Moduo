@@ -1,6 +1,15 @@
 import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ChevronsLeft, ChevronsRight, Pencil, Plus } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
@@ -46,8 +55,9 @@ import {
   recordEntityOpen,
   recordLocationOpen,
 } from "../../lib/entity-open";
-import { useAppHotkeys } from "../../lib/hotkeys";
+import { devPlatform, isMacPlatform, useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
+import { isTauriRuntime } from "../../lib/runtime";
 import {
   formatShortcut,
   type ShortcutId,
@@ -82,6 +92,11 @@ import { StatusMenu } from "./status-menu";
 import { TasksSyncStatus } from "./sync-status";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
+
+/** Windows draws its window buttons at the top bar's right end (specs/mail-v4.md AC67);
+ *  loaded only there, so the first load stays as it was. */
+const TopBarWindowButtons = lazy(() => import("./window-buttons"));
+const windowButtons = (isTauriRuntime() || devPlatform() === "windows") && !isMacPlatform();
 
 type ModuleTabProps = {
   item: ModuleNavItem;
@@ -602,6 +617,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
               profileInitial={derivedInitial}
               onOpenSettings={() => dispatchOpenSettings()}
             />
+            {windowButtons ? (
+              <Suspense fallback={null}>
+                <TopBarWindowButtons />
+              </Suspense>
+            ) : null}
           </div>
         </nav>
 

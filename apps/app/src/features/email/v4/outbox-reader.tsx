@@ -33,6 +33,7 @@ import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { initialsOf } from "@/lib/initials";
 import { formatTime } from "@/lib/time-format";
 
+import { keyText } from "./keys-platform";
 import {
   authReason,
   outboxRecipients,
@@ -151,8 +152,8 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
   const e = p.entry;
   const [timeOpen, setTimeOpen] = useState(false);
   const mac = isMacPlatform();
-  const sendKey = mac ? "⌘↵" : "Ctrl+↵";
-  const timeKey = mac ? "⌘⇧L" : "Ctrl+Shift+L";
+  const sendKey = keyText("⌘↵", mac);
+  const timeKey = keyText("⌘⇧L", mac);
   const { slot } = p;
   const at = slot.ids.indexOf(e.id);
   const prev = at > 0 ? slot.ids[at - 1] : undefined;

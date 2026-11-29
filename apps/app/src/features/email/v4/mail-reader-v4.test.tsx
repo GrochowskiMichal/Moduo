@@ -1,6 +1,6 @@
 // MV4-3: Mail v4's reader on the v4 fixture world (specs/mail-v4.md §3; AC19–AC26).
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,6 +11,7 @@ import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
 import { OPEN_FETCH_MS } from "../testing/fake-engine-reader-v4";
+import { pinPlatform } from "../testing/platform";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { resetGroupedSendersForTest } from "./grouped-senders";
@@ -24,7 +25,11 @@ const settle = async (n = 10) => {
 };
 const wait = (ms: number) => act(async () => await new Promise((r) => setTimeout(r, ms)));
 
+// The drawn keys are a Mac's (⇧S); windows-look.test.tsx pins Windows' words.
+let unpin = () => {};
+afterAll(() => unpin());
 beforeAll(() => {
+  unpin = pinPlatform("MacIntel");
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

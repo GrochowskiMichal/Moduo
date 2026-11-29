@@ -28,6 +28,7 @@ import { useRoving } from "../shell/roving";
 import { foldTabs, sameTab } from "../ui/mail-tabs";
 import type { GroupedRow } from "../views/newsletter-groups";
 import type { MailDisplay } from "./display";
+import { keyText } from "./keys-platform";
 import { MAX_SEARCH_TABS } from "./saved-tabs";
 import type { V4TabDef } from "./use-v4-tabs";
 
@@ -360,7 +361,7 @@ export function V4GroupHeader({
       <span className="flex-1" />
       <Button variant="secondary" size="sm" onClick={onDoneAll} className="shrink-0 gap-1.5">
         Done all
-        <Kbd>⇧E</Kbd>
+        <Kbd>{keyText("⇧E")}</Kbd>
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

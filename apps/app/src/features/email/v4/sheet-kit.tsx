@@ -16,6 +16,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 
+import { keyText } from "./keys-platform";
 import { V4ComposerBanner } from "./send-failed-banner";
 
 export function V4Sheet(props: {
@@ -64,7 +65,7 @@ export function V4Sheet(props: {
           >
             {props.action}
             <Kbd className="border-primary-foreground/25 bg-transparent text-primary-foreground/80">
-              {mac ? "⌘↵" : "Ctrl ↵"}
+              {keyText("⌘↵", mac)}
             </Kbd>
           </Button>
         </div>

@@ -13,6 +13,8 @@ import { Kbd } from "@/components/ui/kbd";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 
 import { mailLegend, type MailLegendGroup } from "../keys";
+import { readMailV4 } from "../v4/flag";
+import { keyText } from "../v4/keys-platform";
 
 function LegendGroup({ group }: { group: MailLegendGroup }) {
   return (
@@ -45,7 +47,14 @@ export function MailLegendDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const groups = mailLegend(isMacPlatform());
+  const mac = isMacPlatform();
+  const v4 = readMailV4();
+  // Mail v4 on Windows reads Shift as a word too ("Ctrl+Shift+E", AC67); today's is as was.
+  const groups = mailLegend(mac, v4).map((g) =>
+    v4
+      ? { ...g, rows: g.rows.map((r) => ({ ...r, keys: r.keys.map((k) => keyText(k, mac)) })) }
+      : g,
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl">

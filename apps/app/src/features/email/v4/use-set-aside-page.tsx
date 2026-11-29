@@ -23,6 +23,7 @@ import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import type { MailDensity } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
 import { EMPTY_SELECTION, type MailSelection, moveCursor } from "../shell/selection";
+import { keyText } from "./keys-platform";
 import { V4SetAsidePage } from "./set-aside-page";
 import type { V4AsideSlot } from "./use-v4-aside";
 
@@ -53,7 +54,7 @@ function asideMode(o: {
       {
         id: "send-next",
         label: "Send & next",
-        keyHint: o.mac ? "⌘↵" : "Ctrl+↵",
+        keyHint: keyText("⌘↵", o.mac),
         run: o.sendNext,
         primary: true,
       },
@@ -65,7 +66,7 @@ function asideMode(o: {
       {
         id: "inbox",
         label: "Back to Inbox",
-        keyHint: "⇧S",
+        keyHint: keyText("⇧S", o.mac),
         run: () => void o.act("unset_aside", one),
       },
       { id: "task", label: "Make a task", keyHint: "T", run: intent("email.convert") },
@@ -104,7 +105,7 @@ function asidePage(o: {
       dense={o.dense}
       composer={cursor ? slot.composer(cursor) : null}
       focusCard={o.focusCard}
-      sendKey={o.mac ? "⌘↵" : "Ctrl+↵"}
+      sendKey={keyText("⌘↵", o.mac)}
       onSelect={o.onSelect}
     />
   );

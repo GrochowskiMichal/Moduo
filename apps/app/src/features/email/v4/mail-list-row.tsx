@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import type { MailDensity } from "../engine/behavior";
 import { MAIL_THREAD_MIME } from "../ui/mail-page-wiring";
 import type { GroupedRow } from "../views/newsletter-groups";
+import { keyText } from "./keys-platform";
 import {
   type MailRowExtras,
   type V4Flag,
@@ -99,7 +100,7 @@ function HoverAction({
     <span
       aria-hidden
       data-row-action={label}
-      title={`${label} (${hint})`}
+      title={`${label} (${keyText(hint)})`}
       onClick={stop(onClick)}
       className="flex h-(--ctrl-h-xs) w-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-state-active hover:text-foreground"
     >

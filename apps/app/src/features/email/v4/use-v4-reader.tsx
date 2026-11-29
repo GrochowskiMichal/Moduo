@@ -30,6 +30,7 @@ import type { ReaderLinks } from "../reader/thread-links";
 import { openMailRules, type WhyNames } from "../reader/why-here";
 import type { MailStore } from "../store/mail-store";
 import { groupSenderFor } from "./grouped-senders";
+import { keyText } from "./keys-platform";
 import { MailReaderV4, type V4InviteDay, type V4ReaderApi } from "./mail-reader-v4";
 import type { V4ReaderAction } from "./reader-toolbar";
 import { guestPicks, type V4GuestPick, V4ScheduleConfirm } from "./schedule-confirm";
@@ -285,7 +286,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       composer={composer}
       apiRef={api}
       onInviteDay={onInviteDay}
-      detailsKey={mac ? "⌥4" : "Alt+4"}
+      detailsKey={keyText("⌥4", mac)}
       toolbarAside={threadId && asking?.threadId === threadId ? confirm : null}
     />
   );

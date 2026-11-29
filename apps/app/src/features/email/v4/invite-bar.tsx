@@ -14,6 +14,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import type { MailInviteInfo, MailRsvp, MailRsvpScope } from "@/lib/runtime.types.mail-engine";
 import { cn } from "@/lib/utils";
 
+import { keyText } from "./keys-platform";
 import { V4Banner } from "./reader-lines";
 import {
   ANSWER_CHIP,
@@ -323,10 +324,10 @@ function InviteActions({
           </PopoverContent>
         </Popover>
         <Button size="sm" variant="secondary" onClick={() => answer("maybe")}>
-          Maybe <Kbd>⇧Y</Kbd>
+          Maybe <Kbd>{keyText("⇧Y")}</Kbd>
         </Button>
         <Button size="sm" variant="secondary" onClick={() => answer("decline")}>
-          Decline <Kbd>⇧N</Kbd>
+          Decline <Kbd>{keyText("⇧N")}</Kbd>
         </Button>
       </>
     );

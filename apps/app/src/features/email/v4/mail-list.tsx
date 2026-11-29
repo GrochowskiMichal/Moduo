@@ -18,6 +18,7 @@ import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { cn } from "@/lib/utils";
 
 import type { MailDensity } from "../engine/behavior";
+import { keyText } from "./keys-platform";
 import {
   itemThread,
   type MailRowExtras,
@@ -195,7 +196,7 @@ function DoneAll({ label, onClick }: { label: string; onClick: () => void }) {
       className="h-(--ctrl-h-xs) gap-1.5 px-1.5 text-xs font-normal text-subtle-foreground hover:text-foreground"
     >
       Done all
-      <Kbd>⇧E</Kbd>
+      <Kbd>{keyText("⇧E")}</Kbd>
     </Button>
   );
 }

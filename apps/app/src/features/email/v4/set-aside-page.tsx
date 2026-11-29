@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { dayDelta, formatRowTime } from "../ui/mail-row-model";
 import { rowSender } from "../views/newsletter-groups";
+import { keyText } from "./keys-platform";
 import { V4HeaderRow } from "./mail-list-header";
 import { V4ComposerBanner, V4SendFailedBanner, type V4SendFailure } from "./send-failed-banner";
 
@@ -216,7 +217,7 @@ export function V4SetAsidePage(p: V4SetAsidePageProps) {
       >
         <h3 className="font-display text-base font-semibold text-foreground">Nothing set aside</h3>
         <p className="max-w-md text-sm text-muted-foreground">
-          <Kbd>⇧S</Kbd> on any email puts it here, to answer them all in one pass.
+          <Kbd>{keyText("⇧S")}</Kbd> on any email puts it here, to answer them all in one pass.
         </p>
       </div>
     );

@@ -7,6 +7,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { quitWindow, WINDOW_CLOSE_REQUEST } from "@/components/app/window-buttons";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import type {
   MailComposeEngine,
@@ -19,6 +20,7 @@ import { UNDO_TOAST_MS, undoToast } from "@/lib/undo-toast";
 import type { ComposeDeps, ComposeSession } from "../compose/session";
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import { KEYED_TOAST } from "../ui/mail-toast";
+import { keyText } from "./keys-platform";
 import type { MailRowExtras } from "./list-model";
 import {
   buildOutbox,
@@ -370,7 +372,7 @@ export function showV4ScheduledToast(o: {
   const mac = isMacPlatform();
   return undoToast(sendsText(o.handle.sendAtMs, o.now()), {
     onUndo: o.onUndo,
-    undoKey: mac ? "⌘Z" : "Ctrl+Z",
+    undoKey: keyText("⌘Z", mac),
     className: KEYED_TOAST,
   });
 }
@@ -394,6 +396,25 @@ export function useV4QuitGuard(
     setOpen(true);
     return false;
   };
+  // Windows: closing the last window counts as quitting (§6, AC67). The window's close
+  // asks here first; with nothing due it closes, else Quit closes it for good.
+  const byWindow = useRef(false);
+  const dueNow = due.length > 0;
+  useEffect(() => {
+    if (!enabled || !dueNow) return;
+    const ask = (e: Event) => {
+      e.preventDefault();
+      byWindow.current = true;
+      setOpen(true);
+    };
+    window.addEventListener(WINDOW_CLOSE_REQUEST, ask);
+    return () => window.removeEventListener(WINDOW_CLOSE_REQUEST, ask);
+  }, [enabled, dueNow]);
+  const close = (quit: boolean) => {
+    setOpen(false);
+    if (quit && byWindow.current) void quitWindow();
+    byWindow.current = false;
+  };
   // The in-page stand-in: `quit` opens the question once the Outbox has loaded.
   const asked = useRef(false);
   useEffect(() => {
@@ -407,9 +428,10 @@ export function useV4QuitGuard(
       open={enabled && open && due.length > 0}
       due={due}
       nowMs={nowMs}
-      // On the desktop Quit hands back to the close hook; here it only closes.
-      onQuit={() => setOpen(false)}
-      onKeepOpen={() => setOpen(false)}
+      // Quit after the window's close closes it; ⌘Q's hands back to Rust's close hook
+      // (Engine lane), so here it only closes the question.
+      onQuit={() => close(true)}
+      onKeepOpen={() => close(false)}
     />
   );
   return { request, dialog };
