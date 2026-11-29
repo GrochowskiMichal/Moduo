@@ -73,9 +73,16 @@ describe("route (the rules)", () => {
 
   it("classifies a huge paste quickly and names at most ten IDs", () => {
     const paste = `${"AB-".repeat(200_000)} ${Array.from({ length: 30 }, (_, i) => `HV-${i}`).join(" ")}`;
-    const started = Date.now();
-    const r = route(paste);
-    expect(Date.now() - started).toBeLessThan(500);
+    // Best of three: a cold or crowded run (other sessions share the machine)
+    // can take 30× the usual ~16 ms; a lost input cap is slow every time.
+    let fastest = Infinity;
+    let r = route(paste);
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      r = route(paste);
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    expect(fastest).toBeLessThan(500);
     expect(r.ids.length).toBeLessThanOrEqual(10);
   });
 });

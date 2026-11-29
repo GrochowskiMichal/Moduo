@@ -163,9 +163,16 @@ BEGIN
                    WHERE table_schema = 'public' AND table_name = 'exposed_slot_links' AND column_name = 'busy_calendar_ids')
                   LIKE '%tasks%',
     'a new booking link counts work sessions as busy');
-  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.exposed_slot_links
-                              WHERE jsonb_typeof(busy_calendar_ids) = 'array' AND NOT busy_calendar_ids ? 'tasks'),
-    'so does every existing link');
+  -- Links made after the 2026-10-10 backfill may opt out, so the check uses
+  -- this test's own links, never every link on the shared stack.
+  INSERT INTO public.exposed_slot_links (id, slot_id, slug, owner_user_id, workspace_id, name) VALUES
+    (test.id('LINK'), 'slot-sessions-link', 'sessions-link', test.id('O')::text, test.id('W'), 'Default link');
+  INSERT INTO public.exposed_slot_links (id, slot_id, slug, owner_user_id, workspace_id, name, busy_calendar_ids) VALUES
+    (test.id('LINK-OFF'), 'slot-sessions-off', 'sessions-off', test.id('O')::text, test.id('W'), 'Opted out', '["moduo"]');
+  PERFORM test.ok((SELECT busy_calendar_ids ? 'tasks' FROM public.exposed_slot_links WHERE id = test.id('LINK')),
+    'a link made with the defaults counts work sessions as busy');
+  PERFORM test.ok((SELECT NOT busy_calendar_ids ? 'tasks' FROM public.exposed_slot_links WHERE id = test.id('LINK-OFF')),
+    'and a link can switch them off');
 
   -- ── Reminders (REPLAN 24) ────────────────────────────────────────────────
   PERFORM test.new_task('E', 'R1', '{"due_on": "2030-05-10"}');

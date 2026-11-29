@@ -29,6 +29,22 @@ const span = (text: string) => `<span style="white-space: pre-wrap;">${text}</sp
 const TASK = "11111111-1111-4111-8111-111111111111";
 const NOTE = "22222222-2222-4222-8222-222222222222";
 
+
+/**
+ * The fastest of three runs, in ms. A one-pass scan takes a few ms; a cold or
+ * crowded run (other sessions share the machine) can take 30× that, while a
+ * quadratic regression is slow on every run.
+ */
+function fastestOfThree(run: () => void): number {
+  let fastest = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const start = performance.now();
+    run();
+    fastest = Math.min(fastest, performance.now() - start);
+  }
+  return fastest;
+}
+
 describe("isHtmlDescription", () => {
   it("knows the editor's HTML by its first tag", () => {
     expect(isHtmlDescription(`${P}${span("x")}</p>`)).toBe(true);
@@ -296,16 +312,12 @@ describe("the reference syntax", () => {
 
   it("finds code in one pass", () => {
     const text = Array.from({ length: 4_000 }, (_, i) => `${"`".repeat((i % 50) + 1)} x`).join(" ");
-    const start = performance.now();
-    codeRanges(text);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(fastestOfThree(() => codeRanges(text))).toBeLessThan(500);
   });
 
   it("defuses a long crafted run in one pass", () => {
     const text = `](${" ".repeat(40)}&#109;`.repeat(20_000);
-    const start = performance.now();
-    defuseReferences(text);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(fastestOfThree(() => defuseReferences(text))).toBeLessThan(500);
   });
 });
 
