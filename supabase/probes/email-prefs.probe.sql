@@ -10,7 +10,7 @@
 -- PASS line per check and ends with "ALL PASSED". Queued rows kick the worker
 -- through pg_net, which only sends after commit, so the rollback sends nothing.
 -- AC43 (erasure + A2 on account deletion) is delete-account's, tested in
--- supabase/functions/_shared/account-erasure.test.ts.
+-- supabase/functions/_shared/account-erasure-email.test.ts.
 
 \set ON_ERROR_STOP 1
 \set QUIET 1

@@ -56,8 +56,16 @@
  */
 
 import { ATTACHMENTS_BUCKET } from "./contracts/attachments.ts";
-import type { AccountDeletedData } from "./email/templates/account-deleted.ts";
+import {
+  deleteEmailRecords,
+  type ErasureFarewell,
+  farewellFacts,
+  forgetSuppression,
+  sendFarewell,
+} from "./account-erasure-email.ts";
 import type { ErasurePostHog } from "./posthog-erasure.ts";
+
+export type { ErasureFarewell, FarewellEmail } from "./account-erasure-email.ts";
 
 // ── The slices of supabase-js and Stripe this module uses ────────────────────
 
@@ -135,11 +143,6 @@ export type ErasureDeps = {
   /** Rows per select page. PostgREST caps every response at 1000 rows; tests use less. */
   pageSize?: number;
 };
-
-/** What sending A2 needs: the template's data plus the account it was for. */
-export type FarewellEmail = AccountDeletedData & { userId: string };
-
-export type ErasureFarewell = { send(email: FarewellEmail): Promise<void> };
 
 /** `email` only when the account has confirmed it: it decides whose waitlist and
  *  email rows go, and whether A2 is sent at all. */
@@ -273,14 +276,14 @@ export async function deleteAccount(
   // Read before the rows go: the do-not-email entry decides whether A2 goes out, and
   // the person's time zone (user_preferences cascades with the auth user) dates it.
   const farewell = await step("email", async () => {
-    const facts = await farewellFacts(deps, user, stripeCustomers.length > 0, warnings);
+    const facts = await farewellFacts(deps.db, user, stripeCustomers.length > 0, warnings);
     await deleteEmailRecords(deps.db, user);
     return facts;
   });
   // Last, so every step above can be retried: the FK cascade takes the profile,
   // owned workspaces with everything in them, and the user's memberships elsewhere.
   await step("auth", () => deleteAuthUser(deps.db, user.id));
-  await sendFarewell(deps, farewell, warnings);
+  await sendFarewell(deps.farewell, farewell, warnings);
   await forgetSuppression(deps.db, user.email, warnings);
   return { status: "deleted", warnings };
 }
@@ -657,80 +660,6 @@ async function deleteWaitlistEntries(deps: ErasureDeps, email: string | null): P
   const ids = rows.filter((r) => r.email?.trim().toLowerCase() === email).map((r) => r.id);
   for (const batch of chunks(ids, IN_BATCH)) {
     await deleteRows(deps.db, "founders_interest", (q) => q.in("id", batch));
-  }
-}
-
-// ── Email records and A2 (TX-8) ───────────────────────────────────────────────
-
-/** A2's data, or null when no A2 goes out (no confirmed address, or it's on the
- *  do-not-email list). */
-async function farewellFacts(
-  deps: ErasureDeps,
-  user: AccountUser,
-  hadBilling: boolean,
-  warnings: string[],
-): Promise<FarewellEmail | null> {
-  const email = user.email;
-  if (!email) return null;
-  const suppressed = await deps.db.from("email_suppressions").select("email").eq("email", email);
-  if (suppressed.error) throw new Error(`email_suppressions: ${suppressed.error.message}`);
-  if (((suppressed.data ?? []) as unknown[]).length > 0) {
-    warnings.push("farewell_skipped_suppressed");
-    return null;
-  }
-  // Only for the date's day; a failed read must not hold the deletion up.
-  const prefs = await deps.db.from("user_preferences").select("time_zone").eq("user_id", user.id);
-  const zone = prefs.error
-    ? null
-    : (((prefs.data ?? []) as { time_zone: string | null }[])[0]?.time_zone ?? null);
-  return {
-    userId: user.id,
-    email,
-    deletedAt: new Date().toISOString(),
-    zone,
-    hadBilling,
-  };
-}
-
-/** Every email record of the account and its address but the do-not-email entry.
- *  Outbox rows to the account's id would go in the daily purge an hour later; rows to
- *  the address with no account id (a waitlist invite) would stay 30 days, so both go
- *  now. */
-async function deleteEmailRecords(db: ErasureDb, user: AccountUser): Promise<void> {
-  const email = user.email;
-  await deleteRows(db, "email_outbox", (q) => q.eq("to_user_id", user.id));
-  await deleteRows(db, "email_subscriptions", (q) => q.eq("user_id", user.id));
-  if (!email) return;
-  await deleteRows(db, "email_outbox", (q) => q.eq("to_email", email));
-  await deleteRows(db, "email_subscriptions", (q) => q.eq("email", email));
-}
-
-/** After the auth delete and A2: the address's do-not-email entry. Never throws. A
- *  bounce or complaint on A2 itself doesn't bring it back (resend-webhook.ts). */
-async function forgetSuppression(db: ErasureDb, email: string | null, warnings: string[]): Promise<void> {
-  if (!email) return;
-  try {
-    await deleteRows(db, "email_suppressions", (q) => q.eq("email", email));
-  } catch (err) {
-    warnings.push(`suppression_not_erased: ${errorMessage(err)}`);
-  }
-}
-
-/** After the auth delete: never throws, the account is already gone. */
-async function sendFarewell(
-  deps: ErasureDeps,
-  email: FarewellEmail | null,
-  warnings: string[],
-): Promise<void> {
-  if (!email) return;
-  if (!deps.farewell) {
-    warnings.push("farewell_not_configured");
-    return;
-  }
-  try {
-    await deps.farewell.send(email);
-  } catch (err) {
-    warnings.push(`farewell_failed: ${errorMessage(err)}`);
   }
 }
 
