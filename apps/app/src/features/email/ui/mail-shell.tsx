@@ -25,7 +25,6 @@ import type { MailDensity } from "../engine/behavior";
 import { useSavedSearches } from "../hooks/use-saved-searches";
 import { mailKeyHint, type MailKeyId, V4_ONLY_KEYS } from "../keys";
 import { panelForKey, showMailPanel, toggleMailPanel } from "../panels/side-panel";
-import { openMailSearch } from "../search/open";
 import { cyclePane, focusIn } from "../shell/panes";
 import { useReadOnOpen } from "../shell/read-on-open";
 import {
@@ -44,13 +43,19 @@ import { useMailStore } from "../store/use-mail-store";
 import type { MailLeftPanelProps } from "../v4/mail-left-panel";
 import { MailV4Centre } from "../v4/mail-v4-centre";
 import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
-import { isOutboxRowId } from "../v4/outbox-model";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
 import type { V4AsideSlot } from "../v4/use-v4-aside";
 import type { V4OutboxState } from "../v4/use-v4-outbox";
 import type { V4ReaderSlot } from "../v4/use-v4-reader";
+import {
+  isStillRowId,
+  searchRowsOr,
+  searchTabbed,
+  useV4Search,
+  useV4SearchBinding,
+} from "../v4/use-v4-search";
 import { MailHintLine, restHint } from "./hint-line";
 import type { MailBulkAction } from "./mail-bulk-reader";
 import { MailLegendDialog } from "./mail-legend-dialog";
@@ -153,6 +158,8 @@ export type MailShellApi = {
   row(threadId: string): MailThreadRow | null;
   /** Selects and opens a thread. */
   open(threadId: string): void;
+  /** Mail v4: opens Mail's search (on `query`, run at once). */
+  search(query?: string): void;
 };
 
 export type MailShellProps = {
@@ -292,6 +299,15 @@ export function MailShell({
   // v4 (MV4-2): Display, the saved searches' tabs and their rows.
   const [picked, setTab] = useState<MailTab>({ kind: "personal" });
   const box = outboxFor(v4, v4Outbox, view);
+  // v4: Mail's own search (MV4-8); its results stand in for the place's rows.
+  const search = useV4Search({
+    enabled: v4,
+    engine,
+    version,
+    scope: scoped,
+    mailboxes,
+    nowMs: now(),
+  });
   const src = useShellList({
     v4,
     store,
@@ -307,7 +323,7 @@ export function MailShell({
     customTabs,
     picked,
     // v4's Outbox lists the compose port's sends, not the engine's rows (MV4-7).
-    placeRows: box.rows,
+    placeRows: searchRowsOr(search, box.rows),
   });
   const { display, setDisplay, v4Tabs, tabs, tab, listTab, win, rows, loading } = src;
   const viewCounts = useRailViewCounts(engine, version, {
@@ -342,7 +358,7 @@ export function MailShell({
     initialOpen: initialThreadId !== null,
     sel,
     rows,
-    tabbed,
+    tabbed: searchTabbed(search, tabbed),
     nowMs: now(),
   });
   const items = groups.items;
@@ -354,6 +370,7 @@ export function MailShell({
   const [legend, setLegend] = useState(false);
   const [cleared, setCleared] = useState(0);
   const failedAccount = useFailedAccounts(engine, failedOps, rows);
+  const found = useV4SearchBinding(search, { sel, setSel, fullOpen, setFullOpen, ids });
 
   // An account removed while scoped: the scope clears and the list returns to Inbox.
   useEffect(() => {
@@ -374,6 +391,7 @@ export function MailShell({
     setSel(EMPTY_SELECTION);
     v4List.reset();
     setFullOpen(false);
+    search.stop();
     onViewChange?.(v);
     // Opening a folder rounds it now instead of on the next sweep.
     if (v.kind === "mailbox") void engine?.openFolder?.(v.mailboxId).catch(() => {});
@@ -388,6 +406,7 @@ export function MailShell({
   };
   /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. */
   const selectAll = () => {
+    if (found.selectAll()) return;
     setSel((s) => pickAll(ids, s));
     if (!engine) return;
     const my = ++selectAllSeq.current;
@@ -492,6 +511,7 @@ export function MailShell({
         // v4 Full: an email opened from outside (a link, the panel, a draft) opens in place.
         if (v4 && display.layout === "full") setFullOpen(true);
       },
+      search: (q) => found.open(q),
     };
   });
 
@@ -520,8 +540,8 @@ export function MailShell({
   }
 
   useEffect(() => {
-    onCursorChange?.(sel.cursor);
-  }, [sel.cursor, onCursorChange]);
+    onCursorChange?.(found.readerId);
+  }, [found.readerId, onCursorChange]);
 
   // Opening a thread reads it: the dot goes at once, the engine hears in a batch (AC8).
   const readNow = useReadOnOpen(engine, opened, rows);
@@ -534,7 +554,7 @@ export function MailShell({
   /** A key's op. In New senders the sender is decided first (AC24 edge case). */
   const actKey = (kind: MailActKind, threadIds: string[]) => {
     // An Outbox email isn't a conversation: the triage keys leave it alone (MV4-7).
-    if (threadIds.some(isOutboxRowId)) return;
+    if (threadIds.some(isStillRowId)) return;
     if (view.kind === "new_senders" && threadIds.length > 0) {
       toast("Allow or block the sender first", { id: MAIL_TRIAGE_TOAST });
       return;
@@ -567,7 +587,7 @@ export function MailShell({
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
-    if (id !== "email.compose" && t.some(isOutboxRowId)) return false;
+    if (id !== "email.compose" && t.some(isStillRowId)) return false;
     if (!v4 && V4_ONLY_KEYS.includes(id)) return false;
     onIntent?.(id, t);
   };
@@ -637,9 +657,10 @@ export function MailShell({
       />
     ),
     reader: (slot) =>
-      renderReader?.(sel.cursor, { listEmpty: state.kind !== "rows", empty: null, v4: slot }),
+      renderReader?.(found.readerId, { listEmpty: state.kind !== "rows", empty: null, v4: slot }),
     readerRef,
     right,
+    search: found,
     children: <MailLegendDialog open={legend} onOpenChange={setLegend} />,
   });
   useMailShellKeys({
@@ -728,7 +749,7 @@ export function MailShell({
     onSelect: selectView,
     viewCounts,
     savedSearches,
-    onOpenSearch: openMailSearch,
+    onOpenSearch: found.open,
     loading: counts === null,
     scope,
     onScope,

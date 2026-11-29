@@ -274,8 +274,11 @@ describe("flag on: the bottom bar and the panel switches", () => {
     const onOpen = (e: Event) => (opened = (e as CustomEvent).detail);
     window.addEventListener("moduo:palette:open", onOpen);
     try {
-      expect(requestModuleSearch()).toBe(true);
-      expect(opened).toEqual({ chip: "email" });
+      // MV4-8: Mail's own search in the list header, not ⌘K's Email group.
+      act(() => void expect(requestModuleSearch()).toBe(true));
+      await tick();
+      expect(opened).toBeNull();
+      screen.getByRole("combobox", { name: "Search mail" });
     } finally {
       window.removeEventListener("moduo:palette:open", onOpen);
     }

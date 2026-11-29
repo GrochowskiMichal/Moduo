@@ -86,6 +86,23 @@ function useCursorInView(ref: React.RefObject<HTMLElement | null>, cursor: strin
   }, [ref, cursor]);
 }
 
+/** A month's header in search's long results: its name and how many (no Done all). */
+const MONTH_HEAD_PX = 30;
+function MonthHead({ label, count }: { label: string; count: number }) {
+  return (
+    <div
+      role="presentation"
+      data-search-month
+      className="flex h-7.5 items-center gap-2 px-(--panel-pad) text-xs font-medium text-muted-foreground"
+    >
+      <span>{label}</span>
+      <span className="font-normal text-subtle-foreground tabular-nums">
+        {count.toLocaleString("en-US")}
+      </span>
+    </div>
+  );
+}
+
 /** Tabs and Simple list: one listbox of rows and grouped senders. */
 export function V4RowsList({
   items,
@@ -108,6 +125,7 @@ export function V4RowsList({
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => {
       const it = items[i];
+      if (it?.kind === "month") return MONTH_HEAD_PX;
       const flags = it?.kind === "group" || (it?.kind === "row" && it.row.hasAttachments);
       return v4RowHeight(ctx.density, !!flags);
     },
@@ -128,7 +146,11 @@ export function V4RowsList({
     if (onNearEnd && items.length > 0 && last >= items.length - 20) onNearEnd();
   }, [last, items.length, onNearEnd]);
   const render = (it: V4Item) =>
-    it.kind === "row" || it.kind === "group" ? <RowItem item={it} ctx={ctx} /> : null;
+    it.kind === "row" || it.kind === "group" ? (
+      <RowItem item={it} ctx={ctx} />
+    ) : it.kind === "month" ? (
+      <MonthHead label={it.label} count={it.count} />
+    ) : null;
   return (
     <div
       ref={scrollRef}

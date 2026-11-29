@@ -37,15 +37,16 @@ import { groupDomain, ungroup } from "./grouped-senders";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
-import { isOutboxRowId } from "./outbox-model";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
+import { v4SearchSlot } from "./search-states";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import { useSetAsidePage } from "./use-set-aside-page";
 import type { V4AsideSlot } from "./use-v4-aside";
 import type { V4List } from "./use-v4-list";
 import type { V4ReaderSlot } from "./use-v4-reader";
+import { isStillRowId, type V4SearchBinding } from "./use-v4-search";
 import type { V4TabDef, V4Tabs } from "./use-v4-tabs";
 
 type Act = (
@@ -114,6 +115,8 @@ export type MailV4CentreArgs = {
   readerRef: MailV4CentreProps["readerRef"];
   /** The right card as the page draws it (the side panel's views). */
   right: ReactNode;
+  /** Mail's own search (MV4-8), null while v4 is off. */
+  search?: V4SearchBinding | null;
   children?: ReactNode;
 };
 
@@ -343,8 +346,8 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const clearOn = a.enabled && a.tabbed && a.rows.length === 0 && !a.loading;
   const clear = useClearNext(a.engine, clearOn, a.win.rows.length, nowMs);
   const mac = isMacPlatform();
-  // Outbox emails aren't conversations: x and ⌘A never pick them (MV4-7).
-  const picks = a.sel.picked.filter((id) => !isOutboxRowId(id));
+  // Outbox emails and files aren't conversations: x and ⌘A never pick them (MV4-7, MV4-8).
+  const picks = a.sel.picked.filter((id) => !isStillRowId(id));
   const picked = new Set(picks);
   const targets = () =>
     a.sel.picked.length > 0 ? [...a.sel.picked] : a.sel.cursor ? [a.sel.cursor] : [];
@@ -480,6 +483,21 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       }),
     readerRef: a.readerRef,
     aside: aside.page,
+    search: a.search
+      ? v4SearchSlot({
+          binding: a.search,
+          engine: a.engine,
+          saved: a.saved,
+          accounts: a.accounts,
+          scope: a.scope,
+          accountNames: a.accountNames,
+          items: a.list.items,
+          density: a.display.density,
+          nowMs,
+          cursor: a.sel.cursor,
+          open,
+        })
+      : null,
     children: a.children,
   };
 
@@ -543,6 +561,11 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
             a.setFullOpen(false);
             return undefined;
           }
+          // Then Mail's search: the place and selection you came from come back (MV4-8).
+          if (a.search?.search.open) {
+            a.search.close();
+            return undefined;
+          }
           if (a.readerTaken && a.onCloseReaderSlot) {
             a.onCloseReaderSlot();
             return undefined;
@@ -552,6 +575,12 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
             return undefined;
           }
           return false;
+        },
+        /** `/`: Mail's own search, its field ready to type in (MV4-8). */
+        search: (): false | undefined => {
+          if (!a.search) return false;
+          a.search.open();
+          return undefined;
         },
         /** ⇧E: "Done all" in the opened group or the cursor's section; else Not done. */
         doneAll: (): false | undefined => {

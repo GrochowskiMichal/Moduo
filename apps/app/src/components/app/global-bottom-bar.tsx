@@ -21,24 +21,28 @@ import {
 import { dispatchOpenCapture } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
 import { dispatchOpenPalette } from "./global-command-palette";
-import { requestModuleSearch } from "./search-events";
+import { requestModuleSearch, useModuleSearchOn } from "./search-events";
 
 function BarButton({
   onClick,
   label,
   hint,
+  on,
   children,
 }: {
   onClick?: () => void;
   label: string;
   hint?: string;
+  /** Pressed: the module's search is open. */
+  on?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-state-active aria-pressed:text-foreground"
         onClick={onClick}
+        aria-pressed={on || undefined}
         aria-label={hint ? `${label} (${hint})` : label}
       >
         {children}
@@ -146,6 +150,7 @@ export function GlobalBottomBar() {
 
 function GlobalTools() {
   const hidden = useHiddenBottomBarTools();
+  const searchOn = useModuleSearchOn();
   const createHint = newItemShortcut ? formatShortcut(newItemShortcut) : undefined;
   const searchHint = paletteShortcut ? formatShortcut(paletteShortcut) : undefined;
   const captureHint = captureShortcut ? formatShortcut(captureShortcut) : undefined;
@@ -164,6 +169,7 @@ function GlobalTools() {
           }}
           label="Search"
           hint={searchHint}
+          on={searchOn}
         >
           <Search className="size-4" aria-hidden />
         </BarButton>

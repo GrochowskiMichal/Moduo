@@ -1,6 +1,9 @@
 // The bottom bar's Search (CV-19): a module that has its own search surface
 // claims the press (Chat opens Chat's Search); anywhere else it opens ⌘K.
-// The newest claimant wins, and a module claims only while it is mounted.
+// The newest claimant wins, and a module claims only while it is mounted. While
+// its search is open the bar shows Search as on (Mail v4, 49 a).
+
+import { useSyncExternalStore } from "react";
 
 type SearchHandler = () => boolean;
 
@@ -21,4 +24,25 @@ export function requestModuleSearch(): boolean {
     if (handlers[i]?.()) return true;
   }
   return false;
+}
+
+let on = false;
+const watchers = new Set<() => void>();
+
+/** The mounted module's search is open (or closed): the bar's Search reads on. */
+export function setModuleSearchOn(next: boolean): void {
+  if (on === next) return;
+  on = next;
+  for (const w of watchers) w();
+}
+
+export function useModuleSearchOn(): boolean {
+  return useSyncExternalStore(
+    (w) => {
+      watchers.add(w);
+      return () => watchers.delete(w);
+    },
+    () => on,
+    () => false,
+  );
 }

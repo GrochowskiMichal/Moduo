@@ -103,6 +103,8 @@ export type MailShellKeys = {
   escape?(event?: KeyboardEvent): false | undefined;
   /** Mail v4: ⇧E's "Done all" in a section or group; false falls back to Not done. */
   doneAll?(): false | undefined;
+  /** Mail v4 (MV4-8): `/` opens Mail's own search; absent, ⌘K's Email group. */
+  search?(): false | undefined;
 };
 
 function intentHandlers(k: MailShellKeys): AppHotkeyHandlers {
@@ -171,8 +173,8 @@ export function mailShellHandlers(k: MailShellKeys): AppHotkeyHandlers {
     "email.panel-toggle": () => k.togglePanel(),
     "email.pane-next": () => k.cyclePane(1),
     "email.pane-prev": () => k.cyclePane(-1),
-    // `/` opens ⌘K on the Email chip: Mail has no search bar (MR-13, AC32).
-    "email.search": () => openMailSearch(),
+    // `/` opens ⌘K on the Email chip (MR-13, AC32); Mail v4 has its own search.
+    "email.search": () => (k.search ? k.search() : openMailSearch()),
   };
 }
 

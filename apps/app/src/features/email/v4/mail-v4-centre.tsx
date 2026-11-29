@@ -21,6 +21,7 @@ import type { V4Card, V4Item, V4Section } from "./list-model";
 import { V4CardsList, type V4RowContext, V4RowsList, V4SectionsList } from "./mail-list";
 import { V4DisplayMenu, V4GroupHeader, V4HeaderRow, V4Tabs } from "./mail-list-header";
 import { type V4ClearFacts, V4ClearState, V4SkeletonRows } from "./mail-list-states";
+import type { V4SearchSlot } from "./search-states";
 import type { V4ListLayout } from "./use-v4-list";
 import type { V4TabDef } from "./use-v4-tabs";
 
@@ -76,11 +77,14 @@ export type MailV4CentreProps = {
   readerRef: RefObject<HTMLElement | null>;
   /** Set aside's page (MV4-6), in place of the list and the reader. */
   aside?: ReactNode;
+  /** Mail's search (MV4-8): its field in the header, its line and what fills the list. */
+  search?: V4SearchSlot | null;
   /** The dialogs the list owns (the keys sheet). */
   children?: ReactNode;
 };
 
 function ListBody(p: MailV4CentreProps) {
+  if (p.search) return <SearchBody {...p} search={p.search} />;
   if (p.body.kind === "loading") return <V4SkeletonRows density={p.ctx.density} />;
   if (p.body.kind === "clear") return <V4ClearState facts={p.body.facts} />;
   if (p.body.kind === "other")
@@ -115,7 +119,21 @@ function ListBody(p: MailV4CentreProps) {
   );
 }
 
+/** Search's list: its own body (empty, files), else the results as rows. */
+function SearchBody(p: MailV4CentreProps & { search: V4SearchSlot }) {
+  if (p.search.body) return <>{p.search.body}</>;
+  return (
+    <V4RowsList
+      items={p.search.items ?? p.items}
+      ctx={p.ctx}
+      label="Results"
+      bottom={p.search.arriving ? <V4SkeletonRows n={3} density={p.ctx.density} /> : null}
+    />
+  );
+}
+
 function Header(p: MailV4CentreProps) {
+  if (p.search) return <>{p.search.head}</>;
   // Values first, never `x!.prop` in a closure (docs/gotchas/email.md, React Compiler).
   const group = p.group;
   if (group) {
@@ -181,7 +199,7 @@ export function MailV4Centre(p: MailV4CentreProps) {
           )}
         >
           <Header {...p} />
-          {p.lines}
+          {p.search ? p.search.lines : p.lines}
           <ListBody {...p} />
         </section>
       ) : null}

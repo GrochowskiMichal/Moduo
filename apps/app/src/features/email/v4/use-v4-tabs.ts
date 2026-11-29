@@ -15,9 +15,10 @@ import type {
   MailThreadRow,
   MailView,
 } from "@/lib/runtime.types.mail-engine";
+import { getResolvedTimeRegion } from "@/lib/time-region";
 
 import type { SavedSearch } from "../search/palette";
-import { parseMailQuery } from "../search/query";
+import { parseV4Query, type V4QueryContext } from "../search/v4-query";
 import { sameTab } from "../ui/mail-tabs";
 import { savedIdOf, searchTabId, useSearchTabs } from "./saved-tabs";
 
@@ -39,6 +40,21 @@ const BUILT_IN: readonly { tab: MailTab; label: string }[] = [
 /** A search tab's read: the most rows it holds (its count beyond is not shown). */
 const SEARCH_LIMIT = 500;
 
+/** How a tab's saved search reads: today's clock and region, what the engine filters. */
+function tabQueryContext(engine: MailEngine): V4QueryContext {
+  const region = getResolvedTimeRegion();
+  return {
+    nowMs: Date.now(),
+    weekStartsOn: region.weekStartsOn,
+    dateOrder: region.dateOrder,
+    caps: {
+      fileKinds: !!engine.searchFilters?.fileKinds,
+      larger: !!engine.searchFilters?.largerThan,
+      setAside: !!engine.setAside,
+    },
+  };
+}
+
 /** The saved searches' rows in the Inbox, by search id; refetched when threads change. */
 function useSearchTabRows(
   engine: MailEngine | null,
@@ -53,7 +69,11 @@ function useSearchTabRows(
     let live = true;
     void Promise.all(
       searches.map(async (s) => {
-        const query = { ...parseMailQuery(s.query), inRole: "inbox" as const };
+        // Mail v4's grammar (MV4-8): a saved "has:pdf last month" keeps its filters.
+        const query = {
+          ...parseV4Query(s.query, tabQueryContext(engine)).query,
+          inRole: "inbox" as const,
+        };
         const found = await engine.search({ query, limit: SEARCH_LIMIT, accountId });
         const inbox = found
           // In the Inbox: neither snoozed nor set aside (MV4-6).

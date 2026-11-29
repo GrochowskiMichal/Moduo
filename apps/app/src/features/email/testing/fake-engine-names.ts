@@ -52,6 +52,11 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "asideLoading",
   // MV4-7 (v4): a reply you scheduled went out late (`#sent-late`).
   "sentLate",
+  // MV4-8 (v4): search's lab states: 2,000 results ("invoice"), results that stop at two
+  // while it searches, and the files the Files filter lists (86 of them).
+  "searchLong",
+  "searchLoading",
+  "searchFiles",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 

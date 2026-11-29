@@ -188,7 +188,9 @@ export type V4Item =
   /** "Show 305 more in People". */
   | { kind: "more"; key: string; section: V4Section; count: number }
   /** "3 read and left in the inbox, folded". */
-  | { kind: "seen"; key: string; count: number };
+  | { kind: "seen"; key: string; count: number }
+  /** Search's long results by month (MV4-8): "November 2025 41". */
+  | { kind: "month"; key: string; label: string; count: number };
 
 const ids = (rows: readonly MailThreadRow[]) => rows.map((r) => r.threadId);
 

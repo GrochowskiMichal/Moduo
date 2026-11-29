@@ -35,6 +35,7 @@ import {
   type V4PersonKey,
   type When,
 } from "./v4-conversations";
+import { searchFilesConversations, searchLongConversations } from "./v4-search-world";
 
 export {
   V4_ACCOUNTS,
@@ -284,6 +285,11 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...V4_CLEAR_EXTRA.flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("asideLong"))
     out.push(...V4_ASIDE_LONG_EXTRA.flatMap((c) => conversationMessages(c, base)));
+  // MV4-8: search's 2,000 invoices and the Files filter's 86 files.
+  if (scenario.has("searchLong"))
+    out.push(...searchLongConversations(base).flatMap((c) => conversationMessages(c, base)));
+  if (scenario.has("searchFiles"))
+    out.push(...searchFilesConversations(base).flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("long")) {
     for (const c of longConversations() as (Conv & { from: Who })[]) {
       const [m] = conversationMessages(c, base);

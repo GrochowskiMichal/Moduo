@@ -320,6 +320,15 @@ export type MailSearchQuery = {
   inMailboxId: string | null;
   beforeMs: number | null;
   afterMs: number | null;
+  /** Mail v4 (MV4-8, optional, read only by an engine with `searchFilters.fileKinds`):
+   *  `has:pdf` / `has:image`, a message with a file of each kind. */
+  fileKinds?: ("pdf" | "image")[];
+  /** Mail v4 (MV4-8, optional, `searchFilters.largerThan`): `larger:5mb`, a message
+   *  with a file bigger than this many bytes. */
+  largerThanBytes?: number | null;
+  /** Mail v4 (MV4-8, optional): `in:snoozed`, `in:set-aside`. The UI also keeps only
+   *  rows whose `snoozedUntilMs` / `setAsideAtMs` say so. */
+  place?: "snoozed" | "set_aside" | null;
 };
 
 export type MailSearchInput = {
@@ -410,6 +419,16 @@ export type MailEngine = {
   /** Drops the op and restores the server's state locally (AC12). */
   discardOp(opId: string): Promise<void>;
   search(input: MailSearchInput): Promise<MailThreadRow[]>;
+  /** Mail v4 (MV4-8, optional): which of the query's v4 fields this engine filters on.
+   *  Without it Mail offers no `has:pdf`, `has:image` or `larger:` (they'd match all). */
+  searchFilters?: { fileKinds?: boolean; largerThan?: boolean };
+  /** Mail v4 (MV4-8, optional, 2a:search-loading): `search` reporting its matches as it
+   *  finds them: `onRows` gets every match so far, newest first, and whether it is done.
+   *  Returns a cancel. Without it Mail waits for `search` and says "Searching…". */
+  searchStream?(
+    input: MailSearchInput,
+    onRows: (rows: MailThreadRow[], done: boolean) => void,
+  ): () => void;
   setForeground(foreground: boolean): Promise<void>;
   /** Subscribe to change sets; returns the unsubscribe function. */
   subscribe(listener: (event: MailEvent) => void): () => void;

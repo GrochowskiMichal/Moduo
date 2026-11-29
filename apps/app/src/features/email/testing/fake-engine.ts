@@ -36,6 +36,7 @@ import { LEAVES_SET_ASIDE, v4AsideParts } from "./fake-engine-aside";
 import type { MailFixtureScenario } from "./fake-engine-names";
 import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
+import { fakeFileHit, v4SearchParts } from "./fake-engine-search";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
 import { buildV4World, V4_NOW_MS, type V4World } from "./v4-fixture";
 
@@ -501,7 +502,10 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           firstSyncCounts && state.syncState === "first_sync"
             ? { firstSyncCounts: i === 0 ? firstSyncCounts : { done: 0, total: 0 } }
             : {};
-        return { ...a, ...state, ...counts };
+        // MV4-8 (2a:search-offline): Home keeps its last 90 days on this computer.
+        const depth =
+          v4 && i === 1 && scenario.has("offline") ? { historyDepth: "threeMonths" } : {};
+        return { ...a, ...state, ...counts, ...depth };
       });
     },
     async listMailboxes(accountId): Promise<MailMailbox[]> {
@@ -834,6 +838,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
   const nextOpId = () => `op${++opSeq}`;
   const aside = v4 ? v4AsideParts({ threads, now, windowMs, touched, nextOpId }) : null;
   aside?.install(engine, scenario.has("asideLoading"));
+  if (v4) v4SearchParts(engine, scenario);
   // MV4-3: the v4 reader's invite, read-ahead and body states (after the world is loaded).
   const reader = v4
     ? v4ReaderParts({ scenario, now, threads: () => [...threads.values()], bodyStates, touched })
@@ -883,6 +888,8 @@ function fakeThreadInScope(t: ThreadState, q: MailSearchQuery, accountId?: strin
   if (accountId && t.row.accountId !== accountId) return false;
   if (q.isPinned && !t.row.pinned) return false;
   if (q.inRole && t.role !== q.inRole) return false;
+  if (q.place && (q.place === "snoozed" ? t.row.snoozedUntilMs : t.row.setAsideAtMs) == null)
+    return false;
   return !q.inMailboxId;
 }
 
@@ -899,6 +906,7 @@ function fakeSearchHit(m: FixtureMessage, q: MailSearchQuery): boolean {
     has(to, q.to) &&
     has(m.subject, q.subject) &&
     (!q.hasAttachment || m.attachmentNames.length > 0) &&
+    fakeFileHit(m, q) &&
     (!q.isUnread || (m.flags & 1) === 0) &&
     (q.beforeMs === null || m.dateMs < q.beforeMs) &&
     (q.afterMs === null || m.dateMs >= q.afterMs)

@@ -446,7 +446,8 @@ export function MailPage({
     if (!v4) return;
     const offNew = onCreateNew(() => void openComposeRef.current("new", null));
     const offSearch = onSearchRequest(() => {
-      openMailSearch();
+      if (shell.current) shell.current.search();
+      else openMailSearch();
       return true;
     });
     return () => {
