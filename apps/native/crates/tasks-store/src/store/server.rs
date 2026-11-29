@@ -2,6 +2,9 @@
 //! \`syncAccessChanges\`, \`searchTasks\`), as a trait: the signed-in client answers it through the
 //! NT-5 reads, and tests answer it with a fake.
 //!
+//! NT-8 adds the writes the outbox sends: `tasks_op_create` (idempotent on the task's own id, so a
+//! resend never makes a second row), `tasks_op_set_status` and `tasks_op_queue_add`.
+//!
 //! The trap it exists for: a lost network and a refusal mean different things to the store (the
 //! first is Offline at once, the second keeps the copy and says it isn't up to date), so every
 //! failure is one of the two. And a database before TV-D11b's migration can't read a hard-delete
@@ -10,9 +13,11 @@
 use std::fmt;
 use std::future::Future;
 
+use jiff::tz::TimeZone;
+use moduo_contracts::task_rows::{task_create_op_input, task_row_to_model};
 use moduo_supabase::{Client, Error};
 use moduo_sync_kernel::collection::CollectionRead;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::reads::{
     access_changes, is_missing_column, is_missing_table, read_raw, search_tasks, sync_ids,
@@ -49,6 +54,18 @@ impl From<Error> for ServerError {
     }
 }
 
+/// A status op (`tasks_op_set_status`): a status id or a category word.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StatusOp {
+    pub task_id: String,
+    pub status: String,
+    pub recurrence: Option<Value>,
+    /// Where it goes in its new column (a Board drop).
+    pub position: Option<String>,
+}
+
+const NO_WRITES: &str = "This server takes no writes.";
+
 /// The reads the store makes. Every one is filtered by workspace and never retried here.
 pub trait TasksServer {
     /// A table's live rows, its changes since a stamp, or the rows of some ids.
@@ -75,6 +92,45 @@ pub trait TasksServer {
         query: &str,
         limit: usize,
     ) -> impl Future<Output = Result<SearchResult, ServerError>>;
+    /// Create a task under its own id (a server row): idempotent, a resend answers the row held.
+    fn create_task(
+        &self,
+        _workspace_id: &str,
+        _task: &Value,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        async { Err(ServerError::Refused(NO_WRITES.into())) }
+    }
+    /// Set a task's status; answers the task's row.
+    fn set_status(
+        &self,
+        _workspace_id: &str,
+        _op: &StatusOp,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        async { Err(ServerError::Refused(NO_WRITES.into())) }
+    }
+    /// Line a task up at the end of my queue; answers my queue's rows.
+    fn queue_add(
+        &self,
+        _workspace_id: &str,
+        _task_id: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        async { Err(ServerError::Refused(NO_WRITES.into())) }
+    }
+}
+
+/// An op's one row (PostgREST answers a set-returning function as a list).
+fn one_row(data: Value) -> Result<Value, ServerError> {
+    let row = match data {
+        Value::Array(mut rows) if !rows.is_empty() => rows.swap_remove(0),
+        Value::Array(_) | Value::Null => Value::Null,
+        row => row,
+    };
+    if row.is_null() {
+        return Err(ServerError::Refused(
+            "The operation returned nothing.".into(),
+        ));
+    }
+    Ok(row)
 }
 
 fn collected(raw: crate::reads::ReadResult<Value>, whole: bool) -> CollectionRead<Value> {
@@ -129,5 +185,45 @@ impl TasksServer for Client {
         limit: usize,
     ) -> Result<SearchResult, ServerError> {
         Ok(search_tasks(self, workspace_id, query, limit).await?)
+    }
+
+    async fn create_task(&self, workspace_id: &str, task: &Value) -> Result<Value, ServerError> {
+        // The row's due day is read in this device's zone, as the person entered it.
+        let tz = TimeZone::system();
+        let model =
+            task_row_to_model(task, &tz).map_err(|e| ServerError::Refused(e.to_string()))?;
+        let args = json!({
+            "p_workspace_id": workspace_id,
+            "p_task": task_create_op_input(&model, &tz),
+        });
+        one_row(self.rpc::<Value>("tasks_op_create", args).await?)
+    }
+
+    async fn set_status(&self, workspace_id: &str, op: &StatusOp) -> Result<Value, ServerError> {
+        let args = json!({
+            "p_workspace_id": workspace_id,
+            "p_task_id": op.task_id,
+            "p_status": op.status,
+            "p_recurrence": op.recurrence,
+            "p_position": op.position,
+        });
+        one_row(self.rpc::<Value>("tasks_op_set_status", args).await?)
+    }
+
+    async fn queue_add(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        let args = json!({
+            "p_workspace_id": workspace_id,
+            "p_task_id": task_id,
+            "p_at": "end",
+        });
+        let data = self.rpc::<Value>("tasks_op_queue_add", args).await?;
+        Ok(match data {
+            Value::Array(rows) => rows,
+            _ => vec![],
+        })
     }
 }

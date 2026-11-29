@@ -13,6 +13,9 @@ workspace = true
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }
 moduo-supabase = { path = "../supabase" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-store = { path = "../tasks-store" }
+futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 moduo-ui = { workspace = true }

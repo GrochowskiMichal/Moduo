@@ -4364,9 +4364,12 @@ dependencies = [
 name = "moduo-app"
 version = "0.0.0"
 dependencies = [
+ "futures",
  "moduo-auth",
  "moduo-config",
  "moduo-supabase",
+ "moduo-sync-kernel",
+ "moduo-tasks-store",
  "moduo-ui",
  "serde",
  "serde_json",
@@ -4475,10 +4478,12 @@ dependencies = [
  "moduo-supabase",
  "moduo-sync-kernel",
  "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]

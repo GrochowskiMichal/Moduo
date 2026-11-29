@@ -19,8 +19,11 @@ rusqlite = { version = "=0.36.0", features = ["bundled"] }
 moduo-contracts = { path = "../contracts" }
 moduo-realtime = { path = "../realtime" }
 moduo-supabase = { path = "../supabase" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["sync"] }
+# Already in the lock (an outbox entry's own id).
+uuid = { version = "=1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 moduo-auth = { path = "../auth" }

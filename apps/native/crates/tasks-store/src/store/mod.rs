@@ -1,24 +1,26 @@
-//! The Tasks store (NT-6, \`apps/app/src/lib/sync/store.ts\`): one per person and workspace. It
+//! The Tasks store (NT-6, `apps/app/src/lib/sync/store.ts`): one per person and workspace. It
 //! hydrates from the device copy, reads the server in two phases or by delta, checks access, and
-//! publishes an immutable \`Arc<Snapshot>\` on a watch channel. Realtime is NT-7 and writes NT-8:
-//! they come in through \`apply_live\`, \`access_changed\` and \`answer\`.
+//! publishes an immutable `Arc<Snapshot>` on a watch channel. Realtime (NT-7) comes in through
+//! `on_live`; the writes (NT-8: overlays, the outbox, ordered status writes) are `writes`.
 //!
 //! The traps this file exists for:
-//!   - **Nothing runs on its own.** No GPUI and no executor here: \`run\` does what a hold, a feed
+//!   - **Nothing runs on its own.** No GPUI and no executor here: `run` does what a hold, a feed
 //!     change or a check asked for, and the caller (the app's executor, a test) drives it. A
-//!     \`RefCell\` borrow is never held across an await, so Realtime can land mid-read.
-//!   - **The copy goes in first** (\`hydrate\`): a read that lands before it would be overwritten by
+//!     `RefCell` borrow is never held across an await, so Realtime can land mid-read.
+//!   - **The copy goes in first** (`hydrate`): a read that lands before it would be overwritten by
 //!     an older copy's flags.
-//!   - **Nothing is written after a wipe** (\`dispose\` with \`persist: false\`): a sign-out's copy
+//!   - **Nothing is written after a wipe** (`dispose` with `persist: false`): a sign-out's copy
 //!     must not come back from a write already queued.
 //!
-//! Split by concern to keep each file small: \`sync\` (the reads), \`access\` (the check, the grant
-//! feed and search), \`snapshot\`, \`server\`.
+//! Split by concern to keep each file small: `sync` (the reads), `access` (the check, the grant
+//! feed and search), `snapshot`, `server`, `writes` and `status_order`.
 
 mod access;
 mod server;
 mod snapshot;
+pub mod status_order;
 mod sync;
+mod writes;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
@@ -35,16 +37,19 @@ use moduo_sync_kernel::stamps::is_newer;
 use serde_json::{Map, Value};
 use tokio::sync::watch;
 
-pub use server::{ServerError, TasksServer};
+pub use server::{ServerError, StatusOp, TasksServer};
 pub use snapshot::Snapshot;
+pub use writes::{
+    new_entry_id, Answers, Created, OutboxEntry, Overlay, PendingWrite, Refusal, Sent, StatusInput,
+};
 
 use crate::device_copy::{
-    CopyMeta, CopyRow, CopyWrite, DeviceCopies, OutboxRow, TableWrite, Throttle, COPY_VERSION,
+    CopyMeta, CopyRow, CopyWrite, DeviceCopies, TableWrite, Throttle, COPY_VERSION,
 };
 use crate::live::TasksLiveEvent;
 use crate::reads::SyncTable;
 
-/// The store's timing (\`StoreTiming\`, :337-367).
+/// The store's timing (`StoreTiming`, :337-367).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timing {
     /// A delta read starts this far before its cursor: a save that committed late is still read.
@@ -87,7 +92,7 @@ impl Default for Timing {
 pub type Clock = Rc<dyn Fn() -> i64>;
 
 pub struct StoreOptions {
-    /// \`None\`: no device copy (nothing is read or written).
+    /// `None`: no device copy (nothing is read or written).
     pub copies: Option<Rc<DeviceCopies>>,
     pub timing: Timing,
     /// The person's time zone: a task's due day is read in it.
@@ -135,7 +140,7 @@ impl SyncRow for Row {
 
 pub(crate) type Table = SyncedCollection<Row, ()>;
 
-/// Every table the store keeps, in read order (\`SYNC_TABLES\`, :252-284). \`delta\`: read as
+/// Every table the store keeps, in read order (`SYNC_TABLES`, :252-284). `delta`: read as
 /// changes since a cursor, else whole; phase 2 waits for the open tasks to show.
 pub(crate) struct TableSpec {
     pub table: SyncTable,
@@ -175,7 +180,7 @@ pub(crate) const SYNC_TABLES: [TableSpec; 19] = [
     spec(SyncTable::Attachments, true, 2),
 ];
 
-/// Tables whose rows belong to one task: they go with it (\`TASK_ROWS\`), with the column that
+/// Tables whose rows belong to one task: they go with it (`TASK_ROWS`), with the column that
 /// names it.
 pub(crate) const TASK_ROWS: [(SyncTable, &str); 7] = [
     (SyncTable::Comments, "entity_id"),
@@ -203,9 +208,9 @@ pub(crate) struct Inner {
     /// When rows you can no longer see were last dropped (0: not this session).
     pub access_checked_at: i64,
     pub access_checking: bool,
-    /// A check was asked for while one ran, or by a read: \`run\` runs it.
+    /// A check was asked for while one ran, or by a read: `run` runs it.
     pub access_check_due: bool,
-    /// The grant feed's cursor (\`None\`: not read this session; "": read, empty).
+    /// The grant feed's cursor (`None`: not read this session; "": read, empty).
     pub access_cursor: Option<String>,
     /// The feed's newest stamp when the session began.
     pub access_start: Option<String>,
@@ -248,6 +253,7 @@ pub struct Store<S> {
     pub(crate) sync_started: Cell<u64>,
     pub(crate) sync_done: watch::Sender<u64>,
     inner: RefCell<Inner>,
+    writes: writes::Writes,
     tx: watch::Sender<Arc<Snapshot>>,
 }
 
@@ -299,6 +305,7 @@ impl<S: TasksServer> Store<S> {
             sync_started: Cell::new(0),
             sync_done: watch::channel(0).0,
             inner: RefCell::new(inner),
+            writes: writes::Writes::new(opts.timing.retry_ms),
             tx,
         };
         store.changed();
@@ -311,7 +318,7 @@ impl<S: TasksServer> Store<S> {
 
     // ── Readers ───────────────────────────────────────────────────────────────
 
-    /// What every reader gets; the same \`Arc\` until the next change.
+    /// What every reader gets; the same `Arc` until the next change.
     pub fn snapshot(&self) -> Arc<Snapshot> {
         self.tx.borrow().clone()
     }
@@ -338,7 +345,7 @@ impl<S: TasksServer> Store<S> {
         self.inner.borrow().disposed
     }
 
-    /// Whether a table holds a row (\`None\`: the store was disposed, it holds no tables).
+    /// Whether a table holds a row (`None`: the store was disposed, it holds no tables).
     pub fn collection_has(&self, table: SyncTable, id: &str) -> Option<bool> {
         self.inner
             .borrow()
@@ -366,27 +373,21 @@ impl<S: TasksServer> Store<S> {
         self.changed();
     }
 
-    /// What waits to sync, in order (the outbox is NT-8: nothing yet; what the copy holds stays
-    /// in the copy).
-    pub fn waiting_entries(&self) -> Vec<OutboxRow> {
-        Vec::new()
-    }
-
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     /// Keep the store running while you need it; release the hold when done. The first hold
-    /// asks for a read, which the next \`run\` makes.
+    /// asks for a read, which the next `run` makes.
     pub fn acquire(&self) -> Hold {
         self.holds.acquire()
     }
 
-    /// When the device copy is next due to be written (the caller's timer calls \`run\` then).
+    /// When the device copy is next due to be written (the caller's timer calls `run` then).
     pub fn persist_due_at(&self) -> Option<i64> {
         self.inner.borrow().persist.due_at()
     }
 
-    /// Do what was asked: the first hold's read, the grant feed's queue, an access check, a due
-    /// write of the copy. Returns when nothing more is asked.
+    /// Do what was asked: the first hold's read, the grant feed's queue, an access check, sending
+    /// what waits, a due write of the copy. Returns when nothing more is asked.
     pub async fn run(&self) {
         self.hydrate().await;
         loop {
@@ -418,6 +419,10 @@ impl<S: TasksServer> Store<S> {
                 continue;
             }
             break;
+        }
+        let send = !self.writes.outbox.borrow().is_empty() && !self.inner.borrow().offline;
+        if send {
+            self.flush().await;
         }
         let stopped = self.stop_wanted.replace(false) && !self.holds.held();
         let due = {
@@ -473,7 +478,7 @@ impl<S: TasksServer> Store<S> {
                 from_cache: i.from_cache,
                 rest_loaded: i.rest_loaded,
                 offline: i.offline,
-                pending: 0,
+                pending: self.writes.outbox.borrow().len(),
                 truncated,
                 ..Snapshot::default()
             };
@@ -586,21 +591,33 @@ impl<S: TasksServer> Store<S> {
     /// from the server (its outbox stays in the file for NT-8).
     /// Every caller waits for the one read: a read racing it never lands before the copy.
     pub async fn hydrate(&self) {
+        self.writes.hydrate_started.set(true);
         self.hydrated.get_or_init(|| self.hydrate_once()).await;
     }
 
     async fn hydrate_once(&self) {
-        let Some(copies) = self.copies.clone() else {
+        let copy = match &self.copies {
+            Some(copies) => copies
+                .read(&self.user_id, &self.workspace_id)
+                .await
+                .ok()
+                .flatten(),
+            None => None,
+        };
+        if self.is_disposed() {
+            return;
+        }
+        let Some(copy) = copy else {
+            self.adopt_outbox(&[]);
             return;
         };
-        let Ok(Some(copy)) = copies.read(&self.user_id, &self.workspace_id).await else {
+        // Any version: what waited to sync still goes, first.
+        if copy.meta.version != COPY_VERSION {
+            self.adopt_outbox(&copy.outbox);
             return;
-        };
+        }
         {
             let mut i = self.inner.borrow_mut();
-            if i.disposed || copy.meta.version != COPY_VERSION {
-                return;
-            }
             let mut has_rows = false;
             for t in &SYNC_TABLES {
                 let Some(stored) = copy.tables.get(t.table.source().table) else {
@@ -627,15 +644,27 @@ impl<S: TasksServer> Store<S> {
                 i.loaded = true;
             }
         }
+        self.adopt_outbox(&copy.outbox);
         self.changed();
     }
 
-    /// Take what to write now (a dispose right after must not empty it); \`when_persisted\`
+    /// Take what to write now (a dispose right after must not empty it); `when_persisted`
     /// writes it. Only the rows each table touched since the last write.
     pub fn persist_now(&self) {
         let mut i = self.inner.borrow_mut();
-        // Nothing read yet: don't overwrite a copy with an empty one.
-        if i.disposed || !i.loaded || self.copies.is_none() {
+        if i.disposed || self.copies.is_none() {
+            return;
+        }
+        // The outbox goes only when it changed here (a copy's entries this build can't read stay).
+        let outbox = self.writes.dirty.replace(false).then(|| self.writes.rows());
+        // Nothing read yet: don't overwrite a copy with an empty one; what waits still goes.
+        if !i.loaded {
+            if outbox.is_some() {
+                i.writes.push(CopyWrite {
+                    outbox,
+                    ..CopyWrite::default()
+                });
+            }
             return;
         }
         let mut tables = Vec::new();
@@ -677,7 +706,7 @@ impl<S: TasksServer> Store<S> {
         i.writes.push(CopyWrite {
             tables,
             meta: Some(meta),
-            outbox: None,
+            outbox,
         });
         // Written now: the throttle starts over.
         if let Some(due) = i.persist.due_at() {
@@ -704,9 +733,12 @@ impl<S: TasksServer> Store<S> {
                     Some(i.writes.remove(0))
                 }
             };
-            let Some(write) = next else {
+            let Some(mut write) = next else {
                 return;
             };
+            if let Some(ours) = write.outbox.take() {
+                write.outbox = Some(self.merged_outbox(ours).await);
+            }
             if copies
                 .write(&self.user_id, &self.workspace_id, write)
                 .await
@@ -733,7 +765,7 @@ impl<S: TasksServer> RegisteredStore for Store<S> {
         &self.workspace_id
     }
 
-    /// Stop for good (sign-out, another person): nothing is written after this. \`persist: false\`
+    /// Stop for good (sign-out, another person): nothing is written after this. `persist: false`
     /// drops what wasn't written yet (the copy is being wiped).
     fn dispose(&self, opts: DisposeOpts) {
         {
@@ -756,6 +788,8 @@ impl<S: TasksServer> RegisteredStore for Store<S> {
             i.access_full = false;
             i.access_tasks.clear();
         }
+        self.writes.outbox.borrow_mut().clear();
+        status_order::wake();
         // A view still holding it (closing after sign-out) reads nothing.
         self.changed();
     }

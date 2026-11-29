@@ -10,6 +10,8 @@ pub mod prefs;
 pub mod runtime;
 pub mod session;
 pub mod signin;
+pub mod sync_status;
+pub mod tasks_data;
 pub mod window;
 pub mod workspaces;
 
@@ -55,7 +57,13 @@ pub fn run() {
         // The saved look, before the first frame.
         prefs::init(cx, &data_dir);
         panels::init(cx, &data_dir);
-        cx.set_global(session::DeviceDataRegistry::default());
+        let device_data = session::DeviceDataRegistry::default();
+        // The Tasks copy: sign-out counts what waits in it and keeps that (NT-8).
+        if let Some(copies) = moduo_tasks_store::device_copy::DeviceCopies::for_this_build() {
+            device_data.register(std::sync::Arc::new(tasks_data::TasksData::new(copies)));
+        }
+        cx.set_global(device_data);
+        cx.set_global(sync_status::TasksSync::default());
         runtime::init(cx);
         hotkeys::init(cx);
         chrome::init_menus(cx);
