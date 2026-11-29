@@ -61,6 +61,7 @@ describe("DEFAULT_PREFERENCES", () => {
       },
       tasksFolds: {},
       lastSeenVersion: null,
+      keyPreset: "moduo",
     });
   });
 });
@@ -122,7 +123,14 @@ describe("sanitizePreferences", () => {
       },
       tasksFolds: {},
       lastSeenVersion: null,
+      keyPreset: "moduo",
     });
+  });
+
+  it("keeps the keyboard preset as a short string and drops anything else (MV4-12b)", () => {
+    expect(sanitizePreferences({ keyPreset: "spark" }).keyPreset).toBe("spark");
+    expect(sanitizePreferences({ keyPreset: "x".repeat(40) }).keyPreset).toBe("moduo");
+    expect(sanitizePreferences({ keyPreset: 3 }).keyPreset).toBe("moduo");
   });
 
   it("rejects out-of-set enum values and wrong types", () => {

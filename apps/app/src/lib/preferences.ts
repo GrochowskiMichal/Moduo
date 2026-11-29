@@ -280,6 +280,9 @@ export interface Preferences {
   /** The newest app version this person has been told about (What's new, REL-4).
    *  Only moves forward, so the "Updated to X" toast shows once per version. */
   lastSeenVersion: string | null;
+  /** The keyboard preset (MV4-12b, specs/mail-v4.md §14): "moduo", "superhuman",
+   *  "spark" or "apple"; lib/hotkeys/presets.ts reads it (anything else is Moduo). */
+  keyPreset: string;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -297,6 +300,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   tasksOnboarding: { role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} },
   tasksFolds: {},
   lastSeenVersion: null,
+  keyPreset: "moduo",
 };
 
 const LOCAL_STORAGE_KEY = "moduo.preferences";
@@ -487,6 +491,7 @@ const preferencesSchema = z.object({
     .max(64)
     .nullable()
     .catch(DEFAULT_PREFERENCES.lastSeenVersion),
+  keyPreset: z.string().max(16).catch("moduo"),
 });
 
 export function sanitizeNotificationPrefs(raw: unknown): NotificationPrefs {

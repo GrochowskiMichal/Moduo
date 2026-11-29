@@ -1,15 +1,17 @@
 import "./lib/auth-url-boot";
 import { RouterProvider } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import ReactDOM from "react-dom/client";
 
 import { RootErrorBoundary } from "./components/app/root-error-boundary";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
+import { readMailV4 } from "./features/email/v4/flag";
 import { APP_BUILD, IS_DESKTOP } from "./features/settings/about";
 import { applyAppearance, readLocalAppearance } from "./lib/appearance";
 import { installChunkReload } from "./lib/chunk-reload";
 import { useConfirmBeforeQuit } from "./lib/confirm-before-quit";
+import { applyKeyPreset } from "./lib/hotkeys/preset";
 import { useKeepInMenuBar } from "./lib/keep-in-menu-bar";
 import { startNewVersionCheck } from "./lib/new-version-check";
 import { applyMotion, readLocalPreferences, usePreferences } from "./lib/preferences";
@@ -43,7 +45,11 @@ window.addEventListener("unhandledrejection", (event) => {
 // hook no-ops until signed in, and the boot landing/motion still first-paint from
 // the localStorage mirror — this keeps the mirror in sync for the next launch.
 function PreferencesSync() {
-  usePreferences({ syncOwner: true });
+  const { preferences } = usePreferences({ syncOwner: true });
+  // The keyboard preset, for every module (MV4-12b). Only with Mail v4 on: the choice
+  // follows the person, and a computer without the flag keeps today's keys (AC72).
+  const preset = readMailV4() ? preferences.keyPreset : "moduo";
+  useEffect(() => applyKeyPreset(preset), [preset]);
   return null;
 }
 

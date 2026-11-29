@@ -190,10 +190,11 @@ describe("keys on Windows (AC67)", () => {
 });
 
 describe("the ? sheet on Windows", () => {
-  it("reads Ctrl, Alt and Shift in Mail v4, and today's sheet is as it was (AC72)", () => {
+  it("reads Ctrl, Alt and Shift in Mail v4, and today's sheet is as it was (AC72)", async () => {
     window.localStorage.setItem(MAIL_V4_KEY, "1");
     const v4 = render(<MailLegendDialog open onOpenChange={() => {}} />);
-    expect(screen.getAllByText(/^(Ctrl|Alt|Shift)\+/).length).toBeGreaterThan(0);
+    // Mail v4's sheet is its own chunk (MV4-12b).
+    expect((await screen.findAllByText(/^(Ctrl|Alt|Shift)\+/)).length).toBeGreaterThan(0);
     expect(macGlyphs()).toEqual([]);
     v4.unmount();
     window.localStorage.removeItem(MAIL_V4_KEY);

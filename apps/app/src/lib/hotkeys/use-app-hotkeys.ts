@@ -2,6 +2,7 @@ import { getHotkeyManager, type HotkeyChord as Hotkey } from "@tanstack/hotkeys"
 import { type UseHotkeyDefinition, useHotkeys } from "@tanstack/react-hotkeys";
 import { useCallback, useSyncExternalStore } from "react";
 
+import { useKeyMap } from "./preset";
 import {
   CHORD_TIMEOUT_MS,
   type HotkeyBinding,
@@ -151,12 +152,13 @@ export function useAppHotkeys(
 ) {
   const enabled = options.enabled ?? true;
   const isMac = isMacPlatform();
+  // The keyboard preset's keys for the bindings it moves (./preset.ts); null is Moduo's.
+  const map = useKeyMap();
   const definitions: UseHotkeyDefinition[] = [];
   for (const [id, handler] of Object.entries(handlers) as [HotkeyId, HotkeyHandler | undefined][]) {
     if (!handler) continue;
-    const registered: HotkeyDef = HOTKEYS[id];
-    const def: HotkeyDef =
-      options.inInputs === undefined ? registered : { ...registered, inInputs: options.inInputs };
+    const def: HotkeyDef = { ...HOTKEYS[id], keys: map?.[id] ?? HOTKEYS[id].keys };
+    if (options.inInputs !== undefined) def.inInputs = options.inInputs;
     for (const key of keysFor(def, isMac)) {
       definitions.push(
         bindingDefinition(key, def, {

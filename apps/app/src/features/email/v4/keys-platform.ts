@@ -3,21 +3,60 @@
 // words the frame draws, joined by + (Ctrl+Shift+D, Alt+1, Shift+S). Mail v4 keeps its
 // keys in Mac glyphs and turns them into words only where it shows them, through this
 // one helper, so a key's data (`aria-keyshortcuts`, which action it is) never changes.
+//
+// Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("s" beside Snooze); with
+// another preset on, `keyText` shows that preset's key for the same binding instead.
 
+import { activeKeyMap } from "@/lib/hotkeys/preset";
+import { type HotkeyId, HOTKEYS, keysFor } from "@/lib/hotkeys/registry";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+
+import { formatMailKey, liveDef } from "../keys";
 
 const WORDS: Record<string, string> = { "⌘": "Ctrl", "⌥": "Alt", "⇧": "Shift" };
 
 /** A modifier joins the key after it with + ("⇧E" → "Shift+E"); alone it stays a word. */
 const ALONE = /^[\s\-–,)]?$/;
 
-/** "⌘⇧D" as this computer reads it: "⌘⇧D" on a Mac, "Ctrl+Shift+D" elsewhere. */
-export function keyText(label: string, mac = isMacPlatform()): string {
+/** A key as written (Mac glyphs) in this computer's words, with no preset applied. */
+export function keyWords(label: string, mac = isMacPlatform()): string {
   if (mac) return label;
   return label.replace(/[⌘⌥⇧]/g, (glyph, at: number) => {
     const next = label.charAt(at + 1);
     return WORDS[glyph] + (ALONE.test(next) ? "" : "+");
   });
+}
+
+/** Moduo's mail keys as Mail's screens write them ("s", "⇧S", "#"), to their binding. */
+let byLabel: Map<string, HotkeyId> | null = null;
+function bindingOf(label: string): HotkeyId | undefined {
+  if (!byLabel) {
+    byLabel = new Map();
+    for (const id of Object.keys(HOTKEYS) as HotkeyId[]) {
+      const def = HOTKEYS[id];
+      if (def.scope !== "email") continue;
+      for (const k of keysFor(def, true)) {
+        const text = formatMailKey(k, true);
+        if (!byLabel.has(text)) byLabel.set(text, id);
+      }
+    }
+  }
+  return byLabel.get(label);
+}
+
+/** "s" under Superhuman / Gmail reads "h": the preset's first key for that binding. */
+function presetLabel(label: string, mac: boolean): string {
+  const map = activeKeyMap();
+  const id = map ? bindingOf(label) : undefined;
+  if (!id || !map?.[id]) return label;
+  const key = keysFor(liveDef(id), mac)[0];
+  return key ? formatMailKey(key, mac) : label;
+}
+
+/** "⌘⇧D" as this computer reads it: "⌘⇧D" on a Mac, "Ctrl+Shift+D" elsewhere; under a
+ *  preset, a key the preset moved reads as the preset's. */
+export function keyText(label: string, mac = isMacPlatform()): string {
+  return keyWords(presetLabel(label, mac), mac);
 }
 
 /** The Windows look (window buttons drawn by the page, an ordinary draft window). */
