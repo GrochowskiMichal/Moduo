@@ -73,3 +73,25 @@ async fn without_a_password_login_restore_never_calls_it() {
     assert!(auth.restore().await.is_none());
     assert!(fake.seen.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_kept_session_wins_over_the_password_login() {
+    let fake = Fake::start().await;
+    let store = Arc::new(MemoryStore::default());
+    let clock = Arc::new(FixedClock::at(1_900_000_000));
+    let seed = Auth::new(&fake.url, "pub-key", store.clone(), clock.clone());
+    fake.answer_with(
+        "/auth/v1/verify",
+        200,
+        &session_json("at-k", "rt-k", 2_000_000_000),
+    );
+    seed.verify("ola@example.com", "1", None).await.unwrap();
+    let before = fake.seen.lock().unwrap().len();
+
+    let auth = Auth::new(&fake.url, "pub-key", store, clock)
+        .with_password_login("agent@moduo.local", "localagent");
+    assert_eq!(auth.restore().await.unwrap().access_token, "at-k");
+    assert!(fake.seen.lock().unwrap()[before..]
+        .iter()
+        .all(|s| !s.path.contains("grant_type=password")));
+}

@@ -48,6 +48,11 @@ pub fn run() {
     let owner = match instance::claim(&data_dir) {
         Ok(instance::Claim::First(owner)) => Some(owner),
         Ok(instance::Claim::Second) => {
+            // An agent run must never drive the person's own window (it may be on cloud).
+            if std::env::var_os("MODUO_AGENT_LOGIN").is_some() {
+                eprintln!("moduo: MODUO_AGENT_LOGIN set but another copy of the app is running; quit it first");
+                std::process::exit(3);
+            }
             tracing::info!("another launch owns the app; it was brought forward");
             return;
         }

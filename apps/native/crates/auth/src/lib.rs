@@ -228,6 +228,7 @@ impl Auth {
     }
 
     async fn sign_in_password(&self, email: &str, password: &str) -> Option<Session> {
+        let generation = self.generation.load(Ordering::SeqCst);
         let res = self
             .http
             .post(self.url("/auth/v1/token?grant_type=password"))
@@ -240,6 +241,10 @@ impl Auth {
             return None;
         }
         let wire: WireSession = res.json().await.ok()?;
+        if self.generation.load(Ordering::SeqCst) != generation {
+            // Signed out (or in) meanwhile: this answer is stale.
+            return None;
+        }
         let session = self.session_from(wire);
         self.generation.fetch_add(1, Ordering::SeqCst);
         self.keep(&session);
@@ -290,7 +295,13 @@ impl Auth {
     /// The kept session, on launch. A locked store, no session, or a refresh token the server no
     /// longer knows: signed out. Offline: the kept session stands.
     pub async fn restore(&self) -> Option<Session> {
-        let Ok(Some(kept)) = self.store.load() else {
+        let kept = match self.store.load() {
+            Ok(Some(kept)) => Some(kept),
+            Ok(None) => None,
+            Err(_) => return None,
+        };
+        let Some(kept) = kept else {
+            // Nothing kept: an agent's local login (if set) signs in by password.
             let (email, password) = self.password_login.clone()?;
             let s = self.sign_in_password(&email, &password).await?;
             self.emit(AuthEvent::Restored(s.clone()));
