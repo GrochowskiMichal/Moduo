@@ -38,6 +38,7 @@ pub mod subtask_order;
 pub mod subtasks;
 pub mod time_report;
 pub mod upcoming;
+pub mod views;
 pub mod write_plan;
 
 pub use helpers::{make_task, show_bucket_pill, spans_projects, GroupBy, NewTask};
