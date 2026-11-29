@@ -2,10 +2,19 @@
 // Quick capture's offer: the teammate's task carries the note, the excerpt and the due
 // date, and the email's own text never leaves Mail.
 
+import { createHeadlessEditor } from "@lexical/headless";
+import { $isLinkNode } from "@lexical/link";
 import { describe, expect, it } from "@rstest/core";
+import { $getRoot, $isElementNode, $isTextNode, type LexicalNode } from "lexical";
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import { descriptionReferences } from "../../../../../../supabase/functions/_shared/description-markdown";
+import {
+  $importDescription,
+  DESCRIPTION_MARKDOWN_NODES,
+} from "../../spine/editor/description-markdown";
+import { $isReferenceNode } from "../../spine/editor/entity-ref-schema";
 import { assignText, createMailSpineCommands, type MailSpinePort } from "./spine";
 
 const thread: MailThreadRow = {
@@ -105,6 +114,51 @@ describe("Assign (@, AC49)", () => {
       }),
     ).rejects.toThrow();
     expect(none.tasks.size).toBe(0);
+  });
+
+  it("keeps a stranger's subject and excerpt as words in the description: no links, references or formatting", async () => {
+    const f = port();
+    const spine = createMailSpineCommands(f.p);
+    const task = "11111111-1111-4111-8111-111111111111";
+    const note = "22222222-2222-4222-8222-222222222222";
+    await spine.assign(
+      {
+        ...thread,
+        subject: `Re: [click](https://evil.example) **now** [task](moduo://task/${task})`,
+      },
+      {
+        assigneeId: "u-tom",
+        note: "Have a look",
+        excerpt: `See [the note](moduo://note/${note}) at <https://evil.example> or [here]( moduo://task/${task}) _soon_`,
+        dueDate: null,
+      },
+    );
+    const description = f.tasks.get("task1")?.description ?? "";
+    expect(descriptionReferences(description)).toEqual([]);
+    const editor = createHeadlessEditor({
+      nodes: DESCRIPTION_MARKDOWN_NODES,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    editor.update(() => $importDescription(description), { discrete: true });
+    const found: string[] = [];
+    let text = "";
+    editor.getEditorState().read(() => {
+      const walk = (node: LexicalNode) => {
+        if ($isLinkNode(node)) found.push(`link ${node.getURL()}`);
+        if ($isReferenceNode(node)) found.push("reference");
+        if ($isTextNode(node) && node.getFormat() !== 0)
+          found.push(`format ${node.getTextContent()}`);
+        if ($isElementNode(node)) node.getChildren().forEach(walk);
+      };
+      walk($getRoot());
+      text = $getRoot().getTextContent();
+    });
+    expect(found).toEqual([]);
+    expect(text).toContain("[click](https://evil.example) **now**");
+    expect(text).toContain(`[the note](moduo://note/${note}) at <https://evil.example>`);
+    expect(text).toContain("_soon_");
   });
 
   it("writes the note, then the excerpt quoted", () => {

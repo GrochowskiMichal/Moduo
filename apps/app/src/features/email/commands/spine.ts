@@ -10,6 +10,10 @@ import type { RelationKind } from "@contracts/vocabularies";
 
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import {
+  defuseReferences,
+  escapeMarkdownText,
+} from "../../../../../../supabase/functions/_shared/description-markdown";
 import { buildConvertDescription, cleanTaskTitle } from "../convert";
 
 export type SpineEntity = { type: string; id: string; label?: string | null };
@@ -263,8 +267,8 @@ export function createMailSpineCommands(port: MailSpinePort) {
         const task = await port.createTask({
           title,
           description: buildConvertDescription({
-            snippet: assignText(input.note, input.excerpt),
-            subject: thread.subject,
+            snippet: assignText(input.note, descriptionWords(input.excerpt)),
+            subject: descriptionWords(thread.subject),
             refId: threadRef.id,
           }),
           dueDate: input.dueDate,
@@ -363,6 +367,20 @@ export type AssignInput = {
   excerpt: string;
   dueDate: string | null;
 };
+
+/**
+ * A stranger's words (an email's subject or excerpt) as the task description's Markdown
+ * reads them back: as words. Formatting marks are escaped, every `](` is spelled
+ * `]&#40;` so nothing reads as a web link or a `moduo://` reference, and `<` is escaped
+ * so `<https://…>` isn't a link either. Your own note keeps its markup.
+ */
+export function descriptionWords(text: string): string {
+  return defuseReferences(
+    escapeMarkdownText(text.replace(/\s+/g, " ").trim())
+      .replace(/\]\(/g, "]&#40;")
+      .replace(/</g, "\\<"),
+  );
+}
 
 /** The task's text from Assign: your note, then the excerpt quoted. */
 export function assignText(note: string, excerpt: string): string {
