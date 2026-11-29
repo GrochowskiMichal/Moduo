@@ -298,3 +298,226 @@ fn a_sorted_list_shows_the_note_and_refuses(cx: &mut TestAppContext) {
         "a sorted list refuses the reorder"
     );
 }
+
+// ── NT-33: cross-group, rail and multi drag (AC13) ──────────────────────────
+// React: `dnd/rail-drop.ts`, `dnd/multi-drop.ts`, `list-keys.ts` :93-96, `row-keys.ts` :123. One collision order
+// for the page: rail rows by the pointer first, then the view's own rows.
+
+use moduo_contracts::vocab::PriorityLevel;
+use moduo_tasks_core::drops::RailDropAction;
+use moduo_tasks_core::GroupBy;
+use moduo_tasks_ui::keys::{MoveDown, MoveUp};
+use moduo_tasks_ui::rail::{rail, RailModel};
+
+struct RailHost {
+    list: Entity<TaskList>,
+    model: RailModel,
+}
+
+impl Render for RailHost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .w(px(1200.))
+            .h(px(600.))
+            .child(
+                div()
+                    .w(px(260.))
+                    .h_full()
+                    .child(rail(&self.model, "b1", Rc::new(|_, _, _| {}))),
+            )
+            .child(div().w(px(900.)).h_full().child(self.list.clone()))
+    }
+}
+
+#[derive(Default)]
+struct Seen {
+    drops: Vec<BulkWrite>,
+    rail: Vec<RailDropAction>,
+    many: Vec<(Vec<BulkWrite>, String)>,
+}
+
+fn snapshot_with(tasks: Vec<Task>) -> Arc<Snapshot> {
+    let mut inbox = bucket("inbox", "Inbox");
+    inbox.is_system = true;
+    Arc::new(Snapshot {
+        workspace_id: "w".into(),
+        user_id: "u1".into(),
+        loaded: true,
+        rest_loaded: true,
+        tasks: Arc::new(tasks),
+        buckets: Arc::new(vec![
+            inbox,
+            bucket("b1", "Acme rebrand"),
+            bucket("b2", "Website"),
+        ]),
+        ..Snapshot::default()
+    })
+}
+
+fn mount_rail(
+    cx: &mut TestAppContext,
+    tasks: Vec<Task>,
+) -> (AnyWindowHandle, Entity<RailHost>, Rc<RefCell<Seen>>) {
+    cx.update(moduo_ui::init);
+    cx.update(|cx| {
+        let p = format!("{KEY_CONTEXT} && !Input");
+        cx.bind_keys([
+            KeyBinding::new("escape", ClearCursor, Some(&p)),
+            KeyBinding::new("alt-shift-up", MoveUp, Some(&p)),
+            KeyBinding::new("alt-shift-down", MoveDown, Some(&p)),
+        ]);
+    });
+    let snap = snapshot_with(tasks);
+    let model = RailModel::of(&snap);
+    let window = cx.add_window(move |_, cx| {
+        let list = cx.new(|cx| {
+            let mut l = TaskList::new(snap, clock());
+            l.set_place("b1", cx);
+            l
+        });
+        RailHost { list, model }
+    });
+    let host = window.root(cx).unwrap();
+    let seen: Rc<RefCell<Seen>> = Rc::default();
+    let (a, b, c, h2) = (seen.clone(), seen.clone(), seen.clone(), host.clone());
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |l, _| {
+            l.on_drop(move |write, _, _| a.borrow_mut().drops.push(write));
+            l.on_rail_drop(move |act, _, _| b.borrow_mut().rail.push(act));
+            l.on_drop_many(move |writes, label, _, _| c.borrow_mut().many.push((writes, label)));
+            l.on_cursor(move |id, _, cx| {
+                h2.update(cx, |h, cx| h.list.update(cx, |l, cx| l.set_cursor(id, cx)));
+            });
+        });
+    });
+    window.update(cx, |_, w, _| w.activate_window()).unwrap();
+    cx.run_until_parked();
+    (window.into(), host, seen)
+}
+
+#[gpui::test]
+fn cross_group_rail_multi(cx: &mut TestAppContext) {
+    let mut tasks: Vec<Task> = (0..6).map(task).collect();
+    for (i, t) in tasks.iter_mut().enumerate() {
+        t.priority = Some(if i < 3 {
+            PriorityLevel::High
+        } else {
+            PriorityLevel::Low
+        });
+    }
+    let (h, host, seen) = mount_rail(cx, tasks);
+
+    // A rail project row: the task moves there.
+    let t1 = bounds(cx, h, "task-t1");
+    let to = in_row(bounds(cx, h, "rail-b2"), 20., 0.5);
+    drag_steps(cx, h, in_row(t1, 200., 0.5), to);
+    up(cx, h, to);
+    assert_eq!(
+        seen.borrow().rail,
+        vec![RailDropAction::Move {
+            task_id: "t1".into(),
+            bucket_id: "b2".into()
+        }]
+    );
+    assert!(
+        seen.borrow().drops.is_empty(),
+        "the rail took it, not the row under it"
+    );
+
+    // A whole selection drags as one change.
+    act_click_mod(cx, h, "task-t2");
+    let t0 = bounds(cx, h, "task-t0");
+    let t5 = bounds(cx, h, "task-t5");
+    let to = in_row(t5, 10., 0.75);
+    // t0 is the cursor (pressed first), t2 joined by ⌘-click.
+    drag_steps(cx, h, in_row(t0, 200., 0.5), to);
+    up(cx, h, to);
+    let many = seen.borrow().many.clone();
+    assert_eq!(many.len(), 1, "one change for the selection: {many:?}");
+    let moved: Vec<&str> = many[0].0.iter().map(|w| w.task_id.as_str()).collect();
+    assert_eq!(moved, vec!["t0", "t2"]);
+
+    // Grouped by priority: a row dropped into the Low group takes Low.
+    cx.update(|cx| {
+        let list = host.read(cx).list.clone();
+        list.update(cx, |l, cx| {
+            let display = TasksDisplay {
+                group: GroupBy::Priority,
+                ..tasks_display_base()
+            };
+            l.set_display("b1", display, cx)
+        });
+    });
+    cx.run_until_parked();
+    press_escape(cx, h);
+    let t4 = bounds(cx, h, "task-t4");
+    let t0 = bounds(cx, h, "task-t0");
+    let to = in_row(t4, 10., 0.75);
+    drag_steps(cx, h, in_row(t0, 200., 0.5), to);
+    up(cx, h, to);
+    let last = seen.borrow().drops.last().cloned().expect("a drop");
+    assert_eq!(last.task_id, "t0");
+    assert_eq!(last.priority, Some(Some(PriorityLevel::Low)));
+}
+
+fn act_click_mod(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) {
+    cx.update_window(h, |_, w, cx| {
+        w.click("task-t0", cx);
+        w.click_with_modifiers(
+            id,
+            gpui::Modifiers {
+                platform: true,
+                ..Default::default()
+            },
+            cx,
+        );
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn press_escape(cx: &mut TestAppContext, h: AnyWindowHandle) {
+    cx.update_window(h, |_, w, cx| w.press("escape", cx))
+        .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn alt_shift_arrows_step_the_position(cx: &mut TestAppContext) {
+    let (h, _host, seen) = mount_rail(cx, (0..6).map(task).collect());
+    cx.update_window(h, |_, w, cx| w.click("task-t2", cx))
+        .unwrap();
+    cx.run_until_parked();
+    cx.update_window(h, |_, w, cx| w.press("alt-shift-down", cx))
+        .unwrap();
+    cx.run_until_parked();
+    let d = seen.borrow().drops.last().cloned().expect("a move");
+    let pos = d.position.unwrap();
+    assert_eq!(d.task_id, "t2");
+    assert!(
+        pos.as_str() > "0000000003" && pos.as_str() < "0000000004",
+        "{pos}"
+    );
+    cx.update_window(h, |_, w, cx| w.press("alt-shift-up", cx))
+        .unwrap();
+    cx.run_until_parked();
+    let u = seen.borrow().drops.last().cloned().unwrap();
+    let pos = u.position.unwrap();
+    assert!(
+        pos.as_str() > "0000000001" && pos.as_str() < "0000000002",
+        "{pos}"
+    );
+}
+
+#[gpui::test]
+fn a_drop_on_inbox_does_nothing_and_is_swallowed(cx: &mut TestAppContext) {
+    let (h, _host, seen) = mount_rail(cx, (0..6).map(task).collect());
+    let t1 = bounds(cx, h, "task-t1");
+    let to = in_row(bounds(cx, h, "rail-inbox"), 20., 0.5);
+    drag_steps(cx, h, in_row(t1, 200., 0.5), to);
+    up(cx, h, to);
+    let s = seen.borrow();
+    assert!(s.rail.is_empty() && s.drops.is_empty() && s.many.is_empty());
+}
