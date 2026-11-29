@@ -1,0 +1,324 @@
+<title>Home Widget Catalogue</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column of sections (sketches, catalogue, page names, scrolling, the 20 shipped widgets). Sketches are drawn at true 1440×900 pixels, each in its own sideways-scrolling strip. Moduo dark tokens, single dark look. */
+:root {
+  color-scheme: dark;
+  --bg: oklch(0.07 0 0);
+  --canvas: oklch(0 0 0);
+  --card: oklch(0.14 0 0);
+  --raised: oklch(0.18 0 0);
+  --border: oklch(0.22 0 0);
+  --fg: oklch(0.985 0 0);
+  --muted: oklch(0.72 0 0);
+  --faint: oklch(0.45 0 0);
+  --state-hover: oklch(0.22 0 0);
+  --state-active: oklch(0.26 0 0);
+  --mark: oklch(0.80 0.13 85);
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 14px; line-height: 1.5; }
+.page { padding-block: 24px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1180px; margin: 0 auto; display: grid; gap: 40px; }
+header h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 6px 0 0; color: var(--muted); max-width: 72ch; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+nav.toc a { color: var(--muted); text-decoration: none; font-size: 13px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+nav.toc a:hover { color: var(--fg); background: var(--state-hover); }
+section { display: grid; gap: 14px; min-width: 0; }
+h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+h2 small { font-weight: 400; color: var(--faint); font-size: 13px; margin-left: 8px; }
+.lead { margin: 0; color: var(--muted); max-width: 72ch; }
+.lbl { font-size: 11px; color: var(--faint); letter-spacing: 0.05em; text-transform: uppercase; }
+/* sketches */
+.sk-list { display: grid; gap: 22px; }
+.sk { display: grid; gap: 8px; min-width: 0; }
+.sk-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.sk-head b { font-weight: 600; }
+.sk-head span { color: var(--muted); font-size: 13px; }
+.strip { overflow-x: auto; padding: 16px; background: var(--canvas); border: 1px solid var(--border); border-radius: 12px; display: flex; gap: 8px; align-items: flex-start; }
+.w { position: relative; flex: none; background: var(--card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; font-size: 13px; }
+.s11 { width: 169px; height: 187px; } .s21 { width: 346px; height: 187px; } .s22 { width: 346px; height: 382px; } .s42 { width: 700px; height: 382px; }
+.w-in { position: absolute; inset: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.w-title { font-size: 12px; color: var(--muted); font-weight: 500; display: flex; justify-content: space-between; align-items: center; flex: none; gap: 8px; }
+.w-title .sz { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 30px; flex: none; min-width: 0; }
+.row .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.row .m { color: var(--muted); font-size: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.cb { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
+.more { color: var(--muted); font-size: 12px; flex: none; margin-top: auto; }
+.hero { font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.sub { color: var(--muted); font-size: 12px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--border); color: var(--fg); font-size: 12px; font-weight: 500; flex: none; white-space: nowrap; }
+.src { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--muted); }
+.src svg { width: 14px; height: 14px; }
+.av { width: 22px; height: 22px; border-radius: 50%; background: var(--raised); border: 1px solid var(--border); display: grid; place-items: center; font-size: 10px; color: var(--muted); flex: none; }
+.avs { display: flex; gap: 4px; }
+.cols { display: grid; gap: 12px 16px; flex: 1; min-height: 0; }
+.cell { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.cell .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl { display: grid; font-variant-numeric: tabular-nums; }
+.tbl > div { display: grid; grid-template-columns: 1.4fr 0.7fr 1fr 0.6fr 0.8fr 0.6fr; gap: 8px; align-items: center; min-height: 34px; border-top: 1px solid var(--border); }
+.tbl > div:first-child { border-top: 0; color: var(--faint); font-size: 11px; min-height: 22px; }
+.tbl .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl .m { color: var(--muted); font-size: 12px; }
+.tri { display: inline-block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 8px solid var(--fg); margin-right: 5px; }
+.lane { position: relative; height: 30px; border-radius: 6px; }
+.blk { position: absolute; top: 0; bottom: 0; border-radius: 6px; background: var(--state-active); border: 1px solid var(--border); padding: 0 8px; font-size: 12px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.blk.task { background: transparent; border-style: dashed; border-color: var(--faint); }
+.hours { position: relative; height: 16px; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.hours span { position: absolute; transform: translateX(-50%); }
+.nowline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--fg); }
+.phase { display: inline-flex; gap: 2px; background: var(--canvas); border: 1px solid var(--border); border-radius: 7px; padding: 2px; }
+.phase i { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 5px; color: var(--faint); }
+.phase i.on { background: var(--state-active); color: var(--fg); }
+.sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1; }
+.sc { border-radius: 10px; background: var(--raised); border: 1px solid var(--border); display: flex; flex-direction: column; justify-content: space-between; padding: 8px 10px; font-size: 12px; font-weight: 500; min-width: 0; }
+.sc svg { width: 16px; height: 16px; color: var(--muted); }
+/* catalogue */
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 0; border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.seg button:hover { background: var(--state-hover); color: var(--fg); }
+.seg button[aria-pressed="true"] { background: var(--state-active); color: var(--fg); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.job { display: grid; gap: 8px; }
+.job h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.card .top { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.card .id { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.card .nm { font-weight: 600; }
+.card p { margin: 0; color: var(--muted); font-size: 13px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; }
+.chip.w1 { color: var(--canvas); background: var(--fg); border-color: var(--fg); font-weight: 600; }
+.chip.nat { color: var(--mark); border-color: var(--mark); }
+.empty { color: var(--faint); }
+/* page names demo */
+.pn { display: grid; gap: 10px; }
+.pn-row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; align-items: center; }
+.pn-row .lab { font-size: 13px; color: var(--muted); }
+.bbar { position: relative; height: 48px; background: var(--canvas); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; min-width: 0; }
+.dots { display: flex; gap: 2px; align-items: center; position: relative; }
+.dots button { width: 22px; height: 22px; border: 0; background: transparent; padding: 0; display: grid; place-items: center; cursor: pointer; border-radius: 6px; position: relative; }
+.dots button i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); display: block; }
+.dots button.glyph i { width: 14px; height: 14px; border-radius: 4px; font-style: normal; font-size: 9px; font-weight: 600; display: grid; place-items: center; color: var(--canvas); background: var(--faint); }
+.dots button[aria-current="true"] i { background: var(--fg); }
+.dots button .tip { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--border); color: var(--fg); font-size: 12px; padding: 2px 8px; border-radius: 6px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .12s; }
+.dots button:hover .tip, .dots button:focus-visible .tip { opacity: 1; }
+.flash { font-size: 12px; color: var(--fg); margin-left: 10px; opacity: 0; transition: opacity .3s; white-space: nowrap; }
+.flash.on { opacity: 1; }
+.switcher { display: flex; gap: 2px; }
+.switcher button { font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 0; border-radius: 6px; padding: 4px 9px; cursor: pointer; }
+.switcher button[aria-current="true"] { background: var(--state-active); color: var(--fg); }
+.ib { width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); }
+.ib svg { width: 16px; height: 16px; }
+/* scrolling demo */
+.scrolldemo { display: flex; flex-wrap: wrap; gap: 16px; }
+.scrolldemo figure { margin: 0; display: grid; gap: 6px; }
+.scrolldemo figcaption { font-size: 13px; color: var(--muted); }
+.scroller { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* audit */
+.audit { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+.audit table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 13px; }
+.audit th, .audit td { text-align: left; vertical-align: top; padding: 9px 12px; border-top: 1px solid var(--border); }
+.audit th { color: var(--faint); font-weight: 500; font-size: 12px; border-top: 0; background: var(--card); }
+.audit td:first-child { white-space: nowrap; font-weight: 500; }
+.audit td { color: var(--muted); }
+.audit td b { color: var(--fg); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+<header>
+  <h1>Home widgets, round 2</h1>
+  <p>The proposed first wave sketched at true size in a 1440×900 window, the full catalogue of 50 ideas, the page-name options (H7), scrolling against a fitted list (H4), and what happens to each of the 20 shipped widgets (H19). Sample data is invented.</p>
+  <nav class="toc"><a href="#wave-1">Wave 1 sketches</a><a href="#catalogue">Catalogue</a><a href="#page-names">H7 Page names</a><a href="#scrolling">H4 Scrolling</a><a href="#shipped">H19 Shipped widgets</a></nav>
+</header>
+
+<section id="wave-1">
+  <h2>Wave 1 <small>H16, 10 new widgets, drawn at their main sizes</small></h2>
+  <p class="lead">Each strip holds the widget at the sizes that tell its story. Round 3 draws every size and every state.</p>
+  <div class="sk-list" id="sketches"></div>
+</section>
+
+<section id="catalogue">
+  <h2>Catalogue <small>W01–W50, by the job someone opens Home for</small></h2>
+  <div class="filters">
+    <div><span class="lbl">Wave</span> <div class="seg" id="f-wave"></div></div>
+    <div><span class="lbl">Show</span> <div class="seg" id="f-scope"></div></div>
+  </div>
+  <div id="jobs"></div>
+</section>
+
+<section id="page-names">
+  <h2>H7 Page names <small>hover a dot, or click one to switch</small></h2>
+  <p class="lead">Four pages: Today, Acme (scoped to a client), Thesis (scoped to a project) and Home life. In (b), a scoped page's dot can carry its initial.</p>
+  <div class="pn" id="pn"></div>
+</section>
+
+<section id="scrolling">
+  <h2>H4 Scrolling <small>the same 2×1 list, both ways</small></h2>
+  <p class="lead">Left: today's behaviour, the list scrolls inside the tile. Nothing on a Mac shows that it scrolls until you try. Right: the fitted list says how much is left and opens the module.</p>
+  <div class="scrolldemo" id="scrolldemo"></div>
+</section>
+
+<section id="shipped">
+  <h2>H19 The 20 shipped widgets <small>what's wrong today and what happens to each</small></h2>
+  <!--AUDIT-->
+</section>
+</div>
+
+<script>
+const CATALOGUE = /*CATALOGUE*/[];
+const JOBS = /*JOBS*/[];
+const I = {
+  task: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M5.6 8.2l1.6 1.6 3.2-3.4"/></svg>',
+  mail: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="M2.5 4.5L8 9l5.5-4.5"/></svg>',
+  chat: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7A1.5 1.5 0 0 1 13 4.5v5A1.5 1.5 0 0 1 11.5 11H7l-3 2.5V11h0A1 1 0 0 1 3 10z"/></svg>',
+  at: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.5"/><path d="M10.5 8v1a1.8 1.8 0 0 0 3.5 0V8a6 6 0 1 0-2.4 4.8"/></svg>',
+  hand: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 8h8M8 5l3 3-3 3M13.5 3v10"/></svg>',
+  note: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2.5h5.5L12 5v8.5H4z"/><path d="M6 8h4M6 10.5h3"/></svg>',
+  cal: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg>',
+  flag: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 14V2.5M4 3h7l-1.5 2.5L11 8H4"/></svg>',
+  plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 3v10M3 8h10"/></svg>',
+  play: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M5 3.5v9l7-4.5z"/></svg>',
+  link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.7.7M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.7-.7"/></svg>',
+  file: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2.5h5.5L12 5v8.5H4z"/></svg>',
+  search: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>',
+  pen: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10.5 3l2.5 2.5L6 12.5H3.5V10z"/></svg>',
+};
+const tile = (cls, title, size, body, extraTitle='') => `<div class="w ${cls}"><div class="w-in"><div class="w-title"><span>${title}</span>${extraTitle || `<span class="sz">${size}</span>`}</div>${body}</div></div>`;
+const row = (left, t, m='') => `<div class="row">${left}<span class="t">${t}</span>${m ? `<span class="m">${m}</span>` : ''}</div>`;
+const src = k => `<span class="src">${I[k]}</span>`;
+const cb = '<span class="cb"></span>';
+
+// Today, 4×2: a horizontal day line 08–18
+function dayline() {
+  const x = h => ((h - 9) / 9 * 100).toFixed(2) + '%';
+  const hrs = [9,11,13,15,17].map(h => `<span style="left:${x(h)}">${String(h).padStart(2,'0')}</span>`).join('');
+  const meet = [[9.25,10.25,'Standup'],[13.75,15,'Northwind'],[16.5,17.25,'Ola 1:1']].map(([a,b,t]) => `<div class="blk" style="left:${x(a)};width:calc(${x(b)} - ${x(a)})">${t}</div>`).join('');
+  const tasks = [[10.5,12,'Acme copy'],[13,14,'Invoices'],[15,16.5,'Lumen deck']].map(([a,b,t]) => `<div class="blk task" style="left:${x(a)};width:calc(${x(b)} - ${x(a)})">${t}</div>`).join('');
+  return `<div style="display:grid;gap:6px;position:relative">
+    <div class="hours">${hrs}</div>
+    <div class="lane">${meet}</div>
+    <div class="lane">${tasks}</div>
+    <div class="nowline" style="left:${x(11.17)};top:16px"></div>
+  </div>`;
+}
+const SKETCHES = [
+  { id:'W01', name:'Today', note:'The day line on top: meetings, then task blocks (dashed), with the now line. Below: what\'s next, with Join, and the Focus queue.', tiles: [
+    tile('s42','Today','4×2', `${dayline()}
+      <div class="cols" style="grid-template-columns:1fr 1fr;margin-top:6px">
+        <div class="cell"><span class="lbl">Next</span>${row(src('cal'),'Northwind review','in 2h 50m')}<div><span class="btn">Join</span></div></div>
+        <div class="cell"><span class="lbl">Focus</span>${row(cb,'Acme homepage copy','1h 30m')}${row(cb,'Send Lumen invoice','')}${row(cb,'Reply to Tom','')}</div>
+      </div>`)
+  ]},
+  { id:'W05', name:'Deadlines', note:'1×1 is the nearest one as a big number. 2×2 adds the list.', tiles: [
+    tile('s11','Deadlines','1×1', `<div style="margin-top:auto"><div class="hero" style="font-size:44px">3</div><div class="sub">days</div><div style="margin-top:8px;font-weight:500">Acme launch</div><div class="sub">Fri 4 Dec</div></div>`),
+    tile('s22','Deadlines','2×2', `<div><div class="hero" style="font-size:40px">3 days</div><div style="margin-top:4px;font-weight:500">Acme launch</div><div class="sub">Fri 4 Dec, 12 open tasks</div></div>
+      <div style="margin-top:8px">${row(src('flag'),'Lumen brand deck','6 days')}${row(src('flag'),'Thesis, chapter 2','9 days')}${row(src('flag'),'Northwind invoice run','12 days')}${row(src('flag'),'Halden site refresh','19 days')}</div><span class="more">2 more</span>`)
+  ]},
+  { id:'W14', name:'Waiting on', note:'Tasks marked waiting, mail awaiting a follow-up, and chat questions with no reply, oldest first. The glyph says where it lives; Done is one step on hover.', tiles: [
+    tile('s22','Waiting on','2×2', `${row(src('mail'),'Logo feedback, Ola at Acme','6d')}${row(src('task'),'Contract signature, Northwind','4d')}${row(src('chat'),'Asked Tom about hosting','2d')}${row(src('mail'),'Copy approval, Lumen','1d')}${row(src('task'),'Photos from the shoot, Kai','1d')}${row(src('chat'),'Asked Mike for the API key','5h')}<span class="more">3 more</span>`),
+    tile('s21','Waiting on','2×1', `${row(src('mail'),'Logo feedback, Ola at Acme','6d')}${row(src('task'),'Contract signature, Northwind','4d')}${row(src('chat'),'Asked Tom about hosting','2d')}<span class="more">6 more</span>`)
+  ]},
+  { id:'W15', name:'On my plate', note:'What waits on you. An item leaves the moment you answer it, which is the line with Activity.', tiles: [
+    tile('s22','On my plate','2×2', `${row(src('at'),'Ola in #acme: can you check the hero?','20m')}${row(src('mail'),'Re: quote, Northwind','2d')}${row(src('hand'),'Lumen moodboard, handed to you by Ola','1d')}${row(src('task'),'Review pricing page, from Mike','due Thu')}${row(src('at'),'Kai on Acme launch plan','3h')}<span class="more">2 more</span>`)
+  ]},
+  { id:'W16', name:'Decisions', note:'Messages marked as decisions in chat. On a client page, only that client\'s.', tiles: [
+    tile('s22','Decisions','2×2', `<div class="cell"><b style="font-weight:500">Go with the blue logo variant</b><span class="sub">#acme, Tue</span></div>
+      <div class="cell" style="margin-top:6px"><b style="font-weight:500">Launch moves to 4 Dec</b><span class="sub">#acme, Mon</span></div>
+      <div class="cell" style="margin-top:6px"><b style="font-weight:500">Retainer stays at 4 days a month</b><span class="sub">Northwind DM, 20 Nov</span></div>
+      <div class="cell" style="margin-top:6px"><b style="font-weight:500">Thesis uses the 2024 dataset</b><span class="sub">Supervisor DM, 18 Nov</span></div><span class="more">5 more</span>`)
+  ]},
+  { id:'W17', name:'Meeting', note:'One slot, three phases. Before: who, what\'s linked, what\'s open with them. After: write the recap, turn notes into tasks, then it leaves.', tiles: [
+    tile('s22','Meeting','2×2', `<div><div class="sub">in 25 min, 14:00</div><div style="font-weight:600;font-size:16px;margin-top:2px">Northwind review</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><div class="avs"><span class="av">AN</span><span class="av">JB</span><span class="av">MK</span></div><span class="btn" style="margin-left:auto">Join</span></div>
+      <div style="margin-top:4px">${row(src('note'),'Q4 review agenda','note')}${row(src('task'),'2 open tasks with them','')}${row(src('mail'),'Re: quote','2d')}${row(src('chat'),'Anna: see you at 2','1h')}</div>`, '<span class="phase"><i class="on">Before</i><i>During</i><i>After</i></span>'),
+    tile('s21','Meeting','2×1', `<div><div class="sub">ended 12 min ago</div><div style="font-weight:600;margin-top:2px">Northwind review</div></div><div style="display:flex;gap:6px;margin-top:auto"><span class="btn">Write recap</span><span class="btn">Turn notes into tasks</span></div>`, '<span class="phase"><i>Before</i><i>During</i><i class="on">After</i></span>')
+  ]},
+  { id:'W19', name:'Hub', note:'The centre of a scoped page. Here, a page scoped to the client Acme. Each block opens the item or the filtered module.', tiles: [
+    tile('s42','Acme','4×2', `<div class="cols" style="grid-template-columns:1.1fr 1fr 1fr">
+      <div class="cell"><span class="lbl">Next meeting</span><span class="t" style="font-weight:500">Launch check-in</span><span class="sub">Thu 10:00, 3 people</span>
+        <span class="lbl" style="margin-top:12px">Tasks</span><span>12 open</span><span class="sub"><span class="tri"></span>2 overdue</span>${row(cb,'Hero copy, final','Fri')}${row(cb,'Export favicons','Fri')}</div>
+      <div class="cell"><span class="lbl">Mail</span>${row(src('mail'),'Ola: logo files attached','2h')}${row(src('mail'),'Re: launch date','1d')}
+        <span class="lbl" style="margin-top:12px">Chat</span>${row(src('chat'),'#acme, 3 unread','')}${row(src('chat'),'Decision: blue logo','Tue')}</div>
+      <div class="cell"><span class="lbl">Notes</span>${row(src('note'),'Launch plan','today')}${row(src('note'),'Brand voice','3d')}
+        <span class="lbl" style="margin-top:12px">Files</span>${row(src('file'),'acme-logo-blue.svg','2h')}${row(src('file'),'Homepage v4.fig','1d')}</div>
+    </div>`, '<span class="sz">client, 4×2</span>')
+  ]},
+  { id:'W20', name:'Portfolio', note:'Every client in one row. Overdue is a shape and a number, never colour alone. A row opens that client\'s page.', tiles: [
+    tile('s42','Clients','4×2', `<div class="tbl">
+      <div><span>Client</span><span>Last touch</span><span>Next meeting</span><span>Open</span><span>Overdue</span><span>Unread</span></div>
+      <div><span class="n">Acme</span><span class="m">2h</span><span class="m">Thu 10:00</span><span>12</span><span><span class="tri"></span>2</span><span>3</span></div>
+      <div><span class="n">Northwind</span><span class="m">1d</span><span class="m">Today 14:00</span><span>7</span><span class="m">0</span><span>1</span></div>
+      <div><span class="n">Lumen</span><span class="m">3d</span><span class="m">none</span><span>5</span><span><span class="tri"></span>1</span><span class="m">0</span></div>
+      <div><span class="n">Kestrel Labs</span><span class="m">12d</span><span class="m">none</span><span>2</span><span class="m">0</span><span class="m">0</span></div>
+      <div><span class="n">Halden (internal)</span><span class="m">5h</span><span class="m">Mon 09:30</span><span>9</span><span class="m">0</span><span class="m">0</span></div>
+    </div>`, '<span class="sz">clients, 4×2</span>')
+  ]},
+  { id:'W37', name:'View', note:'Any saved list from any module, with that module\'s own row and a name you give it. Left: a Tasks view. Right: one chat channel.', tiles: [
+    tile('s22','Thesis reading','2×2', `${row(cb,'Ch. 3 of Norman, Design of Everyday Things','')}${row(cb,'Paper: Bainbridge 1983','Mon')}${row(cb,'Summarise interview 4','Tue')}${row(cb,'Supervisor notes, 18 Nov','')}${row(cb,'Dataset codebook','Fri')}${row(cb,'Lit review outline','')}<span class="more">4 more</span>`, '<span class="sz">Tasks view</span>'),
+    tile('s21','#acme','2×1', `${row('<span class="av">OL</span>','Logo files are in the folder','2h')}${row('<span class="av">KA</span>','Hero copy v4 is up for review','3h')}<span class="more">3 unread</span>`, '<span class="sz">Chat channel</span>')
+  ]},
+  { id:'W38', name:'Shortcuts', note:'Each button does one thing: open, start, create. 1×1 is one big button.', tiles: [
+    tile('s11','Shortcut','1×1', `<div class="sc" style="flex:1"><span>${I.play}</span><span style="font-size:14px">Focus on next task</span></div>`),
+    tile('s21','Shortcuts','2×1', `<div class="sc-grid"><div class="sc">${I.plus}<span>New Acme task</span></div><div class="sc">${I.cal}<span>My booking link</span></div><div class="sc">${I.link}<span>Lumen in Figma</span></div><div class="sc">${I.note}<span>Today's note</span></div></div>`)
+  ]},
+];
+document.getElementById('sketches').innerHTML = SKETCHES.map(s => `<div class="sk"><div class="sk-head"><b>${s.id} ${s.name}</b><span>${s.note}</span></div><div class="strip">${s.tiles.join('')}</div></div>`).join('');
+
+// catalogue
+const WAVES = [['all','All'],['1','Wave 1'],['H11','Approved in H11'],['existing','Shipped (20)'],['2','Wave 2'],['later','Later']];
+const SCOPES = [['all','Everything'],['scope','Follows a page scope'],['native','Has a native core']];
+let fw = 'all', fs = 'all';
+function waveKey(w) { const l = w.toLowerCase(); if (l.startsWith('later')) return 'later'; if (l.startsWith('existing')) return 'existing'; return w; }
+const inWave = (c, k) => k === 'all' || (k === 'existing' ? c.shipped : waveKey(c.wave) === k);
+function seg(el, opts, get, set) {
+  el.innerHTML = opts.map(([k,l]) => `<button type="button" id="${el.id}-${k}" data-k="${k}" aria-pressed="${get()===k}">${l}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.k); el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === get())); renderCat(); };
+}
+seg(document.getElementById('f-wave'), WAVES, () => fw, v => fw = v);
+seg(document.getElementById('f-scope'), SCOPES, () => fs, v => fs = v);
+function renderCat() {
+  const out = JOBS.map(j => {
+    const items = CATALOGUE.filter(c => c.job === j && inWave(c, fw) && (fs === 'all' || (fs === 'scope' ? c.scope.startsWith('yes') : c.native)));
+    if (!items.length) return '';
+    return `<div class="job"><h3>${j}</h3><div class="cards">${items.map(c => `<div class="card"><div class="top"><span class="nm">${c.name}</span><span class="id">${c.id}</span></div><p>${c.what}</p><div class="meta">${c.wave === '1' ? '<span class="chip w1">Wave 1</span>' : `<span class="chip">${c.wave === '2' ? 'Wave 2' : c.wave}</span>`}${c.sizes.split(',').map(s => `<span class="chip">${s.trim()}</span>`).join('')}${c.shipped && c.wave !== 'existing' && !c.wave.startsWith('existing') ? '<span class="chip">replaces a shipped widget</span>' : ''}${c.scope.startsWith('yes') ? '<span class="chip">follows scope</span>' : ''}${c.native ? '<span class="chip nat">native core</span>' : ''}</div></div>`).join('')}</div></div>`;
+  }).join('');
+  document.getElementById('jobs').innerHTML = out || '<p class="empty">Nothing matches both filters.</p>';
+}
+renderCat();
+
+// page names
+const PAGES = [['Today',''],['Acme','A'],['Thesis','T'],['Home life','']];
+const pencil = `<span class="ib">${I.pen}</span>`;
+const right = `<div style="display:flex;gap:2px">${'<span class="ib">'+I.search+'</span><span class="ib">'+I.plus+'</span>'}${pencil}</div>`;
+const VARIANTS = [
+  { k:'a', lab:'(a) Dots only', render: cur => `<div class="dots">${PAGES.map((p,i) => `<button type="button" aria-label="Page ${i+1}" aria-current="${i===cur}" data-i="${i}"><i></i></button>`).join('')}</div>` },
+  { k:'b', lab:'(b) Names on demand', render: (cur, flash) => `<div style="display:flex;align-items:center"><div class="dots">${PAGES.map((p,i) => `<button type="button" class="${p[1]?'glyph':''}" aria-label="${p[0]}" aria-current="${i===cur}" data-i="${i}"><i>${p[1]}</i><span class="tip">${p[0]}</span></button>`).join('')}</div><span class="flash ${flash?'on':''}">${PAGES[cur][0]}</span></div>` },
+  { k:'c', lab:'(c) Switcher', render: cur => `<div class="switcher">${PAGES.map((p,i) => `<button type="button" aria-current="${i===cur}" data-i="${i}">${p[0]}</button>`).join('')}</div>` },
+];
+const pnState = { a:1, b:1, c:1 };
+let flashTimer;
+function renderPN(flashK) {
+  document.getElementById('pn').innerHTML = VARIANTS.map(v => `<div class="pn-row"><span class="lab">${v.lab}</span><div class="bbar" data-k="${v.k}">${v.render(pnState[v.k], flashK === v.k)}${right}</div></div>`).join('');
+}
+document.getElementById('pn').onclick = e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const k = b.closest('.bbar').dataset.k; pnState[k] = +b.dataset.i;
+  renderPN(k); clearTimeout(flashTimer);
+  if (k === 'b') flashTimer = setTimeout(() => { const f = document.querySelector('.bbar[data-k="b"] .flash'); if (f) f.classList.remove('on'); }, 1100);
+};
+renderPN();
+
+// scrolling demo
+const ITEMS = ['Acme homepage copy','Send Lumen invoice','Reply to Tom','Export favicons','Book the shoot','Update retainer doc','Check Kestrel brief','Draft Q1 plan','Fix footer links'];
+document.getElementById('scrolldemo').innerHTML =
+  `<figure>${tile('s21','Focus','2×1', `<div class="scroller">${ITEMS.map(t => row(cb,t)).join('')}</div>`)}<figcaption>Scrolls (try it)</figcaption></figure>` +
+  `<figure>${tile('s21','Focus','2×1', `${ITEMS.slice(0,3).map(t => row(cb,t)).join('')}<span class="more">6 more</span>`)}<figcaption>Fits, with "6 more"</figcaption></figure>`;
+</script>

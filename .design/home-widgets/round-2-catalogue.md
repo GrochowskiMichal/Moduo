@@ -27,6 +27,7 @@ Written 2026-11-29 for call H10 ("we need even more… let's ideate"). The 20 sh
 | W05 | **Deadlines** | The next due dates across projects, as days left. At 1×1 it's the nearest one as a big number ("3 days, Acme launch"). | Tasks, projects | 1×1, 2×1, 2×2 | yes | ◆ | **1** |
 | W06 | Slipped | Open tasks whose scheduled time has passed, oldest first, factual and never a red wall (the connector's "drift" list). One step each: Today, Later, Done. | Tasks | 2×1, 2×2 | yes | ◆ | 2 |
 | W07 | Day load | "3h 20m planned, 2h free before 18:00" as one quiet bar; "Plan today" opens the Tasks queue. | Tasks, Calendar | 1×1, 2×1 | no | ◆ | 2 |
+| W48 | Upcoming | Scheduled and due tasks for the next days, grouped by day. | Tasks | 2×2, 4×2, 4×4 | yes | ◆ | existing |
 | W08 | Week ahead | Per day: meeting hours, task estimates and free time as a load bar (H10.6). | Calendar, Tasks | 2×2, 4×2 | yes | | Later: Calendar v2 time-blocking |
 
 ### B. Do the work
@@ -43,8 +44,10 @@ Written 2026-11-29 for call H10 ("we need even more… let's ideate"). The 20 sh
 
 | ID | Widget | What it does | Reads | Sizes | Scope | ◆ | Wave |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| W14 | **Waiting on** | Where the ball is in someone else's court: tasks marked waiting, mail awaiting a follow-up, questions you asked in chat with no reply. Each shows its age. Done is one step; Nudge opens the thread. | Tasks, Mail, Chat | 2×1, 2×2, 4×2 | yes | ◆ | **1** |
-| W15 | **On my plate** | The mirror of W14: what waits on *you*. Tasks assigned or handed to you, @mentions, chat addressed to you, mail awaiting your reply. **The line with Activity:** an item stays here only until you answer it; Activity is what happened. | Tasks, Chat, Mail, comments | 2×1, 2×2, 4×2 | yes | ◆ | **1** |
+| W14 | **Waiting on** | Where the ball is in someone else's court: tasks marked waiting, mail with "Remind me if no reply" set, and (new) questions you asked in chat with no reply. Each shows its age. Done is one step; Nudge opens the thread. | Tasks, Mail, Chat | 2×1, 2×2, 4×2 | yes | ◆ | **1** |
+| W15 | **On my plate** | The mirror of W14: what waits on *you*. Tasks assigned or handed to you, @mentions, chat waiting for you (Catch up), and (new) mail that needs your reply. **The line with Activity:** an item stays here only until you answer it; Activity is what happened. | Tasks, Chat, Mail, comments | 2×1, 2×2, 4×2 | yes | ◆ | **1** |
+| W49 | Inbox | Unread mail, snoozed mail due today and follow-ups due, per account (desktop mail engine). | Mail | 4×2, 4×4 | no | | existing |
+| W50 | Catch up | Chat that's waiting for you, from Chat's Catch up. | Chat | 2×1, 2×2 | yes | | existing |
 | W16 | **Decisions** | Messages marked as decisions in chat, newest first, with where and when. "What did we decide about Acme?" on a client page. | Chat (later Notes) | 2×1, 2×2, 4×2 | yes | | **1** |
 
 ### D. Meetings
@@ -120,7 +123,7 @@ These two let people fit Home to their own workflow without Moduo building every
 | W46 | Countdown | Counts down to a date, **or to an item**: an event, a project's due date, a booking. | Calendar, Tasks | 1×1, 2×1 | yes | ◆ | existing, grows |
 | W47 | Habits | Tick habits. Parked as a module since 2026-10-21, so it gets the redraw only. | Habits | 2×1, 2×2 | no | ◆ | existing |
 
-Already in this table under other IDs: Mail Inbox (shown as existing in §3), Catch up (§3).
+W48–W50 were added after W47 so no ID moves; they sit under their jobs above.
 
 ## 2. The proposed first wave, and why
 
@@ -152,16 +155,19 @@ Already in this table under other IDs: Mail Inbox (shown as existing in §3), Ca
   - A student gets a page per course (H6b) with W37, W05, Focus timer and Pinned note.
   - A founder gets W16, W15 and W20.
   - Personal life gets W38, Countdown, Weather and Habits.
-- **Everything in wave 1 reads data that exists today:**
+- **Most of wave 1 reads data that exists today:**
   - waiting tasks;
-  - mail follow-ups;
-  - chat "addressed to me";
+  - mail "Remind me if no reply";
+  - chat waiting for you (Catch up);
   - chat decisions;
   - handoffs;
   - scheduled-time drift;
   - links;
   - statuses.
-  No new module work is needed, only shapers.
+- **Two inputs are new**, each a small rule in its module:
+  - W14's "questions you asked in chat with no reply";
+  - W15's "mail that needs your reply".
+  Without them, W14 and W15 still work from the rest. These were checked by a search of the app code, not by running it.
 
 **Wave 2 (10):** W06 Slipped, W07 Day load, W13 My status, W18 Bookings, W22 Pipeline, W23 Clocks for people, W26 Files, W29 Up for grabs, W40 Link card and W42 Done.
 
@@ -174,14 +180,14 @@ This comes from a read-only code audit on 2026-11-29 (`origin/maciej` 26749c9cf)
 | Widget today | What's wrong (code audit) | What happens |
 | --- | --- | --- |
 | Tasks | The title "Tasks" sits over "Focus 7", and the count repeats what the list shows. Rows are hand-built instead of using the shared row. | Becomes **W09 Focus (what's next)**: 1×1 = the next task only; 2×1, 2×2, 4×2. No repeated count. |
-| Upcoming | Middle dots in the times ("3:00 PM · 45m"). Its day headers are styled differently from every other widget's section labels. | Stays: 2×2, 4×2, 4×4. Copy and labels unified. |
+| Upcoming | Middle dots in the times ("3:00 PM · 45m"). Its day headers are styled differently from every other widget's section labels. | **W48**: 2×2, 4×2, 4×4. Copy and labels unified. |
 | Time | Middle dot in the summary. Its big number changes size between S and M. | Stays as **W11**: 1×1 = the week's total, scaling (H2c); 2×1, 2×2. |
 | Team | Rows can't be clicked. The whole list scrolls with no limit. The load line joins parts with middle dots. It reads Chat presence on its own. | Becomes **W28 Team now**: a row opens that person's tasks; it fits rows with "N more" (H4); 2×2, 4×2, 4×4. |
 | Quick capture | Ignores size (M is a stretched S). Middle dots in the hint and in the sync toast. | **W31**: 1×1 = a button that opens the capture bar; 2×1 = the field. Gives up ⌘N (H14). Captures into the page's scope (H6b). |
 | Today (Calendar) | XL is the same 5 rows stretched. Events beyond the budget drop with no "N more". There's no "not connected" or error state. Its loading looks unlike every other widget. Its "now" can go stale. | Becomes **W01 Today** (the day line). Its 1×1 and 2×1 form is **W02 Up next**. |
 | Notes | 2×1 and 2×2 add a snippet line but keep the same row budget, so rows get cut. Its empty state hardcodes a shortcut. | **W33 Recent notes**: 2×1, 2×2, fitted by height. The shortcut comes from the keys registry (#5). |
-| Inbox (Mail) | It reads the mail store directly, which the dashboard rule forbids. Section counts show the cut list, so they understate. No "N more". A count repeats the per-account counts. | Stays: 4×2, 4×4. Moves onto the shared data sources. Counts are true. Each section gets "N more". Mail follow-ups also feed W14. |
-| Catch up (Chat) | It reads the chat store directly. "N more" sits inside the scroll area. The section label repeats the title. Middle dots in rows. | Stays: 2×1, 2×2 (Chat's own glance). Chat addressed to you also feeds W15. |
+| Inbox (Mail) | It reads the mail store directly, which the dashboard rule forbids. Section counts show the cut list, so they understate. No "N more". A count repeats the per-account counts. | **W49**: 4×2, 4×4. Moves onto the shared data sources. Counts are true. Each section gets "N more". Mail follow-ups also feed W14. |
+| Catch up (Chat) | It reads the chat store directly. "N more" sits inside the scroll area. The section label repeats the title. Middle dots in rows. | **W50**: 2×1, 2×2 (Chat's own glance). Chat addressed to you also feeds W15. |
 | Needs attention | A near-copy of Reconnect. | Merged with Reconnect into **W21 People to reach** (H11). |
 | Reconnect | A near-copy of Needs attention. Its "N days ago" text lives in the widget, not the shaper. Its empty copy is in a different voice. | Merged into **W21**. |
 | Recently linked | "N more" goes nowhere. Two names, an arrow and a tag in one row truncate badly at small sizes. | **W36**: 2×1, 2×2, two-line rows. Candidate to fold into Activity (W35) later. |
@@ -192,7 +198,12 @@ This comes from a read-only code audit on 2026-11-29 (`origin/maciej` 26749c9cf)
 | Clock | 2×1 can show a scrollbar. | **W44**: 1×1 time; 2×1 adds zones, fitted. The time scales with the tile (H2c). Seed for W23. |
 | Weather | It refetches ("Loading…") on every return to Home, because its data lives in the widget. Celsius only. Emoji icons. Setup has no cancel. | **W45**: weather becomes a data source like the others, so it keeps its last value. A °C/°F setting. Drawn icons. |
 | Countdown | Setup has no cancel. Middle dot in the units. "🎉 Done". Redraws 4 times a second. | **W46**: 1×1, 2×1. It can count down to an item (event, due date, booking) as well as a date. |
-| Soundspace | Hardcoded sizes and colours instead of tokens. 40 px rows unlike the rest. Sliders and remove ignore view-only. Middle dot in "Mix · 3". The list scrolls. | Stays (a Home extra, H3c): 2×1, 2×2. Moves onto tokens and the shared row; respects view-only. |
+| Soundspace | Hardcoded sizes and colours instead of tokens. 40 px rows unlike the rest. Sliders and remove ignore view-only. Middle dot in "Mix · 3". The list scrolls. | **W12** (a Home extra, H3c): 2×1, 2×2. Moves onto tokens and the shared row; respects view-only. |
+
+**Three sizes differ from the H11 table you approved** (confirm or strike in H19):
+- **Today (W01)** adds 2×2. H11 had 4×2 and 8×2.
+- **Focus timer (W10)** adds 2×2, with the timed task and its checklist. H11 had 1×1 and 2×1.
+- **Recently linked (W36)** is 2×1 and 2×2. H11 had 2×2 and 4×4, shared with Activity.
 
 **Fixes that apply to every widget (built once, in the widget kit):**
 1. **States designed once:** loading, empty, error, offline or stale, no access, not connected. Today no widget reads its source's error flag, so a failed load shows the cheerful empty message ("Enjoy the calm"). Only Catch up and Weather have an error state.
