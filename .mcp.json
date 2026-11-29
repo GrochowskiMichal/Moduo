@@ -6,10 +6,7 @@
     },
     "moduo": {
       "type": "http",
-      "url": "https://mcp.moduo.app",
-      "headers": {
-        "Authorization": "Bearer ${MODUO_MCP_KEY:-}"
-      }
+      "url": "https://mcp.moduo.app"
     }
   }
 }

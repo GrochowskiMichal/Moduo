@@ -18,15 +18,19 @@
  * metadata.json blobs); nothing here pushes or deletes `refs/entire/*`.
  *
  * CLI (one non-interactive command, for the HV-22 Monday routine):
- *   bun run numbers                     last full week (Mon–Sun, UTC): print it and write the note
+ *   bun run numbers                     last full week (Mon–Sun, UTC): print the note, write nothing
  *   bun run numbers -- --week 2026-10-19   the week starting that Monday
- *   bun run numbers -- --dry-run        print the note, write nothing
- *   bun run numbers -- --json           print the computed numbers as JSON, write nothing
+ *   bun run numbers -- --save <file>    also save the note to a file
+ *   bun run numbers -- --json           print the computed numbers as JSON
+ *   bun run numbers -- --write <file> --moduo <calls>   write a saved note to Moduo through the
+ *                                       session's moduo connector (connector-bridge.ts; exit 3 lists
+ *                                       the calls still needed); computes nothing, so it re-runs fast
  *
- * Env: MODUO_MCP_KEY (the agent's own Moduo key; required unless --dry-run/--json),
- * MODUO_MCP_URL (default https://mcp.moduo.app). `gh` must be signed in.
+ * `gh` must be signed in.
  * Run with bun (extensionless imports, like wt.ts).
  */
+
+import { readFileSync, writeFileSync } from "node:fs";
 
 import { isDocsOnly } from "../ci/tier";
 import { type ContextSummary, type SessionContext, summarize } from "./context-stats";
@@ -716,9 +720,39 @@ export async function writeNote(
 
 // ── CLI ──────────────────────────────────────────────────────────────────
 
+function flagValue(argv: string[], name: string): string | undefined {
+  const at = argv.indexOf(name);
+  if (at < 0) return undefined;
+  const value = argv[at + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} needs a file path`);
+  return value;
+}
+
+/** Writes a saved note (`# <title>` on its first line, then the markdown) through the connector. */
+async function writeSaved(argv: string[], saved: string): Promise<void> {
+  const { bridgeFile, exitIfMissing, moduoFile, NeedCall } = await import("./connector-bridge");
+  const file = moduoFile(argv);
+  if (!file)
+    throw new Error(
+      "pass --moduo <file> to write through the moduo connector; nothing was written.",
+    );
+  const [first = "", ...rest] = readFileSync(saved, "utf8").split("\n");
+  const title = first.replace(/^#\s*/, "").trim();
+  const markdown = rest.join("\n").trim();
+  if (!title || !markdown) throw new Error(`${saved} isn't a saved note (# title, then the body)`);
+  const bridge = bridgeFile(file);
+  const done = await writeNote(bridge.rpc, title, markdown).catch((err: unknown) => {
+    if (err instanceof NeedCall) return null;
+    throw err;
+  });
+  exitIfMissing(file, bridge);
+  if (done) console.log(`numbers: note ${done.action} in Moduo: "${title}" (${done.id})`);
+}
+
 async function main(argv: string[]): Promise<void> {
-  const weekAt = argv.indexOf("--week");
-  const w = weekWindow(new Date(), weekAt >= 0 ? argv[weekAt + 1] : undefined);
+  const saved = flagValue(argv, "--write");
+  if (saved) return writeSaved(argv, saved);
+  const w = weekWindow(new Date(), flagValue(argv, "--week"));
   // Loaded here, so the tests import the pure half without the I/O half.
   const { gatherFacts } = await import("./numbers-sources");
   const n = compute(gatherFacts(w));
@@ -726,18 +760,12 @@ async function main(argv: string[]): Promise<void> {
     console.log(JSON.stringify(n, null, 2));
     return;
   }
-  const title = noteTitle(n);
   const markdown = renderNote(n);
   assertPublishable(markdown);
-  console.log(`# ${title}\n\n${markdown}`);
-  if (argv.includes("--dry-run")) return;
-  const key = process.env.MODUO_MCP_KEY ?? "";
-  if (!key)
-    throw new Error("MODUO_MCP_KEY is not set (the agent's own Moduo key); nothing was written.");
-  const { connectorRpc } = await import("./moduo-sync");
-  const rpc = connectorRpc(process.env.MODUO_MCP_URL || "https://mcp.moduo.app", key);
-  const done = await writeNote(rpc, title, markdown);
-  console.log(`numbers: note ${done.action} in Moduo: "${title}" (${done.id})`);
+  const note = `# ${noteTitle(n)}\n\n${markdown}`;
+  console.log(note);
+  const out = flagValue(argv, "--save");
+  if (out) writeFileSync(out, `${note}\n`);
 }
 
 if (import.meta.main) {
