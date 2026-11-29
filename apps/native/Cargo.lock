@@ -4375,11 +4375,15 @@ name = "moduo-app"
 version = "0.0.0"
 dependencies = [
  "futures",
+ "jiff",
  "moduo-auth",
  "moduo-config",
+ "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",
+ "moduo-tasks-core",
  "moduo-tasks-store",
+ "moduo-tasks-ui",
  "moduo-ui",
  "serde",
  "serde_json",
@@ -4526,6 +4530,7 @@ dependencies = [
  "moduo-tasks-store",
  "moduo-tokens",
  "moduo-ui",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,279 @@
+//! The Tasks module in the three-panel shell (NT-14, `tasks-plan-layout.tsx`, `plan-body.tsx`):
+//! the rail on the left, the centre switched by place, the right pane empty for now. It opens the
+//! workspace's store (`tasks_engine`), feeds its snapshot to the rail, the list and the top bar's
+//! sync status, and keeps the place.
+//!
+//! The traps this file exists for:
+//!   - **The place has one source** (`docs/decisions/tasks.md:52`): `PlanState`. The rail, a
+//!     fallback and a gone project all write it through `pick`; the centre reads `place`, the rail
+//!     highlight the selection.
+//!   - **The app reopens on the last place**, per workspace, in a device file; a place that is gone
+//!     falls back to the Inbox once the data has loaded (never on a cold start).
+//!   - **A new workspace's Inbox doesn't exist until first opened**: the Inbox place waits for it
+//!     and shows nothing meanwhile.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use moduo_auth::Auth;
+use moduo_supabase::Client;
+use moduo_tasks_core::plan_state::{PlanInputs, PlanState};
+use moduo_tasks_store::store::Snapshot;
+use moduo_tasks_ui::list::TaskList;
+use moduo_tasks_ui::rail::{rail, OnPick, RailModel};
+use moduo_tasks_ui::words::Clock;
+use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, Global, Task, Window};
+use moduo_ui::primitives::EmptyState;
+
+use crate::prefs::DeviceStore;
+use crate::sync_status::{SyncInput, SyncRetry, TasksSync};
+use crate::tasks_engine::{engine, LiveConfig};
+
+/// The signed-in session's connection, for the stores (set at sign-in).
+#[derive(Clone)]
+pub struct TasksConnection {
+    pub client: Client,
+    pub auth: Arc<Auth>,
+    pub url: String,
+    pub publishable_key: String,
+}
+
+impl Global for TasksConnection {}
+
+/// Where you left Tasks, per person and workspace, on this device.
+type Places = HashMap<String, String>;
+
+fn places_store() -> Option<DeviceStore<Places>> {
+    moduo_config::identity::current_data_dir()
+        .map(|dir| DeviceStore::new(dir.join("tasks-places.json")))
+}
+
+fn place_key(user: &str, workspace: &str) -> String {
+    format!("{user}:{workspace}")
+}
+
+/// What the place is resolved against, from a snapshot.
+pub fn inputs_of(s: &Snapshot) -> PlanInputs {
+    let inbox = s
+        .buckets
+        .iter()
+        .find(|b| b.is_system && b.owner_id == s.user_id)
+        .or_else(|| s.buckets.iter().find(|b| b.is_system));
+    PlanInputs {
+        inbox_id: inbox.map(|b| b.id.clone()),
+        bucket_ids: s
+            .buckets
+            .iter()
+            .filter(|b| !b.is_system)
+            .map(|b| b.id.clone())
+            .collect(),
+        archived_bucket_ids: s.archived_buckets.iter().map(|b| b.id.clone()).collect(),
+        view_selections: s
+            .views
+            .iter()
+            .filter_map(|v| v.get("id").and_then(|id| id.as_str()))
+            .map(|id| format!("view:{id}"))
+            .collect(),
+        first_view: None,
+        loaded: s.loaded,
+        reached_server: s.loaded && !s.from_cache,
+        hold_default: false,
+    }
+}
+
+pub struct TasksFrame {
+    user: String,
+    workspace: String,
+    snapshot: Arc<Snapshot>,
+    plan: PlanState,
+    inputs: PlanInputs,
+    rail: RailModel,
+    list: Entity<TaskList>,
+    places: Option<DeviceStore<Places>>,
+    _feed: Option<Task<()>>,
+}
+
+impl TasksFrame {
+    pub fn new(user: &str, workspace: &str, cx: &mut Context<Self>) -> Self {
+        let snapshot = Arc::new(Snapshot::default());
+        let s = snapshot.clone();
+        let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
+        let mut frame = Self {
+            user: user.into(),
+            workspace: String::new(),
+            snapshot,
+            plan: PlanState::open(workspace, None, None, false),
+            inputs: PlanInputs::default(),
+            rail: RailModel::default(),
+            list,
+            places: places_store(),
+            _feed: None,
+        };
+        frame.open_workspace(workspace, cx);
+        frame
+    }
+
+    /// The place the centre shows.
+    pub fn place(&self) -> String {
+        self.plan.place(&self.inputs)
+    }
+
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// Another workspace: its store, its remembered place.
+    pub fn open_workspace(&mut self, workspace: &str, cx: &mut Context<Self>) {
+        if workspace == self.workspace {
+            return;
+        }
+        self.workspace = workspace.into();
+        let remembered = self
+            .places
+            .as_ref()
+            .and_then(|p| p.load().get(&place_key(&self.user, workspace)).cloned());
+        self.plan = PlanState::open(workspace, None, remembered, false);
+        self.set_snapshot(
+            Arc::new(Snapshot {
+                user_id: self.user.clone(),
+                workspace_id: workspace.into(),
+                ..Snapshot::default()
+            }),
+            cx,
+        );
+        self._feed = None;
+        let (Some(engine), Some(conn)) = (engine(cx), cx.try_global::<TasksConnection>().cloned())
+        else {
+            return;
+        };
+        let live = LiveConfig {
+            url: conn.url.clone(),
+            publishable_key: conn.publishable_key.clone(),
+            access_token: conn.auth.session().map(|s| s.access_token),
+        };
+        let mut rx = engine.open(&self.user, workspace, conn.client.clone(), live);
+        let (user, ws) = (self.user.clone(), workspace.to_string());
+        let retry_engine = engine.clone();
+        cx.set_global(SyncRetry(Arc::new(move || {
+            retry_engine.sync_now(&user, &ws)
+        })));
+        self._feed = Some(cx.spawn(async move |this, cx| {
+            while rx.changed().await.is_ok() {
+                let snap = rx.borrow_and_update().clone();
+                if this.update(cx, |f, cx| f.set_snapshot(snap, cx)).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// A new snapshot from the store.
+    pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        if !snapshot.workspace_id.is_empty() && snapshot.workspace_id != self.workspace {
+            return;
+        }
+        self.rail = RailModel::of(&snapshot);
+        self.inputs = inputs_of(&snapshot);
+        self.snapshot = snapshot.clone();
+        self.list
+            .update(cx, |l, cx| l.set_snapshot(snapshot.clone(), cx));
+        TasksSync::publish(
+            cx,
+            SyncInput {
+                offline: snapshot.offline,
+                pending: snapshot.pending,
+                sync_error: snapshot.sync_error.clone(),
+            },
+        );
+        self.apply(cx);
+    }
+
+    /// Open a place (the rail, a deep link).
+    pub fn pick(&mut self, place: &str, cx: &mut Context<Self>) {
+        if let Some(write) = self.plan.pick(place) {
+            self.plan.commit(Some(write));
+        }
+        self.apply(cx);
+    }
+
+    fn apply(&mut self, cx: &mut Context<Self>) {
+        let effects = self.plan.settle(&self.inputs);
+        if let Some(write) = effects.write {
+            // No address bar, no lag: a write is committed at once.
+            self.plan.commit(Some(write));
+        }
+        if let (Some(place), Some(store)) = (effects.remember, &self.places) {
+            let key = place_key(&self.user, &self.workspace);
+            let mut all = store.load();
+            if all.get(&key) != Some(&place) {
+                all.insert(key, place);
+                if let Err(e) = store.save(&all) {
+                    tracing::warn!("tasks-places.json not saved: {e}");
+                }
+            }
+        }
+        let place = self.place();
+        self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        cx.notify();
+    }
+}
+
+/// The left pane: the rail.
+pub struct RailPane {
+    frame: Entity<TasksFrame>,
+}
+
+impl RailPane {
+    pub fn new(frame: Entity<TasksFrame>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&frame, |_, _, cx| cx.notify()).detach();
+        Self { frame }
+    }
+}
+
+impl Render for RailPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let f = self.frame.read(cx);
+        let selection = f.place();
+        let frame = self.frame.clone();
+        let on_pick: OnPick = std::rc::Rc::new(move |place: &str, _: &mut Window, cx: &mut App| {
+            frame.update(cx, |f, cx| f.pick(place, cx));
+        });
+        div().size_full().child(rail(&f.rail, &selection, on_pick))
+    }
+}
+
+/// The centre: switched by place.
+pub struct CenterPane {
+    frame: Entity<TasksFrame>,
+}
+
+impl CenterPane {
+    pub fn new(frame: Entity<TasksFrame>, cx: &mut Context<Self>) -> Self {
+        cx.observe(&frame, |_, _, cx| cx.notify()).detach();
+        Self { frame }
+    }
+}
+
+impl Render for CenterPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let f = self.frame.read(cx);
+        let place = f.place();
+        let body = match place.as_str() {
+            // Focus and Upcoming bring their own content (NT-40, NT-36).
+            "today" => EmptyState::new("Focus")
+                .description("Your focus for today shows here.")
+                .into_any_element(),
+            "upcoming" => EmptyState::new("Upcoming")
+                .description("What's coming up shows here.")
+                .into_any_element(),
+            _ => f.list.clone().into_any_element(),
+        };
+        moduo_ui::findable(
+            div()
+                .id("tasks-center")
+                .aria_label(format!("Place: {place}")),
+        )
+        .size_full()
+        .child(body)
+    }
+}

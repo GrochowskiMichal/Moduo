@@ -7,7 +7,9 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use moduo_ui::gpui::{div, prelude::*, px, Context, Entity, FocusHandle, SharedString, Window};
+use moduo_ui::gpui::{
+    div, prelude::*, px, AnyView, Context, Entity, FocusHandle, SharedString, Window,
+};
 use moduo_ui::icon::IconName;
 use moduo_ui::primitives::{IconButton, Panel, PanelGroup};
 use moduo_ui::space::sp;
@@ -106,6 +108,8 @@ pub struct PanelsShell {
     module: &'static str,
     layouts: Entity<Layouts>,
     center: FocusHandle,
+    /// The module's left and centre panes (empty until a module brings them).
+    panes: Option<(AnyView, AnyView)>,
 }
 
 impl PanelsShell {
@@ -120,7 +124,14 @@ impl PanelsShell {
             module,
             layouts,
             center: cx.focus_handle(),
+            panes: None,
         }
+    }
+
+    /// The module's rail and centre.
+    pub fn with_panes(mut self, left: AnyView, center: AnyView) -> Self {
+        self.panes = Some((left, center));
+        self
     }
 
     fn toggle(&mut self, left: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -137,7 +148,11 @@ impl PanelsShell {
     }
 }
 
-fn pane(id: &'static str, label: &'static str, cx: &mut Context<PanelsShell>) -> impl IntoElement {
+fn pane(
+    id: &'static str,
+    label: &'static str,
+    cx: &mut Context<PanelsShell>,
+) -> impl IntoElement + ParentElement {
     moduo_ui::findable(div().id(id).aria_label(label))
         .size_full()
         .min_h_0()
@@ -172,6 +187,7 @@ impl Render for PanelsShell {
             }
             .into(),
         );
+        let (left_view, center_view) = self.panes.clone().unzip();
         let center = moduo_ui::findable(div().id("panel-center").aria_label("Centre"))
             .track_focus(&self.center)
             .size_full()
@@ -181,14 +197,15 @@ impl Render for PanelsShell {
             .rounded(theme::px(cx, Token::RadiusXl))
             .border_1()
             .border_color(theme::color(cx, Token::Border))
-            .bg(theme::color(cx, Token::Card));
+            .bg(theme::color(cx, Token::Card))
+            .children(center_view);
         let group = PanelGroup::new(format!("{module}-panels"))
             .panel(
                 Panel::new(format!("{module}-left"))
                     .size(px(layout.left))
                     .min(px(LEFT_MIN))
                     .visible(layout.left_open)
-                    .child(pane("panel-left", "Left panel", cx)),
+                    .child(pane("panel-left", "Left panel", cx).children(left_view)),
             )
             .panel(Panel::new(format!("{module}-center")).child(center))
             .panel(
