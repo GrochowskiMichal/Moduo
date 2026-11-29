@@ -21,16 +21,17 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::rc::{Rc, Weak};
 
-use moduo_sync_kernel::outbox::{drain_outbox, Backoff, Before, Drain, Outbox, OutboxPolicy};
+use moduo_sync_kernel::outbox::{drain_outbox, Backoff, Outbox, OutboxPolicy};
 use moduo_sync_kernel::overlay::{next_op, RowOverlay};
 use moduo_sync_kernel::registry::owner_key;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::flush::{keep_late, Flush};
 use super::server::StatusOp;
 use super::status_order::{self, StatusTurns};
 use super::{Row, ServerError, Store, StoreOptions, TasksServer};
-use crate::device_copy::{CopyWrite, DeviceCopies, OutboxRow};
+use crate::device_copy::OutboxRow;
 use crate::reads::SyncTable;
 
 /// What waits for the network (offline captures and check-offs).
@@ -71,7 +72,7 @@ fn object(v: Value) -> Map<String, Value> {
     }
 }
 
-fn field<'a>(v: &'a Value, key: &str) -> &'a str {
+pub(super) fn field<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
@@ -228,14 +229,16 @@ pub(crate) struct Writes {
     pub outbox: RefCell<Outbox<OutboxEntry>>,
     /// The overlay op of each outbox entry on show.
     ops: RefCell<HashMap<String, u64>>,
-    refusals: RefCell<Vec<Refusal>>,
+    pub refusals: RefCell<Vec<Refusal>>,
     /// Late writes handed over while the copy was still being read.
-    late: RefCell<Vec<OutboxEntry>>,
+    pub late: RefCell<Vec<OutboxEntry>>,
     /// The outbox changed since the copy last got it.
     pub dirty: Cell<bool>,
     flushing: Cell<bool>,
     pub hydrate_started: Cell<bool>,
-    turns: StatusTurns,
+    /// The copy's outbox was read: until then, every write keeps what it holds in front.
+    pub copy_read: Cell<bool>,
+    pub turns: StatusTurns,
     backoff: RefCell<Backoff>,
 }
 
@@ -249,6 +252,7 @@ impl Writes {
             dirty: Cell::new(false),
             flushing: Cell::new(false),
             hydrate_started: Cell::new(false),
+            copy_read: Cell::new(false),
             turns: StatusTurns::default(),
             backoff: RefCell::new(Backoff::new(3_000, retry_ms.max(3_000) as u64)),
         }
@@ -376,7 +380,7 @@ impl<S: TasksServer> Store<S> {
         }
     }
 
-    fn land_answers(&self, answers: Answers) {
+    pub(super) fn land_answers(&self, answers: Answers) {
         let mut i = self.inner.borrow_mut();
         for (table, rows) in answers {
             if rows.is_empty() {
@@ -442,7 +446,7 @@ impl<S: TasksServer> Store<S> {
         self.waits_for(task_id, turn) || status_order::is_live(&self.live_key(task_id))
     }
 
-    fn live_key(&self, task_id: &str) -> String {
+    pub(super) fn live_key(&self, task_id: &str) -> String {
         format!("{}:{task_id}", owner_key(&self.user_id, &self.workspace_id))
     }
 
@@ -518,9 +522,10 @@ impl<S: TasksServer> Store<S> {
                 Ok(Sent::Saved)
             }
             Err(ServerError::Network) => {
-                write.fail();
                 self.went_offline();
+                // Queued (and shown) before the live change goes: the row never flicks back.
                 self.requeue_live(entry()).await;
+                write.fail();
                 Ok(Sent::Queued)
             }
             Err(e) => {
@@ -583,19 +588,18 @@ impl<S: TasksServer> Store<S> {
         if let Some(row) = sent.as_object_mut() {
             row.insert("id".into(), Value::String(client_id));
         }
-        let queue_it = |sent: Value| {
-            self.enqueue(OutboxEntry::Create {
-                id: new_entry_id(),
-                task: sent,
-                queue,
-            });
-            Created {
-                saved: None,
-                queued: true,
-            }
+        let queued = Created {
+            saved: None,
+            queued: true,
+        };
+        let entry = |task: Value| OutboxEntry::Create {
+            id: new_entry_id(),
+            task,
+            queue,
         };
         if self.inner.borrow().offline || self.is_disposed() {
-            return Ok(queue_it(sent));
+            self.requeue(entry(sent)).await;
+            return Ok(queued);
         }
         let write = self.begin(vec![Overlay::insert(SyncTable::Tasks, task)]);
         match self.server.create_task(&self.workspace_id, &sent).await {
@@ -609,7 +613,8 @@ impl<S: TasksServer> Store<S> {
             Err(ServerError::Network) => {
                 write.fail();
                 self.went_offline();
-                Ok(queue_it(sent))
+                self.requeue(entry(sent)).await;
+                Ok(queued)
             }
             Err(e) => {
                 write.fail();
@@ -653,6 +658,13 @@ impl<S: TasksServer> Store<S> {
         status_order::wake();
     }
 
+    /// A write for later; once this store stopped, to the person's next store or copy.
+    async fn requeue(&self, entry: OutboxEntry) {
+        if !self.enqueue(entry.clone()) {
+            self.hand_off(entry).await;
+        }
+    }
+
     /// A live write that came back: in front here, or to the person's next store or copy.
     async fn requeue_live(&self, entry: OutboxEntry) {
         if self.is_disposed() {
@@ -664,7 +676,7 @@ impl<S: TasksServer> Store<S> {
 
     /// A write back after this store stopped: to the person's next store, else their copy
     /// (MOD-569); dropped after account deletion.
-    async fn hand_off(&self, entry: OutboxEntry) {
+    pub(super) async fn hand_off(&self, entry: OutboxEntry) {
         if self.inner.borrow().erased {
             return;
         }
@@ -678,6 +690,8 @@ impl<S: TasksServer> Store<S> {
         let Some(copies) = self.copies.clone() else {
             return;
         };
+        // After this store's last write of the copy, which would set the outbox back.
+        self.when_persisted().await;
         keep_late(&copies, &self.user_id, &self.workspace_id, &entry).await;
     }
 
@@ -730,7 +744,7 @@ impl<S: TasksServer> Store<S> {
 
     /// Before the copy is read, what it keeps waiting goes in front of what this store writes.
     pub(super) async fn merged_outbox(&self, ours: Vec<OutboxRow>) -> Vec<OutboxRow> {
-        if self.hydrated.initialized() {
+        if self.writes.copy_read.get() {
             return ours;
         }
         let Some(copies) = self.copies.clone() else {
@@ -761,7 +775,7 @@ impl<S: TasksServer> Store<S> {
         status_order::wake();
     }
 
-    async fn send_entry(&self, entry: &OutboxEntry) -> Result<Answers, ServerError> {
+    pub(super) async fn send_entry(&self, entry: &OutboxEntry) -> Result<Answers, ServerError> {
         let ws = &self.workspace_id;
         match entry {
             OutboxEntry::Create { task, queue, .. } => {
@@ -798,7 +812,7 @@ impl<S: TasksServer> Store<S> {
     }
 
     /// An entry left the outbox: its overlay goes, the copy follows.
-    fn entry_done(&self, entry: &OutboxEntry) {
+    pub(super) fn entry_done(&self, entry: &OutboxEntry) {
         let op = self.writes.ops.borrow_mut().remove(entry.id());
         if let Some(op) = op {
             self.drop_op(op);
@@ -808,99 +822,4 @@ impl<S: TasksServer> Store<S> {
         self.changed();
         status_order::wake();
     }
-}
-
-/// The store's side of a drain.
-struct Flush<'a, S: TasksServer> {
-    store: &'a Store<S>,
-}
-
-impl<S: TasksServer> Drain<OutboxEntry> for Flush<'_, S> {
-    type Value = Answers;
-    type Error = ServerError;
-
-    fn running(&self) -> bool {
-        !self.store.inner.borrow().offline && !self.store.is_disposed()
-    }
-
-    /// An older status write for its task still on its way live: wait for it (MOD-587). One that
-    /// failed came back in front: pick again. Queued while a drop waited its turn: after that one.
-    async fn before(&mut self, entry: &OutboxEntry) -> Before {
-        let store = self.store;
-        if store
-            .writes
-            .turns
-            .held_back(entry.task_id(), entry.id())
-            .await
-        {
-            return Before::Skip;
-        }
-        let key = store.live_key(entry.task_id());
-        if !status_order::is_live(&key) {
-            return Before::Send;
-        }
-        status_order::wait_while(|| status_order::is_live(&key)).await;
-        Before::Skip
-    }
-
-    async fn send(&mut self, entry: &OutboxEntry) -> Result<Answers, ServerError> {
-        self.store.send_entry(entry).await
-    }
-
-    fn is_network(&self, error: &ServerError) -> bool {
-        *error == ServerError::Network
-    }
-
-    fn sent(&mut self, entry: OutboxEntry, answers: Answers, _was_queued: bool) {
-        self.store.land_answers(answers);
-        self.store.entry_done(&entry);
-        self.store.mark_dirty();
-    }
-
-    /// Refused: it won't go through later either. It left the outbox; say so and show what the
-    /// server holds.
-    fn refused(&mut self, entry: OutboxEntry, error: ServerError) {
-        self.store.entry_done(&entry);
-        let title = match &entry {
-            OutboxEntry::Create { task, .. } => {
-                let t = field(task, "title");
-                format!(
-                    "Couldn't sync “{}”",
-                    if t.is_empty() { "Untitled" } else { t }
-                )
-            }
-            OutboxEntry::Status { .. } => "Couldn't sync a change".into(),
-        };
-        self.store.writes.refusals.borrow_mut().push(Refusal {
-            title,
-            why: error.to_string(),
-        });
-    }
-
-    fn offline(&mut self, _entry: OutboxEntry, _error: ServerError) {
-        self.store.went_offline();
-    }
-}
-
-/// Keep a late write in the person's device copy, in front of what waits there for its task.
-async fn keep_late(copies: &DeviceCopies, user: &str, ws: &str, entry: &OutboxEntry) {
-    let Ok(copy) = copies.read(user, ws).await else {
-        return;
-    };
-    let mut rows = copy.map(|c| c.outbox).unwrap_or_default();
-    rows.retain(|r| r.id != entry.id());
-    let at = rows
-        .iter()
-        .position(|r| OutboxEntry::from_row(r).is_some_and(|e| e.task_id() == entry.task_id()));
-    rows.insert(at.unwrap_or(rows.len()), entry.to_row());
-    let _ = copies
-        .write(
-            user,
-            ws,
-            CopyWrite {
-                outbox: Some(rows),
-                ..CopyWrite::default()
-            },
-        )
-        .await;
 }

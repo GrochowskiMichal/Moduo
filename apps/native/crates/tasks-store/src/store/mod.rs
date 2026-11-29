@@ -16,6 +16,7 @@
 //! feed and search), `snapshot`, `server`, `writes` and `status_order`.
 
 mod access;
+mod flush;
 mod server;
 mod snapshot;
 pub mod status_order;
@@ -422,6 +423,8 @@ impl<S: TasksServer> Store<S> {
         }
         let send = !self.writes.outbox.borrow().is_empty() && !self.inner.borrow().offline;
         if send {
+            // What was queued is on the device before the flush can wait on a live write.
+            self.when_persisted().await;
             self.flush().await;
         }
         let stopped = self.stop_wanted.replace(false) && !self.holds.held();
@@ -597,14 +600,25 @@ impl<S: TasksServer> Store<S> {
 
     async fn hydrate_once(&self) {
         let copy = match &self.copies {
-            Some(copies) => copies
-                .read(&self.user_id, &self.workspace_id)
-                .await
-                .ok()
-                .flatten(),
-            None => None,
+            Some(copies) => match copies.read(&self.user_id, &self.workspace_id).await {
+                Ok(copy) => {
+                    self.writes.copy_read.set(true);
+                    copy
+                }
+                // Unreadable now: what it keeps waiting is merged in at every write until read.
+                Err(_) => None,
+            },
+            None => {
+                self.writes.copy_read.set(true);
+                None
+            }
         };
         if self.is_disposed() {
+            // Late writes handed over meanwhile go to the copy (or the next store).
+            let late = std::mem::take(&mut *self.writes.late.borrow_mut());
+            for entry in late {
+                self.hand_off(entry).await;
+            }
             return;
         }
         let Some(copy) = copy else {
