@@ -6,6 +6,7 @@ pub mod hotkeys;
 pub mod instance;
 pub mod logging;
 pub mod panels;
+pub mod perf;
 pub mod prefs;
 pub mod runtime;
 pub mod session;
@@ -29,6 +30,7 @@ impl Global for CurrentBackend {}
 /// Starts the app and opens its window. Returns when the app quits, or at once when another
 /// launch already owns the app (it is brought forward instead).
 pub fn run() {
+    perf::mark_start();
     let backend = match backend::from_process() {
         Ok(backend) => backend,
         Err(err) => {
@@ -41,6 +43,7 @@ pub fn run() {
         std::process::exit(2);
     };
     logging::init(&data_dir);
+    perf::log_start();
     let owner = match instance::claim(&data_dir) {
         Ok(instance::Claim::First(owner)) => Some(owner),
         Ok(instance::Claim::Second) => {

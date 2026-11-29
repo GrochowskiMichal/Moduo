@@ -17,6 +17,11 @@ moduo-tasks-store = { path = "../tasks-store" }
 moduo-tokens = { path = "../tokens" }
 moduo-ui = { workspace = true }
 
+[[bench]]
+# NT-16 Gate A: prints per-step build times over 10,000 tasks (see the file header).
+name = "list"
+harness = false
+
 [dev-dependencies]
 serde_json = "1"
 moduo-ui = { workspace = true, features = ["test-support"] }
