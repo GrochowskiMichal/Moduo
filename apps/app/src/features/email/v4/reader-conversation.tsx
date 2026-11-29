@@ -10,7 +10,7 @@
 import { ChevronDown, Forward, MoreHorizontal, Reply, ReplyAll, WifiOff } from "lucide-react";
 import { useImperativeHandle, useState } from "react";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,7 +20,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { initialsOf } from "@/lib/initials";
 import type { MailAttachment, MailMessage } from "@/lib/runtime.types.mail-engine";
 import { cn } from "@/lib/utils";
 
@@ -57,11 +56,40 @@ export type V4ConversationProps = {
     onAttachment?: (a: MailAttachment) => void;
   };
   apiRef?: { current: V4ConversationApi | null };
+  /** A notification or newsletter: its sender's initials stay gray, as in the list. */
+  automated?: boolean;
 };
 
 const senderName = (m: MailMessage) => m.from.name.trim() || m.from.email;
 
-function Collapsed({ m, nowMs, onOpen }: { m: MailMessage; nowMs: number; onOpen: () => void }) {
+/** The sender's initials on their hue, as the list draws them (automated senders gray). */
+function MessageAvatar({
+  m,
+  automated,
+  size,
+}: {
+  m: MailMessage;
+  automated: boolean;
+  size: "sm" | "default";
+}) {
+  return automated ? (
+    <PersonAvatar name={senderName(m)} size={size} data-label="gray" />
+  ) : (
+    <PersonAvatar name={senderName(m)} id={m.from.email.toLowerCase() || null} size={size} />
+  );
+}
+
+function Collapsed({
+  m,
+  nowMs,
+  automated,
+  onOpen,
+}: {
+  m: MailMessage;
+  nowMs: number;
+  automated: boolean;
+  onOpen: () => void;
+}) {
   return (
     <button
       type="button"
@@ -72,9 +100,7 @@ function Collapsed({ m, nowMs, onOpen }: { m: MailMessage; nowMs: number; onOpen
     >
       <span className="sr-only">{`${senderName(m)}, ${messageWhen(m.dateMs, nowMs)}: ${m.snippet}, collapsed`}</span>
       <span aria-hidden className="contents">
-        <Avatar size="sm">
-          <AvatarFallback>{initialsOf(senderName(m))}</AvatarFallback>
-        </Avatar>
+        <MessageAvatar m={m} automated={automated} size="sm" />
         <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
           {senderName(m)}
         </span>
@@ -152,9 +178,7 @@ function Opened(
       className="flex flex-col rounded-lg border border-border bg-card"
     >
       <header className="flex items-center gap-3 px-3.5 pt-3">
-        <Avatar>
-          <AvatarFallback>{initialsOf(name)}</AvatarFallback>
-        </Avatar>
+        <MessageAvatar m={m} automated={!!p.automated} size="default" />
         <div className="flex min-w-0 flex-1 flex-col">
           <button
             type="button"
@@ -274,7 +298,15 @@ export function V4Conversation(p: V4ConversationProps) {
           );
         const { message: m, index } = item;
         if (!isOpen(m, index))
-          return <Collapsed key={m.id} m={m} nowMs={p.nowMs} onOpen={() => toggle(m.id, true)} />;
+          return (
+            <Collapsed
+              key={m.id}
+              m={m}
+              nowMs={p.nowMs}
+              automated={!!p.automated}
+              onOpen={() => toggle(m.id, true)}
+            />
+          );
         return (
           <Opened
             key={m.id}

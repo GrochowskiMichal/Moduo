@@ -357,6 +357,7 @@ function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
           />
           <V4Conversation
             threadId={row.threadId}
+            automated={row.tab === "notifications" || row.tab === "newsletters"}
             messages={thread.messages}
             nowMs={nowMs}
             self={self}

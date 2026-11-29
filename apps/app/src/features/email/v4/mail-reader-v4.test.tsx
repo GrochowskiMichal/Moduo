@@ -181,6 +181,19 @@ describe("Mail v4's reader", () => {
     expect(row("v4:t2")!.outerHTML).toMatch(/aria-current|aria-selected="true"|data-cursor/);
   });
 
+  it("draws each sender's initials on their hue, as the list does (#reader)", async () => {
+    await mountV4();
+    const listHue = row("v4:t1")!.querySelector("[data-avatar]")!.getAttribute("data-label");
+    fireEvent.click(row("v4:t1")!);
+    await settle();
+    const ana = reader()!.querySelectorAll(
+      'article[aria-label="Message from Ana Ruiz"] [data-label]',
+    );
+    expect(ana.length).toBeGreaterThan(0);
+    expect(ana[0]!.getAttribute("data-label")).toBe(listHue);
+    expect(listHue).not.toBe("gray");
+  });
+
   it("the ⋯ menu holds the drawn actions with their keys, today's four at the end (AC20)", async () => {
     await mountV4([], "v4:t1");
     const more = within(toolbar()).getByRole("button", { name: "More actions" });
