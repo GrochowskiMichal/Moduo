@@ -189,6 +189,29 @@ describe("first run's sign-in (2a:first-error, 2a:first-offline)", () => {
     expect(calls).toBe(2);
   });
 
+  it("a sign-in that worked brings the new account in, so its first sync shows", async () => {
+    const engine = createFakeMailEngine({ scenario: ["v4"], now: () => V4_NOW_MS });
+    const store = createMailStore({ engine, accounts: [], counts: await engine.counts() });
+    render(
+      <SignedIn>
+        <V4FirstRunPage store={store} start={async () => {}} />
+      </SignedIn>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Gmail" }));
+    await settle();
+    expect(store.getState().accounts.length).toBeGreaterThan(0);
+  });
+
+  it("while Google's sign-in is open, the other providers stay pressable", async () => {
+    const picked: string[] = [];
+    renderPage(() => new Promise(() => {}), picked);
+    fireEvent.click(screen.getByRole("button", { name: "Gmail" }));
+    await settle();
+    expect(screen.getByRole("button", { name: "Gmail" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "iCloud" }));
+    expect(picked).toEqual(["icloud"]);
+  });
+
   it("the other providers hand over to the connect dialog without signing in", async () => {
     const picked: string[] = [];
     let calls = 0;

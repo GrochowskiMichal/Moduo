@@ -122,7 +122,8 @@ export function V4FirstRun({
               key={p.id}
               variant="outline"
               size="lg"
-              disabled={offline || busy !== null}
+              // Google's sign-in waits in the browser (up to 3 minutes); the others stay open.
+              disabled={offline || busy === p.id}
               aria-label={retry ? `${p.label}, try again` : p.label}
               onClick={() => onPick(p.id)}
               className={cn(
@@ -157,6 +158,17 @@ export function V4FirstRun({
 }
 
 type OAuthStart = (provider: "gmail") => Promise<unknown>;
+
+/** After a sign-in: the new account into the store, so its first sync shows at once (the
+ *  controller reads the accounts only when it starts). */
+async function readAccounts(store: MailStore): Promise<void> {
+  const engine = store.getState().engine;
+  if (!engine) return;
+  const [accounts, counts] = await Promise.all([engine.listAccounts(), engine.counts()]).catch(
+    () => [null, null] as const,
+  );
+  if (accounts && counts) store.setState({ accounts, counts });
+}
 
 /** Google's sign-in through the runtime, or the lab's stand-in on the fixture engine. */
 function useOAuthStart(): OAuthStart {
@@ -205,7 +217,10 @@ export function V4FirstRunPage({
     setBusy(provider);
     setFailed(null);
     void start(provider).then(
-      () => setBusy(null),
+      () => {
+        setBusy(null);
+        void readAccounts(store);
+      },
       (e: unknown) => {
         setBusy(null);
         setFailed({ provider, reason: errText(e) });

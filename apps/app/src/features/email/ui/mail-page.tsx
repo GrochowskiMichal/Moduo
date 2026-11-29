@@ -221,6 +221,10 @@ function useWhyNames(rules: MailPageProps["rules"], customTabs: MailPageProps["c
   return useMemo(() => ({ rules: rules ?? [], customTabs: customTabs ?? [] }), [rules, customTabs]);
 }
 
+/** v4's first run: no account, once the store has loaded (MV4-13). */
+const firstRun = (store: MailStore) =>
+  store.getState().accounts.length === 0 && store.getState().counts !== null;
+
 export function MailPage({
   store = mailStore,
   compose,
@@ -409,8 +413,7 @@ export function MailPage({
     messageId?: string,
   ) => {
     // v4's first run: New (the bar's, c, ⌘N) opens Connect (§11, A).
-    if (v4 && accounts.length === 0 && store.getState().counts)
-      return setConnect({ reconnect: null });
+    if (v4 && firstRun(store)) return setConnect({ reconnect: null });
     const spec = session ? await specFor(kind, threadId, messageId) : null;
     if (!session || !spec) return;
     // v4: a reply opens under its conversation, opened in place in Full (r from the list).
@@ -668,7 +671,7 @@ export function MailPage({
     world: v4r.world,
     base: sidePanel,
     day: v4r.day,
-    idleToday: aside?.first === null || accounts.length === 0,
+    idleToday: aside?.first === null || firstRun(store),
     todayEvents,
     spine,
     done: (id) => void shell.current?.act("done", [id]),
