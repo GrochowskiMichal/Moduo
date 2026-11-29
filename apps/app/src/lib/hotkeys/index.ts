@@ -3,6 +3,7 @@ export { HotkeyScope, useHotkeyScope, withHotkeyScope } from "./scope";
 export {
   type AppHotkeyHandlers,
   devPlatform,
+  drawsWindowButtons,
   type HotkeyHandler,
   isMacPlatform,
   isTypingTarget,

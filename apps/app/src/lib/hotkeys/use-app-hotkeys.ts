@@ -53,6 +53,10 @@ export function devPlatform(): "windows" | "mac" | null {
   }
 }
 
+/** The top bar's own window buttons (MV4-13): only the dev Windows look draws them until
+ *  the desktop window drops its native buttons (specs/mail-v4.md, Engine lane). */
+export const drawsWindowButtons = () => devPlatform() === "windows";
+
 export function isMacPlatform(): boolean {
   const forced = devPlatform();
   if (forced) return forced === "mac";

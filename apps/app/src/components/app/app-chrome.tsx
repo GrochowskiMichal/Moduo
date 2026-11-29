@@ -55,9 +55,8 @@ import {
   recordEntityOpen,
   recordLocationOpen,
 } from "../../lib/entity-open";
-import { devPlatform, isMacPlatform, useAppHotkeys } from "../../lib/hotkeys";
+import { drawsWindowButtons, useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
-import { isTauriRuntime } from "../../lib/runtime";
 import {
   formatShortcut,
   type ShortcutId,
@@ -96,7 +95,7 @@ import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
 /** Windows draws its window buttons at the top bar's right end (specs/mail-v4.md AC67);
  *  loaded only there, so the first load stays as it was. */
 const TopBarWindowButtons = lazy(() => import("./window-buttons"));
-const windowButtons = (isTauriRuntime() || devPlatform() === "windows") && !isMacPlatform();
+const windowButtons = drawsWindowButtons();
 
 type ModuleTabProps = {
   item: ModuleNavItem;
