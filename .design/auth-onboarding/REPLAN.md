@@ -4,11 +4,12 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** rounds 1 and 2 answered 2026-11-29 (answers under each call in §4 and §8). Round 2b sent the same day (§10): calls 33 (Team trial seats) and 34 (role wording per team size). After those: round 3.
+- **Round:** every call (1–34) answered 2026-11-29. Round 3 sent the same day: every screen and state at real size on Dark, IDs S0–S9, C1–C6, O1–O6, I1–I6, H1, M1, T1, K1, plus all the copy. Waiting on Maciej's notes by screen ID.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
+- **Artifact (round 3):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq (source: `prototypes/round-3.html`).
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** record round-2 answers in §8 → round 3 (full-fidelity frames of every state in the chosen look) → spec (`specs/auth-onboarding.md`) → blocks. Calls 25–27 need Mike (Pricing v2: which trial starts, joiners' trials, what a lapsed trial does to members).
+- **Next:** fix round 3 from his notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -440,6 +441,7 @@ All of it is Mike's area and part of Pricing v2.
 - (b) A fixed 3 seats.
 - (c) No limit during the trial.
 - **Recommend (a).** A 4- or 6-person agency can try Moduo with the whole team. 10 keeps a no-card trial from becoming free Team for a big company. The number is Mike's to tune.
+- **Maciej, 2026-11-29:** a.
 
 **34 · Keep the role grid the same size in every column** (from 28). Every role shows in all three columns, and only the wording changes. Six options make a 2×3 grid. "Something else" is a quiet link under the grid, not a seventh tile.
 
@@ -456,5 +458,6 @@ All of it is Mike's area and part of Pricing v2.
 - (b) For a team, replace both with one new role: "A nonprofit". That makes a seventh role, and #8 needs a page or a fallback for it.
 - (c) Leave the gaps. Team gets 4 tiles, Two of us 5, Just me 6.
 - **Recommend (a).** Same grid everywhere and no new vocabulary. Clubs and study groups are real teams that use tasks, calendars and chat.
+- **Maciej, 2026-11-29:** a.
 
 Accept both: **33a 34a**
