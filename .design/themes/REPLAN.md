@@ -2,16 +2,17 @@
 
 ## Status (re-entry point)
 
-- **Phase:** rounds 1 and 2 answered 2026-11-29. One follow-up open (13: richer tint row). Nothing built. Next is the spec.
+- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). Nothing built.
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
 - **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
-- **Open:** 13 follow-up (eight tints, one row).
+- **Also decided:** 13 follow-up = eight tints (Maciej, "Eight tints, write spec").
+- **Open:** nothing.
 - **Prototypes:** round 2 = [round-2.html](./prototypes/round-2.html), artifact https://claude.ai/artifact/BTo4BKNiJo1va213nMGkvf (Compare Black, Black/Dark/Light, preset + custom tint and accent with live checks). Round 1 = [round-1.html](./prototypes/round-1.html), https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx.
 - **Evidence:** [research/measurements.md](./research/measurements.md), §2 and §4b below.
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
 - **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
 - **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** record round-2 answers, then the spec and blocks.
+- **Next:** /s2 TH-1.
 
 ## 1. Where themes stand today (audit)
 
@@ -266,6 +267,8 @@ Today: Warm (hue 60), Cool (245), Slate (260), Plum (325), Forest (160). Cool an
 - c) The five from 13a.
 
 **Recommendation: a.** Even coverage in one row; anything in between is one Custom drag away. A rose tint is left out on purpose so no surface reads pink by default; Custom still reaches it. On Light the panels stay white and the tint shows in the canvas, wells and borders (white can't carry a tint).
+
+**Answer (Maciej, 2026-11-29):** "Eight tints, write spec" → a.
 
 ### 14. A zoom control in Settings?
 
