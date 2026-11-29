@@ -313,6 +313,7 @@ function CardRow({
         accountName={ctx.accountNames[lead.accountId]}
         extras={undefined}
         actions={ctx.actions}
+        card
       />
     </div>
   );

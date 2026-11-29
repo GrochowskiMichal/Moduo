@@ -302,6 +302,8 @@ export type V4RowProps = {
   accountName?: string;
   extras?: MailRowExtras;
   actions: V4RowActions;
+  /** A Cards row (#cards): the name alone (bolder when unread), the subject quiet. */
+  card?: boolean;
 };
 
 function rowFacts(p: V4RowProps) {
@@ -334,21 +336,23 @@ function rowLook(cursor: boolean, picked: boolean): string {
 }
 
 function RowName({ p, f, oneLine }: { p: V4RowProps; f: Facts; oneLine: boolean }) {
-  const count = p.group ? 0 : p.row.messageCount;
+  const count = p.group || p.card ? 0 : p.row.messageCount;
   return (
     <span
       data-row-who
       className={cn(
         "flex min-w-0 items-center gap-1.5 text-sm font-medium",
-        oneLine && "w-44 shrink-0",
+        oneLine && (p.card ? "max-w-44 shrink-0" : "w-44 shrink-0"),
         f.strong,
       )}
     >
-      <span
-        aria-hidden
-        data-unread-dot={f.unread ? "true" : undefined}
-        className={cn("size-1.5 shrink-0 rounded-full bg-foreground", !f.unread && "invisible")}
-      />
+      {p.card ? null : (
+        <span
+          aria-hidden
+          data-unread-dot={f.unread ? "true" : undefined}
+          className={cn("size-1.5 shrink-0 rounded-full bg-foreground", !f.unread && "invisible")}
+        />
+      )}
       <span className="truncate">{f.who}</span>
       {p.extras?.screen ? (
         <span className="truncate text-xs font-normal text-subtle-foreground">
@@ -370,7 +374,7 @@ function RowSubject({ p, f, oneLine }: { p: V4RowProps; f: Facts; oneLine: boole
       className={cn(
         "min-w-0 truncate text-sm text-muted-foreground",
         oneLine && "flex-1",
-        f.strong,
+        !p.card && f.strong,
       )}
     >
       {f.subject}

@@ -126,6 +126,19 @@ describe("Mail v4's list", () => {
     expect(rowOf("v4:t1")!.querySelector("[data-avatar]")).toBeTruthy();
   });
 
+  it("Cards draws each row as #cards does: the name alone, bolder when unread, the subject quiet", async () => {
+    const { store } = await mountV4();
+    act(() => store.setState((st) => ({ behavior: { ...st.behavior, inbox: "cards" } })));
+    await settle();
+    const sam = rowOf("v4:t2")!;
+    expect(sam.querySelector("[data-unread-dot]")).toBeNull();
+    expect(sam.querySelector("[data-row-who]")?.className).toContain("font-semibold");
+    expect(sam.querySelector("[data-row-subject]")?.className).not.toContain("font-semibold");
+    expect(rowOf("v4:t1")!.querySelector("[data-row-who]")?.textContent).toBe("Ana Ruiz");
+    // The name still says it's unread.
+    expect(sam.querySelector("[data-row-name]")?.textContent).toContain("unread");
+  });
+
   it("reads each row's parts with commas (AC70)", async () => {
     await mountV4();
     const name = rowOf("v4:t2")!.querySelector("[data-row-name]")?.textContent ?? "";
