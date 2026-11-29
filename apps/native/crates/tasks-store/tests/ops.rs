@@ -692,3 +692,35 @@ async fn below_the_minimum_build_the_gate_refuses_with_its_own_message() {
     assert_eq!(err.to_string(), Error::ReadOnly.to_string());
     assert_eq!(fake.count("/rest/v1/rpc/tasks_op_claim"), 0);
 }
+
+// ── NT-11 follow-ups (landed with NT-12) ──────────────────────────────────────
+
+/// An op that answers no row is an unreadable answer, never a refusal the server didn't make.
+#[tokio::test]
+async fn an_op_that_answers_nothing_is_a_decode_error() {
+    let fake = Fake::start().await;
+    fake.answer("/rest/v1/rpc/tasks_op_assign", 200, "[]");
+    let client = signed_in(&fake).await;
+    let err = ops(&client).assign(WS, "t-1", None).await.unwrap_err();
+    assert!(matches!(err, Error::Decode(_)), "{err:?}");
+}
+
+/// Re-saving an existing task resolves its project once: the edit op doesn't look it up again.
+#[tokio::test]
+async fn re_saving_an_existing_task_looks_its_project_up_once() {
+    let fake = Fake::start().await;
+    fake.answer("/rest/v1/buckets", 200, &rows(&[inbox_row()]));
+    fake.answer("/rest/v1/tasks", 200, r#"[{"id":"t-1"}]"#);
+    fake.answer("/rest/v1/rpc/tasks_op_update", 200, &rows(&[task("t-1")]));
+    let client = signed_in(&fake).await;
+    let t = Task {
+        id: "t-1".into(),
+        workspace_id: WS.into(),
+        bucket_id: INBOX.into(),
+        title: "Edited title".into(),
+        ..Task::default()
+    };
+    ops(&client).upsert_task(&t).await.unwrap();
+    assert_eq!(fake.count("/rest/v1/buckets"), 1);
+    assert_eq!(fake.count("/rest/v1/rpc/tasks_op_update"), 1);
+}
