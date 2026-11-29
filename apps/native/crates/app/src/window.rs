@@ -98,12 +98,22 @@ impl Shell {
         if !cx.has_global::<crate::runtime::Io>() {
             return;
         }
-        let auth = Arc::new(Auth::new(
+        // An agent's local login keeps its session in memory: the person's Keychain item stays.
+        let agent = crate::agent_login::from_env(backend.is_cloud());
+        let store: Arc<dyn moduo_auth::SessionStore> = match agent {
+            Some(_) => Arc::new(moduo_auth::MemoryStore::default()),
+            None => Arc::new(KeychainStore::for_this_build()),
+        };
+        let mut auth = Auth::new(
             &backend.url,
             &backend.publishable_key,
-            Arc::new(KeychainStore::for_this_build()),
+            store,
             Arc::new(SystemClock),
-        ));
+        );
+        if let Some((email, password)) = &agent {
+            auth = auth.with_password_login(email, password);
+        }
+        let auth = Arc::new(auth);
         let client = Client::new(&backend.url, &backend.publishable_key, auth.clone());
         // The Tasks stores read and listen through the same session (NT-14).
         cx.set_global(crate::tasks_frame::TasksConnection {

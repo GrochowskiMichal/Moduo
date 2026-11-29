@@ -1,5 +1,6 @@
 //! The native Moduo desktop app: one window, no webview.
 
+pub mod agent_login;
 pub mod chrome;
 pub mod gate;
 pub mod hotkeys;
