@@ -20,6 +20,7 @@
     "dev:desktop:signed": "bun run build:desktop:signed:debug && open ./apps/desktop/src-tauri/target/debug/bundle/macos/moduo.app",
     "native:dev": "cd apps/native && cargo run -p moduo-app",
     "native:tokens": "bun scripts/native/export-tokens.ts",
+    "tokens:themes": "bun scripts/design/tokens-themes.ts",
     "native:icons": "bun scripts/native/export-icons.ts",
     "native:golden": "bun scripts/native/tokens-golden.ts",
     "native:gallery": "cd apps/native && cargo run -p moduo-gallery",

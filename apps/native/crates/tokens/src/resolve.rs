@@ -98,6 +98,7 @@ impl<'a> Evaluator<'a> {
             Expr::Oklch {
                 oklch: [l, c, h, a],
             } => Value::Color(color::oklch(*l, *c, *h, *a)),
+            Expr::OklchOf { oklch_of } => self.oklch_of(oklch_of),
             Expr::Rgb { rgb: [r, g, b, a] } => Value::Color(color::rgb(*r, *g, *b, *a)),
             Expr::Hsl { hsl: [h, s, l, a] } => Value::Color(color::hsl(*h, *s, *l, *a)),
             // A token that is missing or on a cycle is "guaranteed-invalid" in CSS: the fallback,
@@ -132,6 +133,19 @@ impl<'a> Evaluator<'a> {
             Expr::List { list } => self.space_list(&list.items),
             Expr::Raw { .. } => Value::Unresolved(Unresolved::Raw),
         }
+    }
+
+    /// `oklch()` with expression channels: each must come out a plain number.
+    fn oklch_of(&mut self, channels: &'a [Box<Expr>; 4]) -> Value {
+        let mut n = [0.0_f32; 4];
+        for (slot, channel) in n.iter_mut().zip(channels.iter()) {
+            match self.expr(channel) {
+                Value::Number(v) => *slot = v,
+                Value::Unresolved(u) => return Value::Unresolved(u),
+                _ => return Value::Unresolved(Unresolved::Invalid),
+            }
+        }
+        Value::Color(color::oklch(n[0], n[1], n[2], n[3]))
     }
 
     fn calc(&mut self, calc: &'a Calc) -> Value {

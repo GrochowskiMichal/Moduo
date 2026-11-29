@@ -6,8 +6,12 @@
  * Stack: Tailwind v4 (CSS-first), shadcn-compatible naming.
  *
  * Variant attributes on <html>:
- *   data-theme=dark|light             (default: dark)
- *   data-shade=black|warm|cool|slate|plum|forest   (default: black, dark only)
+ *   data-surface=black|dark|light     (default: dark; specs/themes.md)
+ *   data-tint=neutral|sand|rust|olive|forest|teal|slate|indigo|plum|custom
+ *                                     (default: neutral; custom reads --tint-h/--tint-c)
+ *   data-contrast=standard|high       (default: standard)
+ *   data-theme=dark|light             (kept, derived from the surface; legacy bridge)
+ *   data-shade=black|warm|cool|slate|plum|forest   (legacy: renders as Black + a tint until TH-4)
  *   data-accent=mono|pink|violet|blue|green|amber|red|teal   (default: mono)
  *   data-density=comfortable|compact|dense   (default: comfortable)
  *   data-radius=sharp|soft|round      (default: soft)
@@ -107,31 +111,17 @@
      without this they render light-on-dark. */
   color-scheme: dark;
 
-  /* Surface elevation — Spotify-derived 3-layer.            */
-  --background:           oklch(0 0 0);         /* pure black canvas   */
+  /* The surfaces (--background, --card, --popover, --muted, --input,
+     --accent, --secondary, --border, --muted-foreground) are composed from the
+     surface, tint and contrast in §4b. Only their foregrounds live here. */
   --foreground:           var(--neutral-50);    /* primary text        */
-
-  --card:                 var(--neutral-900);   /* panels, raised rows */
   --card-foreground:      var(--neutral-50);
-
-  --popover:              var(--neutral-850);   /* dropdowns, menus    */
   --popover-foreground:   var(--neutral-50);
-
-  --muted:                var(--neutral-850);   /* input wells         */
-  --muted-foreground:     var(--neutral-400);   /* secondary text — fixes the
-                                                    "body fades into bg" issue */
-
-  --accent:               var(--neutral-800);   /* hover row fill      */
   --accent-foreground:    var(--neutral-50);
-
-  --secondary:            var(--neutral-800);   /* secondary buttons   */
   --secondary-foreground: var(--neutral-50);
 
   --destructive:           var(--status-danger);
   --destructive-foreground: oklch(0.15 0 0);
-
-  --border:               var(--neutral-800);   /* hairlines           */
-  --input:                var(--neutral-850);   /* input bg            */
 
   /* Primary = the user-selected accent. Default = MONO (white).
      The app is monochrome black+gray+white out of the box; a hue is an opt-in
@@ -146,7 +136,7 @@
 
   /* The selection recipe (--selected-bg / --selected-border) and the state
      layer derived from these surfaces live in §5b, so they re-resolve inside
-     scoped data-accent / data-shade / data-theme wrappers. */
+     scoped data-accent / data-surface / data-tint / data-theme wrappers. */
 
   /* Status — same on both themes for now; light may dial down. */
   --success: var(--status-success);
@@ -193,32 +183,18 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  --background:           var(--neutral-50);
+  /* Surfaces come from the Light ladder in §4b (a stub with today's values:
+     neutral-50 canvas, white panels and menus, neutral-100 wells and fills,
+     neutral-200 borders, and neutral-600 secondary text, which clears 4.5:1
+     for the secondary and tertiary levels on white). */
   --foreground:           var(--neutral-950);
-
-  --card:                 oklch(1 0 0);
   --card-foreground:      var(--neutral-950);
-
-  --popover:              oklch(1 0 0);
   --popover-foreground:   var(--neutral-950);
-
-  --muted:                var(--neutral-100);
-  /* neutral-600, not 500: on white, the background and a muted surface,
-     secondary text and the derived tertiary level both clear 4.5:1 (500 gave
-     4.3:1, and the tertiary level 3.1–3.3:1). */
-  --muted-foreground:     var(--neutral-600);
-
-  --accent:               var(--neutral-100);
   --accent-foreground:    var(--neutral-950);
-
-  --secondary:            var(--neutral-100);
   --secondary-foreground: var(--neutral-950);
 
   --destructive:           var(--status-danger);
   --destructive-foreground: oklch(0.97 0 0);
-
-  --border:               var(--neutral-200);
-  --input:                var(--neutral-100);
 
   /* Accent stays the same hue/chroma; foreground inverts. */
   --primary-foreground:   oklch(0.97 0 0);
@@ -238,100 +214,221 @@
 }
 
 /* ============================================================================
- * 4b. Shade variants — user-selectable tinted-dark surface presets
- *     (Discord-style app-wide tint). Each preset re-tints the dark surface
- *     ladder with one hue at low chroma; foregrounds stay near-white except
- *     --muted-foreground, which takes a faint matching tint so secondary text
- *     harmonizes with the tinted surfaces. Status colors, accents, and label
- *     hues are untouched.
- *
- *     "black" is the default — the achromatic pure-black ladder above; it has
- *     no override block. Tinted presets lift --background slightly off pure
- *     black (a tint needs lightness to be visible) while keeping the
- *     card → popover → border elevation steps.
- *
- *     Guarded with :not([data-theme="light"]) — shades are a dark-theme axis;
- *     light mode keeps its placeholder ladder untinted. Same cascade
- *     mechanism as data-accent (§5).
+ * 4b. Surfaces, tints and contrast (specs/themes.md, TH-1)
+ *     Generated from the theme model: never edit between the markers.
+ *     Lightness comes from the surface, hue and chroma from the tint, so any
+ *     tint keeps the contrast the model's sweep proves. --accent, --secondary
+ *     and --border keep their meaning (hover fill, secondary fill, hairline);
+ *     only their values change per surface.
  * ==========================================================================*/
 
-/* "black" restates the §3 defaults so a scoped data-shade="black" (e.g. a
-   Settings swatch) previews correctly inside a tinted page. */
-[data-shade="black"]:not([data-theme="light"]) {
-  --background:       oklch(0 0 0);
-  --card:             var(--neutral-900);
-  --popover:          var(--neutral-850);
-  --muted:            var(--neutral-850);
-  --input:            var(--neutral-850);
-  --accent:           var(--neutral-800);
-  --secondary:        var(--neutral-800);
-  --border:           var(--neutral-800);
-  --muted-foreground: var(--neutral-400);
+/* @generated tokens:themes — start (bun run tokens:themes) */
+
+/* Generated from apps/app/src/lib/theme-model.ts by scripts/design/tokens-themes.ts
+   (bun run tokens:themes). Edit the model and re-run; tokens.test.ts fails when
+   this region drifts from the model.
+
+   A surface sets lightness steps (--s-*); a tint sets a hue and a chroma
+   (--tint-h, --tint-c); contrast sets --contrast-high (0 or 1). The semantic
+   surface tokens at the end compose them, so lightness never depends on the
+   tint and every choice keeps its contrast (theme-model.test.ts sweeps it). */
+
+/* Dark, the default with nothing set: canvas #0b0b0b, panels #161616 (the brand's Reading black). */
+:root {
+  --s-bg: 0.15;
+  --s-card: 0.2;
+  --s-pop: 0.24;
+  --s-well: 0.24;
+  --s-fill: 0.285;
+  --s-line: 0.285;
+  --s-line-high: 0.36;
+  --s-muted: 0.73;
+  --s-muted-high: 0.8;
+  --s-tint: 1;
+  --s-bg-tint: 0.77;
 }
 
-/* Chroma is tuned per hue (live-verified on the Tasks shell): warm hues need
-   more chroma to read than blues/greens at the same lightness; slate is
-   deliberately the quietest preset. */
-
-[data-shade="warm"]:not([data-theme="light"]) {
-  --background:       oklch(0.13  0.020 60);
-  --card:             oklch(0.185 0.026 60);
-  --popover:          oklch(0.225 0.029 60);
-  --muted:            oklch(0.225 0.029 60);
-  --input:            oklch(0.225 0.029 60);
-  --accent:           oklch(0.27  0.032 60);
-  --secondary:        oklch(0.27  0.032 60);
-  --border:           oklch(0.27  0.032 60);
-  --muted-foreground: oklch(0.72  0.035 60);
+/* Legacy bridge until TH-4 stamps data-surface: a dark page or wrapper that still carries data-shade / data-theme renders as Black. */
+[data-shade],
+[data-theme="dark"] {
+  --s-bg: 0;
+  --s-card: 0.165;
+  --s-pop: 0.205;
+  --s-well: 0.205;
+  --s-fill: 0.25;
+  --s-line: 0.25;
+  --s-line-high: 0.325;
+  --s-muted: 0.72;
+  --s-muted-high: 0.8;
+  --s-tint: 1;
+  --s-bg-tint: 0;
 }
 
-[data-shade="cool"]:not([data-theme="light"]) {
-  --background:       oklch(0.13  0.018 245);
-  --card:             oklch(0.185 0.024 245);
-  --popover:          oklch(0.225 0.026 245);
-  --muted:            oklch(0.225 0.026 245);
-  --input:            oklch(0.225 0.026 245);
-  --accent:           oklch(0.27  0.028 245);
-  --secondary:        oklch(0.27  0.028 245);
-  --border:           oklch(0.27  0.028 245);
-  --muted-foreground: oklch(0.72  0.030 245);
+/* Legacy bridge: a light page or wrapper renders as Light. */
+[data-theme="light"] {
+  --s-bg: 0.985;
+  --s-card: 1;
+  --s-pop: 1;
+  --s-well: 0.965;
+  --s-fill: 0.965;
+  --s-line: 0.92;
+  --s-line-high: 0.83;
+  --s-muted: 0.45;
+  --s-muted-high: 0.4;
+  --s-tint: 0;
+  --s-bg-tint: 0.77;
 }
 
-[data-shade="slate"]:not([data-theme="light"]) {
-  --background:       oklch(0.13  0.010 260);
-  --card:             oklch(0.185 0.013 260);
-  --popover:          oklch(0.225 0.015 260);
-  --muted:            oklch(0.225 0.015 260);
-  --input:            oklch(0.225 0.015 260);
-  --accent:           oklch(0.27  0.016 260);
-  --secondary:        oklch(0.27  0.016 260);
-  --border:           oklch(0.27  0.016 260);
-  --muted-foreground: oklch(0.72  0.014 260);
+/* Black: pure canvas, panels #0e0e0e. */
+[data-surface="black"] {
+  --s-bg: 0;
+  --s-card: 0.165;
+  --s-pop: 0.205;
+  --s-well: 0.205;
+  --s-fill: 0.25;
+  --s-line: 0.25;
+  --s-line-high: 0.325;
+  --s-muted: 0.72;
+  --s-muted-high: 0.8;
+  --s-tint: 1;
+  --s-bg-tint: 0;
 }
 
-[data-shade="plum"]:not([data-theme="light"]) {
-  --background:       oklch(0.13  0.018 325);
-  --card:             oklch(0.185 0.024 325);
-  --popover:          oklch(0.225 0.027 325);
-  --muted:            oklch(0.225 0.027 325);
-  --input:            oklch(0.225 0.027 325);
-  --accent:           oklch(0.27  0.030 325);
-  --secondary:        oklch(0.27  0.030 325);
-  --border:           oklch(0.27  0.030 325);
-  --muted-foreground: oklch(0.72  0.028 325);
+/* Dark: canvas #0b0b0b, panels #161616. */
+[data-surface="dark"] {
+  --s-bg: 0.15;
+  --s-card: 0.2;
+  --s-pop: 0.24;
+  --s-well: 0.24;
+  --s-fill: 0.285;
+  --s-line: 0.285;
+  --s-line-high: 0.36;
+  --s-muted: 0.73;
+  --s-muted-high: 0.8;
+  --s-tint: 1;
+  --s-bg-tint: 0.77;
 }
 
-[data-shade="forest"]:not([data-theme="light"]) {
-  --background:       oklch(0.13  0.014 160);
-  --card:             oklch(0.185 0.019 160);
-  --popover:          oklch(0.225 0.022 160);
-  --muted:            oklch(0.225 0.022 160);
-  --input:            oklch(0.225 0.022 160);
-  --accent:           oklch(0.27  0.024 160);
-  --secondary:        oklch(0.27  0.024 160);
-  --border:           oklch(0.27  0.024 160);
-  --muted-foreground: oklch(0.72  0.025 160);
+/* Light: a stub holding today's light values until TH-3; it takes no tint yet. */
+[data-surface="light"] {
+  --s-bg: 0.985;
+  --s-card: 1;
+  --s-pop: 1;
+  --s-well: 0.965;
+  --s-fill: 0.965;
+  --s-line: 0.92;
+  --s-line-high: 0.83;
+  --s-muted: 0.45;
+  --s-muted-high: 0.4;
+  --s-tint: 0;
+  --s-bg-tint: 0.77;
 }
+
+/* Tints: a hue and a chroma. Neutral is the default. The legacy data-shade
+   values map onto their preset until TH-4 migrates them. data-tint="custom"
+   has no block: it reads --tint-h and --tint-c set inline on its element
+   (appearance.ts sets them on <html>, TH-4). */
+
+:root,
+[data-shade="black"] {
+  --tint-h: 0;
+  --tint-c: 0;
+}
+
+[data-shade="warm"] {
+  --tint-h: 70;
+  --tint-c: 0.0204;
+}
+
+[data-shade="forest"] {
+  --tint-h: 160;
+  --tint-c: 0.0187;
+}
+
+[data-shade="cool"],
+[data-shade="slate"] {
+  --tint-h: 255;
+  --tint-c: 0.017;
+}
+
+[data-shade="plum"] {
+  --tint-h: 320;
+  --tint-c: 0.0204;
+}
+
+[data-tint="neutral"] {
+  --tint-h: 0;
+  --tint-c: 0;
+}
+
+[data-tint="sand"] {
+  --tint-h: 70;
+  --tint-c: 0.0204;
+}
+
+[data-tint="rust"] {
+  --tint-h: 35;
+  --tint-c: 0.0187;
+}
+
+[data-tint="olive"] {
+  --tint-h: 115;
+  --tint-c: 0.0187;
+}
+
+[data-tint="forest"] {
+  --tint-h: 160;
+  --tint-c: 0.0187;
+}
+
+[data-tint="teal"] {
+  --tint-h: 195;
+  --tint-c: 0.0187;
+}
+
+[data-tint="slate"] {
+  --tint-h: 255;
+  --tint-c: 0.017;
+}
+
+[data-tint="indigo"] {
+  --tint-h: 280;
+  --tint-c: 0.0187;
+}
+
+[data-tint="plum"] {
+  --tint-h: 320;
+  --tint-c: 0.0204;
+}
+
+/* Contrast. High strengthens borders and secondary text here, and hairlines
+   in §5b. */
+:root,
+[data-contrast="standard"] {
+  --contrast-high: 0;
+}
+
+[data-contrast="high"] {
+  --contrast-high: 1;
+}
+
+/* The composed surface tokens, re-declared on every appearance scope (like
+   §5b) so a scoped preview (a swatch with its own data-surface or data-tint)
+   re-resolves against its own steps. Zero specificity: nothing else in this
+   file sets these; the blocks above set only raw steps. */
+:where(:root, [data-surface], [data-tint], [data-contrast], [data-theme], [data-shade], [data-accent]) {
+  --background: oklch(var(--s-bg) calc(var(--tint-c) * var(--s-tint) * var(--s-bg-tint)) var(--tint-h));
+  --card: oklch(var(--s-card) calc(var(--tint-c) * var(--s-tint) * 1) var(--tint-h));
+  --popover: oklch(var(--s-pop) calc(var(--tint-c) * var(--s-tint) * 1) var(--tint-h));
+  --muted: oklch(var(--s-well) calc(var(--tint-c) * var(--s-tint) * 1.05) var(--tint-h));
+  --input: oklch(var(--s-well) calc(var(--tint-c) * var(--s-tint) * 1.05) var(--tint-h));
+  --accent: oklch(var(--s-fill) calc(var(--tint-c) * var(--s-tint) * 1.2) var(--tint-h));
+  --secondary: oklch(var(--s-fill) calc(var(--tint-c) * var(--s-tint) * 1.2) var(--tint-h));
+  --border: oklch(calc(var(--s-line) + var(--contrast-high) * (var(--s-line-high) - var(--s-line))) calc(var(--tint-c) * var(--s-tint) * 1.2) var(--tint-h));
+  --muted-foreground: oklch(calc(var(--s-muted) + var(--contrast-high) * (var(--s-muted-high) - var(--s-muted))) calc(var(--tint-c) * var(--s-tint) * 1.3) var(--tint-h));
+}
+
+/* @generated tokens:themes — end */
 
 /* ============================================================================
  * 5. Accent variants — user-selectable. Only --primary* and --ring change.
@@ -456,7 +553,7 @@
  *     var()-only (global.css scrollbars, the ScrollArea thumb).
  * ==========================================================================*/
 
-:where(:root, [data-theme], [data-shade], [data-accent]) {
+:where(:root, [data-surface], [data-tint], [data-contrast], [data-theme], [data-shade], [data-accent]) {
   --state-hover:         color-mix(in oklab, var(--foreground) 5%, transparent);
   --state-active:        color-mix(in oklab, var(--foreground) 9%, transparent);
   --state-active-hover:  color-mix(in oklab, var(--foreground) 14%, transparent);
@@ -522,10 +619,26 @@
    surface steps down a point: near-black at 7% reads heavier on white than
    near-white does on black. */
 [data-theme="light"],
+[data-theme="light"] [data-surface],
+[data-theme="light"] [data-tint],
+[data-theme="light"] [data-contrast],
 [data-theme="light"] [data-shade],
 [data-theme="light"] [data-accent] {
   --control-raised: var(--card);
   --tag-chip-surface: color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+/* High contrast (specs/themes.md): hairlines go from 10% to 16%. Like the light
+   block, the descendant forms reach a scoped wrapper inside a High page, which
+   the block above would reset to 10%; a nested data-contrast scope is left out,
+   so a Standard preview inside a High page keeps 10%. */
+[data-contrast="high"],
+[data-contrast="high"] [data-surface],
+[data-contrast="high"] [data-tint],
+[data-contrast="high"] [data-theme],
+[data-contrast="high"] [data-shade],
+[data-contrast="high"] [data-accent] {
+  --hairline: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 
 /* ============================================================================
