@@ -79,8 +79,8 @@ export function V4NoteView({
   const open = onOpenInNotes ? (
     <Button
       size="sm"
-      variant="outline"
-      className="self-start"
+      variant="ghost"
+      className="self-start text-muted-foreground hover:text-foreground"
       onClick={() => onOpenInNotes(note.noteId)}
     >
       Open in Notes

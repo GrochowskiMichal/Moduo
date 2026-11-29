@@ -205,7 +205,7 @@ function TaskBody({
         </label>
       </PanelSection>
       {onOpenTask ? (
-        <Button size="sm" variant="outline" className="self-start" onClick={onOpenTask}>
+        <Button size="sm" variant="ghost" className="self-start text-muted-foreground hover:text-foreground" onClick={onOpenTask}>
           Open in Tasks
         </Button>
       ) : null}
@@ -374,7 +374,7 @@ export function V4DetailsView({
         </PanelSection>
       ) : null}
       {onLink ? (
-        <Button size="sm" variant="outline" className="self-start" onClick={onLink}>
+        <Button size="sm" variant="ghost" className="self-start text-muted-foreground hover:text-foreground" onClick={onLink}>
           <Link2 aria-hidden />
           Link to…
           <Kbd>{linkKey}</Kbd>
