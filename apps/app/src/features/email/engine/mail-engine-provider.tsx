@@ -13,24 +13,14 @@ import type { MailEngine } from "@/lib/runtime.types.mail-engine";
 import { useAuth } from "../../../providers/auth-provider";
 import { startEmailSettingsMirror } from "../settings/mirror";
 import { type MailStore, mailStore } from "../store/mail-store";
+import { readMailV4 } from "../v4/flag";
 import {
   mailEngineMode,
   mailFixtureMessages,
   mailFixtureScenario,
   readMailBehavior,
 } from "./behavior";
-import { createMailController, type MailControllerDeps } from "./controller";
-
-async function notifyDesktop(title: string, body: string): Promise<void> {
-  try {
-    const notification = await import("@tauri-apps/plugin-notification");
-    let granted = await notification.isPermissionGranted();
-    if (!granted) granted = (await notification.requestPermission()) === "granted";
-    if (granted) notification.sendNotification({ title, body });
-  } catch {
-    /* no notifications on this platform */
-  }
-}
+import { createMailController, type MailController, type MailControllerDeps } from "./controller";
 
 type FixturePorts = {
   engine: MailEngine;
@@ -105,6 +95,7 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
           ? (fixture?.engine ?? null)
           : null;
   const depsRef = useRef(deps);
+  const live = useRef<MailController | null>(null);
   useEffect(() => {
     depsRef.current = deps;
   });
@@ -116,14 +107,31 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
       store,
       behavior: deps?.behavior ?? readMailBehavior(),
       setDockBadge: (n) => showAppBadgeSource("mail", n),
-      notify: (title, body) => void notifyDesktop(title, body),
+      notify: (title, body, id) =>
+        void import("./notify-desktop").then((m) => m.notifyDesktop(title, body, id)),
       ...deps,
     });
+    live.current = controller;
     void controller.start().catch((error) => {
       console.warn("[mail] engine start failed:", error);
     });
     return () => controller.stop();
   }, [resolved, store]);
+  const { userId } = useAuth();
+  // Mail v4: each account's notification mode decides what notifies and the badge (MV4-12).
+  useEffect(() => {
+    if (!resolved || !userId || !readMailV4()) return;
+    let stop = () => {};
+    let gone = false;
+    void import("../v4/notify-modes").then((m) => {
+      if (!gone)
+        stop = m.followNotifyModes({ userId, engine: resolved, store, controller: live.current });
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [resolved, store, userId]);
   // The fixture's compose port, for the page to read beside the fixture engine.
   const fixtureCompose = fixture?.compose ?? null;
   useEffect(() => {
@@ -133,7 +141,6 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
   }, [fixtureCompose, store]);
   // The engine classifies new mail by your rules, tabs, Priority people and
   // blocks: the settings mirror pushes them to it (only the real engine).
-  const { userId } = useAuth();
   const real = engine === undefined && mode === "on" && resolved !== null;
   useEffect(() => {
     if (!real || !userId) return;

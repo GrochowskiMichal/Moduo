@@ -183,6 +183,11 @@ export function v4AgentsParts(d: {
   const listAccounts = engine.listAccounts.bind(engine);
   engine.listAccounts = async () =>
     (await listAccounts()).map((a) => ({ ...a, agentsReadBodies: bodies.has(a.id) }));
+  // MV4-12a: Settings → Mail → On this computer's switch.
+  engine.setAgentsReadBodies = async (accountId, on) => {
+    if (on) bodies.add(accountId);
+    else bodies.delete(accountId);
+  };
 
   engine.agentActions = async (input) => {
     const threadId = input?.threadId;

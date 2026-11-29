@@ -39,6 +39,7 @@ import { v4PlacesParts } from "./fake-engine-places";
 import { v4ReaderParts } from "./fake-engine-reader-v4";
 import { applyScenario } from "./fake-engine-scenarios";
 import { fakeFileHit, v4SearchParts } from "./fake-engine-search";
+import { priorityByAccount, v4SettingsParts } from "./fake-engine-settings";
 import { type Fixture, FIXTURE_NOW_MS, type FixtureMessage, generateFixture } from "./fixture";
 import { buildV4World, V4_NOW_MS, type V4World } from "./v4-fixture";
 
@@ -369,6 +370,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
       badge: byViewKey[mailViewKey({ kind: "unified", role: "inbox" }, { kind: "personal" })] ?? 0,
       outbox: outbox.size,
       pendingOps: pending.size,
+      ...(v4 ? { priorityByAccount: priorityByAccount(threads) } : {}),
     };
   }
 
@@ -843,6 +845,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
   if (v4) v4SearchParts(engine, scenario);
   const own = new Map(fixture.accounts.map((a) => [a.id, a.address]));
   if (v4) v4PlacesParts({ engine, threads, scenario, now, touched, own });
+  if (v4) v4SettingsParts({ engine, now });
   // MV4-3: the v4 reader's invite, read-ahead and body states (after the world is loaded).
   const reader = v4
     ? v4ReaderParts({ scenario, now, threads: () => [...threads.values()], bodyStates, touched })

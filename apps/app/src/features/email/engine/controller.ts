@@ -4,6 +4,7 @@
 // so all of it runs on any page while the app runs, not only on /email.
 
 import type {
+  MailCounts,
   MailEngine,
   MailEvent,
   MailThreadRow,
@@ -23,7 +24,8 @@ export type MailControllerDeps = {
   launchMs?: number;
   /** The Dock badge (desktop). */
   setDockBadge?: (count: number) => void;
-  notify?: (title: string, body: string) => void;
+  /** A desktop notification; a click opens `threadId`'s conversation. */
+  notify?: (title: string, body: string, threadId?: string) => void;
   /** How often snooze returns and follow-ups are checked. */
   sweepMs?: number;
 };
@@ -43,12 +45,20 @@ async function readAll(engine: MailEngine, view: MailView): Promise<MailThreadRo
   return rows;
 }
 
+/** Mail v4 (MV4-12): what notifies and what the badge counts, per account. */
+export type MailNotifyPolicy = {
+  badge(counts: MailCounts | null): number;
+  notify(row: MailThreadRow): boolean;
+};
+
 export type MailController = {
   start(): Promise<void>;
   stop(): void;
   /** Run the snooze and follow-up checks now (also on a timer). */
   sweep(): Promise<void>;
   setBehavior(behavior: MailBehavior): void;
+  /** Mail v4's per-account modes in place of the behavior's (null: back to it). */
+  setPolicy(policy: MailNotifyPolicy | null): void;
 };
 
 export function createMailController(deps: MailControllerDeps): MailController {
@@ -61,9 +71,11 @@ export function createMailController(deps: MailControllerDeps): MailController {
   let stopped = false;
   let announced = false;
   let sweeping: Promise<void> | null = null;
+  let policy: MailNotifyPolicy | null = null;
 
   const publishBadge = () => {
-    const badge = mailBadgeCount(store.getState().counts, behavior);
+    const counts = store.getState().counts;
+    const badge = policy ? policy.badge(counts) : mailBadgeCount(counts, behavior);
     if (badge !== store.getState().badge) store.setState({ badge });
     deps.setDockBadge?.(badge);
   };
@@ -83,9 +95,9 @@ export function createMailController(deps: MailControllerDeps): MailController {
         wake.push(id);
         continue;
       }
-      if (shouldNotifyNewMail(thread.row, behavior)) {
+      if (policy ? policy.notify(thread.row) : shouldNotifyNewMail(thread.row, behavior)) {
         const from = thread.row.senders[thread.row.senders.length - 1];
-        deps.notify?.(from?.name || from?.email || "New mail", thread.row.subject);
+        deps.notify?.(from?.name || from?.email || "New mail", thread.row.subject, id);
       }
     }
     await unsnooze(wake);
@@ -139,7 +151,7 @@ export function createMailController(deps: MailControllerDeps): MailController {
       );
     }
     for (const r of due) {
-      if (!away.includes(r.threadId)) deps.notify?.("Snoozed email back", r.subject);
+      if (!away.includes(r.threadId)) deps.notify?.("Snoozed email back", r.subject, r.threadId);
     }
   }
 
@@ -154,7 +166,7 @@ export function createMailController(deps: MailControllerDeps): MailController {
     const followups = (await readAll(engine, FOLLOWUPS)).filter((r) => !dismissed.has(r.threadId));
     const before = new Set(store.getState().followupsDue.map((r) => r.threadId));
     for (const r of followups) {
-      if (!before.has(r.threadId)) deps.notify?.("Follow-up due", r.subject);
+      if (!before.has(r.threadId)) deps.notify?.("Follow-up due", r.subject, r.threadId);
     }
     store.setState({ followupsDue: followups });
   }
@@ -195,6 +207,10 @@ export function createMailController(deps: MailControllerDeps): MailController {
     setBehavior(next) {
       behavior = next;
       store.setState({ behavior });
+      publishBadge();
+    },
+    setPolicy(next) {
+      policy = next;
       publishBadge();
     },
   };

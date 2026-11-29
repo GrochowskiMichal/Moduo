@@ -180,6 +180,9 @@ export type MailAccount = {
   /** Mail v4 (MV4-9, optional): while history comes in, messages brought in of how many,
    *  back to `fromMs` ("Bringing in 2021–2023: 4,120 of 9,800"). */
   backfillCounts?: { done: number; total: number; fromMs: number } | null;
+  /** Mail v4 (MV4-12, optional): when the provider signed Moduo out ("Google signed Moduo
+   *  out on 24 Nov."), while `syncState` is `reconnect`. */
+  signedOutAtMs?: number | null;
 };
 
 export type MailMailbox = {
@@ -200,6 +203,9 @@ export type MailCounts = {
   outbox?: number;
   /** Triage ops saved on this device and not yet on the server (the offline line, spec §4). */
   pendingOps?: number;
+  /** Mail v4 (MV4-12, optional): unread Inbox conversations from Priority people, per
+   *  account id (an account set to "Priority people" badges this many). */
+  priorityByAccount?: Record<string, number>;
 };
 
 export type MailAttachment = {
@@ -504,6 +510,9 @@ export type MailEngine = {
   /** You looked at these (Review opened, Undo all): the line goes until the next applied
    *  request. Only the ids you were shown, so one applied meanwhile still shows. */
   markAgentActionsSeen?(ids: string[]): Promise<void>;
+  /** Mail v4 (MV4-12, optional): Settings → Mail → "Agents can read email bodies" for one
+   *  account (`MailAccount.agentsReadBodies`); off by default. */
+  setAgentsReadBodies?(accountId: string, on: boolean): Promise<void>;
   /** Puts back what these requests changed, except where you've since moved the
    *  conversation or edited the draft (your move wins). Answers the ids it undid. */
   undoAgentActions?(ids: string[]): Promise<{ undone: string[] }>;
