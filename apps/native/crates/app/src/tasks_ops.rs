@@ -264,6 +264,37 @@ pub async fn run_rail_drop(
     }
 }
 
+/// A project edit from the rail (NT-34).
+pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::RailIntent) {
+    use moduo_tasks_commands::CloseChoice;
+    use moduo_tasks_ui::rail_view::RailIntent;
+    match intent {
+        RailIntent::CreateProject { name } => {
+            commands.create_project(&name, None).await;
+        }
+        RailIntent::RenameProject { id, name } => commands.rename_project(&id, &name).await,
+        RailIntent::ColorProject { id, color } => {
+            commands.color_project(&id, color.as_deref()).await
+        }
+        RailIntent::ReorderProject {
+            id,
+            area_id,
+            area_changed,
+            ..
+        } => {
+            if area_changed {
+                commands.move_project(&id, area_id.as_deref(), None).await;
+            }
+        }
+        RailIntent::ArchiveProject { id } => commands.archive_bucket(&id, CloseChoice::Keep).await,
+        RailIntent::DeleteProject { id } => commands.delete_project(&id).await,
+        RailIntent::UnarchiveProject { id } => commands.unarchive_project(&id).await,
+        RailIntent::CreateArea { name } => commands.create_area(&name).await,
+        RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
+        RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
+    }
+}
+
 /// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
 pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};

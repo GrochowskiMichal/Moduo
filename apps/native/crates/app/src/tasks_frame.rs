@@ -25,7 +25,7 @@ use moduo_supabase::Client;
 use moduo_tasks_core::plan_state::{PlanInputs, PlanState};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::list::TaskList;
-use moduo_tasks_ui::rail::{rail, OnPick, RailModel};
+use moduo_tasks_ui::rail::RailModel;
 use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, Global, Task, Window};
 use moduo_ui::primitives::EmptyState;
@@ -504,27 +504,62 @@ impl TasksFrame {
     }
 }
 
-/// The left pane: the rail.
+/// The left pane: the rail (NT-34: an entity that edits projects).
 pub struct RailPane {
     frame: Entity<TasksFrame>,
+    view: Entity<moduo_tasks_ui::rail_view::RailView>,
 }
 
 impl RailPane {
     pub fn new(frame: Entity<TasksFrame>, cx: &mut Context<Self>) -> Self {
         cx.observe(&frame, |_, _, cx| cx.notify()).detach();
-        Self { frame }
+        let snap = frame.read(cx).snapshot.clone();
+        let place = frame.read(cx).place();
+        let view = cx.new(|_| moduo_tasks_ui::rail_view::RailView::new(snap, &place));
+        let (picker, writer) = (frame.clone(), frame.clone());
+        let rail = view.downgrade();
+        view.update(cx, |v, _| {
+            v.on_pick(move |place, _, cx| picker.update(cx, |f, cx| f.pick(place, cx)));
+            v.on_intent(move |intent, _, cx| {
+                use moduo_tasks_ui::rail_view::RailIntent;
+                if let RailIntent::ReorderProject { order, .. } = &intent {
+                    // Each person's own order (MOD-38), in their synced preferences.
+                    let ws = writer.read(cx).workspace.clone();
+                    let ids = order.clone();
+                    crate::prefs_domain::SyncedPrefs::update(cx, |v| {
+                        crate::prefs_domain::set_project_order(v, &ws, &ids)
+                    });
+                    let order = order.clone();
+                    rail.update(cx, |r, cx| r.set_order(order, cx)).ok();
+                }
+                let (user, ws, can_edit) = {
+                    let f = writer.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.rail_intent(&user, &ws, can_edit, intent);
+                }
+            });
+        });
+        Self { frame, view }
     }
 }
 
 impl Render for RailPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = self.frame.read(cx);
-        let selection = f.place();
-        let frame = self.frame.clone();
-        let on_pick: OnPick = std::rc::Rc::new(move |place: &str, _: &mut Window, cx: &mut App| {
-            frame.update(cx, |f, cx| f.pick(place, cx));
+        let (snap, place, can_edit) = (f.snapshot.clone(), f.place(), f.can_edit);
+        let order = crate::prefs_domain::project_order(
+            &crate::prefs_domain::SyncedPrefs::value(cx),
+            &self.frame.read(cx).workspace,
+        );
+        self.view.update(cx, |v, cx| {
+            v.set_order(order, cx);
+            v.set_snapshot(snap, cx);
+            v.set_selection(&place, cx);
+            v.set_can_edit(can_edit, cx);
         });
-        div().size_full().child(rail(&f.rail, &selection, on_pick))
+        div().size_full().child(self.view.clone())
     }
 }
 

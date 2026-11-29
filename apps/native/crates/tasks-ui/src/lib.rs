@@ -19,6 +19,7 @@ pub mod layout;
 pub mod list;
 pub mod pickers;
 pub mod rail;
+pub mod rail_view;
 pub mod row;
 mod row_extras;
 mod row_menu;

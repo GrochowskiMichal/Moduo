@@ -216,6 +216,40 @@ impl SyncedPrefs {
     }
 }
 
+/// This person's project order in a workspace (`tasksSidebar.projectOrder[workspace]`, MOD-38).
+pub fn project_order(value: &Value, workspace: &str) -> Vec<String> {
+    value["tasksSidebar"]["projectOrder"][workspace]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Write this person's project order (empty: the workspace's).
+pub fn set_project_order(value: &mut Value, workspace: &str, ids: &[String]) {
+    if !value.is_object() {
+        *value = Value::Object(Map::new());
+    }
+    let sidebar = &mut value["tasksSidebar"];
+    if !sidebar.is_object() {
+        *sidebar = Value::Object(Map::new());
+    }
+    let order = &mut sidebar["projectOrder"];
+    if !order.is_object() {
+        *order = Value::Object(Map::new());
+    }
+    if let Some(o) = order.as_object_mut() {
+        if ids.is_empty() {
+            o.remove(workspace);
+        } else {
+            o.insert(workspace.into(), json!(ids));
+        }
+    }
+}
+
 /// One List's folds from the domain (`tasksFolds[key].folds`).
 pub fn tasks_folds(value: &Value, key: &str) -> moduo_tasks_core::folds::FoldChoices {
     value
