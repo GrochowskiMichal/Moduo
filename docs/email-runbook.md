@@ -30,7 +30,7 @@ The worker's own secret is not an Edge Function secret: the TX-3 migration gener
 
 ## TX-2 · Sign-in codes through Resend: going live
 
-**Live since 2026-11-22.** The hook was switched on that day; the first designed code went out at 03:53 UTC. Checked 2026-11-29: `supabase config diff` shows the Send Email hook enabled at the URL below and Email OTP Expiration `600`; a real code arrived in the designed template with the logo. The capacity test and the rollback drill in step 8 have not been run.
+**Live since 2026-11-22.** The hook was switched on that day; the first designed code went out at 03:53 UTC. Checked 2026-11-29: `supabase config diff` shows the Send Email hook enabled at the URL below and Email OTP Expiration `600`; the dashboard shows the email rate limit at `300` per hour; a real code arrived in the designed template with the logo. The capacity test and the rollback drill in step 8 have not been run.
 
 Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the session; steps 4–8 are Maciej's, in the Supabase dashboard (project `wtoonrvuqumihpkbvwvs`) and his own terminal.
 
@@ -56,7 +56,7 @@ Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the sess
    supabase secrets set --project-ref wtoonrvuqumihpkbvwvs SEND_EMAIL_HOOK_SECRET='<paste here>'
    ```
 6. ✅ (2026-11-22) **Switch the hook on**, only once steps 1 and 1b pass. Same dialog → Enable → save. From now on Auth sends no email itself.
-7. **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
+7. ✅ (checked 2026-11-29: `300`) **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
 8. **Test** with the checklist that was in `docs/testing/t-maciej-tx-2-sign-in-codes.md` (removed with the testing folder; read it with `git show 0365de526^:docs/testing/t-maciej-tx-2-sign-in-codes.md`): web sign-in, desktop sign-in, 31+ codes in an hour, the rollback drill below.
 
 Nothing about the old sender changes: the custom SMTP settings (Hostinger) stay as they are, unused while the hook is on.
