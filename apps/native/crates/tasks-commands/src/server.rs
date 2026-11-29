@@ -19,6 +19,13 @@ use moduo_tasks_store::time::{TaskTimeResult, TimeOps, TrackTimeInput};
 use serde_json::Value;
 
 use crate::rows::{relation_to_row, task_to_row};
+use moduo_contracts::vocab::TemplateKind;
+use moduo_tasks_store::templates::{
+    ApplyTaskTemplate, ProjectCopy, Template, TemplateApplied, TemplateOps, TemplatePatch,
+    TemplateWithBody,
+};
+
+const TEMPLATES_HERE: &str = "Templates can't be saved here.";
 
 /// The commands' op calls. Each answers the server's row(s).
 pub trait CommandServer {
@@ -281,6 +288,67 @@ pub trait CommandServer {
     ) -> impl Future<Output = Result<(), ServerError>> {
         let _ = (workspace_id, tag_id, task_id);
         async { Err(ServerError::Refused("Tags can't be saved here.".into())) }
+    }
+    /// "Save as template" on a task (NT-48, `task_templates_op_save`).
+    fn save_task_template(
+        &self,
+        workspace_id: &str,
+        task_id: &str,
+        name: Option<&str>,
+    ) -> impl Future<Output = Result<Template, ServerError>> {
+        let _ = (workspace_id, task_id, name);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
+    /// "Save as template" on a project (`project_templates_op_save`).
+    fn save_project_template(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+        name: Option<&str>,
+    ) -> impl Future<Output = Result<Template, ServerError>> {
+        let _ = (workspace_id, project_id, name);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
+    /// Rename, share, edit, delete or restore a template (`templates_op_update`).
+    fn update_template(
+        &self,
+        workspace_id: &str,
+        kind: TemplateKind,
+        template_id: &str,
+        patch: &TemplatePatch,
+    ) -> impl Future<Output = Result<TemplateWithBody, ServerError>> {
+        let _ = (workspace_id, kind, template_id, patch);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
+    /// A task from a template (`task_templates_op_apply`): every row it made.
+    fn apply_task_template(
+        &self,
+        workspace_id: &str,
+        template_id: &str,
+        input: &ApplyTaskTemplate,
+    ) -> impl Future<Output = Result<TemplateApplied, ServerError>> {
+        let _ = (workspace_id, template_id, input);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
+    /// A project from a template (`project_templates_op_apply`).
+    fn apply_project_template(
+        &self,
+        workspace_id: &str,
+        template_id: &str,
+        input: &ProjectCopy,
+    ) -> impl Future<Output = Result<TemplateApplied, ServerError>> {
+        let _ = (workspace_id, template_id, input);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
+    /// "Duplicate project…" (`projects_op_duplicate`).
+    fn duplicate_project(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+        input: &ProjectCopy,
+    ) -> impl Future<Output = Result<TemplateApplied, ServerError>> {
+        let _ = (workspace_id, project_id, input);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
     }
 }
 
@@ -690,5 +758,72 @@ impl CommandServer for ClientServer {
 
     async fn reminders_restore(&self, ws: &str, task_id: &str) -> Result<Vec<Value>, ServerError> {
         Ok(self.ops().reminders_restore(ws, task_id).await?)
+    }
+    /// Through `TemplateOps`, the one place the template ops' `p_*` names live.
+    async fn save_task_template(
+        &self,
+        ws: &str,
+        task_id: &str,
+        name: Option<&str>,
+    ) -> Result<Template, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .save_task_template(ws, task_id, None, name)
+            .await?)
+    }
+
+    async fn save_project_template(
+        &self,
+        ws: &str,
+        project_id: &str,
+        name: Option<&str>,
+    ) -> Result<Template, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .save_project_template(ws, project_id, None, name)
+            .await?)
+    }
+
+    async fn update_template(
+        &self,
+        ws: &str,
+        kind: TemplateKind,
+        template_id: &str,
+        patch: &TemplatePatch,
+    ) -> Result<TemplateWithBody, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .update_template(ws, kind, template_id, patch)
+            .await?)
+    }
+
+    async fn apply_task_template(
+        &self,
+        ws: &str,
+        template_id: &str,
+        input: &ApplyTaskTemplate,
+    ) -> Result<TemplateApplied, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .apply_task_template(ws, template_id, input)
+            .await?)
+    }
+
+    async fn apply_project_template(
+        &self,
+        ws: &str,
+        template_id: &str,
+        input: &ProjectCopy,
+    ) -> Result<TemplateApplied, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .apply_project_template(ws, template_id, input)
+            .await?)
+    }
+
+    async fn duplicate_project(
+        &self,
+        ws: &str,
+        project_id: &str,
+        input: &ProjectCopy,
+    ) -> Result<TemplateApplied, ServerError> {
+        Ok(TemplateOps::new(&self.client)
+            .duplicate_project(ws, project_id, input)
+            .await?)
     }
 }
