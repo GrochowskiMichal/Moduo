@@ -36,7 +36,7 @@ import { setNotifyMode, useNotifyModes } from "@/features/email/v4/notify-modes"
 import { templatesFromItems } from "@/features/email/v4/templates";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { getRuntime } from "@/lib/runtime";
-import type { EmailSettingsItem } from "@/lib/runtime.types.email";
+import type { EmailRuntime, EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 import type { MailSettingsEngine, MailStorageStats } from "@/lib/runtime.types.mail-settings";
 import { useAuth } from "@/providers/auth-provider";
@@ -47,7 +47,7 @@ import { gbToBytes, itemsOfKind, newItemId, nextPosition } from "../model";
 import { ruleApplyPort } from "../rule-apply-port";
 import { type MailComputerV4, type MailPageV4, MailViewV4 } from "./mail-view-v4";
 import { TODAY_DEPTHS } from "./model";
-import { MailPagesV4 } from "./pages-v4";
+import { type AccountPageActions, MailPagesV4 } from "./pages-v4";
 
 const EMPTY: EmailSettingsItem[] = [];
 const noop = () => () => {};
@@ -211,6 +211,83 @@ function useStorage(settings: MailSettingsEngine | null, accountsKey: string) {
   return { stats, isDefault, reload };
 }
 
+type After = (p: Promise<unknown>, what: string, done?: string) => void;
+
+/** On this computer's rows: history kept (every account at once) and the default mail app. */
+function computerProps(a: {
+  settings: MailSettingsEngine | null;
+  setDepth: ((input: { accountId: string; depth: string }) => Promise<unknown>) | null;
+  accounts: readonly MailAccount[];
+  stats: readonly MailStorageStats[];
+  isDefault: boolean;
+  after: After;
+}): MailComputerV4 | null {
+  const { settings, setDepth, accounts, stats, after } = a;
+  if (!settings) return null;
+  return {
+    depth: accounts[0]?.historyDepth ?? null,
+    depths: settings.historyDepths ?? TODAY_DEPTHS,
+    bytes: stats.length ? stats.reduce((n, s) => n + s.mailBytes + s.attachmentBytes, 0) : null,
+    onDepth: (depth) => {
+      if (!setDepth) return;
+      after(
+        Promise.all(accounts.map((x) => setDepth({ accountId: x.id, depth }))),
+        "change the history kept",
+      );
+    },
+    isDefault: a.isDefault,
+    onDefault: () =>
+      after(
+        settings.makeDefaultMailApp().then((ok) => {
+          if (!ok) throw new Error("Your computer didn't make Moduo the default mail app.");
+        }),
+        "make Moduo the default",
+        "Moduo is now the default mail app",
+      ),
+  };
+}
+
+/** An account's page: Sync now, Reconnect, Remove from this computer, room and Clear. */
+function accountActions(a: {
+  email: EmailRuntime | undefined;
+  settings: MailSettingsEngine | null;
+  reconnect: (id: string) => void;
+  after: After;
+  onRemoved: () => void;
+}): AccountPageActions {
+  const { email, settings, reconnect, after } = a;
+  return {
+    reconnect,
+    syncNow: email
+      ? (id) => after(email.syncNow({ accountId: id }), "sync that account")
+      : undefined,
+    remove: (id) => {
+      if (!email) return;
+      void disconnectMailAccount(
+        email,
+        id,
+        (unsent, proceed) =>
+          toast(unsentCopy(unsent), { action: { label: "Remove anyway", onClick: proceed } }),
+        () => {
+          toast.success("Removed from this computer");
+          a.onRemoved();
+        },
+      ).catch(fail("remove the account"));
+    },
+    setCap: settings
+      ? (id, gb) =>
+          after(settings.setDiskCap({ accountId: id, bytes: gbToBytes(gb) }), "set the room")
+      : undefined,
+    clearAttachments: settings
+      ? (id) => after(settings.clearAttachments(id), "clear attachments", "Attachments cleared")
+      : undefined,
+    clearDownloaded: settings
+      ? (id) =>
+          after(settings.clearDownloaded(id), "clear downloaded mail", "Downloaded mail cleared")
+      : undefined,
+  };
+}
+
 export function MailSectionV4() {
   const { userId } = useAuth();
   const email = getRuntime()?.email;
@@ -243,31 +320,12 @@ export function MailSectionV4() {
       .catch(fail(what));
   const reconnect = (id: string) =>
     setConnect({ reconnect: accounts.find((a) => a.id === id) ?? null });
+  const onRemoved = () => {
+    setPage(null);
+    void reread().catch(() => {});
+  };
 
-  const first = accounts[0];
-  const computer: MailComputerV4 | null = settings
-    ? {
-        depth: first?.historyDepth ?? null,
-        depths: settings.historyDepths ?? TODAY_DEPTHS,
-        bytes: stats.length ? stats.reduce((n, s) => n + s.mailBytes + s.attachmentBytes, 0) : null,
-        onDepth: (depth) => {
-          if (!setDepth) return;
-          after(
-            Promise.all(accounts.map((a) => setDepth({ accountId: a.id, depth }))),
-            "change the history kept",
-          );
-        },
-        isDefault,
-        onDefault: () =>
-          after(
-            settings.makeDefaultMailApp().then((ok) => {
-              if (!ok) throw new Error("Your computer didn't make Moduo the default mail app.");
-            }),
-            "make Moduo the default",
-            "Moduo is now the default mail app",
-          ),
-      }
-    : null;
+  const computer = computerProps({ settings, setDepth, accounts, stats, isDefault, after });
   const setBodies = engine?.setAgentsReadBodies?.bind(engine);
 
   return (
@@ -285,47 +343,7 @@ export function MailSectionV4() {
           behavior={behavior}
           onBehavior={setBehavior}
           stats={stats}
-          account={{
-            reconnect,
-            syncNow: email
-              ? (id) => after(email.syncNow({ accountId: id }), "sync that account")
-              : undefined,
-            remove: (id) => {
-              if (!email) return;
-              void disconnectMailAccount(
-                email,
-                id,
-                (unsent, proceed) =>
-                  toast(unsentCopy(unsent), {
-                    action: { label: "Remove anyway", onClick: proceed },
-                  }),
-                () => {
-                  setPage(null);
-                  toast.success("Removed from this computer");
-                  void reread().catch(() => {});
-                },
-              ).catch(fail("remove the account"));
-            },
-            setCap: settings
-              ? (id, gb) =>
-                  after(
-                    settings.setDiskCap({ accountId: id, bytes: gbToBytes(gb) }),
-                    "set the room",
-                  )
-              : undefined,
-            clearAttachments: settings
-              ? (id) =>
-                  after(settings.clearAttachments(id), "clear attachments", "Attachments cleared")
-              : undefined,
-            clearDownloaded: settings
-              ? (id) =>
-                  after(
-                    settings.clearDownloaded(id),
-                    "clear downloaded mail",
-                    "Downloaded mail cleared",
-                  )
-              : undefined,
-          }}
+          account={accountActions({ email, settings, reconnect, after, onRemoved })}
         />
       ) : (
         <MailViewV4

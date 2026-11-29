@@ -6,12 +6,12 @@
 
 import { useSyncExternalStore } from "react";
 
-import {
-  type MailAccount,
-  type MailCounts,
-  type MailEngine,
-  type MailThreadRow,
-  mailViewKey,
+import { mailViewKey } from "@/lib/runtime.types";
+import type {
+  MailAccount,
+  MailCounts,
+  MailEngine,
+  MailThreadRow,
 } from "@/lib/runtime.types.mail-engine";
 
 import type { MailController, MailNotifyPolicy } from "../engine/controller";

@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
 
 import { ENTITY_OPEN_EVENT, entityOpenTarget } from "@/lib/entity-open";
-import { type MailCounts, type MailThreadRow, mailViewKey } from "@/lib/runtime.types.mail-engine";
+import { mailViewKey } from "@/lib/runtime.types";
+import type { MailCounts, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { DEFAULT_MAIL_BEHAVIOR } from "../engine/behavior";
 import { createMailController } from "../engine/controller";
