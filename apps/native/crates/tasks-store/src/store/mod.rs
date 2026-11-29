@@ -342,6 +342,11 @@ impl<S: TasksServer> Store<S> {
             .await;
     }
 
+    /// The server it reads and writes (the commands send a drop's status op through it, in turn).
+    pub fn server(&self) -> &S {
+        &self.server
+    }
+
     pub fn is_disposed(&self) -> bool {
         self.inner.borrow().disposed
     }
