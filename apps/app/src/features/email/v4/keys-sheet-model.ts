@@ -11,7 +11,7 @@ import { formatMailKey, type MailKeyId } from "../keys";
 import { keyWords } from "./keys-platform";
 
 /** A row: the keys of its bindings (each binding's first, or the `nth`, or `all`), or
- *  keys another surface owns (`fixed`, the composer's); `pair` reads "j / k". */
+ *  keys another surface owns (`fixed`, the composer's); a `pair` reads "j / k". */
 type RowDef = {
   label: string;
   ids?: MailKeyId[];
@@ -21,7 +21,8 @@ type RowDef = {
   pair?: boolean;
 };
 
-export type KeyRow = { label: string; keys: string[]; pair: boolean };
+/** A row's key caps; a pair reads as one cap, "j / k", as the frame draws it. */
+export type KeyRow = { label: string; keys: string[] };
 export type KeyGroup = { title: string; rows: KeyRow[] };
 
 const GROUPS: { title: string; rows: RowDef[] }[] = [
@@ -39,7 +40,6 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
       { label: "Select all", ids: ["email.select-all"] },
       { label: "Unread or read", ids: ["email.unread"] },
       { label: "Delete", ids: ["email.delete"], all: true },
-      { label: "New senders: Allow, Block", ids: ["email.allow", "email.block"] },
     ],
   },
   {
@@ -52,6 +52,7 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
         label: "Invite: Accept, Maybe, Decline",
         ids: ["email.allow", "email.maybe", "email.decline"],
       },
+      { label: "New senders: Allow, Block", ids: ["email.allow", "email.block"] },
     ],
   },
   {
@@ -94,16 +95,19 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
     rows: [
       { label: "Set aside", ids: ["email.go-set-aside"] },
       { label: "Recently seen", ids: ["email.go-recent"] },
-      { label: "Inbox", ids: ["email.go-inbox"] },
-      { label: "Follow-ups", ids: ["email.go-followups"] },
-      { label: "Snoozed", ids: ["email.go-snoozed"] },
-      { label: "Archive", ids: ["email.go-archive"] },
-      { label: "Sent", ids: ["email.go-sent"] },
-      { label: "Drafts", ids: ["email.go-drafts"] },
-      { label: "Personal", ids: ["email.go-personal"] },
-      { label: "Your first tab", ids: ["email.go-custom"] },
-      { label: "Notifications", ids: ["email.go-notifications"] },
-      { label: "Newsletters", ids: ["email.go-newsletters"] },
+      {
+        label: "Inbox, Follow-ups, Snoozed",
+        ids: ["email.go-inbox", "email.go-followups", "email.go-snoozed"],
+      },
+      {
+        label: "Archive, Sent, Drafts",
+        ids: ["email.go-archive", "email.go-sent", "email.go-drafts"],
+      },
+      { label: "Personal, your first tab", ids: ["email.go-personal", "email.go-custom"] },
+      {
+        label: "Notifications, Newsletters",
+        ids: ["email.go-notifications", "email.go-newsletters"],
+      },
     ],
   },
   {
@@ -154,11 +158,10 @@ export function mailKeyGroups(preset: string, mac: boolean): KeyGroup[] {
   return GROUPS.map((g) => ({
     title: g.title,
     rows: g.rows
-      .map((row) => ({
-        label: row.label,
-        keys: rowKeys(row, preset, mac).map((k) => keyWords(k, mac)),
-        pair: !!row.pair,
-      }))
+      .map((row) => {
+        const keys = rowKeys(row, preset, mac).map((k) => keyWords(k, mac));
+        return { label: row.label, keys: row.pair && keys.length > 1 ? [keys.join(" / ")] : keys };
+      })
       .filter((row) => row.keys.length > 0),
   }));
 }

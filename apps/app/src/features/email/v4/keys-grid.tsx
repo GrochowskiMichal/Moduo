@@ -17,11 +17,8 @@ export function MailKeyGrid({ groups }: { groups: KeyGroup[] }) {
             {g.rows.map((row) => (
               <Fragment key={`${row.label} ${row.keys.join(" ")}`}>
                 <dt className="flex items-center gap-1 text-xs text-muted-foreground">
-                  {row.keys.map((k, n) => (
-                    <Fragment key={k}>
-                      {n > 0 && row.pair ? "/" : null}
-                      <Kbd>{k}</Kbd>
-                    </Fragment>
+                  {row.keys.map((k) => (
+                    <Kbd key={k}>{k}</Kbd>
                   ))}
                 </dt>
                 <dd className="min-w-0 text-foreground">{row.label}</dd>

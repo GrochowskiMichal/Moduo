@@ -3,6 +3,7 @@
 // and in this computer's words, and "Change in Settings → Keyboard". Its own chunk.
 
 import { Settings } from "lucide-react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +18,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { keyPresetName } from "@/lib/hotkeys/presets";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { usePreferencesValue } from "@/lib/preferences";
+import { cn } from "@/lib/utils";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import { MailKeyGrid } from "./keys-grid";
@@ -30,18 +32,35 @@ export function MailKeysSheet({
   onOpenChange: (o: boolean) => void;
 }) {
   const preset = usePreferencesValue().keyPreset;
-  const groups = mailKeyGroups(preset, isMacPlatform());
+  const mac = isMacPlatform();
+  const groups = mailKeyGroups(preset, mac);
+  // Close takes the focus, as the frame's primary button (the link stays quiet).
+  const close = useRef<HTMLButtonElement>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl" showCloseButton={false} data-mail-keys-sheet>
+      <DialogContent
+        // Windows' words (Ctrl+Shift+D) need the wider sheet.
+        className={cn(
+          "max-h-[calc(100vh-4rem)] grid-rows-[auto_minmax(0,1fr)_auto]",
+          mac ? "max-w-3xl" : "max-w-4xl",
+        )}
+        showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          close.current?.focus();
+        }}
+        data-mail-keys-sheet
+      >
         <DialogHeader className="flex-row items-center justify-between gap-4">
           <DialogTitle>Mail's keys</DialogTitle>
           <DialogDescription className="text-xs">Preset: {keyPresetName(preset)}</DialogDescription>
         </DialogHeader>
-        <MailKeyGrid groups={groups} />
+        <div className="pane-scroll min-h-0 overflow-y-auto">
+          <MailKeyGrid groups={groups} />
+        </div>
         <DialogFooter className="sm:justify-between">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             onClick={() => {
               onOpenChange(false);
@@ -51,7 +70,7 @@ export function MailKeysSheet({
             <Settings aria-hidden />
             Change in Settings → Keyboard
           </Button>
-          <Button size="sm" onClick={() => onOpenChange(false)}>
+          <Button ref={close} size="sm" onClick={() => onOpenChange(false)}>
             Close <Kbd>Esc</Kbd>
           </Button>
         </DialogFooter>

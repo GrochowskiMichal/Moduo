@@ -95,7 +95,7 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
     expect(rowKeys("superhuman", "Snooze")).toEqual(["h"]);
     expect(rowKeys("superhuman", "Pin")).toEqual(["s"]);
     expect(rowKeys("spark", "Reply")).toEqual(["⇧R"]);
-    expect(rowKeys("spark", "Next / previous")).toEqual(["→", "←"]);
+    expect(rowKeys("spark", "Next / previous")).toEqual(["→ / ←"]);
     expect(rowKeys("apple", "Done")).toEqual(["⌃⌘A"]);
     // Apple Mail has no z: one Undo row, ⌘Z.
     expect(
@@ -179,8 +179,10 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
       "g t",
       "g d",
     ];
-    const listed = new Set(
-      mailKeyGroups("moduo", true).flatMap((g) => g.rows.flatMap((r) => r.keys)),
+    const listed = new Set<string>(
+      mailKeyGroups("moduo", true).flatMap((g) =>
+        g.rows.flatMap((r) => r.keys.flatMap((k) => k.split(" / "))),
+      ),
     );
     expect(TABLE.filter((k) => !listed.has(k))).toEqual([]);
   });
