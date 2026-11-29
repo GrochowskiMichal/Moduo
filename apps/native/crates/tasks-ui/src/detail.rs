@@ -30,6 +30,7 @@ use moduo_ui::primitives::{
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
+use crate::date_pickers::{due_menu, due_time_menu, estimate_menu, schedule_menu};
 use crate::edit::{OnEdit, TaskEdit};
 use crate::pickers::{
     assignee_menu, energy_menu, priority_menu, project_menu, section_menu, shown_status,
@@ -287,6 +288,11 @@ impl TaskDetail {
             let (t, s, on) = (task.clone(), snap.clone(), on.clone());
             move || f(&t, &s, &on)
         };
+        let clock = self.clock.clone();
+        let dmenu = |f: fn(&Task, &Clock, &OnEdit) -> MenuModel| {
+            let (t, c, on) = (task.clone(), clock.clone(), on.clone());
+            move || f(&t, &c, &on)
+        };
         let s = &self.snapshot;
         let bucket = s
             .buckets
@@ -414,13 +420,29 @@ impl TaskDetail {
                 .into_any_element(),
             {
                 let due = due_label(t, &self.clock);
+                let time = t.due_time.clone();
                 PropertyRow::new("Due")
-                    .child(value_text(
+                    .child(picker(
                         "detail-due",
                         format!("Due: {}", due.clone().unwrap_or_else(|| "none".into())),
-                        due.unwrap_or_else(|| "No date".into()),
+                        due.clone().unwrap_or_else(|| "No date".into()),
+                        editable,
+                        dmenu(due_menu),
                         cx,
                     ))
+                    .child({
+                        picker(
+                            "detail-due-time",
+                            format!(
+                                "Due time: {}",
+                                time.clone().unwrap_or_else(|| "none".into())
+                            ),
+                            time.clone().unwrap_or_else(|| "Add time".into()),
+                            editable,
+                            dmenu(due_time_menu),
+                            cx,
+                        )
+                    })
                     .into_any_element()
             },
         ];
@@ -446,20 +468,35 @@ impl TaskDetail {
                 .map(|at| format_short_date(at, &self.clock));
             rows.push(
                 PropertyRow::new("Scheduled")
-                    .child(value_text(
+                    .child(picker(
                         "detail-scheduled",
                         format!("Scheduled: {}", when.clone().unwrap_or_default()),
                         when.unwrap_or_default(),
+                        editable,
+                        dmenu(schedule_menu),
                         cx,
                     ))
                     .into_any_element(),
             );
         }
-        for (key, name) in [
-            ("reminder", "Reminder"),
-            ("estimate", "Estimate"),
-            ("repeat", "Repeat"),
-        ] {
+        if set.contains(&"estimate") {
+            let shown = moduo_tasks_core::estimate_of(t)
+                .map(|m| format!("~{}", crate::words::format_duration(m)))
+                .unwrap_or_else(|| "Tracked".into());
+            rows.push(
+                PropertyRow::new("Estimate")
+                    .child(picker(
+                        "detail-estimate",
+                        format!("Estimate: {shown}"),
+                        shown,
+                        editable,
+                        dmenu(estimate_menu),
+                        cx,
+                    ))
+                    .into_any_element(),
+            );
+        }
+        for (key, name) in [("reminder", "Reminder"), ("repeat", "Repeat")] {
             if set.contains(&key) {
                 rows.push(
                     PropertyRow::new(name)
@@ -512,12 +549,39 @@ impl TaskDetail {
             .map(|(_, n)| *n)
             .collect();
         let add_line = (!quiet.is_empty()).then(|| {
-            labelled(
+            // Picking a name opens its editor (the row shows once set).
+            let mut line = labelled(
                 "detail-add-property",
                 format!("Add property: {}", quiet.join(" · ")),
             )
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(sp(1.))
             .text_color(muted)
-            .child(format!("+ {}", quiet.join(" · ")))
+            .child("+");
+            for (n, name) in quiet.iter().enumerate() {
+                if n > 0 {
+                    line = line.child("·");
+                }
+                let open: Option<Box<dyn Fn() -> MenuModel>> = match *name {
+                    "Energy" => Some(Box::new(menu(|t, _, on| energy_menu(t, on)))),
+                    "Scheduled" => Some(Box::new(dmenu(schedule_menu))),
+                    "Estimate" => Some(Box::new(dmenu(estimate_menu))),
+                    _ => None,
+                };
+                let key = name.to_lowercase().replace(' ', "-");
+                line = match open.filter(|_| editable) {
+                    Some(open) => line.child(DropdownMenu::new(
+                        format!("add-{key}-menu"),
+                        labelled(format!("add-{key}"), format!("Add {name}"))
+                            .child(name.to_string()),
+                        move |_, _| open(),
+                    )),
+                    None => line.child(name.to_string()),
+                };
+            }
+            line
         });
 
         let category = t.category();

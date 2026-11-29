@@ -5,6 +5,7 @@
 //! rows and cells are plain elements built from facts kept per task.
 
 pub mod columns;
+pub mod date_pickers;
 pub mod detail;
 pub mod edit;
 pub mod facts;
@@ -14,6 +15,7 @@ pub mod list;
 pub mod pickers;
 pub mod rail;
 pub mod row;
+mod row_extras;
 mod row_menu;
 pub mod states;
 pub mod words;

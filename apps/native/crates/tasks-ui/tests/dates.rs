@@ -147,7 +147,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use moduo_tasks_core::change::TaskChange;
-use moduo_tasks_ui::edit::TaskEdit;
 
 type Log = Rc<RefCell<Vec<TaskEdit>>>;
 
