@@ -6,7 +6,7 @@
 
 use jiff::civil::date;
 use jiff::tz::TimeZone;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use moduo_contracts::model::{Task, TaskWaitingEntry};
 use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatus, TaskStatusCategory, TaskWaitingKind};
 use moduo_tasks_core::is_late;
@@ -52,11 +52,11 @@ fn props(list: &[&str]) -> Vec<String> {
 
 /// A local moment on the test clock (UTC), as the ISO instant a row stores.
 fn iso(y: i16, m: i8, d: i8, h: i8) -> String {
-    date(y, m, d).at(h, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap().timestamp().to_string()
+    date(y, m, d).at(h, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap().timestamp().to_string()
 }
 
 fn clock(y: i16, m: i8, d: i8, h: i8) -> Clock {
-    let now: Zoned = date(y, m, d).at(h, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap();
+    let now: ZonedDateTime = date(y, m, d).at(h, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap();
     Clock { now, hour12: true }
 }
 

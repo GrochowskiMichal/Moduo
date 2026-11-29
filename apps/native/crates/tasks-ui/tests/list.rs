@@ -17,7 +17,7 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::facts::Glyph;
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
-use moduo_ui::gpui::test::TestWindowExt as _;
+use moduo_ui::gpui::test::{TestQueryExt as _, TestWindowExt as _};
 use moduo_ui::gpui::{self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window};
 
 fn bucket(id: &str, name: &str) -> Bucket {
@@ -69,7 +69,7 @@ fn snapshot(tasks: Vec<Task>) -> Arc<Snapshot> {
 
 fn clock() -> Clock {
     Clock {
-        now: date(2026, 10, 9).at(12, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap(),
+        now: date(2026, 10, 9).at(12, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap(),
         hour12: true,
     }
 }
@@ -115,7 +115,7 @@ fn ten_thousand_rows_build_only_what_is_visible(cx: &mut TestAppContext) {
 fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestAppContext) {
     let mut t = task(1);
     t.title = "Write the brief".into();
-    t.due_date = Some(date(2026, 10, 9).at(0, 0, 0, 0).to_zoned(TimeZone::UTC).unwrap().timestamp().to_string());
+    t.due_date = Some(date(2026, 10, 9).at(0, 0, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap().timestamp().to_string());
     let mut done = task(2);
     done.parent_id = Some("t1".into());
     done.status = moduo_contracts::vocab::TaskStatus::Done;
