@@ -55,7 +55,7 @@ export function MailKeysSheet({
           <DialogTitle>Mail's keys</DialogTitle>
           <DialogDescription className="text-xs">Preset: {keyPresetName(preset)}</DialogDescription>
         </DialogHeader>
-        <div className="pane-scroll min-h-0 overflow-y-auto">
+        <div className="pane-scroll h-full min-h-0 overflow-y-auto">
           <MailKeyGrid groups={groups} />
         </div>
         <DialogFooter className="sm:justify-between">
