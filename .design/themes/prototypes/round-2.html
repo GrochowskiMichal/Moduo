@@ -187,7 +187,7 @@ td .chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-
 
 <div class="wrap">
   <header>
-    <h1>Moduo themes, round 2</h1>
+    <h1>Moduo themes, round 2 (with the richer tint row)</h1>
     <p class="lede">Black, Dark and Light on the real shell. "Compare Black" shows three ways to make Black lighter (between today and Linear) next to the ratified Dark. "Black, Dark, Light" shows the full set with both Light candidates. Tint and accent each offer presets plus Custom: tints take a hue and an amount, accents take a hue. Lightness is fixed by the surface, so contrast holds for every choice. Each frame reports its checks; a red value means "selected" would look like "hover".</p>
   </header>
 
@@ -248,7 +248,7 @@ const SURFACES={
   "light-2":{label:"Light 2: soft panels",mode:"light",bg:.945,card:.985,pop:1,well:.965,line:.90,fg:.20,muted:.43},
   today:{label:"Black today (for reference)",mode:"dark",bg:0,card:.14,pop:.18,line:.22,fg:.985,muted:.72},
 };
-const TINT_PRESETS={neutral:{label:"Neutral",h:0,a:0},warm:{label:"Warm",h:60,a:.6},slate:{label:"Slate",h:255,a:.5},forest:{label:"Forest",h:160,a:.55},plum:{label:"Plum",h:325,a:.6},custom:{label:"Custom"}};
+const TINT_PRESETS={neutral:{label:"Neutral",h:0,a:0},sand:{label:"Sand",h:70,a:.6},rust:{label:"Rust",h:35,a:.55},olive:{label:"Olive",h:115,a:.55},forest:{label:"Forest",h:160,a:.55},teal:{label:"Teal",h:195,a:.55},slate:{label:"Slate",h:255,a:.5},indigo:{label:"Indigo",h:280,a:.55},plum:{label:"Plum",h:320,a:.6},custom:{label:"Custom"}};
 const TINT_CMAX={dark:.034,light:.012}, TINT_AMOUNT_CAP=.7;
 const ACCENT_PRESETS={mono:{label:"Mono",h:null},blue:{label:"Blue",h:245},violet:{label:"Violet",h:295},pink:{label:"Pink",h:350},red:{label:"Red",h:25},amber:{label:"Amber",h:75},green:{label:"Green",h:150},teal:{label:"Teal",h:200},custom:{label:"Custom"}};
 function surface(sk,tint,hi){const S=SURFACES[sk],k=TINT_CMAX[S.mode]*Math.min(tint.a,TINT_AMOUNT_CAP)/TINT_AMOUNT_CAP*TINT_AMOUNT_CAP,h=tint.h;

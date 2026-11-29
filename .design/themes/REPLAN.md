@@ -2,9 +2,10 @@
 
 ## Status (re-entry point)
 
-- **Phase:** round 1 answered 2026-11-29; round 2 sent the same day. Nothing built. Read-only until Maciej ratifies.
+- **Phase:** rounds 1 and 2 answered 2026-11-29. One follow-up open (13: richer tint row). Nothing built. Next is the spec.
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
-- **Open (round 2):** 1 (which Black), 4 (tint model), 9 (accent model), 10 (Light look and "Match system"), 13 (which tint presets stay), 14 (a zoom control in Settings).
+- **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
+- **Open:** 13 follow-up (eight tints, one row).
 - **Prototypes:** round 2 = [round-2.html](./prototypes/round-2.html), artifact https://claude.ai/artifact/BTo4BKNiJo1va213nMGkvf (Compare Black, Black/Dark/Light, preset + custom tint and accent with live checks). Round 1 = [round-1.html](./prototypes/round-1.html), https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx.
 - **Evidence:** [research/measurements.md](./research/measurements.md), §2 and §4b below.
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
@@ -196,7 +197,7 @@ AGENTS.md puts light-mode tuning out of scope.
 
 **Answer (Maciej, 2026-11-29):** "I think c works best for me now, but if there's good reason for something else then explain it to me" → c. The only case for a palette command was people who flip themes by hand during the day; "Match system" (call 10) covers that, so there's no strong reason. #5 can add the commands later at no design cost.
 
-## 4b. Round 2 (sent 2026-11-29)
+## 4b. Round 2 (answered 2026-11-29)
 
 ### What round 2 found
 
@@ -215,6 +216,8 @@ Black now sits between today and Linear: panels #0e0e0e (today #090909, Linear #
 
 **Recommendation: a.** Black should feel like a choice, not a slightly darker Dark; the pure canvas gives it that with the panels already near Linear.
 
+**Answer (Maciej, 2026-11-29):** "1a" → Black = pure-black canvas, panels #0e0e0e (oklch 0.165).
+
 ### 4. (re-ask) How tints work
 
 Lightness is fixed by the surface; a tint is a hue plus an amount.
@@ -224,6 +227,8 @@ Lightness is fixed by the surface; a tint is a hue plus an amount.
 
 **Recommendation: a.** Presets are one click for most people; Custom covers everyone else without more presets to maintain.
 
+**Answer (Maciej, 2026-11-29):** "4a" → presets plus Custom (Hue, Amount).
+
 ### 9. (re-ask) How accents work
 
 - a) **Presets plus Custom hue.** The eight presets stay (mono default). Custom opens one Hue slider; lightness and vividness are fixed per surface, so any hue is readable as a button, a ring and a selection, on Black, Dark and Light. The presets become named points on the same model, so each gets a correct Light version for free (Blue, Violet and Red move about 0.04 lighter on dark).
@@ -232,6 +237,8 @@ Lightness is fixed by the surface; a tint is a hue plus an amount.
 
 **Recommendation: a.** It gives you the free choice you asked for where it's safe (hue), and drops the one knob the tests show breaks selection.
 
+**Answer (Maciej, 2026-11-29):** "9a" → eight presets plus Custom Hue; presets re-derived on the shared model.
+
 ### 10. (re-ask) Light: which look, and one level or two?
 
 - a) **One Light, "white panels":** canvas #f3f3f3, panels #ffffff, borders #e3e3e3. Like Notion, GitHub, Discord and macOS; the three panels read clearly as cards.
@@ -239,6 +246,8 @@ Lightness is fixed by the surface; a tint is a hue plus an amount.
 - c) Both, as two light levels.
 
 **Recommendation: a**, one level. White panels on grey are what most light apps do, and one Light keeps the surface row at three (your "without overcomplicating it").
+
+**Answer (Maciej, 2026-11-29):** "10a" → one Light, white panels on a grey canvas.
 
 ### 13. Which tint presets stay?
 
@@ -249,6 +258,15 @@ Today: Warm (hue 60), Cool (245), Slate (260), Plum (325), Forest (160). Cool an
 
 **Recommendation: a.** It removes the one duplicate and keeps a warm, a cool, a green and a purple family.
 
+**Answer (Maciej, 2026-11-29):** "13a, but is that enough? seems like it doesn't cover the potential user needs and it costs us nothing to have a richer selection of presets. I'm not sure what the users would expect here so this is just a question." → Follow-up proposed under 13 below (eight tints).
+
+**13 follow-up (sent 2026-11-29): a richer row.** He's right that it costs almost nothing: tints come from one model (hue + amount), so a preset is one line and the sweep test covers it. What people expect: Slack and Discord ship long theme lists, Linear a handful plus custom; with Custom there, presets are quick picks, so the row should cover the hue wheel evenly and stop at one row of swatches.
+- a) **Neutral, Sand, Rust, Olive, Forest, Teal, Slate, Indigo, Plum, then Custom** (8 tints, about every 40° of hue; 10 swatches, one row). "Warm" becomes Sand.
+- b) Twelve tints (every 30°), two rows.
+- c) The five from 13a.
+
+**Recommendation: a.** Even coverage in one row; anything in between is one Custom drag away. A rose tint is left out on purpose so no surface reads pink by default; Custom still reaches it. On Light the panels stay white and the tint shows in the canvas, wells and borders (white can't carry a tint).
+
 ### 14. A zoom control in Settings?
 
 From call 8: no text-size setting; zoom covers it. In a browser that's the browser's own ⌘+ and ⌘−. The desktop app has no zoom today, so it gets ⌘+, ⌘− and ⌘0, remembered per device.
@@ -256,6 +274,8 @@ From call 8: no text-size setting; zoom covers it. In a browser that's the brows
 - b) Keys only.
 
 **Recommendation: a.** People who don't know the keys can still find it, and it shows when zoom is why the app looks "too big".
+
+**Answer (Maciej, 2026-11-29):** "14a" → ⌘+ ⌘− ⌘0 on desktop plus a Zoom row in Appearance.
 
 ## 5. Agent's choices (technical; recorded, not asked)
 
