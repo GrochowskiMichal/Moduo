@@ -44,7 +44,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 
-import { keyText } from "./keys-platform";
+import { keyAria, keyText } from "./keys-platform";
 
 export type V4ReaderAction =
   | "done"
@@ -181,7 +181,7 @@ export function V4ReaderToolbar({
             size="sm"
             title={`${t.label} (${keyText(t.key)})`}
             aria-label={t.label}
-            aria-keyshortcuts={t.key === "⇧S" ? "Shift+S" : t.key}
+            aria-keyshortcuts={keyAria(t.key)}
             className="gap-1.5 px-2"
             onClick={() => onAction(t.action)}
           >

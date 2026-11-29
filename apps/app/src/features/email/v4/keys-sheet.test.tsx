@@ -4,6 +4,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { setKeyMap } from "@/lib/hotkeys/preset";
 import { presetMap } from "@/lib/hotkeys/presets";
 import { updatePreferences } from "@/lib/preferences";
@@ -12,9 +13,10 @@ import { SETTINGS_OPEN_EVENT, type SettingsOpenDetail } from "../../settings/set
 import { pinPlatform } from "../testing/platform";
 import { MailLegendDialog } from "../ui/mail-legend-dialog";
 import { MAIL_V4_KEY } from "./flag";
-import { keyText } from "./keys-platform";
+import { keyAria, keyText } from "./keys-platform";
 import { MailKeysSheet } from "./keys-sheet";
 import { mailKeyGroups } from "./keys-sheet-model";
+import { V4ReaderToolbar } from "./reader-toolbar";
 
 let unpin = () => {};
 beforeAll(() => {
@@ -211,5 +213,31 @@ describe("Mail's own key hints under a preset", () => {
     expect(keyText("e", true)).toBe("⌃⌘A");
     expect(keyText("e", false)).toBe("e");
     expect(keyText("a", false)).toBe("Ctrl+Shift+R");
+  });
+
+  it("aria-keyshortcuts names the same key as the hint, in ARIA's words", () => {
+    expect(keyAria("⇧S", true)).toBe("Shift+S");
+    expect(keyAria("⌘↵", true)).toBe("Meta+Enter");
+    expect(keyAria("⌘↵", false)).toBe("Control+Enter");
+    act(() => setKeyMap(presetMap("superhuman")));
+    expect(keyAria("s", true)).toBe("h");
+    expect(keyAria("e", true)).toBe("e");
+    act(() => setKeyMap(presetMap("apple")));
+    expect(keyAria("e", true)).toBe("Control+Meta+A");
+    // The reader's toolbar reads it too: Snooze under Superhuman is h, not s.
+    act(() => setKeyMap(presetMap("superhuman")));
+    render(
+      <TooltipProvider>
+        <V4ReaderToolbar
+          back={null}
+          position={null}
+          onAction={() => {}}
+          menu={{ sender: null, pinned: false, unread: false, muted: false }}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Snooze" }).getAttribute("aria-keyshortcuts")).toBe(
+      "h",
+    );
   });
 });

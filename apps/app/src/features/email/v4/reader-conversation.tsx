@@ -28,6 +28,7 @@ import { AttachmentStrip } from "../reader/attachments";
 import { bodyIsPending } from "../reader/body-pending";
 import { HtmlBody, type MessageAction, Original, TextBody } from "../reader/message-card";
 import type { ReaderImagesInput } from "../reader/sanitize";
+import { keyAria } from "./keys-platform";
 import { BodyErrorLine, V4Banner } from "./reader-lines";
 import { messageWhen, peopleLine, toLineV4, v4StackItems } from "./reader-model";
 
@@ -263,7 +264,7 @@ export function V4Conversation(p: V4ConversationProps) {
             <button
               key="fold"
               type="button"
-              aria-keyshortcuts="o"
+              aria-keyshortcuts={keyAria("o")}
               onClick={() => setUnfolded(true)}
               className="flex h-8 items-center justify-center gap-2.5 rounded-lg border border-dashed border-hairline text-sm text-muted-foreground outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
