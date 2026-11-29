@@ -14,6 +14,7 @@ use moduo_contracts::model::Task;
 use moduo_contracts::task_rows::{task_row_to_model, TaskFieldPatch};
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::positions::end_position;
+use moduo_tasks_core::subtasks::would_create_cycle;
 use moduo_tasks_core::write_plan::{
     handed_out_of_sight, plan_task_write, queue_follow_of, TaskWrite, WritePlan, WriteRefusal,
 };
@@ -38,28 +39,6 @@ pub struct NewTaskInput {
 
 fn is_empty(p: &TaskFieldPatch) -> bool {
     *p == TaskFieldPatch::default()
-}
-
-/// Would a blocker → task edge close a loop (`wouldCreateCycle`): does `task` already wait on
-/// `blocker`'s chain the other way?
-fn would_create_cycle(blocker: &str, task: &str, edges: &[(String, String)]) -> bool {
-    let mut seen = std::collections::HashSet::new();
-    let mut stack = vec![task.to_string()];
-    while let Some(at) = stack.pop() {
-        if at == blocker {
-            return true;
-        }
-        if !seen.insert(at.clone()) {
-            continue;
-        }
-        stack.extend(
-            edges
-                .iter()
-                .filter(|(b, _)| *b == at)
-                .map(|(_, d)| d.clone()),
-        );
-    }
-    false
 }
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {

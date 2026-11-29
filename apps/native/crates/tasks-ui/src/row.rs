@@ -48,6 +48,17 @@ pub fn task_row(f: &RowFacts, cols: &RowColumns, cx: &App) -> Row {
     );
 
     let mut meta = div().flex().items_center().gap(sp(2.5));
+    if f.blocked {
+        meta = meta.child(
+            findable(
+                div()
+                    .id(SharedString::from(format!("{id}-blocked")))
+                    .aria_label(SharedString::from("Blocked")),
+            )
+            .text_color(theme::color(cx, Token::MutedForeground))
+            .child("Blocked"),
+        );
+    }
     if f.attachments > 0 {
         meta = meta.child(MetaCount::new(
             IconName::Paperclip,

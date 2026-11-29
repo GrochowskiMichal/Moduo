@@ -60,6 +60,8 @@ pub struct RowFacts {
     pub progress: Option<(usize, usize)>,
     pub comments: usize,
     pub attachments: usize,
+    /// An open blocker holds it.
+    pub blocked: bool,
 }
 
 /// What a row's facts are read from, besides its task. A changed input rebuilds the facts.
@@ -71,6 +73,7 @@ pub struct FactsInput {
     pub progress: Option<(usize, usize)>,
     pub comments: usize,
     pub attachments: usize,
+    pub blocked: bool,
 }
 
 pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
@@ -96,5 +99,6 @@ pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
         progress: input.progress.filter(|(_, total)| *total > 0),
         comments: input.comments,
         attachments: input.attachments,
+        blocked: input.blocked,
     }
 }
