@@ -22,7 +22,7 @@ use serde::Serialize;
 use super::accounts::MailAccount as AccountEndpoints;
 use super::actor::{AccountActor, CheckoutError, Connector};
 use super::auth::{
-    google, microsoft, AuthError, Credential, CredentialStore, HttpRefresher, KeychainStore, LoginMethod, RefreshError, RefreshedToken, TokenRefresher,
+    google, microsoft, Credential, CredentialStore, HttpRefresher, KeychainStore, LoginMethod, RefreshError, RefreshedToken, TokenRefresher,
 };
 use super::contracts::{Provider, SyncState};
 use super::migrate;
@@ -197,6 +197,9 @@ pub struct MailHost {
     pub events: EventBus,
     foreground: Arc<AtomicBool>,
     running: Mutex<Option<Running>>,
+    /// A person whose mail was erased here (MOD-555): the engine never starts
+    /// for them again in this process, so a late session push can't recreate it.
+    forgotten: Mutex<Option<String>>,
     /// Running accounts' actors, sync and worker queues for the reader commands.
     pub ondemand: Arc<ondemand::OnDemand>,
 }
@@ -207,6 +210,7 @@ impl MailHost {
             events,
             foreground: Arc::new(AtomicBool::new(true)),
             running: Mutex::new(None),
+            forgotten: Mutex::new(None),
             ondemand: Arc::default(),
         }
     }
@@ -250,6 +254,9 @@ impl MailHost {
             }
         }
         self.stop();
+        if self.is_forgotten(user_id) {
+            return Ok(());
+        }
         let dir = Store::user_dir(app_data, user_id).map_err(|e| e.to_string())?;
         let store = Arc::new(Store::open(&dir).map_err(|e| e.to_string())?);
         // The cutover must finish before any worker reads accounts.
@@ -272,13 +279,22 @@ impl MailHost {
             }
         };
         let classify = Arc::new(RwLock::new(lifecycle::classify_config(&items)));
-        *self.running.lock().unwrap_or_else(|p| p.into_inner()) = Some(Running {
+        let mut running = self.running.lock().unwrap_or_else(|p| p.into_inner());
+        // Erased while this start was opening the store (MOD-555): never install it.
+        if self.is_forgotten(user_id) {
+            drop(running);
+            drop(store);
+            let _ = std::fs::remove_dir_all(&dir);
+            return Ok(());
+        }
+        *running = Some(Running {
             user_id: user_id.to_string(),
             store: store.clone(),
             cfg: cfg.clone(),
             classify,
             workers: Default::default(),
         });
+        drop(running);
         for a in list_accounts(&store)? {
             self.spawn_worker(&a.id)?;
         }
@@ -363,6 +379,37 @@ impl MailHost {
         }
     }
 
+    fn is_forgotten(&self, user_id: &str) -> bool {
+        self.forgotten
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_deref()
+            == Some(user_id)
+    }
+
+    /// Erases a person's mail on this device after their account was deleted
+    /// (MOD-555): stops the engine if it runs for them, keeps it from starting
+    /// for them again, then [`lifecycle::forget_user`]. Returns the accounts erased.
+    pub fn forget_user(
+        &self,
+        app_data: &std::path::Path,
+        user_id: &str,
+        keychain_service: &str,
+    ) -> Result<usize, String> {
+        let dir = Store::user_dir(app_data, user_id).map_err(|e| e.to_string())?;
+        *self.forgotten.lock().unwrap_or_else(|p| p.into_inner()) = Some(user_id.to_string());
+        if self.running_user().as_deref() == Some(user_id) {
+            self.stop();
+        }
+        lifecycle::forget_user(&dir, |account_id| {
+            crate::keychain::delete_secret_strict(
+                keychain_service,
+                &super::auth::keychain_account(user_id, account_id),
+            )
+            .map_err(|e| format!("mail_forget_secret_failed:{e}"))
+        })
+    }
+
     /// Stops every worker (sign-out, quit).
     pub fn stop(&self) {
         self.ondemand.clear();
@@ -372,6 +419,13 @@ impl MailHost {
             }
         }
     }
+}
+
+/// Whether a worker stops for good after this error, leaving the account in
+/// `Reconnect` (the actor already marked it). Only the user can fix it, so the
+/// worker must not write `offline` over that mark and keep retrying.
+fn parks(err: &CheckoutError) -> bool {
+    matches!(err, CheckoutError::Auth(e) if e.is_terminal())
 }
 
 struct Worker {
@@ -442,7 +496,7 @@ impl Worker {
             .register(&self.account_id, actor.clone(), sync.clone());
         while !self.stop.load(Ordering::SeqCst) {
             match self.session_life(&actor, &sync).await {
-                Err(CheckoutError::Auth(AuthError::Reconnect)) => {
+                Err(e) if parks(&e) => {
                     // Parked until the user reconnects (a new start re-reads it).
                     return;
                 }
@@ -611,9 +665,26 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mail::auth::AuthError;
     use crate::mail::contracts::{MailboxRole, OpKind, TabKind};
     use crate::mail::ops::{OpError, OpRequest, OpServer, ResolvedStep};
     use crate::mail::store::{AccountInput, Address, MailboxInput, MessageInput, TabRef};
+
+    #[test]
+    fn a_terminal_auth_error_parks_the_worker_in_reconnect() {
+        // A missing keychain secret or a refused admin consent can't heal by
+        // retrying: before this, the worker wrote `offline` over the actor's
+        // `reconnect` mark, so the app hid the Reconnect prompt for good.
+        for e in [
+            AuthError::Reconnect,
+            AuthError::MissingSecret,
+            AuthError::AdminConsentRequired { provider_code: "AADSTS65001".into() },
+        ] {
+            assert!(parks(&CheckoutError::Auth(e.clone())), "{e:?} must park");
+        }
+        assert!(!parks(&CheckoutError::Auth(AuthError::Transient("timeout".into()))));
+        assert!(!parks(&CheckoutError::Connect("refused".into())));
+    }
 
     fn store(tag: &str) -> Store {
         let d = std::env::temp_dir().join(format!(

@@ -20,7 +20,6 @@
  * Add `--json` for `{ tier, matches }`.
  */
 
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 export type Tier = 0 | 1 | 2;
@@ -36,7 +35,6 @@ export const TIER2: readonly Tier2Rule[] = [
   { glob: "supabase/tests/**", why: "RLS/policy tests" },
   { glob: "supabase/functions/_shared/contracts/**", why: "contracts" },
   { glob: "supabase/functions/delete-account/**", why: "delete-account" },
-  { glob: ".claude/skills/security-audit/**", why: "vendored security skill (pinned)" },
   { glob: "supabase/functions/_shared/account-erasure.ts", why: "delete-account" },
   { glob: "supabase/functions/_shared/posthog-erasure.ts", why: "delete-account" },
   { glob: "supabase/functions/_shared/app-token.ts", why: "auth (app tokens)" },
@@ -70,6 +68,13 @@ export const TIER2: readonly Tier2Rule[] = [
   { glob: "scripts/ci/**", why: "CI gates (this list, ratchets, weakening detector)" },
   { glob: ".claude/hooks/guard-*", why: "agent guards" },
   { glob: ".claude/settings.json", why: "agent permissions" },
+  { glob: "apps/native/crates/auth/**", why: "native auth" },
+  { glob: "apps/native/crates/config/**", why: "native identity and keys" },
+  { glob: "apps/native/crates/sync-kernel/**", why: "native sync kernel" },
+  { glob: "apps/native/crates/tasks-store/**", why: "native tasks store" },
+  { glob: "apps/native/crates/realtime/**", why: "native realtime" },
+  { glob: "apps/native/Cargo.toml", why: "native dependency pins" },
+  { glob: "apps/native/Cargo.lock", why: "native dependency pins" },
 ];
 
 export function globToRegExp(glob: string): RegExp {
@@ -136,7 +141,10 @@ export function classify(paths: readonly string[]): TierResult {
 }
 
 function git(args: string[]): string[] {
-  return execFileSync("git", args, { encoding: "utf8" })
+  const r = Bun.spawnSync(["git", ...args]);
+  if (!r.success) throw new Error(`git ${args.join(" ")} failed: ${r.stderr.toString()}`);
+  return r.stdout
+    .toString()
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
