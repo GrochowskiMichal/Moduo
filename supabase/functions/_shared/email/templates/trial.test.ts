@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@rstest/core";
 
-import { PLAN_CARDS } from "../../../../../src/features/billing/plans.ts";
+import { PLAN_CARDS } from "../../../../../apps/app/src/features/billing/plans";
 import { buildOutboxEmail, OUTBOX_TEMPLATES } from "../outbox.ts";
 import { renderEmail } from "../render.ts";
 import {
