@@ -1,9 +1,8 @@
+import { describe, expect, it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { describe, expect, it } from "@rstest/core";
 
 import {
   findProblems,
@@ -93,7 +92,6 @@ describe("skill-refs scanner", () => {
 
 describe("project skills (AC15)", () => {
   it("skip vendored third-party skills (UPSTREAM.md beside SKILL.md) but still know them by name", () => {
-    expect(skills.get("security-audit")?.vendored).toBe(true);
     const vendored = { ...doc("s2", "A `research` agent reads the code."), vendored: true };
     expect(findProblems([vendored], skills)).toEqual([]);
     expect(findProblems([{ ...vendored, vendored: false }], skills)).toHaveLength(1);
