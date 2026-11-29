@@ -20,7 +20,9 @@ use moduo_tasks_store::device_copy::{CopyWrite, DeviceCopies, OutboxRow};
 use moduo_tasks_store::reads::{
     AccessChange, AccessResult, IdsResult, Part, ReadInput, SearchResult, SyncTable,
 };
-use moduo_tasks_store::store::{ServerError, Snapshot, Store, StoreOptions, TasksServer, Timing};
+use moduo_tasks_store::store::{
+    OutboxEntry, ServerError, Snapshot, StatusOp, Store, StoreOptions, TasksServer, Timing,
+};
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
@@ -148,6 +150,12 @@ pub struct FakeInner {
     pub offline: Cell<bool>,
     /// A read refused by the server (not the network), when set.
     pub refuse: RefCell<Option<String>>,
+    /// Tasks the create op made (an idempotent resend makes none), and every status op that
+    /// landed, as (task, status).
+    pub created: RefCell<Vec<String>>,
+    pub status_calls: RefCell<Vec<(String, String)>>,
+    /// The next status op waits for this: `true` lets it through, `false` loses the connection.
+    status_gate: RefCell<Option<oneshot::Receiver<bool>>>,
     rest_gate: RefCell<Option<oneshot::Receiver<()>>>,
     held: RefCell<Option<(SyncTable, oneshot::Receiver<Vec<Value>>)>>,
 }
@@ -236,6 +244,51 @@ impl Fake {
         tx
     }
 
+    /// The ids the create op made, in order.
+    pub fn created(&self) -> Vec<String> {
+        self.0.created.borrow().clone()
+    }
+
+    pub fn status_calls(&self) -> Vec<(String, String)> {
+        self.0.status_calls.borrow().clone()
+    }
+
+    /// The statuses the status op set, in order.
+    pub fn statuses(&self) -> Vec<String> {
+        self.0
+            .status_calls
+            .borrow()
+            .iter()
+            .map(|(_, s)| s.clone())
+            .collect()
+    }
+
+    /// How many rows of `table` the server holds under `id`.
+    pub fn count(&self, table: SyncTable, id: &str) -> usize {
+        self.0
+            .tables
+            .borrow()
+            .get(&table)
+            .map_or(0, |rows| rows.iter().filter(|r| s(r, "id") == id).count())
+    }
+
+    /// A field of a row the server holds.
+    pub fn field(&self, table: SyncTable, id: &str, key: &str) -> Option<String> {
+        self.0.tables.borrow().get(&table).and_then(|rows| {
+            rows.iter()
+                .find(|r| s(r, "id") == id)
+                .map(|r| s(r, key).to_string())
+        })
+    }
+
+    /// Hold the next status op's request until `Held::let_through` (or `fail`, a lost
+    /// connection) (`holdNextStatus`).
+    pub fn hold_next_status(&self) -> Held {
+        let (tx, rx) = oneshot::channel();
+        *self.0.status_gate.borrow_mut() = Some(rx);
+        Held(Some(tx))
+    }
+
     fn fail(&self) -> Result<(), ServerError> {
         if self.0.offline.get() {
             return Err(ServerError::Network);
@@ -244,6 +297,23 @@ impl Fake {
             return Err(ServerError::Refused(why));
         }
         Ok(())
+    }
+}
+
+/// A held status op.
+pub struct Held(Option<oneshot::Sender<bool>>);
+
+impl Held {
+    pub fn let_through(&mut self) {
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(true);
+        }
+    }
+
+    pub fn fail(&mut self) {
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(false);
+        }
     }
 }
 
@@ -400,6 +470,73 @@ impl TasksServer for Fake {
         })
     }
 
+    /// `tasks_op_create`: idempotent on a resent id (the row it holds comes back).
+    async fn create_task(&self, _workspace_id: &str, task: &Value) -> Result<Value, ServerError> {
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        let id = s(task, "id").to_string();
+        let held = self
+            .0
+            .tables
+            .borrow()
+            .get(&SyncTable::Tasks)
+            .and_then(|rows| rows.iter().find(|r| s(r, "id") == id).cloned());
+        if let Some(existing) = held {
+            return Ok(existing);
+        }
+        let saved = with(task.clone(), json!({ "updated_at": at(30) }));
+        self.edit(SyncTable::Tasks, |rows| rows.push(saved.clone()));
+        self.0.created.borrow_mut().push(id);
+        Ok(saved)
+    }
+
+    /// `tasks_op_set_status`: "done" or "todo"; a task it doesn't hold is refused.
+    async fn set_status(&self, _workspace_id: &str, op: &StatusOp) -> Result<Value, ServerError> {
+        let gate = self.0.status_gate.borrow_mut().take();
+        if let Some(gate) = gate {
+            if !gate.await.unwrap_or(false) {
+                return Err(ServerError::Network);
+            }
+        }
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        let exists = self.count(SyncTable::Tasks, &op.task_id) > 0;
+        if !exists {
+            return Err(ServerError::Refused("No such task.".into()));
+        }
+        self.0
+            .status_calls
+            .borrow_mut()
+            .push((op.task_id.clone(), op.status.clone()));
+        let n = self.0.status_calls.borrow().len();
+        let word = if op.status == "done" { "done" } else { "todo" };
+        let mut saved = Value::Null;
+        self.edit(SyncTable::Tasks, |rows| {
+            if let Some(row) = rows.iter_mut().find(|r| s(r, "id") == op.task_id) {
+                *row = with(
+                    row.clone(),
+                    json!({ "status": word, "status_category": word, "updated_at": at(31 + n as u32) }),
+                );
+                saved = row.clone();
+            }
+        });
+        Ok(saved)
+    }
+
+    /// `tasks_op_queue_add`: my queue (the store's tests don't read it).
+    async fn queue_add(
+        &self,
+        _workspace_id: &str,
+        _task_id: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        Ok(vec![])
+    }
+
     /// Every live task whose title has every word (the server's \`tasks_search\`).
     async fn search(
         &self,
@@ -461,8 +598,9 @@ pub fn options(copies: &Rc<DeviceCopies>, timing: Timing) -> StoreOptions {
     }
 }
 
+/// A store a late write can reach (`Store::shared`).
 pub fn new_store(server: &Fake, copies: &Rc<DeviceCopies>, timing: Timing) -> Rc<TestStore> {
-    Rc::new(Store::new(server.clone(), ME, WS, options(copies, timing)))
+    Store::shared(server.clone(), ME, WS, options(copies, timing))
 }
 
 /// A store, held (\`makeStore\`).
@@ -494,6 +632,47 @@ pub fn task_ids(snap: &Snapshot) -> Vec<String> {
 pub fn sorted(mut v: Vec<String>) -> Vec<String> {
     v.sort();
     v
+}
+
+/// A task's status category as shown (overlays on top).
+pub fn category_of(store: &TestStore, id: &str) -> Option<String> {
+    store
+        .snapshot()
+        .tasks
+        .iter()
+        .find(|t| t.id == id)
+        .and_then(|t| t.status_category.map(|c| c.as_str().to_string()))
+}
+
+/// A task's status as shown.
+pub fn status_of(store: &TestStore, id: &str) -> Option<String> {
+    store
+        .snapshot()
+        .tasks
+        .iter()
+        .find(|t| t.id == id)
+        .map(|t| t.status.as_str().to_string())
+}
+
+/// What waits in the store's outbox: a status entry's status, else its kind.
+pub fn waiting_kinds(store: &TestStore) -> Vec<String> {
+    store
+        .outbox()
+        .iter()
+        .map(|e| match e {
+            OutboxEntry::Status { status, .. } => status.clone(),
+            OutboxEntry::Create { .. } => "create".into(),
+        })
+        .collect()
+}
+
+/// The entries the device copy keeps waiting.
+pub async fn copied_outbox(copies: &Rc<DeviceCopies>, user: &str, ws: &str) -> Vec<OutboxEntry> {
+    let copy = copies.read(user, ws).await.unwrap().unwrap_or_default();
+    copy.outbox
+        .iter()
+        .filter_map(OutboxEntry::from_row)
+        .collect()
 }
 
 pub fn title_of(store: &TestStore, id: &str) -> Option<String> {
@@ -559,7 +738,7 @@ impl People {
             scope_of: Box::new(|_| 0),
             copies: copies.clone(),
             waiting: Box::new(|s: &TestStore| s.waiting_entries()),
-            handled: None,
+            handled: Some(Box::new(|s: &TestStore| s.handled_ids())),
             counted: None,
         });
         Self {
@@ -574,7 +753,7 @@ impl People {
         let (server, copies) = (self.server.clone(), self.copies.clone());
         let (u, w) = (user.to_string(), ws.to_string());
         self.registry.borrow_mut().get(0, user, ws, move || {
-            Rc::new(Store::new(server, &u, &w, options(&copies, timing())))
+            Store::shared(server, &u, &w, options(&copies, timing()))
         })
     }
 }

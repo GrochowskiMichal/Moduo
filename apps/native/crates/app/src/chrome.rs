@@ -410,10 +410,8 @@ impl Render for Chrome {
                         .flex()
                         .items_center()
                         .gap(sp(1.))
-                        // The sync status lands here (spec 2): a fixed place, empty for now.
-                        .child(moduo_ui::findable(
-                            div().id("sync-status").aria_label("Sync status"),
-                        ))
+                        // The Tasks store's sync status (NT-8): empty while all is sent.
+                        .child(crate::sync_status::element(cx))
                         .child(avatar),
                 ),
             );
