@@ -44,7 +44,11 @@ actions!(
         DayLater,
         DayEarlier,
         WeekLater,
-        WeekEarlier
+        WeekEarlier,
+        TriageAccept,
+        TriageDecline,
+        TriageDuplicate,
+        TriageSnooze
     ]
 );
 

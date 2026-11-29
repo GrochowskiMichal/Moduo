@@ -252,6 +252,9 @@ impl TasksFrame {
                     engine.drop_task(&user, &ws, can_edit, write);
                 }
             });
+            // The Inbox's triage (NT-37).
+            let triager = writer.clone();
+            l.on_inbox(move |intent, _, cx| crate::tasks_inbox::run(&triager, intent, cx));
             // The List's writes run as Tasks commands on the stores' thread (NT-17).
             l.on_intent(move |intent, _, cx| {
                 let Some(f) = writer.upgrade() else { return };
@@ -283,6 +286,11 @@ impl TasksFrame {
                 .is_some()
                 .then(|| {
                     cx.observe_global::<crate::prefs_domain::SyncedPrefs>(|f, cx| {
+                        let snoozed = crate::tasks_inbox::snoozes_of(
+                            &crate::prefs_domain::SyncedPrefs::value(cx),
+                            &f.workspace,
+                        );
+                        f.list.update(cx, |l, cx| l.set_snoozed(snoozed, cx));
                         f.fold_key.clear();
                         let place = f.place();
                         f.load_folds(&place, cx);
@@ -693,7 +701,7 @@ fn send_comment(
 }
 
 /// A property edit, to this workspace's store.
-fn send_edit(
+pub(crate) fn send_edit(
     frame: &moduo_ui::gpui::WeakEntity<TasksFrame>,
     edit: moduo_tasks_ui::edit::TaskEdit,
     cx: &mut App,

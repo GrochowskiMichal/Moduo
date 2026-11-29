@@ -26,6 +26,9 @@ impl TaskList {
             .map(|x| (x.id.as_str(), x.name.as_str()))
             .collect();
         let mut shown = rows_of(&data, &self.place, user_of(&s));
+        if self.place == "inbox" {
+            shown = self.without_snoozed(shown);
+        }
         let upcoming = self.place == "upcoming";
         if upcoming {
             shown = self.upcoming_rows(&data);

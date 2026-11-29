@@ -16,6 +16,7 @@ pub mod filters;
 pub mod folds;
 pub mod grouping;
 mod helpers;
+pub mod inbox;
 pub mod memo;
 pub mod order;
 pub mod place;
