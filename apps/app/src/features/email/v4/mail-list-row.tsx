@@ -463,7 +463,7 @@ function SlotButton({
     <span
       aria-hidden
       data-row-action={label}
-      title={`${label} (${hint})`}
+      title={`${label} (${keyText(hint)})`}
       onClick={stop(onClick)}
       className={cn(
         "inline-flex h-(--ctrl-h-xs) cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium",

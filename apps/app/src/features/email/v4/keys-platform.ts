@@ -44,13 +44,18 @@ function bindingOf(label: string): HotkeyId | undefined {
   return byLabel.get(label);
 }
 
-/** "s" under Superhuman / Gmail reads "h": the preset's first key for that binding. */
+/** "s" under Superhuman / Gmail reads "h": the preset's first key for that binding. A
+ *  bare letter is matched either case (the bar's mode rows write "S") and keeps it. */
 function presetLabel(label: string, mac: boolean): string {
   const map = activeKeyMap();
-  const id = map ? bindingOf(label) : undefined;
-  if (!id || !map?.[id]) return label;
+  if (!map) return label;
+  const letter = /^[A-Z]$/.test(label);
+  const id = bindingOf(letter ? label.toLowerCase() : label);
+  if (!id || !map[id]) return label;
   const key = keysFor(liveDef(id), mac)[0];
-  return key ? formatMailKey(key, mac) : label;
+  if (!key) return label;
+  const text = formatMailKey(key, mac);
+  return letter && /^[a-z]$/.test(text) ? text.toUpperCase() : text;
 }
 
 /** "⌘⇧D" as this computer reads it: "⌘⇧D" on a Mac, "Ctrl+Shift+D" elsewhere; under a

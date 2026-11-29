@@ -10,6 +10,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Progress } from "@/components/ui/progress";
 import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 
+import { keyText } from "./keys-platform";
 import { V4SystemLine } from "./mail-list-states";
 import { backfillLines, PLACE_EMPTY, type V4PlaceKey } from "./places-model";
 
@@ -46,7 +47,7 @@ export function V4PlaceEmpty({ place }: { place: V4PlaceKey }) {
       <p className="text-sm text-muted-foreground">
         {e.key ? (
           <>
-            <Kbd>{e.key}</Kbd>{" "}
+            <Kbd>{keyText(e.key)}</Kbd>{" "}
           </>
         ) : null}
         {e.line}

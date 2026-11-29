@@ -38,17 +38,22 @@ export function useV4SelectionMode(count: number, verbs: V4SelectionVerbs, mac: 
       label: `${count} conversations selected`,
       lead: `${count} selected`,
       actions: [
-        { id: "done", label: "Done", keyHint: "E", run: verbs.done, primary: true },
-        { id: "snooze", label: "Snooze", keyHint: "S", run: verbs.snooze },
+        { id: "done", label: "Done", keyHint: keyText("E", mac), run: verbs.done, primary: true },
+        { id: "snooze", label: "Snooze", keyHint: keyText("S", mac), run: verbs.snooze },
         ...(verbs.setAside
           ? [{ id: "aside", label: "Set aside", keyHint: keyText("⇧S", mac), run: verbs.setAside }]
           : []),
-        { id: "tasks", label: "Make tasks", keyHint: "T", run: verbs.tasks },
-        { id: "move", label: "Move", keyHint: "M", run: verbs.move },
+        { id: "tasks", label: "Make tasks", keyHint: keyText("T", mac), run: verbs.tasks },
+        { id: "move", label: "Move", keyHint: keyText("M", mac), run: verbs.move },
       ],
       more: [
-        { id: "unread", label: "Mark read or unread", keyHint: "U", run: verbs.unread },
-        { id: "pin", label: "Pin", keyHint: "P", run: verbs.pin },
+        {
+          id: "unread",
+          label: "Mark read or unread",
+          keyHint: keyText("U", mac),
+          run: verbs.unread,
+        },
+        { id: "pin", label: "Pin", keyHint: keyText("P", mac), run: verbs.pin },
         { id: "delete", label: "Delete", keyHint: mac ? "⌫" : "Del", run: verbs.remove },
         { id: "spam", label: "Spam", run: verbs.spam },
       ],

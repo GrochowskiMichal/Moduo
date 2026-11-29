@@ -323,3 +323,35 @@ describe("a preset on the fixture (AC63)", () => {
     expect(press("s").defaultPrevented).toBe(true);
   });
 });
+
+describe("Mail's hints under a preset", () => {
+  /** The key cap beside each of a bar row's buttons. */
+  const capsOf = (mode: string) =>
+    Object.fromEntries(
+      [...document.querySelectorAll(`[data-mode="${mode}"] button`)].map((b) => [
+        b.firstChild?.textContent ?? "",
+        b.querySelector("kbd")?.textContent ?? null,
+      ]),
+    );
+
+  it("the several-selected row names Superhuman's keys", async () => {
+    act(() => setKeyMap(presetMap("superhuman")));
+    await mount();
+    for (const k of ["j", "x", "j", "x"]) {
+      press(k);
+      await settle();
+    }
+    expect(capsOf("mail:selection")).toMatchObject({ Done: "E", Snooze: "H", Move: "V" });
+  });
+
+  it("Set aside's row names Spark's keys (Skip →)", async () => {
+    act(() => setKeyMap(presetMap("spark")));
+    await mount();
+    press("g");
+    press("h");
+    await settle();
+    fireEvent.click(document.querySelector("[data-aside-card]")!);
+    await settle();
+    expect(capsOf("mail:set-aside")).toMatchObject({ Skip: "→", Done: "E", Snooze: "S" });
+  });
+});

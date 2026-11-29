@@ -58,9 +58,14 @@ function asideMode(o: {
         run: o.sendNext,
         primary: true,
       },
-      { id: "skip", label: "Skip", keyHint: "J", run: o.skip },
-      { id: "done", label: "Done", keyHint: "E", run: () => void o.act("done", one) },
-      { id: "snooze", label: "Snooze", keyHint: "S", run: intent("email.snooze") },
+      { id: "skip", label: "Skip", keyHint: keyText("J", o.mac), run: o.skip },
+      {
+        id: "done",
+        label: "Done",
+        keyHint: keyText("E", o.mac),
+        run: () => void o.act("done", one),
+      },
+      { id: "snooze", label: "Snooze", keyHint: keyText("S", o.mac), run: intent("email.snooze") },
     ],
     more: [
       {
@@ -69,8 +74,13 @@ function asideMode(o: {
         keyHint: keyText("⇧S", o.mac),
         run: () => void o.act("unset_aside", one),
       },
-      { id: "task", label: "Make a task", keyHint: "T", run: intent("email.convert") },
-      { id: "move", label: "Move", keyHint: "M", run: intent("email.move") },
+      {
+        id: "task",
+        label: "Make a task",
+        keyHint: keyText("T", o.mac),
+        run: intent("email.convert"),
+      },
+      { id: "move", label: "Move", keyHint: keyText("M", o.mac), run: intent("email.move") },
       {
         id: "delete",
         label: "Delete",

@@ -31,7 +31,7 @@ const SUPERHUMAN: PresetMap = {
   "email.pin": ["S"],
   // Gmail's v, "Move to".
   "email.move": ["V"],
-  // Gmail's ⇧U marks unread; u stays (Superhuman's read and unread).
+  // Gmail's ⇧U marks unread; u stays as Moduo's (Superhuman's own key unconfirmed).
   "email.unread": ["U", "Shift+U"],
 };
 
