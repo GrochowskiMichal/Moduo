@@ -521,13 +521,17 @@ function ReconnectLine({
   return (
     <div
       data-account-reconnect={a.id}
-      className="flex items-center gap-2 pr-1.5 pl-6 text-xs text-muted-foreground"
+      className="flex items-center gap-2 pr-1.5 pb-1 pl-6 text-xs text-muted-foreground"
     >
       <span className="min-w-0 flex-1 truncate">Needs reconnecting</span>
       {onReconnect ? (
-        <Button size="sm" variant="ghost" onClick={() => onReconnect(a.id)}>
+        <button
+          type="button"
+          onClick={() => onReconnect(a.id)}
+          className="hit-min shrink-0 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
           Reconnect
-        </Button>
+        </button>
       ) : null}
     </div>
   );

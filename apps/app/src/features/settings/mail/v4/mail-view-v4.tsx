@@ -322,7 +322,6 @@ function ComputerGroup(p: MailViewV4Props) {
         <Switch
           aria-label="Default mail app"
           checked={c.isDefault}
-          disabled={c.isDefault}
           onCheckedChange={(on) => (on ? c.onDefault() : undefined)}
         />
       </PrefRow>

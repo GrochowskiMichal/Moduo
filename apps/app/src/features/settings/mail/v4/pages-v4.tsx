@@ -7,7 +7,7 @@
 
 import { MAIL_BLOCK_DESTINATIONS, type MailBlockDestination } from "@contracts/mail";
 import { ChevronLeft, RefreshCw } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -352,10 +352,16 @@ export function MailPagesV4(p: MailPagesV4Props) {
     page.kind === "manage"
       ? account?.displayName || account?.address || "Account"
       : TITLE[page.kind];
+  const top = useRef<HTMLDivElement>(null);
+  // A page opens at its top, wherever Settings was scrolled.
+  useEffect(() => {
+    // A block body: Chrome's scrollIntoView answers a promise, which isn't a cleanup.
+    void top.current?.scrollIntoView?.({ block: "start" });
+  }, []);
   return (
-    <div className="flex flex-col gap-6" data-mail-settings-page={page.kind}>
+    <div ref={top} className="flex scroll-mt-6 flex-col gap-6" data-mail-settings-page={page.kind}>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={p.onBack}>
+        <Button size="sm" variant="ghost" aria-label="Back to Mail" onClick={p.onBack}>
           <ChevronLeft aria-hidden />
           Mail
         </Button>
