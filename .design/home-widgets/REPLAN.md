@@ -2,12 +2,13 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 (the shape) was sent 2026-11-29. Calls H1–H15 await Maciej. No answers recorded yet.
-- **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef). The code cited here is at `origin/develop` 00bea2e90, because `origin/maciej` is 408 commits behind `origin/develop`. Syncing them is Maciej's call.
+- **Round:** round 1 answered 2026-11-29 (§6). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W47, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
   - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
   - Prototype: `prototypes/round-1-sizes.html`, published at https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy (keys 1–4 window, V variant, N native outlines).
+  - `round-2-catalogue.md`: 47 widget ideas (W01–W47) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
   - the size system;
@@ -19,10 +20,9 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers round 1.
-  2. Round 2: every widget at every size it supports, as prototype frames, plus states (empty, loading, stale, error, read-only, offline), the title row, the Pomodoro → Focus question, and config.
-  3. Round 3: reconcile with the code (20 shipped widgets).
-  4. The spec.
+  1. Maciej answers round 2 (H4, H7, H16–H19).
+  2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
+  3. The spec.
 - **The history this builds on:**
   - `.design/dashboard/BRIEF.md` (June 2026) is the pre-rebuild brief. The 8×4 rebuild superseded it (masonry, fluid columns, finance tile), so it's history only.
   - The ratified rebuild spec (19 decisions, DB-1…DB-8) was deleted from `specs/` on 2026-11-26. Read it with `git show 2b6eeef9c^:specs/dashboard-rebuild.md`.
@@ -419,18 +419,136 @@ These are the agent's choices on the systems side. They are recorded for Mike to
 
 Each call's answer goes here in Maciej's words, under its number, before any reply.
 
-- H1: (pending)
-- H2: (pending)
-- H3: (pending)
-- H4: (pending)
-- H5: (pending)
-- H6: (pending)
-- H7: (pending)
-- H8: (pending)
-- H9: (pending)
-- H10: (pending)
-- H11: (pending)
-- H12: (pending)
-- H13: (pending)
-- H14: (pending)
-- H15: (pending)
+Round 1 answered 2026-11-29.
+
+- H1: "c"
+- H2: "c"
+- H3: "c"
+- H4: "I think b, but I want to know what pros and cons scrolling has before I decide. scrolling would only be home of course." → still open; pros and cons in §7 H4.
+- H5: "no panels, I don't like them on home. they would cover a part of the home page." → Home stays full-bleed. A click opens the item in its module (option a, agent's reading by elimination: the peek card also covers Home).
+- H6: "b"
+- H7: "tell me more" → still open; detail in §7 H7.
+- H8: "b"
+- H9: "b or c, not sure. not in scope anytime soon." → recorded as (b): not now; the layout format keeps room.
+- H10: "I think we need even more. I want the users to really make this space theirs and aligned with their workflow needs. let's ideate here and figure out what deserves to be in the first wave. let's also have a look at everything that we have now and take care of it as well." → `round-2-catalogue.md` (47 ideas, W01–W47) and calls H16–H19.
+- H11: "ok"
+- H12: "design with native in mind, but only build home now." → (a) for design; nothing native is built in this project.
+- H13: "a"
+- H14: "a"
+- H15: "a"
+
+Round 2 answers (H4, H7, H16–H19): (pending)
+
+## 7. Round 2: open calls
+
+Answer by number. ★ = load-bearing.
+
+**What H5 changes.** Home stays full-bleed, so a click opens the item in its module and ← returns to the same Home page. Because of that, a widget's one-step actions (check off, join, tick, take, done) carry the "knock out the small stuff" job alone. Anything with more than one step opens the module. The "N more" row (H4b) opens the module's matching view.
+
+### H4 Scrolling inside widgets (Home only): pros and cons
+
+**For scrolling:**
+- Everything is reachable without leaving Home: a 2×1 can still hold 30 tasks.
+- Small tiles stay useful for long lists.
+- It's what Home does today, so there's nothing to build.
+- With no panels on Home (H5), scrolling is the only way to see more without leaving the page.
+
+**Against scrolling:**
+- **It hides how much there is.** A scroll area looks finished at any length; "4 more" says there's more, and how much.
+- **Rows jump.** Live data (realtime, another device) inserts rows above where you scrolled, and scroll positions reset whenever Home redraws.
+- **It's invisible on a Mac.** With overlay scrollbars, nothing tells you a tile scrolls until you try. Fades or scrollbars on every tile make a calm page busy.
+- **Gestures collide.**
+  - A two-finger swipe that drifts sideways turns the page.
+  - In edit mode, drag and scroll compete.
+  - Nested scroll areas are harder for keyboard and screen-reader users.
+- **It invites mini-modules.** A scrolling list lets a widget grow into a second Tasks list (against P5). A fixed budget forces each size to decide what matters.
+- **Two drawings.** The native core can't scroll (H3c). A scrolling Home list means each list widget gets a second, fitted design for native, which is what H1(c) set out to avoid.
+
+**The middle options:**
+- **(c) Scroll only at Big and Wide** (the Home-only sizes). This keeps the rule simple for every size that has a native twin, but two widgets of the same kind behave differently by size.
+- **(d) A fitted list, plus scrolling as a Home extra:** the list shows what fits and "4 more"; on Home, the wheel also scrolls past. That's the worst of both: a "more" row and a scroll area at once.
+
+**What replaces scrolling when a list is long:**
+- a bigger size;
+- a narrower list, using View (W37) with a filter;
+- a scoped page (H6b), so each page's lists are short by design.
+
+**Recommendation: still (b).**
+
+### H7 Page names: more detail
+
+**What a name is:** a short label for a page, such as "Today", "Acme", "Thesis" or "Home life". It's stored today but never shown.
+
+**Why it matters now:**
+- With scoped pages (H6b), each page is *about* something.
+- With three or more pages, dots can't tell you which is which, and ←/→ cycles blind.
+
+**The options as they'd look:**
+- **(a) Dots only.** As today. You learn positions ("Acme is the third dot").
+- **(b) Names on demand.**
+  - **Hover a dot:** a small label appears above it ("Acme").
+  - **Switch pages** (dot, ←/→ or swipe): the new page's name shows next to the dots for about a second, then fades. It's like macOS showing a Space's name.
+  - **In edit mode:** the current page's name sits next to the dots as editable text (the slot already holds + page and Delete page there).
+  - **A scoped page** takes its scope's name ("Acme") until you rename it. Its dot can become a tiny glyph (the client's initial or the project's icon) instead of a plain dot.
+  - **The ⌘K bar (#5)** can offer "Go to page Acme".
+- **(c) A page switcher** that's always visible: the bottom bar's left slot shows "Acme ▾" (a menu of pages), or tabs "Today  Acme  Thesis". The names are always readable, but it's permanent chrome Home doesn't have today.
+
+The round-2 artifact (https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL, H7 Page names section) shows (a), (b) and (c) side by side; click and hover the dots.
+
+**Recommendation: (b).** Quiet like today, and readable the moment you need it.
+
+### H16 ★ The first wave of new widgets
+
+The catalogue is `round-2-catalogue.md`: 47 ideas by job (W01–W47), each with what it reads, its sizes, whether it follows a page's scope, and whether it has a native core.
+
+**Proposed wave 1 (10 new):**
+- W01 Today
+- W05 Deadlines
+- W14 Waiting on
+- W15 On my plate
+- W16 Decisions
+- W17 Meeting (before, during, after)
+- W19 Hub
+- W20 Portfolio
+- W37 View (any saved list from any module)
+- W38 Shortcuts
+
+**Plus** the H11 rows and the 20 shipped widgets redrawn.
+
+**Answer:** strike, add or move IDs. Say "as proposed" to keep it.
+
+**Agent's choices inside wave 1** (revisitable):
+- **W17 is one widget that changes with the meeting,** not separate Prep and Wrap widgets. One slot covers the meeting's whole life. Rejected: two widgets that each sit empty most of the day.
+- **W15 On my plate keeps an item only until you answer it.** That's the line with Activity (what happened) and with notifications.
+- **W20 Portfolio** shows clients or projects, as a setting. Rejected: two widgets.
+- **W39 Pinned item** becomes the Hub's smallest form.
+
+### H17 Personal touches per widget
+
+How far a person can make a widget their own beyond what it shows.
+
+- **(a) Only what it shows** (its settings).
+- **(b) Plus:**
+  - rename it ("Thesis reading");
+  - hide its title row for a cleaner page.
+- **(c) (b), plus an accent colour per widget** from the tag palette, used on its big number, progress and glyphs. Meaning stays readable without colour (P2).
+
+**Recommendation: (b) now, (c) with the themes work (#6).** Renaming matters as soon as View and Shortcuts exist. Per-widget colour should come from the same system as themes, or Home turns into a patchwork.
+
+### H18 ★ How the gallery is organised
+
+With about 40 widgets, "Add widget" needs an order.
+
+- **(a) By module** (Tasks, Calendar, Notes…).
+- **(b) By job**, as in the catalogue: Plan the day, Do the work, Keep promises, Meetings, Clients and people, Projects, Team, Capture, Make it yours, Look back, Personal.
+- **(c) (b), with a search field and live previews at each size.**
+
+**Recommendation: (c).**
+- Cross-module widgets have no single module to file under.
+- Jobs tell the workflow story the widgets exist for.
+- Previews were in the 2026-07 spec and never built.
+- On a scoped page, the gallery lists the widgets that follow scope first.
+
+### H19 The 20 shipped widgets
+
+See `round-2-catalogue.md` §3: what each does today, what's wrong, and what happens to it. **Answer:** "as proposed", or name the rows to change.
