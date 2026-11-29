@@ -523,3 +523,184 @@ fn a_drop_on_inbox_does_nothing_and_is_swallowed(cx: &mut TestAppContext) {
     let s = seen.borrow();
     assert!(s.rail.is_empty() && s.drops.is_empty() && s.many.is_empty());
 }
+
+// ── NT-39: Board drag (AC13 its part) ───────────────────────────────────────
+// React: `dnd/board-drop.ts`, `task-board-view.tsx` :740, :820, :1218, :1422. A card dropped into
+// another column takes the column's field, into another lane the lane's; an area column takes
+// nothing; a reorder inside a cell only in manual order.
+
+mod board_drag {
+    use super::*;
+    use moduo_contracts::model::ProjectStatus;
+    use moduo_contracts::vocab::{PriorityLevel, TaskStatus, TaskStatusCategory};
+    use moduo_tasks_core::display::{BoardGroupBy, BoardLanes};
+    use moduo_tasks_ui::board::TaskBoard;
+
+    fn status(id: &str, category: TaskStatusCategory, name: &str) -> ProjectStatus {
+        ProjectStatus {
+            id: id.into(),
+            workspace_id: "w".into(),
+            project_id: Some("b1".into()),
+            category,
+            name: name.into(),
+            position: 0.0,
+            hidden: false,
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    fn card(id: &str, position: &str, status_id: &str) -> Task {
+        let category = match status_id {
+            "s-doing" => TaskStatusCategory::InProgress,
+            _ => TaskStatusCategory::Todo,
+        };
+        Task {
+            id: id.into(),
+            workspace_id: "w".into(),
+            bucket_id: "b1".into(),
+            title: format!("Card {id}"),
+            position: position.into(),
+            status: if category == TaskStatusCategory::InProgress {
+                TaskStatus::InProgress
+            } else {
+                TaskStatus::Todo
+            },
+            status_id: Some(status_id.into()),
+            status_category: Some(category),
+            ..Task::default()
+        }
+    }
+
+    struct BoardHost {
+        board: Entity<TaskBoard>,
+    }
+
+    impl Render for BoardHost {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().w(px(1400.)).h(px(800.)).child(self.board.clone())
+        }
+    }
+
+    fn mount_board(
+        cx: &mut TestAppContext,
+        tasks: Vec<Task>,
+        place: &'static str,
+    ) -> (AnyWindowHandle, Entity<TaskBoard>, Drops) {
+        cx.update(moduo_ui::init);
+        let mut area_bucket = bucket("b2", "Studio");
+        area_bucket.area_id = Some(Some("a1".into()));
+        let snap = Arc::new(Snapshot {
+            workspace_id: "w".into(),
+            user_id: "u1".into(),
+            loaded: true,
+            rest_loaded: true,
+            tasks: Arc::new(tasks),
+            buckets: Arc::new(vec![bucket("b1", "Acme rebrand"), area_bucket]),
+            statuses: Arc::new(vec![
+                status("s-todo", TaskStatusCategory::Todo, "To do"),
+                status("s-doing", TaskStatusCategory::InProgress, "Doing"),
+                status("s-done", TaskStatusCategory::Done, "Done"),
+            ]),
+            ..Snapshot::default()
+        });
+        let window = cx.add_window(move |_, cx| {
+            let board = cx.new(|cx| {
+                let mut b = TaskBoard::new(snap, clock());
+                b.set_place(place, cx);
+                b
+            });
+            BoardHost { board }
+        });
+        let host = window.root(cx).unwrap();
+        let board = cx.update(|cx| host.read(cx).board.clone());
+        let drops: Drops = Rc::default();
+        let d = drops.clone();
+        board.update(cx, |b, _| b.on_drop(move |w, _, _| d.borrow_mut().push(w)));
+        window.update(cx, |_, w, _| w.activate_window()).unwrap();
+        cx.run_until_parked();
+        (window.into(), board, drops)
+    }
+
+    fn drag_between(
+        cx: &mut TestAppContext,
+        h: AnyWindowHandle,
+        from: &str,
+        to: gpui::Point<Pixels>,
+    ) {
+        let f = bounds(cx, h, from);
+        let start = in_row(f, 20., 0.5);
+        drag_steps(cx, h, start, to);
+        up(cx, h, to);
+    }
+
+    #[gpui::test]
+    fn a_card_takes_the_columns_field_and_the_lanes(cx: &mut TestAppContext) {
+        let mut t1 = card("t1", "b", "s-todo");
+        t1.priority = Some(PriorityLevel::High);
+        let (h, board, drops) = mount_board(cx, vec![card("t0", "a", "s-todo"), t1], "b1");
+        // Into another column: its status.
+        let doing = bounds(cx, h, "col-s-doing");
+        drag_between(cx, h, "card-t0", in_row(doing, 60., 3.0));
+        let d = drops.borrow().last().cloned().expect("a drop");
+        assert_eq!(d.task_id, "t0");
+        assert_eq!(d.status_id.as_deref(), Some("s-doing"));
+
+        // Lanes by priority: into another lane, the lane's value.
+        board.update(cx, |b, cx| {
+            b.set_display(BoardGroupBy::Status, BoardLanes::Priority, cx)
+        });
+        cx.run_until_parked();
+        let unset = bounds(cx, h, "lane-unset-col-s-todo");
+        drag_between(cx, h, "card-t1", in_row(unset, 60., 0.9));
+        let d = drops.borrow().last().cloned().expect("a lane drop");
+        assert_eq!(d.task_id, "t1");
+        assert_eq!(d.priority, Some(None));
+    }
+
+    #[gpui::test]
+    fn an_area_column_takes_nothing(cx: &mut TestAppContext) {
+        let mut other = card("t9", "z", "s-todo");
+        other.bucket_id = "b2".into();
+        let (h, board, drops) = mount_board(cx, vec![card("t0", "a", "s-todo"), other], "all");
+        board.update(cx, |b, cx| {
+            b.set_display(BoardGroupBy::Area, BoardLanes::None, cx)
+        });
+        cx.run_until_parked();
+        let target = bounds(cx, h, "card-t9");
+        drag_between(cx, h, "card-t0", in_row(target, 60., 1.5));
+        assert!(drops.borrow().is_empty(), "an area column takes no drops");
+    }
+
+    #[gpui::test]
+    fn reorder_only_in_manual_order(cx: &mut TestAppContext) {
+        let tasks = vec![
+            card("t0", "a", "s-todo"),
+            card("t1", "b", "s-todo"),
+            card("t2", "c", "s-todo"),
+        ];
+        let (h, board, drops) = mount_board(cx, tasks, "b1");
+        let t1 = bounds(cx, h, "card-t1");
+        drag_between(cx, h, "card-t0", in_row(t1, 60., 0.8));
+        let d = drops
+            .borrow()
+            .last()
+            .cloned()
+            .expect("a reorder in manual order");
+        let p = d.position.expect("a position");
+        assert!(p.as_str() > "b" && p.as_str() < "c", "{p}");
+
+        board.update(cx, |b, cx| {
+            b.set_order(moduo_tasks_core::order::TaskOrder::Title, cx)
+        });
+        cx.run_until_parked();
+        let before = drops.borrow().len();
+        let t2 = bounds(cx, h, "card-t2");
+        drag_between(cx, h, "card-t0", in_row(t2, 60., 0.8));
+        assert_eq!(
+            drops.borrow().len(),
+            before,
+            "a sorted board reorders nothing"
+        );
+    }
+}
