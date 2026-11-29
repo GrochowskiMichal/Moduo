@@ -18,7 +18,12 @@ import type {
 import { useTimeRegion } from "@/lib/time-region";
 
 import { openMailSearch } from "../search/open";
-import { parseV4Query, type V4ParsedQuery, type V4QueryContext } from "../search/v4-query";
+import {
+  parseV4Query,
+  settledText,
+  type V4ParsedQuery,
+  type V4QueryContext,
+} from "../search/v4-query";
 import { type MailSelection, pickAll } from "../shell/selection";
 import {
   type AttachmentEntry,
@@ -28,6 +33,7 @@ import {
 import { formatBytes } from "../views/format";
 import { isOutboxRowId } from "./outbox-model";
 import { rememberSearch } from "./recent-searches";
+import { fileKind } from "./search-model";
 
 /** The most results a search lists; past it the line says "More than 2,000". */
 export const SEARCH_LIMIT = 2000;
@@ -88,10 +94,8 @@ function inPlace(rows: MailThreadRow[], place: MailSearchQuery["place"]): MailTh
 
 /** A file the query's kinds and size ask for. */
 function fileFits(a: MailAttachment, q: MailSearchQuery): boolean {
-  const type = attachmentType(a);
-  const kinds = q.fileKinds ?? [];
-  if (kinds.includes("pdf") && type !== "pdfs") return false;
-  if (kinds.includes("image") && type !== "images") return false;
+  const kind = fileKind(a);
+  if (!(q.fileKinds ?? []).every((k) => k === kind)) return false;
   return !q.largerThanBytes || a.size > q.largerThanBytes;
 }
 
@@ -248,10 +252,12 @@ export function useV4Search(a: {
     caps: searchCaps(a.engine),
   };
   const parsed = parseV4Query(text, ctx);
-  const active = a.enabled && open && !parsed.empty;
-  const key = active ? JSON.stringify([parsed.query, a.scope]) : null;
-  const found = useFound(a.engine, key, parsed.query, a.scope, a.version);
-  const files = useFiles(a.engine, found, active && parsed.filesOnly, parsed.query);
+  // While you type, a half-typed date or filter waits (the results stay what's typed).
+  const run = editing ? parseV4Query(settledText(text), ctx) : parsed;
+  const active = a.enabled && open && !run.empty;
+  const key = active ? JSON.stringify([run.query, a.scope]) : null;
+  const found = useFound(a.engine, key, run.query, a.scope, a.version);
+  const files = useFiles(a.engine, found, active && run.filesOnly, run.query);
 
   // The bar's Search reads on while Mail's search is open.
   useEffect(() => {
@@ -259,7 +265,7 @@ export function useV4Search(a: {
   }, [a.enabled, open]);
   useEffect(() => () => setModuleSearchOn(false), []);
 
-  const shown = shownResults({ found, key, active, parsed, files });
+  const shown = shownResults({ found, key, active, parsed: run, files });
 
   return {
     enabled: a.enabled,

@@ -260,6 +260,28 @@ export function partialOf(text: string): { partial: string; start: number } {
 }
 
 const OPERATOR_HEADS = ["has:", "larger:", "in:"];
+const OPTION_WORDS = [
+  ...DATE_PHRASES,
+  "has:pdf",
+  "has:image",
+  "has:attachment",
+  "larger:5mb",
+  "in:set-aside",
+  "in:snoozed",
+  "in:sent",
+];
+
+/**
+ * The text a search runs while you type: a word that is only the start of a date or a
+ * filter ("last", "has:p") waits until it's finished or picked, so the results under
+ * the suggestions stay those of what's already typed (2a:search-suggest).
+ */
+export function settledText(text: string): string {
+  const { partial, start } = partialOf(text);
+  const p = partial.toLowerCase();
+  const unfinished = !!p && OPTION_WORDS.some((w) => w.startsWith(p) && w !== p);
+  return unfinished ? text.slice(0, start) : text;
+}
 const RECENT_SHOWN = 3;
 
 function filterRows(caps: V4SearchCaps): V4Suggestion[][] {

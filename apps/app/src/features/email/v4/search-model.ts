@@ -1,8 +1,9 @@
 // What Mail v4's search says and how it groups (specs/mail-v4.md §10; #search,
 // 2a:search-loading, 2a:search-offline, 2a:search-long), as pure functions.
 
-import type { MailAccount } from "@/lib/runtime.types.mail-engine";
+import type { MailAccount, MailAttachment } from "@/lib/runtime.types.mail-engine";
 
+import { attachmentType } from "../views/attachments-model";
 import { itemThread, type V4Item } from "./list-model";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -85,4 +86,13 @@ export function withMonthHeads(items: readonly V4Item[]): V4Item[] {
     out.push(it);
   }
   return out;
+}
+
+const IMAGE_EXT = /\.(jpe?g|png|gif|heic|webp|tiff?|bmp)$/i;
+
+/** A file's kind as `has:` names it, by its type or, failing that, its name. */
+export function fileKind(a: Pick<MailAttachment, "mime" | "filename">): "pdf" | "image" | null {
+  const type = attachmentType(a);
+  if (type === "pdfs") return "pdf";
+  return type === "images" || IMAGE_EXT.test(a.filename) ? "image" : null;
 }

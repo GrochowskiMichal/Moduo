@@ -477,6 +477,11 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
       links: { project: { name: "Kestrel Labs: Q1 retainer", emails: 30 } },
     },
     "v4:t5": { attachment: "PDF" },
+    // `#search`'s four results from Ana (MV4-8).
+    "v4:q1": { attachment: "PDF" },
+    "v4:q2": { attachment: "PDF" },
+    "v4:q3": { attachment: "PDF" },
+    "v4:q4": { attachment: "PDF" },
     "v4:n1": { groupSummary: "4 updates: 2 deploy previews, 1 review, 1 failed check" },
     "v4:r1": { newsletter: { cadence: "weekly", opened: 2, of: 10 } },
     "v4:a1": {

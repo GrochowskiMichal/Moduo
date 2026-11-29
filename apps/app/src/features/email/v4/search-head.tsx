@@ -49,11 +49,14 @@ function Option({
   s,
   id,
   on,
+  alone,
   onPick,
 }: {
   s: V4Suggestion;
   id: string;
   on: boolean;
+  /** The row's only option: the row shows it highlighted, not the words. */
+  alone: boolean;
   onPick: (s: V4Suggestion) => void;
 }) {
   return (
@@ -64,10 +67,11 @@ function Option({
       aria-selected={on}
       data-search-option={s.id}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => onPick(s)}
+      onClick={alone ? undefined : () => onPick(s)}
       className={cn(
-        "cursor-default rounded-sm px-1 py-0.5",
-        on ? "bg-state-active text-foreground" : "hover:bg-state-hover",
+        "cursor-default rounded-sm py-0.5",
+        alone ? "flex-1" : "px-0.5",
+        !alone && (on ? "bg-state-active text-foreground" : "hover:bg-state-hover"),
       )}
     >
       {s.label}
@@ -92,16 +96,18 @@ function SuggestionRow({
   return (
     <div
       className={cn(
-        "flex min-h-(--row-h) items-center gap-2 rounded-sm px-2 text-sm",
+        "flex min-h-(--row-h-sm) items-center gap-2 rounded-sm px-2 text-sm",
         lead.icon === "history" ? "text-muted-foreground" : "text-foreground",
-        active && row.length === 1 && "bg-state-active",
+        row.length === 1 && (active ? "bg-state-active" : "hover:bg-state-hover"),
       )}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={row.length === 1 ? () => onPick(lead) : undefined}
     >
       {Icon ? <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
       <span className="flex min-w-0 flex-1 flex-wrap items-center">
         {row.map((s, i) => (
           <span key={s.id} className="flex items-center">
-            <Option s={s} {...ids(s)} onPick={onPick} />
+            <Option s={s} {...ids(s)} alone={row.length === 1} onPick={onPick} />
             {i < row.length - 1 ? <span aria-hidden>,&nbsp;</span> : null}
           </span>
         ))}

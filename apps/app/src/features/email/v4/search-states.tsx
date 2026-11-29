@@ -25,6 +25,7 @@ import { V4SkeletonRows, V4SystemLine } from "./mail-list-states";
 import { readRecentSearches } from "./recent-searches";
 import { V4SearchHead } from "./search-head";
 import {
+  fileKind,
   longLine,
   offlineSearchLine,
   resultsLine,
@@ -126,7 +127,7 @@ export function V4FileRows({
         {rows.map((row) => {
           const entry = entryAt(row.threadId);
           const on = row.threadId === cursor;
-          const Icon = entry?.type === "images" ? ImageIcon : FileText;
+          const Icon = entry && fileKind(entry.attachment) === "image" ? ImageIcon : FileText;
           const when = formatRowTime(row.lastDateMs, nowMs);
           return (
             <div
@@ -148,9 +149,9 @@ export function V4FileRows({
               <span className="flex shrink-0 p-1">
                 <span
                   aria-hidden
-                  className="flex size-5.5 items-center justify-center rounded-full bg-state-active text-muted-foreground"
+                  className="flex size-5.5 items-center justify-center rounded-sm bg-state-hover text-foreground"
                 >
-                  <Icon className="size-3" />
+                  <Icon className="size-icon-sm" />
                 </span>
               </span>
               <span
@@ -228,7 +229,8 @@ const filesCount = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "fil
 
 function slotHead(a: SlotArgs): ReactNode {
   const s = a.binding.search;
-  const canSave = !s.editing && s.done && s.rows.length > 0 && !isSavedSearch(a.saved, s.text);
+  // Not while typing, nor with nothing found (as #search-suggest and #search-empty draw it).
+  const canSave = !s.editing && s.rows.length > 0 && !isSavedSearch(a.saved, s.text);
   return (
     <V4SearchHead
       search={s}

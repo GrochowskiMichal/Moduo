@@ -12,6 +12,7 @@ import {
   parseV4Query,
   partialOf,
   rangeText,
+  settledText,
   v4Alternatives,
   type V4QueryContext,
   v4Suggestions,
@@ -140,6 +141,15 @@ describe("v4Suggestions", () => {
       applySuggestion("crops", { id: "r", label: "x", text: "from:sam rebrand", whole: true }),
     ).toBe("from:sam rebrand ");
     expect(partialOf("from:ana last w")).toEqual({ partial: "last w", start: 9 });
+  });
+});
+
+describe("settledText", () => {
+  it("leaves a half-typed date or filter out of the search until it's finished", () => {
+    expect(settledText("from:ana last")).toBe("from:ana ");
+    expect(settledText("from:ana has:p")).toBe("from:ana ");
+    expect(settledText("from:ana last month")).toBe("from:ana last month");
+    expect(settledText("harbour crops")).toBe("harbour crops");
   });
 });
 
