@@ -154,12 +154,12 @@ const N = items.length;
 <style>
   /* ── Still (no JS, reduced motion): the six as a list, the words beside each module's window. */
   .mods {
-    padding: calc(var(--u) * 10) 0 calc(var(--u) * 8);
+    padding: var(--sec) 0;
   }
   .mods__head {
     align-items: end;
     row-gap: 1.25rem;
-    margin-bottom: calc(var(--u) * 6);
+    margin-bottom: var(--sec-head);
   }
   .mods__title {
     grid-column: 1 / span 7;
@@ -171,7 +171,7 @@ const N = items.length;
   }
   .mods__list {
     display: grid;
-    gap: calc(var(--u) * 6);
+    gap: calc(var(--u) * 12);
     width: 100%;
     max-width: calc(var(--content-max) + 2 * var(--margin));
     margin: 0 auto;

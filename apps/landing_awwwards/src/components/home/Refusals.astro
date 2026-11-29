@@ -7,14 +7,14 @@ import { refusals } from "../../data/site";
 <section class="nope" aria-labelledby="nope-title">
   <div class="wrap grid">
     <div class="nope__side">
-      <h2 class="nope__title t-xl" id="nope-title" data-split>{refusals.title}</h2>
+      <h2 class="nope__title t-l" id="nope-title" data-split>{refusals.title}</h2>
       <p class="nope__text muted" data-reveal>{refusals.text}</p>
     </div>
     <ol class="nope__list">
       {
         refusals.items.map((item) => (
           <li class="nope__item" data-reveal>
-            <p class="nope__no t-l">
+            <p class="nope__no">
               <span class="sr-only">We won’t build: </span>
               <s>{item.no}</s>
             </p>
@@ -31,7 +31,7 @@ import { refusals } from "../../data/site";
 
 <style>
   .nope {
-    padding: calc(var(--u) * 6) 0;
+    padding: var(--sec) 0;
   }
   .nope__side {
     grid-column: 1 / span 4;
@@ -41,8 +41,10 @@ import { refusals } from "../../data/site";
     display: grid;
     gap: 1.25rem;
   }
+  /* Two lines, so the title keeps clear of the list on line 5. */
   .nope__title {
     margin-left: -0.04em;
+    max-width: 10ch;
   }
   /* The side's words keep clear of the list on line 5. */
   .nope__text {
@@ -51,14 +53,18 @@ import { refusals } from "../../data/site";
   .nope__list {
     grid-column: 5 / span 8;
     display: grid;
-    gap: calc(var(--u) * 8);
+    gap: calc(var(--u) * 7);
     padding-top: 0.5rem;
   }
   .nope__item {
     display: grid;
     gap: 0.875rem;
   }
+  /* A step under the title, so the four read as its list, not as four more titles. */
   .nope__no {
+    font-size: calc(var(--t-m) * 1.3);
+    line-height: 1.2;
+    letter-spacing: var(--tr-l);
     font-weight: var(--w-text);
     color: var(--c-quiet);
   }
@@ -68,9 +74,6 @@ import { refusals } from "../../data/site";
     text-decoration-color: var(--c-fg);
   }
   .nope__instead {
-    font-size: var(--t-m);
-    line-height: var(--lh-m);
-    letter-spacing: var(--tr-m);
     max-width: 30rem;
   }
   @media (max-width: 900px) {

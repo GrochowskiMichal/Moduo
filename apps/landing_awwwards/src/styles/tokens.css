@@ -113,6 +113,10 @@
 
   /* Space: one fluid unit. Section moods: tight 8u, normal 16u, airy 28u. */
   --u: clamp(0.5rem, 0.38rem + 0.5vw, 0.875rem);
+  /* The home page's rhythm (DESIGN.md §25): a section's top and bottom, and its words to its
+     picture. */
+  --sec: calc(var(--u) * 12);
+  --sec-head: calc(var(--u) * 7);
   /* The page edge clears a phone's notch in landscape (the viewport is viewport-fit=cover). */
   --margin: max(clamp(1rem, 4vw, 4rem), env(safe-area-inset-left), env(safe-area-inset-right));
   --gutter: clamp(0.75rem, 1.6vw, 1.5rem);
