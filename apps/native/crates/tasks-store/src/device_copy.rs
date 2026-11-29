@@ -597,6 +597,32 @@ impl CopyStore<OutboxRow> for DeviceCopies {
     }
 }
 
+/// The same copies, shared by the stores and the person lifecycle.
+impl CopyStore<OutboxRow> for std::rc::Rc<DeviceCopies> {
+    type Error = CopyError;
+
+    async fn keys(&self) -> Result<Vec<String>, CopyError> {
+        CopyStore::<OutboxRow>::keys(&**self).await
+    }
+
+    async fn keep_only_waiting(
+        &self,
+        key: &str,
+        in_memory: &[OutboxRow],
+        handled: &HashSet<String>,
+    ) -> Result<Option<usize>, CopyError> {
+        (**self).keep_only_waiting(key, in_memory, handled).await
+    }
+
+    async fn delete_where(&self, matches: &dyn Fn(&str) -> bool) -> Result<(), CopyError> {
+        CopyStore::<OutboxRow>::delete_where(&**self, matches).await
+    }
+
+    async fn clear(&self) -> Result<(), CopyError> {
+        CopyStore::<OutboxRow>::clear(&**self).await
+    }
+}
+
 /// Whether a key is this person's (re-exported for the store).
 pub fn is_key_of(key: &str, user_id: &str) -> bool {
     is_owned_by(key, user_id)
