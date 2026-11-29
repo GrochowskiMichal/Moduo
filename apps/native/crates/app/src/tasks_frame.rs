@@ -48,6 +48,13 @@ impl Global for TasksConnection {}
 /// Where you left Tasks, per person and workspace, on this device.
 type Places = HashMap<String, String>;
 
+/// The Display chosen per place (`tasks_display_key`), on this device.
+type DisplaysFile = HashMap<String, serde_json::Value>;
+
+fn displays_store(data_dir: Option<PathBuf>) -> Option<DeviceStore<DisplaysFile>> {
+    data_dir.map(|dir| DeviceStore::new(dir.join("tasks-display.json")))
+}
+
 fn places_store(data_dir: Option<PathBuf>) -> Option<DeviceStore<Places>> {
     data_dir.map(|dir| DeviceStore::new(dir.join("tasks-places.json")))
 }
@@ -98,6 +105,7 @@ pub struct TasksFrame {
     /// The right pane: the cursor's task, read-only for now (NT-20).
     detail: Entity<moduo_tasks_ui::detail::TaskDetail>,
     places: Option<DeviceStore<Places>>,
+    displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
     fold_key: String,
     _prefs: Option<moduo_ui::gpui::Subscription>,
@@ -150,6 +158,12 @@ impl TasksFrame {
             l.on_cursor(move |id, _, cx| {
                 this.update(cx, |f, cx| f.select(id, cx)).ok();
             });
+            let shower = folder.clone();
+            l.on_display(move |place, display, _, cx| {
+                shower
+                    .update(cx, |f, _| f.save_display(&place, &display))
+                    .ok();
+            });
             l.on_fold(move |group, folded, _, cx| {
                 folder
                     .update(cx, |f, cx| f.save_fold(group, folded, cx))
@@ -178,7 +192,8 @@ impl TasksFrame {
             rail: RailModel::default(),
             list,
             detail,
-            places: places_store(data_dir),
+            places: places_store(data_dir.clone()),
+            displays: displays_store(data_dir),
             fold_key: String::new(),
             // A newer copy from another device (or the first read after sign-in): folds read again.
             _prefs: cx
@@ -315,6 +330,43 @@ impl TasksFrame {
         self.apply(cx);
     }
 
+    fn save_display(&self, place: &str, display: &moduo_tasks_core::display::TasksDisplay) {
+        let (Some(store), Some(key)) = (
+            &self.displays,
+            moduo_tasks_core::display::tasks_display_key(&self.workspace, place),
+        ) else {
+            return;
+        };
+        let mut all = store.load();
+        if let Ok(v) = serde_json::to_value(display) {
+            all.insert(format!("{}:{key}", self.user), v);
+            if let Err(e) = store.save(&all) {
+                tracing::warn!("tasks-display.json not saved: {e}");
+            }
+        }
+    }
+
+    /// The place's remembered Display, handed to the List once.
+    fn load_display(&mut self, place: &str, cx: &mut Context<Self>) {
+        let (Some(store), Some(key)) = (
+            &self.displays,
+            moduo_tasks_core::display::tasks_display_key(&self.workspace, place),
+        ) else {
+            return;
+        };
+        let Some(raw) = store.load().get(&format!("{}:{key}", self.user)).cloned() else {
+            return;
+        };
+        if let Ok(d) = serde_json::from_value::<moduo_tasks_core::display::TasksDisplay>(raw) {
+            let place = place.to_string();
+            self.list.update(cx, |l, cx| {
+                if l.display() != d {
+                    l.set_display(&place, d, cx);
+                }
+            });
+        }
+    }
+
     /// The List's remembered folds for this place and grouping, once per change of key.
     fn load_folds(&mut self, place: &str, cx: &mut Context<Self>) {
         let by = self.list.read(cx).effective_group_by();
@@ -363,6 +415,7 @@ impl TasksFrame {
         }
         let place = self.place();
         self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        self.load_display(&place, cx);
         self.load_folds(&place, cx);
         let rows = self.list.read(cx).order();
         let key = (place.clone(), self.snapshot.loaded);

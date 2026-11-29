@@ -15,6 +15,9 @@ impl TaskList {
     /// The grouping in force: the chosen one, else the place's default (All by project, a
     /// project by section; the Display menu chooses from NT-29).
     pub fn effective_group_by(&self) -> GroupBy {
+        if let Some(d) = self.displays.get(&self.place) {
+            return d.group;
+        }
         if let Some(by) = self.group_by {
             return by;
         }
