@@ -39,7 +39,9 @@ BEGIN
      OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.perm_is_owner(uuid,uuid)'::regprocedure)
        IS DISTINCT FROM '242eb600cd0de571690e62c2fa4af2ac'
      OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.grant_level_rank(text)'::regprocedure)
-       IS DISTINCT FROM '7411ed28cc0f807553dd0a2485be4930' THEN
+       IS DISTINCT FROM '7411ed28cc0f807553dd0a2485be4930'
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.perm_can_view(uuid,text)'::regprocedure)
+       IS DISTINCT FROM '7b8e2a59f4514b7f3b7427fdcc3c3cb1' THEN
     RAISE EXCEPTION 'RLS-1: an access function changed since the read rules were derived; re-derive them';
   END IF;
 END
@@ -91,16 +93,29 @@ AS $$
 $$;
 
 -- Tasks holding a view-or-better grant to me or to the workspace, checked
--- against the task's own workspace.
+-- against the task's own workspace. Two branches, so neither reads every
+-- tenant's task grants: mine come through resource_grants_subject_idx (every
+-- assigned task holds an assignee grant), workspace grants through the small
+-- partial index below.
+CREATE INDEX IF NOT EXISTS resource_grants_task_workspace_idx
+  ON public.resource_grants (resource_id)
+  WHERE resource_type = 'task' AND subject_type = 'workspace';
+
 CREATE OR REPLACE FUNCTION public.rls__granted_task_ids()
 RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' ROWS 50
 AS $$
   SELECT t.id FROM public.resource_grants g
   JOIN public.tasks t ON t.id = g.resource_id
-  WHERE g.resource_type = 'task' AND g.level IN ('view', 'edit', 'full')
-    AND ((g.subject_type = 'member' AND g.subject_id = public.perm_actor_id())
-         OR g.subject_type = 'workspace')
+  WHERE g.subject_id = public.perm_actor_id() AND g.subject_type = 'member'
+    AND g.resource_type = 'task' AND g.level IN ('view', 'edit', 'full')
     AND t.workspace_id IN (SELECT public.rls__workspace_ids('tasks'))
+  UNION
+  -- Each task by its key: a join here plans as a scan of every task.
+  SELECT g.resource_id FROM public.resource_grants g
+  WHERE g.resource_type = 'task' AND g.subject_type = 'workspace'
+    AND g.level IN ('view', 'edit', 'full')
+    AND (SELECT t.workspace_id FROM public.tasks t WHERE t.id = g.resource_id)
+        IN (SELECT public.rls__workspace_ids('tasks'))
 $$;
 
 CREATE OR REPLACE FUNCTION public.rls__area_ids()
