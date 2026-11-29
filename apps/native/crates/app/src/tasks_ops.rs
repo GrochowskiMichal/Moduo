@@ -304,6 +304,10 @@ pub enum StructureCmd {
         intent: moduo_tasks_ui::statuses_dialog::StatusIntent,
     },
     Triage(moduo_tasks_ui::drift_triage::TriageIntent),
+    /// The Focus place (NT-40).
+    Focus(moduo_tasks_ui::focus_view::FocusIntent),
+    /// q on a row: in or out of my queue.
+    ToggleQueue(String),
 }
 
 pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
@@ -377,6 +381,32 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
             }
         }
         StructureCmd::Triage(T::Close) => {}
+        StructureCmd::ToggleQueue(id) => commands.toggle_queue(&id).await,
+        StructureCmd::Focus(intent) => {
+            use moduo_tasks_ui::focus_view::FocusIntent as F;
+            match intent {
+                F::Done { id } => commands.mark_done(&id).await,
+                F::Skip { id } => {
+                    commands.move_queued_to_end(&id).await;
+                }
+                F::Promote { id } => {
+                    commands.focus_on_task(&id).await;
+                }
+                F::Remove { id } => {
+                    commands.remove_from_queue(&id).await;
+                }
+                F::Reorder { id, after } => {
+                    commands.reorder_queue(&id, after.as_deref()).await;
+                }
+                F::LineUp { ids } => {
+                    for id in ids {
+                        commands.add_to_queue(&id, false).await;
+                    }
+                }
+                // Capture and Hand off open surfaces of their own (gaps of this block).
+                F::Capture | F::HandOff { .. } => {}
+            }
+        }
     }
 }
 

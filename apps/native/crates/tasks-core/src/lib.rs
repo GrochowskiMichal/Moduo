@@ -14,6 +14,7 @@ pub mod display;
 pub mod drops;
 pub mod feed;
 pub mod filters;
+pub mod focus;
 pub mod folds;
 pub mod grouping;
 mod helpers;

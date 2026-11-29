@@ -16,6 +16,7 @@ pub mod drift_triage;
 pub mod edit;
 pub mod facts;
 pub mod feed;
+pub mod focus_view;
 pub mod keys;
 pub mod layout;
 pub mod list;

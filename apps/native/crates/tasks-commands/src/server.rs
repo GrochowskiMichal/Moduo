@@ -232,6 +232,19 @@ pub trait CommandServer {
         let _ = (workspace_id, op);
         async { Err(ServerError::Refused("Statuses can't be saved here.".into())) }
     }
+    /// A queue op (NT-40, `tasks_op_queue_*`): my whole queue as it is now (the slice it replaces).
+    fn queue_op(
+        &self,
+        workspace_id: &str,
+        op: QueueEdit,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, op);
+        async {
+            Err(ServerError::Refused(
+                "The queue can't be saved here.".into(),
+            ))
+        }
+    }
     /// A new workspace tag by name (TV-T1); the tag's row.
     fn create_tag(
         &self,
@@ -279,6 +292,27 @@ pub enum StatusEdit {
     },
 }
 
+/// A queue edit (NT-40).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QueueEdit {
+    /// `at`: "end" (the default) or "top".
+    Add {
+        task_id: String,
+        at: String,
+    },
+    Remove {
+        task_id: String,
+    },
+    /// Right after `after`, or first when None.
+    Reorder {
+        task_id: String,
+        after: Option<String>,
+    },
+    MoveToEnd {
+        task_id: String,
+    },
+}
+
 /// The signed-in person's op calls.
 pub struct ClientServer {
     pub client: Client,
@@ -310,6 +344,32 @@ impl ClientServer {
 }
 
 impl CommandServer for ClientServer {
+    /// The queue ops' names and arguments are NT-11's (`TaskOps::queue_*`); the rows come back raw.
+    async fn queue_op(&self, ws: &str, op: QueueEdit) -> Result<Vec<Value>, ServerError> {
+        let (f, args) = match op {
+            QueueEdit::Add { task_id, at } => (
+                "tasks_op_queue_add",
+                serde_json::json!({ "p_workspace_id": ws, "p_task_id": task_id, "p_at": at }),
+            ),
+            QueueEdit::Remove { task_id } => (
+                "tasks_op_queue_remove",
+                serde_json::json!({ "p_workspace_id": ws, "p_task_id": task_id }),
+            ),
+            QueueEdit::Reorder { task_id, after } => (
+                "tasks_op_queue_reorder",
+                serde_json::json!({ "p_workspace_id": ws, "p_task_id": task_id, "p_after_task_id": after }),
+            ),
+            QueueEdit::MoveToEnd { task_id } => (
+                "tasks_op_queue_move_to_end",
+                serde_json::json!({ "p_workspace_id": ws, "p_task_id": task_id }),
+            ),
+        };
+        Ok(match self.structure_rpc(f, args).await? {
+            Value::Array(rows) => rows,
+            _ => Vec::new(),
+        })
+    }
+
     async fn create_section(
         &self,
         ws: &str,
