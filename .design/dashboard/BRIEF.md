@@ -1,5 +1,7 @@
 # Moduo — Dashboard (Command Center) Brief
 
+> **History (2026-11-29):** this is the June 2026 pre-rebuild brief. The 8×4 Home rebuild (DB-1…DB-8, July 2026) superseded it, and the current plan is [.design/home-widgets/REPLAN.md](../home-widgets/REPLAN.md).
+
 > **Status:** Planned — replaces the throwaway `/grid` prototype (`src/features/dashboard/`, currently a redb-backed widget board). Supabase-first rebuild.
 > **Pairs with:** every module (consumes their widgets), [PRODUCT_BRIEF.md](../../docs/PRODUCT_BRIEF.md), [ROADMAP.md](../../docs/ROADMAP.md), [data-layers.md](../../docs/data-layers.md), [moduo-module-contract.md](../../docs/moduo-module-contract.md).
 

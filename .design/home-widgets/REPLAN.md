@@ -1,0 +1,430 @@
+# Home widgets: re-plan
+
+## Status (re-entry point)
+
+- **Round:** round 1 (the shape) was sent 2026-11-29. Calls H1–H15 await Maciej. No answers recorded yet.
+- **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef). The code cited here is at `origin/develop` 00bea2e90, because `origin/maciej` is 408 commits behind `origin/develop`. Syncing them is Maciej's call.
+- **Files:**
+  - `research/code-inventory.md`: Home today.
+  - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
+  - Prototype: the size-system artifact (link under H1).
+- **What this plan owns** in the Moduo mini-projects hub:
+  - widget renderers;
+  - the size system;
+  - the widget data contracts;
+  - the edit, arrange and configure model.
+- **Seams:**
+  - #2 dock/island reuses the compact sizes;
+  - #5 owns keys, including ⌘N on Home and the Home key;
+  - #6 owns theme tokens;
+  - #3 onboarding seeds the first page.
+- **Next:**
+  1. Maciej answers round 1.
+  2. Round 2: every widget at every size it supports, as prototype frames, plus states (empty, loading, stale, error, read-only, offline), the title row, the Pomodoro → Focus question, and config.
+  3. Round 3: reconcile with the code (20 shipped widgets).
+  4. The spec.
+- **The history this builds on:**
+  - `.design/dashboard/BRIEF.md` (June 2026) is the pre-rebuild brief. The 8×4 rebuild superseded it (masonry, fluid columns, finance tile), so it's history only.
+  - The ratified rebuild spec (19 decisions, DB-1…DB-8) was deleted from `specs/` on 2026-11-26. Read it with `git show 2b6eeef9c^:specs/dashboard-rebuild.md`.
+  - The decisions are in `docs/decisions/dashboard.md`.
+
+## 1. Where Home stands
+
+Home shipped on 2026-07-09 and has been polished since. The full detail is in `research/code-inventory.md`.
+
+**What's strong (keep):**
+- **The bounded grid.** A fixed 8×4 grid that never scrolls, with cells that stretch with the window. The composition stays identical at any window size; that was the rebuild's "one great moment".
+- **The engine.** Pure and fuzz-tested: push, compact, reject-never-wrap.
+- **Pages.** Dots in the bottom bar's left slot, Edit in the right slot, swipe and ←/→.
+- **Persistence.** One layout per person and workspace, cached on the device, last write wins.
+- **Widget data.** Fed from pure shapers per module, which already work as data contracts in all but name.
+- **Speed.** Since 2026-11-25, Home draws at once on a return.
+
+**What stands between today and "perfect in every size, and reusable as native widgets":**
+1. **Sizes are named, not designed.**
+   - Four spans: S 2×2, M 4×2, L 4×4, XL 8×2.
+   - A widget is one component that branches on a density word (compact, standard, expanded) and a row budget.
+   - Only Upcoming measures its real height.
+   - At 1024×700 a Small is ~242×282 px; at 2560×1440 the same Small is ~626×652. Nothing is drawn for either end.
+2. **No link to native sizes.**
+   - XL 8×2 has no native twin.
+   - The other three match WidgetKit only in proportion: Home's S is the pixel size of a native **large**, not a native small (H1).
+3. **Widgets break native rules:**
+   - lists scroll;
+   - Quick capture takes typing;
+   - config is inline.
+   That's fine on Home but can't port to a native widget as is (H3, H4).
+4. **No data contract.**
+   - Shapers return ad-hoc TypeScript shapes inside the app.
+   - Nothing in `supabase/functions/_shared/contracts/` describes a widget.
+   - Four widgets (Catch up, Pomodoro, Email, Soundspace) read their own module stores, against `.claude/rules/dashboard.md`.
+5. **No cross-module widgets yet.**
+   - The selling point ("the spine, rendered as tiles") is mostly single-module lists.
+   - The only cross-module tiles are Team (Tasks + Chat's now line), Activity, Recently linked and Pinned item.
+   - The old brief's Entity/hub tile was never built.
+6. **Pages are only more room.** They have no name (stored, never shown) and no purpose. "Users creating their own space for their workflows" has no handle yet (H6–H8).
+7. **The first run fills all 32 cells.** So the first "Add widget" always says "This page is full" (DF-15, open since July).
+
+## 2. Research in one page
+
+Sources and numbers are in `research/platforms-and-competitors.md`.
+
+- **WidgetKit sizes.** Small, medium, large and extra large (iPad and Mac only), plus accessory sizes for the Lock Screen and Watch. In units of half a small they are 2×2, 4×2, 4×4 and 8×4.
+
+  | Native size (pt) | Small | Medium | Large | Extra large |
+  | --- | --- | --- | --- | --- |
+  | Largest iPhone | 170×170 | 364×170 | 364×382 | none |
+  | iPad 1024×1366 | | | | 748×356 |
+
+  The HIG doesn't publish Mac sizes. Fantastical's Mac grid is 2x2, 2x4, 4x4, 4x8.
+- **Native widgets can't:**
+  - scroll;
+  - take text input;
+  - use a web view.
+- **Native widgets can:**
+  - deep-link anywhere;
+  - run App Intent buttons and toggles: one step, with parameters already filled in.
+- **Native refresh budget.** About 40–70 reloads a day. Taps on intents don't count.
+- **Native appearance.** Widgets get dimmed or monochrome on the Mac desktop ("vibrant"), and tinted or clear on iPhone and iPad (Liquid Glass). Meaning can never rest on colour alone.
+- **Android** allows scrolling lists, checkboxes and resizing between buckets. Its top widgets resize to 2×1 plus two of 1×1, 2×2, 4×2 and 4×4.
+- **Windows** caps touch targets: small 1, medium 2–3, large 3–4.
+- **Productivity apps.**
+  - Task widgets are a list plus a filter with checkbox completion, and drop the checkbox when small (Things, Todoist).
+  - Calendar widgets are built around **Up next**: the next event, a countdown and Join. They grow into a list plus a month (Fantastical).
+  - Desktop-first planners (Sunsama, Akiflow, Amie, Raycast, Itsycal) put their glance surface in the **menu bar**. Their actions there are join a meeting, complete a task and control a timer.
+  - Notion Home went from widgets to sections you can show, hide and reorder.
+  - Linear dashboards are insight blocks, Enterprise only.
+  - None of these products has cross-app tiles. That's Moduo's opening.
+- **Configuration** always happens on the widget ("Edit widget", Control-click), never on a separate settings page. That matches the ⋯ popover Home has.
+- **HIG warning.** A tile that looks like a widget but doesn't behave like one confuses people. Either Home tiles behave like native widgets, or they look clearly different (H3).
+
+## 3. Round 1: the shape
+
+Each call has options, a recommendation (★ = load-bearing) and why. Answer by number. Calls that reopen a ratified decision cite it.
+
+### H1 ★ The size system and how it maps to native widgets
+
+Today's sizes are S 2×2, M 4×2, L 4×4 and XL 8×2 on the 8×4 grid.
+
+**What a cell measures.** Cells are computed from the shell: 48 px bars, 16 px page padding, 8 px gaps.
+
+| Window | 1 cell | 2×1 | 2×2 (today's S) | 4×2 (today's M) |
+| --- | --- | --- | --- | --- |
+| 1024×700 (minimum) | 117×137 | 242×137 | 242×282 | 492×282 |
+| 1280×840 (desktop default) | 149×172 | 306×172 | 306×352 | 620×352 |
+| **1440×900** | **169×187** | **346×187** | **346×382** | **700×382** |
+| 2560×1440 | 309×322 | 626×322 | 626×652 | 1260×652 |
+
+**What that means at 1440×900:**
+- One cell ≈ native small (170×170).
+- 2×1 ≈ native medium (364×170).
+- 2×2 ≈ native large (364×382).
+- 4×2 ≈ native extra large (748×356).
+
+So by name today's S is a native small, but by pixels it's a native large.
+
+**Options:**
+- **(a) Keep the four sizes as Home-only.** Native widgets get their own designs, fed by the same data. Nothing changes on Home, but every widget gets designed twice and nothing carries over.
+- **(b) Map by name.**
+  - S = small, M = medium, L = large, and add 8×4 (the whole page) as extra large.
+  - Home's Small stays about 2× a native small in pixels.
+  - Its Home design (3+ rows) and its native design (one fact) are still two different drawings.
+- **(c) Map by pixels.** Add two sizes and rename by the native family each matches:
+
+  | New name | Span | Native match | Note |
+  | --- | --- | --- | --- |
+  | Small | 1×1 | small | new |
+  | Medium | 2×1 | medium | new |
+  | Large | 2×2 | large | today's S |
+  | Extra large | 4×2 | extra large | today's M |
+  | Big | 4×4 | none | Home only, today's L |
+  | Wide | 8×2 | none | Home only, today's XL |
+
+  - At 1440×900 the first four match native point sizes within about 5%. At the 1024 minimum they come out at iPad sizes.
+  - One drawing per size serves Home, the Mac desktop and later iOS.
+  - Small and Medium are also the compact sizes the dock/island asked for (seam #2).
+  - Existing layouts keep their spans; only the labels change.
+
+**Recommendation: (c).**
+- It is the only option where "perfect at every size" and "reusable as native widgets" become the same work.
+- It gives Home finer tiles. A one-fact widget such as Countdown, Next meeting or Focus timer stops wasting a 2×2.
+- The 8×4 grid and its engine already handle any span. Each size is just a table row.
+
+**Out of scope for H1.** The size picker shows shapes, not names, and the gallery and the shape icons come in round 2. **Prototype:** the size-system artifact, with frames per window size and variants a/b/c.
+
+### H2 ★ What a widget does with extra room on a big screen
+
+The same Large is 242×282 at 1024 and 626×652 at 2560 (2.6×). The ratified rule today (AC13) is that content follows the app's density and text size, and a bigger tile shows more rows.
+
+- **(a) More items.** Type stays at the app's text size; lists add rows and one-fact widgets gain whitespace.
+- **(b) Everything scales with the tile.** The design at 1440 is the master and zooms 0.7× to 1.8×. It looks identical everywhere but ignores the density setting, and type gets huge on a 27" screen.
+- **(c) Split by kind.** List widgets add rows (a). The hero value of a one-fact widget (the time, a countdown, the next meeting's start, a count) scales with the tile, with small and large limits.
+
+**Recommendation: (c).** Lists honour density, which is ratified and a customization value. A Small clock or countdown that keeps 14 px type in a 309×322 tile looks broken, and that's exactly the failure Maciej called out. StandBy and Windows both scale hero values.
+
+### H3 ★ What a widget can do: glance, act, or full mini-app
+
+Native widgets allow only links plus one-step buttons and toggles. Home today also allows typing (Quick capture, inline setup), scrolling lists and mixing controls (Soundspace).
+
+- **(a) Native rules everywhere.**
+  - Allowed: show; every row opens something; one-step, reversible actions with no input (complete a task, join a meeting, start or stop the Focus timer, tick a habit).
+  - Everything else opens the module.
+- **(b) Home is richer.** Typing, scrolling and multi-step flows are fine on Home, and a native version is a cut-down cousin.
+- **(c) Native core plus Home extras.** Every widget has a core that obeys (a), so it ports as is. On Home it may add extras that the core doesn't depend on:
+  - typing in Quick capture;
+  - inline setup;
+  - the Soundspace mixer;
+  - a right-click menu.
+  - A native widget drops the extras. Quick capture becomes a button that opens capture.
+
+**Recommendation: (c).**
+- It keeps Home's best moments: type a task without leaving Home.
+- It guarantees every widget has a native form.
+- It answers the HIG warning: the core behaves like a widget, and the extras sit where a native widget simply has nothing.
+- Who wants this outside the target group: everyone. It is the "knock out the small stuff from Home" job.
+
+### H4 Scrolling inside widgets
+
+Reopens part of assumption 11 / MOD-163: a vertical wheel scrolls a widget's list today.
+
+- **(a) Keep scrolling lists.**
+- **(b) No scrolling.** A widget shows what fits and ends with a quiet "4 more" row that opens the module (or the right panel, H5). Bigger sizes show more.
+- **(c) Scroll only at Big and Wide**, the Home-only sizes.
+
+**Recommendation: (b).**
+- **New evidence:**
+  - Native widgets can't scroll, so (a) never ports.
+  - A scrolling tile hides how much is there.
+  - Every widget already has a row budget (Upcoming measures its real height), so this is a small step.
+- **Risk:** Habits and Soundspace at Small or Medium need a "more" pattern. Round 2 draws them.
+
+### H5 ★ What clicking an item in a widget does
+
+Home is full-bleed with no side panels (ratified in DB-2 and the 2026-07-09 chrome decision). Today a click navigates to the module.
+
+- **(a) Keep it.** A click opens the item in its module; ← returns to Home.
+- **(b) Home gains a right panel**, closed by default, using the same item views every module's right panel has:
+  - Clicking a task, event, note, thread or person opens it there.
+  - The 8×4 grid narrows and the composition stays put, because cells already stretch.
+  - Its toggle sits in the bottom bar's right slot next to Edit, as in every other module (3×3 rule).
+- **(c) A peek card** anchored to the widget, with the main actions and "Open in Tasks". This is new UI that no other module uses.
+
+**Recommendation: (b).**
+- The job Home exists for is "let me knock out the small stuff without leaving Home". (b) does that with views that already exist (the right-panel view registry and the "← item" stack).
+- It restores the 3×3 shape on Home instead of keeping Home the exception.
+- **Risks:**
+  - The right slot gets two controls.
+  - At a 1024 window with the panel open, cells shrink to about 80 px wide, so a Small gets tight there. The prototype in round 2 checks it.
+
+### H6 ★ Pages as spaces: a page can be about something
+
+Today a page is just more room.
+
+- **(a) Keep pages as plain room.**
+- **(b) A page can have a scope:** one project, one client (contact or company), one person, or one tag.
+  - Every widget on that page follows the scope unless set otherwise.
+  - A "Client: Acme" page shows Acme's tasks, the next Acme meeting, recent mail from Acme people, Acme notes and the Acme chat.
+  - Moving a widget between pages re-scopes it.
+- **(c) (b), plus a page can be shared** with the workspace as a team page that everyone sees the same way.
+
+**Recommendation: (b) now, (c) later** (it needs layout ownership and permissions).
+- (b) is the "users creating their own space for their workflows" handle.
+- It's what no competitor can do, because their widgets each read one app.
+- An agency (the first user) gets a page per client, a freelancer a page per project, a student a page per course.
+- Who wants this outside the target group: anyone who juggles more than one area of life.
+
+### H7 Page names
+
+Reopens "named-page UI out of scope v1". The name is already stored.
+
+- **(a) Dots only.**
+- **(b) Names on demand.**
+  - The name shows on hovering a dot, and for about a second after switching pages.
+  - It's set in edit mode.
+  - A scoped page (H6) defaults to its scope's name.
+- **(c) Replace the dots with a page switcher** that shows the names.
+
+**Recommendation: (b).** It stays as quiet as today, and the names matter once pages have scopes. (c) adds chrome Home doesn't need.
+
+### H8 First run and page templates
+
+DF-15 is open: today's default fills the page.
+
+- **(a) One curated default page**, with two cells left free.
+- **(b) Starter pages by role**, offered at first run (seam #3 onboarding) and in "Add page": Agency, Freelancer, Student, Founder, Personal.
+- **(c) (b), plus "Save this page as a template"** for the workspace.
+
+**Recommendation: (b).** The brief's great moment is that Home is useful on second zero, and role pages make it so without a blank canvas. (c) can come with team pages (H6c).
+
+### H9 Stacks (several widgets in one slot that cycle)
+
+- **(a) Never.**
+- **(b) Later.** The layout format keeps room for it.
+- **(c) Now.**
+
+**Recommendation: (b).** On a non-scrolling, bounded grid stacks are tempting, but they hide content, and their vertical swipe collides with lists and the sideways page swipe. Revisit after dogfooding scoped pages, which solve the same "not enough room" problem more visibly.
+
+### H10 ★ The cross-module widgets: the selling point
+
+Pick the first wave, about four. All of these read the spine (links, people and projects across modules), so only Moduo can show them.
+
+1. **Today, one timeline.** Meetings, scheduled task blocks and what's next in Focus on one day line, with Join and check-off. It grows from the existing Calendar Today, which shows tasks only as chips.
+2. **Meeting prep.** The next meeting, plus who's in it (contacts), the notes linked to it, open tasks with those people, the last mail thread with them and the chat with them. It appears about 30 minutes before.
+3. **Waiting on.** Everything where the ball is in someone else's court: tasks marked waiting, mail awaiting a follow-up, questions you asked in chat with no reply. Each shows its age, with one-tap "Nudge" (opens a reply) or "Done".
+4. **Client / project hub.** The old brief's Entity tile, grown from Pinned item: the next meeting, open and overdue tasks, the last mail, recent notes, unread chat and files for one client or project. It's the natural centrepiece of a scoped page (H6).
+5. **For me.** Everything addressed to you: assigned tasks, @mentions in chat and comments, mail that needs your reply. **Risk:** it overlaps notifications, Activity and Chat's "addressed to me", so it needs a clear line between them.
+6. **Week ahead.** Per day: meeting hours, task estimates and free time, as a quiet load bar. It's for time-blocking people.
+7. **Team now** (exists: Team load plus Chat's now line). Keep it and redraw it to the new sizes.
+
+**Recommendation: 1, 2, 3 and 4 first.** They are the four that answer "where do things stand" across modules for an agency or a freelancer. 4 depends on H6. 5 waits until the notifications/Activity line is settled. 6 waits until Calendar v2's time-blocking lands.
+
+### H11 The per-module widget menu
+
+Strike or add. Sizes use H1(c) names. ◆ = a candidate for a native widget.
+
+| Module | Widget | Status | Sizes | Notes |
+| --- | --- | --- | --- | --- |
+| Tasks | Focus (what's next, check off) ◆ | keep (today "Tasks") | Medium, Large, Extra large | Small = the next task only |
+| Tasks | Upcoming | keep | Large, Extra large, Big | |
+| Tasks | Project progress ◆ | new | Small, Medium, Large | open vs done, next due |
+| Tasks | Time this week | keep | Small, Medium, Large | |
+| Tasks | Team | keep | Large, Extra large, Big | cross-module with Chat |
+| Tasks | Quick capture ◆ | keep | Small (button), Medium (field) | native: a button; ⌘N is #5's call |
+| Calendar | Up next ◆ | new | Small, Medium | the next event, countdown, Join |
+| Calendar | Today | keep, becomes H10.1 | Extra large, Wide | |
+| Calendar | Agenda ◆ | new | Large, Big | the next days |
+| Calendar | Month ◆ | new | Large | dots on busy days |
+| Notes | Recent | keep | Medium, Large | |
+| Notes | Pinned note ◆ | new | Large, Big | shows the note's content and checklists, checkable |
+| Mail | Inbox | keep | Extra large, Big | desktop engine |
+| Mail | Follow-ups | folds into H10.3 | | |
+| Contacts | Needs attention + Reconnect | merge into "People to reach" | Medium, Large | two lists today |
+| Chat | Catch up | keep | Medium, Large | |
+| Focus | Focus timer ◆ | rename of Pomodoro | Small, Medium | also a menu-bar Control natively |
+| Spine | Activity, Recently linked | keep | Large, Big | |
+| Spine | Pinned item | grows into H10.4 | | |
+| Personal | Clock, Weather, Countdown ◆ | keep | Small, Medium | hero values scale (H2c) |
+| Personal | Habits ◆ | keep | Medium, Large | |
+| Personal | Soundspace | keep | Medium, Large | Home extra (H3c) |
+
+**Recommendation:** approve the table as the round-2 drawing list. Round 2 draws each row at each listed size.
+
+### H12 Native widgets: what and when
+
+Mike's native Mac app (GPUI, approved 2026-11-28) ports Home at step 9 of 13. There is no iOS app.
+
+- **(a) Design for native now, build native with the native app's Home.** The first native widgets:
+  - Up next;
+  - Focus (what's next);
+  - the Focus timer (also as a menu-bar Control);
+  - Quick capture (as a button);
+  - Today.
+- **(b) Ship Mac widgets earlier, inside today's Tauri app.** That needs a SwiftUI widget extension in the Tauri bundle. It's unresearched, and the call is Mike's on cost.
+- **(c) Wait for an iOS app.**
+
+**Recommendation: (a).** Everything in this plan (sizes, contracts, the native core) makes the later port a renderer, not a redesign. Spending now on a Tauri extension that the native app will replace buys little. The ◆ list in H11 is the native backlog.
+
+### H13 The dock/island reuses Small and Medium
+
+This is a seam with #2, which asked for a compact size below S of about 300×56 to 300×120.
+
+- **(a) Yes.** If H1(c) passes, Small (1×1) and Medium (2×1) are the compact sizes. Their renderers draw without the grid, so the dock shows the same Up next, Focus timer and next task as Home, at its own height.
+- **(b) No.** The dock draws its own rows and only borrows the data.
+
+**Recommendation: (a).** One drawing per widget size, everywhere.
+
+### H14 ⌘N on Home and the Quick capture widget
+
+This is a seam with #5. Its call 6 recommends that ⌘N on Home opens the capture bar, so the widget stops claiming ⌘N.
+
+- **(a) Agree.** The widget stays and keeps its own field, but ⌘N is the bar's everywhere.
+- **(b) The widget keeps ⌘N on Home.**
+
+**Recommendation: (a).** One key, one meaning, app-wide.
+
+### H15 Order of work
+
+- **(a)** Size system and widget kit first. Then redraw the 20 shipped widgets at every size they support. Then the H10 cross-module wave. Then native with the native app.
+- **(b)** The cross-module wave first, on today's sizes, and redraw later.
+
+**Recommendation: (a).** A cross-module widget drawn on the old sizes would be drawn twice. The kit work is mostly design plus a table change in the engine.
+
+## 4. Principles: agent's proposals, revisitable
+
+Building agents follow these unless Maciej changes them. Say if you disagree with any.
+
+- **P1. Every supported size is drawn, never stretched.** A widget lists its sizes; each size has its own frame in the prototypes and its own layout in code. A rejected alternative is a fluid layout that "adapts".
+- **P2. Meaning never rests on colour alone.**
+  - Widgets survive monochrome (the Mac desktop's dimmed widgets, iOS tinted and clear).
+  - Status uses shape, weight or text as well as colour.
+  - No red as decoration.
+  - Theme tokens only (seam #6).
+- **P3. Every row is a link.**
+  - The title row opens the module, or the scope on a scoped page.
+  - Text never goes below 11 px.
+  - Hit targets are at least 28 px tall at the densest setting.
+- **P4. Quiet by default.**
+  - No counts that repeat what the module already shows.
+  - No "·" in UI copy.
+  - No summary lines nobody asked for.
+  - "Updated 10:42" shows only when the data is stale or offline.
+- **P5. One fact, one place.** A widget never re-implements a module's editor; anything that needs more than one step opens the item (H5).
+
+## 5. Architecture: proposal, for Mike
+
+These are the agent's choices on the systems side. They are recorded for Mike to confirm or change, and are not Maciej's calls.
+
+- **A widget is five parts:**
+  - a **definition** (id, owner module, sizes, config schema, permission lane);
+  - a **data contract** (a versioned `WidgetSnapshot` shape per widget kind);
+  - a **shaper** (a pure function from module data to the snapshot);
+  - **renderers** (one per size; React now, GPUI and SwiftUI later);
+  - **actions** (a closed vocabulary).
+  - Today's shapers (`tasks/home.ts`, `calendar/today.ts`, `email/widget.ts`, …) become the shapers almost as they are.
+- **The contracts** live in `supabase/functions/_shared/contracts/widgets/` (AGENTS.md rule 4).
+  - Widget kinds and action kinds are closed vocabularies there.
+  - Proposed shape: `{kind, size, generatedAt, staleAfter, state: ok|empty|signedOut|error|noAccess, payload, actions[], links}`.
+  - The renderer environment is `{size, density, textSize, renderingMode: full|accented|vibrant, redacted, theme}`.
+  - Rejected: renderers reading module stores directly. That's today's pattern, and it can't run outside the app.
+- **Actions** map one to one onto existing module intent ops:
+  - `task.complete`
+  - `focus.toggle`
+  - `calendar.join`
+  - `habit.tick`
+  - `capture.open`
+  - Natively, each becomes one App Intent. No new write paths.
+- **Where snapshots come from:**
+  - **Home:** in the client from the shared workspace store and runtime reads, as today. The four widgets that read their own stores move onto the shared sources.
+  - **Native widgets:** the native app writes snapshots into the App Group on each sync and reloads the timelines. The widget extension falls back to a snapshot endpoint (an edge function running the same pure shapers) when the app isn't running.
+  - WidgetKit push (macOS/iOS 26) can follow.
+  - The native-tasks spec already ports the Tasks shapers to Rust (`tasks-core`), so the native app can shape locally.
+- **The layout** stays the one JSONB blob in `dashboard_layouts`. It becomes version 2:
+  - the new spans (H1);
+  - `page.scope` (H6);
+  - `page.name` shown (H7);
+  - room for `stack` (H9).
+  - Version 1 sanitizes forward on read. The spans are unchanged, so no data is lost.
+- **Open for Mike:**
+  - How a GPUI or Tauri app bundles a SwiftUI widget extension and an App Group.
+  - The snapshot endpoint's auth and load: Apple warns that fixed-time reloads stampede servers.
+  - Whether the edge function and the Rust core share the shapers through tests or through code.
+
+## 6. Answers
+
+Each call's answer goes here in Maciej's words, under its number, before any reply.
+
+- H1: (pending)
+- H2: (pending)
+- H3: (pending)
+- H4: (pending)
+- H5: (pending)
+- H6: (pending)
+- H7: (pending)
+- H8: (pending)
+- H9: (pending)
+- H10: (pending)
+- H11: (pending)
+- H12: (pending)
+- H13: (pending)
+- H14: (pending)
+- H15: (pending)
