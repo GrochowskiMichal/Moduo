@@ -226,9 +226,9 @@ export function useV4Work(a: UseV4WorkArgs) {
     const run = () =>
       void rowsOf(ids).then(async (rows) => {
         try {
-          const undo = await port.link(rows, target);
+          const { undo, failed } = await port.link(rows, target);
           bumpThreadLinks();
-          undoToast(linkedToast(rows.length, target.label), {
+          undoToast(linkedToast(rows.length - failed, target.label, failed), {
             id: "mail-linked",
             onUndo: () => void undo().then(bumpThreadLinks, () => {}),
           });

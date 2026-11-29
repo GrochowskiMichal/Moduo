@@ -48,14 +48,17 @@ export type V4PostInput = {
   senders: readonly string[];
 };
 
+export type V4LinkResult = { undo: () => Promise<void>; failed: number };
+
 export type V4WorkPort = {
   teammates(): Promise<V4Teammate[]>;
   places(): Promise<V4ChatPlace[]>;
   /** The teammate's task, linked to the email; resolves with its Undo. */
   assign(row: MailThreadRow, input: V4AssignInput): Promise<() => Promise<void>>;
   post(rows: MailThreadRow[], input: V4PostInput): Promise<void>;
-  /** Links every row to the target; resolves with one Undo for all of them. */
-  link(rows: MailThreadRow[], target: V4DropTarget): Promise<() => Promise<void>>;
+  /** Links every row to the target; resolves with one Undo for the rows it linked and how
+   *  many it couldn't link, and throws when it linked none. */
+  link(rows: MailThreadRow[], target: V4DropTarget): Promise<V4LinkResult>;
   /** The email as a registry item for Quick capture's offer (subject and sender only). */
   captureRef?(row: MailThreadRow): Promise<{ type: string; id: string } | null>;
   /** The lab's own targets for an email, when it draws them (the fixture). */
@@ -84,8 +87,9 @@ export function emailsLabel(rows: readonly Pick<MailThreadRow, "subject">[]): st
 }
 
 /** "Linked 2 emails to Hero photos". */
-export function linkedToast(n: number, label: string): string {
-  return `Linked ${n === 1 ? "1 email" : `${n} emails`} to ${label}`;
+export function linkedToast(n: number, label: string, failed = 0): string {
+  const linked = `Linked ${n === 1 ? "1 email" : `${n} emails`} to ${label}`;
+  return failed > 0 ? `${linked}. Couldn't link ${failed} more.` : linked;
 }
 
 /** The newest sender who isn't you. */
@@ -249,11 +253,15 @@ export function createRuntimeWork(d: {
     },
     async link(rows, target) {
       const label = target.label;
-      const done = await Promise.all(
+      const tries = await Promise.allSettled(
         rows.map((r) => spine.link(r, { ...target.entity, label }, { bare: true })),
       );
-      return async () => {
-        await Promise.all(done.map((x) => x.undo()));
+      const done = tries.flatMap((t) => (t.status === "fulfilled" ? [t.value] : []));
+      const refused = tries.find((t) => t.status === "rejected");
+      if (done.length === 0 && refused) throw refused.reason;
+      return {
+        undo: async () => void (await Promise.all(done.map((x) => x.undo()))),
+        failed: tries.length - done.length,
       };
     },
     captureRef: (row) => spine.refFor(row),

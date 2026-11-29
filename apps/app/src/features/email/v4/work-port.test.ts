@@ -10,7 +10,7 @@ import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import type { ChatRuntime } from "../../chat/model";
 import { createMailSpineCommands, type MailSpinePort } from "../commands/spine";
-import { createRuntimeWork } from "./work-port";
+import { createRuntimeWork, linkedToast } from "./work-port";
 
 const row = (id: string): MailThreadRow => ({
   threadId: id,
@@ -30,7 +30,7 @@ const row = (id: string): MailThreadRow => ({
   snoozedUntilMs: null,
 });
 
-function spineWith(log: string[]) {
+function spineWith(log: string[], refuse: readonly string[] = []) {
   let n = 0;
   const port: MailSpinePort = {
     upsertRef: async (t) => ({ id: `ref-${t.threadId}`, created: true }),
@@ -42,7 +42,11 @@ function spineWith(log: string[]) {
     createEvent: async () => ({ id: "e" }),
     deleteEvent: async () => {},
     isLinked: async () => false,
-    createLink: async (i) => (log.push(`link ${i.source.id}>${i.target.id}`), { id: `l${++n}` }),
+    createLink: async (i) => {
+      if (refuse.includes(i.source.id)) throw new Error("refused");
+      log.push(`link ${i.source.id}>${i.target.id}`);
+      return { id: `l${++n}` };
+    },
     deleteLink: async (id) => void log.push(`-${id}`),
     resolveContactId: () => null,
   };
@@ -61,6 +65,13 @@ function chatWith(sent: unknown[], fail = false) {
     },
   } as unknown as ChatRuntime;
 }
+
+const HERO = {
+  kind: "task" as const,
+  entity: { type: "task", id: "hero" },
+  label: "Hero photos",
+  meta: "Fri",
+};
 
 describe("the real Discuss in chat and drop", () => {
   it("posts to a person's direct message with the sender, subject, reference and excerpt", async () => {
@@ -111,14 +122,41 @@ describe("the real Discuss in chat and drop", () => {
       workspaceId: "ws",
       teammates: [],
     });
-    const undo = await work.link([row("a"), row("b")], {
-      kind: "task",
-      entity: { type: "task", id: "hero" },
-      label: "Hero photos",
-      meta: "Fri",
-    });
+    const { undo, failed } = await work.link([row("a"), row("b")], HERO);
+    expect(failed).toBe(0);
     expect(log).toEqual(["link ref-a>hero", "link ref-b>hero"]);
     await undo();
     expect(log.filter((l) => l.startsWith("-"))).toHaveLength(2);
+  });
+
+  it("a drop that links only some emails keeps their Undo and counts the rest", async () => {
+    const log: string[] = [];
+    const work = createRuntimeWork({
+      spine: spineWith(log, ["ref-b"]),
+      chat: null,
+      workspaceId: "ws",
+      teammates: [],
+    });
+    const { undo, failed } = await work.link([row("a"), row("b"), row("c")], HERO);
+    expect(failed).toBe(1);
+    expect(log).toEqual(["link ref-a>hero", "link ref-c>hero"]);
+    await undo();
+    expect(log.filter((l) => l.startsWith("-"))).toHaveLength(2);
+    // Nothing linked: it throws, as a drop that failed outright does.
+    await expect(
+      createRuntimeWork({
+        spine: spineWith([], ["ref-a"]),
+        chat: null,
+        workspaceId: "ws",
+        teammates: [],
+      }).link([row("a")], HERO),
+    ).rejects.toThrow("refused");
+  });
+
+  it("says what linked and what didn't", () => {
+    expect(linkedToast(2, "Hero photos")).toBe("Linked 2 emails to Hero photos");
+    expect(linkedToast(2, "Hero photos", 1)).toBe(
+      "Linked 2 emails to Hero photos. Couldn't link 1 more.",
+    );
   });
 });

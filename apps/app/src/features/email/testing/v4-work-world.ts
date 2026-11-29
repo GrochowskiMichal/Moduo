@@ -133,8 +133,11 @@ export function createFixtureWork(scenario: readonly string[]): V4WorkPort {
     async link(rows, target) {
       const made = rows.map((r) => ({ threadId: r.threadId, target: target.label }));
       log.links.push(...made);
-      return async () => {
-        log.links = log.links.filter((x) => !made.includes(x));
+      return {
+        undo: async () => {
+          log.links = log.links.filter((x) => !made.includes(x));
+        },
+        failed: 0,
       };
     },
     dropTargets: (threadId) => (threadId === "v4:t1" ? anaTargets() : null),
