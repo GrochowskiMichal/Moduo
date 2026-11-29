@@ -1,10 +1,11 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 2 sent, about DI3 only. Maciej answered DI1 and DI2 and proposed a new DI3 (the island in the bottom bar, Search and New in the top bar); he asked to settle DI3 before the rest. Nothing is built.**
+> **Status (2026-11-29): round 3 sent. DI1, DI2 and DI3 (all seven parts) are answered; the rest are reworded around them, with one new call (DI18). Nothing is built.**
 >
-> - **Answered:** DI1 (a + b), DI2 (e on by default, d opt-in). Answers sit under each call.
-> - **Open now:** DI3.1–DI3.7 (his bottom-bar idea, worked through). Artifact: https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html), keys 1–9, V cycles states; frame 6 measures the 1024 px fit live).
-> - **Waiting on DI3:** DI4, DI5. **Open but parked until DI3 lands:** DI6–DI17. DI6, DI13, DI15 and DI17 were written for the notch host, which DI2 dropped; they get reworded for the menu bar and edge rail when they come back.
+> - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
+> - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
+> - **Open now (round 3):** DI5, DI6, DI7, DI8, DI9, DI10, DI11, DI14, DI15, DI16, DI17 and the new DI18 (which tools the desktop dock has). Artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD ([`prototypes/round-3.html`](./prototypes/round-3.html), keys 1–7).
+> - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
 > - **Seams:** hand-over note for #1 Settings, #5 cmd+K/N, #6 Themes, #7 Nav, #8 Home widgets in the hub's shared notes folder (`dock-island-seams.md`), summarized in §7. DI3.1 touches #5 and #7 directly.
@@ -137,12 +138,16 @@ What it touches, so nothing is overturned by accident:
 
 **Recommendation: a.** The top bar stops changing shape, the island gets the bar's width instead of 72 px, and live status at the bottom of a window is a place people already read (a code editor's status bar, a music app's player, a voice app's "connected" panel). Modes already sit there, and they are also "what's going on now", so the bottom bar's meaning gets clearer, not muddier. The honest cost: Search and New act on the module you're in, so two module-aware buttons sit in the global row. #5's bar shows its scope when it opens, which keeps that clear. b keeps today's rules but gives up the clean split you described.
 
+**Maciej, 2026-11-29: a.** Principle 48b now reads: the top bar is where you go and what you start; the bottom bar is what's going on (live things, the view's modes, the panel toggles).
+
 ##### DI3.2. Search and New in the top bar: where and how?
 
 - **a)** Two icons at the start of the right group: Search, New, then Help, bell, you (frame 2). Name and key in the tooltip, like today's bottom icons.
 - **b)** Search as a wide "Search ⌘K" field on wide windows, an icon at 1024 px.
 
 **Recommendation: a.** It fits the 1024 px minimum (frame 6) and looks the same at every width. A field needs about 160 px that only wide windows have, and a control that changes form with the window is one more thing to learn.
+
+**Maciej, 2026-11-29: a, reordered and with Help replaced:** *"+ should be first, search second, help should be moved under the profile menu and replaced with a bug reporter, then notifications."* So the right group reads **New, Search, Report a bug, bell, you** (same five buttons, so the 1024 px fit holds: frame 4 of round 3). Help becomes a submenu in your menu above Settings. Agent's choice, revisitable: the submenu keeps Docs, Keyboard shortcuts, What's in Tasks and Contact support; Report a bug leaves Help because it has its own button, which opens today's form directly. Rejected: a Help row that opens the old dropdown (two clicks for the same thing).
 
 ##### DI3.3. Quick capture's button doesn't fit. What happens to it?
 
@@ -152,12 +157,16 @@ What it touches, so nothing is overturned by accident:
 
 **Recommendation: a.** One button per verb (Search, New), and the key stays for people who use it. Help is the first thing a new person looks for, so it keeps its own button. If you take #5's call 4 a, this call disappears.
 
+**Maciej, 2026-11-29:** *"quick capture makes no sense with the changes to cmd+k and cmd+n that I have in mind. I think we can remove it or lose its button, whichever is better. That will probably be decided in the rethink session for those."* Handed to #5 (their call 4). Either way it has no button.
+
 ##### DI3.4. What does the island show when nothing is live?
 
 - **a)** The dock's tools as quiet icons, each growing in place into its live form when it runs (frame 2, "Nothing live" then "Focus running"). The bar looks about as calm as today's three icons.
 - **b)** Nothing: the island appears only when something is live.
 
 **Recommendation: a.** You picked a tool dock (DI1 b), and it needs a resting place. "A tool grows into its live state" is one rule that covers the dock and the island, and it's the same unit the menu bar and the edge rail draw (frame 8). Which tools, and their order, is DI8; the five in the prototype are placeholders.
+
+**Maciej, 2026-11-29: b in the app.** *"The dock was supposed to be a way to interact with important stuff when Moduo is minimized, like notes, agenda, focus mode tasks and so on."* So the bottom bar's centre is empty until something is live, and DI1's tool dock lives on the desktop (menu bar and side dock), not in the app. Which tools: DI18.
 
 ##### DI3.5. When a mode holds the bottom bar's centre (Inbox triage, multi-select), where does the island go?
 
@@ -166,12 +175,16 @@ What it touches, so nothing is overturned by accident:
 
 **Recommendation: a.** It fits at 1024 px with the full six-action triage row (53 px spare). Hiding it loses the timer and the meeting countdown exactly when you're heads-down triaging.
 
+**Maciej, 2026-11-29: a.**
+
 ##### DI3.6. Look: one capsule, or flat like today's timer?
 
 - **a)** One capsule on the panels' card colour with their border (frame 7).
 - **b)** Flat: no box until hovered, like today's Focus timer.
 
 **Recommendation: a.** The island becomes a thing you can point at and name, and it's the same object that opens upward, sits in the menu bar's popover and stands on the edge rail. It uses the panels' own colour and border, so no new surface token. b is calmer, but three live things read as loose words.
+
+**Maciej, 2026-11-29, a new option c:** *"Each thing with its own beautiful and clean capsule. I think it would help quickly identifying how many things we have running at the same time at a glance."* Each live thing is its own capsule (the panels' card colour and border, fully rounded, 32 px tall), 6 px apart. Drawn in round 3, frame 1.
 
 ##### DI3.7. Opening: one card per slot, or one list for everything?
 
@@ -180,131 +193,146 @@ What it touches, so nothing is overturned by accident:
 
 **Recommendation: a.** The click lands on the thing you meant, and each card has room for the links that make it Moduo's. On Home the card sits over the grid only while open, like the bell's panel, so Home's no-floating-overlays rule (about controls that stay over widgets) doesn't apply (frame 5). Hover or click is DI6, after this.
 
+**Maciej, 2026-11-29: a.**
+
 **Found while drawing (not a call yet):** on Home, the Up next and Focus widgets can show the same thing as the island. It's worth a rule later ("a slot rests while its widget is on screen") or nothing at all; I'll bring it back with DI8.
+
+## 5b. Round 3 (after DI3): the rest, reworded
+
+DI3 is settled: live things are **capsules** in the bottom bar's centre (one each), and the **dock** is a desktop thing for when Moduo is minimized, in the menu bar (on by default) and as a side dock on the screen's edge (opt-in). Prototype: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD ([`prototypes/round-3.html`](./prototypes/round-3.html), keys 1–7). Calls keep their round-1 numbers; round-1 wording is in git history (3812ee612). Settled ones say so and why.
 
 ### DI4. What happens to the Focus timer (Tasks 96)?
 
-**Waits on DI3** (Maciej, 2026-11-29). If DI3.1 is a, the Focus timer becomes the island's Focus slot in the bottom bar, and the original options below no longer apply as written.
+**Settled by DI3.1 and DI3.6** (consequence, noted by the agent): the timer becomes the Focus capsule in the bottom bar, keeping its look (dot, clock, pause on hover, click opens its card; "Open Focus" in the card). The task's name sits beside the clock, since the bottom bar has room. Tasks 96's top-bar placement is replaced.
 
+### DI5. How many capsules show, and in what order?
 
-- **a)** It becomes the capsule's first item, with the same look (dot, clock, hover pause). With only Focus running, the capsule looks exactly like today's timer; it gains siblings when something else is live.
-- **b)** The Focus timer stays its own chip, exactly as Tasks 96 drew it; the capsule sits to its left for everything else.
+Round 3, frame 1 ("Six live") and frame 4 (1024 px).
+- **a)** Up to four, then a "+2" capsule that opens a list of the rest. A fixed order that never reshuffles while you look: sync trouble, a call, a meeting within 10 minutes, Focus, an agent that needs you, an agent working, Soundspace.
+- **b)** Up to three, same order.
+- **c)** All of them, each shrinking to its compact form when they don't fit.
 
-**Recommendation: a.** Tasks 96's look survives untouched in the common case, and one capsule fits the 1024 px minimum better than three chips.
+**Recommendation: a.** Four fit the 1024 px window with room to spare (measured, 285 px free), and four is about what you can count at a glance, which is why you wanted separate capsules. A fixed order means a capsule never jumps when another one starts.
 
-### DI5. At rest, how many live things show?
+### DI6. The side dock at rest: visible, hidden, or your choice?
 
-**Waits on DI3** (Maciej, 2026-11-29). With the island in the bottom bar there is room for several side by side (frame 2, "Four live"), so this comes back as "how many before the rest fold into +N, and in what order".
+The in-app capsules open on click (DI3.7) and the menu bar opens on click (as every menu-bar item does). The side dock is the open question.
+- **a)** Hidden to a thin handle at the screen edge; touching the edge slides the rail out; clicking an icon opens its panel.
+- **b)** Always visible as a slim rail; clicking an icon opens its panel.
+- **c)** Yours, as in Poffle: drag the rail inward to pin it visible, drag it again to hide it to the handle. Starts hidden.
 
-- **a)** One, the most urgent (like iOS's minimal state).
-- **b)** Up to two, one on each side (like the Dynamic Island's two halves; frame 3 "Live").
-- **c)** All of them, as icons.
-
-**Recommendation: b**, with a fixed order: a call, then a meeting starting within 10 minutes, then Focus, then an agent that needs you (agent sessions' existing "needs you" state), then Soundspace. Nothing live means nothing shown: the desktop island hides and the capsule is absent.
-
-### DI6. Does it open on hover or on click?
-
-- **a)** Hover opens after a short delay, moving away closes, a click pins it open.
-- **b)** Click only.
-- **c)** Hover at the notch, click in the top bar.
-
-**Recommendation: c.** The top bar is dense with tooltips and menus, so hover-open there would flicker; at the notch nothing else lives, and the notch apps people like are hover-first. A key (owned by #5) opens either.
+**Recommendation: c.** Pinned suits a big screen, hidden suits a laptop, and dragging is how Poffle (your reference) does it. Panels open on click, never on hover, because a panel you type into must not open by accident (the notch apps' top complaint).
 
 ### DI7. Motion: keep brand rule 53?
 
-The Dynamic Island's feel comes from a springy grow. Rule 53 says fade + micro-blur, ≤320 ms, no bounce.
-- **a)** Keep rule 53: the island grows with a plain ease-out and a fade, no overshoot.
-- **b)** An exception for the island only: a soft spring with a slight overshoot.
+Unchanged from round 1. A capsule appearing, a card rising and the side dock sliding out are the moments.
+- **a)** Keep rule 53: fade with a short grow, ≤320 ms, no bounce.
+- **b)** An exception for these: a soft spring with a slight overshoot.
 
-**Recommendation: a.** "Things arrive, they don't perform" is what makes Moduo read calm; the shape change is the moment, the bounce isn't needed.
+**Recommendation: a.** "Things arrive, they don't perform."
 
-### DI8. Which Moduo-only things go in v1?
+### DI8. Which live things get a capsule in v1?
 
-From §4 (pick any):
-1. Next meeting with its context. 2. Focus with its context. 3. The shelf that files. 4. Agents at work. 5. Meeting follow-through. 6. Replies to what you're waiting on. 7. A call in progress. 9. Capture from anywhere (DI11).
+1. Focus, with its task's linked thread and note in the card.
+2. The next meeting, from 10 minutes before until it ends, with Join and its linked note, the attendees' open tasks and the last thread in the card.
+3. Agents at work ("Claude, step 3 of 5"), and "needs you".
+4. Soundspace, while playing.
+5. Sync trouble ("Offline, 2 waiting"), which leaves the top bar (DI3).
+6. Replies to what you're waiting on ("Anna replied"), for a while after it arrives.
+7. Meeting follow-through: after a meeting ends, "Wrap up" (its note, action lines as linked tasks) for a while.
+8. A call in progress (when Calls ships).
 
-**Recommendation: v1 = 1, 2, 3, 4. Next = 5, 6. 7 when Calls ships.** 1–4 run on data that exists today; 5 and 6 need new rules worth their own round. Outside the first users: 1 and 2 are for everyone; 4 mostly for developers.
+**Recommendation: v1 = 1–5, next = 6 and 7, 8 with Calls.** 1–5 run on data and engines that exist today; 6 and 7 need new rules worth their own round.
 
-### DI9. Tiles from Home in the island? (seam with #8)
+### DI18. Which tools are in the desktop dock in v1? (new)
 
-- **a)** No tiles. The island holds live things, the shelf and capture.
-- **b)** An optional "Today" pane in the open island, made of small widgets you pick (agenda, today's tasks, weather), drawn by #8's renderers at a new compact size.
+The dock is for when Moduo is minimized (your DI3.4 answer). The same tools in the menu bar's popover and the side dock (frames 5 and 6). The live capsules sit at the top of the popover too.
+1. Agenda: today's events, Join on the next one.
+2. Focus: the running task, Pause, Done and next, the queue.
+3. Today: today's tasks; tick them off.
+4. Notes: a quick scratch note, then your pinned and recent notes.
+5. New: a task or note, through #5's ⌘N bar.
+6. Shelf: drop files or links on it, then file them into a task, note or contact (needs the drop spike, §6).
+7. Inbox: triage what came in (hold for later: it needs the bottom bar's mode keys).
 
-**Recommendation: a for v1, b later.** Tiles turn the island into a second Home and dilute "what's happening now". I've asked #8 to consider a compact size so b stays cheap.
+Also: are the tools fixed, or do you pick and order them?
+- **a)** You pick and order them in Settings, like Poffle's Pofflets.
+- **b)** A fixed set.
 
-### DI10. Notifications: does the island show one-off events?
+**Recommendation: tools 1–5 in v1, 6 after the spike, 7 not in the dock; and a.** 1–4 are exactly what you named (notes, agenda, Focus tasks), 5 makes the dock a place to start things, not just look. Picking and ordering is the customization you keep asking for, and the defaults stay 1–5.
 
-- **a)** Only ongoing or time-bound things. Mentions, new mail and bookings stay in the bell and OS notifications.
-- **b)** Also brief peeks for one-off events, like an iPhone banner coming out of the island.
+### DI9. Dock tools drawn by Home's widgets?
 
-**Recommendation: a**, with two time-bound exceptions: the meeting countdown, and DI8-6's "Anna replied" if you pick it. The urgency ladder is the notifications design's (2026-10-21), not the island's.
+#8 settled two compact sizes that draw outside the Home grid (Small 1×1, Medium 2×1). Round 3, frame 7.
+- **a)** Yes, for tools that are mostly for looking (Agenda as Up next, Focus, Today); the dock draws its own panels for tools you type into (Notes' scratch, New).
+- **b)** The dock draws all its own tools.
+
+**Recommendation: a.** One renderer per thing, so a fix or a new option on Home reaches the dock too. Typing tools aren't widgets, so they stay the dock's own.
+
+### DI10. One-off events (mentions, new mail, bookings): capsules or peeks?
+
+- **a)** No: only ongoing or time-bound things get a capsule or a peek. One-offs stay in the bell and OS notifications.
+- **b)** Yes, as brief peeks.
+
+**Recommendation: a**, with DI8's "Anna replied" as the one exception if you take it (it's tied to something you're waiting on).
 
 ### DI11. Capture from anywhere (desktop)?
 
-A key that works while Moduo is in the background opens capture at the top centre of the screen. Optional autofill: it takes the front browser tab's link and selected text along (Things' "Quick Entry with Autofill"), and suggests links to the contact or project that link belongs to.
-- **a)** Yes, with autofill (macOS asks for Automation permission the first time you use it).
+A system-wide key opens #5's New bar over whatever app you're in. Optional autofill takes the front browser tab's link and selected text along and suggests the contact or project that link belongs to.
+- **a)** Yes, with autofill (macOS asks for Automation permission the first time).
 - **b)** Yes, without autofill.
 - **c)** Not now.
 
-**Recommendation: a, autofill off until you turn it on.** Every task tool in the research has a global quick entry, and the link suggestion is Moduo-only. Outside the first users: students and developers want it as much. #5 owns the key.
+**Recommendation: a, autofill off until you turn it on.** Every task tool in the research has one, and the link suggestion is Moduo-only. #5 owns the key.
 
-### DI12. When the Moduo window is closed, does the desktop island keep running?
+### DI12. Does the dock keep running when the Moduo window is closed?
 
-Moduo already stays in the menu bar when its window closes (TV-D12).
-- **a)** Yes: closing the window doesn't stop it.
-- **b)** Only while the window is open.
-
-**Recommendation: a.** The island is most useful exactly when Moduo isn't in front.
+**Settled by DI2 and DI3.4** (consequence): yes. The dock exists for when Moduo isn't in front, and Moduo already stays in the menu bar when its window closes (TV-D12).
 
 ### DI13. On by default?
 
-- **a)** On for everyone, showing only when something is live.
-- **b)** Off, offered once at a natural moment (the first Focus session, or the first meeting with a video link).
-- **c)** In-app capsule on (it replaces chips that are already there); desktop island offered once, as in b.
+**Settled by DI2:** the menu bar is on and the side dock is off by default. In the app, capsules show whenever something is live; Settings can turn each kind off (#1).
 
-**Recommendation: c.** Something drawn over other apps should be invited, not imposed.
+### DI14. What are they called?
 
-### DI14. What's it called?
+Three things need names in Settings and Help: the capsules row in the app, the menu-bar dock, the side dock.
+- **a)** "Live" for the capsules ("Show in Live: Focus, meetings, agents"), "Menu bar" and "Side dock" for the desktop.
+- **b)** "Island" for the capsules, "Menu bar" and "Side dock".
+- **c)** One name for everything ("Dock").
 
-One name per concept, app-wide; it shows in Settings and Help.
-- **a)** Island
-- **b)** Now
-- **c)** Dock
-- **d)** Live
+**Recommendation: a.** It isn't one island any more but separate capsules, and "Live" says what qualifies. "Side dock" is your own word and avoids a bare "Dock", which is the macOS Dock. c blurs the in-app and desktop surfaces, which now do different jobs.
 
-**Recommendation: a, Island.** It describes the shape and people know it from the iPhone. "Now" collides with Focus's Now card, "Dock" with the macOS Dock, and "Live" reads like streaming.
+### DI15. Where does the side dock sit?
 
-### DI15. With more than one display, where does the desktop island show?
+- **a)** The right edge of the screen you're working on, following you.
+- **b)** The right edge of the main display only.
+- **c)** Settings: which edge (left or right) and which screen (follow me, or a fixed one); default right edge, follow me.
 
-- **a)** On the screen you're working on (the one with the pointer or the front window), following you.
-- **b)** On the main display only.
-- **c)** Your choice in Settings, default a.
+**Recommendation: c.** People with a display above or beside their laptop need control, and following you is the better default.
 
-**Recommendation: c.** Notch apps that pin to one screen get "lost" on external-display setups; following you is the better default, and some people want it fixed.
+### DI16. Peeks: when does something show without being asked?
 
-### DI16. Peeks: when does it show something without being asked?
+A peek: a capsule appearing in the app, the menu bar's title changing, a card sliding out of the side dock.
+- **a)** Per source (meeting, Focus, agents, replies) Off, Briefly or While active, plus how early the meeting heads-up comes. In Settings.
+- **b)** Only the meeting heads-up, 5 minutes before.
+- **c)** No peeks: the side dock never opens by itself.
 
-A peek is the island opening a little on its own (the meeting countdown, "Anna replied"). Poffle lets you set each source to Off, Briefly or While active.
-- **a)** Poffle's model: per source (meeting, Focus, agents, replies) Off, Briefly (a few seconds) or While active, plus how early the meeting heads-up comes (default 5 minutes). All in Settings.
-- **b)** One fixed rule: only the meeting heads-up peeks, 5 minutes before; nothing else ever opens by itself.
-- **c)** No peeks: it only changes its at-rest content, never opens by itself.
+**Recommendation: a, with quiet defaults:** the meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off, and nothing while Do not disturb is on. In-app capsules aren't peeks; they're simply there while live.
 
-**Recommendation: a, with quiet defaults:** meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off. Peeks never show while Do not disturb is on (the status menu already has it). It's the customization pattern you already value, and the defaults keep it calm.
+### DI17. Hide the desktop dock while you share your screen?
 
-### DI17. Hide it while you share your screen?
+The side dock and the menu-bar popover sit over other apps and show client names.
+- **a)** Hide them from screen sharing and recordings automatically (macOS lets a window opt out; how well current sharing tools honour it is a spike item).
+- **b)** Keep them visible, with a Settings switch.
+- **c)** Hide the side dock entirely while a call is on.
 
-An island over other apps shows client names, meeting titles and agent work. On a call where you share your screen, that's visible to the client.
-- **a)** Hide the desktop island from screen sharing and recordings automatically (macOS lets a window opt out of capture; how reliably current macOS screen-sharing tools honour that is a spike item).
-- **b)** Keep it visible; offer a Settings switch.
-- **c)** Hide it entirely while a call is on.
-
-**Recommendation: a.** Moduo's first users are agencies who share screens with clients all day; leaking another client's name is the kind of mistake that loses trust. If the spike shows macOS doesn't honour it, fall back to c.
+**Recommendation: a, falling back to c** if the spike shows macOS doesn't honour it. Agencies share screens with clients all day.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
 
-> **Stale after DI2 (2026-11-29):** the notch host is gone. The same `tauri-nspanel` panel still carries the **edge rail** (non-activating, every Space, over full-screen apps, mouse tracking for hover), so most of this holds; the notch geometry, "level above the menu bar" and the top-centre pill don't. The **menu bar** host is the existing tray icon with a title (the first live slot) and a popover window anchored under it. "The top-bar capsule" below now reads "the bottom-bar island" if DI3.1 is a. Rewritten after DI3.
+> **Updated after DI2 and DI3 (2026-11-29):** no notch. One content model ("live activity" providers plus dock tools) feeds three hosts: the in-app capsules in the bottom bar (plain React in the main window), the menu-bar dock (the existing tray icon's title shows the first live thing; its popover is a small `tauri-nspanel` window anchored under the icon) and the side dock (an nspanel at the screen edge). The panel, hover-tracking, screen-change, inter-window and capability choices below now apply to those two desktop windows; notch geometry and "level above the menu bar" are dropped.
 
 - **One content model, many hosts.** Modules register "live activity" providers (id, priority, at-rest view, open view, actions); the top-bar capsule and the desktop island both draw from it. · Avoids two diverging islands. · Rejected: each host built bespoke.
 - **Desktop island = a second Tauri webview turned into a native panel with `tauri-nspanel` v2.1** (non-activating, transparent, joins every Space and full-screen apps, level above the menu bar, shown with `panel.show()` and never `set_focus()`, sized to its visible shape so it never swallows clicks or covers menu-bar items). It loads a small entry file of the same app (not a route). · Same React components and tokens as the app; stock Tauri windows steal focus and can't draw over full-screen apps (tauri#9557, #9065, #14102). · Rejected: a native SwiftUI island (a second UI stack to keep in sync with the design system).
@@ -319,16 +347,15 @@ Feasibility details and the spike list are in research/field.md.
 
 ## 7. Seams with the other mini-projects
 
-- **#8 Home widgets:** they answered: Small 1×1 and Medium 2×1 are the compact sizes, and the dock may reuse their renderers (their H1 c, H13 a). Home keeps page dots and Edit in the bottom bar's corners; the island takes the centre between them (frame 5).
-- **#5 cmd+K / cmd+N:** reserve two rebindable entries: open the island, and system-wide quick capture (DI11). **New (DI3.1–DI3.3):** if Maciej takes the split, the Search and New buttons move to the top bar's right side; #5's call 17 then reads "the top bar's Search and New", and Quick capture has no room for a button (their call 4).
-- **#1 Settings:** two desktop hosts with their own settings (menu bar on by default, edge rail opt-in, both can run at once), plus which live things show, peeks (DI16) and hiding from screen sharing (DI17). No cog inside the island.
-- **#6 Themes:** the in-app island uses `--card` and `--border`, no new tokens. The edge rail and menu-bar popover sit over other apps; whether they follow the Moduo theme or stay dark is a later question.
-- **#7 Nav layout:** if DI3.1 is a, the live chips leave the top bar for the bottom bar's island in both layouts (their call 5, option c), and Search and New need a place in the side rail (their call 3 c already sketches a Create button there).
+- **#5 cmd+K / cmd+N:** the Search and New buttons move to the top bar's right side, New first (DI3.1, DI3.2). Quick capture's fate is theirs (DI3.3). Still asked: rebindable system-wide entries to open the dock and to open the New bar from anywhere (DI11). The dock's New tool opens their bar.
+- **#7 nav layout:** live things leave the top bar for the bottom bar's capsules in both layouts (their call 5 c). The top bar's right group is now New, Search, Report a bug, bell, you; in the side-rail layout New and Search need a place in the rail.
+- **#1 Settings:** Live (which kinds show), Menu bar dock and Side dock (on/off, tools and their order, edge and screen), peeks (DI16), screen sharing (DI17). Help moves into the status menu as a submenu above Settings.
+- **#8 Home widgets:** the dock's look-at tools may be their Small and Medium widgets (DI9). Home keeps page dots and Edit in the bottom bar's corners; capsules sit between them.
+- **#6 Themes:** capsules use `--card` and `--border`; no new tokens.
 
 ## 8. What happens next
 
-1. Maciej answers DI3.1–DI3.7.
-2. Round 3: DI4 and DI5 reworded for the bottom bar, DI6–DI17 reworded for the menu bar and edge rail, and DI8 (which tools) with the tool list drawn in the island, the menu bar and the rail.
-3. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
+1. Maciej answers round 3 (§5b).
+2. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
 3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
 4. Spec and blocks.
