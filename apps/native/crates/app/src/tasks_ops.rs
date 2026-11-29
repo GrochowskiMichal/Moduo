@@ -289,6 +289,9 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
         RailIntent::ArchiveProject { id } => commands.archive_bucket(&id, CloseChoice::Keep).await,
         RailIntent::DeleteProject { id } => commands.delete_project(&id).await,
         RailIntent::UnarchiveProject { id } => commands.unarchive_project(&id).await,
+        RailIntent::CreateArea { name } => commands.create_area(&name).await,
+        RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
+        RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
     }
 }
 

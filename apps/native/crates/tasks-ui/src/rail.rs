@@ -59,6 +59,11 @@ pub const RAIL_PLACES: [(&str, &str); 5] = [
 
 impl RailModel {
     pub fn of(s: &Snapshot) -> Self {
+        Self::of_ordered(s, &[])
+    }
+
+    /// With this person's own project order (MOD-38).
+    pub fn of_ordered(s: &Snapshot, order: &[String]) -> Self {
         let open_in = |id: &str| {
             s.tasks
                 .iter()
@@ -83,7 +88,7 @@ impl RailModel {
             .find(|b| b.is_system && b.owner_id == s.user_id)
             .or_else(|| live.iter().find(|b| b.is_system));
         let user = Some(s.user_id.as_str()).filter(|u| !u.is_empty());
-        let groups = sidebar_groups(&live, &s.areas, &[]);
+        let groups = sidebar_groups(&live, &s.areas, order);
         Self {
             inbox_open: inbox.map_or(0, |b| open_in(&b.id)),
             mine_open: open_count(&my_tasks_scope(&s.tasks, user)),
@@ -193,11 +198,21 @@ fn project_row(p: &RailProject, selection: &str, level: u8, on_pick: &OnPick) ->
 
 /// The rail, drawn from its model.
 pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
-    rail_with(model, selection, on_pick, &|_, row| row, None, Vec::new())
+    rail_with(
+        model,
+        selection,
+        on_pick,
+        &|_, row| row,
+        &|_, row| row,
+        None,
+        Vec::new(),
+    )
 }
 
 /// What wraps a project row (its menu, its rename field).
 pub(crate) type Decorate<'a> = &'a dyn Fn(&RailProject, AnyElement) -> AnyElement;
+/// What wraps an area's header (its menu, its rename field).
+pub(crate) type DecorateArea<'a> = &'a dyn Fn(&RailArea, AnyElement) -> AnyElement;
 
 /// The rail with each project row decorated, an action beside "Projects" and rows after them.
 pub(crate) fn rail_with(
@@ -205,6 +220,7 @@ pub(crate) fn rail_with(
     selection: &str,
     on_pick: OnPick,
     decorate: Decorate<'_>,
+    decorate_area: DecorateArea<'_>,
     projects_action: Option<AnyElement>,
     footer: Vec<AnyElement>,
 ) -> AnyElement {
@@ -265,10 +281,12 @@ pub(crate) fn rail_with(
         col = col.child(decorate(p, row));
     }
     for a in &model.areas {
-        col = col.child(NavSectionHeader::new(
+        let header = NavSectionHeader::new(
             SharedString::from(format!("rail-area-{}", a.id)),
             a.name.clone(),
-        ));
+        )
+        .into_any_element();
+        col = col.child(decorate_area(a, header));
         for p in &a.projects {
             let t = Some(RailDropTarget::Bucket(p.id.clone()));
             let row = zone(

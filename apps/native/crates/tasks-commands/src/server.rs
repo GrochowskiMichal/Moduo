@@ -191,6 +191,17 @@ pub trait CommandServer {
         let _ = (workspace_id, name);
         async { Err(ServerError::Refused("Areas can't be saved here.".into())) }
     }
+    /// Rename or delete an area (`areas_op_update`): every area's row.
+    fn update_area(
+        &self,
+        workspace_id: &str,
+        area_id: &str,
+        name: Option<&str>,
+        deleted: bool,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, area_id, name, deleted);
+        async { Err(ServerError::Refused("Areas can't be saved here.".into())) }
+    }
     /// A new workspace tag by name (TV-T1); the tag's row.
     fn create_tag(
         &self,
@@ -295,6 +306,29 @@ impl CommandServer for ClientServer {
         self.structure_rpc("tasks_op_trash_restore", args)
             .await
             .map(|_| ())
+    }
+
+    async fn update_area(
+        &self,
+        ws: &str,
+        area_id: &str,
+        name: Option<&str>,
+        deleted: bool,
+    ) -> Result<Vec<Value>, ServerError> {
+        let mut patch = serde_json::Map::new();
+        if let Some(n) = name {
+            patch.insert("name".into(), serde_json::json!(n));
+        }
+        if deleted {
+            let at = moduo_contracts::task_rows::iso_string(jiff::Timestamp::now());
+            patch.insert("deleted_at".into(), serde_json::json!(at));
+        }
+        let args =
+            serde_json::json!({"p_workspace_id": ws, "p_area_id": area_id, "p_patch": patch});
+        Ok(match self.structure_rpc("areas_op_update", args).await? {
+            Value::Array(rows) => rows,
+            _ => Vec::new(),
+        })
     }
 
     async fn create_area(&self, ws: &str, name: &str) -> Result<Vec<Value>, ServerError> {

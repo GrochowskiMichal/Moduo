@@ -275,6 +275,25 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         }
     }
 
+    /// Rename an area (`name`) or delete it (its projects become area-less).
+    pub async fn update_area(&self, id: &str, name: Option<&str>, deleted: bool) {
+        let ctx = &self.0;
+        if ctx.edit_blocked() {
+            return;
+        }
+        let name = name.map(str::trim).filter(|n| !n.is_empty());
+        match ctx.server.update_area(&ctx.ws, id, name, deleted).await {
+            Ok(rows) => ctx.store.answer(SyncTable::Areas, rows),
+            Err(e) => ctx.failed(&e, "Something went wrong."),
+        }
+        if deleted {
+            ctx.store.apply_live(
+                SyncTable::Areas,
+                moduo_tasks_store::store::LiveChange::Delete(id.to_string()),
+            );
+        }
+    }
+
     pub async fn create_area(&self, name: &str) {
         let ctx = &self.0;
         let name = name.trim();

@@ -523,6 +523,12 @@ impl RailPane {
             v.on_intent(move |intent, _, cx| {
                 use moduo_tasks_ui::rail_view::RailIntent;
                 if let RailIntent::ReorderProject { order, .. } = &intent {
+                    // Each person's own order (MOD-38), in their synced preferences.
+                    let ws = writer.read(cx).workspace.clone();
+                    let ids = order.clone();
+                    crate::prefs_domain::SyncedPrefs::update(cx, |v| {
+                        crate::prefs_domain::set_project_order(v, &ws, &ids)
+                    });
                     let order = order.clone();
                     rail.update(cx, |r, cx| r.set_order(order, cx)).ok();
                 }
@@ -543,7 +549,12 @@ impl Render for RailPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = self.frame.read(cx);
         let (snap, place, can_edit) = (f.snapshot.clone(), f.place(), f.can_edit);
+        let order = crate::prefs_domain::project_order(
+            &crate::prefs_domain::SyncedPrefs::value(cx),
+            &self.frame.read(cx).workspace,
+        );
         self.view.update(cx, |v, cx| {
+            v.set_order(order, cx);
             v.set_snapshot(snap, cx);
             v.set_selection(&place, cx);
             v.set_can_edit(can_edit, cx);

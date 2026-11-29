@@ -58,6 +58,16 @@ pub enum RailIntent {
     UnarchiveProject {
         id: String,
     },
+    CreateArea {
+        name: String,
+    },
+    RenameArea {
+        id: String,
+        name: String,
+    },
+    DeleteArea {
+        id: String,
+    },
 }
 
 pub type OnRailIntent = Rc<dyn Fn(RailIntent, &mut Window, &mut App)>;
@@ -86,7 +96,7 @@ pub struct RailView {
 impl RailView {
     pub fn new(snapshot: Arc<Snapshot>, selection: &str) -> Self {
         Self {
-            model: RailModel::of(&snapshot),
+            model: RailModel::of_ordered(&snapshot, &[]),
             snapshot,
             selection: selection.into(),
             order: Vec::new(),
@@ -103,7 +113,7 @@ impl RailView {
 
     pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
         if !Arc::ptr_eq(&snapshot, &self.snapshot) {
-            self.model = RailModel::of(&snapshot);
+            self.model = RailModel::of_ordered(&snapshot, &self.order);
             self.snapshot = snapshot;
             cx.notify();
         }
@@ -116,9 +126,13 @@ impl RailView {
         }
     }
 
+    /// This person's own project order (MOD-38): the rail draws in it.
     pub fn set_order(&mut self, order: Vec<String>, cx: &mut Context<Self>) {
-        self.order = order;
-        cx.notify();
+        if order != self.order {
+            self.order = order;
+            self.model = RailModel::of_ordered(&self.snapshot, &self.order);
+            cx.notify();
+        }
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -157,22 +171,41 @@ impl RailView {
     }
 
     fn start_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let field = self.field("rail-new-project-field", "", window, cx);
-        let sub = cx.subscribe_in(&field, window, |r, _, e: &TextFieldEvent, w, cx| match e {
-            TextFieldEvent::Commit(name) => {
-                let name = name.trim().to_string();
-                r.creating = None;
-                if !name.is_empty() {
-                    r.say(RailIntent::CreateProject { name }, w, cx);
+        self.start_new(false, window, cx);
+    }
+
+    /// A name field for a new project, or (` + "`area`" + `) a new area.
+    fn start_new(&mut self, area: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let id = if area {
+            "rail-new-area-field"
+        } else {
+            "rail-new-project-field"
+        };
+        let field = self.field(id, "", window, cx);
+        let sub = cx.subscribe_in(
+            &field,
+            window,
+            move |r, _, e: &TextFieldEvent, w, cx| match e {
+                TextFieldEvent::Commit(name) => {
+                    let name = name.trim().to_string();
+                    r.creating = None;
+                    if !name.is_empty() {
+                        let intent = if area {
+                            RailIntent::CreateArea { name }
+                        } else {
+                            RailIntent::CreateProject { name }
+                        };
+                        r.say(intent, w, cx);
+                    }
+                    cx.notify();
                 }
-                cx.notify();
-            }
-            TextFieldEvent::Cancel => {
-                r.creating = None;
-                cx.notify();
-            }
-            TextFieldEvent::Change(_) => {}
-        });
+                TextFieldEvent::Cancel => {
+                    r.creating = None;
+                    cx.notify();
+                }
+                TextFieldEvent::Change(_) => {}
+            },
+        );
         field.read(cx).focus_handle(cx).focus(window, cx);
         self.creating = Some((field, vec![sub]));
         cx.notify();
@@ -284,6 +317,28 @@ impl RailView {
         MenuModel::new(items)
     }
 
+    fn area_menu(&self, id: &str, cx: &mut Context<Self>) -> MenuModel {
+        if !self.can_edit {
+            return MenuModel::new(Vec::new());
+        }
+        let me = cx.entity().downgrade();
+        let (a, b) = (id.to_string(), id.to_string());
+        let m2 = me.clone();
+        MenuModel::new(vec![
+            MenuItem::action(format!("rail-area-{id}-rename"), "Rename").on_select(move |w, cx| {
+                let key = format!("area:{a}");
+                me.update(cx, |r, cx| r.start_rename(key, w, cx)).ok();
+            }),
+            MenuItem::action(format!("rail-area-{id}-delete"), "Delete area").on_select(
+                move |w, cx| {
+                    let id = b.clone();
+                    m2.update(cx, |r, cx| r.say(RailIntent::DeleteArea { id }, w, cx))
+                        .ok();
+                },
+            ),
+        ])
+    }
+
     fn row_at(&self, p: Point<Pixels>) -> Option<String> {
         self.rects
             .borrow()
@@ -297,7 +352,7 @@ impl RailView {
             return;
         };
         let d = p - from;
-        if f32::from(d.x).hypot(f32::from(d.y)) < 4.0 || !self.can_edit {
+        if f32::from(d.x).hypot(f32::from(d.y)) < 4.0 {
             return;
         }
         let Some(over) = self.row_at(p) else { return };
@@ -453,7 +508,30 @@ impl Render for RailView {
                 )
                 .into_any_element()
         };
-        let add = Button::new("rail-new-project", "+")
+        let area_menus: HashMap<String, MenuModel> = self
+            .snapshot
+            .areas
+            .iter()
+            .map(|a| (a.id.clone(), self.area_menu(&a.id, cx)))
+            .collect();
+        let area_menus = Rc::new(RefCell::new(area_menus));
+        let renaming_area = renaming
+            .as_ref()
+            .and_then(|(k, f)| k.strip_prefix("area:").map(|a| (a.to_string(), f.clone())));
+        let decorate_area = |a: &crate::rail::RailArea, header: AnyElement| -> AnyElement {
+            if let Some((_, field)) = renaming_area.as_ref().filter(|(id, _)| *id == a.id) {
+                return div().px(sp(1.)).child(field.clone()).into_any_element();
+            }
+            let model = area_menus
+                .borrow_mut()
+                .remove(&a.id)
+                .unwrap_or_else(|| MenuModel::new(Vec::new()));
+            ContextMenu::new(format!("rail-area-{}-ctx", a.id), header, move |_, _| {
+                model.clone()
+            })
+            .into_any_element()
+        };
+        let add = Button::new("rail-new-project", "New project")
             .on_click({
                 let me = cx.entity().downgrade();
                 move |w, cx| {
@@ -475,6 +553,7 @@ impl Render for RailView {
             &self.selection,
             pick,
             &decorate,
+            &decorate_area,
             Some(add),
             footer,
         );
