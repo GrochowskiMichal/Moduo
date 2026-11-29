@@ -158,12 +158,12 @@ describe("renderTable", () => {
 });
 
 describe("the committed matrix", () => {
-  it("covers ten tables, and its generated files match rls_matrix.md (else: bun run db:matrix)", () => {
+  it("covers thirteen tables, and its generated files match rls_matrix.md (else: bun run db:matrix)", () => {
     const files = generateFromDisk();
     const tables = [...files.keys()].filter(
       (f) => /^rls_matrix_.*\.test\.sql$/.test(f) && f !== "rls_matrix_rpcs.test.sql",
     );
-    expect(tables).toHaveLength(10);
+    expect(tables).toHaveLength(13);
     expect(stale(TESTS_DIR, files)).toEqual([]);
   });
 });

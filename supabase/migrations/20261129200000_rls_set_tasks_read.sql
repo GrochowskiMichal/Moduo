@@ -33,13 +33,20 @@ BEGIN
      OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.areas__visible_to(uuid,uuid)'::regprocedure)
        IS DISTINCT FROM '79059b93eca93dde0c89923cfc33247c'
      OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.projects__visible_to(uuid,uuid)'::regprocedure)
-       IS DISTINCT FROM '99b7b335332689f43507b4071b033600' THEN
+       IS DISTINCT FROM '99b7b335332689f43507b4071b033600'
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.perm_user_has(uuid,uuid,text)'::regprocedure)
+       IS DISTINCT FROM 'f1b289c61738c6f40a38603a139a550a'
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.perm_is_owner(uuid,uuid)'::regprocedure)
+       IS DISTINCT FROM '242eb600cd0de571690e62c2fa4af2ac'
+     OR (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.grant_level_rank(text)'::regprocedure)
+       IS DISTINCT FROM '7411ed28cc0f807553dd0a2485be4930' THEN
     RAISE EXCEPTION 'RLS-1: an access function changed since the read rules were derived; re-derive them';
   END IF;
 END
 $do$;
 
--- Workspaces where my tasks ceiling is at least view (perm_ceiling_rank >= 2).
+-- Workspaces where my ceiling for the module is at least view
+-- (perm_ceiling_rank(ws, me, p_module) >= 2).
 CREATE OR REPLACE FUNCTION public.rls__workspace_ids(p_module text)
 RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' ROWS 50
 AS $$
@@ -117,7 +124,11 @@ GRANT EXECUTE ON FUNCTION public.rls__system_bucket_ids() TO authenticated, serv
 GRANT EXECUTE ON FUNCTION public.rls__granted_task_ids() TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.rls__area_ids() TO authenticated, service_role;
 
--- Old rule: can_access(task) OR can_access(bucket) = B OR (C AND (D OR H)).
+-- Old rule: can_access('task', id) OR can_access('bucket', bucket_id). Its set
+-- form is B OR (C AND (D OR H)), given a task's bucket is in its workspace:
+-- B the bucket is one I can open, C the workspace is one I can read Tasks in,
+-- D the task is shared with me, H I made it and handed it, unfiled, to
+-- someone's system Inbox (TV-D13 20a).
 DROP POLICY IF EXISTS tasks_read ON public.tasks;
 CREATE POLICY tasks_read ON public.tasks FOR SELECT TO authenticated USING (
   bucket_id IN (SELECT public.rls__bucket_ids())

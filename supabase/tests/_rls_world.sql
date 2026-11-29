@@ -36,6 +36,18 @@ FROM (VALUES ('bucket', 'P'), ('bucket', 'PE'), ('note', 'N'), ('contact', 'C'))
 INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by)
 VALUES (test.id('W'), 'bucket', test.id('PV'), 'workspace', NULL, 'view', test.id('owner'));
 
+-- P's section and status, a workspace status, P's (private) area and a shared one.
+INSERT INTO public.areas (id, workspace_id, name, shared, created_by) VALUES
+  (test.id('AR'), test.id('W'), 'Area of P', false, test.id('owner')),
+  (test.id('ARS'), test.id('W'), 'Shared area', true, test.id('owner'));
+UPDATE public.buckets SET area_id = test.id('AR') WHERE id = test.id('P');
+INSERT INTO public.sections (id, workspace_id, project_id, name, position) VALUES
+  (test.id('SE'), test.id('W'), test.id('P'), 'Section of P', 1),
+  (test.id('SEX'), test.id('W2'), test.id('P'), 'Filed elsewhere', 2);
+INSERT INTO public.project_statuses (id, workspace_id, project_id, category, name, position) VALUES
+  (test.id('ST'), test.id('W'), test.id('P'), 'todo', 'Status of P', 90),
+  (test.id('STW'), test.id('W'), NULL, 'todo', 'Workspace status', 90);
+
 -- A private channel with owner, editor and viewer; a public one.
 SET LOCAL session_replication_role = replica;
 INSERT INTO public.chat_channels (id, workspace_id, kind, name, is_private) VALUES
