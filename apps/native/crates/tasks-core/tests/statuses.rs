@@ -367,7 +367,10 @@ fn excludes_archived_subtasks_from_both_sides() {
 
 #[test]
 fn hides_a_subtask_whose_parent_is_in_the_same_scope() {
-    assert_eq!(nested_subtask_ids(&[top("p"), under("c", "p")], true), set_of(&["c"]));
+    assert_eq!(
+        nested_subtask_ids(&[top("p"), under("c", "p")], true),
+        set_of(&["c"])
+    );
 }
 
 #[test]

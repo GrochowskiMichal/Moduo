@@ -79,12 +79,10 @@ fn base() -> NewTask {
 
 /// Nov 10's local wall clock at h:m, as an instant.
 fn nov10_at(tz: &TimeZone, h: i8, m: i8) -> String {
-    let ts = date(2026, 11, 10)
-        .at(h, m, 0, 0)
-        .to_zoned(tz.clone())
-        .expect("a local time")
-        .timestamp();
-    moduo_contracts::days::iso_string(ts)
+    let ts = tz
+        .to_timestamp(date(2026, 11, 10).at(h, m, 0, 0))
+        .expect("a local time");
+    moduo_contracts::task_rows::iso_string(ts)
 }
 
 #[test]
@@ -237,7 +235,10 @@ fn legacy_over_width_keys_never_collide() {
 #[test]
 fn keeps_open_ends_consistent_with_end_position() {
     let a = end_position([]);
-    assert_eq!(between_positions(Some(&a), None), end_position([a.as_str()]));
+    assert_eq!(
+        between_positions(Some(&a), None),
+        end_position([a.as_str()])
+    );
     assert!(between_positions(None, Some(&a)) < a);
 }
 
@@ -387,7 +388,10 @@ fn sorting_a_project_view_shows_the_sorted_note_with_its_action() {
         ),
         "Sorted by due date · Back to manual order"
     );
-    assert_eq!(sorted_by_label(TaskOrder::Id).as_deref(), Some("Sorted by ID"));
+    assert_eq!(
+        sorted_by_label(TaskOrder::Id).as_deref(),
+        Some("Sorted by ID")
+    );
     assert!(!shows_sorted_note("all", TaskOrder::Due));
     assert!(!shows_sorted_note("mine", TaskOrder::Priority));
 }

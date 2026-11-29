@@ -83,7 +83,10 @@ fn returns_the_same_result_for_the_same_rows_and_a_new_one_when_they_change() {
         &s.open_task_count_by_bucket_of(&live),
         &s.open_task_count_by_bucket_of(&live)
     ));
-    assert!(Arc::ptr_eq(&s.task_by_id_of(&live), &s.task_by_id_of(&live)));
+    assert!(Arc::ptr_eq(
+        &s.task_by_id_of(&live),
+        &s.task_by_id_of(&live)
+    ));
 
     let mut next = (*rows).clone();
     next.push(task("c"));
@@ -157,14 +160,24 @@ fn prefers_your_own_inbox_over_a_teammates_and_keeps_it_out_of_the_user_buckets(
     let me = Some("u-me".to_string());
     let x = Some("u-x".to_string());
     assert_eq!(
-        s.inbox_of(&rows, &me).as_ref().as_ref().map(|b| b.id.as_str()),
+        s.inbox_of(&rows, &me)
+            .as_ref()
+            .as_ref()
+            .map(|b| b.id.as_str()),
         Some("mine")
     );
     assert_eq!(
-        s.inbox_of(&rows, &x).as_ref().as_ref().map(|b| b.id.as_str()),
+        s.inbox_of(&rows, &x)
+            .as_ref()
+            .as_ref()
+            .map(|b| b.id.as_str()),
         Some("theirs")
     );
-    let user: Vec<String> = s.user_buckets_of(&rows).iter().map(|b| b.id.clone()).collect();
+    let user: Vec<String> = s
+        .user_buckets_of(&rows)
+        .iter()
+        .map(|b| b.id.clone())
+        .collect();
     assert_eq!(user, ["p1", "p2"]);
 }
 
