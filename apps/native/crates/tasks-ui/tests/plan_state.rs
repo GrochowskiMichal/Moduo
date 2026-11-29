@@ -549,3 +549,329 @@ fn a_saved_view_survives_until_the_server_has_answered() {
     assert_eq!(h.settle(&inputs()), "b1");
     assert_eq!(h.writes, ["b1"]);
 }
+
+// NT-45: the deep-link machine, ported one to one from
+// `apps/app/src/features/tasks/ui/plan/deep-link.test.ts` (9 cases), plus the fold reset.
+mod deep_link_cases {
+    use moduo_tasks_core::deep_link::{
+        deep_link_at, fold_reset_keeping_open, link_settled, reduce, DeepLinkCommand,
+        DeepLinkEvent, DeepLinkPhase, DeepLinkState, DeepLinkWorld, OpenTarget, HANDLE_RETRY_MS,
+    };
+    use moduo_tasks_core::search::{HandleLinkStep, TasksDeepLinkTarget};
+
+    fn target(id: &str) -> TasksDeepLinkTarget {
+        match id {
+            "t1" => TasksDeepLinkTarget::Task {
+                task_id: "t1".into(),
+                scope: "projA".into(),
+            },
+            "projA" => TasksDeepLinkTarget::Bucket {
+                scope: "projA".into(),
+            },
+            _ => TasksDeepLinkTarget::None,
+        }
+    }
+    fn no_handle(_: &str) -> Option<HandleLinkStep> {
+        None
+    }
+    fn out_of_scope(_: &str) -> bool {
+        false
+    }
+    fn world() -> DeepLinkWorld<'static> {
+        DeepLinkWorld {
+            ready: true,
+            rest_loaded: true,
+            handle_step: &no_handle,
+            target: &target,
+            in_scope: &out_of_scope,
+            can_lookup: true,
+        }
+    }
+    fn mod7(kind: &'static str) -> impl Fn(&str) -> Option<HandleLinkStep> {
+        move |id| {
+            (id == "MOD-7").then(|| match kind {
+                "task" => HandleLinkStep::Task {
+                    task_id: "t1".into(),
+                },
+                "wait" => HandleLinkStep::Wait,
+                _ => HandleLinkStep::Lookup,
+            })
+        }
+    }
+
+    fn play(
+        events: &[DeepLinkEvent<'_>],
+        from: &DeepLinkState,
+    ) -> (DeepLinkState, Vec<DeepLinkCommand>) {
+        let mut state = from.clone();
+        let mut commands = Vec::new();
+        for e in events {
+            let step = reduce(&state, *e);
+            state = step.state;
+            commands.extend(step.commands);
+        }
+        (state, commands)
+    }
+    fn start() -> DeepLinkState {
+        DeepLinkState::default()
+    }
+    fn url(id: Option<&str>, intent: bool) -> DeepLinkEvent<'_> {
+        DeepLinkEvent::UrlChanged { id, intent }
+    }
+    fn ev(w: DeepLinkWorld<'_>) -> DeepLinkEvent<'_> {
+        DeepLinkEvent::Evaluate(w)
+    }
+    fn open_task(snap: Option<&str>, external: bool) -> DeepLinkCommand {
+        DeepLinkCommand::OpenTask {
+            task_id: "t1".into(),
+            snap_to: snap.map(Into::into),
+            external,
+        }
+    }
+
+    #[test]
+    fn an_inbound_link_holds_everything_else_until_the_bundle_answers_it() {
+        let target = OpenTarget::Id("t1".into());
+        let (waiting, cmds) = play(
+            &[
+                DeepLinkEvent::open(&target),
+                ev(DeepLinkWorld {
+                    ready: false,
+                    ..world()
+                }),
+            ],
+            &start(),
+        );
+        assert!(matches!(waiting.phase, DeepLinkPhase::AwaitingLoad { .. }));
+        assert!(!link_settled(&waiting));
+        assert!(cmds.is_empty());
+        let (answered, cmds) = play(&[ev(world())], &waiting);
+        assert_eq!(cmds, vec![open_task(Some("projA"), true)]);
+        assert_eq!(answered.phase, DeepLinkPhase::Resolved { id: "t1".into() });
+        assert!(link_settled(&answered));
+    }
+
+    #[test]
+    fn reads_a_newer_link_as_waiting_already_before_its_event() {
+        let (resolved, _) = play(&[url(Some("t1"), false), ev(world())], &start());
+        assert!(!link_settled(&deep_link_at(&resolved, Some("t2"))));
+        assert_eq!(deep_link_at(&resolved, Some("t1")), resolved);
+    }
+
+    #[test]
+    fn snaps_the_place_only_when_the_open_one_doesnt_show_the_task() {
+        let shown = |id: &str| id == "t1";
+        let (_, cmds) = play(
+            &[
+                url(Some("t1"), false),
+                ev(DeepLinkWorld {
+                    in_scope: &shown,
+                    ..world()
+                }),
+            ],
+            &start(),
+        );
+        assert_eq!(cmds, vec![open_task(None, false)]);
+        let (_, cmds) = play(&[url(Some("t1"), false), ev(world())], &start());
+        assert_eq!(cmds[0], open_task(Some("projA"), false));
+    }
+
+    #[test]
+    fn never_re_applies_its_own_mirrored_id() {
+        let (at, _) = play(&[url(Some("t1"), false), ev(world())], &start());
+        let (written, cmds) = play(
+            &[
+                DeepLinkEvent::MirrorWritten { id: Some("t2") },
+                ev(world()),
+                ev(world()),
+            ],
+            &at,
+        );
+        assert!(cmds.is_empty());
+        assert!(link_settled(&written));
+        let (landed, cmds) = play(&[url(Some("t2"), false), ev(world())], &written);
+        assert!(cmds.is_empty());
+        assert_eq!(landed.phase, DeepLinkPhase::Resolved { id: "t2".into() });
+    }
+
+    #[test]
+    fn gone_only_after_the_rest_has_loaded() {
+        // Opens a project link as a place and lets a stale id go.
+        let (_, cmds) = play(&[url(Some("projA"), false), ev(world())], &start());
+        assert_eq!(
+            cmds,
+            vec![DeepLinkCommand::OpenPlace {
+                place: "projA".into()
+            }]
+        );
+        let (_, cmds) = play(&[url(Some("gone"), true), ev(world())], &start());
+        assert_eq!(
+            cmds,
+            vec![DeepLinkCommand::Gone {
+                id: "gone".into(),
+                external: true
+            }]
+        );
+        // Done, Won't do and Backlog may still be on their way: not gone yet.
+        let (_, cmds) = play(
+            &[
+                url(Some("gone"), false),
+                ev(DeepLinkWorld {
+                    rest_loaded: false,
+                    ..world()
+                }),
+            ],
+            &start(),
+        );
+        assert!(cmds.is_empty());
+    }
+
+    #[test]
+    fn a_failed_handle_lookup_retries_after_30_s() {
+        let (wait_f, lookup_f, task_f) = (mod7("wait"), mod7("lookup"), mod7("task"));
+        let wait_w = DeepLinkWorld {
+            handle_step: &wait_f,
+            ..world()
+        };
+        let lookup_w = DeepLinkWorld {
+            handle_step: &lookup_f,
+            ..world()
+        };
+        let target = OpenTarget::Handle("MOD-7".into());
+        let (wait, cmds) = play(&[DeepLinkEvent::open(&target), ev(wait_w)], &start());
+        assert!(cmds.is_empty());
+        assert!(matches!(wait.phase, DeepLinkPhase::AwaitingLoad { .. }));
+        let (ask, cmds) = play(&[ev(lookup_w)], &wait);
+        assert_eq!(
+            cmds,
+            vec![DeepLinkCommand::Lookup {
+                handle: "MOD-7".into()
+            }]
+        );
+        assert!(!link_settled(&ask));
+        let (failed, _) = play(
+            &[DeepLinkEvent::HandleFailed {
+                handle: "MOD-7",
+                now: 1000,
+                cursor: Some("c0"),
+            }],
+            &ask,
+        );
+        assert!(matches!(
+            failed.phase,
+            DeepLinkPhase::Failed { retry_at, external: true, .. } if retry_at == 1000 + HANDLE_RETRY_MS
+        ));
+        assert_eq!(HANDLE_RETRY_MS, 30_000);
+        assert!(!link_settled(&failed));
+        let (retried, cmds) = play(&[DeepLinkEvent::Retry, ev(lookup_w)], &failed);
+        assert_eq!(
+            cmds,
+            vec![DeepLinkCommand::Lookup {
+                handle: "MOD-7".into()
+            }]
+        );
+        let (_, cmds) = play(
+            &[DeepLinkEvent::HandleResolved {
+                handle: "MOD-7",
+                task_id: Some("t1"),
+            }],
+            &retried,
+        );
+        let follow = |task: Option<&str>, external| DeepLinkCommand::Follow {
+            handle: "MOD-7".into(),
+            task_id: task.map(Into::into),
+            external,
+        };
+        assert_eq!(cmds, vec![follow(Some("t1"), true)]);
+        let (_, cmds) = play(
+            &[
+                url(Some("MOD-7"), false),
+                ev(DeepLinkWorld {
+                    handle_step: &task_f,
+                    ..world()
+                }),
+            ],
+            &start(),
+        );
+        assert_eq!(cmds, vec![follow(Some("t1"), false)]);
+    }
+
+    #[test]
+    fn moving_the_cursor_while_a_failed_handle_waits_lets_it_go() {
+        let lookup_f = mod7("lookup");
+        let lookup = DeepLinkWorld {
+            handle_step: &lookup_f,
+            ..world()
+        };
+        let (failed, _) = play(
+            &[
+                url(Some("MOD-7"), false),
+                ev(lookup),
+                DeepLinkEvent::HandleFailed {
+                    handle: "MOD-7",
+                    now: 0,
+                    cursor: Some("c0"),
+                },
+            ],
+            &start(),
+        );
+        assert_eq!(
+            play(&[DeepLinkEvent::CursorMoved { id: Some("c0") }], &failed).0,
+            failed
+        );
+        let (moved, _) = play(&[DeepLinkEvent::CursorMoved { id: Some("c1") }], &failed);
+        assert_eq!(moved.phase, DeepLinkPhase::Resolved { id: "MOD-7".into() });
+        assert_eq!(play(&[DeepLinkEvent::Retry], &moved).0, moved);
+        let (asking, _) = play(&[url(Some("MOD-7"), false), ev(lookup)], &start());
+        let (moved_on, _) = play(&[url(Some("t1"), false), ev(world())], &asking);
+        let (_, cmds) = play(
+            &[DeepLinkEvent::HandleResolved {
+                handle: "MOD-7",
+                task_id: Some("t9"),
+            }],
+            &moved_on,
+        );
+        assert!(cmds.is_empty());
+    }
+
+    #[test]
+    fn a_handle_with_no_server_to_ask_is_answered_by_whats_loaded() {
+        let lookup_f = mod7("lookup");
+        let local = DeepLinkWorld {
+            can_lookup: false,
+            handle_step: &lookup_f,
+            ..world()
+        };
+        let (_, cmds) = play(&[url(Some("MOD-7"), true), ev(local)], &start());
+        assert_eq!(
+            cmds,
+            vec![DeepLinkCommand::Follow {
+                handle: "MOD-7".into(),
+                task_id: None,
+                external: true
+            }]
+        );
+    }
+
+    #[test]
+    fn an_empty_link_is_idle() {
+        let (at, _) = play(
+            &[url(Some("t1"), false), ev(world()), url(None, false)],
+            &start(),
+        );
+        assert_eq!(at.phase, DeepLinkPhase::Idle);
+        assert!(link_settled(&at));
+    }
+
+    #[test]
+    fn the_fold_reset_keeps_the_opened_tasks_group_open() {
+        let (_, cmds) = play(&[url(Some("t1"), true), ev(world())], &start());
+        let DeepLinkCommand::OpenTask { snap_to, .. } = &cmds[0] else {
+            panic!("expected OpenTask");
+        };
+        let groups: Vec<String> = ["projA", "projB"].iter().map(|s| s.to_string()).collect();
+        let folds = fold_reset_keeping_open(&groups, true, snap_to.as_deref());
+        assert_eq!(folds.get("projA"), Some(&false));
+        assert_eq!(folds.get("projB"), Some(&true));
+    }
+}

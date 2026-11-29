@@ -8,6 +8,7 @@ pub mod capture_parser;
 pub mod change;
 pub mod check_off;
 mod dates;
+pub mod deep_link;
 pub mod derived;
 pub mod description;
 pub mod display;
