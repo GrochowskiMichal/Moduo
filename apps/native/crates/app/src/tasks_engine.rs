@@ -114,6 +114,12 @@ enum Cmd {
         writes: Vec<moduo_tasks_core::write_plan::BulkWrite>,
         label: String,
     },
+    Rail {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        intent: moduo_tasks_ui::rail_view::RailIntent,
+    },
     Undo(u64),
     Search {
         user: String,
@@ -268,6 +274,22 @@ impl TasksEngine {
             can_edit,
             writes,
             label,
+        });
+    }
+
+    /// A project edit from the rail (NT-34).
+    pub fn rail_intent(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        intent: moduo_tasks_ui::rail_view::RailIntent,
+    ) {
+        let _ = self.tx.send(Cmd::Rail {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            intent,
         });
     }
 
@@ -485,6 +507,18 @@ async fn serve(
                     spawn_local(async move {
                         crate::tasks_ops::run_drop(&commands, &snap, *write).await
                     });
+                }
+            }
+            Cmd::Rail {
+                user,
+                workspace,
+                can_edit,
+                intent,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    spawn_local(async move { crate::tasks_ops::run_rail(&commands, intent).await });
                 }
             }
             Cmd::Edit {

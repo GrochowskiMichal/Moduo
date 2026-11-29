@@ -126,6 +126,71 @@ pub trait CommandServer {
         let _ = (workspace_id, task_id);
         async { Err(ServerError::Refused("This can't be saved here.".into())) }
     }
+    /// A project's fields (NT-34, `projects_op_update`): the project's row.
+    fn update_project(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+        patch: &serde_json::Map<String, Value>,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (workspace_id, project_id, patch);
+        async { Err(ServerError::Refused("Projects can't be saved here.".into())) }
+    }
+    /// A new project (`projects_op_create`): its row.
+    fn create_project(
+        &self,
+        workspace_id: &str,
+        fields: &serde_json::Map<String, Value>,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (workspace_id, fields);
+        async { Err(ServerError::Refused("Projects can't be saved here.".into())) }
+    }
+    /// Into an area (None: none) and to a place (`projects_op_move`): the project's row.
+    fn move_project(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+        area_id: Option<&str>,
+        position: Option<&str>,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (workspace_id, project_id, area_id, position);
+        async { Err(ServerError::Refused("Projects can't be saved here.".into())) }
+    }
+    /// Delete a project (`projects_op_delete`): its open work goes to Inboxes.
+    fn delete_project(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+    ) -> impl Future<Output = Result<(), ServerError>> {
+        let _ = (workspace_id, project_id);
+        async {
+            Err(ServerError::Refused(
+                "Projects can't be deleted here.".into(),
+            ))
+        }
+    }
+    /// Bring a project back from Recently deleted (`tasks_op_trash_restore`).
+    fn restore_project(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+    ) -> impl Future<Output = Result<(), ServerError>> {
+        let _ = (workspace_id, project_id);
+        async {
+            Err(ServerError::Refused(
+                "Projects can't be restored here.".into(),
+            ))
+        }
+    }
+    /// A new area at the end (`areas_op_create`): every area's row.
+    fn create_area(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, name);
+        async { Err(ServerError::Refused("Areas can't be saved here.".into())) }
+    }
     /// A new workspace tag by name (TV-T1); the tag's row.
     fn create_tag(
         &self,
@@ -170,7 +235,76 @@ impl ClientServer {
     }
 }
 
+impl ClientServer {
+    async fn structure_rpc(&self, f: &str, args: Value) -> Result<Value, ServerError> {
+        Ok(self.client.rpc::<Value>(f, args).await?)
+    }
+
+    fn first_row(data: Value) -> Result<Value, ServerError> {
+        match data {
+            Value::Array(mut rows) if !rows.is_empty() => Ok(rows.swap_remove(0)),
+            Value::Array(_) | Value::Null => Err(ServerError::Refused(
+                "The operation returned nothing.".into(),
+            )),
+            row => Ok(row),
+        }
+    }
+}
+
 impl CommandServer for ClientServer {
+    async fn update_project(
+        &self,
+        ws: &str,
+        project_id: &str,
+        patch: &serde_json::Map<String, Value>,
+    ) -> Result<Value, ServerError> {
+        let args =
+            serde_json::json!({"p_workspace_id": ws, "p_project_id": project_id, "p_patch": patch});
+        Self::first_row(self.structure_rpc("projects_op_update", args).await?)
+    }
+
+    async fn create_project(
+        &self,
+        ws: &str,
+        fields: &serde_json::Map<String, Value>,
+    ) -> Result<Value, ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_project": fields});
+        Self::first_row(self.structure_rpc("projects_op_create", args).await?)
+    }
+
+    async fn move_project(
+        &self,
+        ws: &str,
+        project_id: &str,
+        area_id: Option<&str>,
+        position: Option<&str>,
+    ) -> Result<Value, ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_project_id": project_id, "p_area_id": area_id, "p_position": position});
+        Self::first_row(self.structure_rpc("projects_op_move", args).await?)
+    }
+
+    async fn delete_project(&self, ws: &str, project_id: &str) -> Result<(), ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_project_id": project_id});
+        self.structure_rpc("projects_op_delete", args)
+            .await
+            .map(|_| ())
+    }
+
+    async fn restore_project(&self, ws: &str, project_id: &str) -> Result<(), ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_entity_type": "bucket", "p_entity_id": project_id});
+        self.structure_rpc("tasks_op_trash_restore", args)
+            .await
+            .map(|_| ())
+    }
+
+    async fn create_area(&self, ws: &str, name: &str) -> Result<Vec<Value>, ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_name": name, "p_color": null});
+        Ok(match self.structure_rpc("areas_op_create", args).await? {
+            Value::Array(rows) => rows,
+            _ => Vec::new(),
+        })
+    }
+
     async fn update_task(
         &self,
         ws: &str,

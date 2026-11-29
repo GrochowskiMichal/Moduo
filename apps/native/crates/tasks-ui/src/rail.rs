@@ -1,6 +1,6 @@
 //! The Tasks rail (`bucket-rail.tsx`, NT-14): Inbox, Focus, Upcoming, My tasks and All, then the
 //! projects without an area and each area with its projects (`sidebar.ts` `sidebarGroups`).
-//! Read-only here: editing projects is NT-34, saved views NT-44.
+//! Editing projects lives in `rail_view.rs` (NT-34); saved views are NT-44.
 //!
 //! The traps this file exists for:
 //!   - **The highlight reads the selection, the centre reads the place** (`tasks-ui.md`): the rail
@@ -193,6 +193,21 @@ fn project_row(p: &RailProject, selection: &str, level: u8, on_pick: &OnPick) ->
 
 /// The rail, drawn from its model.
 pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
+    rail_with(model, selection, on_pick, &|_, row| row, None, Vec::new())
+}
+
+/// What wraps a project row (its menu, its rename field).
+pub(crate) type Decorate<'a> = &'a dyn Fn(&RailProject, AnyElement) -> AnyElement;
+
+/// The rail with each project row decorated, an action beside "Projects" and rows after them.
+pub(crate) fn rail_with(
+    model: &RailModel,
+    selection: &str,
+    on_pick: OnPick,
+    decorate: Decorate<'_>,
+    projects_action: Option<AnyElement>,
+    footer: Vec<AnyElement>,
+) -> AnyElement {
     let mut col = div()
         .id("tasks-rail")
         .size_full()
@@ -226,17 +241,28 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
         };
     }
     let has_projects = !model.loose.is_empty() || !model.areas.is_empty();
-    if has_projects {
+    if has_projects || projects_action.is_some() {
         col = col.child(div().h(sp(3.)));
-        col = col.child(NavSectionHeader::new("rail-projects", "Projects"));
+        col = col.child(
+            div()
+                .flex()
+                .items_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .child(NavSectionHeader::new("rail-projects", "Projects")),
+                )
+                .children(projects_action),
+        );
     }
     for p in &model.loose {
         let t = Some(RailDropTarget::Bucket(p.id.clone()));
-        col = col.child(zone(
+        let row = zone(
             project_row(p, selection, 0, &on_pick),
             format!("rail-{}", p.id).into(),
             t,
-        ));
+        );
+        col = col.child(decorate(p, row));
     }
     for a in &model.areas {
         col = col.child(NavSectionHeader::new(
@@ -245,12 +271,13 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
         ));
         for p in &a.projects {
             let t = Some(RailDropTarget::Bucket(p.id.clone()));
-            col = col.child(zone(
+            let row = zone(
                 project_row(p, selection, 1, &on_pick),
                 format!("rail-{}", p.id).into(),
                 t,
-            ));
+            );
+            col = col.child(decorate(p, row));
         }
     }
-    col.into_any_element()
+    col.children(footer).into_any_element()
 }
