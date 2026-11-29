@@ -13,6 +13,7 @@
 //!     and shows nothing meanwhile.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use moduo_auth::Auth;
@@ -43,9 +44,8 @@ impl Global for TasksConnection {}
 /// Where you left Tasks, per person and workspace, on this device.
 type Places = HashMap<String, String>;
 
-fn places_store() -> Option<DeviceStore<Places>> {
-    moduo_config::identity::current_data_dir()
-        .map(|dir| DeviceStore::new(dir.join("tasks-places.json")))
+fn places_store(data_dir: Option<PathBuf>) -> Option<DeviceStore<Places>> {
+    data_dir.map(|dir| DeviceStore::new(dir.join("tasks-places.json")))
 }
 
 fn place_key(user: &str, workspace: &str) -> String {
@@ -54,16 +54,14 @@ fn place_key(user: &str, workspace: &str) -> String {
 
 /// What the place is resolved against, from a snapshot.
 pub fn inputs_of(s: &Snapshot) -> PlanInputs {
-    let inbox = s
-        .buckets
-        .iter()
+    // A soft-deleted project is no place (`derived::live_buckets_of`).
+    let live = || s.buckets.iter().filter(|b| !is_deleted(&b.deleted_at));
+    let inbox = live()
         .find(|b| b.is_system && b.owner_id == s.user_id)
-        .or_else(|| s.buckets.iter().find(|b| b.is_system));
+        .or_else(|| live().find(|b| b.is_system));
     PlanInputs {
         inbox_id: inbox.map(|b| b.id.clone()),
-        bucket_ids: s
-            .buckets
-            .iter()
+        bucket_ids: live()
             .filter(|b| !b.is_system)
             .map(|b| b.id.clone())
             .collect(),
@@ -81,6 +79,10 @@ pub fn inputs_of(s: &Snapshot) -> PlanInputs {
     }
 }
 
+fn is_deleted(at: &Option<String>) -> bool {
+    at.as_deref().is_some_and(|s| !s.is_empty())
+}
+
 pub struct TasksFrame {
     user: String,
     workspace: String,
@@ -95,6 +97,22 @@ pub struct TasksFrame {
 
 impl TasksFrame {
     pub fn new(user: &str, workspace: &str, cx: &mut Context<Self>) -> Self {
+        Self::new_in(
+            user,
+            workspace,
+            moduo_config::identity::current_data_dir(),
+            cx,
+        )
+    }
+
+    /// As `new`, with the remembered places under `data_dir` (tests pass a temporary folder;
+    /// `None` remembers nothing).
+    pub fn new_in(
+        user: &str,
+        workspace: &str,
+        data_dir: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
         let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
@@ -106,7 +124,7 @@ impl TasksFrame {
             inputs: PlanInputs::default(),
             rail: RailModel::default(),
             list,
-            places: places_store(),
+            places: places_store(data_dir),
             _feed: None,
         };
         frame.open_workspace(workspace, cx);

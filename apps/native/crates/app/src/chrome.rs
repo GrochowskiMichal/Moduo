@@ -177,7 +177,13 @@ impl Chrome {
             let _ = store.select(&self.person.id, &ws.id);
         }
         self.state.selected = Some(ws.clone());
-        if let Some(frame) = &self.tasks {
+        if ws.access(Module::Tasks) == crate::workspaces::Access::None {
+            // No Tasks here: no store opens for it; the frame is made again if access returns.
+            self.tasks = None;
+            if matches!(self.shell, Some((Module::Tasks, _))) {
+                self.shell = None;
+            }
+        } else if let Some(frame) = &self.tasks {
             let id = ws.id.clone();
             frame.update(cx, |f, cx| f.open_workspace(&id, cx));
         }

@@ -194,8 +194,23 @@ impl Shell {
         let mut events = s.auth.subscribe();
         let user = s.user_id.clone();
         let check = s.clone();
-        let account =
-            crate::runtime::spawn_io(cx, async move { session::check_account(&check).await });
+        let engine = crate::tasks_engine::engine(cx);
+        let account = crate::runtime::spawn_io(cx, async move {
+            // A deleted account: the stores stop without writing before the device is cleared.
+            let (stopper, who) = (engine.clone(), check.user_id.clone());
+            let gone = session::check_account_with(&check, || async move {
+                if let Some(e) = stopper {
+                    let _ = e.sign_out(&who).await;
+                }
+            })
+            .await;
+            if gone == AccountCheck::Gone {
+                if let Some(e) = engine {
+                    e.forget_outboxes(&check.user_id);
+                }
+            }
+            gone
+        });
         cx.spawn_in(window, async move |this, cx| {
             if account.await == AccountCheck::Gone {
                 let _ = this.update_in(cx, |shell, window, cx| {
@@ -216,8 +231,8 @@ impl Shell {
                 match ev {
                     Ok(AuthEvent::SignedOut { forced: true }) => {
                         let _ = this.update_in(cx, |shell, window, cx| {
-                            end_tasks(&s, cx, |s| session::forced_sign_out(s, || {}));
                             shell.back_to_sign_in(&s, window, cx);
+                            end_tasks(s.clone(), cx);
                         });
                         return;
                     }
@@ -236,8 +251,8 @@ impl Shell {
                         if s.auth.session().is_none() =>
                     {
                         let _ = this.update_in(cx, |shell, window, cx| {
-                            end_tasks(&s, cx, |s| session::forced_sign_out(s, || {}));
                             shell.back_to_sign_in(&s, window, cx);
+                            end_tasks(s.clone(), cx);
                         });
                         return;
                     }
@@ -257,6 +272,10 @@ impl Shell {
         if shown.as_deref() != Some(s.user_id.as_str()) {
             return;
         }
+        // Ended on this device with the screen, so the sign-in screen's restore finds nobody.
+        if session::is_current(s) {
+            s.auth.end_local();
+        }
         self.show_sign_in(
             s.auth.clone(),
             s.client.clone(),
@@ -268,16 +287,21 @@ impl Shell {
     }
 }
 
-fn end_tasks(s: &Session, cx: &mut App, clear: impl FnOnce(&Session)) {
+/// A forced sign-out: the stores stop without writing, then the device is cleared (keeping what
+/// waits), then what they published is dropped.
+fn end_tasks(s: Arc<Session>, cx: &mut App) {
     let engine = crate::tasks_engine::engine(cx);
-    if let Some(e) = &engine {
-        // Disposed in order on the stores' thread, ahead of anything sent after.
-        drop(e.sign_out(&s.user_id));
-    }
-    clear(s);
-    if let Some(e) = engine {
-        e.forget_outboxes(&s.user_id);
-    }
+    let stopped = engine.as_ref().map(|e| e.sign_out(&s.user_id));
+    crate::runtime::spawn_io(cx, async move {
+        if let Some(stopped) = stopped {
+            let _ = stopped.await;
+        }
+        session::forced_sign_out(&s, || {});
+        if let Some(e) = engine {
+            e.forget_outboxes(&s.user_id);
+        }
+    })
+    .detach();
 }
 
 impl Render for Shell {

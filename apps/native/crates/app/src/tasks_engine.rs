@@ -18,6 +18,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -82,6 +83,15 @@ impl Global for TasksEngine {}
 impl TasksEngine {
     /// Starts the stores' thread. Refusals arrive on the returned receiver.
     pub fn start(live: LiveOutboxes) -> (Self, mpsc::UnboundedReceiver<StoreEvent>) {
+        Self::start_in(live, moduo_config::identity::current_data_dir())
+    }
+
+    /// As `start`, with the device copies under `data_dir` (tests pass a temporary folder;
+    /// `None` keeps no copy).
+    pub fn start_in(
+        live: LiveOutboxes,
+        data_dir: Option<PathBuf>,
+    ) -> (Self, mpsc::UnboundedReceiver<StoreEvent>) {
         let (tx, rx) = mpsc::unbounded_channel();
         let (events, events_rx) = mpsc::unbounded_channel();
         let outboxes = live.clone();
@@ -92,7 +102,7 @@ impl TasksEngine {
                     .enable_all()
                     .build();
                 match runtime {
-                    Ok(rt) => LocalSet::new().block_on(&rt, serve(rx, events, outboxes)),
+                    Ok(rt) => LocalSet::new().block_on(&rt, serve(rx, events, outboxes, data_dir)),
                     Err(e) => tracing::error!("the Tasks runtime didn't start: {e}"),
                 }
             });
@@ -172,14 +182,19 @@ struct Running {
 struct Engine {
     stores: HashMap<(String, String), Running>,
     sockets: HashMap<String, moduo_realtime::Client>,
+    data_dir: Option<PathBuf>,
 }
 
 async fn serve(
     mut rx: mpsc::UnboundedReceiver<Cmd>,
     events: mpsc::UnboundedSender<StoreEvent>,
     live: LiveOutboxes,
+    data_dir: Option<PathBuf>,
 ) {
-    let engine = Rc::new(RefCell::new(Engine::default()));
+    let engine = Rc::new(RefCell::new(Engine {
+        data_dir,
+        ..Engine::default()
+    }));
     let (wake_tx, mut wake_rx) = mpsc::unbounded_channel::<()>();
     let _watch = spawn_local(watch_for_wake(wake_tx));
     loop {
@@ -287,6 +302,8 @@ fn open(
     let mut e = engine.borrow_mut();
     if let Some(r) = e.stores.get_mut(&key) {
         let (store, wake) = (r.store.clone(), r.wake.clone());
+        // A reopen replaces its feed: the forwards whose app side went away have ended.
+        r.tasks.retain(|t| !t.is_finished());
         r.tasks
             .push(spawn_local(forward(store, feed, live.clone())));
         wake.notify_one();
@@ -307,7 +324,7 @@ fn open(
         &user,
         &workspace,
         StoreOptions {
-            copies: DeviceCopies::for_this_build().map(Rc::new),
+            copies: e.data_dir.clone().map(|d| Rc::new(DeviceCopies::open(d))),
             timing: Timing::default(),
             tz: TimeZone::system(),
             clock: None,
@@ -372,6 +389,8 @@ async fn drive(
         let s = store.snapshot();
         (s.user_id.clone(), s.workspace_id.clone())
     };
+    // A live change lands through the pump, not here: its copy write is timed from here too.
+    let mut changes = store.subscribe();
     loop {
         if store.is_disposed() {
             return;
@@ -392,6 +411,7 @@ async fn drive(
         let retry_due = retry.is_some_and(|r| r <= wait);
         tokio::select! {
             () = wake.notified() => {}
+            Ok(()) = changes.changed() => {}
             () = tokio::time::sleep(Duration::from_millis(wait)) => {
                 if retry_due {
                     store.sync_now().await;

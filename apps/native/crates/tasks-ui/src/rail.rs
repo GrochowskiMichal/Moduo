@@ -68,13 +68,19 @@ impl RailModel {
             color: bucket_dot_color(b.color.as_deref()),
             open: open_in(&b.id),
         };
-        let inbox = s
+        // A soft-deleted project has no row (`derived::live_buckets_of`).
+        let live: Vec<_> = s
             .buckets
             .iter()
+            .filter(|b| b.deleted_at.as_deref().is_none_or(str::is_empty))
+            .cloned()
+            .collect();
+        let inbox = live
+            .iter()
             .find(|b| b.is_system && b.owner_id == s.user_id)
-            .or_else(|| s.buckets.iter().find(|b| b.is_system));
+            .or_else(|| live.iter().find(|b| b.is_system));
         let user = Some(s.user_id.as_str()).filter(|u| !u.is_empty());
-        let groups = sidebar_groups(&s.buckets, &s.areas, &[]);
+        let groups = sidebar_groups(&live, &s.areas, &[]);
         Self {
             inbox_open: inbox.map_or(0, |b| open_in(&b.id)),
             mine_open: open_count(&my_tasks_scope(&s.tasks, user)),
