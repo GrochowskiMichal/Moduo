@@ -16,7 +16,7 @@
  * (`user_preferences.time_zone`, UTC when unset), so a retry renders the same
  * body (docs/gotchas/email.md).
  *
- * The Free/Pro lines are the plan catalog's (`src/features/billing/plans.ts`),
+ * The Free/Pro lines are the plan catalog's (`apps/app/src/features/billing/plans.ts`),
  * kept in step by `trial.test.ts`.
  */
 

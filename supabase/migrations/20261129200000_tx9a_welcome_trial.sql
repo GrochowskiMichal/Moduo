@@ -176,8 +176,11 @@ BEGIN
     PERFORM public.email_cancel('D2:' || NEW.id::text || ':');
   END IF;
 
+  -- A profile left on "trialing" long past its end (a paused Stripe sync) gets no
+  -- late "ended today" email when it finally flips.
   IF OLD.subscription_status = 'trialing'
      AND NEW.subscription_status = 'canceled'
+     AND coalesce(OLD.current_period_end, now()) > now() - interval '2 days'
      AND to_regclass('stripe.subscriptions') IS NOT NULL
      AND NEW.plan_tier::text = 'free'
      AND NOT EXISTS (
@@ -243,8 +246,8 @@ CREATE TRIGGER profiles_forget_trial_emails
   FOR EACH ROW EXECUTE FUNCTION public.profiles__forget_trial_emails();
 
 -- People already in Moduo when this ships (owners or members of any
--- workspace) are past their welcome; only someone still to make or join a
--- workspace gets one.
+-- workspace) are past their welcome; only someone who makes their own first
+-- workspace later gets one.
 UPDATE public.profiles p
    SET welcome_email_at = now()
  WHERE p.welcome_email_at IS NULL

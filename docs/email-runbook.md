@@ -345,7 +345,7 @@ All agent steps, each needing Maciej's OK in the session, in this order.
    ```bash
    supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
-2. **Migration** `20261129200000_tx9a_welcome_trial.sql` (agent, with OK; before applying, confirm prod's client grants on `profiles` are exactly the 20261006120000 lists, since the migration re-asserts them: `select grantee, privilege_type, column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE');`; per the release-train rule; independent of TX-7's). It adds `profiles.welcome_email_at`, the D1 trigger on `workspaces`, the profile trigger (D3, and keeping a waiting D1 current), the hourly D2 sweep (`email-trial-ending`, minute 41) and re-asserts the client column grants on `profiles`. Check:
+2. **Migration** `20261129200000_tx9a_welcome_trial.sql` (agent, with OK; before applying, confirm prod's client grants on `profiles` are exactly INSERT (id, display_name, avatar_url) and UPDATE (display_name, avatar_url, updated_at), since the migration re-asserts them (as of 2026-11-29 they are): `select grantee, privilege_type, column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE');`; per the release-train rule; independent of TX-7's). It adds `profiles.welcome_email_at`, the D1 trigger on `workspaces`, the profile trigger (D3, and keeping a waiting D1 current), the hourly D2 sweep (`email-trial-ending`, minute 41) and re-asserts the client column grants on `profiles`. Check:
    ```sql
    select tgname from pg_trigger where tgname in ('workspaces_enqueue_welcome', 'profiles_trial_emails', 'profiles_forget_trial_emails');
    select count(*) from public.profiles p where p.welcome_email_at is null and exists (select 1 from public.workspace_members m where m.user_id = p.id);
@@ -354,7 +354,7 @@ All agent steps, each needing Maciej's OK in the session, in this order.
    ```
    Expect the three triggers, `0` (everyone already in a workspace is marked welcomed), `email-trial-ending | 41 * * * *`, `false`. The first sweep queues D2 for every no-card trial already inside its last 72 hours (correct: their date is right).
 3. **The app** (onboarding says "14-day trial") ships with the next app promotion; nothing depends on its order.
-4. **Live check** (docs/testing/ checklist for TX-9a): a fresh invited account that makes its first workspace gets D1 about 5 minutes later, greeting by first name, with its trial's end date. Read the rows:
+4. **Live check:** a fresh invited account that makes its first workspace gets D1 about 5 minutes later, greeting by first name, with its trial's end date. Read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key, send_after from public.email_outbox
    where kind in ('welcome', 'trial_ending', 'trial_ended') order by created_at desc limit 20;

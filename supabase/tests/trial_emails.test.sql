@@ -8,10 +8,11 @@
 -- Cast: U starts a trial and makes their first workspace; L makes theirs before
 -- the trial is mirrored; E had a workspace before TX-9a; N is a founder; C has
 -- a card on file; P's trial ends later; D's trial ends by deleting the
--- account; Q pays; V's subscription disappears. Queued emails kick the worker
+-- account; Q pays; V's subscription disappears; S's profile stayed on a trial
+-- that ended days ago. Queued emails kick the worker
 -- through pg_net, which only sends after commit, so the rollback sends nothing.
 
-SELECT test.person(n) FROM unnest(ARRAY['U', 'L', 'E', 'N', 'C', 'P', 'D', 'Q', 'V', 'K', 'B', 'G']) AS n;
+SELECT test.person(n) FROM unnest(ARRAY['U', 'L', 'E', 'N', 'C', 'P', 'D', 'Q', 'V', 'K', 'B', 'G', 'S']) AS n;
 UPDATE public.profiles SET display_name = 'Tom Becker' WHERE id = test.id('U');
 INSERT INTO public.user_preferences (user_id, time_zone) VALUES (test.id('U'), 'Europe/Warsaw')
 ON CONFLICT (user_id) DO UPDATE SET time_zone = excluded.time_zone;
@@ -209,6 +210,14 @@ DELETE FROM stripe.subscriptions WHERE id = 'sub_dbtest_v';
 SELECT test.ok((SELECT subscription_status FROM public.profiles WHERE id = test.id('V')) = 'inactive'
                AND test.mails('trial_ended', 'V') = 0,
   'a subscription that disappears (inactive) sends no D3');
+
+SELECT test.sub('S', 'trialing', now() - interval '5 days');
+SELECT test.ok((SELECT subscription_status FROM public.profiles WHERE id = test.id('S')) = 'trialing',
+  'S''s profile still says trialing after its end');
+SELECT test.sub('S', 'canceled', now() - interval '5 days');
+SELECT test.ok((SELECT subscription_status FROM public.profiles WHERE id = test.id('S')) = 'canceled'
+               AND test.mails('trial_ended', 'S') = 0,
+  'a trial that ended days before the profile caught up sends no late D3');
 
 -- ── grants ───────────────────────────────────────────────────────────────────
 
