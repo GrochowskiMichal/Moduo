@@ -351,6 +351,34 @@ pub const BINDINGS: &[Binding] = &[
         ["alt-shift-left"],
         moduo_tasks_ui::keys::WeekEarlier
     ),
+    binding!(
+        "tasks.triage_accept",
+        Tasks,
+        "Accept (Inbox)",
+        ["1"],
+        moduo_tasks_ui::keys::TriageAccept
+    ),
+    binding!(
+        "tasks.triage_decline",
+        Tasks,
+        "Decline (Inbox)",
+        ["2"],
+        moduo_tasks_ui::keys::TriageDecline
+    ),
+    binding!(
+        "tasks.triage_duplicate",
+        Tasks,
+        "Duplicate of… (Inbox)",
+        ["3"],
+        moduo_tasks_ui::keys::TriageDuplicate
+    ),
+    binding!(
+        "tasks.triage_snooze",
+        Tasks,
+        "Snooze (Inbox)",
+        ["h"],
+        moduo_tasks_ui::keys::TriageSnooze
+    ),
 ];
 
 impl Binding {
