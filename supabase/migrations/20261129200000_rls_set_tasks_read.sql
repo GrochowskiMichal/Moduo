@@ -6,6 +6,10 @@
 -- `col IN (SELECT …)`, which Postgres hashes once per statement. Visibility is
 -- the same as before; write policies keep can_access.
 
+-- Swapping a policy takes the table's ACCESS EXCLUSIVE lock: give up rather
+-- than queue every Tasks read behind a long one.
+SET LOCAL lock_timeout = '5s';
+
 -- Refuse when the rules' premises no longer hold: the task rule assumes a
 -- task's bucket lives in the task's workspace, and every rule is derived from
 -- the function bodies below.

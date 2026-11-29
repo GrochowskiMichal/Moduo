@@ -47,6 +47,7 @@ INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system) VALUES
   (test.id('P'), test.id('W'), test.id('owner'), 'Project HV16-SECRET', false),
   (test.id('PE'), test.id('W'), test.id('owner'), 'Empty project HV16-SECRET', false),
   (test.id('PO'), test.id('W'), test.id('owner'), 'Owner only HV16-SECRET', false),
+  (test.id('PV'), test.id('W'), test.id('owner'), 'Team project', false),
   (test.id('P2'), test.id('W2'), test.id('outsider'), 'Outsider project', false);
 INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status) VALUES
   (test.id('T'), test.id('W'), test.id('P'), test.id('owner'), 'Task HV16-SECRET', 'todo');
@@ -60,6 +61,9 @@ INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, su
 SELECT test.id('W'), r.t, test.id(r.n), 'member', test.id(s.p), s.l, test.id('owner')
 FROM (VALUES ('bucket', 'P'), ('bucket', 'PE'), ('note', 'N'), ('contact', 'C')) AS r(t, n),
      (VALUES ('viewer', 'view'), ('editor', 'edit'), ('capped', 'edit')) AS s(p, l);
+-- PV: the whole team can view it, only the owner can edit it.
+INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by)
+VALUES (test.id('W'), 'bucket', test.id('PV'), 'workspace', NULL, 'view', test.id('owner'));
 
 -- A private channel with owner, editor and viewer; a public one.
 SET LOCAL session_replication_role = replica;
@@ -92,7 +96,7 @@ VALUES (test.id('FR'), test.id('W'), test.id('owner'), 'running', 'per_task', 'h
 
 ## Table: tasks
 
-Reads follow the task's own grants or its project's; a write needs Edit (`20261024120000_tasks_buckets_rls_edit.sql`), and the share.bypass leak (MOD-571) must not widen it. `move` files T into PO, the owner's project nobody else has.
+Reads follow the task's own grants or its project's; a write needs Edit (`20261024120000_tasks_buckets_rls_edit.sql`), and the share.bypass leak (MOD-571) must not widen it. `move` files T into PO, the owner's project nobody else has. `rls_move_viewable` files it into PV, which the whole team can view but only the owner can edit: since the read rule became set-based (RLS-1), an UPDATE's new row is read by its new `bucket_id`, so a move into PO is refused by the read rule too and only this cell tells the WITH CHECK's own refusal apart.
 
 ```sql select
 SELECT 1 FROM public.tasks WHERE id = {T}
@@ -139,19 +143,23 @@ DELETE FROM public.tasks WHERE id = {T}
 UPDATE public.tasks SET bucket_id = {PO} WHERE id = {T}
 ```
 
+```sql rls_move_viewable rls-alone
+UPDATE public.tasks SET bucket_id = {PV} WHERE id = {T}
+```
+
 `rls_insert_elsewhere` is refused even to the owner, so its sanity run (without RLS) is the only ✓.
 
-| persona | select | insert | update | delete | move | rls_insert | rls_insert_elsewhere | rls_update | rls_delete | rls_move |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ |
-| admin | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| editor | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✓ | ✗ |
-| viewer | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| capped | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| member | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| outsider | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| app | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| persona | select | insert | update | delete | move | rls_insert | rls_insert_elsewhere | rls_update | rls_delete | rls_move | rls_move_viewable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| admin | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| editor | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✓ | ✗ | ✗ |
+| viewer | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| capped | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| member | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| outsider | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| app | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 
 ## Table: buckets
 
