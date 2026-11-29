@@ -7,11 +7,12 @@
 // Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("s" beside Snooze); with
 // another preset on, `keyText` shows that preset's key for the same binding instead.
 
+import { liveDef } from "@/lib/hotkeys/live-def";
 import { activeKeyMap } from "@/lib/hotkeys/preset";
 import { type HotkeyId, HOTKEYS, keysFor } from "@/lib/hotkeys/registry";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 
-import { formatMailKey, liveDef } from "../keys";
+import { formatMailKey } from "../keys";
 
 const WORDS: Record<string, string> = { "⌘": "Ctrl", "⌥": "Alt", "⇧": "Shift" };
 

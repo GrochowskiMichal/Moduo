@@ -2,10 +2,9 @@
 // legend and ⌘K's mail actions both read this, so neither can drift from the
 // keys the shell actually binds.
 
-import { activeKeyMap } from "@/lib/hotkeys/preset";
+import { liveDef } from "@/lib/hotkeys/live-def";
 import {
   type HotkeyBinding,
-  type HotkeyDef,
   type HotkeyId,
   HOTKEYS,
   isSequenceKey,
@@ -230,12 +229,6 @@ export function formatMailKey(chord: HotkeyBinding, isMac = true): string {
         (_, mods: string, c: string) => mods + c.toUpperCase(),
       )
   );
-}
-
-/** A binding with the keyboard preset's keys, when one is on (lib/hotkeys/preset.ts). */
-export function liveDef(id: HotkeyId): HotkeyDef {
-  const keys = activeKeyMap()?.[id];
-  return keys ? { ...HOTKEYS[id], keys } : HOTKEYS[id];
 }
 
 /** Every mail binding in the registry, in registry order, with the preset's keys. */
