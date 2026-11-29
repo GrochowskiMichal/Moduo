@@ -135,19 +135,8 @@ fn act(cx: &mut TestAppContext, h: AnyWindowHandle, f: impl FnOnce(&mut Window, 
     cx.run_until_parked();
 }
 
-fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Option<String> {
-    cx.update_window(h, |_, w, cx| {
-        w.render_frame(cx);
-        w.try_find(id)
-            .and_then(|n| n.label().map(|s| s.to_string()))
-    })
-    .unwrap()
-}
-
 use std::cell::RefCell;
 use std::rc::Rc;
-
-use moduo_tasks_core::change::TaskChange;
 
 type Log = Rc<RefCell<Vec<TaskEdit>>>;
 
@@ -163,28 +152,6 @@ fn edits(cx: &mut TestAppContext, host: &Entity<Host>) -> Log {
         list.update(cx, |l, _| l.on_edit(move |e, _, _| l2.borrow_mut().push(e)));
     });
     log
-}
-
-fn pick(cx: &mut TestAppContext, h: AnyWindowHandle, trigger: &'static str, item: &'static str) {
-    act(cx, h, |w, cx| w.click(trigger, cx));
-    act(cx, h, |w, cx| w.click(item, cx));
-}
-
-fn utc(y: i16, m: i8, d: i8, hh: i8) -> String {
-    date(y, m, d)
-        .at(hh, 0, 0, 0)
-        .to_zoned_datetime(TimeZone::UTC)
-        .unwrap()
-        .timestamp()
-        .strftime("%Y-%m-%dT%H:%M:%S%.3fZ")
-        .to_string()
-}
-
-fn patch(id: &str, change: TaskChange) -> TaskEdit {
-    TaskEdit::Patch {
-        id: id.into(),
-        change,
-    }
 }
 
 fn in_project(cx: &mut TestAppContext, host: &Entity<Host>) {

@@ -66,6 +66,16 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     /// Create a task (shown at once). The saved task, or None when it wasn't created (or waits
     /// on the device).
     pub async fn create_task(&self, fields: NewTaskInput) -> Option<Task> {
+        self.create_task_with(fields, false).await
+    }
+
+    /// Create a task straight into my queue (`createQueuedTask`, "Add to Focus"): queued once the
+    /// server has it, or once it is sent when it waits on the device.
+    pub async fn create_queued_task(&self, fields: NewTaskInput) -> Option<Task> {
+        self.create_task_with(fields, true).await
+    }
+
+    async fn create_task_with(&self, fields: NewTaskInput, queue: bool) -> Option<Task> {
         let ctx = &self.0;
         if !ctx.can_edit.get() {
             ctx.say_error(NO_EDIT);
@@ -108,7 +118,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             return None;
         }
         optimistic.id = format!("tmp-{own_id}");
-        match ctx.store.send_create(task_to_row(&optimistic), false).await {
+        match ctx.store.send_create(task_to_row(&optimistic), queue).await {
             Ok(created) => created
                 .saved
                 .and_then(|row| task_row_to_model(&row, &ctx.tz).ok()),

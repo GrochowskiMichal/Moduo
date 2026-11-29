@@ -28,7 +28,9 @@ actions!(
         OpenSchedule,
         OpenDue,
         Nest,
-        Unnest
+        Unnest,
+        Capture,
+        NewTask
     ]
 );
 

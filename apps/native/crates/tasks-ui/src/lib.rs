@@ -4,6 +4,7 @@
 //! (`.claude/rules/ui-react.md`, "Long lists"), and GPUI redraws a whole entity on `notify`, so
 //! rows and cells are plain elements built from facts kept per task.
 
+pub mod capture;
 pub mod columns;
 pub mod date_pickers;
 pub mod detail;

@@ -245,6 +245,21 @@ pub const BINDINGS: &[Binding] = &[
         ["shift-,"],
         moduo_tasks_ui::keys::Unnest
     ),
+    binding!(
+        "tasks.capture",
+        Tasks,
+        "New task here",
+        ["c"],
+        moduo_tasks_ui::keys::Capture
+    ),
+    binding!(
+        "tasks.new",
+        Tasks,
+        "New task",
+        ["cmd-n"],
+        moduo_tasks_ui::keys::NewTask,
+        in_inputs
+    ),
 ];
 
 impl Binding {
