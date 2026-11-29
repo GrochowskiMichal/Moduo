@@ -87,6 +87,8 @@ export type MailLeftPanelProps = {
   setAside?: boolean;
   /** Outbox sends that failed (MV4-7): "1 failed" in amber in place of the count. */
   outboxFailed?: number;
+  /** An account that needs reconnecting offers Reconnect under its row (MV4-12a). */
+  onReconnect?: (accountId: string) => void;
 } & FolderOps;
 
 /**
@@ -143,6 +145,7 @@ export function MailLeftPanel({
   onScope,
   onCancelBackfill,
   onLoadHistory,
+  onReconnect,
   setAside = false,
   outboxFailed = 0,
   onRenameFolder,
@@ -265,6 +268,7 @@ export function MailLeftPanel({
                   onSelect={onSelect}
                   onCancelBackfill={onCancelBackfill}
                   onLoadHistory={onLoadHistory}
+                  onReconnect={onReconnect}
                   folderOps={{ onRenameFolder, onDeleteFolder }}
                 />
               ))}
@@ -334,6 +338,7 @@ function AccountPlace({
   onSelect,
   onCancelBackfill,
   onLoadHistory,
+  onReconnect,
   folderOps,
 }: {
   account: MailAccount;
@@ -347,6 +352,7 @@ function AccountPlace({
   onSelect: (view: MailView) => void;
   onCancelBackfill?: (accountId: string) => void;
   onLoadHistory?: (accountId: string) => void;
+  onReconnect?: (accountId: string) => void;
   folderOps: FolderOps;
 }) {
   const [open, setOpen] = useState(false);
@@ -410,6 +416,7 @@ function AccountPlace({
         </button>
       </div>
       <Backfill account={a} onCancel={onCancelBackfill} />
+      <ReconnectLine account={a} onReconnect={onReconnect} />
       {open ? (
         <AccountFolders
           account={a}
@@ -495,6 +502,31 @@ function Backfill({
       {onCancel ? (
         <Button size="sm" variant="ghost" onClick={() => onCancel(a.id)}>
           Cancel
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Needs reconnecting" under an account Google (or its server) signed out, with
+ *  Reconnect (Assumption 17), as Settings → Mail says it (2a:settings-reconnect). */
+function ReconnectLine({
+  account: a,
+  onReconnect,
+}: {
+  account: MailAccount;
+  onReconnect?: (accountId: string) => void;
+}) {
+  if (a.syncState !== "reconnect") return null;
+  return (
+    <div
+      data-account-reconnect={a.id}
+      className="flex items-center gap-2 pr-1.5 pl-6 text-xs text-muted-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">Needs reconnecting</span>
+      {onReconnect ? (
+        <Button size="sm" variant="ghost" onClick={() => onReconnect(a.id)}>
+          Reconnect
         </Button>
       ) : null}
     </div>

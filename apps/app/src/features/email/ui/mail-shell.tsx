@@ -745,6 +745,7 @@ export function MailShell({
     loading: counts === null,
     scope,
     onScope,
+    onReconnect,
     ...backfillHandlers(engine, commands),
     setAside: asidePlace(v4, engine),
     // v4: the Outbox's place reads the compose port (failed sends included, MV4-7).

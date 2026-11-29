@@ -29,6 +29,7 @@ import type { TodayTask } from "../panels/today-panel";
 import { isLinked, linkPickerHint } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
 import { type EmailSettingsMirror, startEmailSettingsMirror } from "../settings/mirror";
+import { refreshOnSettingsChanged } from "../settings/settings-changed";
 import { mailStore } from "../store/mail-store";
 import type { MailLinkPickerArgs, MailPageProps } from "../ui/mail-page";
 import {
@@ -101,11 +102,17 @@ function useFixtureSettings(): EmailSettingsItem[] {
   useEffect(() => {
     if (mailEngineMode() !== "fixture") return;
     let gone = false;
-    void import("../testing/fixture-settings").then((m) => {
-      if (!gone) setItems(m.fixtureSettingsItems(mailFixtureScenario()));
+    let off = () => {};
+    // The lab's items change when Settings → Mail edits them (MV4-12a).
+    void import("../testing/fixture-settings-lab").then((m) => {
+      if (gone) return;
+      const read = () => setItems(m.labSettingsItems(mailFixtureScenario()));
+      read();
+      off = m.subscribeLabSettings(read);
     });
     return () => {
       gone = true;
+      off();
     };
   }, []);
   return items;
@@ -155,7 +162,12 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     if (!userId) return;
     const started = startEmailSettingsMirror(userId);
     setMirror(started?.mirror ?? null);
-    return () => started?.stop();
+    // A save in Settings → Mail reaches the composer at once (MV4-12a).
+    const off = started ? refreshOnSettingsChanged(started.mirror) : () => {};
+    return () => {
+      off();
+      started?.stop();
+    };
   }, [userId]);
   const synced = useSyncExternalStore(mirror?.subscribe ?? noop, mirror?.items ?? (() => EMPTY));
   const labItems = useFixtureSettings();
