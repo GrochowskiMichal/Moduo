@@ -481,3 +481,7 @@ How many places is still open:
 - **One bump per address.** A second visit shows "Tobi already moved you up. He's still a good boy." (S6d)
 - **The bump happens on the server.** Waitlist invites go out strictly in join order (`waitlist_invite_next`), so this needs a small change on Mike's side: a boost per address, with that function sorting on it.
 - **The photo.** It's a real photo from Mike, the one photo in an otherwise picture-free flow. It's Maciej's exception to the brand's "the product is the only picture".
+
+**Round 3 notes from Maciej (2026-11-29), applied in round 3 v3:**
+- **Spacing.** "Shouldn't the smaller text be closer to the heading than the component below?" Yes. A heading and its line are one group, 6 px apart, with 24 px from that group to the field or control under it. The mark sits 24 px above the heading. This applies to every card.
+- **Context lines get their own card (amends call 10).** Notices ("Your address is confirmed", "Claude wants to connect") and the invite context ("Northwind Studio, invited by Jamie Ross") move out of the main card into a small card 8 px above it, with an icon or the app or workspace tile. The main card never changes or moves between states, so the mark stays where it is on S1. With the workspace in the context card, the invite heading shortens to "Join Northwind Studio".
