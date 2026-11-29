@@ -146,6 +146,7 @@ impl Shell {
             &signin,
             window,
             move |shell, _, e: &SignedIn, window, cx| {
+                crate::prefs_domain::SyncedPrefs::signed_in(cx, &e.0.user.id, client.clone());
                 let person = Person {
                     id: e.0.user.id.clone(),
                     name: None,
@@ -169,6 +170,7 @@ impl Shell {
                     &gate,
                     window,
                     move |shell, _, _: &GateSignedOut, window, cx| {
+                        crate::prefs_domain::SyncedPrefs::signed_out(cx);
                         // The sign-in screen first; the session ends behind it (offline too).
                         shell.show_sign_in(auth.clone(), client.clone(), store.clone(), window, cx);
                         cx.notify();

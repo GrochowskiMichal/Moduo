@@ -9,6 +9,8 @@ pub mod logging;
 pub mod panels;
 pub mod perf;
 pub mod prefs;
+pub mod prefs_domain;
+pub mod prefs_sync;
 pub mod runtime;
 pub mod session;
 pub mod signin;
@@ -68,6 +70,8 @@ pub fn run() {
         moduo_ui::init(cx);
         // The saved look, before the first frame.
         prefs::init(cx, &data_dir);
+        // The synced preferences (Tasks' folds among them), reconciled at each sign-in (NT-19).
+        prefs_domain::SyncedPrefs::init(cx, &data_dir);
         panels::init(cx, &data_dir);
         let device_data = session::DeviceDataRegistry::default();
         // The Tasks copy and the running stores' outboxes: sign-out counts what waits in both
