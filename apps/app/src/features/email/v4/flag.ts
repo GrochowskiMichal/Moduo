@@ -35,7 +35,15 @@ export function applyMailV4Param(param: MailV4Param | undefined): void {
   } catch {
     /* storage disabled: the flag stays as it was */
   }
+  // After the render that applied it (Mail applies its param while rendering).
+  setTimeout(() => dispatchEvent(new Event(MAIL_V4_KEY)));
 }
+
+/** `useSyncExternalStore`'s subscribe: a `?mailv4=` param changed the flag. */
+export const onMailV4 = (f: () => void) => (
+  addEventListener(MAIL_V4_KEY, f),
+  () => removeEventListener(MAIL_V4_KEY, f)
+);
 
 /**
  * The flag for one mount of Mail: a `?mailv4=` param is applied first, then the

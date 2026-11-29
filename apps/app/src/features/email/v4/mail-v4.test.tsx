@@ -12,6 +12,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 
 import { dispatchCreateNew } from "@/components/app/create-events";
 import { requestModuleSearch } from "@/components/app/search-events";
@@ -33,7 +34,14 @@ import { createFakeMailEngine } from "../testing/fake-engine";
 import { FIXTURE_NOW_MS, generateFixture } from "../testing/fixture";
 import { MailPage } from "../ui/mail-page";
 import { validateEmailSearch } from "../url-search";
-import { applyMailV4Param, MAIL_V4_KEY, parseMailV4Param, readMailV4, useMailV4 } from "./flag";
+import {
+  applyMailV4Param,
+  MAIL_V4_KEY,
+  onMailV4,
+  parseMailV4Param,
+  readMailV4,
+  useMailV4,
+} from "./flag";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 
@@ -75,6 +83,18 @@ describe("the moduo:mail:v4 flag", () => {
     applyMailV4Param("0");
     expect(window.localStorage.getItem(MAIL_V4_KEY)).toBeNull();
     expect(readMailV4()).toBe(false);
+  });
+
+  it("tells the app when a param turns it off mid-session (the keyboard preset follows)", async () => {
+    applyMailV4Param("1");
+    function Probe() {
+      return <i data-on={String(useSyncExternalStore(onMailV4, readMailV4))} />;
+    }
+    const { container } = render(<Probe />);
+    expect(container.querySelector("i")?.getAttribute("data-on")).toBe("true");
+    applyMailV4Param("0");
+    await tick();
+    expect(container.querySelector("i")?.getAttribute("data-on")).toBe("false");
   });
 
   it("reads the router's parsed values (1 arrives as a number)", () => {

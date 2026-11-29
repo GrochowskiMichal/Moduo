@@ -1,12 +1,12 @@
 import "./lib/auth-url-boot";
 import { RouterProvider } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import ReactDOM from "react-dom/client";
 
 import { RootErrorBoundary } from "./components/app/root-error-boundary";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
-import { readMailV4 } from "./features/email/v4/flag";
+import { onMailV4, readMailV4 } from "./features/email/v4/flag";
 import { APP_BUILD, IS_DESKTOP } from "./features/settings/about";
 import { applyAppearance, readLocalAppearance } from "./lib/appearance";
 import { installChunkReload } from "./lib/chunk-reload";
@@ -48,7 +48,7 @@ function PreferencesSync() {
   const { preferences } = usePreferences({ syncOwner: true });
   // The keyboard preset, for every module (MV4-12b). Only with Mail v4 on: the choice
   // follows the person, and a computer without the flag keeps today's keys (AC72).
-  const preset = readMailV4() ? preferences.keyPreset : "moduo";
+  const preset = useSyncExternalStore(onMailV4, readMailV4) ? preferences.keyPreset : "moduo";
   useEffect(() => applyKeyPreset(preset), [preset]);
   return null;
 }
