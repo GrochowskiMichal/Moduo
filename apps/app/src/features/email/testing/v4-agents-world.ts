@@ -54,7 +54,7 @@ export function agentConversations(): Conv[] {
     role: "inbox",
     automated: true,
     subject,
-    messages: [{ from, at: [0, `6:${String(10 + i * 3)}`], body: `${subject}.`, unread: true }],
+    messages: [{ from, at: [0, `6:${String(10 + i * 3)}`], body: `${subject}.` }],
   }));
 }
 

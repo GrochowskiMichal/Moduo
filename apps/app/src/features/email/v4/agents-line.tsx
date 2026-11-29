@@ -20,6 +20,9 @@ import type { MailAgentAction } from "@/lib/runtime.types.mail-engine";
 
 import { V4SystemLine } from "./mail-list-states";
 
+/** The line's buttons as `#agents` draws them: quiet, like the header's Display. */
+const QUIET = "px-2 text-sm text-muted-foreground";
+
 export function V4AgentsLine(props: { text: string; onReview: () => void; onUndoAll: () => void }) {
   return (
     <div data-agents-line>
@@ -27,20 +30,10 @@ export function V4AgentsLine(props: { text: string; onReview: () => void; onUndo
         icon={<Zap aria-hidden className="size-icon-sm shrink-0" />}
         action={
           <span className="flex shrink-0 items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={props.onReview}
-            >
+            <Button variant="ghost" size="sm" className={QUIET} onClick={props.onReview}>
               Review
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={props.onUndoAll}
-            >
+            <Button variant="ghost" size="sm" className={QUIET} onClick={props.onUndoAll}>
               Undo all
             </Button>
           </span>
@@ -94,7 +87,7 @@ function ReviewRow({ row, onUndo }: { row: V4AgentReviewRow; onUndo: () => void 
           <Button
             variant="ghost"
             size="sm"
-            className="text-muted-foreground"
+            className={QUIET}
             aria-label={`Undo ${row.label}: ${sub}`}
             onClick={onUndo}
           >
