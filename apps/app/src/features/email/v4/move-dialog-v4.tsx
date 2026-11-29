@@ -5,7 +5,7 @@
 // moves), Esc or Cancel leaves. With v4 off, today's dialog (AC72).
 
 import { Folder, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -102,16 +102,28 @@ export function V4MoveDialog({
   account: string;
   canCreate: boolean;
   onMove: (mailboxId: string) => void;
-  onCreate: (name: string) => void;
+  /** Makes the folder and moves there; while it runs, nothing else can be picked. */
+  onCreate: (name: string) => Promise<void> | void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
+  // A ref as well as state: two ↵ in one tick come before the re-render.
+  const making = useRef(false);
+  const [busy, setBusy] = useState(false);
   const choices = moveChoices(boxes, query, canCreate);
   const index = Math.min(at, Math.max(0, choices.length - 1));
+  const create = (name: string) => {
+    making.current = true;
+    setBusy(true);
+    void Promise.resolve(onCreate(name)).finally(() => {
+      making.current = false;
+      setBusy(false);
+    });
+  };
   const pick = (c: MoveChoice | undefined) => {
-    if (!c) return;
-    if (c.kind === "new") onCreate(c.name);
+    if (!c || making.current) return;
+    if (c.kind === "new") create(c.name);
     else onMove(c.box.id);
   };
   const onKey = (e: React.KeyboardEvent) => {
@@ -166,7 +178,7 @@ export function V4MoveDialog({
           </Button>
           <Button
             size="sm"
-            disabled={choices.length === 0}
+            disabled={choices.length === 0 || busy}
             onClick={() => pick(choices[index])}
             className="gap-1.5"
           >
@@ -212,7 +224,7 @@ export function MoveSlot({
       onMove={done}
       onCreate={(name) => {
         if (!create || !accountId) return;
-        void create.call(engine, { accountId, name }).then(
+        return create.call(engine, { accountId, name }).then(
           (box) => done(box.id),
           () => {
             onClose();
