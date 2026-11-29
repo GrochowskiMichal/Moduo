@@ -90,6 +90,12 @@ enum Cmd {
         intent: moduo_tasks_ui::list::ListIntent,
     },
     Undo(u64),
+    Search {
+        user: String,
+        workspace: String,
+        query: String,
+        reply: oneshot::Sender<Option<Vec<String>>>,
+    },
     Edit {
         user: String,
         workspace: String,
@@ -188,6 +194,23 @@ impl TasksEngine {
             can_edit,
             edit: Box::new(edit),
         });
+    }
+
+    /// A server search for this person and workspace (`tasks_search`); None offline or covered.
+    pub fn search(
+        &self,
+        user: &str,
+        workspace: &str,
+        query: &str,
+    ) -> oneshot::Receiver<Option<Vec<String>>> {
+        let (reply, rx) = oneshot::channel();
+        let _ = self.tx.send(Cmd::Search {
+            user: user.into(),
+            workspace: workspace.into(),
+            query: query.into(),
+            reply,
+        });
+        rx
     }
 
     /// The Undo of an offered toast, once.
@@ -414,6 +437,22 @@ async fn serve(
                     spawn_local(async move { crate::tasks_ops::run_edit(&commands, edit).await });
                 }
             }
+            Cmd::Search {
+                user,
+                workspace,
+                query,
+                reply,
+            } => match engine.borrow().stores.get(&(user, workspace)) {
+                Some(r) => {
+                    let store = r.store.clone();
+                    spawn_local(async move {
+                        let _ = reply.send(store.search_tasks(&query).await);
+                    });
+                }
+                None => {
+                    let _ = reply.send(None);
+                }
+            },
             Cmd::Undo(id) => {
                 let undo = engine.borrow().undos.take(id);
                 if let Some(undo) = undo {

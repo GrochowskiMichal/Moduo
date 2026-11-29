@@ -30,7 +30,9 @@ actions!(
         Nest,
         Unnest,
         Capture,
-        NewTask
+        NewTask,
+        FocusSearch,
+        OpenFilter
     ]
 );
 

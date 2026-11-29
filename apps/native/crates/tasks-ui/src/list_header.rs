@@ -145,6 +145,7 @@ impl TaskList {
                 self.title,
                 self.len()
             )))
+            .children(self.filter_controls(cx))
             .child(menu)
             .child(switch);
         let sorted = (shows_sorted_note(&self.place, d.order))

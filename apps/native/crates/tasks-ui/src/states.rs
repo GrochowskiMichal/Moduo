@@ -181,3 +181,39 @@ pub fn backlog_line(
         .child(line)
         .into_any_element()
 }
+
+/// A filter or search hides every task of the place (`TasksNoMatch`): say so, how many it hides, and
+/// offer the way out. Never "Nothing here".
+pub fn no_match(
+    hidden: usize,
+    filters: usize,
+    on_clear: impl Fn(&mut moduo_ui::gpui::Window, &mut App) + 'static,
+) -> AnyElement {
+    let description = (hidden > 0).then(|| {
+        format!(
+            "{hidden} hidden by {}",
+            if filters > 1 {
+                format!("{filters} filters")
+            } else {
+                "the filter".into()
+            }
+        )
+    });
+    let mut state = EmptyState::new("No tasks match");
+    if let Some(d) = description {
+        state = state.description(d);
+    }
+    findable(div().id("filters-no-match").aria_label("No tasks match"))
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .child(state)
+        .child(
+            findable(div().id("filters-clear").aria_label("Clear filters"))
+                .child("Clear filters")
+                .on_click(move |_, w, cx| on_clear(w, cx)),
+        )
+        .into_any_element()
+}
