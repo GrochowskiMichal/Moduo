@@ -114,6 +114,15 @@ function dayMs(day: string): number | null {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
 }
 
+/** A place's own chips, after the work flags (MV4-9): Send again, then the place's. */
+function placeFlags(extras: MailRowExtras | undefined): V4Flag[] {
+  const out: V4Flag[] = [];
+  if (extras?.sendAgain) out.push({ id: "send-again", text: "Send again" });
+  const place = extras?.place;
+  if (place) out.push({ id: place.id, text: place.text, hot: place.hot });
+  return out;
+}
+
 /** The row's flags in the drawn order: task, new reply, assignee, file, invite, agent, group. */
 export function v4Flags(
   row: MailThreadRow,
@@ -139,10 +148,7 @@ export function v4Flags(
     out.push({ id: "invite", text: upcoming(extras.inviteAtMs, nowMs) });
   if (extras?.agentDraft) out.push({ id: "agent", text: "Agent draft", hot: true });
   if (groupCount > 1) out.push({ id: "grouped", text: `${groupCount} grouped` });
-  if (extras?.sendAgain) out.push({ id: "send-again", text: "Send again" });
-  const place = extras?.place;
-  if (place) out.push({ id: place.id, text: place.text, hot: place.hot });
-  return out;
+  return [...out, ...placeFlags(extras)];
 }
 
 /**

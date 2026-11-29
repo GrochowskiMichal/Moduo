@@ -31,11 +31,13 @@ async function readSeenRows(engine: MailEngine, ids: string[]): Promise<MailThre
 /** Recently seen (g r): what you opened lately, read once as you arrive so rows never
  *  jump while you open them; each row says where it went. Null off the place. */
 export function useV4Recent(a: {
-  enabled: boolean;
+  v4: boolean;
+  view: MailView;
   engine: MailEngine | null;
   version: number;
 }): V4PlaceRows | null {
-  const { enabled, engine, version } = a;
+  const { engine, version } = a;
+  const enabled = a.v4 && a.view.kind === "recent";
   const { userId } = useAuth();
   const [ids, setIds] = useState<string[] | null>(null);
   const [rows, setRows] = useState<MailThreadRow[] | null>(null);

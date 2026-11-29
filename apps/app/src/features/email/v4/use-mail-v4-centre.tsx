@@ -346,6 +346,26 @@ function archiveFooter(a: MailV4CentreArgs, place: V4PlaceKey | null, nowMs: num
   );
 }
 
+/** The place the list shows outside the Inbox (MV4-9), null in the Inbox. */
+function centrePlace(a: MailV4CentreArgs): V4PlaceKey | null {
+  return a.enabled && !a.tabbed ? v4PlaceKey(a.view, a.mailboxes) : null;
+}
+
+function centreTitle(a: MailV4CentreArgs, place: V4PlaceKey | null): string {
+  return v4PlaceTitle(place, a.folderName) ?? placeTitle(a);
+}
+
+/** A place's own row actions: Send again (Sent's chip), and y and b deciding a new sender
+ *  only in New senders (§16). */
+function placeActions(a: MailV4CentreArgs, place: V4PlaceKey | null) {
+  const screen = place === "new_senders";
+  return {
+    sendAgain: requestSendAgain,
+    allow: screen ? (id: string) => a.onIntent?.("email.allow", [id]) : undefined,
+    block: screen ? (id: string) => a.onIntent?.("email.block", [id]) : undefined,
+  };
+}
+
 /** Set aside only where the engine has it (MV4-6): the real engine leaves it out quietly. */
 function asideIntent(a: MailV4CentreArgs): ((ids: string[]) => void) | undefined {
   if (!a.engine?.setAside) return undefined;
@@ -393,7 +413,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
   const fixtureExtras = useRowExtras(nowMs, a.enabled);
   // Each place's rows say their own things (MV4-9): "To Sam Oduya", "Back tomorrow 9:00".
-  const place = a.enabled && !a.tabbed ? v4PlaceKey(a.view, a.mailboxes) : null;
+  const place = centrePlace(a);
   const minute = Math.floor(nowMs / 60_000);
   const own = useMemo(
     () => v4PlaceExtras(place, a.rows, nowMs),
@@ -456,7 +476,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   useV4SelectionMode(a.enabled ? picks.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
 
-  const title = v4PlaceTitle(place, a.folderName) ?? placeTitle(a);
+  const title = centreTitle(a, place);
   const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {
@@ -497,10 +517,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         snooze: (ids) => a.onIntent?.("email.snooze", ids),
         setAside: setAsideIds,
         task: (ids) => a.onIntent?.("email.convert", ids),
-        sendAgain: requestSendAgain,
-        // y and b decide a new sender only in New senders (§16).
-        allow: place === "new_senders" ? (id) => a.onIntent?.("email.allow", [id]) : undefined,
-        block: place === "new_senders" ? (id) => a.onIntent?.("email.block", [id]) : undefined,
+        ...placeActions(a, place),
       },
     },
     onDoneAll: (ids) => void a.act("done", ids),

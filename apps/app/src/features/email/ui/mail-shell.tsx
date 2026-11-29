@@ -287,12 +287,7 @@ export function MailShell({
   const scopedInbox = scopedInboxView(mailboxes, scoped);
   // v4 (MV4-2): Display, the saved searches' tabs and their rows.
   const [picked, setTab] = useState<MailTab>({ kind: "personal" });
-  const box = v4PlaceRows(
-    v4,
-    v4Outbox,
-    useV4Recent({ enabled: v4 && view.kind === "recent", engine, version }),
-    view,
-  );
+  const box = v4PlaceRows(v4, v4Outbox, useV4Recent({ v4, view, engine, version }), view);
   // v4: Mail's own search (MV4-8); its results stand in for the place's rows.
   const search = useV4Search({
     enabled: v4,
