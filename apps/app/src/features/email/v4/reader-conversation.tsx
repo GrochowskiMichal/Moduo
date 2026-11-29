@@ -78,7 +78,7 @@ function MessageAvatar({
   return automated ? (
     <PersonAvatar name={senderName(m)} size={size} data-label="gray" />
   ) : (
-    <PersonAvatar name={senderName(m)} id={m.from.email.toLowerCase() || null} size={size} />
+    <PersonAvatar name={senderName(m)} id={m.from.email.toLowerCase() || undefined} size={size} />
   );
 }
 
