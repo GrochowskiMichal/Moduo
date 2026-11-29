@@ -121,8 +121,8 @@ const week = [
 <section class="hb" id="home-board" aria-labelledby="hb-title" data-board>
   <div class="wrap">
     <div class="hb__head grid">
-      <h2 class="hb__title t-xl" id="hb-title" data-split>{board.title}</h2>
-      <p class="hb__text t-m muted" data-reveal>{board.text}</p>
+      <h2 class="hb__title t-l" id="hb-title" data-split>{board.title}</h2>
+      <p class="hb__text muted" data-reveal>{board.text}</p>
     </div>
 
     <div class="hb__win ap" data-reveal="frame">
@@ -425,17 +425,17 @@ const week = [
 
 <style>
   .hb {
-    padding: calc(var(--u) * 12) 0 calc(var(--u) * 6);
+    padding: var(--sec) 0;
   }
   .hb__head {
     align-items: end;
     row-gap: 1.25rem;
-    margin-bottom: calc(var(--u) * 6);
+    margin-bottom: var(--sec-head);
   }
   .hb__title {
     grid-column: 1 / span 7;
     margin-left: -0.04em;
-    max-width: 13ch;
+    max-width: 18ch;
   }
   .hb__text {
     grid-column: 9 / span 4;

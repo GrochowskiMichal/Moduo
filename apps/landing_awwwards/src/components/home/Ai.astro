@@ -19,8 +19,11 @@ const answer = [
 <section class="ai" id="ai" aria-labelledby="ai-title">
   <div class="wrap">
     <div class="ai__head grid">
-      <h2 class="ai__title t-xl" id="ai-title" data-split>{ai.title}</h2>
-      <p class="ai__text t-m muted" data-reveal>{ai.text}</p>
+      <h2 class="ai__title t-l" id="ai-title" data-reveal>
+        {ai.title}
+        <span>{ai.titleRest}</span>
+      </h2>
+      <p class="ai__text muted" data-reveal>{ai.text}</p>
     </div>
     <div class="bento ai__grid" data-ai data-reveal="frame">
       <div class="bcard bcard--still ai__ask">
@@ -100,17 +103,21 @@ const answer = [
 
 <style>
   .ai {
-    padding: calc(var(--u) * 12) 0 calc(var(--u) * 6);
+    padding: var(--sec) 0;
   }
   .ai__head {
     align-items: end;
     row-gap: 1.25rem;
-    margin-bottom: calc(var(--u) * 6);
+    margin-bottom: var(--sec-head);
   }
+  /* Two tones, as the hero's line: what you do in Paper, the rule it keeps in Mist. */
   .ai__title {
     grid-column: 1 / span 7;
     margin-left: -0.04em;
-    max-width: 13ch;
+  }
+  .ai__title span {
+    display: block;
+    color: var(--c-muted);
   }
   .ai__text {
     grid-column: 9 / span 4;
@@ -124,7 +131,7 @@ const answer = [
   }
   .ai__trust {
     max-width: 28rem;
-    margin-top: 1.5rem;
+    margin-top: 2rem;
   }
   .ai__more {
     color: var(--c-fg);

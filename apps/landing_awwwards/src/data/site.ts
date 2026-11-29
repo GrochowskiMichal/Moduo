@@ -365,7 +365,8 @@ export const keys = {
 } as const;
 
 export const ai = {
-  title: "Bring any AI. It only sees what you allow.",
+  title: "Bring any AI.",
+  titleRest: "It only sees what you allow.",
   text: "Moduo is an MCP server. Connect Claude, ChatGPT, Gemini or a model running on your own machine, then choose per module what each key can see or change.",
   trust:
     "We don’t train AI models, so there’s nothing to train on your work. An assistant you connect follows its own provider’s rules, so limit what each key can see, or run a local model and no AI company sees your work.",

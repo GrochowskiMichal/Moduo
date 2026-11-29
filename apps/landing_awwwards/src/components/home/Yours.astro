@@ -23,8 +23,8 @@ const cells = [
 <section class="yours" id="yours" aria-labelledby="yours-title" data-bento>
   <div class="wrap">
     <div class="yours__head grid">
-      <h2 class="yours__title t-xl" id="yours-title" data-split>{yours.title}</h2>
-      <p class="yours__lead t-m muted" data-reveal>
+      <h2 class="yours__title t-l" id="yours-title" data-split>{yours.title}</h2>
+      <p class="yours__lead muted" data-reveal>
         {yours.lead} <a class="link yours__more" href="/security">Where your work is kept</a>
       </p>
     </div>
@@ -54,17 +54,17 @@ const cells = [
     color: var(--c-fg);
   }
   .yours {
-    padding: calc(var(--u) * 10) 0 calc(var(--u) * 8);
+    padding: var(--sec) 0;
   }
   .yours__head {
     align-items: end;
     row-gap: 1.25rem;
-    margin-bottom: calc(var(--u) * 6);
+    margin-bottom: var(--sec-head);
   }
   .yours__title {
     grid-column: 1 / span 6;
     margin-left: -0.04em;
-    max-width: 12ch;
+    max-width: 18ch;
   }
   .yours__lead {
     grid-column: 9 / span 4;
