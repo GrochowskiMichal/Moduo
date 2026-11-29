@@ -42,6 +42,8 @@ export const FAKE_COMPOSE_SCENARIOS = [
   // waiting for a connection (the port starts offline).
   ...V4_OUTBOX_SCENARIOS,
   "offline",
+  // MV4-13: first run (no account), so offline holds nothing to send.
+  "noAccount",
 ] as const;
 export type FakeComposeScenario = (typeof FAKE_COMPOSE_SCENARIOS)[number];
 

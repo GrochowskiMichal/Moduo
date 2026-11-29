@@ -143,6 +143,8 @@ export function seedV4Outbox(
   }
   if (scenario.has("outboxLong")) for (const s of longSeeds()) schedule(s, nowMs, drafts, outbox);
   if (!scenario.has("offline")) return { offline: false };
+  // First run offline (2a:first-offline): no account, so nothing waits to send.
+  if (scenario.has("noAccount")) return { offline: true };
   // `#offline`: the reply to Ana waits for a connection (sent at 10:50, before going offline).
   const draft = draftOf({ ...ANA, id: "off1" }, nowMs);
   drafts.set(draft.id, draft);
