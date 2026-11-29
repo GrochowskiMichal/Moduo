@@ -32,8 +32,11 @@ export function SidebarFooter({
   items,
   label,
   className,
+  crowded = false,
 }: {
   items: readonly SidebarFooterItem[];
+  /** More items share the row (Mail's four): the words step aside under 16rem, not 14rem. */
+  crowded?: boolean;
   /** What the group is called for a screen reader ("Archive and trash"). */
   label: string;
   className?: string;
@@ -71,7 +74,11 @@ export function SidebarFooter({
                       words step aside for the icon alone. */}
                   <span
                     data-slot="sidebar-footer-label"
-                    className={cn("truncate @max-[14rem]:sr-only", item.iconOnly && "sr-only")}
+                    className={cn(
+                      "truncate",
+                      crowded ? "@max-[16rem]:sr-only" : "@max-[14rem]:sr-only",
+                      item.iconOnly && "sr-only",
+                    )}
                   >
                     {item.label}
                   </span>

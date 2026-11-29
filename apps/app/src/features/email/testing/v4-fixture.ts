@@ -273,7 +273,7 @@ function longConversations(): Conv[] {
 }
 
 /** `subscriptions` (#subscriptions): Field Notes weekly (2 of 10 opened, its newest in the
- *  Inbox already), Figma and Linear daily (0 and 12 of 30) and Stripe's receipts (4 of 9). */
+ *  Inbox already, the rest done), Figma and Linear daily (0 and 12 of 30) and Stripe's receipts (4 of 9). */
 function subscriptionConversations(): Conv[] {
   const senders: [key: V4PersonKey, n: number, every: number, read: number, what: string][] = [
     ["fn", 9, 7, 2, "Field Notes"],
@@ -285,7 +285,8 @@ function subscriptionConversations(): Conv[] {
     Array.from({ length: n }, (_, i): Conv => ({
       id: `v4:sub-${from}-${i}`,
       account: from === "fn" ? HOME_ACCOUNT : NW,
-      role: i < 3 ? "inbox" : "archive",
+      // In Archive, so the Inbox and its counts stay as `#default` draws them.
+      role: "archive",
       newsletter: true,
       subject: `${what} #${n - i}`,
       messages: [
@@ -320,7 +321,14 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...searchFilesConversations(base).flatMap((c) => conversationMessages(c, base)));
   // MV4-9: Subscriptions' senders (`#subscriptions`).
   if (scenario.has("subscriptions"))
-    out.push(...subscriptionConversations().flatMap((c) => conversationMessages(c, base)));
+    out.push(
+      ...subscriptionConversations()
+        .flatMap((c) => conversationMessages(c, base))
+        // Figma's newsletter comes from its own address, not the no-reply notifications'.
+        .map((m) =>
+          m.fromEmail === "no-reply@figma.example" ? { ...m, fromEmail: "news@figma.example" } : m,
+        ),
+    );
   if (scenario.has("long")) {
     for (const c of longConversations() as (Conv & { from: Who })[]) {
       const [m] = conversationMessages(c, base);
@@ -508,6 +516,7 @@ export function v4Extras(nowMs: number): Record<string, V4Extras> {
       links: { project: { name: "Kestrel Labs: Q1 retainer", emails: 30 } },
     },
     "v4:t5": { attachment: "PDF" },
+    "v4:s1": { attachment: "PDF" },
     // `#search`'s four results from Ana (MV4-8).
     "v4:q1": { attachment: "PDF" },
     "v4:q2": { attachment: "PDF" },

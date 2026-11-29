@@ -252,6 +252,7 @@ export function MailLeftPanel({
           the icon alone, so Archived and Deleted keep their words. */}
       <SidebarFooter
         label="Archived, deleted, spam and recently seen"
+        crowded
         items={[
           footer(Archive, "Archived", ARCHIVE),
           footer(Trash2, "Deleted", TRASH),

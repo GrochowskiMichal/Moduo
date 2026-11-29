@@ -96,9 +96,14 @@ export function v4Who(row: MailThreadRow, self: ReadonlySet<string>): string {
   return who ? displayName(who) : "(no sender)";
 }
 
-/** The person whose initials the avatar shows. */
+/** The person whose initials the avatar shows: someone else in it, else whom you wrote
+ *  to (Sent, Drafts, Follow-ups; MV4-9), else the newest sender. */
 export function v4Person(row: MailThreadRow, self: ReadonlySet<string>) {
-  return counterpart(row, self) ?? row.senders[row.senders.length - 1] ?? { name: "", email: "" };
+  return (
+    counterpart(row, self) ??
+    row.to?.[0] ??
+    row.senders[row.senders.length - 1] ?? { name: "", email: "" }
+  );
 }
 
 /** The subject as the row shows it (no Re:/Fwd:). */
