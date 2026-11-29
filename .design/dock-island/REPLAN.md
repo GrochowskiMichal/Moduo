@@ -1,10 +1,11 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 3 sent. DI1, DI2 and DI3 (all seven parts) are answered; the rest are reworded around them, with one new call (DI18). Nothing is built.**
+> **Status (2026-11-29): round 4 sent, three calls left (DI6.1, DI18.1, DI18.2). Everything else is answered. Nothing is built; next is the spec.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
-> - **Open now (round 3):** DI5, DI6, DI7, DI8, DI9, DI10, DI11, DI14, DI15, DI16, DI17 and the new DI18 (which tools the desktop dock has). Artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD ([`prototypes/round-3.html`](./prototypes/round-3.html), keys 1–7).
+> - **Round 3 answered** (2026-11-29): DI5 (a + c), DI6 (c, plus a when-to-show setting), DI7 a, DI8 rec, DI9 a, DI10 a, DI11 b, DI14 a, DI15 c, DI16 a, DI17 rec, DI18 (with his meeting-centred changes). Round 3 artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD.
+> - **Open now (round 4):** DI6.1, DI18.1, DI18.2 (§5c). Artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE ([`prototypes/round-4.html`](./prototypes/round-4.html), keys 1–5).
 > - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
@@ -214,6 +215,8 @@ Round 3, frame 1 ("Six live") and frame 4 (1024 px).
 
 **Recommendation: a.** Four fit the 1024 px window with room to spare (measured, 285 px free), and four is about what you can count at a glance, which is why you wanted separate capsules. A fixed order means a capsule never jumps when another one starts.
 
+**Maciej, 2026-11-29: "a combination of a and c, not sure how many are possible."** Worked out in round 4, frame 1, measured live: every capsule shows in full while they fit; when they don't, the lowest in the order shrink to compact form (an icon and a number) one at a time; only if that overflows do the last fold into +N. A full capsule is about 140–190 px and a compact one about 32–60 px, so at **1024 px** about five fit in full (or about fifteen compact), at **1280** about six or seven, at **1440** about seven or eight. Nine at once at 1024 shows three full and six compact. Agent's choice, revisitable: the order is sync trouble, meeting soon, meeting in progress, Focus, agent that needs you, a reply, a wrap-up, agents working, Soundspace (urgent and time-bound first, ambient last); rejected: most recent first (capsules would jump).
+
 ### DI6. The side dock at rest: visible, hidden, or your choice?
 
 The in-app capsules open on click (DI3.7) and the menu bar opens on click (as every menu-bar item does). The side dock is the open question.
@@ -223,6 +226,8 @@ The in-app capsules open on click (DI3.7) and the menu bar opens on click (as ev
 
 **Recommendation: c.** Pinned suits a big screen, hidden suits a laptop, and dragging is how Poffle (your reference) does it. Panels open on click, never on hover, because a panel you type into must not open by accident (the notch apps' top complaint).
 
+**Maciej, 2026-11-29: c, changeable in Settings, plus a second setting:** the side dock shows only while Moduo isn't in front, or always. Both settings live in Settings. The default for the second is **DI6.1** (round 4).
+
 ### DI7. Motion: keep brand rule 53?
 
 Unchanged from round 1. A capsule appearing, a card rising and the side dock sliding out are the moments.
@@ -230,6 +235,8 @@ Unchanged from round 1. A capsule appearing, a card rising and the side dock sli
 - **b)** An exception for these: a soft spring with a slight overshoot.
 
 **Recommendation: a.** "Things arrive, they don't perform."
+
+**Maciej, 2026-11-29: a**, and he asked what the rule is. Brand decision 53 (`.design/brand/DECISIONS.md`, `BRAND_BRIEF.md` §10): *"Things arrive, they don't perform."* In practice: an element appears by fading in with a slight blur clearing (the app's fade + micro-blur signature) and, for popovers, growing from 96 % of its size at its origin; panels slide in from 8 px. Durations come from the motion tokens (100–280 ms, never over 320 ms) on the app's drift-in ease-out curve. No bounce, overshoot, sparkle or glow. With "reduce motion" on, things just appear. The one exception is the logo's reveal. For the dock: a capsule fades in where it will sit, a card grows up from its capsule, the side dock slides out 8 px while fading.
 
 ### DI8. Which live things get a capsule in v1?
 
@@ -243,6 +250,21 @@ Unchanged from round 1. A capsule appearing, a card rising and the side dock sli
 8. A call in progress (when Calls ships).
 
 **Recommendation: v1 = 1–5, next = 6 and 7, 8 with Calls.** 1–5 run on data and engines that exist today; 6 and 7 need new rules worth their own round.
+
+**Maciej, 2026-11-29: rec OK** (v1 = Focus, the meeting, agents, Soundspace, sync trouble; next = replies, wrap-up; a call when Calls ships), and he asked what each does. Drawn in round 4, frame 2; in words:
+
+| Capsule | Shows at rest | Appears / goes | Click opens | Main action |
+| --- | --- | --- | --- | --- |
+| **Focus** (v1) | Green dot, the clock, the task's name | While a Focus session runs or is paused | The task, its time so far, the linked thread and note | Pause, Done and next task, Open Focus |
+| **Meeting soon** (v1) | "Anna in 8 min", Join | From 10 min before a timed event with a video link or attendees | Its note (the agenda), the attendees' open tasks, the last thread | Join |
+| **Meeting now** (v1) | "Anna, 12 min in" | From the start to the end of the event | The note with its action lines, linked tasks | Back to the call (re-opens the video link), add an action line |
+| **Agent needs you** (v1) | "Claude needs you" | When an agent session's status is "needs you" | What it's waiting on, its task | Open the task |
+| **Agent working** (v1) | "Claude, step 3 of 5" | While an agent session reports progress | Its step, how long, its task | Open the task |
+| **Soundspace** (v1) | Moving bars, the mix name | While a mix plays | The mix, how long | Pause, next mix, Open Soundspace |
+| **Sync trouble** (v1) | "Offline, 2 waiting", in the warning colour | While offline or changes are waiting | What's waiting and that it's safe | Try now |
+| **A reply** (next) | "Anna replied" | For a while after someone you're waiting on writes (email or chat) | The message and the waiting task | Open the thread, mark the task done, dismiss |
+| **Wrap up** (next) | "Wrap up Standup" | For a while after a meeting with a note ends | The note's action lines | Make them tasks (linked to the event and people), open the note, dismiss |
+| **Call** (with Calls) | The channel, time in call | During a call | Who's in it | Mute, leave |
 
 ### DI18. Which tools are in the desktop dock in v1? (new)
 
@@ -261,6 +283,9 @@ Also: are the tools fixed, or do you pick and order them?
 
 **Recommendation: tools 1–5 in v1, 6 after the spike, 7 not in the dock; and a.** 1–4 are exactly what you named (notes, agenda, Focus tasks), 5 makes the dock a place to start things, not just look. Picking and ordering is the customization you keep asking for, and the defaults stay 1–5.
 
+**Maciej, 2026-11-29:** *"I think a meeting agenda should be a note linked to a meeting. This means that we should just get stuff linked to an upcoming meeting or one in progress, or just after. Focus queue works. Today's tasks and today's events (calendar day) works as two separate things. Notes rec ok. New ok. Shelf in the future, or after the file drop test. Analyze similar tools and figure out what else we could add."*
+So v1 tools: **Meeting** (the meeting about to start, in progress or just ended, with what's linked to it: its note as the agenda, tasks, people, the last thread; Join, or Make tasks after), **Focus** (queue), **Tasks** (today's), **Events** (today's calendar day), **Notes**, **New**. Shelf after the drop spike. More ideas: DI18.1. Picking and ordering was not answered: DI18.2.
+
 ### DI9. Dock tools drawn by Home's widgets?
 
 #8 settled two compact sizes that draw outside the Home grid (Small 1×1, Medium 2×1). Round 3, frame 7.
@@ -269,12 +294,16 @@ Also: are the tools fixed, or do you pick and order them?
 
 **Recommendation: a.** One renderer per thing, so a fix or a new option on Home reaches the dock too. Typing tools aren't widgets, so they stay the dock's own.
 
+**Maciej, 2026-11-29: a.**
+
 ### DI10. One-off events (mentions, new mail, bookings): capsules or peeks?
 
 - **a)** No: only ongoing or time-bound things get a capsule or a peek. One-offs stay in the bell and OS notifications.
 - **b)** Yes, as brief peeks.
 
 **Recommendation: a**, with DI8's "Anna replied" as the one exception if you take it (it's tied to something you're waiting on).
+
+**Maciej, 2026-11-29: a.**
 
 ### DI11. Capture from anywhere (desktop)?
 
@@ -284,6 +313,8 @@ A system-wide key opens #5's New bar over whatever app you're in. Optional autof
 - **c)** Not now.
 
 **Recommendation: a, autofill off until you turn it on.** Every task tool in the research has one, and the link suggestion is Moduo-only. #5 owns the key.
+
+**Maciej, 2026-11-29: b**, without autofill.
 
 ### DI12. Does the dock keep running when the Moduo window is closed?
 
@@ -302,6 +333,8 @@ Three things need names in Settings and Help: the capsules row in the app, the m
 
 **Recommendation: a.** It isn't one island any more but separate capsules, and "Live" says what qualifies. "Side dock" is your own word and avoids a bare "Dock", which is the macOS Dock. c blurs the in-app and desktop surfaces, which now do different jobs.
 
+**Maciej, 2026-11-29: a.** "Live" (the capsules), "Menu bar" and "Side dock".
+
 ### DI15. Where does the side dock sit?
 
 - **a)** The right edge of the screen you're working on, following you.
@@ -309,6 +342,8 @@ Three things need names in Settings and Help: the capsules row in the app, the m
 - **c)** Settings: which edge (left or right) and which screen (follow me, or a fixed one); default right edge, follow me.
 
 **Recommendation: c.** People with a display above or beside their laptop need control, and following you is the better default.
+
+**Maciej, 2026-11-29: c.**
 
 ### DI16. Peeks: when does something show without being asked?
 
@@ -319,6 +354,8 @@ A peek: a capsule appearing in the app, the menu bar's title changing, a card sl
 
 **Recommendation: a, with quiet defaults:** the meeting While active from 5 minutes before, agents Briefly only when one needs you, everything else Off, and nothing while Do not disturb is on. In-app capsules aren't peeks; they're simply there while live.
 
+**Maciej, 2026-11-29: a**, with the quiet defaults.
+
 ### DI17. Hide the desktop dock while you share your screen?
 
 The side dock and the menu-bar popover sit over other apps and show client names.
@@ -327,6 +364,40 @@ The side dock and the menu-bar popover sit over other apps and show client names
 - **c)** Hide the side dock entirely while a call is on.
 
 **Recommendation: a, falling back to c** if the spike shows macOS doesn't honour it. Agencies share screens with clients all day.
+
+**Maciej, 2026-11-29: rec OK** (a, falling back to c).
+
+## 5c. Round 4 (three calls)
+
+Prototype: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE ([`prototypes/round-4.html`](./prototypes/round-4.html), keys 1–5).
+
+### DI6.1. The side dock's default: only while Moduo isn't in front, or always?
+
+- **a)** Only while Moduo isn't in front (round 4, frame 4). With Moduo in front, the bottom bar's capsules already show what's live.
+- **b)** Always.
+
+**Recommendation: a.** It's the job you gave the dock ("when Moduo is minimized"), and it avoids showing the same things twice. Always stays one switch away.
+
+### DI18.1. Which more tools are worth adding? (from similar apps)
+
+Screened by own / connect / skip (frame 5). Pick any:
+1. **Waiting on.** Tasks waiting on a person, with "replied" marked when they've written. Moduo-only.
+2. **Mentions with a quick reply.** Chat messages addressed to you; reply without opening Moduo (NotchNook has a quick reply for WhatsApp).
+3. **Agents.** Every agent session, with the ones that need you first (NotchNook approves Claude Code actions from the notch).
+4. **Booking.** Copy your booking link or offer a few times, and see what just got booked (Notion Calendar and Fantastical put scheduling links in the menu bar).
+5. **Pinned.** Notes, projects and contacts you pin, one click away (Raycast's quicklinks).
+6. **Mail follow-ups due.** Emails you marked to follow up today.
+
+Skipped: clipboard history, snippets, calculator, system media, weather (link to nothing in Moduo). Not yet possible: clocks for the people you meet (Dato's world clocks), since contacts have no time zone in Moduo; teammates do.
+
+**Recommendation: 1, 2 and 3 in the first wave after v1; 4 next; 5 and 6 only if dogfooding asks.** 1–3 are where Moduo's links do something no single-purpose dock can, and they're the things you'd otherwise open Moduo for. Booking is useful for agencies but already one click from Calendar.
+
+### DI18.2. Do you pick and order the dock's tools?
+
+- **a)** Yes, in Settings, like Poffle's tools; the defaults are the v1 six.
+- **b)** A fixed set.
+
+**Recommendation: a.** With more tools coming (DI18.1) and a menu-bar popover that holds about five tabs, picking is what keeps it tidy, and it's the customization you keep asking for.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -355,7 +426,8 @@ Feasibility details and the spike list are in research/field.md.
 
 ## 8. What happens next
 
-1. Maciej answers round 3 (§5b).
-2. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
+1. Maciej answers round 4 (§5c).
+2. Spec (`specs/dock-island.md` from the template) with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules in the bottom bar, then the desktop spike, the menu-bar dock, the side dock.
+3. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
 3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
 4. Spec and blocks.

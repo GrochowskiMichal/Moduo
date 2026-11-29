@@ -73,3 +73,13 @@ Source: https://developer.apple.com/design/human-interface-guidelines/live-activ
 13. An always-on-top mini HUD as the fallback for crowded menu bars (Session, Flow).
 14. Hover delay, ignore pointer paths heading to another display, never cover menu-bar items (boring.notch #427, notch bug reports).
 15. On screens without a notch, a pill at top centre, or an edge rail instead (NotchDrop, boring.notch; Poffle sidesteps it).
+
+## 7. Round 4 addendum: what menu-bar and side-dock tools offer (2026-11-29)
+
+Searched to widen DI18; excerpts from comparison pages, not re-checked at each vendor.
+- **Menu-bar calendars:** Itsycal (free, month grid, events underneath), Dato (next event in the menu bar, world clocks, join the next call or create an event with a global shortcut, full-screen alert when a meeting starts), MeetingBar (one-click join), Fantastical (menu-bar window, scheduling links, time zones), Notion Calendar (join from the menu bar, scheduling links), NotchOwl (next meeting in the notch, shows Calendly or Cal.com bookings, today's tasks next to events). Sources: https://www.notchowl.com/blog/fantastical-alternatives, https://notchy.dev/blog/best-mac-menu-bar-calendar-apps/
+- **Raycast's built-ins:** Notes, Focus, Clipboard History, Snippets, Quicklinks, Calculator, Calendar, timers (https://akiflow.com/blog/best-productivity-apps-mac).
+- **Akiflow's menu bar:** the current time block and ongoing tasks; users ask to scroll ongoing tasks and pick what it shows (product.akiflow.com feedback board).
+- **From §2–3:** NotchNook's quick reply and its approving Claude Code actions; Sunsama's Focus Bar; Poffle's tools.
+
+**Screened for Moduo** (own / connect / skip): Waiting on, Mentions with quick reply, Agents, Booking, Pinned and Mail follow-ups pass (REPLAN DI18.1). Clipboard, snippets, calculator, media and weather link to nothing in Moduo. World clocks for the people you meet need a contact time zone, which Moduo doesn't store (teammates have `user_preferences.time_zone`).
