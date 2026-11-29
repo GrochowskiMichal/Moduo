@@ -5,6 +5,7 @@
 //! rows and cells are plain elements built from facts kept per task.
 
 pub mod columns;
+pub mod detail;
 pub mod facts;
 pub mod keys;
 pub mod layout;

@@ -213,10 +213,18 @@ impl Chrome {
         let layouts = cx.try_global::<crate::panels::SharedLayouts>()?.0.clone();
         let key = MODULES.iter().find(|r| r.module == module)?.panels;
         let panes = (module == Module::Tasks).then(|| self.tasks_panes(cx));
+        let right = panes
+            .as_ref()
+            .and(self.tasks.as_ref())
+            .map(|f| moduo_ui::gpui::AnyView::from(f.read(cx).detail().clone()));
         let shell = cx.new(|cx| {
             let shell = crate::panels::PanelsShell::new(key, layouts, window, cx);
-            match panes {
+            let shell = match panes {
                 Some((left, center)) => shell.with_panes(left, center),
+                None => shell,
+            };
+            match right {
+                Some(r) => shell.with_right(r),
                 None => shell,
             }
         });

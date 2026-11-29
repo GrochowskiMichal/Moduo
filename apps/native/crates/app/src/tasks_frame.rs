@@ -95,6 +95,8 @@ pub struct TasksFrame {
     inputs: PlanInputs,
     rail: RailModel,
     list: Entity<TaskList>,
+    /// The right pane: the cursor's task, read-only for now (NT-20).
+    detail: Entity<moduo_tasks_ui::detail::TaskDetail>,
     places: Option<DeviceStore<Places>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
     fold_key: String,
@@ -132,7 +134,8 @@ impl TasksFrame {
     ) -> Self {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
-        let list = cx.new(|_| TaskList::new(s, Clock::system(false)));
+        let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
+        let detail = cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s, Clock::system(false)));
         let this = cx.weak_entity();
         let writer = this.clone();
         let folder = this.clone();
@@ -165,6 +168,7 @@ impl TasksFrame {
             inputs: PlanInputs::default(),
             rail: RailModel::default(),
             list,
+            detail,
             places: places_store(data_dir),
             fold_key: String::new(),
             // A newer copy from another device (or the first read after sign-in): folds read again.
@@ -191,11 +195,17 @@ impl TasksFrame {
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
         self.can_edit = can_edit;
         self.list.update(cx, |l, cx| l.set_can_edit(can_edit, cx));
+        self.detail.update(cx, |d, cx| d.set_can_edit(can_edit, cx));
     }
 
     /// The place the centre shows.
     pub fn place(&self) -> String {
         self.plan.place(&self.inputs)
+    }
+
+    /// The right pane.
+    pub fn detail(&self) -> &Entity<moduo_tasks_ui::detail::TaskDetail> {
+        &self.detail
     }
 
     /// The centre's List.
@@ -218,7 +228,10 @@ impl TasksFrame {
 
     fn push_cursor(&self, cx: &mut Context<Self>) {
         let cursor = self.plan.cursor().map(str::to_string);
-        self.list.update(cx, |l, cx| l.set_cursor(cursor, cx));
+        self.list
+            .update(cx, |l, cx| l.set_cursor(cursor.clone(), cx));
+        // The pane follows the cursor.
+        self.detail.update(cx, |d, cx| d.set_task(cursor, cx));
     }
 
     pub fn workspace(&self) -> &str {
@@ -280,6 +293,8 @@ impl TasksFrame {
         self.snapshot = snapshot.clone();
         self.list
             .update(cx, |l, cx| l.set_snapshot(snapshot.clone(), cx));
+        self.detail
+            .update(cx, |d, cx| d.set_snapshot(snapshot.clone(), cx));
         TasksSync::publish(
             cx,
             SyncInput {
