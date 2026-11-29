@@ -109,10 +109,14 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     /// Stop the task's timer and save what it ran as one Focus stretch ending now. None when no
     /// timer ran, it ran under a second, or the save failed.
     pub async fn stop_timer(&self, id: &str) -> Option<TaskTimeResult> {
+        // Blocked (offline, still saving): the timer keeps running, nothing is thrown away.
+        if self.time_blocked(id) {
+            return None;
+        }
         let start = self.0.timers.borrow_mut().remove(id)?;
         let now = Timestamp::now();
         let seconds = now.duration_since(start).as_secs();
-        if seconds < 1 || self.time_blocked(id) {
+        if seconds < 1 {
             return None;
         }
         let input = TrackTimeInput {

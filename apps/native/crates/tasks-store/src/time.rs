@@ -18,7 +18,9 @@ use serde_json::{json, Map, Value};
 /// Your own entries on one task, newest first, at most this many.
 pub const MY_TIME_ENTRIES_CAP: usize = 200;
 /// The most rows one report reads.
-pub const TIME_REPORT_CAP: usize = 20_000;
+/// One read's rows: PostgREST stops at `max_rows` (1,000, `supabase/config.toml`), so a full page
+/// means there may be more, and the report says so (`truncated`).
+pub const TIME_REPORT_CAP: usize = 1_000;
 const ENTRY_COLUMNS: &str =
     "id, task_id, kind, seconds, started_at, ended_at, entry_on, note, reason, run_id, created_at";
 

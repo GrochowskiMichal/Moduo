@@ -92,6 +92,12 @@ impl TimeEntriesView {
         self.entries = entries;
     }
 
+    /// New entries read on demand, redrawn.
+    pub fn replace_entries(&mut self, entries: Vec<TaskTimeEntryRow>, cx: &mut Context<Self>) {
+        self.entries = entries;
+        cx.notify();
+    }
+
     pub fn set_running(&mut self, running: bool, cx: &mut Context<Self>) {
         self.running = running;
         cx.notify();
@@ -271,6 +277,8 @@ impl Render for TimeEntriesView {
 pub struct TimeReportView {
     clock: Clock,
     rows: Vec<TimeReportRow>,
+    /// Members' names by id (a teammate's row says who, never an id).
+    names: std::collections::HashMap<String, String>,
     group: ReportGroupBy,
     round: bool,
     on_intent: Option<OnTimeIntent>,
@@ -281,6 +289,7 @@ impl TimeReportView {
         Self {
             clock,
             rows: Vec::new(),
+            names: Default::default(),
             group: ReportGroupBy::Task,
             round: false,
             on_intent: None,
@@ -289,6 +298,16 @@ impl TimeReportView {
 
     pub fn set_rows(&mut self, rows: Vec<TimeReportRow>) {
         self.rows = rows;
+    }
+
+    /// Members' names by id, for whose time a line is.
+    pub fn set_names(
+        &mut self,
+        names: std::collections::HashMap<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.names = names;
+        cx.notify();
     }
 
     pub fn on_intent(&mut self, f: impl Fn(TimeIntent, &mut Window, &mut App) + 'static) {
@@ -300,8 +319,12 @@ impl Render for TimeReportView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = theme::color(cx, Token::MutedForeground);
         let fg = theme::color(cx, Token::Foreground);
+        let names = self.names.clone();
         let report = shape_time_report(&self.rows, self.group, self.round, &|id: &str| {
-            id.to_string()
+            names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "Former member".to_string())
         });
         let total = format_duration(report.total_seconds / 60);
         let me = cx.entity().downgrade();
