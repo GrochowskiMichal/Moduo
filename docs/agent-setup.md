@@ -25,6 +25,7 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
   - `guard-release.sh`: blocks release tag pushes and prod workflow runs without `/release`'s one-time marker.
   - `guard-secrets.sh`: gitleaks scan of staged changes on every commit.
   - `guard-prod-db.sh`: asks before any Supabase MCP `apply_migration` / `execute_sql` / `deploy_edge_function`.
+  - `guard-mcp-writes.sh`: asks before a write through Stripe, Resend, PostHog or Cloudflare (a write verb in the tool name; Cloudflare's `execute` always), from any route, and before Resend sends and `stripe_api_write` even on a UUID-named claude.ai connector. Reads pass. `MODUO_MCP_WRITES_NO_PROMPT=1` in your own `settings.local.json` lifts it for you.
   - `guard-design-tokens.sh`: re-runs `lint:tw` + `lint:css` after UI edits, and wakes Claude only on a violation.
   - `notify.sh`: desktop notifications when a block finishes or Claude needs you.
   - Entire capture hooks.
@@ -32,7 +33,7 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
 - **Permission modes:** interactive sessions use **auto mode**. Claude Code ignores `defaultMode: "auto"` in project settings, so run `bun run agent:auto-mode` once per machine (writes it to `~/.claude/settings.json`) and pick Auto in the desktop app. Bypass runs only in unattended lanes inside the `srt` sandbox: `bash scripts/agent/lane.sh "<prompt>"` (needs `npm install -g @anthropic-ai/sandbox-runtime`, tested with 0.0.81; profile `.claude/sandbox/lane.srt.json`, lane rules `.claude/settings.lane.json`). **Frozen tests (implement phase):** `bash scripts/agent/lane.sh --implement "<prompt>"` adds `.claude/settings.implement.json` (Edit denied on `**/*.test.*`, `**/*.spec.*`, `supabase/tests/**`, `benchmarks/**`) and `.claude/sandbox/implement.srt.json` (shell writes denied there, macOS only), so the agent can't edit a test while it implements; an interactive session gets the file-tool half with `claude --settings .claude/settings.implement.json`. A one-machine stopgap while you switch: `"env": {"MODUO_ALLOW_BYPASS": "1"}` in your own `.claude/settings.local.json`.
 - **`/release` is user-only** (`disable-model-invocation`): only a person typing it starts a release.
 - **Permissions:** `.env` files can't be read, and production deploys and migrations (`supabase db push`, `supabase db query --remote`, `supabase functions deploy`, `az deployment … create`, Supabase MCP `apply_migration` / `execute_sql` / `deploy_edge_function`) always ask first.
-- **MCP servers** (`.mcp.json`): `supabase` (scoped to the Moduo project) and `moduo`, our own connector at `https://mcp.moduo.app` (see §Moduo connector). A session should see exactly these two; `scripts/agent/mcp-config.test.ts` holds the file to that, and §One Moduo, one Supabase removes the copies that come from elsewhere. Vercel's was removed with Vercel (PLAT-8); Cloudflare is driven by `wrangler` in CI. There is no GitHub MCP: GitHub's server rejects Claude Code's sign-in (no dynamic client registration), and agents use the `gh` CLI for everything GitHub.
+- **MCP servers** (`.mcp.json`), one per service, each the vendor's own remote server signing in with OAuth, so no key is in the file: `moduo` (our connector, see §Moduo connector), `supabase` (scoped to the Moduo project), `cloudflare` (`https://mcp.cloudflare.com/mcp`, the whole Cloudflare API through `search` + `execute`), `stripe`, `resend` and `posthog` (`https://mcp.posthog.com/mcp`, which routes to our EU project from the sign-in). What each is for and when an agent uses it: the `stack` skill. `scripts/agent/mcp-config.test.ts` holds the file to exactly these, and §One server per service removes the copies that come from elsewhere. There is no GitHub MCP: GitHub's server rejects Claude Code's sign-in (no dynamic client registration), and `gh` does everything. Google Analytics isn't used, so it has no server.
 - **Review rules** ([REVIEW.md](../REVIEW.md)) and the risk tiers in `scripts/ci/tier.ts` (the Tier 2 steps are `/s2` step 6).
 
 ## What GitHub and the cloud provide
@@ -45,8 +46,9 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
 1. **Claude Code ≥ 2.1.277** (`claude update`), signed in with your claude.ai account (Max).
 2. **gitleaks** for the commit guard: `brew install gitleaks`.
 3. **rust-analyzer** on PATH for Rust diagnostics: `rustup component add rust-analyzer`. The TypeScript server needs nothing extra: it runs from `node_modules` after `bun install`.
-4. **MCP auth**, once per server: `claude mcp login supabase`. `gh auth login` for GitHub.
-   - **One Moduo, one Supabase:** clean up the duplicate connections once, see §One Moduo, one Supabase.
+4. **MCP auth**, once per server and per Claude profile: start a session in the repo, open `/mcp` and sign in to `moduo`, `supabase`, `cloudflare`, `stripe` (pick the sandbox for everyday work), `resend` and `posthog`. `gh auth login` for GitHub.
+   - **One server per service:** clean up the duplicate connections once, see §One server per service.
+   - **Several claude.ai seats** (`claude1`/`claude2`/`claude3`): see §Several Claude seats on one machine.
    - **Storybook MCP** (optional, for UI work): `claude mcp add --transport http storybook http://localhost:6006/mcp`. It works only while `bun run storybook` runs, and gives Claude component docs, props and story previews.
 5. **Trust the project** when Claude Code asks; that installs the project plugins and the Supabase skills marketplace.
 5b. **Moduo connector** (optional, recommended): approve `moduo` and sign in, see §Moduo connector.
@@ -54,9 +56,9 @@ How to run the agent workflow ([AGENTS.md](../AGENTS.md)) unsupervised. Moduo is
 7. **Auto mode** for `/s2` runs (the default for new sessions on Pro and Max). Phone pushes need `agentPushNotifEnabled` / `inputNeededNotifEnabled` plus Remote Control.
 8. **Personal notes** (optional): `docs/local/` (gitignored), or machine-wide rules in `~/.claude/CLAUDE.md`.
 
-## One Moduo, one Supabase
+## One server per service
 
-The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase servers in every session: 471 tools, most of them twice. The project's `.mcp.json` is the one copy we keep: `moduo` at `https://mcp.moduo.app` (OAuth sign-in, no key), and `supabase` scoped to the project. Everything else is personal and lives outside git. **Once per person:**
+The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase servers in every session: 471 tools, most of them twice. The project's `.mcp.json` is the one copy we keep of each service: `moduo` at `https://mcp.moduo.app` (OAuth sign-in, no key), `supabase` scoped to the project, and `cloudflare`, `stripe`, `resend` and `posthog` (added 2026-11-29). A user-scope server of the same name (an old `claude mcp add cloudflare …`) is shadowed by the project's in this repo and can stay for other projects. Everything else is personal and lives outside git. **Once per person:**
 
 1. **The user-level `moduo`** (an old `claude mcp add` in `~/.claude.json`): `claude mcp list` shows it as user scope; remove it with `claude mcp remove moduo --scope user`.
 2. **Old API keys made for agents** in Moduo (**Workspace settings → API keys**: a "Claude" connection, **MichaśAI** / **MaciuśAI**): revoke them, and drop any `MODUO_MCP_KEY` from your shell profile. The project server signs in with OAuth (its connection shows up in the same list).
@@ -74,7 +76,35 @@ The 23 Oct audit found three Moduo connections and two (sometimes four) Supabase
    `disableClaudeAiConnectors` keeps every claude.ai connector (Supabase, Moduo, Figma, Stripe …) out of terminal and IDE sessions; leave it out and deny single ones instead with `{ "serverName": "claude.ai <name>" }` if you want some. The two plugin entries drop the Supabase plugins' servers and keep their skills (no settings key for one plugin server is documented; this denylist by name is the working route; the `/mcp` toggle does the same per project in `~/.claude.json`). Don't deny by `serverUrl`: that would also block the project's own server.
    - **Prefer the claude.ai Supabase connector** (it also works in cloud routines)? Then keep it and drop the project copy instead: `"disabledMcpjsonServers": ["supabase"]`, without `disableClaudeAiConnectors`. Either way, one Supabase. `guard-prod-db.sh` asks before production writes through both routes.
 5. **The desktop app's Code tab** loads claude.ai connectors in-process and ignores the settings above. Disconnect the ones you don't want in sessions at claude.ai/customize/connectors (that also removes them from chat).
-6. **Check:** `/mcp` in a new session lists `moduo` and `supabase` once each (plus `moduo-local` if you test the connector), with any claude.ai duplicate marked hidden.
+6. **The same holds for the other services.** If you connected Stripe, Resend, PostHog or Cloudflare as claude.ai connectors, the desktop Code tab loads them next to the project's servers (the Code tab names them by a UUID, so `guard-mcp-writes.sh` can only catch their sends and Stripe writes by tool name). Disconnect them at claude.ai/customize/connectors, and the old "Cloudflare Developer Platform" (`bindings.mcp.cloudflare.com`, deprecated) in any case. Keep only Moduo there if you run the cloud routines.
+7. **Check:** `/mcp` in a new session lists `moduo`, `supabase`, `cloudflare`, `stripe`, `resend` and `posthog` once each (plus `moduo-local` if you test the connector), with any claude.ai duplicate marked hidden.
+
+## Several Claude seats on one machine
+
+Running two or three claude.ai seats side by side (Mike's `claude1`/`claude2`/`claude3`) means one
+`CLAUDE_CONFIG_DIR` per seat, so each keeps its own sign-in, usage and history:
+
+```sh
+alias claude1='claude'                                        # ~/.claude, same as the desktop app
+alias claude2='CLAUDE_CONFIG_DIR="$HOME/.claude-account2" claude'
+alias claude3='CLAUDE_CONFIG_DIR="$HOME/.claude-account3" claude'
+```
+
+- **The repo's setup comes along by itself:** `.mcp.json`, `.claude/settings.json`, hooks, skills
+  and path rules are read from the checkout, whichever profile runs.
+- **Your personal setup is shared from `~/.claude`** with `bun run agent:profiles`
+  (`scripts/agent/claude-profiles.ts`): each profile's `settings.json` becomes a copy of the base's
+  (plus that profile's optional `settings.profile.json` overrides, e.g. `{"model": "sonnet"}`),
+  your personal skills, agents and commands are linked in, and the base's enabled plugins are
+  installed. Change settings in `~/.claude` (or the desktop app), then run it again;
+  `--check` reports drift. Replaced files are kept in `<profile>/.pre-share/<time>/`. It finds every
+  `~/.claude-account<n>` with a sign-in; name others with `CLAUDE_PROFILE_DIRS` or as arguments.
+- **What stays per profile:** the claude.ai sign-in, each MCP server's OAuth sign-in, history,
+  projects and sessions. So each profile signs in once to each MCP server (`/mcp`), and to the
+  claude.ai seat itself.
+- **Org connectors:** all seats are in the Moduo team org; connectors added on claude.ai are still
+  connected per seat. We rely on the project's `.mcp.json` instead, so nothing needs doing there
+  beyond the clean-up in §One server per service.
 
 ## Moduo connector (agents phase 0: dogfood)
 
