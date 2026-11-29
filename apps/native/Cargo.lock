@@ -4382,6 +4382,7 @@ dependencies = [
  "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",
+ "moduo-tasks-commands",
  "moduo-tasks-core",
  "moduo-tasks-store",
  "moduo-tasks-ui",

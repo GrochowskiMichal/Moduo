@@ -1,0 +1,137 @@
+//! The List's writes on the stores' thread (NT-17): a `ListIntent` becomes a Tasks command
+//! (`moduo_tasks_commands`), whose toasts and Undo come back to GPUI as `StoreEvent`s.
+//!
+//! The traps this file exists for:
+//!   - **An Undo runs once, on the stores' thread** (it reads the store when pressed): the closure
+//!     stays here under an id; GPUI's toast only sends that id back (`TasksEngine::undo`).
+//!   - **A command reads the store's row when it runs**, never the row the List drew: toggling
+//!     looks the task up in the store's snapshot at that moment.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use moduo_supabase::Client;
+use moduo_tasks_commands::{ClientServer, Notifier, TaskCommands, Toast, Undo};
+use moduo_tasks_core::change::TaskChange;
+use moduo_tasks_ui::list::ListIntent;
+use tokio::sync::mpsc;
+
+use crate::tasks_engine::StoreEvent;
+
+/// The commands for one running store.
+pub type Commands = TaskCommands<Client, ClientServer>;
+
+/// The Undos offered and not yet pressed (or expired), by id.
+#[derive(Default)]
+pub struct Undos {
+    next: Cell<u64>,
+    waiting: RefCell<HashMap<u64, Undo>>,
+}
+
+impl Undos {
+    fn keep(&self, undo: Undo) -> u64 {
+        let id = self.next.get() + 1;
+        self.next.set(id);
+        self.waiting.borrow_mut().insert(id, undo);
+        id
+    }
+
+    /// Every waiting Undo goes (sign-out).
+    pub fn clear(&self) {
+        self.waiting.borrow_mut().clear();
+    }
+
+    /// The Undo for this id, once.
+    pub fn take(&self, id: u64) -> Option<Undo> {
+        self.waiting.borrow_mut().remove(&id)
+    }
+}
+
+/// The commands' toasts, sent to GPUI.
+pub struct EngineNotifier {
+    pub events: mpsc::UnboundedSender<StoreEvent>,
+    pub undos: Rc<Undos>,
+}
+
+impl Notifier for EngineNotifier {
+    fn toast(&self, toast: Toast) {
+        let _ = self.events.send(StoreEvent::Toast {
+            title: toast.title,
+            description: toast.description,
+            error: toast.error,
+        });
+    }
+
+    fn undo_toast(&self, label: &str, undo: Undo) {
+        let id = self.undos.keep(undo);
+        let _ = self.events.send(StoreEvent::Undo {
+            id,
+            label: label.to_string(),
+        });
+    }
+}
+
+/// Runs one List intent through the commands.
+pub async fn run(
+    commands: &Commands,
+    snapshot_task: Option<moduo_contracts::model::Task>,
+    intent: ListIntent,
+) {
+    match intent {
+        ListIntent::ToggleDone(_) => {
+            let Some(task) = snapshot_task else { return };
+            // `activateTask` (task-context-menu.tsx :37-46): Done flips back; another closed
+            // task (Won't do) reopens to To do; an open one completes.
+            use moduo_contracts::vocab::TaskStatusCategory as C;
+            if task.category() == C::WontDo {
+                let target = moduo_tasks_core::statuses::StatusTarget::Category(C::Todo);
+                commands.set_task_status(&task.id, target).await;
+            } else {
+                commands.toggle_done(&task).await;
+            }
+        }
+        ListIntent::Rename { id, title } => {
+            let change = TaskChange {
+                title: Some(title),
+                ..TaskChange::default()
+            };
+            commands.patch_task(&id, &change).await;
+        }
+        ListIntent::Delete(id) => commands.delete_task(&id).await,
+    }
+}
+
+/// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
+pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
+    use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};
+    match event {
+        StoreEvent::Refused { title, why } => {
+            toast(
+                cx,
+                UiToast::new(title).description(why).kind(ToastKind::Error),
+            );
+        }
+        StoreEvent::Toast {
+            title,
+            description,
+            error,
+        } => {
+            let mut t = UiToast::new(title);
+            if let Some(d) = description {
+                t = t.description(d);
+            }
+            if error {
+                t = t.kind(ToastKind::Error);
+            }
+            toast(cx, t);
+        }
+        StoreEvent::Undo { id, label } => {
+            undo_toast(cx, label, move |_, cx| {
+                if let Some(engine) = crate::tasks_engine::engine(cx) {
+                    engine.undo(id);
+                }
+            });
+        }
+    }
+}

@@ -13,6 +13,9 @@
 //!     ↑ k, Esc) through `on_cursor` and draws the cursor the owner hands back with `set_cursor`;
 //!     it never moves its own copy. The container holds focus quietly (no ring) and scrolls the
 //!     cursor's row into view.
+//!   - **Writes are the owner's** (NT-17): Space/x, e, ⌘⌫ and the row's menu report a `ListIntent`;
+//!     the owner runs the command (and its Undo toast). Only the title editor lives here, because
+//!     it holds a draft and focus. A menu acts on the row it was opened on, not the cursor's.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -25,15 +28,22 @@ use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_core::selection::step_cursor;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
-use moduo_ui::gpui::{div, prelude::*, AnyView, App, Context, FocusHandle, SharedString, Window};
-use moduo_ui::primitives::VirtualStack;
+use moduo_ui::gpui::{
+    div, prelude::*, AnyView, App, Context, Entity, FocusHandle, SharedString, Subscription,
+    WeakEntity, Window,
+};
+use moduo_ui::primitives::{
+    ContextMenu, MenuItem, MenuModel, TextField, TextFieldEvent, VirtualStack,
+};
 use moduo_ui::theme;
 
 use crate::columns::{
     row_columns, RowColumns, RowColumnsContext, RowPreset, DEFAULT_ROW_PROPERTIES,
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
-use crate::keys::{ClearCursor, CursorNext, CursorPrev, KEY_CONTEXT};
+use crate::keys::{
+    ClearCursor, CursorNext, CursorPrev, DeleteTask, EditTitle, ToggleDone, KEY_CONTEXT,
+};
 use crate::row::task_row;
 use crate::states;
 use crate::words::Clock;
@@ -62,7 +72,27 @@ pub struct TaskList {
     scroll_seq: u64,
     on_cursor: Option<OnCursor>,
     accessory: Option<AnyView>,
+    on_intent: Option<OnIntent>,
+    can_edit: bool,
+    /// The task whose title is being edited, its field, and the field's subscription.
+    editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
 }
+
+/// A write the list asks its owner for (NT-17).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ListIntent {
+    /// Complete an open task, reopen a done one.
+    ToggleDone(String),
+    /// The title edited in place, trimmed and changed.
+    Rename {
+        id: String,
+        title: String,
+    },
+    Delete(String),
+}
+
+/// Where the list reports intents (the owner runs the commands).
+pub type OnIntent = Rc<dyn Fn(ListIntent, &mut Window, &mut App)>;
 
 /// A cursor gesture, reported to the owner: the task to select, or none (Esc).
 pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
@@ -85,6 +115,9 @@ impl TaskList {
             scroll_seq: 0,
             on_cursor: None,
             accessory: None,
+            on_intent: None,
+            can_edit: true,
+            editing: None,
         };
         list.rebuild();
         list
@@ -128,6 +161,129 @@ impl TaskList {
     /// Where the list reports cursor gestures (the cursor's owner).
     pub fn on_cursor(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
         self.on_cursor = Some(Rc::new(f));
+    }
+
+    /// Where the list reports writes.
+    pub fn on_intent(&mut self, f: impl Fn(ListIntent, &mut Window, &mut App) + 'static) {
+        self.on_intent = Some(Rc::new(f));
+    }
+
+    /// Edit rights here (a read-only build or a viewer): without them no key or menu item writes.
+    pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
+        if can_edit == self.can_edit {
+            return;
+        }
+        self.can_edit = can_edit;
+        if !can_edit {
+            self.editing = None;
+        }
+        cx.notify();
+    }
+
+    pub fn can_edit(&self) -> bool {
+        self.can_edit
+    }
+
+    fn intent(&self, intent: ListIntent, window: &mut Window, cx: &mut App) {
+        if !self.can_edit {
+            return;
+        }
+        if let Some(f) = self.on_intent.clone() {
+            window.defer(cx, move |w, cx| f(intent, w, cx));
+        }
+    }
+
+    /// The cursor's task, for a key that writes (only while the list holds focus).
+    fn cursor_target(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<String> {
+        if !self.owns_key(window, cx) {
+            return None;
+        }
+        if !self.can_edit {
+            return None;
+        }
+        self.cursor.clone().filter(|id| self.kept.contains_key(id))
+    }
+
+    fn toggle_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.cursor_target(window, cx) {
+            self.intent(ListIntent::ToggleDone(id), window, cx);
+        }
+    }
+
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.cursor_target(window, cx) {
+            self.intent(ListIntent::Delete(id), window, cx);
+        }
+    }
+
+    fn edit_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.cursor_target(window, cx) {
+            self.start_edit(id, window, cx);
+        }
+    }
+
+    /// Opens the title editor on a row (e, or the menu's Rename).
+    pub fn start_edit(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_edit {
+            return;
+        }
+        let Some(title) = self.kept.get(&id).map(|k| k.task.title.clone()) else {
+            return;
+        };
+        let field_id = SharedString::from(format!("task-{id}-editor"));
+        let field = cx.new(|cx| {
+            let mut f = TextField::single_line(field_id, window, cx);
+            f.set_value(title.clone(), window, cx);
+            f
+        });
+        let sub = cx.subscribe_in(
+            &field,
+            window,
+            move |l, _, e: &TextFieldEvent, w, cx| match e {
+                TextFieldEvent::Commit(_) => l.finish_edit(true, true, w, cx),
+                TextFieldEvent::Cancel => l.finish_edit(false, true, w, cx),
+                TextFieldEvent::Change(_) => {}
+            },
+        );
+        let handle = field.read(cx).focus_handle(cx);
+        // Focus leaving the field ends the edit (`TitleEditor`'s blur), saving a change, and
+        // leaves focus where it went.
+        let blur = cx.on_blur(&handle, window, |l, w, cx| {
+            l.finish_edit(true, false, w, cx)
+        });
+        handle.focus(window, cx);
+        self.editing = Some((id, field, vec![sub, blur]));
+        cx.notify();
+    }
+
+    /// Ends the edit once: saves a trimmed, changed title when `commit`, and hands focus back to
+    /// the list when `refocus` (Enter, Esc; not a blur to somewhere else).
+    fn finish_edit(
+        &mut self,
+        commit: bool,
+        refocus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((id, field, _subs)) = self.editing.take() else {
+            return;
+        };
+        if commit {
+            let next = field.read(cx).value(cx).trim().to_string();
+            let old = self.kept.get(&id).map(|k| k.task.title.clone());
+            if !next.is_empty() && old.as_deref() != Some(next.as_str()) {
+                self.intent(ListIntent::Rename { id, title: next }, window, cx);
+            }
+        }
+        if refocus {
+            self.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The task being edited, if any.
+    pub fn editing(&self) -> Option<&str> {
+        self.editing.as_ref().map(|(id, ..)| id.as_str())
     }
 
     /// The owner's cursor: drawn selected and scrolled into view.
@@ -308,6 +464,13 @@ impl TaskList {
         }
         self.kept = kept;
         self.rows = Rc::new(rows);
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|(id, ..)| !self.kept.contains_key(id))
+        {
+            self.editing = None;
+        }
         let queued: HashSet<String> = (*data.queued_task_ids).clone();
         let claims = data.queue_claims.clone();
         let ctx = RowColumnsContext {
@@ -406,6 +569,17 @@ impl Render for TaskList {
         let cursor: Option<SharedString> = self.cursor.clone().map(Into::into);
         let scroll = cursor.clone().map(|c| (c, self.scroll_seq));
         let this = cx.entity().downgrade();
+        let editing = self
+            .editing
+            .as_ref()
+            .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
+        let can_edit = self.can_edit;
+        let done_of: Rc<HashMap<String, ToggleLabel>> = Rc::new(
+            self.kept
+                .iter()
+                .map(|(id, k)| (id.clone(), toggle_label(&k.task)))
+                .collect(),
+        );
         let body = if !self.snapshot.loaded {
             states::skeleton(cx)
         } else if rows.is_empty() {
@@ -415,14 +589,32 @@ impl Render for TaskList {
                 built.set(built.get() + 1);
                 let f = &rows[i];
                 let selected = cursor.as_ref() == Some(&f.id);
+                if let Some((_, field)) = editing.as_ref().filter(|(id, _)| *id == f.id) {
+                    return task_row_editing(f, field.clone(), selected, cx);
+                }
                 let (id, this) = (f.id.to_string(), this.clone());
-                task_row(f, &columns, cx)
+                let row = task_row(f, &columns, cx)
                     .selected(selected)
-                    .on_click(move |w, cx| {
-                        let id = id.clone();
-                        this.update(cx, |l, cx| l.click(id, w, cx)).ok();
+                    .on_click({
+                        let (id, this) = (id.clone(), this.clone());
+                        move |w, cx| {
+                            let id = id.clone();
+                            this.update(cx, |l, cx| l.click(id, w, cx)).ok();
+                        }
                     })
-                    .into_any_element()
+                    .on_double_click({
+                        let (id, this) = (id.clone(), this.clone());
+                        move |w, cx| {
+                            let id = id.clone();
+                            this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
+                        }
+                    });
+                let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
+                ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
+                    row_menu(&id, done, can_edit, &this)
+                })
+                .grow(false)
+                .into_any_element()
             })
             .key(move |i| keys[i].id.clone())
             .estimate(move |_| row_h)
@@ -440,8 +632,90 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &CursorNext, w, cx| l.step(1, w, cx)))
             .on_action(cx.listener(|l, _: &CursorPrev, w, cx| l.step(-1, w, cx)))
             .on_action(cx.listener(|l, _: &ClearCursor, w, cx| l.clear(w, cx)))
+            .on_action(cx.listener(|l, _: &ToggleDone, w, cx| l.toggle_done(w, cx)))
+            .on_action(cx.listener(|l, _: &EditTitle, w, cx| l.edit_key(w, cx)))
+            .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
             .child(div().flex_1().min_h_0().child(body))
             .children(self.accessory.clone())
     }
+}
+
+/// The row while its title is edited: the glyph and the field in the title's place.
+fn task_row_editing(
+    f: &RowFacts,
+    field: Entity<TextField>,
+    selected: bool,
+    cx: &mut App,
+) -> moduo_ui::gpui::AnyElement {
+    let _ = selected;
+    let row_h = theme::px(cx, Token::RowH);
+    div()
+        .id(SharedString::from(format!("task-{}-editing", f.id)))
+        .flex()
+        .items_center()
+        .min_h(row_h)
+        .child(div().flex_1().min_w_0().child(field))
+        .into_any_element()
+}
+
+/// The row's menu (`task-context-menu.tsx` :128-220, its NT-17 part): Rename, Mark done or Mark not
+/// done, Delete, on the pressed row. Without edit rights the write items are disabled.
+/// The menu's status item: "Mark not done" on a done task, "Reopen" on another closed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ToggleLabel {
+    MarkDone,
+    MarkNotDone,
+    Reopen,
+}
+
+fn toggle_label(t: &Task) -> ToggleLabel {
+    use moduo_contracts::vocab::TaskStatusCategory as C;
+    match t.category() {
+        C::Done => ToggleLabel::MarkNotDone,
+        C::WontDo => ToggleLabel::Reopen,
+        _ => ToggleLabel::MarkDone,
+    }
+}
+
+fn row_menu(id: &str, done: ToggleLabel, can_edit: bool, list: &WeakEntity<TaskList>) -> MenuModel {
+    let rename = {
+        let (id, list) = (id.to_string(), list.clone());
+        MenuItem::action("row-rename", "Rename")
+            .disabled(!can_edit)
+            .after_close()
+            .on_select(move |w, cx| {
+                let id = id.clone();
+                list.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
+            })
+    };
+    let toggle = {
+        let (id, list) = (id.to_string(), list.clone());
+        MenuItem::action(
+            "row-done",
+            match done {
+                ToggleLabel::MarkDone => "Mark done",
+                ToggleLabel::MarkNotDone => "Mark not done",
+                ToggleLabel::Reopen => "Reopen",
+            },
+        )
+        .disabled(!can_edit)
+        .on_select(move |w, cx| {
+            let id = id.clone();
+            list.update(cx, |l, cx| l.intent(ListIntent::ToggleDone(id), w, cx))
+                .ok();
+        })
+    };
+    let delete = {
+        let (id, list) = (id.to_string(), list.clone());
+        MenuItem::action("row-delete", "Delete")
+            .destructive()
+            .disabled(!can_edit)
+            .on_select(move |w, cx| {
+                let id = id.clone();
+                list.update(cx, |l, cx| l.intent(ListIntent::Delete(id), w, cx))
+                    .ok();
+            })
+    };
+    MenuModel::new(vec![rename, toggle, MenuItem::separator(), delete])
 }

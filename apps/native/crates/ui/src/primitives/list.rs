@@ -80,6 +80,7 @@ pub struct Row {
     columns: Vec<AnyElement>,
     actions: Option<AnyElement>,
     on_click: Option<OnPress>,
+    on_double_click: Option<OnPress>,
 }
 
 impl Row {
@@ -96,6 +97,7 @@ impl Row {
             columns: Vec::new(),
             actions: None,
             on_click: None,
+            on_double_click: None,
         }
     }
 
@@ -155,6 +157,12 @@ impl Row {
         self.on_click = Some(Rc::new(f));
         self
     }
+
+    /// A double press (after the first press's `on_click`): an in-place edit.
+    pub fn on_double_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_double_click = Some(Rc::new(f));
+        self
+    }
 }
 
 impl RenderOnce for Row {
@@ -195,7 +203,20 @@ impl RenderOnce for Row {
             .when_some(surface.ring, |el, r| el.shadow(vec![r]))
             .hover(move |s| s.bg(hover))
             .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY))
-            .when_some(self.on_click, |el, f| el.on_click(move |_, w, cx| f(w, cx)))
+            .when(
+                self.on_click.is_some() || self.on_double_click.is_some(),
+                |el| {
+                    let (single, double) = (self.on_click.clone(), self.on_double_click.clone());
+                    el.on_click(move |e, w, cx| match (&double, e.click_count() >= 2) {
+                        (Some(d), true) => d(w, cx),
+                        _ => {
+                            if let Some(s) = &single {
+                                s(w, cx)
+                            }
+                        }
+                    })
+                },
+            )
             .children(self.lead.map(|lead| {
                 div()
                     .flex_none()

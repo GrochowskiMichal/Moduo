@@ -6,11 +6,23 @@
 //!     here; ⌘/Ctrl/Alt combos stay the app's and the OS's.
 //!   - **A field or a menu keeps its keys**: the registry binds these minus text fields
 //!     (`!Input`), and a menu handles its own arrows and Esc before they reach the List.
-//!   - Keys that change data arrive with NT-17 on; the multi-selection's with NT-31.
+//!   - Keys that change data (NT-17): Space and x toggle done, e edits the title in place, ⌘⌫ and
+//!     ⌘⌦ delete. They act on the cursor's task and only with edit rights; the multi-selection's
+//!     come with NT-31.
 
 use moduo_ui::gpui::{self, actions};
 
-actions!(tasks, [CursorNext, CursorPrev, ClearCursor]);
+actions!(
+    tasks,
+    [
+        CursorNext,
+        CursorPrev,
+        ClearCursor,
+        ToggleDone,
+        EditTitle,
+        DeleteTask
+    ]
+);
 
 /// The key context the List's container sets: the registry's `tasks` scope.
 pub const KEY_CONTEXT: &str = "Tasks";
