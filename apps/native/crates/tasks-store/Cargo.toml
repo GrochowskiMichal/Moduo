@@ -1,6 +1,6 @@
 [package]
 name = "moduo-tasks-store"
-description = "The Tasks store's device copy on SQLite: one file per person. No GPUI."
+description = "The Tasks store: the device copy on SQLite, the reads and the per-person store. No GPUI."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -9,7 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures = "0.3"
 futures-channel = "0.3"
+jiff = "=1.0.3"
 moduo-config = { path = "../config" }
 moduo-sync-kernel = { path = "../sync-kernel" }
 # The desktop crate's choice (apps/desktop/src-tauri/Cargo.toml), exactly pinned.
@@ -17,10 +19,9 @@ rusqlite = { version = "=0.36.0", features = ["bundled"] }
 moduo-contracts = { path = "../contracts" }
 moduo-supabase = { path = "../supabase" }
 serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
-futures = "0.3"
-jiff = "=1.0.3"
 moduo-auth = { path = "../auth" }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 tempfile = "3"
