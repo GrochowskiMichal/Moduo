@@ -7,7 +7,7 @@ The whole loop runs on your Mac: Postgres, Auth, Storage, Realtime, Edge Functio
 | Need | Install |
 | --- | --- |
 | Docker runtime | `brew install --cask orbstack`, then open OrbStack once |
-| Supabase CLI | `brew install supabase/tap/supabase` (logged in: `supabase login`) |
+| Supabase CLI 3 or newer | `brew install supabase/tap/supabase` (logged in: `supabase login`). From CLI 2: `brew upgrade supabase/tap/supabase`; `stack.sh` refuses an older one. CI pins its version in `checks.yml` and `db-snapshot.yml`. |
 | `psql` | `brew install libpq && brew link --force libpq` |
 | Stripe CLI | runs in Docker, nothing to install; log in once: `docker run --rm -it -v "$HOME/.config/stripe:/root/.config/stripe" stripe/stripe-cli login` |
 
@@ -37,7 +37,9 @@ bun run local:down        # stop (data kept)
 3. applies every repo migration **newer than the snapshot**: your unreleased migration runs locally first;
 4. runs `supabase/seed.sql` (buckets, test user).
 
-`bun run local:reset` wipes the local DB and repeats all of it in about 20 seconds. Write a migration, `local:reset`, test, repeat. Prod only sees it on release day.
+`bun run local:reset` wipes the local DB and repeats all of it in about 20 seconds. Prod only sees a migration on release day.
+
+**The stack is shared** by every worktree, Claude session and dev server on this Mac (AGENTS.md rule 13). A reset wipes the rows and migrations other sessions are testing with, and `local:down` breaks their running servers. So both refuse unless `MODUO_SHARED_STACK_OK=1` is set, which you set only after the user confirms nobody else needs the stack; `.claude/settings.json` denies the raw `supabase db reset` and `supabase stop --no-backup`. To test a migration while others work, apply it on top: `psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -1 -f <file>` (write it to be re-runnable, and leave other sessions' test data alone).
 
 **Proper fix (open, needs Maciej + Mike):** commit a `00000000000000_baseline.sql` captured from prod and archive the pre-baseline files, so `supabase db reset` works for everyone and the snapshot step goes away.
 
@@ -57,7 +59,7 @@ Billing runs on Supabase's **Stripe Sync Engine** ([decisions/billing.md](decisi
 
 ## The 10,000-task perf gate (TV-D11b)
 
-Tasks must stay instant at 10,000 tasks: opening a task, searching and switching views under 200 ms (spec §Assumptions #8, AC12.3, AC12.4). The gate runs on the local stack only; CI has no stack and runs no e2e.
+Tasks must stay instant at 10,000 tasks: opening a task, searching and switching views under 200 ms (spec §Assumptions #8, AC12.3, AC12.4). The gate runs on the local stack only; CI's stack (the `db-test` job) holds no rows and its e2e run is the signed-out smoke.
 
 ```bash
 bun run perf:seed            # the fixture: perf@moduo.local's own workspace "Perf 10k", 10,000 tasks (idempotent; --force reseeds)
@@ -65,11 +67,29 @@ MODUO_TARGET=web ./node_modules/.bin/rsbuild dev --host 127.0.0.1 --port 8131   
 E2E_BASE_URL=http://127.0.0.1:8131 bun run perf   # seeds (or keeps) the fixture, then the Playwright `perf` project
 ```
 
-- **The fixture** (`scripts/perf/seed-tasks-10k.ts`): 20 projects plus the Inbox, about 1,900 open tasks, 200 Backlog, 7,600 done and 300 Won't do; HTML descriptions, subtasks, dates, tags, blockers, a queue and comments. Every 500th task carries "quokka" (the spec searches it). Sign in as `perf@moduo.local` (the password is in the script) to look around.
-- **The spec** (`tests/perf/tasks-10k.spec.ts`) times real input inside the page, from the input's first event to the frame that shows the result (median of three), checks that long lists and Board columns draw only a screenful, drags a card out of a 1,200-card column, and checks that adding or renaming a project never blocks the page for 200 ms. It logs every number; compare runs on the same machine.
+- **The fixture** (`scripts/perf/seed-tasks-10k.ts`): 20 projects plus the Inbox, about 1,900 open tasks, 200 Backlog, 7,600 done and 300 Won't do; HTML descriptions, subtasks, dates, tags, blockers, a queue and comments. Task descriptions are Markdown since #408; the seed still writes the old HTML, which the app reads as Markdown (`htmlToMarkdown` in `supabase/functions/_shared/description-markdown.ts`). Every 500th task carries "quokka" (the spec searches it). Sign in as `perf@moduo.local` (the password is in the script) to look around.
+- **The spec** (`e2e/tests/perf/tasks-10k.spec.ts`) times real input inside the page, from the input's first event to the frame that shows the result (median of three), checks that long lists and Board columns draw only a screenful, drags a card out of a 1,200-card column, and checks that adding or renaming a project never blocks the page for 200 ms. It logs every number; compare runs on the same machine.
+
+## Apps signing in (OAuth server, MCPO)
+
+`supabase/config.toml` turns Supabase Auth's OAuth 2.1 server on (`[auth.oauth_server]`, consent at `/oauth/consent`, dynamic registration on), so apps like Claude sign in locally as they will on prod (specs/mcp-oauth.md). The stack picks that up on its next restart. Until then, and whenever a restart would cut off other sessions, run a second Auth with it on, against the same database:
+
+```bash
+scripts/local/oauth-auth.sh up      # http://127.0.0.1:54399; `down` removes it
+MODUO_OAUTH_AUTH_URL=http://127.0.0.1:54399 bun scripts/oauth-lockout-probe.ts
+```
+
+The probe runs a real authorization (register, authorize, consent, token) and checks that the app's token gets nothing from the Data API, Storage or the Edge Functions (served by the stack's edge runtime: after editing a function, `docker restart supabase_edge_runtime_moduo` before probing it). `supabase/tests/app_token_lockout.test.sql` is the same lockout in SQL.
 
 ## Not local (on purpose)
 
 - **pg_cron jobs** (e.g. `purge-deleted` at 04:23 UTC) aren't in the snapshot; call the function by hand.
 - **OAuth providers** (Google, Zoom) need real client IDs and redirect URLs; test those against cloud.
 - **Desktop app:** `bun run dev:desktop` reads the same `.env.local`, so it uses the local stack too.
+
+## Tests and the local stack
+
+- **DB-backed tests run inside `bun run verify` whenever the local stack answers.** `apps/app/src/features/chat/privacy-rules.test.ts` probes `127.0.0.1:54322` with `psql` (override with `MODUO_DB_URL`) and runs `supabase/tests/*.sql`; with no stack it skips with a warning.
+- **A red result there may come from the stack, not your code.** The snapshot has no `realtime` schema, so `chat_privacy.test.sql` fails its `realtime.messages` checks after `local:reset` ([gotcha](./gotchas/supabase.md)). `bun run local:down` (with the user's go-ahead, since it stops the shared stack) restores the default (skipped); `env:cloud` alone does not, since the test reads the DB URL, not `.env.local`.
+- **Local sign-in:** a user created through the admin API can't sign in with a password. Set it in SQL with `extensions.crypt('<pw>', extensions.gen_salt('bf'))`, as `supabase/seed.sql` does.
+- **Replay prod's function grants before trusting a local probe**: the snapshot grants `anon`/`authenticated` EXECUTE on every function ([gotcha](./gotchas/supabase.md)).

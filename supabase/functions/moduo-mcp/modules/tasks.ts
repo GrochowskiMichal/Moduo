@@ -36,9 +36,22 @@ import {
   isTaskStatus,
   normalizeTaskStatusCategory,
 } from "../../_shared/contracts/vocabularies.ts";
+import { keyCanSeeEntityType, keyScopeAllows } from "../../_shared/contracts/mcp-key-scopes.ts";
+import {
+  dateMarkdown,
+  defuseReferences,
+  descriptionTokens,
+  escapeMarkdownText,
+  guardMarkdownStart,
+  htmlToMarkdown,
+  isHtmlDescription,
+  referenceMarkdown,
+} from "../../_shared/description-markdown.ts";
 import { assigneeCandidates, resolveAssigneeArg } from "../../_shared/task-people.ts";
 import {
+  LIST_PAGE,
   MAX_PAGE,
+  type SummaryNames,
   filterByAssignee,
   focusSettingsFrom,
   isDrifted,
@@ -46,11 +59,14 @@ import {
   pageOf,
   parseAssignee,
   rowTaskState,
+  shapeComment,
   shapeTask,
+  shapeTaskSummary,
+  TASK_GET_COMMENTS,
   topLevelOnly,
 } from "../../_shared/tasks-connector.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
-import { visibleIds } from "../share.ts";
+import { assertReach, entityComments, reachOrNull, visibleIds } from "../share.ts";
 import {
   pointerOnStatusChange,
   skipOccurrenceTargets,
@@ -62,13 +78,16 @@ import {
   archivedBucketIds,
   callOp,
   clampLimit,
+  colourBareTags,
   dayOrThrow,
   fetchProject,
   fetchTask,
   isRowClosed,
   isoOrThrow,
   loadWorkspace,
+  personZone,
   recurrenceFromArg,
+  recurrenceInZone,
   resolveTaskRef,
   rows,
   shapeOne,
@@ -81,11 +100,134 @@ import {
 
 const DEPRECATED = "Deprecated (kept until TV-D7):";
 
+/**
+ * A description is Markdown, read and written (call #15, MOD-120): what the
+ * app's editor types and saves, and what an older (HTML) description reads
+ * as. References keep no title (RF-1), only the item's kind.
+ */
+const DESCRIPTION_MARKDOWN =
+  'Markdown: **bold**, *italic*, `code`, ``` fenced code ```, [links](https://…), "- " bullets, "1. " numbers, "- [ ] " checkboxes, "> " quotes (HTML is converted). Reference an item as [task](moduo://task/<uuid or handle, e.g. MOD-12>) (or note, contact, company, email_thread, event, project; it shows by name to whoever can open it, an item you cannot reach stays as its words, and with Links at Edit each one is linked from the task), a date as [Oct 17](moduo://date/2026-10-17).';
+
+/** How many different items one description written through the connector may reference. */
+const MAX_DESCRIPTION_REFERENCES = 50;
+/** How a repeat's UNTIL is read (HV-15 509-4): stored as the person's wall clock, as the app writes it. */
+const REPEAT_UNTIL =
+  "UNTIL with a Z is a UTC instant and is stored as the assignee's (else the owner's) local time; without a Z it is that local time; a date alone (UNTIL=20261215) means through that day. A rule read back from a task is already in local time and is kept as it is when sent back to the same task.";
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A description reference's type as the reach check knows it (the app also says project and email). */
+function reachType(type: string): string {
+  return type === "project" ? "bucket" : type === "email" ? "email_thread" : type;
+}
+
+/**
+ * A description written through the connector, as the app stores it (call
+ * #15). HTML sent by an agent is read as Markdown first (the converter the
+ * reads use), so whatever it can turn into a reference is checked like the
+ * rest. Then the Markdown is read for references once (`descriptionTokens`,
+ * the pattern the editor reads them with) and written back from that one
+ * reading:
+ * - a reference is resolved and checked for the key (`reachOrNull`, assertReach's check: the key's
+ *   scope, the item live in this workspace, its person able to see it); a
+ *   task's handle (`moduo://task/MOD-12`) becomes its uuid; only a reference
+ *   that passed is written as one (labelled with its kind, RF-1), and only
+ *   those are answered as the items to link (one inside code, shown as
+ *   code, links nothing); a failed lookup fails the write;
+ * - anything else (an item the key can't reach or that isn't there, a kind
+ *   agents can't point at, a tag, past MAX_DESCRIPTION_REFERENCES) goes back
+ *   to its label as plain words;
+ * - every word between them passes through `defuseReferences`, so no word,
+ *   label or join of the two reads as a reference later;
+ * - words that would read as HTML keep their first `<` escaped.
+ */
+async function describeForWrite(
+  ctx: ToolContext,
+  value: string,
+): Promise<{ markdown: string; refs: Array<{ type: string; id: string }> }> {
+  const tokens = descriptionTokens(isHtmlDescription(value) ? htmlToMarkdown(value) : value);
+  const checked = new Map<string, string | null>();
+  for (const token of tokens) {
+    if (token.kind !== "link" || token.type === "date") continue;
+    const key = `${token.type}\u0000${token.id}`;
+    if (checked.has(key)) continue;
+    if (checked.size >= MAX_DESCRIPTION_REFERENCES) {
+      checked.set(key, null);
+      continue;
+    }
+    // assertReach's check; a refusal is words, a failed lookup fails the write.
+    checked.set(key, await reachOrNull(ctx, reachType(token.type), token.id));
+  }
+  const refs: Array<{ type: string; id: string }> = [];
+  const linked = new Set<string>();
+  let out = "";
+  let words = "";
+  const live = (markdown: string) => {
+    out += defuseReferences(words) + markdown;
+    words = "";
+  };
+  for (const token of tokens) {
+    if (token.kind === "text") {
+      words += token.text;
+    } else if (token.type === "date") {
+      if (ISO_DAY.test(token.id)) live(dateMarkdown(token.id, token.label));
+      else words += escapeMarkdownText(token.label);
+    } else {
+      const uuid = checked.get(`${token.type}\u0000${token.id}`) ?? null;
+      if (!uuid) {
+        words += escapeMarkdownText(token.label);
+        continue;
+      }
+      // Written the same in code or out of it (as checked, never the agent's
+      // own spelling); one in code is shown as code, so it links nothing.
+      live(referenceMarkdown(token.type, uuid, token.display));
+      if (token.inCode) continue;
+      const target = reachType(token.type);
+      if (!linked.has(`${target}:${uuid}`)) {
+        linked.add(`${target}:${uuid}`);
+        refs.push({ type: target, id: uuid });
+      }
+    }
+  }
+  live("");
+  return { markdown: guardMarkdownStart(out), refs };
+}
+
+/**
+ * Link a task to what its description references, as quick capture does
+ * (`mentions`, origin `mention`), through the links op. Only a key with Links
+ * at Edit makes links; the references were checked by `describeForWrite`.
+ * Quiet: the reference is in the text either way.
+ */
+async function linkDescribed(
+  ctx: ToolContext,
+  taskId: string,
+  refs: ReadonlyArray<{ type: string; id: string }>,
+): Promise<void> {
+  if (!keyScopeAllows(ctx.key.scopes, "links", "edit")) return;
+  for (const ref of refs) {
+    if (ref.type === "task" && ref.id === taskId) continue;
+    try {
+      // An error comes back in the answer (not thrown) and is let go.
+      await ctx.db.rpc("links_op_create", {
+        p_workspace_id: ctx.key.workspaceId,
+        p_source_type: "task",
+        p_source_id: taskId,
+        p_target_type: ref.type,
+        p_target_id: ref.id,
+        p_relation_kind: "mentions",
+        p_origin: "mention",
+      });
+    } catch {
+      // Quiet, as above.
+    }
+  }
+}
+
 /** The fields tasks_create / tasks_update take, as the ops want them. */
 function taskFieldsFromArgs(args: Row): Row {
   const fields: Row = {};
   if (typeof args.title === "string") fields.title = str(args, "title");
-  if (typeof args.description === "string") fields.description = args.description;
+  // The description is prepared apart (`describeForWrite`): it reads the database.
   if ("due_on" in args) fields.due_on = args.due_on === null ? null : dayOrThrow(str(args, "due_on"), "due_on");
   if ("due_time" in args) fields.due_time = args.due_time ?? null;
   for (const name of ["due_date", "scheduled_at"]) {
@@ -180,7 +322,94 @@ async function visibleAreas(ctx: ToolContext): Promise<Row[]> {
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 }
 
-function shapeProject(b: Row, names: ReadonlyMap<string, string>): Row {
+/** A project's client as the key may see it (MOD-155), keyed `type:id`. */
+type ClientNames = ReadonlyMap<string, Row>;
+const NO_CLIENTS: ClientNames = new Map();
+
+function clientKeyOf(b: Row): string | null {
+  if (typeof b.client_company_id === "string") return `company:${b.client_company_id}`;
+  if (typeof b.client_contact_id === "string") return `contact:${b.client_contact_id}`;
+  return null;
+}
+
+/**
+ * MOD-155: the clients of these projects, a person or a company, named only
+ * for a key with Contacts at View and only when the key's person can open
+ * them (the service role bypasses RLS, so the check is here). Anything else
+ * is left out: a key without Contacts never learns who a client is.
+ */
+async function projectClients(ctx: ToolContext, buckets: readonly Row[]): Promise<ClientNames> {
+  if (!keyCanSeeEntityType(ctx.key.scopes, "contact") || !keyCanSeeEntityType(ctx.key.scopes, "company")) {
+    return NO_CLIENTS;
+  }
+  const ids = (column: string) => [
+    ...new Set(buckets.map((b) => b[column]).filter((v): v is string => typeof v === "string")),
+  ];
+  const kinds = [
+    { type: "contact", table: "contacts", ids: ids("client_contact_id") },
+    { type: "company", table: "companies", ids: ids("client_company_id") },
+  ].filter((k) => k.ids.length > 0);
+  const out = new Map<string, Row>();
+  await Promise.all(
+    kinds.map(async (k) => {
+      const found = await rows(ctx.db.from(k.table).select("id, name")
+        .eq("workspace_id", ctx.key.workspaceId).in("id", k.ids).is("deleted_at", null));
+      // One check per client (a project list names few), never the
+      // workspace's whole visible set.
+      const seen = await Promise.all(found.map(async (r) => {
+        const { data, error } = await ctx.db.rpc("perm_can_see_entity", {
+          p_workspace_id: ctx.key.workspaceId,
+          p_type: k.type,
+          p_id: r.id,
+        });
+        if (error) throw new Error(error.message);
+        return data === true;
+      }));
+      for (const [i, r] of found.entries()) {
+        if (!seen[i]) continue;
+        const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : null;
+        out.set(`${k.type}:${r.id}`, {
+          type: k.type,
+          id: r.id,
+          name: name ?? (k.type === "company" ? "Untitled company" : "Unnamed contact"),
+        });
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * The client a create or update names, checked for the key (MOD-155): the
+ * key needs Contacts at View, the person or company must be one its person
+ * can open (a private one reads as missing), and it's one or the other.
+ * Answers the fields to send, with the ids as found.
+ */
+async function clientFields(ctx: ToolContext, args: Row, clearing: boolean): Promise<Row> {
+  const out: Row = {};
+  const given = (["client_contact_id", "client_company_id"] as const).filter((k) =>
+    clearing ? k in args : typeof args[k] === "string",
+  );
+  if (!given.length) return out;
+  if (typeof args.client_contact_id === "string" && typeof args.client_company_id === "string") {
+    throw new Error("A project's client is a person or a company, not both.");
+  }
+  // Clearing one too: a key that can't see clients doesn't touch them.
+  if (!keyCanSeeEntityType(ctx.key.scopes, "contact")) {
+    throw new Error("This API key has no access to Contacts.");
+  }
+  for (const k of given) {
+    const value = args[k];
+    out[k] = typeof value === "string"
+      ? await assertReach(ctx, k === "client_company_id" ? "company" : "contact", value)
+      : null;
+  }
+  return out;
+}
+
+function shapeProject(b: Row, names: ReadonlyMap<string, string>, clients: ClientNames = NO_CLIENTS): Row {
+  const clientKey = clientKeyOf(b);
+  const client = clientKey ? clients.get(clientKey) : undefined;
   return {
     id: b.id,
     name: b.name,
@@ -191,6 +420,8 @@ function shapeProject(b: Row, names: ReadonlyMap<string, string>): Row {
     ...(b.starts_on ? { starts_on: b.starts_on } : {}),
     ...(b.target_on ? { target_on: b.target_on } : {}),
     ...(b.lead_id ? { lead: { id: b.lead_id, name: names.get(b.lead_id) ?? "Former member" } } : {}),
+    // MOD-155: a person or a company, only when the key may see it.
+    ...(client ? { client } : {}),
     // TV-U16's description (plain text, '' for none); TV-U13b carries it.
     ...(typeof b.description === "string" && b.description.trim()
       ? { description: b.description }
@@ -221,8 +452,9 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "projects_list",
       description:
-        "The projects the key's person can see, in sidebar order: their Inbox (is_inbox), status (active · on_hold · done), area, colour, start and target dates, lead, and the project's description (plain text) when it has one. Archived projects (and their tasks) are left out unless include_archived is true; then they carry archived: true.",
+        "The projects the key's person can see, in sidebar order: their Inbox (is_inbox), status (active · on_hold · done), area, colour, start and target dates, lead, client (a person or a company, {type: contact | company, id, name}; only with Contacts access, and only one the person can open), and the project's description (plain text) when it has one. Archived projects (and their tasks) are left out unless include_archived is true; then they carry archived: true.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -238,16 +470,18 @@ export const tasksConnectorModule: ConnectorModule = {
         ]);
         const archived = archivedBucketIds(buckets);
         const names = new Map(members.map((m) => [m.user_id, m.name]));
-        return buckets
+        const shown = buckets
           .filter((b) => visible.has(b.id) && (args?.include_archived === true || !archived.has(b.id)))
-          .sort((a, b) => Number(!!b.is_system) - Number(!!a.is_system))
-          .map((b) => shapeProject(b, names));
+          .sort((a, b) => Number(!!b.is_system) - Number(!!a.is_system));
+        const clients = await projectClients(ctx, shown);
+        return shown.map((b) => shapeProject(b, names, clients));
       },
     },
     {
       name: "tasks_list_buckets",
       description: `${DEPRECATED} use projects_list. The workspace's projects ("buckets"; the reserved Inbox is is_system), with area_id and colour. Archived projects (and their tasks) are left out unless include_archived is true; then they carry archived: true.`,
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -286,6 +520,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "areas_list",
       description: "The areas the sidebar groups projects under, as the key's person sees them.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) =>
         (await visibleAreas(ctx)).map((a) => ({ id: a.id, name: a.name, ...(a.color ? { color: a.color } : {}) })),
@@ -294,6 +529,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "sections_list",
       description: "A project's sections, in order, with their optional start and end dates (an end alone is a milestone).",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: { project_id: { type: "string", description: "Project uuid (see projects_list)." } },
@@ -319,6 +555,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "A project's statuses, each in its category (backlog · todo · in_progress · done · wont_do), in order; without a project, the workspace's default set (which the Inbox uses). tasks_set_status and tasks_create take a category word, a status's name or its id.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: { project_id: { type: "string", description: "Project uuid. Default: the workspace's default statuses." } },
@@ -345,6 +582,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "The workspace's teams: name, colour, members (with is_me) and their default project when the key's person can see it. tasks_route_team routes a task to one.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const ws = ctx.key.workspaceId;
@@ -375,6 +613,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Task and project templates the key's person can use: their own and the ones shared with the workspace. templates_apply makes a task or project from one. Agents can't share, edit or delete templates.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: { kind: { type: "string", enum: [...TEMPLATE_KINDS], description: "Only this kind. Default: both." } },
@@ -396,8 +635,9 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "tasks_list",
       description:
-        "Tasks with computed drift/blocked state, subtasks (parent_id, subtask_count), handle, status and its category, assignee and creator, project, section, team, tags and repeat. Defaults to open tasks (to do + in progress), ordered by project then position. Filters: category (or a legacy status word), project, section, area, team, assignee, completed range. Pages with offset.",
+        "Tasks, a short row each (fields: summary, the default): handle, id, title, status (its category; status_name when the project calls it something else), priority, assignee's name (none = Unassigned), project (when the list spans projects), section, tags, due (YYYY-MM-DD, with HH:MM when timed), and blocked, drifted, queued_by_me, subtasks (a count) and parent only when they apply. fields: full gives each task's full shape instead (ids, people, description excerpt, dates, estimate, repeat, …); tasks_get reads one in full. Defaults to open tasks (to do + in progress), ordered by project then position. Filters: category (or a legacy status word), project, section, area, team, assignee, completed range. Pages with offset.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -431,7 +671,15 @@ export const tasksConnectorModule: ConnectorModule = {
             type: "boolean",
             description: "Also tasks in archived projects, marked project_archived: true. Default false.",
           },
-          limit: { type: "number", description: `Max tasks per page (default 100, max ${MAX_PAGE}).` },
+          fields: {
+            type: "string",
+            enum: ["summary", "full"],
+            description: "summary (default): the short row. full: every task's full shape (much longer; default page 25).",
+          },
+          limit: {
+            type: "number",
+            description: `Max tasks per page (default ${LIST_PAGE.summary}, or ${LIST_PAGE.full} with fields: full; max ${MAX_PAGE}).`,
+          },
           offset: { type: "number", description: "Skip this many tasks (default 0). A page shorter than limit is the last." },
         },
       },
@@ -473,11 +721,39 @@ export const tasksConnectorModule: ConnectorModule = {
           const inArea = new Set(buckets.filter((b) => b.area_id === areaId).map((b) => b.id));
           list = list.filter((t) => inArea.has(t.bucket_id));
         }
-        list = pageOf(orderByBucket(list, buckets), args.offset, clampLimit(args, 100, MAX_PAGE));
-        return list.map((t) => ({
-          ...shapeTask(t, data, now),
-          ...(archivedIds.has(t.id) ? { project_archived: true } : {}),
-        }));
+        const full = args.fields === "full";
+        list = pageOf(
+          orderByBucket(list, buckets),
+          args.offset,
+          clampLimit(args, full ? LIST_PAGE.full : LIST_PAGE.summary, MAX_PAGE),
+        );
+        const archivedMark = (t: Row) => (archivedIds.has(t.id) ? { project_archived: true } : {});
+        if (full) return list.map((t) => ({ ...shapeTask(t, data, now), ...archivedMark(t) }));
+        // MOD-113: names for the short rows, read only for what's on the page,
+        // and only from projects the person can see (a task shared on its own
+        // doesn't name its project, as in tasks_time_report).
+        const sectionIds = [...new Set(list.map((t) => t.section_id).filter(Boolean))];
+        const statusIds = [...new Set(list.map((t) => t.status_id).filter(Boolean))];
+        const [seenProjects, sections, statuses] = await Promise.all([
+          visibleIds(ctx, "bucket"),
+          sectionIds.length
+            ? rows(ctx.db.from("sections").select("id, name, project_id")
+              .eq("workspace_id", ctx.key.workspaceId).in("id", sectionIds))
+            : Promise.resolve([] as Row[]),
+          statusIds.length
+            ? rows(ctx.db.from("project_statuses").select("id, name, project_id")
+              .eq("workspace_id", ctx.key.workspaceId).in("id", statusIds))
+            : Promise.resolve([] as Row[]),
+        ]);
+        const named = (x: Row) => !x.project_id || seenProjects.has(x.project_id);
+        const names: SummaryNames = {
+          sections: new Map(sections.filter(named).map((x) => [x.id, x.name])),
+          statuses: new Map(statuses.filter(named).map((x) => [x.id, x.name])),
+          ...(projectId
+            ? {}
+            : { projects: new Map(buckets.filter((b) => seenProjects.has(b.id)).map((b) => [b.id, b.name])) }),
+        };
+        return list.map((t) => ({ ...shapeTaskSummary(t, data, now, names), ...archivedMark(t) }));
       },
     },
     {
@@ -485,6 +761,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "The key creator's Focus (pomodoro) settings from Moduo, with the app's defaults filled in: work/break lengths in minutes, long-break rhythm, auto-start and chime.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const found = await rows(
@@ -498,6 +775,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Your queue: the tasks the key's creator lined up to do next, in order. It's personal (other people's queues are theirs) and not tied to a date; completing, archiving or deleting a task takes it out.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => ({ queue: await shapedQueue(ctx) }),
     },
@@ -505,6 +783,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_today",
       description: `${DEPRECATED} use tasks_queue. The key creator's queue. The queue isn't tied to a day any more, so date is accepted but doesn't filter.`,
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: { date: { type: "string", description: "Ignored (YYYY-MM-DD; echoed back). Default: today, UTC." } },
@@ -521,6 +800,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Open tasks whose scheduled time has passed (ambient drift — factual, never an 'overdue' wall). Sorted oldest first.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const data = await loadWorkspace(ctx);
@@ -535,6 +815,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_list_tags",
       description: "Workspace-level tags with how many of the tasks you can see use each (tags are shared across modules).",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const data = await loadWorkspace(ctx);
@@ -550,6 +831,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Search tasks by words in the title and description, by handle (MOD-142) or by an import's key (ENG-123). Tasks in archived projects are found too, marked project_archived: true.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -595,14 +877,15 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "tasks_get",
       description:
-        "One task in full: properties, tags, dependency edges (blockers and blocked), subtasks, work sessions, your reminders, what it waits on, agent sessions you can see, and its recent attributed activity trail.",
+        "One task in full: properties (its description as Markdown, references as moduo:// links), tags, dependency edges (blockers and blocked), subtasks, work sessions, your reminders, what it waits on, agent sessions you can see, with Links: View its latest comments (up to 20, the newest last; earlier_comments counts the rest, which comments_list reads), and its recent attributed activity trail.",
       access: "view",
+      hints: "read",
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
         const taskId = task.id as string;
         const ws = ctx.key.workspaceId;
-        const [data, activity, sessions, reminders, waiting, agents] = await Promise.all([
+        const [data, activity, sessions, reminders, waiting, agents, comments] = await Promise.all([
           loadWorkspace(ctx),
           rows(
             ctx.db.from("module_activity")
@@ -619,6 +902,11 @@ export const tasksConnectorModule: ConnectorModule = {
           rows(ctx.db.from("task_waiting").select("id, kind, ref, label, since")
             .eq("workspace_id", ws).eq("task_id", taskId).is("deleted_at", null)),
           unwrap<Row[] | null>(ctx.db.rpc("tasks_agent_sessions", { p_workspace_id: ws, p_task_id: taskId })),
+          // Comments are the Links module's (the key card says so): none without
+          // it. A failed comment read leaves them out instead of failing the task.
+          keyScopeAllows(ctx.key.scopes, "links", "view")
+            ? entityComments(ctx, "task", taskId, TASK_GET_COMMENTS).catch(() => null)
+            : null,
         ]);
         const now = new Date();
         const titled = (id: string) => {
@@ -647,6 +935,15 @@ export const tasksConnectorModule: ConnectorModule = {
             since: w.since,
           })),
           agent_sessions: agents ?? [],
+          // MOD-94: what people answered here (the trail has no comments).
+          ...(comments
+            ? {
+                comments: comments.comments.map((c) => shapeComment(c, data.names)),
+                ...(comments.total > comments.comments.length
+                  ? { earlier_comments: comments.total - comments.comments.length }
+                  : {}),
+              }
+            : {}),
           activity,
         };
       },
@@ -655,6 +952,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_history",
       description: "A repeating task's past cycles: when each was done (and by whom) or skipped, newest first.",
       access: "view",
+      hints: "read",
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -666,6 +964,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Tracked time for a period (up to a year), by task or by day, with the total: the key person's own entries, plus teammates' who share their time with the workspace owner when the person is the owner. Only tasks they can see; a project they can't see has no name. Optional: one project.",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -717,6 +1016,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "A task's files (AT-1): name, type, size, when added, and a download link that works for 5 minutes. Links are made for the key's creator; ask again for fresh ones.",
       access: "view",
+      hints: "read",
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const taskId = (await fetchTask(ctx, str(args, "task_id"))).id as string;
@@ -756,8 +1056,9 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "tasks_activity",
       description:
-        "The attributed intent-op trail (who did what; an agent's rows read \"Alex · via <key name>\"): one task's trail, or the workspace's most recent activity.",
+        "The attributed intent-op trail (who did what; an agent's rows read \"Alex · via <key name>\"): one task's trail, or the workspace's most recent activity. Comments aren't in it: read them with comments_list (or tasks_get).",
       access: "view",
+      hints: "read",
       inputSchema: {
         type: "object",
         properties: {
@@ -797,6 +1098,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Who a task can be assigned to: the workspace's members with is_me for the key's creator. Only people with can_be_assigned (they can work on tasks) are accepted by tasks_assign.",
       access: "view",
+      hints: "read",
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const [members, workspace] = await Promise.all([
@@ -818,6 +1120,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Add a task to your queue (the key creator's): at the end, or at the top. A task already queued stays where it is unless you ask for the top. Done and archived tasks can't be queued. Returns your queue.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -840,6 +1143,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_queue_remove",
       description: "Take a task out of your queue. Doing it twice is fine. Returns your queue.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -852,6 +1156,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Move a task that's in your queue: to the top, to the end, or right after another task in your queue. Moving never counts as a reschedule. Returns your queue.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -889,6 +1194,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_commit",
       description: `${DEPRECATED} use tasks_queue_add. Puts the task at the end of your queue (again: moves it there) and marks it for the day in app versions from before personal queues.`,
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -911,6 +1217,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_uncommit",
       description: `${DEPRECATED} use tasks_queue_remove. Takes the task out of your queue (and off the day in older app versions). Doing it twice is fine.`,
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -921,6 +1228,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_skip_today",
       description: `${DEPRECATED} use tasks_queue_remove. Takes the task out of your queue (and off the day in older app versions). It no longer counts as a reschedule.`,
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -930,8 +1238,9 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "tasks_create",
       description:
-        "Create a task in one go: filed into a project and section (default: the key creator's Inbox), with a status (a category word, the project's status name or id), assignee (a member, \"me\", or null; default the key's creator), team, due date and time, estimate, priority, tags (by name; new ones are made), a repeat (RRULE), reminders, work sessions and a parent (one level). With imported_from {source, key} it remembers where it came from; sending a key you already used on a live task of yours updates that task instead (a re-run). Inside an import run (import_id), it is recorded for imports_undo. Nothing is written if any part is refused. It gets its handle (e.g. MOD-142), shows in search at once, and the trail reads \"<person> · via <key name>\".",
+        "Create a task in one go: filed into a project and section (default: the key creator's Inbox), with a status (a category word, the project's status name or id), assignee (a member, \"me\", or null; default the key's creator), team, due date and time, estimate, priority, tags (by name; new ones are made and coloured as the app colours them), a repeat (RRULE), reminders, work sessions and a parent (one level). With imported_from {source, key} it remembers where it came from; sending a key you already used on a live task of yours updates that task instead (a re-run). Inside an import run (import_id), it is recorded for imports_undo. Nothing is written if any part is refused. It gets its handle (e.g. MOD-142), shows in search at once, and the trail reads \"<person> · via <key name>\".",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -940,7 +1249,7 @@ export const tasksConnectorModule: ConnectorModule = {
           bucket_id: { type: "string", description: "Older name for project_id." },
           section_id: { type: "string", description: "Section uuid in that project (see sections_list)." },
           parent_id: { type: "string", description: "Make it a subtask of this task (handle or uuid; one level only)." },
-          description: { type: "string", description: "Longer notes (plain text or Markdown)." },
+          description: { type: "string", description: `Longer notes. ${DESCRIPTION_MARKDOWN}` },
           status: { type: "string", description: "backlog · todo · in_progress · done · wont_do, or the project's status name or id. Default: to do." },
           assignee_id: { type: ["string", "null"], description: "Member uuid (see tasks_list_assignees), \"me\", or null for Unassigned." },
           team_id: { type: ["string", "null"], description: "Route it to this team (see teams_list); nobody's until someone takes it." },
@@ -952,7 +1261,7 @@ export const tasksConnectorModule: ConnectorModule = {
           estimate_minutes: { type: ["number", "null"], description: "Estimate in minutes." },
           priority: { type: ["string", "null"], enum: [...PRIORITY_LEVELS, null], description: "Priority." },
           energy_level: { type: ["string", "null"], enum: [...ENERGY_LEVELS, null], description: "Energy it takes." },
-          repeat: { type: ["string", "object", "null"], description: "An RRULE like FREQ=WEEKLY;BYDAY=TU, or {rrule, mode: \"after_completion\"}." },
+          repeat: { type: ["string", "object", "null"], description: `An RRULE like FREQ=WEEKLY;BYDAY=TU, or {rrule, mode: \"after_completion\"}. ${REPEAT_UNTIL}` },
           tags: { type: "array", items: { type: "string" }, description: "Tag names (at most 20)." },
           reminders: {
             type: "array",
@@ -971,11 +1280,20 @@ export const tasksConnectorModule: ConnectorModule = {
       },
       handler: async (args, ctx) => {
         const task: Row = { ...taskFieldsFromArgs(args) };
+        const described =
+          typeof args.description === "string" ? await describeForWrite(ctx, args.description) : null;
+        if (described) task.description = described.markdown;
         const projectId = projectArg(args);
         if (projectId) task.bucket_id = (await fetchProject(ctx, projectId)).id;
         const parent = str(args, "parent_id", false);
         if (parent) task.parent_id = (await fetchTask(ctx, parent)).id;
         if ("assignee_id" in args) task.assignee_id = resolveAssigneeArg(args.assignee_id, ctx.key.createdBy);
+        // A repeat's UNTIL in the wall clock of the person it rolls over for
+        // (tasks__zone_of: the assignee, else the owner, the key's creator).
+        if (task.recurrence) {
+          const person = typeof task.assignee_id === "string" ? task.assignee_id : ctx.key.createdBy;
+          task.recurrence = await recurrenceInZone(ctx, task.recurrence as Row, person);
+        }
         if (args.imported_from && typeof args.imported_from === "object") task.imported_from = args.imported_from;
         const extras: Row = {};
         if (Array.isArray(args.tags)) extras.tags = args.tags;
@@ -987,6 +1305,13 @@ export const tasksConnectorModule: ConnectorModule = {
           p_task: task,
           p_with: extras,
         }));
+        // A tag name new to the workspace became a tag with no colour (MOD-93).
+        if (Array.isArray(extras.tags) && extras.tags.length) await colourBareTags(ctx);
+        // What the description references links from the task (call #15).
+        const createdId = (out.task as Row | undefined)?.id;
+        if (described?.refs.length && typeof createdId === "string") {
+          await linkDescribed(ctx, createdId, described.refs);
+        }
         return {
           action: out.action,
           ...(await shapeOne(ctx, out.task as Row)),
@@ -1000,6 +1325,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Edit a task's fields: title, description, project (its subtasks you can edit move with it), section, parent, status (category word or the project's name), team, due date and time, estimate, priority, energy, repeat (null stops it), and tags (tags_add / tags_remove by name). Pass only what changes; null clears. The assignee has its own tool (tasks_assign).",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1009,7 +1335,7 @@ export const tasksConnectorModule: ConnectorModule = {
           bucket_id: { type: "string", description: "Older name for project_id." },
           section_id: { type: ["string", "null"], description: "Section uuid in its project, or null." },
           parent_id: { type: ["string", "null"], description: "Parent task (handle or uuid), or null for top level." },
-          description: { type: "string", description: "New description." },
+          description: { type: "string", description: `New description (replaces it whole). ${DESCRIPTION_MARKDOWN}` },
           status: { type: "string", description: "A category word, or the project's status name or id." },
           team_id: { type: ["string", "null"], description: "Team uuid, or null." },
           due_on: { type: ["string", "null"], description: "YYYY-MM-DD, or null to clear." },
@@ -1020,7 +1346,7 @@ export const tasksConnectorModule: ConnectorModule = {
           estimate_minutes: { type: ["number", "null"], description: "Estimate in minutes, or null." },
           priority: { type: ["string", "null"], enum: [...PRIORITY_LEVELS, null], description: "Priority, or null." },
           energy_level: { type: ["string", "null"], enum: [...ENERGY_LEVELS, null], description: "Energy, or null." },
-          repeat: { type: ["string", "object", "null"], description: "An RRULE or {rrule, mode}; null stops the repeat." },
+          repeat: { type: ["string", "object", "null"], description: `An RRULE or {rrule, mode}; null stops the repeat. ${REPEAT_UNTIL}` },
           tags_add: { type: "array", items: { type: "string" }, description: "Tag names to add." },
           tags_remove: { type: "array", items: { type: "string" }, description: "Tag names to take off." },
         },
@@ -1029,6 +1355,13 @@ export const tasksConnectorModule: ConnectorModule = {
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
         const patch: Row = taskFieldsFromArgs(args);
+        if (patch.recurrence) {
+          const person = (task.assignee_id ?? task.owner_id) as string | null;
+          patch.recurrence = await recurrenceInZone(ctx, patch.recurrence as Row, person, task.recurrence as Row | null);
+        }
+        const described =
+          typeof args.description === "string" ? await describeForWrite(ctx, args.description) : null;
+        if (described) patch.description = described.markdown;
         const projectId = projectArg(args);
         if (projectId) patch.bucket_id = (await fetchProject(ctx, projectId)).id;
         if ("parent_id" in args) {
@@ -1045,8 +1378,10 @@ export const tasksConnectorModule: ConnectorModule = {
           p_patch: patch,
           p_with: extras,
         }));
+        if (extras.tags_add) await colourBareTags(ctx); // MOD-93, as in tasks_create
         const row = Array.isArray(answered) ? answered[0] : answered;
         if (!row) throw new Error("The operation returned nothing.");
+        if (described?.refs.length) await linkDescribed(ctx, task.id as string, described.refs);
         // Finishing through an edit finishes its open subtasks too (call 87).
         const also =
           typeof patch.status === "string"
@@ -1068,6 +1403,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Change a task's status: a category word (backlog · todo · in_progress · done · wont_do; the older archived = won't do), or the project's own status name (any case) or id; see statuses_list. Finishing a task finishes its open subtasks you can edit too (also_finished counts them); a repeat moves to its next occurrence instead (the server keeps the pointer; missed occurrences don't exist).",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1082,9 +1418,16 @@ export const tasksConnectorModule: ConnectorModule = {
         const ws = ctx.key.workspaceId;
         // The server's engine moves the pointer (TV-D8); the port's pointer
         // only serves a legacy word on a rule the server can't read.
-        const recurrence = isTaskStatus(status)
-          ? pointerOnStatusChange(before as RecurringTaskRow, status, new Date())
-          : null;
+        // In the zone the repeat rolls over in (tasks__zone_of), read only for a repeat.
+        const recurrence =
+          isTaskStatus(status) && before.recurrence
+            ? pointerOnStatusChange(
+                before as RecurringTaskRow,
+                status,
+                new Date(),
+                await personZone(ctx, (before.assignee_id ?? before.owner_id) as string | null),
+              )
+            : null;
         const row = await unwrap<Row>(ctx.db.rpc("tasks_op_set_status", {
           p_workspace_id: ws,
           p_task_id: before.id,
@@ -1109,6 +1452,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Move a scheduled task's time (drift triage). Does not touch the reschedule counter.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1131,6 +1475,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Clear a task's stale scheduled time, keeping the task (drift-triage Ignore).",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -1142,6 +1487,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Assign a task to a member who can work on tasks, or unassign it with null. \"me\" is the key's creator. Someone else being assigned gets one \"assigned to you\" notification; an unfiled task given to someone goes into their Inbox.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1166,6 +1512,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Route a task to a team (see teams_list), or take it off its team with null. Routing doesn't unassign: to hand your own task to a team, unassign it too. A task in an Inbox goes to the team's default project.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1184,6 +1531,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Take a task routed to one of your teams: it becomes the key creator's. Needs edit access to it; \"Someone already took this task.\" when another member was first.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
@@ -1195,6 +1543,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Hand a task off: it now waits on a member (person_id) or on what you name (label, e.g. \"the client's sign-off\"). The assignee stays; the entry clears itself when that person comments. tasks_waiting_clear removes one.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1222,6 +1571,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_waiting_clear",
       description: "Remove one \"waiting on\" entry from a task (its id is in tasks_get's waiting_on).",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: {
         type: "object",
         properties: { entry_id: { type: "string", description: "The waiting entry's id." } },
@@ -1240,6 +1590,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Add a comment to a task — only when a person asked you to (your own changes are already in the trail). It reads as written by this key's app. Needs Links: Edit too.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1266,6 +1617,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Post your session's status on a task you're working on — status, not conversation: state (working · needs_you · ready · failed), a short note, an optional step n of m, links (e.g. a PR), and with ready an optional hand-back summary. It shows as one line on the task, private to the key's person unless they share their agent work; needs_you, ready and failed notify them once. Reporting working after ready or failed starts a new run.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1309,6 +1661,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Remind the key's person about a task: at a time (kind at, with at), or a day or an hour before it's due. Reminders are each person's own; they fire as a notice (and an OS / browser notice where allowed).",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1334,6 +1687,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_reminder_remove",
       description: "Remove one of the key's person's reminders (its id is in tasks_get's my_reminders).",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: {
         type: "object",
         properties: { reminder_id: { type: "string", description: "The reminder's id." } },
@@ -1352,6 +1706,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Schedule a work session on a task (a block on the calendar): its person is the key's creator, or the task's assignee (person_id). A task can have several.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1382,6 +1737,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_work_session_update",
       description: "Move or resize a work session (its id is in tasks_get's work_sessions); its person stays.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1408,6 +1764,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "tasks_work_session_remove",
       description: "Remove a work session from a task.",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: {
         type: "object",
         properties: { session_id: { type: "string", description: "The session's id." } },
@@ -1426,10 +1783,14 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Jump an open recurring task past its pending occurrence without done-credit. Forward-only; the connector computes the next occurrence from the task's rule.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: taskIdSchema,
       handler: async (args, ctx) => {
         const task = await fetchTask(ctx, str(args, "task_id"));
-        const targets = skipOccurrenceTargets(task as RecurringTaskRow, new Date());
+        const zone = task.recurrence
+          ? await personZone(ctx, (task.assignee_id ?? task.owner_id) as string | null)
+          : "UTC";
+        const targets = skipOccurrenceTargets(task as RecurringTaskRow, new Date(), zone);
         if (!targets) {
           throw new Error("Nothing to skip to — the task must be open and recurring with a next occurrence.");
         }
@@ -1446,6 +1807,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Move just this occurrence of a repeating task (\"Move just this one\"): a new due date and/or session start; the pattern stays. To change the pattern, send repeat to tasks_update.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1470,8 +1832,9 @@ export const tasksConnectorModule: ConnectorModule = {
     {
       name: "projects_create",
       description:
-        "Create a project, owned by the key's creator and seen by the workspace: name, area, status, start and target dates, colour, lead, description. Inside an import run (import_id) it's recorded for imports_undo. Look for an existing project first (projects_list): a re-run should reuse it.",
+        "Create a project, owned by the key's creator and seen by the workspace: name, area, status, start and target dates, colour, lead, client (a person or a company; needs Contacts access), description. Inside an import run (import_id) it's recorded for imports_undo. Look for an existing project first (projects_list): a re-run should reuse it.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1482,6 +1845,14 @@ export const tasksConnectorModule: ConnectorModule = {
           target_on: { type: "string", description: "Target date, YYYY-MM-DD." },
           color: { type: "string", description: "Colour name, as the app's picker has them." },
           lead_id: { type: "string", description: "A member who leads it." },
+          client_contact_id: {
+            type: "string",
+            description: "The client, when it's a person: a contact uuid (contacts_search). Not with client_company_id.",
+          },
+          client_company_id: {
+            type: "string",
+            description: "The client, when it's a company: a company uuid (contacts_search). Not with client_contact_id.",
+          },
           description: { type: "string", description: "What the project is, plain text (up to 20,000 characters)." },
           import_id: { type: "string", description: "The run from imports_begin." },
         },
@@ -1492,6 +1863,7 @@ export const tasksConnectorModule: ConnectorModule = {
         for (const k of ["area_id", "status", "starts_on", "target_on", "color", "lead_id", "description"]) {
           if (typeof args[k] === "string") fields[k] = args[k];
         }
+        Object.assign(fields, await clientFields(ctx, args, false));
         const ws = ctx.key.workspaceId;
         // Inside a run, made and recorded in one transaction (a refused run makes nothing).
         const project =
@@ -1502,15 +1874,16 @@ export const tasksConnectorModule: ConnectorModule = {
                 p_project: fields,
               }))
             : await unwrap<Row>(ctx.db.rpc("projects_op_create", { p_workspace_id: ws, p_project: fields }));
-        const members = await workspaceMembers(ctx);
-        return shapeProject(project, new Map(members.map((m) => [m.user_id, m.name])));
+        const [members, clients] = await Promise.all([workspaceMembers(ctx), projectClients(ctx, [project])]);
+        return shapeProject(project, new Map(members.map((m) => [m.user_id, m.name])), clients);
       },
     },
     {
       name: "projects_update",
       description:
-        "Edit a project you can edit: name, status (active · on_hold · done), area, start and target dates, colour, lead, description, archived (needs full access). Pass only what changes; null clears a date, the area, the lead or the description.",
+        "Edit a project you can edit: name, status (active · on_hold · done), area, start and target dates, colour, lead, client (a person or a company; needs Contacts access; setting one clears the other), description, archived (needs full access). Pass only what changes; null clears a date, the area, the lead, the client or the description.",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: {
         type: "object",
         properties: {
@@ -1522,6 +1895,14 @@ export const tasksConnectorModule: ConnectorModule = {
           target_on: { type: ["string", "null"], description: "YYYY-MM-DD, or null." },
           color: { type: ["string", "null"], description: "Colour name, or null." },
           lead_id: { type: ["string", "null"], description: "Member uuid, or null." },
+          client_contact_id: {
+            type: ["string", "null"],
+            description: "The client as a person: a contact uuid (it replaces a company client), or null to clear a person client.",
+          },
+          client_company_id: {
+            type: ["string", "null"],
+            description: "The client as a company: a company uuid (it replaces a person client), or null to clear a company client.",
+          },
           description: {
             type: ["string", "null"],
             description: "What the project is, plain text (up to 20,000 characters), or null to clear it.",
@@ -1536,6 +1917,7 @@ export const tasksConnectorModule: ConnectorModule = {
         for (const k of ["name", "status", "area_id", "starts_on", "target_on", "color", "lead_id", "description"]) {
           if (k in args) patch[k] = args[k] ?? null;
         }
+        Object.assign(patch, await clientFields(ctx, args, true));
         if (typeof args.archived === "boolean") patch.archived_at = args.archived ? new Date().toISOString() : null;
         if (!Object.keys(patch).length) throw new Error("Nothing to change.");
         const ws = ctx.key.workspaceId;
@@ -1544,8 +1926,8 @@ export const tasksConnectorModule: ConnectorModule = {
           p_project_id: project.id,
           p_patch: patch,
         }));
-        const members = await workspaceMembers(ctx);
-        return shapeProject(updated, new Map(members.map((m) => [m.user_id, m.name])));
+        const [members, clients] = await Promise.all([workspaceMembers(ctx), projectClients(ctx, [updated])]);
+        return shapeProject(updated, new Map(members.map((m) => [m.user_id, m.name])), clients);
       },
     },
     {
@@ -1553,6 +1935,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Duplicate a project you can edit (\"Duplicate project…\"): its sections, statuses and open tasks, with dates shifted to a new start; nothing done or tracked is copied. Answers with the new project and how many tasks it has.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1591,6 +1974,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Add a section to a project you can edit (e.g. \"Week 1\"), with optional start and end dates, after another section or at the end. Inside an import run (import_id) it's recorded for imports_undo. Answers with the project's sections.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1634,6 +2018,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "areas_create",
       description: "Add an area the sidebar groups projects under (everyone in the workspace sees it).",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1660,6 +2045,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Make a task or a project from a template (see templates_list). A task template: optional title, project and section (default: the template's project if you can add tasks there, else your Inbox) and a date its offsets count from. A project template: optional name, start date (dates shift from it) and area.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1688,6 +2074,7 @@ export const tasksConnectorModule: ConnectorModule = {
             p_template_id: str(args, "template_id"),
             p_fields: fields,
           }));
+          await colourBareTags(ctx); // a template's tags come by name (MOD-93)
           const tasks = (made?.tasks as Row[] | undefined) ?? [];
           const top = tasks.find((t) => !t.parent_id) ?? tasks[0];
           return { task: top ? await shapeOne(ctx, top) : null, tasks: tasks.length };
@@ -1699,6 +2086,7 @@ export const tasksConnectorModule: ConnectorModule = {
           p_template_id: str(args, "template_id"),
           p_fields: fields,
         }));
+        await colourBareTags(ctx);
         const project = (made?.buckets as Row[] | undefined)?.[0];
         return {
           project: project ? { id: project.id, name: project.name } : null,
@@ -1711,6 +2099,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Begin an import run (\"bring my Todoist / Linear / Trello through your AI\"): name the source (e.g. todoist). Pass the run's id as import_id to projects_create, sections_create and tasks_create, give each task imported_from {source, key} with the source's own id, then imports_finish. Running the same import again (a new run) updates the tasks by key and creates nothing new; imports_undo takes a run back.",
       access: "edit",
+      hints: { destructive: false, idempotent: false },
       inputSchema: {
         type: "object",
         properties: {
@@ -1730,6 +2119,7 @@ export const tasksConnectorModule: ConnectorModule = {
       name: "imports_finish",
       description: "Finish an import run: answers what it made and updated. A finished run takes no more rows.",
       access: "edit",
+      hints: { destructive: false, idempotent: true },
       inputSchema: {
         type: "object",
         properties: { import_id: { type: "string", description: "The run's id." } },
@@ -1746,6 +2136,7 @@ export const tasksConnectorModule: ConnectorModule = {
       description:
         "Undo an import run (\"Undo this import\"): what it made and nobody touched since goes to Recently deleted — tasks, then the sections and projects it made that are left empty. Anything edited since stays; rows it only updated stay as they are. Answers the counts.",
       access: "edit",
+      hints: { destructive: true, idempotent: true },
       inputSchema: {
         type: "object",
         properties: { import_id: { type: "string", description: "The run's id." } },

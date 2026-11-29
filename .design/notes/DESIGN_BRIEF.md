@@ -1,6 +1,8 @@
 # Moduo — Notes DESIGN BRIEF (the build spec)
 
-> **Status:** Ready — ratified with the designer 2026-07-03 (three grilling rounds). Execution contract: [specs/notes.md](../../specs/notes.md).
+> **Superseded in part by specs/notes-refresh.md**; a full rewrite is planned in NR-12. Changed since this brief: the live channel (NR-7, server-sent pulls and server-stamped presence), comments anchored to text (NR-8), `/mindmap` removed (NR-4), and the sidebar's per-user Favorites and stored Inbox (NR-1).
+
+> **Status:** Ready — ratified with the designer 2026-07-03 (three grilling rounds). Execution contract: specs/notes.md.
 > **Pairs with:** [BRIEF.md](./BRIEF.md) (product intent — still valid *except* where §1 below revises it) · [docs/moduo-module-contract.md](../../docs/moduo-module-contract.md) · [docs/data-layers.md](../../docs/data-layers.md).
 
 ---
@@ -91,7 +93,7 @@ Variants (per the standing IA principle — the calendar switcher machinery lift
 | `/note` | Insert a **reference chip** to an existing note | Consistent rule: entity nouns insert that entity. |
 | `/task` | Task line — create new or link existing | §3b. |
 | `/contact` `/company` `/event` | Entity chip, create-and-link offered where sensible (contact/company yes; event no at v1) | Chips are the CT-4 `EntityRefNode`. |
-| `/mindmap` | Existing mindmap embed (renamed from `/embed-mindmap`) | Kept working, demoted in menu order; no new investment. |
+| ~~`/mindmap`~~ | Removed (NR-4; the mindmap left the product 2026-10-21) | Old embeds render a quiet "Mindmap (unavailable)" line. |
 | Basics | `/h1 /h2 /h3 /bullet /number /todo /quote /code /divider /table` | `/todo` = the humble checkbox. `/toggle` removed. `/embed-task` removed. |
 
 Keyword aliases make discovery forgiving (`child`, `subpage` → `/page`; `check`, `checkbox` → `/todo`). Command names are labels — cheap to rename later.

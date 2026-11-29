@@ -36,12 +36,13 @@ import {
   clientCallableDefinerQuery,
   dedupeByLastDefiner,
   dedupeDecls,
+  liveBodies,
   normalizeBody,
   parseDeclarations,
   parseFunctionBodies,
   sqlQuote,
   UNCHECKED,
-} from "../src/lib/db-reconcile-core";
+} from "../apps/app/src/lib/db-reconcile-core";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../supabase/migrations");
 const files = readdirSync(MIGRATIONS_DIR)
@@ -50,7 +51,10 @@ const files = readdirSync(MIGRATIONS_DIR)
 const read = (f: string) => readFileSync(`${MIGRATIONS_DIR}/${f}`, "utf8");
 
 const decls = dedupeDecls(files.flatMap((f) => parseDeclarations(read(f), f)));
-const bodies = dedupeByLastDefiner(files.flatMap((f) => parseFunctionBodies(read(f), f)));
+const bodies = liveBodies(
+  dedupeByLastDefiner(files.flatMap((f) => parseFunctionBodies(read(f), f))),
+  decls,
+);
 const list = (kind: string) =>
   sqlQuote(
     decls

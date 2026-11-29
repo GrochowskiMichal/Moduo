@@ -24,7 +24,10 @@ const MiB = 1048576;
 
 /** The hosted project's global upload cap, in bytes: every plan's per-file
  *  limit is held under it until the org moves to Supabase Pro (AT-1 decision).
- *  Mirrors `attachments__platform_file_cap()`; attachments.test.ts checks it. */
+ *  Mirrors `attachments__platform_file_cap()`; attachments.test.ts checks it.
+ *  A bucket's `file_size_limit` set by SQL isn't checked against the global cap
+ *  (only the dashboard refuses), so a bigger bucket limit silently means 50 MB.
+ *  Raise this and the SQL function together when the dashboard setting goes up. */
 export const ATTACHMENT_PLATFORM_FILE_CAP_BYTES = 50 * MiB;
 
 /** Per-file limit by the workspace owner's plan (keys = PLAN_TIERS), in bytes,
@@ -38,4 +41,19 @@ export const ATTACHMENT_PER_FILE_BYTES = {
   duo: 200 * MiB,
   team: 500 * MiB,
   founder: 500 * MiB,
+} as const;
+
+/** The most files one chat message holds (CV-9): the eleventh is refused
+ *  before upload. Mirrors `attachments__chat_file_cap()`; attachments.test.ts
+ *  checks it. */
+export const CHAT_FILES_PER_MESSAGE = 10;
+
+/** How long a signed link to a chat file lives, in seconds (CV-9): shorter
+ *  than a task's, so someone who leaves a conversation keeps no working link
+ *  for long. The stream re-signs two minutes before expiry, past the cache (message-files.tsx). */
+export const CHAT_FILE_LINK_TTL_SECONDS = {
+  /** Inline previews in the stream and the Files view. */
+  preview: 600,
+  /** The original, opened or downloaded. */
+  original: 180,
 } as const;

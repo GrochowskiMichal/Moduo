@@ -1,0 +1,23 @@
+{
+  "name": "@moduo/backend",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "rstest"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.3.1",
+    "@supabase/server": "1.9.2",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@lexical/headless": "0.52.0",
+    "@lexical/link": "0.52.0",
+    "@rstest/core": "^0.12.3",
+    "emojibase-data": "^17.0.0",
+    "lexical": "0.52.0",
+    "yjs": "13.6.33"
+  }
+}

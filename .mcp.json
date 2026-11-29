@@ -4,9 +4,25 @@
       "type": "http",
       "url": "https://mcp.supabase.com/mcp?project_ref=wtoonrvuqumihpkbvwvs"
     },
-    "vercel": {
+    "moduo": {
       "type": "http",
-      "url": "https://mcp.vercel.com"
+      "url": "https://mcp.moduo.app"
+    },
+    "cloudflare": {
+      "type": "http",
+      "url": "https://mcp.cloudflare.com/mcp"
+    },
+    "stripe": {
+      "type": "http",
+      "url": "https://mcp.stripe.com"
+    },
+    "resend": {
+      "type": "http",
+      "url": "https://mcp.resend.com/mcp"
+    },
+    "posthog": {
+      "type": "http",
+      "url": "https://mcp.posthog.com/mcp"
     }
   }
 }

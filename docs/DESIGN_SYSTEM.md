@@ -18,12 +18,13 @@ Component code uses semantic tokens, not raw values. Concretely:
 
 - **Color**: `bg-background`, `text-foreground`, `bg-primary`, `border-border`, `text-muted-foreground`. Never `bg-zinc-900`, never `bg-[#141414]`, never `text-white/60`.
 - **Spacing**: `p-4`, `gap-2`, `mx-3`. Never `p-[13px]`, never `gap-[10px]`.
-- **Radius**: `rounded-md`, `rounded-lg`, `rounded-full`. Never `rounded-[7px]`.
+- **Radius**: `rounded-md`, `rounded-lg`, `rounded-xl` (the shell's three panels, dialogs), `rounded-full`. Never `rounded-[7px]`.
+- **Panel frame**: `--panel-pad` (8, a panel's edge → a fill at it) and `--panel-inset` (16, → the text column), plus the derived `--panel-title-top` for the centre's top. Fixed across densities; a full-bleed child cancels these, never `--pad-x` or `-m-4` ([DESIGN_RULES.md](./DESIGN_RULES.md) R7, MOD-121).
 - **Font family**: `font-display`, `font-sans` (resolves to the user's body font), `font-mono`. Never `font-[Inter]`.
 - **Font size**: `text-base`, `text-lg`, `text-2xl`. Never `text-[15px]`.
 - **Motion duration**: use `--motion-fast`, `--motion-base`, `--motion-slow` via CSS or via Tailwind's arbitrary value `duration-[var(--motion-base)]`. Never `duration-200`.
 
-Tokens are defined in [src/styles/tokens.css](./src/styles/tokens.css). The full token catalogue with rationale is in [.design/foundation/TOKENS.md](./.design/foundation/TOKENS.md).
+Tokens are defined in [apps/app/src/styles/tokens.css](../apps/app/src/styles/tokens.css). The full token catalogue with rationale is in [.design/foundation/TOKENS.md](./.design/foundation/TOKENS.md).
 
 ### 2. Token edits are system edits
 
@@ -37,18 +38,18 @@ Never invent a per-component token. The system stays small or it stops being a s
 
 ### 3. Primitives wrap shadcn
 
-The `src/components/ui/` folder is for shadcn primitives. When you need a Dialog, Dropdown, Popover, Command, Tabs, Tooltip, Sheet, Toast, Switch, Select, RadioGroup, Separator, Card, ScrollArea, Avatar, Badge, or ContextMenu — use the shadcn version.
+The `apps/app/src/components/ui/` folder is for shadcn primitives. When you need a Dialog, Dropdown, Popover, Command, Tabs, Tooltip, Sheet, Toast, Switch, Select, RadioGroup, Separator, Card, ScrollArea, Avatar, Badge, or ContextMenu — use the shadcn version.
 
 If the primitive isn't installed yet, install it via the shadcn CLI (see Recipes below). Don't hand-author Radix wrappers; shadcn already did that work.
 
 ### 4. Storybook is the spec
 
-Every primitive in `src/components/ui/` ships with a `<name>.stories.tsx`. The story covers:
+Every primitive in `apps/app/src/components/ui/` ships with a `<name>.stories.tsx`. The story covers:
 - Default state
 - All meaningful variants (size, intent, disabled, error)
 - Hover, focus, active states (use Storybook controls)
 
-Feature components (anything in `src/components/`, `src/features/`) are encouraged to have stories but not required.
+Feature components (anything in `apps/app/src/components/`, `apps/app/src/features/`) are encouraged to have stories but not required.
 
 ### 5. Visual snapshots in CI
 
@@ -79,7 +80,7 @@ User preferences map to `data-*` attributes on `<html>`. The cascade does the wo
 
 (`data-text-size` was retired 2026-06-13 — density is the size axis.)
 
-Storybook's toolbar has the same six axes (theme, shade, accent, density, radius, font), built from `APPEARANCE_OPTIONS` in `src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
+Storybook's toolbar has the same six axes (theme, shade, accent, density, radius, font), built from `APPEARANCE_OPTIONS` in `apps/app/src/lib/appearance.ts`, and re-applies all of them for every story. `Foundations/StateLadder` shows the state layer under whatever the toolbar is set to.
 
 The Settings page is the UI for setting these. The values persist to Tauri-backed local storage and are applied on app launch before first paint.
 
@@ -94,24 +95,21 @@ function setAccent(value: AccentName) {
 
 ## Component layer
 
-### Primitives (`src/components/ui/`)
+### Primitives (`apps/app/src/components/ui/`)
 shadcn-derived. One primitive per file. Each primitive:
 - Forwards refs (`React.forwardRef`).
 - Supports `className` for one-off composition (but only with token-based utilities).
 - Uses `cn()` for class merging (the shadcn helper).
 - Lives next to its `.stories.tsx`.
 
-### App shell (`src/components/app/`)
+### App shell (`apps/app/src/components/app/`)
 The chrome of the app — top bar, three-pane shell, menus. Uses primitives to compose.
 
-### Bespoke shared (`src/components/`)
+### Bespoke shared (`apps/app/src/components/`)
 Modals, switchers, menus that are app-specific but used across features.
 
-### Feature components (`src/features/<feature>/`)
+### Feature components (`apps/app/src/features/<feature>/`)
 Per-feature UI. May compose primitives + bespoke shared components. The visual personality of a feature comes from its composition, not from new tokens.
-
-### React Native shim (`src/tw/`)
-`View`, `Text`, `Pressable`, `TextInput`, `ScrollView`, `Image`, `Modal`, `ActivityIndicator`. These exist for code ported from a React Native codebase. Leave them alone; don't migrate them as part of the redesign.
 
 ## Recipes
 
@@ -124,15 +122,15 @@ bunx shadcn@latest add <component-name>
 bunx shadcn@latest add dropdown-menu popover command
 ```
 
-The component lands in `src/components/ui/`. Open it; replace any default `bg-zinc-*` / `text-zinc-*` classes with our token classes (`bg-popover`, `text-popover-foreground`, etc.). Add a story file alongside.
+The component lands in `apps/app/src/components/ui/`. Open it; replace any default `bg-zinc-*` / `text-zinc-*` classes with our token classes (`bg-popover`, `text-popover-foreground`, etc.). Add a story file alongside.
 
 ### Add a new feature page
 
 1. Confirm with the user that the route should exist (see rule 7).
-2. Create `src/routes/pages/<name>-page.tsx`.
-3. Add the route to `src/router.tsx`.
+2. Create `apps/app/src/routes/pages/<name>-page.tsx`.
+3. Add the route to `apps/app/src/router.tsx`.
 4. Add the page to the top-nav set if appropriate (in `app-chrome-constants.ts`).
-5. Use the three-pane shell from `src/components/app/feature-panels-shell.tsx`.
+5. Use the three-pane shell from `apps/app/src/components/app/feature-panels-shell.tsx`.
 6. Compose using primitives. If you reach for a hex value, stop and check the token reference.
 
 ### Add a new bespoke component
@@ -140,7 +138,7 @@ The component lands in `src/components/ui/`. Open it; replace any default `bg-zi
 1. Create the file in the right folder (per the Component Layer section above).
 2. Use only token-based classes (`bg-card`, `text-foreground`, etc.).
 3. If you need a behaviour shadcn provides (focus trap, dropdown logic, etc.), wrap the shadcn primitive instead.
-4. Add a story if it's reusable enough to be in `src/components/ui/`.
+4. Add a story if it's reusable enough to be in `apps/app/src/components/ui/`.
 
 ### Add a new accent color
 
@@ -153,7 +151,7 @@ The component lands in `src/components/ui/`. Open it; replace any default `bg-zi
 ### Add a new font
 
 1. Install the @fontsource package: `bun add @fontsource/<font>` (or the variable version).
-2. Import the package's CSS in `src/global.css` (or wherever fonts are loaded).
+2. Import the package's CSS in `apps/app/src/global.css` (or wherever fonts are loaded).
 3. Add `--font-{role}-{name}` to the typography section of `tokens.css`.
 4. Add a `[data-font-{role}="{name}"]` rule that resolves `--font-{role}`.
 5. Add the choice to the Settings page font picker.
@@ -161,7 +159,7 @@ The component lands in `src/components/ui/`. Open it; replace any default `bg-zi
 
 ### Change a token system-wide
 
-1. Edit `src/styles/tokens.css` only.
+1. Edit `apps/app/src/styles/tokens.css` only.
 2. Run Storybook (`bun run storybook`); spot-check the stories that use the changed token.
 3. Run Playwright snapshots (`bun run e2e`). Approve the visual diffs.
 4. Update [.design/foundation/TOKENS.md](./.design/foundation/TOKENS.md) if the rationale or default changed.
@@ -180,6 +178,11 @@ inner-radius = max(outer-radius − padding, 0)
 
 Worked examples:
 
+- A nav row or the right panel's "Details ▾" chip (`rounded-md`, 8 px) inside
+  a shell panel (`rounded-xl`, 16 px) padded `--panel-pad` (8 px):
+  16 − 8 = 8, so the fill is concentric with the corner. It holds on every
+  radius setting (`round` 24 − 8 = 16, its row radius; `sharp` 0), which is
+  why the frame is a fixed 8 and never follows density (MOD-121).
 - A widget card inside a `rounded-xl` (16 px) panel with `p-5` (20 px) padding
   is `rounded-none` — the parent's curve already meets the child's corner.
 - A notification card inside a `rounded-2xl` (24 px) sheet with `p-4` (16 px)
@@ -259,15 +262,20 @@ Use Tailwind utilities that map to semantic tokens. Common lookups:
 | Current page / pressed toggle | `bg-state-active` |
 | Selected item | `bg-state-selected` (+ `ring-1 ring-inset ring-state-selected`) |
 | Current segment of a segmented control | `bg-control-raised shadow-control-raised` |
+| A tag | `<TagChip>` (neutral `bg-tag-chip-surface` pill; the hue only on its dot, via `data-label`) |
 | Hide a scrollbar · reserve a pane's gutter | `no-scrollbar` · `pane-scroll` (thin scrollbars are global) |
 | Destructive | `bg-destructive text-destructive-foreground` |
 | Control radius | `rounded-md` |
 | Card radius | `rounded-lg` |
+| Shell panel radius | `rounded-xl` (`FeaturePanelsShell`) |
+| Panel edge → a fill · → the text column · centre top | `--panel-pad` (8) · `--panel-inset` (16) · `--panel-title-top` (12 / 10 / 8), fixed across densities |
+| Panel ↔ panel · window edge → a panel | `--panel-gap` (8, the resize handle's width) · the shell's `px-4` (16) |
+| Focus | controls: `focus-visible:ring-2 ring-ring/50` · fields: `focus-visible:border-ring/50` (`field-shell.ts`) · never `ring-offset-*` |
 | App font | `font-sans` (body) · `font-display` (structure/labels) |
 
 ## Accessibility
 
-- All interactive elements need visible focus states. The primitives already ship `focus-visible` rings — don't remove them.
+- All interactive elements need visible focus states. The primitives already ship them (the offset-less ring on controls, the focus edge on fields) — don't remove them.
 - Color is never the only signal: pair with icon or label (status dots get a text label on hover/legend).
 - Minimum contrast: body text 4.5:1, large/secondary text 3:1. The token palette is tuned for this — don't invent one-off colors.
 
@@ -275,7 +283,7 @@ Use Tailwind utilities that map to semantic tokens. Common lookups:
 
 - **Gradient buttons / hero gradients** — the app is flat; depth comes from surface steps, not gradients.
 - **Colored borders on cards** — borders are `border-border`; accent via `bg-primary` or text, not border color.
-- **Emoji in UI** — use the icon set (Phosphor via `src/components/ui/icon`).
+- **Emoji in UI** — use the icon set (Phosphor via `apps/app/src/components/ui/icon`).
 - **New shadow values** — shadows are tokenized (`shadow-sm`, `shadow-md`); dark mode barely shows them, so prefer lightness steps + hairlines for separation.
 - **`font-bold` everywhere** — the type scale + `font-display` vs `font-sans` does the hierarchy work; reach for weight last.
 - **Bespoke tooltips/toasts** — use the primitives.
@@ -286,9 +294,9 @@ Three layers enforce the contract:
 
 1. **`bun run lint:css`** (Stylelint, `.stylelintrc.json`) — `color-no-hex` + `declaration-strict-value`: any `*color` / `fill` / `stroke` / `background-color` in CSS must be a `var(--…)` token (or transparent/currentColor/none/inherit). `tokens.css` is exempt; `global.css` is warn-level.
 2. **`bun run lint:tw`** (`scripts/check-arbitrary-tw.ts`) — scans `.ts/.tsx` for arbitrary Tailwind + inline-style hardcodes: raw hex / color-functions across every color utility, arbitrary font-size / radius / spacing / shadow, the motion-token bypass (`duration-200` / `duration-[180ms]`), and static `style={{ color: "#…" }}`. The sanctioned `[var(--token)]` escape hatch and one-off *geometry* (`top-` / `h-` / `w-` / `translate-[…]`) are allowed. A curated ignore list quarantines the pre-foundation legacy backlog; remove an entry when its feature brief lands.
-3. **The `moduo-design-quality` skill** — the review layer for what a regex can't see: the relational rules in `DESIGN_RULES.md` (R1–R10), contrast, interaction states, overflow/clipping. It runs in `/s2`'s validator pass and before shipping.
+3. **Review by eye** — for what a regex can't see: the relational rules in `DESIGN_RULES.md` (R1–R10), contrast, interaction states, overflow/clipping. Check them on the rendered screen before shipping (the `moduo-design-quality` skill that did this was removed on 2026-11-26).
 
-Both lint gates run in CI (`.github/workflows/checks.yml`). The concentric-radius rule (R3) and the other relational rules are skill/review-enforced, not lint-enforced.
+Both lint gates run in CI (`.github/workflows/checks.yml`). The concentric-radius rule (R3) and the other relational rules are review-enforced, not lint-enforced.
 
 ## Control / type / icon ladders + primitives (Session 11)
 
@@ -308,12 +316,25 @@ Established during the Tasks rebuild; **reusable across modules** (Notes adopts 
   … `size-icon-lg`. Bind control svg defaults to the rung; don't hardcode `size-4`.
 - **Fields:** `FieldShell` cva drives Input/Textarea/SelectTrigger. Variants
   `filled` (default well) · **`ghost`** (borderless-until-focus — detail-panel /
-  inline) · `bare` (plain text). Focus = offset-less `ring-2 ring-ring/50`.
-- **New primitives in `src/components/ui/`:** `SegmentedControl` (the one toggle —
+  inline) · `bare` (plain text). Focus (MOD-160) = the field's own 1 px edge in
+  the focus colour (`border-ring/50`), no halo; `bare` has no edge, so it takes
+  the controls' offset-less `ring-2 ring-ring/50`. A composite field puts the
+  same edge on its box (`FIELD_FOCUS_WITHIN`). Controls (buttons, rows, menu
+  triggers) keep the ring for keyboard focus; no focus ring is ever offset.
+  A rail's inline name field is `NavRowField` / `NavRowInput` (MOD-159): the
+  label's own text in the row's own box.
+- **New primitives in `apps/app/src/components/ui/`:** `SegmentedControl` (the one toggle —
   no bespoke segmented controls), `IconButton` (required tooltip+label),
   `Toolbar`, `Calendar` + `DateField` (no native `<input type=date>`),
-  `CompleteToggle`, `EmptyState`. `TagChip` v2 = colored `#` + neutral name (no
-  dot/pill); active filter chip = full-hue.
+  `CompleteToggle`, `EmptyState`. `TagChip` is the **dot chip** (MOD-97,
+  2026-10-15): a neutral `rounded-full` pill (`bg-tag-chip-surface`), a 6 px
+  dot in the tag's hue, the name in `text-foreground/90`, no `#`. `sm` 18 px /
+  12 px text (Detailed rows, Board cards), `md` 22 px / 13 px (panels;
+  removable with a muted ×). Active filter chip = a 1 px inset ring in the hue
+  (`.tag-chip-active`) and full-foreground name. `TagChipList` caps a row at
+  `max` chips (each at most `max-w-24`) + "+n". Standard rows and cards count
+  tags instead: a muted tag icon (lucide `Tag`) + the number, a `MetaCount`
+  like files and comments; never "#", which is only the typing grammar.
 
 ### Motion (Session 11; foundations re-set by SH-1, 2026-10-10)
 Quiet and quick, **no blur** (tasks-v3 call 81). Tokens are load-bearing — no raw
@@ -340,10 +361,10 @@ drop targets). The current destination of a rail or nav is neutral
 
 The primitives every module builds on (re-plan §5.2; one-line contracts in
 `.design/tasks-v3/research/visual-audit.md` §C). Each lives in
-`src/components/ui/`, is listed in `src/components/ui/kit.ts`, and has a
+`apps/app/src/components/ui/`, is listed in `apps/app/src/components/ui/kit.ts`, and has a
 `Densities` story that renders it at the three density steps through
 `AtThreeDensities` (`kit-densities.tsx`). `kit.test.ts` fails on a missing
-story; `tests/visual/kit.spec.ts` opens each one and reads its tokens.
+story; `e2e/tests/visual/kit.spec.ts` opens each one and reads its tokens.
 
 | Group | Primitive (file) |
 | --- | --- |
@@ -368,7 +389,7 @@ of them was retired (guards only).
 
 ## Open questions / future work
 
-- Label colors for tags / event categories — a curated palette distinct from accent + status. Add when the tagging UX surfaces.
+- Label colors for event categories: tags have their eight hues (tokens.css §13b, shown only as the dot chip's dot); calendar categories may reuse them.
 - Light mode is structurally supported in tokens but visually un-tuned. Real light mode is its own design pass.
 - Per-page chrome variants (e.g., the Notes page's right-rail vs. Settings' no right-rail). Currently per-page; may consolidate into shell props.
 - Cmd-K command palette item catalogue.

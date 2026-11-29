@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["edge", "*.test.ts", "changelog.d.mts", "rstest.config.ts"]
+}

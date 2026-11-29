@@ -1,5 +1,5 @@
 -- TX-9a · Welcome and trial emails (specs/transactional-email.md AC44–AC46;
--- supabase/migrations/20261015173736_tx9a_welcome_trial.sql).
+-- supabase/migrations/20261129200000_tx9a_welcome_trial.sql).
 --
 --   bun run db:test trial_emails
 --

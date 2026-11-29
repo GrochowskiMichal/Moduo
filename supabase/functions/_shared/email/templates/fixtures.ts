@@ -88,6 +88,15 @@ export const EMAIL_FIXTURES: { [K in BuiltEmailKind]: EmailTemplateData[K] } = {
   },
   trial_ending: { endsAt: "2026-10-22T09:12:00Z", zone: "Europe/Warsaw" },
   trial_ended: {},
+  chat_waiting: {
+    workspaceName: "Northwind Studio",
+    conversationKind: "dm",
+    conversationName: null,
+    senderName: "Anna Carter",
+    count: 1,
+    text: "Can you send the logo files before Friday?",
+    path: "/chat?c=5e2b9c1d-7a4f-4e8b-b3c6-0d9f1a2e4b7c&m=8f0c2a4e-1b6d-4c3a-9e7f-2d5b8a1c6e90",
+  },
 };
 
 /** A label for each kind in the gallery, matching the IDs in the ratified email set. */
@@ -108,4 +117,5 @@ export const EMAIL_LABELS: Record<BuiltEmailKind, string> = {
   welcome: "D1 · Welcome",
   trial_ending: "D2 · Trial ends in 3 days",
   trial_ended: "D3 · Trial ended",
+  chat_waiting: "Chat · Messages waiting after an hour away",
 };

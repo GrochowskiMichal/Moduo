@@ -1,8 +1,376 @@
 # Decisions: Tasks and Timeline
 
-Full entries for this area, newest first. The one-line index of every area is [docs/decisions.md](../decisions.md). Add new entries at the top here **and** a one-line pointer in the index.
+Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
+
+## 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
+
+status: current
+
+An audit of the rendered module (the `/unslop` pass, local stack, default look) found no styling slop and a short list of rough edges. No migration, no token or kit change.
+
+- **A passed due date says "· late" wherever a row or card shows it** → `row-layout.ts` (`rowDate`, `dueLabel`; `row-layout.test.ts`)
+  - Who: Mike, 2026-11-26; for Maciej to confirm.
+  - Decision: the List's date column, Detailed's Due cell and a Board card read "Nov 24 · late" for an open task whose due day has passed, the words Upcoming already uses (U15-2). Still the muted date colour: call 23 holds (a word, never a colour).
+  - Why: outside Upcoming a date three days gone looked the same as one three days ahead.
+  - Rejected: the primary text colour on late dates. It was the pass's first proposal and Mike approved it, but it reverses call 23 ("muted, never red"), so it waits for Maciej.
+- **A count of 0 isn't drawn** → `plan-view-header.tsx` (the title's count), `task-detail-collections.tsx` (Subtasks, Waiting on, Blocked by, Linked), `board-parts.tsx` (a column's and a lane's header)
+  - Who: Mike, 2026-11-26; for Maciej to confirm.
+  - Decision: "Inbox", "Subtasks", "In progress", never "Inbox 0", "Subtasks 0", "In progress 0". A folded Board column keeps its number, which is all it shows.
+  - Why: the kit's `MetaCount` and the rail's `NavRow` already say nothing at 0; three zeros sat on every task's details (the 2026-10-20 audit).
+- **A failed load says "Couldn’t load tasks" and shows no empty state under it** → `ui/plan/plan-body.tsx`
+  - Who: agent, 2026-11-26.
+  - Decision: the banner drops the server's message (kept as its hover title, for a bug report), and while the error stands a view with no rows draws nothing instead of "No projects yet" or "Inbox is clear".
+  - Why: both were untrue on a failed read; the raw message was the driver's words.
+- **In a project's Timeline with no sections, tasks sit a level in** → `timeline-rows.ts` (`buildTimelineRows`; `timeline-rows.test.ts`)
+  - Who: agent, 2026-11-26.
+  - Decision: sections and people stay headers at the project's own level; with neither, the tasks start on the project name's line, as they do under a project in All. Before, they started 16 px left of their own project.
+- **One key, one keycap, said once** → `inbox-view.tsx`, `task-detail-panel.tsx` (`DetailEmptyState`), `view-empty-states.tsx`, `task-view-states.tsx`, `focus-empty-state.tsx`, `task-feed.tsx`
+  - Who: Mike, 2026-11-26; the strings are Maciej's to change.
+  - Decision: the empty Inbox carries its capture key on the button ("Capture a task ⌘⇧K") and loses the line that said it again; "Select a task" puts ↑ ↓ ⏎ and C in keycaps on two lines; a letter key is a capital in a keycap (C, as Q and ⇧F already were); Focus's headline has no full stop; the comment box's placeholder is "Leave a comment…" (the longer one wrapped to two lines in a 280 px panel; the @ button stays beside it).
+- **Considered and left as they are:** the rail's 1 px row gap (every module's rail uses it), the Board's fixed column width that puts a third column off a 1440 px window (default o: the board never reflows), "due Today" inside Upcoming's days (U15-2), "No comments yet." with its full stop (MOD-157, shared with Notes), a property value wrapping to a second line (calls 41, 89), and "Drop tasks here" at the title level (call 38, the kit's `EmptyState`).
+
+## 2026-10-20 · The plan view is a controller and a layout (PV-B3)
+
+status: current
+
+- **`TasksPlanView` = `useTasksPlanController(props)` + `<TasksPlanLayout c={…} />`; no file over ~600 lines** → `ui/plan/` (controller chain `use-plan-{chrome,selection,scope,actions,cursor,centre,panel-state}`, layout `tasks-plan-layout`, `plan-{rail,body,panels,dnd-host,dialogs}`, shared `plan-base.ts`)
+  - Who: agent, Track B of the 2026-10-20 structure plan (approved by Mike); revisitable.
+  - Decision: the 2,761-line component was cut at its own seams, in order, with no logic changed. Each controller step takes everything before it and returns it plus its own values; the layout components read what they draw from the controller. Hooks that only feed a drawing (the DnD sensors and collision, the reference host, the panel stack's reference reads, the Project view's chat lines) moved into the component that draws it. Every other hook and effect keeps its old call order (see gotchas/ui.md, "The plan view's controller"). `tasks-page.tsx` stays the router adapter; the `api` prop is unchanged (Track A moves the plan view off the facade later).
+  - Why: no unit test could render the plan view and every change touched one huge file. The controller now has a hook test, and Track A can move each step off `useTasksModule` on its own.
+  - Not done: the controller passes one wide object (`c`) to the layout. Narrowing each component's props is follow-up work, best done once Track A's selectors land.
+
+## 2026-10-20 · One state machine decides what an `?id=` in the address bar is (PV-B2, DF-1, MOD-28)
+
+status: current
+
+- **`deepLinkReducer` (`ui/plan/deep-link.ts`) replaces six guard refs and four effects; `useTaskDeepLink` carries out its commands** → `ui/plan/use-task-deep-link.ts`, `tasks-plan-view.tsx`
+  - Who: agent, Track B of the 2026-10-20 structure plan (approved by Mike); revisitable.
+  - Decision: phases `idle | awaitingLoad | awaitingHandle | resolved | failed`; events `urlChanged` (with the entity-open "take me there" mark), `evaluate` (the bundle changed), `handleResolved` / `handleFailed`, `retry`, `cursorMoved`, `mirrorWritten`; commands `openTask` (with its scope snap), `openPlace`, `gone`, `lookup`, `follow`. The backstop, the 250 ms mirror and the default place act only while the machine is `idle` or `resolved` (`linkSettled`). A render whose address bar is newer than the last event reads it as waiting already (`deepLinkAt`), so every effect in the arrival flush holds, as `inboundPending` did.
+  - Kept as it was: the cursor is React state; the mirror's debounce and its handle rewrite; a failed lookup is asked again every 30 s or when back online, and dropped when you pick another task; the entity-open mark is now taken when the address bar changes rather than when the link is applied (the app chrome sets it right before navigating).
+  - Why: `processedUrlIdRef`, `selfWroteUrlIdRef`, `handlePendingRef`, `handleRetryIntentRef`, `latestUrlIdRef` and `selectionAtFailRef` were kept in step by effect order and comments; each race is now a reducer test.
+
+## 2026-10-20 · The plan view's place lives in the address bar (PV-B1, DF-1)
+
+status: current
+
+- **`?place=` is the only source of the place open in Tasks; the task cursor stays React state** → `resolveEntryPlace` / `remembersPlace` (`default-view.ts`), `ui/plan/use-plan-place.ts`, `validateTasksSearch` (`search.ts`), `routes/pages/tasks-page.tsx`
+  - Who: agent, Track B of the 2026-10-20 structure plan (approved by Mike); revisitable.
+  - Decision: the place is `inbox | today | upcoming | mine | all | wontdo | archived | trash | templates | new-view | <project id> | view:<id>`, written with `replace` (Back and Forward still leave Tasks, never walk places), `place` before `id` so the address bar ends with the task (MOD-28). Without one, the place is where you left Tasks (`lastBucket`, read once per workspace), a first open's onboarding view, else the Inbox; it's written to the address bar once the bundle has loaded and no deep link is waiting (the link owns the entry scope). A pick shows at once, before the router commits it (`usePlanPlace` holds it until the address bar moves). Places you pass through (Won't do, Archived, Recently deleted, Templates, an unsaved view, an archived project) aren't remembered and don't reopen on arrival, exactly as `lastBucket` behaved; a project that's gone mid-visit falls back to the Inbox.
+  - Why: the place lived in state, the URL (one-shot `?place=upcoming`), localStorage and two guard refs kept in step by four racing effects. One pure function now decides it at render, so every effect in a flush sees the same place.
+  - Not done: the task cursor stays state (j/k key-repeat and WebKit's `replaceState` throttling, see `tasks-plan-view.tsx`); its URL sync becomes one reducer in PV-B2.
+
+## 2026-10-20 · A sign-out keeps what waits to sync (supersedes part of TV-D11a)
+
+status: current · supersedes: 2026-10-11 "TV-D11a the shared store — the"
+
+- **Sign-out cuts the Tasks device copy down to its outbox instead of wiping it** → `wipeSyncCopies` / `attachSyncUser` / `keepOnlyWaiting` (`lib/sync/store.ts`), Settings → Account's "Log out" warning
+  - Who: agent, from the 2026-10-20 audit of `origin/mike` (data-loss fixes); revisitable.
+  - Decision: on SIGNED_OUT (which auth-js also fires on its own when a refresh token dies), on an explicit sign-out, and when another person signs in on the device, each copy loses its rows but keeps its waiting captures and check-offs under its person's key (written with an old version stamp, so the next store takes only the outbox). They go out the next time that person signs in here. A copy with nothing waiting is deleted as before. Account deletion still wipes everything (`keepWaiting: false`). Settings → Account's "Log out" first says how many changes haven't synced, with "Log out anyway" / "Stay signed in".
+  - Why: the old wipe deleted offline captures whenever auth-js signed the person out by itself.
+  - The cost: a waiting capture's title stays in this browser's IndexedDB after sign-out, under the person's key, until they sign in here again. It is never shown to anyone else.
+
+## 2026-10-16 · The Project view shares the task details' hierarchy (MOD-152)
+
+status: current · supersedes: 2026-10-13 "TV-U16 Project overview, the D", 2026-10-16 "The Project view's ⋯,"
+
+No migration. Frames matched: [round-2b](../../.design/tasks-v3/prototypes/round-2b.html)'s `.dbody` (16 px between blocks) and `.shead` (13 px medium, sentence case, its `.num` in `--text-3`), and [structure](../../.design/tasks-v3/prototypes/structure.html) frame 2's `.shead Progress` with its count. The before/after canvas (measured live, approved item by item) stayed in the session's scratch folder, not in git.
+
+- **MOD-152 · One title, one header, one gap and one divider with the task details** → `ui/project-panel.tsx` (`Divided`, the Progress section, `DetailTitle`, `WaitingMeta`), `project-overview.ts` (`nextUp` removed), `collection-header.tsx` ([design-system](design-system.md)); spec §9
+  - Who: Maciej, 2026-10-16, MOD-152 ("There's a lot of similar font styles used and it's easy to get lost between the panel's sections"), approving all six of the canvas's recommendations ("1-13 ok").
+  - Decision: (1) every section after the record (name, properties, description) starts on the details' own divider, the hairline `Separator` before their Activity (`bg-hairline`), with the details' 16 px block gap on each side (`gap-4`, was 20 px and no line); Recently and the stacked actions too, so a section's last row is 33 px from the next header. (2) The drawn sentence-case header stays (13 px medium), its count one text level quieter. (3) Progress gets its header, "Progress 2 of 8 done"; the bar follows, then "6 open · 1 in progress" (and "· Backlog n") and "Done this month · 2 · 3h" as 12 px meta; "2 of 8 done" is no longer said twice. (4) The project's name takes the task title's style (`DetailTitle size="lead"`: 18 px, 600, line 24.3 px, −0.27 px; it was line 28 px, no tracking). (5) No Next up: Waiting takes its place right after Progress, then Sections, People, Files, Recently and the actions. Copy as text still lists the open tasks (tested). `nextUp` and its test went with it; the client hub's own "Next up" (`clientRollup`) stays. (6) The count colour and the 4 px under the header live in the shared `CollectionHeader`, so the details, time entries and templates have them too.
+  - Measured live on the local stack (dark, scrollbars shown, 1440 × 900 and 1024 × 700, comfortable · compact · dense): 33.0 px from every section's last row to the next header (16 · 1 · 16), 4 px from each header to its first row, headers 26 / 24 / 22 px, the title's line 24.3 px at −0.27 px, nothing scrolls sideways. The test project's panel went from 2 140 to 1 655 px of content at comfortable.
+  - Agent's choices, revisitable: the bar and its two lines sit on the rows' 4 px inset under the header, as the canvas's approved shot draws them. A long "on …" in Waiting is cut short (the whole of it on hover) once the title is down to 10 characters (MOD-138's floor), and the day is never cut: found live, "on the analytics export · Today" squeezed "Audit the current pages" into a column three letters wide. That predates this change, but Waiting now leads the lists. The cost: beside a long title a name can be cut too ("on Tess …").
+  - Why: a 13 px header in the rows' colour with 0 px under it read as one more row; every block was 20 px from the next with nothing else marking a section's start; the progress lines had no header; and Next up repeated the List beside it in another order, about 470 px of the panel.
+  - Rejected: lines only between zones with 24 px between the lists (Sections still ran on from a long list); small-caps eyebrows for the headers (the frames draw `.shead`, and the spec keeps one sentence-case header style); keeping Next up lower in the panel or folded by default; a Project-only header override.
+  - Supersedes: TV-U16's order ("what's next" after progress) and MOD-153's Next up rows; Waiting and Recently keep MOD-153's first-line layout.
+
+## 2026-10-16 · A project's client can be a company (MOD-155)
+
+status: current
+
+Migration `20261016172230_project_client_company.sql` (Tier 2: migration, contracts, `moduo-mcp`); verified on the local stack by `supabase/tests/project_client.test.sql`, not on prod. Frame matched: [structure](../../.design/tasks-v3/prototypes/structure.html)'s Project panel already draws the Client row as a company ("Acme Inc." with the building icon), which the set row now shows. No frame draws the picker's list, so its People / Companies grouping is the agent's layout, revisitable.
+
+- **MOD-155 · A project's client is a person or a company, never both** → `buckets.client_company_id`, `buckets__project_check`, `projects__apply_fields`, `projects_op_update` / `projects_op_create`; `ProjectClientValue` (`ui/project-overview-parts.tsx`), `projectClient` / `clientPatch` / `clientCopyClears` (`project-overview.ts`); `projects_list` / `projects_create` / `projects_update` (`moduo-mcp`, `contracts/mcp-tool-args.ts`, `contracts/rows.ts`)
+  - Who: Maciej, 2026-10-16, MOD-155 ("The client row on projects can only be a person now, but it could also be a company."). Everything below the decision line is the agent's, revisitable.
+  - Decision: the Client row picks a person or a company. One search box finds both, grouped People (person icon) then Companies (building icon) under eyebrow headings (the `CommandGroup` fix in design-system.md), eight of each; the row shows whichever is set as its Reference chip (a company's opens the company); "No client" clears it. Setting a company clears the person and the reverse, in the op and in the reader's copy; one patch naming both is refused ("A project's client is a person or a company, not both."). A company client is checked like a contact one: live, in the project's workspace, and one the setter can open; missing, deleted, foreign and private all read "That company isn't in this workspace.", so a refusal never confirms a private company (whoever can view the project still reads the id it names, as with a contact client; the name stays behind the company's own access). The guard trigger watches the new column, so a raw write is checked too, and a company cleared by its foreign key passes the edit gate as a contact does.
+  - The connector: `projects_create` and `projects_update` take `client_contact_id` and `client_company_id` (null clears), each through `assertReach`, so the key needs Contacts at View and a private one reads "No company with that id in this workspace."; `projects_list` (and the create/update answers) carry `client: {type, id, name}` only for a key with Contacts at View and only for a person or company its person can open. A key without Contacts sees no client at all, not even an id, and can't set or clear one.
+  - Schema: two nullable foreign keys (`client_contact_id`, `client_company_id`, both `ON DELETE SET NULL`) and a CHECK `buckets_client_one_kind` that at most one is set, with a partial index like the contact one. Account erasure needs no step: a deleted account's private companies go by `DELETE` and the foreign key clears the client (tested).
+  - The app sends only the key that changes (the op clears the other), so a person pick keeps working on a database from before the migration; the picker offers Companies only when the project row carries `client_company_id`. No device-copy version bump: projects are read whole each session.
+  - Left as they were (found, not needed): "Duplicate project…" and templates copy no client, for either kind; a client's hub and its time report (`clientRollup`, `tasks_time_report`'s `p_client_contact_id`) are a contact's only, so a company page doesn't list the projects it's the client of yet; `src/types/supabase.ts` still lacks every TV-D10 `buckets` column, so it wasn't hand-patched for this one.
+  - Why: a client is often a company, and the frame already drew one.
+  - Rejected: a polymorphic `client_type` + `client_id` (no foreign key, so erasure and deletes would leave dangling ids, a new closed vocabulary and CHECK, and every reader of `client_contact_id` would change); a company field beside the person (a project would name two clients); copying the client on Duplicate (unchanged behaviour, not asked).
+
+## 2026-10-16 · Hidden means hidden: one "N completed · Show" ends the List and the Board (MOD-148)
+
+status: current
+
+No migration. Frames: [round-1c](../../.design/tasks-v3/prototypes/round-1c.html) frame 6 drew "3 completed · show" under a group of the Website list (frame 3 "2 completed · show" under an Acme rebrand section), and [structure](../../.design/tasks-v3/prototypes/structure.html) drew the line under list sections (frame 2) and board columns (frame 3); this changes them on purpose. The line keeps the frame's quiet `.completed-line` look (the check icon, 12 px muted words); where it sits is the agent's layout, revisitable.
+
+- **The List: no per-group completed lines while Display → Completed is Hidden; one line ends the list** → `ui/task-list-view.tsx` (the `completed` item, `doneShownIn`, `hiddenDone`), `ui/task-meta.tsx` (`CompletedLine end`), `completed.ts`; spec §4 Grouping
+  - Who: Maciej, 2026-10-16, MOD-148 ("the dogfood board shows 11 lines for two open tasks"), his "ok" to the recommendation: visibility stays in Display, where Completed is Hidden · 7 days · All; hidden means hidden, no per-section lines, one quiet "N completed · Show" line at the very end of the list; Backlog keeps its folded line per section; this changes round-1c frame 6.
+  - Decision: while Completed is Hidden no group ends with a completed line, and one "12 completed · Show" ends the whole list, counting every completed task Display hides in the view. Show lists them in place, in their groups, and the line reads "12 completed · Hide"; it never saves Display. Every section keeps its header, a section whose tasks are all done too, and each group's folded "Backlog · n" is unchanged. The line is a button in the list's grid: Tab reaches it as it reached the old lines, j/k walk the tasks it shows (never the line), a mouse click hands focus back to the list, and the MOD-122/MOD-124 fallbacks are untouched (`task-list-view.fold-all.test.tsx` adds a project with only finished work: nothing is picked until Show, Show picks its first row, nothing loops). It applies to every List: a project, All, My tasks, Upcoming's days and saved views.
+  - Agent's choices, revisitable: (1) **"7 days" keeps each group's own "N completed · show"** for the work finished before the last seven days, and "All" has no line: the call said to keep 7 days and All as they are; the end line could replace those too if he wants one rule (he did: the follow-up below). (2) **The line comes after "+ Add section"**, as "the very end" says; just above it would keep the frame's "+ Add section" last but reads as the last section's own line. (3) **It counts folded groups' completed tasks too**, as "every hidden completed task in the view"; Show lists them in their groups and a folded group stays folded, so the count never moves when you fold. (4) **"Show" lasts until the scope, grouping or Completed changes** (today's per-group show reset on scope or grouping; switching Completed away and back hides them again), or until reload. (5) **The words keep the count: "12 completed · Show", then "12 completed · Hide"** (the per-group pattern, capitalised as the call wrote it and as "3 hidden · Show" is). (6) **The count holds still under the cursor**: a selected finished task stays listed whatever Display says (TV-U1's rule), and the line still counts it, so selecting one never changes the number or makes the line (and its Hide) disappear; a task you just checked off, or a parent with open subtasks, shows and isn't counted.
+  - Why: a project with two open tasks in seven sections showed eleven lines, so it read as busy when it was nearly done.
+  - Rejected: a Filter (it changes which tasks the view holds, and a Completed filter already means "finished on a day"); the line per group (the complaint); saving Display on Show (Show is a look, Display is the setting).
+- **The Board: no per-column or per-cell lines while Completed is Hidden; one "N completed · Show" at the board's end** → `ui/task-board-view.tsx`, `ui/board-parts.tsx` (`CompletedCardsLine`); spec §5
+  - Who: Maciej asked for no per-column lines when Completed is Hidden (MOD-148); whether one line appears is the agent's choice, revisitable.
+  - Decision: one ghost "12 completed · Show" sits at the board's end, after "+ Add status" / "+ Add section" and "3 hidden · Show" (in the lane board's header row, beside them), counting every column's hidden cards (folded columns' and the selected card too) and listing them in place until "Hide" or a change of scope, grouping or Completed. A column whose cards are all completed and hidden (Done, grouped by status) shows "Drop tasks here" when you can drop there, else nothing, never "Empty". "7 days" keeps each column's and lane cell's own line (superseded by the follow-up below). Why one line rather than none: switching List ↔ Board keeps the same way back to finished work, and the board already has that end slot for "3 hidden · Show"; with none, the only way to see a done card would be Display. Trade-off: on a board wider than the centre the end slot starts off screen, after the last column, like "+ Add status".
+  - Rejected: no line at all (finished work vanishes with no hint), one line above the columns (a new strip).
+- **Kept:** the Timeline's "Show done" (its own Display row), and the Queue, which ignores Completed.
+- **Follow-up 2026-10-16 · "7 days" ends with the single line too; no group, column or lane cell has its own line in any mode** → `completed.ts` (`completedLabel(count, mode)`), `ui/task-meta.tsx` (`CompletedLine`, one variant now), `ui/task-list-view.tsx`, `ui/task-board-view.tsx` (the per-column reveal state and lines removed), `ui/board-parts.tsx` (`CompletedCardsLine mode`); spec §4 Grouping and §5
+  - Who: Maciej, 2026-10-16, approving the follow-up ("1-13 ok"): "7 days" gets the single end line instead of each section's own line, the same as Hidden. The words are the agent's, revisitable.
+  - Decision: in "7 days" the tasks finished in the last seven days show in their groups and columns as before, struck through or faded, and one line ends the List (after "+ Add section") and the Board (beside "3 hidden · Show") for the older ones: "5 older completed · Show", then "5 older completed · Hide". Hidden keeps "12 completed · Show". All hides nothing and has no line. Everything #425 built holds in both modes: Show lists them in place, in their groups, until Hide or a change of scope, grouping or Completed (Hidden ↔ 7 days ends it too), never saving Display; the count holds still under the cursor (a selected older task stays listed and still counts); a folded group's count is in it; the line is a button inside the List's grid (Tab reaches it, j/k walk the tasks it shows); a column whose cards are all hidden still says "Drop tasks here"; Backlog keeps its folded line per group.
+  - Why "older": in "7 days" the reader sees finished tasks in the groups just above the line, so a bare "5 completed" reads as their count or as every completed task; "older" names what the line holds. In Hidden nothing finished shows and every one is behind the line, so "older" would be untrue there.
+  - Rejected: "N completed · Show" in both modes (it contradicts the struck-through rows on screen in "7 days"); keeping each group's line in "7 days" (the busy look MOD-148 removed, back whenever someone picks 7 days); "N more completed" (it reads as a pager, like an extra group's "Show 3 more").
+  - Frames: [round-1c](../../.design/tasks-v3/prototypes/round-1c.html) frame 6 and [structure](../../.design/tasks-v3/prototypes/structure.html) frames 2–3 drew a line per group and per column; this finishes changing them on purpose. The line keeps the frame's quiet `.completed-line` look; where it sits stays the agent's layout from #425, revisitable.
+
+## 2026-10-16 · The Project view's ⋯, "+" line, rows and actions (dogfood MOD-150, MOD-151, MOD-153, MOD-154)
+
+status: current · supersedes: 2026-10-14 "Task details match the approve" · by: 2026-10-16 "The Project view shares the ta"
+
+No migration. No approved frame draws the Project view as built. The nearest is [structure](../../.design/tasks-v3/prototypes/structure.html) frame 2 (the right panel's "Overview": a ⋯ in its header, one-line `.mini` rows, centred); round-2b draws the `.pmore` this batch removes. Each item is built as Maciej wrote it; the layout calls below are marked.
+
+- **MOD-150 · No ⋯ beside the project's title; Statuses… is in the Project view's own ⋯** → `plan-view-header.tsx` (`ProjectMenu` removed), `project-panel.tsx` (`TitleActions`), `tasks-plan-view.tsx`
+  - Who: Maciej, 2026-10-16, MOD-150 (approved: "remove the ⋯. The title keeps opening Project details in one click (MOD-131), and 'Statuses…' moves into the ⋯ of the right panel's Project view").
+  - Decision: the centre's project title is its only control and opens Project in one click. The Project view puts a ⋯ ("Project actions") at the right of its title row, as the task's ⋯ sits beside "Details ▾"; it holds Statuses…, for someone who may edit the project (not an archived one). A Board column's header keeps "Edit statuses…" and the sidebar row's ⋯ keeps Statuses….
+  - Agent's choice, revisitable: the ⋯ holds Statuses… alone. Time report, Copy as text, Duplicate… and Archive… stay in the list at the foot (MOD-154) and aren't repeated there.
+  - Why: the ⋯ beside the title repeated the title's own way in ("Project details") and sat between the name and its count.
+  - Rejected: keeping a ⋯ in the centre with only Statuses… in it; moving the foot's actions into the panel's ⋯.
+  - Supersedes: MOD-95's ⋯ beside the title (2026-10-14) and round-2b's `.pmore`.
+- **MOD-151 · One "+" line for optional fields, the task details' line and its menu** → `add-property-line.tsx` (moved out of `task-detail-properties.tsx`), `project-panel.tsx`
+  - Who: Maciej, 2026-10-16, MOD-151 ("I prefer the one in task details, which opens a list. We should use the same solutions across different panels, especially in one module").
+  - Decision: the Project view's Start, Lead and Client come from the details' `AddPropertyLine`: one quiet control, "+ Start · Lead · Client" ("+n" when they don't fit), that opens a menu with each field's icon (the calendar, person and contact icons their values show). A pick shows its row, empty, with its editor open, and a picked row stays while the project is open when another is picked (it used to swap out). Target still always shows to editors.
+  - Agent's choice, revisitable: the line stays in `features/tasks/ui` (both users are Tasks); it moves to `components/ui` with a story when another module needs it.
+  - Why: two panels in one module answered the same question two ways.
+  - Rejected: keeping the project's separate buttons, and revealing one field at a time.
+- **MOD-153 · Next up, Waiting and Recently put their icon, picture and time on the title's first line** → `project-panel.tsx` (`FIRST_LINE_ROW`, `FirstLine`), `--row-first-line-pad` (tokens.css, [design-system](design-system.md))
+  - Who: Maciej, 2026-10-16, MOD-153 (the status icon and the picture "are centred on the row, so their position moves with the number of title lines. Hard to scan where an item starts and ends. In Recently, the 'Today' label should sit at the top").
+  - Decision: these rows lay out from the top. The status icon, the due day, the picture and Recently's day each sit in a box one line of the row's 14 px text tall, so each centres on the title's first line wherever the title ends (`ItemCardTitle`'s way; round-2b's `.card .ct` and `.dtitle`). The row's padding, `--row-first-line-pad`, centres that first line in the rung, so a one-line row stays 26 / 24 / 22 px. Measured live at 1440 × 900 and 1024 × 700: 0 px between each mark's centre and the first line's, at all three densities.
+  - Agent's choice, revisitable: Waiting's rows follow, since they are the same task row. Files (the name over its task, MOD-127), Sections and People keep their centred marks; their text rarely wraps.
+  - Why: where an item started moved with its length, so a list of long titles was hard to scan.
+  - Rejected: `py-0.5` with the box centred on its first line (a one-line dense row would grow from 22 to 25 px); cutting titles to one line as structure frame 2 does (values wrap, calls 41 and 89).
+- **MOD-154 · The actions at the foot stack** → `project-panel.tsx`
+  - Who: Maciej, 2026-10-16, MOD-154 ("We'll need to scroll down there anyway, so maybe stacking them all vertically instead of using a grid would be better").
+  - Decision: Time report, Copy as text, Duplicate… and Archive…, one per row at full width, icon and label from the left, the icons on the rows' status column (4 px in). Same order, same behaviour.
+  - Agent's layout, revisitable: all four are quiet (ghost) rows. Time report was the one raised button, which reads as a primary action in a list.
+  - Why: four buttons wrapping into a grid looked slapped on.
+  - Rejected: a ⋯ menu instead of the list, and keeping Time report raised.
+
+## 2026-10-16 · The details' feed, tags and app avatars (dogfood MOD-157, MOD-158, MOD-149)
+
+status: current
+
+No migration. Frames: [round-2b](../../.design/tasks-v3/prototypes/round-2b.html) `.shead .fseg` (the feed header's switch, frames 5 and 6) for MOD-157. No frame draws the "+" after a tag chip ([structure](../../.design/tasks-v3/prototypes/structure.html) draws only the empty "Add tag", round-2b "None") or an app's avatar, so MOD-158 and the mark's look are the agent's layout, revisitable.
+
+- **MOD-157 · The feed opens on Comments, and its "All · Comments" switch reads at the "Activity" title's size** → `task-feed.tsx` (`readFilter`, `SegmentedControl size="xs"`), `segmented-control.tsx`; [specs/tasks-v3.md](../../specs/tasks-v3.md) §9 line, [DESIGN_RULES R1](../DESIGN_RULES.md)
+  - Who: Maciej, 2026-10-16, MOD-157 ("looks like it's reused from the previous version of the app… even if it's just matching the font style and size of the 'activity' title next to it. Looks huge"; "'Comments' should be the default to keep it cleaner. Most people don't need to see all of the activity on a task unless they're looking for something").
+  - Decision: the switch is `SegmentedControl`'s new `xs` size: the chip rung (`--ctrl-h-xs`, 24 / 22 / 20) with the title's 13 px medium, 8 px a side, the frame's segmented look kept (13 px rather than the frame's 12, per his "same size"). A task opens on Comments unless you picked All on this device; the pick stays remembered per person in local storage, and an earlier "comments" pick reads the same. With Comments on and none yet, one quiet "No comments yet." line stays under the header and the comment box stays pinned (agent's choice, revisitable: the header alone over nothing read as broken).
+  - Why: the `sm` control rung (26 px, 14 px text) is a toolbar control's bundle, louder than the 13 px title it sits beside; most people only want the talk.
+  - Rejected: a text-only toggle with no track (the frame draws the segmented control), keeping `sm` and shrinking only the font in place (a one-off; the size is now a primitive variant with its R1 exception), and migrating stored "all" picks to Comments (a pick someone made stays theirs).
+  - Amends U13-4 below: the switch's default is Comments, no longer All.
+- **MOD-158 · The tags' "+" is a round quiet button at the chip's height, and it rides with the last chip** → `components/tag-chip.tsx` `TagAddButton` (+ story), `task-detail-properties.tsx` `TagsValue`
+  - Who: Maciej, 2026-10-16, MOD-158 (a screenshot: "a large square "+" sits on its own line under the tag chips"). The design is the agent's, revisitable.
+  - Decision: with tags, the "+" is a 22 px circle (the `md` chip's height; 18 px beside `sm` chips), a muted plus that lights on hover, a 24 px hit area and "Add tag" as its name and tooltip. It sits in one group with the last chip, so the two wrap together and the "+" never starts a line. With no tags the value still reads "+ Add tag"; read-only shows the chips and no "+".
+  - Why: the value control (26 px square, `rounded-md`) was taller than the chips and wrapped alone whenever the chips filled their line.
+  - Rejected: letting the smaller "+" wrap on its own (it still lands alone on a full line), and an `IconButton` (its rungs are density-scaled; the chips are drawn at fixed sizes).
+- **MOD-149 · A connected app shows the gray circle with a plug, never the former member's "?"** → `components/ui/avatar.tsx` `AppAvatar` (+ story), `spine/activity.ts` `isAppActor`, the spine's `PersonAvatar` / `CommentCard` (`app`), `task-feed.tsx`, `notes/ui/note-comments-panel.tsx`
+  - Who: Maciej, 2026-10-16, MOD-149 (approved: "a neutral mark for any connected app, the same gray circle with a small plug icon. The name stays "Claude Code (app)". No colour and no AI badge").
+  - Decision: an API key's comment (`authorKind` "api_key") and an API key's or an agent's change (`actorType` "api_key" or "agent") show `AppAvatar`: the gray label fill, a lucide `Plug` sized per rung, no hue, no badge (brand 40a). The names stay ("Claude Code (app)", "Maciej · via Claude Code"). A person the app can't name keeps "?". Traced and needing nothing: notifications and the Tasks Inbox draw no avatars, the project panel's "Recently" names a task's creator (a key acts as its creator), and the agent session line keeps its own mark. Agent's choice, revisitable: Moduo's own system lines (catch-up, reminders: `actorType` "agent", label "Moduo") take the plug too, rather than the Moduo mark (superseded by the follow-up below).
+  - Why: the activity row's actor id is the key's id, so no person matched and the feed fell back to the former-member mark, which read as someone missing.
+  - Rejected: the creator's own avatar on an app's line (it would read as the person writing), and a robot or sparkle glyph (an AI badge by another name; Chat v1's `Bot` square is being rebuilt on the Chat v2 branch, which can adopt `AppAvatar`).
+  - **Follow-up 2026-10-16 · Moduo's own lines show the Moduo mark; the plug stays for connected apps** → `AppAvatar kind="moduo"` (`avatar.tsx`, + story `ConnectedApp`), `spine/activity.ts` `appActorKind` (replaces `isAppActor`), the spine's `PersonAvatar` (`app` is now the kind), `task-feed.tsx`
+    - Who: Maciej, 2026-10-16, approving the follow-up ("1-13 ok"): Moduo's own automatic lines (repeat catch-ups, reminders) show the Moduo mark instead of the plug; the plug stays for connected apps. The mark's size and fill are the agent's, revisitable.
+    - Traced: every writer of `module_activity.actor_type = 'agent'` is the server itself, `actor_id` NULL and `actor_label` 'Moduo': the repeat's `tasks.catch_up` (the recurrence migrations 20261010161000, 20261010170000, 20261013111000, 20261013140000) and `tasks__notice` (20261013110000) when no person or key is in context, which writes `tasks.reminder`, `tasks.waiting_resolved`, `tasks.team_check_back` and `tasks.handed_back`. An outside agent writes as its key (`tasks.agent_status` is `api_key`, labelled with the agent's name), and a comment is never an agent's (`comments_author_kind_check` is user or api_key). No Edge Function or app code writes "agent". So "agent" means Moduo, with no exception to keep on the plug.
+    - Decision: `appActorKind` reads `api_key` as "app" (the plug) and `agent` as "moduo"; a trail line, merged or not, passes it to `AppAvatar`. A task's trail shows Moduo's catch-ups, waiting-ons that came in and team check-backs; its reminders and hand-backs are logged against the Inbox, not the task, so no trail draws them today. The mark is `ModuoMark small` (the small master, as every mark under 24 px; the same drawing until Maciej draws it) in the foreground colour on the same gray label fill and circle as the plug, its box 14 / 20 / 28 / 36 px on the 16 / 24 / 32 / 40 px rungs (the icon rung follows density: 14 / 14 / 12.5 px in 16 / 15 / 14), so the mark spans about 63% of the circle, the weight the plug and initials have. No hue, no badge (brand 40a). Comments keep the plug for a key's.
+    - ❓ For Maciej: the brand brief's misuse list (§5, decision 25) says never to put the mark in a circle (tiles are rounded squares, allowed for avatars by §3). Built as approved, on the circle every feed avatar has, because a rounded square is a team's shape there (call 95). His call whether the brief gets an in-app avatar exception or the mark gets a tile.
+    - Why: a catch-up or a waiting-on that came in is Moduo acting, and the plug read as some outside app.
+    - Rejected: the mark standing free beside the round avatars (it breaks the column of circles), and a rounded-square tile (a team's shape in the same feed).
+
+## 2026-10-16 · One way to name you (dogfood call #27)
+
+status: current · supersedes: 2026-10-13 "TV-F7 Focus screen v3 — the ag"
+
+An app-wide copy pass, recorded here because most of it is Tasks; the rule also sits in the voice guide ([BRAND_BRIEF §11](../../.design/brand/BRAND_BRIEF.md)) and [DESIGN_RULES R8](../DESIGN_RULES.md). No migration. Frames: every prototype ([round-1c](../../.design/tasks-v3/prototypes/round-1c.html), [round-2a](../../.design/tasks-v3/prototypes/round-2a.html), [round-2b](../../.design/tasks-v3/prototypes/round-2b.html), [structure](../../.design/tasks-v3/prototypes/structure.html)) titles your avatar "Alex Rivera (you)", and structure's trail reads "**You** created this"; the pass matches them. No frame draws a picker's own row, a chip, a toast or a Settings switch, so those words are the agent's, revisitable.
+
+- **Call #27 (MOD-137) · The app calls the reader "you": never "Me", and "your", never "my"** → `assignee-options.ts` (`SELF_NAME`, `assigneeListName`, `assigneeInSentence`, `SELF_KEYWORDS`), `components/ui/filter-model.ts` (`FilterOption.chipLabel`, + story), `dnd/board-drop.ts` `targetName`, `notes/note-meta.ts` `noteEditorName`, and the call sites below; §13, §16, §17, §19 and the edge cases in [specs/tasks-v3.md](../../specs/tasks-v3.md)
+  - Who: Maciej, 2026-10-15, dogfood call #27 (MOD-137: "we should figure out our name, 'you', and 'me' usage across the app"). The rewordings that drop a pronoun are the agent's, revisitable.
+  - Decision: three forms, one per place.
+    - **A value on its own reads "You"**: the Assignee chip ("Assignee is You"), Detailed's cell, a Board column, a List or Timeline group, the importer's picked person, the details' Assignee and a project's Lead, the bulk panel, a template's line, a Waiting on entry. `Assignee.name` holds it; `fullName` keeps your own name for initials (call 43).
+    - **A people list reads "Maciej Grzywacz (you)"**, or "You" while you have no name (never "You (you)"): the assignee picker and the row menu's Assign to, Filter's Assignee and Creator values, bulk Assign, the Waiting on picker, the Lead picker, the importer's people, the project overview's People, Home's Team widget, Settings → Members and access, a team's people, a person's own header. A filter option's `chipLabel` lets the chip say "You" while the picker says the name.
+    - **Inside a sentence it's "you"**: a Board drop's "Assigned to you" / "Waiting on you", the "+" on your column or group ("Add a task to you", its ⋯ "Your column options"), the overview's "on you", Notes' "Edited 2 hours ago by you", Chat's "Created by you on…", the template's "Unassign you", the importer's "Assign the 3 tasks nobody is on to you". The activity trail and comments already said "You" and keep it.
+    - **"my" labels say "your"**: Notifications → "Assigned to you", "Show your agent work to teammates", "Share your tracked time with the workspace owner", "Show your usual pace", Filter's "In your Focus", the welcome's "Explore on your own", and the Scheduled picker's "Yours | Mike's" (was "Mine").
+    - **"me" labels lose the pronoun**: the empty Reminder value "Add reminder" (as "Add time"), its picker's button "Set reminder", Email's row action and picker title "Follow up if no reply" with "Set reminder", Chat's notification menu header "Notifications".
+    - **Kept**: "My tasks" (the view's name), and "me" as input: `@me` in search, and typing "me", "mine" or "you" in a people picker still finds you (`SELF_KEYWORDS`). Connector argument words (`assignee: "me"`) and tool descriptions are for agents and stay.
+  - Quick capture followed in the description lane (calls 14–15, 2026-10-16): "Reminder at…", `/remind`'s "Reminder Tue, 9:00 AM" and "Reminder…"; a Waiting on chip says "Waiting on you" (a sentence), never your full name; its people lists read "Maciej Grzywacz (you)" or "You", never "You (you)"; `search.ts`'s comment no longer says "Me" (`capture-pills.test.tsx`, `capture-menus.test.ts`). Owner unclear, listed rather than changed: the default workspace name "My workspace" (the workspace's own name, which everyone it's shared with reads), the public booking page's sentence the guest finishes ("…and you can reach me at", the guest's voice, calendar decision 2026-10-01), and the landing's "Also send me build updates" (outside the app). Exports and the time report keep real names (someone else reads them), and Chat keeps your name over your own messages (a conversation, not a trail).
+  - Why: the app said "Me" in a picker, "You" in the trail and your full name in the overview, sometimes for the same person on one screen.
+  - Rejected: "Me" everywhere (the trail and the frames already say "You"), one label for a value and a list (the chip would read "Assignee is Maciej Grzywacz (you)"), and keeping first-person buttons ("Remind me") as the reader's own voice (the call has no such exception).
+  - Supersedes: F7-10's filter name "In my Focus"; REPLAN's "Explore on my own" (1105), "Show my agent work to teammates" (1333), "Share my tracked time with the workspace owner" (2164, 2176) and the §13 row "Settings → Notifications → Assigned to me" (2324).
+
+## 2026-10-15 · One description editor, stored as Markdown (dogfood calls 14–15: MOD-117, MOD-98, MOD-120)
+
+status: current · supersedes: 2026-10-14 "TV-POLISH-2 Tasks v3 polish ba"
+
+No migration: old descriptions convert lazily. Frames matched: [round-1c](../../.design/tasks-v3/prototypes/round-1c.html) frame 3 (`.ldesc`: the description's bullets, 4 px dots in the third text level, 14 px in, items 2 px apart, blocks about half a line apart) and [round-2b](../../.design/tasks-v3/prototypes/round-2b.html) frame 6 (`.cdesc`: capture's "Add a description…" line). Numbered and checkbox lists, quotes, inline code and links aren't drawn: agent's layout, revisitable (the checkbox mirrors Notes' round one).
+
+- **Call 14 (MOD-117) · ⏎ in quick capture's description creates the task; ⇧⏎ starts a new line** → `spine/editor/entity-text-editor.tsx` (`onEnter`, `EnterCreatesPlugin`), `capture/task-capture.tsx`; spec §10, keymap.md
+  - Who: Maciej, 2026-10-15, dogfood call #14.
+  - Decision: in capture's description ⏎ creates (like ⏎ in the title), ⌘⏎ creates more, ⇧⏎ starts a new line. An open `@ # /` menu keeps ⏎ for its pick (the menus claim the key at high priority, the create at low). The details panel's and the full page's descriptions keep ⏎ = new line.
+  - Agent's choice, revisitable: ⇧⏎ in capture makes a new paragraph rather than a soft line break, so a list goes on to its next item and the Markdown shortcuts (`- `, `1. `, `[] `) work on the new line; an empty item ends the list as usual.
+  - Why: writing a description and pressing ⏎ to create did nothing, where every other line of the capture creates.
+  - Rejected: ⏎ = new line in capture too (MOD-117's complaint); ⌘⏎ only (it already meant "Create more").
+- **Call 15 (MOD-98, MOD-120) · One description editor everywhere, stored as Markdown** → `_shared/description-markdown.ts`, `spine/editor/description-markdown.ts`, `spine/editor/entity-text-editor.tsx` (`format: "markdown"`), `styles/description-prose.css`, `ui/task-description.tsx`, `capture/task-capture.tsx`, `capture/capture-create.ts` (`mentions`), `ui/focus-now-card.tsx`, `search.ts`, `_shared/tasks-connector.ts`, `moduo-mcp/modules/tasks.ts`; spec §9–§10, §12
+  - Who: Maciej, 2026-10-15, dogfood call #15.
+  - Decision: quick capture, the details panel, the full page and Focus's Now card (read-only) use the one description editor, on Lexical, with the panel's grammar: `@` people and items, `#` tags, `/` dates, items and (where the task exists) "New task". Formatting renders as you type through Lexical's Markdown shortcuts: bold, italic, strikethrough, inline code, links, bulleted, numbered and checkbox lists, quotes, and fenced code blocks (a plain monospace block, no highlighting; added after the PR #408 review found that text inside a fence was being rewritten as Markdown). No headings (`#` is the tag menu); underline can't be written in Markdown, so the editor refuses it. Words are escaped only where Markdown would read them (`file_name`, `5 * 3` and `C:\Users` are stored as written, so the server's search finds them); code keeps its content raw. Descriptions are stored as plain Markdown. Capture's description has no task to link from yet: what it references is linked once the task exists, and the people it `@`-mentions are told then (only those whose "@Name" is still in the text); "New task" isn't offered there.
+  - Reference syntax (recorded): a Markdown link to the app's URI, labelled with the item's kind, never its title (RF-1): `[task](moduo://task/<id>)`; "Show as" other than a chip is the link's title, `[note](moduo://note/<id> "card")`; a date chip is `[Oct 17](moduo://date/2026-10-17)` (only the day counts). The URI is the one Notes' Markdown and comment bodies already use (`references/text.ts`); the label word comes from `referenceNoun` (a test keeps the connector's copy equal).
+  - Old descriptions: no bulk migration. A description that starts with the old editor's HTML (`<p`, `<span`, … , not a Markdown autolink `<https://…>`) is read as Markdown in memory everywhere (the editor, search, the Board card's preview, the connector) by one pure converter, and saved as Markdown the next time it changes; a visit alone writes nothing. A stored chip's old title is dropped on the way. Text that would read as HTML again keeps its first `<` escaped (`\<span> wraps wrong`), and a paragraph line whose words start like a block (`- `, `+ `, `1. `, `> `, `[ ] `) saves with that start escaped (`\- first item`), so it reloads as a paragraph, not a list (coordinator's live check). The converter escapes those starts in an old HTML paragraph too, so "2026. Q4 plan" stays words (this replaces the first cut, where `- item` lines became lists). The converter reads text anyone in a workspace can write, inside the connector, so it is bounded (agent's choice, from the security review): one hand-written pass over the HTML, nesting capped at 64, only the first 50,000 characters converted (the rest follows as plain words, with references kept as their address and no stored text), and no regex that can scan past the next character that could start a match; pathological inputs are tested. Every description the editor loads, however short, goes through one capped reader (a paste is never parsed): chunks of whole blocks, cut only at blank lines outside code fences, each within ~5 KB and 100 lines (Lexical's importer is quadratic in one block). A block too costly to parse comes in as raw text that saves back unchanged: a paragraph or quote past those sizes, a line over 5,000 characters or with more than 300 of the characters the transformers scan for (`[ ] ( ) !`, backticks, `*`, `~`, `\`, and `_` outside a word), any block once the description has spent 3,000 of them, and everything past 100,000 characters or 5,000 lines, as one paragraph. A plain list (every line an item) and a fence are parsed whatever their size, because they parse in linear time. HTML sent through the connector is converted as on read; any other description has a leading `<` escaped when it would read as HTML. Its `moduo://` references are resolved for the key: a task's handle becomes its uuid, an item the key can't reach goes back to its label as plain words, and the reachable ones are linked from the task as capture links them (`mentions`, origin `mention`; a key without Links access makes no link). A capture draft keeps the description's mentioned people by id (no names on the device), so a restored draft still tells them. An open `@ # /` menu with nothing to pick yet ("Searching…", "No matches") keeps ⏎: the menu closes and nothing is created. A link in a description opens outside the app (a click when read-only, ⌘-click while editing; http(s), mailto and tel only), and the app's window never follows one itself.
+  - Readers: search and the Board card's preview read either form as words (no Markdown symbols, no tags, references left out, a date as its date, a link as its text); the connector's `tasks_get`, `tasks_list` (`fields: "full"`) and `tasks_search` answer Markdown, an older description converted, and the 280-character excerpt never ends in half a link; descriptions written through the connector are taken as Markdown (the tool listings say how to reference an item). Home, the dashboard, notifications and the email templates show no task descriptions.
+  - References written for someone else (agent's choice, revisitable): the connector reads a description's references once (`descriptionTokens`, the editor's own pattern, after any HTML is converted) and writes back only the ones `assertReach` passes, as references, linking them only with Links at Edit; everything else is words, and words never read as a reference (`](moduo:` is kept as `]&#40;moduo:`, by the connector and by every save in the editor). Rejected: checking with one pattern and writing with another, and trusting escapes to keep words words (Lexical matches before it unescapes). The editor's link reader also refuses any address that decodes to `moduo:` (`DESCRIPTION_WEB_LINK`), so references come only from the reference pattern; a reference inside code is shown as code, so it links nothing (the connector keeps it as written once checked); a lookup that fails fails the write instead of dropping the reference.
+  - Saving (agent's choice, revisitable): empty list items and an empty quote that end the description are dropped (⏎ for a new bullet, then a click away), so they never read back as "-" or "[ ]"; block starts are escaped by the editor's own patterns (any space, any number of digits); an old quote's paragraphs become one quote's lines and `<pre>` a fenced block; typed `&#40;` stays those words. Capture's draft keeps each `@` mention's words, so a person mentioned by email is still told after a restore.
+  - Supersedes: TV-POLISH-2's "plain-text Markdown bullets read as • lines" (they are real lists now); DF-23's task-description HTML (Calendar's event notes keep the HTML editor, `format: "html"`, unchanged).
+  - Why: the capture's description was a plain text box without `@ # /` (MOD-98), and agents and Mike saw raw markup while Markdown showed as asterisks (MOD-120).
+  - Rejected: a bulk migration of stored HTML (a one-way rewrite of every row; the lazy read covers it); keeping HTML storage and only rendering Markdown (agents would still read markup); headings and code blocks (not asked); storing a reference's title (RF-1); the bare `moduo://task/<id>` comment form (no room for "Show as", and it reads as a raw address); a second editor for capture.
+  - Follow-up (not done, needs a migration): the server's `tasks_search` strips HTML but reads Markdown as it is, so the words "task" and "moduo" in a reference's link match there, and a word the editor still escapes (`a\*b`) doesn't (the app's own search and the connector's results don't show it).
+
+## 2026-10-15 · Tasks in the one panel frame (dogfood call #28, MOD-121)
+
+status: current
+
+Screen-only, no migration. The frame itself is a shell decision: [design-system.md](design-system.md) (2026-10-15, one panel frame). Frames matched: [structure.html](../../.design/tasks-v3/prototypes/structure.html) `.rail` (8 px padding), [round-2a](../../.design/tasks-v3/prototypes/round-2a.html) / [round-2b](../../.design/tasks-v3/prototypes/round-2b.html) `.bbar` (16) and `.topbar` (20); the 16 px corner is the call's, not the prototypes' 12.
+
+- **Call 28 (MOD-121) · What it means in Tasks** → `right-panel.tsx`, `task-timeline-view.tsx`, `task-list-view.tsx`; spec §9, §19
+  - Who: Maciej, 2026-10-15, dogfood call #28.
+  - Decision: "Details ▾" (and "Project ▾", "4 tasks ▾") is a row tall with its fill where the selected Inbox row's is, its text on the same 16 px column as the details below it. The centre's title line centres on the rail's first row at every density. The Timeline's canvas still reaches the centre's edges (it now cancels `--panel-inset`).
+  - Why: the chip was pulled 10 px into a padding that shrank with density, so it touched the border at Compact and was clipped at Dense.
+  - Rejected: a control-height chip (32 / 30 / 26: its fill wouldn't match the Inbox row's, and the first lines wouldn't share a centre).
+- **The List's focus on load (agent's fix, seen in passing in MOD-121's audit)** → `task-list-view.tsx`
+  - Who: the agent, 2026-10-15 (the brief: "the ring only shows for keyboard focus").
+  - Decision: the List still takes focus on load so j/k work at once, but quietly: no ring until a key on the list (any key but a lone modifier, the list's own ⌘A and ⌥⇧↑ included) or until focus leaves for elsewhere on the page and comes back; switching to another app and back keeps it quiet.
+  - Why: a browser counts a script's focus on a fresh load as keyboard focus (`:focus-visible`), so a 2 px ring circled the whole list.
+  - Rejected: not focusing on load (j/k would need a click first, or a second page-level key path).
+
+## 2026-10-15 · The sidebar, views and the Filter (dogfood calls #18–#21)
+
+status: current · supersedes: 2026-10-10 "Tasks v3 re-plan — navigation"
+
+Found while Maciej and Mike dogfood Tasks on prod; Maciej approved each call on 2026-10-15. Frames: the sidebar is [round-1c](../../.design/tasks-v3/prototypes/round-1c.html) frame 1; no frame draws a footer, a new view, a Save button or a Project filter, so those parts are the agent's layout, revisitable.
+
+- **Call #18 (MOD-140) · Archived and Recently deleted are two quiet items at the bottom of the sidebar** → `src/components/app/sidebar-footer.tsx` (+ story), `bucket-rail.tsx`; spec §3, AC11.10
+  - Who: Maciej, 2026-10-15, dogfood call #18 ("there's no way to access archive or trash from the left panel"; "we'll repeat that across other modules").
+  - Decision: "Archived" and "Recently deleted" sit side by side under the sidebar's scrolling rows, pinned there: icon and label while the sidebar is at least 14rem wide (what the two labels take at the roomiest density), the icon alone below that, always named (`aria-label`) and with its tooltip, in its own navigation landmark ("Archive and trash"), 24 px to point at even on the dense rung (`.hit-min`). The place you're on takes the neutral active fill and `aria-current="page"` (R5). They leave the hairline's ⋯, so nothing is listed twice; Won't do and Templates stay there. Built once as `SidebarFooter` (items `{icon, label, onSelect, active}`, a container query on its own width) for other modules to repeat. No counts (the ⋯ showed them as shortcuts; the item shape has none).
+  - Why: from the ⋯ they were out of sight; round-1c frame 2 puts the Notes rail's Archive and Trash at its bottom too (stacked there; side by side is the call's, so the sidebar's rows keep their room).
+  - Rejected: call 98's "from the ⋯, never rows" (supersedes it), and two full-width rows at the bottom (frame 2's stack, two rows of height for two rarely used places).
+- **Call #19 (MOD-142) · A + on the Views header makes a new view; a clear Save while a view has unsaved changes** → `bucket-rail.tsx` (`NEW_VIEW_SELECTION`, the header's +, the ⋯'s New view, the "Untitled view" row), `use-saved-views.tsx`, `saved-view-parts.tsx` `ViewSaveControl`, `plan-view-header.tsx` `viewSave`, `tasks-plan-view.tsx`, `views.ts` `newViewPrefs`; spec §4
+  - Who: Maciej, 2026-10-15, dogfood call #19 (MOD-142: "there should be an easier way to create views… + icon next to views on the left panel?"; and he never noticed the "Unsaved changes · Save · Revert" line). The layout is the agent's, revisitable.
+  - Decision: the Views header's + and the sidebar ⋯'s "New view" (always there, and the only way in before the first view; both open a folded Views group) open a new blank view: All through All's default Filter and Display (never All's own remembered ones), titled "Untitled view" in the centre and as the current row at the Views group's end; the toolbar shows "Save view…" from the start, and the Save view dialog (field empty) names it, saves it over All and opens it. Each + starts blank; walking away drops it (it isn't a place Tasks reopens). While one of your saved views differs from what it saved, the toolbar shows Save (a secondary button after Search · Filter · Display; New stays the one primary, R5) with a ▾ holding "Save as new view…" and "Revert changes"; someone else's view shows "Save as new view…" with Revert in its ▾. The 12px "Unsaved changes" line under the toolbar is gone. Once the view is saved or reverted the control goes, and focus that was on it (or that its closing ▾ left on the page) moves to Display beside it, never the page body.
+  - Why: making a view meant saving a copy of an existing place, and the way to update one was a quiet line nobody saw.
+  - Rejected: naming the view first in a dialog (the call: set it up, name it on Save), a pick of the new view's place before it opens (All plus Filter → Project covers it), and keeping the line under the toolbar beside the button (two of the same).
+- **Call #20 (MOD-141) · Filter by project wherever more than one project shows** → `filters.ts` (`project`, `INBOX_VALUE`, `offersProjectFilter`), `use-tasks-filters.tsx` `taskFilterDimensions`, `tasks-plan-view.tsx`; `@contracts` `TASK_VIEW_ID_DIMENSIONS`; migration `20261015215031_task_views_project_filter` (live on prod 2026-10-15); spec §4
+  - Who: Maciej, 2026-10-15, dogfood call #20 ("filtering should allow filtering by project on 'all' and on custom views").
+  - Decision: Filter gets Project (first in its menu, the folder icon of Project details) in All, My tasks, Upcoming and Won't do, and in every view over them; never inside one project or the Inbox (a condition already there still shows its chip, so it can't filter out of sight). Its values are the projects as the reader's sidebar lists them (area-less first, then each area, each in their own order, call #21) with their colour dots, plus "Inbox" where the place lists Inbox tasks (not All): stored as the word `inbox`, so a shared view's "Project is Inbox" shows each reader their own. A project that's gone or no longer visible keeps a "Former project" chip. New under "Project is P" files the task into P (a project the reader holds), so it stays in the filtered list; under "Project is Inbox" it goes to the reader's Inbox (the capture's own default), the way the other filters seed New (U2-5). A view saves it like the other filters: the server's `task_views__check_filters` now keeps `project` with `none`, `inbox` or the id of a project of the same workspace the saver can see (never an Inbox's id); a hidden project is refused like one that doesn't exist.
+  - Why: All and the cross-project views had no way to narrow to a few projects short of opening each one.
+  - Rejected: the Inbox's own id as a value (a shared view would name the maker's Inbox to everyone), offering Project inside a project (one value), and keeping it on the device only (the call says saved with the view).
+  - Release: until the migration is on prod, saving a view with a Project filter is refused there ("That filter can't be saved in a view."); a place's own Filter works without it.
+- **Call #21 (MOD-38) · Each person keeps their own order of projects in the sidebar** → `sidebar.ts` `orderProjects` / `projectOrderDrop`, `lib/preferences.ts` `tasksSidebar.projectOrder`, `bucket-rail.tsx`, `tasks-plan-view.tsx` `moveProject`; spec §3
+  - Who: Maciej, 2026-10-15, dogfood call #21 (Mike's MOD-38: "the effect of the change should be visible only for you, the same way as Slack channels").
+  - Decision: dragging a project in the sidebar writes only that person's order, `preferences.tasksSidebar.projectOrder[workspace]` (every project's id as the sidebar showed them after the drop, at most 500), synced like Pin and Customize, so it follows them to every device. Projects they've placed come in their order, the rest after them in the workspace's order (a project made since lands at the end of its area). Anyone can order their own sidebar, view-only people too; a drop onto another area's project also files it in that area for everyone (`moveBucketToArea`, landing last there for people who never reordered), so that drop needs edit access and does nothing without it. The new order shows at once; when that area move is refused, the order from before the drop comes back (unless a newer drop replaced it), so a failed move never leaves the project ranked where it isn't (`project-order.ts` `commitProjectDrop`). The shared project `position` is no longer written by a drag (`api.moveBucket` and `projectDropPatch` retired). Sections inside a project and the areas keep one shared order; Group by Project, the Timeline and the pickers keep the workspace's order (agent's choice, revisitable).
+  - Why: one person's tidy-up rearranged everyone's sidebar.
+  - Rejected: the shared order (today's), a per-person order of areas too (MOD-38's "group them": areas stay the workspace's), and a stamped per-workspace entry merged forward like folds (Pin's plain list is the pattern this sits beside; a stale device can still push an older order, as it can older pins).
+
+## 2026-10-15 · Handle links, the saved zone's month, one copy of a small image (dogfood calls #24, #29, #26)
+
+status: current
+
+No migration. No drawn layout changes: Copy link sits where round-1c frame 3 and round-2a draw it, tiles are round-2b's `.atts` pictures, and no frame draws the counts.
+
+- **Call #24 (MOD-28) · A task's link and the address bar name it by its handle** → `lib/task-handle.ts` `taskLinkId`, `lib/web-origin.ts` `taskUrl`, `task-context-menu.tsx`, `task-detail-header.tsx`, `tasks-plan-view.tsx` (the selection mirror); §1 in [specs/tasks-v3.md](../../specs/tasks-v3.md)
+  - Who: Maciej, 2026-10-15 (dogfood call #24, Mike's MOD-28: the address bar showed `?id=f2968388-…`).
+  - Decision: Copy link (the row's menu, the details' ⋯) writes `/tasks?id=MOD-142`, on the web's origin on desktop too; a task with no number yet (or a workspace with no key) still gets its id. The selection mirror writes the handle, so a task opened by id (an old link, a notification, a chip) shows its handle once selected; the apply reads that write back as its own (`selfWroteUrlIdRef`), never as a new link. Old id links keep opening; a handle under an earlier key resolves on the server and is rewritten to the current one. A refresh on a handle shows the id for a moment while the handle is looked up, then the handle again. Since refresh, back and forward now arrive as a handle, it's resolved like an id link: against the loaded tasks, archived projects' too; while Done, Won't do and Backlog tasks are still loading it waits; only then is the server asked (`handleLinkStep`). Only the server's "no such task" clears the URL (a "Private item" for a link you followed); a lookup that couldn't answer (offline, an error: `lookupHandle` rejects, `lookupHandleLink` reads "failed") keeps the link and asks again when the connection comes back or every 30 s, until you pick another task.
+  - Known limit (revisitable): task keys are unique only inside a workspace, so `/tasks?id=AD-12` opened while another workspace with the key AD is selected opens that workspace's AD-12. `taskIdForHandle` can't refuse it cheaply: the link names no workspace, only a key and a number, and a key is allowed in two workspaces. Fixing it means putting the workspace in the link (e.g. `&w=<workspace id>`, switched to or refused on arrival), a product change not made here. An id link never has this problem: another workspace's id finds nothing and reads "Private item".
+  - Why: a handle reads and pastes like a name; the uuid was the only place the app showed one.
+  - Rejected: translating at the page adapter (it needs a second list of tasks and a memo to stay symmetric while rows come and go), and rewriting the notice URLs the server writes (`'/tasks?id=' || t.id` in the reminder and agent-status functions: a migration for a link nobody sees; the page shows the handle once it opens).
+- **Call #29 (MOD-110) · "This week / this month / today" for completions and tracked time follow your saved time zone** → `time-report.ts` `reportRange(…, zone)`, `use-today.ts` `useToday(zone)`, `lib/zoned-time.ts` `zonedDay` / `nextZonedMidnight`, `project-panel.tsx`, `time-report-sheet.tsx`, the dashboard's time source and widget; §14 in [specs/tasks-v3.md](../../specs/tasks-v3.md); amends D14-2's known limit
+  - Who: Maciej, 2026-10-15 (dogfood call #29, MOD-110). Where the line falls (instants yes, date-only values no) is the agent's choice, deferred to by Maciej: confirmed for building, revisitable.
+  - Decision: the project overview's "Done this month", the time report's periods and Home's time widget (this week, today) start from today in Time & region's zone, the zone the report already dated entries in, falling back to the device's only when none is saved; they turn over at that zone's midnight even while left open. Due dates, the Due, Scheduled and Completed filters, the Team widget's "due this week" and clocks on screen stay the device's (D14-2): a due date is a date, and the filters sit next to rows whose days are device days.
+  - Why: the overview counted the device's month while dating each completion in the saved zone, so the two could disagree, and it kept showing last month past midnight on the 1st; travelling shouldn't move what counts as this month.
+  - Rejected: moving every date in Tasks to the saved zone (D14-2's app-wide refactor), and leaving the month on the device's clock.
+- **Call #26 (MOD-132) · An image already small is stored once: it is its own preview** → `lib/uploads/pipeline.ts` `originalIsItsOwnPreview`, `SELF_PREVIEW_MAX_BYTES`, `features/attachments/files.ts` `thumbnailPath`, `use-attachments.ts`, `attachment-strip.tsx`, `attachment-viewer.tsx`, `lib/uploads/queue.ts` (`UploadView.thumbnail`); [specs/attachments.md](../../specs/attachments.md) AT2-3 and decisions 7, 11
+  - Who: Maciej, 2026-10-15 (dogfood call #26, Mike's MOD-132: "all attachments are duplicated"). The threshold and the link lifetime are the agent's choice, deferred to by Maciej: confirmed for building, revisitable.
+  - Decision: every image still gets a small preview (1280 px WebP, else PNG or JPEG) except one already that small: a JPEG, PNG or WebP whose final original (after EXIF stripping and scaling) is at most 1280 px on its long edge **and** at most 100 KB. Then nothing else is stored, and the tiles, the uploading tile and the viewer show the original, signed for the preview's hour (it shows no more than a preview would). A GIF, an animated PNG (an `acTL` chunk) and an animated WebP (`ANIM`, or VP8X's animation flag) keep their still preview, so no tile plays (`isAnimatedImage`); any other image without a preview (HEIC kept as HEIC, a preview that never uploaded) stays a file tile.
+  - Why: previews keep tiles, lists and the viewer fast, and a small image's preview is nearly a second copy of it.
+  - Rejected: dropping previews (tiles would load multi-MB originals), either condition alone (a 100 KB 4000 px image would decode 12 MP into a 64 px tile; a 1280 px 2 MB PNG would load 2 MB per tile), and a server-side flag for "its own preview" (a migration; the record's type, size and pixels already say it).
+
+## 2026-10-15 · List rows, Display → Columns and IDs (dogfood calls #5, #6, #7)
+
+status: current
+
+Screen-only, no migration: Display's choices already persist in the view prefs and in a saved view's `display` (its check takes the new field and values). The row frame is [round-2b](../../.design/tasks-v3/prototypes/round-2b.html)'s `.tcell` (`.t` then `.ind`: the agent's mark, then the counts) and [round-1c](../../.design/tasks-v3/prototypes/round-1c.html)'s `.agent` / `.adot`; round-2b's Detailed header (`.colhead`) names the handle column "ID". No frame draws a Columns group.
+
+- **Call #5 (MOD-128, MOD-136) · Display → Columns for the Detailed list** → `display.ts` (`detailedColumns`, `COLUMNS_CONTROL`, `detailedColumnsDefault`), `row-layout.ts` (`DETAILED_COLUMNS`, `rowColumns`), `helpers.ts` `spansProjects`, `task-list-view.tsx`, `task-row.tsx`; §4 in [specs/tasks-v3.md](../../specs/tasks-v3.md)
+  - Who: Maciej, 2026-10-15, dogfood call #5.
+  - Decision: while the List's rows are Detailed, Display shows "Columns" with an on/off switch per column; stored in the view prefs, so a saved view keeps it and "Unsaved changes" sees it. Project starts off inside a project and on in All and the other places across projects; Updated starts off everywhere. Prefs and views saved before read as those defaults.
+  - Why: inside a project the Project column repeats the page's title on every row, and Updated took room few people read.
+  - Rejected: hiding Project only, with no switch (MOD-128 asks for one elsewhere).
+- **Columns holds Detailed's own columns; the Inbox hides Project too** → `display.ts`
+  - Who: agent's choice, deferred to by Maciej, 2026-10-15 (agent's layout, revisitable).
+  - Decision: Columns lists ID, Project, Status, Time, Waiting on and Updated, as the "Show on rows" toggles look (structure.html's Display popover); Priority, Energy, Date and Assignee stay in "Show on rows", which both presets share. The Inbox counts as one place (its Project column would say "Inbox" on every row). The Board never shows Columns (its Group by was once called that, call 22a). Updated off also stops the list's minute redraw.
+  - Why: no column gets two switches, and Standard's choices still carry over to Detailed.
+  - Rejected: one Columns group of every Detailed column (Priority would then live in two places, or Standard and Detailed would part ways).
+- **Call #6 (MOD-138, MOD-125) · A row's details sit at its end; the title keeps about ten characters** → `task-row.tsx` (`RowAgentMark`, `COUNTS_FROM_END`), `task-meta.tsx` `TaskCounts bare`, `task-row-cells.tsx` `ProjectMenu className`, `spine/agent-session.ts` `agentRowMarkParts`; §4 in [specs/tasks-v3.md](../../specs/tasks-v3.md)
+  - Who: Maciej, 2026-10-15, dogfood call #6.
+  - Decision: in Standard rows the agent's mark and the counts (tags · files · comments · n/m · blocked · waiting · repeat · to sync) are one group pinned to the title cell's end, beside the columns; the title shortens first (ellipsis) but never below about ten characters, nor past its cell; on narrow rows the group shrinks to icon + count. Detailed keeps them after the title.
+  - Why: files and comments moved with each title's length, so they were hard to notice; beside an agent's mark a title shrank to one letter.
+  - Rejected: the drawn place right after the title (round-2b), kept for Detailed only.
+- **How the group gives way** → `task-row.tsx`
+  - Who: agent's choice, deferred to by Maciej, 2026-10-15 (agent's layout, revisitable).
+  - Decision: the agent's mark is a dot and its words (round-1c), "needs you" in the text colour; under a 16rem title cell it says its agent alone, under 12rem only the dot (tooltip and screen readers keep it all); between those steps its words shorten before any count. The dot always shows: in a cell narrower than the title's floor (about 100 px, e.g. a 340 px centre beside wide columns) the title leaves it room, and that's all that shows there; the counts need a wider cell. The counts then give way whole, tags first, files and comments last (in Detailed too, where the ones left sit right after the title); nothing is drawn over the columns. A hidden count can leave up to one count's room blank beside the title in Standard (a wrapping box keeps its width). An inline project name gives way before the title, like the Inbox's source; a late row's fixes sit beside the group, never over it.
+  - Why: the cut points are where a mark and one count would push the title under its floor at 340–440 px centres; a half-cut icon reads as broken; "needs you" must never vanish.
+  - Rejected: cutting icons in half at the group's edge, and letting the title shrink again once the counts run out of room.
+- **Call #7 (MOD-144 and Maciej's addition) · IDs sort in number order and find a task in ⌘K** → `display.ts` (`TaskOrder` `id`), `order.ts`, `task-list-header.tsx`, `search.ts` `taskIdForHandle`, `lib/palette-search.ts` `withHandleHit`, `components/app/global-command-palette.tsx`; §4 in [specs/tasks-v3.md](../../specs/tasks-v3.md)
+  - Who: Maciej, 2026-10-15, dogfood call #7.
+  - Decision: Order by offers ID (MOD-2 before MOD-10); Detailed's "ID" header sorts ascending, then descending, then back. In ⌘K, "MOD-99", "mod-99" or "mod 99" lists that task first, at once, from the workspace's Tasks copy (the handle rule Tasks' own search and links use); every task result shows its ID, quiet, after its title, as the details header does.
+  - Why: people quote IDs; text order put MOD-10 before MOD-2, and the registry search never matched "mod 99".
+  - Rejected: sorting the handle as text, and a second handle parser for the palette.
+
+## 2026-10-15 · The task's details and activity (dogfood calls 9–13: MOD-129, MOD-36, MOD-139, MOD-123, MOD-124, MOD-109)
+
+status: current
+
+Screen-only, no migration. Frames matched: [round-2b](../../.design/tasks-v3/prototypes/round-2b.html) frame 5 (the panel's feed and its comment box) and frame 1 (Bulk's title row), [round-1c](../../.design/tasks-v3/prototypes/round-1c.html) frame 3 (the description's fold) and its docked chat composer (`.composer2`) for the pinned box.
+
+- **Call 9 (MOD-129) · The activity reads like a thread, and the panel's comment box is pinned** → `task-feed.tsx` (`composerSlot`), `task-detail-panel.tsx`, `feed.ts` `TAIL_VISIBLE`; spec §9
+  - Who: Maciej, 2026-10-15, dogfood call #9.
+  - Decision: no "Created by · date · Updated …" line under the activity: the trail's first line says who created the task and when, its last the latest change. Oldest first, like a thread. In the panel the comment box is pinned under the scrolling body, always in reach; on the full page it ends the activity. Older changes fold into "Show n earlier changes": after the last comment the latest five show (`TAIL_VISIBLE`, N = 5, kept as it was, the agent's pick), a run of more than two changes between comments folds whole, and comments never fold.
+  - Why: the footer repeated the log, and a long feed pushed the box out of reach.
+  - Rejected: newest first with the box on top (MOD-129's question: a thread reads top-down, and the box would sit between the properties and the talk); round-2b frame 5's metaline (drawn there, dropped by this call); a new fold that hides comments too (not asked).
+- **Call 10 (MOD-36) · A long description folds at about eight lines in the panel** → `task-description.tsx`
+  - Who: Maciej, 2026-10-15, dogfood call #10.
+  - Decision: the panel shows about eight of the description's lines (`8.5lh` of its own text, so half a line peeks under the fade, as round-1c frame 3's 8.6 does), then "Show more" with what's below the fold ("· 2 tasks · 1 email", as the frames draw it), "Show less" when open. The full page always shows all of it, and a short or empty description never offers either. The fold already existed (call 56); it now counts lines rather than 192 px, so it holds whatever the type size and leading.
+  - Why: a long description pushed the properties and the activity far down the panel.
+  - Rejected: a fixed pixel height (about nine lines at today's 14 px × 1.5, more or fewer as the type changes); folding on the full page.
+- **Call 11 (MOD-139) · "Recently", not "Lately"** → `project-panel.tsx`
+  - Who: Maciej, 2026-10-15, dogfood call #11.
+  - Decision: the project overview's list of what happened is headed "Recently".
+  - Why: the plainer word.
+  - Rejected: "Lately".
+- **Call 12 (MOD-123, MOD-124) · With every List group folded the panel shows the project, and a closed Backlog line stays closed** → `task-list-view.tsx` (`onShowsNothing`, `toggleBacklog`, the selection effect), `selection.ts` `backstopPick`, `panel-views.ts` `panelTaskOf`, `tasks-plan-view.tsx`; spec §9
+  - Who: Maciej, 2026-10-15, dogfood call #12.
+  - Decision: when no List row shows (every group that holds tasks folded), the panel shows what it shows with nothing selected: the project's overview inside a project, "Select a task" elsewhere. The selection itself isn't cleared, so the List and the page can't flip it between them (MOD-122). The page's backstop picks only a row the List shows (nothing when none shows), never a task the List hides. A closed "Backlog · n" line still opens for a selected task inside it (a search, a link, its status set to Backlog), except the line you just closed on it, until the selection moves; closing a line that holds the selection moves it to the row above the line, else to the first row still shown, else leaves it.
+  - Why (MOD-124's cause, confirmed by a test against the old rule): the backstop picked the scope's first task, which could sit in a closed Backlog line, and the List opens a line for a selected task inside it. That reopened the line you had just closed, and opened one by itself on a project whose first task is a Backlog one.
+  - Rejected: clearing the selection when nothing shows (the List clearing it is what looped in MOD-122); keeping the hidden task in the panel (MOD-123's "keep it as it is").
+- **Call 13 (MOD-109) · A multi-selection's panel title reads "4 tasks ▾"** → `right-panel.tsx` `title`, `panel-views.ts` `panelTitleOf`, `bulk-panel.tsx`; spec §4
+  - Who: Maciej, 2026-10-15, dogfood call #13.
+  - Decision: while several tasks are selected the title row reads the count ("4 tasks ▾"), and its ▾ still lists the panel's views with Details checked. The bulk panel's own "4 tasks" heading goes: round-2b frame 1 has the count only in the title row (it draws no ▾; the call keeps it). The override is a `RightPanel` prop any module's page can set.
+  - Why: "Details ▾" over "4 tasks" said the same thing twice, the wrong one first.
+  - Rejected: a title field in the panel registry (it holds metadata; the count is page state); dropping the ▾ as the frame draws it (the other views would be a step further).
+- **MOD-134 follow-up · An unset priority in the details draws the faint bars** → `task-detail-properties.tsx` `LevelValue`
+  - Who: the orchestrator's follow-up to Maciej's MOD-134 call (batch A), 2026-10-15.
+  - Decision: an unset Priority reads "Set priority" with the three bars all faint, as capture's pill draws it, and the menu's None shows them too. Energy keeps its own icon.
+  - Why: capture and the details drew the same unset priority two ways.
+  - Rejected: the flag.
 
 ## 2026-10-14 · People show their profile photo, initials as the fallback (dogfood MOD-96)
+
+status: current
 
 Screen-only, no migration: photos already live on `profiles.avatar_url` (a public URL in the public `avatars` bucket, set in Settings → Account) and reach Tasks through the member list (`listMembers` → `mapMember` → `toAssignees`). The kit's `PersonAvatar` draws them; this change gives the surfaces that dropped them (the capture's pills, its title tokens, the `@` menus, Settings → Teams' people) the photo, fills a non-square photo into the circle (`object-cover`), and re-reads the members when your own profile changes, so your new photo shows at once; a teammate's shows on the next members read (switching workspace or reopening the app).
 
@@ -13,6 +381,8 @@ Screen-only, no migration: photos already live on `profiles.avatar_url` (a publi
   - Rejected: call 43's initials only, for everyone, everywhere.
 
 ## 2026-10-14 · The task's actions move to the panel's title row (dogfood MOD-118 follow-up)
+
+status: current
 
 Screen-only, no migration. The prototype is [round-2b](../../.design/tasks-v3/prototypes/round-2b.html) frame 5 (`?frame=5`): the panel's `.rphead` reads "Details ▾ ……… ↗ ⋯", the full page's `.fphead` "← List · 3 of 7 ↑ ↓ | ⤡ ⋯", and `.dcrumb` holds only the crumbs and the handle.
 
@@ -28,6 +398,8 @@ Screen-only, no migration. The prototype is [round-2b](../../.design/tasks-v3/pr
   - Rejected: all four as icons (overflows once people are on the task, and squeezes an item's name), and the Focus toggle in ⋯ too (its state would hide in a menu).
 
 ## 2026-10-14 · Task details match the approved prototypes (dogfood MOD-116, MOD-114, MOD-118, MOD-115, MOD-119, MOD-95)
+
+status: current · supersedes: 2026-10-13 "TV-U13 Detail panel v3 + full" · by: 2026-10-16 "The Project view's ⋯,"
 
 The build had drifted from the HTML prototypes Maciej approved Tasks v3 by ([round-2b](../../.design/tasks-v3/prototypes/round-2b.html), the detail frames). Screen-only, no migration.
 
@@ -56,8 +428,11 @@ The build had drifted from the HTML prototypes Maciej approved Tasks v3 by ([rou
   - Decision: the title opens Project in the right panel (over an item stacked there, and during a multi-selection, until the cursor or the place moves); the ⋯ holds Project details and Statuses… (round-2b names nothing else). The title group starts at 10rem with its ⋯ and count; under 36rem Filter and Display are icons; narrower still, the controls wrap under the title.
   - Why: the project's details had no way in from the centre; at a 1024 px window with both side panels open the title collapsed to nothing.
   - Rejected: a new route or a separate "About" button, and squeezing the title before the controls give way.
+  - Superseded in part (2026-10-16, MOD-150): the ⋯ beside the title is gone; Statuses… is in the Project view's ⋯.
 
 ## 2026-10-14 · TV-POLISH-2 Tasks v3 polish batch 2 — the agent's choices (deferred to by Maciej)
+
+status: current · by: 2026-10-15 "One description editor, stored"
 
 Screen-only, no migration: the seven Tasks gaps the local walkthrough found (`docs/testing/tasks-v3-local.md` §3) and the quick no-migration lines of [docs/testing/tasks-v3-polish-deferred.md](../testing/tasks-v3-polish-deferred.md) whose recommendation held. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -116,6 +491,8 @@ Screen-only, no migration: the seven Tasks gaps the local walkthrough found (`do
 
 ## 2026-10-14 · TV-POLISH Tasks v3 polish batch — the agent's choices (deferred to by Maciej)
 
+status: current
+
 The one polish batch after the module's blocks (no migration): the known items from the orchestrator and the quick, safe lines of every checklist's "Polish later". What wasn't quick or needs a call is in [docs/testing/tasks-v3-polish-deferred.md](../testing/tasks-v3-polish-deferred.md). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
 - **PL-1 · The e2e specs run one at a time** → `playwright.config.ts` (`projects[e2e].workers = 1`)
@@ -160,6 +537,8 @@ The one polish batch after the module's blocks (no migration): the known items f
   - Rejected: making × act as Stop (a close button that keeps the dialog open reads as broken).
 
 ## 2026-10-14 · TV-U18 Native importers — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 35 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §15, §Assumptions #20; REPLAN 28, 35, 74; AC2.6, AC3.6, AC4.7; the engine from TV-D16) on the local stack, no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -211,6 +590,8 @@ Built in tasks-v3 block 35 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §15, �
 
 ## 2026-10-14 · AT-3 Attachments everywhere + Settings → Storage — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in attachments block 3 ([specs/attachments.md](../../specs/attachments.md) AT3-1–AT3-4; the "From AT-2" carry-forward) on the local stack, with migration `20261013272000_attachments_everywhere`. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **AT3D-1 · File marks join the shared store** → `sync/store.ts`, `sync/types.ts`, `runtime.web.ts` (SYNC_SOURCES), `features/tasks/live.ts`
@@ -256,6 +637,8 @@ Built in attachments block 3 ([specs/attachments.md](../../specs/attachments.md)
 
 ## 2026-10-14 · TV-H1 Home widgets for Tasks — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 32 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §18, AC4.5; decision 12 below; Chat's CH70 from the 🟠 box) on the local stack, no migration. Plain and functional on the existing grid: the widgets' own visual round comes after all modules (Maciej's call).
 
 - **H1-1 · One "Team" widget, with a slot Chat fills** → `ui/widgets/team-widget.tsx`, `dashboard/team-now.ts`
@@ -300,6 +683,8 @@ Built in tasks-v3 block 32 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §18, A
   - Rejected: adding the expressions to the small-caps allowlist.
 
 ## 2026-10-14 · TV-F8 Along the way, meeting divider, pace, In flight — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 24 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, AC8.6–8.8, AC8.10, AC3.4's line in Focus; REPLAN 10, 52, 57, 59a, 62a, 63, 64, call 5's reshape of TV-F4) on TV-F7's screen and TV-F6's one engine. No migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -360,6 +745,8 @@ Built in tasks-v3 block 24 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, AC
   - Rejected: plumbing the Now id into `capture-create.ts`.
 ## 2026-10-13 · TV-SEC1 The access check answers only for the caller unless called from a server function — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built as a follow-up data block (migration `20261013260000_access_check_caller`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
 - **SEC1-1 · Two forms of `can_access`: the caller's (three arguments) and the rules (four, server only)** → TV-SEC1
@@ -378,6 +765,8 @@ Built as a follow-up data block (migration `20261013260000_access_check_caller`)
   - Rejected: removing the assign warning; a caller's form for each helper (no client needs them).
 
 ## 2026-10-13 · TV-TL2 Timeline interactions — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 26 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §6, AC9.6–9.8; REPLAN 70, 68b, 71; research `.design/tasks-v3/research/timeline-competitors.md` §4–5; the carry-forwards from TV-TL1, TV-U12, TV-U15 and RF-1) on the local stack, no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -464,6 +853,8 @@ Built in tasks-v3 block 26 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §6, AC
 
 ## 2026-10-13 · TV-U13b Follow-ups from landed blocks — the agent's choices (deferred to by Maciej)
 
+status: current
+
 The orchestrator's follow-up block after TV-U12, TV-U13, TV-D12, TV-U15, TV-D16 and TV-U16 ([BUILD_ORDER.md](../../specs/BUILD_ORDER.md) "From TV-U13b"), built on the local stack with no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **U13b-1 · A selection dropped on Focus only adds; blocked ones go in and are named** → TV-U13b (`bulkQueue(ids, { mode: "add" })`)
@@ -493,6 +884,8 @@ The orchestrator's follow-up block after TV-U12, TV-U13, TV-D12, TV-U15, TV-D16 
   - Rejected: a separate `projects_get` tool, a shortened description in the list.
 
 ## 2026-10-13 · TV-U8 Saved views — the agent's choices (deferred to by Maciej)
+
+status: current · supersedes: 2026-10-08 "Tasks v2 calls answered: saved"
 
 Built in tasks-v3 block 21 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, AC11.1, AC4.8; REPLAN 29b–29e, 29d, §3's role table). Migration `20261013250000_task_views`. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -559,6 +952,8 @@ Built in tasks-v3 block 21 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, AC
 
 ## 2026-10-13 · TV-TL1 Timeline rebuild I — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 25 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §6; REPLAN 67–71, 68a, 46a, 48b; research `.design/tasks-v3/research/timeline-competitors.md`; prototype round-2a frames 4–5) on the local stack, no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
 - **TL1-1 · The bottom tray is gone now; "No date · n" shows the undated tasks as rows until TV-TL2** → `task-timeline-view.tsx`
@@ -619,6 +1014,8 @@ Built in tasks-v3 block 25 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §6; RE
 
 ## 2026-10-13 · TV-U16 Project overview, the Done prompt, departures — the agent's choices (deferred to by Maciej)
 
+status: current · by: 2026-10-16 "The Project view shares the ta"
+
 Built in tasks-v3 block 33 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, AC5.5–5.6's UI half, AC6.4, AC6.6; REPLAN 16, 17, 78; the carry-forwards from TV-U6, TV-U13, TV-D13, TV-D14 and TV-D15; migration `20261013240000_project_description_team_defaults`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **U16-1 · The overview reads top-down for someone opening a prepared project cold** → TV-U16 (`ui/project-panel.tsx`, `project-overview.ts`)
@@ -664,6 +1061,8 @@ Built in tasks-v3 block 33 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, AC
 - **Known limits (TV-U16, revisitable):** Files re-read only when the project's task list changes; the hours re-read when tracked totals move, not on every entry edit; the project's description isn't in MCP yet (TV-D16).
 
 ## 2026-10-13 · TV-D16 Agents and MCP v3 — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 31 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §12, §13's agent row, §Assumptions #14, #15, #20, #26; REPLAN 6, 7, 35, 51, 52, 74; migration `20261013220000_agents_imports_mcp`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change. The tool surface is in [docs/moduo-mcp-connector.md](../moduo-mcp-connector.md).
 
@@ -770,6 +1169,8 @@ Built in tasks-v3 block 31 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §12, �
 
 ## 2026-10-13 · TV-U12 Multi-select and the bottom-bar mode pattern — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 16 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §4, AC11.9, AC4.6; REPLAN 82, 82a, 82b, defaults a and e; prototype round-2b frame 1, Bulk). No migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **U12-1 · The keys stay as ratified, not as first typed** → TV-U12 (`use-bulk-actions.tsx`)
@@ -829,6 +1230,8 @@ Built in tasks-v3 block 16 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §4, AC
   - Rejected: re-deriving the List's groups in the page.
 
 ## 2026-10-13 · TV-D14 Time entries, the time report, Time & region — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 29 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §14, §Assumptions #17, #18, #26; REPLAN 75, 76, default f; migrations `20261013200000_user_preferences_time_region` and `20261013201000_time_entries_add`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -897,9 +1300,11 @@ Built in tasks-v3 block 29 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §14, �
   - Decision: deleting an account clears the person's notes on time entries in workspaces they don't own (counted in the preview as `time_notes_cleared`); the seconds stay in each task's total and the profile cascade forgets whose they were (TV-D3).
   - Why: §Assumptions #26; a note is the person's words.
   - Rejected: deleting the entries (teams would lose real time from their totals).
-- **Known limits (TV-D14, revisitable):** times on screen don't follow a saved zone that differs from the device's (D14-2); a second device learns a changed setting at its next sign-in or when the section opens; Intl week data is missing on some engines (then Monday).
+- **Known limits (TV-D14, revisitable):** times on screen don't follow a saved zone that differs from the device's (D14-2; since 2026-10-15 the counts of completions and tracked time do, dogfood call #29 at the top); a second device learns a changed setting at its next sign-in or when the section opens; Intl week data is missing on some engines (then Monday).
 
 ## 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 34 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §16, AC2–AC7 defaults, AC11.1; REPLAN 34, 9, 30, 61, 66, 48b). Migration `20261013230000_templates_starter` (local stack only). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -950,6 +1355,8 @@ Built in tasks-v3 block 34 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §16, A
   - Rejected: a Settings switch to "show the welcome again".
 
 ## 2026-10-13 · TV-U11 Board v3 — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 15 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §5, AC4.2, AC7.1, AC7.4, AC11.6; REPLAN 22, 22a, 53a, 53b, 85, 86, defaults n and o; research views-board-detail.md §1–6). No migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1005,6 +1412,8 @@ Built in tasks-v3 block 15 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §5, AC
   - Rejected: renaming the panel's landmark (the panel's semantics are right).
 
 ## 2026-10-13 · TV-U15 Upcoming, Inbox, My tasks, All (tasks-v3 block 20) — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 20 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §8, AC2.2, AC2.1, AC3.3, AC5.2, AC11.3, AC11.5; REPLAN 83, 84, 20, 20a, 29, 82b, defaults b, h, r–t; research views-list-upcoming.md §6–9; prototype round-2b frames 2, 3, 7). No migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1067,6 +1476,8 @@ Built in tasks-v3 block 20 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §8, AC
 
 ## 2026-10-13 · TV-D13 follow-up: who changes a team
 
+status: current · supersedes: 2026-10-11 "TV-D10 areas, projects, sectio", 2026-10-13 "TV-D13 Teams: routing, marks,"
+
 Migration `20261013210000_teams_access_fix` (redefines `teams_op_update` and `teams_op_remove_member` only); tests `supabase/tests/teams_access.test.sql`. Supersedes the "edits teams and their members" half of TV-D10's teams entry and D13-1's "change their people".
 
 - **D13-11 · A team's creator, the owner or an admin changes it** → TV-D13 follow-up (`teams_op_update`, `teams_op_remove_member`, `canManage` in `teams-panel.tsx`)
@@ -1081,6 +1492,8 @@ Migration `20261013210000_teams_access_fix` (redefines `teams_op_update` and `te
   - Rejected: default changes for managers only (it blocks a member setting up a new team's project); Edit on the new project alone (the redirect above).
 
 ## 2026-10-13 · TV-F7 Focus screen v3 — the agent's choices (deferred to by Maciej)
+
+status: current · by: 2026-10-16 "One way to name you (dogfood c"
 
 Built in tasks-v3 block 23 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, AC8.1–8.5, AC8.9; REPLAN 31, 61–66, 62a, 63, 65a; prototype round-2a frames 1–3) on TV-F6's one time engine. No migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -1172,6 +1585,8 @@ Built in tasks-v3 block 23 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, AC
 
 ## 2026-10-13 · TV-D13 Teams: routing, marks, settings — the agent's choices (deferred to by Maciej)
 
+status: current · by: 2026-10-13 "TV-D13 follow-up: who changes"
+
 Built in tasks-v3 block 28 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §1, §13, §15, §17, AC5.1's server half, AC5.2, AC5.6's server half, AC5.7; REPLAN 20, 20a, 54, 94, 95, defaults s and t; migrations `20261013150000_teams_routing` and `20261013170000_teams_mention_once`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **D13-1 · Routing grants no access** → TV-D13 (`can_access` unchanged for teams, `tasks_op_claim`)
@@ -1228,6 +1643,8 @@ Built in tasks-v3 block 28 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §1, §
   - Why: "nothing is orphaned" (§15); an Inbox nobody can open orphans its tasks.
   - Rejected: sending private projects to Recently deleted here (TV-U16's prompt decides).
 ## 2026-10-13 · TV-U10 List v3 — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 14 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §4, AC11.2–11.5, AC3.5, AC1.5; research views-list-upcoming.md §1–3, §9; defaults i–n). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1303,6 +1720,8 @@ Built in tasks-v3 block 14 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §4, AC
   - Rejected: —
 
 ## 2026-10-13 · TV-F6 Focus salvage + one time engine — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 22 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, §Assumptions #11, #26; REPLAN 62a, 63, 66, §6.10, round 3 §L; migrations `20261008235243_focus_runs` (#323's, history) and `20261013130000_focus_runs_v3`) on the local stack. Salvaged from #323 (`origin/t/maciej/tv-f2-queue-run`): the run's server record, cross-device takeover, claims, the run rules. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to change.
 
@@ -1394,6 +1813,8 @@ Built in tasks-v3 block 22 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §7, §
 - **Known limits (TV-F6, revisitable):** signing out inside Stop's Undo window leaves the run open until this device next signs in (it's ended then; teammates stop seeing it after 3 minutes); if Calendar's ▶ can't put the task on Up next, the run rules may move the session to the next lined-up task.
 
 ## 2026-10-13 · TV-D15 Templates and Duplicate project (tasks-v3 block 30) — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 30 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §15, AC4.4, AC7.2; REPLAN 9 and 79; §Assumptions #19 and #26). Migration `20261013160000_templates` (local stack only). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1492,6 +1913,8 @@ Built in tasks-v3 block 30 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §15, A
 
 ## 2026-10-13 · TV-U13 Detail panel v3 + full page (tasks-v3 block 17) — the agent's choices (deferred to by Maciej)
 
+status: current · by: 2026-10-14 "Task details match the approve"
+
 Built in tasks-v3 block 17 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §9, AC11.7–11.8, AC1.16, AC3.1, AC3.7; REPLAN 32, 56, 65a, 72a, 87, 88, 89, 20a, defaults p and q). Migration `20261013100000_comment_reactions_edits` (local stack only). Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **U13-1 · Who may comment, edit, delete and react: one item gate for every comment op, and for reading** → TV-U13 (`comments__item_level`), TV-D12 (re-cut `comments_op_add` and the comments read policy from the live catalog)
@@ -1546,6 +1969,8 @@ Built in tasks-v3 block 17 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §9, AC
   - Rejected: fixing each avatar consumer separately.
 
 ## 2026-10-13 · TV-D12 recurrence a–h, reminders, the notification table — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 27 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §2 "Reminders" and "Repeats", §13, §Assumptions #5, #16, #26; REPLAN 24, 27 a–i, 73, 80; migrations `20261013110000_notifications_v3`, `20261013111000_recurrence_moves_dst` `20261013140000_reminders_repeats_fixes` and `20261013145000_recurrence_edit_checks`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1637,6 +2062,8 @@ Built in tasks-v3 block 27 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §2 "Re
 
 ## 2026-10-13 · AT-2 on v3: the attachments section, toasts over dialogs, uploads in a read-only build — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Finished in tasks-v3 block 2 ([specs/attachments.md](../../specs/attachments.md) AT2-1–AT2-6, decisions 3, 7–11; REPLAN §8 L, #327) on the local stack. The pipeline's own decision is in [decisions/data.md](data.md) (2026-10-10 · AT-2). Each below is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **AT2V3-1 · The attachments section is one self-contained piece a panel places** → AT-2 (`attachments-section.tsx`), TV-U13, the full-page task (32)
@@ -1677,6 +2104,8 @@ Finished in tasks-v3 block 2 ([specs/attachments.md](../../specs/attachments.md)
 - **Deferred (server, a P1 ops block):** a re-begun, refused or dismissed upload leaves its old pending row counted in `storage__unsettled_bytes` until the 24 h sweep, and `attachments_op_delete` doesn't release it; an op that abandons one's own unfinished upload would free the space at once. Not needed for AT-2's ACs; noted in the 🟠 box ("From AT-2").
 
 ## 2026-10-11 · TV-D11b virtualization, the 10k fixture, the grant feed — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 12 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assumptions #7, #8, AC12.3, AC12.4; REPLAN 37 and §6.11; the TV-D11a deferrals; migration `20261011120000_tasks_sync_feed_search`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1737,6 +2166,8 @@ Built in tasks-v3 block 12 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assum
   - Rejected: virtualizing today's Timeline.
 
 ## 2026-10-11 · TV-U14 Capture v3 (tasks-v3 block 19) — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 19 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §10, AC10.1–10.5, AC10.8, AC5.1, AC5.4; REPLAN 33, 33a, 90, 90b, 91–94, 20a, default g; TV-U7 superseded). No migrations. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1799,6 +2230,8 @@ Built in tasks-v3 block 19 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §10, A
   - Rejected: the rich description editor in capture, and the "+n" overflow before the kit has it.
 ## 2026-10-11 · TV-D10-fix sessions, reminders and Waiting on behind the task's gate — the agent's choices (deferred to by Maciej)
 
+status: current
+
 A follow-up to TV-D10 ([specs/tasks-v3.md](../../specs/tasks-v3.md) block 10, §Assumptions #4, #24; REPLAN 24, 25, default d; migration `20261011110000_task_sessions_access`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **D10F-1 · One gate for a task, on every path** → TV-D10-fix (`tasks__visible` / `tasks__editable` for the caller, `tasks__visible_to` / `tasks__editable_to` for a given person), TV-D12, TV-D16
@@ -1827,6 +2260,8 @@ A follow-up to TV-D10 ([specs/tasks-v3.md](../../specs/tasks-v3.md) block 10, §
   - Why: a foreign key's SET NULL by a signed-in person (a profile or contact deleted for good) must not fail, and that's all the exception was for; trigger depth alone says nothing about who started the write.
   - Rejected: dropping the exception (those deletes would fail), and a session flag set by the system path (a foreign key action can't set one).
 ## 2026-10-11 · TV-U6 Sidebar v3 — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 13 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, §15, Edge cases "Structure moves"; REPLAN 13–16, 20, 29, 29a–e, 30, 78, 98; migration `20261011100000_projects_archive_trash`, #328's unapplied `20261009140000` renumbered and re-scoped) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1887,6 +2322,8 @@ Built in tasks-v3 block 13 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §3, §
   - Rejected: retracting notices on Undo (a second notice is noisier than a stale one), no Delete forever.
 
 ## 2026-10-11 · TV-D11a the shared store — the agent's choices (deferred to by Maciej)
+
+status: current · by: 2026-10-20 "A sign-out keeps what waits to"
 
 Built in tasks-v3 block 11 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assumptions #7, #27; REPLAN §6.6, §6.11, call 37, default g) on the local stack; no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -1961,6 +2398,8 @@ Built in tasks-v3 block 11 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assum
   - Why: no visible change where none was asked for; one roll-over per load as before.
   - Rejected: routing the export through the store (an export must be the server's complete answer at that moment, never a device copy that may be mid-sync).
 ## 2026-10-11 · TV-D10 areas, projects, sections, sessions, reminders, waiting, teams — the agent's choices (deferred to by Maciej)
+
+status: current · by: 2026-10-13 "TV-D13 follow-up: who changes"
 
 Built in tasks-v3 block 10 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assumptions #4, #12, #20, #24, #26, #27; REPLAN 13–20a, 24, 25, 54, 94, 95, default d; migrations `20261010180000_areas_projects_sections`, `20261010181000_task_sessions_reminders_waiting`, `20261010182000_teams`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -2043,6 +2482,8 @@ Built in tasks-v3 block 10 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assum
 
 ## 2026-10-10 · TV-D9 statuses, completion, dates — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 9 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assumptions #3, #4, #24, #26–#28; migrations `20261010170000_project_statuses`, `20261010171000_tasks_completion_due_on`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **D9-1 · Every project gets its own copy of the default statuses when it's made** → TV-D9 (`project_statuses__seed`, AFTER INSERT on `buckets`)
@@ -2118,6 +2559,8 @@ Built in tasks-v3 block 9 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assump
 
 ## 2026-10-10 · RF-1 References (tasks-v3 block 18) — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 18 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §10–11, Assumptions #13; GR-0 folded in and retired) with no migration. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **RF-1-1 · The entity-ref node grew into the Reference node in place** → RF-1 (`spine/references/reference-node.tsx`; `editor/entity-ref-node.tsx` re-exports it)
@@ -2167,6 +2610,8 @@ Built in tasks-v3 block 18 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §10–
   - Rejected: a reference RPC written here (reported instead).
 
 ## 2026-10-10 · TV-D8 server ops, registry, handles, recurrence, tolerance — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 5 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assumptions #1, #2, #5, #6, #9; migrations `20261010160001_tasks_ops_registry_handles`, `20261010161000_tasks_recurrence_server`) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -2247,6 +2692,8 @@ Built in tasks-v3 block 5 ([specs/tasks-v3.md](../../specs/tasks-v3.md) §Assump
   - Rejected: keeping a completion after Won't do (two answers for one cycle).
 ## 2026-10-10 · TV-U4 (tasks-v3 block 7): drag and drop — the agent's choices (deferred to by Maciej)
 
+status: current
+
 Built in tasks-v3 block 7 (#329 re-scoped; [specs/tasks-v3.md](../../specs/tasks-v3.md) AC11.4, AC13.3, default m, calls a, 20, 39, k) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
 - **U4-1 · Manual order lives in a project or the Inbox only; All, My tasks and the Queue's board never write a position** → TV-U4 (`src/features/tasks/order.ts`), TV-U10, TV-U11
@@ -2287,6 +2734,8 @@ Built in tasks-v3 block 7 (#329 re-scoped; [specs/tasks-v3.md](../../specs/tasks
 
 ## 2026-10-10 · DS-6 (tasks-v3 block 8): the north-star kit, the fix list and the lint guards
 
+status: current
+
 - **Group headers are sentence case as typed, never small caps** → DS-6 (`src/components/ui/group-header.tsx`, `NavSectionHeader`)
   - Who: agent's choice, deferred to by Maciej, 2026-10-10 (follows call 40 and both prototypes' `.ghead`).
   - Decision: `GroupHeader` (list groups, board columns, timeline lanes, Upcoming's days) and the rail's `NavSectionHeader` show the name as typed at 13 px medium with the count in the tertiary level; `Eyebrow` small caps stay for fixed chrome only.
@@ -2319,6 +2768,8 @@ Built in tasks-v3 block 7 (#329 re-scoped; [specs/tasks-v3.md](../../specs/tasks
   - Rejected: keeping `<Input type="time">` inside DateField (still the browser's own control).
 
 ## 2026-10-10 · TV-U2 (tasks-v3 block 6): toolbar, Filter, Display, search — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 6 (#330 re-scoped; [specs/tasks-v3.md](../../specs/tasks-v3.md) AC11.2–11.3, AC1.4, AC13.3) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -2359,6 +2810,8 @@ Built in tasks-v3 block 6 (#330 re-scoped; [specs/tasks-v3.md](../../specs/tasks
   - Rejected: half of m's copy without its button.
 
 ## 2026-10-10 · TV-P0 trust pass — the agent's choices (deferred to by Maciej)
+
+status: current
 
 Built in tasks-v3 block 3 ([specs/tasks-v3.md](../../specs/tasks-v3.md) AC1.3–1.12, 1.15–1.16) on the local stack. Each is the agent's choice, deferred to by Maciej: confirmed for building, open to revisit.
 
@@ -2429,6 +2882,8 @@ Built in tasks-v3 block 3 ([specs/tasks-v3.md](../../specs/tasks-v3.md) AC1.3–
   - Rejected: keeping the Tasks module mounted in the background (loads every task on every page).
 ## 2026-10-10 · SH-1 (tasks-v3 block 4): the shell's panel dropdown, capture registry and motion
 
+status: current
+
 - **⌘⇧K keeps capturing notes, events and contacts: provisional types until each module is rebuilt** → SH-1 (`src/lib/capture-registry.ts`, `features/{notes,calendar,contacts}/capture-type.tsx`)
   - Who: agent's choice, deferred to by Maciej, 2026-10-10 (confirmed for building; may be reconsidered).
   - Decision: Task is the type the capture opens as; Notes, Calendar and Contacts register the one-line captures ⌘⇧K already made with "/note", "/event", "/contact", now picked with ⌘2 / ⌘4 / ⌘6 or the type chip; "/note" in a title is just text (90b). With only Task registered, ⌘2–7 do nothing (proven by a test registry).
@@ -2462,6 +2917,8 @@ Built in tasks-v3 block 3 ([specs/tasks-v3.md](../../specs/tasks-v3.md) AC1.3–
 
 ## 2026-10-10 · TV-D5 finished (tasks-v3 block 1): a quiet refetch never runs the repeat catch-up
 
+status: current
+
 - **The client repeat catch-up runs after a full load only** → TV-D5 (`src/features/tasks/hooks/use-tasks-module.ts`, the `loadStamp` bump in `loadImpl`)
   - Who: agent's choice, deferred to by Maciej, 2026-10-10 (confirmed for building; may be reconsidered).
   - Decision: opening Tasks, a reload or a workspace switch reopens due repeats as before; coming back to the window or reconnecting refetches without it, unless that refetch is the first read of the workspace that worked (the app opened offline).
@@ -2470,10 +2927,14 @@ Built in tasks-v3 block 3 ([specs/tasks-v3.md](../../specs/tasks-v3.md) AC1.3–
 
 ## 2026-10-10 · Tasks v3 re-plan (calls 13–98, defaults a–u, §6)
 
+status: current
+
 [specs/tasks-v3.md](../../specs/tasks-v3.md) supersedes tasks-v2 as the plan of record and says only *what* to build; the entries below are the *why*. Source: [.design/tasks-v3/REPLAN.md](../../.design/tasks-v3/REPLAN.md) §8 (numbers are stable, never reused); calls 1–12 are in [.design/tasks-dogfood/RESEARCH-2026-10.md](../../.design/tasks-dogfood/RESEARCH-2026-10.md).
 Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at most. "Agent's choice, deferred to by Maciej" entries are confirmed for building and may be reconsidered.
 
 ### 2026-10-10 · Tasks v3 re-plan — structure (13–20a, 28, 87)
+
+status: current
 
 - **13 · The container is called "Project"** → TV-U6, TV-D10 (`buckets` keeps its name until TV-D7; MCP aliases kept)
   - Who: Maciej, 2026-10-09.
@@ -2532,6 +2993,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: leaving subtasks open.
 
 ### 2026-10-10 · Tasks v3 re-plan — statuses, dates, repeats (21–27, 53, 53a, 53b, 68b, 77)
+
+status: current
 
 - **21 · Four statuses; "Archive" on a task becomes "Won't do"** → TV-P0 (label), TV-D9, TV-D7 (value); superseded in part by 53/53a
   - Who: Maciej, 2026-10-09.
@@ -2600,6 +3063,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: keeping the `updated_at` guess.
 
 ### 2026-10-10 · Tasks v3 re-plan — navigation and views (29–30, 32, 82b–86, 88, 98)
+
+status: current · by: 2026-10-15 "The sidebar, views and the Fil"
 
 - **29 · The rail's smart views** → TV-U6
   - Who: Maciej, 2026-10-09 (order renamed by 61).
@@ -2679,6 +3144,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — shell and the right panel (48b, 72, 72a, 89, 96, 81)
 
+status: current
+
 - **48b · The layout is the product's skeleton** → SH-1, spec §19 (a founding rule, in Maciej's words)
   - Who: Maciej, 2026-10-10.
   - Decision: top bar global · middle the module · bottom bar the module's tools and each panel's toggle; left overview · centre surface · right context; no edge strips, rails or extra columns.
@@ -2711,6 +3178,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: blur-based transitions now (may return later on hovers and small interactions only, if it costs nothing).
 
 ### 2026-10-10 · Tasks v3 re-plan — Focus (10, 31, 57, 59, 59a, 60, 61–66)
+
+status: current
 
 - **10 · Calibrated estimates** → TV-F8
   - Who: Maciej, 2026-10-09.
@@ -2775,6 +3244,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — Timeline (67–71, 68a; 68b above)
 
+status: current
+
 - **67 · Rows follow the scope: projects across the workspace, tasks inside a project** → TV-TL1
   - Who: Maciej, 2026-10-10 (round 2b).
   - Decision: All/area → area headers then one row per project (bar, dated sections, progress line; expand ▸ to tasks), opening at Quarter; inside a project → the project row, sections and tasks, opening at Month; subtasks hidden by default; an optional "Due per week" count, on for students.
@@ -2807,6 +3278,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: a Gantt feature set.
 
 ### 2026-10-10 · Tasks v3 re-plan — capture, references, teams (33, 33a, 54–56, 90–95)
+
+status: current
 
 - **33 · Capture follows the app grammar exactly** → TV-U14, RF-1
   - Who: Maciej, 2026-10-10.
@@ -2871,6 +3344,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — agents, switching, onboarding (9, 34–36, 51, 52, 58, 79)
 
+status: current
+
 - **9 · Templates, the minimal version** → TV-D15
   - Who: Maciej, 2026-10-10 (re-asked "prove that this solves problems").
   - Decision: "Save as template" on a real task keeps the work (subtasks with details, tags, priority, estimate, dependencies, lasting links, dates as offsets) and drops the run (comments, time, done states, repeats, one-off links, files); the template task is the editor; "From template…" asks for one date; a small list in Settings → Tasks.
@@ -2913,6 +3388,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: Duplicate only, with project templates waiting for evidence.
 
 ### 2026-10-10 · Tasks v3 re-plan — the visual rules every module inherits (38–46a)
+
+status: current
 
 - **38 · Three readable text levels plus one decorative** → DS-6
   - Who: Maciej, 2026-10-10 (re-asked "won't fewer greys impair structure?").
@@ -2967,6 +3444,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — principles and ceilings (37, 47–50, 48a)
 
+status: current
+
 - **37 · A performance target: instant at 10,000 tasks** → TV-D11a, TV-D11b
   - Who: Maciej, 2026-10-09 ("a scale bar? what do you mean?").
   - Decision: opening a task, searching and switching views under ~200 ms in a 10,000-task workspace; a copy on the device, delta sync, open tasks first, server search, virtualized lists; each code layer evolves, consolidates or rebuilds per the table in REPLAN 37.
@@ -3000,6 +3479,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — gaps nobody had named (73–78, 80)
 
+status: current
+
 - **73 · Reminders reach you when Moduo is closed: desktop tray plus browser notifications** → TV-D12
   - Who: Maciej, 2026-10-10 (round 2c).
   - Decision: the desktop app keeps running in the menu bar when its window closes; opt-in browser notifications on the web; reminders fire in any workspace.
@@ -3032,6 +3513,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: per-feature notification rules.
 
 ### 2026-10-10 · Tasks v3 re-plan — defaults a–u (agent's choices, deferred to by Maciej: "I trust you with them"; confirmed for building; may be reconsidered)
+
+status: current
 
 - **a · Undo on every change** → TV-U4, TV-TL2, TV-U12
   - Decision: every change from a list, board, timeline, key or the bulk bar shows Undo for 8 s and ⌘Z works while it shows; creating many at once undoes as one; Undo never overwrites a teammate's later change.
@@ -3120,6 +3603,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — platform (REPLAN §6, the agent's technical calls under /s1)
 
+status: current
+
 - **§6.1 · Every create and every field edit is a server op** → TV-D8 (`tasks_op_create`, `tasks_op_update`), TV-D7 (raw grants revoked)
   - Who: agent (technical call, /s1 §6).
   - Decision: UI, ⌘⇧K, MCP, import and templates all go through ops that register the entity, re-register on rename, assign the handle and log activity.
@@ -3183,6 +3668,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
 ### 2026-10-10 · Tasks v3 re-plan — the six paused PRs reconciled (group L, 97, 98)
 
+status: current
+
 - **L · Verdicts for #315, #327, #330, #329, #328, #323** → blocks 1, 2, 6, 7, 13, 22–23
   - Who: agent's choices, deferred to by Maciej, 2026-10-10 (confirmed for building; may be reconsidered).
   - Decision: #315 (TV-D5) finish and merge first with a window-focus guard; #327 (AT-2) finish and merge; #330 (TV-U2), #329 (TV-U4) and #328 (TV-U6) re-scoped to the decided calls (83, 84, default m, 78, 30); #323 (TV-F2) closed and salvaged into TV-F6/F7, its unapplied `focus_runs` migration re-cut to Timer modes first.
@@ -3210,6 +3697,8 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   - Rejected: holding both until the spec landed.
 
 ### 2026-10-10 · Tasks v3 re-plan — carried from the research round (RESEARCH 1–8, 11, 12; decided 2026-10-09)
+
+status: current
 
 - **1 · "Complete but calm" replaces "quiet and minimal"** → spec §Scope, §19 (PRODUCT_BRIEF §7 edited when the spec lands)
   - Who: Maciej, 2026-10-09.
@@ -3265,6 +3754,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 ## Earlier entries (tasks-v2 and before)
 
 - **2026-10-09 · TV-U1: rows get fixed right-hand columns and quiet counts, completed tasks hide behind a "N completed · show" line, and board cards carry one meta line** (`specs/tasks-v2.md` block 9; no migration).
+  - status: current
   - **Row anatomy:** checkbox · title · quiet counts right after it (`# N` tags, subtasks done/total, blocked, repeats; muted, hidden at zero), then fixed columns: priority · [energy] · date · assignee · queue. Each cell has a set width (`w-icon-sm`, `w-19`, `w-icon`), so the columns line up at every density. `rowColumns` (`src/features/tasks/row-layout.ts`) decides them once per list, from the listed rows and their subtasks (expanding a parent never pops a column in): a column empty on every row collapses. Read-only, the queue column shows only when something is queued or claimed.
   - **One date column:** the scheduled time or the due date, whichever comes first by day; on the same day the scheduled time wins. A time today shows as the time; otherwise Today / Tomorrow / Yesterday, a weekday for the coming week, else the date. A clock marks a scheduled time; a passed one is the quiet drift emphasis. The tooltip names both dates. A click opens the editor for the date shown; `s` / `d` and the menu open either one in the same cell. An empty cell holds its place but isn't clickable.
   - **Tags are `# N`**, never chips (U1-2); their names are in the tooltip. Clicking a row's tag chip to filter is gone with the chips; the toolbar's tag filter stays until TV-U2's Filter. The bucket shows as dot + name text only where it isn't implied (Q1-3's rule), and it is still the bucket picker.
@@ -3281,6 +3771,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §6 · [src/features/tasks/row-layout.ts](../../src/features/tasks/row-layout.ts) · [src/features/tasks/completed.ts](../../src/features/tasks/completed.ts)
 
 - **2026-10-09 · TV-U3: the task detail panel follows the comp (rule C properties, the Time row, the queue toggle in the header), and comments live in it on shared spine pieces** (`specs/tasks-v2.md` block 10; no migration).
+  - status: current
   - **One view of the right panel, never the panel.** Tasks lists its right-panel views through `RightPanelSwitcher` (Details only today; TV-F4 adds In flight) with `hideWhenSingle`, so one view shows just its body; Contacts keeps its one-option header. Calendar, Notes and Email keep hosting the same panel as one of their views.
   - **Header:** the bucket breadcrumb is the bucket picker (the Bucket row is gone), a subtask's breadcrumb continues to its parent, then the queue toggle ("Queue" / "In queue", pressed when queued, `Q`) with a teammate's ringed claim avatar beside it, copy link (`/tasks?id=`, `PUBLIC_WEB_ORIGIN` on desktop), and ⋯: Duplicate, Detach from parent, Archive · won't do (Reopen when archived), Delete. The full-width queue button is gone (U3-3).
   - **Properties (rule C):** Status, Assignee, Priority, Due and Tags always; Energy, Scheduled, Time and Repeat once set, else one quiet line "+ Energy · Scheduled · Time · Repeat" where each name shows its row with the editor open (the row stays while the task is open, even if left empty). Values are `PropertyValue`s: a 14 px icon slot, no chevron, hover shows the field; view-only keeps them at full strength, inert. Skip occurrence moved into the Repeat menu; drift reads "passed" beside the Scheduled value; "Rescheduled N×" moved to the metadata line.
@@ -3293,6 +3784,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
 
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §9 · [src/features/tasks/ui/task-detail-panel.tsx](../../src/features/tasks/ui/task-detail-panel.tsx) · [src/features/spine/ui/comments-panel.tsx](../../src/features/spine/ui/comments-panel.tsx)
 - **2026-10-08 · TV-D5: Tasks is live over Supabase Realtime; your own edits hold teammates' changes back until they settle, and coming back to the app refetches** (`specs/tasks-v2.md` block 8, decision 10; migrations `20261008223000_tasks_realtime_publication.sql`, applied to production 2026-10-08, and `20261008224500_tasks_server_updated_at.sql`).
+  - status: current
   - **Published:** `tasks`, `buckets`, `task_queue`, `tags`, `tag_links`, `comments` join `supabase_realtime`. Inserts and updates reach only subscribers whose RLS lets them read the row; a delete reaches every subscriber of the table but carries only its uuid. `comments` is published for TV-U3 (no Tasks listener yet; TV-U3 landed without one, so TV-D11a owns it); `attachments` doesn't exist yet, so a data-lane block adds it (TV-D11a in the v3 build).
   - **One channel per workspace and person** (`tasks-db:<ws>:<me>`, `src/features/tasks/realtime.ts`), shared by every surface running `useTasksModule` and filtered by `workspace_id`. Like chat and notes it sits outside the runtime seam (NO-6).
   - **Merge rules** (`src/features/tasks/live.ts`): a change for a row we have lands only if its `updated_at` is newer (to the microsecond; Realtime and PostgREST format timestamps differently), and soft-deleted rows leave. While any of the module's own `runtime.tasks` calls is in flight, plus 1 s after (the echo usually trails the response), changes wait in a buffer and then land in order. So an echo never reverts an optimistic edit, and a row you just removed isn't put back by its insert's late echo. A stalled call can hold changes for 10 s at most. *Rejected: per-entity pending sets wired into every mutation (~20 call sites) — the runtime wrapper covers them all, including future ones.*
@@ -3303,6 +3795,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §12, decision 10 · probe: `supabase/probes/tasks-realtime.{stub,probe}.sql`
 
 - **2026-10-08 · TV-D3: tracked time is a log of entries; a save resent after a reload counts once, and saving time never puts back anyone's edit** (`specs/tasks-v2.md` block 5; migration `20261008225500_tasks_time_entries.sql`, applied to production 2026-10-09 as version `20261008221907`, after AT-1 and TV-D5's stamp, with Maciej's OK; then a rolled-back probe there as a workspace owner passed: a focus save, its resend answered `duplicate`, an adjustment and its Undo, a typed total, an unknown task `gone`, own rows only through RLS, the totals read, an old build's write as an adjustment, nothing else on the row changed, no activity rows; round-trip `supabase/probes/tasks-time.{stub,seed,probe}.sql` on the TV-D2 stub chain plus AT-1's migration, in both orders).
+  - status: current
   - **`task_time_entries`**: one row per focus or waiting stretch (who, when it ended, how long), per adjustment (signed), and one `legacy` row per task holding the total it had before (no person, no date). Written only by `tasks_op_track_time` and the old-build shim; each person reads only their own rows. Time ops write no `module_activity` rows (spec decision 5).
   - **A task's total** = every entry except waiting, never below zero. `tasks.time_spent_seconds` keeps it, so lists, the MCP task shape and old builds read the same number everywhere (D3-2). **`tasks_time_totals(workspace, since?)`** adds the caller's own share, their waiting time and their share since a time (legacy never counts there: D3-4); nobody can read anyone else's share.
   - **Saving time changes only the time.** The op writes `time_spent_seconds` (and bumps `updated_at`, as TV-F1's save did, so TV-D5's live updates, which apply a row only when it is newer, carry the new total) and nothing else on the row; the app takes the server's total from the answer, which already counts teammates' time. Edits can't carry the time column any more (`editableTaskFields` drops it), so no edit or re-save can put back a stale total.
@@ -3318,6 +3811,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §5 · probe: `supabase/probes/tasks-time.{seed,probe}.sql` · checklist [docs/testing/t-maciej-tv-d3-time-entries.md](../testing/t-maciej-tv-d3-time-entries.md)
 
 - **2026-10-08 · TV-D4: the app reads and writes my personal queue; claims show who else has a task lined up; "My tasks" joins the rail** (`specs/tasks-v2.md` block 7; no migration).
+  - status: current
   - **One queue in the app: mine.** The row/card toggle, `q`, the context menus, the detail panel button, the rail's Queue row, Focus, the Home Tasks widget and Calendar's tasks panel all use `task_queue` through `useTasksModule` (`queuedTasks`, `queuedTaskIds`, `queueClaims`, `queueCount`; `toggleQueue` / `addToQueue` / `removeFromQueue` / `moveQueuedToEnd` / `reorderQueue` / `captureToQueue`). The old `committedTasks`, `toggleCommit`, `rescheduleFromToday`, `commitNewTaskToday` and `commitOrderUpdates` are gone. The pure rules live in `src/features/tasks/queue.ts`.
   - **The new app no longer writes `committed_for` / `commit_order`.** Old desktop builds keep their own shared day list (their commits still land in the committer's queue through the TV-D2 shims), but what the new app queues doesn't show in an old build's "today". The columns go in TV-D7.
   - **Queue ops are sent one at a time, in the order they were made** (a promise chain in the hook), and only the newest answer is applied. Each op answers with my whole queue, so a later answer always includes the earlier ops, and pending optimistic edits aren't put back by an older answer. Ops on a task that's still saving (a `tmp-` id) are refused with "Still saving that task".
@@ -3331,6 +3825,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §1, §2 · [src/features/tasks/queue.ts](../../src/features/tasks/queue.ts)
 
 - **2026-10-08 · TV-T1 landed: one workspace tag store feeds every surface, and a tag can be created by name and attached before its task exists** (`specs/tasks-v2.md` block 6; no migration).
+  - status: current
   - **One store per workspace** (`src/features/tags/store.ts`, a module-level `useSyncExternalStore` store like TV-Q1's hidden buckets). Tasks, Calendar, Notes and Email (each its own `useTasksModule`), the note/email/contact/company tag rows and the contacts directory filter all read it, so a tag change shows everywhere at once (T1-1). Tag code moved out of `features/contacts` into `features/tags` (`store.ts`, `selectors.ts`, `hooks/use-entity-tags.ts`, `ui/entity-tag-row.tsx`).
   - **Reads seed it; writes are ops on top.** Each read hands in what it loaded, the part of the links it covered (all, some entity types, or one entity: a seed replaces only that part, and never a part a newer read already loaded) and when its request started. A write shows at once as an op over the loaded data; it stays on top until a read that started after it saved comes back, so a slow older read can't put back a change, and a failed write drops it with a toast on every surface. A read whose links hit the SCALE-1 row cap can't tell a removed link from one past the cap, so it doesn't count as having loaded its scope and leaves alone what full reads of single items or types loaded; it still refreshes tags, and no read brings back a link written after it started. Signing in as someone else (or out) empties the store (`attachTagUser`, from the AuthProvider).
   - **New tags get a client-generated uuid** (the runtime's `upsertTag` already accepted one), so there are no temp tag ids to swap and the "Still saving that tag" guard is gone: an attach waits for its tag's row, and writes to the same link, or to the same tag, run one after another.
@@ -3342,6 +3837,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §Assumptions 11 · [src/features/tags/store.ts](../../src/features/tags/store.ts) · tests [store.test.ts](../../src/features/tags/store.test.ts)
 
 - **2026-10-08 · TV-D2: each person has their own Queue, not tied to a date; the old day columns stay for old builds, and their commits land in the committer's queue** (`specs/tasks-v2.md` block 4; migration `20261008171500_tasks_personal_queue.sql`, applied to production 2026-10-08 after a drift check and a rolled-back dry run, then probed there; round-trip `supabase/probes/tasks-queue.{stub,seed,probe}.sql`).
+  - status: current
   - **`task_queue`** is one row per (person, task), ordered by `position` (`COLLATE "C"`, the app's fractional keys: 10 base-36 digits, 2^20 apart, so a client can mint an optimistic key between two). The server only writes clean keys and renumbers a person's queue when two neighbours run out of room. Writes go only through `tasks_op_queue_add` (`end`, or `top` for Calendar's "Start focus"), `_remove`, `_reorder` (after a task, or the top) and `_move_to_end`, each acting for `perm_actor_id()` (an API key: its creator), serialized per person by an advisory lock, and returning that person's queue. Add and remove are in the task's trail (`tasks.queue_add` / `tasks.queue_remove`: "queued this", "removed this from the queue"); moves aren't.
   - **Who sees what.** Anyone who can see a task can read who has it queued (claims, for TV-D4); the read policy and the ops' answers both drop a task you can no longer see. You can still remove your own row for it (quietly: its trail isn't yours to write in). `perm_enforce_write` is registered for INSERT/UPDATE only: removals follow someone else's change (a task completed, a member removed) that already passed its check, and a cascade must never fail on a person's queue.
   - **Leaving queues:** done, archived, deleted (soft or hard), or deleted together with its bucket; a removed member's queue in that workspace goes too (so nobody sees "In <name>'s queue" for a former member), and deleting an account empties every queue through the `profiles` cascade. Reopening, restoring, catch-up and moving or reassigning never touch queues.
@@ -3355,6 +3851,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §2, decision 4 · probe: `supabase/probes/tasks-queue.{stub,seed,probe}.sql`
 
 - **2026-10-08 · TV-D1 landed: task edits save field by field, a task has its own assignee, and owner_id is the creator again** (`specs/tasks-v2.md` block 3; migration `20261008150000_tasks_assignee_creator.sql`, applied to production 2026-10-08 after a rolled-back dry run, then probed there).
+  - status: current
   - **Edits send only what changed.** `patchTask` → `runtime.tasks.updateTask` sends the edited columns plus `updated_at` (`src/lib/task-rows.ts`), so one person's edit can't put back a field a teammate changed. Creation stays an upsert (`upsertTask`); re-saving a task that exists writes its editable fields only, never the creator or assignee. Undo writes back only what the undone action changed (a delete's Undo: `deleted_at`, and the subtasks' `parent_id`). Same-field conflicts stay last-writer-wins.
   - **`tasks.assignee_id`** (NULL = Unassigned, FK to `profiles` ON DELETE SET NULL) is backfilled from `owner_id` (an owner whose account is gone becomes Unassigned). `owner_id` is now the creator: whoever inserts the task (an API key: its creator), never changed afterwards. **Creator recovery:** a DF-9 `tasks.assigned` row logged within a minute of the task's `created_at` is the insert's own row, so its actor is the creator (production: 5 such tasks); a task reassigned later with no such row keeps `owner_id` as it was and gets **`creator_unknown = true`**, and the app leaves "Created by" out. Server-owned: clients can't change either column. **Limit:** an old-model "Assign to → Me" pickup logged nothing, so such a task now says it was created by whoever picked it up; nothing in the data can tell (no guessing, per the spec).
   - **Old builds keep working.** They read `owner_id` as the assignee and write it back. A BEFORE trigger (`assignee_and_creator_*`, named to run before `perm_enforce_write`) turns an `owner_id` change into an assignment and keeps the creator. They never send `assignee_id`, so its column default is the nil uuid: the insert trigger sees "not sent", maps the legacy `owner_id`, and a CHECK guarantees the placeholder is never stored. Known costs, until it updates: an old build *shows* the creator where it used to show the assignee, and it can't hand a task back to its creator (writing `owner_id` = the creator is no change, so nothing is assigned; it shows that person as the assignee anyway). Removed in TV-D7.
@@ -3366,6 +3863,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) · probe: `supabase/probes/tasks-assignee.{stub,seed,probe}.sql`
 
 - **2026-10-08 · TV-F1: Focus keeps time by the wall clock, survives reloads, and asks about away time** (`/s2` TV-F1).
+  - status: current
   - **One engine.** `src/features/focus/engine.ts` (pure model: `engine-core.ts`) replaces the tick-counting `tasks/focus-session-store.ts`. Elapsed time is `Date.now()` arithmetic; the 1 Hz tick only repaints and looks. TV-F2 builds the queue run on it, TV-D3 swaps its save path; neither changes the engine's API (bind, start, pause/resume, stop, pomodoro, resolve away, register a sink, flush, read the session).
   - **Persisted per person** in localStorage under `moduo:tasks:focus:<user id>`: outside the `moduo.*` keys Settings → Advanced → Reset local cache clears. The AuthProvider attaches the engine to whoever is signed in.
   - **One clock per device.** Only one tab runs the clock (credits, saves, alerts); other tabs mirror it and take over when you act in them, when that tab closes (pagehide hands it over), or after 75 s without a heartbeat. 75 s is under the 90 s away gap, so a takeover never reads as away. A tab that takes the clock reloads its task list before its first save, and a background tab never takes the clock just to save (its list could revert edits). The desktop webview always runs it. *Rejected:* Web Locks / BroadcastChannel leader election — more machinery for a web-only, two-tab case.
@@ -3383,6 +3881,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) §3, §5 · [src/features/focus/engine.ts](../../src/features/focus/engine.ts) · checklist [docs/testing/t-maciej-tv-f1-focus-engine.md](../testing/t-maciej-tv-f1-focus-engine.md)
 
 - **2026-10-08 · TV-Q1: the List leaves modified keys alone, a row's buttons keep Space/Enter, the bucket pill shows only where the bucket isn't implied, and deleting a bucket confirms, then commits when its Undo toast closes.**
+  - status: current
   - **Keys** (`src/features/tasks/ui/list-keys.ts`): the List ignores every ⌘/Ctrl/Alt combo except the ones it binds (today only ⌘⌫), so ⌘K, ⌘⇧K, ⌘1–7 and ⌘C/⌘V/⌘X always reach the app or the OS. Shift is not a bail-out (TV-U5 binds ⇧J/⇧K). Keys typed in a row's portaled popover or context menu never reach the List. Space/Enter on a row's own button activate that button; the selected row's title counts as the row (clicking it is how a row gets selected, and Chromium focuses a clicked button). Any List key pressed while focus sits on a row's button hands focus back to the List, and so does a mouse click on a row's button (Chromium focuses it; desktop WebKit doesn't), so the next Space/Enter acts on the selected row.
   - **Drag:** the row root is the only keyboard drag activator (`setActivatorNodeRef`), on List, Queue and Board. List and Queue rows aren't focusable, so they have no keyboard lift until TV-U5's ⌘↑/⌘↓; a focused Board card still lifts with Space.
   - **Bucket pill:** hidden in a single-bucket scope and when grouped by bucket (`showBucketPill`). The bucket popover stays mounted, so the `b` key still opens the bucket picker where the pill is hidden.
@@ -3391,6 +3890,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) (Q1-1–Q1-5)
 
 - **2026-10-08 · Tasks v2 calls answered: saved views are personal and synced; buckets get Archive, "Delete the tasks too" and a 30-day Recently deleted** (Maciej, answering the `/s1` open questions).
+  - status: current · by: 2026-10-13 "TV-U8 Saved views — the agent'"
   - **Saved views** ship in this wave (TV-U8). They're personal and sync across your devices (`task_views`, own rows). Sharing a view with the workspace comes later, on top of PERM sharing.
   - **Buckets** can be archived: hidden everywhere, restorable any time. Deleting one asks whether to move its tasks to Inbox or delete them too, and anything deleted (tasks, buckets, files) stays in **Recently deleted** for 30 days.
   - **Mike's rebuild** is the agent setup (Harness v2), not Tasks code, `runtime.web.ts`, migrations or the MCP function, so the Tasks blocks need no extra sequencing with him.
@@ -3398,6 +3898,7 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md)
 
 - **2026-10-07 · Tasks v2 planned: the team model, a personal Queue, Focus as a queue run** (`/s1` with Maciej + Mike, from the dogfood review).
+  - status: current
   - **Assignee:** one optional assignee (`tasks.assignee_id`, nullable = Unassigned); `owner_id` goes back to meaning the creator and becomes immutable. No multiple assignees — queue "claims" cover "who's on it".
   - **Queue:** personal and not tied to a date (`task_queue`), replacing the workspace-wide `committed_for`. A task leaves every queue when it's done, archived or deleted.
   - **Focus:** a *run* of your Queue. No Plan/Focus switch, pomodoro per run, `focus_runs` persisted, "In flight" for handed-off work.
@@ -3410,15 +3911,22 @@ Format (Maciej, 2026-10-10): who · decision · why · rejected, four lines at m
   → [specs/tasks-v2.md](../../specs/tasks-v2.md) · working notes: [.design/tasks-dogfood/REVIEW.md](../../.design/tasks-dogfood/REVIEW.md)
 
 - **2026-07-11 · DF-22: Tasks unifies to ONE app-level `DndContext`, but the Timeline deliberately keeps its own nested one.** The ratified scope was "one app-level DndContext; per-module contexts become `useDndMonitor` consumers." Applied to the List + Board (they now render as `dndMode="external"` monitor consumers so a center-pane task drag reaches the right-pane DF-8 hub → link). The **Timeline was left as a nested context** on purpose: its only dnd-kit draggable is the tray→axis chip, whose drop is pointer-derived and **requires `autoScroll={false}`** and a **keyboard-disabled** sensor — both genuinely conflict with the shared context the Board wants (autoScroll-on, sortable-keyboard), and the Timeline has no cross-pane drop target (bars are custom pointer engines, not dnd-kit). A nested context is isolated (the inner claims tray drags; the hub handler never sees them), so the Timeline is byte-for-byte unchanged and the tray→hub gesture is simply out of scope (marginal). The one shared collision (`appCollision`) must branch per surface to stay byte-for-byte: hub wins pointer-first over `link:*`, else **Board=`closestCorners`, Queue reorder=`closestCenter`, nest=`pointerFirstCollision`** — Queue must NOT use pointer-first (whole-row activator → off-center grabs make the dragged-rect-centre and the pointer diverge, changing the drop index). → `src/features/tasks/ui/tasks-plan-view.tsx`, `docs/gotchas.md §Drag-to-link`.
+  - status: current
 
 - **2026-07-03 · Tasks TL-3 timeline dependency creation landed — Timeline view complete.** The connector-dot gesture (AC8) on top of TL-1's arrow rendering. Block decisions: **(a)** **cycle drops are silent no-ops like self/duplicate** — `resolveConnectorDrop` rejects them pre-flight (no highlight, no write, no modal; mid-gesture is no place for an error), while the List picker's explicit cycle toast stays; **(b)** **done bars offer no connector dot** — a completed task can never block (`blockedTaskIds` counts open blockers only), so the gesture would draw an arrow with zero effect and no lock: an inert-affordance trap; **(c)** **connector drops re-hit-test at release**, not from move-time state (the TL-2 wheel-scroll lesson generalizes to every pointer-resolved target), and the browser's follow-up click is swallowed one-shot so no connector gesture doubles as a selection; **(d)** the gesture is pointerId-filtered with second-press teardown (multi-touch can't leak document listeners or ghost-commit), and its Escape cancel runs capture-first + consumes the key so it never also dismisses an open overlay; **(e)** beside-the-bar label clusters are drop targets too (`data-timeline-drop` on both; `data-timeline-bar` stays unique per task for e2e); **(f)** within-view dependency **removal** stays in the detail panel at v1, per spec. → [specs/tasks-timeline.md](../../specs/tasks-timeline.md)
+  - status: current
 
 - **2026-07-03 · Tasks TL-2 timeline drag interactions landed.** Bar move/edge-resize on a custom pointer engine, tray→axis on dnd-kit; every write rides the optimistic `patchTask`. Block decisions: **(a)** **drag deltas are DAY-anchored, never pixel-anchored** — the grabbed local day is recorded at pointerdown and the delta is `differenceInCalendarDays(pointerDay, grabDay)`, so a mid-drag axis-window origin shift (midnight tick, a collaborator extending the extent) can't displace the commit; it also clamps the delta to the window (no invisible off-canvas overshoot commits). **(b)** **The drop day is resolved from raw pointer coordinates against a rect measured AT DROP TIME**, with dnd-kit `autoScroll` disabled — a tracker that only computes on pointermove goes stale whenever the canvas moves under a stationary pointer (see the extended gotcha); a flick-drop with no tracked move falls back to activator+delta (pure travel with autoScroll off). **(c)** **`TaskDropTarget` ships `{type:"timeline-axis"}` (day-less), amending the spec's `timeline-day` sketch** — one droppable beats ~500 measured per-day rects; the day is derived, not carried (spec §Assumptions updated in place). **(d)** **`setBarEdge` never stores even a sub-day inversion** — the day-level clamp re-applied a clock time that could put `scheduledAt` after a same-day midnight `dueDate`; edges now clamp to the other edge's instant. **(e)** **A faded edge is grabbed at the solid span's open-side edge** — the interactive element is the solid span only (the fade extension is `pointer-events-none` paint, closing the invisible-hit-surface hole), so "drag the faded edge to set the missing date" = drag the solid span's edge on that side. **(f)** **Keyboard "drags" are disabled on pointer-resolved drop surfaces** (`useTaskDndSensors({keyboard:false})`) — a lift that can never commit is worse than none; the detail panel's Schedule/Due fields are the accessible path. **(g)** Optimistic **`tmp-` id tray chips are undraggable** until the create round-trip mints the real id (`patchTask`'s raw-upsert branch would send `tmp-…` to a uuid column — the same latent race exists for Board drags of just-captured cards, recorded as a known infra gap). **(h)** Cancelled drags are true no-ops on both engines: bar click-suppression arms only on the commit path (a stale flag ate the next click), and tray chips swallow the browser's click-after-drag so an aborted drop doesn't select. → [specs/tasks-timeline.md](../../specs/tasks-timeline.md)
+  - status: current
 
 - **2026-07-03 · Tasks TL-1 static timeline landed.** The third Plan view (List | Board | **Timeline**), riding existing data — no migration, no library. Block decisions: **(a)** **half-open bars never carry in-bar content** — whenever an edge fades (`mask-image` over the FADE_PX extension), the whole content cluster (checkbox + title + lock + drift dot) renders *beside* the bar past the fade; content sits inside only when both edges are solid and the bar is ≥110px. The mask can therefore never hide the check-off (validator catch). **(b)** **Bars are mouse-selection surfaces (Board parity)** — no `role="button"`/tabIndex on the bar container: a keyboard-focusable container was hijacking Enter/Space from the nested native CompleteToggle and doubling tab stops; the checkbox is the row's native keyboard stop and List stays the keyboard-first view. Timeline-specific keyboard nav is a deferred refinement. **(c)** **Lane rows sort by day, never pixel x** — a due-only bar's −80px fade offset is presentation; sorting on x reordered rows per zoom. **(d)** **The axis window clamps its dated extent per zoom** (±120/400/800 days around today) so one typo'd year (2126) can't render a century of ticks; bars past the cap fall off-axis until fixed. **(e)** **The viewport anchors to the date, not the pixel** — when `win.start` shifts at constant zoom (scope change, midnight rollover) scrollLeft is adjusted by the day delta; zoom/load recenter absolutely (the anchor effect is declared first so recenter wins). **(f)** The minute today-line tick memoizes geometry on the local **day** — the tick moves two style offsets, never recomputes the rollup. **(g)** Tray membership = undated + open + **not a nested subtask** (parent in scope covers it — List/Board parity); dated subtasks get their own bars per spec. **(h)** Zoom persists per workspace via the existing `lsKey` pattern (`timelineZoom`, Month default); lane collapse + tray state stay transient per mount. → [specs/tasks-timeline.md](../../specs/tasks-timeline.md)
+  - status: current
 
 - **2026-07-02 · Tasks Timeline view specced (light plan) — the "Gantt deferred" is un-deferred.** Third Plan-mode view on existing data (no migration, no library — custom bars + SVG arrows on dnd-kit/date-fns). Locked product grammar: **solid bar edge = known date, faded edge = unknown** (scheduled-only fades right, due-only fades left — no milestone diamonds); bucket swimlanes; bottom unscheduled tray (drop sets `scheduledAt` only, 09:00 local); drift stays the ambient dot, never red; light dependency-creation (connector-dot drag) ships in v1 as TL-3's cuttable half. → [specs/tasks-timeline.md](../../specs/tasks-timeline.md)
+  - status: current
 
 - **Subtasks are full tasks** (`parent_id`), exactly one level deep (a subtask is never a parent); hidden from top-level lists by default, individually committable, never invisible (render top-level if the parent is out of scope); deleting a parent promotes its subtasks. → [moduo-architecture-vocabulary.md](../moduo-architecture-vocabulary.md) · feature-spec §5b
+  - status: current
 
 - **Recurrence = one task row that cycles** (never a template spawning instances). → [moduo-architecture-vocabulary.md](../moduo-architecture-vocabulary.md) · feature-spec §5d
+  - status: current

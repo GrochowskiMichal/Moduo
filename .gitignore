@@ -44,11 +44,14 @@ yarn-error.*
 /android
 
 # tauri build/state
-src-tauri/target/
-src-tauri/gen/
-src-tauri/*.sqlite3
-src-tauri/*.redb
-src-tauri/*.redb.lock
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/*.sqlite3
+apps/desktop/src-tauri/*.redb
+apps/desktop/src-tauri/*.redb.lock
+
+# the native (GPUI) app's build output
+apps/native/target/
 
 # Supabase CLI per-machine state (update-check cache, `supabase link` output) — see docs/gotchas/supabase.md
 supabase/.temp/
@@ -59,9 +62,13 @@ supabase/.temp/
 !.claude/commands/
 !.claude/hooks/
 !.claude/settings.json
+!.claude/settings.lane.json
+!.claude/settings.implement.json
+!.claude/sandbox/
 !.claude/agents/
 !.claude/rules/
 !.claude/workflows/
+!.claude/routines/
 
 # design-sync (claude.ai/design) — transient build/verification state
 .ds-sync/
@@ -73,6 +80,10 @@ ds-bundle/
 .design-sync/ds-types/
 .design-sync/*.log
 .claude/SESSION_TITLE
+# The Moduo task this worktree's agent claimed (moduo-agent skill; /s3 reads it)
+.claude/MODUO_TASK
+# /release's one-time release approvals (guard-release.sh), never committed
+.claude/release-approved/
 
 # Email live-test credentials (EM-1 imap_live harness — MODUO_TEST_IMAP_CREDS_PATH)
 *.creds.json
@@ -89,7 +100,7 @@ main.mjs
 *.backup
 
 # desktop keychain fallback files (local login sessions — never commit)
-src-tauri/.moduo_keychain_*
+apps/desktop/src-tauri/.moduo_keychain_*
 
 # Cursor is not part of the harness (decisions/workflow.md, 2026-10-07)
 .cursor/
@@ -100,3 +111,23 @@ supabase/functions/.env
 # Playwright run output (e2e and visual)
 test-results/
 playwright-report/
+
+# Turborepo local cache
+.turbo/
+.wrangler/
+
+# Storybook static build (bun run build-storybook)
+storybook-static/
+
+# Deno writes a lock wherever it runs; the real one is supabase/functions/deno.lock.
+/deno.lock
+
+# Dossiers of the product lab (removed 2026-11-26): old local screenshots of seeded data, never source.
+.lab/
+# A/B rig results, transcripts and diffs (scripts/harness-ab/)
+.harness-ab/
+
+# Mail integration harness data (scripts/mail/test-server.sh)
+.mail-it/
+# The agent's local session and screenshots (scripts/agent/look.ts).
+/.auth/

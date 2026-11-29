@@ -1,0 +1,30 @@
+[package]
+name = "moduo-app"
+description = "The native Moduo desktop app."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+default-run = "moduo-app"
+
+[lints]
+workspace = true
+
+[dependencies]
+moduo-auth = { path = "../auth" }
+moduo-config = { path = "../config" }
+moduo-supabase = { path = "../supabase" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-store = { path = "../tasks-store" }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+moduo-ui = { workspace = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+moduo-ui = { workspace = true, features = ["test-support"] }
+moduo-supabase = { path = "../supabase", features = ["testing"] }

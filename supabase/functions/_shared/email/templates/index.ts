@@ -3,6 +3,11 @@
  * Each TX block adds its templates here — one line per kind — plus a fixture in
  * `fixtures.ts`, which feeds the tests and the Storybook gallery.
  *
+ * A queued email renders from its payload alone: never read the clock in a
+ * template (put every printed time in the payload). A retry with a different
+ * body reuses the Idempotency-Key and Resend refuses it (409, row failed); a
+ * copy change deployed while a row waits to retry does the same.
+ *
  * The renderer flattens and caps every string, but a name written into a
  * sentence or paragraph only gets the paragraph cap. Templates pass every
  * user-typed name through `singleLine(name, TEXT_LIMITS.name)` before placing it.
@@ -22,6 +27,7 @@ import {
   bookingHostGuestCancelledEmail,
   bookingHostNewEmail,
 } from "./booking.ts";
+import { type ChatWaitingData, chatWaitingEmail } from "./chat-waiting.ts";
 import { type OpsAlertData, opsAlertEmail } from "./ops-alert.ts";
 import {
   type TrialEndedData,
@@ -44,6 +50,7 @@ import {
 export { AUTH_CODE_VALID_MINUTES } from "./auth-code.ts";
 export { EMAIL_RUNBOOK_URL, OPS_ALERT_RECIPIENT, type OpsAlertData, parseOpsAlertPayload } from "./ops-alert.ts";
 export { BOOKING_QUEUED, BOOKING_SETTINGS_URL, type BookingEmailData, parseBookingPayload } from "./booking.ts";
+export { type ChatWaitingData, parseChatWaitingPayload } from "./chat-waiting.ts";
 export {
   MAC_DOWNLOAD_URL,
   parseWaitlistInvitePayload,
@@ -94,6 +101,7 @@ export interface EmailTemplateData {
   welcome: WelcomeData;
   trial_ending: TrialEndingData;
   trial_ended: TrialEndedData;
+  chat_waiting: ChatWaitingData;
 }
 
 export type BuiltEmailKind = keyof EmailTemplateData & EmailKind;
@@ -115,6 +123,7 @@ export const EMAIL_TEMPLATES: { [K in BuiltEmailKind]: (data: EmailTemplateData[
   welcome: welcomeEmail,
   trial_ending: trialEndingEmail,
   trial_ended: trialEndedEmail,
+  chat_waiting: chatWaitingEmail,
 };
 
 export const BUILT_EMAIL_KINDS = Object.keys(EMAIL_TEMPLATES) as BuiltEmailKind[];

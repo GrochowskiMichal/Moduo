@@ -38,21 +38,17 @@ import {
   ErasureError,
   erasureErrorMessage,
 } from "../_shared/account-erasure.ts";
+import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
 import { makeStripe, stripeSecretKeyConfigError } from "../_shared/billing.ts";
 import { postHogEraserFromEnv } from "../_shared/posthog-erasure.ts";
+import { withAppCors } from "../_shared/cors.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const CORS = { methods: "POST, OPTIONS", headers: "authorization, content-type" };
 
-const json = (body: unknown, init?: ResponseInit) =>
-  Response.json(body, { ...init, headers: { ...CORS, ...(init?.headers ?? {}) } });
+const json = (body: unknown, init?: ResponseInit) => Response.json(body, init);
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+Deno.serve(withAppCors(CORS, async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, { status: 405 });
 
   try {
@@ -62,14 +58,10 @@ Deno.serve(async (req: Request) => {
       { auth: { persistSession: false } },
     );
 
-    const authHeader = req.headers.get("Authorization");
-    if (!authHeader) return json({ error: "Unauthorized" }, { status: 401 });
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser(authHeader.replace("Bearer ", ""));
-    if (authError || !user) return json({ error: "Unauthorized" }, { status: 401 });
+    const caller = await verifiedPerson(supabase.auth, req.headers.get("Authorization"));
+    if (caller.kind === "app") return json(APP_TOKEN_REFUSAL, { status: 403 });
+    if (caller.kind !== "person") return json({ error: "Unauthorized" }, { status: 401 });
+    const user = caller.user;
 
     // supabase-js parses select() column strings at the type level, which can't be
     // checked against ErasureDb (TS2589), so only `from` is cast; storage and auth check.
@@ -104,4 +96,4 @@ Deno.serve(async (req: Request) => {
     }
     return json({ error: err instanceof Error ? err.message : "Internal error" }, { status: 500 });
   }
-});
+}));
