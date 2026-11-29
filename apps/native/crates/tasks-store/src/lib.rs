@@ -2,5 +2,6 @@
 //! holds one person's Tasks in one workspace. No GPUI: plain `cargo test`.
 
 pub mod device_copy;
+pub mod live;
 pub mod reads;
 pub mod store;

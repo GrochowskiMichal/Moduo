@@ -31,6 +31,7 @@ use moduo_sync_kernel::collection::{
 };
 use moduo_sync_kernel::landing::{now_ms, LandedRows, LandingRule, SyncRow};
 use moduo_sync_kernel::registry::{refcount, DisposeOpts, Hold, Holds, RegisteredStore};
+use moduo_sync_kernel::stamps::is_newer;
 use serde_json::{Map, Value};
 use tokio::sync::watch;
 
@@ -40,6 +41,7 @@ pub use snapshot::Snapshot;
 use crate::device_copy::{
     CopyMeta, CopyRow, CopyWrite, DeviceCopies, OutboxRow, TableWrite, Throttle, COPY_VERSION,
 };
+use crate::live::TasksLiveEvent;
 use crate::reads::SyncTable;
 
 /// The store's timing (\`StoreTiming\`, :337-367).
@@ -237,6 +239,8 @@ pub struct Store<S> {
     open_wanted: Rc<Cell<bool>>,
     /// The last hold went: the copy is written.
     stop_wanted: Rc<Cell<bool>>,
+    /// Realtime asked for a read (a rejoin, a project change): the next `run` makes it.
+    live_sync_wanted: Cell<bool>,
     /// The device copy went in (`store.ts` `hydrated ??= this.hydrate()`): every read awaits it.
     hydrated: tokio::sync::OnceCell<()>,
     /// Reads started, and the last one done (`u64::MAX`: stopped), so `sync_now` can wait for
@@ -290,6 +294,7 @@ impl<S: TasksServer> Store<S> {
             holds,
             open_wanted,
             stop_wanted,
+            live_sync_wanted: Cell::new(false),
             hydrated: tokio::sync::OnceCell::new(),
             sync_started: Cell::new(0),
             sync_done: watch::channel(0).0,
@@ -392,6 +397,10 @@ impl<S: TasksServer> Store<S> {
                 self.sync(sync::Kind::Open).await;
                 continue;
             }
+            if self.live_sync_wanted.replace(false) {
+                self.sync(sync::Kind::Quiet).await;
+                continue;
+            }
             let (queued, due) = {
                 let i = self.inner.borrow();
                 (
@@ -480,6 +489,65 @@ impl<S: TasksServer> Store<S> {
     }
 
     // ── What comes in from outside the reads ──────────────────────────────────
+
+    /// What Realtime heard (`store.ts` `onLive`): another workspace's row is ignored, a delete
+    /// forgets, an upsert lands by the live rule, and a project change or a rejoin asks `run` for
+    /// a read (an area shows while one of its projects does: it has no event of its own).
+    pub fn on_live(&self, event: TasksLiveEvent) {
+        if self.is_disposed() {
+            return;
+        }
+        match event {
+            TasksLiveEvent::Resync(_) => self.live_sync_wanted.set(true),
+            TasksLiveEvent::Access(change) => self.access_changed(change),
+            TasksLiveEvent::Change(table, change) => {
+                if let LiveChange::Upsert(row) = &change {
+                    let ws = row.get("workspace_id").and_then(Value::as_str);
+                    if ws.is_some_and(|ws| ws != self.workspace_id) {
+                        return;
+                    }
+                }
+                let table = table.sync_table();
+                if let (SyncTable::Queue, LiveChange::Upsert(row)) = (table, &change) {
+                    self.replace_queue_row(row);
+                }
+                self.apply_live(table, change);
+                if table == SyncTable::Buckets {
+                    self.live_sync_wanted.set(true);
+                }
+            }
+        }
+    }
+
+    /// A person has a task in their queue once (`mergeQueue`): a later-stamped row for the same
+    /// person and task replaces the held one, whose delete may come later or not at all.
+    fn replace_queue_row(&self, row: &Value) {
+        let field = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).map(str::to_string);
+        let (id, user, task) = (
+            field(row, "id"),
+            field(row, "user_id"),
+            field(row, "task_id"),
+        );
+        let stamp = field(row, "updated_at");
+        let mut i = self.inner.borrow_mut();
+        let Some(t) = i.tables.get_mut(&SyncTable::Queue) else {
+            return;
+        };
+        let older: Vec<String> = t
+            .rows()
+            .values()
+            .filter(|held| {
+                Some(held.id().to_string()) != id
+                    && field(&held.0, "user_id") == user
+                    && field(&held.0, "task_id") == task
+                    && is_newer(stamp.as_deref(), held.updated_at())
+            })
+            .map(|held| held.id().to_string())
+            .collect();
+        if !older.is_empty() {
+            t.forget(&older, None);
+        }
+    }
 
     /// A Realtime change (NT-7): lands only when the server stamped it later.
     pub fn apply_live(&self, table: SyncTable, change: LiveChange) {

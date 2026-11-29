@@ -17,13 +17,15 @@ moduo-sync-kernel = { path = "../sync-kernel" }
 # The desktop crate's choice (apps/desktop/src-tauri/Cargo.toml), exactly pinned.
 rusqlite = { version = "=0.36.0", features = ["bundled"] }
 moduo-contracts = { path = "../contracts" }
+moduo-realtime = { path = "../realtime" }
 moduo-supabase = { path = "../supabase" }
 serde_json = "1"
 tokio = { version = "1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
 moduo-auth = { path = "../auth" }
+moduo-realtime = { path = "../realtime", features = ["testing"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 url = "2"
