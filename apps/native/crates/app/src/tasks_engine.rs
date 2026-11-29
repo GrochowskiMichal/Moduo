@@ -1,0 +1,422 @@
+//! The running Tasks stores (NT-14): one per person and workspace, made with `Store::shared` and
+//! held for the session, with their live channels (`pump_live`), the auth refresh's new token
+//! (`token_refreshed`), and `network_changed` on wake.
+//!
+//! The traps this file exists for:
+//!   - **A Client call on the GPUI executor panics** (NT-8), and the store is not `Send` (`Rc`,
+//!     `RefCell`). So every store lives on one thread of its own, on a current-thread tokio runtime
+//!     with a `LocalSet`: its reads, writes and Realtime all run where tokio is. GPUI only sees
+//!     snapshots (a watch channel) and events (refusals); it sends commands.
+//!   - **Sign-out disposes without persisting**, and the waiting entries a running store holds
+//!     must reach the wipe first: every store publishes its waiting entries and handled ids into
+//!     `LiveOutboxes` on every change, stops publishing once disposed, and the entry is dropped
+//!     only after the wipe (`TasksData::with_live` reads it).
+//!   - **Offline retries are the caller's timer**: the store says how long (`retry_in_ms`), this
+//!     loop waits and calls `sync_now`. The status's retry click asks the same.
+//!   - **A machine that slept** has a socket that looks open: wall time jumping past monotonic time
+//!     is read as a wake, and each socket is checked at once (`network_changed`).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use jiff::tz::TimeZone;
+use moduo_supabase::Client;
+use moduo_sync_kernel::landing::now_ms;
+use moduo_sync_kernel::registry::{DisposeOpts, Hold, RegisteredStore};
+use moduo_tasks_store::device_copy::DeviceCopies;
+use moduo_tasks_store::live::{pump_live, token_refreshed, TasksLive};
+use moduo_tasks_store::store::{Snapshot, Store, StoreOptions, Timing};
+use moduo_ui::gpui::{App, Global};
+use tokio::sync::{mpsc, oneshot, watch, Notify};
+use tokio::task::{spawn_local, JoinHandle, LocalSet};
+
+use crate::tasks_data::LiveOutboxes;
+
+/// Where Realtime is and who joins it.
+#[derive(Clone)]
+pub struct LiveConfig {
+    pub url: String,
+    pub publishable_key: String,
+    pub access_token: Option<String>,
+}
+
+/// What a store tells the app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoreEvent {
+    /// A queued write the server refused: a toast, in the server's words.
+    Refused { title: String, why: String },
+}
+
+enum Cmd {
+    Open {
+        user: String,
+        workspace: String,
+        client: Client,
+        live: LiveConfig,
+        feed: watch::Sender<Arc<Snapshot>>,
+    },
+    SyncNow {
+        user: String,
+        workspace: String,
+    },
+    Token(String),
+    Wake,
+    SignOut {
+        user: String,
+        done: oneshot::Sender<()>,
+    },
+}
+
+/// The handle the app holds (a global): commands go to the stores' thread.
+#[derive(Clone)]
+pub struct TasksEngine {
+    tx: mpsc::UnboundedSender<Cmd>,
+    live: LiveOutboxes,
+}
+
+impl Global for TasksEngine {}
+
+impl TasksEngine {
+    /// Starts the stores' thread. Refusals arrive on the returned receiver.
+    pub fn start(live: LiveOutboxes) -> (Self, mpsc::UnboundedReceiver<StoreEvent>) {
+        Self::start_in(live, moduo_config::identity::current_data_dir())
+    }
+
+    /// As `start`, with the device copies under `data_dir` (tests pass a temporary folder;
+    /// `None` keeps no copy).
+    pub fn start_in(
+        live: LiveOutboxes,
+        data_dir: Option<PathBuf>,
+    ) -> (Self, mpsc::UnboundedReceiver<StoreEvent>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (events, events_rx) = mpsc::unbounded_channel();
+        let outboxes = live.clone();
+        let spawned = std::thread::Builder::new()
+            .name("moduo-tasks".into())
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                match runtime {
+                    Ok(rt) => LocalSet::new().block_on(&rt, serve(rx, events, outboxes, data_dir)),
+                    Err(e) => tracing::error!("the Tasks runtime didn't start: {e}"),
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::error!("the Tasks thread didn't start: {e}");
+        }
+        (Self { tx, live }, events_rx)
+    }
+
+    /// The store for this person and workspace (started on first open); its snapshots.
+    pub fn open(
+        &self,
+        user: &str,
+        workspace: &str,
+        client: Client,
+        live: LiveConfig,
+    ) -> watch::Receiver<Arc<Snapshot>> {
+        let (feed, rx) = watch::channel(Arc::new(Snapshot::default()));
+        let _ = self.tx.send(Cmd::Open {
+            user: user.into(),
+            workspace: workspace.into(),
+            client,
+            live,
+            feed,
+        });
+        rx
+    }
+
+    /// Read the server now (the status's retry click).
+    pub fn sync_now(&self, user: &str, workspace: &str) {
+        let _ = self.tx.send(Cmd::SyncNow {
+            user: user.into(),
+            workspace: workspace.into(),
+        });
+    }
+
+    /// The auth refresh's new access token, for every open channel and later join.
+    pub fn token_refreshed(&self, token: &str) {
+        let _ = self.tx.send(Cmd::Token(token.into()));
+    }
+
+    /// The network changed or the machine woke.
+    pub fn network_changed(&self) {
+        let _ = self.tx.send(Cmd::Wake);
+    }
+
+    /// Sign-out: this person's stores are disposed without persisting. Resolves once they are;
+    /// their published outboxes stay for the wipe (`forget_outboxes` after it).
+    pub fn sign_out(&self, user: &str) -> oneshot::Receiver<()> {
+        let (done, rx) = oneshot::channel();
+        let _ = self.tx.send(Cmd::SignOut {
+            user: user.into(),
+            done,
+        });
+        rx
+    }
+
+    /// The wipe is done: drop what this person's stores published.
+    pub fn forget_outboxes(&self, user: &str) {
+        self.live.stopped_user(user);
+    }
+}
+
+/// The engine, when the app runs one (never in tests).
+pub fn engine(cx: &App) -> Option<TasksEngine> {
+    cx.try_global::<TasksEngine>().cloned()
+}
+
+struct Running {
+    store: Rc<Store<Client>>,
+    wake: Rc<Notify>,
+    tasks: Vec<JoinHandle<()>>,
+    _hold: Hold,
+}
+
+#[derive(Default)]
+struct Engine {
+    stores: HashMap<(String, String), Running>,
+    sockets: HashMap<String, moduo_realtime::Client>,
+    data_dir: Option<PathBuf>,
+}
+
+async fn serve(
+    mut rx: mpsc::UnboundedReceiver<Cmd>,
+    events: mpsc::UnboundedSender<StoreEvent>,
+    live: LiveOutboxes,
+    data_dir: Option<PathBuf>,
+) {
+    let engine = Rc::new(RefCell::new(Engine {
+        data_dir,
+        ..Engine::default()
+    }));
+    let (wake_tx, mut wake_rx) = mpsc::unbounded_channel::<()>();
+    let _watch = spawn_local(watch_for_wake(wake_tx));
+    loop {
+        let cmd = tokio::select! {
+            cmd = rx.recv() => match cmd { Some(c) => c, None => break },
+            Some(()) = wake_rx.recv() => Cmd::Wake,
+        };
+        match cmd {
+            Cmd::Open {
+                user,
+                workspace,
+                client,
+                live: config,
+                feed,
+            } => open(
+                &engine, &events, &live, user, workspace, client, config, feed,
+            ),
+            Cmd::SyncNow { user, workspace } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let (store, wake) = (r.store.clone(), r.wake.clone());
+                    spawn_local(async move {
+                        store.sync_now().await;
+                        wake.notify_one();
+                    });
+                }
+            }
+            Cmd::Token(token) => {
+                for socket in engine.borrow().sockets.values() {
+                    token_refreshed(socket, &token);
+                }
+            }
+            Cmd::Wake => {
+                let e = engine.borrow();
+                for socket in e.sockets.values() {
+                    socket.network_changed();
+                }
+                for r in e.stores.values() {
+                    r.wake.notify_one();
+                }
+            }
+            Cmd::SignOut { user, done } => {
+                let mut e = engine.borrow_mut();
+                let keys: Vec<_> = e.stores.keys().filter(|k| k.0 == user).cloned().collect();
+                for key in keys {
+                    if let Some(r) = e.stores.remove(&key) {
+                        r.store.dispose(DisposeOpts {
+                            persist: false,
+                            erase: false,
+                        });
+                        for t in r.tasks {
+                            t.abort();
+                        }
+                    }
+                }
+                e.sockets.remove(&user);
+                let _ = done.send(());
+            }
+        }
+    }
+}
+
+/// Wall time running ahead of monotonic time: the machine slept.
+async fn watch_for_wake(tx: mpsc::UnboundedSender<()>) {
+    const TICK: Duration = Duration::from_secs(5);
+    let (mut mono, mut wall) = (Instant::now(), SystemTime::now());
+    loop {
+        tokio::time::sleep(TICK).await;
+        let (m, w) = (Instant::now(), SystemTime::now());
+        let slept = w
+            .duration_since(wall)
+            .unwrap_or_default()
+            .saturating_sub(m.duration_since(mono));
+        if slept > Duration::from_secs(10) && tx.send(()).is_err() {
+            return;
+        }
+        (mono, wall) = (m, w);
+    }
+}
+
+fn publish(live: &LiveOutboxes, store: &Store<Client>, user: &str, workspace: &str) {
+    // A disposed store holds nothing: publishing that would hide what waits from the wipe.
+    if store.is_disposed() {
+        return;
+    }
+    live.publish(
+        user,
+        workspace,
+        store.waiting_entries(),
+        store.handled_ids(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn open(
+    engine: &Rc<RefCell<Engine>>,
+    events: &mpsc::UnboundedSender<StoreEvent>,
+    live: &LiveOutboxes,
+    user: String,
+    workspace: String,
+    client: Client,
+    config: LiveConfig,
+    feed: watch::Sender<Arc<Snapshot>>,
+) {
+    let key = (user.clone(), workspace.clone());
+    let mut e = engine.borrow_mut();
+    if let Some(r) = e.stores.get_mut(&key) {
+        let (store, wake) = (r.store.clone(), r.wake.clone());
+        // A reopen replaces its feed: the forwards whose app side went away have ended.
+        r.tasks.retain(|t| !t.is_finished());
+        r.tasks
+            .push(spawn_local(forward(store, feed, live.clone())));
+        wake.notify_one();
+        return;
+    }
+    let socket = e
+        .sockets
+        .entry(user.clone())
+        .or_insert_with(|| {
+            moduo_realtime::Client::connect(
+                moduo_realtime::Config::new(&config.url, &config.publishable_key),
+                config.access_token.clone(),
+            )
+        })
+        .clone();
+    let store = Store::shared(
+        client,
+        &user,
+        &workspace,
+        StoreOptions {
+            copies: e.data_dir.clone().map(|d| Rc::new(DeviceCopies::open(d))),
+            timing: Timing::default(),
+            tz: TimeZone::system(),
+            clock: None,
+        },
+    );
+    let hold = store.acquire();
+    let wake = Rc::new(Notify::new());
+    let mut channels = TasksLive::open(&socket, &workspace, &user);
+    let pump = {
+        let (store, wake) = (store.clone(), wake.clone());
+        spawn_local(async move {
+            pump_live(&store, &mut channels).await;
+            wake.notify_one();
+        })
+    };
+    let driver = spawn_local(drive(
+        store.clone(),
+        wake.clone(),
+        events.clone(),
+        live.clone(),
+    ));
+    let feeder = spawn_local(forward(store.clone(), feed, live.clone()));
+    e.stores.insert(
+        key,
+        Running {
+            store,
+            wake,
+            tasks: vec![pump, driver, feeder],
+            _hold: hold,
+        },
+    );
+}
+
+/// Every snapshot to the app; the outbox to `LiveOutboxes` on each change.
+async fn forward(store: Rc<Store<Client>>, feed: watch::Sender<Arc<Snapshot>>, live: LiveOutboxes) {
+    let mut sub = store.subscribe();
+    let (user, workspace) = {
+        let s = store.snapshot();
+        (s.user_id.clone(), s.workspace_id.clone())
+    };
+    loop {
+        let snap = sub.borrow_and_update().clone();
+        publish(&live, &store, &user, &workspace);
+        if feed.send(snap).is_err() || store.is_disposed() {
+            return;
+        }
+        if sub.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Does what the store asked, sends refusals on, and keeps the offline retry and the copy's
+/// write on time.
+async fn drive(
+    store: Rc<Store<Client>>,
+    wake: Rc<Notify>,
+    events: mpsc::UnboundedSender<StoreEvent>,
+    live: LiveOutboxes,
+) {
+    let (user, workspace) = {
+        let s = store.snapshot();
+        (s.user_id.clone(), s.workspace_id.clone())
+    };
+    // A live change lands through the pump, not here: its copy write is timed from here too.
+    let mut changes = store.subscribe();
+    loop {
+        if store.is_disposed() {
+            return;
+        }
+        store.run().await;
+        publish(&live, &store, &user, &workspace);
+        for r in store.take_refusals() {
+            let _ = events.send(StoreEvent::Refused {
+                title: r.title,
+                why: r.why,
+            });
+        }
+        let retry = store.retry_in_ms();
+        let persist = store
+            .persist_due_at()
+            .map(|at| u64::try_from((at - now_ms()).max(0)).unwrap_or(0));
+        let wait = retry.into_iter().chain(persist).min().unwrap_or(60_000);
+        let retry_due = retry.is_some_and(|r| r <= wait);
+        tokio::select! {
+            () = wake.notified() => {}
+            Ok(()) = changes.changed() => {}
+            () = tokio::time::sleep(Duration::from_millis(wait)) => {
+                if retry_due {
+                    store.sync_now().await;
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
-//! The List host for the All place (`task-list-view.tsx`, NT-13): every top-level live task as a flat,
-//! read-only, virtualised list; only the rows near the view are built (`VirtualStack`).
+//! The List host (`task-list-view.tsx`, NT-13; places NT-14): the place's top-level tasks as a flat,
+//! read-only, virtualised list; only the rows near the view are built (`VirtualStack`). The place
+//! picks the rows (`plan-body.tsx` :111-197): the Inbox, a project (archived too), My tasks, All.
 //!
 //! The traps this file exists for:
 //!   - **GPUI redraws a whole entity on `notify`.** The list is the one entity; rows are plain
@@ -16,6 +17,7 @@ use std::sync::Arc;
 
 use moduo_contracts::model::Task;
 use moduo_tasks_core::derived::{TasksData, TasksSelectors, TasksTables};
+use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::gpui::{div, prelude::*, Context, Window};
@@ -37,6 +39,7 @@ struct Kept {
 
 pub struct TaskList {
     snapshot: Arc<Snapshot>,
+    place: String,
     clock: Clock,
     selectors: TasksSelectors,
     kept: HashMap<String, Kept>,
@@ -50,6 +53,7 @@ impl TaskList {
     pub fn new(snapshot: Arc<Snapshot>, clock: Clock) -> Self {
         let mut list = Self {
             snapshot,
+            place: "all".into(),
             clock,
             selectors: TasksSelectors::default(),
             kept: HashMap::new(),
@@ -70,6 +74,20 @@ impl TaskList {
         self.snapshot = snapshot;
         self.rebuild();
         cx.notify();
+    }
+
+    /// Another place: its rows.
+    pub fn set_place(&mut self, place: &str, cx: &mut Context<Self>) {
+        if place == self.place {
+            return;
+        }
+        self.place = place.into();
+        self.rebuild();
+        cx.notify();
+    }
+
+    pub fn place(&self) -> &str {
+        &self.place
     }
 
     /// A new day or a new clock setting: every date reads again.
@@ -106,23 +124,7 @@ impl TaskList {
     }
 
     fn data(&self) -> Arc<TasksData> {
-        let s = &self.snapshot;
-        let tables = Arc::new(TasksTables {
-            tasks: s.tasks.clone(),
-            buckets: s.buckets.clone(),
-            archived_tasks: s.archived_tasks.clone(),
-            archived_buckets: s.archived_buckets.clone(),
-            relations: s.relations.clone(),
-            statuses: s.statuses.clone(),
-            areas: s.areas.clone(),
-            queue: s.queue.clone(),
-            kept: Arc::default(),
-            reminders: s.reminders.clone(),
-            offline: s.offline,
-        });
-        let user = Some(s.user_id.clone()).filter(|u| !u.is_empty());
-        let workspace = Some(s.workspace_id.clone()).filter(|w| !w.is_empty());
-        self.selectors.tasks_data_of(&tables, &user, &workspace)
+        data_of(&self.selectors, &self.snapshot)
     }
 
     fn rebuild(&mut self) {
@@ -138,12 +140,7 @@ impl TaskList {
             .iter()
             .map(|x| (x.id.as_str(), x.name.as_str()))
             .collect();
-        let shown: Vec<Task> = data
-            .live_tasks
-            .iter()
-            .filter(|t| t.parent_id.is_none())
-            .cloned()
-            .collect();
+        let shown = rows_of(&data, &self.place, user_of(&s));
         let mut kept = HashMap::with_capacity(shown.len());
         let mut rows = Vec::with_capacity(shown.len());
         for task in &shown {
@@ -207,6 +204,71 @@ impl TaskList {
         };
         self.columns = row_columns(&shown, &ctx);
     }
+}
+
+/// The top-level tasks a place lists.
+fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
+    let top = |t: &&Task| t.parent_id.is_none();
+    let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
+    match place {
+        "all" => data.live_tasks.iter().filter(top).cloned().collect(),
+        "mine" => {
+            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            my_tasks_scope(&top, user)
+        }
+        // Focus and Upcoming bring their own content (NT-40, NT-36); the passing places come later.
+        "today" | "upcoming" | "wontdo" | "archived" | "trash" | "templates" | "new-view" => {
+            Vec::new()
+        }
+        "inbox" => match inbox {
+            Some(id) => data
+                .live_tasks
+                .iter()
+                .filter(top)
+                .filter(|t| t.bucket_id == id)
+                .cloned()
+                .collect(),
+            // A new workspace's Inbox doesn't exist until first opened: nothing yet.
+            None => Vec::new(),
+        },
+        project => data
+            .live_tasks
+            .iter()
+            .chain(data.archived_tasks.iter())
+            .filter(top)
+            .filter(|t| t.bucket_id == project)
+            .cloned()
+            .collect(),
+    }
+}
+
+/// The top-level tasks a place lists, from a snapshot (the frame's counts and tests read it).
+pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Task> {
+    let data = data_of(&TasksSelectors::default(), snapshot);
+    rows_of(&data, place, user_of(snapshot))
+}
+
+fn user_of(s: &Snapshot) -> Option<&str> {
+    Some(s.user_id.as_str()).filter(|u| !u.is_empty())
+}
+
+fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
+    let tables = Arc::new(TasksTables {
+        tasks: s.tasks.clone(),
+        buckets: s.buckets.clone(),
+        archived_tasks: s.archived_tasks.clone(),
+        archived_buckets: s.archived_buckets.clone(),
+        relations: s.relations.clone(),
+        statuses: s.statuses.clone(),
+        areas: s.areas.clone(),
+        queue: s.queue.clone(),
+        kept: Arc::default(),
+        reminders: s.reminders.clone(),
+        offline: s.offline,
+    });
+    let user = Some(s.user_id.clone()).filter(|u| !u.is_empty());
+    let workspace = Some(s.workspace_id.clone()).filter(|w| !w.is_empty());
+    selectors.tasks_data_of(&tables, &user, &workspace)
 }
 
 impl Render for TaskList {

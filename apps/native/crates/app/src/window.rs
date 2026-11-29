@@ -105,6 +105,13 @@ impl Shell {
             Arc::new(SystemClock),
         ));
         let client = Client::new(&backend.url, &backend.publishable_key, auth.clone());
+        // The Tasks stores read and listen through the same session (NT-14).
+        cx.set_global(crate::tasks_frame::TasksConnection {
+            client: client.clone(),
+            auth: auth.clone(),
+            url: backend.url.clone(),
+            publishable_key: backend.publishable_key.clone(),
+        });
         // Without a data folder nothing is remembered (never a shared temp folder).
         let Some(data_dir) = moduo_config::identity::current_data_dir() else {
             return;
@@ -156,10 +163,18 @@ impl Shell {
                         shell.show_sign_in(auth.clone(), client.clone(), store.clone(), window, cx);
                         cx.notify();
                         let s = s.clone();
-                        crate::runtime::spawn_io(
-                            cx,
-                            async move { session::log_out(&s, || {}).await },
-                        )
+                        // The stores stop without writing; what they hold waits for the wipe.
+                        let engine = crate::tasks_engine::engine(cx);
+                        let stopped = engine.as_ref().map(|e| e.sign_out(&s.user_id));
+                        crate::runtime::spawn_io(cx, async move {
+                            if let Some(stopped) = stopped {
+                                let _ = stopped.await;
+                            }
+                            session::log_out(&s, || {}).await;
+                            if let Some(e) = engine {
+                                e.forget_outboxes(&s.user_id);
+                            }
+                        })
                         .detach();
                     },
                 ));
@@ -179,8 +194,23 @@ impl Shell {
         let mut events = s.auth.subscribe();
         let user = s.user_id.clone();
         let check = s.clone();
-        let account =
-            crate::runtime::spawn_io(cx, async move { session::check_account(&check).await });
+        let engine = crate::tasks_engine::engine(cx);
+        let account = crate::runtime::spawn_io(cx, async move {
+            // A deleted account: the stores stop without writing before the device is cleared.
+            let (stopper, who) = (engine.clone(), check.user_id.clone());
+            let gone = session::check_account_with(&check, || async move {
+                if let Some(e) = stopper {
+                    let _ = e.sign_out(&who).await;
+                }
+            })
+            .await;
+            if gone == AccountCheck::Gone {
+                if let Some(e) = engine {
+                    e.forget_outboxes(&check.user_id);
+                }
+            }
+            gone
+        });
         cx.spawn_in(window, async move |this, cx| {
             if account.await == AccountCheck::Gone {
                 let _ = this.update_in(cx, |shell, window, cx| {
@@ -201,20 +231,28 @@ impl Shell {
                 match ev {
                     Ok(AuthEvent::SignedOut { forced: true }) => {
                         let _ = this.update_in(cx, |shell, window, cx| {
-                            session::forced_sign_out(&s, || {});
                             shell.back_to_sign_in(&s, window, cx);
+                            end_tasks(s.clone(), cx);
                         });
                         return;
                     }
                     Ok(AuthEvent::SignedOut { forced: false }) => return,
                     Ok(AuthEvent::SignedIn(n)) if n.user.id != user => return,
+                    // Open channels get the new token now; later joins carry it.
+                    Ok(AuthEvent::Refreshed(n)) => {
+                        let _ = cx.update(|_, cx| {
+                            if let Some(e) = crate::tasks_engine::engine(cx) {
+                                e.token_refreshed(&n.access_token);
+                            }
+                        });
+                    }
                     // A lagging receiver reads the session again: gone means it was ended.
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_))
                         if s.auth.session().is_none() =>
                     {
                         let _ = this.update_in(cx, |shell, window, cx| {
-                            session::forced_sign_out(&s, || {});
                             shell.back_to_sign_in(&s, window, cx);
+                            end_tasks(s.clone(), cx);
                         });
                         return;
                     }
@@ -226,11 +264,17 @@ impl Shell {
         .detach();
     }
 
+    /// A sign-out without Log out (forced, or the account is gone): the stores stop without
+    /// writing, the device is cleared, then what they published is dropped.
     fn back_to_sign_in(&mut self, s: &Session, window: &mut Window, cx: &mut Context<Self>) {
         // Only while this session's person is still on screen (never a newer session's).
         let shown = self.gate.as_ref().map(|g| g.read(cx).user_id().to_string());
         if shown.as_deref() != Some(s.user_id.as_str()) {
             return;
+        }
+        // Ended on this device with the screen, so the sign-in screen's restore finds nobody.
+        if session::is_current(s) {
+            s.auth.end_local();
         }
         self.show_sign_in(
             s.auth.clone(),
@@ -241,6 +285,23 @@ impl Shell {
         );
         cx.notify();
     }
+}
+
+/// A forced sign-out: the stores stop without writing, then the device is cleared (keeping what
+/// waits), then what they published is dropped.
+fn end_tasks(s: Arc<Session>, cx: &mut App) {
+    let engine = crate::tasks_engine::engine(cx);
+    let stopped = engine.as_ref().map(|e| e.sign_out(&s.user_id));
+    crate::runtime::spawn_io(cx, async move {
+        if let Some(stopped) = stopped {
+            let _ = stopped.await;
+        }
+        session::forced_sign_out(&s, || {});
+        if let Some(e) = engine {
+            e.forget_outboxes(&s.user_id);
+        }
+    })
+    .detach();
 }
 
 impl Render for Shell {

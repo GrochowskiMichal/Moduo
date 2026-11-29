@@ -32,6 +32,7 @@ vocab!(TaskViewScope { All = "all", Mine = "mine", Upcoming = "upcoming", Projec
 vocab!(TaskViewIdDimension { Assignee = "assignee", Creator = "creator", Team = "team", Tag = "tag", Project = "project" });
 vocab!(TaskViewWordDimension { Status = "status", Completed = "completed", Priority = "priority", Energy = "energy", Due = "due", Scheduled = "scheduled", Queued = "queued", Blocked = "blocked", Waiting = "waiting", Recurring = "recurring", Subtasks = "subtasks", Attachments = "attachments" });
 vocab!(AttachmentStatus { Pending = "pending", Ready = "ready", Failed = "failed" });
+vocab!(LabelColor { Blue = "blue", Green = "green", Amber = "amber", Red = "red", Violet = "violet", Teal = "teal", Pink = "pink", Gray = "gray" }; lax Gray);
 
 /// Every vocabulary, by its name in tasks-native.json.
 pub const VOCABULARIES: &[(&str, &[&str])] = &[
@@ -137,6 +138,12 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
         ],
     ),
     ("attachment_statuses", &["pending", "ready", "failed"]),
+    (
+        "label_colors",
+        &[
+            "blue", "green", "amber", "red", "violet", "teal", "pink", "gray",
+        ],
+    ),
 ];
 
 /// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
@@ -174,6 +181,7 @@ pub const ENUM_WORDS: &[(&str, crate::WordsFn)] = &[
     ("task_view_id_dimensions", TaskViewIdDimension::words),
     ("task_view_word_dimensions", TaskViewWordDimension::words),
     ("attachment_statuses", AttachmentStatus::words),
+    ("label_colors", LabelColor::words),
 ];
 
 /// Every lax reader, applied (the drift test holds unknown input to LAX).
@@ -203,6 +211,7 @@ pub const LAX_READERS: &[(&str, crate::ReadFn)] = &[
         AccessChangeResource::normalize(s).as_str()
     }),
     ("relation_kinds", |s| RelationKind::normalize(s).as_str()),
+    ("label_colors", |s| LabelColor::normalize(s).as_str()),
 ];
 
 /// The lax readers' fallbacks, by vocabulary.
@@ -218,4 +227,5 @@ pub const LAX: &[(&str, &str)] = &[
     ("task_waiting_kinds", "text"),
     ("access_change_resources", "workspace"),
     ("relation_kinds", "references"),
+    ("label_colors", "gray"),
 ];

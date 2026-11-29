@@ -12,6 +12,8 @@ pub mod session;
 pub mod signin;
 pub mod sync_status;
 pub mod tasks_data;
+pub mod tasks_engine;
+pub mod tasks_frame;
 pub mod window;
 pub mod workspaces;
 
@@ -58,10 +60,32 @@ pub fn run() {
         prefs::init(cx, &data_dir);
         panels::init(cx, &data_dir);
         let device_data = session::DeviceDataRegistry::default();
-        // The Tasks copy: sign-out counts what waits in it and keeps that (NT-8).
+        // The Tasks copy and the running stores' outboxes: sign-out counts what waits in both
+        // and keeps that (NT-8).
+        let outboxes = tasks_data::LiveOutboxes::default();
         if let Some(copies) = moduo_tasks_store::device_copy::DeviceCopies::for_this_build() {
-            device_data.register(std::sync::Arc::new(tasks_data::TasksData::new(copies)));
+            device_data.register(std::sync::Arc::new(tasks_data::TasksData::with_live(
+                copies,
+                outboxes.clone(),
+            )));
         }
+        // The Tasks stores run on a thread of their own; a refused write becomes a toast.
+        let (engine, mut refusals) = tasks_engine::TasksEngine::start(outboxes);
+        cx.set_global(engine);
+        cx.spawn(async move |cx| {
+            while let Some(tasks_engine::StoreEvent::Refused { title, why }) = refusals.recv().await
+            {
+                cx.update(|cx| {
+                    moduo_ui::primitives::toast(
+                        cx,
+                        moduo_ui::primitives::Toast::new(title)
+                            .description(why)
+                            .kind(moduo_ui::primitives::ToastKind::Error),
+                    );
+                });
+            }
+        })
+        .detach();
         cx.set_global(device_data);
         cx.set_global(sync_status::TasksSync::default());
         runtime::init(cx);

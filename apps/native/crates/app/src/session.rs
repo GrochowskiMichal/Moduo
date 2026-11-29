@@ -114,6 +114,16 @@ pub enum AccountCheck {
 
 /// Reads the person's profile; a deleted account is signed out.
 pub async fn check_account(s: &Session) -> AccountCheck {
+    check_account_with(s, || async {}).await
+}
+
+/// As `check_account`; a deleted account's session ends, then `stop` runs and is awaited (the
+/// Tasks stores stop without writing) before the device is cleared.
+pub async fn check_account_with<F, Fut>(s: &Session, stop: F) -> AccountCheck
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
     let read = s
         .client
         .from("profiles")
@@ -126,6 +136,7 @@ pub async fn check_account(s: &Session) -> AccountCheck {
         Err(Error::NotFound) if is_current(s) => {
             // The account is gone, so its token is too: nothing to tell the server.
             s.auth.end_local();
+            stop().await;
             clear_device(s);
             AccountCheck::Gone
         }
