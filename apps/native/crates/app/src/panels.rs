@@ -110,6 +110,8 @@ pub struct PanelsShell {
     center: FocusHandle,
     /// The module's left and centre panes (empty until a module brings them).
     panes: Option<(AnyView, AnyView)>,
+    /// The module's right pane (Tasks: the task detail).
+    right: Option<AnyView>,
 }
 
 impl PanelsShell {
@@ -125,12 +127,19 @@ impl PanelsShell {
             layouts,
             center: cx.focus_handle(),
             panes: None,
+            right: None,
         }
     }
 
     /// The module's rail and centre.
     pub fn with_panes(mut self, left: AnyView, center: AnyView) -> Self {
         self.panes = Some((left, center));
+        self
+    }
+
+    /// The module's right pane.
+    pub fn with_right(mut self, right: AnyView) -> Self {
+        self.right = Some(right);
         self
     }
 
@@ -213,7 +222,7 @@ impl Render for PanelsShell {
                     .size(px(layout.right))
                     .min(px(RIGHT_MIN))
                     .visible(layout.right_open)
-                    .child(pane("panel-right", "Right panel", cx)),
+                    .child(pane("panel-right", "Right panel", cx).children(self.right.clone())),
             )
             .on_resize(move |widths, _, cx| {
                 let (first, last) = (widths.first().copied(), widths.last().copied());
