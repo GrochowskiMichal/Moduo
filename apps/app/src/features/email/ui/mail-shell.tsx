@@ -638,6 +638,7 @@ export function MailShell({
     onCloseReaderSlot,
     onOpenSubscriptions,
     onRetryAccount,
+    onConnect,
     otherState: (st) => (
       <MailListStateView
         state={st}

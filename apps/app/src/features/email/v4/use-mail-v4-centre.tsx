@@ -39,11 +39,12 @@ import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { formatRowTime, upcoming, upcomingDay } from "../ui/mail-row-model";
 import { MAIL_TRIAGE_TOAST, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
-import type { mailListState } from "../ui/mail-states";
+import type { MailConnectProvider, mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
 import { dragActions } from "./drag-actions";
 import { useV4Drag } from "./drag-state";
+import { V4FirstRunPage } from "./first-run";
 import { groupDomainFor, ungroupFor } from "./grouped-senders";
 import { keyText } from "./keys-platform";
 import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
@@ -130,6 +131,8 @@ export type MailV4CentreArgs = {
   onCloseReaderSlot?: () => void;
   onOpenSubscriptions?: () => void;
   onRetryAccount?: (accountId: string) => void;
+  /** First run's connect dialog, opened on the provider picked (MV4-13). */
+  onConnect?: (provider: MailConnectProvider) => void;
   /** Today's empty state for a place (no account, an empty folder). */
   otherState: (
     state: Exclude<ReturnType<typeof mailListState>, { kind: "rows" } | { kind: "first_sync" }>,
@@ -285,6 +288,14 @@ function readFailed(a: MailV4CentreArgs): boolean {
 function clearLabel(a: MailV4CentreArgs): string {
   if (a.display.inbox !== "tabs") return "Inbox";
   return a.state.kind === "tab_clear" ? a.state.tabLabel : "Personal";
+}
+
+/** No account yet (MV4-13): first run once the store has loaded, never before (a person
+ *  with accounts would see it flash). */
+function firstRunBody(a: MailV4CentreArgs): V4CentreBody | null {
+  if (a.accounts.length > 0 || a.state.kind !== "no_accounts") return null;
+  if (a.store.getState().counts === null) return { kind: "loading" };
+  return { kind: "first", node: <V4FirstRunPage store={a.store} onConnect={a.onConnect} /> };
 }
 
 function body(
@@ -555,7 +566,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),
         }
       : null,
-    body: body(a, clear, place),
+    body: firstRunBody(a) ?? body(a, clear, place),
     lines: (
       <>
         {headLines(a)}

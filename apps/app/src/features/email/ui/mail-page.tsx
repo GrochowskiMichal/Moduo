@@ -408,6 +408,9 @@ export function MailPage({
     prefill?: MailtoPrefill,
     messageId?: string,
   ) => {
+    // v4's first run: New (the bar's, c, ⌘N) opens Connect (§11, A).
+    if (v4 && accounts.length === 0 && store.getState().counts)
+      return setConnect({ reconnect: null });
     const spec = session ? await specFor(kind, threadId, messageId) : null;
     if (!session || !spec) return;
     // v4: a reply opens under its conversation, opened in place in Full (r from the list).
@@ -665,7 +668,7 @@ export function MailPage({
     world: v4r.world,
     base: sidePanel,
     day: v4r.day,
-    idleToday: aside?.first === null,
+    idleToday: aside?.first === null || accounts.length === 0,
     todayEvents,
     spine,
     done: (id) => void shell.current?.act("done", [id]),

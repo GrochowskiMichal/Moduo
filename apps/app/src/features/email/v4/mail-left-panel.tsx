@@ -127,9 +127,13 @@ export function MailLeftPanel({
     active: currentKey === mailViewKey(view),
     onSelect: () => onSelect(view),
   });
+  // First run (no account yet): the places without counts, no Accounts or Saved
+  // searches (§1, AC65).
+  const first = !loading && accounts.length === 0;
+  const n = (count: number | undefined) => (first ? undefined : count);
   const inbox = counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
   const draftCount = drafts(counts, mailboxes);
-  const due = c.followupsDue ?? 0;
+  const due = first ? 0 : (c.followupsDue ?? 0);
   const shown = railAccounts(accounts);
   return (
     <div data-mail-pane="rail" className="flex h-full min-h-0 flex-col gap-3">
@@ -144,15 +148,15 @@ export function MailLeftPanel({
           <NavRow
             label="Inbox"
             icon={<Inbox aria-hidden />}
-            count={inbox}
-            countLabel={`${inbox} unread`}
+            count={n(inbox)}
+            countLabel={first ? undefined : `${inbox} unread`}
             {...place(INBOX)}
           />
           {screenerOn ? (
             <NavRow
               label="New senders"
               icon={<UserPlus aria-hidden />}
-              count={c.newSenders}
+              count={n(c.newSenders)}
               {...place({ kind: "new_senders" })}
             />
           ) : null}
@@ -160,27 +164,27 @@ export function MailLeftPanel({
             <NavRow
               label="Set aside"
               icon={<Archive aria-hidden />}
-              count={c.setAside}
+              count={n(c.setAside)}
               {...place({ kind: "set_aside" })}
             />
           ) : null}
           <NavRow
             label="Snoozed"
             icon={<Clock aria-hidden />}
-            count={c.snoozed}
+            count={n(c.snoozed)}
             {...place({ kind: "snoozed" })}
           />
           <NavRow
             label="Follow-ups"
             icon={<Reply aria-hidden />}
-            count={c.followups}
+            count={n(c.followups)}
             indicator={due > 0 ? <DueDot due={due} /> : undefined}
             {...place({ kind: "followups" })}
           />
           <NavRow
             label="Drafts"
             icon={<FileText aria-hidden />}
-            count={draftCount}
+            count={n(draftCount)}
             {...place(DRAFTS)}
           />
           <NavRow label="Sent" icon={<Send aria-hidden />} {...place(SENT)} />
@@ -225,7 +229,7 @@ export function MailLeftPanel({
             </section>
           ) : null}
 
-          {!loading && savedSearches.length > 0 ? (
+          {!loading && !first && savedSearches.length > 0 ? (
             <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
               <NavSectionHeader label="Saved searches" />
               {savedSearches.map((s) => (

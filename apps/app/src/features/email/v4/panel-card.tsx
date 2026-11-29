@@ -6,7 +6,7 @@
 // here: the task made opens in Task (its failure says so with Retry), the note made in
 // Note on Notes' own editor.
 
-import { ArrowLeft, PanelRightClose } from "lucide-react";
+import { ArrowLeft, PanelRightClose, WifiOff } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -36,8 +36,9 @@ import type { MailWho } from "../reader/who-card";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { groupSenderFor } from "./grouped-senders";
+import { offlineNow } from "./offline";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
-import { PanelBody } from "./panel-kit";
+import { PanelBanner, PanelBody } from "./panel-kit";
 import {
   dayHeading,
   dayHours,
@@ -505,6 +506,11 @@ function todayView(c: ViewsCtx) {
   const hours = dayHours(events);
   return (
     <PanelBody view="today">
+      {offlineNow() ? (
+        <PanelBanner icon={<WifiOff aria-hidden />}>
+          Offline, showing what's on this computer
+        </PanelBanner>
+      ) : null}
       <TodayDayGrid
         heading={dayHeading(c.nowMs)}
         note={dayNote(events, c.nowMs, c.nowMs)}

@@ -29,8 +29,10 @@ export type V4CentreBody =
   | { kind: "loading" }
   | { kind: "rows"; arriving?: boolean }
   | { kind: "clear"; facts: V4ClearFacts }
-  /** Today's empty states (no account, an empty place) as the shell draws them. */
-  | { kind: "other"; node: ReactNode };
+  /** Today's empty states (an empty place) as the shell draws them. */
+  | { kind: "other"; node: ReactNode }
+  /** First run (MV4-13): the whole card, no header or lines. */
+  | { kind: "first"; node: ReactNode };
 
 export type MailV4CentreProps = {
   title: string;
@@ -90,7 +92,7 @@ function ListBody(p: MailV4CentreProps) {
   if (p.search?.items) return <SearchBody {...p} search={p.search} />;
   if (p.body.kind === "loading") return <V4SkeletonRows density={p.ctx.density} />;
   if (p.body.kind === "clear") return <V4ClearState facts={p.body.facts} />;
-  if (p.body.kind === "other")
+  if (p.body.kind === "other" || p.body.kind === "first")
     return <div className="flex min-h-0 flex-1 items-center justify-center p-4">{p.body.node}</div>;
   const note = p.note ? (
     <p className="px-(--panel-pad) py-3 text-sm text-subtle-foreground">{p.note}</p>
@@ -179,6 +181,13 @@ function Header(p: MailV4CentreProps) {
 }
 
 export function MailV4Centre(p: MailV4CentreProps) {
+  if (p.body.kind === "first")
+    return (
+      <div data-mail-layout="first-run" className="flex h-full min-h-0 w-full min-w-0">
+        {p.body.node}
+        {p.children}
+      </div>
+    );
   if (p.aside)
     return (
       <div data-mail-layout="set-aside" className="flex h-full min-h-0 w-full min-w-0">
