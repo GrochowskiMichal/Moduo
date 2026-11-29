@@ -12,7 +12,7 @@
  *   1. `--fixture <file.json>`: a saved list, for a dry run that never calls Supabase.
  *   2. SUPABASE_ACCESS_TOKEN set: GET https://api.supabase.com/v1/projects/{ref}/functions
  *      (the CI path; the token only goes into the Authorization header).
- *   3. Otherwise `supabase functions list --project-ref <ref> -o json`, on the CLI's own
+ *   3. Otherwise `supabase functions list --remote=<ref> -o json`, on the CLI's own
  *      login (`supabase login`).
  *
  * Exit codes: 0 clean · 1 drift (an orphan, a repo folder named like an integration's
@@ -99,16 +99,13 @@ async function fromManagementApi(projectRef: string): Promise<unknown> {
 function fromCli(projectRef: string): unknown {
   let run: ReturnType<typeof Bun.spawnSync>;
   try {
-    run = Bun.spawnSync(
-      ["supabase", "functions", "list", "--project-ref", projectRef, "-o", "json"],
-      {
-        cwd: ROOT,
-        timeout: 60_000,
-        // Skips the CLI's update check: a network call this read doesn't need, and a write to
-        // supabase/.temp/cli-latest (untracked since #252, but still a write into the repo).
-        env: { ...process.env, SUPABASE_NO_UPDATE_NOTIFIER: "1" },
-      },
-    );
+    run = Bun.spawnSync(["supabase", "functions", "list", `--remote=${projectRef}`, "-o", "json"], {
+      cwd: ROOT,
+      timeout: 60_000,
+      // Skips the CLI's update check: a network call this read doesn't need, and a write to
+      // supabase/.temp/cli-latest (untracked since #252, but still a write into the repo).
+      env: { ...process.env, SUPABASE_NO_UPDATE_NOTIFIER: "1" },
+    });
   } catch (error) {
     cannotCheck(
       (error as NodeJS.ErrnoException).code === "ENOENT"

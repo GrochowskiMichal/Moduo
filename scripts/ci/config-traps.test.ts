@@ -42,6 +42,22 @@ function steps(text: string): string[] {
 }
 
 describe("workflows", () => {
+  it("pins one Supabase CLI version, on the major stack.sh asks for", () => {
+    // CLI 3 changed where an unmarked db command goes (the local stack, not the linked
+    // project) and what the prod snapshot needs (--remote, --read-only), so CI's CLI and
+    // the scripts move together.
+    const pins = workflows.flatMap(({ file, text }) =>
+      steps(text)
+        .filter((step) => /uses:\s*supabase\/setup-cli@/.test(step))
+        .map((step) => ({ file, version: step.match(/^\s+version:\s*(\S+)/m)?.[1] })),
+    );
+    expect(pins.length).toBeGreaterThan(0);
+    expect([...new Set(pins.map((pin) => pin.version))]).toHaveLength(1);
+    const minimum = read("scripts/local/stack.sh").match(/>= (\d+) \)\)/)?.[1];
+    expect(minimum).toBeDefined();
+    expect(pins[0]?.version?.split(".")[0]).toBe(minimum);
+  });
+
   it("never hides a failing command behind export", () => {
     // `export X="$(cmd)"` returns 0 when cmd fails: assign first, then export.
     const shells = [

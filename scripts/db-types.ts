@@ -13,6 +13,11 @@
 // sends `null` on purpose (to clear a field, or as "no value" for a defaulted
 // argument). Each `Args` member therefore gets `| null`, so the types match what
 // the database accepts and call sites keep their exact behaviour.
+//
+// Supabase CLI 3 generates the local types itself and prints them unformatted (quoted
+// keys, a row's members on one line); the hosted generator behind --remote still
+// formats. The local output goes through `bun fmt` first, in the hosted style, so the
+// step above finds the members it knows and a local regen diffs line by line.
 
 import { writeFileSync } from "node:fs";
 
@@ -70,9 +75,28 @@ export function nullableRpcArgs(src: string): string {
   }
 }
 
+function formatted(src: string): string {
+  const fmt = Bun.spawnSync(
+    [
+      process.execPath,
+      "fmt",
+      "--stdin-filepath=supabase-types.ts",
+      "--no-semi",
+      "--print-width=80",
+    ],
+    { stdin: new TextEncoder().encode(src), stdout: "pipe", stderr: "inherit" },
+  );
+  if (fmt.exitCode !== 0) {
+    console.error("✗ bun fmt could not format the generated types.");
+    process.exit(1);
+  }
+  return fmt.stdout.toString();
+}
+
 if (import.meta.main) {
   const local = process.argv.includes("--local");
-  const source = local ? ["--local"] : ["--project-id", PROD_REF];
+  // CLI 3 reads the local stack unless told otherwise; --remote=<ref> names the cloud project.
+  const source = local ? [] : [`--remote=${PROD_REF}`];
   const gen = Bun.spawnSync(
     ["supabase", "gen", "types", "typescript", ...source, "--schema", "public"],
     {
@@ -86,6 +110,6 @@ if (import.meta.main) {
     );
     process.exit(1);
   }
-  writeFileSync(OUT, nullableRpcArgs(stdout));
+  writeFileSync(OUT, nullableRpcArgs(local ? formatted(stdout) : stdout));
   console.log(`✓ ${OUT} regenerated from ${local ? "the local stack" : "prod"}.`);
 }

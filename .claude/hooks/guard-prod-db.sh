@@ -2,7 +2,8 @@
 # PreToolUse: ask the human before anything that writes to a Supabase project.
 #   - Any Supabase MCP server's apply_migration / execute_sql / deploy_edge_function,
 #     whichever connector (project .mcp.json or a claude.ai connector) it comes from.
-#   - Bash: `supabase db push`, `supabase db query … --linked`, `supabase functions deploy`.
+#   - Bash: `supabase db push`, `supabase db query … --remote` (CLI 2: `--linked`),
+#     `supabase functions deploy`.
 # Everything else gets no output, so the normal permission flow applies.
 #
 # The gate lives here, not in settings.json `permissions.ask`: an ask rule can't be
@@ -17,7 +18,7 @@ reason="$tool writes to a Supabase project. Confirm the target project and the c
 if [ "$tool" = "Bash" ]; then
   cmd=$(jq -r '.tool_input.command // ""' <<<"$input" 2>/dev/null)
   if grep -Eq '(^|[^[:alnum:]_-])supabase[[:space:]]+(db[[:space:]]+push|functions[[:space:]]+deploy)' <<<"$cmd" ||
-    grep -Eq '(^|[^[:alnum:]_-])supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--linked' <<<"$cmd"; then
+    grep -Eq '(^|[^[:alnum:]_-])supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--(linked|remote)' <<<"$cmd"; then
     reason="This supabase command writes to the linked (cloud) project. Confirm the target project and the change before it runs."
   else
     exit 0

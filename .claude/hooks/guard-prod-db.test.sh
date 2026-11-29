@@ -34,6 +34,8 @@ expect ask Bash 'bunx supabase db push --include-all' '' 'db push through bunx a
 expect ask Bash 'supabase functions deploy moduo-mcp' '' 'functions deploy asks'
 expect ask Bash 'supabase db query --linked "select 1"' '' 'db query --linked asks'
 expect ask Bash 'supabase db query -f x.sql --linked' '' 'db query … --linked asks'
+expect ask Bash 'supabase db query --remote "select 1"' '' 'db query --remote asks'
+expect ask Bash 'supabase db query --read-only -f x.sql --remote=abcdefghijklmnopqrst' '' 'db query … --remote=<ref> asks'
 expect none Bash 'supabase db push' 1 'opt-in lifts the ask for db push'
 # Never "allow": a compound command must still go through the normal rules.
 expect none Bash 'supabase db push && rm -rf /tmp/x' 1 'opt-in never auto-allows a compound command'

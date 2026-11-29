@@ -38,7 +38,7 @@ patterns=(
   "${b}wrangler[[:space:]]+(rollback|secret[[:space:]]+put|versions[[:space:]]+upload)"
   "${b}scripts/release/canary\.ts[[:space:]]+(run|abort)"
   "${b}supabase[[:space:]]+(db[[:space:]]+push|functions[[:space:]]+deploy|secrets[[:space:]]+set|link)"
-  "${b}supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--linked"
+  "${b}supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--(linked|remote)"
   "${b}gh[[:space:]]+(workflow[[:space:]]+run|release[[:space:]]+create)"
   "${b}gh[[:space:]]+api([[:space:]].*)?/dispatches"
   "${b}git([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)*[[:space:]]+push([[:space:]].*)?[[:space:]](--tags|--follow-tags|(refs/tags/|tags/)?v[0-9])"

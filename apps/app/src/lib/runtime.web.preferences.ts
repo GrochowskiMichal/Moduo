@@ -197,7 +197,9 @@ export const webPreferences: { preferences: PreferencesRuntime; dashboard: Dashb
             user_id: user.id,
             workspace_id: workspaceId,
             layout_key: DASHBOARD_LAYOUT_KEY,
-            layout_data: layout as unknown as Json,
+            // NonNullable: types generated from the local stack (CLI 3) say a NOT NULL jsonb
+            // column never takes null; the hosted generator's plain Json accepts this too.
+            layout_data: layout as unknown as NonNullable<Json>,
             updated_at: updatedAt,
           },
           { onConflict: "user_id,workspace_id,layout_key" },
