@@ -173,7 +173,7 @@ fn a_repeat_done_today_never_comes_back_today() {
     let at = |d: i8, h: i8| {
         date(2026, 6, d)
             .at(h, 0, 0, 0)
-            .to_zoned(tz.clone())
+            .to_zoned_datetime(tz.clone())
             .expect("a local time")
             .timestamp()
     };
@@ -444,7 +444,7 @@ fn days_in(dates: &[Timestamp], zone: &str) -> Vec<String> {
     let tz = TimeZone::get(zone).expect("tzdb");
     dates
         .iter()
-        .map(|d| d.to_zoned(tz.clone()).date().to_string())
+        .map(|d| d.to_zoned_datetime(tz.clone()).date().to_string())
         .collect()
 }
 
@@ -560,7 +560,7 @@ fn warsaw() -> TimeZone {
 
 fn at(m: i8, d: i8, h: i8) -> Timestamp {
     local(2026, m, d, h, 0)
-        .to_zoned(warsaw())
+        .to_zoned_datetime(warsaw())
         .expect("a local time")
         .timestamp()
 }
