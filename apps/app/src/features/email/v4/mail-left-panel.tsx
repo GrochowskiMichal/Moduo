@@ -11,6 +11,7 @@
 // Attachments is search's Files filter (call 63 a), so neither is a place here.
 
 import {
+  AlertCircle,
   AlertTriangle,
   Archive,
   ArrowUpFromLine,
@@ -358,7 +359,6 @@ function AccountPlace({
   const [open, setOpen] = useState(false);
   const label = a.displayName || a.address;
   const unread = boxes.find((b) => b.role === "inbox")?.unread ?? 0;
-  const bad = a.syncState === "reconnect" || a.syncState === "error";
   return (
     <div className="flex flex-col gap-px">
       <div
@@ -397,26 +397,46 @@ function AccountPlace({
         >
           {multi ? <NavRowDot color={hue} /> : null}
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          {bad ? (
+          {a.syncState === "reconnect" ? (
             <AlertTriangle
               className="size-icon-xs shrink-0 text-warning"
               role="img"
-              aria-label={
-                a.syncState === "reconnect" ? ", needs you to sign in again" : ", couldn't sync"
-              }
+              aria-label=", needs you to sign in again"
             />
           ) : null}
+          {a.syncState === "error" ? <span className="sr-only">, couldn't sync</span> : null}
           {a.syncState === "first_sync" ? <CountSkeleton /> : null}
-          {unread && a.syncState !== "first_sync" ? (
-            <span aria-hidden className="font-sans text-xs text-muted-foreground tabular-nums">
-              {unread}
+          {/* Offline reads "Offline" in place of the count; a failed sync keeps the
+              count it last knew ("last known 4"), as #offline and #error draw them. */}
+          {a.syncState === "offline" ? (
+            <span className="font-sans text-xs text-muted-foreground">Offline</span>
+          ) : unread && a.syncState !== "first_sync" ? (
+            <span
+              aria-hidden
+              className={cn(
+                "font-sans text-xs tabular-nums",
+                a.syncState === "error" ? "text-subtle-foreground" : "text-muted-foreground",
+              )}
+            >
+              {a.syncState === "error" ? `last known ${unread}` : unread}
             </span>
           ) : null}
-          {unread ? <span className="sr-only">, {unread} unread</span> : null}
+          {unread && a.syncState !== "offline" ? (
+            <span className="sr-only">, {unread} unread</span>
+          ) : null}
         </button>
       </div>
       <Backfill account={a} onCancel={onCancelBackfill} />
       <ReconnectLine account={a} onReconnect={onReconnect} />
+      {a.syncState === "error" ? (
+        <div
+          data-account-error={a.id}
+          className="flex items-center gap-2 pr-1.5 pb-1 pl-8 text-xs text-muted-foreground"
+        >
+          <AlertCircle aria-hidden className="size-icon-xs shrink-0" />
+          <span className="min-w-0 flex-1 truncate">Couldn't sync</span>
+        </div>
+      ) : null}
       {open ? (
         <AccountFolders
           account={a}

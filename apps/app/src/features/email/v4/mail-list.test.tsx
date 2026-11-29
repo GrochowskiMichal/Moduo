@@ -139,6 +139,25 @@ describe("Mail v4's list", () => {
     expect(sam.querySelector("[data-row-name]")?.textContent).toContain("unread");
   });
 
+  it("the left panel's accounts say Offline, or a failed sync's last known count and Couldn't sync (#offline, #error)", async () => {
+    await mountV4(["v4", "error"]);
+    const places = screen.getByRole("navigation", { name: "Mail places" });
+    const bad = places.querySelector<HTMLElement>("[data-account-error]")!;
+    expect(bad.textContent).toBe("Couldn't sync");
+    const row = places.querySelector<HTMLElement>(
+      `[data-account-row="${bad.dataset.accountError}"]`,
+    )!;
+    expect(row.textContent).toMatch(/last known \d+/);
+    expect(row.textContent).toContain("couldn't sync");
+    cleanup();
+    await mountV4(["v4", "offline"]);
+    const off = screen.getByRole("navigation", { name: "Mail places" });
+    const rows = [...off.querySelectorAll<HTMLElement>("[data-account-row]")];
+    expect(rows.length).toBe(2);
+    for (const r of rows) expect(r.textContent).toContain("Offline");
+    expect(off.querySelector("[data-account-error]")).toBeNull();
+  });
+
   it("reads each row's parts with commas (AC70)", async () => {
     await mountV4();
     const name = rowOf("v4:t2")!.querySelector("[data-row-name]")?.textContent ?? "";
