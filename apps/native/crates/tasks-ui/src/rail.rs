@@ -1,0 +1,181 @@
+//! The Tasks rail (`bucket-rail.tsx`, NT-14): Inbox, Focus, Upcoming, My tasks and All, then the
+//! projects without an area and each area with its projects (`sidebar.ts` `sidebarGroups`).
+//! Read-only here: editing projects is NT-34, saved views NT-44.
+//!
+//! The traps this file exists for:
+//!   - **The highlight reads the selection, the centre reads the place** (`tasks-ui.md`): the rail
+//!     is handed the selection and a pick callback, never the place resolver.
+//!   - **Rows take facts** (`ui-react.md`, "Long lists"): `RailModel` is worked out once per
+//!     snapshot; drawing it builds plain `NavRow`s.
+
+use std::rc::Rc;
+
+use moduo_contracts::vocab::LabelColor;
+use moduo_tasks_core::place::{my_tasks_scope, open_count};
+use moduo_tasks_core::sidebar::{bucket_dot_color, sidebar_groups};
+use moduo_tasks_store::store::Snapshot;
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString, Window};
+use moduo_ui::icon::{Icon, IconName};
+use moduo_ui::primitives::{AvatarHue, NavRow, NavRowDot, NavSectionHeader};
+use moduo_ui::space::sp;
+
+/// One project row.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RailProject {
+    pub id: String,
+    pub name: String,
+    pub color: LabelColor,
+    pub open: usize,
+}
+
+/// One area and its projects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RailArea {
+    pub id: String,
+    pub name: String,
+    pub projects: Vec<RailProject>,
+}
+
+/// What the rail shows, from one snapshot.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RailModel {
+    pub inbox_open: usize,
+    pub mine_open: usize,
+    pub loose: Vec<RailProject>,
+    pub areas: Vec<RailArea>,
+}
+
+/// The rail's fixed places, in order: (place, label, id).
+pub const RAIL_PLACES: [(&str, &str); 5] = [
+    ("inbox", "Inbox"),
+    ("today", "Focus"),
+    ("upcoming", "Upcoming"),
+    ("mine", "My tasks"),
+    ("all", "All"),
+];
+
+impl RailModel {
+    pub fn of(s: &Snapshot) -> Self {
+        let open_in = |id: &str| {
+            s.tasks
+                .iter()
+                .filter(|t| t.bucket_id == id && t.deleted_at.is_none() && t.category().is_open())
+                .count()
+        };
+        let project = |b: &moduo_contracts::model::Bucket| RailProject {
+            id: b.id.clone(),
+            name: b.name.clone(),
+            color: bucket_dot_color(b.color.as_deref()),
+            open: open_in(&b.id),
+        };
+        let inbox = s
+            .buckets
+            .iter()
+            .find(|b| b.is_system && b.owner_id == s.user_id)
+            .or_else(|| s.buckets.iter().find(|b| b.is_system));
+        let user = Some(s.user_id.as_str()).filter(|u| !u.is_empty());
+        let groups = sidebar_groups(&s.buckets, &s.areas, &[]);
+        Self {
+            inbox_open: inbox.map_or(0, |b| open_in(&b.id)),
+            mine_open: open_count(&my_tasks_scope(&s.tasks, user)),
+            loose: groups.loose.iter().map(project).collect(),
+            areas: groups
+                .areas
+                .iter()
+                .map(|a| RailArea {
+                    id: a.area.id.clone(),
+                    name: a.area.name.clone(),
+                    projects: a.projects.iter().map(project).collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn hue(color: LabelColor) -> AvatarHue {
+    match color {
+        LabelColor::Blue => AvatarHue::Blue,
+        LabelColor::Green => AvatarHue::Green,
+        LabelColor::Amber | LabelColor::Red => AvatarHue::Amber,
+        LabelColor::Violet => AvatarHue::Violet,
+        LabelColor::Teal => AvatarHue::Teal,
+        LabelColor::Pink => AvatarHue::Pink,
+        LabelColor::Gray => AvatarHue::Gray,
+    }
+}
+
+fn icon_of(place: &str) -> IconName {
+    match place {
+        "inbox" => IconName::Inbox,
+        "today" => IconName::Zap,
+        "upcoming" => IconName::CalendarDays,
+        "mine" => IconName::UserRound,
+        _ => IconName::Layers,
+    }
+}
+
+/// Opens a place (the frame's `PlanState::pick`).
+pub type OnPick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn project_row(p: &RailProject, selection: &str, level: u8, on_pick: &OnPick) -> NavRow {
+    let pick = on_pick.clone();
+    let id = p.id.clone();
+    let mut row = NavRow::new(SharedString::from(format!("rail-{}", p.id)), p.name.clone())
+        .icon(NavRowDot::new(hue(p.color)))
+        .current(selection == p.id)
+        .level(level)
+        .on_select(move |w, cx| pick(&id, w, cx));
+    if p.open > 0 {
+        row = row.count(count(p.open));
+    }
+    row
+}
+
+/// The rail, drawn from its model.
+pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
+    let mut col = div()
+        .id("tasks-rail")
+        .size_full()
+        .flex()
+        .flex_col()
+        .gap(sp(0.5))
+        .overflow_y_scroll();
+    for (place, label) in RAIL_PLACES {
+        let pick = on_pick.clone();
+        let mut row = NavRow::new(SharedString::from(format!("rail-{place}")), label)
+            .icon(Icon::new(icon_of(place)))
+            .current(selection == place)
+            .on_select(move |w, cx| pick(place, w, cx));
+        let n = match place {
+            "inbox" => model.inbox_open,
+            "mine" => model.mine_open,
+            _ => 0,
+        };
+        if n > 0 {
+            row = row.count(count(n));
+        }
+        col = col.child(row);
+    }
+    let has_projects = !model.loose.is_empty() || !model.areas.is_empty();
+    if has_projects {
+        col = col.child(div().h(sp(3.)));
+        col = col.child(NavSectionHeader::new("rail-projects", "Projects"));
+    }
+    for p in &model.loose {
+        col = col.child(project_row(p, selection, 0, &on_pick));
+    }
+    for a in &model.areas {
+        col = col.child(NavSectionHeader::new(
+            SharedString::from(format!("rail-area-{}", a.id)),
+            a.name.clone(),
+        ));
+        for p in &a.projects {
+            col = col.child(project_row(p, selection, 1, &on_pick));
+        }
+    }
+    col.into_any_element()
+}
