@@ -19,7 +19,9 @@ pub mod tasks_data;
 pub mod tasks_engine;
 pub mod tasks_feed;
 pub mod tasks_frame;
+pub mod tasks_inbox;
 pub mod tasks_ops;
+pub mod tasks_project;
 pub mod window;
 pub mod workspaces;
 

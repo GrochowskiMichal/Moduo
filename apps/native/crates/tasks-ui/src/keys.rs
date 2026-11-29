@@ -40,7 +40,15 @@ actions!(
         BulkDelete,
         AssignToMe,
         MoveUp,
-        MoveDown
+        MoveDown,
+        DayLater,
+        DayEarlier,
+        WeekLater,
+        WeekEarlier,
+        TriageAccept,
+        TriageDecline,
+        TriageDuplicate,
+        TriageSnooze
     ]
 );
 

@@ -323,6 +323,62 @@ pub const BINDINGS: &[Binding] = &[
         ["alt-shift-down"],
         moduo_tasks_ui::keys::MoveDown
     ),
+    binding!(
+        "tasks.day_later",
+        Tasks,
+        "A day later (Upcoming)",
+        ["alt-right"],
+        moduo_tasks_ui::keys::DayLater
+    ),
+    binding!(
+        "tasks.day_earlier",
+        Tasks,
+        "A day earlier (Upcoming)",
+        ["alt-left"],
+        moduo_tasks_ui::keys::DayEarlier
+    ),
+    binding!(
+        "tasks.week_later",
+        Tasks,
+        "A week later (Upcoming)",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::WeekLater
+    ),
+    binding!(
+        "tasks.week_earlier",
+        Tasks,
+        "A week earlier (Upcoming)",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::WeekEarlier
+    ),
+    binding!(
+        "tasks.triage_accept",
+        Tasks,
+        "Accept (Inbox)",
+        ["1"],
+        moduo_tasks_ui::keys::TriageAccept
+    ),
+    binding!(
+        "tasks.triage_decline",
+        Tasks,
+        "Decline (Inbox)",
+        ["2"],
+        moduo_tasks_ui::keys::TriageDecline
+    ),
+    binding!(
+        "tasks.triage_duplicate",
+        Tasks,
+        "Duplicate of… (Inbox)",
+        ["3"],
+        moduo_tasks_ui::keys::TriageDuplicate
+    ),
+    binding!(
+        "tasks.triage_snooze",
+        Tasks,
+        "Snooze (Inbox)",
+        ["h"],
+        moduo_tasks_ui::keys::TriageSnooze
+    ),
 ];
 
 impl Binding {

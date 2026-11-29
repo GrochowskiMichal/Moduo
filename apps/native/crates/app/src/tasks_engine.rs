@@ -120,6 +120,12 @@ enum Cmd {
         can_edit: bool,
         intent: moduo_tasks_ui::rail_view::RailIntent,
     },
+    Structure {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        cmd: Box<crate::tasks_ops::StructureCmd>,
+    },
     Undo(u64),
     Search {
         user: String,
@@ -290,6 +296,22 @@ impl TasksEngine {
             workspace: workspace.into(),
             can_edit,
             intent,
+        });
+    }
+
+    /// A project panel, statuses or triage edit (NT-35).
+    pub fn structure(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        cmd: crate::tasks_ops::StructureCmd,
+    ) {
+        let _ = self.tx.send(Cmd::Structure {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            cmd: Box::new(cmd),
         });
     }
 
@@ -519,6 +541,20 @@ async fn serve(
                     let commands = r.commands.clone();
                     commands.set_can_edit(can_edit);
                     spawn_local(async move { crate::tasks_ops::run_rail(&commands, intent).await });
+                }
+            }
+            Cmd::Structure {
+                user,
+                workspace,
+                can_edit,
+                cmd,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    spawn_local(
+                        async move { crate::tasks_ops::run_structure(&commands, *cmd).await },
+                    );
                 }
             }
             Cmd::Edit {

@@ -16,6 +16,7 @@ pub mod filters;
 pub mod folds;
 pub mod grouping;
 mod helpers;
+pub mod inbox;
 pub mod memo;
 pub mod order;
 pub mod place;
@@ -33,6 +34,7 @@ pub mod sidebar;
 pub mod statuses;
 pub mod subtask_order;
 pub mod subtasks;
+pub mod upcoming;
 pub mod write_plan;
 
 pub use helpers::{make_task, show_bucket_pill, spans_projects, GroupBy, NewTask};

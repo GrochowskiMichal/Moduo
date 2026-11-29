@@ -26,6 +26,13 @@ impl TaskList {
             .map(|x| (x.id.as_str(), x.name.as_str()))
             .collect();
         let mut shown = rows_of(&data, &self.place, user_of(&s));
+        if self.place == "inbox" {
+            shown = self.without_snoozed(shown);
+        }
+        let upcoming = self.place == "upcoming";
+        if upcoming {
+            shown = self.upcoming_rows(&data);
+        }
         // Filters and search narrow the place's rows; a server search adds what the copy lacks.
         if !self.filters.is_empty() || !self.query.trim().is_empty() {
             let before = shown.len();
@@ -61,6 +68,7 @@ impl TaskList {
             "inbox" => "Inbox".into(),
             "mine" => "My tasks".into(),
             "all" => "All tasks".into(),
+            "upcoming" => "Upcoming".into(),
             p => projects
                 .get(p)
                 .map(|n| n.to_string())
@@ -164,7 +172,11 @@ impl TaskList {
             statuses: self.statuses.clone(),
             now: Some(self.clock.now.clone()),
         };
-        self.groups = group_tasks(&shown, by, &gctx);
+        self.groups = if upcoming {
+            self.upcoming_groups(&shown)
+        } else {
+            group_tasks(&shown, by, &gctx)
+        };
         self.relayout();
         if self
             .editing
@@ -191,5 +203,54 @@ impl TaskList {
             has_when: None,
         };
         self.columns = row_columns(&shown, &ctx);
+    }
+
+    /// Upcoming's rows (NT-36): your dated work and unassigned work, in Upcoming's order.
+    fn upcoming_rows(&self, data: &moduo_tasks_core::derived::TasksData) -> Vec<Task> {
+        use moduo_tasks_core::upcoming::{in_upcoming, order_upcoming, UpcomingCoverage};
+        let s = &self.snapshot;
+        let me = Some(s.user_id.clone()).filter(|u| !u.is_empty());
+        let coverage = UpcomingCoverage {
+            my_teams: s
+                .team_members
+                .iter()
+                .filter(|m| Some(&m.user_id) == me.as_ref())
+                .map(|m| m.team_id.clone())
+                .collect(),
+            me,
+        };
+        let now = &self.clock.now;
+        let mine: Vec<Task> = data
+            .live_tasks
+            .iter()
+            .filter(|t| in_upcoming(t, &coverage, now))
+            .cloned()
+            .collect();
+        let order: Vec<&str> = data.all_buckets.iter().map(|b| b.id.as_str()).collect();
+        let rank = |id: &str| order.iter().position(|b| *b == id).unwrap_or(usize::MAX);
+        order_upcoming(&mine, now, rank)
+    }
+
+    /// Upcoming's day buckets, each header with its load line; none when nothing is dated.
+    fn upcoming_groups(&self, shown: &[Task]) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
+        use moduo_tasks_core::upcoming::{upcoming_groups, upcoming_header_line};
+        if shown.is_empty() {
+            return Vec::new();
+        }
+        let now = &self.clock.now;
+        upcoming_groups(shown, now)
+            .into_iter()
+            .map(|g| {
+                let line = upcoming_header_line(g.key, &g.tasks, now);
+                moduo_tasks_core::grouping::TaskGroup {
+                    key: g.key.to_string(),
+                    label: match line {
+                        Some(l) => format!("{} {l}", g.label),
+                        None => g.label,
+                    },
+                    tasks: g.tasks,
+                }
+            })
+            .collect()
     }
 }

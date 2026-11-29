@@ -23,7 +23,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use moduo_contracts::model::Task;
-use moduo_tasks_core::bulk::BulkChange;
 use moduo_tasks_core::derived::{TasksData, TasksSelectors, TasksTables};
 use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_core::selection::step_cursor;
@@ -37,12 +36,7 @@ use moduo_ui::theme;
 
 use crate::columns::RowColumns;
 use crate::facts::{FactsInput, RowFacts};
-use crate::keys::{
-    AssignToMe, BulkDelete, Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask,
-    EditTitle, ExpandRow, ExtendNext, ExtendPrev, FocusSearch, MoveDown, MoveUp, Nest, NewTask,
-    OpenDue, OpenFilter, OpenProject, OpenSchedule, OpenStatus, SelectAll, ToggleDone, Unnest,
-    KEY_CONTEXT,
-};
+use crate::keys::KEY_CONTEXT;
 use crate::layout::Item;
 use crate::row::task_row;
 use crate::row_menu::{row_menu, task_row_editing, toggle_label, ToggleLabel};
@@ -55,6 +49,12 @@ use moduo_tasks_core::GroupBy;
 use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
+#[path = "list_actions.rs"]
+mod actions_impl;
+#[path = "list_inbox.rs"]
+mod inbox_impl;
+
+pub use inbox_impl::{InboxIntent, OnInbox};
 #[path = "list_capture.rs"]
 mod capture_impl;
 #[path = "list_drag.rs"]
@@ -157,6 +157,11 @@ pub struct TaskList {
     rects: Rects,
     on_rail_drop: Option<OnRailDrop>,
     on_drop_many: Option<OnDropMany>,
+    /// The Inbox's triage (NT-37).
+    on_inbox: Option<OnInbox>,
+    triage: inbox_impl::Triage,
+    /// This person's snoozes here: held ones leave the Inbox until their day.
+    snoozed: Vec<(String, moduo_tasks_core::inbox::InboxSnooze)>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -222,6 +227,9 @@ impl TaskList {
             rects: Rects::default(),
             on_rail_drop: None,
             on_drop_many: None,
+            on_inbox: None,
+            triage: Default::default(),
+            snoozed: Vec::new(),
         };
         list.rebuild();
         list
@@ -718,84 +726,11 @@ impl Render for TaskList {
             .size_full()
             .flex()
             .flex_col()
-            .on_action(cx.listener(|l, _: &CursorNext, w, cx| l.step(1, w, cx)))
-            .on_action(cx.listener(|l, _: &CursorPrev, w, cx| l.step(-1, w, cx)))
-            .on_action(cx.listener(|l, _: &ClearCursor, w, cx| l.clear(w, cx)))
-            .on_action(cx.listener(|l, _: &ToggleDone, w, cx| {
-                if !l.bulk_key(Some(BulkChange::Complete), w, cx) {
-                    l.toggle_done(w, cx)
-                }
-            }))
-            .on_action(cx.listener(|l, _: &EditTitle, w, cx| {
-                if !l.bulk_key(None, w, cx) {
-                    l.edit_key(w, cx)
-                }
-            }))
-            .on_action(cx.listener(|l, _: &DeleteTask, w, cx| {
-                if !l.bulk_delete(w, cx) {
-                    l.delete(w, cx)
-                }
-            }))
-            .on_action(cx.listener(|l, _: &BulkDelete, w, cx| {
-                if !l.bulk_delete(w, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|l, _: &AssignToMe, w, cx| {
-                let me = Some(l.snapshot.user_id.clone());
-                if !l.bulk_key(Some(BulkChange::Assign(me)), w, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|l, _: &ExtendNext, w, cx| l.extend(1, w, cx)))
-            .on_action(cx.listener(|l, _: &ExtendPrev, w, cx| l.extend(-1, w, cx)))
-            .on_action(cx.listener(|l, _: &SelectAll, w, cx| l.select_every(w, cx)))
-            .on_action(cx.listener(|l, _: &MoveUp, w, cx| l.step_move(-1, w, cx)))
-            .on_action(cx.listener(|l, _: &MoveDown, w, cx| l.step_move(1, w, cx)))
-            .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
-            .on_action(cx.listener(|l, _: &Nest, w, cx| {
-                if !l.bulk_key(None, w, cx) {
-                    l.nest(w, cx)
-                }
-            }))
-            .on_action(cx.listener(|l, _: &Capture, w, cx| {
-                if l.owns_key(w, cx) {
-                    l.open_capture(w, cx);
-                }
-            }))
-            .on_action(cx.listener(|l, _: &NewTask, w, cx| l.open_capture(w, cx)))
-            .on_action(cx.listener(|l, _: &FocusSearch, w, cx| {
-                if l.owns_key(w, cx) {
-                    l.focus_search(w, cx);
-                }
-            }))
-            .on_action(cx.listener(|l, _: &OpenFilter, w, cx| {
-                if l.owns_key(w, cx) {
-                    l.filter_open.set(true);
-                    cx.notify();
-                }
-            }))
-            .on_action(cx.listener(|l, _: &Unnest, w, cx| {
-                if !l.bulk_key(None, w, cx) {
-                    l.unnest(w, cx)
-                }
-            }))
-            .on_action(cx.listener(|l, _: &OpenStatus, w, cx| {
-                if !l.open_bulk_status(w, cx) {
-                    l.open_picker(Picker::Status, w, cx)
-                }
-            }))
-            .on_action(
-                cx.listener(|l, _: &OpenProject, w, cx| l.key_picker(Picker::Project, w, cx)),
-            )
-            .on_action(
-                cx.listener(|l, _: &OpenSchedule, w, cx| l.key_picker(Picker::Schedule, w, cx)),
-            )
-            .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.key_picker(Picker::Due, w, cx)))
-            .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
+            .map(|el| Self::bind_actions(el, cx))
             .child(self.list_measure())
             .children(self.drag_overlay())
             .children(self.drag_capture(window, cx))
+            .children(self.inbox_triage(cx))
             .child(self.view_header(cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
