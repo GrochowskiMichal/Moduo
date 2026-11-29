@@ -51,7 +51,11 @@ async fn join_heartbeat_rejoin_and_resync_after_a_drop() {
     let mut channel = client.channel("tasks-db:ws-1:me", vec![tasks_binding()]);
 
     let mut conn = within(server.accept()).await;
-    assert!(conn.uri.starts_with("/realtime/v1/websocket?"), "{}", conn.uri);
+    assert!(
+        conn.uri.starts_with("/realtime/v1/websocket?"),
+        "{}",
+        conn.uri
+    );
     assert!(conn.uri.contains("apikey=anon-key"), "{}", conn.uri);
     assert!(conn.uri.contains("vsn=1.0.0"), "{}", conn.uri);
 
@@ -64,7 +68,10 @@ async fn join_heartbeat_rejoin_and_resync_after_a_drop() {
         json!([{"event": "*", "schema": "public", "table": "tasks", "filter": "workspace_id=eq.ws-1"}])
     );
     conn.reply_ok(&join, json!({"postgres_changes": [{"id": 7, "event": "*", "schema": "public", "table": "tasks", "filter": "workspace_id=eq.ws-1"}]})).await;
-    assert_eq!(next(&mut channel).await, ChannelEvent::Subscribed { rejoin: false });
+    assert_eq!(
+        next(&mut channel).await,
+        ChannelEvent::Subscribed { rejoin: false }
+    );
 
     // A change reaches the channel, in realtime-js's shape.
     conn.send(json!({
@@ -108,9 +115,14 @@ async fn join_heartbeat_rejoin_and_resync_after_a_drop() {
     let rejoin = within(again.recv()).await.unwrap();
     assert_eq!(rejoin["event"], "phx_join");
     assert_eq!(rejoin["topic"], "realtime:tasks-db:ws-1:me");
-    again.reply_ok(&rejoin, json!({"postgres_changes": []})).await;
+    again
+        .reply_ok(&rejoin, json!({"postgres_changes": []}))
+        .await;
     // A rejoin may have missed changes: it says so.
-    assert_eq!(next(&mut channel).await, ChannelEvent::Subscribed { rejoin: true });
+    assert_eq!(
+        next(&mut channel).await,
+        ChannelEvent::Subscribed { rejoin: true }
+    );
 
     // Dropping the channel leaves it.
     drop(channel);
@@ -131,8 +143,14 @@ async fn a_refreshed_token_is_pushed_to_open_channels() {
         let join = within(conn.recv()).await.unwrap();
         conn.reply_ok(&join, json!({"postgres_changes": []})).await;
     }
-    assert_eq!(next(&mut a).await, ChannelEvent::Subscribed { rejoin: false });
-    assert_eq!(next(&mut b).await, ChannelEvent::Subscribed { rejoin: false });
+    assert_eq!(
+        next(&mut a).await,
+        ChannelEvent::Subscribed { rejoin: false }
+    );
+    assert_eq!(
+        next(&mut b).await,
+        ChannelEvent::Subscribed { rejoin: false }
+    );
 
     client.set_auth("token-2".into());
     let mut topics = Vec::new();
@@ -161,7 +179,10 @@ async fn a_closed_socket_reconnects_with_backoff() {
     let join = within(conn.recv()).await.unwrap();
     assert!(join["payload"].get("access_token").is_none());
     conn.reply_ok(&join, json!({"postgres_changes": []})).await;
-    assert_eq!(next(&mut channel).await, ChannelEvent::Subscribed { rejoin: false });
+    assert_eq!(
+        next(&mut channel).await,
+        ChannelEvent::Subscribed { rejoin: false }
+    );
 
     // The server closes the socket.
     conn.close().await;
@@ -183,6 +204,11 @@ async fn a_closed_socket_reconnects_with_backoff() {
 
     let rejoin = within(again.recv()).await.unwrap();
     assert_eq!(rejoin["event"], "phx_join");
-    again.reply_ok(&rejoin, json!({"postgres_changes": []})).await;
-    assert_eq!(next(&mut channel).await, ChannelEvent::Subscribed { rejoin: true });
+    again
+        .reply_ok(&rejoin, json!({"postgres_changes": []}))
+        .await;
+    assert_eq!(
+        next(&mut channel).await,
+        ChannelEvent::Subscribed { rejoin: true }
+    );
 }

@@ -64,8 +64,11 @@ fn task_row(over: Value) -> Value {
 }
 
 fn task_change(over: Value) -> TasksLiveEvent {
-    let change = parse_live_change(LiveTable::Tasks, &payload("UPDATE", task_row(over), json!({})))
-        .expect("parsed");
+    let change = parse_live_change(
+        LiveTable::Tasks,
+        &payload("UPDATE", task_row(over), json!({})),
+    )
+    .expect("parsed");
     TasksLiveEvent::Change(LiveTable::Tasks, change)
 }
 
@@ -97,7 +100,10 @@ fn reads_realtimes_and_postgrests_formats_to_the_microsecond() {
         timestamp_micros(Some("2026-10-08T20:05:25.123457Z")).unwrap() - a.unwrap(),
         1
     );
-    assert_eq!(timestamp_micros(Some("2026-10-08T22:05:25.123456+02:00")), a);
+    assert_eq!(
+        timestamp_micros(Some("2026-10-08T22:05:25.123456+02:00")),
+        a
+    );
 }
 
 #[test]
@@ -116,7 +122,10 @@ fn orders_saves_that_land_in_the_same_millisecond() {
 
 #[test]
 fn maps_an_insert_or_update_to_the_row_a_delete_to_its_id() {
-    let up = parse_live_change(LiveTable::Tasks, &payload("INSERT", task_row(json!({})), json!({})));
+    let up = parse_live_change(
+        LiveTable::Tasks,
+        &payload("INSERT", task_row(json!({})), json!({})),
+    );
     match up {
         Some(LiveChange::Upsert(row)) => {
             assert_eq!(row["id"], T1);
@@ -125,7 +134,10 @@ fn maps_an_insert_or_update_to_the_row_a_delete_to_its_id() {
         other => panic!("expected an upsert, got {other:?}"),
     }
     assert_eq!(
-        parse_live_change(LiveTable::TagLinks, &payload("DELETE", json!({}), json!({"id": T1}))),
+        parse_live_change(
+            LiveTable::TagLinks,
+            &payload("DELETE", json!({}), json!({"id": T1}))
+        ),
         Some(LiveChange::Delete(T1.into()))
     );
 }
@@ -133,7 +145,10 @@ fn maps_an_insert_or_update_to_the_row_a_delete_to_its_id() {
 #[test]
 fn ignores_what_it_cant_read() {
     assert_eq!(
-        parse_live_change(LiveTable::Tasks, &payload("UPDATE", json!({"id": 3}), json!({}))),
+        parse_live_change(
+            LiveTable::Tasks,
+            &payload("UPDATE", json!({"id": 3}), json!({}))
+        ),
         None
     );
     assert_eq!(
@@ -217,9 +232,16 @@ async fn keeps_a_teammates_newer_copy_over_the_older_saved_row() {
     ));
     store.answer(
         moduo_tasks_store::reads::SyncTable::Tasks,
-        vec![task_row(json!({"title": "Mine", "updated_at": "2026-10-08T10:00:00Z"}))],
+        vec![task_row(
+            json!({"title": "Mine", "updated_at": "2026-10-08T10:00:00Z"}),
+        )],
     );
-    let titles: Vec<String> = store.snapshot().tasks.iter().map(|t| t.title.clone()).collect();
+    let titles: Vec<String> = store
+        .snapshot()
+        .tasks
+        .iter()
+        .map(|t| t.title.clone())
+        .collect();
     assert_eq!(titles, ["Mike's"]);
 }
 
@@ -236,7 +258,12 @@ fn entry(id: &str, user: &str, task_id: &str, position: &str, updated_at: &str) 
 }
 
 fn queue_ids(store: &TestStore) -> Vec<String> {
-    store.snapshot().queue.iter().map(|e| e.id.clone()).collect()
+    store
+        .snapshot()
+        .queue
+        .iter()
+        .map(|e| e.id.clone())
+        .collect()
 }
 
 #[tokio::test]
@@ -327,7 +354,14 @@ fn tables_of(join: &Value) -> Vec<String> {
         .collect()
 }
 
-async fn push(conn: &mut FakeConn, topic: &str, table: &str, kind: &str, record: Value, old: Value) {
+async fn push(
+    conn: &mut FakeConn,
+    topic: &str,
+    table: &str,
+    kind: &str,
+    record: Value,
+    old: Value,
+) {
     conn.send(json!({
         "topic": format!("realtime:{topic}"), "event": "postgres_changes", "ref": null,
         "payload": {"ids": [1], "data": {
@@ -351,7 +385,10 @@ async fn opens_one_channel_per_workspace_filtered_by_it_and_closes_with_its_hold
     let mut conn = within(server.accept()).await;
     conn.answer_heartbeats = true;
     let frames = joins(&mut conn, 5).await;
-    let topics: Vec<&str> = frames.iter().map(|f| f["topic"].as_str().unwrap()).collect();
+    let topics: Vec<&str> = frames
+        .iter()
+        .map(|f| f["topic"].as_str().unwrap())
+        .collect();
     // The main channel, then one each for the side tables, then the grant feed.
     assert_eq!(
         topics,
@@ -366,8 +403,19 @@ async fn opens_one_channel_per_workspace_filtered_by_it_and_closes_with_its_hold
     assert_eq!(
         tables_of(&frames[0]),
         [
-            "tasks", "buckets", "tags", "tag_links", "task_queue", "project_statuses", "comments",
-            "areas", "sections", "teams", "team_members", "task_sessions", "task_reminders",
+            "tasks",
+            "buckets",
+            "tags",
+            "tag_links",
+            "task_queue",
+            "project_statuses",
+            "comments",
+            "areas",
+            "sections",
+            "teams",
+            "team_members",
+            "task_sessions",
+            "task_reminders",
             "task_waiting",
         ]
     );
@@ -375,19 +423,41 @@ async fn opens_one_channel_per_workspace_filtered_by_it_and_closes_with_its_hold
     assert_eq!(tables_of(&frames[2]), ["agent_sessions"]);
     assert_eq!(tables_of(&frames[3]), ["attachments"]);
     assert_eq!(tables_of(&frames[4]), ["access_changes"]);
-    assert_eq!(frames[4]["payload"]["config"]["postgres_changes"][0]["event"], "INSERT");
+    assert_eq!(
+        frames[4]["payload"]["config"]["postgres_changes"][0]["event"],
+        "INSERT"
+    );
     for frame in &frames {
-        for b in frame["payload"]["config"]["postgres_changes"].as_array().unwrap() {
+        for b in frame["payload"]["config"]["postgres_changes"]
+            .as_array()
+            .unwrap()
+        {
             assert_eq!(b["filter"], "workspace_id=eq.ws-1");
             assert_eq!(b["schema"], "public");
         }
     }
 
     let main = "tasks-db:ws-1:me";
-    push(&mut conn, main, "tag_links", "DELETE", Value::Null, json!({"id": "l1"})).await;
+    push(
+        &mut conn,
+        main,
+        "tag_links",
+        "DELETE",
+        Value::Null,
+        json!({"id": "l1"}),
+    )
+    .await;
     assert_eq!(next(&mut live).await, delete(LiveTable::TagLinks, "l1"));
     // Unreadable payloads are dropped.
-    push(&mut conn, main, "tasks", "UPDATE", json!({"id": 1}), Value::Null).await;
+    push(
+        &mut conn,
+        main,
+        "tasks",
+        "UPDATE",
+        json!({"id": 1}),
+        Value::Null,
+    )
+    .await;
 
     // A completion lands like any change; a grant feed row says who sees what changed.
     push(
@@ -456,9 +526,11 @@ async fn asks_for_a_refetch_on_rejoin_not_the_first_join() {
     conn.answer_heartbeats = true;
     joins(&mut conn, 5).await;
     // The first join is the initial load's job.
-    assert!(tokio::time::timeout(Duration::from_millis(150), live.next())
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(150), live.next())
+            .await
+            .is_err()
+    );
 
     // The server errors the main channel: the client rejoins it, and asks for a refetch.
     conn.send(json!({"topic": "realtime:tasks-db:ws-2:me", "event": "phx_error", "payload": {}, "ref": null}))
@@ -466,7 +538,8 @@ async fn asks_for_a_refetch_on_rejoin_not_the_first_join() {
     let rejoin = within(conn.recv()).await.unwrap();
     assert_eq!(rejoin["event"], "phx_join");
     assert_eq!(rejoin["topic"], "realtime:tasks-db:ws-2:me");
-    conn.reply_ok(&rejoin, json!({"postgres_changes": []})).await;
+    conn.reply_ok(&rejoin, json!({"postgres_changes": []}))
+        .await;
     assert_eq!(
         next(&mut live).await,
         TasksLiveEvent::Resync(ResyncReason::Reconnect)
