@@ -185,6 +185,38 @@ describe("each place's rows and chips (AC58)", () => {
   });
 });
 
+describe("a Sent conversation opened (#sent-late)", () => {
+  it("its toolbar has Send again and Forward in place of Done, Snooze, Reply and Task", async () => {
+    await mount();
+    await go("Sent");
+    fireEvent.click(row("v4:se2")!);
+    await settle(20);
+    const bar = screen.getByRole("toolbar", { name: "Conversation actions" });
+    expect(within(bar).getByRole("button", { name: "Send again" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Forward" })).toBeTruthy();
+    expect(within(bar).queryByRole("button", { name: "Done" })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: "Reply" })).toBeNull();
+    // Your own message reads "You", as the frame names it.
+    expect(document.querySelector('article[aria-label="Message from You"]')).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: "Send again" }));
+    await settle(20);
+    const column = document.querySelector("[data-v4-new-email]") as HTMLElement;
+    expect(within(column).getByRole("textbox", { name: "Subject" })).toHaveProperty(
+      "value",
+      "Monthly report for October",
+    );
+  });
+
+  it("the Inbox's toolbar keeps Done, Snooze, Set aside, Reply and Task", async () => {
+    await mount();
+    fireEvent.click(row("v4:t1")!);
+    await settle(20);
+    const bar = screen.getByRole("toolbar", { name: "Conversation actions" });
+    expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+    expect(within(bar).queryByRole("button", { name: "Send again" })).toBeNull();
+  });
+});
+
 describe("New senders (Allow y, Block b, only there)", () => {
   it("rows show the address with Allow and Block; Allow lets the sender in", async () => {
     await mount(["newSenders"], { screener: true });

@@ -68,6 +68,8 @@ export type MailReaderV4Props = {
   /** Full: the toolbar's Back and "1 of 7". */
   full: boolean;
   backLabel: string;
+  /** Opened from Sent: the toolbar has Send again and Forward (#sent-late). */
+  sent?: boolean;
   onBack: () => void;
   /** The list's order, for "1 of 7", previous and next, and read-ahead. */
   ids: readonly string[];
@@ -280,6 +282,7 @@ function ToolbarFor({
       onAction={(a) => p.onAction(a, thread)}
       composing={!!p.composer}
       canSetAside={!!p.engine?.setAside}
+      sent={!!p.sent && sentByYou(thread, p.selfAddresses)}
       menu={{
         sender: sender ? sender.name.trim() || sender.email : null,
         pinned: row.pinned,

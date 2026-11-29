@@ -266,6 +266,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       world={world}
       links={links}
       done={a.view?.kind === "unified" && a.view.role === "archive"}
+      sent={a.view?.kind === "unified" && a.view.role === "sent" && !!a.sendAgain}
       onAction={onAction}
       onMessageAction={(action, tid, messageId) => a.openCompose(action, tid, messageId)}
       onOpenDetails={() => openMailDetails(store)}

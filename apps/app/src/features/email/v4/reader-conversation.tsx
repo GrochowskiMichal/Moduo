@@ -61,6 +61,9 @@ export type V4ConversationProps = {
 };
 
 const senderName = (m: MailMessage) => m.from.name.trim() || m.from.email;
+/** Your own messages read "You", as the frames name them (#sent-late). */
+const shownName = (m: MailMessage, self: ReadonlySet<string>) =>
+  self.has(m.from.email.toLowerCase()) ? "You" : senderName(m);
 
 /** The sender's initials on their hue, as the list draws them (automated senders gray). */
 function MessageAvatar({
@@ -82,11 +85,13 @@ function MessageAvatar({
 function Collapsed({
   m,
   nowMs,
+  self,
   automated,
   onOpen,
 }: {
   m: MailMessage;
   nowMs: number;
+  self: ReadonlySet<string>;
   automated: boolean;
   onOpen: () => void;
 }) {
@@ -98,11 +103,11 @@ function Collapsed({
       onClick={onOpen}
       className="flex w-full min-w-0 items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-2 text-left text-sm text-muted-foreground outline-none hover:bg-state-active focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="sr-only">{`${senderName(m)}, ${messageWhen(m.dateMs, nowMs)}: ${m.snippet}, collapsed`}</span>
+      <span className="sr-only">{`${shownName(m, self)}, ${messageWhen(m.dateMs, nowMs)}: ${m.snippet}, collapsed`}</span>
       <span aria-hidden className="contents">
         <MessageAvatar m={m} automated={automated} size="sm" />
         <span className="shrink-0 font-medium whitespace-nowrap text-foreground">
-          {senderName(m)}
+          {shownName(m, self)}
         </span>
         <span className="min-w-0 flex-1 truncate">{m.snippet}</span>
         <span className="shrink-0 text-xs text-subtle-foreground tabular-nums">
@@ -169,7 +174,7 @@ function Opened(
   },
 ) {
   const { m } = p;
-  const name = senderName(m);
+  const name = shownName(m, p.self);
   const act = p.onAction;
   return (
     <article
@@ -303,6 +308,7 @@ export function V4Conversation(p: V4ConversationProps) {
               key={m.id}
               m={m}
               nowMs={p.nowMs}
+              self={p.self}
               automated={!!p.automated}
               onOpen={() => toggle(m.id, true)}
             />

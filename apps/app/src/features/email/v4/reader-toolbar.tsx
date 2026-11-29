@@ -80,16 +80,26 @@ const TOOLS: { action: V4ReaderAction; label: string; key: string; icon: Icon }[
   { action: "task", label: "Task", key: "t", icon: ListPlus },
 ];
 
+/** A conversation in Sent (#sent-late): Send again and Forward in their place. */
+const SENT_TOOLS: { action: V4ReaderAction; label: string; key: string; icon: Icon }[] = [
+  { action: "send-again", label: "Send again", key: "", icon: Send },
+  { action: "forward", label: "Forward", key: "f", icon: Forward },
+];
+
 type MenuEntry = { action: V4ReaderAction; label: string; key?: string; icon?: Icon };
 
-function menuGroups(o: {
-  sender: string | null;
-  pinned: boolean;
-  unread: boolean;
-  muted: boolean;
-  /** The newest message is yours: "Send again" opens a copy as a new draft (#sent). */
-  sentByYou?: boolean;
-}) {
+function menuGroups(
+  o: {
+    sender: string | null;
+    pinned: boolean;
+    unread: boolean;
+    muted: boolean;
+    /** The newest message is yours: "Send again" opens a copy as a new draft (#sent). */
+    sentByYou?: boolean;
+  },
+  /** The Sent toolbar already shows Send again and Forward. */
+  sent = false,
+) {
   const groups: MenuEntry[][] = [
     [
       { action: "pin", label: o.pinned ? "Unpin" : "Pin", key: "p", icon: Pin },
@@ -104,8 +114,10 @@ function menuGroups(o: {
     ],
     [
       { action: "reply-all", label: "Reply all", key: "a", icon: ReplyAll },
-      { action: "forward", label: "Forward", key: "f", icon: Forward },
-      ...(o.sentByYou ? [{ action: "send-again" as const, label: "Send again", icon: Send }] : []),
+      ...(sent ? [] : [{ action: "forward" as const, label: "Forward", key: "f", icon: Forward }]),
+      ...(o.sentByYou && !sent
+        ? [{ action: "send-again" as const, label: "Send again", icon: Send }]
+        : []),
       { action: "move", label: "Move to…", key: "m", icon: FolderInput },
       ...(o.sender
         ? [{ action: "group" as const, label: `Group mail from ${o.sender}`, icon: Layers }]
@@ -139,6 +151,8 @@ export type V4ReaderToolbarProps = {
   composing?: boolean;
   /** The engine has Set aside (MV4-6); without it the button isn't there. */
   canSetAside?: boolean;
+  /** Opened from Sent with Send again at hand: the toolbar #sent-late draws. */
+  sent?: boolean;
 };
 
 export function V4ReaderToolbar({
@@ -148,8 +162,13 @@ export function V4ReaderToolbar({
   menu,
   composing,
   canSetAside = true,
+  sent = false,
 }: V4ReaderToolbarProps) {
-  const tools = canSetAside ? TOOLS : TOOLS.filter((t) => t.action !== "set-aside");
+  const tools = sent
+    ? SENT_TOOLS
+    : canSetAside
+      ? TOOLS
+      : TOOLS.filter((t) => t.action !== "set-aside");
   return (
     <div
       role="toolbar"
@@ -179,15 +198,15 @@ export function V4ReaderToolbar({
             key={t.action}
             variant={t.action === "done" && !composing ? "secondary" : "ghost"}
             size="sm"
-            title={`${t.label} (${keyText(t.key)})`}
+            title={t.key ? `${t.label} (${keyText(t.key)})` : t.label}
             aria-label={t.label}
-            aria-keyshortcuts={keyAria(t.key)}
+            aria-keyshortcuts={t.key ? keyAria(t.key) : undefined}
             className="gap-1.5 px-2"
             onClick={() => onAction(t.action)}
           >
             <t.icon aria-hidden />
             <span className="@max-xl:hidden">{t.label}</span>
-            <Kbd className="@max-3xl:hidden">{keyText(t.key)}</Kbd>
+            {t.key ? <Kbd className="@max-3xl:hidden">{keyText(t.key)}</Kbd> : null}
           </Button>
         ))}
         <DropdownMenu>
@@ -200,7 +219,7 @@ export function V4ReaderToolbar({
             />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-68" aria-label="More actions">
-            {menuGroups(menu).map((group, gi) => (
+            {menuGroups(menu, sent).map((group, gi) => (
               <Fragment key={group[0]?.action ?? gi}>
                 {gi > 0 ? <DropdownMenuSeparator /> : null}
                 {group.map((m) => (
