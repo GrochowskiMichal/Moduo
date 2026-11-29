@@ -46,7 +46,13 @@ export function useFolderMenu(ops: FolderOps, account: string) {
     const { onRenameFolder: rename, onDeleteFolder: remove } = ops;
     return {
       // The row shows the whole path ("Invoices / 2026"); a rename names the folder itself.
-      onRename: rename ? (name: string) => rename(b.id, leafName(name)) : undefined,
+      // "Invoices/" names nothing: refused, the folder keeps its name.
+      onRename: rename
+        ? (name: string) => {
+            const leaf = leafName(name);
+            if (leaf) rename(b.id, leaf);
+          }
+        : undefined,
       menu:
         rename || remove
           ? (kit: MenuKit) => (

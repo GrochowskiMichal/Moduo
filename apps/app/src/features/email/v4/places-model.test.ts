@@ -1,9 +1,11 @@
 // MV4-9: what the places say, without a DOM (specs/mail-v4.md §12).
 
 import { describe, expect, it } from "@rstest/core";
+import { renderHook } from "@testing-library/react";
 
 import type { MailAccount, MailMailbox, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import { leafName, useFolderMenu } from "./folder-menu";
 import { moveChoices, moveTitle } from "./move-dialog-v4";
 import {
   backfillLines,
@@ -123,5 +125,24 @@ describe("Subscriptions", () => {
     expect(subscriptionLine({ cadence: "Weekly", opened: 2, of: 10 })).toBe(
       "Weekly, opened 2 of 10",
     );
+  });
+});
+
+describe("a folder's rename", () => {
+  it("names the folder by the last part of the path, and nothing when that part is empty", () => {
+    expect(leafName("Invoices / 2027")).toBe("2027");
+    expect(leafName("  Receipts ")).toBe("Receipts");
+    expect(leafName("Invoices/")).toBe("");
+  });
+
+  it("refuses a name whose last part is empty", () => {
+    const renamed: string[] = [];
+    const { result } = renderHook(() =>
+      useFolderMenu({ onRenameFolder: (id, name) => renamed.push(`${id} ${name}`) }, "Northwind"),
+    );
+    const rename = result.current.rowProps(box("a:f2", "custom", "Invoices/2026")).onRename;
+    rename?.("Invoices/");
+    rename?.("Invoices / 2027");
+    expect(renamed).toEqual(["a:f2 2027"]);
   });
 });
