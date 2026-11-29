@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock round 5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* ── App tokens: copied from apps/app/src/styles/tokens.css (soft radius,
+   comfortable density) and the Dark surface from specs/themes.md. Every app
+   surface below uses only these. ───────────────────────────────────────── */
+:root {
+  --background: #0b0b0b;
+  --card: #161616;
+  --popover: #1f1f1f;
+  --border: #2a2a2a;
+  --foreground: #fafafa;
+  --muted-foreground: oklch(0.73 0 0);
+  --subtle-foreground: color-mix(in oklab, var(--muted-foreground) 86%, transparent);
+  --hairline: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --state-hover: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --state-active: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --state-active-hover: color-mix(in oklab, var(--foreground) 14%, transparent);
+  --primary: oklch(0.95 0 0);
+  --primary-foreground: oklch(0.10 0 0);
+  --warning: oklch(0.82 0.15 75);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.55);
+
+  --radius-sm: 4px;  --radius-md: 8px;  --radius-lg: 12px;  --radius-xl: 16px;  --radius-full: 9999px;
+  --ctrl-h: 32px;  --ctrl-h-sm: 26px;  --ctrl-h-xs: 24px;
+  --row-h: 36px;  --row-h-sm: 28px;
+  --icon-xs: 12px;  --icon-sm: 14px;  --icon: 16px;
+  --text-2xs: 11px;  --text-xs: 12px;  --text-sm: 13px;  --text-base: 14px;  --text-lg: 18px;
+  --bar-h: 48px;  --panel-pad: 8px;  --panel-inset: 16px;  --panel-gap: 8px;
+  --s1: 4px; --s1h: 6px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --motion-fast: 100ms;  --motion-base: 180ms;  --motion-slow: 280ms;  --motion-fade: 100ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+
+  /* Prototype scaffolding only (the page around the frames, the fake desktop). */
+  --page: #050505;
+  --desk: oklch(0.32 0.03 250);
+  --desk-2: oklch(0.24 0.03 280);
+  --other-app: oklch(0.96 0 0);
+  --other-app-ink: oklch(0.35 0 0);
+  --menubar: color-mix(in oklab, oklch(0.18 0 0) 85%, transparent);
+  --w-shell: 1024px;  --h-shell: 560px;
+  --w-left: 224px;  --w-right: 264px;
+  --w-menu: 320px;  --w-card-max: 320px;
+}
+
+/* ── Page scaffolding ─────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--foreground); font-family: var(--font); font-size: var(--text-base); -webkit-font-smoothing: antialiased; }
+.page { max-width: 1120px; margin: 0 auto; padding: var(--s6) var(--s4) 80px; }
+.page > header h1 { font-size: var(--text-lg); font-weight: 600; margin: 0 0 var(--s1); }
+.page > header p { margin: 0; color: var(--muted-foreground); font-size: var(--text-sm); max-width: 760px; line-height: 1.5; }
+nav.frames { display: flex; flex-wrap: wrap; gap: var(--s1); margin: var(--s4) 0 var(--s6); }
+nav.frames button { font: inherit; font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+nav.frames button:hover { background: var(--state-hover); color: var(--foreground); }
+nav.frames button[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+section.frame { display: none; }
+section.frame.on { display: block; }
+.frame > h2 { font-size: var(--text-base); font-weight: 600; margin: 0 0 var(--s1); }
+.frame > .lede { color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.55; margin: 0 0 var(--s4); max-width: 780px; }
+.lede b { color: var(--foreground); font-weight: 500; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); }
+.controls .label { color: var(--subtle-foreground); font-size: var(--text-xs); margin-right: var(--s1); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--state-hover); border-radius: var(--radius-md); }
+.seg button { font: inherit; font-size: var(--text-sm); color: var(--muted-foreground); background: transparent; border: 0; height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--state-active-hover); color: var(--foreground); }
+.note { color: var(--subtle-foreground); font-size: var(--text-xs); line-height: 1.5; margin-top: var(--s2); max-width: 780px; }
+.note b { color: var(--muted-foreground); font-weight: 500; }
+.fit { font-family: var(--mono); font-size: var(--text-xs); color: var(--muted-foreground); }
+.stagewrap { width: 100%; overflow: hidden; }
+.stage { transform-origin: top left; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--s4); }
+.cell h3 { font-size: var(--text-sm); font-weight: 500; margin: 0 0 var(--s1); }
+.cell p { color: var(--subtle-foreground); font-size: var(--text-xs); margin: 0 0 var(--s3); line-height: 1.5; }
+
+/* ── The shell (app surfaces) ─────────────────────────────────────────── */
+.shell { width: var(--w-shell); height: var(--h-shell); background: var(--background); display: grid; grid-template-rows: var(--bar-h) 1fr var(--bar-h); position: relative; overflow: hidden; border-radius: var(--radius-md); outline: 1px solid var(--hairline); }
+.topbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--s5); }
+.ws { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-sm); color: var(--foreground); font-weight: 500; }
+.ws .mark { width: 20px; height: 20px; border-radius: var(--radius-sm); background: var(--state-active-hover); }
+.tabs { display: flex; gap: var(--s1); }
+.tab { height: var(--ctrl-h); padding: 0 var(--s3); display: flex; align-items: center; gap: var(--s2); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--muted-foreground); }
+.tab.cur { background: var(--state-active); color: var(--foreground); }
+.tab svg, .ib svg, .cap svg, .row svg, .dtool svg, .tt svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.right { display: flex; justify-content: flex-end; gap: var(--s1); }
+.ib { width: var(--ctrl-h); height: var(--ctrl-h); display: grid; place-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); background: transparent; border: 0; padding: 0; cursor: pointer; }
+.ib:hover { background: var(--state-hover); color: var(--foreground); }
+.ib.avatar span { width: 24px; height: 24px; border-radius: var(--radius-full); background: var(--state-active-hover); display: block; }
+.mid { display: grid; grid-template-columns: var(--w-left) 1fr var(--w-right); gap: var(--panel-gap); padding: 0 var(--s4); min-height: 0; }
+.panel { background: var(--card); border-radius: var(--radius-xl); padding: var(--panel-pad); min-height: 0; overflow: hidden; }
+.ph { height: var(--row-h); border-radius: var(--radius-md); display: flex; align-items: center; padding: 0 var(--s2); gap: var(--s2); color: var(--muted-foreground); font-size: var(--text-sm); }
+.ph.cur { background: var(--state-active); color: var(--foreground); }
+.ph i { display: block; height: 8px; border-radius: var(--radius-sm); background: var(--state-active); flex: 1; }
+.ctitle { font-size: var(--text-lg); font-weight: 600; padding: var(--s2) var(--s2) var(--s3); }
+.trow { height: var(--row-h); display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s2); border-radius: var(--radius-md); font-size: var(--text-base); color: var(--foreground); }
+.trow .chk { width: 16px; height: 16px; border-radius: var(--radius-full); border: 1px solid var(--border); flex: none; }
+.trow .m { margin-left: auto; color: var(--subtle-foreground); font-size: var(--text-xs); }
+.bottombar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 var(--s4); gap: var(--s2); position: relative; }
+.bottombar .l { display: flex; justify-content: flex-start; }
+.bottombar .r { display: flex; justify-content: flex-end; }
+.centre { display: flex; justify-content: center; align-items: center; gap: var(--s1h); min-width: 0; position: relative; max-width: calc(var(--w-shell) - 2 * var(--s4) - 2 * var(--ctrl-h) - 2 * var(--s2) - 2 * var(--s4)); overflow: hidden; }
+
+/* ── Live capsule (DI20) ──────────────────────────────────────────────── */
+.cap { height: var(--ctrl-h); display: inline-flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--foreground); white-space: nowrap; border: 0; font-family: inherit; cursor: pointer; flex: none; transition: background-color var(--motion-fast) var(--ease-out); }
+.cap svg { color: var(--muted-foreground); }
+.cap .sub { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.cap .num { font-variant-numeric: tabular-nums; }
+.look-a .cap { background: var(--state-active); }
+.look-a .cap:hover, .look-a .cap[aria-expanded="true"] { background: var(--state-active-hover); }
+.look-b .cap { background: transparent; color: var(--muted-foreground); }
+.look-b .cap .sub { color: var(--subtle-foreground); }
+.look-b .cap:hover, .look-b .cap[aria-expanded="true"] { background: var(--state-hover); color: var(--foreground); }
+.cap.warn svg, .cap.warn .num { color: var(--warning); }
+.cap .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); flex: none; }
+.cap.compact { padding: 0 var(--s2); }
+.cap.compact .long { display: none; }
+.cap .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: var(--icon-sm); }
+.cap .bars i { width: 2px; background: var(--muted-foreground); border-radius: 1px; animation: eq 1.2s var(--ease-out) infinite alternate; }
+.cap .bars i:nth-child(1) { height: 40%; } .cap .bars i:nth-child(2) { height: 90%; animation-delay: -.4s; } .cap .bars i:nth-child(3) { height: 60%; animation-delay: -.8s; }
+@keyframes eq { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .cap .bars i { animation: none; } }
+
+/* ── Floating surface: one recipe (R13): popover fill, hairline, radius-md,
+   p-1, rows radius-sm (8 − 4 = 4, R3). Sized to its content. ─────────── */
+.fs { background: var(--popover); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--s1); width: max-content; min-width: 208px; max-width: var(--w-card-max); color: var(--foreground); font-size: var(--text-sm); }
+.fs .hd { padding: var(--s2) var(--s2) var(--s1h); }
+.fs .t { font-size: var(--text-sm); font-weight: 500; color: var(--foreground); }
+.fs .mt { font-size: var(--text-xs); color: var(--muted-foreground); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.fs .sep { height: 1px; background: var(--hairline); margin: var(--s1) calc(-1 * var(--s1)); }
+.fs .grp { font-size: var(--text-xs); color: var(--subtle-foreground); padding: var(--s2) var(--s2) var(--s1); }
+.row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1h) var(--s2); border-radius: var(--radius-sm); color: var(--foreground); cursor: default; min-width: 0; }
+.row:hover { background: var(--state-active); }
+.row svg { color: var(--muted-foreground); }
+.row .k { margin-left: auto; padding-left: var(--s4); color: var(--subtle-foreground); font-size: var(--text-xs); font-family: var(--mono); }
+.row .tr { margin-left: auto; padding-left: var(--s3); color: var(--subtle-foreground); font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.two { align-items: flex-start; }
+.row.two svg { margin-top: 2px; }
+.row .l2 { display: block; color: var(--muted-foreground); font-size: var(--text-xs); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .l2 .needs { color: var(--foreground); }
+.row .pdot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); flex: none; margin-top: 6px; }
+.row .pdot.off { background: transparent; }
+.fs .prog { height: 2px; margin: var(--s1) var(--s2) var(--s2); background: var(--hairline); border-radius: var(--radius-full); overflow: hidden; }
+.fs .prog i { display: block; height: 100%; background: var(--muted-foreground); }
+.popwrap { position: absolute; bottom: calc(var(--bar-h) - var(--s1)); z-index: 5; transform-origin: bottom center; animation: pop var(--motion-base) var(--ease-out); }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .popwrap, .toast, .peek, .sd-body { animation-name: fadeonly !important; } }
+@keyframes fadeonly { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── Toasts (DI19) ────────────────────────────────────────────────────── */
+.toast { display: flex; align-items: center; gap: var(--s3); background: var(--popover); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: var(--s1h) var(--s1h) var(--s1h) var(--s3); font-size: var(--text-sm); white-space: nowrap; animation: rise var(--motion-base) var(--ease-out); }
+.toast .act { font: inherit; font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s2); border-radius: var(--radius-sm); }
+.toast .k { color: var(--subtle-foreground); font-family: var(--mono); font-size: var(--text-xs); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.toasts-a { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bar-h) + var(--s2)); display: flex; flex-direction: column; align-items: center; gap: var(--s1h); z-index: 6; }
+.toasts-c { position: absolute; right: var(--s6); bottom: var(--s6); display: flex; flex-direction: column-reverse; align-items: flex-end; gap: var(--s1h); z-index: 6; }
+.intoast { height: var(--ctrl-h); display: inline-flex; align-items: center; gap: var(--s3); padding: 0 var(--s1) 0 var(--s3); border-radius: var(--radius-md); background: var(--popover); border: 1px solid var(--hairline); font-size: var(--text-sm); white-space: nowrap; animation: fadeonly var(--motion-base) var(--ease-out); }
+.intoast .act { font: inherit; font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); }
+.moderow { display: flex; align-items: center; gap: var(--s1); font-size: var(--text-sm); color: var(--muted-foreground); }
+.moderow .mb { height: var(--ctrl-h); padding: 0 var(--s2); display: inline-flex; align-items: center; gap: var(--s1h); border-radius: var(--radius-md); color: var(--muted-foreground); }
+.moderow .mb kbd { font-family: var(--mono); font-size: var(--text-xs); color: var(--subtle-foreground); }
+.moderow .mn { color: var(--foreground); padding: 0 var(--s2); }
+
+/* ── Desktop scaffolding (the Mac around the dock) ───────────────────── */
+.desk { position: relative; width: var(--w-shell); height: 600px; border-radius: var(--radius-md); overflow: hidden; background: linear-gradient(160deg, var(--desk), var(--desk-2)); outline: 1px solid var(--hairline); }
+.mbar { height: 26px; background: var(--menubar); display: flex; align-items: center; justify-content: flex-end; gap: var(--s4); padding: 0 var(--s4); font-size: var(--text-sm); color: var(--foreground); }
+.mbar .mi { display: grid; place-items: center; height: 22px; padding: 0 var(--s1h); border-radius: var(--radius-sm); }
+.mbar .mi.on { background: var(--state-active-hover); }
+.mbar svg { width: var(--icon); height: var(--icon); }
+.otherapp { position: absolute; left: 60px; top: 70px; width: 600px; height: 440px; background: var(--other-app); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); padding: var(--s6); color: var(--other-app-ink); font-size: var(--text-sm); }
+.otherapp i { display: block; height: 10px; border-radius: var(--radius-sm); background: color-mix(in oklab, var(--other-app-ink) 14%, transparent); margin: 0 0 var(--s3); }
+
+/* ── Menu-bar dock: a panel window. Panel recipe (R2/R7): radius-xl,
+   --panel-pad 8, rows radius-md (16 − 8 = 8). Fixed width, height hugs. ─ */
+.mpanel { position: absolute; top: 32px; right: 120px; width: var(--w-menu); background: var(--card); border: 1px solid var(--hairline); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); padding: var(--panel-pad); color: var(--foreground); animation: pop var(--motion-base) var(--ease-out); transform-origin: top right; }
+.tt-row { display: flex; gap: 2px; margin-bottom: var(--s1); }
+.tt { width: var(--ctrl-h); height: var(--ctrl-h); display: grid; place-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); border: 0; background: transparent; cursor: pointer; padding: 0; }
+.tt:hover { background: var(--state-hover); color: var(--foreground); }
+.tt[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+.tt-row .gear { margin-left: auto; }
+.pt { font-size: var(--text-sm); font-weight: 500; padding: var(--s2) var(--s2) var(--s1); display: flex; align-items: baseline; gap: var(--s2); }
+.pt .mt { font-weight: 400; color: var(--muted-foreground); font-size: var(--text-xs); margin-left: auto; font-variant-numeric: tabular-nums; }
+.prow { display: flex; align-items: center; gap: var(--s2); min-height: var(--row-h-sm); padding: var(--s1) var(--s2); border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--foreground); min-width: 0; }
+.prow:hover { background: var(--state-hover); }
+.prow svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--muted-foreground); flex: none; }
+.prow .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .tr { margin-left: auto; padding-left: var(--s3); color: var(--subtle-foreground); font-size: var(--text-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.prow .chk { width: 14px; height: 14px; border-radius: var(--radius-full); border: 1px solid var(--muted-foreground); flex: none; }
+.prow.now { background: var(--state-active); }
+.prow.two { align-items: flex-start; }
+.prow .l2 { display: block; color: var(--muted-foreground); font-size: var(--text-xs); margin-top: 2px; }
+.pgrp { font-size: var(--text-xs); color: var(--subtle-foreground); padding: var(--s2) var(--s2) var(--s1); }
+.psep { height: 1px; background: var(--hairline); margin: var(--s1) 0; }
+.scratch { margin: var(--s1) 0; padding: var(--s2); min-height: 96px; border-radius: var(--radius-md); background: var(--state-hover); color: var(--muted-foreground); font-size: var(--text-sm); line-height: 1.5; }
+.newf { display: flex; align-items: center; gap: var(--s2); height: var(--ctrl-h); padding: 0 var(--s1) 0 var(--s1); border-radius: var(--radius-md); background: var(--state-hover); margin-top: var(--s1); }
+.typechip { display: inline-flex; align-items: center; gap: var(--s1); height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); background: var(--state-active); font-size: var(--text-sm); color: var(--foreground); border: 0; font-family: inherit; cursor: pointer; }
+.typechip svg { width: var(--icon-xs); height: var(--icon-xs); color: var(--muted-foreground); }
+.newf .ph2 { color: var(--subtle-foreground); font-size: var(--text-sm); }
+.newf .k { margin-left: auto; margin-right: var(--s1h); font-family: var(--mono); font-size: var(--text-xs); color: var(--subtle-foreground); }
+.typemenu { margin-top: var(--s1); }
+
+/* ── Side dock: same panel recipe, attached to the screen edge. It widens
+   in place to the open tool; a peek is a separate floating surface. ─── */
+.sdock { position: absolute; right: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--hairline); border-right: 0; border-radius: var(--radius-xl) 0 0 var(--radius-xl); box-shadow: var(--shadow-lg); transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion-fade) var(--ease-out); }
+.sdock.hidden { transform: translate(calc(100% - 4px), -50%); opacity: .0; }
+.sd-tools { display: flex; flex-direction: column; gap: 2px; padding: var(--panel-pad); order: 2; }
+.dtool { width: var(--ctrl-h); height: var(--ctrl-h); display: grid; place-items: center; border-radius: var(--radius-md); color: var(--muted-foreground); border: 0; background: transparent; cursor: pointer; padding: 0; position: relative; }
+.dtool:hover { background: var(--state-hover); color: var(--foreground); }
+.dtool[aria-current="true"] { background: var(--state-active); color: var(--foreground); }
+.dtool .dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
+.sd-body { order: 1; padding: var(--panel-pad) 0 var(--panel-pad) var(--panel-pad); width: max-content; min-width: 248px; max-width: 320px; animation: grow var(--motion-slow) var(--ease-out); }
+@keyframes grow { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: none; } }
+.sd-body .divider { display: none; }
+.peek { position: absolute; z-index: 4; animation: pop var(--motion-base) var(--ease-out); transform-origin: center right; }
+.edge-hint { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 4px; height: 120px; border-radius: var(--radius-full) 0 0 var(--radius-full); background: var(--hairline); }
+
+/* ── Small tables in the rules frame ──────────────────────────────────── */
+table.rules { border-collapse: collapse; width: 100%; max-width: 900px; font-size: var(--text-sm); }
+table.rules th, table.rules td { text-align: left; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--hairline); vertical-align: top; }
+table.rules th { color: var(--subtle-foreground); font-weight: 500; font-size: var(--text-xs); }
+table.rules td:first-child { color: var(--foreground); white-space: nowrap; }
+table.rules td { color: var(--muted-foreground); }
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--s2); margin: 0 0 var(--s4); }
+.flow .st { background: var(--card); border-radius: var(--radius-lg); padding: var(--s3); width: 172px; font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.5; }
+.flow .st b { display: block; color: var(--foreground); font-size: var(--text-sm); font-weight: 500; margin-bottom: var(--s1); }
+.flow .ar { display: grid; place-items: center; color: var(--subtle-foreground); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Dock and live capsules, round 5</h1>
+    <p>Redrawn on the app's own tokens (Dark surface, soft radius, comfortable density): the radius role map, the one floating-surface recipe for every card, menu rows inside, sentence-case titles, no blur. Cards and docks size to what they hold. Calls DI19 to DI21 are in REPLAN; each frame names the ones it shows.</p>
+  </header>
+  <nav class="frames" id="nav"></nav>
+
+  <!-- 1 -->
+  <section class="frame" id="f1">
+    <h2>1. Live capsules in the bottom bar (DI20, DI5)</h2>
+    <p class="lede">One capsule per live thing, five kinds at most: <b>Offline, Meeting, Focus, Agents, Soundspace</b> (a call joins them when Calls ship). Each says one thing; the rest lives in its card. Two looks: <b>a</b> a filled tile (the app's secondary-button fill, radius-md, same 32 px rung as every bar button), <b>b</b> ghost like today's top-bar chips. Click a capsule to open its card.</p>
+    <div class="controls">
+      <span class="label">Look</span><span class="seg" id="look"><button data-v="a" aria-pressed="true">a Tile</button><button data-v="b">b Ghost</button></span>
+      <span class="label">Live</span><span class="seg" id="busy"><button data-v="one">Just Focus</button><button data-v="all" aria-pressed="true">All five</button></span>
+      <span class="label">Centre</span><span class="seg" id="mode"><button data-v="none" aria-pressed="true">Free</button><button data-v="mode">A mode (select 3)</button></span>
+      <span class="fit" id="fit1"></span>
+    </div>
+    <div class="stagewrap"><div class="stage" id="st1"></div></div>
+    <p class="note"><b>Order</b> (most urgent nearest the middle's left edge, last to shrink): Offline, Meeting, Focus, Agents, Soundspace. <b>Fit:</b> measured live above. If the centre runs short, capsules shrink to icon plus number from the right end, then fold into +N.</p>
+  </section>
+
+  <!-- 2 -->
+  <section class="frame" id="f2">
+    <h2>2. What each card holds</h2>
+    <p class="lede">Every card is the app's one floating surface: popover fill, hairline, radius-md, 4 px inside, menu rows at radius-sm. The title is the thing's own name in sentence case, one quiet meta line under it, then at most four rows. Nothing repeats what the capsule already says. Cards are as wide as their longest row (208 to 320 px).</p>
+    <div class="grid2" id="cards"></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="frame" id="f3">
+    <h2>3. Agents: one capsule, and how Moduo knows (DI21)</h2>
+    <p class="lede">Moduo only sees an agent that <b>reports on a Moduo task</b>. An agent connected through a Moduo API key (the MCP connector) calls <b>tasks_session_status</b> with a task, a state and a short note. Moduo keeps one line per task per key. An agent that never reports, or works without the connector, doesn't show.</p>
+    <div class="flow">
+      <div class="st"><b>Agent works</b>Claude Code, Cursor or any MCP client, connected with a key from Settings → API keys.</div><div class="ar">→</div>
+      <div class="st"><b>It reports</b>tasks_session_status: Working, Needs you, Ready or Failed, a note ("Writing tests"), step 3 of 5, links (a PR, its own session).</div><div class="ar">→</div>
+      <div class="st"><b>Moduo keeps the line</b>On the task, private to you unless you share agent work. No update for 30 min reads "No update for 40m".</div><div class="ar">→</div>
+      <div class="st"><b>Capsule and list</b>One capsule counts them; the card lists them, the ones that need you first.</div><div class="ar">→</div>
+      <div class="st"><b>Opening a row</b>Opens the task in Moduo's right panel: the agent's line, its earlier lines, links and the hand-back summary. A link the agent posted (its session, a PR) opens from the row's arrow.</div>
+    </div>
+    <div class="controls">
+      <span class="label">Agents now</span><span class="seg" id="agst"><button data-v="w">4 working</button><button data-v="n" aria-pressed="true">2 need you, 3 working</button><button data-v="r">1 ready, 2 working</button><button data-v="many">9 sessions</button></span>
+    </div>
+    <div class="stagewrap"><div class="stage" id="st3"></div></div>
+    <p class="note"><b>What counts:</b> sessions on open tasks that are working, need you, are ready or failed. Ready and Failed leave the count when you open them or the task closes. Only your own sessions count; a teammate's shared ones don't.</p>
+  </section>
+
+  <!-- 4 -->
+  <section class="frame" id="f4">
+    <h2>4. Where toasts go (DI19)</h2>
+    <p class="lede">Today toasts sit bottom-right, over the right panel's foot and its toggle. Three places. Try them with the bar busy and with a mode holding the centre (Mail triage, multi-select), where most Undo toasts fire.</p>
+    <div class="controls">
+      <span class="label">Place</span><span class="seg" id="tp"><button data-v="a" aria-pressed="true">a Above the centre</button><button data-v="b">b Inside the bar</button><button data-v="c">c Bottom-right (today)</button></span>
+      <span class="label">Centre</span><span class="seg" id="tmode"><button data-v="none" aria-pressed="true">Capsules</button><button data-v="mode">A mode</button></span>
+      <button class="typechip" id="fire">Show a toast</button>
+      <button class="typechip" id="fire2">Show two</button>
+    </div>
+    <div class="stagewrap"><div class="stage" id="st4"></div></div>
+    <p class="note"><b>The line between them:</b> a moment is a toast ("Archived, Undo"); anything that lasts is a capsule (an upload, an export, a call). An upload today shows as a toast with a spinner; under this rule it becomes a capsule until it finishes.</p>
+  </section>
+
+  <!-- 5 -->
+  <section class="frame" id="f5">
+    <h2>5. Menu-bar dock (DI18)</h2>
+    <p class="lede">A panel window under Moduo's menu-bar icon: the shell-panel recipe (radius-xl, 8 px inside, rows at radius-md). Fixed width so tabs don't jump; the height follows the tool. Tools: Meeting, Focus, Tasks, Events, Notes, plus Agents and Pinned from DI18.1. New is always at the foot, with its type showing.</p>
+    <div class="controls">
+      <span class="label">Meeting</span><span class="seg" id="mst"><button data-v="soon" aria-pressed="true">Starts in 8 min</button><button data-v="now">In progress</button><button data-v="after">Just ended</button><button data-v="none">Nothing near</button></span>
+      <span class="label">New</span><span class="seg" id="nst"><button data-v="rest" aria-pressed="true">At rest</button><button data-v="menu">Type menu open</button></span>
+    </div>
+    <div class="stagewrap"><div class="stage" id="st5"></div></div>
+  </section>
+
+  <!-- 6 -->
+  <section class="frame" id="f6">
+    <h2>6. Side dock: widens in place, peeks float</h2>
+    <p class="lede">Pinned to the screen edge as a column of tools. <b>Hover</b> a tool: a peek, a separate small card beside it, one line. <b>Click</b>: the dock itself widens to that tool's content and grows to its height; click again or press Esc to fold it. No second panel. Hidden mode: it tucks off the edge and slides out when the pointer touches the edge.</p>
+    <div class="controls">
+      <span class="label">Mode</span><span class="seg" id="sdm"><button data-v="pinned" aria-pressed="true">Pinned</button><button data-v="hidden">Hidden (edge reveals)</button></span>
+      <span class="label">Moduo</span><span class="seg" id="front"><button data-v="back" aria-pressed="true">Behind other apps</button><button data-v="front">In front</button></span>
+    </div>
+    <div class="stagewrap"><div class="stage" id="st6"></div></div>
+    <p class="note"><b>DI6.1, decided:</b> by default the side dock shows only while Moduo isn't in front (switch "Moduo in front" above); Settings offers "Always". The menu-bar dock is unaffected.</p>
+  </section>
+
+  <!-- 7 -->
+  <section class="frame" id="f7">
+    <h2>7. The rules this round follows</h2>
+    <p class="lede">What round 4 got wrong, and the rule from DESIGN_RULES.md that replaces it.</p>
+    <table class="rules">
+      <tr><th>Round 4</th><th>Round 5</th><th>Rule</th></tr>
+      <tr><td>15 different corner radii (4, 5, 6, 8, 10, 12, 14, 16, 99…)</td><td>Three, by role: radius-md for capsules, cards and rows in panels; radius-sm for rows in a card; radius-xl for the two dock windows</td><td>R2 role map, R3 concentric (16 − 8 = 8, 8 − 4 = 4)</td></tr>
+      <tr><td>Fully round capsules</td><td>radius-md tiles on the 32 px control rung, like every other bar button</td><td>R1 control rung, R2</td></tr>
+      <tr><td>Small-caps card titles</td><td>Sentence-case titles; group labels are plain small text</td><td>R8, R12 (small caps are for fixed section labels only)</td></tr>
+      <tr><td>Fixed 360 × 480 dock panel, a second panel beside the side dock</td><td>Height follows content; the side dock widens in place</td><td>Your round-5 note</td></tr>
+      <tr><td>Paddings 6, 10, 14, 18</td><td>4 px grid: 4 inside cards, 8 panel pad, 12 tile sides, 16 bar sides</td><td>R7 panel frame, spacing source</td></tr>
+      <tr><td>Two or three lines per capsule, status dots, counts repeated in the card</td><td>One line per capsule; a dot only where something needs you</td><td>Quiet UI (your earlier note)</td></tr>
+      <tr><td>"Fade + micro-blur" (what I told you for DI7)</td><td>Fade plus grow from 96 % or an 8 px slide, no blur</td><td>R6: the app has no blur (Tasks v3 call 81); brand rule 53's blur is for brand surfaces</td></tr>
+      <tr><td>Black surface</td><td>Dark (#161616 panels), the new default</td><td>Themes spec, TH-1</td></tr>
+    </table>
+  </section>
+</div>
+
+<script>
+const I = {
+  timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  term: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m7 11 2-2-2-2M11 13h4"/></svg>',
+  cloudoff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8"/></svg>',
+  tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+  bug: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2 1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M20.97 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10M7 17 17 7"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
+  panelL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>',
+  panelR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
+  logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 18V6l7 8 7-8v12"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/></svg>',
+};
+const bars = '<span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>';
+
+/* ── Capsules ─────────────────────────────────────────────────────────── */
+const CAPS = {
+  offline: { cls: "warn", icon: I.cloudoff, long: "Offline", short: "", num: "2", tip: "2 changes waiting" },
+  meet:    { icon: I.cal, long: "Standup", sub: "in 8 min", short: "8m" },
+  focus:   { icon: I.timer, long: "Write the Q4 brief", sub: "18:42", short: "18:42", subFirst: true },
+  agents:  { icon: I.term, long: "need you", num: "2", dot: true },
+  music:   { icon: bars, long: "Deep focus", short: "" },
+};
+const ORDER = ["offline", "meet", "focus", "agents", "music"];
+
+function capHTML(key, compact, extra = {}) {
+  const c = { ...CAPS[key], ...extra };
+  let inner = c.icon;
+  if (key === "focus") inner += `<span class="sub num">${c.sub}</span><span class="long">${c.long}</span>`;
+  else if (key === "agents") inner += `${c.dot ? '<span class="dot" aria-hidden="true"></span>' : ""}<span class="num">${c.num}</span><span class="long">${c.long}</span>`;
+  else if (key === "offline") inner += `<span class="long">${c.long}</span>${compact ? `<span class="num">${c.num}</span>` : ""}`;
+  else if (key === "meet") inner += `<span class="long">${c.long}</span><span class="sub ${compact ? "" : "long"}">${compact ? c.short : c.sub}</span>`;
+  else inner += `<span class="long">${c.long}</span>`;
+  return `<button class="cap ${c.cls || ""} ${compact ? "compact" : ""}" data-cap="${key}" aria-expanded="false">${inner}</button>`;
+}
+
+/* ── Cards ────────────────────────────────────────────────────────────── */
+const CARD = {
+  focus: () => `<div class="fs"><div class="hd"><div class="t">Write the Q4 brief</div><div class="mt">18:42 left of 25 min</div></div>
+    <div class="prog"><i style="width:25%"></i></div>
+    <div class="row">${I.pause}<span>Pause</span></div>
+    <div class="row">${I.check}<span class="tx">Done, next: Reply to Anna's notes</span></div>
+    <div class="row">${I.out}<span>Open in Focus</span></div></div>`,
+  meet: () => `<div class="fs"><div class="hd"><div class="t">Standup</div><div class="mt">10:00 to 10:30, in 8 min</div></div>
+    <div class="row">${I.video}<span>Join</span><span class="tr">Google Meet</span></div>
+    <div class="row">${I.note}<span class="tx">Standup notes</span></div>
+    <div class="row">${I.tasks}<span class="tx">3 open tasks linked</span></div>
+    <div class="row">${I.user}<span class="tx">Anna, Mike and 2 more</span></div></div>`,
+  meetnow: () => `<div class="fs"><div class="hd"><div class="t">Standup</div><div class="mt">Ends 10:30, 12 min left</div></div>
+    <div class="row">${I.note}<span class="tx">Standup notes</span></div>
+    <div class="row">${I.tasks}<span class="tx">3 open tasks linked</span></div>
+    <div class="row">${I.video}<span>Join link</span><span class="tr">Google Meet</span></div></div>`,
+  meetnote: () => `<div class="fs"><div class="hd"><div class="t">Client sync</div><div class="mt">Ends 15:00, 20 min left</div></div>
+    <div class="row">${I.plus}<span>Start a note for Client sync</span></div>
+    <div class="row">${I.tasks}<span class="tx">1 open task linked</span></div></div>`,
+  agents: (v = "n") => {
+    const L = {
+      n: [["Needs you", [["Fix booking reminders", "Claude", "Asks which time zone to use", 1], ["Mail v4 thread list", "Claude", "Needs a review of the plan", 1]]],
+          ["Working", [["Export to CSV", "Claude", "Step 3 of 5, writing tests"], ["Calendar sync retries", "Cursor", "Running the suite"], ["Notes search index", "Claude", "No update for 40m"]]]],
+      w: [["Working", [["Export to CSV", "Claude", "Step 3 of 5, writing tests"], ["Calendar sync retries", "Cursor", "Running the suite"], ["Notes search index", "Claude", "Step 1 of 4"], ["Fix booking reminders", "Claude", "Reading the code"]]]],
+      r: [["Ready for review", [["Export to CSV", "Claude", "Opened a pull request", 1]]], ["Working", [["Calendar sync retries", "Cursor", "Running the suite"], ["Notes search index", "Claude", "Step 2 of 4"]]]],
+      many: [["Needs you", [["Fix booking reminders", "Claude", "Asks which time zone to use", 1], ["Mail v4 thread list", "Claude", "Needs a review of the plan", 1], ["Onboarding copy", "Claude", "Two options to pick from", 1]]],
+             ["Failed", [["Icon pipeline", "Claude", "Build failed on actool", 1]]],
+             ["Working", [["Export to CSV", "Claude", "Step 3 of 5"], ["Calendar sync retries", "Cursor", "Running the suite"], ["Notes search index", "Claude", "Step 1 of 4"], ["Themes tint presets", "Claude", "Step 4 of 6"], ["Landing changelog", "Claude", "Writing copy"]]]],
+    }[v];
+    let h = '<div class="fs" style="min-width:288px">';
+    L.forEach(([g, rows], i) => {
+      if (i) h += '<div class="sep"></div>';
+      h += `<div class="grp">${g}</div>`;
+      rows.forEach(([task, who, line, loud]) => {
+        h += `<div class="row two"><span class="pdot ${loud ? "" : "off"}"></span><span style="min-width:0;flex:1"><span class="tx" style="display:block">${task}</span><span class="l2">${who}, ${line[0].toLowerCase() + line.slice(1)}</span></span><span style="color:var(--subtle-foreground);margin-left:var(--s2)">${I.out}</span></div>`;
+      });
+    });
+    return h + "</div>";
+  },
+  music: () => `<div class="fs"><div class="hd"><div class="t">Deep focus</div><div class="mt">Soundspace</div></div>
+    <div class="row">${I.pause}<span>Pause</span></div>
+    <div class="row">${I.next}<span>Next mix</span></div></div>`,
+  offline: () => `<div class="fs" style="max-width:272px"><div class="hd"><div class="t">Offline</div><div class="mt" style="white-space:normal;line-height:1.45">2 changes are saved on this device and send when you're back.</div></div>
+    <div class="row">${I.refresh}<span>Try now</span></div></div>`,
+};
+
+/* ── Shell builder ────────────────────────────────────────────────────── */
+function shell({ look = "a", centre = "", toasts = "" } = {}) {
+  return `<div class="shell look-${look}">
+    <div class="topbar">
+      <div class="ws"><span class="mark"></span>Ringdove</div>
+      <div class="tabs">${["Home", "Tasks", "Calendar", "Notes", "Mail", "Chat", "Contacts"].map((t, i) => `<span class="tab ${i === 1 ? "cur" : ""}">${t}</span>`).join("")}</div>
+      <div class="right"><button class="ib" title="New">${I.plus}</button><button class="ib" title="Search">${I.search}</button><button class="ib" title="Report a bug">${I.bug}</button><button class="ib" title="Notifications">${I.bell}</button><button class="ib avatar" title="You"><span></span></button></div>
+    </div>
+    <div class="mid">
+      <div class="panel"><div class="ph cur">Today</div><div class="ph">Upcoming</div><div class="ph">Inbox</div><div class="ph"><i></i></div><div class="ph"><i></i></div></div>
+      <div class="panel" style="padding:var(--panel-pad) var(--panel-inset)"><div class="ctitle">Today</div>
+        ${["Write the Q4 brief", "Reply to Anna's notes", "Review booking reminders", "Export to CSV", "Prepare client sync", "Plan the dock spec"].map((t, i) => `<div class="trow"><span class="chk"></span>${t}<span class="m">${["Focus", "", "Claude", "Claude", "15:00", ""][i]}</span></div>`).join("")}
+      </div>
+      <div class="panel"><div class="ph"><i></i></div><div class="ph"><i></i></div><div class="ph"><i></i></div></div>
+    </div>
+    <div class="bottombar">
+      <div class="l"><button class="ib" title="Left panel">${I.panelL}</button></div>
+      <div class="centre">${centre}</div>
+      <div class="r"><button class="ib" title="Right panel">${I.panelR}</button></div>
+    </div>
+    ${toasts}
+  </div>`;
+}
+const MODE_ROW = `<div class="moderow"><span class="mn">3 selected</span><span class="mb">${I.check}Done<kbd>E</kbd></span><span class="mb">${I.cal}Schedule<kbd>S</kbd></span><span class="mb">Move<kbd>M</kbd></span><span class="mb">Clear<kbd>Esc</kbd></span></div>`;
+
+/* fit the 1024 stages to the page width */
+function scaleStage(st) {
+  const w = st.parentElement.clientWidth; const inner = st.firstElementChild; if (!inner) return 1;
+  const k = Math.min(1, w / inner.offsetWidth); st.style.transform = `scale(${k})`; st.parentElement.style.height = inner.offsetHeight * k + "px"; return k;
+}
+
+/* ── Frame 1 ──────────────────────────────────────────────────────────── */
+const s1 = { look: "a", busy: "all", mode: "none", open: null };
+function render1() {
+  const keys = s1.busy === "all" ? ORDER : ["focus"];
+  let centre = "";
+  if (s1.mode === "mode") centre = MODE_ROW + `<span style="width:var(--s4)"></span>` + keys.map(k => capHTML(k, true)).join("");
+  else centre = keys.map(k => capHTML(k, false)).join("");
+  const st = document.getElementById("st1");
+  st.innerHTML = shell({ look: s1.look, centre });
+  // fit: shrink from the right until it fits, then fold
+  const c = st.querySelector(".centre");
+  const caps = [...c.querySelectorAll(".cap")];
+  let shrunk = 0;
+  for (let i = caps.length - 1; i >= 0 && c.scrollWidth > c.clientWidth; i--) { if (!caps[i].classList.contains("compact")) { caps[i].classList.add("compact"); shrunk++; } }
+  const full = caps.filter(x => !x.classList.contains("compact")).length;
+  const used = caps.reduce((a, x) => a + x.offsetWidth, 0) + Math.max(0, caps.length - 1) * 6;
+  const room = parseFloat(getComputedStyle(c).maxWidth); const usedW = c.scrollWidth;
+  document.getElementById("fit1").textContent = `at 1024 px the centre has ${Math.round(room)} px; these use ${usedW} px: ${full} full, ${caps.length - full} compact, ${Math.max(0, Math.round(room - usedW))} px spare`;
+  caps.forEach(b => b.addEventListener("click", () => { s1.open = s1.open === b.dataset.cap ? null : b.dataset.cap; render1(); }));
+  if (s1.open) {
+    const b = st.querySelector(`[data-cap="${s1.open}"]`); if (b) {
+      b.setAttribute("aria-expanded", "true");
+      const shellEl = st.querySelector(".shell"); const r = b.getBoundingClientRect(); const sr = shellEl.getBoundingClientRect(); const k = sr.width / shellEl.offsetWidth;
+      const pw = document.createElement("div"); pw.className = "popwrap"; pw.innerHTML = CARD[s1.open](); shellEl.appendChild(pw);
+      const left = (r.left - sr.left) / k + (r.width / k) / 2 - pw.offsetWidth / 2;
+      pw.style.left = Math.max(8, Math.min(shellEl.offsetWidth - pw.offsetWidth - 8, left)) + "px";
+    }
+  }
+  scaleStage(st);
+}
+
+/* ── Frame 2 ──────────────────────────────────────────────────────────── */
+const CAPX = { meetnow: { sub: "12 min left" }, meetnote: { long: "Client sync", sub: "20 min left" } };
+function render2() {
+  const items = [
+    ["Focus", "focus", "focus", "Title is the task. Done starts the next one in your queue and names it."],
+    ["Meeting, starts soon", "meet", "meet", "Shows from 10 min before (DI16 lead time). Everything linked to the event: its note is the agenda, its tasks, its people."],
+    ["Meeting, in progress", "meet", "meetnow", "No 'Back to the call': a browser can't bring an open Meet tab forward, it only opens another. The note comes first."],
+    ["Meeting, no note yet", "meet", "meetnote", "One row makes the note, already linked to the event."],
+    ["Agents", "agents", "agents", "Grouped by state, the ones that need you first. A row opens its task; the arrow opens the agent's own link."],
+    ["Soundspace", "music", "music", "Two rows. Pause also shows on the capsule's hover."],
+    ["Offline", "offline", "offline", "Says what's safe, then one action."],
+  ];
+  document.getElementById("cards").innerHTML = items.map(([h, cap, card, p]) => `<div class="cell"><h3>${h}</h3><p>${p}</p>${CARD[card]()}<div class="look-a" style="margin-top:var(--s2)">${capHTML(cap, false, CAPX[card] || {})}</div></div>`).join("");
+}
+
+/* ── Frame 3 ──────────────────────────────────────────────────────────── */
+const s3 = { v: "n" };
+const AG = { w: { num: "4", long: "working", dot: false }, n: { num: "2", long: "need you", dot: true }, r: { num: "1", long: "ready", dot: true }, many: { num: "3", long: "need you", dot: true } };
+function render3() {
+  const st = document.getElementById("st3");
+  const centre = ["meet", "focus"].map(k => capHTML(k, false)).join("") + capHTML("agents", false, AG[s3.v]) + capHTML("music", false);
+  st.innerHTML = shell({ centre });
+  const shellEl = st.querySelector(".shell"); const b = st.querySelector('[data-cap="agents"]'); b.setAttribute("aria-expanded", "true");
+  const pw = document.createElement("div"); pw.className = "popwrap"; pw.innerHTML = CARD.agents(s3.v); shellEl.appendChild(pw);
+  const left = b.offsetLeft + b.closest(".centre").offsetLeft + b.closest(".bottombar").offsetLeft + b.offsetWidth / 2 - pw.offsetWidth / 2;
+  pw.style.left = Math.max(8, left) + "px";
+  scaleStage(st);
+}
+
+/* ── Frame 4 ──────────────────────────────────────────────────────────── */
+const s4 = { p: "a", mode: "none", toasts: [] };
+const T1 = ["Archived", "Undo", "Z"], T2 = ["3 tasks moved to Tomorrow", "Undo", "Z"];
+function render4() {
+  const st = document.getElementById("st4");
+  let centre = s4.mode === "mode" ? MODE_ROW + `<span style="width:var(--s4)"></span>` + ["meet", "focus", "agents"].map(k => capHTML(k, true)).join("") : ["meet", "focus", "agents", "music"].map(k => capHTML(k, false)).join("");
+  let toasts = "";
+  const toastHTML = t => `<div class="toast"><span>${t[0]}</span><button class="act">${t[1]}</button></div>`;
+  if (s4.toasts.length) {
+    if (s4.p === "a") toasts = `<div class="toasts-a">${s4.toasts.map(toastHTML).join("")}</div>`;
+    if (s4.p === "c") toasts = `<div class="toasts-c">${s4.toasts.map(toastHTML).join("")}</div>`;
+    if (s4.p === "b") {
+      const t = s4.toasts[s4.toasts.length - 1];
+      const intoast = `<span class="intoast">${t[0]}<button class="act">${t[1]}</button></span>`;
+      centre = s4.mode === "mode" ? MODE_ROW + `<span style="width:var(--s3)"></span>` + intoast + ["meet", "focus", "agents"].map(k => capHTML(k, true)).join("")
+        : intoast + `<span style="width:var(--s3)"></span>` + ["meet", "focus", "agents", "music"].map(k => capHTML(k, true)).join("");
+    }
+  }
+  st.innerHTML = shell({ centre, toasts });
+  const c = st.querySelector(".centre");
+  if (c.scrollWidth > c.clientWidth + 1) c.insertAdjacentHTML("beforeend", "");
+  const over = c.scrollWidth - c.clientWidth;
+  st.querySelector(".shell").insertAdjacentHTML("beforeend", over > 0 ? `<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bar-h) + var(--s2));font-size:var(--text-xs);color:var(--warning)">The centre overflows by ${over}px</div>` : "");
+  scaleStage(st);
+}
+
+/* ── Frame 5: menu-bar dock ───────────────────────────────────────────── */
+const s5 = { tool: "meeting", meet: "soon", nst: "rest" };
+const TOOLS = [["meeting", I.cal, "Meeting"], ["focus", I.timer, "Focus"], ["tasks", I.tasks, "Today's tasks"], ["events", I.cal, "Today's events"], ["notes", I.note, "Notes"], ["agents", I.term, "Agents"], ["pinned", I.pin, "Pinned"]];
+function toolBody(tool) {
+  if (tool === "meeting") {
+    if (s5.meet === "none") return `<div class="pt">Meeting<span class="mt">Next at 15:00</span></div><div class="prow"><span class="tx" style="color:var(--muted-foreground)">Nothing in the next hour. Client sync is at 15:00.</span></div>`;
+    const hd = { soon: ["Standup", "in 8 min"], now: ["Standup", "12 min left"], after: ["Standup", "ended 5 min ago"] }[s5.meet];
+    let h = `<div class="pt">${hd[0]}<span class="mt">${hd[1]}</span></div>`;
+    if (s5.meet === "soon") h += `<div class="prow">${I.video}<span>Join</span><span class="tr">Google Meet</span></div>`;
+    h += `<div class="prow">${I.note}<span class="tx">Standup notes</span><span class="tr">agenda</span></div>`;
+    h += `<div class="pgrp">Linked tasks</div>` + ["Review booking reminders", "Ship the dock spec", "Answer Mike on billing"].map(t => `<div class="prow"><span class="chk"></span><span class="tx">${t}</span></div>`).join("");
+    h += `<div class="pgrp">With</div><div class="prow">${I.user}<span class="tx">Anna, Mike and 2 more</span></div>`;
+    return h;
+  }
+  if (tool === "focus") return `<div class="pt">Focus<span class="mt">18:42 left</span></div><div class="prow now"><span class="chk"></span><span class="tx">Write the Q4 brief</span><span class="tr">now</span></div>${["Reply to Anna's notes", "Prepare client sync"].map(t => `<div class="prow"><span class="chk"></span><span class="tx">${t}</span></div>`).join("")}<div class="psep"></div><div class="prow">${I.pause}<span>Pause</span></div>`;
+  if (tool === "tasks") return `<div class="pt">Today<span class="mt">5 left</span></div>${["Write the Q4 brief", "Reply to Anna's notes", "Review booking reminders", "Prepare client sync", "Plan the dock spec"].map(t => `<div class="prow"><span class="chk"></span><span class="tx">${t}</span></div>`).join("")}`;
+  if (tool === "events") return `<div class="pt">Today<span class="mt">Mon 30 Nov</span></div>${[["10:00", "Standup"], ["12:30", "Lunch with Ana"], ["15:00", "Client sync"], ["17:00", "Focus block"]].map(([t, n], i) => `<div class="prow ${i === 0 ? "now" : ""}"><span class="tr" style="margin:0;padding:0;width:40px">${t}</span><span class="tx">${n}</span></div>`).join("")}`;
+  if (tool === "notes") return `<div class="pt">Notes<span class="mt">Scratch</span></div><div class="scratch">Ask Anna about the client's logo files…</div><div class="pgrp">Recent</div>${["Standup notes", "Q4 brief draft", "Dock ideas"].map(t => `<div class="prow">${I.note}<span class="tx">${t}</span></div>`).join("")}`;
+  if (tool === "agents") return `<div class="pt">Agents<span class="mt">2 need you</span></div><div class="pgrp">Needs you</div>${[["Fix booking reminders", "Claude, asks which time zone to use"], ["Mail v4 thread list", "Claude, needs a review of the plan"]].map(([a, b]) => `<div class="prow two">${I.term}<span style="min-width:0"><span class="tx" style="display:block">${a}</span><span class="l2">${b}</span></span></div>`).join("")}<div class="pgrp">Working</div>${[["Export to CSV", "Claude, step 3 of 5"], ["Calendar sync retries", "Cursor, running the suite"]].map(([a, b]) => `<div class="prow two">${I.term}<span style="min-width:0"><span class="tx" style="display:block">${a}</span><span class="l2">${b}</span></span></div>`).join("")}`;
+  if (tool === "pinned") return `<div class="pt">Pinned</div>${[[I.note, "Q4 brief draft", "Note"], [I.tasks, "Dock and island", "Project"], [I.user, "Anna Kowalska", "Contact"], [I.note, "Pricing v2", "Note"]].map(([i, t, k]) => `<div class="prow">${i}<span class="tx">${t}</span><span class="tr">${k}</span></div>`).join("")}`;
+  return "";
+}
+function newField(withMenu) {
+  const menu = withMenu ? `<div class="fs typemenu" style="position:absolute;left:var(--panel-pad);bottom:calc(var(--panel-pad) + var(--ctrl-h) + var(--s1));min-width:160px">${[["Task", I.tasks, "⌘1"], ["Note", I.note, "⌘2"], ["Event", I.cal, "⌘3"]].map(([t, i, k], n) => `<div class="row" ${n === 0 ? 'style="background:var(--state-active)"' : ""}>${i}<span>${t}</span><span class="k">${k}</span></div>`).join("")}</div>` : "";
+  return `${menu}<div class="newf"><button class="typechip">Task${I.chev}</button><span class="ph2">New task…</span><span class="k">⌃⌥N</span></div>`;
+}
+function render5() {
+  const st = document.getElementById("st5");
+  st.innerHTML = `<div class="desk"><div class="mbar"><span class="mi on">${I.logo}</span><span class="mi">Wi-Fi</span><span>Mon 30 Nov 09:52</span></div><div class="otherapp"><i style="width:40%"></i><i style="width:90%"></i><i style="width:80%"></i><i style="width:85%"></i><i style="width:60%"></i></div>
+    <div class="mpanel" id="mp"><div class="tt-row">${TOOLS.map(([k, ic, n]) => `<button class="tt" data-t="${k}" title="${n}" aria-current="${k === s5.tool}">${ic}</button>`).join("")}<button class="tt gear" title="Dock settings">${I.gear}</button></div>
+    <div id="mpb">${toolBody(s5.tool)}</div>${newField(s5.nst === "menu")}</div></div>`;
+  st.querySelectorAll(".tt[data-t]").forEach(b => b.addEventListener("click", () => { s5.tool = b.dataset.t; render5(); }));
+  scaleStage(st);
+}
+
+/* ── Frame 6: side dock ───────────────────────────────────────────────── */
+const s6 = { mode: "pinned", front: "back", open: null, peek: null };
+const PEEK = { meeting: "Standup in 8 min", focus: "18:42 Write the Q4 brief", tasks: "5 left today", events: "Next: Standup at 10:00", notes: "Scratch: 1 line", agents: "2 need you", pinned: "4 pinned" };
+function render6() {
+  const st = document.getElementById("st6");
+  const front = s6.front === "front";
+  const hidden = s6.mode === "hidden" && !s6.reveal;
+  const dockHidden = front || hidden;
+  const body = s6.open ? `<div class="sd-body">${toolBody(s6.open)}${s6.open === "notes" ? newField(false) : ""}</div>` : "";
+  st.innerHTML = `<div class="desk"><div class="mbar"><span class="mi">${I.logo}</span><span class="mi">Wi-Fi</span><span>Mon 30 Nov 09:52</span></div>
+    ${front ? `<div class="otherapp" style="background:var(--background);color:var(--muted-foreground);left:40px;width:880px"><div style="font-size:var(--text-sm)">Moduo is in front: the bottom bar's capsules show the same things, so the side dock steps away.</div></div>` : `<div class="otherapp"><i style="width:40%"></i><i style="width:90%"></i><i style="width:80%"></i><i style="width:85%"></i><i style="width:60%"></i></div>`}
+    ${s6.mode === "hidden" && !front ? `<div class="edge-hint" id="edge" title="Move the pointer here"></div>` : ""}
+    <div class="sdock ${dockHidden ? "hidden" : ""}" id="sd"><div class="sd-tools">${TOOLS.map(([k, ic, n]) => `<button class="dtool" data-t="${k}" aria-label="${n}" aria-current="${k === s6.open}">${ic}${k === "agents" ? '<span class="dot"></span>' : ""}</button>`).join("")}</div>${body}</div></div>`;
+  const desk = st.querySelector(".desk");
+  st.querySelectorAll(".dtool").forEach(b => {
+    b.addEventListener("click", () => { s6.open = s6.open === b.dataset.t ? null : b.dataset.t; s6.peek = null; render6(); });
+    b.addEventListener("mouseenter", () => {
+      if (s6.open) return; desk.querySelectorAll(".peek").forEach(p => p.remove());
+      const k = parseFloat(st.style.transform.replace(/[^0-9.]/g, "")) || 1;
+      const br = b.getBoundingClientRect(), dr = desk.getBoundingClientRect(), sd = desk.querySelector("#sd").getBoundingClientRect();
+      const p = document.createElement("div"); p.className = "peek"; p.innerHTML = `<div class="fs" style="min-width:0;padding:var(--s1h) var(--s3)">${PEEK[b.dataset.t]}</div>`; desk.appendChild(p);
+      p.style.top = ((br.top - dr.top) / k + (br.height / k) / 2 - p.offsetHeight / 2) + "px";
+      p.style.left = ((sd.left - dr.left) / k - p.offsetWidth - 8) + "px";
+    });
+    b.addEventListener("mouseleave", () => desk.querySelectorAll(".peek").forEach(p => p.remove()));
+  });
+  const edge = st.querySelector("#edge");
+  if (edge) edge.addEventListener("mouseenter", () => { s6.reveal = true; render6(); });
+  const sdEl = st.querySelector("#sd");
+  if (s6.mode === "hidden" && s6.reveal) sdEl.addEventListener("mouseleave", () => { if (!s6.open) { s6.reveal = false; render6(); } });
+  scaleStage(st);
+}
+
+/* ── Wiring ───────────────────────────────────────────────────────────── */
+function seg(id, fn) { const el = document.getElementById(id); el.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); fn(b.dataset.v); }); }
+seg("look", v => { s1.look = v; render1(); });
+seg("busy", v => { s1.busy = v; s1.open = null; render1(); });
+seg("mode", v => { s1.mode = v; s1.open = null; render1(); });
+seg("agst", v => { s3.v = v; render3(); });
+seg("tp", v => { s4.p = v; render4(); });
+seg("tmode", v => { s4.mode = v; render4(); });
+document.getElementById("fire").addEventListener("click", () => { s4.toasts = [T1]; render4(); });
+document.getElementById("fire2").addEventListener("click", () => { s4.toasts = [T1, T2]; render4(); });
+seg("mst", v => { s5.meet = v; s5.tool = "meeting"; render5(); });
+seg("nst", v => { s5.nst = v; render5(); });
+seg("sdm", v => { s6.mode = v; s6.reveal = false; s6.open = null; render6(); });
+seg("front", v => { s6.front = v; render6(); });
+
+const FR = [["f1", "1 Capsules"], ["f2", "2 Cards"], ["f3", "3 Agents"], ["f4", "4 Toasts"], ["f5", "5 Menu bar"], ["f6", "6 Side dock"], ["f7", "7 Rules"]];
+const RENDER = { f1: render1, f2: render2, f3: render3, f4: render4, f5: render5, f6: render6, f7: () => {} };
+function show(id) {
+  document.querySelectorAll("section.frame").forEach(s => s.classList.toggle("on", s.id === id));
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.f === id));
+  RENDER[id]();
+  try { localStorage.setItem("di5-frame", id); } catch (e) {}
+}
+document.getElementById("nav").innerHTML = FR.map(([id, n]) => `<button data-f="${id}">${n}</button>`).join("");
+document.getElementById("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) show(b.dataset.f); });
+document.addEventListener("keydown", e => { if (e.target.closest("input,textarea")) return; const n = parseInt(e.key, 10); if (n >= 1 && n <= FR.length) show(FR[n - 1][0]); if (e.key === "Escape") { s1.open = null; s6.open = null; const on = document.querySelector("section.frame.on"); if (on) RENDER[on.id](); } });
+window.addEventListener("resize", () => { const on = document.querySelector("section.frame.on"); if (on) RENDER[on.id](); });
+let start = "f1"; try { start = localStorage.getItem("di5-frame") || "f1"; } catch (e) {}
+document.fonts && document.fonts.ready.then(() => show(start)); show(start);
+</script>
+</body>
+</html>

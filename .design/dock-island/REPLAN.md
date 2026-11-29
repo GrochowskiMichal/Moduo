@@ -1,11 +1,12 @@
 # Dock and island: the plan
 
-> **Status (2026-11-29): round 4 sent, three calls left (DI6.1, DI18.1, DI18.2). Everything else is answered. Nothing is built; next is the spec.**
+> **Status (2026-11-30): round 5 sent, three calls open (DI19 toasts, DI20 capsule look, DI21 the Agents capsule's words). Everything else is answered. Nothing is built; next is the spec.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
 > - **Round 3 answered** (2026-11-29): DI5 (a + c), DI6 (c, plus a when-to-show setting), DI7 a, DI8 rec, DI9 a, DI10 a, DI11 b, DI14 a, DI15 c, DI16 a, DI17 rec, DI18 (with his meeting-centred changes). Round 3 artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD.
-> - **Open now (round 4):** DI6.1, DI18.1, DI18.2 (§5c). Artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE ([`prototypes/round-4.html`](./prototypes/round-4.html), keys 1–5).
+> - **Round 4 answered** (2026-11-30): DI6.1 (a by default, b in Settings), DI18.1 (Agents and Pinned only), DI18.2 a. He also reworked the capsules (one Agents capsule, no wrap-up, no "Back to the call"), asked for the side dock to widen in place and size to its content, and asked for a design pass against the app's own rules: §5d records it all. Round 4 artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE.
+> - **Open now (round 5):** DI19, DI20, DI21 (§5d). Artifact: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7).
 > - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
@@ -238,6 +239,8 @@ Unchanged from round 1. A capsule appearing, a card rising and the side dock sli
 
 **Maciej, 2026-11-29: a**, and he asked what the rule is. Brand decision 53 (`.design/brand/DECISIONS.md`, `BRAND_BRIEF.md` §10): *"Things arrive, they don't perform."* In practice: an element appears by fading in with a slight blur clearing (the app's fade + micro-blur signature) and, for popovers, growing from 96 % of its size at its origin; panels slide in from 8 px. Durations come from the motion tokens (100–280 ms, never over 320 ms) on the app's drift-in ease-out curve. No bounce, overshoot, sparkle or glow. With "reduce motion" on, things just appear. The one exception is the logo's reveal. For the dock: a capsule fades in where it will sit, a card grows up from its capsule, the side dock slides out 8 px while fading.
 
+**Correction, 2026-11-30:** the blur part was wrong for the app. Brand decision 53 says "fade + micro-blur", but the app's own motion rule (DESIGN_RULES R6, Tasks v3 call 81) says **no blur** in the app: fade, plus a grow from 96 % for popovers or an 8 px slide for panels, on `--motion-fast/base/slow` (100/180/280 ms) and `--ease-out`. The dock follows R6. Blur stays a brand-surface thing.
+
 ### DI8. Which live things get a capsule in v1?
 
 1. Focus, with its task's linked thread and note in the card.
@@ -265,6 +268,25 @@ Unchanged from round 1. A capsule appearing, a card rising and the side dock sli
 | **A reply** (next) | "Anna replied" | For a while after someone you're waiting on writes (email or chat) | The message and the waiting task | Open the thread, mark the task done, dismiss |
 | **Wrap up** (next) | "Wrap up Standup" | For a while after a meeting with a note ends | The note's action lines | Make them tasks (linked to the event and people), open the note, dismiss |
 | **Call** (with Calls) | The channel, time in call | During a call | Who's in it | Mute, leave |
+
+**Revised by Maciej, 2026-11-30** (round 4 review), in his words:
+- *"Multiple pills for agents is too much, I think one will be enough with the number of agents running and opening it could show a list with more details. In my workflow I'd fill the whole thing up with agents in a moment."* → **one Agents capsule** with a count; its card lists every session (DI21 asks what the capsule says).
+- *"Creating tasks after a meeting is a weird scenario: we can't detect them automatically, and if you create tasks then they're created, no confirmation or anything is needed afterwards."* → **Wrap up is dropped**, and so are "action lines" in the meeting card and the Meeting tool's after state.
+- *"I don't understand what 'back to the call' does."* → it re-opened the event's video link. In a browser that opens a second Meet tab instead of bringing the first one forward, so it was useless: **dropped**. The in-progress card leads with the meeting's note; "Join link" stays as a plain row for when you closed the call by mistake.
+- **A reply** is dropped too. Agent's choice, following your DI18.1 answer (no value in Waiting on or Mentions): it was the same idea as a capsule. The bell keeps replies. Rejected: keeping it for "next". May be reconsidered.
+
+So the capsules are now five kinds, one each at most: **Offline, Meeting (soon, then in progress), Focus, Agents, Soundspace**, plus a call when Calls ship. Round 5, frames 1 and 2:
+
+| Capsule | At rest | Card title and meta | Card rows |
+| --- | --- | --- | --- |
+| **Offline** | Cloud icon, "Offline" (warning colour) | Offline; "2 changes are saved on this device and send when you're back." | Try now |
+| **Meeting, soon** | "Standup in 8 min" | Standup; 10:00 to 10:30, in 8 min | Join, its note, linked tasks (count), people |
+| **Meeting, in progress** | "Standup 12 min left" | Standup; ends 10:30 | Its note (or "Start a note for Standup", already linked), linked tasks, Join link |
+| **Focus** | Clock, "18:42 Write the Q4 brief" | The task; 18:42 left of 25 min, a thin progress line | Pause, Done and next (names the next task), Open in Focus |
+| **Agents** | "2 need you" (DI21) | No title; grouped list: Needs you, Failed, Ready for review, Working | One row per session: task, agent and its note; opens the task; the arrow opens the agent's own link |
+| **Soundspace** | Moving bars, mix name | The mix; Soundspace | Pause, Next mix |
+
+**DI5 re-measured** with these five at 1024 px: the bottom bar's centre has 880 px between the panel toggles (the bar is `1fr auto 1fr`, so capsules may run under the side panels); all five use 704 px, so **all five show in full with 176 px spare**. While a mode holds the centre, they show compact (icon plus number). The shrink-then-fold rule stays for a narrow window or a call added later.
 
 ### DI18. Which tools are in the desktop dock in v1? (new)
 
@@ -378,6 +400,8 @@ Prototype: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE ([`prototypes/round
 
 **Recommendation: a.** It's the job you gave the dock ("when Moduo is minimized"), and it avoids showing the same things twice. Always stays one switch away.
 
+**Maciej, 2026-11-30: a by default, b as a choice in Settings.**
+
 ### DI18.1. Which more tools are worth adding? (from similar apps)
 
 Screened by own / connect / skip (frame 5). Pick any:
@@ -392,12 +416,56 @@ Skipped: clipboard history, snippets, calculator, system media, weather (link to
 
 **Recommendation: 1, 2 and 3 in the first wave after v1; 4 next; 5 and 6 only if dogfooding asks.** 1–3 are where Moduo's links do something no single-purpose dock can, and they're the things you'd otherwise open Moduo for. Booking is useful for agencies but already one click from Calendar.
 
+**Maciej, 2026-11-30: 3 and 5** (*"I like agents and pinned and don't see value in the other ones"*). So the dock's tools are the v1 six plus **Agents** and **Pinned**. Pinned reuses the pins Moduo already keeps: Notes' favourites, Contacts' favourite flag and the Tasks sidebar's Pinned (projects and views). No new pin model. Waiting on, Mentions, Booking and Mail follow-ups are out.
+
 ### DI18.2. Do you pick and order the dock's tools?
 
 - **a)** Yes, in Settings, like Poffle's tools; the defaults are the v1 six.
 - **b)** A fixed set.
 
 **Recommendation: a.** With more tools coming (DI18.1) and a menu-bar popover that holds about five tabs, picking is what keeps it tidy, and it's the customization you keep asking for.
+
+**Maciej, 2026-11-30: a.** The popover's tab row holds all eight at 320 px (round 5, frame 5); you hide or reorder them in Settings.
+
+## 5d. Round 5: your round-4 review, answered, and three calls
+
+Prototype: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7). Everything is redrawn on the app's tokens (Dark surface, the new default; soft radius; comfortable density).
+
+**Your questions, answered**
+- **"New task or note is too ambiguous: what decides?"** You do, and you can see it. The New field shows a type chip at its left ("Task ▾"): click it or press ⌘1 Task, ⌘2 Note, ⌘3 Event. Nothing guesses from your words. Which type it starts on is #5's call 5 (recommended: Task, filed to your Inbox), so the dock follows that rather than asking it again. Frame 5, "Type menu open".
+- **"What does opening agents really open, and how does it know?"** Moduo only sees agents that report on a Moduo task. An agent connected with a Moduo API key (the MCP connector) calls `tasks_session_status` with a task, a state (Working, Needs you, Ready, Failed), a short note, an optional "step 3 of 5" and links. Moduo keeps one line per task per key (`agent_sessions`), private to you unless you share agent work. A row in the Agents card opens **that task** in Moduo's right panel, where the agent's line, its earlier lines, links and hand-back summary are. If the agent posted a link to its own session or a PR, the row's arrow opens it. An agent that never reports, or isn't connected to Moduo, doesn't show: if you want every Claude Code session to appear, its instructions must tell it to report (a seam for the MCP connector, §7). Frame 3.
+- **"Do we use all caps anywhere else?"** Yes, once, on purpose: the **Eyebrow**, 11 px small caps for fixed section labels (Settings groups, notification groups, menu group labels; about 60 places). DESIGN_RULES R12 keeps it to fixed chrome. Round 4 misused it as a card title. The dock now uses none: titles are sentence case, group labels are plain small text.
+- **Pills:** the app has them in one place, tag chips (`rounded-full`, per R2's role map: avatars, pills, status dots). Controls and cards never are. The capsules are now radius-md tiles on the 32 px control rung, like every other bar button.
+- **"Is the bottom bar's centre a good place for toasts?"** The centre column, yes; inside the bar, no. DI19.
+- **Side dock:** it now widens in place to the tool's content and grows to its height; a peek is a separate small card on hover; nothing opens beside it. The menu-bar dock keeps one width (so its tabs don't jump) and its height follows the tool. Frames 5 and 6.
+
+**What the design pass changed** (frame 7): three radii by role instead of fifteen (radius-md for capsules, cards and panel rows, radius-sm for rows in a card, radius-xl for the two dock windows; concentric 16 − 8 and 8 − 4), the one floating-surface recipe for every card (popover fill, hairline, 4 px inside, menu rows), one line per capsule with the detail moved into its card, a dot only where something needs you, spacing on the 4 px grid and the panel frame (8 / 16), sentence case throughout, no blur (DI7 correction).
+
+### DI19. Where do toasts go?
+
+Today they sit bottom-right (sonner), over the right panel's foot and its toggle. Frame 4 tries each with the bar busy and with a mode holding the centre, where most Undo toasts fire (Mail triage, multi-select).
+- **a)** Just above the bottom bar's centre, floating over the content; two stack upward, the newest nearest the bar.
+- **b)** Inside the bar's centre: the capsules shrink to compact while a toast shows (it fits at 1024 px, even beside a mode).
+- **c)** Stay bottom-right.
+
+Plus a rule either way: **a moment is a toast, anything that lasts is a capsule** (an upload, an export, a call become capsules until they finish).
+
+**Recommendation: a.** Your eye already goes to the centre for what's happening, and nothing in the bar moves. b makes every capsule shrink and grow after every archive or move, which is the motion noise rule 53 and R6 avoid; c puts confirmations far from where you're looking and over the right panel.
+
+### DI20. What does a capsule look like?
+
+Both on the 32 px control rung with radius-md, icon 14, text 13. Frame 1, "Look".
+- **a)** A filled tile: the app's secondary-button fill (`--state-active`), one step brighter on hover or while its card is open.
+- **b)** Ghost, like today's top-bar chips: no fill until hovered, muted text.
+
+**Recommendation: a.** You asked to see how many things are running at a glance; separate tiles count at a glance, ghost text runs together into one line. It's the fill every secondary button already has, so no new look.
+
+### DI21. What does the Agents capsule say?
+
+- **a)** Only the most urgent state, with its count: "2 need you", else "1 failed", else "1 ready", else "4 working". A dot shows when any need you.
+- **b)** The total and the urgent part: "6 agents, 2 need you".
+
+**Recommendation: a.** It's quieter and says the one thing worth looking up for; the card has the totals. What counts: your own sessions on open tasks that are working, need you, are ready or failed. Ready and Failed drop out once you open them or the task closes.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -414,6 +482,9 @@ Each: decision · why · rejected. Confirmed for building only after the calls l
 - **Capabilities** get a second window label for the island, with only what it needs. · Least privilege. · Rejected: widening `default.json` to every window.
 - **Web:** the in-app capsule only. · Browsers can't draw over other apps; Document Picture-in-Picture works only in Chromium and is a later option. · Rejected: a web pop-out in v1.
 
+- **The side dock resizes its own window** when a tool opens (widen in place, height to content, capped at the screen), animated by the webview while the native window resizes once per open, so nothing outside the visible dock catches clicks. · Your "widen in place, hug the content" (2026-11-30). · Rejected: a fixed-size transparent window (it would swallow clicks on the app behind it). The desktop spike tests a resize without flicker.
+- **Toasts** move with one change to `components/ui/sonner.tsx` (position bottom-center, offset by `--bar-h` plus 8) if DI19 is a. The undo helper (`lib/undo-toast.tsx`) is unchanged.
+
 Feasibility details and the spike list are in research/field.md.
 
 ## 7. Seams with the other mini-projects
@@ -422,12 +493,13 @@ Feasibility details and the spike list are in research/field.md.
 - **#7 nav layout:** live things leave the top bar for the bottom bar's capsules in both layouts (their call 5 c). The top bar's right group is now New, Search, Report a bug, bell, you; in the side-rail layout New and Search need a place in the rail.
 - **#1 Settings:** Live (which kinds show), Menu bar dock and Side dock (on/off, tools and their order, edge and screen), peeks (DI16), screen sharing (DI17). Help moves into the status menu as a submenu above Settings.
 - **#8 Home widgets:** the dock's look-at tools may be their Small and Medium widgets (DI9). Home keeps page dots and Edit in the bottom bar's corners; capsules sit between them.
-- **#6 Themes:** capsules use `--card` and `--border`; no new tokens.
+- **#6 Themes:** capsules use the state layer (`--state-active`, `--state-active-hover`), cards `--popover` and `--hairline`, docks `--card`; no new tokens. Drawn on Dark.
+- **#5 again:** the dock's New uses their type chip; which type it starts on is their call 5.
+- **Mail v4 and every module with Undo:** if DI19 is a, toasts move to just above the bottom bar's centre; Mail's one-toast-per-triage rule is unchanged.
+- **MCP connector:** agents show only if they call `tasks_session_status`. Worth a line in the connector's instructions telling agents to report status on the task they work on.
 
 ## 8. What happens next
 
-1. Maciej answers round 4 (§5c).
-2. Spec (`specs/dock-island.md` from the template) with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules in the bottom bar, then the desktop spike, the menu-bar dock, the side dock.
-3. Then prototypes of the chosen shape with every state (idle, live, open, dropping, capture, offline, the 1024 px minimum, an external display), on the real shell.
-3. A short spike on the desktop host (second window over full-screen apps, hover without focus, drops) before the spec commits to it.
-4. Spec and blocks.
+1. Maciej answers round 5 (DI19, DI20, DI21).
+2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (if DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in place, drops), the menu-bar dock, the side dock.
+3. Build after the spec is Ready.
