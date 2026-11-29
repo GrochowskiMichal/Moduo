@@ -90,15 +90,18 @@ export function V4AssignSheet(props: {
             ))}
           </SelectContent>
         </Select>
-        <DateField
-          value={due}
-          onChange={setDue}
-          variant="outline"
-          placeholder="Due"
-          aria-label="Due date"
-          icon={<CalendarDays aria-hidden className="size-icon-sm" />}
-          className="w-36 justify-start"
-        />
+        {/* The date sits at the teammate's height, as #assign draws the pair. */}
+        <div className="flex [&>button]:h-(--ctrl-h)!">
+          <DateField
+            value={due}
+            onChange={setDue}
+            variant="outline"
+            placeholder="Due"
+            aria-label="Due date"
+            icon={<CalendarDays aria-hidden className="size-icon-sm" />}
+            className="w-36 justify-start"
+          />
+        </div>
       </div>
       <Input
         aria-label="Note"

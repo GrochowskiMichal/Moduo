@@ -98,17 +98,13 @@ export function createFixtureWork(scenario: readonly string[]): V4WorkPort {
       ...TEAMMATES.map((t): V4ChatPlace => ({ id: t.id, name: t.name, kind: "person" })),
     ],
     async assign(row, input) {
-      const entry = {
+      log.assigned.push({
         threadId: row.threadId,
         to: input.to.name,
         note: input.note,
         excerpt: input.excerpt,
         dueDate: input.dueDate,
-      };
-      log.assigned.push(entry);
-      return async () => {
-        log.assigned = log.assigned.filter((x) => x !== entry);
-      };
+      });
     },
     async post(rows, input) {
       if (failsLeft > 0) {

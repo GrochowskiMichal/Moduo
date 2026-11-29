@@ -16,14 +16,6 @@ export function markAssigned(threadId: string, firstName: string): void {
   emit();
 }
 
-/** Undo of an Assign: the row stops saying it. */
-export function unmarkAssigned(threadId: string): void {
-  if (!(threadId in marks)) return;
-  const { [threadId]: _gone, ...rest } = marks;
-  marks = rest;
-  emit();
-}
-
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);

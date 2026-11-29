@@ -48,8 +48,8 @@ export type V4PostInput = {
 export type V4WorkPort = {
   teammates(): Promise<V4Teammate[]>;
   places(): Promise<V4ChatPlace[]>;
-  /** The teammate's task, linked to the email; resolves with its Undo. */
-  assign(row: MailThreadRow, input: V4AssignInput): Promise<() => Promise<void>>;
+  /** The teammate's task, linked to the email. */
+  assign(row: MailThreadRow, input: V4AssignInput): Promise<void>;
   post(rows: MailThreadRow[], input: V4PostInput): Promise<void>;
   /** Links every row to the target; resolves with one Undo for all of them. */
   link(rows: MailThreadRow[], target: V4DropTarget): Promise<() => Promise<void>>;
@@ -191,13 +191,12 @@ export function createRuntimeWork(d: {
       return [...named, ...people];
     },
     async assign(row, input) {
-      const res = await spine.assign(row, {
+      await spine.assign(row, {
         assigneeId: input.to.id,
         note: input.note,
         excerpt: input.excerpt,
         dueDate: input.dueDate,
       });
-      return res.undo;
     },
     async post(rows, input) {
       if (!chat || !workspaceId) throw new Error("Chat isn't available here.");

@@ -25,6 +25,9 @@ const ICON: Record<V4DropKind, ComponentType<{ "aria-hidden"?: boolean }>> = {
   contact: User,
 };
 
+/** Lit under the pointer: the app's drop target, as strong as #drag draws it. */
+const HOT = cn(DROP_TARGET, "bg-state-selected ring-2 ring-primary hover:bg-state-selected");
+
 const HEADING: Record<V4DropKind, string> = {
   task: "Task",
   project: "Project",
@@ -67,7 +70,7 @@ function DropRow({
         icon={<Icon aria-hidden />}
         label={target.label}
         meta={target.meta || undefined}
-        className={cn(hot && DROP_TARGET)}
+        className={cn("ring-1 ring-primary/45 ring-inset", hot && HOT)}
       />
     </div>
   );
@@ -99,12 +102,17 @@ export function V4DropPanel({
 /** The preview under the pointer: the count from two rows up, the subject, "and 1 more". */
 export function V4DragGhost({ drag }: { drag: V4Drag | null }) {
   if (!drag?.at || typeof document === "undefined") return null;
+  const right = drag.at.x > window.innerWidth / 2;
   return createPortal(
     <div
       aria-hidden
       data-mail-drag-ghost
-      className="pointer-events-none fixed z-(--z-dialog) max-w-80 -rotate-1"
-      style={{ left: drag.at.x + 12, top: drag.at.y + 8 }}
+      className={cn(
+        "pointer-events-none fixed z-(--z-dialog) max-w-80 -rotate-1",
+        // In the window's right half it sits left of the pointer, over the list.
+        right && "-translate-x-full",
+      )}
+      style={{ left: drag.at.x + (right ? -12 : 12), top: drag.at.y + 8 }}
     >
       <DragOverlaySurface count={drag.ids.length} className="px-2.5 py-1.5 text-sm">
         <span className="truncate">{drag.label}</span>

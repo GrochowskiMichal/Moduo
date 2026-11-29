@@ -11,9 +11,11 @@ import { endV4Drag, startV4Drag } from "./drag-state";
 import { fillDragData } from "./drop-panel";
 import { emailsLabel } from "./work-port";
 
-/** The rows a drag from `threadId` carries, in the list's order. */
+/** The rows a drag from `threadId` carries: that one first, then the rest picked. */
 export function draggedIds(threadId: string, picked: readonly string[]): string[] {
-  return picked.includes(threadId) ? [...picked] : [threadId];
+  return picked.includes(threadId)
+    ? [threadId, ...picked.filter((id) => id !== threadId)]
+    : [threadId];
 }
 
 export function dragActions(rows: readonly MailThreadRow[], picked: readonly string[]) {

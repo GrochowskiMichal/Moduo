@@ -23,7 +23,7 @@ import { showMailPanel } from "../panels/side-panel";
 import { bumpThreadLinks } from "../reader/thread-links";
 import type { MailStore } from "../store/mail-store";
 import { V4AssignSheet } from "./assign-sheet";
-import { markAssigned, unmarkAssigned } from "./assigned-marks";
+import { markAssigned } from "./assigned-marks";
 import { V4DiscussSheet } from "./discuss-sheet";
 import { endV4Drag, moveV4Drag, useV4Drag } from "./drag-state";
 import { V4DragGhost, V4DropPanel } from "./drop-panel";
@@ -206,8 +206,10 @@ export function useV4Work(a: UseV4WorkArgs) {
   }, [port, drag]);
 
   const person = a.person;
+  // The panel's email when it is among the dragged rows, else the one grabbed.
+  const dragFor = drag && a.threadId && drag.ids.includes(a.threadId) ? a.threadId : drag?.ids[0];
   const targets =
-    (a.threadId ? port?.dropTargets?.(a.threadId) : null) ??
+    (dragFor ? port?.dropTargets?.(dragFor) : null) ??
     dropTargetsFrom({
       links: a.linked,
       contact: person?.contactId ? { id: person.contactId, name: person.name } : null,
@@ -269,20 +271,13 @@ export function useV4Work(a: UseV4WorkArgs) {
         today={new Date(nowMs)}
         onClose={close}
         onAssign={async (input) => {
-          const undo = await port.assign(sheet.row, input);
-          const id = sheet.row.threadId;
+          await port.assign(sheet.row, input);
           const name = firstName(input.to.name);
-          markAssigned(id, name);
+          markAssigned(sheet.row.threadId, name);
           bumpThreadLinks();
           close();
-          undoToast(`Assigned to ${name}`, {
-            id: "mail-assigned",
-            onUndo: () =>
-              void undo().then(
-                () => (unmarkAssigned(id), bumpThreadLinks()),
-                () => {},
-              ),
-          });
+          // No Undo: the task is in the teammate's Inbox now, out of your hands (TV-D13).
+          toast(`Assigned to ${name}`, { id: "mail-assigned" });
         }}
       />
     );

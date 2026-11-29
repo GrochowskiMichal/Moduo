@@ -198,11 +198,9 @@ describe("Assign (@, AC49)", () => {
     ]);
     expect(sheet("assign")).toBeNull();
     expect(row("v4:t1")?.textContent).toContain("Assigned to Tomasz");
-    // Its Undo takes the task back and the row stops saying it.
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await settle();
-    expect(v4WorkLog().assigned).toHaveLength(0);
-    expect(row("v4:t1")?.textContent).not.toContain("Assigned to");
+    expect(
+      await screen.findByText("Assigned to Tomasz", { selector: "[data-title]" }),
+    ).toBeTruthy();
   });
 
   it("Cancel makes nothing; a teammate without Mail gets the task, never the email", async () => {
