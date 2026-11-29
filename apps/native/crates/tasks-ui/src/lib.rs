@@ -7,6 +7,7 @@
 pub mod columns;
 pub mod date_pickers;
 pub mod detail;
+pub mod detail_description;
 pub mod detail_subtasks;
 pub mod edit;
 pub mod facts;
