@@ -59,6 +59,8 @@ pub struct TaskDetail {
     on_edit: Option<OnEdit>,
     /// "Add tag": a typed name attaches that tag or makes it (NT-21).
     tag_field: Option<(Entity<TextField>, Subscription)>,
+    /// "Add subtask" (NT-24).
+    subtask_field: Option<(Entity<TextField>, Subscription)>,
 }
 
 impl TaskDetail {
@@ -70,6 +72,7 @@ impl TaskDetail {
             can_edit: true,
             on_edit: None,
             tag_field: None,
+            subtask_field: None,
         }
     }
 
@@ -126,6 +129,28 @@ impl TaskDetail {
             }
         });
         self.tag_field = Some((field, sub));
+    }
+
+    fn ensure_subtask_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.subtask_field.is_some() {
+            return;
+        }
+        let field = cx.new(|cx| {
+            TextField::single_line("detail-subtask-field", window, cx).placeholder("Add subtask")
+        });
+        let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
+            if let TextFieldEvent::Commit(title) = e {
+                let title = title.trim().to_string();
+                let parent = d.task_id.clone();
+                f.update(cx, |f, cx| f.set_value("", w, cx));
+                if let (false, Some(parent), Some(on)) =
+                    (title.is_empty(), parent, d.on_edit.clone())
+                {
+                    on(TaskEdit::AddSubtask { parent, title }, w, cx);
+                }
+            }
+        });
+        self.subtask_field = Some((field, sub));
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -283,7 +308,9 @@ impl TaskDetail {
         let editable = self.can_edit;
         if editable {
             self.ensure_tag_field(window, cx);
+            self.ensure_subtask_field(window, cx);
         }
+        let subtask_field = self.subtask_field.as_ref().map(|(f, _)| f.clone());
         let tag_field = self.tag_field.as_ref().map(|(f, _)| f.clone());
         let snap = self.snapshot.clone();
         let task = t.clone();
@@ -698,6 +725,14 @@ impl TaskDetail {
             .children(wontdo_line)
             .child(div().flex().flex_col().gap(sp(0.5)).children(rows))
             .children(add_line)
+            .children(crate::detail_subtasks::subtasks_section(
+                t,
+                &self.snapshot,
+                &on,
+                editable,
+                subtask_field,
+                cx,
+            ))
             .into_any_element()
     }
 }

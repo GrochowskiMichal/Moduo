@@ -60,6 +60,16 @@ pub enum TaskEdit {
     RestoreReminders {
         id: String,
     },
+    /// A new subtask under `parent` (NT-24).
+    AddSubtask {
+        parent: String,
+        title: String,
+    },
+    /// Nest under a task, or with None move to the top level.
+    SetParent {
+        id: String,
+        parent: Option<String>,
+    },
 }
 
 /// Where edits are reported.

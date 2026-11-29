@@ -231,6 +231,20 @@ pub const BINDINGS: &[Binding] = &[
         ["d"],
         moduo_tasks_ui::keys::OpenDue
     ),
+    binding!(
+        "tasks.nest",
+        Tasks,
+        "Nest under the task above",
+        ["shift-."],
+        moduo_tasks_ui::keys::Nest
+    ),
+    binding!(
+        "tasks.unnest",
+        Tasks,
+        "Move to the top level",
+        ["shift-,"],
+        moduo_tasks_ui::keys::Unnest
+    ),
 ];
 
 impl Binding {

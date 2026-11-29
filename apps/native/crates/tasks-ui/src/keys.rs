@@ -26,7 +26,9 @@ actions!(
         OpenStatus,
         OpenProject,
         OpenSchedule,
-        OpenDue
+        OpenDue,
+        Nest,
+        Unnest
     ]
 );
 

@@ -39,8 +39,8 @@ use crate::columns::{
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
 use crate::keys::{
-    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, OpenDue,
-    OpenProject, OpenSchedule, OpenStatus, ToggleDone, KEY_CONTEXT,
+    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, Nest,
+    OpenDue, OpenProject, OpenSchedule, OpenStatus, ToggleDone, Unnest, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -54,6 +54,8 @@ use moduo_tasks_core::GroupBy;
 use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
+#[path = "list_edits.rs"]
+mod edits;
 #[path = "list_groups.rs"]
 mod groups;
 
@@ -217,14 +219,6 @@ impl TaskList {
     /// Where property edits from the row pickers are reported (NT-21).
     pub fn on_edit(&mut self, f: impl Fn(crate::edit::TaskEdit, &mut Window, &mut App) + 'static) {
         self.on_edit = Some(Rc::new(f));
-    }
-
-    fn open_picker(&mut self, kind: Picker, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.cursor_target(window, cx) {
-            let request = Rc::new(Cell::new(true));
-            self.picker = Some((kind, id, request));
-            cx.notify();
-        }
     }
 
     /// Edit rights here (a read-only build or a viewer): without them no key or menu item writes.
@@ -609,7 +603,9 @@ impl TaskList {
 
 /// The top-level tasks a place lists.
 fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
-    let top = |t: &&Task| t.parent_id.is_none();
+    // A subtask whose parent isn't there (deleted, or out of reach) lists at the top: never hidden.
+    let live: HashSet<&str> = data.live_tasks.iter().map(|t| t.id.as_str()).collect();
+    let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
         "all" => data.live_tasks.iter().filter(top).cloned().collect(),
@@ -839,6 +835,8 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &EditTitle, w, cx| l.edit_key(w, cx)))
             .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
+            .on_action(cx.listener(|l, _: &Nest, w, cx| l.nest(w, cx)))
+            .on_action(cx.listener(|l, _: &Unnest, w, cx| l.unnest(w, cx)))
             .on_action(cx.listener(|l, _: &OpenStatus, w, cx| l.open_picker(Picker::Status, w, cx)))
             .on_action(
                 cx.listener(|l, _: &OpenProject, w, cx| l.open_picker(Picker::Project, w, cx)),

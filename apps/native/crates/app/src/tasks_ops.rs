@@ -183,5 +183,9 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         }
         TaskEdit::RemoveReminder { reminder_id } => commands.remove_reminder(&reminder_id).await,
         TaskEdit::RestoreReminders { id } => commands.restore_reminders(&id).await,
+        TaskEdit::AddSubtask { parent, title } => commands.add_subtask(&parent, &title).await,
+        TaskEdit::SetParent { id, parent } => {
+            commands.set_task_parent(&id, parent.as_deref()).await
+        }
     }
 }
