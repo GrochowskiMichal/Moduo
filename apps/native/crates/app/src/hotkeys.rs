@@ -203,6 +203,20 @@ pub const BINDINGS: &[Binding] = &[
         ["left"],
         moduo_tasks_ui::keys::CollapseRow
     ),
+    binding!(
+        "tasks.status",
+        Tasks,
+        "Change status",
+        ["shift-s"],
+        moduo_tasks_ui::keys::OpenStatus
+    ),
+    binding!(
+        "tasks.project",
+        Tasks,
+        "Move to project",
+        ["b"],
+        moduo_tasks_ui::keys::OpenProject
+    ),
 ];
 
 impl Binding {

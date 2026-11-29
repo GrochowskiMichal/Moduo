@@ -18,6 +18,7 @@ pub mod rows;
 mod server;
 mod shared;
 mod status;
+mod tags;
 mod task;
 
 use std::cell::{Cell, RefCell};

@@ -1,0 +1,26 @@
+//! A property change the List or the detail pane asks its owner for (NT-21); the owner runs the
+//! command (`patch_task`, `set_task_status`, the tag commands). The write plan decides what a
+//! change carries along (a move maps the status by category and takes the subtasks): never here.
+
+use std::rc::Rc;
+
+use moduo_tasks_core::change::TaskChange;
+use moduo_tasks_core::statuses::StatusTarget;
+use moduo_ui::gpui::{App, Window};
+
+// One edit per gesture: the size of a change is no cost worth a box.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum TaskEdit {
+    /// Fields of the task's own row (assignee, team, level, project, section).
+    Patch { id: String, change: TaskChange },
+    /// A status or a category (`setTaskStatus`).
+    Status { id: String, target: StatusTarget },
+    /// Attach or detach an existing tag.
+    ToggleTag { id: String, tag_id: String },
+    /// Make the tag with this name and attach it (TV-T1).
+    CreateTag { id: String, name: String },
+}
+
+/// Where edits are reported.
+pub type OnEdit = Rc<dyn Fn(TaskEdit, &mut Window, &mut App)>;

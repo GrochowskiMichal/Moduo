@@ -22,7 +22,9 @@ actions!(
         EditTitle,
         DeleteTask,
         ExpandRow,
-        CollapseRow
+        CollapseRow,
+        OpenStatus,
+        OpenProject
     ]
 );
 

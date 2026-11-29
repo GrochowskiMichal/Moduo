@@ -6,10 +6,12 @@
 
 pub mod columns;
 pub mod detail;
+pub mod edit;
 pub mod facts;
 pub mod keys;
 pub mod layout;
 pub mod list;
+pub mod pickers;
 pub mod rail;
 pub mod row;
 mod row_menu;

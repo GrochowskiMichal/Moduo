@@ -136,8 +136,15 @@ impl TasksFrame {
         let s = snapshot.clone();
         let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
         let detail = cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s, Clock::system(false)));
+        {
+            let ed = cx.weak_entity();
+            detail.update(cx, |d, _| {
+                d.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx))
+            });
+        }
         let this = cx.weak_entity();
         let writer = this.clone();
+        let editor = this.clone();
         let folder = this.clone();
         list.update(cx, |l, _| {
             l.on_cursor(move |id, _, cx| {
@@ -148,6 +155,8 @@ impl TasksFrame {
                     .update(cx, |f, cx| f.save_fold(group, folded, cx))
                     .ok();
             });
+            let ed = editor.clone();
+            l.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx));
             // The List's writes run as Tasks commands on the stores' thread (NT-17).
             l.on_intent(move |intent, _, cx| {
                 let Some(f) = writer.upgrade() else { return };
@@ -427,5 +436,21 @@ impl Render for CenterPane {
         )
         .size_full()
         .child(body)
+    }
+}
+
+/// A property edit, to this workspace's store.
+fn send_edit(
+    frame: &moduo_ui::gpui::WeakEntity<TasksFrame>,
+    edit: moduo_tasks_ui::edit::TaskEdit,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    let (user, ws, can_edit) = {
+        let f = f.read(cx);
+        (f.user.clone(), f.workspace.clone(), f.can_edit)
+    };
+    if let Some(engine) = engine(cx) {
+        engine.edit(&user, &ws, can_edit, edit);
     }
 }
