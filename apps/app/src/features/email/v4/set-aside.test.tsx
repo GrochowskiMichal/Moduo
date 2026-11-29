@@ -4,7 +4,7 @@
 // sends with Done and moves on; the toast is one, comma-joined, and leaves after Undo.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } from "lexical";
 import { toast } from "sonner";
 
@@ -126,7 +126,8 @@ describe("Set aside (MV4-6)", () => {
   it("the left panel lists it after Inbox with its count; g h opens it (AC39)", async () => {
     await mount();
     const row = within(places()).getByText("Set aside").closest("button, a, [role]")!;
-    expect(row.textContent).toContain("3");
+    // The places' counts are their own read, which can land after the list's.
+    await waitFor(() => expect(row.textContent).toContain("3"));
     press("g");
     press("h");
     await settle();
