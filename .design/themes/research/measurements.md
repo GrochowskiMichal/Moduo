@@ -26,6 +26,7 @@ How the numbers were taken, so a later round can redo them.
 | Discord Onyx (`theme-midnight`) | base / surfaces high, higher, highest | #000000 / #0a0a0c, #121214, #17181b; chat #101013 | live vars; chat from CSS | high |
 | Discord Dark (`theme-darker`) | base lowest / lower / low / surfaces | #121214 / #1a1a1e / #202024 / #242429, #28282d, #2c2d32 | live vars | high |
 | Discord Ash (`theme-dark`) | base lowest / lower / low / surfaces | #2c2d32 / #323339 / #36373e / #393a41, #3c3d45, #3f4048 | live vars | high |
+| Discord message pane | Onyx / Dark / Ash | #101013 / #222327 / #393a41 (`--chat-background-default`; the Friends home pane is #000000 / #1a1a1e / #323339) | live, checked 2026-11-29 | high |
 | Discord (all) | borders, mod fills | #97979f at 12% / 20% / 44% | live | high |
 | GitHub dark | page / muted / inset / border | #0d1117 / #151b23 / #010409 / #3d444d | live Primer vars | high |
 | | text 1 / 2 | #f0f6fc / #9198a1 | live | high |

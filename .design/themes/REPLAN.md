@@ -30,29 +30,29 @@ OKLCH lightness, measured live in Chrome on 2026-11-29 or read from each app's s
 | App | Canvas | Main panel | Raised | Border | Text / secondary on panel |
 |---|---|---|---|---|---|
 | **Moduo Black (today)** | #000000 · 0.000 | #090909 · 0.140 | #121212 · 0.182 | #1b1b1b · 0.222 | 19.1 / 8.0 |
-| Discord Onyx | #000000 · 0.000 | #101013 · 0.174 | #17181b · 0.209 | #2a2a2d · 0.286 | 12.9 / 5.0 |
+| Discord Onyx | #000000 · 0.000 | #101013 message pane · 0.174 | #17181b · 0.209 | #2a2a2d · 0.286 | 12.9 / 5.0 |
 | **Linear (app, live)** | #09090a · 0.140 | #121213 · 0.183 | #1a1a1b · 0.218 | #232426 · 0.260 | 18.7 (#fff) / 6.3 |
 | GitHub dark | #0d1117 page · 0.176 | #151b23 sidebar · 0.220 | — | #3d444d · 0.384 | 15.9 / 5.9 |
 | Slack (dark) | #0d0f0e · 0.166 | #1a1d21 · 0.229 | — | #35373b · 0.336 | 11.2 / 7.4 |
-| Discord Dark | #121214 · 0.183 | #1a1a1e · 0.220 | #28282d · 0.279 | #29292e · 0.283 | 15.1 / 6.0 |
+| Discord Dark (default) | #121214 · 0.183 | #222327 message pane · 0.257 (home #1a1a1e) | #28282d · 0.279 | #29292e · 0.283 | 13.7 / 5.4 |
 | Notion | #202020 sidebar · 0.244 | #191919 page · 0.213 | #252525 · 0.264 | #383836 · 0.340 | 15.3 / 7.5 |
 | Figma editor | #1b1b1b · 0.222 | #212121 · 0.248 | #292929 · 0.281 | #353535 · 0.329 | 14.8 / — |
 | macOS 27 dark | #1e1e1e · 0.235 | #1e1e1e · 0.235 | #282828 · 0.277 | #393939 · 0.345 | — |
 | Superhuman (Origin) | #1f1e1d · 0.236 | #292827 · 0.278 | #383735 · 0.337 | #474543 · 0.392 | 14.7 / 7.8 |
 | GitHub dimmed | #212830 · 0.274 | #262c36 · 0.292 | #2a313c · 0.311 | #3d444d · 0.384 | 9.7 / 4.8 |
-| Discord Ash | #2c2d32 · 0.298 | #323339 · 0.322 | #393a41 · 0.350 | #3c3d44 · 0.362 | 11.4 / 5.6 |
+| Discord Ash | #2c2d32 · 0.298 | #393a41 message pane · 0.350 | #3c3d45 | #3c3d44 · 0.362 | 9.9 / 3.9 |
 
 Raycast is black at 40% over the macOS blur, so it has no single hex. Arc and Things publish nothing measurable (Arc's colours are the user's own gradient).
 
 What it says:
 - **Moduo is one full step darker than Linear.** Moduo's panels (#090909) sit where Linear's *canvas and sidebar* sit; Linear's main panel is #121213. Maciej's read is right, and it's measurable.
-- **Three bands.** Near-black (Linear, GitHub, Discord Dark, Slack: panels 0.18–0.23), neutral #19–#21 (Notion, Figma, macOS: 0.21–0.25), mid-grey (Superhuman, GitHub dimmed, Discord Ash: 0.28–0.32). Only Discord Onyx and Raycast (black over macOS blur) are as dark as Moduo Black.
+- **Three bands.** Near-black (Linear, GitHub, Slack: panels 0.18–0.23), neutral #19–#23 (Notion, Figma, macOS, Discord's default Dark: 0.21–0.26), mid-grey (Superhuman, GitHub dimmed, Discord Ash: 0.28–0.35). Only Discord Onyx and Raycast (black over macOS blur) are as dark as Moduo Black.
 - **Moduo's text isn't the outlier.** Linear's primary text is pure white (18.7:1). Moduo's secondary text is the strongest of the set (8.0:1).
 - **Steps between surfaces** run 0.04–0.08 L in every app. Moduo's ladder already uses 0.04–0.08; only the starting point is low.
 
 ## 3. Candidates (in the prototype)
 
-All four use today's token structure; only the surface values change. Each passes the repo's invariants (checked with the DS-1 method): adjacent state steps ΔE(OKLab) ≥ 0.024 on card, canvas, popover and wells for mono and a hue accent (worst case 0.027, Dim); subtle text ≥ 4.5:1 (worst 5.3:1); presence green ≥ 3:1 (worst 7.5:1).
+All four use today's token structure; only the surface values change. Each passes the repo's invariants (the DS-1 method): adjacent state steps ΔE(OKLab) ≥ 0.024 on card, canvas, popover and wells; subtle text ≥ 4.5:1; presence green ≥ 3:1 (worst 7.5:1).
 
 | Step | Canvas | Panel | Popover / wells | Border, hover fill | Anchor |
 |---|---|---|---|---|---|
@@ -61,18 +61,22 @@ All four use today's token structure; only the surface values change. Each passe
 | **Dark (proposed default)** | #0b0b0b (0.15) | #161616 (0.20) | #1f1f1f (0.24) | #2a2a2a (0.285) | panel = the brand's "Reading" black (DECISIONS #37) |
 | Dim | #161616 (0.20) | #202020 (0.245) | #292929 (0.28) | #343434 (0.325) | Notion, Figma, macOS |
 
-High contrast (any step): borders +0.075 L, hairlines 16% instead of 10%, primary text pure white, secondary text 0.80 L (9.7:1 on Dark).
+High contrast (any step): borders +0.075 L, hairlines 16% instead of 10%, secondary text 0.80 L (9.7:1 on Dark). Primary text stays #fafafa: pure white made "selected" too close to "active" on the mono accent.
+
+The full sweep, every surface × tint × contrast × accent × surface type (1,152 cases), passes; worst state step ΔE 0.0249 (Black + Cool, teal accent, menu), worst subtle text 5.2:1 (Dim + Warm, menu).
 
 ## 4. Round 1 calls
 
 ### 1. Which lightness becomes the default dark?
 
 Today's Black stays as an option either way (your words). Open the prototype on "Compare lightness" to see all four on the same task list.
-- a) **Dark −**: Linear's level (panel #131313). The smallest move; it's also exactly where today's tinted shades sit.
-- b) **Dark**: one notch lighter than Linear (panel #161616), on the brand's existing "Reading" black (oklch 0.20). Still clearly in the near-black band, so Moduo stays a dark app, not a grey one.
-- c) **Dim**: Notion and macOS level (panel #202020). Softest on the eyes for long reading; reads grey next to Linear.
+- a) **Dark −**: an exact Linear match (panel #131313). It's also where today's tinted shades sit.
+- b) **Dark**: a hair lighter than Linear (panel #161616), on the brand's existing "Reading" black (oklch 0.20). Still in the near-black band, so Moduo stays a dark app, not a grey one.
+- c) **Dim**: the level of Notion, macOS and Discord's default Dark (panel #202020). Softest for long reading; reads grey next to Linear.
 
-**Recommendation: b.** It answers "slightly less dark than Linear-dark Moduo" without leaving the near-black band, and it reuses a black the brand already named instead of inventing one.
+a and b are close (you may barely tell them apart in the compare view), so a vs b is really "match Linear" vs "use the brand's Reading black"; c is the genuinely different option.
+
+**Recommendation: b.** It answers "slightly less dark" without leaving the near-black band, and it reuses a black the brand already named instead of inventing one.
 
 ### 2. How many lightness steps ship?
 
@@ -107,11 +111,11 @@ The app stores "black" for everyone, chosen or not, so it can't tell your choice
 - b) Existing accounts stay on Black; only new accounts get Dark.
 - c) Everyone moves, with a one-time "New default theme" notice.
 
-**Recommendation: a.** The alpha has a handful of accounts, the quiet-UI rule argues against a notice, and you'll set Black yourself.
+**Recommendation: a.** The alpha is small (I haven't counted accounts), the quiet-UI rule argues against a notice, and you'll set Black yourself.
 
 ### 6. A contrast setting?
 
-- a) **Contrast: Standard or High,** and High switches on by itself when macOS "Increase contrast" is on (the user can still override it). High = stronger borders and hairlines, brighter secondary text, pure-white text. Try it in the prototype.
+- a) **Contrast: Standard or High,** and High switches on by itself when macOS "Increase contrast" is on (the user can still override it). High = stronger borders and hairlines and brighter secondary text. Try it in the prototype.
 - b) Only follow the OS setting; no picker.
 - c) Not now.
 
@@ -127,12 +131,12 @@ Moduo's text is #fafafa (17.3:1 on Dark). Linear uses pure white; Discord and Sl
 
 ### 8. Bring text size back as its own setting?
 
-Retired 2026-06-13: "density is the size axis". But density changes rows, controls and icons, not type: body text stays 14 px at every density, while Linear's body is 13 px. So the densest Moduo still reads larger than Linear, the gap you raised in June.
+Retired 2026-06-13: "density is the size axis". But density changes rows, controls and icons, not type: body text stays 14 px at every density, while Linear's sidebar and list text measured 13 px (12 px for meta). So the densest Moduo still reads larger than Linear, the gap you raised in June.
 - a) **Add Text size: Small (13), Default (14), Large (15),** independent of density and per device.
 - b) Keep density as the only size axis, and make Dense also drop body text to 13.
 - c) Keep today's behaviour.
 
-**Recommendation: a.** It's the setting Linear and Notion both offer, and it keeps density about spacing. (This is a Settings #1 seam: the row would sit under Type.)
+**Recommendation: a.** It closes the Linear gap for people who want it without making Dense cramped for those who only want tighter rows. (This is a Settings #1 seam: the row would sit under Type.)
 
 ### 9. Accent: keep the eight presets, or add a custom colour?
 
@@ -168,7 +172,7 @@ AGENTS.md puts light-mode tuning out of scope.
 
 ## 5. Agent's choices (technical; recorded, not asked)
 
-- **Data model.** A new synced key `surface: black | dark | dim` and a synced `contrast: standard | high | system`. `shade` keeps its values, with `black` meaning "no tint", so an older desktop build that reads a new account doesn't hit an unknown value and fall back. Rejected: renaming `black` to `neutral` (an older client would `.catch()` it to the default and could write it back).
+- **Data model** (verify before the spec: how `prefs-sync.ts` merges an older client's write, so it can't drop the new keys). A new synced key `surface: black | dark | dim` and a synced `contrast: standard | high | system`. `shade` keeps its values, with `black` meaning "no tint", so an older desktop build that reads a new account doesn't hit an unknown value and fall back. Rejected: renaming `black` to `neutral` (an older client would `.catch()` it to the default and could write it back).
 - **Tokens.** Surface blocks set lightness steps (`--s-bg`, `--s-card`, `--s-pop`, `--s-line`); tint blocks set `--tint-h` and `--tint-c`; the semantic tokens compose `oklch(var(--s-card) calc(var(--tint-c) * k) var(--tint-h))`, declared on every appearance scope like §5b. Rejected: 18 hand-written blocks (3 × 6 drift).
 - **First paint.** Tauri's `backgroundColor` and a new `theme-color` meta follow the default canvas; `main.tsx` already stamps the stored attributes before React mounts.
 - **Verification.** Extend `tokens.test.ts`'s DS-1 sweep to every surface × tint × contrast × accent.
@@ -176,6 +180,7 @@ AGENTS.md puts light-mode tuning out of scope.
 ## 6. Seams with the other mini-projects
 
 - **#1 Settings:** Appearance → Color gets Surface (3), Tint (6), Contrast (2 + "Match system"), Accent (8); Type gets Text size if call 8 is a. Surface, tint, contrast and accent sync; text size and density stay per device.
+- **Top bar:** develop has dropped the Moduo mark from the app's top bar (Mike, 2026-11-26, brand.md); the prototype follows develop.
 - **#3 Login and onboarding:** pre-workspace screens are "always monochrome" (2026-07-27). Do they follow the Dark default? The welcome screenshots are baked in Black and need re-shooting after call 1. An onboarding "pick a look" step is possible but not proposed.
 - **#5 Command registry:** register the theme commands of call 12.
 - **#7 Nav layout:** another Appearance axis. Any new surface it adds must use `--background` and `--card`, never a literal.

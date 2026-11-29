@@ -187,7 +187,7 @@ td .chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-
 
   <div class="controls" id="controls">
     <div class="ctl"><span>View</span><div class="seg" data-key="view">
-      <button data-v="one" aria-pressed="true">One frame</button><button data-v="four">Compare lightness</button></div></div>
+      <button data-v="four" aria-pressed="true">Compare lightness</button><button data-v="one">One frame</button></div></div>
     <div class="ctl"><span>Surface</span><div class="seg" data-key="surface"></div></div>
     <div class="ctl"><span>Tint</span><div class="seg" data-key="shade"></div></div>
     <div class="ctl"><span>Contrast</span><div class="seg" data-key="contrast">
@@ -239,10 +239,10 @@ const ACCENTS={mono:"oklch(0.95 0 0)",pink:"oklch(0.71 0.20 350)",violet:"oklch(
 
 function ladder(sk,tk,ck){const S=SURFACES[sk],T=TINTS[tk],hi=ck==="high";
   const col=(L,k)=>L===0?"#000000":okToHex(L,T.c*k,T.h);
-  return {background:col(S.bg,.77),card:col(S.card,1),popover:col(S.pop,1.12),line:col(S.line+(hi?.075:0),1.23),
-    fg:okToHex(hi?1:S.fg),muted:okToHex(hi?.80:S.muted,T.mc,T.h)};}
+  return {background:col(S.bg,.77),card:col(S.card,1),popover:col(S.pop,1.12),fill:col(S.line,1.23),line:col(S.line+(hi?.075:0),1.23),
+    fg:okToHex(S.fg),muted:okToHex(hi?.80:S.muted,T.mc,T.h)};}
 function vars(sk,tk,ck){const L=ladder(sk,tk,ck);
-  return `--background:${L.background};--card:${L.card};--popover:${L.popover};--muted:${L.popover};--input:${L.popover};--accent:${L.line};--secondary:${L.line};--border:${L.line};--foreground:${L.fg};--card-foreground:${L.fg};--popover-foreground:${L.fg};--muted-foreground:${L.muted};--hairline-pct:${ck==="high"?"16%":"10%"};`;}
+  return `--background:${L.background};--card:${L.card};--popover:${L.popover};--muted:${L.popover};--input:${L.popover};--accent:${L.fill};--secondary:${L.fill};--border:${L.line};--foreground:${L.fg};--card-foreground:${L.fg};--popover-foreground:${L.fg};--muted-foreground:${L.muted};--hairline-pct:${ck==="high"?"16%":"10%"};`;}
 
 /* ---------- icons (lucide geometry) ---------- */
 const P={home:'<path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/>',notes:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
@@ -263,7 +263,7 @@ const MARK='<svg class="m-mark" viewBox="130 220 740 560" aria-hidden="true"><pa
 function shell(o){return `
 <div class="m-app" data-accent="${o.accent}" data-density="${o.density}" style="${vars(o.surface,o.shade,o.contrast)}">
  <div class="m-top">
-  <div class="l">${MARK}<div class="m-ws"><span class="av">S</span>Studio${I('down')}</div></div>
+  <div class="l"><div class="m-ws"><span class="av">S</span>Studio${I('down')}</div></div>
   <div class="c"><span class="m-tab">${I('home')}Home</span><span class="m-tab">${I('notes')}Notes</span><span class="m-tab on">${I('tasks')}Tasks</span><span class="m-tab">${I('cal')}Calendar</span><span class="m-tab">${I('mail')}Email</span><span class="m-tab">${I('contacts')}Contacts</span><span class="m-tab">${I('chat')}Chat</span></div>
   <div class="r"><span class="m-ib">${I('help')}</span><span class="m-ib">${I('bell')}</span><span class="m-avatar">ST</span></div>
  </div>
@@ -335,8 +335,8 @@ function shell(o){return `
 </div>`;}
 
 /* ---------- controls ---------- */
-const state={view:"one",surface:"dark",shade:"neutral",contrast:"standard",accent:"mono",density:"comfortable",dialog:"off"};
-try{Object.assign(state,JSON.parse(localStorage.getItem("moduo-themes-r1")||"{}"))}catch(e){}
+const state={view:"four",surface:"dark",shade:"neutral",contrast:"standard",accent:"mono",density:"comfortable",dialog:"off"};
+try{Object.assign(state,JSON.parse(localStorage.getItem("moduo-themes-r1b")||"{}"))}catch(e){}
 function fillSeg(key,entries,swatch){const el=document.querySelector(`[data-key="${key}"]`);
   el.innerHTML=entries.map(([v,label,bg])=>swatch?`<button class="sw" data-v="${v}" title="${label}" aria-label="${label}" style="background:${bg}"></button>`:`<button data-v="${v}">${label}</button>`).join('');}
 fillSeg("surface",Object.entries(SURFACES).map(([k,v])=>[k,v.label]));
@@ -346,7 +346,7 @@ document.getElementById("controls").addEventListener("click",e=>{const b=e.targe
 
 function fit(){document.querySelectorAll(".scaler").forEach(s=>{const app=s.firstElementChild;const k=s.clientWidth/1440;app.style.transform=`scale(${k})`;s.style.height=(860*k)+"px";});}
 function render(){
-  try{localStorage.setItem("moduo-themes-r1",JSON.stringify(state))}catch(e){}
+  try{localStorage.setItem("moduo-themes-r1b",JSON.stringify(state))}catch(e){}
   document.querySelectorAll(".seg").forEach(seg=>seg.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(state[seg.dataset.key]===b.dataset.v))));
   document.querySelector('[data-key="surface"]').style.opacity=state.view==="four"?.4:1;
   const frames=document.getElementById("frames");frames.className="frames "+state.view;
@@ -362,17 +362,17 @@ addEventListener("resize",fit);
 const DATA=[
  {g:"Moduo",name:"Moduo Black (today)",c:"#000000",p:"#090909",r:"#121212",b:"#1b1b1b",t:["#fafafa","#a4a4a4"],src:"tokens.css §3",conf:"computed"},
  {g:"Moduo",name:"Moduo tinted shades today (Slate)",c:"#05070b",p:"#0f1319",r:"#181c23",b:"#22272e",t:["#fafafa","#a3a8b1"],src:"tokens.css §4b",conf:"computed"},
- {g:"near-black",name:"Discord Onyx (Midnight)",c:"#000000",p:"#101013",r:"#17181b",b:"#2a2a2d",t:["#d4d5d8","#81828a"],src:"live, theme-midnight vars",conf:"live"},
+ {g:"near-black",name:"Discord Onyx (Midnight)",c:"#000000",p:"#101013",r:"#17181b",b:"#2a2a2d",t:["#d4d5d8","#81828a"],src:"live; panel = message pane (home pane is #000000)",conf:"live"},
  {g:"near-black",name:"Linear (app)",c:"#09090a",p:"#121213",r:"#1a1a1b",b:"#232426",t:["#ffffff","#959597"],src:"live app vars",conf:"live"},
  {g:"near-black",name:"GitHub dark",c:"#0d1117",p:"#151b23",r:"",b:"#3d444d",t:["#f0f6fc","#9198a1"],src:"live Primer vars; @primer/primitives 11.10",conf:"live"},
  {g:"near-black",name:"Slack (dark)",c:"#0d0f0e",p:"#1a1d21",r:"",b:"#35373b",t:["#d1d2d3","#ababad"],src:"live; rail follows the workspace theme",conf:"live (rail: medium)"},
- {g:"near-black",name:"Discord Dark",c:"#121214",p:"#1a1a1e",r:"#28282d",b:"#29292e",t:["#efeff1","#96979e"],src:"live vars, theme-darker",conf:"live"},
  {g:"neutral",name:"Notion (dark)",c:"#202020",p:"#191919",r:"#252525",b:"#383836",t:["#f0efed","#ada9a3"],src:"live; sidebar #202020 is lighter than the page",conf:"live"},
+ {g:"neutral",name:"Discord Dark (default)",c:"#121214",p:"#222327",r:"#28282d",b:"#29292e",t:["#efeff1","#96979e"],src:"live; panel = message pane (home pane #1a1a1e)",conf:"live"},
  {g:"neutral",name:"Figma editor",c:"#1b1b1b",p:"#212121",r:"#292929",b:"#353535",t:["#f5f5f5",""],src:"figma.com fpl-tokens CSS",conf:"shipped CSS"},
  {g:"neutral",name:"macOS 27 dark",c:"#1e1e1e",p:"#1e1e1e",r:"#282828",b:"#3a3a3a",t:["",""],src:"AppKit NSColor .darkAqua on this Mac",conf:"system"},
  {g:"neutral",name:"Superhuman (Origin dark)",c:"#1f1e1d",p:"#292827",r:"#383735",b:"#474543",t:["#ffffff","#bfbcb6"],src:"mail.superhuman.com CSS",conf:"shipped CSS"},
  {g:"neutral",name:"GitHub dark dimmed",c:"#212830",p:"#262c36",r:"#2a313c",b:"#3d444d",t:["#d1d7e0","#9198a1"],src:"@primer/primitives 11.10",conf:"token file"},
- {g:"mid-grey",name:"Discord Ash",c:"#2c2d32",p:"#323339",r:"#393a41",b:"#3c3d44",t:["#f3f3f4","#abacb2"],src:"live vars, theme-dark",conf:"live"},
+ {g:"mid-grey",name:"Discord Ash",c:"#2c2d32",p:"#393a41",r:"#3c3d45",b:"#3c3d44",t:["#f3f3f4","#abacb2"],src:"live; panel = message pane (home pane #323339)",conf:"live"},
 ];
 for(const k of ["dark-","dark","dim"]){const L=ladder(k,"neutral","standard");DATA.splice(k==="dark-"?4:k==="dark"?7:12,0,{g:"cand",name:"Candidate: "+SURFACES[k].label.trim(),c:L.background,p:L.card,r:L.popover,b:L.line,t:[L.fg,L.muted],src:"this page",conf:"proposed"});}
 
