@@ -309,6 +309,20 @@ pub const BINDINGS: &[Binding] = &[
         ["i"],
         moduo_tasks_ui::keys::AssignToMe
     ),
+    binding!(
+        "tasks.move_up",
+        Tasks,
+        "Move up",
+        ["alt-shift-up"],
+        moduo_tasks_ui::keys::MoveUp
+    ),
+    binding!(
+        "tasks.move_down",
+        Tasks,
+        "Move down",
+        ["alt-shift-down"],
+        moduo_tasks_ui::keys::MoveDown
+    ),
 ];
 
 impl Binding {

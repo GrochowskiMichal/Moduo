@@ -26,6 +26,21 @@ use crate::shared::overlays;
 use crate::{CommandServer, TaskCommands, Toast};
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
+    /// A drop on the rail's Focus row (NT-33): line the task up at the end of my queue.
+    pub async fn queue_task(&self, id: &str) {
+        let ctx = &self.0;
+        if ctx.edit_blocked() || ctx.saving_blocked(id) {
+            return;
+        }
+        match ctx.store.server().queue_add(&ctx.ws, id).await {
+            Ok(rows) => {
+                ctx.store.answer(SyncTable::Queue, rows);
+                ctx.say(Toast::info("Added to Focus"));
+            }
+            Err(e) => ctx.failed(&e, "Something went wrong."),
+        }
+    }
+
     /// Save one task's drop: shown at once, then sent in order after the task's earlier drop,
     /// each part after the one before landed (fields, the status op with the place, the assign
     /// op). The saved row, or None when anything failed (it said so). `recurrence` replaces the

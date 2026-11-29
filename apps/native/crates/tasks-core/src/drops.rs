@@ -25,6 +25,9 @@ use crate::GroupBy;
 #[path = "drop_write.rs"]
 mod write;
 pub use write::{drop_label, undo_write, write_from_plan, DropNames, UndoWrite};
+#[path = "drop_rail.rs"]
+mod rail;
+pub use rail::*;
 
 /// How far into a row (px) the pointer must be to nest instead of reorder: the nested-row indent.
 pub const NEST_INDENT_PX: f32 = 40.0;

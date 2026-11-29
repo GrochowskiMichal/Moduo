@@ -53,6 +53,8 @@ pub struct Drag {
     /// The scroll request the stack applies once per new seq.
     pub scroll: (Pixels, u64),
     pub ticking: bool,
+    /// Over a rail row: what dropping there does (None: the Inbox, which swallows it).
+    pub rail: Option<Option<moduo_tasks_core::drops::RailDropAction>>,
 }
 
 const LIST_KEY: &str = "list";
@@ -162,7 +164,7 @@ impl TaskList {
         let children = &self.children;
         let has_children = |t: &str| children.get(t).is_some_and(|c| !c.is_empty());
         let order = drag_order_for(&self.place, self.display().order);
-        let accepts = |k: &str| k == active_group;
+        let accepts = |k: &str| self.accepts_into(k, &active);
         let nest_into = |_: &Task| true;
         resolve_list_hover(&HoverInput {
             active: &active,
@@ -221,13 +223,21 @@ impl TaskList {
                 hover: None,
                 scroll: (Pixels::ZERO, 0),
                 ticking: false,
+                rail: None,
             });
         }
         let id = self.drag.as_ref().map(|d| d.id.clone()).unwrap_or_default();
-        let hover = self.resolve(&id, e.position);
+        // One collision order: rail rows by the pointer first, then the list's own.
+        let rail = self.rail_at(&id, e.position, cx);
+        let hover = if rail.is_some() {
+            None
+        } else {
+            self.resolve(&id, e.position)
+        };
         if let Some(d) = self.drag.as_mut() {
             d.pointer = e.position;
             d.hover = hover;
+            d.rail = rail;
         }
         self.edge_scroll(window, cx);
         cx.notify();
@@ -311,6 +321,12 @@ impl TaskList {
             return;
         };
         cx.notify();
+        if let Some(rail) = self.rail_at(&drag.id, e.position, cx) {
+            if let (Some(act), Some(f)) = (rail, self.on_rail_drop.clone()) {
+                window.defer(cx, move |w, cx| f(act, w, cx));
+            }
+            return;
+        }
         // Resolved again at the drop, from the pointer and the rects as they are now.
         let Some(hover) = self.resolve(&drag.id, e.position) else {
             return;
@@ -332,9 +348,8 @@ impl TaskList {
             group_tasks: &groups,
             statuses: &statuses,
         });
-        if let (Some(plan), Some(f)) = (plan, self.on_drop.clone()) {
-            let write = write_from_plan(&plan);
-            window.defer(cx, move |w, cx| f(write, w, cx));
+        if let Some(plan) = plan {
+            self.emit_drop(write_from_plan(&plan), &active, &all, window, cx);
         }
     }
 

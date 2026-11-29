@@ -38,7 +38,9 @@ actions!(
         ExtendPrev,
         SelectAll,
         BulkDelete,
-        AssignToMe
+        AssignToMe,
+        MoveUp,
+        MoveDown
     ]
 );
 
