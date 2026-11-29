@@ -567,11 +567,15 @@ function SavedSearches({
   tabbed: ReadonlySet<string>;
   onOpenSearch?: (query: string) => void;
 }) {
+  const [all, setAll] = useState(false);
   if (searches.length === 0) return null;
+  // Past six, the first four and "5 more" (#long); a click lists them all.
+  const folded = !all && searches.length > SAVED_SHOWN_MAX;
+  const shown = folded ? searches.slice(0, SAVED_SHOWN_FOLDED) : searches;
   return (
     <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
       <NavSectionHeader label="Saved searches" />
-      {searches.map((s) => (
+      {shown.map((s) => (
         <NavRow
           key={s.id}
           label={s.name}
@@ -587,6 +591,18 @@ function SavedSearches({
           }
         />
       ))}
+      {folded ? (
+        <NavRow
+          label={`${searches.length - SAVED_SHOWN_FOLDED} more`}
+          icon={<span aria-hidden className="size-icon-sm" />}
+          className="text-subtle-foreground"
+          onSelect={() => setAll(true)}
+        />
+      ) : null}
     </section>
   );
 }
+
+/** More saved searches than this fold to the first SAVED_SHOWN_FOLDED and "N more". */
+const SAVED_SHOWN_MAX = 6;
+const SAVED_SHOWN_FOLDED = 4;

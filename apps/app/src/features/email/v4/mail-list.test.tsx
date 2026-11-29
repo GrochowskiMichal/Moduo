@@ -158,6 +158,20 @@ describe("Mail v4's list", () => {
     expect(off.querySelector("[data-account-error]")).toBeNull();
   });
 
+  it("past six saved searches the left panel lists four and N more; a click lists them all (#long)", async () => {
+    await mountV4(["v4", "long"]);
+    const saved = screen.getByRole("region", { name: "Saved searches" });
+    const labels = () =>
+      [...saved.querySelectorAll('[data-slot="nav-row-label"]')].map((el) => el.textContent);
+    const before = labels();
+    expect(before).toHaveLength(5);
+    const more = before[4]!;
+    expect(more).toMatch(/^\d+ more$/);
+    fireEvent.click(within(saved).getByText(more));
+    await settle();
+    expect(labels()).toHaveLength(4 + Number(more.split(" ")[0]));
+  });
+
   it("reads each row's parts with commas (AC70)", async () => {
     await mountV4();
     const name = rowOf("v4:t2")!.querySelector("[data-row-name]")?.textContent ?? "";
