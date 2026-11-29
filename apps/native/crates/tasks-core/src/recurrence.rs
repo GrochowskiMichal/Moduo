@@ -121,9 +121,31 @@ fn from_chrono(at: &ChronoDateTime<Tz>) -> Option<Timestamp> {
     Timestamp::new(at.timestamp(), nanos).ok()
 }
 
+/// `UNTIL` as UTC, with or without its `Z` (`tasks__rrule_next_in` reads it so): rrule would read a
+/// bare `UNTIL` in the machine's zone and refuse it beside a UTC start. A bare date ends that day.
+fn utc_until(rule: &str) -> String {
+    rule.split(';')
+        .map(|part| {
+            let Some(value) = part.strip_prefix("UNTIL=") else {
+                return part.to_string();
+            };
+            let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+            match value.len() {
+                8 if digits(value) => format!("UNTIL={value}T000000Z"),
+                15 if value.as_bytes()[8] == b'T' && digits(&value[..8]) && digits(&value[9..]) => {
+                    format!("UNTIL={value}Z")
+                }
+                _ => part.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 /// The rule in floating time for `zone`. Defensive: invalid input is None.
 fn to_rrule(rec: &RecurrenceRule, fallback_dtstart: Option<&str>, zone: &str) -> Option<RRuleSet> {
-    let rule: RRule<Unvalidated> = rec.rrule.trim().trim_start_matches("RRULE:").parse().ok()?;
+    let text = utc_until(rec.rrule.trim().trim_start_matches("RRULE:"));
+    let rule: RRule<Unvalidated> = text.parse().ok()?;
     let anchor = rec
         .dtstart
         .as_deref()
