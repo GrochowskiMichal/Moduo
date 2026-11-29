@@ -92,8 +92,10 @@ pub fn open_window<V: Render>(
 /// call it so the test hooks follow this crate's build, which tests always enable.
 pub fn findable(
     element: gpui_kit::Stateful<gpui_kit::Div>,
-) -> impl gpui_kit::IntoElement + gpui_kit::Styled + gpui_kit::ParentElement + gpui_kit::InteractiveElement
-{
+) -> impl gpui_kit::IntoElement
+       + gpui_kit::Styled
+       + gpui_kit::ParentElement
+       + gpui_kit::StatefulInteractiveElement {
     use gpui_kit::TestSupportExt as _;
     element.test_support()
 }
