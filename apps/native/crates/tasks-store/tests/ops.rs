@@ -162,7 +162,11 @@ fn obj(v: Value) -> Map<String, Value> {
 async fn re_saves_an_existing_project_with_an_update_of_its_editable_fields_only() {
     let fake = Fake::start().await;
     let existing = with(project("b-1"), json!({ "owner_id": null, "name": "Old" }));
-    fake.answer("/rest/v1/buckets", 200, &rows(&[existing.clone()]));
+    fake.answer(
+        "/rest/v1/buckets",
+        200,
+        &rows(std::slice::from_ref(&existing)),
+    );
     fake.answer(
         "/rest/v1/buckets",
         200,
