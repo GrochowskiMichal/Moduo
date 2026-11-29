@@ -4490,6 +4490,7 @@ dependencies = [
  "moduo-realtime",
  "moduo-supabase",
  "moduo-sync-kernel",
+ "moduo-tasks-core",
  "rusqlite",
  "serde",
  "serde_json",
