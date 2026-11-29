@@ -4,10 +4,11 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (answers under each call in §4). Calls 2, 13 and 18 are still open; 8, 9, 11, 12 and 17 brought follow-ups. Round 2 (calls 22 onward) is being drafted.
+- **Round:** round 1 answered 2026-11-29 (answers under each call in §4). Round 2 sent 2026-11-29 (§8): calls 15 and 16 reopened, 22–32 new; calls 2, 13 and 18 continue as 22, 29 and 31.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
+- **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** record answers under each call in his words → round 2 (prototype frames of the chosen direction, every state) → spec (`specs/auth-onboarding.md`) → blocks.
+- **Next:** record round-2 answers in §8 → round 3 (full-fidelity frames of every state in the chosen look) → spec (`specs/auth-onboarding.md`) → blocks. Calls 25–27 need Mike (Pricing v2: which trial starts, joiners' trials, what a lapsed trial does to members).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -213,15 +214,16 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - **A1 · Remove the vault, PIN and recovery-phrase screens from the sign-in panel.** Why: no runtime turns them on; the offline lite runtime will design its own. Rejected: restyling dead screens.
 - **A2 · Keep 6 numeric digits, 10 minutes, 60 s between sends.** Why: they match Auth, the code email and NIST's numbers. Rejected: 8 digits (longer to type for little gain at 10 minutes and Auth's attempt limits).
 - **A3 · One real input under drawn slots.** Why: one label, one tab stop, native paste and autofill. Rejected: six separate inputs.
-- **A4 · Signed-out screens stay mono and dark-first; light follows the system once light-mode tuning is in scope.** Why: brand "black is home"; light tuning is out of scope now. Rejected: a light-first sign-in.
+- **A4 · Signed-out screens stay mono.** Superseded in part: which surface they use (Dark, Light, last used) is call 32, since #6 made Dark the default and put Light in scope.
 
 ## 6. Seams with other mini-projects
 
 - **#4 auth-emails-live:** (1) confirm 6 digits, numeric, 10 minutes, and the shared words "It works once, for 10 minutes"; (2) if call 7 is (c), print the code as "482 913" in the email's code box and match its type (Geist Mono vs sans tabular); (3) link targets: B1 → app.moduo.app, B3 → `/join?invite=`, A1b (dashboard invite) → the verify link that lands on sign-in (call 10); (4) whether TX-4 (sign-ups on behind the allow-list) ships in the same train, which decides whether people ever see the "sign-ups off" wording.
-- **#6 themes:** signed-out screens are mono, dark-first (A4); the onboarding has no look step if call 14 is (a), so "Make it yours" deep-links into Appearance.
-- **#8 home widgets:** the Getting started card (call 17) and any role-based first Home layout.
+- **#6 themes:** signed-out screens are mono; which surface they use is call 32 (recommended: Dark, or the device's last surface). No look step (call 14 a); "Make it yours" deep-links into Appearance. Welcome and first-visit clips need Black, Dark and Light versions (call 31).
+- **#8 home widgets:** W51 Getting started on the role starter page (call 30, agreed with #8's agent). Onboarding stores team size and role as two raw answers; #8 maps them to its five pages (Agency, Freelancer, Student, Founder, Personal) and adds team widgets for two or a team.
 - **#5 command bar:** which keys the first-run teaches (⌘⇧K capture, ⌘K) and their final bindings.
-- **#1 Settings, #7 nav:** where module visibility would live if call 13 goes (b); the default nav layout a new person lands in.
+- **#1 Settings, #7 nav, #5 keys:** per-person tab hiding (call 29): #7 owns the bar and the right-click item, #1 the Settings list, #5 the fact that ⌘1–7 follow visible tabs. Separate from permission hiding and Chat's plan gate. Also: the default nav layout a new person lands in.
+- **Pricing v2 / Mike:** calls 25–27 and §9 (which trial starts, joiners' trials, members after a lapsed trial, plan from the pricing page); call 19's invite preview read.
 
 ## 7. Found (not calls)
 
@@ -233,3 +235,187 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - Onboarding copy lists four modules ("tasks, notes, calendar and contacts").
 - First Home's Tasks widget says "No open tasks" while Inbox holds three starter tasks.
 - A new solo person has no Chat tab and `/chat` sends them to Home (probably gated by plan or members; not checked yet). Onboarding should say nothing that promises it.
+
+## 8. Round 2 calls (sent 2026-11-29)
+
+Artifact (round 2): https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8 ("Moduo Sign-in Round 2"; every frame on the Dark default). Calls 2, 13 and 18 continue as 22, 29 and 31. Calls 15 and 16 reopen because of the seat limits found in 25.
+
+**Note on call 9 (why no shake).**
+- A shake blames you without saying what to do.
+- It's motion that performs, and the brand's rule is that things arrive.
+- Screen readers don't get it, and reduced-motion settings have to switch it off anyway.
+- With auto-submit, a single typo shakes the screen before you've noticed it.
+
+The cleared slots and one plain line carry the same message, and they carry it to everyone. Apple's password shake is a known pattern, so this is taste, not a rule; it can be revisited.
+
+**15 (reopened) · The trial line.** Under 25(a) the plan depends on step 2.
+- (a) The line follows the plan:
+  - "You're on Pro / Duo / Team for 14 days. No card needed."
+  - "You're on Free." when the trial was used before.
+  - Nothing for founders.
+- (b) No line.
+- **Recommend (a).**
+
+**16 (reopened) · Inviting teammates.**
+- (a) An invite step after "Two of us" or "A team", within the trial's seats. "Later" is a plain link.
+- (b) No invite step; a Getting started item instead.
+- **Recommend (a).** Pro has one seat, so under today's trial the invite step can't work; it depends on 25.
+
+**22 ★ · Card or no card (continues call 2).** Drawn on Dark in the artifact for sign-in, code, not on the list, and onboarding with the preview.
+- (a) **Card.** A panel on canvas for sign-in, code and invite. In onboarding the card stays and a preview panel opens beside it.
+- (b) **No card.** A column on canvas. In onboarding the preview panel opens on the right.
+- **Recommend (a), changed from round 1.**
+  - Round 1 was drawn on pure black with a glow, where a card read as a dialog floating in a void. On Dark the card is simply the app's panel.
+  - Onboarding's two panels on canvas are the app's own layout.
+  - States change inside one edge.
+  - B's case is real but small:
+    - nothing moves between sign-in and onboarding;
+    - it matches the code email and moduo.app;
+    - the reveal animates one thing;
+    - there's one less surface to tune.
+  - On feel, Maciej's preference decides.
+- **Conditions if (a):**
+  - no glow;
+  - the shell's panel token and radius;
+  - a fixed width that grows downward between states;
+  - the reveal plays on canvas, then the card fades in under the mark.
+
+**23 · A button that opens your mail (from call 8).** On the web a `mailto:` link opens a blank new message, not the inbox.
+- (a) Two forms of the button:
+  - **Web:** "Open Gmail / Outlook / iCloud / Proton / Yahoo", only for those domains. It opens a search for the newest email from Moduo.
+  - **Mac app:** "Open <the default mail app>" (Mail, Spark, Outlook) for every address. This needs a small native command in the desktop app.
+- (b) The web provider buttons only, on both.
+- (c) No button.
+- **Recommend (a).** Agency people often use their own domain, and only the Mac app can serve them.
+
+**24 ★ · Step order.** Maciej asked for "who it's for" before the role.
+- (a) You (name, photo) → Who's it for (Just me / Two of us / A team, plus the workspace name) → What you'll run (the list depends on the previous answer) → Invite (two or a team only).
+- (b) Who's it for first, then You.
+- **Recommend (a).** The name is the easiest first answer, and the invites and activity need it.
+- There are three answers because Duo is exactly two seats.
+
+**25 ★ · Which trial starts.**
+- **What happens today:**
+  - Seats follow the workspace owner's plan: Free and Pro have 1, Duo 2, Team the paid seats (at least 3), founders unlimited.
+  - Every new person gets a 14-day Pro trial at first sign-in.
+  - So "A team" couldn't invite anyone.
+- (a) The trial follows step 2:
+  - Just me → Pro;
+  - Two of us → Duo;
+  - A team → Team, starting at 3 seats.
+  - All 14 days, no card.
+- (b) Everyone gets a Team trial and picks a plan at the end.
+- (c) Everyone gets Pro, and inviting asks to upgrade.
+- **Recommend (a).** It's honest and keeps checkout out of the path. This is a Pricing v2 change on Mike's side.
+
+**26 · Trials for people who join someone else's workspace.** Today joining also starts the joiner's own Pro trial, and it's their only one.
+- (a) Their trial starts the first time they create a workspace of their own.
+- (b) Keep today's behaviour.
+- **Recommend (a).**
+
+**27 · When a Duo or Team trial ends unpaid.** Today nobody is removed; only new invites are refused.
+- (a) Members keep full access, as today.
+- (b) Members can read, and the workspace is read-only for them until the owner picks a plan.
+- (c) Members lose access.
+- **Recommend (b).** Nothing is lost, and the end is felt. This belongs to Pricing v2, but the trial line promises something about it.
+
+**28 ★ · Roles (from call 12).**
+- (a) One list, worded by the step-2 answer. Each role is shown as Just me / Two of us / A team, with the Home page it seeds:
+  - **client_work:** "Client work" / "Client work" / "An agency or studio". Home: Freelancer or Agency.
+  - **founder:** "My own business" / "Our business" / "A company or startup". Home: Founder.
+  - **developer:** "Software" / "Software" / "A software team". Home: Founder.
+  - **creator:** "Content" / "Content" / "A content team". Home: Freelancer.
+  - **student:** "School or study", Just me only. Home: Student.
+  - **personal (new):** "My life outside work" / "Our home", not offered for a team. Home: Personal.
+  - **"Something else"** is always last. It gives neutral defaults.
+- (b) The same list for everyone, unfiltered.
+- (c) Fewer roles: Client work, Business, Personal, Something else.
+- **Recommend (a).**
+- **Notes:**
+  - "pm" (Projects for a team) folds into the company and software answers.
+  - The `TASKS_ROLES` contract gains `personal` and drops `pm`, with old `pm` answers normalized to `founder`.
+  - Answers are stored in synced preferences, so there's no database migration.
+  - #8 composes Home from both raw answers, and "Two of us" and "A team" add the team widgets. Onboarding stores team size and role separately.
+
+**29 ★ · Hiding tabs (continues call 13).**
+- (a) Hiding exists outside onboarding:
+  - right-click a tab → "Hide <module> from the top bar", with Undo;
+  - a list in Settings;
+  - every tab visible at the start;
+  - a Getting started item a week in.
+- (b) As (a), plus an onboarding step with every module ticked.
+- (c) No hiding.
+- **Recommend (a).**
+  - At minute one nobody knows that Moduo's Contacts and Notes are where a client's work meets.
+  - A fifth step with seven switches would be the longest step in the flow.
+  - ⌘1–7 follow the visible tabs (#5), so hiding on day one shifts keys before anyone learns them.
+- **Rules for all options:**
+  - Hiding is per person and synced.
+  - Home can't be hidden.
+  - A hidden module keeps its items, its links, search and capture.
+  - Opening one from a link shows a quiet "Show in top bar".
+  - This is separate from permission-based hiding and from Chat's plan gate (`visibleModuleNavItems`, `chatTabShows`).
+- Seams: #7 owns the bar, #1 the Settings list, #5 the key numbers.
+
+**30 · Getting started (from call 17, agreed with #8's agent; not yet ratified by #8).**
+- (a) Widget **W51 Getting started**:
+  - 2×2 in the top-left of the role starter page, with free cells left (DF-15);
+  - a 2×1 size shows "2 of 5 done" and the next step;
+  - items open their own setup and tick themselves;
+  - "Make it yours" ticks on adding, moving or resizing a widget, or naming a page;
+  - dismissing it is the normal widget remove;
+  - the shortcut text is read from the keys registry;
+  - it isn't shown in the dock and isn't a native widget.
+- (b) A card above the grid.
+- **Recommend (a).** Home is a fixed 8×4 grid that never scrolls, so a card above it breaks the grid.
+
+**31 ★ · First visit to each module (continues call 18).**
+- **The record:**
+  - Tasks v3 call 34 says: "Per-module onboarding: yes, as a first-open *moment* rather than a tour. Once per person per module."
+  - Round 1 read "moment" as a card; Maciej says modals were the plan.
+- (a) Modals in every module, with these rules:
+  - only when the module is opened on purpose (its tab or ⌘ number), never on arrival from a link, search, notification or capture;
+  - once per person per module, synced;
+  - at most three highlights, each a short real clip;
+  - Skip or Esc closes it for good;
+  - "Show me around" in Help reopens it;
+  - call 34's one setup card still follows where something needs connecting;
+  - clips are re-shot for Black, Dark and Light.
+- (b) A first-visit card inside each module.
+- (c) Modals for Tasks, Calendar and Email; cards elsewhere.
+- **Recommend (a).** A short modal is fine. The real risk is interrupting someone mid-thought, and the "opened on purpose" rule removes it.
+
+**32 · Which surface the signed-out screens use** (asked by #6; supersedes A4). Themes made Dark the default and put Light in scope.
+- (a) Always Dark.
+- (b) Follow the system (Dark or Light).
+- (c) Dark, or the surface this device used last. A returning Light user doesn't get a dark flash, and a new person sees the default they'll get.
+- **Recommend (c).**
+
+Accept every round-2 recommendation: **15a 16a 22a 23a 24a 25a 26a 27b 28a 29a 30a 31a 32c**
+
+## 9. Every starting state (for Mike; assumes 25a, 26a, 27b)
+
+It's one flow, not one per state. Three switches decide what changes, and each changes at most one line or one step:
+- **Creating or joining.** Joining skips "Who's it for" and "Invite".
+- **Who it's for.** Decides the trial plan, the role list and the invite step.
+- **Plan state.** Trial available, trial used, paying or founder. It changes the trial line and whether inviting needs an upgrade.
+
+| Who arrives | Plan on arrival | Steps | Last line | Inviting |
+| --- | --- | --- | --- | --- |
+| New, from a waitlist invite, creating a workspace | None; trial available | You, Who's it for, What you'll run, Invite (two or team) | "You're on Pro / Duo / Team for 14 days. No card needed." | Within the trial's seats |
+| New, invited into someone's workspace (call 19) | None; no trial starts (26a) | One page with the code, then You, What you'll run (team list) | None | As the workspace role allows |
+| Existing account, invited into another workspace | Unchanged | "Join Northwind Studio?", then in; role already known | None | As the workspace role allows |
+| Founder (allow-list) | Founders' plan | Full flow | None | Unlimited |
+| Trial already used, back with no workspace | Free | You (filled), Who's it for, What you'll run | "You're on Free." | Two or team: "Inviting needs Duo or Team" plus a plans link. Onboarding finishes anyway; no card in the path. |
+| Paying, back with no workspace | Pro / Duo / Team | Full flow | None | Up to the plan's seats, then the plans link |
+| Payment failing (past due) | Keeps the plan during retries | Full flow | None (Billing shows it) | Up to the plan's seats |
+| Later: from the pricing page with a plan picked | None; the landing passes no plan today | "Who's it for" preselected from the plan | That plan's trial | Within that trial |
+| Today, any new person | Pro trial at first sign-in | One screen: workspace name | "Your 7-day trial is active" (wrong: 14) | Refused on Pro; the invite panel asks for Duo or Team |
+
+**What changes on the server for this:**
+- `start-trial` takes the plan, and the team seat count.
+- An invitee's first sign-in skips the trial (26a).
+- The "trial ended" behaviour for members (27).
+- A way to read an invite's workspace and inviter names before accepting (call 19).
+
+All of it is Mike's area and part of Pricing v2.
