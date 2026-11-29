@@ -47,6 +47,7 @@ const VOCABS: [string, readonly (string | number)[], ((x: unknown) => unknown) |
   ["task_view_id_dimensions", v.TASK_VIEW_ID_DIMENSIONS, null],
   ["task_view_word_dimensions", v.TASK_VIEW_WORD_DIMENSIONS, null],
   ["attachment_statuses", v.ATTACHMENT_STATUSES, null],
+  ["label_colors", v.LABEL_COLORS, v.normalizeLabelColor],
 ];
 
 /** Vocabularies whose lax reader knows more than "unknown → fallback": written by hand in Rust. */
