@@ -11,10 +11,13 @@
 use std::rc::Rc;
 
 use moduo_contracts::vocab::LabelColor;
+use moduo_tasks_core::drops::RailDropTarget;
 use moduo_tasks_core::place::{my_tasks_scope, open_count};
 use moduo_tasks_core::sidebar::{bucket_dot_color, sidebar_groups};
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString, Window};
+use moduo_ui::gpui::{
+    canvas, div, prelude::*, AnyElement, App, Bounds, Global, Pixels, Point, SharedString, Window,
+};
 use moduo_ui::icon::{Icon, IconName};
 use moduo_ui::primitives::{AvatarHue, NavRow, NavRowDot, NavSectionHeader};
 use moduo_ui::space::sp;
@@ -120,6 +123,53 @@ fn icon_of(place: &str) -> IconName {
     }
 }
 
+/// Where the rail's rows sit, recorded while they are painted (NT-33): the List's drag hits them
+/// first. A row with no target (the Inbox) swallows a drop.
+#[derive(Default)]
+pub struct RailZones(std::cell::RefCell<Vec<Zone>>);
+
+/// A rail row: its id, what it takes (None: swallows) and where it sits.
+type Zone = (SharedString, Option<RailDropTarget>, Bounds<Pixels>);
+
+impl Global for RailZones {}
+
+impl RailZones {
+    fn record(cx: &mut App, row: SharedString, target: Option<RailDropTarget>, b: Bounds<Pixels>) {
+        if !cx.has_global::<RailZones>() {
+            cx.set_global(RailZones::default());
+        }
+        let mut zones = cx.global::<RailZones>().0.borrow_mut();
+        zones.retain(|(r, ..)| *r != row);
+        zones.push((row, target, b));
+    }
+
+    /// The rail row under the pointer: Some(target) (None for the Inbox), or None off the rail.
+    pub fn hit(cx: &App, p: Point<Pixels>) -> Option<Option<RailDropTarget>> {
+        let zones = cx.try_global::<RailZones>()?.0.borrow();
+        zones
+            .iter()
+            .find(|(_, _, b)| b.contains(&p))
+            .map(|(_, t, _)| t.clone())
+    }
+}
+
+/// A rail row that takes drops.
+fn zone(row: NavRow, id: SharedString, target: Option<RailDropTarget>) -> AnyElement {
+    div()
+        .relative()
+        .child(row)
+        .child(
+            canvas(
+                move |b, _, cx| RailZones::record(cx, id.clone(), target.clone(), b),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+            .size_full(),
+        )
+        .into_any_element()
+}
+
 /// Opens a place (the frame's `PlanState::pick`).
 pub type OnPick = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
@@ -164,7 +214,16 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
         if n > 0 {
             row = row.count(count(n));
         }
-        col = col.child(row);
+        let target = match place {
+            "inbox" => Some(None),
+            "today" => Some(Some(RailDropTarget::Queue)),
+            "mine" => Some(Some(RailDropTarget::Mine)),
+            _ => None,
+        };
+        col = match target {
+            Some(t) => col.child(zone(row, format!("rail-{place}").into(), t)),
+            None => col.child(row),
+        };
     }
     let has_projects = !model.loose.is_empty() || !model.areas.is_empty();
     if has_projects {
@@ -172,7 +231,12 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
         col = col.child(NavSectionHeader::new("rail-projects", "Projects"));
     }
     for p in &model.loose {
-        col = col.child(project_row(p, selection, 0, &on_pick));
+        let t = Some(RailDropTarget::Bucket(p.id.clone()));
+        col = col.child(zone(
+            project_row(p, selection, 0, &on_pick),
+            format!("rail-{}", p.id).into(),
+            t,
+        ));
     }
     for a in &model.areas {
         col = col.child(NavSectionHeader::new(
@@ -180,7 +244,12 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
             a.name.clone(),
         ));
         for p in &a.projects {
-            col = col.child(project_row(p, selection, 1, &on_pick));
+            let t = Some(RailDropTarget::Bucket(p.id.clone()));
+            col = col.child(zone(
+                project_row(p, selection, 1, &on_pick),
+                format!("rail-{}", p.id).into(),
+                t,
+            ));
         }
     }
     col.into_any_element()

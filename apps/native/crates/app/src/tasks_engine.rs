@@ -101,6 +101,19 @@ enum Cmd {
         can_edit: bool,
         write: Box<moduo_tasks_core::write_plan::BulkWrite>,
     },
+    RailDrop {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        action: moduo_tasks_core::drops::RailDropAction,
+    },
+    DropMany {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        writes: Vec<moduo_tasks_core::write_plan::BulkWrite>,
+        label: String,
+    },
     Undo(u64),
     Search {
         user: String,
@@ -221,6 +234,40 @@ impl TasksEngine {
             workspace: workspace.into(),
             can_edit,
             write: Box::new(write),
+        });
+    }
+
+    /// A drop on a rail row (NT-33).
+    pub fn rail_drop(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        action: moduo_tasks_core::drops::RailDropAction,
+    ) {
+        let _ = self.tx.send(Cmd::RailDrop {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            action,
+        });
+    }
+
+    /// A selection dropped as one change (NT-33).
+    pub fn drop_many(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        writes: Vec<moduo_tasks_core::write_plan::BulkWrite>,
+        label: String,
+    ) {
+        let _ = self.tx.send(Cmd::DropMany {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            writes,
+            label,
         });
     }
 
@@ -390,6 +437,38 @@ async fn serve(
                     let snap = r.store.snapshot();
                     spawn_local(async move {
                         crate::tasks_ops::run_bulk(&commands, &snap, intent).await
+                    });
+                }
+            }
+            Cmd::RailDrop {
+                user,
+                workspace,
+                can_edit,
+                action,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    let snap = r.store.snapshot();
+                    spawn_local(async move {
+                        crate::tasks_ops::run_rail_drop(&commands, &snap, action).await
+                    });
+                }
+            }
+            Cmd::DropMany {
+                user,
+                workspace,
+                can_edit,
+                writes,
+                label,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    spawn_local(async move {
+                        let opts =
+                            moduo_tasks_commands::BulkWriteOptions::new(move |_, _| label.clone());
+                        commands.bulk_write(&writes, opts).await;
                     });
                 }
             }

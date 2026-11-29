@@ -463,8 +463,10 @@ fn cross_group_rail_multi(cx: &mut TestAppContext) {
 }
 
 fn act_click_mod(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) {
+    cx.update_window(h, |_, w, cx| w.click("task-t0", cx))
+        .unwrap();
+    cx.run_until_parked();
     cx.update_window(h, |_, w, cx| {
-        w.click("task-t0", cx);
         w.click_with_modifiers(
             id,
             gpui::Modifiers {
@@ -506,7 +508,7 @@ fn alt_shift_arrows_step_the_position(cx: &mut TestAppContext) {
     let u = seen.borrow().drops.last().cloned().unwrap();
     let pos = u.position.unwrap();
     assert!(
-        pos.as_str() > "0000000001" && pos.as_str() < "0000000002",
+        pos.as_str() > "0000000000" && pos.as_str() < "0000000001",
         "{pos}"
     );
 }

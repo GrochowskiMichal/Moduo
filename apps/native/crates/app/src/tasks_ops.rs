@@ -224,6 +224,46 @@ pub async fn run_drop(
     commands.drop_task(&write, &label).await;
 }
 
+/// A drop on a rail row (NT-33): a project moves the task to its end (subtasks follow), Focus
+/// queues it, My tasks assigns it to me; each with the drop's one Undo.
+pub async fn run_rail_drop(
+    commands: &Commands,
+    snap: &moduo_tasks_store::store::Snapshot,
+    action: moduo_tasks_core::drops::RailDropAction,
+) {
+    use moduo_tasks_core::drops::{project_move_write, RailDropAction};
+    use moduo_tasks_core::write_plan::BulkWrite;
+    match action {
+        RailDropAction::Move { task_id, bucket_id } => {
+            let Some(task) = snap.tasks.iter().find(|t| t.id == task_id) else {
+                return;
+            };
+            let parent = task
+                .parent_id
+                .as_deref()
+                .and_then(|p| snap.tasks.iter().find(|t| t.id == p));
+            let write = project_move_write(task, &bucket_id, parent);
+            let name = snap
+                .buckets
+                .iter()
+                .find(|b| b.id == bucket_id)
+                .map_or_else(|| "a project".to_string(), |b| b.name.clone());
+            commands
+                .drop_task(&write, &format!("Moved to {name}"))
+                .await;
+        }
+        RailDropAction::Queue { task_id } => commands.queue_task(&task_id).await,
+        RailDropAction::AssignMe { task_id, user_id } => {
+            let write = BulkWrite {
+                task_id,
+                assignee_id: Some(Some(user_id)),
+                ..BulkWrite::default()
+            };
+            commands.drop_task(&write, "Assigned to you").await;
+        }
+    }
+}
+
 /// A store's event as a toast (GPUI side): refusals and command errors in red, Undo with its button.
 pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     use moduo_ui::primitives::{toast, undo_toast, Toast as UiToast, ToastKind};

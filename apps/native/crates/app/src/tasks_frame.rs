@@ -209,6 +209,29 @@ impl TasksFrame {
                     engine.bulk(&user, &ws, can_edit, intent);
                 }
             });
+            // A drop on a rail row, and a selection dropped as one change (NT-33).
+            let railer = writer.clone();
+            l.on_rail_drop(move |action, _, cx| {
+                let Some(f) = railer.upgrade() else { return };
+                let (user, ws, can_edit) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.rail_drop(&user, &ws, can_edit, action);
+                }
+            });
+            let many = writer.clone();
+            l.on_drop_many(move |writes, label, _, cx| {
+                let Some(f) = many.upgrade() else { return };
+                let (user, ws, can_edit) = {
+                    let f = f.read(cx);
+                    (f.user.clone(), f.workspace.clone(), f.can_edit)
+                };
+                if let Some(engine) = engine(cx) {
+                    engine.drop_many(&user, &ws, can_edit, writes, label);
+                }
+            });
             // A row drop (NT-32): the drop command with its one Undo.
             let dropper = writer.clone();
             l.on_drop(move |write, _, cx| {

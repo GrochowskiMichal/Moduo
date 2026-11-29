@@ -39,8 +39,9 @@ use crate::columns::RowColumns;
 use crate::facts::{FactsInput, RowFacts};
 use crate::keys::{
     AssignToMe, BulkDelete, Capture, ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask,
-    EditTitle, ExpandRow, ExtendNext, ExtendPrev, FocusSearch, Nest, NewTask, OpenDue, OpenFilter,
-    OpenProject, OpenSchedule, OpenStatus, SelectAll, ToggleDone, Unnest, KEY_CONTEXT,
+    EditTitle, ExpandRow, ExtendNext, ExtendPrev, FocusSearch, MoveDown, MoveUp, Nest, NewTask,
+    OpenDue, OpenFilter, OpenProject, OpenSchedule, OpenStatus, SelectAll, ToggleDone, Unnest,
+    KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -58,6 +59,13 @@ use moduo_ui::space::sp;
 mod capture_impl;
 #[path = "list_drag.rs"]
 mod drag_impl;
+#[path = "list_drop.rs"]
+mod drop_impl;
+#[path = "list_types.rs"]
+mod types;
+
+pub use drop_impl::{OnDropMany, OnRailDrop};
+pub use types::*;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_filters.rs"]
@@ -147,6 +155,8 @@ pub struct TaskList {
     drag: Option<Drag>,
     press: Option<(String, moduo_ui::gpui::Point<moduo_ui::gpui::Pixels>)>,
     rects: Rects,
+    on_rail_drop: Option<OnRailDrop>,
+    on_drop_many: Option<OnDropMany>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -157,35 +167,6 @@ pub enum Picker {
     Schedule,
     Due,
 }
-
-/// A write the list asks its owner for (NT-17).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ListIntent {
-    /// Complete an open task, reopen a done one.
-    ToggleDone(String),
-    /// The title edited in place, trimmed and changed.
-    Rename {
-        id: String,
-        title: String,
-    },
-    Delete(String),
-}
-
-/// Where the list reports intents (the owner runs the commands).
-pub type OnIntent = Rc<dyn Fn(ListIntent, &mut Window, &mut App)>;
-
-/// A fold the person chose: the group key and whether it is folded (the owner keeps it).
-pub type OnFold = Rc<dyn Fn(String, bool, &mut Window, &mut App)>;
-
-/// Where a Display choice is reported, to be kept for its place.
-pub type OnDisplay =
-    Rc<dyn Fn(String, moduo_tasks_core::display::TasksDisplay, &mut Window, &mut App)>;
-
-/// Where a search is asked of the server.
-pub type OnServerSearch = Rc<dyn Fn(String, &mut Window, &mut App)>;
-
-/// A cursor gesture, reported to the owner: the task to select, or none (Esc).
-pub type OnCursor = Rc<dyn Fn(Option<String>, &mut Window, &mut App)>;
 
 impl TaskList {
     pub fn new(snapshot: Arc<Snapshot>, clock: Clock) -> Self {
@@ -239,6 +220,8 @@ impl TaskList {
             drag: None,
             press: None,
             rects: Rects::default(),
+            on_rail_drop: None,
+            on_drop_many: None,
         };
         list.rebuild();
         list
@@ -767,6 +750,8 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &ExtendNext, w, cx| l.extend(1, w, cx)))
             .on_action(cx.listener(|l, _: &ExtendPrev, w, cx| l.extend(-1, w, cx)))
             .on_action(cx.listener(|l, _: &SelectAll, w, cx| l.select_every(w, cx)))
+            .on_action(cx.listener(|l, _: &MoveUp, w, cx| l.step_move(-1, w, cx)))
+            .on_action(cx.listener(|l, _: &MoveDown, w, cx| l.step_move(1, w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
             .on_action(cx.listener(|l, _: &Nest, w, cx| {
                 if !l.bulk_key(None, w, cx) {
@@ -810,6 +795,7 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .child(self.list_measure())
             .children(self.drag_overlay())
+            .children(self.drag_capture(window, cx))
             .child(self.view_header(cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
