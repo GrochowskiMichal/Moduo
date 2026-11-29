@@ -27,7 +27,8 @@ import { markAssigned, unmarkAssigned } from "./assigned-marks";
 import { V4DiscussSheet } from "./discuss-sheet";
 import { endV4Drag, moveV4Drag, useV4Drag } from "./drag-state";
 import { V4DragGhost, V4DropPanel } from "./drop-panel";
-import { clockOf, dayLabel, firstName, selectionIn, type V4PanelPerson } from "./panel-model";
+import { readerExcerpt } from "./frame-selection";
+import { clockOf, dayLabel, firstName, type V4PanelPerson } from "./panel-model";
 import {
   createRuntimeWork,
   dropTargetsFrom,
@@ -167,8 +168,7 @@ export function useV4Work(a: UseV4WorkArgs) {
   );
   useCaptureSource(source);
 
-  const excerptFor = (threadId: string) =>
-    threadId === a.threadId ? selectionIn(document.querySelector("[data-reader-v4]")) : "";
+  const excerptFor = (threadId: string) => (threadId === a.threadId ? readerExcerpt(threadId) : "");
 
   const rowsOf = async (ids: readonly string[]) =>
     (await Promise.all(ids.map((id) => a.rowOf(id)))).filter((r): r is MailThreadRow => !!r);

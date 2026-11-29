@@ -14,12 +14,14 @@ import { getCaptureSource } from "@/lib/capture-source";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
 
 import { parseStored } from "../../chat/markup-v2";
+import { messageNonce } from "../reader/sanitize";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { resetV4WorkLogForTest, v4WorkLog } from "../testing/v4-work-world";
 import { MailPage } from "../ui/mail-page";
+import { EMAIL_IFRAME_SELECTION_MESSAGE } from "../utils/email-html";
 import { assignLine } from "./assign-sheet";
 import { resetAssignedMarksForTest } from "./assigned-marks";
 import { endV4Drag } from "./drag-state";
@@ -114,6 +116,63 @@ function select(phrase: string) {
   window.getSelection()?.removeAllRanges();
   window.getSelection()?.addRange(range);
 }
+
+/** The open HTML email's frame posts `text` as its selection (from `source`, under `nonce`). */
+function frameSelects(text: string, opts: { source?: "frame" | "page"; nonce?: string } = {}) {
+  const frame = reader()?.querySelector("iframe") as HTMLIFrameElement;
+  expect(frame).toBeTruthy();
+  const messageId = frame.closest("[data-message-id]")?.getAttribute("data-message-id") ?? "";
+  const source = opts.source === "page" ? window : frame.contentWindow;
+  act(() => {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: {
+          type: EMAIL_IFRAME_SELECTION_MESSAGE,
+          nonce: opts.nonce ?? messageNonce(messageId),
+          text,
+        },
+        source,
+      }),
+    );
+  });
+}
+
+describe("an HTML email's selection (excerpts from the sandboxed frame)", () => {
+  it("reaches the Assign and Discuss sheets", async () => {
+    await mountV4([], "v4:r1");
+    frameSelects("Name the person who signs off, by name.");
+    key("@", "Digit2", true);
+    await settle();
+    expect(sheet("assign")?.querySelector("[data-sheet-excerpt]")?.textContent).toBe(
+      "“Name the person who signs off, by name.”",
+    );
+    fireEvent.click(within(sheet("assign") as HTMLElement).getByRole("button", { name: "Cancel" }));
+    await settle();
+    key("D", "KeyD", true);
+    await settle();
+    expect(sheet("chat")?.querySelector("[data-sheet-excerpt]")?.textContent).toBe(
+      "“Name the person who signs off, by name.”",
+    );
+  });
+
+  it("ignores a message from another window or with the wrong nonce", async () => {
+    await mountV4([], "v4:r1");
+    frameSelects("From the page", { source: "page" });
+    frameSelects("Wrong nonce", { nonce: "bm90LXRoZS1ub25jZQ==" });
+    key("@", "Digit2", true);
+    await settle();
+    expect(sheet("assign")?.textContent).toContain("No excerpt yet.");
+  });
+
+  it("forgets the selection when the frame clears it", async () => {
+    await mountV4([], "v4:r1");
+    frameSelects("Name the person who signs off, by name.");
+    frameSelects("");
+    key("@", "Digit2", true);
+    await settle();
+    expect(sheet("assign")?.textContent).toContain("No excerpt yet.");
+  });
+});
 
 describe("the sheets' words", () => {
   it("cuts a subject at a word and counts the rest", () => {

@@ -35,6 +35,7 @@ import { bumpThreadLinks, useThreadLinks } from "../reader/thread-links";
 import type { MailWho } from "../reader/who-card";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
+import { readerExcerpt } from "./frame-selection";
 import { groupSenderFor } from "./grouped-senders";
 import { offlineNow } from "./offline";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
@@ -49,7 +50,6 @@ import {
   noteBodyFor,
   personFromContacts,
   recentWith,
-  selectionIn,
   strangerFrom,
   type V4PanelFacts,
   type V4PanelPerson,
@@ -327,7 +327,7 @@ function usePanelGestures(a: UseV4PanelArgs) {
 
   const makeNote = (id: string) => {
     if (!spine) return;
-    const quote = selectionIn(document.querySelector("[data-reader-v4]"));
+    const quote = readerExcerpt(id);
     const retry = () => makeNote(id);
     void base.rowOf(id).then(async (r) => {
       if (!r) return;

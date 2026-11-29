@@ -7,6 +7,7 @@ import {
   buildEmailSrcDoc,
   countRemoteRefs,
   EMAIL_IFRAME_HEIGHT_MESSAGE,
+  EMAIL_IFRAME_SELECTION_MESSAGE,
 } from "./email-html";
 
 describe("buildEmailSrcDoc — remote blocking (default)", () => {
@@ -68,6 +69,68 @@ describe("buildEmailSrcDoc — auto-height reporter", () => {
     expect(nonce).toBeTruthy();
     expect(out).toContain(`<script nonce="${nonce}">`);
     expect(out).toContain(EMAIL_IFRAME_HEIGHT_MESSAGE);
+  });
+
+  it("posts the text you select, under its nonce: plain, capped, once per change, debounced", () => {
+    const out = buildEmailSrcDoc(`<p>Hi</p>`, { autoHeight: true, nonce: "n0nce" });
+    const js = /<script nonce="n0nce">([\s\S]*?)<\/script>/.exec(out)?.[1] ?? "";
+    const posts: unknown[] = [];
+    const timers: Array<() => void> = [];
+    const on: Record<string, () => void> = {};
+    let picked = "";
+    const doc = {
+      body: { scrollHeight: 0, offsetHeight: 0 },
+      documentElement: {},
+      addEventListener: (type: string, f: () => void) => (on[type] = f),
+      getSelection: () => ({ toString: () => picked }),
+    };
+    const parent = { postMessage: (data: unknown) => posts.push(data) };
+    const win = { addEventListener: () => {} };
+    const run = new Function(
+      "document",
+      "parent",
+      "window",
+      "setTimeout",
+      "clearTimeout",
+      "ResizeObserver",
+      js,
+    );
+    run(
+      doc,
+      parent,
+      win,
+      (f: () => void) => timers.push(f),
+      () => timers.splice(0),
+      undefined,
+    );
+    timers.splice(0);
+    const flush = () => {
+      for (const f of timers.splice(0)) f();
+    };
+    const sel = posts.filter(
+      (p) => (p as { type?: string }).type === EMAIL_IFRAME_SELECTION_MESSAGE,
+    );
+    expect(sel).toEqual([]);
+    picked = "  Legal also\n needs   the copy ";
+    on.selectionchange?.();
+    on.selectionchange?.();
+    flush();
+    picked = "Legal also needs the copy";
+    on.selectionchange?.();
+    flush();
+    picked = "x".repeat(900);
+    on.selectionchange?.();
+    flush();
+    picked = "";
+    on.selectionchange?.();
+    flush();
+    expect(
+      posts.filter((p) => (p as { type?: string }).type === EMAIL_IFRAME_SELECTION_MESSAGE),
+    ).toEqual([
+      { type: EMAIL_IFRAME_SELECTION_MESSAGE, nonce: "n0nce", text: "Legal also needs the copy" },
+      { type: EMAIL_IFRAME_SELECTION_MESSAGE, nonce: "n0nce", text: "x".repeat(600) },
+      { type: EMAIL_IFRAME_SELECTION_MESSAGE, nonce: "n0nce", text: "" },
+    ]);
   });
 
   it("ships no script (and no script-src) by default", () => {

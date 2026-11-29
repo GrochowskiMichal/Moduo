@@ -15,6 +15,13 @@
 /** postMessage `type` sent by the auto-height reporter inside the iframe. */
 export const EMAIL_IFRAME_HEIGHT_MESSAGE = "moduo:email:iframe-height";
 
+/** postMessage `type` for the text you select inside the frame (Mail v4's excerpt and
+ *  quote read it): `{ type, nonce, text }`, plain text, whitespace collapsed, capped. */
+export const EMAIL_IFRAME_SELECTION_MESSAGE = "moduo:email:iframe-selection";
+
+/** The most of a selection the frame sends. */
+export const EMAIL_SELECTION_MAX = 600;
+
 export type EmailSrcDocOptions = {
   /** Block remote (http/https) content. Default TRUE — DF-6 ratified. */
   blockRemote?: boolean;
@@ -114,7 +121,7 @@ function scriptNonce(): string {
  * (not documentElement, whose scrollHeight is floored at the viewport) so the
  * parent can size the iframe down for short mails as well as up for long ones.
  */
-function heightReporterJs(): string {
+function heightReporterJs(nonce: string): string {
   return `(function () {
   var last = -1;
   function post() {
@@ -140,6 +147,19 @@ function heightReporterJs(): string {
   setTimeout(post, 300);
   setTimeout(post, 1000);
   post();
+  // The selection, posted when it settles and only when it changed (back to "" too),
+  // under this document's nonce, which the parent checks.
+  var picked = "", wait;
+  function pick() {
+    var s = String(document.getSelection() || "").replace(/\\s+/g, " ").trim().slice(0, ${EMAIL_SELECTION_MAX});
+    if (s === picked) return;
+    picked = s;
+    parent.postMessage({ type: ${JSON.stringify(EMAIL_IFRAME_SELECTION_MESSAGE)}, nonce: ${JSON.stringify(nonce)}, text: s }, "*");
+  }
+  document.addEventListener("selectionchange", function () {
+    clearTimeout(wait);
+    wait = setTimeout(pick, 150);
+  });
 })();`;
 }
 
@@ -239,7 +259,7 @@ export function buildEmailReaderDoc(
     // DOM strip are the only layers keeping email HTML from running.
     const nonce = options.nonce ?? scriptNonce();
     csp.push(`script-src 'nonce-${nonce}'`);
-    heightScript = `<script nonce="${nonce}">${heightReporterJs()}</` + `script>`;
+    heightScript = `<script nonce="${nonce}">${heightReporterJs(nonce)}</` + `script>`;
   }
 
   const headHtml = settled ? (doc.head?.innerHTML ?? "") : "";

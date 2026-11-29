@@ -8,7 +8,7 @@
 // sandboxed iframe, or text with the quote folded).
 
 import { ChevronDown, Forward, MoreHorizontal, Reply, ReplyAll, WifiOff } from "lucide-react";
-import { useImperativeHandle, useState } from "react";
+import { useEffect, useImperativeHandle, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { AttachmentStrip } from "../reader/attachments";
 import { bodyIsPending } from "../reader/body-pending";
 import { HtmlBody, type MessageAction, Original, TextBody } from "../reader/message-card";
 import type { ReaderImagesInput } from "../reader/sanitize";
+import { clearFrameSelection, setFrameSelection } from "./frame-selection";
 import { keyAria } from "./keys-platform";
 import { BodyErrorLine, V4Banner } from "./reader-lines";
 import { messageWhen, peopleLine, toLineV4, v4StackItems } from "./reader-model";
@@ -159,6 +160,7 @@ function Body(p: V4ConversationProps & { m: MailMessage; newest: boolean }) {
         trackerBlocking={p.trackerBlocking}
         darkSurface={p.darkSurface}
         chrome={p.proxied ? "colours" : "bar"}
+        onSelection={(text) => setFrameSelection(p.threadId, m.id, text)}
       />
     );
   return <TextBody text={m.text ?? m.snippet} quoteOffset={m.quoteOffset} />;
@@ -273,6 +275,8 @@ export function V4Conversation(p: V4ConversationProps) {
     }),
     [],
   );
+  const { threadId } = p;
+  useEffect(() => () => clearFrameSelection(threadId), [threadId]);
   const last = p.messages.length - 1;
   const isOpen = (m: MailMessage, i: number) => allOpen || (open[m.id] ?? (i === last || m.unread));
   const toggle = (id: string, to: boolean) => {

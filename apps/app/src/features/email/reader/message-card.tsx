@@ -14,7 +14,11 @@ import { IconButton } from "@/components/ui/icon-button";
 import { initialsOf } from "@/lib/initials";
 import type { MailAttachment, MailMessage } from "@/lib/runtime.types.mail-engine";
 
-import { EMAIL_IFRAME_HEIGHT_MESSAGE } from "../utils/email-html";
+import {
+  EMAIL_IFRAME_HEIGHT_MESSAGE,
+  EMAIL_IFRAME_SELECTION_MESSAGE,
+  EMAIL_SELECTION_MAX,
+} from "../utils/email-html";
 import { AttachmentStrip } from "./attachments";
 import { bodyIsPending, BodyPending } from "./body-pending";
 import { recipientsOf, shortDay, toLine } from "./reader-format";
@@ -82,6 +86,37 @@ export function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) 
   return height;
 }
 
+/**
+ * The text selected inside the frame (Mail v4's excerpt and quote), taken only from this
+ * frame's window and under this document's nonce, and read as a capped plain string,
+ * never more. "" when the frame's document changes or the frame goes.
+ */
+export function useFrameSelection(
+  ref: React.RefObject<HTMLIFrameElement | null>,
+  doc: { nonce: string; srcDoc: string },
+  onSelection?: (text: string) => void,
+) {
+  const report = useRef(onSelection);
+  report.current = onSelection;
+  const on = !!onSelection;
+  const { nonce, srcDoc } = doc;
+  useEffect(() => {
+    if (!on || !srcDoc) return;
+    const onMessage = (event: MessageEvent) => {
+      if (!ref.current || event.source !== ref.current.contentWindow) return;
+      const data = event.data as { type?: unknown; nonce?: unknown; text?: unknown } | null;
+      if (!data || data.type !== EMAIL_IFRAME_SELECTION_MESSAGE || data.nonce !== nonce) return;
+      if (typeof data.text !== "string") return;
+      report.current?.(data.text.slice(0, EMAIL_SELECTION_MAX).replace(/\s+/g, " ").trim());
+    };
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      report.current?.("");
+    };
+  }, [ref, on, nonce, srcDoc]);
+}
+
 export function HtmlBody({
   message,
   images,
@@ -89,11 +124,14 @@ export function HtmlBody({
   darkSurface,
   onAlwaysImages,
   chrome = "bar",
+  onSelection,
 }: Required<Pick<MessageCardProps, "message" | "images" | "trackerBlocking">> &
   Pick<MessageCardProps, "darkSurface" | "onAlwaysImages"> & {
     /** "bar": today's tracker bar above the mail. "colours" (Mail v4): the reader says
      *  what was blocked itself, so only the dark-mode colours toggle shows here. */
     chrome?: "bar" | "colours";
+    /** Mail v4: the text selected inside the frame ("" when none). */
+    onSelection?: (text: string) => void;
   }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const height = useIframeHeight(ref);
@@ -107,6 +145,7 @@ export function HtmlBody({
     trackerBlocking,
     dark,
   );
+  useFrameSelection(ref, doc, onSelection);
   return (
     <div className="flex flex-col gap-2">
       {chrome === "colours" ? (

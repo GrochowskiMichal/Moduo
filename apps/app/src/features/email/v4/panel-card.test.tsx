@@ -18,6 +18,7 @@ import {
 import { mailLegend } from "../keys";
 import { panelForKey, showMailPanel } from "../panels/side-panel";
 import type { MailTaskDetail } from "../panels/task-view";
+import { messageNonce } from "../reader/sanitize";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
@@ -25,6 +26,7 @@ import { FIXTURE_NOW_MS, generateFixture } from "../testing/fixture";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
 import { titleLine } from "../ui/mail-page-wiring";
+import { EMAIL_IFRAME_SELECTION_MESSAGE } from "../utils/email-html";
 import { resetGroupedSendersForTest } from "./grouped-senders";
 import {
   companyKindFor,
@@ -686,6 +688,30 @@ describe("Note (AC53, #note)", () => {
     fireEvent.click(within(p).getByRole("button", { name: "Back to the email" }));
     await settle();
     expect(view()).toBe("contact");
+  });
+
+  it("n quotes the text selected inside an HTML email's frame", async () => {
+    const log: string[] = [];
+    await mountV4([], "v4:r1", { spine: fakeSpine(log) });
+    const frame = reader()!.querySelector("iframe") as HTMLIFrameElement;
+    const messageId = frame.closest("[data-message-id]")!.getAttribute("data-message-id")!;
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: EMAIL_IFRAME_SELECTION_MESSAGE,
+            nonce: messageNonce(messageId),
+            text: "Name the person who signs off, by name.",
+          },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    press("n");
+    await settle();
+    expect(log[0]).toBe(
+      "note The quiet power of a good brief | > Name the person who signs off, by name.",
+    );
   });
 
   it("draws the note it made: title, where it lives, the quote", () => {
