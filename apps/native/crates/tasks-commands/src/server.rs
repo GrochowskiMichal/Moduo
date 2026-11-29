@@ -202,6 +202,36 @@ pub trait CommandServer {
         let _ = (workspace_id, area_id, name, deleted);
         async { Err(ServerError::Refused("Areas can't be saved here.".into())) }
     }
+    /// A new section at the end of a project (`sections_op_create`): the project's sections.
+    fn create_section(
+        &self,
+        workspace_id: &str,
+        project_id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, project_id, name);
+        async { Err(ServerError::Refused("Sections can't be saved here.".into())) }
+    }
+    /// Rename or delete a section (`sections_op_update`): its project's sections.
+    fn update_section(
+        &self,
+        workspace_id: &str,
+        section_id: &str,
+        name: Option<&str>,
+        deleted: bool,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, section_id, name, deleted);
+        async { Err(ServerError::Refused("Sections can't be saved here.".into())) }
+    }
+    /// A status op (`project_statuses_op_*`); the answer's rows come back with the next sync.
+    fn status_op(
+        &self,
+        workspace_id: &str,
+        op: StatusEdit,
+    ) -> impl Future<Output = Result<Option<String>, ServerError>> {
+        let _ = (workspace_id, op);
+        async { Err(ServerError::Refused("Statuses can't be saved here.".into())) }
+    }
     /// A new workspace tag by name (TV-T1); the tag's row.
     fn create_tag(
         &self,
@@ -230,6 +260,23 @@ pub trait CommandServer {
         let _ = (workspace_id, tag_id, task_id);
         async { Err(ServerError::Refused("Tags can't be saved here.".into())) }
     }
+}
+
+/// A status edit (NT-35).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StatusEdit {
+    Create {
+        project_id: Option<String>,
+        category: moduo_contracts::vocab::TaskStatusCategory,
+        name: String,
+    },
+    Update {
+        id: String,
+        patch: moduo_tasks_store::ops::StatusPatch,
+    },
+    Delete {
+        id: String,
+    },
 }
 
 /// The signed-in person's op calls.
@@ -263,6 +310,78 @@ impl ClientServer {
 }
 
 impl CommandServer for ClientServer {
+    async fn create_section(
+        &self,
+        ws: &str,
+        project_id: &str,
+        name: &str,
+    ) -> Result<Vec<Value>, ServerError> {
+        let args = serde_json::json!({"p_workspace_id": ws, "p_project_id": project_id, "p_section": {"name": name}});
+        Ok(
+            match self.structure_rpc("sections_op_create", args).await? {
+                Value::Array(rows) => rows,
+                _ => Vec::new(),
+            },
+        )
+    }
+
+    async fn update_section(
+        &self,
+        ws: &str,
+        section_id: &str,
+        name: Option<&str>,
+        deleted: bool,
+    ) -> Result<Vec<Value>, ServerError> {
+        let mut patch = serde_json::Map::new();
+        if let Some(n) = name {
+            patch.insert("name".into(), serde_json::json!(n));
+        }
+        if deleted {
+            let at = moduo_contracts::task_rows::iso_string(jiff::Timestamp::now());
+            patch.insert("deleted_at".into(), serde_json::json!(at));
+        }
+        let args =
+            serde_json::json!({"p_workspace_id": ws, "p_section_id": section_id, "p_patch": patch});
+        Ok(
+            match self.structure_rpc("sections_op_update", args).await? {
+                Value::Array(rows) => rows,
+                _ => Vec::new(),
+            },
+        )
+    }
+
+    /// The status ops go through `TaskOps` (NT-11's names); a delete says where its tasks went.
+    async fn status_op(&self, ws: &str, op: StatusEdit) -> Result<Option<String>, ServerError> {
+        let ops = self.ops();
+        match op {
+            StatusEdit::Create {
+                project_id,
+                category,
+                name,
+            } => {
+                ops.create_status(ws, project_id.as_deref(), category, &name)
+                    .await?;
+                Ok(None)
+            }
+            StatusEdit::Update { id, patch } => {
+                ops.update_status(ws, &id, &patch).await?;
+                Ok(None)
+            }
+            StatusEdit::Delete { id } => {
+                let d = ops.delete_status(ws, &id).await?;
+                Ok((d.moved > 0).then(|| {
+                    let to = d.moved_to_name.unwrap_or_else(|| "another status".into());
+                    let n = if d.moved == 1 {
+                        "1 task".to_string()
+                    } else {
+                        format!("{} tasks", d.moved)
+                    };
+                    format!("Moved {n} to {to}")
+                }))
+            }
+        }
+    }
+
     async fn update_project(
         &self,
         ws: &str,

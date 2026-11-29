@@ -83,6 +83,8 @@ pub struct TaskDetail {
     on_feed_request: Option<OnFeedRequest>,
     /// Two or more selected (NT-31): the pane is the bulk panel.
     selection: Vec<String>,
+    /// With no task open: the project panel (NT-35).
+    project_view: Option<moduo_ui::gpui::AnyView>,
 }
 
 impl TaskDetail {
@@ -105,6 +107,7 @@ impl TaskDetail {
             editing_comment: None,
             on_feed_request: None,
             selection: Vec::new(),
+            project_view: None,
         }
     }
 
@@ -151,6 +154,16 @@ impl TaskDetail {
             self.selection = ids;
             cx.notify();
         }
+    }
+
+    /// What shows with no task open (the project panel).
+    pub fn set_project_view(
+        &mut self,
+        view: Option<moduo_ui::gpui::AnyView>,
+        cx: &mut Context<Self>,
+    ) {
+        self.project_view = view;
+        cx.notify();
     }
 
     /// Where property edits are reported (the owner runs the commands).
@@ -827,7 +840,10 @@ impl Render for TaskDetail {
             _ if self.selection.len() >= 2 => {
                 crate::detail_bulk::bulk_panel(&self.selection, &self.snapshot, &self.clock, cx)
             }
-            (None, _) => self.empty(),
+            (None, _) => match &self.project_view {
+                Some(v) => v.clone().into_any_element(),
+                None => self.empty(),
+            },
             (Some(_), Some(t)) => self.panel(&t, window, cx),
             // Not read yet: a Done or Won't do task may still be on its way.
             (Some(_), None) if !self.snapshot.rest_loaded => div().into_any_element(),

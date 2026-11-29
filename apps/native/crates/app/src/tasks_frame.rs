@@ -104,6 +104,8 @@ pub struct TasksFrame {
     list: Entity<TaskList>,
     /// The right pane: the cursor's task, read-only for now (NT-20).
     detail: Entity<moduo_tasks_ui::detail::TaskDetail>,
+    /// The right pane with no task open (NT-35).
+    project: Entity<moduo_tasks_ui::project_panel::ProjectPanel>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -143,7 +145,13 @@ impl TasksFrame {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
         let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
-        let detail = cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s, Clock::system(false)));
+        let detail =
+            cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
+        let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s, cx);
+        {
+            let view = moduo_ui::gpui::AnyView::from(project.clone());
+            detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
+        }
         {
             let ed = cx.weak_entity();
             detail.update(cx, |d, _| {
@@ -265,6 +273,7 @@ impl TasksFrame {
             rail: RailModel::default(),
             list,
             detail,
+            project,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -323,12 +332,42 @@ impl TasksFrame {
         }
     }
 
+    /// The project panel shows the place's project (none for a place that spans projects).
+    fn sync_project(&self, cx: &mut Context<Self>) {
+        let place = self.place();
+        let id = self
+            .snapshot
+            .buckets
+            .iter()
+            .chain(self.snapshot.archived_buckets.iter())
+            .find(|b| b.id == place)
+            .map(|b| b.id.clone());
+        let snap = self.snapshot.clone();
+        self.project.update(cx, |p, cx| {
+            p.set_snapshot(snap, cx);
+            p.set_project(id, cx);
+        });
+    }
+
     fn push_cursor(&self, cx: &mut Context<Self>) {
+        self.sync_project(cx);
         let cursor = self.plan.cursor().map(str::to_string);
         self.list
             .update(cx, |l, cx| l.set_cursor(cursor.clone(), cx));
         // The pane follows the cursor.
         self.detail.update(cx, |d, cx| d.set_task(cursor, cx));
+    }
+
+    pub fn user(&self) -> &str {
+        &self.user
+    }
+
+    pub fn can_edit(&self) -> bool {
+        self.can_edit
+    }
+
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.snapshot.clone()
     }
 
     pub fn workspace(&self) -> &str {
@@ -392,6 +431,7 @@ impl TasksFrame {
             .update(cx, |l, cx| l.set_snapshot(snapshot.clone(), cx));
         self.detail
             .update(cx, |d, cx| d.set_snapshot(snapshot.clone(), cx));
+        self.sync_project(cx);
         TasksSync::publish(
             cx,
             SyncInput {
