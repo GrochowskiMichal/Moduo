@@ -24,7 +24,9 @@ actions!(
         ExpandRow,
         CollapseRow,
         OpenStatus,
-        OpenProject
+        OpenProject,
+        OpenSchedule,
+        OpenDue
     ]
 );
 

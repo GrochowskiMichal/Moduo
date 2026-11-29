@@ -217,6 +217,20 @@ pub const BINDINGS: &[Binding] = &[
         ["b"],
         moduo_tasks_ui::keys::OpenProject
     ),
+    binding!(
+        "tasks.schedule",
+        Tasks,
+        "Schedule",
+        ["s"],
+        moduo_tasks_ui::keys::OpenSchedule
+    ),
+    binding!(
+        "tasks.due",
+        Tasks,
+        "Set due date",
+        ["d"],
+        moduo_tasks_ui::keys::OpenDue
+    ),
 ];
 
 impl Binding {

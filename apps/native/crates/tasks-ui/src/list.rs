@@ -39,8 +39,8 @@ use crate::columns::{
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
 use crate::keys::{
-    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow,
-    OpenProject, OpenStatus, ToggleDone, KEY_CONTEXT,
+    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, OpenDue,
+    OpenProject, OpenSchedule, OpenStatus, ToggleDone, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -51,7 +51,7 @@ use moduo_contracts::model::ProjectStatus;
 use moduo_tasks_core::folds::FoldChoices;
 use moduo_tasks_core::grouping::{group_tasks, GroupContext, TaskGroup};
 use moduo_tasks_core::GroupBy;
-use moduo_ui::primitives::{DropdownMenu, GroupHeader, MenuModel};
+use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
 #[path = "list_groups.rs"]
@@ -107,6 +107,8 @@ pub struct TaskList {
 pub enum Picker {
     Status,
     Project,
+    Schedule,
+    Due,
 }
 
 /// A write the list asks its owner for (NT-17).
@@ -697,6 +699,16 @@ impl Render for TaskList {
             .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
         let can_edit = self.can_edit;
         let picker = self.picker.clone();
+        let clock = self.clock.clone();
+        // Late or drifted rows (their Move shows while selected).
+        let late: Rc<HashMap<String, Task>> = Rc::new(
+            self.cursor
+                .as_ref()
+                .and_then(|id| self.kept.get(id).map(|k| (id.clone(), k.task.clone())))
+                .filter(|(_, t)| crate::date_pickers::is_late_row(t, &self.clock))
+                .into_iter()
+                .collect(),
+        );
         let snap = self.snapshot.clone();
         let on_edit = self.on_edit.clone();
         let tasks: Rc<HashMap<String, Task>> = Rc::new(
@@ -768,23 +780,27 @@ impl Render for TaskList {
                         }
                     });
                 let row = match picker.as_ref().filter(|(_, pid, _)| *pid == id) {
-                    Some((kind, _, request)) => {
-                        let (kind, snap, task) = (*kind, snap.clone(), tasks.get(&id).cloned());
-                        let on = on_edit.clone();
-                        let menu = DropdownMenu::new(
-                            format!("task-{id}-picker"),
-                            div(),
-                            move |_, _| match (&task, on.clone()) {
-                                (Some(t), Some(on)) => match kind {
-                                    Picker::Status => crate::pickers::status_menu(t, &snap, &on),
-                                    Picker::Project => crate::pickers::project_menu(t, &snap, &on),
-                                },
-                                _ => MenuModel::new(Vec::new()),
-                            },
-                        )
-                        .toggle_on(request.clone());
-                        row.column(menu)
-                    }
+                    Some((kind, _, request)) => crate::row_extras::with_picker(
+                        row,
+                        &id,
+                        *kind,
+                        tasks.get(&id).cloned(),
+                        snap.clone(),
+                        clock.clone(),
+                        on_edit.clone(),
+                        request.clone(),
+                    ),
+                    None => row,
+                };
+                // A late row's Move (`LateFixes`): Today or Tomorrow, while selected.
+                let row = match late.get(&id).filter(|_| selected) {
+                    Some(task) => crate::row_extras::with_move(
+                        row,
+                        &id,
+                        task.clone(),
+                        clock.clone(),
+                        on_edit.clone(),
+                    ),
                     None => row,
                 };
                 let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
@@ -827,6 +843,10 @@ impl Render for TaskList {
             .on_action(
                 cx.listener(|l, _: &OpenProject, w, cx| l.open_picker(Picker::Project, w, cx)),
             )
+            .on_action(
+                cx.listener(|l, _: &OpenSchedule, w, cx| l.open_picker(Picker::Schedule, w, cx)),
+            )
+            .on_action(cx.listener(|l, _: &OpenDue, w, cx| l.open_picker(Picker::Due, w, cx)))
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
             .child(div().flex_1().min_h_0().child(body))
