@@ -496,3 +496,190 @@ fn knows_a_field_keeps_its_own_keys() {
     assert!(!is_typing_target(Some(KeyTarget::Other)));
     assert!(!is_typing_target(None));
 }
+
+// ── NT-47: working on the canvas, one to one from `timeline-drag.test.ts` (11) ─────────────
+
+mod drag_cases {
+    use super::*;
+    use moduo_contracts::model::Task;
+    use moduo_tasks_core::timeline::drag::*;
+
+    fn now() -> jiff::ZonedDateTime {
+        date(2026, 10, 13)
+            .at(10, 0, 0, 0)
+            .to_zoned_datetime(tz())
+            .unwrap()
+    }
+
+    fn task(id: &str) -> Task {
+        Task {
+            id: id.into(),
+            workspace_id: "w".into(),
+            title: "Write the brief".into(),
+            bucket_id: "p".into(),
+            position: "a".into(),
+            ..Task::default()
+        }
+    }
+
+    fn due(id: &str, on: &str) -> Task {
+        Task {
+            due_on: Some(on.into()),
+            ..task(id)
+        }
+    }
+
+    fn day(key: &str) -> Day {
+        day_num_of_key(Some(key)).unwrap()
+    }
+
+    fn sp(start: Day, end: Day) -> DaySpan {
+        DaySpan { start, end }
+    }
+
+    fn local_day(iso: &str) -> jiff::ZonedDateTime {
+        iso.parse::<jiff::Timestamp>()
+            .unwrap()
+            .to_zoned_datetime(tz())
+    }
+
+    #[test]
+    fn moves_as_a_whole_and_resizes_from_either_end_without_turning_inside_out() {
+        let span = sp(10, 20);
+        assert_eq!(move_span(span, SpanEdge::Move, 3), sp(13, 23));
+        assert_eq!(move_span(span, SpanEdge::Start, -2), sp(8, 20));
+        assert_eq!(move_span(span, SpanEdge::Start, 15), sp(20, 20));
+        assert_eq!(move_span(span, SpanEdge::End, 4), sp(10, 24));
+        assert_eq!(move_span(span, SpanEdge::End, -30), sp(10, 10));
+    }
+
+    #[test]
+    fn draws_between_two_days_whichever_way_the_pointer_went() {
+        assert_eq!(drawn_span(12, 5), sp(5, 12));
+        assert_eq!(drawn_span(5, 12), sp(5, 12));
+    }
+
+    #[test]
+    fn a_click_places_a_bar_as_long_as_the_zoom_suggests() {
+        let days: Vec<Day> = TIMELINE_ZOOMS.iter().map(|z| new_bar_days(*z)).collect();
+        assert_eq!(days, vec![7, 14, 30, 90]);
+        assert_eq!(new_bar_span(100, TimelineZoom::Month), sp(100, 113));
+        assert_eq!(new_bar_span(100, TimelineZoom::Week), sp(100, 106));
+    }
+
+    #[test]
+    fn says_a_spans_days_as_the_server_keeps_them() {
+        assert_eq!(
+            span_keys(sp(day("2026-10-13"), day("2026-10-24"))),
+            ("2026-10-13".to_string(), "2026-10-24".to_string())
+        );
+    }
+
+    #[test]
+    fn edge_scroll_is_still_in_the_middle_and_speeds_up_towards_an_edge() {
+        let b = ScrollBox {
+            left: 300.0,
+            right: 1300.0,
+            top: 100.0,
+            bottom: 800.0,
+        };
+        let step = |x: f64| auto_scroll_step((x, 400.0), b, EDGE_ZONE, EDGE_MAX);
+        assert_eq!(step(800.0), (0.0, 0.0));
+        let near = step(1290.0).0;
+        let nearer = step(1299.0).0;
+        assert!(near > 0.0);
+        assert!(nearer > near);
+        assert!(step(305.0).0 < 0.0);
+        // Past the edge: as fast as it goes.
+        assert_eq!(step(1400.0).0, 24.0);
+    }
+
+    #[test]
+    fn fit_keeps_the_zoom_when_the_span_fits_else_zooms_out_never_in() {
+        use TimelineZoom::*;
+        assert_eq!(fit_zoom(sp(0, 0), 900.0, Quarter), Quarter);
+        assert_eq!(fit_zoom(sp(0, 20), 900.0, Week), Month);
+        assert_eq!(fit_zoom(sp(0, 60), 900.0, Month), Quarter);
+        assert_eq!(fit_zoom(sp(0, 2000), 900.0, Month), Year);
+    }
+
+    #[test]
+    fn moves_a_due_date_by_days_and_names_the_day_for_one_task() {
+        let plan = plan_shift(&[due("t1", "2026-10-14")], 2, RepeatChoice::One, &now());
+        assert_eq!(plan.writes.len(), 1);
+        let write = &plan.writes[0];
+        assert_eq!(write.task_id, "t1");
+        let at = write.due_date.clone().flatten().unwrap();
+        assert_eq!(local_day(&at).day(), 16);
+        assert!((plan.label)(1).starts_with("Moved to "));
+    }
+
+    #[test]
+    fn moves_a_selection_together_and_says_how_far_when_their_days_differ() {
+        let tasks = [due("a", "2026-10-14"), due("b", "2026-10-20")];
+        let plan = plan_shift(&tasks, -7, RepeatChoice::One, &now());
+        let ids: Vec<&str> = plan.writes.iter().map(|w| w.task_id.as_str()).collect();
+        assert_eq!(ids, vec!["a", "b"]);
+        assert_eq!((plan.label)(2), "Moved 2 tasks a week earlier");
+    }
+
+    #[test]
+    fn moves_a_session_only_tasks_session_its_time_kept_leaves_undated_ones() {
+        let at = date(2026, 10, 15)
+            .at(14, 30, 0, 0)
+            .to_zoned_datetime(tz())
+            .unwrap()
+            .timestamp()
+            .to_string();
+        let session = Task {
+            scheduled_at: Some(at.clone()),
+            ..task("s")
+        };
+        let plan = plan_shift(&[session, task("none")], 1, RepeatChoice::One, &now());
+        assert_eq!(plan.writes.len(), 1);
+        let moved = local_day(plan.writes[0].scheduled_at.as_deref().unwrap());
+        assert_eq!(moved.day(), 16);
+        assert_eq!(moved.hour(), 14);
+        assert_eq!(moved.minute(), 30);
+        assert_eq!(shift_instant(&at, 0, &tz()), at);
+    }
+
+    #[test]
+    fn a_repeat_moves_just_this_occurrence_or_its_pattern() {
+        let rule = serde_json::json!({ "rrule": "FREQ=WEEKLY;BYDAY=WE", "nextOccurrence": null });
+        let repeat = Task {
+            recurrence: Some(rule),
+            ..due("t1", "2026-10-14")
+        };
+        assert!(asks_about_repeat(&repeat, &now()));
+        assert!(!asks_about_repeat(&due("t1", "2026-10-14"), &now()));
+        let one = plan_shift(std::slice::from_ref(&repeat), 1, RepeatChoice::One, &now());
+        assert_eq!(one.writes[0].task_id, "t1");
+        assert_eq!(one.writes[0].occurrence_on.as_deref(), Some("2026-10-15"));
+        assert_eq!(one.writes[0].due_date, None);
+        let pattern = plan_shift(&[repeat], 1, RepeatChoice::Pattern, &now());
+        let rec = pattern.writes[0].recurrence.clone().flatten().unwrap();
+        assert!(rec["rrule"].as_str().unwrap().contains("BYDAY=TH"));
+        assert!(pattern.writes[0].due_date.clone().flatten().is_some());
+    }
+
+    #[test]
+    fn puts_a_task_on_a_day_and_does_nothing_when_its_due_then_already() {
+        assert_eq!(
+            plan_day(&task("t1"), "2026-10-20", RepeatChoice::One, &now())
+                .writes
+                .len(),
+            1
+        );
+        assert!(plan_day(
+            &due("t1", "2026-10-20"),
+            "2026-10-20",
+            RepeatChoice::One,
+            &now()
+        )
+        .writes
+        .is_empty());
+        let plan = plan_day(&task("t1"), "2026-10-20", RepeatChoice::One, &now());
+        assert!((plan.label)(1).starts_with("Due "));
+    }
+}

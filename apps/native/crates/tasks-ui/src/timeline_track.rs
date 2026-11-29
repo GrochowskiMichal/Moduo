@@ -17,14 +17,15 @@ use moduo_tasks_core::timeline::{
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{
-    bounds, canvas, div, fill, point, prelude::*, size, AnyElement, Context, Hsla, Pixels,
-    SharedString,
+    bounds, canvas, div, fill, point, prelude::*, size, AnyElement, Bounds, Context, Hsla,
+    MouseButton, Pixels, SharedString, WeakEntity,
 };
 use moduo_ui::primitives::VirtualStack;
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
-use crate::timeline_view::{TimelineItem, TimelineItemKind, TimelineView};
+use crate::timeline_drag::TimelineGrab;
+use crate::timeline_view::{SpanTarget, TimelineItem, TimelineItemKind, TimelineView};
 
 fn pxf(x: f64) -> Pixels {
     Pixels::from(x as f32)
@@ -207,7 +208,23 @@ impl TimelineView {
         let window = self.window_days(track_w);
         let paint = self.paint(window, cx);
         let me = cx.entity().downgrade();
-        let items = Rc::new(self.items.clone());
+        // Marks and bands are drawn where a drag in progress has them (the store moves them later).
+        let items: Vec<TimelineItem> = self
+            .items
+            .iter()
+            .map(|it| {
+                let mut it = it.clone();
+                if let (Some(pt), Some(id)) = (it.point.as_mut(), it.task_id.as_ref()) {
+                    pt.day = self.preview_day(id, pt.day);
+                }
+                if it.target.is_some() {
+                    it.band = it.band.map(|b| self.preview_span(it.target.as_ref(), b));
+                }
+                it
+            })
+            .collect();
+        let items = Rc::new(items);
+        let rects = self.mark_rects.clone();
         let keys = items.clone();
         let built = self.built.clone();
         let row_h = theme::px(cx, Token::RowH);
@@ -231,7 +248,20 @@ impl TimelineView {
             let picked = it.task_id.as_ref().is_some_and(|t| selected.contains(t));
             let x = |d: i64| (x_of_day(range, dw, d) - scroll) as f32;
             let center = |d: i64| x(d) + (dw as f32) / 2.;
-            let band = it.band.map(|b| (x(b.start), x(b.end + 1)));
+            let band = it
+                .band
+                .filter(|_| it.target.is_none())
+                .map(|b| (x(b.start), x(b.end + 1)));
+            let editable = it.band.zip(it.target.clone()).map(|(span, target)| {
+                band_element(
+                    span,
+                    target,
+                    (x(span.start), x(span.end + 1)),
+                    row_h,
+                    paint.band,
+                    &me,
+                )
+            });
             let p = paint.clone();
             let grid = canvas(
                 |_, _, _| {},
@@ -257,6 +287,8 @@ impl TimelineView {
                 .into_iter()
                 .filter_map(|(pt, id)| id.map(|id| (pt, id)))
                 .map(|(pt, id)| {
+                    let (pm, cm, rects) = (me.clone(), me.clone(), rects.clone());
+                    let (pid, cid) = (id.clone(), id.clone());
                     let c = if pt.late {
                         late
                     } else if pt.closed {
@@ -275,7 +307,20 @@ impl TimelineView {
                     .top(row_h / 2. - mark / 2.)
                     .left(Pixels::from(center(pt.day)) - mark / 2.)
                     .size(mark)
-                    .rounded_full();
+                    .rounded_full()
+                    .child(mark_measure(&rects, id.clone()))
+                    .on_mouse_down(MouseButton::Left, move |e, _, cx| {
+                        let grab = TimelineGrab::Point {
+                            task_id: pid.clone(),
+                            day: pt.day,
+                        };
+                        pm.update(cx, |v, cx| v.press(grab, e, cx)).ok();
+                    })
+                    .on_click(move |_, w, cx| {
+                        cx.stop_propagation();
+                        let id = cid.clone();
+                        cm.update(cx, |v, cx| v.click_mark(id, w, cx)).ok();
+                    });
                     match pt.kind {
                         PointKind::Due => m.bg(c),
                         PointKind::Session => m.border(theme_hair(mark)).border_color(c),
@@ -329,6 +374,7 @@ impl TimelineView {
                     .relative()
                     .overflow_hidden()
                     .child(grid)
+                    .children(editable)
                     .children(marks)
                     .children(milestone),
             )
@@ -353,6 +399,8 @@ impl TimelineView {
                     .right_0()
                     .left(name_w)
                     .overflow_hidden()
+                    .child(self.track_measure())
+                    .child(self.deps_layer(cx))
                     .child(
                         findable(div().id("timeline-today").aria_label("Today"))
                             .absolute()
@@ -389,6 +437,18 @@ impl TimelineView {
                             .aria_label(SharedString::from(title.clone())),
                     )
                     .py(sp(1.))
+                    .on_mouse_down(MouseButton::Left, {
+                        let id = id.clone();
+                        cx.listener(move |v, e, _, cx| {
+                            v.press(
+                                TimelineGrab::Undated {
+                                    task_id: id.clone(),
+                                },
+                                e,
+                                cx,
+                            )
+                        })
+                    })
                     .child(title.clone())
                 }))
                 .into_any_element(),
@@ -399,4 +459,87 @@ impl TimelineView {
 /// A hollow mark's ring: a quarter of its size, at least a hairline.
 fn theme_hair(mark: Pixels) -> Pixels {
     mark / 4.
+}
+
+/// Records a mark's bounds while painting (the dependency lines read them).
+fn mark_measure(
+    rects: &Rc<std::cell::RefCell<std::collections::HashMap<String, Bounds<Pixels>>>>,
+    id: String,
+) -> AnyElement {
+    let rects = rects.clone();
+    canvas(
+        move |b, _, _| {
+            rects.borrow_mut().insert(id.clone(), b);
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
+    .into_any_element()
+}
+
+/// An editable band (a section's dates, a project's bar): its body moves it, its ends resize it.
+fn band_element(
+    span: moduo_tasks_core::timeline::DaySpan,
+    target: SpanTarget,
+    (a, z): (f32, f32),
+    row_h: Pixels,
+    color: Hsla,
+    me: &WeakEntity<TimelineView>,
+) -> AnyElement {
+    use moduo_tasks_core::timeline::drag::SpanEdge;
+    let name = match &target {
+        SpanTarget::Project(id) => format!("timeline-band-project-{id}"),
+        SpanTarget::Section(id) => format!("timeline-band-section-{id}"),
+    };
+    let grip = |edge: SpanEdge, suffix: &str| {
+        let me = me.clone();
+        let target = target.clone();
+        let el = findable(div().id(SharedString::from(format!("{name}-{suffix}"))))
+            .absolute()
+            .top_0()
+            .h_full()
+            .w(sp(1.5))
+            .cursor_col_resize();
+        let el = if edge == SpanEdge::Start {
+            el.left_0()
+        } else {
+            el.right_0()
+        };
+        el.on_mouse_down(MouseButton::Left, move |e, _, cx| {
+            let grab = TimelineGrab::Band {
+                target: target.clone(),
+                span,
+                edge,
+            };
+            me.update(cx, |v, cx| v.press(grab, e, cx)).ok();
+        })
+    };
+    let start = grip(SpanEdge::Start, "start");
+    let end = grip(SpanEdge::End, "end");
+    let body = me.clone();
+    findable(
+        div()
+            .id(SharedString::from(name.clone()))
+            .aria_label(SharedString::from(name.clone())),
+    )
+    .absolute()
+    .top(row_h / 3.)
+    .h(row_h / 3.)
+    .left(Pixels::from(a))
+    .w(Pixels::from(z - a))
+    .bg(color)
+    .cursor_grab()
+    .on_mouse_down(MouseButton::Left, move |e, _, cx| {
+        let grab = TimelineGrab::Band {
+            target: target.clone(),
+            span,
+            edge: SpanEdge::Move,
+        };
+        body.update(cx, |v, cx| v.press(grab, e, cx)).ok();
+    })
+    .child(start)
+    .child(end)
+    .into_any_element()
 }

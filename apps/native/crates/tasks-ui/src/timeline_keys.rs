@@ -77,6 +77,9 @@ impl TimelineView {
                 cx.notify();
             }))
             .on_action(cx.listener(|v, _: &TimelineClear, _, cx| {
+                if v.cancel_drag(cx) {
+                    return;
+                }
                 v.cursor = None;
                 v.selected.clear();
                 cx.notify();
