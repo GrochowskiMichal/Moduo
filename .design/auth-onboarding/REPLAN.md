@@ -461,3 +461,23 @@ All of it is Mike's area and part of Pricing v2.
 - **Maciej, 2026-11-29:** a.
 
 Accept both: **33a 34a**
+
+**Mike, 2026-11-29 (present with Maciej):** OK on calls 25, 26, 27 and 33 and the §9 table. They're Pricing v2 changes on his side.
+
+## 11. Round 3 notes and additions
+
+**35 · Tobi (Maciej's idea, 2026-11-29).** S6 ("You're on the list") drops "Back to sign in", because there's nothing to sign in to yet. Its link becomes **"Look at Mike's dog"**. That opens S6b:
+- **"This is Tobi"** with a photo.
+- Two buttons at the bottom, both reading **"Good boy"**: one primary, one secondary, and they do the same thing.
+- A press moves that address up the waitlist. The buttons are replaced by "Tobi moved you up 50 places on the waitlist." (S6c)
+
+How many places is still open:
+- (a) 10.
+- (b) 50.
+- (c) 100.
+- **Recommend (b):** big enough to notice, small enough not to skip the line.
+
+**Agent's choices:**
+- **One bump per address.** A second visit shows "Tobi already moved you up. He's still a good boy." (S6d)
+- **The bump happens on the server.** Waitlist invites go out strictly in join order (`waitlist_invite_next`), so this needs a small change on Mike's side: a boost per address, with that function sorting on it.
+- **The photo.** It's a real photo from Mike, the one photo in an otherwise picture-free flow. It's Maciej's exception to the brand's "the product is the only picture".
