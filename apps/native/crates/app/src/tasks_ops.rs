@@ -135,3 +135,14 @@ pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
         }
     }
 }
+
+/// Runs one property edit through the commands (NT-21).
+pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit) {
+    use moduo_tasks_ui::edit::TaskEdit;
+    match edit {
+        TaskEdit::Patch { id, change } => commands.patch_task(&id, &change).await,
+        TaskEdit::Status { id, target } => commands.set_task_status(&id, target).await,
+        TaskEdit::ToggleTag { id, tag_id } => commands.toggle_task_tag(&id, &tag_id).await,
+        TaskEdit::CreateTag { id, name } => commands.create_tag_for_task(&name, &id).await,
+    }
+}

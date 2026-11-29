@@ -84,6 +84,12 @@ enum Cmd {
         intent: moduo_tasks_ui::list::ListIntent,
     },
     Undo(u64),
+    Edit {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        edit: Box<moduo_tasks_ui::edit::TaskEdit>,
+    },
 }
 
 /// The handle the app holds (a global): commands go to the stores' thread.
@@ -159,6 +165,22 @@ impl TasksEngine {
             workspace: workspace.into(),
             can_edit,
             intent,
+        });
+    }
+
+    /// A property edit from the List or the detail pane (NT-21).
+    pub fn edit(
+        &self,
+        user: &str,
+        workspace: &str,
+        can_edit: bool,
+        edit: moduo_tasks_ui::edit::TaskEdit,
+    ) {
+        let _ = self.tx.send(Cmd::Edit {
+            user: user.into(),
+            workspace: workspace.into(),
+            can_edit,
+            edit: Box::new(edit),
         });
     }
 
@@ -281,6 +303,18 @@ async fn serve(
                     spawn_local(
                         async move { crate::tasks_ops::run(&commands, task, intent).await },
                     );
+                }
+            }
+            Cmd::Edit {
+                user,
+                workspace,
+                can_edit,
+                edit,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    let commands = r.commands.clone();
+                    commands.set_can_edit(can_edit);
+                    spawn_local(async move { crate::tasks_ops::run_edit(&commands, *edit).await });
                 }
             }
             Cmd::Undo(id) => {

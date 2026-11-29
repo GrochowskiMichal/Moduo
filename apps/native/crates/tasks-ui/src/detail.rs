@@ -11,21 +11,30 @@
 //!   - **Nothing about a task you can't open leaks**: no title, no project, never "Inbox".
 //!   - Four pixels of side padding so focus rings aren't clipped.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatusCategory};
 use moduo_tasks_core::estimate_of;
-use moduo_tasks_core::statuses::status_key_of;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, SharedString, Window};
+use moduo_ui::gpui::{
+    div, prelude::*, AnyElement, App, Context, Entity, SharedString, Subscription, Window,
+};
 use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::primitives::{DetailTitle, EmptyState, PropertyRow};
+use moduo_ui::primitives::{
+    DetailTitle, DropdownMenu, EmptyState, MenuModel, PropertyRow, TextField, TextFieldEvent,
+};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
+use crate::edit::{OnEdit, TaskEdit};
+use crate::pickers::{
+    assignee_menu, energy_menu, priority_menu, project_menu, section_menu, shown_status,
+    status_menu, tag_from_name, tag_menu, team_menu,
+};
 use crate::words::{due_label, format_short_date, Clock};
 
 /// The optional rows, in panel order, and their names.
@@ -43,6 +52,9 @@ pub struct TaskDetail {
     clock: Clock,
     task_id: Option<String>,
     can_edit: bool,
+    on_edit: Option<OnEdit>,
+    /// "Add tag": a typed name attaches that tag or makes it (NT-21).
+    tag_field: Option<(Entity<TextField>, Subscription)>,
 }
 
 impl TaskDetail {
@@ -52,6 +64,8 @@ impl TaskDetail {
             clock,
             task_id: None,
             can_edit: true,
+            on_edit: None,
+            tag_field: None,
         }
     }
 
@@ -74,6 +88,40 @@ impl TaskDetail {
             self.task_id = id;
             cx.notify();
         }
+    }
+
+    /// Where property edits are reported (the owner runs the commands).
+    pub fn on_edit(&mut self, f: impl Fn(TaskEdit, &mut Window, &mut App) + 'static) {
+        self.on_edit = Some(Rc::new(f));
+    }
+
+    /// Reports through whatever `on_edit` holds when an item is picked.
+    fn edits(&self, cx: &mut Context<Self>) -> OnEdit {
+        let me = cx.entity().downgrade();
+        Rc::new(move |e, w, cx| {
+            if let Some(f) = me.upgrade().and_then(|d| d.read(cx).on_edit.clone()) {
+                f(e, w, cx);
+            }
+        })
+    }
+
+    fn ensure_tag_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tag_field.is_some() {
+            return;
+        }
+        let field = cx.new(|cx| {
+            TextField::single_line("detail-tag-field", window, cx).placeholder("Add tag")
+        });
+        let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
+            if let TextFieldEvent::Commit(name) = e {
+                let edit = d.task().and_then(|t| tag_from_name(t, &d.snapshot, name));
+                f.update(cx, |f, cx| f.set_value("", w, cx));
+                if let (Some(edit), Some(on)) = (edit, d.on_edit.clone()) {
+                    on(edit, w, cx);
+                }
+            }
+        });
+        self.tag_field = Some((field, sub));
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -129,6 +177,22 @@ fn value_text(id: &str, label: String, shown: String, cx: &App) -> AnyElement {
         .text_color(theme::color(cx, Token::Foreground))
         .child(shown)
         .into_any_element()
+}
+
+/// A value that opens its menu when the person may edit, a plain value otherwise.
+fn picker(
+    id: &str,
+    label: String,
+    shown: String,
+    editable: bool,
+    model: impl Fn() -> MenuModel + 'static,
+    cx: &App,
+) -> AnyElement {
+    let value = value_text(id, label, shown, cx);
+    if !editable {
+        return value;
+    }
+    DropdownMenu::new(format!("{id}-menu"), value, move |_, _| model()).into_any_element()
 }
 
 /// The optional properties a task has a value for (`isPropertySet`).
@@ -210,7 +274,19 @@ impl TaskDetail {
             .into_any_element()
     }
 
-    fn panel(&self, t: &Task, cx: &App) -> AnyElement {
+    fn panel(&mut self, t: &Task, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.edits(cx);
+        let editable = self.can_edit;
+        if editable {
+            self.ensure_tag_field(window, cx);
+        }
+        let tag_field = self.tag_field.as_ref().map(|(f, _)| f.clone());
+        let snap = self.snapshot.clone();
+        let task = t.clone();
+        let menu = |f: fn(&Task, &Snapshot, &OnEdit) -> MenuModel| {
+            let (t, s, on) = (task.clone(), snap.clone(), on.clone());
+            move || f(&t, &s, &on)
+        };
         let s = &self.snapshot;
         let bucket = s
             .buckets
@@ -245,13 +321,23 @@ impl TaskDetail {
             .items_center()
             .gap(sp(1.))
             .text_color(muted)
-            .child(
-                labelled("detail-project", format!("Project: {project}")).child(project.clone()),
-            );
+            .child(picker(
+                "detail-project",
+                format!("Project: {project}"),
+                project.clone(),
+                editable,
+                menu(project_menu),
+                cx,
+            ));
         if has_sections {
-            crumbs = crumbs
-                .child("›")
-                .child(labelled("detail-section", format!("Section: {section}")).child(section));
+            crumbs = crumbs.child("›").child(picker(
+                "detail-section",
+                format!("Section: {section}"),
+                section,
+                editable,
+                menu(section_menu),
+                cx,
+            ));
         }
         if let Some(parent) = t
             .parent_id
@@ -268,12 +354,7 @@ impl TaskDetail {
                 .child(labelled("detail-parent", format!("Parent: {title}")).child(title));
         }
 
-        let status_name = t
-            .status_id
-            .as_ref()
-            .and_then(|id| s.statuses.iter().find(|st| &st.id == id))
-            .map(|st| st.name.clone())
-            .unwrap_or_else(|| status_key_of(t).label().to_string());
+        let (_, status_name) = shown_status(t, s);
         let assignee = match t.assignee_id.as_deref() {
             None => "Unassigned".to_string(),
             Some(a) if a == s.user_id => "You".to_string(),
@@ -281,18 +362,22 @@ impl TaskDetail {
         };
         let mut rows: Vec<AnyElement> = vec![
             PropertyRow::new("Status")
-                .child(value_text(
+                .child(picker(
                     "detail-status",
                     format!("Status: {status_name}"),
                     status_name.clone(),
+                    editable,
+                    menu(status_menu),
                     cx,
                 ))
                 .into_any_element(),
             PropertyRow::new("Assignee")
-                .child(value_text(
+                .child(picker(
                     "detail-assignee",
                     format!("Assignee: {assignee}"),
                     assignee.clone(),
+                    editable,
+                    menu(assignee_menu),
                     cx,
                 ))
                 .children((!s.teams.is_empty()).then(|| {
@@ -303,16 +388,18 @@ impl TaskDetail {
                     let label = team
                         .as_ref()
                         .map_or("Route to a team".to_string(), |n| format!("Team: {n}"));
-                    value_text(
+                    picker(
                         "detail-team",
                         label,
                         team.unwrap_or_else(|| "Team".into()),
+                        editable,
+                        menu(team_menu),
                         cx,
                     )
                 }))
                 .into_any_element(),
             PropertyRow::new("Priority")
-                .child(value_text(
+                .child(picker(
                     "detail-priority",
                     format!("Priority: {}", level_word(t.priority)),
                     if t.priority.is_some() {
@@ -320,6 +407,8 @@ impl TaskDetail {
                     } else {
                         "None".into()
                     },
+                    editable,
+                    menu(|t, _, on| priority_menu(t, on)),
                     cx,
                 ))
                 .into_any_element(),
@@ -339,10 +428,12 @@ impl TaskDetail {
         if let Some(e) = t.energy_level {
             rows.push(
                 PropertyRow::new("Energy")
-                    .child(value_text(
+                    .child(picker(
                         "detail-energy",
                         format!("Energy: {}", energy_word(e)),
                         energy_word(e).into(),
+                        editable,
+                        menu(|t, _, on| energy_menu(t, on)),
                         cx,
                     ))
                     .into_any_element(),
@@ -400,7 +491,7 @@ impl TaskDetail {
         };
         rows.push(
             PropertyRow::new("Tags")
-                .child(value_text(
+                .child(picker(
                     "detail-tags",
                     tags_label,
                     if tags.is_empty() {
@@ -408,8 +499,11 @@ impl TaskDetail {
                     } else {
                         tags.join(" · ")
                     },
+                    editable,
+                    menu(tag_menu),
                     cx,
                 ))
+                .children(tag_field.map(|f| div().w_full().child(f)))
                 .into_any_element(),
         );
         let quiet: Vec<&str> = OPTIONAL_PROPERTIES
@@ -471,10 +565,11 @@ impl TaskDetail {
 }
 
 impl Render for TaskDetail {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match (&self.task_id, self.task()) {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let found = self.task().cloned();
+        let body = match (&self.task_id, found) {
             (None, _) => self.empty(),
-            (Some(_), Some(t)) => self.panel(&t.clone(), cx),
+            (Some(_), Some(t)) => self.panel(&t, window, cx),
             // Not read yet: a Done or Won't do task may still be on its way.
             (Some(_), None) if !self.snapshot.rest_loaded => div().into_any_element(),
             (Some(_), None) => self.private(cx),

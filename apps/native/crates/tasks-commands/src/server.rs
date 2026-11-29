@@ -71,6 +71,34 @@ pub trait CommandServer {
         workspace_id: &str,
         relation_id: &str,
     ) -> impl Future<Output = Result<(), ServerError>>;
+    /// A new workspace tag by name (TV-T1); the tag's row.
+    fn create_tag(
+        &self,
+        workspace_id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (workspace_id, name);
+        async { Err(ServerError::Refused("Tags can't be saved here.".into())) }
+    }
+    /// Put a tag on a task (idempotent); the link's row.
+    fn attach_tag(
+        &self,
+        workspace_id: &str,
+        tag_id: &str,
+        task_id: &str,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (workspace_id, tag_id, task_id);
+        async { Err(ServerError::Refused("Tags can't be saved here.".into())) }
+    }
+    fn detach_tag(
+        &self,
+        workspace_id: &str,
+        tag_id: &str,
+        task_id: &str,
+    ) -> impl Future<Output = Result<(), ServerError>> {
+        let _ = (workspace_id, tag_id, task_id);
+        async { Err(ServerError::Refused("Tags can't be saved here.".into())) }
+    }
 }
 
 /// The signed-in person's op calls.
@@ -158,5 +186,41 @@ impl CommandServer for ClientServer {
 
     async fn delete_relation(&self, ws: &str, relation_id: &str) -> Result<(), ServerError> {
         Ok(self.ops().delete_task_relation(ws, relation_id).await?)
+    }
+
+    async fn create_tag(&self, ws: &str, name: &str) -> Result<Value, ServerError> {
+        let tag = moduo_contracts::model::Tag {
+            id: String::new(),
+            workspace_id: ws.into(),
+            owner_id: self.user_id.clone(),
+            name: name.into(),
+            color: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+            deleted_at: None,
+        };
+        let t = self.ops().upsert_tag(&tag).await?;
+        Ok(serde_json::json!({
+            "id": t.id, "workspace_id": t.workspace_id, "owner_id": t.owner_id, "name": t.name,
+            "color": t.color, "created_at": t.created_at, "updated_at": t.updated_at,
+            "deleted_at": t.deleted_at,
+        }))
+    }
+
+    async fn attach_tag(
+        &self,
+        ws: &str,
+        tag_id: &str,
+        task_id: &str,
+    ) -> Result<Value, ServerError> {
+        let l = self.ops().attach_tag(ws, tag_id, "task", task_id).await?;
+        Ok(serde_json::json!({
+            "id": l.id, "workspace_id": l.workspace_id, "tag_id": l.tag_id,
+            "entity_type": l.entity_type, "entity_id": l.entity_id, "created_at": l.created_at,
+        }))
+    }
+
+    async fn detach_tag(&self, ws: &str, tag_id: &str, task_id: &str) -> Result<(), ServerError> {
+        Ok(self.ops().detach_tag(ws, tag_id, "task", task_id).await?)
     }
 }

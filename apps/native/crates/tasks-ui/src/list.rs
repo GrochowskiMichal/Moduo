@@ -39,8 +39,8 @@ use crate::columns::{
 };
 use crate::facts::{row_facts, FactsInput, RowFacts};
 use crate::keys::{
-    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow, ToggleDone,
-    KEY_CONTEXT,
+    ClearCursor, CollapseRow, CursorNext, CursorPrev, DeleteTask, EditTitle, ExpandRow,
+    OpenProject, OpenStatus, ToggleDone, KEY_CONTEXT,
 };
 use crate::layout::Item;
 use crate::row::task_row;
@@ -51,7 +51,7 @@ use moduo_contracts::model::ProjectStatus;
 use moduo_tasks_core::folds::FoldChoices;
 use moduo_tasks_core::grouping::{group_tasks, GroupContext, TaskGroup};
 use moduo_tasks_core::GroupBy;
-use moduo_ui::primitives::GroupHeader;
+use moduo_ui::primitives::{DropdownMenu, GroupHeader, MenuModel};
 use moduo_ui::space::sp;
 
 #[path = "list_groups.rs"]
@@ -94,9 +94,19 @@ pub struct TaskList {
     on_cursor: Option<OnCursor>,
     accessory: Option<AnyView>,
     on_intent: Option<OnIntent>,
+    on_edit: Option<crate::edit::OnEdit>,
+    /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
+    picker: Option<(Picker, String, Rc<Cell<bool>>)>,
     can_edit: bool,
     /// The task whose title is being edited, its field, and the field's subscription.
     editing: Option<(String, Entity<TextField>, Vec<Subscription>)>,
+}
+
+/// Which picker a key opened on the cursor's row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Picker {
+    Status,
+    Project,
 }
 
 /// A write the list asks its owner for (NT-17).
@@ -148,6 +158,8 @@ impl TaskList {
             on_cursor: None,
             accessory: None,
             on_intent: None,
+            on_edit: None,
+            picker: None,
             can_edit: true,
             editing: None,
         };
@@ -198,6 +210,19 @@ impl TaskList {
     /// Where the list reports writes.
     pub fn on_intent(&mut self, f: impl Fn(ListIntent, &mut Window, &mut App) + 'static) {
         self.on_intent = Some(Rc::new(f));
+    }
+
+    /// Where property edits from the row pickers are reported (NT-21).
+    pub fn on_edit(&mut self, f: impl Fn(crate::edit::TaskEdit, &mut Window, &mut App) + 'static) {
+        self.on_edit = Some(Rc::new(f));
+    }
+
+    fn open_picker(&mut self, kind: Picker, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.cursor_target(window, cx) {
+            let request = Rc::new(Cell::new(true));
+            self.picker = Some((kind, id, request));
+            cx.notify();
+        }
     }
 
     /// Edit rights here (a read-only build or a viewer): without them no key or menu item writes.
@@ -671,6 +696,16 @@ impl Render for TaskList {
             .as_ref()
             .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
         let can_edit = self.can_edit;
+        let picker = self.picker.clone();
+        let snap = self.snapshot.clone();
+        let on_edit = self.on_edit.clone();
+        let tasks: Rc<HashMap<String, Task>> = Rc::new(
+            self.picker
+                .as_ref()
+                .and_then(|(_, id, _)| self.kept.get(id).map(|k| (id.clone(), k.task.clone())))
+                .into_iter()
+                .collect(),
+        );
         let done_of: Rc<HashMap<String, ToggleLabel>> = Rc::new(
             self.kept
                 .iter()
@@ -732,6 +767,26 @@ impl Render for TaskList {
                             this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
                         }
                     });
+                let row = match picker.as_ref().filter(|(_, pid, _)| *pid == id) {
+                    Some((kind, _, request)) => {
+                        let (kind, snap, task) = (*kind, snap.clone(), tasks.get(&id).cloned());
+                        let on = on_edit.clone();
+                        let menu = DropdownMenu::new(
+                            format!("task-{id}-picker"),
+                            div(),
+                            move |_, _| match (&task, on.clone()) {
+                                (Some(t), Some(on)) => match kind {
+                                    Picker::Status => crate::pickers::status_menu(t, &snap, &on),
+                                    Picker::Project => crate::pickers::project_menu(t, &snap, &on),
+                                },
+                                _ => MenuModel::new(Vec::new()),
+                            },
+                        )
+                        .toggle_on(request.clone());
+                        row.column(menu)
+                    }
+                    None => row,
+                };
                 let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
                 let menu = ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
                     row_menu(&id, done, can_edit, &this)
@@ -768,6 +823,10 @@ impl Render for TaskList {
             .on_action(cx.listener(|l, _: &EditTitle, w, cx| l.edit_key(w, cx)))
             .on_action(cx.listener(|l, _: &DeleteTask, w, cx| l.delete(w, cx)))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
+            .on_action(cx.listener(|l, _: &OpenStatus, w, cx| l.open_picker(Picker::Status, w, cx)))
+            .on_action(
+                cx.listener(|l, _: &OpenProject, w, cx| l.open_picker(Picker::Project, w, cx)),
+            )
             .on_action(cx.listener(|l, _: &CollapseRow, w, cx| l.collapse(w, cx)))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
             .child(div().flex_1().min_h_0().child(body))
