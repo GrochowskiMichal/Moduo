@@ -76,7 +76,8 @@ Each call: question, options, recommendation, one-line why. Answers get recorded
 - (a) **Refreshed card:** keep the centred card on black, drop the glow, quieter type, the reveal on top.
 - (b) **Frameless column:** no card. Mark, heading and field sit straight on canvas black in one narrow column, like the code email and the landing's type.
 - (c) **Split:** a narrow form column on the left and a drawn product frame on the right that changes per step (a quiet Home on sign-in; on onboarding, a live preview of each answer).
-- **Recommend (b) for sign-in, code and invite; (c)'s right-hand preview only on onboarding steps where an answer changes what you'll see.** Black is home and the product is the only picture; a drawn app frame on the sign-in page has to be redrawn every time the UI changes, which is why the landing parked its live hero.
+- (d) **Mixed:** (b) for sign-in, code and invite; (c)'s right-hand preview only on onboarding steps where an answer changes what you'll see.
+- **Recommend (d).** Black is home and the product is the only picture; a drawn app frame on the sign-in page has to be redrawn every time the UI changes, which is why the landing parked its live hero.
 
 ### Signing in
 
