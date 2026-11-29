@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W50, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W50, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
@@ -437,6 +437,8 @@ Round 1 answered 2026-11-29.
 - H14: "a"
 - H15: "a"
 
+- H5, reopened 2026-11-29: "I'd like to think about the widgets being clickable and becoming larger modals (with an animation) that would allow scrolling and more interactions with the modules and whatever is inside them. from the modals, we could have more interactions with the content, and we could make decisions whether we want to click on something and visit the module or just do some basic management. I still think that stuff like marking tasks as done should be an allowed without making the widget pop out and be larger, but for some additional (but still basic) management of the content it could be a cool solution. let's think and talk about this approach, as it could influence my decisions on other stuff." → discussion and calls H20–H25 in §8.
+
 Round 2 answers (H4, H7, H16–H19): (pending)
 
 ## 7. Round 2: open calls
@@ -554,3 +556,80 @@ With about 40 widgets, "Add widget" needs an order.
 See `round-2-catalogue.md` §3: what each does today, what's wrong, and what happens to it. It also lists three sizes that differ from the H11 table (Today, Focus timer, Recently linked).
 
 **Answer:** "as proposed", or name the rows to change.
+
+## 8. Expanded widgets (Maciej's idea, 2026-11-29)
+
+A widget can grow, with an animation, into a larger view over Home. That view scrolls and allows basic management. One-step actions stay on the tile.
+
+### The model: three depths
+
+| Depth | Where | What it allows | Native |
+| --- | --- | --- | --- |
+| **Tile** | the grid | Glance, plus one-step actions (check off, join, tick, start the timer, take). Never scrolls. | the native widget is exactly this |
+| **Expanded** | grows from the tile over a dimmed Home | The whole list (scrolls), sorting and filtering for this widget, quick edits, opening an item's detail, settings | a tap on a native widget can open the app straight into this view |
+| **Module** | its page | Everything | |
+
+### What it settles or changes
+
+- **H4 scrolling.** Tiles never scroll; the expanded view does. "N more" expands the widget instead of leaving Home. (b) becomes the easy answer.
+- **H5.** It's a fourth option: (d) expand. It covers Home while open, but only on demand, and it grows out of the thing you clicked and shrinks back into it. A panel shrinks Home all the time.
+- **H3 tiers.** These become tile = native core, expanded = Home extras, module = everything. Typing and multi-step flows move off the tile into the expanded view, so tiles get calmer.
+- **Native (H12).** A tap on a native widget can open Moduo into the same expanded view. One design serves both the Home click and the native tap.
+- **Settings (H19 fix 4).** The ⋯ popover can move into the expanded view, so there's one place to change a widget.
+- **Wave 1 (H16) gets stronger.** Hub expands into a small client page, Portfolio into a sortable client table, Meeting into a prep sheet, and View into the full saved list.
+- **Bigger tile sizes matter less.** Depth now comes from expanding, so some 4×4 sizes may become unnecessary. Round 3 checks this.
+
+### Prior art
+
+- The App Store's Today cards grow into a full story, and the same motion shrinks them back.
+- Home Assistant's tiles show state plus a toggle; a tap opens a "more info" dialog with controls and history. That's this pattern, in a dashboard.
+- Notion and Linear "peek" an item in a centred modal, with "Open as page".
+
+### Risks
+
+- **Home becomes a second copy of every module.** Control: the expanded view reuses the item views modules already show in their right panels, and a hard line on what "basic" means (H23).
+- **Cost.** Every widget gains one more design (its expanded view) and one more build. That's still one size per widget, not one per screen.
+- **Focus and keys.** Esc and click-outside close it, focus returns to the tile, and page-switch keys and swipes pause while it's open.
+- **Motion.** The grow is a shared-element transition, about 250 ms, ending at the same speed for every widget. Reduced motion gets a fade.
+
+### Calls H20–H25
+
+**H20 ★ Adopt the three depths** (tile, expanded, module)?
+- (a) yes;
+- (b) no, keep H5 as answered.
+
+**Recommendation: (a).** It's your idea, and it answers H4 and H5 together.
+
+**H21 ★ What a click on a tile does**
+- **(a)** A row opens the item in its module (as today); clicking the tile's empty space or "N more" expands.
+- **(b)** Any click except a one-step control expands the widget, with the clicked item already open inside it. From there you choose: manage it, or "Open in Tasks". The title still goes straight to the module, and ⌘-click on a row too.
+
+**Recommendation: (b).** It's what you described: decide in the modal whether to visit the module.
+
+**H22 The expanded view's size**
+- **(a)** One standard size for every widget, centred over a dimmed Home: about 6×4 cells, capped near 960×640.
+- **(b)** Each widget picks its own size.
+- **(c)** It grows to a bigger span in place on the grid.
+
+**Recommendation: (a).** One target size makes "designed, not stretched" (P1) possible. (c) jumps around depending on where the tile sits.
+
+**H23 ★ How far "basic management" goes**
+- **(a)** The full list; one-step actions; quick edits that are one control each (date, assignee, status, priority, snooze, move to project); create by title.
+- **(b)** (a), plus an item's detail. It opens inside the expanded view with ←, using the same item view the module shows in its right panel.
+- **(c)** (b), plus writing: replies, comments, editing notes.
+
+**Recommendation: (b).** Writing stays in modules, except perhaps a one-line chat reply. Say if you want that one.
+
+**H24 Settings live in the expanded view.**
+- (a) yes, and the ⋯ popover goes;
+- (b) keep ⋯ on the tile.
+
+**Recommendation: (a).** One place per widget.
+
+**H25 Every widget expands**, including Clock (zones), Weather (forecast) and Countdown (edit and history).
+- (a) yes;
+- (b) only list widgets.
+
+**Recommendation: (a).** People learn one rule.
+
+**Next if H20 is (a):** a prototype of the grow animation and three expanded views (Focus, Hub, Waiting on) in a real Home window.
