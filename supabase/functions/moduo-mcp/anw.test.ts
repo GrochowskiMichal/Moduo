@@ -349,3 +349,30 @@ describe("a Pencil D.I. cannot write directly", () => {
     expect(k?.scopes).toEqual(ALL_EDIT);
   });
 });
+
+describe("a D.I. posts in the D.I. channel whatever its Chat mandate (ANW-7)", () => {
+  const di = (chat: string) => ({
+    id: "di-1",
+    name: "D.I. Mike",
+    person: "Mike",
+    state: "active" as const,
+    mandate: { tasks: "act", calendar: "act", notes: "act", contacts: "act", chat },
+  });
+  const watching = (features: string[]): KeyContext =>
+    ({ ...key(features), scopes: { ...key(features).scopes, chat: "view" }, di: di("watch") }) as KeyContext;
+
+  it("a Watch D.I. is offered chat_post and chat_reply (the database keeps them to the D.I. channel)", () => {
+    const names = toolsForKey(watching(["anw"])).map((t) => t.name);
+    expect(names).toContain("chat_post");
+    expect(names).toContain("chat_reply");
+    // Its other Chat writes stay behind the mandate.
+    expect(names).not.toContain("chat_react");
+    expect(names).not.toContain("chat_create_channel");
+  });
+
+  it("not while ANW is off, nor for a key without a D.I.", () => {
+    expect(toolsForKey(watching([])).map((t) => t.name)).not.toContain("chat_post");
+    const plain = { ...key(["anw"]), scopes: { ...key(["anw"]).scopes, chat: "view" } } as KeyContext;
+    expect(toolsForKey(plain).map((t) => t.name)).not.toContain("chat_post");
+  });
+});

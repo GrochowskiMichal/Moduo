@@ -660,6 +660,7 @@ It is a net, not a proof: a call that fails on its arguments proves nothing, so 
 What the probe calls but can't get past argument checks, even as the owner (ids of rows the world lacks: areas, sections, events, email threads, imports; closed vocabularies it fills with a placeholder; JSON patches with other fields). These have only nominal probe coverage. Shrink the list by giving the world the row, or `test.mx_arg` the value, then drop the name here.
 
 ```text unreached
+anw_threads_for_me
 areas_op_move
 areas_op_update
 attachments_op_abandon

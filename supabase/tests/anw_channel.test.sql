@@ -91,6 +91,18 @@ CREATE FUNCTION test.room() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT id FROM public.chat_channels WHERE workspace_id = test.id('W') AND anw_room
 $$;
 
+-- Where the session rule (RLS), the per-person rule and the set-based rule
+-- disagree about the D.I. channel, for each person of the cast.
+CREATE FUNCTION test.room_rule_mismatches() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(u, ' ' ORDER BY u)
+    FROM unnest(ARRAY['O', 'M', 'N', 'X', 'Z']) AS u
+   CROSS JOIN LATERAL (
+     SELECT test.value_as(u, format('SELECT public.chat_can_read_channel(%L)::text', test.room())) AS session,
+            public.chat__can_read_channel_as(test.room(), test.id(u))::text AS given,
+            (test.room() IN (SELECT public.chat__readable_channel_ids(test.id('W'), test.id(u))))::text AS listed) r
+   WHERE r.session IS DISTINCT FROM r.given OR r.given IS DISTINCT FROM r.listed
+$$;
+
 -- ── Setup ───────────────────────────────────────────────────────────────────
 DO $$
 DECLARE
@@ -289,6 +301,12 @@ BEGIN
   PERFORM test.ok(v = '3', 'the person reads the same list in the app', v);
   PERFORM test.ok(test.room() IN (SELECT public.chat__readable_channel_ids(test.id('W'), test.id('N'))),
     'with ANW on the D.I. channel is readable');
+  v := test.value_as('N', format('SELECT (count(*) > 0)::text FROM public.chat_messages WHERE channel_id = %L', test.room()));
+  PERFORM test.ok(v = 'true', 'with ANW on its messages read through RLS', v);
+  PERFORM test.ok(test.room_rule_mismatches() IS NULL, 'parity: the three read rules agree on the D.I. channel (on)',
+    test.room_rule_mismatches());
+  v := test.value_as('X', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('WOFF')));
+  PERFORM test.ok(v LIKE '%Not a member of this workspace.%', 'a non-member learns nothing, not even that ANW is off', v);
   INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('WOFF'), 'anw', 'anw_channel.test.sql');
   v := test.value_as('X', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('WOFF')));
   PERFORM test.ok(v LIKE '%Not a member of this workspace.%', 'a non-member gets nothing', v);
@@ -301,11 +319,17 @@ BEGIN
   -- The channel is hidden while off: no reads list it, nobody posts in it.
   PERFORM test.ok(test.room() NOT IN (SELECT public.chat__readable_channel_ids(test.id('W'), test.id('N'))),
     'with ANW off the D.I. channel is in no one''s readable set');
+  v := test.value_as('N', format('SELECT count(*)::text FROM public.chat_messages WHERE channel_id = %L', test.room()));
+  PERFORM test.ok(v = '0', 'with ANW off its messages don''t read through RLS', v);
+  v := test.value_as('O', format('SELECT count(*)::text FROM public.chat_channels WHERE id = %L', test.room()));
+  PERFORM test.ok(v = '0', 'nor the channel itself, for the owner either', v);
+  PERFORM test.ok(test.room_rule_mismatches() IS NULL, 'parity: the three read rules agree on the D.I. channel (off)',
+    test.room_rule_mismatches());
   v := test.key_val('KN', format($q$SELECT count(*)::text FROM public.chat_agent_conversations(%L) WHERE id = %L$q$,
     test.id('W'), test.room()));
   PERFORM test.ok(v = '0', 'with ANW off a key doesn''t list it', v);
   v := test.as_user('N', format($q$SELECT (public.chat_op_send(gen_random_uuid(), %L, 'still here?')).id$q$, test.room()));
-  PERFORM test.ok(v LIKE '%Not available in this workspace.%', 'with ANW off a person can''t post there', v);
+  PERFORM test.ok(v NOT LIKE 'ok%' AND v LIKE '42501%', 'with ANW off a person can''t post there', v);
   INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('W'), 'anw', 'anw_channel.test.sql');
 END $$;
 
@@ -378,6 +402,25 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     PERFORM test.ok(SQLERRM LIKE '%The D.I. channel%', 'the D.I. mark can''t be taken off', SQLERRM);
   END;
+END $$;
+
+-- ── The D.I. channel is outside the Chat mandate (Watch posts there only) ───
+DO $$
+DECLARE
+  v text;
+BEGIN
+  UPDATE public.delegated_identities SET mandate = mandate || '{"chat": "watch"}'::jsonb WHERE id = test.di('N');
+  v := test.post('KN', test.room(), 'Watching, but this is ours', NULL, 'inform', 'task', test.id('T3'));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'a D.I. on Chat Watch posts a typed message in the D.I. channel', v);
+  v := test.key_val('KN', format($q$SELECT (public.chat_op_agent_post(%L, %L, 'In General')).id::text$q$, test.id('W'), test.ref('G')));
+  PERFORM test.ok(v LIKE '42501%', 'but not in another channel: there the mandate applies', v);
+  PERFORM test.ok(coalesce(current_setting('anw.room_post', true), '') = '', 'the exemption ends with the post');
+  -- Its person's own Chat access still holds: a viewer's D.I. can't post there.
+  UPDATE public.workspace_members SET role = 'viewer' WHERE workspace_id = test.id('W') AND user_id = test.id('N');
+  v := test.post('KN', test.room(), 'As a viewer', NULL, 'inform', 'task', test.id('T3'));
+  PERFORM test.ok(v NOT LIKE '________-%', 'the person''s own Chat access still caps it', v);
+  UPDATE public.workspace_members SET role = 'admin' WHERE workspace_id = test.id('W') AND user_id = test.id('N');
+  UPDATE public.delegated_identities SET mandate = mandate || '{"chat": "act"}'::jsonb WHERE id = test.di('N');
 END $$;
 
 -- ── Erasure: an account whose D.I. posted, then the workspace, delete ───────
