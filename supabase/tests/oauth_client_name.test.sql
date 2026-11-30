@@ -80,7 +80,12 @@ SELECT test.client(t, n) FROM (VALUES
   ('matedi', 'D.I. Alex'),
   ('me', 'Lukasz Zolw'),
   ('stranger', 'Quinn Jones'),
-  ('blank', E'\u200B\u200B ')
+  ('blank', E'\u200B\u200B '),
+  ('dashes', '- ... ---'),
+  ('meaccent', 'Łukasz Żółw'),
+  ('mediaccent', 'D.I. Łukasz'),
+  ('umlaut', 'Mödüo'),
+  ('alexa', 'D.I. Alexa')
 ) AS v(t, n);
 
 -- ── kept, cleaned ────────────────────────────────────────────────────────────
@@ -108,6 +113,11 @@ SELECT test.ok(test.shown('mate') IS NULL, 'a teammate''s display name is refuse
 SELECT test.ok(test.stored('mate') = 'app.example', 'so the trail never reads "E · via Alex Smith"');
 SELECT test.ok(test.shown('matedi') IS NULL, 'a teammate''s D.I. name is refused');
 SELECT test.ok(test.shown('me') IS NULL, 'the person''s own name is refused, accents aside');
+SELECT test.ok(test.shown('meaccent') IS NULL, 'and spelled with its accents');
+SELECT test.ok(test.shown('mediaccent') IS NULL, 'and as their D.I., with accents');
+SELECT test.ok(test.shown('umlaut') IS NULL, '"Mödüo" reads as Moduo');
+SELECT test.ok(test.shown('alexa') = 'D.I. Alexa', 'a D.I. name no one here has is kept');
+SELECT test.ok(test.shown('dashes') IS NULL, 'a name of punctuation alone is no name');
 
 -- ── the same app, replaced ───────────────────────────────────────────────────
 -- A second registration of the refused "Moduo" app finds the connections

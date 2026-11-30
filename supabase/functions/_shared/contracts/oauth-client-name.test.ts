@@ -10,6 +10,7 @@ import { describe, expect, it } from "@rstest/core";
 import {
   OAUTH_CLIENT_NAME_MAX,
   OAUTH_CLIENT_NAME_PUNCTUATION,
+  OAUTH_CLIENT_NAME_WHITESPACE,
   oauthClientName,
   oauthNameKey,
   RESERVED_OAUTH_CLIENT_NAMES,
@@ -32,6 +33,8 @@ describe("oauthClientName", () => {
     expect(oauthClientName("<b>@alex</b> #general [x]")).toBe("balex/b general x");
     expect(oauthClientName("\u{FF2D}\u{FF4F}\u{FF44}\u{FF55}\u{FF4F}")).toBeNull();
     expect(oauthClientName("\u{200B}\u{200B} ")).toBeNull();
+    expect(oauthClientName("---")).toBeNull();
+    expect(oauthClientName("- ...")).toBeNull();
   });
 
   it("collapses unicode whitespace and cuts to 64 characters", () => {
@@ -59,5 +62,6 @@ describe("oauthClientName", () => {
     expect(sqlNames).toEqual([...RESERVED_OAUTH_CLIENT_NAMES]);
     expect(sql).toContain(`left(v_kept, ${OAUTH_CLIENT_NAME_MAX})`);
     expect(sql).toContain(`-- punctuation: ${OAUTH_CLIENT_NAME_PUNCTUATION}`);
+    expect(sql).toContain(`-- whitespace: ${OAUTH_CLIENT_NAME_WHITESPACE}`);
   });
 });
