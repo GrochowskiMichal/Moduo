@@ -30,7 +30,8 @@ impl Manifest {
     /// Parse a manifest. `None` when the JSON doesn't parse, a field is missing,
     /// `kind` isn't [`MANIFEST_KIND`] or `schema` isn't [`MANIFEST_SCHEMA`].
     pub fn parse(bytes: &[u8]) -> Option<Manifest> {
-        todo!()
+        let m: Manifest = serde_json::from_slice(bytes).ok()?;
+        (m.kind == MANIFEST_KIND && m.schema == MANIFEST_SCHEMA).then_some(m)
     }
 }
 
@@ -48,7 +49,9 @@ impl BuiltinManifest {
     /// The built-in UI's build number; 0 when the manifest is missing or
     /// doesn't parse (a build from before SF-4), so any valid OTA bundle is newer.
     pub fn build_of(bytes: Option<&[u8]>) -> u64 {
-        todo!()
+        bytes
+            .and_then(|b| serde_json::from_slice::<BuiltinManifest>(b).ok())
+            .map_or(0, |m| m.build)
     }
 }
 

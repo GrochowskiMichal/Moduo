@@ -32,7 +32,12 @@ impl BundleState {
     /// Adds it to `acked`, resets `unacked_launches`, and returns true; any
     /// other build changes nothing and returns false.
     pub fn ack(&mut self, build: u64) -> bool {
-        todo!()
+        if self.active != Some(build) {
+            return false;
+        }
+        self.acked.insert(build);
+        self.unacked_launches = 0;
+        true
     }
 
     /// True when `build` has been acknowledged on this install.
@@ -44,23 +49,37 @@ impl BundleState {
 /// Read `state.json` from the channel directory; missing or unreadable is the
 /// default (serve the built-in UI).
 pub fn load_state(dir: &Path) -> BundleState {
-    todo!()
+    load(dir, super::STATE_FILE)
 }
 
 /// Write `state.json` atomically (a temporary file, then a rename), creating
 /// the directory when needed. No temporary file is left behind.
 pub fn save_state(dir: &Path, state: &BundleState) -> io::Result<()> {
-    todo!()
+    save(dir, super::STATE_FILE, state)
 }
 
 /// Read `bad-builds.json` (a JSON array of builds); missing or unreadable is empty.
 pub fn load_bad(dir: &Path) -> BTreeSet<u64> {
-    todo!()
+    load(dir, super::BAD_BUILDS_FILE)
 }
 
 /// Write `bad-builds.json` atomically, as [`save_state`] does.
 pub fn save_bad(dir: &Path, bad: &BTreeSet<u64>) -> io::Result<()> {
-    todo!()
+    save(dir, super::BAD_BUILDS_FILE, bad)
+}
+
+fn load<T: for<'de> Deserialize<'de> + Default>(dir: &Path, name: &str) -> T {
+    std::fs::read(dir.join(name))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save<T: Serialize>(dir: &Path, name: &str, value: &T) -> io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    std::fs::write(&tmp, serde_json::to_vec(value)?)?;
+    std::fs::rename(&tmp, dir.join(name))
 }
 
 #[cfg(test)]

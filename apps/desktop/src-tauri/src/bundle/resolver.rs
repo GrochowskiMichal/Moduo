@@ -44,7 +44,17 @@ impl AssetPath {
     /// - `None` for any `.` or `..` segment, an empty segment (`a//b`), a
     ///   backslash, a NUL, or a `:` (no drive letters or schemes).
     pub fn parse(uri_path: &str) -> Option<AssetPath> {
-        todo!()
+        let decoded = percent_decode(uri_path)?;
+        let path = decoded.strip_prefix('/').unwrap_or(&decoded);
+        let path = path.strip_suffix('/').unwrap_or(path);
+        if path.is_empty() {
+            return Some(AssetPath::entrypoint());
+        }
+        let unsafe_segment = path.split('/').any(|s| s.is_empty() || s == "." || s == "..");
+        if unsafe_segment || path.contains(['\\', '\0', ':']) {
+            return None;
+        }
+        Some(AssetPath(path.to_string()))
     }
 
     /// `index.html`, the document every route loads.
@@ -64,13 +74,32 @@ impl AssetPath {
     /// names a file rather than a client-side route (`tasks`, `notes/today`).
     /// A leading dot alone (`.well-known`) is not an extension.
     pub fn has_extension(&self) -> bool {
-        todo!()
+        let name = self.0.rsplit('/').next().unwrap_or_default();
+        matches!(name.rfind('.'), Some(i) if i > 0)
     }
 
     /// The file under `root`.
     pub fn under(&self, root: &Path) -> PathBuf {
-        todo!()
+        self.0.split('/').fold(root.to_path_buf(), |dir, segment| dir.join(segment))
     }
+}
+
+/// Decode `%XX` escapes; `None` for a bad escape or a non-UTF-8 result.
+fn percent_decode(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = bytes.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
 }
 
 /// What answers a request.
@@ -105,7 +134,23 @@ pub trait Lookup {
 ///   gets the built-in `index.html`; any other file falls back to an OTA
 ///   `fallback`'s file when it has it, else `NotFound`.
 pub fn resolve(routes: &Routes, path: &AssetPath, lookup: &impl Lookup) -> Resolution {
-    todo!()
+    let serve = |source: &Source| match source {
+        Source::Ota { root, .. } => {
+            let file = path.under(root);
+            lookup.file_exists(&file).then_some(Resolution::Ota(file))
+        }
+        Source::Embedded => lookup.embedded_has(path).then(|| Resolution::Embedded(path.clone())),
+    };
+    if let Some(found) = serve(&routes.active) {
+        return found;
+    }
+    if !path.has_extension() {
+        return resolve(routes, &AssetPath::entrypoint(), lookup);
+    }
+    if path.is_entrypoint() {
+        return Resolution::NotFound;
+    }
+    routes.fallback.as_ref().and_then(serve).unwrap_or(Resolution::NotFound)
 }
 
 #[cfg(test)]

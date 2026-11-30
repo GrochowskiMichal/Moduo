@@ -399,6 +399,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .manage(mail::deeplink::MailtoInbox::default())
+        // OTA UI bundles (SF-3): overriding Tauri's own `tauri` scheme keeps the
+        // `tauri://localhost` origin (and its storage); see bundle/mod.rs.
+        .manage(bundle::host::BundleHost::default())
+        .register_asynchronous_uri_scheme_protocol("tauri", bundle::host::protocol)
         .menu(build_app_menu)
         // ⌘Q (and the Apple-menu Quit) fire our custom Quit item here, NOT the predefined
         // Quit — so we can confirm before terminating. See `build_app_menu`.
@@ -431,6 +435,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            app.state::<bundle::host::BundleHost>().ensure_started(app.handle());
             // The updater is registered here, not on the builder, because it sends this
             // install's id (for staged rollouts) and the id lives in the app data folder.
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -472,6 +477,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bundle::bundle_ack,
             commands::auth::auth_set_cloud_session,
             commands::mail_events::mail_subscribe,
             commands::mail_compose::mail_save_draft,

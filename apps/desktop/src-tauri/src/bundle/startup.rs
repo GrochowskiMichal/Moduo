@@ -11,8 +11,10 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::completion::CompletionRecord;
+use super::manifest::Manifest;
 use super::state::BundleState;
-use super::Channel;
+use super::{keys, Channel, MAX_UNACKED_LAUNCHES};
 
 /// Why a bundle directory is not served.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,7 +106,84 @@ pub struct Revert {
 /// 6. **Cleanup.** Every build in `on_disk` other than `active` and `previous`
 ///    is removed; `acked` keeps only those two.
 pub fn select(state: &BundleState, bad: &BTreeSet<u64>, on_disk: &[u64], env: &Env<'_>) -> StartupOutcome {
-    todo!()
+    let mut bad = bad.clone();
+    let mut rejections = Vec::new();
+    let mut active = state.active;
+    let mut previous = state.previous;
+    let mut unacked = state.unacked_launches;
+
+    if let Some(a) = active.filter(|&a| !state.is_acked(a) && unacked >= MAX_UNACKED_LAUNCHES) {
+        bad.insert(a);
+        rejections.push((a, Rejection::Unacknowledged));
+        active = None;
+    }
+
+    if let Some(p) = state.pending {
+        let not_newer = active.is_some_and(|a| p <= a);
+        match usable(p, &bad, env).and(if not_newer { Err(Rejection::NotNewer) } else { Ok(()) }) {
+            Ok(()) => {
+                if let Some(a) = active.filter(|&a| state.is_acked(a) && usable(a, &bad, env).is_ok()) {
+                    previous = Some(a);
+                }
+                active = Some(p);
+                unacked = 0;
+            }
+            Err(r) => rejections.push((p, r)),
+        }
+    }
+
+    if let Some(a) = active {
+        if let Err(r) = usable(a, &bad, env) {
+            rejections.push((a, r));
+            active = None;
+        }
+    }
+
+    if active.is_none() {
+        if let Some(p) = previous.filter(|&p| state.is_acked(p)) {
+            match usable(p, &bad, env) {
+                Ok(()) => active = Some(p),
+                Err(r) => rejections.push((p, r)),
+            }
+        }
+        previous = None;
+    }
+
+    let probation = active.is_some_and(|a| !state.is_acked(a));
+    let keep = |b: &u64| Some(*b) == active || Some(*b) == previous;
+    let mut remove: Vec<u64> = on_disk.iter().copied().filter(|b| !keep(b)).collect();
+    remove.sort_unstable();
+    remove.dedup();
+    StartupOutcome {
+        serve: active,
+        state: BundleState {
+            active,
+            previous,
+            pending: None,
+            acked: state.acked.iter().copied().filter(keep).collect(),
+            unacked_launches: if probation { unacked + 1 } else { 0 },
+        },
+        bad,
+        probation,
+        remove,
+        rejections,
+    }
+}
+
+/// Why `build` can't be served, if it can't: bad, its directory, not newer
+/// than the built-in UI, or a too-new `minNativeApi`.
+fn usable(build: u64, bad: &BTreeSet<u64>, env: &Env<'_>) -> Result<(), Rejection> {
+    if bad.contains(&build) {
+        return Err(Rejection::MarkedBad);
+    }
+    let inspection = (env.inspect)(build)?;
+    if build <= env.builtin_build {
+        return Err(Rejection::NotNewer);
+    }
+    if inspection.min_native_api > env.native_api {
+        return Err(Rejection::NeedsNewerNative);
+    }
+    Ok(())
 }
 
 /// The 30-second ack timer fired for `build`. `None` when nothing is to be
@@ -118,7 +197,14 @@ pub fn revert_after_missed_ack(
     build: u64,
     env: &Env<'_>,
 ) -> Option<Revert> {
-    todo!()
+    if state.active != Some(build) || state.is_acked(build) {
+        return None;
+    }
+    let mut bad = bad.clone();
+    bad.insert(build);
+    let serve = state.previous.filter(|&p| state.is_acked(p) && usable(p, &bad, env).is_ok());
+    let state = BundleState { active: serve, previous: None, unacked_launches: 0, ..state.clone() };
+    Some(Revert { serve, state, bad })
 }
 
 /// Inspect `<channel dir>/<build>/`, checking in this order:
@@ -133,7 +219,28 @@ pub fn inspect_dir(
     channel: Channel,
     key: Option<&[u8; 32]>,
 ) -> Result<Inspection, Rejection> {
-    todo!()
+    if !dir.is_dir() {
+        return Err(Rejection::Missing);
+    }
+    let bytes = std::fs::read(dir.join(super::MANIFEST_FILE)).map_err(|_| Rejection::ManifestInvalid)?;
+    let manifest = Manifest::parse(&bytes).ok_or(Rejection::ManifestInvalid)?;
+    let signature = std::fs::read(dir.join(super::SIGNATURE_FILE)).unwrap_or_default();
+    if !key.is_some_and(|k| keys::verify(k, &bytes, &signature)) {
+        return Err(Rejection::SignatureInvalid);
+    }
+    if manifest.channel != channel.as_str() {
+        return Err(Rejection::WrongChannel);
+    }
+    if manifest.build != build {
+        return Err(Rejection::BuildMismatch);
+    }
+    let record = std::fs::read(dir.join(super::COMPLETION_FILE))
+        .ok()
+        .and_then(|b| CompletionRecord::parse(&b))
+        .filter(|r| r.build == build)
+        .ok_or(Rejection::ExtractionIncomplete)?;
+    record.check(&dir.join(super::SITE_DIR))?;
+    Ok(Inspection { build, min_native_api: manifest.min_native_api, version: manifest.version })
 }
 
 #[cfg(test)]
