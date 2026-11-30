@@ -41,7 +41,7 @@ Source: https://developer.apple.com/design/human-interface-guidelines/live-activ
 - **Qualifies:** a defined start and end (up to ~8 h); glanceable essentials; tap deep-links to the exact spot; one simple control preferred.
 - **Updates:** only when content changes; never also push a notification for the same update; prefer one rotating activity over many; end immediately; animations ≤2 s, moving existing elements into place.
 - **Visual:** opaque black background, concentric margins, medium-weight text; don't draw attention to the island from elsewhere.
-- **Mac:** iPhone Live Activities appear in a paired Mac's menu bar and open iPhone Mirroring. No public API for a Mac app to post its own.
+- **Mac:** iPhone Live Activities appear in a paired Mac's menu bar and open iPhone Mirroring. ~~No public API for a Mac app to post its own.~~ **Corrected 2026-11-30:** ActivityKit now lists "macOS 27.3+ Beta" (https://developer.apple.com/documentation/ActivityKit); see §8.
 
 ## 5. Tauri v2 feasibility (macOS)
 
@@ -83,3 +83,11 @@ Searched to widen DI18; excerpts from comparison pages, not re-checked at each v
 - **From §2–3:** NotchNook's quick reply and its approving Claude Code actions; Sunsama's Focus Bar; Poffle's tools.
 
 **Screened for Moduo** (own / connect / skip): Waiting on, Mentions with quick reply, Agents, Booking, Pinned and Mail follow-ups pass (REPLAN DI18.1). Clipboard, snippets, calculator, media and weather link to nothing in Moduo. World clocks for the people you meet need a contact time zone, which Moduo doesn't store (teammates have `user_preferences.time_zone`).
+
+## 8. Round 6 addendum: the island on the edge (2026-11-30)
+
+Read by the lead in Chrome and at the sources.
+- **Poffle's demo, watched step by step** (https://poffle.app): hidden, it's a ~6 px black bar on the right edge, ~130 px tall. The rail is a black column of five tool icons with concave curves where it meets the bezel; pinning shows a rubber-band bulge while you drag. Opening a tool widens the same black shape leftwards into a large panel (agenda with a week strip, "Next up", a schedule), sliding the content in from the edge; closing slides it back out. The meeting countdown is a small black blob grown from the edge with a ring and "09:58" inside. Light, quick motion; no blur visible.
+- **macOS 27.3 beta (3 Nov 2026), release expected December:** Live Activities start on the Mac itself (Music, Clock, Voice Memos, screen recording) and third-party Mac apps can post their own with ActivityKit + WidgetKit. One `ActivityConfiguration` holds a menu-bar view and the Dynamic Island regions (expanded, compact, minimal); buttons run App Intents. Every Apple silicon Mac shows them in the menu bar; the touchscreen MacBook Pro (announced 28 Oct 2026) shows them in its Dynamic Island. Sources: https://www.ithinkdiff.com/macos-27-3-live-activities-menu-bar/, https://appleinsider.com/articles/26/11/04/macos-273-brings-live-activities-to-all-supported-macs, Apple's ActivityKit page (beta label). Beta behaviour; may change.
+- **iPhone Duo:** its Dynamic Island sits on the outer right edge (Apple Support, "View Live Activities in the Dynamic Island"); the iPhone 18 Pro shows up to three Live Activities at once; touch and hold expands, a swipe collapses, a tap switches. Reviewers noted the side island sits "off to the side and out of the way of content". Apple's own precedent for an island on a side edge.
+- **For Moduo:** the island on the edge is Poffle's shape plus Apple's live behaviour: cells for what's live, peeks that grow out of the shape, opening in place. Mac Live Activities are a separate, Apple-drawn surface (DI29), not a replacement for the island: they live at the top of the screen and need a Swift extension.

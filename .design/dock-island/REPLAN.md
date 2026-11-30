@@ -1,12 +1,13 @@
 # Dock and island: the plan
 
-> **Status (2026-11-30): round 5 sent, three calls open (DI19 toasts, DI20 capsule look, DI21 the Agents capsule's words). Everything else is answered. Nothing is built; next is the spec.**
+> **Status (2026-11-30): round 6 sent: the side dock redrawn as a dynamic island on the screen edge. Eight calls open (DI22–DI29). Round 5 answered (DI19–DI21 all a). Nothing is built; the spec waits for round 6.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
 > - **Round 3 answered** (2026-11-29): DI5 (a + c), DI6 (c, plus a when-to-show setting), DI7 a, DI8 rec, DI9 a, DI10 a, DI11 b, DI14 a, DI15 c, DI16 a, DI17 rec, DI18 (with his meeting-centred changes). Round 3 artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD.
 > - **Round 4 answered** (2026-11-30): DI6.1 (a by default, b in Settings), DI18.1 (Agents and Pinned only), DI18.2 a. He also reworked the capsules (one Agents capsule, no wrap-up, no "Back to the call"), asked for the side dock to widen in place and size to its content, and asked for a design pass against the app's own rules: §5d records it all. Round 4 artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE.
-> - **Open now (round 5):** DI19, DI20, DI21 (§5d). Artifact: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7).
+> - **Round 5 answered** (2026-11-30): DI19 a, DI20 a, DI21 a. Artifact: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7).
+> - **Open now (round 6):** DI22–DI29 (§5e), the island on the screen edge. Artifact: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round-6.html`](./prototypes/round-6.html), keys 1–6; ← and → step through the day).
 > - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
@@ -21,6 +22,8 @@
 Maciej, 2026-11-29: *"A side dock or dynamic island for the app. I want to use poffle.app as inspiration, but there's a lot of other apps that we can use as inspiration. This could be an amazing feature and a great opportunity to make this stand out as a productivity app. Bonus points for finding features that only moduo could offer because of its interlinked modules."*
 
 Process: discovery → research → numbered calls (this round) → prototypes of the chosen shape → spec → build after he ratifies.
+
+**Clarified by Maciej, 2026-11-30:** *"At the start of this session by 'side dock' I also meant the dynamic island. This should primarily be a session about that part and its features. I like how it ended up being this new dock feature in moduo and still want to iterate on it (if there are decisions left), but I want to make sure that the dynamic island thing on the side is properly taken care of and a good feature overall."* So from round 6 the side dock is designed as a dynamic island on the screen edge (§5e); the in-app Live capsules and the menu bar stay as decided.
 
 ## 1. What Moduo already has that is island-like
 
@@ -49,7 +52,7 @@ Full notes with sources: [research/field.md](./research/field.md).
 - **Poffle is a rail at the right edge of the screen, not a notch app.** A black capsule whose corners flare into the bezel. It moves through four states: hidden → rail (icons) → **peek** (a small card that slides out by itself, e.g. a meeting countdown) → an expanded tool. You pin it open by dragging it inward. Each source's peek is Off, Briefly (2–15 s) or While active, and the meeting heads-up comes 1–30 minutes ahead. Tools: agenda, meeting countdown, voice capture with local transcripts, now playing, clipboard history, file tray, reminders, local meeting recording with action items, and inline suggestions in any app. Mac only, macOS 26, $25 one-time. No independent reviews found.
 - **Notch apps** (boring.notch, NotchNook, Alcove, DynamicLake) converge on: hover to expand; next meeting with Join; a file shelf you reach by dragging to the top of the screen; music; a slim pill at top centre on screens without a notch. NotchNook even approves Claude Code actions from the notch. Their known failures are accidental hover-opens (pointer crossing to a display above) and covering menu-bar items.
 - **Floating tools** split three ways: global quick entry (Things with Autofill of the current page, Sunsama, Akiflow, Todoist), the menu bar's "next thing" with a global "join next meeting" key (Notion Calendar, Amie, Motion, Fantastical's Mini Window, which you can drag off to float), and opt-in always-on-top focus HUDs (Sunsama Focus Bar, Session, Flow).
-- **Apple's rules** for Live Activities fit Moduo's quiet stance: only things with a start and an end, glanceable, one main control, update only when something changes, end at once, one rotating activity rather than many. A Mac app can't post its own Live Activity to the menu bar.
+- **Apple's rules** for Live Activities fit Moduo's quiet stance: only things with a start and an end, glanceable, one main control, update only when something changes, end at once, one rotating activity rather than many. ~~A Mac app can't post its own Live Activity to the menu bar.~~ **Corrected 2026-11-30:** the macOS 27.3 beta (3 November 2026, release expected in December) opens ActivityKit to Mac apps: Live Activities show in the menu bar on every Apple silicon Mac and in the Dynamic Island on the touchscreen MacBook Pro (Apple's ActivityKit docs list "macOS 27.3+ Beta"). DI29 asks what to do with it. Apple's iPhone Duo puts its Dynamic Island on the outer right edge: Apple's own side island.
 - **Tauri can do it, with a plugin.** Stock Tauri windows steal focus and can't draw over full-screen apps; `tauri-nspanel` (v2.1) gives a non-activating panel on every Space and over full-screen apps, with mouse tracking. Transparency works without a flag since Tauri 2.12.1 (Moduo locks 2.12.4). Two traps: the webview sees no hover while the panel isn't focused (track the mouse natively and forward it), and whether file drops reach an unfocused panel is unverified (a spike). Browsers can't draw over other apps; Document Picture-in-Picture covers only Chromium and Firefox.
 
 What this changed in the calls: DI2 now weighs Poffle's edge rail fairly, DI16 adopts Poffle's peek policy, DI17 asks about screen sharing, and §6 names the hover and drop spikes.
@@ -452,6 +455,8 @@ Plus a rule either way: **a moment is a toast, anything that lasts is a capsule*
 
 **Recommendation: a.** Your eye already goes to the centre for what's happening, and nothing in the bar moves. b makes every capsule shrink and grow after every archive or move, which is the motion noise rule 53 and R6 avoid; c puts confirmations far from where you're looking and over the right panel.
 
+**Maciej, 2026-11-30: a.** Toasts sit just above the bottom bar's centre, with the moment-vs-capsule rule.
+
 ### DI20. What does a capsule look like?
 
 Both on the 32 px control rung with radius-md, icon 14, text 13. Frame 1, "Look".
@@ -460,12 +465,103 @@ Both on the 32 px control rung with radius-md, icon 14, text 13. Frame 1, "Look"
 
 **Recommendation: a.** You asked to see how many things are running at a glance; separate tiles count at a glance, ghost text runs together into one line. It's the fill every secondary button already has, so no new look.
 
+**Maciej, 2026-11-30: a.**
+
 ### DI21. What does the Agents capsule say?
 
 - **a)** Only the most urgent state, with its count: "2 need you", else "1 failed", else "1 ready", else "4 working". A dot shows when any need you.
 - **b)** The total and the urgent part: "6 agents, 2 need you".
 
 **Recommendation: a.** It's quieter and says the one thing worth looking up for; the card has the totals. What counts: your own sessions on open tasks that are working, need you, are ready or failed. Ready and Failed drop out once you open them or the task closes.
+
+**Maciej, 2026-11-30: a.**
+
+## 5e. Round 6: the side dock as a dynamic island
+
+Prototype: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round-6.html`](./prototypes/round-6.html), keys 1–6; frame 1 steps through a morning with ← and →). Drawn over another app on a Mac desktop, not over Moduo, because it shows only while Moduo isn't in front (DI6.1 a).
+
+**What changed from round 5.** The side dock was a column of tool icons that widened; nothing live showed on it at rest. Now it's **the island**: one shape fused into the screen edge that shows what's live as cells, grows by itself into a peek when something needs you, opens in place when you click, and keeps your tools under the cells when pinned. Your earlier answers still hold: hidden or pinned by dragging (DI6 c), shown only while Moduo isn't in front by default (DI6.1), your edge and screen (DI15), peeks per source with quiet defaults (DI16), hidden from screen sharing (DI17), the eight tools you pick and order (DI18, DI18.1, DI18.2), R6 motion (DI7).
+
+**Studied again (Poffle's demo, 2026-11-30):** hidden, it's a ~6 px black bar on the edge; the rail is a black column with concave curves where it meets the bezel; a tool opens by the same black shape widening leftwards (one shape, not a second panel); the meeting countdown is a small black blob with a ring and the time. Apple's iPhone Duo puts its Dynamic Island on the outer right edge, and the iPhone 18 Pro shows up to three activities at once. Notes in [research/field.md](./research/field.md) §8.
+
+**The states** (frame 1):
+1. **Nothing live:** a thin handle on the edge (5 × 48 px).
+2. **Live:** one cell per live thing (44 × 52: an icon, a number; a ring for things with a start and an end; a dot when something needs you), in the app's fixed order: Offline, Meeting, Focus, Agents, Soundspace.
+3. **Peek:** the island grows out by itself into a look and one control (DI16 decides when): a meeting soon, a meeting starting, Focus time's up, an agent that needs you.
+4. **Open:** a click on a cell widens the island in place to that thing's view (the meeting with its note, Focus with its links, every agent). Esc or a click elsewhere closes it.
+5. **Pinned:** your tools sit under the cells; a tool opens the same way.
+
+**Moduo-only moments** (frame 1, tags DI27.n): the meeting heads-up knows its agenda is the note linked to the event, and who's coming; during the meeting you jot lines into that note from the island; when Focus ends, Done moves you to the next task in your Focus queue; an agent that reports Needs you peeks and opens its task; after the drop test, a file dropped on the island goes to what's live (the task in focus, the meeting's note).
+
+### DI22. While something is live, does the hidden island show it?
+
+Frame 2, "DI22".
+- **a)** Yes: the handle becomes the live cells, so the island is never just a handle while something is live. Pinned only adds the tools.
+- **b)** No: it stays a handle; live things show only when they peek.
+
+**Recommendation: a.** Showing what's live at a glance is what makes it an island and not a hidden dock; with b, a running Focus or a working agent would be invisible until you touch the edge. Cells take 52 px of the edge only while something is live.
+
+### DI23. Several live things at once?
+
+Frame 2, "DI23".
+- **a)** A stack, one cell each, in the fixed order (as the bottom bar does, DI3.6 c). Five at most, 276 px tall.
+- **b)** One cell (the first in the order) and a dot for each of the others; point at it to see them (the iPhone's way).
+
+**Recommendation: a.** You chose one capsule per live thing in the app so you can count them at a glance; the edge has the height for it, which the iPhone's island doesn't.
+
+### DI24. How does it look over other apps?
+
+Frame 3 (try it over a light app, a dark app and a black desktop).
+- **a)** Black, curving into the screen edge like the bezel, the way Poffle and Apple's islands do. Text and controls use the app's dark colours. It needs one new value, `--island-black`, which is not themed (a seam with #6).
+- **b)** The app's panel colour with a hairline and a shadow, as in round 5.
+
+**Recommendation: a.** Black reads as part of the screen, not as a window floating over your work, and it's what makes the grow-and-shrink read as one object. It's the same shape language as the app (radius 16 away from the edge), just a fill that matches the bezel. Over a black desktop it nearly disappears, which is right for something that should be quiet until it's live.
+
+### DI25. A peek: grows out of the island, or a separate card?
+
+Frame 4, "DI25 peek". In round 4 you said a peek *can* be a separate surface on hover; this asks which you'd rather have now that the dock is an island.
+- **a)** It grows out of the island: the black shape widens to hold the peek, then shrinks back.
+- **b)** The island stays as it is and the peek floats beside it as the app's floating card.
+
+**Recommendation: a.** The island changing shape is the dynamic-island idea itself; a card beside it is a notification with extra steps. Opening already widens in place (your round-4 rule), so peeks behaving the same way keeps one motion for everything.
+
+### DI26. What does pointing at a cell do?
+
+Frame 4, "DI26 hover". Opening always takes a click.
+- **a)** After a 300 ms pause it shows that cell's peek (look and one control); it goes 400 ms after you leave. A pointer crossing on its way to another screen does nothing.
+- **b)** Nothing; everything takes a click.
+
+**Recommendation: a.** Glancing is the point, and a peek holds nothing you type into, so an accidental one costs nothing (the reason DI6 kept panels on click). Hover never takes your keyboard.
+
+### DI27. Which Moduo-only moments are in v1?
+
+Frame 1. Pick any:
+1. **The meeting heads-up with its context:** Join, and the agenda as the note linked to the event, with who's coming. Open shows the open tasks with them and the last email.
+2. **Jot into the meeting's note** during the meeting: a line plus Return lands in the note with the time.
+3. **Time's up → Done, next** from your Focus queue, or 10 more minutes.
+4. **An agent needs you:** a brief peek; Open the task brings Moduo forward on it.
+5. **Drop a file on the island** and add it to what's live (the task in focus, the meeting's note, or something else). Needs the drop test (§6).
+
+**Recommendation: 1–4 in v1, 5 after the drop test.** 1–4 use data that exists today (event links and notes, `notes_append`-style appends, the Focus queue, `agent_sessions`); 5 depends on whether macOS delivers drops to a panel that isn't focused. Your dropped ideas stay out (wrap-up, replies, Waiting on, Mentions, Booking). Replying to an agent from the island isn't offered: agents have no channel to read a reply today.
+
+### DI28. Rename "Side dock" to "Island"?
+
+DI14 named it "Side dock". It now leads with what's live.
+- **a)** "Island" in Settings and Help ("Show the island: only while Moduo isn't in front").
+- **b)** Keep "Side dock".
+
+**Recommendation: a.** It's what you call it, and it says what it does now. "Live" (the capsules) and "Menu bar" stay.
+
+### DI29. The Mac's own Live Activities (new since DI2)
+
+Frame 5. The macOS 27.3 beta lets any Mac app post Live Activities: in the menu bar on every Apple silicon Mac, and in the Dynamic Island on the touchscreen MacBook Pro. When you said no to a notch island (DI2), a Mac app couldn't do this; now Apple draws it. It needs a small Swift widget extension inside the Moduo app (the island and the menu bar are web code), and 27.3 isn't out yet.
+- **a)** Not planned.
+- **b)** Later, opt-in: after the island ships and 27.3 is out, the meeting and Focus can also show as system Live Activities, off by default.
+- **c)** Instead of our menu-bar dock's live title on Macs that have it.
+
+**Recommendation: b.** On a touchscreen MacBook Pro it's the most native place there is, but by default it would say the same thing as our menu bar right next to it, and it's a second UI stack (Swift) for Mike to keep. Off by default, after the island, once the API is final.
+
+**My choices for the island** (agent's, revisitable; frame 6): cells 44 × 52 and tools 44 × 32 (concentric radii 16, 12, 8); grows from its middle so the cell stays under your pointer; starts in the middle of the edge, drag it along the edge to move it, each screen remembers its spot, never covers the menu bar; width and height animate on 280 ms ease-out and the content fades in over 180 ms, no spring or blur, instant with reduce motion; no sound or haptics in v1; a click on something you type into (jot, Notes, New) takes the keyboard and Esc hands it back to the app you were in (as Raycast Notes does); no shortcuts of its own (#5 owns keys). Pinned covers 52 px of the edge over the island's height only, which is why it starts hidden.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -485,6 +581,10 @@ Each: decision · why · rejected. Confirmed for building only after the calls l
 - **The side dock resizes its own window** when a tool opens (widen in place, height to content, capped at the screen), animated by the webview while the native window resizes once per open, so nothing outside the visible dock catches clicks. · Your "widen in place, hug the content" (2026-11-30). · Rejected: a fixed-size transparent window (it would swallow clicks on the app behind it). The desktop spike tests a resize without flicker.
 - **Toasts** move with one change to `components/ui/sonner.tsx` (position bottom-center, offset by `--bar-h` plus 8) if DI19 is a. The undo helper (`lib/undo-toast.tsx`) is unchanged.
 
+- **The island is the side dock's nspanel, redrawn** (round 6). The window is sized to the island's current shape plus its two 12 px fillets, so transparent pixels never catch clicks; it resizes once per change (cells, peek, open) while the webview animates width and height. A peek that grows by itself must not take focus (the panel shows without becoming key); a click on something you type into makes it key, and Esc returns focus to the app that had it. · Round 6 calls, R6. · Rejected: a full-height transparent strip (swallows clicks on the app's scrollbar). The spike adds: a resize that follows a 280 ms animation without flicker.
+- **The island's fill** is one new value, `--island-black` (#000, not themed), if DI24 is a. Everything on it uses the existing dark tokens. · It matches the bezel on every theme. · Rejected: `--card` (reads as a floating window).
+- **Mac Live Activities (DI29), if b:** a WidgetKit extension target inside the Tauri bundle (ActivityKit starts, updates and ends the activity; App Intents for Join, Pause, Done), fed by the main window's engines through a small native bridge, with `NSSupportsLiveActivities` in Info.plist; macOS 27.3 or later only. · Apple draws it. · Not before the island ships and 27.3 is final. For Mike: a second, Swift UI stack and an extension signing step in the release.
+
 Feasibility details and the spike list are in research/field.md.
 
 ## 7. Seams with the other mini-projects
@@ -497,9 +597,10 @@ Feasibility details and the spike list are in research/field.md.
 - **#5 again:** the dock's New uses their type chip; which type it starts on is their call 5.
 - **Mail v4 and every module with Undo:** if DI19 is a, toasts move to just above the bottom bar's centre; Mail's one-toast-per-triage rule is unchanged.
 - **MCP connector:** agents show only if they call `tasks_session_status`. Worth a line in the connector's instructions telling agents to report status on the task they work on.
+- **Round 6 (the island):** #1 Settings: rename "Side dock" to "Island" if DI28 is a; its options are unchanged (show only while Moduo isn't in front or always, hidden or pinned, edge and screen, tools and order, peeks per source, hide from screen sharing). #6 Themes: one new, unthemed value `--island-black` if DI24 is a. MCP connector: the "Needs you" peek makes reporting matter more.
 
 ## 8. What happens next
 
-1. Maciej answers round 5 (DI19, DI20, DI21).
-2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (if DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in place, drops), the menu-bar dock, the side dock.
+1. Maciej answers round 6 (DI22–DI29).
+2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (cells, peeks, open views, pinned tools), then the island's Moduo-only moments.
 3. Build after the spec is Ready.
