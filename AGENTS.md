@@ -18,8 +18,8 @@ What must hold every time lives in hooks, lint and CI. No `CLAUDE.md`, no folder
 8. ⛔ Production ships only from a `vX.Y.Z` tag cut by `/release`. Never merge or close unrelated PRs.
 9. ⛔ Never commit `docs/local/`, never push `refs/entire/*`, never wipe local Entire data.
 10. Never read a teammate's private Moduo data through the admin or service-role connection.
-11. ⛔ Supabase writes ask first: migrations, SQL and function deploys.
-12. Stage explicit paths, never `git add -A` or `git add <dir>`: another session may share the checkout.
+11. ⛔ Supabase writes ask first; CI writes only after a founder's approval.
+12. Stage explicit paths, never `git add -A` or `git add <dir>`: other sessions share the checkout.
 13. ⛔ The local Supabase stack is shared: never reset or stop it, never clean up another session's rows.
 
 ## Session start
@@ -85,7 +85,7 @@ Report once, at the end, short: **Status**, **Changed · Test this**, and
 ## Sessions and tools
 
 - Interactive sessions run in auto mode.
-- MCP: `supabase`, and `moduo`, our own connector and the one Moduo connection.
+- MCP: `moduo` (the one Moduo connection), `supabase`, `cloudflare`, `stripe`, `resend`, `posthog` (`stack` skill).
 - A hand-off to the other founder is a comment on the Moduo task. Never instruct another person's agent.
 
 ## Out of scope right now

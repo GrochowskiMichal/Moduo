@@ -53,7 +53,7 @@ import {
   moduleScope,
   toolAllowed,
   toolAnnotations,
-  toolRequirement,
+  toolRefusal,
   toolsForKey,
   type KeyContext,
   type ToolDef,
@@ -211,12 +211,17 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
         () => {},
       );
   }
+  // ANW-1: the workspace's switched-on features. A failed read leaves the key
+  // working with every switched feature off.
+  const switched = await admin.from("workspace_features").select("feature").eq("workspace_id", data.workspace_id);
+  const features = switched.error ? [] : ((switched.data ?? []) as { feature: string }[]).map((r) => r.feature);
   return {
     id: data.id,
     workspaceId: data.workspace_id,
     name: data.name,
     createdBy: data.created_by,
     scopes: effective.data as Record<string, string>,
+    features,
   };
 }
 
@@ -331,7 +336,7 @@ function toolCallAnsweredHere(
     return result(
       message.id,
       textResult(
-        `This API key can't use ${name}: it needs ${toolRequirement(found.module, found.tool)}. Change the key's access in Moduo → Settings → API keys.`,
+        toolRefusal(found.module, found.tool),
         true,
       ),
     );

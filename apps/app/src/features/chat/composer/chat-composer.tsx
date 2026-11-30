@@ -46,6 +46,7 @@ import {
   useState,
 } from "react";
 
+import { moduleHiddenByFlag } from "@/components/app/app-chrome-constants";
 import { FEED_COMPOSER_FILLED } from "@/components/ui/feed";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MentionMenuPlugin } from "@/features/spine/editor/mention-menu-plugin";
@@ -53,6 +54,7 @@ import type { MentionCandidate } from "@/features/spine/mention";
 import { ReferenceViewOverrideProvider } from "@/features/spine/references/mention-view";
 import { $createReferenceNode } from "@/features/spine/references/reference-node";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
+import { useFlags } from "@/hooks/use-flag";
 import { CAPTURE_TYPES } from "@/lib/capture-registry";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
@@ -318,11 +320,18 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   // Who may create what (their module's Edit), as the capture decides.
   const modulePermissions = useContext(WorkspaceContext)?.modulePermissions;
+  // …and not a module hidden behind a flag that is off (SF-8).
+  const flags = useFlags();
   const canCreate = useCallback(
     (command: CreateCommand) =>
       !!modulePermissions &&
-      CAPTURE_TYPES.some((t) => t.type === command && t.canWrite(modulePermissions)),
-    [modulePermissions],
+      CAPTURE_TYPES.some(
+        (t) =>
+          t.type === command &&
+          t.canWrite(modulePermissions) &&
+          !moduleHiddenByFlag(t.module, flags.on),
+      ),
+    [modulePermissions, flags.on],
   );
 
   // Seeded once per mount (a conversation switch remounts it with its draft).

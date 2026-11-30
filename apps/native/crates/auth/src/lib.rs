@@ -176,6 +176,8 @@ pub struct Auth {
     /// Bumped by every sign-in and sign-out: a refresh that started before one does not save.
     generation: AtomicU64,
     events: broadcast::Sender<AuthEvent>,
+    /// Local stack only (the app checks): signs in by password when nothing is kept.
+    password_login: Option<(String, String)>,
 }
 
 /// GoTrue's answers that mean the session is over (anything else is a transient failure).
@@ -215,7 +217,39 @@ impl Auth {
             refreshing: tokio::sync::Mutex::new(()),
             generation: AtomicU64::new(0),
             events,
+            password_login: None,
         }
+    }
+
+    /// An agent's local login: `restore` signs in with it when the store holds nothing.
+    pub fn with_password_login(mut self, email: &str, password: &str) -> Self {
+        self.password_login = Some((email.to_string(), password.to_string()));
+        self
+    }
+
+    async fn sign_in_password(&self, email: &str, password: &str) -> Option<Session> {
+        let generation = self.generation.load(Ordering::SeqCst);
+        let res = self
+            .http
+            .post(self.url("/auth/v1/token?grant_type=password"))
+            .header("apikey", &self.key)
+            .json(&json!({ "email": email, "password": password }))
+            .send()
+            .await
+            .ok()?;
+        if !res.status().is_success() {
+            return None;
+        }
+        let wire: WireSession = res.json().await.ok()?;
+        if self.generation.load(Ordering::SeqCst) != generation {
+            // Signed out (or in) meanwhile: this answer is stale.
+            return None;
+        }
+        let session = self.session_from(wire);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.keep(&session);
+        self.set(Some(session.clone()));
+        Some(session)
     }
 
     /// Every change, in order. A receiver that falls behind gets `Lagged`: it should then read
@@ -261,8 +295,17 @@ impl Auth {
     /// The kept session, on launch. A locked store, no session, or a refresh token the server no
     /// longer knows: signed out. Offline: the kept session stands.
     pub async fn restore(&self) -> Option<Session> {
-        let Ok(Some(kept)) = self.store.load() else {
-            return None;
+        let kept = match self.store.load() {
+            Ok(Some(kept)) => Some(kept),
+            Ok(None) => None,
+            Err(_) => return None,
+        };
+        let Some(kept) = kept else {
+            // Nothing kept: an agent's local login (if set) signs in by password.
+            let (email, password) = self.password_login.clone()?;
+            let s = self.sign_in_password(&email, &password).await?;
+            self.emit(AuthEvent::Restored(s.clone()));
+            return Some(s);
         };
         self.set(Some(kept.clone()));
         if kept.expires_at - self.clock.now() > REFRESH_WINDOW {

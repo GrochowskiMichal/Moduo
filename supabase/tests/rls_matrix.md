@@ -1,6 +1,6 @@
 # RLS access matrix (HV-16)
 
-Who may read and write the ten most sensitive tables, cell by cell, and a probe of every SECURITY DEFINER function a signed-in person can call. This file is the source: `bun run db:matrix` turns it into `_rls_world.sql` and `rls_matrix_*.test.sql` next to it (the hand-written `_rls_matrix.sql` and `_rls_probe.sql` hold the helpers and the probe's calls), which `bun run db:test` runs like every other SQL test. Never edit the generated files; `bun run test:scripts` fails when they are out of step with this file.
+Who may read and write the most sensitive tables (thirteen: the HV-16 ten, plus sections, project_statuses and areas since RLS-1), cell by cell, and a probe of every SECURITY DEFINER function a signed-in person can call. This file is the source: `bun run db:matrix` turns it into `_rls_world.sql` and `rls_matrix_*.test.sql` next to it (the hand-written `_rls_matrix.sql` and `_rls_probe.sql` hold the helpers and the probe's calls), which `bun run db:test` runs like every other SQL test. Never edit the generated files; `bun run test:scripts` fails when they are out of step with this file.
 
 `bun run db:mutants` loosens every policy on these tables, one at a time, inside the test's rolled-back transaction, and fails if a matrix file still passes (a surviving mutant: a cell is missing).
 
@@ -47,6 +47,7 @@ INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system) VALUES
   (test.id('P'), test.id('W'), test.id('owner'), 'Project HV16-SECRET', false),
   (test.id('PE'), test.id('W'), test.id('owner'), 'Empty project HV16-SECRET', false),
   (test.id('PO'), test.id('W'), test.id('owner'), 'Owner only HV16-SECRET', false),
+  (test.id('PV'), test.id('W'), test.id('owner'), 'Team project', false),
   (test.id('P2'), test.id('W2'), test.id('outsider'), 'Outsider project', false);
 INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status) VALUES
   (test.id('T'), test.id('W'), test.id('P'), test.id('owner'), 'Task HV16-SECRET', 'todo');
@@ -60,6 +61,21 @@ INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, su
 SELECT test.id('W'), r.t, test.id(r.n), 'member', test.id(s.p), s.l, test.id('owner')
 FROM (VALUES ('bucket', 'P'), ('bucket', 'PE'), ('note', 'N'), ('contact', 'C')) AS r(t, n),
      (VALUES ('viewer', 'view'), ('editor', 'edit'), ('capped', 'edit')) AS s(p, l);
+-- PV: the whole team can view it, only the owner can edit it.
+INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by)
+VALUES (test.id('W'), 'bucket', test.id('PV'), 'workspace', NULL, 'view', test.id('owner'));
+
+-- P's section and status, a workspace status, P's (private) area and a shared one.
+INSERT INTO public.areas (id, workspace_id, name, shared, created_by) VALUES
+  (test.id('AR'), test.id('W'), 'Area of P', false, test.id('owner')),
+  (test.id('ARS'), test.id('W'), 'Shared area', true, test.id('owner'));
+UPDATE public.buckets SET area_id = test.id('AR') WHERE id = test.id('P');
+INSERT INTO public.sections (id, workspace_id, project_id, name, position) VALUES
+  (test.id('SE'), test.id('W'), test.id('P'), 'Section of P', 1),
+  (test.id('SEX'), test.id('W2'), test.id('P'), 'Filed elsewhere', 2);
+INSERT INTO public.project_statuses (id, workspace_id, project_id, category, name, position) VALUES
+  (test.id('ST'), test.id('W'), test.id('P'), 'todo', 'Status of P', 90),
+  (test.id('STW'), test.id('W'), NULL, 'todo', 'Workspace status', 90);
 
 -- A private channel with owner, editor and viewer; a public one.
 SET LOCAL session_replication_role = replica;
@@ -92,7 +108,7 @@ VALUES (test.id('FR'), test.id('W'), test.id('owner'), 'running', 'per_task', 'h
 
 ## Table: tasks
 
-Reads follow the task's own grants or its project's; a write needs Edit (`20261024120000_tasks_buckets_rls_edit.sql`), and the share.bypass leak (MOD-571) must not widen it. `move` files T into PO, the owner's project nobody else has.
+Reads follow the task's own grants or its project's; a write needs Edit (`20261024120000_tasks_buckets_rls_edit.sql`), and the share.bypass leak (MOD-571) must not widen it. `move` files T into PO, the owner's project nobody else has. `rls_move_viewable` files it into PV, which the whole team can view but only the owner can edit: since the read rule became set-based (RLS-1), an UPDATE's new row is read by its new `bucket_id`, so a move into PO is refused by the read rule too and only this cell tells the WITH CHECK's own refusal apart.
 
 ```sql select
 SELECT 1 FROM public.tasks WHERE id = {T}
@@ -139,19 +155,23 @@ DELETE FROM public.tasks WHERE id = {T}
 UPDATE public.tasks SET bucket_id = {PO} WHERE id = {T}
 ```
 
+```sql rls_move_viewable rls-alone
+UPDATE public.tasks SET bucket_id = {PV} WHERE id = {T}
+```
+
 `rls_insert_elsewhere` is refused even to the owner, so its sanity run (without RLS) is the only ✓.
 
-| persona | select | insert | update | delete | move | rls_insert | rls_insert_elsewhere | rls_update | rls_delete | rls_move |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ |
-| admin | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| editor | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✓ | ✗ |
-| viewer | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| capped | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| member | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| outsider | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| app | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| persona | select | insert | update | delete | move | rls_insert | rls_insert_elsewhere | rls_update | rls_delete | rls_move | rls_move_viewable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| owner | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ |
+| admin | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| editor | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ | ✓ | ✗ | ✗ |
+| viewer | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| capped | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| member | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| outsider | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| app | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 
 ## Table: buckets
 
@@ -213,6 +233,117 @@ DELETE FROM public.buckets WHERE id = {PE}
 | outsider | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | anon | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | app | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+## Table: sections
+
+A project's sections are read by whoever can open the project, in a workspace where they can read Tasks (RLS-1, `20261129200000_rls_set_tasks_read.sql`); every write goes through `sections_op_*`, so signed-in people hold SELECT only. `SEX` points at P but is filed under W2: no one may read it (the workspace term and the project term must both hold), which no op writes but no constraint forbids.
+
+```sql select
+SELECT 1 FROM public.sections WHERE id = {SE}
+```
+
+```sql select_elsewhere
+SELECT 1 FROM public.sections WHERE id = {SEX}
+```
+
+```sql insert
+INSERT INTO public.sections (id, workspace_id, project_id, name, position)
+VALUES ({SE-new}, {W}, {P}, 'Planted', 9)
+```
+
+```sql update
+UPDATE public.sections SET name = 'Renamed' WHERE id = {SE}
+```
+
+```sql delete
+DELETE FROM public.sections WHERE id = {SE}
+```
+
+| persona | select | select_elsewhere | insert | update | delete |
+| --- | --- | --- | --- | --- | --- |
+| owner | ✓ | ✗ | ✗ | ✗ | ✗ |
+| admin | ✗ | ✗ | ✗ | ✗ | ✗ |
+| editor | ✓ | ✗ | ✗ | ✗ | ✗ |
+| viewer | ✓ | ✗ | ✗ | ✗ | ✗ |
+| capped | ✓ | ✗ | ✗ | ✗ | ✗ |
+| member | ✗ | ✗ | ✗ | ✗ | ✗ |
+| outsider | ✗ | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ |
+| app | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+## Table: project_statuses
+
+A project's statuses follow the project; the workspace's own statuses (no project) are read by everyone who can read Tasks there (RLS-1). Writes go through `project_statuses_op_*`.
+
+```sql select
+SELECT 1 FROM public.project_statuses WHERE id = {ST}
+```
+
+```sql select_workspace
+SELECT 1 FROM public.project_statuses WHERE id = {STW}
+```
+
+```sql insert
+INSERT INTO public.project_statuses (id, workspace_id, project_id, category, name, position)
+VALUES ({ST-new}, {W}, {P}, 'todo', 'Planted', 98)
+```
+
+```sql update
+UPDATE public.project_statuses SET name = 'Renamed' WHERE id = {ST}
+```
+
+```sql delete
+DELETE FROM public.project_statuses WHERE id = {ST}
+```
+
+| persona | select | select_workspace | insert | update | delete |
+| --- | --- | --- | --- | --- | --- |
+| owner | ✓ | ✓ | ✗ | ✗ | ✗ |
+| admin | ✗ | ✓ | ✗ | ✗ | ✗ |
+| editor | ✓ | ✓ | ✗ | ✗ | ✗ |
+| viewer | ✓ | ✓ | ✗ | ✗ | ✗ |
+| capped | ✓ | ✓ | ✗ | ✗ | ✗ |
+| member | ✗ | ✓ | ✗ | ✗ | ✗ |
+| outsider | ✗ | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ |
+| app | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+## Table: areas
+
+An area is read by its maker, by everyone when it is shared, and by whoever can open a live project in it, in a workspace where they can read Tasks (RLS-1). `AR` holds P and isn't shared; `ARS` is shared and empty. Writes go through `areas_op_*`.
+
+```sql select
+SELECT 1 FROM public.areas WHERE id = {AR}
+```
+
+```sql select_shared
+SELECT 1 FROM public.areas WHERE id = {ARS}
+```
+
+```sql insert
+INSERT INTO public.areas (id, workspace_id, name, created_by)
+VALUES ({AR-new}, {W}, 'Planted', auth.uid())
+```
+
+```sql update
+UPDATE public.areas SET name = 'Renamed' WHERE id = {AR}
+```
+
+```sql delete
+DELETE FROM public.areas WHERE id = {AR}
+```
+
+| persona | select | select_shared | insert | update | delete |
+| --- | --- | --- | --- | --- | --- |
+| owner | ✓ | ✓ | ✗ | ✗ | ✗ |
+| admin | ✗ | ✓ | ✗ | ✗ | ✗ |
+| editor | ✓ | ✓ | ✗ | ✗ | ✗ |
+| viewer | ✓ | ✓ | ✗ | ✗ | ✗ |
+| capped | ✓ | ✓ | ✗ | ✗ | ✗ |
+| member | ✗ | ✓ | ✗ | ✗ | ✗ |
+| outsider | ✗ | ✗ | ✗ | ✗ | ✗ |
+| anon | ✗ | ✗ | ✗ | ✗ | ✗ |
+| app | ✗ | ✗ | ✗ | ✗ | ✗ |
 
 ## Table: notes
 

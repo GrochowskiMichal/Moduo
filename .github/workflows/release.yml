@@ -5,7 +5,13 @@ name: release
 # one commit everywhere:
 #   resolve  the tag's commit is on develop, `checks` passed on a push of it or on the release PR's head
 #            when the merge changed nothing (check-tag.sh; waits for a run still
-#            going) and VERSION equals the tag; anything else is refused (AC7)
+#            going) and VERSION equals the tag; anything else is refused (AC7). It also asks
+#            db-release.ts plan whether a migration or Edge Function changed since the commit
+#            production web serves (else the previous tag)
+#   supabase only then, and only once a founder approved the supabase-production environment:
+#            applies prod's pending migrations and deploys the changed functions, moduo-mcp first
+#            (scripts/release/db-release.ts apply, SF-2). web, mcp and desktop wait for it and
+#            start only when it succeeded or was skipped
 #   web      app.moduo.app, then moduo.app (_deploy-web.yml), with the smoke tests
 #   mcp      mcp.moduo.app, the MCP connector's address (_deploy-mcp-proxy.yml), with its smoke test
 #   desktop  the production desktop build of the checked commit (_desktop-release.yml), built alongside
@@ -50,6 +56,8 @@ jobs:
       sha: ${{ steps.check.outputs.sha }}
       version: ${{ steps.check.outputs.version }}
       desktop: ${{ steps.desktop.outputs.desktop }}
+      supabase: ${{ steps.supabase.outputs.supabase }}
+      base: ${{ steps.supabase.outputs.base }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -93,8 +101,92 @@ jobs:
             echo "Desktop: **skipped** ($reason)." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
-  web:
+      # db-release.ts uses only node: built-ins and a relative import: no bun install.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Does Supabase need a release?
+        id: supabase
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The commit production web serves: the last release whose supabase job got through
+          # (web waits for it), so a release that failed there is planned again. Without it, the
+          # tag before this one (fetch-depth 0 has them all). Read-only: plan never calls Supabase;
+          # which migrations are pending is read from prod by the supabase job itself.
+          live="$(curl -sf --max-time 20 https://app.moduo.app/config.json | jq -r '.build // empty' || true)"
+          # Only a commit hash: a name such as HEAD would resolve to this very commit.
+          if [[ "$live" =~ ^[0-9a-f]{7,40}$ ]] && git rev-parse --verify --quiet "$live^{commit}" > /dev/null &&
+            git merge-base --is-ancestor "$live" "$SHA"; then
+            BASE="$(git rev-parse "$live^{commit}")"
+          else
+            BASE="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$TAG" "$SHA")"
+          fi
+          bun scripts/release/db-release.ts plan --base "$BASE" --head "$SHA"
+
+  supabase:
+    # Prod's database and Edge Functions, before anything that runs against them ships.
     needs: resolve
+    # Job-level, so a release with neither migrations nor function changes skips the job before
+    # its environment asks anyone.
+    if: needs.resolve.outputs.supabase == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # supabase-production: v* tags only, Mike and Maciej as required reviewers. Its approval is
+    # the founder's yes for prod DB writes (AGENTS.md rule 11), and it alone holds the token.
+    environment: supabase-production
+    permissions:
+      contents: read
+    steps:
+      # A job naming a missing environment creates it with no rules, and so runs at once: refuse
+      # unless supabase-production really asks a reviewer and limits where it deploys from, so a
+      # secret added to an auto-created environment can never write to prod unapproved.
+      - name: supabase-production requires a reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          env_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/supabase-production")"
+          reviewers="$(jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' <<< "$env_json")"
+          custom="$(jq -r '.deployment_branch_policy.custom_branch_policies // false' <<< "$env_json")"
+          if [ "${reviewers:-0}" -lt 1 ] || [ "$custom" != true ]; then
+            echo "::error::supabase-production must require a reviewer (Mike, Maciej) and deploy from v* tags only (found $reviewers reviewer(s), custom branch policy: $custom). Fix it in Settings → Environments; nothing was applied."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The commit resolve checked, so a moved tag can't swap in an unchecked one.
+          ref: ${{ needs.resolve.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359 # v3.0.1
+        with:
+          version: 3.4.0
+
+      - name: Apply migrations and deploy functions
+        # The token, here alone: with --remote=<ref> the CLI mints a temporary login role for the
+        # push and ignores SUPABASE_DB_PASSWORD, so no database password is stored.
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          BASE: ${{ needs.resolve.outputs.base }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+        run: bun scripts/release/db-release.ts apply --base "$BASE" --head "$SHA"
+
+  web:
+    needs: [resolve, supabase]
+    # After supabase when it ran; a skipped need would skip this job too without !cancelled().
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.supabase.result == 'success' || needs.supabase.result == 'skipped') }}
     # One production web deploy at a time, shared with deploy-prod.
     concurrency:
       group: deploy-web-production
@@ -108,7 +200,9 @@ jobs:
       label: ${{ github.ref_name }}
 
   mcp:
-    needs: resolve
+    # After supabase, which deploys moduo-mcp (the function mcp.moduo.app fronts) first.
+    needs: [resolve, supabase]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && (needs.supabase.result == 'success' || needs.supabase.result == 'skipped') }}
     # One mcp.moduo.app deploy at a time, shared with deploy-prod.
     concurrency:
       group: deploy-mcp-production
@@ -123,8 +217,12 @@ jobs:
   desktop:
     # Alongside web, not after it: the builds take 8–12 minutes, and publish waits for web's jobs
     # (wait_for_web) so a rolled-back canary still ships no desktop update.
-    needs: resolve
-    if: needs.resolve.outputs.desktop == 'true'
+    # After supabase when it ran, like web.
+    needs: [resolve, supabase]
+    if: >-
+      ${{ !cancelled() && needs.resolve.result == 'success' &&
+      (needs.supabase.result == 'success' || needs.supabase.result == 'skipped') &&
+      needs.resolve.outputs.desktop == 'true' }}
     # Shared with Desktop Release (production): never two production builds at once.
     concurrency:
       group: desktop-release-production

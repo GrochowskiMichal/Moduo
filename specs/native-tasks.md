@@ -181,6 +181,13 @@ Paths are under `apps/native/crates/`. "Ported from" names the TypeScript test w
 | NT-49 | Trash, full page, export, welcome, agent marks | the remaining small surfaces | AC14, AC22 | NT-35 |
 | NT-50 | Import | the importers and their dialog | AC22 | NT-34 |
 | NT-51 | Gate B: parity sweep and measurements | the parity table, drift fixes, final numbers | AC21 | NT-36, NT-37, NT-39, NT-41, NT-42, NT-43, NT-44, NT-45, NT-47, NT-48, NT-49, NT-50 |
+| NT-52 | Detail pane extras: repeat and relations | mount repeat_editor and relations in the pane, wire intents | AC10, AC16 | NT-51 |
+| NT-53 | Mount Timeline with keys and editing | view switch, CenterPane branch, timeline bindings, drag writes | AC8, AC13, AC15 | NT-51 |
+| NT-54 | Places: Templates, Trash, saved views, Import, Export | rail and header entries, intents to commands | AC12, AC14, AC22 | NT-51 |
+| NT-55 | Full page, open by id, welcome, agent panel | ⏎ and task-page keys, deep link entry, welcome, agent panel | AC9, AC14, AC22 | NT-51 |
+| NT-56 | Time: mount, server timer, Pomodoro | time view and report, focus_runs timer, Pomodoro | AC16 | NT-51 |
+| NT-57 | Focus and rail loose ends | Capture and Hand off in Focus, ⇧F, archive and delete confirms | AC8, AC14, AC15 | NT-51 |
+| NT-58 | Board cursor follow and frame cost | the Board column scrolls to the cursor; the List and Board step cost back near Gate A | AC8 | NT-51 |
 
 ## Block briefs
 
@@ -1075,6 +1082,65 @@ Paths are under `apps/native/crates/`. "Ported from" names the TypeScript test w
   - Differences that a person would feel go to Maciej under ❓ Needs you; do not decide them here.
   - This block may spawn fix blocks; add them to this spec's table rather than growing the PR.
 - **Not in this block:** The next module.
+
+### NT-52 · Detail pane extras: repeat and relations
+
+- **Goal:** The detail pane shows the repeat editor (presets, custom rule, history, "this one or all" move dialog) and the Waiting, Blocked by, Blocks and Linked sections, with their intents running as Tasks commands with Undo.
+- **Acceptance criteria:** AC16 (its part), AC10 (its part) — repeat and relations edit from the pane in the running app as in React; dropping a task on the pane links it once.
+- **Tests:** `crates/app/tests/detail_extras.rs` · "Repeat row opens the editor and a preset writes recurrence" · "moving one occurrence asks this one or all" · "add and remove a waiting mark" · "a blocker that makes a cycle is refused before a write" · "a drop on the pane links once". Ported cases already in tasks-ui tests stay green.
+- **Start here:** detail.rs:630 (Repeat row is text only), repeat_editor.rs:34 RepeatIntent, relations.rs:24 RelationIntent, tasks_frame.rs send_edit, tasks_ops.rs run_edit.
+- **Traps:** recurrence writes go through the write plan (Still saving rules); the move dialog's choice is per occurrence.
+- **Not in this block:** Links to notes, events, emails (→ Maciej).
+
+### NT-53 · Mount Timeline with its keys and editing
+
+- **Goal:** The view switch offers Timeline; CenterPane renders timeline_view; the 22 timeline actions bind in the Timeline context; drag, resize, no-date drops and the date keys write with one Undo.
+- **Acceptance criteria:** AC15, AC13, AC8 (their parts) — Timeline reachable from every place that offers it in React; every key in timeline-keys.ts works.
+- **Tests:** `crates/app/tests/timeline_mount.rs` · "the switch shows Timeline and remembers it per place" · one test per key group (move, fold, zoom, today, date, clear-date, fit, late, ⌥ shifts, ⌘A); "a drag writes once with Undo"; hotkeys.rs registry test lists every timeline:: action bound once.
+- **Start here:** tasks_frame.rs:647-668 CenterPane, tasks_board.rs sync_board (pattern), keys.rs timeline actions, timeline-keys.ts:62-112.
+- **Traps:** timeline letters (t, d) collide with List keys: bind in TIMELINE_CONTEXT only; ⇧[ is matched by physical key in React.
+- **Not in this block:** Measurements (NT-51).
+
+### NT-54 · Places: Templates, Trash, saved views, Import, Export
+
+- **Goal:** The rail shows saved views (open, change, rename, reorder, delete) and reaches Templates and Recently deleted; the view header has the export menu; the import dialog opens from where React opens it; each intent runs its command.
+- **Acceptance criteria:** AC12 (saved views), AC14 (trash), AC22 (templates, export, import) — each reachable and working in the app.
+- **Tests:** `crates/app/tests/places_mount.rs` · "save the current place as a view and reopen it" · "reorder views persists" · "apply a template creates its tasks" · "save as template from the detail header" · "restore from trash with Undo, delete for good" · "import a CSV shows progress and Undo removes the whole import" · "export writes the shown rows".
+- **Start here:** saved_views.rs:21, templates_view.rs:23, template_editor.rs, trash_view.rs:28, import_dialog.rs:36, export_menu.rs:18; commands templates_cmds.rs, trash_cmds.rs, import_cmds.rs:384; rail.rs:3.
+- **Traps:** no new top-level routes (AGENTS rule 7): places live inside Tasks as in React. → Maciej only if placement differs from React.
+- **Not in this block:** Sharing a view or a template.
+
+### NT-55 · Full page, open by id, welcome, agent panel, Enter
+
+- **Goal:** ⏎ opens the cursor's task as the full page; Esc ⌘[ close and ↑k ↓j walk; a task opens by id or handle (from ⌘K and an in-app link) with reveal, gone and private; the welcome dialog shows once; the agent mark and session panel show on a task.
+- **Acceptance criteria:** AC9 (open by id), AC22 (full page, welcome), AC14 (its part).
+- **Tests:** `crates/app/tests/page_and_links.rs` · "Enter opens the full page; Esc and ⌘[ close" · "↑ and ↓ walk the view's order" · "MOD-142 reveals the row in its project and unfolds its group" · "a deleted id says gone" · "welcome shows once per person"; hotkeys registry test: tasks.open and task-page.* bound.
+- **Start here:** keys.rs OpenTask/task_page actions, list_actions.rs:51, full_page.rs:24, tasks-core deep_link.rs, welcome.rs:31, agent_session.rs.
+- **Not in this block:** Opening from system notifications.
+
+### NT-56 · Time: mount, server timer, Pomodoro
+
+- **Goal:** Time entries and the report sheet are reachable (detail Tracked row, report from the view header); the timer starts and stops on the server through the focus_runs ops so web and native see the same running timer; Focus has a silent Pomodoro (if Maciej keeps it in scope).
+- **Acceptance criteria:** AC16 (its part) — validator NT-41 B1 and B2 closed.
+- **Tests:** `crates/tasks-commands/tests/time_server.rs` · "start writes a focus run and a second device sees it" · "stop closes the run and adds the entry once" · "app restart keeps the running timer"; `crates/app/tests/time_mount.rs` · "add, edit, remove an entry with Undo" · "report totals match the React fixture"; Pomodoro phase tests ported from focus-view tests.
+- **Start here:** time_cmds.rs:92-138, time_view.rs:26, focus-view.tsx:893, the focus_runs ops in supabase/functions (read only; no new migration expected — if one is needed, ask first).
+- **Traps:** Supabase writes ask first (rule 11).
+
+### NT-57 · Focus and rail loose ends
+
+- **Goal:** Focus Capture (C) and Hand off (W) open their surfaces; ⇧F "Focus on this" works from the List; Archive… asks Keep or Move for open tasks and Delete… confirms, as in React.
+- **Acceptance criteria:** AC15, AC8, AC14 (their parts); validator NT-34 confirm item closed.
+- **Tests:** `crates/app/tests/focus_rail.rs` · "C in Focus opens capture into the queue" · "W hands off and shows the between state" · "⇧F on a row makes it the Now card" · "Delete project asks first; Cancel writes nothing" · "Archive with open tasks offers Keep and Move".
+- **Start here:** tasks_ops.rs run_structure F::Capture/HandOff, run_rail :289-290, hotkeys.rs focus.*.
+
+### NT-58 · Board cursor follow and frame cost
+
+- **Goal:** Moving the cursor on the Board scrolls its column so the card stays on screen, as the List does. The per-step cost of scrolling and cursor moves in the List and Board, which doubled between Gate A and Gate B, comes back near Gate A.
+- **Acceptance criteria:** AC8 (its part): the Board cursor is always visible. The List bench's scroll step and ↓ press are within 25% of Gate A's (3.95 ms and 4.13 ms median).
+- **Tests:** `crates/tasks-ui/tests/board.rs` · "200 ↓ presses keep the cursor's card on screen". `benches/list.rs` and `benches/board.rs` give the numbers in the PR.
+- **Start here:** `crates/tasks-ui/src/board.rs` (cursor moves; no scroll to the cursor). For the List, profile `benches/list.rs` against the Gate A commit: `git log` from NT-16 onward on `list*.rs`, `row.rs` and `facts.rs`. The NT-43 Blocked marker and NT-31 selection are the likely suspects.
+- **Traps:** a cursor-follow scroll must not fight a scroll the person makes with the wheel. Measure against a release build only.
+- **Not in this block:** New features.
 
 ## Out of scope
 

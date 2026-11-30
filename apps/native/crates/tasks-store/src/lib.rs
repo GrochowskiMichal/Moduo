@@ -3,5 +3,9 @@
 
 pub mod device_copy;
 pub mod live;
+pub mod ops;
 pub mod reads;
 pub mod store;
+pub mod structure;
+pub mod templates;
+pub mod time;

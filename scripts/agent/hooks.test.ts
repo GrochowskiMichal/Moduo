@@ -28,6 +28,7 @@ describe(".claude/hooks", () => {
       "guard-git",
       "guard-release",
       "guard-prod-db",
+      "guard-mcp-writes",
       "guard-glob",
       "guard-lane",
       "session-start",
