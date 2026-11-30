@@ -96,13 +96,15 @@ describe("Catch up's list (CV-11)", () => {
     expect(ids(catchup).sort()).toEqual([uuid(101), uuid(102)].sort());
   });
 
-it("Done names the message it showed; an item that moved past it comes back", async () => {
+  it("Done names the message it showed; an item that moved past it comes back", async () => {
     const { server, catchup, m1 } = setup();
     catchup.watch();
     await settle();
     // Someone replies while the list still shows m1: the server moves the item on.
     const m3 = server.post(uuid(3), C);
-    server.catchup = server.catchup.map((i) => (i.id === uuid(101) ? { ...i, messageId: m3.id } : i));
+    server.catchup = server.catchup.map((i) =>
+      i.id === uuid(101) ? { ...i, messageId: m3.id } : i,
+    );
     expect(await catchup.done([uuid(101)])).toEqual({ ok: true });
     expect(server.doneSeen).toEqual([[{ id: uuid(101), seenMessageId: m1.id }]]);
     await settle();

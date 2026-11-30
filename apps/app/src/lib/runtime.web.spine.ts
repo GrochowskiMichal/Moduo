@@ -521,10 +521,12 @@ export const webSpine: SpineRuntime = {
     );
   },
 
-  async markAllNotificationsRead({ workspaceId }) {
+  async markAllNotificationsRead({ workspaceId, asOf }) {
     await runRpc(
       supabaseClient.rpc("notifications_op_mark_all_read", {
         p_workspace_id: workspaceId,
+        // Sent only when named: an older database knows no p_as_of.
+        ...(asOf ? { p_as_of: asOf } : {}),
       }),
     );
   },

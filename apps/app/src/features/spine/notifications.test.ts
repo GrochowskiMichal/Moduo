@@ -12,9 +12,9 @@ import {
   notificationDeepLink,
   notificationDeepLinkNoun,
   type NotificationItem,
+  notificationsSeenThrough,
   notificationSubject,
   notificationSummary,
-  notificationsSeenThrough,
   partitionBySource,
   unnamedTaskTargets,
   unreadCount,
@@ -768,7 +768,7 @@ describe("notificationsSeenThrough", () => {
   it("is the newest spine row shown, its server stamp kept to the microsecond", () => {
     const rows = [
       item({ id: "a", createdAt: "2026-11-30T10:00:00.123456+00:00" }),
-      item({ id: "b", createdAt: "2026-11-30T10:00:00.1235+00:00" }),
+      item({ id: "b", createdAt: "2026-11-30T10:00:00.1234+00:00" }),
       item({ id: "c", createdAt: "2026-11-30T09:59:59+00:00" }),
       item({ id: "d", createdAt: "2026-12-01T00:00:00+00:00", source: "workspace" }),
     ];
@@ -779,7 +779,9 @@ describe("notificationsSeenThrough", () => {
   it("is null when the bell shows no spine row", () => {
     expect(notificationsSeenThrough([])).toBeNull();
     expect(
-      notificationsSeenThrough([item({ id: "d", createdAt: "2026-12-01T00:00:00Z", source: "workspace" })]),
+      notificationsSeenThrough([
+        item({ id: "d", createdAt: "2026-12-01T00:00:00Z", source: "workspace" }),
+      ]),
     ).toBeNull();
   });
 });

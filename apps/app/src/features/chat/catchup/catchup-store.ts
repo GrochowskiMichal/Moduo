@@ -188,13 +188,19 @@ export class CatchupStore {
     this.notify();
   }
 
-  /** Done (Space, "Done all in this conversation"): hidden at once; returns what the server closed. */
+  /**
+   * Done (Space, "Done all in this conversation"): hidden at once. Each item
+   * names the message it was shown on, so one that moved on meanwhile (a new
+   * reply in its chain) stays open and shows again once the list re-reads.
+   */
   async done(ids: readonly string[]): Promise<ChatWriteResult> {
     if (ids.length === 0) return { ok: true };
+    const shown = new Map(this.items.map((i) => [i.id, i.messageId]));
+    const items = ids.map((id) => ({ id, seenMessageId: shown.get(id) ?? null }));
     for (const id of ids) this.hidden.add(id);
     this.notify();
-    for (let i = 0; i < ids.length; i += OP_MAX) {
-      const res = await this.transport.catchupDone(ids.slice(i, i + OP_MAX));
+    for (let i = 0; i < items.length; i += OP_MAX) {
+      const res = await this.transport.catchupDone(items.slice(i, i + OP_MAX));
       if (res.error) {
         for (const id of ids) this.hidden.delete(id);
         this.notify();
@@ -203,7 +209,12 @@ export class CatchupStore {
         return writeResult(res.error);
       }
     }
-    void this.load();
+    // Un-hide after a read that started after the write: what the server kept
+    // open (it moved past what was shown) comes back, on its newest message.
+    if (this.watchers > 0) await this.loadFresh();
+    else this.stale = true;
+    for (const id of ids) this.hidden.delete(id);
+    this.notify();
     return { ok: true };
   }
 

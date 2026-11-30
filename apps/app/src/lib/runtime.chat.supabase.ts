@@ -366,9 +366,14 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         return ok(mapRows(data, mapCatchupItem));
       }),
 
-    catchupDone: (ids) =>
+    catchupDone: (items) =>
       attempt(async () => {
-        const { data, error } = await db().rpc("chat_op_catchup_done", { p_item_ids: [...ids] });
+        // The seen messages go only when one is named: all-null is the old call.
+        const seen = items.map((i) => i.seenMessageId);
+        const { data, error } = await db().rpc("chat_op_catchup_done", {
+          p_item_ids: items.map((i) => i.id),
+          ...(seen.some((s) => s !== null) ? { p_seen_message_ids: seen } : {}),
+        });
         return error ? bad(chatError(error)) : ok(Number(data) || 0);
       }),
 
