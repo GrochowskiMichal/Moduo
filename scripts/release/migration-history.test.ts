@@ -104,6 +104,28 @@ describe("planRepair", () => {
     expect(checked.expectedVersions).toEqual(["20260606120000", "20260628140000"]);
   });
 
+  it("a file sharing its name with one prod already has under the repo's version stays pending", () => {
+    // Validator, SF-1: the name only counts when prod's row belongs to no repo file.
+    const prod = [prodRow("20260101000000", "fix_rls")];
+    const repo = repoFiles("20260101000000_fix_rls", "20261201000000_fix_rls");
+    const plan = planRepair({ prod, repo, checks: {} });
+    expect(versions(plan.insert)).toEqual([]);
+    expect(versions(plan.pending)).toEqual(["20261201000000"]);
+    expect(plan.expectedVersions).toEqual(["20260101000000"]);
+  });
+
+  it("a prod-only name that two repo files share needs a check for both", () => {
+    const prod = [prodRow("20260101000000", "dup")];
+    const repo = repoFiles("20260102000000_dup", "20260103000000_dup");
+    const plan = planRepair({ prod, repo, checks: {} });
+    expect(versions(plan.insert)).toEqual([]);
+    expect(plan.unmatched.map((u) => [u.file.version, u.check])).toEqual([
+      ["20260102000000", "missing"],
+      ["20260103000000", "missing"],
+    ]);
+    expect(plan.ready).toBe(false);
+  });
+
   it("refuses when a catalog check is missing or fails", () => {
     const prod = [prodRow("20260101000000", "something_else")];
     const repo = repoFiles("20261009210000_api_key_expiry");

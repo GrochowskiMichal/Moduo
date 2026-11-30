@@ -35,18 +35,40 @@ export function parseRepoFile(fileName: string): RepoFile {
   return { version: m[1], name: m[2] };
 }
 
-/** Where a repo file stands against prod: on it under its own version or another, not yet, or unknown. */
+/**
+ * Where a repo file stands against prod: on it under its own version or another, not yet, or
+ * unknown. `claims` counts, per name of a prod row no repo file owns by version, the repo files
+ * not on prod by version that carry it: only a single claim is a rename, more need a check.
+ */
 function classify(
   f: RepoFile,
   prodVersions: Set<string>,
-  prodNames: Set<string>,
+  claims: Map<string, number>,
   checks: Record<string, boolean>,
 ): "applied" | "renamed" | "pending" | Check {
   if (prodVersions.has(f.version)) return "applied";
-  if (prodNames.has(f.name)) return "renamed";
-  if (f.version >= CUTOFF) return "pending";
+  const claimed = claims.get(f.name) ?? 0;
+  if (claimed === 1) return "renamed";
+  if (claimed === 0 && f.version >= CUTOFF) return "pending";
   if (checks[f.name] === true) return "pass";
   return checks[f.name] === false ? "fail" : "missing";
+}
+
+/** Per name of a prod row no repo file owns by version: the repo files off prod that carry it. */
+function countClaims(
+  prod: ProdRow[],
+  repo: RepoFile[],
+  prodVersions: Set<string>,
+  repoVersions: Set<string>,
+): Map<string, number> {
+  const prodOnlyNames = new Set(
+    prod.filter((r) => !repoVersions.has(r.version)).map((r) => r.name),
+  );
+  const claims = new Map<string, number>();
+  for (const f of repo)
+    if (!prodVersions.has(f.version) && prodOnlyNames.has(f.name))
+      claims.set(f.name, (claims.get(f.name) ?? 0) + 1);
+  return claims;
 }
 
 export function planRepair({
@@ -59,8 +81,8 @@ export function planRepair({
   checks: Record<string, boolean>;
 }): Plan {
   const prodVersions = new Set(prod.map((r) => r.version));
-  const prodNames = new Set(prod.map((r) => r.name));
   const repoVersions = new Set(repo.map((f) => f.version));
+  const claims = countClaims(prod, repo, prodVersions, repoVersions);
   const plan: Plan = {
     remove: [],
     insert: [],
@@ -71,7 +93,7 @@ export function planRepair({
   };
   const left = new Set<string>();
   for (const f of repo) {
-    const kind = classify(f, prodVersions, prodNames, checks);
+    const kind = classify(f, prodVersions, claims, checks);
     if (kind === "applied") continue;
     if (kind === "pending") plan.pending.push(f);
     if (kind !== "renamed" && kind !== "pending") plan.unmatched.push({ file: f, check: kind });
@@ -89,7 +111,7 @@ export function fingerprint(rows: ProdRow[]): string {
     a.version < b.version ? -1 : a.version > b.version ? 1 : 0,
   );
   return createHash("md5")
-    .update(sorted.map((r) => `${r.version}:${r.name}`).join(","))
+    .update(sorted.map((r) => `${r.version}:${r.name ?? ""}`).join(","))
     .digest("hex");
 }
 
@@ -105,8 +127,9 @@ export function renderRepairSql(plan: Plan, prod: ProdRow[]): string {
   const t = "supabase_migrations.schema_migrations";
   const sql = [
     "begin;",
+    `lock table ${t} in exclusive mode;`,
     `do $$ begin
-  if (select md5(string_agg(version || ':' || name, ',' order by version)) from ${t}) is distinct from ${q(fingerprint(prod))} then
+  if (select md5(string_agg(version || ':' || coalesce(name, ''), ',' order by version)) from ${t}) is distinct from ${q(fingerprint(prod))} then
     raise exception 'schema_migrations changed since the plan';
   end if;
 end $$;`,
@@ -124,6 +147,9 @@ end $$;`,
     `do $$ begin
   if (select count(*) from ${t}) <> ${plan.expectedVersions.length} then
     raise exception 'expected ${plan.expectedVersions.length} rows after the repair';
+  end if;
+  if (select string_agg(version, ',' order by version) from ${t}) is distinct from ${q(plan.expectedVersions.join(","))} then
+    raise exception 'the versions after the repair are not the planned ones';
   end if;
 end $$;`,
     "commit;",
@@ -153,6 +179,15 @@ if (import.meta.main) {
     process.exit(2);
   }
   const prod: ProdRow[] = JSON.parse(fs.readFileSync(prodPath, "utf8"));
+  // An empty list is a failed or mis-scoped read, never a prod with no history.
+  if (
+    !Array.isArray(prod) ||
+    prod.length === 0 ||
+    prod.some((r) => typeof r?.version !== "string")
+  ) {
+    console.error(`--prod ${prodPath}: expected a non-empty array of {version, name}`);
+    process.exit(2);
+  }
   const dir = arg("--migrations") ?? "supabase/migrations";
   const repo = fs
     .readdirSync(dir)
@@ -171,8 +206,22 @@ if (import.meta.main) {
     console.log(
       `prod-only: ${d.prodOnly.length}\n${list(d.prodOnly)}\npending: ${d.pending.length}\n${list(d.pending)}`,
     );
-    process.exit(d.ok ? 0 : 1);
+    process.exitCode = d.ok ? 0 : 1;
+  } else if (cmd === "plan" || cmd === "render-sql") {
+    runPlan(cmd, prod, repo, checks, list);
+  } else {
+    console.error(`unknown command: ${cmd}`);
+    process.exitCode = 2;
   }
+}
+
+function runPlan(
+  cmd: "plan" | "render-sql",
+  prod: ProdRow[],
+  repo: RepoFile[],
+  checks: Record<string, boolean>,
+  list: (rows: { version: string; name: string }[]) => string,
+) {
   const plan = planRepair({ prod, repo, checks });
   if (cmd === "plan") {
     console.log(`remove: ${plan.remove.length}\n${plan.remove.map((v) => `  ${v}`).join("\n")}`);
@@ -187,17 +236,13 @@ if (import.meta.main) {
     console.log(
       `expected rows after repair: ${plan.expectedVersions.length}\nready: ${plan.ready}`,
     );
-    process.exit(plan.ready ? 0 : 1);
+    process.exitCode = plan.ready ? 0 : 1;
+    return;
   }
-  if (cmd === "render-sql") {
-    try {
-      process.stdout.write(renderRepairSql(plan, prod));
-    } catch (e) {
-      console.error((e as Error).message);
-      process.exit(1);
-    }
-    process.exit(0);
+  try {
+    process.stdout.write(renderRepairSql(plan, prod));
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 1;
   }
-  console.error(`unknown command: ${cmd}`);
-  process.exit(2);
 }
