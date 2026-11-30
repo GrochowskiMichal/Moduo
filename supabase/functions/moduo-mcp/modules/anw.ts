@@ -119,31 +119,9 @@ export const anwConnectorModule: ConnectorModule = {
         required: ["question"],
       },
       handler: async (args, ctx: ToolContext) => {
-        const question = required(args, "question");
-        const to = typeof args?.addressed_to === "string" ? args.addressed_to.trim() : "";
-        if (to && !UUID.test(to)) throw new Error("addressed_to must be the member's user id.");
-        const type = typeof args?.entity_type === "string" ? args.entity_type.trim() : "";
-        const id = typeof args?.entity_id === "string" ? args.entity_id.trim() : "";
-        if (Boolean(type) !== Boolean(id)) throw new Error("Give both entity_type and entity_id, or neither.");
-        if (id && !UUID.test(id)) throw new Error("entity_id must be the item's uuid.");
-        const options = args?.options;
-        if (options != null && (!Array.isArray(options) || options.some((o) => typeof o !== "string"))) {
-          throw new Error("options must be a list of 2–4 texts.");
-        }
-        const def = args?.default_option;
-        if (def != null && !(typeof def === "number" && Number.isInteger(def))) {
-          throw new Error("default_option must be an option's number.");
-        }
-        const due = typeof args?.due_at === "string" ? args.due_at.trim() : "";
-        if (due && Number.isNaN(Date.parse(due))) throw new Error("due_at must be an ISO 8601 time.");
         const { data, error } = await ctx.db.rpc("anw_op_ask", {
           p_workspace_id: ctx.key.workspaceId,
-          p_question: question,
-          ...(to ? { p_addressed_to: to } : {}),
-          ...(Array.isArray(options) ? { p_options: options } : {}),
-          ...(def != null ? { p_default_option: def } : {}),
-          ...(due ? { p_due_at: due } : {}),
-          ...(id ? { p_entity_type: type, p_entity_id: id } : {}),
+          ...askArgs(args),
         });
         if (error) throw new Error(error.message);
         return { question: questionOut(data as Row) };
@@ -171,6 +149,44 @@ export const anwConnectorModule: ConnectorModule = {
     },
   ],
 };
+
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+function askItem(args: Record<string, unknown>): Record<string, string> {
+  const type = text(args?.entity_type);
+  const id = text(args?.entity_id);
+  if (Boolean(type) !== Boolean(id)) throw new Error("Give both entity_type and entity_id, or neither.");
+  if (id && !UUID.test(id)) throw new Error("entity_id must be the item's uuid.");
+  return id ? { p_entity_type: type, p_entity_id: id } : {};
+}
+
+function askChoices(args: Record<string, unknown>): Record<string, unknown> {
+  const options = args?.options;
+  if (options != null && (!Array.isArray(options) || options.some((o) => typeof o !== "string"))) {
+    throw new Error("options must be a list of 2–4 texts.");
+  }
+  const def = args?.default_option;
+  if (def != null && !(typeof def === "number" && Number.isInteger(def))) {
+    throw new Error("default_option must be an option's number.");
+  }
+  return { ...(Array.isArray(options) ? { p_options: options } : {}), ...(def != null ? { p_default_option: def } : {}) };
+}
+
+/** anw_ask's arguments, checked, as anw_op_ask takes them (only what was given). */
+function askArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const question = required(args, "question");
+  const to = text(args?.addressed_to);
+  if (to && !UUID.test(to)) throw new Error("addressed_to must be the member's user id.");
+  const due = text(args?.due_at);
+  if (due && Number.isNaN(Date.parse(due))) throw new Error("due_at must be an ISO 8601 time.");
+  return {
+    p_question: question,
+    ...(to ? { p_addressed_to: to } : {}),
+    ...askChoices(args),
+    ...(due ? { p_due_at: due } : {}),
+    ...askItem(args),
+  };
+}
 
 /** A question as the D.I. reads it. */
 function questionOut(q: Row) {

@@ -49,32 +49,56 @@ describe("QuestionMessage", () => {
     // Nora's reply "2" picked Monday.
     rerender(
       <QuestionMessage
-        question={{ ...base, state: "answered", answer: "Monday", answerOption: 2, answeredBy: NORA, answeredAt: "2026-12-01T10:00:00Z" }}
+        question={{
+          ...base,
+          state: "answered",
+          answer: "Monday",
+          answerOption: 2,
+          answeredBy: NORA,
+          answeredAt: "2026-12-01T10:00:00Z",
+        }}
         nameOf={nameOf}
         selfId="u-mike"
       />,
     );
     expect(screen.getByText("Asks Nora Ng:", { exact: false })).toBeTruthy();
-    const picked = screen.getAllByRole("listitem").filter((li) => li.getAttribute("aria-current") === "true");
+    const picked = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.getAttribute("aria-current") === "true");
     expect(picked.map((li) => li.textContent)).toEqual(["2.Monday"]);
     expect(outcome()).toBe("Nora Ng answered: 2. Monday");
 
     // A free-text answer picks no option.
     rerender(
       <QuestionMessage
-        question={{ ...base, state: "answered", answer: "Thursday works", answerOption: null, answeredBy: NORA, answeredAt: "2026-12-01T10:00:00Z" }}
+        question={{
+          ...base,
+          state: "answered",
+          answer: "Thursday works",
+          answerOption: null,
+          answeredBy: NORA,
+          answeredAt: "2026-12-01T10:00:00Z",
+        }}
         nameOf={nameOf}
         selfId="u-mike"
       />,
     );
-    expect(screen.getAllByRole("listitem").some((li) => li.getAttribute("aria-current"))).toBe(false);
+    expect(screen.getAllByRole("listitem").some((li) => li.getAttribute("aria-current"))).toBe(
+      false,
+    );
     expect(outcome()).toBe("Nora Ng answered: Thursday works");
   });
 
   it("past due shows the default taken, or that it expired (AC17)", () => {
     const { rerender } = render(
       <QuestionMessage
-        question={{ ...base, state: "defaulted", answer: "Monday", answerOption: 2, answeredAt: "2026-12-01T10:00:00Z" }}
+        question={{
+          ...base,
+          state: "defaulted",
+          answer: "Monday",
+          answerOption: 2,
+          answeredAt: "2026-12-01T10:00:00Z",
+        }}
         nameOf={nameOf}
         selfId={NORA}
       />,
@@ -82,7 +106,13 @@ describe("QuestionMessage", () => {
     expect(outcome()).toBe("No reply in time · took the default: 2. Monday");
     rerender(
       <QuestionMessage
-        question={{ ...base, options: null, defaultOption: null, state: "expired", answeredAt: "2026-12-01T10:00:00Z" }}
+        question={{
+          ...base,
+          options: null,
+          defaultOption: null,
+          state: "expired",
+          answeredAt: "2026-12-01T10:00:00Z",
+        }}
         nameOf={nameOf}
         selfId={NORA}
       />,

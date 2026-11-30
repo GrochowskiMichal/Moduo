@@ -4,9 +4,9 @@
  * Supabase-direct on both surfaces.
  */
 
-import { runRpc, untypedDb } from "./runtime.db";
 import { normalizeAnwQuestionState, normalizeAnwTopicType } from "@contracts/vocabularies";
 
+import { runRpc, untypedDb } from "./runtime.db";
 import type { AnwQuestion, AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 

@@ -29,6 +29,11 @@ CREATE INDEX IF NOT EXISTS chat_messages_anw_ref
 
 DO $do$
 BEGIN
+  -- ANW-8 (stamped earlier) may have added it for proposals only: widen it.
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_messages_anw_ref_check'
+              AND pg_get_constraintdef(oid) NOT LIKE '%question%') THEN
+    ALTER TABLE public.chat_messages DROP CONSTRAINT chat_messages_anw_ref_check;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_messages_anw_ref_check') THEN
     -- ANW_REF_TYPES (supabase/functions/_shared/contracts/vocabularies.ts).
     ALTER TABLE public.chat_messages ADD CONSTRAINT chat_messages_anw_ref_check CHECK (
@@ -174,14 +179,15 @@ CREATE OR REPLACE FUNCTION public.anw__question_touch(p_message_id uuid)
   SET search_path = ''
 AS $$
 DECLARE
-  v_prev text := coalesce(current_setting('share.bypass', true), '');
+  v_bypass text;
 BEGIN
   IF p_message_id IS NULL THEN
     RETURN;
   END IF;
+  v_bypass := current_setting('share.bypass', true);
   PERFORM set_config('share.bypass', '1', true);
   UPDATE public.chat_messages SET updated_at = clock_timestamp() WHERE id = p_message_id;
-  PERFORM set_config('share.bypass', v_prev, true);
+  PERFORM set_config('share.bypass', coalesce(v_bypass, ''), true);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__question_touch(uuid) FROM PUBLIC, anon, authenticated;
@@ -305,6 +311,9 @@ BEGIN
      AND NOT public.perm_can_see_entity(p_workspace_id, p_entity_type, p_entity_id) THEN
     RAISE EXCEPTION 'That item isn''t there.' USING ERRCODE = 'P0002';
   END IF;
+  IF p_entity_id IS NOT NULL AND NOT public.can_access(p_entity_type, p_entity_id, 'view', v_to) THEN
+    RAISE EXCEPTION 'They can''t see that item; ask about it someone who can.' USING ERRCODE = '22023';
+  END IF;
 
   INSERT INTO public.anw_questions
     (workspace_id, di_id, asked_by, addressed_to, entity_type, entity_id, question, options,
@@ -413,6 +422,9 @@ BEGIN
     RETURN NULL;
   END IF;
   v_text := btrim(coalesce(NEW.body_text, ''));
+  IF v_text = '' THEN
+    RETURN NULL;
+  END IF;
   v_pick := public.anw__question_pick(v_q.options, v_text);
   UPDATE public.anw_questions
      SET state = 'answered',

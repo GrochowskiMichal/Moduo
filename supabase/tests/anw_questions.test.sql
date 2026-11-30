@@ -224,6 +224,8 @@ BEGIN
   PERFORM test.ok(v LIKE '22023 %', pfx || 'a due time in the past is refused', v);
   v := test.ask('KN', 'About M''s task?', test.id('M'), NULL, NULL, NULL, 'task', test.id('T2'));
   PERFORM test.ok(v = 'P0002 That item isn''t there.', pfx || 'never about an item its person can''t see', v);
+  v := test.ask('KM', 'About my task?', test.id('N'), NULL, NULL, NULL, 'task', test.id('T2'));
+  PERFORM test.ok(v LIKE '22023 They can''t see that item%', pfx || 'never asks someone about an item they can''t see', v);
   v := test.ask('KM', 'Outsider?', gen_random_uuid());
   PERFORM test.ok(v LIKE '22023 %', pfx || 'only a member is asked', v);
   v := test.value_as('M', format($q$SELECT public.anw_op_ask(%L, 'By hand?')::text$q$, test.id('W')));

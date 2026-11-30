@@ -26,7 +26,9 @@ export function questionOutcome(q: AnwQuestion, nameOf: (id: string) => string):
     case "cancelled":
       return "Cancelled";
     default: {
-      const how = q.options ? `Reply with 1–${q.options.length} or your own answer` : "Reply to answer";
+      const how = q.options
+        ? `Reply with 1–${q.options.length} or your own answer`
+        : "Reply to answer";
       return q.dueAt ? `${how} · due ${formatStamp(q.dueAt)}` : how;
     }
   }
@@ -43,7 +45,11 @@ export function QuestionMessage({
 }) {
   const to = question.addressedTo === selfId ? "you" : nameOf(question.addressedTo);
   return (
-    <div data-slot="anw-question" data-state={question.state} className="min-w-0 text-md leading-normal">
+    <div
+      data-slot="anw-question"
+      data-state={question.state}
+      className="min-w-0 text-md leading-normal"
+    >
       <p className="break-words">
         <span className="text-muted-foreground">Asks {to}: </span>
         {question.question}
@@ -61,7 +67,9 @@ export function QuestionMessage({
               >
                 <span className="text-muted-foreground tabular-nums">{i + 1}.</span>
                 <span className="min-w-0 break-words">{label}</span>
-                {picked ? <Check className="size-icon-xs shrink-0 self-center" aria-label="picked" /> : null}
+                {picked ? (
+                  <Check className="size-icon-xs shrink-0 self-center" aria-label="picked" />
+                ) : null}
               </li>
             );
           })}

@@ -556,23 +556,7 @@ export function MessageRow({
             />
           ) : null}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
-          {editor ??
-            (message.anwRefType === "question" && message.anwRefId ? (
-              // ANW-11: a D.I.'s question draws as its card (options, answer).
-              <QuestionCard
-                questionId={message.anwRefId}
-                version={message.updatedAt}
-                nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}
-                selfId={ctx.selfId}
-                fallback={<MessageBody message={message} ctx={ctx} />}
-              />
-            ) : (
-              <MessageBody
-                message={message}
-                ctx={ctx}
-                className={pending ? "opacity-60" : undefined}
-              />
-            ))}
+          {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}
@@ -608,6 +592,30 @@ export function MessageRow({
       </div>
     </div>
   );
+}
+
+/** A message's words; a D.I.'s question draws as its card (ANW-11: options, answer). */
+function MessageContent({
+  message,
+  ctx,
+  pending,
+}: {
+  message: ChatMessage;
+  ctx: BodyContext;
+  pending: boolean;
+}) {
+  if (message.anwRefType === "question" && message.anwRefId) {
+    return (
+      <QuestionCard
+        questionId={message.anwRefId}
+        version={message.updatedAt}
+        nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}
+        selfId={ctx.selfId}
+        fallback={<MessageBody message={message} ctx={ctx} />}
+      />
+    );
+  }
+  return <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />;
 }
 
 /** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */
