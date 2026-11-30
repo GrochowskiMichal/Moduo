@@ -97,6 +97,38 @@ pub enum TaskEdit {
         scheduled_at: Option<String>,
         recurrence: Option<serde_json::Value>,
     },
+    /// The task's repeat rule, or None to stop (NT-52): a field write with Undo.
+    SetRepeat {
+        id: String,
+        rule: Option<serde_json::Value>,
+    },
+    /// "Just this one": this occurrence's due day moves, the rule stays.
+    MoveOccurrence {
+        id: String,
+        due_on: String,
+    },
+    /// Waiting on a typed note, and its removal.
+    AddWaiting {
+        id: String,
+        label: String,
+    },
+    RemoveWaiting {
+        entry_id: String,
+    },
+    /// A blocker → this task edge, and its removal.
+    AddBlocker {
+        id: String,
+        blocker_id: String,
+    },
+    RemoveBlocker {
+        id: String,
+        blocker_id: String,
+    },
+    /// A task-to-task link (the spine's).
+    Link {
+        id: String,
+        other_id: String,
+    },
 }
 
 /// Where edits are reported.

@@ -96,3 +96,46 @@ pub async fn comment_op(
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+
+/// A repeat's cycles, newest first (`tasks_op_history`, `taskCyclesFromJson`); empty when it
+/// can't be read.
+pub async fn read_history(
+    client: Client,
+    workspace: String,
+    task_id: String,
+) -> Vec<moduo_tasks_core::repeat_history::TaskCycle> {
+    use moduo_tasks_core::repeat_history::{CycleKind, TaskCycle};
+    let data = client
+        .rpc::<Value>(
+            "tasks_op_history",
+            json!({ "p_workspace_id": workspace, "p_task_id": task_id }),
+        )
+        .await
+        .unwrap_or(Value::Null);
+    let mut out: Vec<TaskCycle> = data
+        .as_array()
+        .map(|a| a.as_slice())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|e| {
+            let kind = match e.get("kind")?.as_str()? {
+                "done" => CycleKind::Done,
+                "skipped" => CycleKind::Skipped,
+                _ => return None,
+            };
+            Some(TaskCycle {
+                kind,
+                at: s(e, "at")?,
+                cycle: s(e, "cycle"),
+                by: s(e, "by"),
+                my_seconds: e
+                    .get("my_seconds")
+                    .and_then(Value::as_i64)
+                    .filter(|n| *n > 0)
+                    .unwrap_or(0),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.at.cmp(&a.at));
+    out
+}

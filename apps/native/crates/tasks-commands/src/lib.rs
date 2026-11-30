@@ -14,6 +14,7 @@
 
 mod activity;
 mod bulk;
+mod detail_cmds;
 mod drop;
 mod import_cmds;
 mod notify;
@@ -38,6 +39,7 @@ use jiff::tz::TimeZone;
 use moduo_tasks_store::store::{Store, TasksServer};
 
 pub use bulk::BulkWriteOptions;
+pub use detail_cmds::DetailOp;
 pub use drop::{undo_write, UndoWrite};
 pub use import_cmds::{ImportHandle, ImportOp, ImportRows, IMPORT_RPCS};
 pub use moduo_tasks_core::importers::run::ImportPeople;
