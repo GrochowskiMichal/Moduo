@@ -272,3 +272,47 @@ describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from nativ
     expect(code(rollout)).toContain("bundle-revoked:$CHANNEL");
   });
 });
+
+// SF-4 review follow-ups (validator, 2026-11-30).
+describe("SF-4 guards", () => {
+  it("production is never signed with the staging key", () => {
+    const key = /MODUO_OTA_KEY:\s*(.+)$/m.exec(code(job(publishBundle, "build")))?.[1] ?? "";
+    expect(key).toContain("inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION");
+    // An unset production secret must not fall through to the staging one.
+    expect(key).not.toMatch(/MODUO_OTA_KEY_PRODUCTION\s*\|\|\s*secrets\.MODUO_OTA_KEY_STAGING/);
+    expect(key).toMatch(/inputs\.channel == 'staging' && secrets\.MODUO_OTA_KEY_STAGING/);
+  });
+
+  it("stamps the bundle build from the commit's time, the same in the native build", () => {
+    expect(code(job(publishBundle, "build"))).toContain(
+      'MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"',
+    );
+    for (const name of ["build-mac", "build-windows"]) {
+      expect(job(desktopRelease, name)).toContain(
+        'MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"',
+      );
+    }
+    expect(code(publishBundle)).not.toContain("date +%s");
+  });
+
+  it("publishes nothing when the pointer is at or past the build, and stops on a failed read", () => {
+    const publish = code(job(publishBundle, "publish"));
+    const check = publish.search(/-le "\$CURRENT"/);
+    const firstPut = publish.search(/r2 object put[^\n]*bundles\//);
+    expect(check).toBeGreaterThan(-1);
+    expect(firstPut).toBeGreaterThan(check);
+    expect(publish).not.toMatch(/bundle\.json[^\n]*\|\|\s*true/);
+  });
+
+  it("a revoke run touches only the revoked list, refuses a pause, and never drops the list on a read error", () => {
+    const run = code(rollout);
+    expect(run).toMatch(/\[ "\$PAUSED" = false \]/);
+    // The settings put happens only on the branch without a revoke.
+    const put = run.search(/kv key put[^\n]*"\$KEY"/);
+    const noRevoke = run.search(/if \[ -z "\$REVOKE" \]; then/);
+    expect(noRevoke).toBeGreaterThan(-1);
+    expect(put).toBeGreaterThan(noRevoke);
+    expect(run).toMatch(/exit 0\s*\n\s*fi[\s\S]*bundle-revoked/);
+    expect(run).not.toMatch(/kv key get[^\n]*\|\|\s*true/);
+  });
+});

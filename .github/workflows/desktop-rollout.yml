@@ -8,7 +8,8 @@ name: Desktop rollout
 # - paused: the kill switch. While on, the server tells every install "no update".
 # - revoke (bundle only): a bundle build to revoke. It is added to `bundle-revoked:<channel>`: the
 #   server never offers it again, and an install running it is told to clear it and go back to
-#   the UI built into the app.
+#   the UI built into the app. A revoke run changes only that list, and refuses `paused`: the
+#   server answers a paused channel before it can tell installs to clear.
 # The native updater never downgrades: pausing stops a bad version spreading but doesn't pull it
 # back. To replace it, ship a newer version (for a bundle, revoke it too).
 on:
@@ -67,8 +68,6 @@ jobs:
           PAUSED: ${{ inputs.paused }}
           REVOKE: ${{ inputs.revoke }}
         run: |
-          case "$ROLLOUT" in ''|*[!0-9]*) echo "::error::rollout must be a whole number 0–100"; exit 1 ;; esac
-          [ "$ROLLOUT" -le 100 ] || { echo "::error::rollout must be 0–100"; exit 1; }
           case "$KIND" in
             native) KEY="channel:$CHANNEL" ;;
             bundle) KEY="bundle:$CHANNEL" ;;
@@ -76,22 +75,36 @@ jobs:
           esac
           if [ -n "$REVOKE" ]; then
             [ "$KIND" = bundle ] || { echo "::error::revoke is for kind bundle only"; exit 1; }
-            case "$REVOKE" in *[!0-9]*) echo "::error::revoke must be a bundle build number"; exit 1 ;; esac
+            case "$REVOKE" in 0|*[!0-9]*|0*) echo "::error::revoke must be a bundle build number"; exit 1 ;; esac
+            # The server answers a paused channel before it tells installs to clear a revoked
+            # build, so pausing in the same run would leave the bad build running. Revoking alone
+            # already stops it being offered.
+            [ "$PAUSED" = false ] || { echo "::error::Revoke without pausing: a paused channel never tells installs to clear a revoked build. Revoking alone stops it being offered."; exit 1; }
+          else
+            case "$ROLLOUT" in ''|*[!0-9]*) echo "::error::rollout must be a whole number 0–100"; exit 1 ;; esac
+            [ "$ROLLOUT" -le 100 ] || { echo "::error::rollout must be 0–100"; exit 1; }
           fi
           ID="$($WRANGLER kv namespace list | jq -r --arg t "$KV_TITLE" '.[] | select(.title == $t) | .id')"
           [ -n "$ID" ] || { echo "::error::KV namespace $KV_TITLE not found; run the update-server workflow first."; exit 1; }
-          VALUE="$(jq -cn --argjson r "$ROLLOUT" --argjson p "$PAUSED" '{rollout: $r, paused: $p}')"
-          $WRANGLER kv key put --remote --namespace-id "$ID" "$KEY" "$VALUE"
-          echo "\`$KEY\` = \`$VALUE\`" >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$REVOKE" ]; then
-            # Append to the list; a missing key is an empty list. A list that doesn't read stops
-            # the run rather than being replaced (the server treats it as "offer nothing").
-            CURRENT="$($WRANGLER kv key get --remote --namespace-id "$ID" "bundle-revoked:$CHANNEL" 2>/dev/null || true)"
-            [ -n "$CURRENT" ] || CURRENT="[]"
-            REVOKED="$(jq -c --argjson b "$REVOKE" 'if type == "array" and all(.[]; type == "number") then (. + [$b] | unique) else error("not a list of builds") end' <<< "$CURRENT")" || {
-              echo "::error::bundle-revoked:$CHANNEL holds $CURRENT, not a list of builds; fix it by hand."
-              exit 1
-            }
-            $WRANGLER kv key put --remote --namespace-id "$ID" "bundle-revoked:$CHANNEL" "$REVOKED"
-            echo "\`bundle-revoked:$CHANNEL\` = \`$REVOKED\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$REVOKE" ]; then
+            VALUE="$(jq -cn --argjson r "$ROLLOUT" --argjson p "$PAUSED" '{rollout: $r, paused: $p}')"
+            $WRANGLER kv key put --remote --namespace-id "$ID" "$KEY" "$VALUE"
+            echo "\`$KEY\` = \`$VALUE\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          # A revoke run changes only the list: the share and the kill switch stay as they are.
+          # Append to it. A missing key is an empty list; a read that fails stops the run, so a
+          # transient error never replaces the earlier revocations.
+          LIST_KEY="bundle-revoked:$CHANNEL"
+          KEYS="$($WRANGLER kv key list --remote --namespace-id "$ID" --prefix "$LIST_KEY")"
+          if jq -e --arg k "$LIST_KEY" 'any(.[]; .name == $k)' <<< "$KEYS" > /dev/null; then
+            CURRENT="$($WRANGLER kv key get --remote --namespace-id "$ID" "$LIST_KEY")"
+          else
+            CURRENT="[]"
+          fi
+          REVOKED="$(jq -c --argjson b "$REVOKE" 'if type == "array" and all(.[]; type == "number") then (. + [$b] | unique) else error("not a list of builds") end' <<< "$CURRENT")" || {
+            echo "::error::$LIST_KEY holds $CURRENT, not a list of builds; fix it by hand."
+            exit 1
+          }
+          $WRANGLER kv key put --remote --namespace-id "$ID" "$LIST_KEY" "$REVOKED"
+          echo "\`$LIST_KEY\` = \`$REVOKED\`" >> "$GITHUB_STEP_SUMMARY"

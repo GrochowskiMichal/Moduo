@@ -85,7 +85,10 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel }}
         run: |
-          MODUO_BUNDLE_BUILD="$(date +%s)"
+          # The commit's time, not the clock's: the native build of the same commit stamps the
+          # same number (_desktop-release.yml), so an install that just took it isn't offered this
+          # bundle too, and a re-run never publishes old code under a newer number.
+          MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"
           MODUO_VERSION="$(cat VERSION)"
           if [ "$CHANNEL" = staging ]; then MODUO_VERSION="$MODUO_VERSION-rc"; fi
           MODUO_BUILD="$(git rev-parse --short=7 HEAD)"
@@ -184,8 +187,9 @@ jobs:
             *) exit "$code" ;;
           esac
 
-      # Files first, under the build's own folder, then the channel pointer, which only moves
-      # forward: a re-run of an older run must not undo a newer bundle.
+      # The channel pointer only moves forward: a re-run, or a run of an older commit, publishes
+      # nothing. Otherwise files first, under the build's own folder, then the pointer. A pointer
+      # read that fails for any reason but "not there" stops the run.
       - name: Publish to R2 (update server)
         if: steps.verify.outputs.verified == 'true'
         env:
@@ -197,16 +201,24 @@ jobs:
           cd "$RUNNER_TEMP/bundle"
           BUILD="$(jq -r .build manifest.json)"
           case "$BUILD" in ''|*[!0-9]*) echo "::error::manifest.json has no build number."; exit 1 ;; esac
+          if POINTER="$($WRANGLER r2 object get "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --pipe 2> r2-error.txt)"; then
+            CURRENT="$(jq -r '.build // empty' <<< "$POINTER")"
+            case "$CURRENT" in ''|*[!0-9]*) echo "::error::desktop/$CHANNEL/bundle.json holds no build number."; exit 1 ;; esac
+          elif grep -qiE 'does not exist|not found|NoSuchKey|10007' r2-error.txt; then
+            CURRENT=""
+          else
+            cat r2-error.txt
+            echo "::error::Couldn't read desktop/$CHANNEL/bundle.json; not publishing."
+            exit 1
+          fi
+          if [ -n "$CURRENT" ] && [ "$BUILD" -le "$CURRENT" ]; then
+            echo "::notice::The channel already points at bundle $CURRENT, not older than $BUILD; nothing published."
+            exit 0
+          fi
           IMMUTABLE="public, max-age=31536000, immutable"
           $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/bundle.zip" --remote --file bundle.zip --content-type application/zip --cache-control "$IMMUTABLE"
           $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/manifest.json" --remote --file manifest.json --content-type application/json --cache-control "$IMMUTABLE"
           $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundles/$BUILD/manifest.sig" --remote --file manifest.sig --content-type "text/plain; charset=utf-8" --cache-control "$IMMUTABLE"
-          CURRENT="$($WRANGLER r2 object get "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --pipe 2>/dev/null | jq -r '.build // empty' 2>/dev/null || true)"
-          case "$CURRENT" in *[!0-9]*) echo "::error::desktop/$CHANNEL/bundle.json holds no build number ($CURRENT)."; exit 1 ;; esac
-          if [ -n "$CURRENT" ] && [ "$BUILD" -le "$CURRENT" ]; then
-            echo "::warning::The channel already points at bundle $CURRENT, not older than $BUILD; leaving it."
-          else
-            printf '{"build":%s}' "$BUILD" > pointer.json
-            $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --file pointer.json --content-type application/json --cache-control no-store
-          fi
-          echo "Bundle \`$BUILD\` published to \`desktop/$CHANNEL/bundles/$BUILD/\` (pointer: \`${CURRENT:-none}\` → newest)." >> "$GITHUB_STEP_SUMMARY"
+          printf '{"build":%s}' "$BUILD" > pointer.json
+          $WRANGLER r2 object put "$BUCKET/desktop/$CHANNEL/bundle.json" --remote --file pointer.json --content-type application/json --cache-control no-store
+          echo "Bundle \`$BUILD\` published to \`desktop/$CHANNEL/bundles/$BUILD/\` (pointer: \`${CURRENT:-none}\` → \`$BUILD\`)." >> "$GITHUB_STEP_SUMMARY"

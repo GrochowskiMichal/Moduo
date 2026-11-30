@@ -526,7 +526,8 @@ jobs:
           export TAURI_SIGNING_PRIVATE_KEY="$KEY"
           cd "$DESKTOP_DIR"
           # The built-in UI's bundle build (SF-4): an OTA bundle is offered only when newer.
-          MODUO_BUNDLE_BUILD="$(date +%s)"
+          # The commit's time: the same number the OTA bundle of this commit gets (_publish-bundle.yml).
+          MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"
           export MODUO_BUNDLE_BUILD
           # tauri.conf.json's own beforeBuildCommand, run from the same folder Tauri runs it in.
           WEB_BUILD="$(node -p 'require("./src-tauri/tauri.conf.json").build.beforeBuildCommand || ""')"
@@ -809,7 +810,8 @@ jobs:
           cd "$DESKTOP_DIR"
           # The built-in UI's bundle build (SF-4), then the web build once, as on the Mac, so
           # bundle-manifest.json lands in the dist before tauri build packs it.
-          MODUO_BUNDLE_BUILD="$(date +%s)"
+          # The commit's time: the same number the OTA bundle of this commit gets (_publish-bundle.yml).
+          MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"
           export MODUO_BUNDLE_BUILD
           WEB_BUILD="$(node -p 'require("./src-tauri/tauri.conf.json").build.beforeBuildCommand || ""')"
           bash -c "$WEB_BUILD"
