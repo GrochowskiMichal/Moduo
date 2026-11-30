@@ -75,15 +75,18 @@ END;
 $$;
 
 -- ── Setup: D.I.s, chat ──────────────────────────────────────────────────────
+-- Act everywhere: this file is about attribution; the mandate's cap (ANW-4)
+-- is anw_mandate.test.sql's.
 DO $$
 DECLARE
   v text;
+  v_act text := '{"tasks": "act", "calendar": "act", "notes": "act", "contacts": "act", "chat": "act"}';
 BEGIN
-  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
+  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('W'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. in W', v);
-  v := test.as_user('N', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
+  v := test.as_user('N', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('W'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: N has a D.I. in W', v);
-  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L)', test.id('WY')));
+  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('WY'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. in WY', v);
   v := test.as_user('M', format('SELECT public.chat_op_bootstrap(%L)', test.id('W')));
   PERFORM test.ok(v LIKE 'ok %', 'setup: chat starts in W', v);
