@@ -60,6 +60,7 @@ import type { ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
 
 import { publicConfig } from "../../../lib/public-config";
+import { acquireBundleHold } from "../../updater/bundle-holds";
 import { ComposerFileChips } from "../files/composer-chips";
 import type { ComposerFilesApi } from "../files/composer-files";
 import { hasSendableFiles } from "../files/model";
@@ -346,6 +347,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   // ── drafts and typing ───────────────────────────────────────────────────
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDraft = useRef<string | null>(null);
+  // This composer's reload hold while a draft save is pending (SF-5, AC12).
+  const releaseDraftHold = useRef<(() => void) | null>(null);
   const live = useRef({ onDraftChange, onTyping });
   live.current = { onDraftChange, onTyping };
   const flushDraft = useCallback(() => {
@@ -353,6 +356,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     draftTimer.current = null;
     if (pendingDraft.current !== null) live.current.onDraftChange?.(pendingDraft.current);
     pendingDraft.current = null;
+    // Saved (or sent, or unmounted): this composer no longer holds a UI bundle reload (SF-5).
+    releaseDraftHold.current?.();
+    releaseDraftHold.current = null;
   }, []);
   useEffect(() => flushDraft, [flushDraft]);
 
@@ -367,6 +373,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       pendingDraft.current = state.empty ? "" : state.stored;
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = setTimeout(flushDraft, 400);
+      releaseDraftHold.current ??= acquireBundleHold("chat-draft");
       live.current.onTyping?.(!state.empty);
     },
     [mode, flushDraft],

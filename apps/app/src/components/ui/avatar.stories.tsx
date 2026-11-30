@@ -195,6 +195,45 @@ export const ConnectedApp: Story = {
   ),
 };
 
+/**
+ * A D.I. acting for its person (ANW-3, spec decision 7): the person's own
+ * round avatar in their colour, "D.I." instead of the initials, never the
+ * photo. No new shape, no new colour (brand 40a): the name beside it says
+ * whose D.I. it is. At every rung and density, beside the person.
+ */
+export const DelegatedIdentity: Story = {
+  render: () => (
+    <div className="flex flex-col gap-4 font-sans text-sm text-foreground">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="flex items-center gap-1.5">
+          <PersonAvatar name="Mike Grochowski" id="u-mike" />
+          Mike Grochowski
+        </span>
+        <span className="flex items-center gap-1.5">
+          <PersonAvatar name="Mike Grochowski" id="u-mike" di />
+          D.I. Mike
+        </span>
+        <span className="flex items-center gap-1.5">
+          <PersonAvatar name="Maciej" id="u-maciej" di />
+          D.I. Maciej
+        </span>
+      </div>
+      <div className="flex items-end gap-3">
+        {(["icon", "sm", "default", "lg", "feed"] as const).map((size) => (
+          <PersonAvatar key={size} name="Mike Grochowski" id="u-mike" size={size} di />
+        ))}
+      </div>
+      <AtThreeDensities>
+        <div className="flex items-center gap-2">
+          <PersonAvatar name="Mike" id="u-mike" />
+          <PersonAvatar name="Mike" id="u-mike" di />
+          <PersonAvatar name="Mike" id="u-mike" size="feed" di />
+        </div>
+      </AtThreeDensities>
+    </div>
+  ),
+};
+
 /** An 8 × 8 PNG, inline so the story (and its visual test) needs no network. */
 const PHOTO_FIXTURE =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR42mOIqjiBFTEMLQkA8ZFmgbB74tkAAAAASUVORK5CYII=";

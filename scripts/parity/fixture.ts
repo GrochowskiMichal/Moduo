@@ -4,6 +4,9 @@
 // fixed relative to PARITY_NOW, never today, and every id comes from a name
 // (parityId), so a reseed gives the same rows and the scenes can name them.
 
+// node:crypto, not Bun.CryptoHasher: the web capture (NV-2) reads this file under Node.
+import { createHash } from "node:crypto";
+
 export const PARITY_NOW = "2026-10-09T13:00:00Z";
 export const PARITY_TZ = "Europe/Warsaw";
 /** PARITY_NOW's date in PARITY_TZ (15:00 there). */
@@ -544,7 +547,7 @@ export const PARITY_FIXTURE = {
 
 /** A stable id for a fixture row: the same name gives the same id on every seed. */
 export function parityId(kind: string, name: string): string {
-  const h = new Bun.CryptoHasher("md5").update(`moduo-parity:${kind}:${name}`).digest("hex");
+  const h = createHash("md5").update(`moduo-parity:${kind}:${name}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 export const PARITY_WORKSPACE_ID = parityId("workspace", PARITY_WORKSPACE.name);

@@ -118,3 +118,29 @@ export const ABOUT_LINKS: AboutLink[] = [
 export function versionLabel(version: string = APP_VERSION, build: string = APP_BUILD): string {
   return `${version} · build ${build}`;
 }
+
+export type AboutVersionLine = { label: string; value: string };
+
+/**
+ * The version lines About shows (SF-5, AC13). Once OTA bundles apply, the desktop app's native
+ * shell and its UI can differ: "App" is the shell's version, "UI" the running UI's version and
+ * build. On the web, or before the shell's version is read, one "Version" line.
+ */
+export function aboutVersionLines(input: {
+  desktop: boolean;
+  shell: string | null;
+  ui: string;
+  build: string;
+}): AboutVersionLine[] {
+  const ui = versionLabel(input.ui, input.build);
+  if (!input.desktop || !input.shell) return [{ label: "Version", value: ui }];
+  return [
+    { label: "App", value: input.shell },
+    { label: "UI", value: ui },
+  ];
+}
+
+/** The version `min_build` compares (TV-D8): the running UI's, which OTA bundles update, not the shell's. */
+export function minBuildCurrentVersion(): string {
+  return APP_VERSION;
+}

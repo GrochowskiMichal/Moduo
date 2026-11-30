@@ -316,3 +316,20 @@ describe("SF-4 guards", () => {
     expect(run).not.toMatch(/kv key get[^\n]*\|\|\s*true/);
   });
 });
+
+// Contract tests for SF-6 (specs/ship-fast.md, AC14): UI-only releases build no native app.
+describe("release.yml: native build skipped for UI-only", () => {
+  const resolve = job(release, "resolve");
+
+  it("resolve decides with desktop-needed.ts, from the live production version", () => {
+    expect(resolve).toMatch(/bun scripts\/release\/desktop-needed\.ts\b/);
+    expect(resolve).toMatch(/^\s+desktop:\s*\$\{\{\s*steps\.desktop\.outputs\.desktop\s*\}\}/m);
+    // The UI paths no longer decide it inline.
+    expect(resolve).not.toMatch(/paths=\(apps\/app /);
+  });
+
+  it("the bundle still publishes after web whether or not the native app builds", () => {
+    const bundle = job(release, "bundle");
+    expect(condition(bundle)).not.toContain("outputs.desktop");
+  });
+});

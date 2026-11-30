@@ -69,3 +69,57 @@ export async function recordGoogleAccess(
     console.error("[calendar-google-web] reauth mark failed:", err instanceof Error ? err.message : err);
   }
 }
+
+/** What one stored row's token gives right now: a login and token, revoked, or unusable for now. */
+export type RowAccess = { accessToken: string; email: string } | "revoked" | "unavailable";
+
+/**
+ * One login's access. Not connected only when no row for it holds a refresh token;
+ * a row whose token can't be used right now (a Google blip, a failed decrypt, no
+ * client to refresh it) is unavailable (503), so a sync error stays quiet.
+ */
+export type AccountAccess =
+  | { kind: "ok"; accessToken: string }
+  | { kind: "revoked" }
+  | { kind: "unavailable" }
+  | { kind: "not_connected" };
+
+type KeyedRow = { account_key: string | null; refresh_token_enc: string | null };
+
+/** What one row says about the wanted login: an answer, "unusable" (its token, not now), or nothing. */
+function rowVerdict(row: KeyedRow, access: RowAccess, wanted: string): AccountAccess | "unusable" | null {
+  const mine = (row.account_key ?? "").toLowerCase() === wanted;
+  if (access === "revoked") return mine ? { kind: "revoked" } : null;
+  if (access === "unavailable") return mine && row.refresh_token_enc ? "unusable" : null;
+  return access.email.toLowerCase() === wanted ? { kind: "ok", accessToken: access.accessToken } : null;
+}
+
+/** A token saved before account_key existed: one row, email still blank until refresh. */
+function legacyVerdict(row: KeyedRow, access: RowAccess): AccountAccess | "unusable" | null {
+  if (access === "revoked") return null;
+  if (access === "unavailable") return row.refresh_token_enc ? "unusable" : null;
+  return { kind: "ok", accessToken: access.accessToken };
+}
+
+export async function accountAccess<R extends KeyedRow>(
+  rows: R[],
+  email: string,
+  accessFor: (row: R) => Promise<RowAccess>,
+): Promise<AccountAccess> {
+  const wanted = email.toLowerCase();
+  let unusable = false;
+  const answers: RowAccess[] = [];
+  for (const row of rows) {
+    const access = await accessFor(row);
+    answers.push(access);
+    const verdict = rowVerdict(row, access, wanted);
+    if (verdict === "unusable") unusable = true;
+    else if (verdict) return verdict;
+  }
+  if (rows.length === 1 && !rows[0].account_key) {
+    const verdict = legacyVerdict(rows[0], answers[0]);
+    if (verdict === "unusable") unusable = true;
+    else if (verdict) return verdict;
+  }
+  return unusable ? { kind: "unavailable" } : { kind: "not_connected" };
+}

@@ -87,7 +87,7 @@ describe("vocabulary value sets", () => {
   });
 
   it("actor types mirror the module_activity CHECK", () => {
-    expect(ACTIVITY_ACTOR_TYPES).toEqual(["user", "agent", "api_key"]);
+    expect(ACTIVITY_ACTOR_TYPES).toEqual(["user", "agent", "api_key", "di"]);
   });
 
   it("link vocabularies mirror the entity_links CHECK constraints", () => {

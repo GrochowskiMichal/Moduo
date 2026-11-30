@@ -12,7 +12,7 @@ The traps are commented at their code; the email engine also follows `.claude/ru
 - **redb is paused.** It persists only the not-yet-migrated desktop modules. Never make it load-bearing for a new feature; new data goes to Supabase.
 - **Commands are the boundary.** Keep `src/commands` as the Tauri command surface and split large modules by behavior. Validate every command's input; the webview is not trusted.
 - **Quit and dialogs:** macOS ⌘Q skips `RunEvent::ExitRequested`; don't call `app.exit()`/`app.restart()` inside the `.run()` handler; don't `blocking_show()` a dialog on the main thread; `window.confirm()` is async in the webview. The ast-grep pack flags the last two (`rust-dialog-blocking-show`, `webview-native-dialog`).
-- **The installer bundles the UI.** A web deploy never reaches desktop users; a release tag rebuilds the desktop app when something its bundle is built from changed.
+- **The UI ships as a signed OTA bundle** (`src/bundle/`, SF-3–6); a release builds the native app only for shell changes (`docs/release.md` §5).
 - **The crate isn't `cargo fmt`-clean** and CI runs no fmt check: hand-apply rustfmt's output to your own hunks instead of formatting whole files.
 - **Live-verify a native gesture** (⌘Q, the close button, native dialogs) with the recipe in [docs/desktop-live-verify.md](../../docs/desktop-live-verify.md).
 - **The desktop frontend** must be built with `MODUO_TARGET=desktop` into `apps/app/dist/` (`frontendDist`; `beforeBuildCommand` runs the app's `build:desktop`); a stale `apps/app/dist/` masks bugs.

@@ -19,7 +19,7 @@ export const ANW_REFRESH_MS = 45_000;
  * answer, so a network blip doesn't hide ANW for a minute.
  */
 export function useAnwSwitch(
-  runtime: { anw: AnwRuntime } | null,
+  runtime: { anw: Pick<AnwRuntime, "isEnabled"> } | null,
   workspaceId: string | null,
   refreshKey: unknown,
 ): boolean {

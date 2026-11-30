@@ -15,12 +15,21 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { parseSyncDescriptor } from "../features/calendar/sync";
+import { createDesktopGoogleEvents } from "./runtime.tauri.calendar-google";
 import { createTauriMailAccounts } from "./runtime.tauri.mail-accounts";
 import { createTauriMailCompose } from "./runtime.tauri.mail-compose";
 import { createTauriMailEngine } from "./runtime.tauri.mail-engine";
 import { createTauriMailSettings } from "./runtime.tauri.mail-settings";
 import type { ModuoRuntime, RuntimeCapabilities, RuntimeSession } from "./runtime.types";
 import { webRuntime } from "./runtime.web";
+
+// EB-2: Google reads go through calendar-google-web; the keychain only publishes.
+const desktopGoogleEvents = createDesktopGoogleEvents({
+  // The web runtime's Google read is calendar-google-web's events action.
+  fetchEvents: (input) =>
+    webRuntime.calendar.fetchExternalEvents({ provider: "google", ...input, syncToken: null }),
+  publish: (loginId) => invoke("calendar_google_publish_booking_token", { accountId: loginId }),
+});
 
 // ── Cloud session → Rust core ─────────────────────────────────────────────────
 // Invoke-backed modules attribute writes via the Rust-side session. Mirror the
@@ -242,9 +251,10 @@ export const tauriRuntime: ModuoRuntime = {
         });
         return events ?? [];
       }
-      const command =
-        provider === "microsoft" ? "calendar_outlook_events_sync" : "calendar_google_events_sync";
-      const events = await invoke<Record<string, unknown>[]>(command, {
+      if (provider === "google") {
+        return desktopGoogleEvents({ externalAccountId, timeMin, timeMax });
+      }
+      const events = await invoke<Record<string, unknown>[]>("calendar_outlook_events_sync", {
         accountId: externalAccountId,
         timeMin,
         timeMax,
