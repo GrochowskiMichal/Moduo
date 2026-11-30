@@ -277,7 +277,10 @@ export async function runCapture(plan: CapturePlan, deps: CaptureDeps): Promise<
           source: { type: "task", id: taskId },
           target: link.ref,
           relationKind: "mentions",
-          origin: "mention",
+          // Not "mention": the title isn't read by the server's sync, which
+          // owns origin "mention" links and would drop these on the next
+          // description save (spine__sync_refs).
+          origin: "ref",
           sourceLabel: title,
           sourceIcon: "task",
         }),
