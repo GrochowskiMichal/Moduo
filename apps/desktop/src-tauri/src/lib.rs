@@ -16,6 +16,8 @@ use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 pub mod auth;
+/// Over-the-air UI bundles (specs/ship-fast.md, SF-3).
+pub mod bundle;
 pub mod commands;
 pub mod config;
 pub mod domain;
@@ -25,6 +27,7 @@ pub mod keychain;
 /// The rebuilt mail engine (specs/mail-rebuild.md).
 pub mod mail;
 pub mod migration_legacy;
+pub mod native_api;
 pub mod navigation;
 pub mod store_redb;
 /// Cloud-sync worker (redb ↔ Supabase). Superseded by the JS `notesV2` engine for
