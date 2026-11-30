@@ -83,10 +83,29 @@ function fakeRuntime(answer: unknown, opts: { cursorFails?: boolean } = {}) {
     if (opts.cursorFails) throw new Error("PGRST202");
   });
   const upsertAccount = rs.fn(async (_input: { status?: string | null }) => ({}));
+  const mirrorRemovals = rs.fn(
+    async (_input: { accountId: string; removals: { calendarId: string; id: string }[] }) => {
+      calls.push("removals");
+    },
+  );
   const runtime = {
-    calendar: { fetchExternalEvents, mirrorEvents, upsertAccount, setAccountCursor },
+    calendar: {
+      fetchExternalEvents,
+      mirrorEvents,
+      upsertAccount,
+      setAccountCursor,
+      mirrorRemovals,
+    },
   } as unknown as ModuoRuntime;
-  return { runtime, fetchExternalEvents, mirrorEvents, setAccountCursor, upsertAccount, calls };
+  return {
+    runtime,
+    fetchExternalEvents,
+    mirrorEvents,
+    setAccountCursor,
+    upsertAccount,
+    mirrorRemovals,
+    calls,
+  };
 }
 
 async function runSync(
@@ -238,6 +257,38 @@ describe("a change feed tombstones only what the provider reports gone", () => {
       { ...account, providerCursor: "cursor-1" },
     );
     expect(deletedOf(mirrorEvents)).toEqual([]);
+  });
+
+  it("sends a removal it hasn't loaded with its calendar, never by bare id, before the cursor", async () => {
+    const family = "google:robin.hale@gmail.com:family";
+    const { runtime, mirrorEvents, mirrorRemovals, calls } = fakeRuntime({
+      events: [],
+      // The same id on two calendars of the login; neither copy is loaded (past +24 months).
+      removed: [{ calendarId: family, id: "far-shared" }],
+      scopes: [],
+      cursor: "cursor-2",
+    });
+    await runSync(runtime, [], { ...account, providerCursor: "cursor-1" });
+    expect(deletedOf(mirrorEvents)).toEqual([]);
+    expect(mirrorRemovals.mock.calls[0][0]).toMatchObject({
+      accountId: "work",
+      removals: [{ calendarId: family, id: "far-shared" }],
+    });
+    expect(calls).toEqual(["mirror", "removals", "cursor"]);
+  });
+
+  it("keeps the old cursor when the removals can't be written", async () => {
+    const { runtime, mirrorRemovals, setAccountCursor } = fakeRuntime({
+      events: [],
+      removed: [{ calendarId: CAL, id: "far" }],
+      scopes: [],
+      cursor: "cursor-2",
+    });
+    mirrorRemovals.mockImplementation(async () => {
+      throw new Error("PGRST202");
+    });
+    await runSync(runtime, [], { ...account, providerCursor: "cursor-1" });
+    expect(setAccountCursor.mock.calls).toEqual([]);
   });
 
   it("infers a changed series' deletions only among its own instances in the range it re-read", async () => {

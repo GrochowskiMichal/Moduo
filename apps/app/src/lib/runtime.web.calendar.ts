@@ -599,6 +599,17 @@ export const webCalendar: CalendarRuntime = {
     const { fetchGoogleWebEvents } = await import("../features/calendar/google-web");
     return fetchGoogleWebEvents({ externalAccountId, timeMin, timeMax, cursor });
   },
+  // macro-calendar-change-feed: removals the app hasn't loaded, each on its calendar.
+  async mirrorRemovals({ workspaceId, accountId, removals }) {
+    // Not in the generated types until the migration reaches prod.
+    await runRpc(
+      untypedDb(supabaseClient).rpc("calendar_op_mirror_removals", {
+        p_workspace_id: workspaceId,
+        p_account_id: accountId,
+        p_removals: removals,
+      }),
+    );
+  },
   // macro-calendar-change-feed: the cursor after its mirror write.
   async setAccountCursor({ workspaceId, accountId, cursor }) {
     // Not in the generated types until the migration reaches prod.

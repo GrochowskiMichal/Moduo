@@ -213,6 +213,7 @@ export const tauriRuntime: ModuoRuntime = {
     setAccountBusy: webRuntime.calendar.setAccountBusy,
     mirrorEvents: webRuntime.calendar.mirrorEvents,
     setAccountCursor: webRuntime.calendar.setAccountCursor,
+    mirrorRemovals: webRuntime.calendar.mirrorRemovals,
     listenLive: webRuntime.calendar.listenLive,
     updateGoogleEvent: webRuntime.calendar.updateGoogleEvent,
     removeGoogleEvent: webRuntime.calendar.removeGoogleEvent,

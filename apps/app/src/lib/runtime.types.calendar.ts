@@ -284,6 +284,15 @@ export type CalendarRuntime = {
     accountId: string;
     cursor: string | null;
   }): Promise<void>;
+  /**
+   * Tombstone what a change feed reports gone but the app hasn't loaded, each on
+   * its own calendar (the external id, or the repeat's instances). Optional.
+   */
+  mirrorRemovals?(input: {
+    workspaceId: string;
+    accountId: string;
+    removals: { calendarId: string; id: string }[];
+  }): Promise<void>;
 };
 
 /**

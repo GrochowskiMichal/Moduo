@@ -17,6 +17,7 @@ import {
   type MirrorKeep,
   type RawProviderEvent,
   type SnapshotScope,
+  unloadedRemovals,
   unreadableIds,
 } from "../mirror";
 import type { SyncableProvider } from "../sync";
@@ -101,6 +102,8 @@ async function fetchAccountEvents(
 type MirrorPlan = {
   events: CalendarMirrorEventInput[];
   deletedExternalIds: string[];
+  /** Reported gone but not loaded: removed on their own calendar by the op. */
+  unloaded: { calendarId: string; id: string }[];
   /** undefined: nothing to store (a bare list carries no cursor). */
   cursor: string | null | undefined;
 };
@@ -144,6 +147,7 @@ async function planMirror(
       scopes,
       keep,
     }),
+    unloaded: unloadedRemovals({ mirrored, present: events, removed: changes?.removed ?? [] }),
     cursor: changes ? changes.cursor : undefined,
   };
 }
@@ -170,8 +174,29 @@ async function syncAccount(
       events: plan.events,
       deletedExternalIds: plan.deletedExternalIds,
     });
+    // Removals the loaded list doesn't hold; if they can't be written, keep the
+    // old cursor so the next sync reports them again.
+    let removalsWritten = true;
+    if (plan.unloaded.length > 0) {
+      removalsWritten = await (
+        runtime.calendar.mirrorRemovals?.({
+          workspaceId,
+          accountId: acc.id,
+          removals: plan.unloaded,
+        }) ?? Promise.reject(new Error("no_mirror_removals"))
+      )
+        .then(() => true)
+        .catch((err: unknown) => {
+          console.warn("[calendar-sync] removals", provider, err);
+          return false;
+        });
+    }
     // The cursor only after its mirror: a failed write replays the same changes.
-    if (plan.cursor !== undefined && plan.cursor !== (acc.providerCursor ?? null)) {
+    if (
+      removalsWritten &&
+      plan.cursor !== undefined &&
+      plan.cursor !== (acc.providerCursor ?? null)
+    ) {
       await runtime.calendar
         .setAccountCursor?.({ workspaceId, accountId: acc.id, cursor: plan.cursor })
         // A database without the column: the next sync takes a full snapshot again.

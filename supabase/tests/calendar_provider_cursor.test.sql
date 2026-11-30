@@ -14,6 +14,23 @@ INSERT INTO public.calendar_accounts (id, workspace_id, owner_id, provider, exte
   (test.id('AO'), test.id('W'), test.id('O'), 'google', 'google:robin@example.com:family', 'Family', 'ok', 'descriptor', NULL),
   (test.id('AR'), test.id('W'), test.id('O'), 'google', 'google:robin@example.com:work', 'Work', 'ok', NULL, now());
 
+-- Google reuses one event id across a login's calendars, and the mirror keeps one
+-- row per id: 'shared' is on work (EK), 'gone' on family (EF); a repeat has an
+-- instance on each (SF, SK).
+INSERT INTO public.calendar_events (id, workspace_id, owner_id, source_account_id, external_event_id, external_series_id, calendar_id, title, start_time, end_time) VALUES
+  (test.id('EF'), test.id('W'), test.id('O'), test.id('AO'), 'gone', NULL, 'google:robin@example.com:family', 'Gone', '2028-01-05T09:00Z', '2028-01-05T10:00Z'),
+  (test.id('EK'), test.id('W'), test.id('O'), test.id('AO'), 'shared', NULL, 'google:robin@example.com:work', 'Shared', '2028-01-05T09:00Z', '2028-01-05T10:00Z'),
+  (test.id('SF'), test.id('W'), test.id('O'), test.id('AO'), 'standup_1', 'standup', 'google:robin@example.com:family', 'Standup', '2028-01-06T09:00Z', '2028-01-06T10:00Z'),
+  (test.id('SK'), test.id('W'), test.id('O'), test.id('AO'), 'standup_2', 'standup', 'google:robin@example.com:work', 'Standup', '2028-01-07T09:00Z', '2028-01-07T10:00Z');
+
+CREATE FUNCTION pg_temp.removals(p_json text) RETURNS text LANGUAGE sql AS $$
+  SELECT format($q$SELECT public.calendar_op_mirror_removals(%L, %L, %L::jsonb)$q$,
+    md5('db-test:W')::uuid, md5('db-test:AO')::uuid, p_json)
+$$;
+CREATE FUNCTION pg_temp.live(p_event text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT deleted_at IS NULL FROM public.calendar_events WHERE id = md5('db-test:' || p_event)::uuid
+$$;
+
 CREATE FUNCTION pg_temp.store(p_account text, p_cursor text) RETURNS text LANGUAGE sql AS $$
   SELECT format($q$SELECT public.calendar_op_account_cursor(%L, %L, %L)$q$,
     md5('db-test:W')::uuid, md5('db-test:' || p_account)::uuid, p_cursor)
@@ -40,6 +57,21 @@ BEGIN
 
   PERFORM test.as_user('O', pg_temp.store('AO', NULL));
   PERFORM test.ok(pg_temp.cursor_of('AO') IS NULL, 'null clears it (the next sync takes a full snapshot)');
+
+  PERFORM test.as_user('O', pg_temp.removals(
+    '[{"calendarId":"google:robin@example.com:family","id":"shared"},{"calendarId":"google:robin@example.com:family","id":"gone"},{"calendarId":"google:robin@example.com:family","id":"standup"}]'));
+  PERFORM test.ok(NOT pg_temp.live('EF') AND NOT pg_temp.live('SF') AND pg_temp.live('EK') AND pg_temp.live('SK'),
+    'a removal tombstones the id and the repeat''s instances on its own calendar only; the same id on another calendar stays');
+
+  PERFORM test.as_user('O', pg_temp.removals('[{"id":"shared"},{"calendarId":"","id":"standup"},"x"]'));
+  PERFORM test.ok(pg_temp.live('EK') AND pg_temp.live('SK'), 'an entry without a calendar removes nothing');
+
+  PERFORM test.as_user('K', pg_temp.removals('[{"calendarId":"google:robin@example.com:work","id":"shared"}]'));
+  PERFORM test.ok(pg_temp.live('EK'), 'a teammate cannot remove another person''s mirrored events');
+
+  PERFORM test.ok(NOT has_function_privilege('anon', 'public.calendar_op_mirror_removals(uuid, uuid, jsonb)', 'EXECUTE')
+      AND has_function_privilege('authenticated', 'public.calendar_op_mirror_removals(uuid, uuid, jsonb)', 'EXECUTE'),
+    'removals: signed-in people only');
 
   PERFORM test.ok(NOT has_function_privilege('anon', 'public.calendar_op_account_cursor(uuid, uuid, text)', 'EXECUTE')
       AND has_function_privilege('authenticated', 'public.calendar_op_account_cursor(uuid, uuid, text)', 'EXECUTE'),

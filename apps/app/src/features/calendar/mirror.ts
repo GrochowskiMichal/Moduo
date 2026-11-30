@@ -371,14 +371,22 @@ export function deletedExternalIds(input: {
     if (kept(id, input.keep)) continue;
     if (input.scopes.some((scope) => inScope(event, scope))) out.add(id);
   }
-  // A removal the loaded list doesn't hold (past its window or cap) still goes
-  // to the op by id: the cursor moves past it, so no later sync would see it.
-  // A repeat's own id names no row (the mirror keeps instances): matched above.
-  const loaded = new Set(input.mirrored.flatMap((e) => [e.externalEventId, e.externalSeriesId]));
-  for (const r of input.removed) {
-    if (!loaded.has(r.id) && !present.has(r.id)) out.add(r.id);
-  }
   return [...out];
+}
+
+/**
+ * The removals the loaded list doesn't hold (past its window or cap): the cursor
+ * moves past them, so they go to calendar_op_mirror_removals, which matches each
+ * on its own calendar (the external id, or the repeat's instances).
+ */
+export function unloadedRemovals(input: {
+  mirrored: MirroredRef[];
+  present: CalendarMirrorEventInput[];
+  removed: { calendarId: string; id: string }[];
+}): { calendarId: string; id: string }[] {
+  const loaded = new Set(input.mirrored.flatMap((e) => [e.externalEventId, e.externalSeriesId]));
+  const present = new Set(input.present.map((e) => e.externalEventId));
+  return input.removed.filter((r) => !loaded.has(r.id) && !present.has(r.id));
 }
 
 /** The ids of provider events the mapper couldn't read: never inferred gone. */

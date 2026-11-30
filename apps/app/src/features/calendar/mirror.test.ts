@@ -4,7 +4,13 @@ process.env.TZ = "Europe/Warsaw";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { deletedExternalIds, mapGoogleEvent, mapOutlookEvent, mapProviderEvents } from "./mirror";
+import {
+  deletedExternalIds,
+  mapGoogleEvent,
+  mapOutlookEvent,
+  mapProviderEvents,
+  unloadedRemovals,
+} from "./mirror";
 
 describe("mirror — Google provider→row mapper (AC12)", () => {
   it("maps a timed Google event to the mirror input shape", () => {
@@ -213,16 +219,32 @@ describe("mirror — batch + deletion diff", () => {
     ).toEqual(["b", "standup_1"]);
   });
 
-  it("sends a removal the loaded list doesn't hold, by id", () => {
+  it("hands removals the loaded list doesn't hold to the op, with their calendar", () => {
+    const loaded = {
+      externalEventId: "standup_1",
+      externalSeriesId: "standup",
+      calendarId: "cal",
+      startsAt: "2026-07-02T09:00:00.000Z",
+      endsAt: "2026-07-02T10:00:00.000Z",
+    };
+    const removed = [
+      { calendarId: "cal", id: "far-future" },
+      { calendarId: "other-cal", id: "far-future" },
+      { calendarId: "cal", id: "standup" },
+    ];
+    expect(unloadedRemovals({ mirrored: [loaded], present: [], removed })).toEqual([
+      { calendarId: "cal", id: "far-future" },
+      { calendarId: "other-cal", id: "far-future" },
+    ]);
     expect(
       deletedExternalIds({
         mirrored: [],
         present: [],
-        removed: [{ calendarId: "cal", id: "far-future" }],
+        removed,
         scopes: [],
         keep: { ids: new Set(), series: new Set() },
       }),
-    ).toEqual(["far-future"]);
+    ).toEqual([]);
   });
 });
 
