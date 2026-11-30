@@ -122,6 +122,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
 - 2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.
 - 2026-11-29 · Gate A (NT-16) measurements on the 10,000-task fixture: native GPUI vs the web build. Mike: go (2026-11-29), NT-17 onward proceeds; the Tauri runs were skipped.

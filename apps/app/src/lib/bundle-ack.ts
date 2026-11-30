@@ -1,7 +1,6 @@
 // SF-3 health check: once this UI build mounts in the desktop shell, it tells the shell
 // (`bundle_ack`). An OTA bundle that never acknowledges is reverted after 30 seconds.
-
-import { useEffect } from "react";
+// The router's root layout imports this lazily, in desktop builds only.
 
 import { isTauriRuntime } from "./runtime";
 
@@ -33,11 +32,4 @@ export async function ackBundle({
   } catch {
     return false;
   }
-}
-
-/** Acknowledge this bundle once, on desktop. */
-export function useBundleAck(): void {
-  useEffect(() => {
-    void ackBundle();
-  }, []);
 }

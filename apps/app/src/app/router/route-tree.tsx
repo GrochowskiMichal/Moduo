@@ -5,6 +5,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { useFileDropGuard } from "../../features/attachments/hooks/use-file-drop-guard";
 import { validateCalendarSearch } from "../../features/calendar/search";
@@ -14,7 +15,6 @@ import { validateEmailSearch } from "../../features/email/url-search";
 import { validateNotesSearch } from "../../features/notes/search";
 import { validateAuthSearch } from "../../features/settings/delete-account";
 import { validateTasksSearch } from "../../features/tasks/search";
-import { useBundleAck } from "../../lib/bundle-ack";
 import { withHotkeyScope } from "../../lib/hotkeys";
 import { consumeLandingRedirect } from "../../lib/preferences";
 import { AuthProvider } from "../../providers/auth-provider";
@@ -29,7 +29,11 @@ function RootLayout() {
   // Every screen, signed in or not: a stray file drop never navigates the window.
   useFileDropGuard();
   // Signed in or not: the desktop shell reverts a bundle that never acknowledges (SF-3).
-  useBundleAck();
+  // Desktop builds only, and lazily: the web build drops it, and it stays out of first load.
+  useEffect(() => {
+    if (import.meta.env.MODUO_TARGET === "web") return;
+    void import("../../lib/bundle-ack").then(({ ackBundle }) => ackBundle());
+  }, []);
   return (
     <AuthProvider>
       <Outlet />

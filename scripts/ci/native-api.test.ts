@@ -9,8 +9,8 @@ import {
   readLock,
   readNativeApi,
   readSurface,
-  surfaceHash,
   type ShellSurface,
+  surfaceHash,
 } from "./native-api";
 
 const real = readSurface();
@@ -18,7 +18,10 @@ const real = readSurface();
 function withCommand(s: ShellSurface, name: string): ShellSurface {
   return {
     ...s,
-    libRs: s.libRs.replace("tauri::generate_handler![", `tauri::generate_handler![\n            ${name},`),
+    libRs: s.libRs.replace(
+      "tauri::generate_handler![",
+      `tauri::generate_handler![\n            ${name},`,
+    ),
   };
 }
 
@@ -43,7 +46,9 @@ describe("native-api lock", () => {
     const name = Object.keys(real.capabilities)[0]!;
     const cap = JSON.parse(real.capabilities[name]!);
     cap.permissions = [...cap.permissions, "core:webview:allow-print"];
-    expect(surfaceHash({ ...real, capabilities: { ...real.capabilities, [name]: JSON.stringify(cap) } })).not.toBe(base);
+    expect(
+      surfaceHash({ ...real, capabilities: { ...real.capabilities, [name]: JSON.stringify(cap) } }),
+    ).not.toBe(base);
 
     const extraPlugin = real.libRs.replace(
       ".plugin(tauri_plugin_dialog::init())",
@@ -69,20 +74,35 @@ describe("native-api lock", () => {
 
     const name = Object.keys(real.capabilities)[0]!;
     const pretty = JSON.stringify(JSON.parse(real.capabilities[name]!), null, 8);
-    expect(surfaceHash({ ...real, capabilities: { ...real.capabilities, [name]: pretty } })).toBe(base);
+    expect(surfaceHash({ ...real, capabilities: { ...real.capabilities, [name]: pretty } })).toBe(
+      base,
+    );
 
-    const versionBump = real.cargoToml.replace('tauri-plugin-dialog = "2"', 'tauri-plugin-dialog = "2.1"');
+    const versionBump = real.cargoToml.replace(
+      'tauri-plugin-dialog = "2"',
+      'tauri-plugin-dialog = "2.1"',
+    );
     expect(surfaceHash({ ...real, cargoToml: versionBump })).toBe(base);
   });
 
   test("a bump with a refreshed lock passes; a stale or lowered one fails", () => {
     const changed = surfaceHash(withCommand(real, "commands::bundle::bundle_new_thing"));
-    expect(checkLock({ lock: { nativeApi: 2, hash: changed }, nativeApi: 2, hash: changed })).toEqual([]);
+    expect(
+      checkLock({ lock: { nativeApi: 2, hash: changed }, nativeApi: 2, hash: changed }),
+    ).toEqual([]);
 
-    const stale = checkLock({ lock: { nativeApi: 1, hash: surfaceHash(real) }, nativeApi: 2, hash: changed });
+    const stale = checkLock({
+      lock: { nativeApi: 1, hash: surfaceHash(real) },
+      nativeApi: 2,
+      hash: changed,
+    });
     expect(stale.join("\n")).toContain("--write");
 
-    const lowered = checkLock({ lock: { nativeApi: 3, hash: changed }, nativeApi: 2, hash: changed });
+    const lowered = checkLock({
+      lock: { nativeApi: 3, hash: changed },
+      nativeApi: 2,
+      hash: changed,
+    });
     expect(lowered.length).toBeGreaterThan(0);
   });
 

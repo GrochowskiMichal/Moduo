@@ -282,7 +282,14 @@ fn serve<R: Runtime>(app: &AppHandle<R>, uri_path: &str) -> Response<Vec<u8>> {
             Ok(bytes) => {
                 let mime =
                     tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
-                (bytes, mime, None)
+                // The desktop runs `csp: null` (desktop-release.md), so this is None today;
+                // if a policy is ever configured, OTA documents get it too (without the
+                // build-time hashes Tauri injects into the built-in HTML).
+                let csp = mime
+                    .starts_with("text/html")
+                    .then(|| app.config().app.security.csp.as_ref().map(|c| c.to_string()))
+                    .flatten();
+                (bytes, mime, csp)
             }
             Err(e) => {
                 eprintln!("[bundle] reading {} failed: {e}", file.display());

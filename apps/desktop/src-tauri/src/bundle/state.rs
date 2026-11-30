@@ -68,11 +68,27 @@ pub fn save_bad(dir: &Path, bad: &BTreeSet<u64>) -> io::Result<()> {
     save(dir, super::BAD_BUILDS_FILE, bad)
 }
 
+/// Missing is the default. A file that can't be read or decoded is the default
+/// too (the built-in UI is always safe), but it is logged and moved aside to
+/// `<name>.corrupt` first, so the next save never silently replaces it.
 fn load<T: for<'de> Deserialize<'de> + Default>(dir: &Path, name: &str) -> T {
-    std::fs::read(dir.join(name))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+    let path = dir.join(name);
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return T::default(),
+        Err(e) => {
+            eprintln!("[bundle] reading {} failed: {e}", path.display());
+            return T::default();
+        }
+    };
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(e) => {
+            eprintln!("[bundle] {} is corrupt ({e}); moved aside", path.display());
+            let _ = std::fs::rename(&path, dir.join(format!("{name}.corrupt")));
+            T::default()
+        }
+    }
 }
 
 fn save<T: Serialize>(dir: &Path, name: &str, value: &T) -> io::Result<()> {
