@@ -628,8 +628,8 @@
     },
     {
       "id": "time-report",
-      "title": "Time report dialog for this week",
-      "place": "all",
+      "title": "Time report for Website, opened from its project panel",
+      "place": "project:Website",
       "layout": "list",
       "task": null,
       "detail": false,
@@ -638,7 +638,7 @@
       "look": "default",
       "regions": ["topbar", "rail", "centre", "bottombar"],
       "web": {
-        "path": "/tasks?place=all",
+        "path": "/tasks?place={project:Website}",
         "steps": [
           {
             "do": "open",
@@ -650,7 +650,7 @@
         "steps": [
           {
             "do": "place",
-            "place": "all"
+            "project": "Website"
           },
           {
             "do": "open",

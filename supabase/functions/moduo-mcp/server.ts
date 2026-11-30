@@ -48,6 +48,7 @@ import { listingJsonSchema, parseToolArgs } from "../_shared/contracts/mcp-tool-
 import { parseOrError } from "../_shared/contracts/errors.ts";
 import { apiKeyExpired } from "../_shared/api-key-expiry.ts";
 import {
+  capScopesByMandate,
   connectorModules,
   findTool,
   moduleScope,
@@ -56,6 +57,7 @@ import {
   toolRefusal,
   toolsForKey,
   type KeyContext,
+  type KeyDi,
   type ToolDef,
 } from "./registry.ts";
 import { outputJsonSchema } from "./tool-outputs.ts";
@@ -128,7 +130,7 @@ type KeyRow = {
 
 const KEY_COLUMNS = "id, workspace_id, name, scopes, created_by, revoked_at, expires_at, last_used_at";
 
-/** Verify the bearer secret against workspace_api_keys; null = unauthorized. */
+/** Verify the bearer secret against workspace_api_keys; null = unauthorized; throws KeyRefused (ANW-4). */
 export async function authenticate(req: Request, admin: SupabaseClient): Promise<KeyContext | null> {
   const header = req.headers.get("authorization") ?? "";
   const match = header.match(/^Bearer\s+(moduo_sk_[a-f0-9]{48})$/i);
@@ -187,7 +189,7 @@ export async function authenticateApp(token: string, deps: ConnectorDeps): Promi
   return await liveKey(data as KeyRow, deps.admin);
 }
 
-/** A found key row, if it may still be used: its context, or null. */
+/** A found key row, if it may still be used: its context, or null; KeyRefused when its D.I. stops it. */
 async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext | null> {
   if (data.revoked_at) return null;
   // API-KEY-EXP-1: an expired key is refused like a revoked one (a 401).
@@ -215,15 +217,50 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
   // working with every switched feature off.
   const switched = await admin.from("workspace_features").select("feature").eq("workspace_id", data.workspace_id);
   const features = switched.error ? [] : ((switched.data ?? []) as { feature: string }[]).map((r) => r.feature);
+  const di = await boundDi(admin, data.id, features);
   return {
     id: data.id,
     workspaceId: data.workspace_id,
     name: data.name,
     createdBy: data.created_by,
-    scopes: effective.data as Record<string, string>,
+    scopes: capScopesByMandate(effective.data as Record<string, string>, di),
     features,
+    ...(di ? { di } : {}),
   };
 }
+
+/**
+ * ANW-4: the D.I. a key is bound to, only while ANW is on (off, the binding is
+ * dormant); throws KeyRefused, naming it, when it's paused or revoked. The
+ * database caps every call by the mandate and stops a paused or revoked
+ * D.I.'s keys whatever happens here; the connector mirrors the cap for its
+ * listing and says why in the D.I.'s words. A failed read leaves the key to
+ * the database's cap.
+ */
+async function boundDi(admin: SupabaseClient, keyId: string, features: string[]): Promise<KeyDi | undefined> {
+  if (!features.includes("anw")) return undefined;
+  const bound = await admin.rpc("anw_key_di", { p_key_id: keyId });
+  if (bound.error || !bound.data || typeof bound.data !== "object") return undefined;
+  const di = bound.data as KeyDi;
+  if (di.state === "paused") {
+    throw new KeyRefused(
+      `${di.name} is paused, so its keys can't be used. ${di.person} can resume it in Moduo → Settings → Delegated identity.`,
+    );
+  }
+  if (di.state !== "active") {
+    throw new KeyRefused(
+      `${di.name} was revoked, so its keys no longer work. Create a new key in Moduo → Settings → API keys.`,
+    );
+  }
+  return di;
+}
+
+/**
+ * A key that is real but may not be used now, with the words to say why
+ * (ANW-4: its D.I. is paused or revoked). Answered 403: signing in again
+ * wouldn't help.
+ */
+export class KeyRefused extends Error {}
 
 function instructionsFor(key: KeyContext, workspaceName: string): string {
   const scopeSummary = connectorModules
@@ -336,7 +373,7 @@ function toolCallAnsweredHere(
     return result(
       message.id,
       textResult(
-        toolRefusal(found.module, found.tool),
+        toolRefusal(found.module, found.tool, key),
         true,
       ),
     );
@@ -358,15 +395,21 @@ function envelopeClaim(message: { params?: unknown }): string | null {
   return typeof claimed === "string" ? claimed : "";
 }
 
-/** Answer one HTTP request to the connector. */
-export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promise<Response> {
-  if (req.method !== "POST") {
-    return json({ error: "moduo-mcp speaks MCP Streamable HTTP: POST JSON-RPC messages." }, { status: 405 });
+/** The request's verified key, the reason it may not be used now, or null. */
+async function callerKey(req: Request, token: string | null, deps: ConnectorDeps): Promise<KeyContext | KeyRefused | null> {
+  try {
+    return token ? await authenticateApp(token, deps) : await authenticate(req, deps.admin);
+  } catch (e) {
+    if (e instanceof KeyRefused) return e;
+    throw e;
   }
+}
 
-  const token = appToken(req);
-  const key = token ? await authenticateApp(token, deps) : await authenticate(req, deps.admin);
-  if (!key && token) {
+/** The answer to a caller without a usable key. */
+function refusedCaller(refused: KeyRefused | null, token: string | null, deps: ConnectorDeps): Response {
+  // ANW-4: a real key its D.I. stops: signing in again wouldn't help.
+  if (refused) return json({ error: refused.message }, { status: 403 });
+  if (token) {
     // RFC 6750: the app's token is no good (disconnected, expired, never
     // connected): the client signs in again, which shows the consent screen.
     const description = "This connection to Moduo was disconnected, has expired or doesn't exist. Sign in again.";
@@ -380,15 +423,25 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
       { status: 401, headers: { "WWW-Authenticate": challenge } },
     );
   }
-  if (!key) {
-    return json(
-      {
-        error:
-          "Missing, invalid, revoked or expired API key. Send Authorization: Bearer moduo_sk_… (Workspace settings → API keys).",
-      },
-      { status: 401 },
-    );
+  return json(
+    {
+      error:
+        "Missing, invalid, revoked or expired API key. Send Authorization: Bearer moduo_sk_… (Workspace settings → API keys).",
+    },
+    { status: 401 },
+  );
+}
+
+/** Answer one HTTP request to the connector. */
+export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promise<Response> {
+  if (req.method !== "POST") {
+    return json({ error: "moduo-mcp speaks MCP Streamable HTTP: POST JSON-RPC messages." }, { status: 405 });
   }
+
+  const token = appToken(req);
+  const caller = await callerKey(req, token, deps);
+  if (!caller || caller instanceof KeyRefused) return refusedCaller(caller, token, deps);
+  const key = caller;
 
   let raw: unknown;
   try {

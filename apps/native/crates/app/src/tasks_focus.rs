@@ -13,7 +13,7 @@ use moduo_tasks_ui::capture::CaptureDialog;
 use moduo_tasks_ui::edit::TaskEdit;
 use moduo_tasks_ui::focus_hand_off::{HandOffEvent, HandOffForm};
 use moduo_tasks_ui::focus_view::FocusIntent;
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{prelude::*, App, WeakEntity, Window};
 use moduo_ui::primitives::{open_dialog, Dialog, ModalHandle};
 
@@ -44,7 +44,7 @@ fn open_capture(frame: &WeakEntity<TasksFrame>, window: &mut Window, cx: &mut Ap
     if !can_edit(frame, cx) {
         return;
     }
-    let view = cx.new(|cx| CaptureDialog::new("today", true, Clock::system(false), window, cx));
+    let view = cx.new(|cx| CaptureDialog::new("today", true, clock(), window, cx));
     let fr = frame.clone();
     let handle: Rc<RefCell<Option<ModalHandle>>> = Rc::default();
     let h2 = handle.clone();
@@ -75,7 +75,7 @@ fn open_hand_off(frame: &WeakEntity<TasksFrame>, id: String, window: &mut Window
     if !can_edit(frame, cx) {
         return;
     }
-    let form = cx.new(|cx| HandOffForm::new(Clock::system(false), window, cx));
+    let form = cx.new(|cx| HandOffForm::new(clock(), window, cx));
     let handle: Rc<RefCell<Option<ModalHandle>>> = Rc::default();
     let (fr, h2) = (frame.clone(), handle.clone());
     form.update(cx, |f, _| {

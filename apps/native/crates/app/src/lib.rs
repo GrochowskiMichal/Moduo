@@ -7,6 +7,7 @@ pub mod hotkeys;
 pub mod instance;
 pub mod logging;
 pub mod panels;
+pub mod parity;
 pub mod perf;
 pub mod prefs;
 pub mod prefs_domain;
@@ -83,6 +84,11 @@ pub fn run() {
         moduo_ui::init(cx);
         // The saved look, before the first frame.
         prefs::init(cx, &data_dir);
+        // A parity capture (NV-3): the frozen clock and the scene's look, before the first frame.
+        if let Err(err) = parity::start(cx, backend.is_cloud()) {
+            eprintln!("moduo parity: {err}");
+            std::process::exit(2);
+        }
         // The synced preferences (Tasks' folds among them), reconciled at each sign-in (NT-19).
         prefs_domain::SyncedPrefs::init(cx, &data_dir);
         panels::init(cx, &data_dir);
