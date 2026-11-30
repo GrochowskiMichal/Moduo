@@ -20,6 +20,7 @@ pub mod focus;
 pub mod folds;
 pub mod grouping;
 mod helpers;
+pub mod importers;
 pub mod inbox;
 pub mod list_export;
 pub mod memo;

@@ -15,6 +15,7 @@
 mod activity;
 mod bulk;
 mod drop;
+mod import_cmds;
 mod notify;
 mod projects;
 mod queue_cmds;
@@ -38,6 +39,8 @@ use moduo_tasks_store::store::{Store, TasksServer};
 
 pub use bulk::BulkWriteOptions;
 pub use drop::{undo_write, UndoWrite};
+pub use import_cmds::{ImportHandle, ImportOp, ImportRows, IMPORT_RPCS};
+pub use moduo_tasks_core::importers::run::ImportPeople;
 pub use notify::{Notifier, Toast, Undo};
 pub use projects::CloseChoice;
 pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit, TrashRows};
