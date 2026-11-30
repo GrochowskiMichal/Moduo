@@ -8,6 +8,8 @@ import { z } from "zod";
 import { parseOrStructured } from "./errors.ts";
 import {
   agentSessionStateSchema,
+  anwMessageTypeSchema,
+  anwTopicTypeSchema,
   energyLevelSchema,
   priorityLevelSchema,
   projectStateSchema,
@@ -356,12 +358,22 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
   }),
   chat_search: z.object({ query: z.string().trim().min(1).max(256), channel: nonempty.optional(), limit }),
   chat_addressed_to_me: z.object({ limit }),
+  // ANW-7: a D.I.'s typed message in the D.I. channel (the server checks the rest).
   chat_post: z.object({
     channel: nonempty,
     text: z.string().trim().min(1).max(8000),
     thread_id: nonempty.optional(),
+    act: anwMessageTypeSchema.optional(),
+    topic_type: anwTopicTypeSchema.optional(),
+    topic_id: nonempty.optional(),
+    addressed_di: nonempty.optional(),
   }),
-  chat_reply: z.object({ message_id: nonempty, text: z.string().trim().min(1).max(8000) }),
+  chat_reply: z.object({
+    message_id: nonempty,
+    text: z.string().trim().min(1).max(8000),
+    act: anwMessageTypeSchema.optional(),
+    addressed_di: nonempty.optional(),
+  }),
   chat_react: z.object({ message_id: nonempty, emoji: z.string().trim().min(1).max(64), on: z.boolean().optional() }),
   chat_mark_decision: z.object({ message_id: nonempty, on: z.boolean().optional() }),
   chat_wrap_up: z.object({ chain_id: nonempty, settled_by: nonempty, mark_decision: z.boolean().optional() }),
@@ -415,6 +427,9 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     relation_kind: relationKindSchema.optional(),
   }),
 
+  // ANW (specs/anw-v1.md): listed only while the workspace has ANW on.
+  anw_threads: z.object({}),
+
   // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
   search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
 
@@ -422,6 +437,11 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
   anw_leases: z.object({}),
   anw_lease_heartbeat: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
   anw_lease_release: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
+  anw_capsule: z.object({
+    entity_type: nonempty,
+    entity_id: nonempty,
+    budget_tokens: z.coerce.number().min(1).max(1_000_000).optional(),
+  }),
 };
 
 export function parseToolArgs(

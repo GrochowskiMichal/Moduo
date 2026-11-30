@@ -170,7 +170,7 @@ describe("cross-runtime drift guards", () => {
   });
 
   it("ANW_LEASE_ENTITY_TYPES matches its CHECK (ANW-5)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201040000_anw_leases.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201045000_anw_leases.sql"), "utf8");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect(sql).toContain(`entity_type IN (${inList(ANW_LEASE_ENTITY_TYPES)})`);
   });

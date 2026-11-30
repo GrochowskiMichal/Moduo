@@ -183,9 +183,27 @@ export function moduleScope(key: KeyContext, module: string): "none" | "view" | 
  * tool's module, plus Edit on every module the tool's RPCs also guard
  * (MCP_TOOL_NEEDS: e.g. Calendar's task-block tools move the task itself).
  */
+/**
+ * ANW-7: an active D.I. posts in the D.I. channel whatever its Chat mandate
+ * (the CTO's call, 2026-11-30). Its mandate-capped Chat: View still offers the
+ * two post tools; the database lets the post through only in the D.I.
+ * channel, within the key's scope and its person's Chat access.
+ */
+const DI_ROOM_POSTS = new Set(["chat_post", "chat_reply"]);
+function diRoomPost(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    module === "chat" &&
+    DI_ROOM_POSTS.has(tool.name) &&
+    key.di?.state === "active" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, "chat", "view")
+  );
+}
+
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
   const own = ownAccess(module);
   if (own) return own.allows(key);
+  if (diRoomPost(key, module, tool)) return true;
   if (!keyScopeAllows(key.scopes, module, tool.access)) return false;
   return mcpToolNeeds(tool.name).every((needed) => keyScopeAllows(key.scopes, needed, "edit"));
 }

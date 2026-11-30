@@ -29,6 +29,11 @@ export const chatModuleManifest: ModuleManifest = {
         p_channel_id: "a chat_channels uuid the key can read (null when replying)",
         p_body: "the message (Markdown; <@USER_ID> mentions; <!channel>; max 8,000 chars)",
         p_parent_id: "optional: the message this answers",
+        p_act:
+          "ANW-7, D.I. channel only: the message type (ANW_MESSAGE_TYPES), from a key bound to a D.I.",
+        p_topic_type: "ANW-7: what a new D.I. thread is about (ANW_TOPIC_TYPES), with p_topic_id",
+        p_topic_id: "ANW-7: the item a new D.I. thread is about",
+        p_addressed_di: "ANW-7: the D.I. a typed message is addressed to",
       },
     },
     {

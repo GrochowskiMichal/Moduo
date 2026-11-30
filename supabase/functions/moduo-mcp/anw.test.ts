@@ -144,6 +144,78 @@ describe("ANW connector module", () => {
   });
 });
 
+describe("anw_threads (ANW-7, AC11)", () => {
+  const TASK = "44444444-4444-4444-8444-444444444444";
+  const ROOT = "55555555-5555-4555-8555-555555555555";
+  const MY_DI = "66666666-6666-4666-8666-666666666666";
+
+  function fakeDb(rows: Row[]) {
+    const calls: Array<{ fn: string; params: Row }> = [];
+    const db = {
+      rpc: async (fn: string, params: Row) => {
+        calls.push({ fn, params });
+        return { data: rows, error: null };
+      },
+      from: (table: string) => {
+        throw new Error(`table read: ${table}`);
+      },
+    };
+    return { db: db as never, calls };
+  }
+
+  it("is an ANW read, listed only while ANW is on", () => {
+    const tool = anwConnectorModule.tools.find((t) => t.name === "anw_threads");
+    expect(tool?.hints).toBe("read");
+    expect(toolsForKey(key(["anw"])).some((t) => t.name === "anw_threads")).toBe(true);
+    expect(toolsForKey(key([])).some((t) => t.name === "anw_threads")).toBe(false);
+  });
+
+  it("lists the open threads about items my person is connected to, through anw_threads_for_me", async () => {
+    const { db, calls } = fakeDb([
+      {
+        root_id: ROOT,
+        di_act: "ask",
+        topic_type: "task",
+        topic_id: TASK,
+        topic_label: "Launch",
+        body: "Can we move [@Ana](moduo://person/77777777-7777-4777-8777-777777777777) to Friday?",
+        di_id: MY_DI,
+        author_label: "D.I. Mike",
+        addressed_di: null,
+        addressed_to_me: true,
+        reply_count: 2,
+        last_reply_at: "2026-12-01T10:05:00Z",
+        created_at: "2026-12-01T10:00:00Z",
+      },
+    ]);
+    const out = await callThroughSdk("anw_threads", {}, { key: key(["anw"]), db });
+    expect(calls).toEqual([{ fn: "anw_threads_for_me", params: { p_workspace_id: WS } }]);
+    expect(out).toEqual({
+      threads: [
+        {
+          chain_id: ROOT,
+          type: "ask",
+          about: { type: "task", id: TASK, title: "Launch" },
+          text: "Can we move @Ana to Friday?",
+          from: "D.I. Mike",
+          addressed_to_me: true,
+          replies: 2,
+          last_reply_at: "2026-12-01T10:05:00Z",
+          created_at: "2026-12-01T10:00:00Z",
+        },
+      ],
+    });
+  });
+
+  it("is refused in the switch's words while ANW is off", async () => {
+    const { db, calls } = fakeDb([]);
+    await expect(callThroughSdk("anw_threads", {}, { key: key([]), db })).rejects.toThrow(
+      "Not available in this workspace.",
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
 // ── ANW-4 (spec decision 8, AC5): the mandate caps a bound key ───────────────
 
 const MANDATE = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "act", chat: "act" };
@@ -275,5 +347,32 @@ describe("a Pencil D.I. cannot write directly", () => {
     expect(k).not.toBeNull();
     expect(k?.di).toBeUndefined();
     expect(k?.scopes).toEqual(ALL_EDIT);
+  });
+});
+
+describe("a D.I. posts in the D.I. channel whatever its Chat mandate (ANW-7)", () => {
+  const di = (chat: string) => ({
+    id: "di-1",
+    name: "D.I. Mike",
+    person: "Mike",
+    state: "active" as const,
+    mandate: { tasks: "act", calendar: "act", notes: "act", contacts: "act", chat },
+  });
+  const watching = (features: string[]): KeyContext =>
+    ({ ...key(features), scopes: { ...key(features).scopes, chat: "view" }, di: di("watch") }) as KeyContext;
+
+  it("a Watch D.I. is offered chat_post and chat_reply (the database keeps them to the D.I. channel)", () => {
+    const names = toolsForKey(watching(["anw"])).map((t) => t.name);
+    expect(names).toContain("chat_post");
+    expect(names).toContain("chat_reply");
+    // Its other Chat writes stay behind the mandate.
+    expect(names).not.toContain("chat_react");
+    expect(names).not.toContain("chat_create_channel");
+  });
+
+  it("not while ANW is off, nor for a key without a D.I.", () => {
+    expect(toolsForKey(watching([])).map((t) => t.name)).not.toContain("chat_post");
+    const plain = { ...key(["anw"]), scopes: { ...key(["anw"]).scopes, chat: "view" } } as KeyContext;
+    expect(toolsForKey(plain).map((t) => t.name)).not.toContain("chat_post");
   });
 });

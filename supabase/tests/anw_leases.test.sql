@@ -289,6 +289,91 @@ BEGIN
   PERFORM test.ok(v = 'in_progress', 'setup: N''s D.I. holds T again', v);
 END $$;
 
+-- ── A system write under share.bypass takes no lease ───────────────────────
+-- Deleting a parent moves its subtasks to the top level as Moduo's own work
+-- (share.bypass): that isn't the D.I. writing the subtask, so it neither takes
+-- the subtask's lease nor is refused by another D.I.'s.
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.value_as('M', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb) #>> '{task,id}'$q$,
+    test.id('W'), jsonb_build_object('title', 'Parent', 'bucket_id', test.id('SB'))));
+  INSERT INTO test.ids VALUES ('P', v::uuid);
+  v := test.value_as('M', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb) #>> '{task,id}'$q$,
+    test.id('W'), jsonb_build_object('title', 'Held child', 'bucket_id', test.id('SB'), 'parent_id', test.ref('P'))));
+  INSERT INTO test.ids VALUES ('C1', v::uuid);
+  v := test.value_as('M', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb) #>> '{task,id}'$q$,
+    test.id('W'), jsonb_build_object('title', 'Free child', 'bucket_id', test.id('SB'), 'parent_id', test.ref('P'))));
+  INSERT INTO test.ids VALUES ('C2', v::uuid);
+  PERFORM test.ok((SELECT count(*) FROM public.tasks WHERE parent_id = test.ref('P')) = 2, 'setup: P has two subtasks');
+
+  v := test.key_val('KN', format($q$SELECT (public.tasks_op_update(%L, %L, '{"title": "Held child, Nora''s"}'::jsonb)).title$q$,
+    test.id('W'), test.ref('C1')));
+  PERFORM test.ok((test.live('task', test.ref('C1'))).di_id = test.di('N'), 'setup: N''s D.I. holds subtask C1', v);
+
+  v := test.key_val('KM', format($q$SELECT (public.tasks_op_update(%L, %L, '{"deleted_at": "2030-01-01T00:00:00Z"}'::jsonb)).id::text$q$,
+    test.id('W'), test.ref('P')));
+  PERFORM test.ok(v = test.ref('P')::text, 'M''s D.I. deletes P although N''s D.I. holds its subtask', v);
+  PERFORM test.ok((SELECT parent_id FROM public.tasks WHERE id = test.ref('C1')) IS NULL
+                  AND (SELECT parent_id FROM public.tasks WHERE id = test.ref('C2')) IS NULL,
+    'its subtasks moved to the top level');
+  PERFORM test.ok((test.live('task', test.ref('C1'))).di_id = test.di('N'),
+    'the held subtask''s lease stays N''s D.I.''s');
+  PERFORM test.ok(test.live('task', test.ref('C2')) IS NULL,
+    'the free subtask takes no lease (the move was Moduo''s, not the D.I.''s)');
+  PERFORM test.ok((test.live('task', test.ref('P'))).di_id = test.di('M'), 'the deleted parent is M''s D.I.''s');
+END $$;
+
+-- ── Purging a trashed item: no lease, but refused while another D.I. holds it
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.key_val('KN', format($q$SELECT public.tasks_op_trash_purge(%L, 'task', %L)::text$q$,
+    test.id('W'), test.ref('P')));
+  PERFORM test.ok(v LIKE '55P03 Held by D.I. Mike until %', 'N''s D.I. can''t purge a trashed task M''s D.I. holds', v);
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.tasks WHERE id = test.ref('P')), 'and the task is still there');
+  v := test.key_val('KM', format($q$SELECT public.tasks_op_trash_purge(%L, 'task', %L)::text$q$,
+    test.id('W'), test.ref('P')));
+  PERFORM test.ok(v LIKE '{%"tasks": 1%', 'the holder''s D.I. purges it', v);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.tasks WHERE id = test.ref('P')), 'the task is gone');
+  PERFORM test.ok(test.live('task', test.ref('P')) IS NULL, 'and its lease is released, not left on a gone item');
+
+  -- A task trashed by its person, then purged by a D.I.: no lease row at all.
+  v := test.value_as('M', format($q$SELECT (public.tasks_op_update(%L, %L, '{"deleted_at": "2030-01-01T00:00:00Z"}'::jsonb)).id::text$q$,
+    test.id('W'), test.ref('C2')));
+  PERFORM test.ok(v = test.ref('C2')::text, 'setup: M (the person) trashes C2', v);
+  v := test.key_val('KN', format($q$SELECT public.tasks_op_trash_purge(%L, 'task', %L)::text$q$,
+    test.id('W'), test.ref('C2')));
+  PERFORM test.ok(v LIKE '{%"tasks": 1%', 'N''s D.I. purges a trashed task nobody holds', v);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.anw_leases WHERE entity_id = test.ref('C2')),
+    'the purge takes no lease on the vanishing task');
+
+  UPDATE public.anw_leases SET released_at = now() WHERE entity_id = test.ref('C1') AND released_at IS NULL;
+END $$;
+
+-- ── anw_my_leases lists only the items the D.I.'s person can see ────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  -- H sits in N's own Inbox, which M can't see.
+  v := test.value_as('N', format($q$SELECT public.tasks_op_create_with(%L, '{"title": "Nora''s own"}'::jsonb, '{}'::jsonb) #>> '{task,id}'$q$,
+    test.id('W')));
+  INSERT INTO test.ids VALUES ('H', v::uuid);
+  PERFORM test.ok(NOT public.can_access('task', test.ref('H'), 'view', test.id('M')), 'setup: M can''t see H');
+  INSERT INTO public.anw_leases (workspace_id, entity_type, entity_id, di_id, expires_at)
+  VALUES (test.id('W'), 'task', test.ref('H'), test.di('M'), now() + interval '15 minutes');
+
+  v := test.key_val('KM', format($q$SELECT coalesce(string_agg(entity_type || ':' || entity_id, ',' ORDER BY entity_type), '')
+    FROM public.anw_my_leases(%L)$q$, test.id('W')));
+  PERFORM test.ok(v NOT LIKE '%' || test.ref('H') || '%', 'a lease on an item the person can''t see isn''t listed', v);
+  PERFORM test.ok(v LIKE '%event:' || test.ref('E') || '%', 'the D.I.''s visible event lease is listed', v);
+
+  UPDATE public.anw_leases SET released_at = now() WHERE entity_id = test.ref('H') AND released_at IS NULL;
+END $$;
+
 -- ── Reads: members while ANW is on; no client writes ────────────────────────
 DO $$
 DECLARE
@@ -307,6 +392,9 @@ BEGIN
   PERFORM test.ok(EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
                             AND schemaname = 'public' AND tablename = 'anw_leases'),
     'leases are published to realtime');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'anw_leases'
+                            AND policyname = 'app_tokens_refused' AND permissive = 'RESTRICTIVE'),
+    'and refuse an app''s token, as every published table does');
 
   -- ANW off: the binding is dormant, so a bound key's writes take no lease and aren't refused.
   DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';

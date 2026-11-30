@@ -87,6 +87,14 @@ BEGIN
 END;
 $$;
 
+-- An app's OAuth token reaches nothing but the connector (MCPO-1,
+-- 20261022230000_app_token_lockout.sql): Realtime reads through each
+-- subscriber's RLS, so the published table takes the restrictive policy too.
+DROP POLICY IF EXISTS app_tokens_refused ON public.anw_leases;
+CREATE POLICY app_tokens_refused ON public.anw_leases AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING ((SELECT public.request_app_client_id()) IS NULL)
+  WITH CHECK ((SELECT public.request_app_client_id()) IS NULL);
+
 -- ── Internal: the refusal ───────────────────────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.anw__lease_refuse(p_lease public.anw_leases)
