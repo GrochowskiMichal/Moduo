@@ -246,11 +246,20 @@ CREATE OR REPLACE FUNCTION public.anw__lease_on_write()
 AS $function$
 BEGIN
   -- A system write under share.bypass (subtasks orphaned by a parent's delete,
-  -- hand-offs) isn't the D.I. writing that row; nor is purging a trashed row.
+  -- hand-offs) isn't the D.I. writing that row.
   IF public.perm_di_id() IS NULL
-     OR coalesce(current_setting('share.bypass', true), '') = '1'
-     OR (TG_OP = 'DELETE' AND OLD.deleted_at IS NOT NULL) THEN
+     OR coalesce(current_setting('share.bypass', true), '') = '1' THEN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  -- Purging a trashed row takes no lease on a row about to vanish, but is
+  -- still refused while another D.I. holds it.
+  IF TG_OP = 'DELETE' AND OLD.deleted_at IS NOT NULL THEN
+    PERFORM public.anw__lease_refuse(l) FROM public.anw_leases l
+      WHERE l.entity_type = TG_ARGV[0] AND l.entity_id = OLD.id AND l.released_at IS NULL
+        AND l.expires_at > now() AND l.di_id <> public.perm_di_id();
+    UPDATE public.anw_leases SET released_at = now()
+      WHERE entity_type = TG_ARGV[0] AND entity_id = OLD.id AND released_at IS NULL;
+    RETURN OLD;
   END IF;
   IF TG_OP = 'DELETE' THEN
     PERFORM public.anw__lease_touch(OLD.workspace_id, TG_ARGV[0], OLD.id);
