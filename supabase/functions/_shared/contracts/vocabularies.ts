@@ -1148,6 +1148,14 @@ export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
   return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
 }
 
+/** What a D.I. can hold a lease on (ANW-5, anw_leases.entity_type CHECK in 20261201045000). */
+export const ANW_LEASE_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwLeaseEntityType = (typeof ANW_LEASE_ENTITY_TYPES)[number];
+export const anwLeaseEntityTypeSchema = z.enum(ANW_LEASE_ENTITY_TYPES);
+export function isAnwLeaseEntityType(value: unknown): value is AnwLeaseEntityType {
+  return typeof value === "string" && (ANW_LEASE_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
 /**
  * A D.I.'s typed message in the D.I. channel (ANW-7, chat_messages.di_act
  * CHECK in 20261201020000). "open" starts a thread about one item.
@@ -1196,20 +1204,63 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
 }
 
 /**
- * What an ANW message stands for (specs/anw-v1.md decision 14,
- * chat_messages.anw_ref_type CHECK in 20261201060000): a proposal (ANW-8) or a
- * question (ANW-11).
+ * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
+ * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
+ * branch of anw__apply; ANW-10 adds the calendar ops.
+ */
+export const ANW_PROPOSABLE_OPS = [
+  "tasks_op_create_with",
+  "tasks_op_update_with",
+  "tasks_op_set_status",
+  "tasks_op_reschedule",
+  "tasks_op_assign",
+] as const;
+export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
+export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
+export function isAnwProposableOp(value: unknown): value is AnwProposableOp {
+  return typeof value === "string" && (ANW_PROPOSABLE_OPS as readonly string[]).includes(value);
+}
+export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposableOp> {
+  return parseOrError(anwProposableOpSchema, input);
+}
+/** Lax read: an op this build doesn't know is not proposable. */
+export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
+  return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * A proposal's state (ANW-8, anw_proposals.state and chat_messages.anw_state
+ * CHECKs in 20261201050000). Only `pending` is decided by a reply.
+ */
+export const ANW_PROPOSAL_STATES = ["pending", "approved", "rejected", "stale", "cancelled", "failed"] as const;
+export type AnwProposalState = (typeof ANW_PROPOSAL_STATES)[number];
+export const anwProposalStateSchema = z.enum(ANW_PROPOSAL_STATES);
+export function isAnwProposalState(value: unknown): value is AnwProposalState {
+  return typeof value === "string" && (ANW_PROPOSAL_STATES as readonly string[]).includes(value);
+}
+export function parseAnwProposalState(input: unknown): SafeParseResult<AnwProposalState> {
+  return parseOrError(anwProposalStateSchema, input);
+}
+/** Lax read: an unknown state shows as undecided. */
+export function normalizeAnwProposalState(input: unknown): AnwProposalState {
+  return isAnwProposalState(input) ? input : "pending";
+}
+
+/**
+ * What a D.I. channel message carries for a reply to decide (ANW-8, decision
+ * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11's
+ * 20261201060000 widens it to `question`.
  */
 export const ANW_REF_TYPES = ["proposal", "question"] as const;
 export type AnwRefType = (typeof ANW_REF_TYPES)[number];
 export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
-export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
-  return parseOrError(anwRefTypeSchema, input);
-}
 export function isAnwRefType(value: unknown): value is AnwRefType {
   return typeof value === "string" && (ANW_REF_TYPES as readonly string[]).includes(value);
 }
-/** Lax read: an unknown kind is a plain message. */
+export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
+  return parseOrError(anwRefTypeSchema, input);
+}
+/** Lax read: an unknown ref draws as a plain message. */
 export function normalizeAnwRefType(input: unknown): AnwRefType | null {
   return isAnwRefType(input) ? input : null;
 }

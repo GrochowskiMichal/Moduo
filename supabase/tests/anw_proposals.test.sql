@@ -1,0 +1,334 @@
+-- ANW-8 (specs/anw-v1.md decisions 10-12, 14; AC12, AC13, AC14): proposals.
+--
+-- Cast: O owns W (Duo, chat on, ANW on). M is an admin whose D.I. has Pencil
+-- for Tasks, bound to key KM. N is a member with Edit on the project SB, X a
+-- member who only views it. T1..T7 are SB's tasks. Everything rolls back.
+
+SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'N', 'X']) AS n;
+UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
+UPDATE public.profiles SET display_name = 'Mike Grochowski' WHERE id = test.id('M');
+UPDATE public.profiles SET display_name = 'Nora Ng' WHERE id = test.id('N');
+UPDATE public.profiles SET display_name = 'Xavi Xu' WHERE id = test.id('X');
+INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'ANW on');
+INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES
+  (test.id('W'), test.id('M'), 'admin'),
+  (test.id('W'), test.id('N'), 'member'),
+  (test.id('W'), test.id('X'), 'member')
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES
+  (test.id('W'), 'anw', 'anw_proposals.test.sql')
+ON CONFLICT DO NOTHING;
+INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position) VALUES
+  (test.id('SB'), test.id('W'), test.id('O'), 'Shared', false, '0001');
+-- Everyone views SB; M and N edit it; X only views.
+DELETE FROM public.resource_grants WHERE resource_type = 'bucket' AND resource_id = test.id('SB');
+INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by) VALUES
+  (test.id('W'), 'bucket', test.id('SB'), 'workspace', NULL, 'view', test.id('O')),
+  (test.id('W'), 'bucket', test.id('SB'), 'member', test.id('M'), 'edit', test.id('O')),
+  (test.id('W'), 'bucket', test.id('SB'), 'member', test.id('N'), 'edit', test.id('O'));
+
+CREATE TABLE test.ids (name text PRIMARY KEY, id uuid NOT NULL);
+CREATE FUNCTION test.ref(p_name text) RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT id FROM test.ids WHERE name = p_name
+$$;
+
+-- A key call's single value, or '<sqlstate> <message>'.
+CREATE FUNCTION test.key_val(p_key text, p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v text;
+BEGIN
+  PERFORM set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  PERFORM set_config('request.headers', json_build_object('x-moduo-key-id', test.ref(p_key))::text, true);
+  SET LOCAL ROLE service_role;
+  EXECUTE p_sql INTO v;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN v;
+EXCEPTION WHEN OTHERS THEN
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END;
+$$;
+
+CREATE FUNCTION test.di(p_who text) RETURNS uuid LANGUAGE sql AS $$
+  SELECT id FROM public.delegated_identities
+   WHERE workspace_id = test.id('W') AND principal_id = test.id(p_who) AND state <> 'revoked'
+$$;
+
+CREATE FUNCTION test.room() RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT id FROM public.chat_channels WHERE workspace_id = test.id('W') AND anw_room
+$$;
+
+-- M's D.I. proposes through KM: the proposal's id, or the error.
+CREATE FUNCTION test.propose(p_op text, p_args jsonb, p_reason text) RETURNS text LANGUAGE sql AS $$
+  SELECT test.key_val('KM', format(
+    $q$SELECT (public.anw_op_propose(%L, %L, %L::jsonb, %L)) ->> 'id'$q$,
+    test.id('W'), p_op, p_args, p_reason))
+$$;
+
+-- A person's reply in the proposal's thread: 'ok …' or the error.
+CREATE FUNCTION test.reply(p_who text, p_proposal uuid, p_body text) RETURNS text LANGUAGE sql AS $$
+  SELECT test.as_user(p_who, format(
+    $q$SELECT (public.chat_op_send(gen_random_uuid(), %L, %L, %L)).id$q$,
+    test.room(), p_body, (SELECT message_id FROM public.anw_proposals WHERE id = p_proposal)))
+$$;
+
+CREATE FUNCTION test.state(p_proposal uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT state FROM public.anw_proposals WHERE id = p_proposal
+$$;
+
+-- The thread's server lines (replies with no author) after the proposal's message.
+CREATE FUNCTION test.server_lines(p_proposal uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(m.body, ' | ' ORDER BY m.body)
+    FROM public.chat_messages m
+   WHERE m.parent_id = (SELECT message_id FROM public.anw_proposals WHERE id = p_proposal)
+     AND m.author_id IS NULL AND m.api_key_id IS NULL
+$$;
+
+-- ── Setup ───────────────────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('M', format($q$SELECT public.anw_op_di_create(%L, '{"chat": "act", "tasks": "pencil"}'::jsonb)$q$, test.id('W')));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. with Pencil for Tasks', v);
+  v := test.value_as('M', format(
+    $q$SELECT (public.workspace_api_keys_create(%L, 'KM', '{"tasks": "edit", "chat": "edit"}'::jsonb, NULL, %L)).id::text$q$,
+    test.id('W'), test.di('M')));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: M binds KM to the D.I.', v);
+  INSERT INTO test.ids VALUES ('KM', v::uuid);
+  v := test.as_user('M', format('SELECT public.chat_op_bootstrap(%L)', test.id('W')));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: chat starts in W', v);
+  PERFORM public.anw__enable_workspace(test.id('W'));
+  PERFORM test.ok(test.room() IS NOT NULL, 'setup: the D.I. channel exists');
+
+  INSERT INTO public.tasks (id, workspace_id, owner_id, bucket_id, title, status) VALUES
+    (test.id('T1'), test.id('W'), test.id('O'), test.id('SB'), 'Old title', 'todo'),
+    (test.id('T2'), test.id('W'), test.id('O'), test.id('SB'), 'Second', 'todo'),
+    (test.id('T3'), test.id('W'), test.id('O'), test.id('SB'), 'Third', 'todo'),
+    (test.id('T4'), test.id('W'), test.id('O'), test.id('SB'), 'Fourth', 'todo'),
+    (test.id('T5'), test.id('W'), test.id('O'), test.id('SB'), 'Fifth', 'todo'),
+    (test.id('T6'), test.id('W'), test.id('O'), test.id('SB'), 'Sixth', 'todo'),
+    (test.id('T7'), test.id('W'), test.id('O'), test.id('SB'), 'Seventh', 'todo');
+  PERFORM test.ok(
+    test.value_as('X', format($q$SELECT public.can_access('task', %L, 'edit')::text$q$, test.id('T1'))) = 'false'
+    AND test.value_as('N', format($q$SELECT public.can_access('task', %L, 'edit')::text$q$, test.id('T1'))) = 'true',
+    'setup: N edits SB''s tasks, X only views them');
+END $$;
+
+-- ── AC12, AC13: proposing posts a message; approve, reject and feedback by reply ──
+DO $$
+DECLARE
+  v text;
+  p uuid;
+  m public.chat_messages;
+  r public.anw_proposals;
+  t public.tasks;
+BEGIN
+  -- The D.I. can't write directly under Pencil (ANW-4); it proposes instead.
+  v := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T1'), 'p_patch', jsonb_build_object('title', 'New title')),
+    'A clearer title');
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'proposing posts a message; approve, reject and feedback by reply: the D.I. proposes', v);
+  p := v::uuid;
+  INSERT INTO test.ids VALUES ('P1', p);
+  SELECT * INTO r FROM public.anw_proposals WHERE id = p;
+  SELECT * INTO t FROM public.tasks WHERE id = test.id('T1');
+  PERFORM test.ok(r.state = 'pending' AND r.entity_type = 'task' AND r.entity_id = test.id('T1')
+                  AND r.di_id = test.di('M') AND r.op_name = 'tasks_op_update_with'
+                  AND r.args #>> '{__before,title}' = 'Old title' AND r.base_updated_at = t.updated_at
+                  AND r.reason = 'A clearer title',
+    'proposing posts a message; approve, reject and feedback by reply: a pending proposal with the item, the before and its version',
+    row_to_json(r)::text);
+  PERFORM test.ok(t.title = 'Old title', 'proposing posts a message; approve, reject and feedback by reply: nothing is applied yet');
+  SELECT * INTO m FROM public.chat_messages WHERE id = r.message_id;
+  PERFORM test.ok(m.channel_id = test.room() AND m.parent_id IS NULL AND m.di_id = test.di('M')
+                  AND m.di_act = 'propose' AND m.topic_type = 'task' AND m.topic_id = test.id('T1')
+                  AND m.anw_ref_type = 'proposal' AND m.anw_ref_id = p AND m.anw_state = 'pending'
+                  AND test.id('M') = ANY (m.mentioned_user_ids),
+    'proposing posts a message; approve, reject and feedback by reply: a PROPOSE message in the D.I. channel @mentions the D.I.''s person',
+    row_to_json(m)::text);
+  PERFORM test.ok(m.body_text LIKE '%A clearer title%' AND m.body_text LIKE '%Old title%'
+                  AND m.body_text LIKE '%New title%' AND position('→' IN m.body_text) > 0,
+    'proposing posts a message; approve, reject and feedback by reply: the message shows the reason and before → after',
+    m.body_text);
+
+  -- A person's approving reply applies it as the replier, proposed by the D.I.
+  v := test.reply('N', p, 'Approve!');
+  PERFORM test.ok(v LIKE 'ok %', 'proposing posts a message; approve, reject and feedback by reply: N replies "Approve!"', v);
+  SELECT * INTO r FROM public.anw_proposals WHERE id = p;
+  PERFORM test.ok(r.state = 'approved' AND r.decided_by = test.id('N') AND r.decided_at IS NOT NULL,
+    'proposing posts a message; approve, reject and feedback by reply: approve applies it', row_to_json(r)::text);
+  PERFORM test.ok((SELECT title FROM public.tasks WHERE id = test.id('T1')) = 'New title',
+    'proposing posts a message; approve, reject and feedback by reply: the task has the new title');
+  PERFORM test.ok(EXISTS (
+      SELECT 1 FROM public.module_activity a
+       WHERE a.entity_id = test.id('T1') AND a.actor_type = 'user' AND a.actor_id = test.id('N')
+         AND a.payload ->> 'proposed_by_di' = test.di('M')::text
+         AND a.payload ->> 'proposal_id' = p::text),
+    'proposing posts a message; approve, reject and feedback by reply: recorded as N, proposed by the D.I.',
+    (SELECT string_agg(a.actor_type || ' ' || a.op || ' ' || a.payload::text, E'\n')
+       FROM public.module_activity a WHERE a.entity_id = test.id('T1')));
+  PERFORM test.ok((SELECT anw_state FROM public.chat_messages WHERE id = r.message_id) = 'approved',
+    'proposing posts a message; approve, reject and feedback by reply: the message shows the outcome');
+
+  -- The D.I. reads the outcome through the connector's read.
+  v := test.key_val('KM', format($q$SELECT public.anw_proposal(%L, %L) ->> 'state'$q$, test.id('W'), p));
+  PERFORM test.ok(v = 'approved', 'proposing posts a message; approve, reject and feedback by reply: the D.I. reads the outcome', v);
+
+  -- "tak" approves too (an assignment).
+  v := test.propose('tasks_op_assign',
+    jsonb_build_object('p_task_id', test.id('T4'), 'p_assignee_id', test.id('N')), 'Nora owns this');
+  p := v::uuid;
+  v := test.reply('N', p, 'Tak, dzięki');
+  PERFORM test.ok(test.state(p) = 'approved'
+                  AND (SELECT assignee_id FROM public.tasks WHERE id = test.id('T4')) = test.id('N'),
+    'proposing posts a message; approve, reject and feedback by reply: "tak" approves an assignment', v);
+
+  -- A create proposal (about its project) applies on "ok".
+  v := test.propose('tasks_op_create_with',
+    jsonb_build_object('p_task', jsonb_build_object('title', 'Proposed new task', 'bucket_id', test.id('SB'))),
+    'Missing follow-up');
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'proposing posts a message; approve, reject and feedback by reply: a create is proposed', v);
+  p := v::uuid;
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.tasks WHERE workspace_id = test.id('W') AND title = 'Proposed new task'),
+    'proposing posts a message; approve, reject and feedback by reply: no task before the reply');
+  v := test.reply('M', p, 'ok');
+  PERFORM test.ok(test.state(p) = 'approved'
+                  AND EXISTS (SELECT 1 FROM public.tasks WHERE workspace_id = test.id('W')
+                                AND bucket_id = test.id('SB') AND title = 'Proposed new task' AND deleted_at IS NULL),
+    'proposing posts a message; approve, reject and feedback by reply: "ok" creates the task', v);
+
+  -- Reject.
+  v := test.propose('tasks_op_set_status',
+    jsonb_build_object('p_task_id', test.id('T2'), 'p_status', 'done'), 'Looks finished');
+  p := v::uuid;
+  PERFORM test.ok((SELECT args #>> '{__before,status}' FROM public.anw_proposals WHERE id = p) = 'todo',
+    'proposing posts a message; approve, reject and feedback by reply: a status proposal keeps the status before');
+  v := test.reply('N', p, 'nie.');
+  PERFORM test.ok(test.state(p) = 'rejected' AND (SELECT status FROM public.tasks WHERE id = test.id('T2')) = 'todo'
+                  AND (SELECT anw_state FROM public.chat_messages
+                        WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p)) = 'rejected',
+    'proposing posts a message; approve, reject and feedback by reply: "nie" rejects it, nothing applied', v);
+
+  -- Feedback.
+  v := test.propose('tasks_op_reschedule',
+    jsonb_build_object('p_task_id', test.id('T3'), 'p_scheduled_at', '2027-01-04T09:00:00Z'), 'Free on Monday');
+  p := v::uuid;
+  INSERT INTO test.ids VALUES ('P3', p);
+  v := test.reply('N', p, 'Could you make it Friday instead?');
+  PERFORM test.ok(v LIKE 'ok %' AND test.state(p) = 'pending'
+                  AND (SELECT scheduled_at FROM public.tasks WHERE id = test.id('T3')) IS NULL,
+    'proposing posts a message; approve, reject and feedback by reply: any other reply decides nothing', v);
+  PERFORM test.ok((SELECT jsonb_array_length(feedback) FROM public.anw_proposals WHERE id = p) = 1
+                  AND (SELECT feedback -> 0 ->> 'by' FROM public.anw_proposals WHERE id = p) = test.id('N')::text,
+    'proposing posts a message; approve, reject and feedback by reply: it is feedback for the D.I.',
+    (SELECT feedback::text FROM public.anw_proposals WHERE id = p));
+
+  -- Replies by D.I.s never decide.
+  v := test.key_val('KM', format($q$SELECT (public.chat_op_agent_post(%L, NULL, 'approve', %L, 'answer')).id::text$q$,
+    test.id('W'), (SELECT message_id FROM public.anw_proposals WHERE id = p)));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$' AND test.state(p) = 'pending',
+    'proposing posts a message; approve, reject and feedback by reply: a D.I.''s "approve" decides nothing', v);
+END $$;
+
+-- ── AC5, AC13: who may propose, and the refusals ─────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.propose('tasks_op_delete', jsonb_build_object('p_task_id', test.id('T1')), 'x');
+  PERFORM test.ok(v LIKE '22023 %', 'proposing an op that isn''t proposable is refused', v);
+  v := test.as_user('M', format($q$SELECT public.anw_op_propose(%L, 'tasks_op_assign', %L::jsonb, 'x')$q$,
+    test.id('W'), jsonb_build_object('p_task_id', test.id('T1'), 'p_assignee_id', test.id('M'))));
+  PERFORM test.ok(v LIKE '42501 %', 'only a D.I. proposes', v);
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.anw__proposal_decide(uuid, text, uuid, uuid)', 'EXECUTE')
+                  AND NOT has_function_privilege('anon', 'public.anw__apply(uuid)', 'EXECUTE')
+                  AND NOT has_table_privilege('authenticated', 'public.anw_proposals', 'INSERT')
+                  AND NOT has_table_privilege('authenticated', 'public.anw_proposals', 'UPDATE'),
+    'proposals are written only by their ops');
+  v := test.as_user('X', format($q$UPDATE public.chat_messages SET anw_state = 'approved' WHERE id = %L$q$,
+    (SELECT message_id FROM public.anw_proposals WHERE id = test.ref('P3'))));
+  PERFORM test.ok(v NOT LIKE 'ok 1' AND (SELECT anw_state FROM public.chat_messages
+      WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = test.ref('P3'))) = 'pending',
+    'a client can''t set a message''s ANW state', v);
+END $$;
+
+-- ── AC13: approving by reply needs edit access ──────────────────────────────
+DO $$
+DECLARE
+  v text;
+  p uuid;
+BEGIN
+  v := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T5'), 'p_patch', jsonb_build_object('title', 'Fifth, renamed')), 'Rename');
+  p := v::uuid;
+  v := test.reply('X', p, 'yes');
+  PERFORM test.ok(v LIKE 'ok %', 'approving by reply needs edit access: X can still reply', v);
+  PERFORM test.ok(test.state(p) = 'pending' AND (SELECT title FROM public.tasks WHERE id = test.id('T5')) = 'Fifth',
+    'approving by reply needs edit access: X''s "yes" applies nothing', test.state(p));
+  PERFORM test.ok(test.server_lines(p) LIKE '%edit access%',
+    'approving by reply needs edit access: the thread says why', test.server_lines(p));
+  v := test.reply('N', p, 'yes');
+  PERFORM test.ok(test.state(p) = 'approved' AND (SELECT title FROM public.tasks WHERE id = test.id('T5')) = 'Fifth, renamed',
+    'approving by reply needs edit access: N''s "yes" applies it', v);
+  -- A decided proposal stays decided.
+  v := test.reply('N', p, 'no');
+  PERFORM test.ok(test.state(p) = 'approved', 'approving by reply needs edit access: a later "no" changes nothing', v);
+END $$;
+
+-- ── AC14: an approving reply on a changed or deleted item marks it stale ────
+DO $$
+DECLARE
+  v text;
+  p6 uuid;
+  p7 uuid;
+BEGIN
+  p6 := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T6'), 'p_patch', jsonb_build_object('title', 'Sixth, by the D.I.')), 'Rename')::uuid;
+  p7 := test.propose('tasks_op_set_status',
+    jsonb_build_object('p_task_id', test.id('T7'), 'p_status', 'done'), 'Done?')::uuid;
+  v := test.as_user('N', format($q$SELECT public.tasks_op_update(%L, %L, '{"title": "Sixth, by Nora"}'::jsonb)$q$,
+    test.id('W'), test.id('T6')));
+  PERFORM test.ok(v LIKE 'ok %', 'an approving reply on a changed or deleted item marks it stale: N edits T6 first', v);
+  UPDATE public.tasks SET deleted_at = now() WHERE id = test.id('T7');
+
+  v := test.reply('N', p6, 'approve');
+  PERFORM test.ok(test.state(p6) = 'stale' AND (SELECT title FROM public.tasks WHERE id = test.id('T6')) = 'Sixth, by Nora',
+    'an approving reply on a changed or deleted item marks it stale: a changed task isn''t overwritten', test.state(p6) || ' ' || v);
+  PERFORM test.ok(test.server_lines(p6) LIKE '%changed%'
+                  AND (SELECT anw_state FROM public.chat_messages
+                        WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p6)) = 'stale',
+    'an approving reply on a changed or deleted item marks it stale: the message says why', test.server_lines(p6));
+
+  v := test.reply('N', p7, 'approve');
+  PERFORM test.ok(test.state(p7) = 'stale' AND (SELECT status FROM public.tasks WHERE id = test.id('T7')) = 'todo',
+    'an approving reply on a changed or deleted item marks it stale: a deleted task isn''t touched', test.state(p7) || ' ' || v);
+  PERFORM test.ok(test.server_lines(p7) LIKE '%deleted%',
+    'an approving reply on a changed or deleted item marks it stale: the message says it was deleted', test.server_lines(p7));
+END $$;
+
+-- ── Validator findings: what is applied is what the message shows ───────────
+DO $$
+DECLARE
+  v text;
+  p uuid;
+BEGIN
+  v := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T5'), 'p_patch', jsonb_build_object('deleted_at', now())), 'x');
+  PERFORM test.ok(v LIKE '22023 %', 'a proposal can''t delete or set bookkeeping fields', v);
+  v := test.propose('tasks_op_create_with',
+    jsonb_build_object('p_task', jsonb_build_object('title', 'x', 'bucket_id', test.id('SB')),
+                       'p_with', jsonb_build_object('import_id', gen_random_uuid())), 'x');
+  PERFORM test.ok(v LIKE '22023 %', 'a proposal carries no import or reminders', v);
+  p := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T4'), 'p_patch', jsonb_build_object('title', 'Fourth, renamed')), 'x')::uuid;
+  v := test.as_user('M', format($q$SELECT (public.chat_op_edit(%L, 'priority: — → high')).id$q$,
+    (SELECT message_id FROM public.anw_proposals WHERE id = p)));
+  PERFORM test.ok(v LIKE '42501 %' AND (SELECT body_text FROM public.chat_messages
+      WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p)) LIKE '%Fourth, renamed%',
+    'the D.I.''s person can''t rewrite a proposal''s message', v);
+END $$;

@@ -2,16 +2,63 @@
  * ANW for agents (specs/anw-v1.md decision 4). Not a module with a key scope of
  * its own: its tools are listed and served only to a key whose workspace has
  * ANW switched on (KeyContext.features, loaded in liveKey). ANW-7 adds
- * anw_threads, ANW-13 anw_capsule; later blocks add the rest.
+ * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-11 anw_ask and
+ * anw_question, ANW-13 anw_capsule;
+ * later blocks add the rest.
+ *
+ * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
+ * item's lease in the database; these tools list, renew and release them. The
+ * server refuses a key that isn't bound to a D.I. ("Only a D.I. holds leases.")
+ * and a lease another D.I. holds ("Held by D.I. <Person> until HH:MM UTC.").
  */
 
+import { keyCanSeeEntityType } from "../../_shared/contracts/mcp-key-scopes.ts";
+import {
+  ANW_LEASE_ENTITY_TYPES,
+  ANW_PROPOSABLE_OPS,
+  isAnwLeaseEntityType,
+} from "../../_shared/contracts/vocabularies.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
+import { resolveTaskRef } from "../task-ref.ts";
 import { readable } from "./chat.ts";
 import { registryTypesForKey } from "./links.ts";
 
 type Row = Record<string, any>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A lease as agents read it. */
+export function shapeLease(l: Row): Row {
+  return {
+    item: { type: l.entity_type, id: l.entity_id },
+    expires_at: l.expires_at,
+    taken_at: l.taken_at,
+    renewed_at: l.renewed_at,
+  };
+}
+
+/** The item a lease tool names: its type and id (a task may be named by handle). */
+async function leaseItem(args: Row, ctx: ToolContext): Promise<{ type: string; id: string }> {
+  const type = args?.item_type;
+  if (!isAnwLeaseEntityType(type)) {
+    throw new Error(`item_type must be one of: ${ANW_LEASE_ENTITY_TYPES.join(", ")}.`);
+  }
+  const raw = typeof args?.item_id === "string" ? args.item_id.trim() : "";
+  if (!raw) throw new Error("Missing required argument: item_id");
+  if (type === "event" && !UUID.test(raw)) throw new Error("item_id must be the event's uuid.");
+  return { type, id: type === "task" ? await resolveTaskRef(ctx, raw) : raw };
+}
+
+async function rpc(ctx: ToolContext, fn: string, args: Row): Promise<unknown> {
+  const { data, error } = await ctx.db.rpc(fn, { p_workspace_id: ctx.key.workspaceId, ...args });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+const itemSchema = {
+  item_type: { type: "string", enum: [...ANW_LEASE_ENTITY_TYPES], description: "task or event." },
+  item_id: { type: "string", minLength: 1, description: "The task's handle (MOD-142) or uuid, or the event's uuid." },
+};
 
 function required(args: Record<string, unknown>, name: string): string {
   const v = args?.[name];
@@ -28,6 +75,55 @@ export const anwConnectorModule: ConnectorModule = {
     refusal: "Not available in this workspace.",
   },
   tools: [
+    {
+      name: "anw_leases",
+      description:
+        "The leases your D.I. holds now: each task or event it wrote in the last lease length (15 minutes unless the workspace set another), with when it expires. Writing an item takes or renews its lease; while you hold it, another D.I.'s write to it is refused. People are never held back.",
+      access: "view",
+      hints: "read",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      handler: async (_args, ctx) => {
+        const data = await rpc(ctx, "anw_my_leases", {});
+        return { leases: ((data ?? []) as Row[]).map(shapeLease) };
+      },
+    },
+    {
+      name: "anw_lease_heartbeat",
+      description:
+        "Renew your D.I.'s lease on a task or event for another full lease length, while you keep working on it without writing. Refused when another D.I. holds it, or when you hold none (writing to the item takes it).",
+      access: "edit",
+      hints: { destructive: false, idempotent: true },
+      inputSchema: {
+        type: "object",
+        properties: itemSchema,
+        required: ["item_type", "item_id"],
+        additionalProperties: false,
+      },
+      handler: async (args, ctx) => {
+        const item = await leaseItem(args, ctx);
+        const data = await rpc(ctx, "anw_op_lease_heartbeat", { p_entity_type: item.type, p_entity_id: item.id });
+        const row = (Array.isArray(data) ? data[0] : data) as Row | null;
+        return row ? shapeLease(row) : null;
+      },
+    },
+    {
+      name: "anw_lease_release",
+      description:
+        "Let go of your D.I.'s lease on a task or event when you're done with it, so another D.I. can write to it at once. released: false when you held none. The item itself doesn't change.",
+      access: "edit",
+      hints: { destructive: false, idempotent: true },
+      inputSchema: {
+        type: "object",
+        properties: itemSchema,
+        required: ["item_type", "item_id"],
+        additionalProperties: false,
+      },
+      handler: async (args, ctx) => {
+        const item = await leaseItem(args, ctx);
+        const released = await rpc(ctx, "anw_op_lease_release", { p_entity_type: item.type, p_entity_id: item.id });
+        return { item, released: released === true };
+      },
+    },
     // ANW-7 (AC11): the D.I. threads that concern the key's person.
     {
       name: "anw_threads",
@@ -35,6 +131,8 @@ export const anwConnectorModule: ConnectorModule = {
         "The open D.I. threads (not wrapped up) in the D.I. channel about items the key's person is connected to (assigned, a member of its project, mentioned in the thread, or linked one hop away) and can see, most recent first. Each has its type, the item it's about, the first message, who started it and whether it's addressed to the person's D.I. Read a thread with chat_read (chain_id); answer with chat_reply.",
       access: "view",
       hints: "read",
+      // Chat text and item titles: the key needs Chat: View, not only the switch.
+      keyNeeds: [{ module: "chat", access: "view" }],
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const { data, error } = await ctx.db.rpc("anw_threads_for_me", { p_workspace_id: ctx.key.workspaceId });
@@ -44,7 +142,11 @@ export const anwConnectorModule: ConnectorModule = {
           threads: rows.map((t) => ({
             chain_id: t.root_id,
             type: t.di_act ?? null,
-            about: { type: t.topic_type, id: t.topic_id, title: t.topic_label ?? null },
+            // The item only when the key holds View on its type's module (the
+            // server nulls it too); otherwise the thread is about nothing it can name.
+            about: t.topic_type && t.topic_id && keyCanSeeEntityType(ctx.key.scopes, String(t.topic_type))
+              ? { type: t.topic_type, id: t.topic_id, title: t.topic_label ?? null }
+              : null,
             text: readable(t.body),
             from: t.author_label ?? null,
             addressed_to_me: t.addressed_to_me === true,
@@ -86,6 +188,63 @@ export const anwConnectorModule: ConnectorModule = {
         });
         if (error) throw new Error(error.message);
         return data;
+      },
+    },
+    {
+      // ANW-8 (decisions 10, 11; AC12): a proposal with its reason. A Pencil
+      // D.I.'s task writes become proposals by themselves; this one says why.
+      name: "anw_propose",
+      description:
+        "Propose a task change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the task, the reason and each field before → after; someone who can edit the task approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}. Read the outcome with anw_proposal_status.",
+      access: "edit",
+      hints: { destructive: false, idempotent: false },
+      // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
+      // the mandate caps it): a person applies the change, the key must be able to.
+      keyNeeds: [{ module: "tasks", access: "edit" }],
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: [...ANW_PROPOSABLE_OPS], description: "The change to propose." },
+          args: { type: "object", description: "The change's arguments (see the description)." },
+          reason: { type: "string", description: "Why, in a sentence: shown to the person deciding." },
+        },
+        required: ["op", "args", "reason"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const op = required(args, "op");
+        const reason = required(args, "reason");
+        const opArgs = args?.args;
+        if (!opArgs || typeof opArgs !== "object" || Array.isArray(opArgs)) throw new Error("args must be an object.");
+        const { data, error } = await ctx.db.rpc("anw_op_propose", {
+          p_workspace_id: ctx.key.workspaceId,
+          p_op_name: op,
+          p_args: opArgs,
+          p_reason: reason,
+        });
+        if (error) throw new Error(error.message);
+        return proposalOut(data as Row);
+      },
+    },
+    {
+      // ANW-8 (AC13): the D.I. reads the outcome of its proposal.
+      name: "anw_proposal_status",
+      description:
+        "A proposal's state (pending, approved, rejected, stale, cancelled or failed), who decided and when, why it wasn't applied (error), what it made (result), and replies that were feedback for you (each with its message id: read them with chat_read).",
+      access: "view",
+      hints: "read",
+      // anw_proposal answers only when the key's Tasks permission isn't none.
+      keyNeeds: [{ module: "tasks", access: "view" }],
+      inputSchema: {
+        type: "object",
+        properties: { proposal_id: { type: "string", description: "The proposal's id (from anw_propose or a task write)." } },
+        required: ["proposal_id"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const id = required(args, "proposal_id");
+        if (!UUID.test(id)) throw new Error("proposal_id must be the proposal's uuid.");
+        const { data, error } = await ctx.db.rpc("anw_proposal", { p_workspace_id: ctx.key.workspaceId, p_id: id });
+        if (error) throw new Error(error.message);
+        return proposalOut(data as Row);
       },
     },
     {
@@ -149,6 +308,27 @@ export const anwConnectorModule: ConnectorModule = {
     },
   ],
 };
+
+/** A proposal as an agent reads it. */
+function proposalOut(p: Row | null): Row {
+  if (!p) throw new Error("That proposal isn't there.");
+  return {
+    proposal_id: p.id,
+    op: p.op_name,
+    about: p.entity_id ? { type: p.entity_type, id: p.entity_id } : { type: "bucket", id: p.bucket_id },
+    reason: p.reason ?? null,
+    before: p.before ?? {},
+    args: p.args ?? {},
+    state: p.state,
+    decided_by: p.decided_by ?? null,
+    decided_at: p.decided_at ?? null,
+    error: p.error ?? null,
+    result: p.result ?? null,
+    message_id: p.message_id ?? null,
+    feedback: Array.isArray(p.feedback) ? p.feedback : [],
+    created_at: p.created_at ?? null,
+  };
+}
 
 const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 

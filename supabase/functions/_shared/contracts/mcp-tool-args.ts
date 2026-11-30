@@ -9,6 +9,7 @@ import { parseOrStructured } from "./errors.ts";
 import {
   agentSessionStateSchema,
   anwMessageTypeSchema,
+  anwProposableOpSchema,
   anwTopicTypeSchema,
   energyLevelSchema,
   priorityLevelSchema,
@@ -19,6 +20,7 @@ import {
   taskStatusCategorySchema,
   taskStatusSchema,
   templateKindSchema,
+  anwLeaseEntityTypeSchema,
 } from "./vocabularies.ts";
 
 const nonempty = z.string().trim().min(1);
@@ -428,10 +430,17 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
 
   // ANW (specs/anw-v1.md): listed only while the workspace has ANW on.
   anw_threads: z.object({}),
+  // ANW-8: the server checks the op's arguments.
+  anw_propose: z.object({ op: anwProposableOpSchema, args: z.record(z.string(), z.unknown()), reason: nonempty }),
+  anw_proposal_status: z.object({ proposal_id: nonempty }),
 
   // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
   search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
 
+  // ANW leases (ANW-5): only for a key whose workspace has ANW on.
+  anw_leases: z.object({}),
+  anw_lease_heartbeat: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
+  anw_lease_release: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
   anw_capsule: z.object({
     entity_type: nonempty,
     entity_id: nonempty,

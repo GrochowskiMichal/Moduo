@@ -93,6 +93,8 @@ import {
   visibleTasksOnce,
   workspaceMembers,
   type Row,
+  proposeOp,
+  proposesInstead,
 } from "../tasks-helpers.ts";
 import { finishOpenSubtasks, listedPage } from "../tasks-list.ts";
 
@@ -1244,6 +1246,10 @@ export const tasksConnectorModule: ConnectorModule = {
         if (Array.isArray(args.reminders)) extras.reminders = args.reminders;
         if (Array.isArray(args.sessions)) extras.sessions = args.sessions;
         if (typeof args.import_id === "string") extras.import_id = args.import_id;
+        // ANW-8: a Pencil D.I. proposes it instead (nothing else is written).
+        if (proposesInstead(ctx, "tasks_op_create_with")) {
+          return proposeOp(ctx, "tasks_op_create_with", { p_task: task, p_with: extras });
+        }
         const out = await unwrap<Row>(ctx.db.rpc("tasks_op_create_with", {
           p_workspace_id: ctx.key.workspaceId,
           p_task: task,
@@ -1316,6 +1322,9 @@ export const tasksConnectorModule: ConnectorModule = {
         if (Array.isArray(args.tags_remove) && args.tags_remove.length) extras.tags_remove = args.tags_remove;
         if (Object.keys(patch).length === 0 && Object.keys(extras).length === 0) throw new Error("Nothing to change.");
         const ws = ctx.key.workspaceId;
+        if (proposesInstead(ctx, "tasks_op_update_with")) {
+          return proposeOp(ctx, "tasks_op_update_with", { p_task_id: task.id, p_patch: patch, p_with: extras });
+        }
         const answered = await unwrap<Row[] | Row | null>(ctx.db.rpc("tasks_op_update_with", {
           p_workspace_id: ws,
           p_task_id: task.id,
@@ -1372,6 +1381,14 @@ export const tasksConnectorModule: ConnectorModule = {
                 await personZone(ctx, (before.assignee_id ?? before.owner_id) as string | null),
               )
             : null;
+        if (proposesInstead(ctx, "tasks_op_set_status")) {
+          return proposeOp(ctx, "tasks_op_set_status", {
+            p_task_id: before.id,
+            p_status: status,
+            p_recurrence: recurrence,
+            p_position: null,
+          });
+        }
         const row = await unwrap<Row>(ctx.db.rpc("tasks_op_set_status", {
           p_workspace_id: ws,
           p_task_id: before.id,
