@@ -25,6 +25,7 @@ mod status;
 mod structure_cmds;
 mod tags;
 mod task;
+mod templates_cmds;
 mod time_cmds;
 
 use std::cell::{Cell, RefCell};
