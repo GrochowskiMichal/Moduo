@@ -82,7 +82,7 @@ export function DiSection() {
 }
 
 type ViewProps = {
-  runtime: { anw: AnwRuntime } | null;
+  runtime: { anw: Omit<AnwRuntime, "getQuestion"> } | null;
   workspaceId: string | null;
   userId: string | null;
   members: readonly Pick<WorkspaceMember, "userId" | "displayName">[];

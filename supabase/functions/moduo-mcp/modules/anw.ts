@@ -2,7 +2,8 @@
  * ANW for agents (specs/anw-v1.md decision 4). Not a module with a key scope of
  * its own: its tools are listed and served only to a key whose workspace has
  * ANW switched on (KeyContext.features, loaded in liveKey). ANW-7 adds
- * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-13 anw_capsule;
+ * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-11 anw_ask and
+ * anw_question, ANW-13 anw_capsule;
  * later blocks add the rest.
  *
  * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
@@ -199,7 +200,12 @@ export const anwConnectorModule: ConnectorModule = {
       hints: { destructive: false, idempotent: false },
       // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
       // the mandate caps it): a person applies the change, the key must be able to.
-      keyNeeds: [{ module: "tasks", access: "edit" }],
+      // It posts in the D.I. channel as the key: Chat: Edit, which the Chat
+      // mandate doesn't cap there (registry DI_ROOM_TOOLS).
+      keyNeeds: [
+        { module: "tasks", access: "edit" },
+        { module: "chat", access: "edit" },
+      ],
       inputSchema: {
         type: "object",
         properties: {
@@ -246,6 +252,69 @@ export const anwConnectorModule: ConnectorModule = {
         return proposalOut(data as Row);
       },
     },
+    {
+      // ANW-11 (decisions 12–14, AC16): the server posts the question in the
+      // D.I. channel, authored by the D.I., @mentioning whom it asks.
+      name: "anw_ask",
+      description:
+        "Ask your person, or any member, a question in the D.I. channel. It @mentions them; they answer only by replying in its thread, and their first reply is the answer (a number or an option's label picks that option, anything else is free text). Optionally about one item (task, event, note or project), with 2–4 options, a default option (its number) and a due time: past it, the question takes its default or expires. Read the answer with anw_question.",
+      access: "edit",
+      hints: { destructive: false, idempotent: false },
+      // anw_op_ask posts as the key (chat__key_actor('edit')): Chat: Edit, which
+      // the Chat mandate doesn't cap in the D.I. channel (registry DI_ROOM_TOOLS).
+      keyNeeds: [{ module: "chat", access: "edit" }],
+      inputSchema: {
+        type: "object",
+        properties: {
+          question: { type: "string", description: "The question, up to 2000 characters." },
+          addressed_to: {
+            type: "string",
+            description: "The member's user id to ask. Leave out to ask your own person.",
+          },
+          options: {
+            type: "array",
+            items: { type: "string" },
+            minItems: 2,
+            maxItems: 4,
+            description: "2–4 short options, numbered 1–4 in the message.",
+          },
+          default_option: { type: "number", description: "The number (1–4) of the option taken when it's due." },
+          due_at: { type: "string", description: "ISO 8601 time; unanswered by then, it takes its default or expires." },
+          entity_type: { type: "string", description: "The item it's about: task, event, note or bucket (project)." },
+          entity_id: { type: "string", description: "The item's uuid." },
+        },
+        required: ["question"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const { data, error } = await ctx.db.rpc("anw_op_ask", {
+          p_workspace_id: ctx.key.workspaceId,
+          ...askArgs(args),
+        });
+        if (error) throw new Error(error.message);
+        return { question: questionOut(data as Row) };
+      },
+    },
+    {
+      // ANW-11 (AC16, AC17): the answer, or which way a due question went.
+      name: "anw_question",
+      description:
+        "Read a question your D.I. asked (or one your person asked or was asked): its state (open, answered, defaulted when due with a default, expired when due without one, cancelled), the answer, the picked option's number and who answered.",
+      access: "view",
+      hints: "read",
+      // anw_question checks membership and the ANW switch only: no other scope.
+      inputSchema: {
+        type: "object",
+        properties: { question_id: { type: "string", description: "The question's id (from anw_ask)." } },
+        required: ["question_id"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const id = required(args, "question_id");
+        if (!UUID.test(id)) throw new Error("question_id must be the question's uuid.");
+        const { data, error } = await ctx.db.rpc("anw_question", { p_workspace_id: ctx.key.workspaceId, p_id: id });
+        if (error) throw new Error(error.message);
+        return { question: questionOut(data as Row) };
+      },
+    },
   ],
 };
 
@@ -267,5 +336,63 @@ function proposalOut(p: Row | null): Row {
     message_id: p.message_id ?? null,
     feedback: Array.isArray(p.feedback) ? p.feedback : [],
     created_at: p.created_at ?? null,
+  };
+}
+
+const text = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+function askItem(args: Record<string, unknown>): Record<string, string> {
+  const type = text(args?.entity_type);
+  const id = text(args?.entity_id);
+  if (Boolean(type) !== Boolean(id)) throw new Error("Give both entity_type and entity_id, or neither.");
+  if (id && !UUID.test(id)) throw new Error("entity_id must be the item's uuid.");
+  return id ? { p_entity_type: type, p_entity_id: id } : {};
+}
+
+function askChoices(args: Record<string, unknown>): Record<string, unknown> {
+  const options = args?.options;
+  if (options != null && (!Array.isArray(options) || options.some((o) => typeof o !== "string"))) {
+    throw new Error("options must be a list of 2–4 texts.");
+  }
+  const def = args?.default_option;
+  if (def != null && !(typeof def === "number" && Number.isInteger(def))) {
+    throw new Error("default_option must be an option's number.");
+  }
+  return { ...(Array.isArray(options) ? { p_options: options } : {}), ...(def != null ? { p_default_option: def } : {}) };
+}
+
+/** anw_ask's arguments, checked, as anw_op_ask takes them (only what was given). */
+function askArgs(args: Record<string, unknown>): Record<string, unknown> {
+  const question = required(args, "question");
+  const to = text(args?.addressed_to);
+  if (to && !UUID.test(to)) throw new Error("addressed_to must be the member's user id.");
+  const due = text(args?.due_at);
+  if (due && Number.isNaN(Date.parse(due))) throw new Error("due_at must be an ISO 8601 time.");
+  return {
+    p_question: question,
+    ...(to ? { p_addressed_to: to } : {}),
+    ...askChoices(args),
+    ...(due ? { p_due_at: due } : {}),
+    ...askItem(args),
+  };
+}
+
+/** A question as the D.I. reads it. */
+function questionOut(q: Row) {
+  return {
+    id: q.id,
+    question: q.question,
+    addressed_to: q.addressed_to,
+    about: q.entity_id ? { type: q.entity_type, id: q.entity_id } : null,
+    options: Array.isArray(q.options) ? q.options : null,
+    default_option: q.default_option ?? null,
+    due_at: q.due_at ?? null,
+    state: q.state,
+    answer: q.answer ?? null,
+    answer_option: q.answer_option ?? null,
+    answered_by: q.answered_by ?? null,
+    answered_at: q.answered_at ?? null,
+    message_id: q.message_id ?? null,
+    created_at: q.created_at,
   };
 }
