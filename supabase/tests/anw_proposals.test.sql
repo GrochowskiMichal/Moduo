@@ -310,3 +310,25 @@ BEGIN
   PERFORM test.ok(test.server_lines(p7) LIKE '%deleted%',
     'an approving reply on a changed or deleted item marks it stale: the message says it was deleted', test.server_lines(p7));
 END $$;
+
+-- ── Validator findings: what is applied is what the message shows ───────────
+DO $$
+DECLARE
+  v text;
+  p uuid;
+BEGIN
+  v := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T5'), 'p_patch', jsonb_build_object('deleted_at', now())), 'x');
+  PERFORM test.ok(v LIKE '22023 %', 'a proposal can''t delete or set bookkeeping fields', v);
+  v := test.propose('tasks_op_create_with',
+    jsonb_build_object('p_task', jsonb_build_object('title', 'x', 'bucket_id', test.id('SB')),
+                       'p_with', jsonb_build_object('import_id', gen_random_uuid())), 'x');
+  PERFORM test.ok(v LIKE '22023 %', 'a proposal carries no import or reminders', v);
+  p := test.propose('tasks_op_update_with',
+    jsonb_build_object('p_task_id', test.id('T4'), 'p_patch', jsonb_build_object('title', 'Fourth, renamed')), 'x')::uuid;
+  v := test.as_user('M', format($q$SELECT (public.chat_op_edit(%L, 'priority: — → high')).id$q$,
+    (SELECT message_id FROM public.anw_proposals WHERE id = p)));
+  PERFORM test.ok(v LIKE '42501 %' AND (SELECT body_text FROM public.chat_messages
+      WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p)) LIKE '%Fourth, renamed%',
+    'the D.I.''s person can''t rewrite a proposal''s message', v);
+END $$;

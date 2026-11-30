@@ -112,6 +112,28 @@ DROP TRIGGER IF EXISTS anw_state_guard ON public.chat_messages;
 CREATE TRIGGER anw_state_guard BEFORE INSERT OR UPDATE OF anw_state
   ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__state_guard();
 
+-- A proposal's message says what an approval applies: nobody edits its text
+-- (its author is the D.I.'s person, whom chat_op_edit would otherwise let).
+CREATE OR REPLACE FUNCTION public.anw__ref_body_guard()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.anw_ref_type IS NOT NULL AND NEW.body IS DISTINCT FROM OLD.body
+     AND coalesce(current_setting('anw.ref_write', true), '') <> '1' THEN
+    RAISE EXCEPTION 'A proposal''s message can''t be edited; ask for a new proposal.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__ref_body_guard() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__ref_body_guard() TO service_role;
+DROP TRIGGER IF EXISTS anw_ref_body_guard ON public.chat_messages;
+CREATE TRIGGER anw_ref_body_guard BEFORE UPDATE OF body
+  ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__ref_body_guard();
+
 -- ── anw_proposals ───────────────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.anw_proposals (
@@ -339,8 +361,12 @@ BEGIN
   IF EXISTS (SELECT 1 FROM jsonb_object_keys(CASE WHEN jsonb_typeof(v_args -> 'p_task') = 'object' THEN v_args -> 'p_task'
                                                  WHEN jsonb_typeof(v_args -> 'p_patch') = 'object' THEN v_args -> 'p_patch'
                                                  ELSE '{}'::jsonb END) k
-              WHERE k !~ '^[a-z_]{1,40}$') THEN
-    RAISE EXCEPTION 'A task field is a lower-case name.' USING ERRCODE = '22023';
+              WHERE k <> ALL (ARRAY['title', 'description', 'status', 'priority', 'energy_level', 'estimate_minutes',
+                                    'duration_minutes', 'due_on', 'due_time', 'scheduled_at', 'starts_at', 'ends_at',
+                                    'recurrence', 'section_id', 'team_id', 'bucket_id', 'parent_id', 'assignee_id'])) THEN
+    -- The fields the task tools send; never a delete, an archive or bookkeeping.
+    RAISE EXCEPTION 'A proposal changes only a task''s title, description, status, priority, energy, estimate, dates, repeat, section, team, project, parent or assignee.'
+      USING ERRCODE = '22023';
   END IF;
 
   IF p_op_name = 'tasks_op_create_with' THEN
@@ -558,10 +584,19 @@ BEGIN
   IF NOT v_can_edit THEN
     RETURN 'Only someone with edit access to this task can approve it.';
   END IF;
+  -- A D.I. paused, revoked or held to Watch since it proposed gets nothing applied.
+  IF v_di.id IS NULL OR v_di.state <> 'active' OR coalesce(v_di.mandate ->> 'tasks', 'watch') NOT IN ('pencil', 'act') THEN
+    UPDATE public.anw_proposals
+       SET state = 'cancelled', decided_by = p_by, decided_at = now(), updated_at = now(),
+           error = v_name || ' can no longer propose this, so nothing was applied.'
+     WHERE id = p.id;
+    PERFORM public.anw__mark_message(p.message_id, 'cancelled');
+    RETURN v_name || ' can no longer propose this, so nothing was applied.';
+  END IF;
 
   -- AC14: a task deleted or changed since the proposal isn't touched.
   IF p.entity_id IS NOT NULL THEN
-    SELECT * INTO v_task FROM public.tasks WHERE id = p.entity_id;
+    SELECT * INTO v_task FROM public.tasks WHERE id = p.entity_id FOR UPDATE;
     IF v_task.id IS NULL OR v_task.deleted_at IS NOT NULL THEN
       v_error := 'The task was deleted after ' || v_name || ' proposed this, so nothing was applied.';
     ELSIF v_task.updated_at IS DISTINCT FROM p.base_updated_at THEN
@@ -662,9 +697,10 @@ BEGIN
     v_bypass := current_setting('share.bypass', true);
     PERFORM set_config('share.bypass', '1', true);
     INSERT INTO public.chat_messages
-      (workspace_id, channel_id, parent_id, reply_to_id, author_id, author_kind, author_label, body, format_version)
+      (workspace_id, channel_id, parent_id, reply_to_id, author_id, author_kind, author_label, body, format_version, created_at)
     VALUES
-      (NEW.workspace_id, NEW.channel_id, v_root.id, NEW.id, NULL, 'api_key', 'Moduo', left(v_line, 4000), 2);
+      (NEW.workspace_id, NEW.channel_id, v_root.id, NEW.id, NULL, 'api_key', 'Moduo', left(v_line, 4000), 2,
+       greatest(clock_timestamp(), NEW.created_at + interval '1 millisecond'));
     UPDATE public.chat_messages
        SET reply_count = reply_count + 1,
            last_reply_at = greatest(coalesce(last_reply_at, NEW.created_at), NEW.created_at)
