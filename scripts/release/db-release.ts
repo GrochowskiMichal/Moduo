@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // The Supabase half of a release (specs/ship-fast.md, SF-2). release.yml's `resolve` job asks
-// `plan` whether the tag changed any migration or Edge Function since the last tag; when it did,
+// `plan` whether the tag changed any migration or Edge Function since the commit production web
+// serves (else the previous tag); when it did,
 // the `supabase` job waits for a founder to approve the `supabase-production` environment
 // (AGENTS.md rule 11) and runs `apply`, before web, mcp and desktop:
 //
@@ -136,7 +137,7 @@ function relativeSpecifiers(source: string): string[] {
 }
 
 /**
- * What a release must do for the files changed since the last tag: the migrations it adds, and
+ * What a release must do for the files changed since the plan's base: the migrations it adds, and
  * the functions to deploy (moduo-mcp first, then by name). A `_shared` change redeploys every
  * importer, the import map or its lock every function; tests and deleted functions are ignored.
  */
@@ -218,6 +219,18 @@ export function prepareScratch(repoRoot: string, scratch: string): void {
     fs.cpSync(path.join(src, "templates"), path.join(dest, "templates"), { recursive: true });
 }
 
+/**
+ * A CLI error without the row values Postgres puts in it (`Key (email)=(…)`, `Failing row contains
+ * (…)`): this repo's Actions logs are public, and a migration that fails on a backfill prints them.
+ */
+export function redactRowValues(text: string): string {
+  return text
+    .split("\n")
+    .filter((l) => !/^\s*DETAIL:\s*Failing row contains/i.test(l))
+    .map((l) => l.replace(/(Key \([^)]*\))=\((?:[^()]|\([^()]*\))*\)/g, "$1=(…)"))
+    .join("\n");
+}
+
 /** How `now` differs from `was`, one line per version recorded, renamed or missing. */
 function historyChanges(was: ProdRow[], now: ProdRow[]): string[] {
   if (fingerprint(was) === fingerprint(now)) return [];
@@ -279,7 +292,7 @@ export async function runRelease(
     const r = await o.cli(args, { cwd: o.root });
     if (r.code !== 0)
       throw new Error(
-        `supabase ${args.slice(0, 2).join(" ")} failed (exit ${r.code}): ${(r.stderr || r.stdout).trim()}`,
+        `supabase ${args.slice(0, 2).join(" ")} failed (exit ${r.code}): ${redactRowValues((r.stderr || r.stdout).trim())}`,
       );
     return r;
   };
@@ -442,9 +455,12 @@ async function main(argv: string[]): Promise<number> {
     console.log(`functions to deploy: ${list(plan.functions)}`);
     const out = process.env.GITHUB_OUTPUT;
     if (out) fs.appendFileSync(out, `supabase=${plan.needed}\nbase=${base}\n`);
+    // What the approver reads before approving supabase-production: names, not counts.
+    const names = (xs: string[]) =>
+      xs.length ? xs.map((x) => `\`${path.basename(x)}\``).join(", ") : "none";
     summary(
       plan.needed
-        ? `Supabase: **asks for approval** (${plan.migrations.length} migration file(s), ${plan.functions.length} function(s) to deploy since ${base}).`
+        ? `Supabase: **asks for approval** (since ${base}). Migrations: ${names(plan.migrations)}, plus any other repo migration prod lacks (the job lists them before pushing). Functions, in order: ${names(plan.functions)}.`
         : `Supabase: **skipped** (no migration or function changed since ${base}).`,
     );
     return 0;

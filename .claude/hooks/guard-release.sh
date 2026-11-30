@@ -6,8 +6,9 @@
 #     or numeric ID, keyed by -f tag=vX.Y.Z
 # Always blocks (no marker helps): pushes with --tags, --follow-tags, --mirror, a glob or a shell
 # variable in the refspecs, `gh api …/actions/workflows/…/dispatches`, and approving a run's pending
-# deployment through the API (…/pending_deployments or …/deployment_protection_rule with a body or a
-# method): the release's supabase-production approval is a person's prod DB write (SF-2, rule 11).
+# deployment through the API (…/pending_deployments or …/deployment_protection_rule with a body, a
+# method or curl; the GraphQL approve/reject/reviewDeployments mutations): the release's
+# supabase-production approval is a person's prod DB write (SF-2, rule 11).
 # An allowed command consumes its markers; a marker older than 60 minutes doesn't count.
 # Deleting a tag (`--delete`/`-d`, `:refs/tags/v…`) ships nothing and is allowed.
 # Only Claude's Bash tool passes through here: a person in a terminal is never blocked.
@@ -16,7 +17,8 @@ command -v jq >/dev/null 2>&1 || { echo "guard-release.sh: jq is missing (brew i
 input=$(cat)
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // ""' 2>/dev/null)
 cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
-printf '%s' "$cmd" | grep -Eq 'push|workflow|dispatches|pending_deployments|deployment_protection_rule' || exit 0
+approvals='pending_deployments|deployment_protection_rule|(approve|reject|review)Deployments'
+printf '%s' "$cmd" | grep -Eq "push|workflow|dispatches|$approvals" || exit 0
 
 roots=()
 [ -n "${CLAUDE_PROJECT_DIR:-}" ] && roots+=("$CLAUDE_PROJECT_DIR")
@@ -46,6 +48,18 @@ need() { # need <version> <what>
   m=$(marker_for "$1") || block "$2 has no /release approval for $1."
   consume+=("$m")
 }
+
+# Approving (or rejecting) a run's pending deployment: the GraphQL mutations named anywhere, curl or
+# wget at the REST endpoints, or `gh api` there with a body or a method in any form gh accepts
+# (-fstate=…, -XPOST, --method=POST, --input). Only a bare read of the pending list passes.
+approve_reason="Approving a pending deployment (supabase-production) is for Mike or Maciej in GitHub, never a session: it writes to prod Supabase (rule 11)."
+if printf '%s' "$cmd" | grep -Eq '(approve|reject|review)Deployments'; then block "$approve_reason"; fi
+if printf '%s' "$cmd" | grep -Eq 'pending_deployments|deployment_protection_rule'; then
+  if printf '%s' "$cmd" | grep -Eq '(^|[[:space:](;&|])(curl|wget|http|https|xh)[[:space:]]' ||
+    printf '%s' "$cmd" | grep -Eq -- '(^|[[:space:]])(-[fFXd][^[:space:]]*|--(raw-)?field([[:space:]=]|$)|--input|--method|--data[^[:space:]]*|--request|--json|--form)'; then
+    block "$approve_reason"
+  fi
+fi
 
 set -f # don't glob-expand the tokens below
 # Join backslash-newline continuations, then look at each command on its own (split on &&, ||,
@@ -79,12 +93,6 @@ while IFS= read -r seg; do
 
   if printf '%s' "$seg" | grep -Eq 'actions/workflows/[^ ]+/dispatches'; then
     block "Dispatching a workflow through the API is not allowed: use gh workflow run."
-  fi
-
-  # A body or a method on a run's deployment-approval endpoints approves (or rejects) it; a bare GET reads.
-  if printf '%s' "$seg" | grep -Eq 'actions/runs/[^ ]+/(pending_deployments|deployment_protection_rule)' &&
-    printf '%s' "$seg" | grep -Eq -- '(^| )(-f|-F|--field|--raw-field|--input|-X|--method)([ =]|$)'; then
-    block "Approving a pending deployment (supabase-production) is for Mike or Maciej in GitHub, never a session: it writes to prod Supabase (rule 11)."
   fi
 
   # gh, any global options, workflow run.
