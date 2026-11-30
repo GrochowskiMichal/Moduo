@@ -16,6 +16,7 @@ import { webAuth } from "./runtime.web.auth";
 import { webCalendar } from "./runtime.web.calendar";
 import { webContacts } from "./runtime.web.contacts";
 import { webEmail } from "./runtime.web.email";
+import { webFlags } from "./runtime.web.flags";
 import { webHabits } from "./runtime.web.habits";
 import { webNotes } from "./runtime.web.notes";
 import { webPreferences } from "./runtime.web.preferences";
@@ -77,6 +78,7 @@ export const webRuntime: ModuoRuntime = {
   ...webPreferences,
   attachments: webAttachments,
   habits: webHabits,
+  ...webFlags,
   window: {
     async toggleFullscreen() {
       if (document.fullscreenElement) {

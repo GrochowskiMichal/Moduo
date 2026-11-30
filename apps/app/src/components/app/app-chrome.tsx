@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
+import { useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -141,6 +142,8 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   useUploadQueueBoot(userId ?? null, runtime);
   const { loading, modulePermissions, selectedWorkspaceId, workspaces, selectWorkspace, members } =
     useWorkspace();
+  // SF-7: flag values for this person and workspace (lib/flags.ts).
+  useFlagsSync(userId ?? null, selectedWorkspaceId ?? null);
   // What a deep link to another workspace needs, without re-adding the listener.
   const workspaceNav = useRef({ selectedWorkspaceId, workspaces, selectWorkspace });
   useLayoutEffect(() => {

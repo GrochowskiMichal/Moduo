@@ -460,6 +460,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.feature-flags]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.issue-founder-coupon]
 verify_jwt = false
 import_map = "./functions/deno.json"

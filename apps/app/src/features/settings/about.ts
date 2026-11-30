@@ -41,6 +41,25 @@ export function resolveDesktopChannel(
 
 export const DESKTOP_CHANNEL: DesktopChannel | null = resolveDesktopChannel();
 
+export type AppEnvironment = DesktopChannel | "development" | "preview";
+
+/**
+ * Where this app runs, as analytics and feature flags name it (`environment`,
+ * docs/posthog.md): its channel, else this machine (dev server, a local desktop
+ * build) as development, else some other host (a Vercel preview) as preview.
+ */
+export function resolveAppEnvironment(
+  channel: DesktopChannel | null = DESKTOP_CHANNEL,
+  hostname: string | undefined = typeof window !== "undefined"
+    ? window.location.hostname
+    : undefined,
+): AppEnvironment {
+  if (channel) return channel;
+  const host = hostname ?? "";
+  const local = host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
+  return local ? "development" : "preview";
+}
+
 /** Staging builds only — drives the STAGING badge on the login page. */
 export const IS_STAGING_PORTAL = DESKTOP_CHANNEL === "staging";
 
