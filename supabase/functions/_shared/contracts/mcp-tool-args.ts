@@ -17,6 +17,7 @@ import {
   taskStatusCategorySchema,
   taskStatusSchema,
   templateKindSchema,
+  anwLeaseEntityTypeSchema,
 } from "./vocabularies.ts";
 
 const nonempty = z.string().trim().min(1);
@@ -416,6 +417,11 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
 
   // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
   search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
+
+  // ANW leases (ANW-5): only for a key whose workspace has ANW on.
+  anw_leases: z.object({}),
+  anw_lease_heartbeat: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
+  anw_lease_release: z.object({ item_type: anwLeaseEntityTypeSchema, item_id: nonempty }),
 };
 
 export function parseToolArgs(

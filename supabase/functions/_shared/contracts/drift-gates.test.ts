@@ -91,6 +91,7 @@ import {
   WORKSPACE_FEATURES,
   DI_MANDATE_LEVELS,
   DI_REQUEST_POLICIES,
+  ANW_LEASE_ENTITY_TYPES,
   DI_STATES,
   PERMISSION_MODULES,
 } from "./vocabularies.ts";
@@ -166,6 +167,12 @@ describe("cross-runtime drift guards", () => {
     expect(sql).toContain(`requests_from_others IN (${q(DI_REQUEST_POLICIES)})`);
     expect(sql).toContain(`NOT IN (${q(DI_MANDATE_LEVELS, ", ")})`);
     expect(sql).toContain(`ARRAY[${q([...PERMISSION_MODULES].sort(), ", ")}]`);
+  });
+
+  it("ANW_LEASE_ENTITY_TYPES matches its CHECK (ANW-5)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201040000_anw_leases.sql"), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect(sql).toContain(`entity_type IN (${inList(ANW_LEASE_ENTITY_TYPES)})`);
   });
 
   it("slot_offers CHECK lists the canonical offer statuses (CALR-19)", () => {

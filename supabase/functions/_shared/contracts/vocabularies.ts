@@ -1148,6 +1148,14 @@ export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
   return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
 }
 
+/** What a D.I. can hold a lease on (ANW-5, anw_leases.entity_type CHECK in 20261201040000). */
+export const ANW_LEASE_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwLeaseEntityType = (typeof ANW_LEASE_ENTITY_TYPES)[number];
+export const anwLeaseEntityTypeSchema = z.enum(ANW_LEASE_ENTITY_TYPES);
+export function isAnwLeaseEntityType(value: unknown): value is AnwLeaseEntityType {
+  return typeof value === "string" && (ANW_LEASE_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes
