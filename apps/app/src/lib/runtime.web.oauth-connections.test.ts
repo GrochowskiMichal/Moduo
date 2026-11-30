@@ -93,6 +93,44 @@ describe("connectOAuthApp", () => {
   });
 });
 
+describe("binding to a D.I. (ANW-3)", () => {
+  const created = () => ({
+    data: [
+      {
+        id: "key-1",
+        name: "Nightly",
+        key_prefix: "moduo_sk_1",
+        scopes: { tasks: "view" },
+        created_at: "2026-11-30T00:00:00.000Z",
+        expires_at: null,
+        secret: "moduo_sk_secret",
+      },
+    ],
+    error: null,
+  });
+  const key = { workspaceId: WS, name: "Nightly", scopes: { tasks: "view" } };
+
+  it("a key sends p_di_id only when bound, and answers the binding", async () => {
+    recorded.answers.workspace_api_keys_create = created;
+    const unbound = await webRuntime.workspace.createApiKey(key);
+    await webRuntime.workspace.createApiKey({ ...key, diId: null });
+    const bound = await webRuntime.workspace.createApiKey({ ...key, diId: "di-1" });
+    expect("p_di_id" in calls()[0].args).toBe(false);
+    expect("p_di_id" in calls()[1].args).toBe(false);
+    expect(calls()[2].args.p_di_id).toBe("di-1");
+    expect(unbound.diId).toBeNull();
+    expect(bound.diId).toBe("di-1");
+  });
+
+  it("a connection sends p_di_id only when bound", async () => {
+    recorded.answers.workspace_api_keys_connect_oauth = connected;
+    await webRuntime.workspace.connectOAuthApp(input);
+    await webRuntime.workspace.connectOAuthApp({ ...input, diId: "di-1" });
+    expect("p_di_id" in calls()[0].args).toBe(false);
+    expect(calls()[1].args.p_di_id).toBe("di-1");
+  });
+});
+
 describe("readOAuthRequest", () => {
   const base = {
     client_id: "c",

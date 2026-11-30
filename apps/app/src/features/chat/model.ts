@@ -121,6 +121,12 @@ export type ChatMessage = {
   authorLabel: string | null;
   /** CV-21: the key a post went through (absent on rows copied before CV-21). */
   apiKeyId?: string | null;
+  /**
+   * ANW-3: the D.I. a post was written as, through a key bound to it. Then
+   * `authorLabel` is the D.I.'s name ("D.I. Mike") and the row shows that
+   * name and the round "D.I." avatar, never the person.
+   */
+  diId?: string | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];

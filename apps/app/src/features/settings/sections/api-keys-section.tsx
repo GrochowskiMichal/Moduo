@@ -21,6 +21,8 @@ import type { WorkspaceApiKey } from "../../../lib/runtime";
 import { formatFullDate } from "../../../lib/time-format";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
+import { ActsAsField } from "../../anw/acts-as-field";
+import { type ActsAs, boundDiId, myActiveDi, useWorkspaceDis } from "../../anw/my-di";
 import {
   ceilingHint,
   clampScopes,
@@ -372,9 +374,18 @@ function ApiKeyRow({
  */
 export function ApiKeysSection() {
   const { runtime, userId } = useAuth();
-  const { selectedWorkspace, can, members, myPerms } = useWorkspace();
+  const { selectedWorkspace, can, members, myPerms, anwEnabled } = useWorkspace();
   const canManageKeys = can("ws.api_keys");
   const workspaceId = selectedWorkspace?.id ?? null;
+  // ANW-3: the workspace's D.I.s (none while ANW is off, so nothing changes
+  // there). With my D.I. active, a new key can act as it, and does by default.
+  const dis = useWorkspaceDis(
+    runtime?.anw,
+    canManageKeys ? workspaceId : null,
+    anwEnabled === true,
+  );
+  const myDi = myActiveDi(dis, userId ?? null);
+  const [actsAs, setActsAs] = useState<ActsAs>("di");
 
   // null until the first load lands, so an existing list never flashes "No keys yet".
   const [keys, setKeys] = useState<WorkspaceApiKey[] | null>(null);
@@ -425,6 +436,15 @@ export function ApiKeysSection() {
   const shownNewScopes = clampScopes(newScopes, myCaps);
 
   const ownerOf = (key: WorkspaceApiKey): KeyOwner => {
+    const owner = creatorOf(key);
+    // ANW-3: a key bound to a D.I. acts as it ("Acts as D.I. Mike"); its
+    // access is still capped by its person.
+    if (!key.diId) return owner;
+    const di = dis.find((d) => d.id === key.diId);
+    return { ...owner, line: `Acts as ${di?.name ?? "a D.I."}` };
+  };
+
+  const creatorOf = (key: WorkspaceApiKey): KeyOwner => {
     if (!key.createdBy) {
       return {
         actor: null,
@@ -493,6 +513,7 @@ export function ApiKeysSection() {
     setChatEnabled(null);
     setNewScopes({ ...DEFAULT_KEY_SCOPES });
     setExpiry(DEFAULT_KEY_EXPIRY);
+    setActsAs("di");
   }, [workspaceId]);
 
   useEffect(() => {
@@ -541,6 +562,7 @@ export function ApiKeysSection() {
     if (!runtime || !workspaceId || !canCreate) return;
     const startedIn = workspaceId;
     const workspaceName = selectedWorkspace?.name ?? "another workspace";
+    const diId = boundDiId(actsAs, myDi);
     setCreating(true);
     try {
       const created = await runtime.workspace.createApiKey({
@@ -548,6 +570,7 @@ export function ApiKeysSection() {
         name: name.trim(),
         scopes: scopesPayload(shownNewScopes),
         expiresInDays: expiryDays(expiry),
+        ...(diId ? { diId } : {}),
       });
       if (currentWorkspaceId.current !== startedIn) {
         // Switched workspace before the secret came back. The screen (and the
@@ -564,6 +587,7 @@ export function ApiKeysSection() {
       setName("");
       setNewScopes({ ...DEFAULT_KEY_SCOPES });
       setExpiry(DEFAULT_KEY_EXPIRY);
+      setActsAs("di");
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't create the key.");
@@ -800,10 +824,19 @@ export function ApiKeysSection() {
               hint="A key that stops working on its own limits what a leak can do."
               disabled={creating}
             />
+            {myDi ? (
+              <ActsAsField
+                diName={myDi.name}
+                value={actsAs}
+                onChange={setActsAs}
+                hint={`As ${myDi.name}, everything it does reads “${myDi.name}”. It never gets more than you can do.`}
+                disabled={creating}
+              />
+            ) : null}
             <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
               <p className="text-xs text-muted-foreground">
                 {newKeyGrantsAccess
-                  ? "The key acts as you. You'll see it once, right after you create it."
+                  ? `The key acts as ${boundDiId(actsAs, myDi) && myDi ? myDi.name : "you"}. You'll see it once, right after you create it.`
                   : NO_ACCESS_HINT}
               </p>
               <Button

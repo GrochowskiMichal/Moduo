@@ -25,7 +25,7 @@ vocab!(AccessChangeResource { Bucket = "bucket", Task = "task", Workspace = "wor
 vocab!(SyncTombstoneTable { TaskQueue = "task_queue", TagLinks = "tag_links", TaskRelations = "task_relations" });
 vocab!(EnergyLevel { Low = "low", Medium = "medium", High = "high" });
 vocab!(PriorityLevel { Low = "low", Medium = "medium", High = "high" });
-vocab!(ActivityActorType { User = "user", Agent = "agent", ApiKey = "api_key" });
+vocab!(ActivityActorType { User = "user", Agent = "agent", ApiKey = "api_key", Di = "di" });
 vocab!(RelationKind { References = "references", SpawnedFrom = "spawned-from", Blocks = "blocks", Attachment = "attachment", Mentions = "mentions", WorksAt = "works-at", FollowUp = "follow-up", PaidBy = "paid-by", ConversationOf = "conversation-of" }; lax References);
 vocab!(TasksRole { Student = "student", Developer = "developer", Pm = "pm", Founder = "founder", ClientWork = "client_work", Creator = "creator" });
 vocab!(TaskViewScope { All = "all", Mine = "mine", Upcoming = "upcoming", Project = "project" });
@@ -92,7 +92,7 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
     ),
     ("energy_levels", &["low", "medium", "high"]),
     ("priority_levels", &["low", "medium", "high"]),
-    ("activity_actor_types", &["user", "agent", "api_key"]),
+    ("activity_actor_types", &["user", "agent", "api_key", "di"]),
     (
         "relation_kinds",
         &[

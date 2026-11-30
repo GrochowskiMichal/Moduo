@@ -526,7 +526,7 @@ export const priorityLevelSchema = z.enum(PRIORITY_LEVELS);
 // Activity actor — mirrors CHECK in 20260612150000_module_activity_intent_ops.
 // ---------------------------------------------------------------------------
 
-export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key"] as const;
+export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key", "di"] as const;
 export type ActivityActorType = (typeof ACTIVITY_ACTOR_TYPES)[number];
 export const activityActorTypeSchema = z.enum(ACTIVITY_ACTOR_TYPES);
 

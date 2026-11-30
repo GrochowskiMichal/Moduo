@@ -34,6 +34,8 @@ import {
 } from "../../components/ui/select";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Switch } from "../../components/ui/switch";
+import { ActsAsField } from "../../features/anw/acts-as-field";
+import { type ActsAs, boundDiId, myActiveDi, useWorkspaceDis } from "../../features/anw/my-di";
 import {
   expiryDays,
   scopesPayload,
@@ -252,7 +254,7 @@ function ConsentForm({
   onLeave: (appName: string, approved: boolean, url: string) => void;
   onSignedOut: () => void;
 }) {
-  const { runtime, isSignedIn } = useAuth();
+  const { runtime, isSignedIn, userId } = useAuth();
   // The host only where the browser's own reading of the redirect agrees (MOD-576).
   const domain = agreedDomain(request);
   const appName = appDisplayName({ appName: request.appName, clientDomain: domain });
@@ -296,6 +298,12 @@ function ConsentForm({
   const currentWorkspaceName = connection
     ? (workspaces.find((w) => w.id === connection.workspaceId)?.name ?? null)
     : null;
+  // ANW-3: with my D.I. active in the chosen workspace (ANW on), the
+  // connection can act as it, and does by default. This page has no
+  // workspace provider, so the switch and the D.I. are read for the workspace.
+  const myDi = myActiveDi(useWorkspaceDis(runtime?.anw, workspaceId), userId ?? null);
+  const [actsAs, setActsAs] = useState<ActsAs>("di");
+  const diId = boundDiId(actsAs, myDi);
 
   useEffect(() => {
     if (!runtime || !workspaceId) return;
@@ -326,6 +334,7 @@ function ConsentForm({
         expiresInDays: expiryDays(expiry),
         includePrivateChat: shown.chat !== "none" && includePrivateChat,
         replaceIds: replaceIdsToSend(request.others, ticked),
+        ...(diId ? { diId } : {}),
       });
       // A returning app was approved on Auth's side when the page read it;
       // its redirect (with the code) is the one to follow now.
@@ -504,9 +513,24 @@ function ConsentForm({
         </>
       ) : null}
 
+      {workspace && myDi ? (
+        <div className="mt-4 border-t border-border pt-4">
+          <ActsAsField diName={myDi.name} value={actsAs} onChange={setActsAs} disabled={disabled} />
+        </div>
+      ) : null}
+
       <p className="mt-5 text-xs text-muted-foreground">
-        It acts as you and never gets more than you can do. Everything it does is attributed to “you
-        · via {appName}”. Disconnect it any time in Settings → API keys.
+        {diId && myDi ? (
+          <>
+            It acts as {myDi.name} and never gets more than you can do. Everything it does is
+            attributed to “{myDi.name}”. Disconnect it any time in Settings → API keys.
+          </>
+        ) : (
+          <>
+            It acts as you and never gets more than you can do. Everything it does is attributed to
+            “you · via {appName}”. Disconnect it any time in Settings → API keys.
+          </>
+        )}
       </p>
 
       {blocker || error ? (

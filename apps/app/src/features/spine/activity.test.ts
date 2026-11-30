@@ -5,7 +5,13 @@
 import { describe, expect, it } from "@rstest/core";
 
 import { dayShort, time24 } from "../calendar/booking/sentence";
-import { appActorKind, spineActivityLine, spineActorName } from "./activity";
+import {
+  appActorKind,
+  diActorName,
+  isDiActor,
+  spineActivityLine,
+  spineActorName,
+} from "./activity";
 
 function entry(op: string, payload: Record<string, unknown> = {}) {
   return { op, payload };
@@ -88,6 +94,23 @@ describe("appActorKind (MOD-149)", () => {
     // A row with no type predates attribution: a person's, like `normalizeContentAuthorKind`.
     expect(appActorKind({ actorType: null })).toBeNull();
     expect(appActorKind({})).toBeNull();
+  });
+});
+
+describe("D.I. actors (ANW-3)", () => {
+  it("di actors render as D.I. <Person> with the D.I. avatar", () => {
+    const di = { actorType: "di" as const, actorId: "di-1", actorLabel: "D.I. Mike" };
+    // The name is the D.I.'s, never the person's and never "You", even for its own person.
+    expect(spineActorName(di, "u-mike")).toBe("D.I. Mike");
+    expect(spineActorName(di, "di-1")).toBe("D.I. Mike");
+    expect(spineActorName({ ...di, actorLabel: "D.I. Mike G." }, null)).toBe("D.I. Mike G.");
+    expect(spineActorName({ ...di, actorLabel: null }, null)).toBe("A D.I.");
+    expect(diActorName(di)).toBe("D.I. Mike");
+    // The avatar: a person's round one with `di` (PersonAvatar), not an app's mark.
+    expect(isDiActor(di)).toBe(true);
+    expect(appActorKind(di)).toBeNull();
+    expect(isDiActor({ actorType: "user" })).toBe(false);
+    expect(isDiActor({ actorType: "api_key" })).toBe(false);
   });
 });
 

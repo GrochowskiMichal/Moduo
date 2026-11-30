@@ -43,7 +43,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ModuoRuntime, SpineComment } from "@/lib/runtime.types";
 import { undoToast } from "@/lib/undo-toast";
 
-import { appActorKind } from "../../spine/activity";
+import { appActorKind, diActorName, isDiActor } from "../../spine/activity";
 import { commentAuthorName, editableComment } from "../../spine/comments";
 import { useCommentPeople } from "../../spine/hooks/use-comment-people";
 import { type CommentThread, useCommentThread } from "../../spine/hooks/use-comment-thread";
@@ -492,10 +492,12 @@ function TrailLine({
   }
   if (item.kind === "activity") {
     const app = appActorKind(item.entry);
+    const di = diAvatarOf(item.entry);
     return (
       <FeedEvent
         app={app}
-        person={!app && item.entry.actorId ? people.personOf(item.entry.actorId) : null}
+        di={di}
+        person={!app && !di && item.entry.actorId ? people.personOf(item.entry.actorId) : null}
         time={feedTime(item.at)}
         title={formatTimestamp(item.at)}
       >
@@ -505,6 +507,11 @@ function TrailLine({
     );
   }
   return null;
+}
+
+/** A D.I.'s change (ANW-3) draws the round "D.I." avatar, keyed on the D.I.'s id. */
+function diAvatarOf(entry: ActivityEntry): { name: string; id: string | null } | null {
+  return isDiActor(entry) ? { name: diActorName(entry), id: entry.actorId } : null;
 }
 
 /** One person's changes within 10 minutes: one line, each change on a click. */
@@ -541,10 +548,12 @@ function MergedLine({
   }
   // One actor per merged run (`feed.ts` keys runs on the actor), so the first speaks for all.
   const app = appActorKind(first);
+  const di = diAvatarOf(first);
   return (
     <FeedEvent
       app={app}
-      person={!app && first.actorId ? people.personOf(first.actorId) : null}
+      di={di}
+      person={!app && !di && first.actorId ? people.personOf(first.actorId) : null}
       time={feedTime(at)}
       title={formatTimestamp(at)}
     >
@@ -570,18 +579,25 @@ function MergedLine({
 function FeedEvent({
   person,
   app = null,
+  di = null,
   time,
   title,
   children,
 }: {
   person: { id?: string; name: string; avatarUrl: string | null } | null;
   app?: AppAvatarKind | null;
+  /** A D.I.'s change (ANW-3): the round avatar showing "D.I.". */
+  di?: { name: string; id: string | null } | null;
   time: string;
   title: string;
   children: React.ReactNode;
 }) {
   return (
-    <FeedLine avatar={<CommentAvatar person={person} app={app} />} time={time} timeTitle={title}>
+    <FeedLine
+      avatar={<CommentAvatar person={person} app={app} di={di} />}
+      time={time}
+      timeTitle={title}
+    >
       {children}
     </FeedLine>
   );
@@ -642,8 +658,9 @@ function CommentItem({
 
   // CV-7c: the kit's reactions with your quick row (any emoji, never a notice).
   const reactions = useCommentReactions({ comment, thread, currentUserId, nameOf: people.nameOf });
+  // A D.I.'s comment (ANW-3) keeps its person's colour; an app's has no person.
   const author =
-    comment.authorKind === "api_key" || !comment.createdBy
+    (comment.authorKind === "api_key" && !comment.diId) || !comment.createdBy
       ? null
       : people.personOf(comment.createdBy);
 
@@ -677,7 +694,8 @@ function CommentItem({
   return (
     <CommentCard
       author={author}
-      app={comment.authorKind === "api_key"}
+      app={comment.authorKind === "api_key" && !comment.diId}
+      di={!!comment.diId}
       authorName={commentAuthorName(comment, currentUserId, people.nameOf)}
       time={feedTime(comment.createdAt)}
       timeTitle={formatTimestamp(comment.createdAt)}
