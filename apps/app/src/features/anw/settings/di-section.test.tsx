@@ -44,7 +44,10 @@ const NORAS = di({
 function fakeRuntime(initial: DelegatedIdentity[]) {
   let list = [...initial];
   const put = (next: DelegatedIdentity) => {
-    list = next.state === "revoked" ? list.filter((d) => d.id !== next.id) : list.map((d) => (d.id === next.id ? next : d));
+    list =
+      next.state === "revoked"
+        ? list.filter((d) => d.id !== next.id)
+        : list.map((d) => (d.id === next.id ? next : d));
     return next;
   };
   const mine = (id: string) => {
@@ -130,7 +133,9 @@ describe("DiSectionView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     await waitFor(() => expect(runtime.anw.pauseDi).toHaveBeenCalledWith("di-mike"));
     expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy();
-    expect(within(screen.getByRole("region", { name: "My D.I." })).getByText("Paused")).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "My D.I." })).getByText("Paused"),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));
     await waitFor(() => expect(runtime.anw.resumeDi).toHaveBeenCalledWith("di-mike"));
     expect(await screen.findByRole("button", { name: "Pause" })).toBeTruthy();
