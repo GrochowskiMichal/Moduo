@@ -79,6 +79,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-11-30 · The ANW operator command takes the prod service-role key only from `MODUO_PROD_SERVICE_ROLE_KEY` in the environment, not from `.env.cloud.local` (ANW-1 build, refines spec decision 2).
 - 2026-11-30 · ANW is switched on per workspace by an operator; off, nothing of it is visible or callable (ANW-1, Mike's engineer-mode call).
 - 2026-11-30 · Feature flags are edited in PostHog and evaluated by our `feature-flags` Edge Function, so no person's data goes to PostHog for them (SF-7, SF-8, `specs/ship-fast.md`).
 - 2026-11-29 · Tasks read rules are set-based: small visibility sets computed once per statement replace the per-row `can_access` call (RLS-1..4, Mike's engineer-mode call).

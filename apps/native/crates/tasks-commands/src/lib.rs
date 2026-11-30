@@ -14,6 +14,7 @@
 
 mod activity;
 mod bulk;
+mod client_server;
 mod detail_cmds;
 mod drop;
 mod handle_cmds;
@@ -30,6 +31,8 @@ mod tags;
 mod task;
 mod templates_cmds;
 mod time_cmds;
+mod timer_book;
+mod timer_cmds;
 mod trash_cmds;
 mod views_cmds;
 
@@ -41,6 +44,7 @@ use jiff::tz::TimeZone;
 use moduo_tasks_store::store::{Store, TasksServer};
 
 pub use bulk::BulkWriteOptions;
+pub use client_server::ClientServer;
 pub use detail_cmds::DetailOp;
 pub use drop::{undo_write, UndoWrite};
 pub use handle_cmds::handle_with_current_key;
@@ -48,7 +52,7 @@ pub use import_cmds::{ImportHandle, ImportOp, ImportRows, IMPORT_RPCS};
 pub use moduo_tasks_core::importers::run::ImportPeople;
 pub use notify::{Notifier, Toast, Undo};
 pub use projects::CloseChoice;
-pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit, TrashRows};
+pub use server::{CommandServer, QueueEdit, StatusEdit, TrashRows};
 pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;
@@ -78,8 +82,12 @@ pub(crate) struct Ctx<S: TasksServer, C: CommandServer> {
     pub tz: TimeZone,
     /// One chain per task: its drops (and their Undos) go out in order.
     pub chains: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
-    /// Each running Focus timer's start, by task (`start_timer`).
-    pub timers: RefCell<HashMap<String, jiff::Timestamp>>,
+    /// My open Focus run as last read here (NT-56, `timer_cmds`), this device's id on the runs
+    /// it starts, and its timer book: the run whose clock runs here, the runs settled and the
+    /// stretches owed (`timer_book`, kept in the data folder by the app).
+    pub timer: RefCell<Option<moduo_tasks_store::focus_run::FocusRun>>,
+    pub device: RefCell<String>,
+    pub book: timer_book::TimerBook,
     /// Imports undone here, by id, with what their Undo said: a second Undo (the toast's and the
     /// dialog's) answers that, never a second op.
     pub undone_imports: RefCell<HashMap<String, String>>,
@@ -98,6 +106,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> Clone for TaskCommand
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     pub fn new(ctx: CommandContext<S, C>) -> Self {
+        let book = timer_book::TimerBook::new(&ctx.user_id);
         Self(Rc::new(Ctx {
             store: ctx.store,
             server: ctx.server,
@@ -107,7 +116,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             notifier: ctx.notifier,
             tz: ctx.tz,
             chains: RefCell::default(),
-            timers: RefCell::default(),
+            timer: RefCell::default(),
+            device: RefCell::new(moduo_tasks_store::store::new_entry_id()),
+            book,
             undone_imports: RefCell::default(),
         }))
     }

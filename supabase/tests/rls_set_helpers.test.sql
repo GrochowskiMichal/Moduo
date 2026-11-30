@@ -175,3 +175,20 @@ SELECT test.ok(NOT EXISTS (
      WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'rls\_\_%'
        AND p.proargtypes::oid[] && ARRAY['uuid'::regtype::oid]),
   'no helper takes a person (or any uuid) as an argument');
+
+-- One-row reads (and Realtime checks) pay each helper in full: plpgsql keeps
+-- its plans for the session where a definer SQL function is planned on every
+-- statement, and each body reads the actor and the workspace list once, not
+-- once per scanned row (20261130020000).
+SELECT test.ok(count(*) = 6 AND bool_and(l.lanname = 'plpgsql'),
+  'the six helpers are plpgsql', string_agg(p.proname || ':' || l.lanname, ', '))
+  FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+ WHERE p.pronamespace = 'public'::regnamespace
+   AND p.proname IN ('rls__workspace_ids', 'rls__member_workspace_ids', 'rls__bucket_ids',
+                     'rls__system_bucket_ids', 'rls__granted_task_ids', 'rls__area_ids');
+SELECT test.ok(bool_and((length(p.prosrc) - length(replace(p.prosrc, 'perm_actor_id(', ''))) / length('perm_actor_id(') <= 1
+                        AND (length(p.prosrc) - length(replace(p.prosrc, 'rls__workspace_ids(', ''))) / length('rls__workspace_ids(') <= 1),
+  'each helper reads the actor and the workspace list at most once',
+  string_agg(p.proname, ', ') FILTER (WHERE p.prosrc ~ 'perm_actor_id\(.*perm_actor_id\(' OR p.prosrc ~ 'rls__workspace_ids\(.*rls__workspace_ids\('))
+  FROM pg_proc p
+ WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'rls\_\_%';

@@ -55,6 +55,13 @@
  * description of tasks_create and tasks_update (the connector now stores it as
  * the person's wall clock): edited in by hand in the five answers that list
  * them; nothing else moved.
+ * The targeted task shaper (2026-11-30) stopped the Tasks tools reading the
+ * whole workspace to shape a few tasks, and checks one task's visibility with
+ * perm_can_see_entity beside its row instead of share_visible_ids after it:
+ * only the `ops` of 40 Tasks cases moved (fewer reads for the lists, queue,
+ * drift, tags and search; the gate beside the row for the one-task tools),
+ * taken over by script from this run with every answer, status and CORS
+ * compared equal first; nothing else moved.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
