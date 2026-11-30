@@ -2,12 +2,12 @@
 
 ## Status (re-entry point)
 
-- **Phase:** design, round 2 sent 2026-11-29. Nothing built; read-only until Maciej ratifies.
+- **Phase:** decided 2026-11-30 (9 c, 12 a). Building call 12 as one fast-lane fix; no spec or block needed.
 - **Scope now:** the top of the left panel in every module, and nothing else. The alternative side-rail layout was dropped in round 1 (call 1). Its research stays below as history.
 - **Branch:** `t/maciej/nav-layout` off `origin/maciej` (e566e71ef). The left-panel code hasn't changed on `origin/maciej` since (checked 2026-11-29, 26749c9cf).
 - **Prototype:** round 2, [Left panel header](https://claude.ai/artifact/VqFegGAtoMbbQB1QgNAzGB) (no header against a header, six modules, 1024×700 and 1600×900). Source: [prototypes/round-2-header.html](./prototypes/round-2-header.html). Round 1 (both layouts): [Nav layout round 1](https://claude.ai/artifact/5y3cNN3CRhyunaFidfGzrd).
-- **Open:** call 9 ★, then 10 and 11 only if 9 is a, and 12 either way.
-- **Next:** record his answers under each call, then a short spec (`specs/left-panel-header.md`) and one block. If 9 is c, that block is call 12's alignment fix only, which is fast-lane work.
+- **Open:** nothing. Calls 10 and 11 closed with 9 c.
+- **Next:** land call 12's fix (Notes, Calendar, Contacts first rows on the shared first line) with a PR into `maciej`.
 - **Mini-project:** #7 of the hub "Moduo mini-projects". Seams: #2 dock / island (the top bar and bottom bar change under DI3; the header must not repeat their buttons).
 
 ## The ask, in his words
@@ -52,8 +52,9 @@ From [research/current-shell.md](./research/current-shell.md). No module opens w
 - **Cost of a.** One row of the left panel in every module: at 1024×700 and 36 px rows, Tasks' list goes from 552 to 516 px, one row fewer. The name also repeats the highlighted tab just above.
 - **With "Icons only" tabs** (Appearance → Layout → Module navigation), the name shows only in the tab's tooltip under c. That's the trade the person chose. A header that appears only in that mode would change every module's layout with a setting, so I'd not do it.
 - Prototype: two frames, the same module with no header (c) and with a header (a).
+- **Maciej (2026-11-30): c.** "9c". Who: Maciej. What: no header row; the left panel opens on its content. Why: the highlighted tab already names the module, and call 12 gives every module the shared first line. Rejected: a, a name header in every module (one list row less everywhere, repeats the tab).
 
-**10 · If a: what may sit on the header's right?**
+**10 · If a: what may sit on the header's right?** *Closed with 9 c.*
 - The rule I'd hold: only controls for the left panel's own list, at most two, icon-only. Never the module's tools (bottom bar), never Search or New (top bar, DI3), never a cog (settings live in Settings).
 - What that gives each module, with icons that differ from the top bar's +:
 
@@ -71,7 +72,7 @@ From [research/current-shell.md](./research/current-shell.md). No module opens w
 - **c.** The controls show only while you hover the panel.
 - *Recommend b:* most modules have little that belongs there, and moving controls is churn with no clear gain. Prototype: "Name + controls".
 
-**11 · If a: does the name do anything?**
+**11 · If a: does the name do anything?** *Closed with 9 c.*
 - **a.** Nothing: a plain title.
 - **b.** It opens a menu, like the right panel's "Details ▾", with that module's places (Archived, Deleted) or its Settings section.
 - *Recommend a:* the right panel's title is a dropdown because it switches views; the left panel has nothing to switch, and a menu would hide what SidebarFooter already shows.
@@ -83,8 +84,13 @@ From [research/current-shell.md](./research/current-shell.md). No module opens w
 - **a.** Yes, all three, as one small fix.
 - **b.** Leave them.
 - *Recommend a:* it's the part of "quick identification" the cleaner option still needs: every module's panels start on one line. Prototype: "First rows: As today / Lined up" in the no-header frame, with the line drawn across.
+- **Maciej (2026-11-30): a.** "12 yes". Who: Maciej. What: Notes' first section label and Calendar's month caption get a full row's height; Contacts drops its extra padding. Why: every module's three panels start on one line. Rejected: b, leave the offsets.
 
 ## Decisions
+
+**9 · Header row at the top of the left panel?** **Maciej (2026-11-30): no (c).** See call 9 above.
+
+**12 · Line up every module's first row?** **Maciej (2026-11-30): yes (a).** See call 12 above.
 
 **1 · Offer a second layout (a side rail)?** **Maciej (2026-11-29): no; drop it.**
 > "after seeing the layout I instantly wanted to drop it. the bottom bar will serve as home for the dock, and this layout looks weird with the bottom bar which is necessary. let's focus on left-panel header only here and forget about the alternative layout."
