@@ -43,6 +43,12 @@ expect 2 'gh workflow run desktop-release-prod.yml' 'desktop-release-prod withou
 expect 2 'gh workflow run release' 'release'
 expect 2 'gh api repos/o/r/actions/workflows/deploy-prod.yml/dispatches -f ref=develop' 'API dispatch'
 expect 2 'gh api repos/o/r/actions/workflows/123456/dispatches -f ref=develop' 'API dispatch by ID'
+# Approving the release's supabase-production deployment is a prod DB write: only a person does it
+# (SF-2, rule 11), so no marker helps. Reading the pending list is fine.
+expect 2 'gh api -X POST repos/o/r/actions/runs/123/pending_deployments -f state=approved -F "environment_ids[]=1" -f comment=ok' 'API approval of a pending deployment'
+expect 2 'gh api repos/o/r/actions/runs/123/pending_deployments --input approve.json' 'API approval from a file'
+expect 2 'gh api --method POST repos/o/r/actions/runs/123/deployment_protection_rule -f state=approved' 'API protection-rule approval'
+expect 0 'gh api repos/o/r/actions/runs/123/pending_deployments' 'reading the pending deployments'
 expect 2 'git push origin tags/v1.2.0' 'tag push (tags/)'
 expect 2 "git push origin 'refs/tags/*'" 'glob refspec'
 expect 2 "git push origin 'refs/tags/v*:refs/tags/v*'" 'glob src:dst refspec'
