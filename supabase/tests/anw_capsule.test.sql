@@ -258,7 +258,7 @@ BEGIN
   PERFORM test.ok((j ->> 'truncated')::boolean = false AND (j ->> 'budget_tokens')::int = 100000
               AND (j ->> 'used_tokens')::int = (j #>> '{item,tokens}')::int
                 + (SELECT sum((i ->> 'tokens')::int) FROM jsonb_array_elements(j -> 'items') i),
-    'room for everything: not truncated, and used_tokens adds up', j - 'items' - 'item');
+    'room for everything: not truncated, and used_tokens adds up', (j - 'items' - 'item')::text);
 
   -- N sees N's mail instead of M's, and the default budget is 4000.
   v := test.cap('N', 'nora', 'F');

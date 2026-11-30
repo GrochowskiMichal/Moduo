@@ -51,7 +51,7 @@ const REMOVES_NOTHING = ["tasks_queue_remove", "tasks_uncommit", "tasks_skip_tod
 
 describe("tool annotations", () => {
   it("every tool is annotated, every hint stated", () => {
-    expect(tools.length).toBe(114);
+    expect(tools.length).toBe(115);
     for (const tool of tools) {
       const a = toolAnnotations(tool);
       expect(typeof a.readOnlyHint, tool.name).toBe("boolean");
@@ -97,7 +97,7 @@ describe("tool annotations", () => {
 
   it("are what a client lists through the SDK", async () => {
     const scopes = Object.fromEntries(connectorModules.map((m) => [m.module, "edit"]));
-    const key: KeyContext = { id: "key-1", workspaceId: "ws", name: "Agent", createdBy: "u", scopes };
+    const key: KeyContext = { id: "key-1", workspaceId: "ws", name: "Agent", createdBy: "u", scopes, features: ["anw"] };
     const listed = await listThroughSdk(key);
     for (const tool of tools) {
       expect(listed.find((t) => t.name === tool.name)?.annotations, tool.name).toEqual(toolAnnotations(tool));

@@ -5,7 +5,16 @@
  * the tools.
  */
 
-import type { ConnectorModule } from "../registry.ts";
+import type { ConnectorModule, ToolContext } from "../registry.ts";
+import { registryTypesForKey } from "./links.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function required(args: Record<string, unknown>, name: string): string {
+  const v = args?.[name];
+  if (typeof v === "string" && v.trim() !== "") return v.trim();
+  throw new Error(`Missing required argument: ${name}`);
+}
 
 export const anwConnectorModule: ConnectorModule = {
   module: "anw",
@@ -15,5 +24,39 @@ export const anwConnectorModule: ConnectorModule = {
     // AC1: the same words as every ANW server function, not the API-keys advice.
     refusal: "Not available in this workspace.",
   },
-  tools: [],
+  tools: [
+    {
+      // ANW-13 (decision 16, AC19): ranking, access and budget are the server's
+      // (anw_capsule); the tool adds the types this key may see.
+      name: "anw_capsule",
+      description:
+        "Context around an item you can see, in one call: the item, then its linked items ranked by link kind, recency and how many people worked on them (one hop, then two), each with its title and text (mail: title only), trimmed to a token budget (≈ characters ÷ 4, default 4000). `truncated` says when something was left out.",
+      access: "view",
+      hints: "read",
+      inputSchema: {
+        type: "object",
+        properties: {
+          entity_type: { type: "string", description: "The item's type (task|note|event|contact|company|email_thread|…)." },
+          entity_id: { type: "string", description: "The item's uuid." },
+          budget_tokens: { type: "number", description: "Token budget for the whole capsule (default 4000)." },
+        },
+        required: ["entity_type", "entity_id"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const type = required(args, "entity_type");
+        const id = required(args, "entity_id");
+        if (!UUID.test(id)) throw new Error("entity_id must be the item's uuid.");
+        const budget = Number(args?.budget_tokens);
+        const { data, error } = await ctx.db.rpc("anw_capsule", {
+          p_workspace_id: ctx.key.workspaceId,
+          p_type: type,
+          p_id: id,
+          ...(args?.budget_tokens != null && Number.isFinite(budget) ? { p_budget_tokens: Math.floor(budget) } : {}),
+          p_types: registryTypesForKey(ctx.key.scopes),
+        });
+        if (error) throw new Error(error.message);
+        return data;
+      },
+    },
+  ],
 };

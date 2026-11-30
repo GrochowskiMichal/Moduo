@@ -375,6 +375,12 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     types: z.array(nonempty).optional(),
     limit,
   }),
+  anw_capsule: z.object({
+    entity_type: nonempty,
+    entity_id: nonempty,
+    budget_tokens: z.coerce.number().min(1).optional(),
+  }),
+
   links_list: z.object({ entity_type: nonempty, entity_id: nonempty }),
   links_suggest: z.object({ entity_type: nonempty, entity_id: nonempty, limit }),
   links_create: z.object({
