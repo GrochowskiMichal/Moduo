@@ -597,3 +597,33 @@ fn unconfirmed_resend_and_discard_are_the_users_call() {
     st.run_due_sends(&mut t, T0 + SEND_GIVE_UP_MS).unwrap();
     assert_eq!(t.smtp.len(), 3);
 }
+
+#[test]
+fn a_worker_sends_and_reconciles_only_its_own_account() {
+    let st = store("scoped", "imap");
+    st.upsert_account(&AccountInput {
+        id: "b".into(),
+        address: "me@b.test".into(),
+        display_name: "Me B".into(),
+        provider: "imap".into(),
+        hue: 2,
+    })
+    .unwrap();
+    let mut t = Fake {
+        accept_then_drop: true,
+        ..Fake::default()
+    };
+    let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+    let h = st.queue_send_at(&id, 5, T0).unwrap();
+    // b's worker leaves a's send alone: its session is b's.
+    let rep = st.run_due_sends_for("b", &mut t, T0 + 5_000).unwrap();
+    assert!(rep.sent.is_empty() && rep.unconfirmed.is_empty());
+    assert!(t.smtp.is_empty());
+    st.run_due_sends_for("a", &mut t, T0 + 5_000).unwrap();
+    assert_eq!(st.outbox_items("").unwrap()[0].state, "unconfirmed");
+    let lookups = t.lookups;
+    st.run_due_sends_for("b", &mut t, T0 + 5_000 + RECONCILE_DELAY_MS).unwrap();
+    assert_eq!(t.lookups, lookups, "b never looks a's send up");
+    let rep = st.run_due_sends_for("a", &mut t, T0 + 5_000 + RECONCILE_DELAY_MS).unwrap();
+    assert_eq!(rep.unconfirmed, vec![h.outbox_id]);
+}

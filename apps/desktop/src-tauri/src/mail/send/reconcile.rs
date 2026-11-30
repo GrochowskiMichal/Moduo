@@ -87,6 +87,7 @@ impl Store {
     /// Never submits anything.
     pub(super) fn reconcile_unconfirmed<T: SendTransport>(
         &self,
+        account_id: &str,
         t: &mut T,
         now: i64,
         rep: &mut SendReport,
@@ -97,10 +98,11 @@ impl Store {
                 "SELECT id, account_id, draft_id, mime FROM outbox
                  WHERE state = 'unconfirmed' AND not_before_ms <= ?1
                    AND (submitted_at_ms IS NULL OR submitted_at_ms > ?1 - ?2)
+                   AND (?3 = '' OR account_id = ?3)
                  ORDER BY not_before_ms",
             )?;
             let v = s
-                .query_map(params![now, SEND_GIVE_UP_MS], |r| {
+                .query_map(params![now, SEND_GIVE_UP_MS, account_id], |r| {
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
                 })?
                 .collect::<Result<_, _>>()?;

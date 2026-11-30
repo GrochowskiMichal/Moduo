@@ -274,13 +274,13 @@ impl Store {
 
     // ---- Outbox ----
 
-    /// Pending and in-flight sends as list rows (the send's id when it has no thread).
+    /// Queued, in-flight and unconfirmed sends as list rows (the send's id when it has no thread).
     pub fn outbox_rows(&self) -> StoreResult<Vec<ThreadRow>> {
         let conn = self.r();
         let mut s = conn.prepare_cached(
             "SELECT o.id, o.account_id, o.created_at_ms, d.thread_id, d.json, o.state
              FROM outbox o LEFT JOIN drafts d ON d.id = o.draft_id
-             WHERE o.state IN ('pending', 'in_flight')
+             WHERE o.state IN ('pending', 'in_flight', 'unconfirmed')
              ORDER BY o.created_at_ms DESC, o.id DESC",
         )?;
         let rows = s

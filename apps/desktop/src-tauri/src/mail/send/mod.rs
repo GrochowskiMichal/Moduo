@@ -12,13 +12,8 @@
 //!   queue: transient failures (offline) back off and retry for 24 h and
 //!   [`Store::wake_sends`] drains them at once on reconnect; a permanent failure
 //!   (or 24 h) returns the message to Drafts with the reason.
-//! - **Unconfirmed** (after Macro's fenced delivery): `submitted_at_ms` is
-//!   stamped before the server is contacted. A failure after the body may have
-//!   been accepted ([`SendError::Uncertain`]), or a crash after the stamp, is
-//!   never retried: the send is looked up in Sent by its stable Message-ID
-//!   ([`SendTransport::find_sent`]). Found, it completes; not found, it waits in
-//!   the Outbox as `unconfirmed` (looked up again every
-//!   [`RECONCILE_DELAY_MS`] for a day) until the user picks Resend or Discard.
+//! - **Unconfirmed**: a send that may already be with the provider is looked
+//!   up in Sent, never resent on its own ([`reconcile`]).
 //! - **Sent copy**: APPENDed `\Seen` except on Gmail and Microsoft, which file
 //!   it themselves.
 //! - **Microsoft**: SMTP `535 5.7.139` (SMTP AUTH off for the tenant) re-sends
@@ -632,18 +627,30 @@ impl Store {
         Ok(())
     }
 
-    /// Reconciles due unconfirmed sends, then sends every due outbox row.
+    /// [`Store::run_due_sends_for`] every account.
     pub fn run_due_sends<T: SendTransport>(&self, t: &mut T, now: i64) -> StoreResult<SendReport> {
+        self.run_due_sends_for("", t, now)
+    }
+
+    /// Reconciles due unconfirmed sends, then sends every due outbox row, of
+    /// one account (`""` for all): a worker's transport is its own account's.
+    pub fn run_due_sends_for<T: SendTransport>(
+        &self,
+        account_id: &str,
+        t: &mut T,
+        now: i64,
+    ) -> StoreResult<SendReport> {
         let mut rep = SendReport::default();
-        self.reconcile_unconfirmed(t, now, &mut rep)?;
+        self.reconcile_unconfirmed(account_id, t, now, &mut rep)?;
         let due: Vec<(String, String, Option<String>, Vec<u8>, i64, i64)> = {
             let c = self.w();
             let mut s = c.prepare(
                 "SELECT id, account_id, draft_id, mime, attempts, created_at_ms FROM outbox
-                 WHERE state = 'pending' AND not_before_ms <= ?1 ORDER BY not_before_ms",
+                 WHERE state = 'pending' AND not_before_ms <= ?1 AND (?2 = '' OR account_id = ?2)
+                 ORDER BY not_before_ms",
             )?;
             let v = s
-                .query_map([now], |r| {
+                .query_map(params![now, account_id], |r| {
                     Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
                 })?
                 .collect::<Result<_, _>>()?;
@@ -678,10 +685,14 @@ impl Store {
             let from = draft.doc.from_addr.trim().to_string();
             // The submission boundary: stamped before the server is contacted, so
             // a crash from here on reconciles the send instead of repeating it.
-            self.w().execute(
-                "UPDATE outbox SET submitted_at_ms = ?2 WHERE id = ?1",
+            // Only while still ours (a restart may have reset the claim).
+            let stamped = self.w().execute(
+                "UPDATE outbox SET submitted_at_ms = ?2 WHERE id = ?1 AND state = 'in_flight'",
                 params![id, now],
             )?;
+            if stamped == 0 {
+                continue;
+            }
             let mut via_graph = provider == Provider::Outlook && self.sends_via_graph(&account)?;
             let mut res = if via_graph {
                 t.graph_send(&account, &bytes)

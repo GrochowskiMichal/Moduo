@@ -282,9 +282,14 @@ pub fn mail_undo_send(outbox_id: String, host: State<'_, MailHost>) -> Result<Un
 #[tauri::command]
 pub fn mail_resend_unconfirmed(outbox_id: String, host: State<'_, MailHost>) -> Result<bool, String> {
     check_id(&outbox_id)?;
-    host.store()?
+    let store = host.store()?;
+    let resent = store
         .resend_unconfirmed(&outbox_id, crate::mail::store::now_ms())
-        .map_err(s)
+        .map_err(s)?;
+    if resent {
+        crate::mail::host::outbox_changed(&store, &host.events);
+    }
+    Ok(resent)
 }
 
 /// Discard (an unconfirmed send): drops it and its draft; nothing is sent.
@@ -294,10 +299,12 @@ pub fn mail_discard_unconfirmed(
     host: State<'_, MailHost>,
 ) -> Result<UndoSendOut, String> {
     check_id(&outbox_id)?;
-    let draft_id = host.store()?.discard_unconfirmed(&outbox_id).map_err(s)?;
+    let store = host.store()?;
+    let draft_id = store.discard_unconfirmed(&outbox_id).map_err(s)?;
     if let Some(d) = &draft_id {
         draft_changed(&host, d);
     }
+    crate::mail::host::outbox_changed(&store, &host.events);
     Ok(UndoSendOut { draft_id })
 }
 

@@ -145,7 +145,10 @@ pub use crate::mail::send::mime::header_message_id;
 
 /// A Message-ID safe to quote in a `SEARCH HEADER` string.
 fn searchable(mid: &str) -> bool {
-    !mid.is_empty() && !mid.contains('"') && !mid.contains('\\') && !mid.contains('\r') && !mid.contains('\n')
+    // ASCII only: the search goes without CHARSET.
+    !mid.is_empty()
+        && mid.is_ascii()
+        && !mid.contains(['"', '\\', '\r', '\n'])
 }
 
 async fn append_uid<T: Stream>(
@@ -281,5 +284,10 @@ mod tests {
         let m = b"From: a@b\r\nMessage-ID: <x@y>\r\n\r\nMessage-ID: <body@z>";
         assert_eq!(header_message_id(m).as_deref(), Some("<x@y>"));
         assert_eq!(header_message_id(b"From: a\r\n\r\nbody"), None);
+        // The Sent lookup quotes the Message-ID: anything that could break out is refused.
+        assert!(searchable("<a.b@x.test>"));
+        for bad in ["", "<a\"b@x>", "<a\\b@x>", "<a\r\nb@x>", "<ä@x.test>"] {
+            assert!(!searchable(bad), "{bad:?}");
+        }
     }
 }
