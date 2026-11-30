@@ -95,6 +95,11 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         if self.time_blocked(id) {
             return false;
         }
+        // Nothing read yet (a restart): a run of this device's must be known before a new one
+        // ends it, or its stretch would never be saved.
+        if self.0.timer.borrow().is_none() {
+            self.refresh_timer().await;
+        }
         if let Some(run) = self.running_timer() {
             if run.now_task_id.as_deref() == Some(id) {
                 return true;

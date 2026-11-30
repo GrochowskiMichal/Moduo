@@ -152,11 +152,24 @@ impl TimeHost {
         cx.notify();
     }
 
-    /// The report's rows, as read.
+    /// The report's rows, as read. Whose time a line is: you, or "A member" (the app reads no
+    /// member names yet).
     pub fn set_report(&mut self, rows: Vec<TimeReportRow>, cx: &mut Context<Self>) {
+        let me = self
+            .frame
+            .upgrade()
+            .map(|f| f.read(cx).user().to_string())
+            .unwrap_or_default();
+        let names = rows
+            .iter()
+            .map(|r| {
+                let who = if r.user_id == me { "You" } else { "A member" };
+                (r.user_id.clone(), who.to_string())
+            })
+            .collect();
         self.report.update(cx, |v, cx| {
             v.set_rows(rows);
-            cx.notify();
+            v.set_names(names, cx);
         });
     }
 
@@ -165,6 +178,10 @@ impl TimeHost {
     }
 
     fn set_running(&mut self, running: Running, cx: &mut Context<Self>) {
+        // Read once a minute: the frame (and the List under it) redraws only on a change.
+        if self.running == running {
+            return;
+        }
         self.running = running;
         if let Some((task, view)) = &self.open {
             let on = self.running.as_ref().is_some_and(|(t, _)| t == task);
@@ -233,13 +250,13 @@ impl TimeHost {
         .detach();
     }
 
-    /// While an engine runs: read the timer once a minute.
+    /// While an engine runs: read the timer now and once a minute (a restart's running timer, a
+    /// run stopped elsewhere, and this device's clock saying it's on).
     fn keep_reading(&mut self, cx: &mut Context<Self>) {
         if self.poll.is_some() || crate::tasks_engine::engine(cx).is_none() {
             return;
         }
         self.poll = Some(cx.spawn(async move |me, cx| loop {
-            cx.background_executor().timer(TIMER_EVERY).await;
             let Ok(frame) = me.read_with(cx, |h, _| h.frame.clone()) else {
                 return;
             };
@@ -257,6 +274,7 @@ impl TimeHost {
                     return;
                 }
             }
+            cx.background_executor().timer(TIMER_EVERY).await;
         }));
     }
 }
@@ -311,6 +329,9 @@ fn tracked_label(task: &TaskRow, running: bool) -> String {
 /// The detail pane's Tracked row and, open, the task's timer and entries.
 pub fn detail_rows(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> AnyElement {
     let host = frame.read(cx).time().clone();
+    if host.read(cx).poll.is_none() {
+        host.update(cx, |h, cx| h.keep_reading(cx));
+    }
     let (open, running) = {
         let h = host.read(cx);
         let open = h
@@ -367,17 +388,11 @@ fn open_report(
     cx: &mut App,
 ) {
     let Some(f) = frame.upgrade() else { return };
-    let (host, user) = {
-        let f = f.read(cx);
-        (f.time().clone(), f.user().to_string())
-    };
+    let host = f.read(cx).time().clone();
     let now = jiff::ZonedDateTime::now();
     let range = report_range(ReportPeriod::ThisMonth, &now, 1, None, None);
     let view = host.read(cx).report.clone();
-    view.update(cx, |v, cx| {
-        v.set_rows(Vec::new());
-        v.set_names([(user, "You".to_string())].into_iter().collect(), cx);
-    });
+    host.update(cx, |h, cx| h.set_report(Vec::new(), cx));
     let shown = view.clone();
     // A dialog, not React's side sheet: the sheet primitive is 384 px wide, too narrow for the
     // report's lines (React's sheet is 672 px).
