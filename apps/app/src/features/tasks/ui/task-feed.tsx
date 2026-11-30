@@ -43,7 +43,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { ModuoRuntime, SpineComment } from "@/lib/runtime.types";
 import { undoToast } from "@/lib/undo-toast";
 
-import { appActorKind, diActorName, isDiActor } from "../../spine/activity";
+import { appActorKind, diAvatar } from "../../spine/activity";
 import { commentAuthorName, editableComment } from "../../spine/comments";
 import { useCommentPeople } from "../../spine/hooks/use-comment-people";
 import { type CommentThread, useCommentThread } from "../../spine/hooks/use-comment-thread";
@@ -492,7 +492,7 @@ function TrailLine({
   }
   if (item.kind === "activity") {
     const app = appActorKind(item.entry);
-    const di = diAvatarOf(item.entry);
+    const di = diAvatar(item.entry);
     return (
       <FeedEvent
         app={app}
@@ -507,11 +507,6 @@ function TrailLine({
     );
   }
   return null;
-}
-
-/** A D.I.'s change (ANW-3) draws the round "D.I." avatar, keyed on the D.I.'s id. */
-function diAvatarOf(entry: ActivityEntry): { name: string; id: string | null } | null {
-  return isDiActor(entry) ? { name: diActorName(entry), id: entry.actorId } : null;
 }
 
 /** One person's changes within 10 minutes: one line, each change on a click. */
@@ -548,7 +543,7 @@ function MergedLine({
   }
   // One actor per merged run (`feed.ts` keys runs on the actor), so the first speaks for all.
   const app = appActorKind(first);
-  const di = diAvatarOf(first);
+  const di = diAvatar(first);
   return (
     <FeedEvent
       app={app}

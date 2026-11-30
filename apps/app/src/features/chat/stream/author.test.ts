@@ -4,6 +4,7 @@
 import { describe, expect, it } from "@rstest/core";
 
 import { authorOf } from "../find/chat-search-view";
+import { mapSearchHit } from "../mappers";
 import type { ChatPerson } from "../model";
 import { message, YOU } from "../store/testing";
 import { countNewSince } from "../timeline";
@@ -61,6 +62,24 @@ describe("who wrote it (CV-21)", () => {
     );
     expect(authorOf({ ...hit, authorId: null, authorLabel: "CI" }, personOf)).toBe("CI");
     expect(authorOf({ ...hit, authorId: YOU, authorLabel: null }, personOf)).toBe("Alex Rivera");
+  });
+
+  it("a D.I.'s post in search: the D.I.'s name alone, as in the stream (ANW-3)", () => {
+    const personOf = (id: string) => (id === YOU ? alex : undefined);
+    const hit = mapSearchHit({
+      message_id: "m1",
+      channel_id: "c1",
+      channel_kind: "channel",
+      channel_name: "builds",
+      author_id: YOU,
+      author_kind: "api_key",
+      author_label: "D.I. Alex",
+      created_at: AT,
+      snippet: "",
+      di_id: "di-1",
+    });
+    expect(hit?.diId).toBe("di-1");
+    expect(authorOf(hit!, personOf)).toBe("D.I. Alex");
   });
 });
 

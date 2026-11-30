@@ -221,6 +221,85 @@ BEGIN
     'actor_type CHECK accepts di (ACTIVITY_ACTOR_TYPES)');
 END $$;
 
+-- ── chat__activity mirrors the D.I.; search and references return it ───────
+DO $$
+DECLARE
+  v text;
+  v_msg uuid;
+  r record;
+BEGIN
+  SELECT id INTO v_msg FROM public.chat_messages
+   WHERE channel_id = test.ref('Q') AND body LIKE '%Build is green%';
+
+  -- The chat activity line written through a bound key is the D.I.'s.
+  v := test.key_val('KD', format(
+    $q$SELECT public.chat__activity(c, m, %L::uuid, 'chat.message', NULL, ARRAY[%L]::uuid[])::text
+         FROM public.chat_channels c JOIN public.chat_messages m ON m.channel_id = c.id
+        WHERE m.id = %L$q$, test.id('M'), test.id('N'), v_msg));
+  SELECT actor_type, actor_id, actor_label, payload INTO r FROM public.module_activity WHERE id::text = v;
+  PERFORM test.ok(r.actor_type = 'di' AND r.actor_id = test.di('M') AND r.actor_label = 'D.I. Mike G.',
+    'chat__activity mirrors the D.I. attribution of module_activity_log',
+    v || ' / ' || coalesce(r.actor_type, '-') || ':' || coalesce(r.actor_label, '-'));
+  PERFORM test.ok(r.payload ->> 'di_person_id' = test.id('M')::text,
+    'the D.I.''s chat activity line names its person (the avatar''s colour)', r.payload::text);
+  PERFORM test.ok((SELECT payload ->> 'di_person_id' FROM public.module_activity
+                    WHERE entity_id = test.id('T1') AND op = 'tasks.create') = test.id('M')::text,
+    'a D.I.''s task change names its person (the avatar''s colour)');
+
+  -- Chat search and message references return the D.I. (the name alone, never "Mike · via D.I. …").
+  v := test.value_as('N', format(
+    $q$SELECT coalesce(di_id::text, 'none') FROM public.chat_search(%L, 'green') WHERE message_id = %L$q$,
+    test.id('W'), v_msg));
+  PERFORM test.ok(v = test.di('M')::text, 'chat_search returns the D.I. a post was written as', v);
+  v := test.value_as('N', format(
+    $q$SELECT coalesce(di_id::text, 'none') FROM public.chat_message_refs(ARRAY[%L]::uuid[])$q$, v_msg));
+  PERFORM test.ok(v = test.di('M')::text, 'chat_message_refs returns the D.I. a post was written as', v);
+END $$;
+
+-- ── AC1: with ANW off the binding writes nothing as the D.I.; on again it does ──
+DO $$
+DECLARE
+  v text;
+  v_msg uuid;
+BEGIN
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
+  PERFORM test.ok(test.key_val('KD', 'SELECT coalesce(public.perm_di_id()::text, ''none'')') = 'none',
+    'ANW off: a bound key has no perm_di_id');
+  PERFORM test.ok((SELECT di_id FROM public.workspace_api_keys WHERE id = test.ref('KD')) = test.di('M'),
+    'ANW off keeps the binding (no data is deleted)');
+  v := test.key_val('KD', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb)::text$q$, test.id('W'),
+    jsonb_build_object('id', test.id('T3'), 'title', 'While off', 'bucket_id', test.id('SB'))));
+  PERFORM test.ok((SELECT actor_type || ':' || actor_label FROM public.module_activity
+                    WHERE entity_id = test.id('T3') AND op = 'tasks.create') = 'api_key:Mike Grochowski · via KD',
+    'ANW off: a bound key''s task change is the person''s again', v);
+  v := test.key_val('KD', format($q$SELECT (public.chat_op_agent_post(%L, %L, 'Off and plain')).id::text$q$,
+    test.id('W'), test.ref('Q')));
+  PERFORM test.ok((SELECT di_id FROM public.chat_messages WHERE id::text = v) IS NULL
+    AND (SELECT author_label FROM public.chat_messages WHERE id::text = v) NOT LIKE 'D.I.%',
+    'ANW off: a bound key''s chat message carries no D.I.', v);
+  v_msg := v::uuid;
+  v := test.key_val('KD', format($q$SELECT (public.comments_op_add(%L, 'task', %L, 'Off comment'))::text$q$,
+    test.id('W'), test.id('T1')));
+  PERFORM test.ok((SELECT di_id FROM public.comments WHERE entity_id = test.id('T1') AND body = 'Off comment') IS NULL,
+    'ANW off: a bound key''s comment carries no D.I.', v);
+  v := test.key_val('KD', format(
+    $q$SELECT public.chat__activity(c, m, %L::uuid, 'chat.message', NULL, ARRAY[%L]::uuid[])::text
+         FROM public.chat_channels c JOIN public.chat_messages m ON m.channel_id = c.id
+        WHERE m.id = %L$q$, test.id('M'), test.id('N'), v_msg));
+  PERFORM test.ok((SELECT actor_type FROM public.module_activity WHERE id::text = v) = 'api_key',
+    'ANW off: chat__activity is the key''s, not the D.I.''s', v);
+
+  INSERT INTO public.workspace_features (workspace_id, feature, note)
+  VALUES (test.id('W'), 'anw', 'anw_attribution.test.sql');
+  PERFORM test.ok(test.key_val('KD', 'SELECT public.perm_di_id()::text') = test.di('M')::text,
+    'ANW on again: the bound key acts as its D.I. again');
+  v := test.key_val('KD', format($q$SELECT public.tasks_op_create_with(%L, %L::jsonb, '{}'::jsonb)::text$q$, test.id('W'),
+    jsonb_build_object('id', test.id('T4'), 'title', 'Back on', 'bucket_id', test.id('SB'))));
+  PERFORM test.ok((SELECT actor_type FROM public.module_activity
+                    WHERE entity_id = test.id('T4') AND op = 'tasks.create') = 'di',
+    'ANW on again: its writes are the D.I.''s', v);
+END $$;
+
 -- ── Grants and erasure ──────────────────────────────────────────────────────
 DO $$
 BEGIN

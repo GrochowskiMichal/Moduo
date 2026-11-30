@@ -35,7 +35,13 @@ import {
 import { Skeleton } from "../../components/ui/skeleton";
 import { Switch } from "../../components/ui/switch";
 import { ActsAsField } from "../../features/anw/acts-as-field";
-import { type ActsAs, boundDiId, myActiveDi, useWorkspaceDis } from "../../features/anw/my-di";
+import {
+  type ActsAs,
+  boundDiId,
+  diIdArg,
+  myActiveDi,
+  useWorkspaceDis,
+} from "../../features/anw/my-di";
 import {
   expiryDays,
   scopesPayload,
@@ -68,6 +74,7 @@ import { KeyExpiryField, KeyScopeFields } from "../../features/settings/sections
 import { setPendingConsent } from "../../features/workspaces/pending-consent";
 import { mapWorkspace, storageKey } from "../../features/workspaces/workspace-mappers";
 import type { OAuthConsentRequest } from "../../lib/runtime";
+import type { DelegatedIdentity } from "../../lib/runtime.types.anw";
 import { useAuth } from "../../providers/auth-provider";
 
 const CHAT_PLAN_NOTE = "Chat is on the Duo and Team plans.";
@@ -81,6 +88,50 @@ function ConsentShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * ANW-3: "Acts as: me / D.I. Mike" when I have an active D.I. there, and the
+ * line saying whom the connection acts as and how its work is attributed.
+ */
+function ConsentActsAs({
+  myDi,
+  actsAs,
+  onActsAs,
+  bound,
+  appName,
+  disabled,
+}: {
+  myDi: DelegatedIdentity | null;
+  actsAs: ActsAs;
+  onActsAs: (next: ActsAs) => void;
+  /** The connection acts as my D.I. */
+  bound: boolean;
+  appName: string;
+  disabled: boolean;
+}) {
+  return (
+    <>
+      {myDi ? (
+        <div className="mt-4 border-t border-border pt-4">
+          <ActsAsField diName={myDi.name} value={actsAs} onChange={onActsAs} disabled={disabled} />
+        </div>
+      ) : null}
+      <p className="mt-5 text-xs text-muted-foreground">
+        {bound && myDi ? (
+          <>
+            It acts as {myDi.name} and never gets more than you can do. Everything it does is
+            attributed to “{myDi.name}”. Disconnect it any time in Settings → API keys.
+          </>
+        ) : (
+          <>
+            It acts as you and never gets more than you can do. Everything it does is attributed to
+            “you · via {appName}”. Disconnect it any time in Settings → API keys.
+          </>
+        )}
+      </p>
+    </>
   );
 }
 
@@ -334,7 +385,7 @@ function ConsentForm({
         expiresInDays: expiryDays(expiry),
         includePrivateChat: shown.chat !== "none" && includePrivateChat,
         replaceIds: replaceIdsToSend(request.others, ticked),
-        ...(diId ? { diId } : {}),
+        ...diIdArg(diId),
       });
       // A returning app was approved on Auth's side when the page read it;
       // its redirect (with the code) is the one to follow now.
@@ -513,25 +564,14 @@ function ConsentForm({
         </>
       ) : null}
 
-      {workspace && myDi ? (
-        <div className="mt-4 border-t border-border pt-4">
-          <ActsAsField diName={myDi.name} value={actsAs} onChange={setActsAs} disabled={disabled} />
-        </div>
-      ) : null}
-
-      <p className="mt-5 text-xs text-muted-foreground">
-        {diId && myDi ? (
-          <>
-            It acts as {myDi.name} and never gets more than you can do. Everything it does is
-            attributed to “{myDi.name}”. Disconnect it any time in Settings → API keys.
-          </>
-        ) : (
-          <>
-            It acts as you and never gets more than you can do. Everything it does is attributed to
-            “you · via {appName}”. Disconnect it any time in Settings → API keys.
-          </>
-        )}
-      </p>
+      <ConsentActsAs
+        myDi={workspace ? myDi : null}
+        actsAs={actsAs}
+        onActsAs={setActsAs}
+        bound={!!diId}
+        appName={appName}
+        disabled={disabled}
+      />
 
       {blocker || error ? (
         <p

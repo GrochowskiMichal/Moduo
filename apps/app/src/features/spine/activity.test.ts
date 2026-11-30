@@ -8,6 +8,7 @@ import { dayShort, time24 } from "../calendar/booking/sentence";
 import {
   appActorKind,
   diActorName,
+  diAvatar,
   isDiActor,
   spineActivityLine,
   spineActorName,
@@ -111,6 +112,18 @@ describe("D.I. actors (ANW-3)", () => {
     expect(appActorKind(di)).toBeNull();
     expect(isDiActor({ actorType: "user" })).toBe(false);
     expect(isDiActor({ actorType: "api_key" })).toBe(false);
+  });
+
+  it("the D.I. avatar takes its person's colour, as in chat and comments", () => {
+    const di = {
+      actorType: "di" as const,
+      actorId: "di-1",
+      actorLabel: "D.I. Mike",
+      payload: { di_person_id: "u-mike" },
+    };
+    expect(diAvatar(di)).toEqual({ name: "D.I. Mike", id: "u-mike" });
+    expect(diAvatar({ ...di, payload: {} })).toEqual({ name: "D.I. Mike", id: null });
+    expect(diAvatar({ actorType: "user", actorId: "u-mike", actorLabel: "Mike" })).toBeNull();
   });
 });
 

@@ -309,8 +309,12 @@ export const webWorkspace: WorkspaceRuntime = {
         .order("created_at", { ascending: false });
     const full = `${columns}, expires_at, include_private_chat, oauth_client_id, oauth_client_domain, oauth_client_scheme`;
     // ANW-3's di_id first: without it every key reads as acting as its creator.
+    // Only a backend without the column (42703) reads on without it; a
+    // permission error (42501) on di_id fails loudly, since dropping the column
+    // would show bound keys as acting as their person.
     let { data, error } = await list(`${full}, di_id`);
-    if (error?.code === "42703" || error?.code === "42501") ({ data, error } = await list(full));
+    if (error?.code === "42501") throw new DbError(error);
+    if (error?.code === "42703") ({ data, error } = await list(full));
     // 42703 = a newer column isn't on this backend yet (expires_at:
     // 20261009210000; include_private_chat: CV-21's 20261017123000;
     // oauth_client_id/_domain: MCPO-3's 20261023120000; oauth_client_scheme:

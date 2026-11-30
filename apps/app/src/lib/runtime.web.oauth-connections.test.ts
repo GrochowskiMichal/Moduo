@@ -15,20 +15,31 @@ const recorded = rs.hoisted(() => ({
     (args: Record<string, unknown>) => { data: unknown; error: unknown }
   >,
   user: "00000000-0000-4000-8000-0000000000a1",
+  /** Every `.select(…)` a table read asked for, in order. */
+  selects: [] as string[],
+  /** What a table read answers, by its select; null answers `{}`. */
+  select: null as null | ((columns: string) => { data: unknown; error: unknown }),
 }));
 
 rs.mock("@supabase/supabase-js", () => {
-  const chain = (payload: Record<string, unknown> | null): unknown =>
+  const chain = (payload: Record<string, unknown> | null, columns?: string): unknown =>
     new Proxy(
       {},
       {
         get(_target, prop) {
           if (prop === "then") {
-            return (resolve: (v: unknown) => unknown) =>
-              Promise.resolve({ data: payload ?? {}, error: null }).then(resolve);
+            const answer =
+              columns !== undefined && recorded.select
+                ? recorded.select(columns)
+                : { data: payload ?? {}, error: null };
+            return (resolve: (v: unknown) => unknown) => Promise.resolve(answer).then(resolve);
           }
           return (...args: unknown[]) => {
-            return chain(payload);
+            if (prop === "select" && typeof args[0] === "string") {
+              recorded.selects.push(args[0]);
+              return chain(payload, args[0]);
+            }
+            return chain(payload, columns);
           };
         },
       },
@@ -75,6 +86,8 @@ const input = {
 beforeEach(() => {
   recorded.rpcs.length = 0;
   recorded.answers = {};
+  recorded.selects.length = 0;
+  recorded.select = null;
 });
 
 describe("connectOAuthApp", () => {
@@ -128,6 +141,36 @@ describe("binding to a D.I. (ANW-3)", () => {
     await webRuntime.workspace.connectOAuthApp({ ...input, diId: "di-1" });
     expect("p_di_id" in calls()[0].args).toBe(false);
     expect(calls()[1].args.p_di_id).toBe("di-1");
+  });
+});
+
+describe("the key list (ANW-3)", () => {
+  const row = {
+    id: "key-1",
+    workspace_id: WS,
+    name: "Nightly",
+    key_prefix: "moduo_sk_1",
+    scopes: { tasks: "view" },
+    created_by: recorded.user,
+    created_at: "2026-11-30T00:00:00.000Z",
+    last_used_at: null,
+    di_id: "di-1",
+  };
+
+  it("reads each key's binding", async () => {
+    recorded.select = () => ({ data: [row], error: null });
+    const keys = await webRuntime.workspace.listApiKeys(WS);
+    expect(keys.map((k) => k.diId)).toEqual(["di-1"]);
+    expect(recorded.selects[0]).toContain("di_id");
+  });
+
+  it("fails loudly when the binding can't be read, never lists keys without it", async () => {
+    recorded.select = (columns) =>
+      columns.includes("di_id")
+        ? { data: null, error: { code: "42501", message: "permission denied for table" } }
+        : { data: [{ ...row, di_id: undefined }], error: null };
+    await expect(webRuntime.workspace.listApiKeys(WS)).rejects.toThrow();
+    expect(recorded.selects).toHaveLength(1);
   });
 });
 

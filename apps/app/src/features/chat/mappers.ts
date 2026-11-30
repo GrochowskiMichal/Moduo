@@ -351,6 +351,7 @@ export function mapSearchHit(raw: unknown): ChatSearchHit | null {
     replyToId: str(r.reply_to_id),
     authorId: str(r.author_id),
     authorLabel: r.author_kind === "api_key" ? str(r.author_label) : null,
+    diId: str(r.di_id),
     createdAt: str(r.created_at) ?? EPOCH,
     snippet: str(r.snippet) ?? "",
   };

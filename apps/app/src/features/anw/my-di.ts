@@ -74,6 +74,11 @@ export function useWorkspaceDis(
 /** Who a new connection or key acts as. */
 export type ActsAs = "me" | "di";
 
+/** A create's `diId` argument: present only when bound, so an unbound create sends none. */
+export function diIdArg(diId: string | null): { diId?: string } {
+  return diId ? { diId } : {};
+}
+
 /** The `p_di_id` a create sends: my D.I.'s id when it acts as the D.I., else none. */
 export function boundDiId(
   actsAs: ActsAs,

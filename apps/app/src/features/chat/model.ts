@@ -304,6 +304,11 @@ export type ChatSearchHit = {
   authorId: string | null;
   /** An app's post names the app (`author_kind` "api_key"). */
   authorLabel: string | null;
+  /**
+   * ANW-3: the D.I. a post was written as; then `authorLabel` is its name and
+   * the hit reads as the D.I. alone, never "Alex · via D.I. Alex".
+   */
+  diId?: string | null;
   createdAt: string;
   /** Plain text; matches sit between U+E000 and U+E001 (`splitSnippet`). */
   snippet: string;
@@ -571,6 +576,8 @@ export type ChatMessageRef = {
   authorId: string | null;
   authorKind: string | null;
   authorLabel: string | null;
+  /** ANW-3: the D.I. it was written as (`authorLabel` is its name); null when deleted. */
+  diId?: string | null;
   createdAt: string;
   editedAt: string | null;
   deleted: boolean;

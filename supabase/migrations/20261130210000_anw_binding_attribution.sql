@@ -103,7 +103,10 @@ COMMENT ON COLUMN public.workspace_api_keys.di_id IS
 
 -- ── perm_di_id() ────────────────────────────────────────────────────────────
 
--- The D.I. the calling key acts as; NULL for a signed-in person or an unbound key.
+-- The D.I. the calling key acts as; NULL for a signed-in person, an unbound
+-- key, and while ANW is off in the key's workspace (AC1: the attribution change
+-- doesn't exist there). Turning ANW off keeps the binding, so its writes go
+-- back to the person while off and return to the D.I. when it's on again.
 CREATE OR REPLACE FUNCTION public.perm_di_id()
  RETURNS uuid
  LANGUAGE sql
@@ -113,10 +116,11 @@ AS $function$
   SELECT k.di_id
     FROM public.workspace_api_keys k
    WHERE k.id = public.module_api_key_id() AND k.revoked_at IS NULL
+     AND public.anw__workspace_enabled(k.workspace_id)
 $function$;
 
 COMMENT ON FUNCTION public.perm_di_id() IS
-  'ANW-3: the D.I. the current API key is bound to, or NULL. perm_actor_id() still returns the person.';
+  'ANW-3: the D.I. the current API key is bound to, or NULL (also while ANW is off in its workspace). perm_actor_id() still returns the person.';
 
 REVOKE ALL ON FUNCTION public.perm_di_id() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.perm_di_id() TO service_role;
@@ -382,14 +386,16 @@ ALTER TABLE public.module_activity DROP CONSTRAINT IF EXISTS module_activity_act
 ALTER TABLE public.module_activity ADD CONSTRAINT module_activity_actor_type_check
   CHECK (actor_type IN ('user', 'agent', 'api_key', 'di'));
 
--- The key's D.I. as an activity actor: (id, label), or no row for an unbound key.
-CREATE OR REPLACE FUNCTION public.anw__di_actor()
- RETURNS TABLE(o_di_id uuid, o_label text)
+-- The key's D.I. as an activity actor: (id, label, its person), or no row for
+-- an unbound key. The person colours the D.I.'s avatar, as in chat and comments.
+DROP FUNCTION IF EXISTS public.anw__di_actor();
+CREATE FUNCTION public.anw__di_actor()
+ RETURNS TABLE(o_di_id uuid, o_label text, o_principal_id uuid)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  SELECT d.id, public.anw__di_name(d.principal_id, d.workspace_id)
+  SELECT d.id, public.anw__di_name(d.principal_id, d.workspace_id), d.principal_id
     FROM public.delegated_identities d
    WHERE d.id = public.perm_di_id()
 $function$;
@@ -434,7 +440,9 @@ BEGIN
        actor_type, actor_id, actor_label, payload)
     VALUES (
       p_workspace_id, p_module, p_entity_type, p_entity_id, p_op,
-      'di', v_di.o_di_id, v_di.o_label, coalesce(p_payload, '{}'::jsonb)
+      'di', v_di.o_di_id, v_di.o_label,
+      -- The person it acts for: the trail colours the D.I.'s avatar by them.
+      coalesce(p_payload, '{}'::jsonb) || jsonb_build_object('di_person_id', v_di.o_principal_id)
     );
     RETURN;
   END IF;
@@ -521,7 +529,8 @@ BEGIN
     INSERT INTO public.module_activity
       (workspace_id, module, entity_type, entity_id, op, actor_type, actor_id, actor_label, payload)
     VALUES
-      (p_channel.workspace_id, 'chat', 'chat_channel', p_channel.id, p_op, 'di', v_di.o_di_id, v_di.o_label, v_payload)
+      (p_channel.workspace_id, 'chat', 'chat_channel', p_channel.id, p_op, 'di', v_di.o_di_id, v_di.o_label,
+       v_payload || jsonb_build_object('di_person_id', v_di.o_principal_id))
     RETURNING id INTO v_id;
     RETURN v_id;
   END IF;
@@ -612,3 +621,98 @@ CREATE TRIGGER anw_stamp_di BEFORE INSERT OR UPDATE OF di_id ON public.chat_mess
 DROP TRIGGER IF EXISTS anw_stamp_di ON public.comments;
 CREATE TRIGGER anw_stamp_di BEFORE INSERT OR UPDATE OF di_id ON public.comments
   FOR EACH ROW EXECUTE FUNCTION public.anw__stamp_di();
+
+-- ── Chat search and message references return the D.I. ──────────────────────
+
+-- A D.I.'s post reads as the D.I. alone ("D.I. Mike"), never "Mike · via D.I.
+-- Mike": chat_search and chat_message_refs answer its di_id. A new out-column
+-- changes the return type, so both are dropped and re-made from their live
+-- bodies (20261017123000, 20261017110000) with their grants and comment.
+DROP FUNCTION IF EXISTS public.chat_search(uuid, text, uuid, timestamptz, uuid, integer, uuid, timestamptz, boolean);
+CREATE FUNCTION public.chat_search(
+  p_workspace_id uuid,
+  p_query text,
+  p_channel_id uuid DEFAULT NULL,
+  p_before timestamptz DEFAULT NULL,
+  p_before_id uuid DEFAULT NULL,
+  p_limit integer DEFAULT 50,
+  p_from uuid DEFAULT NULL,
+  p_after timestamptz DEFAULT NULL,
+  p_has_file boolean DEFAULT false
+)
+  RETURNS TABLE (
+    message_id uuid,
+    channel_id uuid,
+    channel_kind text,
+    channel_name text,
+    parent_id uuid,
+    reply_to_id uuid,
+    author_id uuid,
+    author_kind text,
+    author_label text,
+    created_at timestamptz,
+    snippet text,
+    di_id uuid)
+  LANGUAGE plpgsql STABLE SECURITY DEFINER
+  SET search_path = ''
+  SET statement_timeout = '5s'
+AS $$
+DECLARE
+  v_me uuid := auth.uid();
+  v_channels uuid[];
+BEGIN
+  IF v_me IS NULL OR p_workspace_id IS NULL OR p_query IS NULL THEN
+    RETURN;
+  END IF;
+  v_channels := ARRAY(SELECT public.chat__readable_channel_ids(p_workspace_id, v_me));
+  IF p_channel_id IS NOT NULL THEN
+    v_channels := CASE WHEN p_channel_id = ANY (v_channels)
+                       THEN ARRAY[p_channel_id] ELSE '{}'::uuid[] END;
+  END IF;
+  RETURN QUERY
+    SELECT s.message_id, s.channel_id, s.channel_kind, s.channel_name, s.parent_id, s.reply_to_id,
+           s.author_id, s.author_kind, s.author_label, s.created_at, s.snippet, m.di_id
+      FROM public.chat__search_in(v_channels, p_workspace_id, p_query, p_before,
+             p_before_id, p_limit, p_from, p_after, p_has_file) s
+      JOIN public.chat_messages m ON m.id = s.message_id
+     ORDER BY s.created_at DESC, s.message_id DESC;
+END;
+$$;
+
+COMMENT ON FUNCTION public.chat_search(uuid, text, uuid, timestamptz, uuid, integer, uuid, timestamptz, boolean) IS
+  'Chat search (CV-19): messages of conversations the caller can read now, newest first, at most 50, with a marked snippet (U+E000/U+E001).';
+
+-- chat_search answers people only (CV-19).
+REVOKE ALL ON FUNCTION public.chat_search(uuid, text, uuid, timestamptz, uuid, integer, uuid, timestamptz, boolean)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.chat_search(uuid, text, uuid, timestamptz, uuid, integer, uuid, timestamptz, boolean)
+  TO authenticated;
+
+DROP FUNCTION IF EXISTS public.chat_message_refs(uuid[]);
+CREATE FUNCTION public.chat_message_refs(p_ids uuid[])
+ RETURNS TABLE(id uuid, workspace_id uuid, channel_id uuid, channel_kind text, channel_name text, channel_private boolean, parent_id uuid, author_id uuid, author_kind text, author_label text, created_at timestamp with time zone, edited_at timestamp with time zone, deleted boolean, excerpt text, di_id uuid)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT m.id, m.workspace_id, m.channel_id, c.kind,
+         CASE WHEN c.kind = 'channel' THEN c.name END,
+         c.is_private, m.parent_id,
+         CASE WHEN m.deleted_at IS NULL THEN m.author_id END,
+         CASE WHEN m.deleted_at IS NULL THEN m.author_kind END,
+         CASE WHEN m.deleted_at IS NULL THEN m.author_label END,
+         m.created_at,
+         CASE WHEN m.deleted_at IS NULL THEN m.edited_at END,
+         m.deleted_at IS NOT NULL,
+         CASE WHEN m.deleted_at IS NULL THEN left(m.body_text, 280) END,
+         CASE WHEN m.deleted_at IS NULL THEN m.di_id END
+    FROM public.chat_messages m
+    JOIN public.chat_channels c ON c.id = m.channel_id AND c.deleted_at IS NULL
+   WHERE auth.uid() IS NOT NULL
+     AND m.id = ANY ((coalesce(p_ids, '{}'::uuid[]))[1:200])
+     AND m.kind = 'message'
+     AND public.chat_can_read_channel(m.channel_id)
+$function$;
+
+REVOKE ALL ON FUNCTION public.chat_message_refs(uuid[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_message_refs(uuid[]) TO authenticated, service_role;

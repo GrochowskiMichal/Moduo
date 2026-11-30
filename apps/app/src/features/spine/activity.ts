@@ -66,11 +66,23 @@ export function appActorKind(entry: Pick<SpineActorFields, "actorType">): "app" 
 /**
  * Whether a D.I. made the change through a key bound to it (ANW-3, spec
  * decision 7): its avatar is the person's round one showing "D.I."
- * (`PersonAvatar di`), keyed on the D.I.'s id, and its name is the recorded
+ * (`PersonAvatar di`) in its person's colour (`diAvatar`), and its name is the recorded
  * label, never the person's.
  */
 export function isDiActor(entry: Pick<SpineActorFields, "actorType">): boolean {
   return entry.actorType === "di";
+}
+
+/**
+ * A D.I.'s round "D.I." avatar for a trail line, or null for anyone else. Its
+ * colour keys on the person it acts for (the row's `di_person_id`), as a D.I.'s
+ * chat posts and comments do; the row's `actorId` is the D.I.'s own id.
+ */
+export function diAvatar(
+  entry: SpineActorFields & { payload?: Record<string, unknown> | null },
+): { name: string; id: string | null } | null {
+  if (!isDiActor(entry)) return null;
+  return { name: diActorName(entry), id: str(entry.payload?.di_person_id) };
 }
 
 /** A D.I.'s display name: the server's label ("D.I. Mike", "D.I. Mike G."). */
