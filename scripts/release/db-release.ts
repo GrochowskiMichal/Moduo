@@ -142,21 +142,22 @@ function relativeSpecifiers(source: string): string[] {
  */
 export function planFromDiff(changed: string[], functions: FunctionInfo[]): ReleasePlan {
   const migrations = changed.filter((p) => /^supabase\/migrations\/[^/]+\.sql$/.test(p)).sort();
-  const known = new Set(functions.map((f) => f.name));
-  const deploy = new Set<string>();
-  for (const p of changed) {
-    if (!p.startsWith("supabase/functions/") || /\.test\.[cm]?[jt]sx?$/.test(p)) continue;
-    const rest = p.slice("supabase/functions/".length);
-    const top = rest.split("/")[0];
-    if (rest === "deno.json" || rest === "deno.lock") for (const f of functions) deploy.add(f.name);
-    else if (top === "_shared") {
-      for (const f of functions) if (f.importsShared) deploy.add(f.name);
-    } else if (rest.includes("/") && known.has(top)) deploy.add(top);
-  }
+  const deploy = new Set(changed.flatMap((p) => functionsFor(p, functions)));
   const ordered = [...deploy].sort((a, b) =>
     a === MCP_FUNCTION ? -1 : b === MCP_FUNCTION ? 1 : a.localeCompare(b),
   );
   return { migrations, functions: ordered, needed: migrations.length > 0 || ordered.length > 0 };
+}
+
+/** The functions one changed path redeploys: its own, every _shared importer, or all of them. */
+function functionsFor(changedPath: string, functions: FunctionInfo[]): string[] {
+  const prefix = "supabase/functions/";
+  if (!changedPath.startsWith(prefix) || /\.test\.[cm]?[jt]sx?$/.test(changedPath)) return [];
+  const rest = changedPath.slice(prefix.length);
+  if (rest === "deno.json" || rest === "deno.lock") return functions.map((f) => f.name);
+  const top = rest.split("/")[0];
+  if (top === "_shared") return functions.filter((f) => f.importsShared).map((f) => f.name);
+  return rest.includes("/") && functions.some((f) => f.name === top) ? [top] : [];
 }
 
 /**
