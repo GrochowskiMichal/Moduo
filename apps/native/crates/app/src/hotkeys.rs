@@ -414,6 +414,13 @@ pub const BINDINGS: &[Binding] = &[
         moduo_tasks_ui::keys::ToggleQueue
     ),
     binding!(
+        "tasks.focus_on",
+        Tasks,
+        "Focus on this",
+        ["shift-f"],
+        moduo_tasks_ui::keys::FocusOn
+    ),
+    binding!(
         "tasks.open",
         Tasks,
         "Open the task",

@@ -20,9 +20,56 @@ use moduo_ui::primitives::{open_dialog, Dialog, ModalHandle};
 use crate::tasks_frame::TasksFrame;
 use crate::tasks_ops::StructureCmd;
 
+/// A Tasks write on its way to the stores' thread (every one passes `sent`; tests watch them).
+// Short-lived and passed by reference: boxing the edit would only cost its readers.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sent {
+    Structure(StructureCmd),
+    Edit(moduo_tasks_ui::edit::TaskEdit),
+    Rail(moduo_tasks_ui::rail_view::RailIntent),
+}
+
+struct SentWatch(Rc<dyn Fn(&Sent)>);
+
+impl moduo_ui::gpui::Global for SentWatch {}
+
+/// Watch every Tasks write this app sends (one watcher; tests).
+pub fn watch_sent(cx: &mut App, f: impl Fn(&Sent) + 'static) {
+    cx.set_global(SentWatch(Rc::new(f)));
+}
+
+pub(crate) fn sent(cx: &App, what: Sent) {
+    if let Some(w) = cx.try_global::<SentWatch>() {
+        (w.0)(&what);
+    }
+}
+
+/// Send one rail edit for the frame's person and workspace.
+pub fn send_rail(
+    frame: &WeakEntity<TasksFrame>,
+    intent: moduo_tasks_ui::rail_view::RailIntent,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    sent(cx, Sent::Rail(intent.clone()));
+    let (user, ws, can_edit) = {
+        let f = f.read(cx);
+        (
+            f.user().to_string(),
+            f.workspace().to_string(),
+            f.can_edit(),
+        )
+    };
+    if let Some(engine) = crate::tasks_engine::engine(cx) {
+        engine.rail_intent(&user, &ws, can_edit, intent);
+    }
+}
+
 /// Send one structure command for the frame's person and workspace.
 pub fn send(frame: &WeakEntity<TasksFrame>, cmd: StructureCmd, cx: &mut App) {
     let Some(f) = frame.upgrade() else { return };
+    sent(cx, Sent::Structure(cmd.clone()));
     let (user, ws, can_edit) = {
         let f = f.read(cx);
         (
@@ -173,7 +220,7 @@ pub fn mount_project_panel(
     panel
 }
 
-/// The Focus place, wired to the frame (NT-40).
+/// The Focus place, wired to the frame (NT-40); Capture and Hand off open their surfaces (NT-57).
 pub fn mount_focus(
     frame: WeakEntity<TasksFrame>,
     snapshot: Arc<Snapshot>,
@@ -182,7 +229,7 @@ pub fn mount_focus(
     let view =
         cx.new(|_| moduo_tasks_ui::focus_view::FocusView::new(snapshot, Clock::system(false)));
     view.update(cx, |v, _| {
-        v.on_intent(move |intent, _, cx| send(&frame, StructureCmd::Focus(intent), cx))
+        v.on_intent(move |intent, w, cx| crate::tasks_focus::on_intent(&frame, intent, w, cx))
     });
     view
 }
