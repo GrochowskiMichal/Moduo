@@ -98,6 +98,10 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
+  // Bumped after a refused op, so the list is read again (another tab may
+  // have created or revoked it).
+  const [reloads, setReloads] = useState(0);
+
   useEffect(() => {
     if (!anw || !workspaceId) return;
     let active = true;
@@ -112,7 +116,7 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
     return () => {
       active = false;
     };
-  }, [anw, workspaceId]);
+  }, [anw, workspaceId, reloads]);
 
   /** Runs one op; puts its answer in the list (a revoked one leaves it). */
   const run = useCallback(
@@ -131,6 +135,7 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
         });
       } catch (e) {
         setError(errorText(e));
+        setReloads((n) => n + 1);
       } finally {
         busyRef.current = false;
         setBusy(false);

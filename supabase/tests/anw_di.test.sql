@@ -240,6 +240,19 @@ BEGIN
   v := test.call('M', format('SELECT public.anw_op_di_create(%L) ->> ''state''', test.id('W')));
   PERFORM test.ok(v = 'active' AND (test.di('M')).id <> v_m, 'after revoking, its person may create a new one', v);
 
+  -- A key acting for M (the connector) reads the list but never changes M's D.I.
+  INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by)
+  VALUES (test.id('KM'), test.id('W'), 'M agent', 'mdo_km', md5('db-test-km'), '{"tasks": "edit"}'::jsonb, test.id('M'));
+  v := test.as_key('KM', format('SELECT public.anw_op_di_set_mandate(%L, %L::jsonb)', (test.di('M')).id, '{"tasks": "act"}'));
+  PERFORM test.ok(v LIKE '42501 %' AND (test.di('M')).mandate ->> 'tasks' = 'pencil',
+    'a key can''t change its person''s mandate', v);
+  v := test.as_key('KM', format('SELECT public.anw_op_di_pause(%L)', (test.di('M')).id));
+  PERFORM test.ok(v LIKE '42501 %' AND (test.di('M')).state = 'active', 'a key can''t pause or resume its person''s D.I.', v);
+  v := test.as_key('KM', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
+  PERFORM test.ok(v LIKE '42501 %', 'a key can''t create a D.I.', v);
+  v := test.as_key('KM', format('SELECT public.anw_dis(%L)', test.id('W')));
+  PERFORM test.ok(v = 'ok 1', 'a key reads the list', v);
+
   -- ANW off: the ops refuse, the rows stay, and RLS hides them.
   DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
   PERFORM test.ok(test.call('N', format('SELECT public.anw_op_di_pause(%L)::text', v_n))

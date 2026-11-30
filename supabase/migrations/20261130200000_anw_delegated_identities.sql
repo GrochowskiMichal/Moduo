@@ -202,6 +202,11 @@ DECLARE
   v_me uuid := public.perm_actor_id();
   v_di public.delegated_identities;
 BEGIN
+  -- Only the person, in the app: a key (a connection, a D.I.-bound session)
+  -- must never lift its own D.I.'s mandate cap or state.
+  IF public.module_api_key_id() IS NOT NULL THEN
+    RAISE EXCEPTION 'Only the person a D.I. acts for can change it, in Moduo.' USING ERRCODE = '42501';
+  END IF;
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = p_di_id FOR UPDATE;
   IF NOT FOUND OR v_me IS NULL OR NOT public.chat_is_workspace_member(v_di.workspace_id, v_me) THEN
     RAISE EXCEPTION 'D.I. not found.' USING ERRCODE = 'P0002';
@@ -261,6 +266,11 @@ BEGIN
   PERFORM public.anw__guard(p_workspace_id);
   IF v_me IS NULL OR NOT public.chat_is_workspace_member(p_workspace_id, v_me) THEN
     RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
+  END IF;
+  -- Only the person, in the app: a key (a connection, a D.I.-bound session)
+  -- must never lift its own D.I.'s mandate cap or state.
+  IF public.module_api_key_id() IS NOT NULL THEN
+    RAISE EXCEPTION 'Only the person a D.I. acts for can change it, in Moduo.' USING ERRCODE = '42501';
   END IF;
   -- One at a time per person: a second concurrent create waits, then sees the first.
   PERFORM pg_advisory_xact_lock(hashtextextended('anw_di:' || p_workspace_id::text || ':' || v_me::text, 0));
