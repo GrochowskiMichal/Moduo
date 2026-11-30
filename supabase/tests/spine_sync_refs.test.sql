@@ -195,6 +195,48 @@ SELECT test.ok(test.links('note', 'NO', 'note', 'NC', '*') = 0, 'a page row unde
 SELECT test.ok(test.save_note('NO', 'Plan, no task') NOT LIKE 'ERROR %', 'O removes the chip');
 SELECT test.ok(test.links('note', 'NO', 'task', 'TO') = 0, 'removing a note''s chip removes its link');
 
+-- ── Two items that mention each other share one link ──────────────────────
+
+DO $$
+DECLARE
+  r text;
+BEGIN
+  r := test.as_user('E', format($q$SELECT public.tasks_op_create(%L, %L::jsonb)$q$, test.id('W'),
+    jsonb_build_object('id', test.id('T2'), 'title', 'Other')));
+  PERFORM test.ok(r = 'ok 1', 'E makes a second task', r);
+END;
+$$;
+SELECT test.describe('E', 'T', 'Needs ' || test.ref('task', 'T2'));
+SELECT test.describe('E', 'T2', 'Blocks ' || test.ref('task', 'T'));
+CREATE FUNCTION test.pair(p_a text, p_b text) RETURNS int LANGUAGE sql AS $$
+  SELECT count(*)::int FROM public.entity_links l
+  WHERE l.workspace_id = test.id('W') AND l.deleted_at IS NULL
+    AND l.pair_key = public.spine_pair_key('task', test.id(p_a), 'task', test.id(p_b))
+$$;
+SELECT test.ok(test.pair('T', 'T2') = 1, 'two tasks that mention each other have one link');
+SELECT test.describe('E', 'T', 'No chip now');
+SELECT test.ok(test.pair('T', 'T2') = 1, 'removing the chip in A keeps the link while B still mentions A');
+SELECT test.describe('E', 'T2', 'No chip here either');
+SELECT test.describe('E', 'T', 'Now only ' || test.ref('note', 'N'));
+SELECT test.ok(test.pair('T', 'T2') = 0, 'once neither mentions the other, A''s next sync removes it');
+
+-- ── Links from before the server owned them ────────────────────────────────
+
+-- A title-token link from quick capture (origin 'mention', not in the text)
+-- and a chip's link the text still holds, both written the old way.
+SELECT test.describe('E', 'T', 'Old ' || test.ref('note', 'N'));
+DELETE FROM public.entity_links WHERE workspace_id = test.id('W') AND source_id = test.id('T')
+  AND target_id IN (test.id('N'), test.id('N2'), test.id('N3'));
+INSERT INTO public.entity_links (workspace_id, source_type, source_id, target_type, target_id, relation_kind, origin, created_by)
+VALUES (test.id('W'), 'task', test.id('T'), 'note', test.id('N3'), 'mentions', 'mention', test.id('E')),
+       (test.id('W'), 'task', test.id('T'), 'note', test.id('N'), 'mentions', 'mention', test.id('E'));
+SELECT test.ok(public.spine__retag_legacy_mentions() >= 1, 'the deploy step re-tags legacy links');
+SELECT test.ok(test.links('task', 'T', 'note', 'N3', 'ref') = 1, 'a legacy link its text doesn''t reference becomes ref');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 1, 'one its text references stays mention');
+SELECT test.describe('E', 'T', 'Edited, chip gone');
+SELECT test.ok(test.links('task', 'T', 'note', 'N3', 'ref') = 1, 'the title link survives the first description save');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 0, 'the legacy chip''s link follows the text from now on');
+
 -- ── The helper is internal ─────────────────────────────────────────────────
 
 SELECT test.ok(to_regprocedure('public.spine__sync_refs(uuid, text, uuid, text)') IS NOT NULL

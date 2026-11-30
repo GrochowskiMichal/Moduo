@@ -20,6 +20,10 @@
 -- length the app reads, the text saves and no link changes. Chat keeps its own rule (chat__link_mentions): a mention there is
 -- history.
 
+-- The two triggers below lock tasks and note_bodies (hot tables): wait briefly
+-- rather than queue every write behind this file.
+SET LOCAL lock_timeout = '5s';
+
 -- ── The references a stored text holds ─────────────────────────────────────
 -- The form description-markdown.ts (DESCRIPTION_LINK) and the Notes Markdown
 -- export write: [label](moduo://<type>/<uuid>) with an optional "link"/"chip"/
@@ -102,6 +106,25 @@ BEGIN
 END;
 $$;
 
+-- ── The stored text of an item whose text owns its mentions ───────────────
+-- A task's description or a note's Markdown; NULL for anything else.
+CREATE OR REPLACE FUNCTION public.spine__source_text(p_type text, p_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF p_type = 'task' THEN
+    RETURN (SELECT t.description FROM public.tasks t WHERE t.id = p_id);
+  ELSIF p_type = 'note' THEN
+    RETURN (SELECT b.body_md FROM public.note_bodies b WHERE b.note_id = p_id);
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
 -- ── Replace a source's mention links with what its text references ─────────
 CREATE OR REPLACE FUNCTION public.spine__sync_refs(
   p_workspace_id uuid, p_source_type text, p_source_id uuid, p_body text)
@@ -136,7 +159,13 @@ BEGIN
    WHERE l.workspace_id = p_workspace_id
      AND l.source_type = p_source_type AND l.source_id = p_source_id
      AND l.origin = 'mention' AND l.deleted_at IS NULL
-     AND NOT v_refs @> jsonb_build_array(jsonb_build_object('t', l.target_type, 'id', l.target_id));
+     AND NOT v_refs @> jsonb_build_array(jsonb_build_object('t', l.target_type, 'id', l.target_id))
+     -- One live link serves both directions (pair_key): when the other item's
+     -- own text still references this one, the link is its mention too and
+     -- stays (A mentions B, B mentions A, A drops its chip).
+     AND NOT EXISTS (
+       SELECT 1 FROM public.spine__body_refs(public.spine__source_text(l.target_type, l.target_id)) o
+        WHERE o.target_type = p_source_type AND o.target_id = p_source_id);
 
   IF jsonb_array_length(v_refs) = 0 THEN
     RETURN;
@@ -229,6 +258,37 @@ CREATE TRIGGER note_bodies_sync_refs
   AFTER INSERT OR UPDATE OF body_md ON public.note_bodies
   FOR EACH ROW EXECUTE FUNCTION public.note_bodies__sync_refs();
 
+-- ── Links written before the server owned them ─────────────────────────────
+-- Until now an origin-'mention' link from a task or a note was written by the
+-- client at chip insert, and by quick capture for the title's things (never
+-- in the description). The sync above deletes any 'mention' link its text
+-- doesn't reference, so on the first save those title links (and links whose
+-- chip had already gone) would vanish. Once, at deploy: every live 'mention'
+-- link from a task or a note whose target its current text doesn't reference
+-- becomes origin 'ref', a link the sync never touches, so it stays as it was.
+-- Links the text does reference stay 'mention' and follow the text from now
+-- on. Chosen over a created_at cutoff, which would also freeze every legacy
+-- chip's link (removing the chip would never remove it).
+CREATE OR REPLACE FUNCTION public.spine__retag_legacy_mentions()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  UPDATE public.entity_links l SET origin = 'ref'
+   WHERE l.deleted_at IS NULL AND l.origin = 'mention'
+     AND l.source_type IN ('task', 'note')
+     AND NOT EXISTS (
+       SELECT 1 FROM public.spine__body_refs(public.spine__source_text(l.source_type, l.source_id)) r
+        WHERE r.target_type = l.target_type AND r.target_id = l.target_id);
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
 -- ── Grants: internal helpers, no client may call them ──────────────────────
 DO $do$
 DECLARE
@@ -238,10 +298,15 @@ BEGIN
     'spine__body_refs(text)',
     'spine__sync_refs(uuid, text, uuid, text)',
     'tasks__sync_refs()',
-    'note_bodies__sync_refs()'
+    'note_bodies__sync_refs()',
+    'spine__source_text(text, uuid)',
+    'spine__retag_legacy_mentions()'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO service_role', fn);
   END LOOP;
 END;
 $do$;
+
+-- Run once, at deploy (after the grants: it needs nothing from a client).
+SELECT public.spine__retag_legacy_mentions();
