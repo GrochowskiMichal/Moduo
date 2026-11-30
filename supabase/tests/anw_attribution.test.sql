@@ -303,6 +303,20 @@ BEGIN
     'ANW on again: its writes are the D.I.''s', v);
 END $$;
 
+-- ── A trail names only this workspace's key or D.I. (the TV-D16 privacy fix, kept by ANW-3) ──
+DO $$
+DECLARE
+  v text;
+BEGIN
+  -- KD is bound to M's D.I. in W; WY is another workspace of M's.
+  v := test.key_val('KD', format($q$SELECT public.module_activity_log(%L, 'tasks', 'task', %L, 'tasks.update', '{}'::jsonb)::text$q$,
+    test.id('WY'), test.id('T1')));
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.module_activity
+                   WHERE workspace_id = test.id('WY') AND entity_id = test.id('T1')
+                     AND (actor_type = 'di' OR actor_label IS NOT NULL)),
+    'a bound key writing into another workspace''s trail names neither its D.I. nor its person', v);
+END $$;
+
 -- ── Grants and erasure ──────────────────────────────────────────────────────
 DO $$
 BEGIN
