@@ -124,6 +124,8 @@ pub struct TasksFrame {
     settled_key: (String, bool),
     /// Edit rights to Tasks in this workspace.
     can_edit: bool,
+    /// The full page, the open-by-id link and the welcome (NT-55).
+    pub(crate) opener: crate::tasks_open::Opener,
 }
 
 /// Views that keep a task selected (the backstop); Focus and Upcoming may keep none.
@@ -159,6 +161,7 @@ impl TasksFrame {
         let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);
         let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
+        crate::tasks_open::wire(&list, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -324,6 +327,7 @@ impl TasksFrame {
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
             can_edit: true,
+            opener: Default::default(),
         };
         frame.open_workspace(workspace, cx);
         frame
@@ -380,6 +384,7 @@ impl TasksFrame {
 
     /// A cursor gesture from the List (a click, a key), or a deep link's task.
     pub fn select(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        crate::tasks_open::cursor_moved(&mut self.opener, id.as_deref());
         if self.plan.set_cursor(id) {
             self.push_cursor(cx);
             cx.notify();
@@ -480,6 +485,7 @@ impl TasksFrame {
         }
         self.rail = RailModel::of(&snapshot);
         self.inputs = inputs_of(&snapshot);
+        self.inputs.hold_default = !self.opener.settled();
         self.snapshot = snapshot.clone();
         self.list
             .update(cx, |l, cx| l.set_snapshot(snapshot.clone(), cx));
@@ -495,6 +501,20 @@ impl TasksFrame {
             },
         );
         self.apply(cx);
+        crate::tasks_welcome::check(self, cx);
+        if !self.opener.settled() {
+            let me = cx.entity();
+            cx.defer(move |cx| crate::tasks_open::evaluate(&me, cx));
+        }
+    }
+
+    /// The full page, the link and the welcome (NT-55).
+    pub fn opener(&self) -> &crate::tasks_open::Opener {
+        &self.opener
+    }
+
+    pub fn opener_mut(&mut self) -> &mut crate::tasks_open::Opener {
+        &mut self.opener
     }
 
     fn save_display(&self, place: &str, display: &moduo_tasks_core::display::TasksDisplay) {
