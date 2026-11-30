@@ -1,0 +1,39 @@
+id: gpui-test-click-in-window-update
+language: rust
+severity: error
+message: "A click inside `WindowHandle::update` panics when it redraws the root view (a dialog opening, for one): the handle leases that view for the closure."
+note: |
+  Wrap the test's view in `moduo_ui::Root::new(view, window, cx)` (dialogs open in the root
+  layer, as `moduo_ui::open_window` sets up) and click through
+  `cx.update_window(any_handle, |_, window, cx| window.click(..))` instead (NF-31,
+  805afa128, 2026-11-28; docs/gotchas/desktop.md §Native app). `VisualTestContext::update`
+  takes no handle and is fine.
+files:
+  - apps/native/crates/*/tests/**/*.rs
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: field_expression
+        has:
+          field: field
+          regex: ^update$
+    - has:
+        field: arguments
+        has:
+          kind: closure_expression
+          all:
+            # WindowHandle::update's closure takes (root, window, cx).
+            - has:
+                field: parameters
+                regex: ^\|[^|,]*,[^|,]*,[^|,]*\|$
+            - has:
+                stopBy: end
+                kind: call_expression
+                has:
+                  field: function
+                  kind: field_expression
+                  has:
+                    field: field
+                    regex: ^click$

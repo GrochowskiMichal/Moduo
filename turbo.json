@@ -76,6 +76,7 @@
         "tools/ast-grep/**",
         "apps/app/src/**",
         "apps/desktop/src-tauri/src/**",
+        "apps/native/crates/**",
         "bun.lock"
       ],
       "outputs": []
