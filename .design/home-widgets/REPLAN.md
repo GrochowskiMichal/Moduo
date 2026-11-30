@@ -2,12 +2,13 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); H22, H23 and H24 wait on the expanded-widget prototype (`prototypes/expanded-widgets.html`). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
   - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
   - Prototype: `prototypes/round-1-sizes.html`, published at https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy (keys 1–4 window, V variant, N native outlines).
+  - Prototype: `prototypes/expanded-widgets.html`, published at https://claude.ai/artifact/DmvPiQRNg4yBPaCT8VWsm6: the grow animation, H21 (b) clicks, H22's three box options, H23 (b) for Focus, Waiting on, Northwind and Clock, and H24's two options with the resting-tile preview.
   - `round-2-catalogue.md`: 51 widget ideas (W01–W51) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
@@ -20,7 +21,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers round 2 (H4, H7, H16–H19).
+  1. Maciej answers H22, H23 and H24 from the expanded-widget prototype, and round 2 (H4, H7, H16–H19).
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -439,6 +440,15 @@ Round 1 answered 2026-11-29.
 
 - H5, reopened 2026-11-29: "I'd like to think about the widgets being clickable and becoming larger modals (with an animation) that would allow scrolling and more interactions with the modules and whatever is inside them. from the modals, we could have more interactions with the content, and we could make decisions whether we want to click on something and visit the module or just do some basic management. I still think that stuff like marking tasks as done should be an allowed without making the widget pop out and be larger, but for some additional (but still basic) management of the content it could be a cool solution. let's think and talk about this approach, as it could influence my decisions on other stuff." → discussion and calls H20–H25 in §8.
 
+Expanded-widget calls answered 2026-11-30:
+
+- H20: "a" → three depths adopted: tile, expanded, module.
+- H21: "b" → any click except a one-step control expands, with the clicked item open inside; the title and ⌘-click go to the module.
+- H22: "I don't understand what you mean by one size here." → still open; the prototype `prototypes/expanded-widgets.html` shows (a), (b) and (c) side by side on the same widgets.
+- H23: "I need to see b to decide if it's good." → still open; the prototype shows (b) for Focus, Hub and Waiting on.
+- H24: "a sounds good, but if the widget evolves a bit on click then we might not be able to see exactly how it will look like when in resting state while editing. not sure if I understand it right." → still open, leaning (a). Agent's proposal for his worry: the settings view shows the resting tile at its true size, live, next to the controls. The prototype shows that beside (b), settings in ⋯ on the tile, so he can compare.
+- H25: "a" → every widget expands, including Clock, Weather and Countdown.
+
 Round 2 answers (H4, H7, H16–H19): (pending)
 
 ## 7. Round 2: open calls
@@ -632,4 +642,4 @@ A widget can grow, with an animation, into a larger view over Home. That view sc
 
 **Recommendation: (a).** People learn one rule.
 
-**Next if H20 is (a):** a prototype of the grow animation and three expanded views (Focus, Hub, Waiting on) in a real Home window.
+**Next:** H20 (a) was chosen, so the prototype is built: `prototypes/expanded-widgets.html` (2026-11-30). It also draws Clock, so H22 shows a small widget next to a big one. Every widget's expanded view joins round 3's frames.
