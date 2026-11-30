@@ -49,6 +49,8 @@ const VOCABS: [string, readonly (string | number)[], ((x: unknown) => unknown) |
   ["attachment_statuses", v.ATTACHMENT_STATUSES, null],
   ["label_colors", v.LABEL_COLORS, v.normalizeLabelColor],
   ["template_kinds", v.TEMPLATE_KINDS, null],
+  ["import_entity_types", v.IMPORT_ENTITY_TYPES, null],
+  ["import_row_actions", v.IMPORT_ROW_ACTIONS, null],
 ];
 
 /** Vocabularies whose lax reader knows more than "unknown → fallback": written by hand in Rust. */

@@ -188,6 +188,15 @@
     "template_kinds": [
       "task",
       "project"
+    ],
+    "import_entity_types": [
+      "task",
+      "bucket",
+      "section"
+    ],
+    "import_row_actions": [
+      "created",
+      "updated"
     ]
   },
   "lax": {
