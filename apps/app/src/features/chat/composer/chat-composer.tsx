@@ -60,6 +60,7 @@ import type { ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
 
 import { publicConfig } from "../../../lib/public-config";
+import { setBundleHold } from "../../updater/bundle-holds";
 import { ComposerFileChips } from "../files/composer-chips";
 import type { ComposerFilesApi } from "../files/composer-files";
 import { hasSendableFiles } from "../files/model";
@@ -353,6 +354,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     draftTimer.current = null;
     if (pendingDraft.current !== null) live.current.onDraftChange?.(pendingDraft.current);
     pendingDraft.current = null;
+    // Saved (or sent, or unmounted): a UI bundle may reload again (SF-5, AC12).
+    setBundleHold("chat-draft", false);
   }, []);
   useEffect(() => flushDraft, [flushDraft]);
 
@@ -367,6 +370,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       pendingDraft.current = state.empty ? "" : state.stored;
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = setTimeout(flushDraft, 400);
+      setBundleHold("chat-draft", true);
       live.current.onTyping?.(!state.empty);
     },
     [mode, flushDraft],

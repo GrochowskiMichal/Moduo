@@ -10,9 +10,10 @@
 use std::collections::BTreeSet;
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use super::manifest::Manifest;
-use super::Channel;
+use super::{keys, Channel};
 
 /// The largest bundle.zip the shell downloads.
 pub const MAX_ZIP_BYTES: u64 = 200 * 1024 * 1024;
@@ -83,7 +84,30 @@ pub struct Context<'a> {
 /// Read a check's HTTP status and body. 204 → `None`; 200 with a known
 /// `status` → its answer; anything else → `Err(BadAnswer)`.
 pub fn parse_answer(status: u16, body: &[u8]) -> Result<Answer, Refusal> {
-    todo!()
+    match status {
+        204 => Ok(Answer::None),
+        200 => match serde_json::from_slice::<Wire>(body) {
+            Ok(Wire::Clear) => Ok(Answer::Clear),
+            Ok(Wire::NativeUpdateRequired { min_native_api }) => {
+                Ok(Answer::NativeUpdateRequired { min_native_api })
+            }
+            Ok(Wire::Update(offer)) => Ok(Answer::Update(offer)),
+            Err(_) => Err(Refusal::BadAnswer),
+        },
+        _ => Err(Refusal::BadAnswer),
+    }
+}
+
+/// A 200 body as the update server writes it.
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Wire {
+    Clear,
+    NativeUpdateRequired {
+        #[serde(rename = "minNativeApi")]
+        min_native_api: u32,
+    },
+    Update(Offer),
 }
 
 /// Check an offer before downloading, in this order: a key exists (`NoKey`);
@@ -95,14 +119,64 @@ pub fn parse_answer(status: u16, body: &[u8]) -> Result<Answer, Refusal> {
 /// exactly `<server_origin>/download/desktop/<channel>/bundles/<build>/bundle.zip`
 /// (`BadUrl`). Returns the verified manifest.
 pub fn verify_offer(offer: &Offer, ctx: &Context<'_>) -> Result<Manifest, Refusal> {
-    todo!()
+    let key = ctx.key.ok_or(Refusal::NoKey)?;
+    if !keys::verify(key, offer.manifest.as_bytes(), offer.signature.as_bytes()) {
+        return Err(Refusal::BadSignature);
+    }
+    let manifest = Manifest::parse(offer.manifest.as_bytes()).ok_or(Refusal::BadManifest)?;
+    if manifest.channel != ctx.channel.as_str() {
+        return Err(Refusal::WrongChannel);
+    }
+    let signed = (
+        manifest.build,
+        manifest.version.as_str(),
+        manifest.min_native_api,
+    );
+    if signed != (offer.build, offer.version.as_str(), offer.min_native_api) {
+        return Err(Refusal::OfferMismatch);
+    }
+    if ctx.bad.contains(&manifest.build) {
+        return Err(Refusal::MarkedBad);
+    }
+    if manifest.build <= ctx.current_build {
+        return Err(Refusal::NotNewer);
+    }
+    if manifest.min_native_api > ctx.native_api {
+        return Err(Refusal::NeedsNewerNative);
+    }
+    if offer.url != zip_url(ctx.server_origin, ctx.channel, manifest.build) {
+        return Err(Refusal::BadUrl);
+    }
+    Ok(manifest)
+}
+
+/// Where the update server serves a build's zip.
+fn zip_url(origin: &str, channel: Channel, build: u64) -> String {
+    format!(
+        "{origin}/download/desktop/{}/bundles/{build}/bundle.zip",
+        channel.as_str()
+    )
 }
 
 /// Check the downloaded zip against the verified manifest: size first
 /// (`TooLarge` above [`MAX_ZIP_BYTES`], else `SizeMismatch`), then sha256
 /// (`ChecksumMismatch`; the manifest's hex is lowercase).
 pub fn verify_zip(zip: &[u8], manifest: &Manifest) -> Result<(), Refusal> {
-    todo!()
+    let size = zip.len() as u64;
+    if size > MAX_ZIP_BYTES || manifest.zip_size > MAX_ZIP_BYTES {
+        return Err(Refusal::TooLarge);
+    }
+    if size != manifest.zip_size {
+        return Err(Refusal::SizeMismatch);
+    }
+    let digest: String = Sha256::digest(zip)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if digest != manifest.zip_sha256 {
+        return Err(Refusal::ChecksumMismatch);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

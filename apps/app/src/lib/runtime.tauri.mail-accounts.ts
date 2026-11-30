@@ -6,6 +6,7 @@
 import { normalizeEmailProvider } from "@contracts/vocabularies";
 import { invoke } from "@tauri-apps/api/core";
 
+import { withBundleHold } from "../features/updater/bundle-holds";
 import type { EmailRuntime, EmailSettingsItem } from "./runtime.types.email";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -58,9 +59,12 @@ export function createTauriMailAccounts(call: Invoke = invoke): MailAccountsPort
     },
     startGoogleOAuth: async (input) => {
       const { workspaceId: _w, provider, ...rest } = (input ?? {}) as Record<string, unknown>;
-      const row = await call<EngineRow>("mail_connect_oauth", {
-        input: { provider: provider ?? "gmail", ...rest },
-      });
+      // The sign-in waits on the browser: no UI bundle reload meanwhile (SF-5, AC12).
+      const row = await withBundleHold("oauth", () =>
+        call<EngineRow>("mail_connect_oauth", {
+          input: { provider: provider ?? "gmail", ...rest },
+        }),
+      );
       return toSavedAccount(row);
     },
     disconnect: (accountId, opts) =>

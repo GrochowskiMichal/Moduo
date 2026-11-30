@@ -482,6 +482,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::bundle::bundle_ack,
+            commands::bundle::bundle_check,
+            commands::bundle::bundle_apply,
+            commands::bundle::bundle_status,
             commands::auth::auth_set_cloud_session,
             commands::mail_events::mail_subscribe,
             commands::mail_compose::mail_save_draft,

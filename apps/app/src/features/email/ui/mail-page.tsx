@@ -3,7 +3,15 @@
 // the app-chrome `MailEngineProvider` fills. Search is ⌘K (MR-13) and the
 // settings live in Settings → Mail (MR-15).
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { toast } from "sonner";
 
 import { getRuntime } from "@/lib/runtime";
@@ -19,6 +27,7 @@ import type {
 import { undoToast } from "@/lib/undo-toast";
 
 import { openReferenceFull } from "../../spine/references/open";
+import { useBundleHold } from "../../updater/bundle-holds";
 import type {
   MailDropTarget,
   MailSpineCommands,
@@ -33,6 +42,7 @@ import {
   type ComposeDeps,
   type ComposeKind,
   type ComposeOpenSpec,
+  type ComposeSession,
   createComposeSession,
 } from "../compose/session";
 import type { MailSnippet } from "../compose/snippets";
@@ -285,7 +295,19 @@ function useComposeSession(
         : null,
     [port, store, shell, engine, sent],
   );
+  useComposeHold(session);
   return { port, session };
+}
+
+const noComposeSession = () => () => {};
+
+/** No UI bundle reload while a compose is open (SF-5, AC12). */
+function useComposeHold(session: ComposeSession | null) {
+  const composing = useSyncExternalStore(
+    session?.subscribe ?? noComposeSession,
+    () => session?.active != null,
+  );
+  useBundleHold("compose", composing);
 }
 
 /** Rule and custom-tab names for "Why is this in {Tab}?" (MV-9). */
