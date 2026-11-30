@@ -2,6 +2,9 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Superseded entries are in [archive/2026-Q3.md](archive/2026-Q3.md).
 
+- **2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).** With "Run on this computer" on, the webview (alive in the menu bar) claims D.I. wakes and a Rust command spawns the official `claude` binary headless (`-p`, `--output-format stream-json`, `--resume <session>` for follow-ups), with an MCP config holding a D.I.-bound runner key from the keychain and `--allowedTools` limited to Moduo's tools (plus a project folder only if the person picks one). Stream events map to thread lines without any LLM. Moduo never reads `~/.claude`, stores the Claude login or calls a Claude endpoint. A pty panel (Watch / Take over) attaches to the session on that device only. Rejected: opening the Terminal app, the Agent SDK with an API key, proxying the subscription login. Spec: [specs/anw-v1.md](../../specs/anw-v1.md).
+  - status: current
+
 - **2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.** Every React Tasks surface has a native counterpart in `tasks-ui`, but those of NT-41 to NT-50 aren't mounted or wired in the app yet. Fix blocks NT-52 to NT-58 are in `specs/native-tasks.md`; AC21 closes when they land.
   - status: current
   - **Drift:** none since NT-1 (`5f21c9885`). No React Tasks source or test file changed after it; only `tasks-native.json`, through the port's own exports.
