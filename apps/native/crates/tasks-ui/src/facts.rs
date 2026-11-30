@@ -62,6 +62,8 @@ pub struct RowFacts {
     pub attachments: usize,
     /// An open blocker holds it.
     pub blocked: bool,
+    /// An agent working on it, or needing you ("Claude · working", NT-55).
+    pub agent: Option<String>,
 }
 
 /// What a row's facts are read from, besides its task. A changed input rebuilds the facts.
@@ -74,6 +76,7 @@ pub struct FactsInput {
     pub comments: usize,
     pub attachments: usize,
     pub blocked: bool,
+    pub agent: Option<String>,
 }
 
 pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
@@ -100,5 +103,6 @@ pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
         comments: input.comments,
         attachments: input.attachments,
         blocked: input.blocked,
+        agent: input.agent.clone(),
     }
 }

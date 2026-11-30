@@ -56,6 +56,8 @@ pub enum Scope {
     Focus,
     /// The Tasks Timeline, inside the Tasks scope (NT-53): its letters (t, d) beat the List's.
     Timeline,
+    /// The full-page task (NT-55): Esc and ⌘[ close it, ↑ k and ↓ j walk the view.
+    TaskPage,
 }
 
 impl Scope {
@@ -68,6 +70,7 @@ impl Scope {
             Self::Board => moduo_tasks_ui::keys::BOARD_CONTEXT,
             Self::Focus => moduo_tasks_ui::focus_view::FOCUS_CONTEXT,
             Self::Timeline => moduo_tasks_ui::keys::TIMELINE_CONTEXT,
+            Self::TaskPage => moduo_tasks_ui::keys::TASK_PAGE_CONTEXT,
         }
     }
 }
@@ -416,6 +419,35 @@ pub const BINDINGS: &[Binding] = &[
         "Focus on this",
         ["shift-f"],
         moduo_tasks_ui::keys::FocusOn
+    ),
+    binding!(
+        "tasks.open",
+        Tasks,
+        "Open the task",
+        ["enter"],
+        moduo_tasks_ui::keys::OpenTask
+    ),
+    // The full-page task (NT-55; `registry.ts` :127-129).
+    binding!(
+        "task-page.close",
+        TaskPage,
+        "Back to the list",
+        ["escape", "cmd-["],
+        moduo_tasks_ui::keys::ClosePage
+    ),
+    binding!(
+        "task-page.prev",
+        TaskPage,
+        "Previous task",
+        ["up", "k"],
+        moduo_tasks_ui::keys::PagePrev
+    ),
+    binding!(
+        "task-page.next",
+        TaskPage,
+        "Next task",
+        ["down", "j"],
+        moduo_tasks_ui::keys::PageNext
     ),
     binding!(
         "focus.enter",
