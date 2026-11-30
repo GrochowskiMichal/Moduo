@@ -1,7 +1,6 @@
 //! The Tauri side of OTA bundles: the `tauri` scheme override, startup, the
 //! routing state, `bundle_ack` and the 30-second health timer (SF-3), and the
-//! check, download and live apply behind `bundle_check`, `bundle_apply` and
-//! `bundle_status` (SF-5).
+//! check, download and live apply behind `bundle_check` and `bundle_apply` (SF-5).
 //!
 //! Tauri creates the config's windows *before* `setup()` runs, so the first
 //! `tauri://localhost/` request can arrive before setup. [`BundleHost`] is
@@ -86,23 +85,6 @@ pub enum BundleCheckResult {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ApplyResult {
     pub applied: bool,
-}
-
-/// A build and the UI version its manifest names.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct BuildInfo {
-    pub build: u64,
-    pub version: String,
-}
-
-/// `bundle_status`: what About shows.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BundleStatus {
-    pub shell_version: String,
-    pub builtin_build: u64,
-    pub active: Option<BuildInfo>,
-    pub pending: Option<BuildInfo>,
 }
 
 struct Started {
@@ -292,29 +274,6 @@ impl BundleHost {
         true
     }
 
-    /// `bundle_status`: the shell's version, the built-in build, and the active
-    /// and pending OTA builds with the versions their manifests name.
-    pub fn status<R: Runtime>(&self, app: &AppHandle<R>) -> BundleStatus {
-        let started = self.started(app);
-        let (active, pending) = {
-            let live = started.live();
-            (live.state.active, live.state.pending)
-        };
-        let describe = |build: Option<u64>| {
-            let (channel, dir) = started.ota.as_ref()?;
-            let found = inspect(dir, build?, *channel).ok()?;
-            Some(BuildInfo {
-                build: found.build,
-                version: found.version,
-            })
-        };
-        BundleStatus {
-            shell_version: app.package_info().version.to_string(),
-            builtin_build: started.builtin_build,
-            active: describe(active),
-            pending: describe(pending),
-        }
-    }
 }
 
 /// Holds [`BundleHost::checking`] for one check and releases it when dropped.
@@ -624,9 +583,14 @@ fn start_ack_timer<R: Runtime>(app: &AppHandle<R>, build: u64) {
 
 /// Reload the main window's page. `eval` keeps the webview, and with it the
 /// WKWebView cookie store.
+/// Reload the main page into the current routes. The marker tells the reloaded page not to show
+/// the window (`apps/app/src/lib/show-window.ts`): an apply while it is hidden (closed to the
+/// Dock or menu bar, minimised, behind another app) must leave it that way.
 fn reload_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.eval("window.location.reload()");
+        let _ = window.eval(
+            "try{sessionStorage.setItem('moduo:bundle-reload','1')}catch(e){}window.location.reload()",
+        );
     }
 }
 
@@ -687,6 +651,12 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Started {
     }
     for build in &out.remove {
         let _ = std::fs::remove_dir_all(dir.join(build.to_string()));
+    }
+    // An install cut short (a crash, a quit mid-unpack) leaves `<build>.partial/`.
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().ends_with(".partial") {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
     }
     if let (true, Some(build)) = (out.probation, out.serve) {
         start_ack_timer(app, build);

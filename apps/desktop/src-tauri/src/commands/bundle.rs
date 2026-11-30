@@ -1,6 +1,6 @@
 use tauri::Manager;
 
-use crate::bundle::host::{ApplyResult, BundleCheckResult, BundleHost, BundleStatus};
+use crate::bundle::host::{ApplyResult, BundleCheckResult, BundleHost};
 
 /// The UI's `bundle_ack(build)`: the bundle mounted (SF-3 health check).
 /// Async so the state write never runs on the main thread.
@@ -27,12 +27,4 @@ pub async fn bundle_apply(app: tauri::AppHandle) -> ApplyResult {
             .await
             .unwrap_or(false);
     ApplyResult { applied }
-}
-
-/// The shell's version and the active and pending UI builds, for About.
-#[tauri::command]
-pub async fn bundle_status(app: tauri::AppHandle) -> Result<BundleStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || app.state::<BundleHost>().status(&app))
-        .await
-        .map_err(|e| e.to_string())
 }

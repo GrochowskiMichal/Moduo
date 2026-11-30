@@ -59,7 +59,9 @@ export function startBundleUpdater(deps: BundleUpdaterDeps): () => void {
     pending = false;
     reloadRequested = false;
     try {
-      await invoke("bundle_apply");
+      const result = (await invoke("bundle_apply")) as { applied?: boolean } | null;
+      // The shell didn't switch (its state moved, or a save failed): still pending.
+      if (!result?.applied) pending = true;
     } catch {
       pending = true;
     } finally {
@@ -76,6 +78,12 @@ export function startBundleUpdater(deps: BundleUpdaterDeps): () => void {
     if (result.status === "native_update_required") deps.onNativeUpdateRequired();
     if (result.status !== "ready" && result.status !== "clear") return;
     pending = true;
+    // A revoked build is usually a broken one: leave it now, or as soon as no hold is set.
+    if (result.status === "clear") {
+      reloadRequested = true;
+      void apply();
+      return;
+    }
     if (result.status === "ready" && !offered.has(result.build)) {
       offered.add(result.build);
       deps.onReady({ build: result.build, version: result.version }, reload);

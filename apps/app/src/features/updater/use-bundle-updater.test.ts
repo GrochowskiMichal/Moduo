@@ -186,3 +186,49 @@ describe("holds", () => {
     expect(activeBundleHolds()).toEqual([]);
   });
 });
+
+// SF-5 review follow-ups (validator, 2026-11-30).
+describe("review follow-ups", () => {
+  it("two holders of one reason: one finishing never clears the other's hold", async () => {
+    const { acquireBundleHold } = await import("./bundle-holds");
+    const a = acquireBundleHold("chat-draft");
+    const b = acquireBundleHold("chat-draft");
+    a();
+    a();
+    expect(activeBundleHolds()).toEqual(["chat-draft"]);
+    b();
+    expect(activeBundleHolds()).toEqual([]);
+  });
+
+  it("a revoked build is left at once when nothing holds", async () => {
+    const h = harness([{ status: "clear" }]);
+    await rs.advanceTimersByTimeAsync(BUNDLE_CHECK_DELAY_MS);
+    await flush();
+    expect(h.cmds()).toContain("bundle_apply");
+  });
+
+  it("a Reload the shell refused stays pending for the next moment", async () => {
+    const calls: string[] = [];
+    const ready: (() => void)[] = [];
+    const doc = fakeDocument();
+    let applied = false;
+    startBundleUpdater({
+      invoke: async (cmd: string) => {
+        calls.push(cmd);
+        if (cmd === "bundle_check") return { status: "ready", build: 200, version: "1.4.0" };
+        if (cmd === "bundle_apply") return { applied };
+        return null;
+      },
+      onReady: (_bundle, reload) => ready.push(reload),
+      onNativeUpdateRequired: () => {},
+      document: doc,
+    });
+    await rs.advanceTimersByTimeAsync(BUNDLE_CHECK_DELAY_MS);
+    ready[0]!();
+    await flush();
+    applied = true;
+    doc.hide();
+    await flush();
+    expect(calls.filter((c) => c === "bundle_apply")).toHaveLength(2);
+  });
+});
