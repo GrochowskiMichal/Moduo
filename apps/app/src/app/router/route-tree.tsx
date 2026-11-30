@@ -5,6 +5,7 @@ import {
   Outlet,
   redirect,
 } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { useFileDropGuard } from "../../features/attachments/hooks/use-file-drop-guard";
 import { validateCalendarSearch } from "../../features/calendar/search";
@@ -27,6 +28,12 @@ import { TasksPage } from "../../routes/pages/tasks-page";
 function RootLayout() {
   // Every screen, signed in or not: a stray file drop never navigates the window.
   useFileDropGuard();
+  // Signed in or not: the desktop shell reverts a bundle that never acknowledges (SF-3).
+  // Desktop builds only, and lazily: the web build drops it, and it stays out of first load.
+  useEffect(() => {
+    if (import.meta.env.MODUO_TARGET === "web") return;
+    void import("../../lib/bundle-ack").then(({ ackBundle }) => ackBundle());
+  }, []);
   return (
     <AuthProvider>
       <Outlet />

@@ -125,6 +125,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
+- 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
 - 2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.
 - 2026-11-29 · Gate A (NT-16) measurements on the 10,000-task fixture: native GPUI vs the web build. Mike: go (2026-11-29), NT-17 onward proceeds; the Tauri runs were skipped.
