@@ -254,6 +254,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Calendar and booking links → [decisions/calendar.md](decisions/calendar.md)
 
+- 2026-12-01 · Calendar sync reads the provider's change feed; only a full snapshot infers deletions, inside its range (macro-calendar-change-feed).
 - 2026-11-30 · Desktop Google reads go through `calendar-google-web`; the keychain is only the publish source (EB-2).
 - 2026-11-03 · Sync trouble is quiet; Calendar keeps its last read across modules.
 - 2026-11-03 · Outlook Calendar connects on the web too, view only, through one function.

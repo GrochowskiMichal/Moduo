@@ -7,9 +7,18 @@
 
 import { useCallback, useEffect, useRef } from "react";
 
-import type { ModuoRuntime } from "../../../lib/runtime.types";
-import type { CalendarAccountModel, CalendarEventModel } from "../events";
-import { deletedExternalIds, mapProviderEvents } from "../mirror";
+import { readProviderChanges } from "../../../lib/provider-changes";
+import type { ModuoRuntime, ProviderFetch } from "../../../lib/runtime.types";
+import type { CalendarAccountModel, CalendarEventModel, CalendarMirrorEventInput } from "../events";
+import {
+  deletedExternalIds,
+  mapProviderEvents,
+  type MirroredRef,
+  type MirrorKeep,
+  type RawProviderEvent,
+  type SnapshotScope,
+  unreadableIds,
+} from "../mirror";
 import type { SyncableProvider } from "../sync";
 import { isIcsProvider, isSyncableProvider, syncWindow } from "../sync";
 
@@ -63,8 +72,9 @@ async function fetchAccountEvents(
   runtime: ModuoRuntime,
   acc: CalendarAccountModel,
   { timeMin, timeMax }: SyncRange,
-): Promise<Record<string, unknown>[]> {
+): Promise<ProviderFetch> {
   const provider = acc.provider as SyncableProvider;
+  const cursor = acc.providerCursor ?? null;
   try {
     return await runtime.calendar.fetchExternalEvents({
       provider,
@@ -72,9 +82,10 @@ async function fetchAccountEvents(
       timeMin,
       timeMax,
       syncToken: acc.syncToken ?? null,
+      cursor,
     });
   } catch (err) {
-    const fallback = { externalAccountId: acc.externalId, timeMin, timeMax };
+    const fallback = { externalAccountId: acc.externalId, timeMin, timeMax, cursor };
     if (
       provider === "microsoft" &&
       isMissingOutlookKeychain(err) &&
@@ -86,6 +97,57 @@ async function fetchAccountEvents(
   }
 }
 
+/** What one sync writes: the events, the tombstones, and the cursor to store after. */
+type MirrorPlan = {
+  events: CalendarMirrorEventInput[];
+  deletedExternalIds: string[];
+  /** undefined: nothing to store (a bare list carries no cursor). */
+  cursor: string | null | undefined;
+};
+
+/**
+ * Map an answer and work out what it deletes (macro-calendar-change-feed): a
+ * change feed deletes what the provider reports and what its scopes enumerated
+ * without; a bare list is a full snapshot of the sync window and deletes only
+ * inside it. Nothing the mapper couldn't read is ever deleted.
+ */
+async function planMirror(
+  provider: SyncableProvider,
+  fetched: ProviderFetch,
+  mirrored: MirroredRef[],
+  range: SyncRange,
+): Promise<MirrorPlan> {
+  const changes = Array.isArray(fetched) ? null : readProviderChanges(fetched);
+  if (!Array.isArray(fetched) && !changes) throw new Error("calendar_unreadable_answer");
+  const raws = changes ? changes.events : (fetched as RawProviderEvent[]);
+  const scopes: SnapshotScope[] = changes ? changes.scopes : [{ calendarId: null, ...range }];
+  let events: CalendarMirrorEventInput[];
+  let keep: MirrorKeep;
+  if (isIcsProvider(provider)) {
+    // CalDAV/ICS raws are ICS text; ical.js loads lazily (desktop-only
+    // path) so the web bundle never carries the parser.
+    const snapshot = (await import("../ics-mirror")).mapIcsSnapshot(raws, range);
+    events = snapshot.events;
+    keep = snapshot.keep;
+    // A resource that didn't parse hides its events: infer nothing this time.
+    if (!snapshot.complete) scopes.length = 0;
+  } else {
+    events = mapProviderEvents(provider, raws);
+    keep = { ids: unreadableIds(raws, events), series: new Set() };
+  }
+  return {
+    events,
+    deletedExternalIds: deletedExternalIds({
+      mirrored,
+      present: events,
+      removed: changes?.removed ?? [],
+      scopes,
+      keep,
+    }),
+    cursor: changes ? changes.cursor : undefined,
+  };
+}
+
 /** Sync one account: fetch, mirror, stamp it. One account's failure never wedges the others. */
 async function syncAccount(
   runtime: ModuoRuntime,
@@ -95,34 +157,26 @@ async function syncAccount(
   range: SyncRange,
 ): Promise<"changed" | "same" | "failed" | "skipped"> {
   const provider = acc.provider as SyncableProvider;
-  const { timeMin, timeMax } = range;
   try {
-    const raw = await fetchAccountEvents(runtime, acc, range);
-    // CalDAV/ICS raws are ICS text; ical.js loads lazily (desktop-only
-    // path) so the web bundle never carries the parser.
-    const mapped = isIcsProvider(provider)
-      ? (await import("../ics-mirror")).mapIcsEvents(raw, { timeMin, timeMax })
-      : mapProviderEvents(provider, raw);
-    // Diff against what we last mirrored for this account so events the
-    // provider HARD-DELETED (they just vanish from the fetch, unlike
-    // cancellations which carry status) get tombstoned, not left stale.
-    // `events` spans the loaded −12/+24 months but the fetch only syncWindow's
-    // −30/+120 days, so anything outside it is tombstoned like a deletion too.
-    // calendar_events_booking_follow already reads such a tombstone of a booked
-    // meeting as a host cancel and emails its guests: bound this diff to the fetch window.
-    const previouslyMirrored = events
-      .filter((e) => e.sourceAccountId === acc.id && e.externalEventId)
-      .map((e) => e.externalEventId as string);
-    const removed = deletedExternalIds(
-      previouslyMirrored,
-      mapped.map((m) => m.externalEventId),
-    );
+    const fetched = await fetchAccountEvents(runtime, acc, range);
+    // `events` spans the loaded −12/+24 months, the fetch far less: planMirror
+    // deletes only what the provider reports or a snapshot scope enumerated
+    // without, never what merely fell outside the fetch.
+    const mirrored = events.filter((e) => e.sourceAccountId === acc.id && e.externalEventId);
+    const plan = await planMirror(provider, fetched, mirrored, range);
     const res = await runtime.calendar.mirrorEvents({
       workspaceId,
       accountId: acc.id,
-      events: mapped,
-      deletedExternalIds: removed,
+      events: plan.events,
+      deletedExternalIds: plan.deletedExternalIds,
     });
+    // The cursor only after its mirror: a failed write replays the same changes.
+    if (plan.cursor !== undefined && plan.cursor !== (acc.providerCursor ?? null)) {
+      await runtime.calendar
+        .setAccountCursor?.({ workspaceId, accountId: acc.id, cursor: plan.cursor })
+        // A database without the column: the next sync takes a full snapshot again.
+        .catch((err: unknown) => console.warn("[calendar-sync] cursor", provider, err));
+    }
     await runtime.calendar.upsertAccount({
       workspaceId,
       provider,
@@ -181,7 +235,7 @@ export function useCalendarSync(opts: {
   runtime: ModuoRuntime | null;
   workspaceId: string;
   accounts: CalendarAccountModel[];
-  /** The currently-mirrored events — used to diff provider-side deletions. */
+  /** The currently-mirrored events: a snapshot infers deletions among them, inside its scopes. */
   events: CalendarEventModel[];
   /** Web syncs Google and Outlook. Other providers throw and are left untouched. */
   enabled: boolean;

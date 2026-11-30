@@ -86,6 +86,11 @@ export type CalendarAccountModel = {
   status: string;
   /** CAL-8: the CalDAV/ICS connection descriptor JSON (see `CalendarSyncDescriptor` in sync.ts); null for OAuth/native rows. */
   syncToken: string | null;
+  /**
+   * The provider's change-feed cursor (`provider_cursor`, macro-calendar-change-feed);
+   * null = the next sync takes a full snapshot. Absent before the migration.
+   */
+  providerCursor?: string | null;
   deletedAt: string | null;
   /** CALR-20: Google doesn't let you write this calendar. */
   readOnly?: boolean;

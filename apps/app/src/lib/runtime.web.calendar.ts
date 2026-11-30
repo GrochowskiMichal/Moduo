@@ -20,7 +20,7 @@ import type {
 import { defaultCalendarWindow } from "../features/calendar/window";
 import { type BusyBlockRow, busyBlockToEvent, type SharedCalendar } from "./calendar-busy";
 import { collectTruncations, READ_CAPS } from "./paged-select";
-import { jsonObject, type RpcArgs, runRpc } from "./runtime.db";
+import { jsonObject, type RpcArgs, runRpc, untypedDb } from "./runtime.db";
 import type { CalendarRuntime } from "./runtime.types";
 import { webCalendarOffers } from "./runtime.web.calendar.offers";
 import { webCalendarOutlook } from "./runtime.web.calendar.outlook";
@@ -115,6 +115,7 @@ function calendarAccountRowToModel(raw: unknown): CalendarAccountModel {
     lastSyncAt: r.last_sync_at ?? null,
     status: r.status ?? "ok",
     syncToken: r.sync_token ?? null,
+    providerCursor: (r as { provider_cursor?: string | null }).provider_cursor ?? null,
     deletedAt: r.deleted_at ?? null,
     readOnly: r.read_only ?? false,
     busyDefault: r.busy_default ?? true,
@@ -589,13 +590,25 @@ export const webCalendar: CalendarRuntime = {
   // use the refresh token stored at connect, so the web app can mirror them.
   // Throwing (rather than returning []) keeps the sync loop from tombstoning
   // a provider this runtime cannot read.
-  async fetchExternalEvents({ provider, externalAccountId, timeMin, timeMax }) {
+  async fetchExternalEvents({ provider, externalAccountId, timeMin, timeMax, cursor }) {
+    // `cursor` (null on a first sync) asks for the change feed; undefined, the window's list.
     if (provider === "microsoft") {
-      return webCalendarOutlook.outlookEvents!({ externalAccountId, timeMin, timeMax });
+      return webCalendarOutlook.outlookEvents!({ externalAccountId, timeMin, timeMax, cursor });
     }
     if (provider !== "google") throw new Error("web_provider_sync_skipped");
     const { fetchGoogleWebEvents } = await import("../features/calendar/google-web");
-    return fetchGoogleWebEvents({ externalAccountId, timeMin, timeMax });
+    return fetchGoogleWebEvents({ externalAccountId, timeMin, timeMax, cursor });
+  },
+  // macro-calendar-change-feed: the cursor after its mirror write.
+  async setAccountCursor({ workspaceId, accountId, cursor }) {
+    // Not in the generated types until the migration reaches prod.
+    await runRpc(
+      untypedDb(supabaseClient).rpc("calendar_op_account_cursor", {
+        p_workspace_id: workspaceId,
+        p_account_id: accountId,
+        p_cursor: cursor,
+      }),
+    );
   },
   listenLive: listenCalendarLive,
   // CALR-8: Google first, then the mirror stores Google's answer.

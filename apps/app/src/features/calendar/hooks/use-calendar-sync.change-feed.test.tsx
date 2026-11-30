@@ -72,15 +72,17 @@ function google(id: string, days: number, extra: Record<string, unknown> = {}) {
 function fakeRuntime(answer: unknown, opts: { cursorFails?: boolean } = {}) {
   const calls: string[] = [];
   const fetchExternalEvents = rs.fn(async (_input: { cursor?: string | null }) => answer);
-  const mirrorEvents = rs.fn(async (_input: { events: unknown[]; deletedExternalIds: string[] }) => {
-    calls.push("mirror");
-    return { upserted: 1, removed: 0 };
-  });
+  const mirrorEvents = rs.fn(
+    async (_input: { events: unknown[]; deletedExternalIds: string[] }) => {
+      calls.push("mirror");
+      return { upserted: 1, removed: 0 };
+    },
+  );
   const setAccountCursor = rs.fn(async (_input: { accountId: string; cursor: string | null }) => {
     calls.push("cursor");
     if (opts.cursorFails) throw new Error("PGRST202");
   });
-  const upsertAccount = rs.fn(async () => ({}));
+  const upsertAccount = rs.fn(async (_input: { status?: string | null }) => ({}));
   const runtime = {
     calendar: { fetchExternalEvents, mirrorEvents, upsertAccount, setAccountCursor },
   } as unknown as ModuoRuntime;
@@ -195,7 +197,10 @@ describe("a change feed tombstones only what the provider reports gone", () => {
       (input.events as { externalEventId: string }[]).map((e) => e.externalEventId),
     );
     expect(mirroredIds).toEqual(["moved-far"]);
-    expect(setAccountCursor.mock.calls[0][0]).toMatchObject({ accountId: "work", cursor: "cursor-2" });
+    expect(setAccountCursor.mock.calls[0][0]).toMatchObject({
+      accountId: "work",
+      cursor: "cursor-2",
+    });
     expect(calls).toEqual(["mirror", "cursor"]);
   });
 

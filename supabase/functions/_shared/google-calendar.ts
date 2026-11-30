@@ -3,6 +3,15 @@
 // `_shared/google-token.ts` `refreshAny` tries each pair, so every desktop and web
 // read and write goes through the server.
 
+import {
+  type CalendarFeed,
+  coversWindow,
+  type FeedCursorEntry,
+  FeedTooLarge,
+  type FeedWindow,
+  snapshotRange,
+} from "./calendar-feed.ts";
+
 export type GoogleAuth = { accessToken: string; refreshToken: string; expiresAt: string | null };
 
 type TokenResponse = {
@@ -213,7 +222,7 @@ export async function listGoogleEvents(input: {
     url.searchParams.set("timeMax", input.timeMax);
     url.searchParams.set("singleEvents", "true");
     url.searchParams.set("orderBy", "startTime");
-    url.searchParams.set("maxResults", "250");
+    url.searchParams.set("maxResults", "2500");
     url.searchParams.set("showDeleted", "false");
     if (pageToken) url.searchParams.set("pageToken", pageToken);
     const res = await fetch(url, { headers: { authorization: `Bearer ${input.accessToken}` } });
@@ -221,9 +230,174 @@ export async function listGoogleEvents(input: {
     const json = (await res.json()) as { items?: Record<string, unknown>[]; nextPageToken?: string };
     events.push(...(json.items ?? []));
     pageToken = json.nextPageToken ?? "";
-    if (!pageToken) break;
+    if (!pageToken) return events;
   }
-  return events;
+  // A list cut short must never read as the whole window: the sync would infer
+  // every event past the cut as deleted.
+  throw new FeedTooLarge("google_events");
+}
+
+// ── The change feed (macro-calendar-change-feed) ─────────────────────────────
+// Google's incremental sync: a syncToken read returns every event changed since
+// the token, deletions included as status=cancelled (showDeleted may not be
+// false with a token). Google refuses timeMin/timeMax/orderBy beside a token, and
+// a token remembers the bounds it was minted with, so the token is minted with
+// timeMin only: a timeMax would hide events later created or moved past it.
+// The feed reads masters (singleEvents=false), as Macro's does: with
+// singleEvents=true and no timeMax Google would expand every endless repeat.
+// The mirror keeps instances, so a changed repeat is re-read through /instances
+// inside the cursor's range; a 410 Gone drops the token for one full snapshot.
+
+/** Google's 410: the sync token expired or was invalidated. */
+class GoogleSyncTokenGone extends Error {
+  constructor() {
+    super("google_sync_token_gone");
+  }
+}
+
+const FEED_PAGE_CAP = 40;
+
+/** Every page of one events-list read; returns the items and the final nextSyncToken. */
+async function readAllPages(
+  accessToken: string,
+  first: URL,
+): Promise<{ items: Record<string, unknown>[]; nextSyncToken: string | null }> {
+  const items: Record<string, unknown>[] = [];
+  let pageToken = "";
+  for (let page = 0; page < FEED_PAGE_CAP; page++) {
+    const url = new URL(first);
+    if (pageToken) url.searchParams.set("pageToken", pageToken);
+    const res = await fetch(url, { headers: { authorization: `Bearer ${accessToken}` } });
+    if (res.status === 410) throw new GoogleSyncTokenGone();
+    if (!res.ok) throw new Error("google_events_failed");
+    const json = (await res.json()) as {
+      items?: Record<string, unknown>[];
+      nextPageToken?: string;
+      nextSyncToken?: string;
+    };
+    items.push(...(json.items ?? []));
+    pageToken = json.nextPageToken ?? "";
+    if (!pageToken) return { items, nextSyncToken: json.nextSyncToken ?? null };
+  }
+  throw new FeedTooLarge("google_feed");
+}
+
+function eventsUrl(calendarId: string, suffix = ""): URL {
+  return new URL(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events${suffix}`,
+  );
+}
+
+/** A fresh token: every event since timeMin, masters only, the items discarded. */
+async function mintGoogleSyncToken(accessToken: string, calendarId: string, timeMin: string): Promise<string> {
+  const url = eventsUrl(calendarId);
+  url.searchParams.set("singleEvents", "false");
+  url.searchParams.set("showDeleted", "true");
+  url.searchParams.set("maxResults", "2500");
+  url.searchParams.set("timeMin", timeMin);
+  const { nextSyncToken } = await readAllPages(accessToken, url);
+  if (!nextSyncToken) throw new Error("google_no_sync_token");
+  return nextSyncToken;
+}
+
+/** One repeat's instances inside a range (a changed series, re-read whole). */
+async function listGoogleInstances(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  range: { timeMin: string; timeMax: string },
+): Promise<Record<string, unknown>[]> {
+  const url = eventsUrl(calendarId, `/${encodeURIComponent(eventId)}/instances`);
+  url.searchParams.set("timeMin", range.timeMin);
+  url.searchParams.set("timeMax", range.timeMax);
+  url.searchParams.set("maxResults", "2500");
+  return (await readAllPages(accessToken, url)).items;
+}
+
+function isCancelled(item: Record<string, unknown>): boolean {
+  return item.status === "cancelled";
+}
+
+function idOf(item: Record<string, unknown>): string | null {
+  return typeof item.id === "string" && item.id ? item.id : null;
+}
+
+/**
+ * One Google calendar's changes for the sync: the change feed when the cursor
+ * covers the window, else one full snapshot. Events come tagged `calendarId: tag`.
+ */
+export async function googleCalendarFeed(input: {
+  accessToken: string;
+  calendarId: string;
+  tag: string;
+  window: FeedWindow;
+  entry: FeedCursorEntry | null;
+}): Promise<CalendarFeed> {
+  const { accessToken, calendarId, tag, window, entry } = input;
+  if (coversWindow(entry, window)) {
+    try {
+      return await googleChanges(accessToken, calendarId, tag, entry);
+    } catch (err) {
+      if (!(err instanceof GoogleSyncTokenGone)) throw err;
+      // Expired or invalidated: one full snapshot, as Macro's needs_full_rebuild.
+    }
+  }
+  const range = snapshotRange(window);
+  // Token first: a change between the two reads is replayed by the next feed.
+  const token = await mintGoogleSyncToken(accessToken, calendarId, range.timeMin);
+  const items = await listGoogleEvents({ accessToken, calendarId, ...range });
+  const feed: CalendarFeed = {
+    events: [],
+    removed: [],
+    scopes: [{ calendarId: tag, timeMin: range.timeMin, timeMax: range.timeMax }],
+    entry: { token, timeMin: range.timeMin, timeMax: range.timeMax },
+  };
+  for (const item of items) addItem(feed, item, tag);
+  return feed;
+}
+
+/** A cancelled item is a removal; anything else an event to mirror. */
+function addItem(feed: CalendarFeed, item: Record<string, unknown>, tag: string): void {
+  const id = idOf(item);
+  if (isCancelled(item)) {
+    if (id) feed.removed.push(id);
+    return;
+  }
+  feed.events.push({ ...item, calendarId: tag });
+}
+
+async function googleChanges(
+  accessToken: string,
+  calendarId: string,
+  tag: string,
+  entry: FeedCursorEntry,
+): Promise<CalendarFeed> {
+  const url = eventsUrl(calendarId);
+  url.searchParams.set("syncToken", entry.token);
+  url.searchParams.set("singleEvents", "false");
+  url.searchParams.set("showDeleted", "true");
+  url.searchParams.set("maxResults", "2500");
+  const { items, nextSyncToken } = await readAllPages(accessToken, url);
+  if (!nextSyncToken) throw new Error("google_no_sync_token");
+  const range = { timeMin: entry.timeMin, timeMax: entry.timeMax };
+  const feed: CalendarFeed = { events: [], removed: [], scopes: [], entry: { ...range, token: nextSyncToken } };
+  for (const item of items) {
+    const id = idOf(item);
+    const repeats = Array.isArray(item.recurrence) && item.recurrence.length > 0;
+    if (id && repeats && !isCancelled(item)) {
+      // A changed repeat: its instances in the range, read whole, so an
+      // instance it no longer has is inferred gone only within this series.
+      for (const instance of await listGoogleInstances(accessToken, calendarId, id, range)) {
+        addItem(feed, instance, tag);
+      }
+      feed.scopes.push({ calendarId: tag, seriesId: id, ...range });
+      continue;
+    }
+    // A cancelled master's id also retires its mirrored instances (the app
+    // matches it on externalSeriesId); a cancelled exception carries its own id.
+    addItem(feed, item, tag);
+  }
+  return feed;
 }
 
 export async function insertGoogleEvent(input: {

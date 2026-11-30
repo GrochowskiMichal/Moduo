@@ -248,7 +248,9 @@ export type CalendarRuntime = {
     externalAccountId: string;
     timeMin: string;
     timeMax: string;
-  }): Promise<Record<string, unknown>[]>;
+    /** Sent (null on a first sync) for the delta feed; omitted for the window's list. */
+    cursor?: string | null;
+  }): Promise<ProviderFetch>;
   /** Drop the stored web sign-in of a Microsoft login. */
   disconnectOutlook?(email: string): Promise<void>;
 
@@ -266,5 +268,47 @@ export type CalendarRuntime = {
     timeMax: string;
     /** CAL-8: the account row's connection descriptor (caldav needs server+username; ignored by OAuth providers). */
     syncToken?: string | null;
-  }): Promise<Record<string, unknown>[]>;
+    /**
+     * The account's provider cursor (`calendar_accounts.provider_cursor`), null on
+     * a first sync. Google and Outlook then answer their change feed; CalDAV and
+     * ICS ignore it and answer the window's list.
+     */
+    cursor?: string | null;
+  }): Promise<ProviderFetch>;
+  /**
+   * Store the cursor a change feed answered, after its mirror write. Optional,
+   * and the sync carries on when it fails (a database without the column).
+   */
+  setAccountCursor?(input: {
+    workspaceId: string;
+    accountId: string;
+    cursor: string | null;
+  }): Promise<void>;
 };
+
+/**
+ * Where a deletion may be inferred from absence: mirrored events of
+ * `calendarId` (and of `seriesId` only, when set) overlapping [timeMin, timeMax)
+ * that the answer doesn't carry. Mirrors supabase/functions/_shared/calendar-feed.ts.
+ */
+export type ProviderScope = {
+  calendarId: string;
+  seriesId?: string;
+  timeMin: string;
+  timeMax: string;
+};
+
+/** A provider's change feed (macro-calendar-change-feed). */
+export type ProviderChanges = {
+  /** Events to mirror, each tagged with its `calendarId`. */
+  events: Record<string, unknown>[];
+  /** Ids the provider says are gone; a repeat's id also retires its instances. */
+  removed: string[];
+  /** What was enumerated whole; empty for a pure change read. */
+  scopes: ProviderScope[];
+  /** The cursor to store after the mirror; null = none (the next sync takes a full snapshot). */
+  cursor: string | null;
+};
+
+/** A bare list is a full snapshot of the requested window (CalDAV, ICS, an older function). */
+export type ProviderFetch = Record<string, unknown>[] | ProviderChanges;
