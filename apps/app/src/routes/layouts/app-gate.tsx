@@ -53,7 +53,7 @@ function useBillingBootstrap() {
       const startTrial = async () => {
         const done = await ensureTrial(accessToken);
         // Remember only a 2xx: a failed start is asked again on the next launch.
-        if (!done || cancelled) return;
+        if (!done) return;
         try {
           window.localStorage.setItem(key, "1");
         } catch {
