@@ -288,16 +288,20 @@ function eventsUrl(calendarId: string, suffix = ""): URL {
   );
 }
 
-/** A fresh token: every event since timeMin, masters only, the items discarded. */
-async function mintGoogleSyncToken(accessToken: string, calendarId: string, timeMin: string): Promise<string> {
+/** A fresh token: every event since timeMin, masters and one-offs (no expansion). */
+async function mintGoogleSyncToken(
+  accessToken: string,
+  calendarId: string,
+  timeMin: string,
+): Promise<{ token: string; items: Record<string, unknown>[] }> {
   const url = eventsUrl(calendarId);
   url.searchParams.set("singleEvents", "false");
   url.searchParams.set("showDeleted", "true");
   url.searchParams.set("maxResults", "2500");
   url.searchParams.set("timeMin", timeMin);
-  const { nextSyncToken } = await readAllPages(accessToken, url);
+  const { items, nextSyncToken } = await readAllPages(accessToken, url);
   if (!nextSyncToken) throw new Error("google_no_sync_token");
-  return nextSyncToken;
+  return { token: nextSyncToken, items };
 }
 
 /** One repeat's instances inside a range (a changed series, re-read whole). */
@@ -322,6 +326,21 @@ function idOf(item: Record<string, unknown>): string | null {
   return typeof item.id === "string" && item.id ? item.id : null;
 }
 
+/** The cursor's own feed, or null when Google forgot the token (410). */
+async function drainGoogle(
+  accessToken: string,
+  calendarId: string,
+  tag: string,
+  entry: FeedCursorEntry,
+): Promise<CalendarFeed | null> {
+  try {
+    return await googleChanges(accessToken, calendarId, tag, entry);
+  } catch (err) {
+    if (err instanceof GoogleSyncTokenGone) return null;
+    throw err;
+  }
+}
+
 /**
  * One Google calendar's changes for the sync: the change feed when the cursor
  * covers the window, else one full snapshot. Events come tagged `calendarId: tag`.
@@ -334,33 +353,56 @@ export async function googleCalendarFeed(input: {
   entry: FeedCursorEntry | null;
 }): Promise<CalendarFeed> {
   const { accessToken, calendarId, tag, window, entry } = input;
-  if (coversWindow(entry, window)) {
-    try {
-      return await googleChanges(accessToken, calendarId, tag, entry);
-    } catch (err) {
-      if (!(err instanceof GoogleSyncTokenGone)) throw err;
-      // Expired or invalidated: one full snapshot, as Macro's needs_full_rebuild.
-    }
-  }
-  const range = snapshotRange(window);
+  // A window the cursor no longer covers still drains its feed first, so an
+  // event moved out of the new snapshot's range since is mirrored, not missed.
+  // A 410 means one full snapshot, as Macro's needs_full_rebuild.
+  const drained = entry ? await drainGoogle(accessToken, calendarId, tag, entry) : null;
+  if (drained && coversWindow(entry, window)) return drained;
+  return googleSnapshot(accessToken, calendarId, tag, snapshotRange(window), drained);
+}
+
+async function googleSnapshot(
+  accessToken: string,
+  calendarId: string,
+  tag: string,
+  range: FeedWindow,
+  drained: CalendarFeed | null,
+): Promise<CalendarFeed> {
   // Token first: a change between the two reads is replayed by the next feed.
-  const token = await mintGoogleSyncToken(accessToken, calendarId, range.timeMin);
+  const minted = await mintGoogleSyncToken(accessToken, calendarId, range.timeMin);
   const items = await listGoogleEvents({ accessToken, calendarId, ...range });
   const feed: CalendarFeed = {
-    events: [],
-    removed: [],
-    scopes: [{ calendarId: tag, timeMin: range.timeMin, timeMax: range.timeMax }],
-    entry: { token, timeMin: range.timeMin, timeMax: range.timeMax },
+    events: drained?.events ?? [],
+    removed: drained?.removed ?? [],
+    scopes: [...(drained?.scopes ?? []), { calendarId: tag, ...range }],
+    entry: { token: minted.token, ...range },
   };
-  for (const item of items) addItem(feed, item, tag);
+  const listed = new Set<string>();
+  for (const item of items) {
+    const id = idOf(item);
+    if (id) listed.add(id);
+    addItem(feed, item, tag);
+  }
+  // One-offs the token read found past the range (a booking moved beyond it):
+  // mirrored with their times, so the snapshot's scope never reads them as gone.
+  for (const item of minted.items) {
+    const id = idOf(item);
+    if (id && !repeats(item) && !listed.has(id) && !isCancelled(item)) {
+      feed.events.push({ ...item, calendarId: tag });
+    }
+  }
   return feed;
+}
+
+function repeats(item: Record<string, unknown>): boolean {
+  return Array.isArray(item.recurrence) && item.recurrence.length > 0;
 }
 
 /** A cancelled item is a removal; anything else an event to mirror. */
 function addItem(feed: CalendarFeed, item: Record<string, unknown>, tag: string): void {
   const id = idOf(item);
   if (isCancelled(item)) {
-    if (id) feed.removed.push(id);
+    if (id) feed.removed.push({ calendarId: tag, id });
     return;
   }
   feed.events.push({ ...item, calendarId: tag });
@@ -383,8 +425,7 @@ async function googleChanges(
   const feed: CalendarFeed = { events: [], removed: [], scopes: [], entry: { ...range, token: nextSyncToken } };
   for (const item of items) {
     const id = idOf(item);
-    const repeats = Array.isArray(item.recurrence) && item.recurrence.length > 0;
-    if (id && repeats && !isCancelled(item)) {
+    if (id && repeats(item) && !isCancelled(item)) {
       // A changed repeat: its instances in the range, read whole, so an
       // instance it no longer has is inferred gone only within this series.
       for (const instance of await listGoogleInstances(accessToken, calendarId, id, range)) {

@@ -115,7 +115,7 @@ function calendarAccountRowToModel(raw: unknown): CalendarAccountModel {
     lastSyncAt: r.last_sync_at ?? null,
     status: r.status ?? "ok",
     syncToken: r.sync_token ?? null,
-    providerCursor: (r as { provider_cursor?: string | null }).provider_cursor ?? null,
+    providerCursor: r.provider_cursor ?? null,
     deletedAt: r.deleted_at ?? null,
     readOnly: r.read_only ?? false,
     busyDefault: r.busy_default ?? true,

@@ -172,7 +172,10 @@ describe("a change feed tombstones only what the provider reports gone", () => {
   it("sends the stored cursor, applies cancellations, and stores the next cursor after the mirror", async () => {
     const { runtime, fetchExternalEvents, mirrorEvents, setAccountCursor, calls } = fakeRuntime({
       events: [google("moved-far", 300)],
-      removed: ["cancelled-one", "cancelled-series"],
+      removed: [
+        { calendarId: CAL, id: "cancelled-one" },
+        { calendarId: CAL, id: "cancelled-series" },
+      ],
       scopes: [],
       cursor: "cursor-2",
     });
@@ -207,11 +210,33 @@ describe("a change feed tombstones only what the provider reports gone", () => {
   it("never tombstones an event the feed both cancels and still sends (moved between calendars)", async () => {
     const { runtime, mirrorEvents } = fakeRuntime({
       events: [google("hopped", 2, { calendarId: "google:robin.hale@gmail.com:family" })],
-      removed: ["hopped"],
+      removed: [{ calendarId: CAL, id: "hopped" }],
       scopes: [],
       cursor: "cursor-2",
     });
     await runSync(runtime, [mirrored("hopped", 2)], { ...account, providerCursor: "cursor-1" });
+    expect(deletedOf(mirrorEvents)).toEqual([]);
+  });
+
+  it("never tombstones the copy on another calendar when Google cancels the same id on one", async () => {
+    const family = "google:robin.hale@gmail.com:family";
+    const { runtime, mirrorEvents } = fakeRuntime({
+      events: [],
+      removed: [
+        { calendarId: family, id: "shared-meeting" },
+        { calendarId: family, id: "shared-series" },
+      ],
+      scopes: [],
+      cursor: "cursor-2",
+    });
+    await runSync(
+      runtime,
+      [
+        mirrored("shared-meeting", 2),
+        mirrored("shared-series_20261210T090000Z", 9, { externalSeriesId: "shared-series" }),
+      ],
+      { ...account, providerCursor: "cursor-1" },
+    );
     expect(deletedOf(mirrorEvents)).toEqual([]);
   });
 

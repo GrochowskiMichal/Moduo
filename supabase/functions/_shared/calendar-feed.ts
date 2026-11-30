@@ -25,10 +25,17 @@ export type FeedCursorEntry = { token: string; timeMin: string; timeMax: string 
  */
 export type FeedScope = { calendarId: string; seriesId?: string; timeMin: string; timeMax: string };
 
+/**
+ * An event the provider says is gone, on the calendar that said so: Google reuses
+ * one event id across the calendars of a login, so a cancellation on one never
+ * removes the copy on another.
+ */
+export type FeedRemoval = { calendarId: string; id: string };
+
 /** One calendar's answer. `entry` null: nothing to carry on from (a bounded snapshot). */
 export type CalendarFeed = {
   events: Record<string, unknown>[];
-  removed: string[];
+  removed: FeedRemoval[];
   scopes: FeedScope[];
   entry: FeedCursorEntry | null;
 };
@@ -36,7 +43,7 @@ export type CalendarFeed = {
 /** The `events` answer for a request that sent `cursor` (the app's ProviderChanges). */
 export type FeedAnswer = {
   events: Record<string, unknown>[];
-  removed: string[];
+  removed: FeedRemoval[];
   scopes: FeedScope[];
   cursor: string | null;
 };

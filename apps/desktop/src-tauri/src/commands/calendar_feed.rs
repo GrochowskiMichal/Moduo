@@ -45,12 +45,20 @@ pub struct FeedScope {
     pub time_max: String,
 }
 
+/// An event Graph says is gone, on the calendar that said so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedRemoval {
+    pub calendar_id: String,
+    pub id: String,
+}
+
 /// The app's `ProviderChanges`.
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedAnswer {
     pub events: Vec<Value>,
-    pub removed: Vec<String>,
+    pub removed: Vec<FeedRemoval>,
     pub scopes: Vec<FeedScope>,
     pub cursor: Option<String>,
 }
@@ -113,7 +121,10 @@ pub fn snapshot_range(time_min: DateTime<Utc>, time_max: DateTime<Utc>) -> (Stri
 
 /// Whether a cursor's range still covers the window, so its delta round is enough.
 pub fn covers(entry: &CursorEntry, time_min: DateTime<Utc>, time_max: DateTime<Utc>) -> bool {
-    match (parse_instant(&entry.time_min), parse_instant(&entry.time_max)) {
+    match (
+        parse_instant(&entry.time_min),
+        parse_instant(&entry.time_max),
+    ) {
         (Some(min), Some(max)) => min <= time_min && max >= time_max,
         _ => false,
     }
@@ -183,7 +194,11 @@ async fn delta_round(
             .cloned()
             .unwrap_or_default()
         {
-            let Some(id) = item.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+            let Some(id) = item
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             if item.get("@removed").is_some_and(|v| !v.is_null()) {
@@ -207,17 +222,21 @@ async fn delta_round(
         }
     }
     // A round cut short must never read as complete.
-    Err(DeltaError::Failed("calendar_feed_too_large:microsoft_delta".into()))
+    Err(DeltaError::Failed(
+        "calendar_feed_too_large:microsoft_delta".into(),
+    ))
 }
 
-/// One event read back by id; None when Graph no longer has it.
+/// One event read back on its calendar; None when Graph no longer has it there.
 async fn event_or_none(
     client: &reqwest::Client,
     access_token: &str,
+    cal_id: &str,
     id: &str,
 ) -> Result<Option<Value>, String> {
     let url = format!(
-        "{GRAPH}/me/events/{}?$select={EVENT_FIELDS}",
+        "{GRAPH}/me/calendars/{}/events/{}?$select={EVENT_FIELDS}",
+        urlencoding_component(cal_id),
         urlencoding_component(id)
     );
     let resp = client
@@ -259,6 +278,29 @@ fn tagged(mut event: Value, tag: &str) -> Value {
     event
 }
 
+/// A new delta round over the snapshot range.
+async fn snapshot_round(
+    client: &reqwest::Client,
+    access_token: &str,
+    cal_id: &str,
+    min: &str,
+    max: &str,
+) -> Result<Round, String> {
+    let mut url = reqwest::Url::parse(&format!(
+        "{GRAPH}/me/calendars/{}/calendarView/delta",
+        urlencoding_component(cal_id)
+    ))
+    .map_err(|e| format!("microsoft_delta_url:{e}"))?;
+    url.query_pairs_mut()
+        .append_pair("startDateTime", min)
+        .append_pair("endDateTime", max);
+    match delta_round(client, access_token, url.to_string()).await {
+        Ok(r) => Ok(r),
+        Err(DeltaError::Gone) => Err("microsoft_delta_gone".into()),
+        Err(DeltaError::Failed(e)) => Err(e),
+    }
+}
+
 /// Every calendar of one Outlook login, as one answer for the sync.
 pub async fn outlook_changes(
     client: &reqwest::Client,
@@ -276,55 +318,53 @@ pub async fn outlook_changes(
     for cal_id in calendar_ids {
         let tag = format!("{account_id}:{cal_id}");
         listed.insert(tag.clone());
-        let mut round = None;
-        let mut range = None;
-        if let Some(entry) = previous
-            .get(&tag)
-            .filter(|e| covers(e, time_min, time_max) && on_graph(&e.token))
-        {
-            match delta_round(client, access_token, entry.token.clone()).await {
-                Ok(r) => {
-                    round = Some(r);
-                    range = Some((entry.time_min.clone(), entry.time_max.clone()));
-                }
-                Err(DeltaError::Gone) => {}
-                Err(DeltaError::Failed(e)) => return Err(e),
-            }
-        }
-        let round = match round {
-            Some(r) => r,
-            None => {
-                let (min, max) = snapshot_range(time_min, time_max);
-                let mut url = reqwest::Url::parse(&format!(
-                    "{GRAPH}/me/calendars/{}/calendarView/delta",
-                    urlencoding_component(&cal_id)
-                ))
-                .map_err(|e| format!("microsoft_delta_url:{e}"))?;
-                url.query_pairs_mut()
-                    .append_pair("startDateTime", &min)
-                    .append_pair("endDateTime", &max);
-                let r = match delta_round(client, access_token, url.to_string()).await {
-                    Ok(r) => r,
-                    Err(DeltaError::Gone) => return Err("microsoft_delta_gone".into()),
-                    Err(DeltaError::Failed(e)) => return Err(e),
-                };
-                answer.scopes.push(FeedScope {
-                    calendar_id: tag.clone(),
-                    time_min: min.clone(),
-                    time_max: max.clone(),
-                });
-                range = Some((min, max));
-                r
-            }
+        let entry = previous.get(&tag).filter(|e| on_graph(&e.token));
+        // A window the cursor no longer covers still drains its round first, so
+        // an event moved out of the new snapshot's range since is read back.
+        let drained = match entry {
+            Some(e) => match delta_round(client, access_token, e.token.clone()).await {
+                Ok(r) => Some(r),
+                Err(DeltaError::Gone) => None,
+                Err(DeltaError::Failed(err)) => return Err(err),
+            },
+            None => None,
         };
-        let (min, max) = range.unwrap_or_default();
+        let incremental = drained.is_some() && entry.is_some_and(|e| covers(e, time_min, time_max));
+        let (min, max, round) = if incremental {
+            let e = entry.expect("incremental has an entry");
+            (
+                e.time_min.clone(),
+                e.time_max.clone(),
+                drained.expect("incremental has a round"),
+            )
+        } else {
+            let (min, max) = snapshot_range(time_min, time_max);
+            let snapshot = snapshot_round(client, access_token, &cal_id, &min, &max).await?;
+            answer.scopes.push(FeedScope {
+                calendar_id: tag.clone(),
+                time_min: min.clone(),
+                time_max: max.clone(),
+            });
+            let round = match drained {
+                Some(old) => Round {
+                    items: old.items.into_iter().chain(snapshot.items).collect(),
+                    removed: old.removed.into_iter().chain(snapshot.removed).collect(),
+                    delta_link: snapshot.delta_link,
+                },
+                None => snapshot,
+            };
+            (min, max, round)
+        };
         for item in round.items {
             answer.events.push(tagged(item, &tag));
         }
         for id in round.removed {
-            match event_or_none(client, access_token, &id).await? {
+            match event_or_none(client, access_token, &cal_id, &id).await? {
                 Some(still) => answer.events.push(tagged(still, &tag)),
-                None => answer.removed.push(id),
+                None => answer.removed.push(FeedRemoval {
+                    calendar_id: tag.clone(),
+                    id,
+                }),
             }
         }
         next.insert(
@@ -372,12 +412,10 @@ mod tests {
         assert!(read_cursor(None).is_empty());
         assert!(read_cursor(Some("not json")).is_empty());
         assert!(read_cursor(Some(r#"{"v":2,"calendars":{}}"#)).is_empty());
-        assert!(
-            read_cursor(Some(
-                r#"{"v":1,"calendars":{"x":{"token":"","timeMin":"a","timeMax":"b"}}}"#
-            ))
-            .is_empty()
-        );
+        assert!(read_cursor(Some(
+            r#"{"v":1,"calendars":{"x":{"token":"","timeMin":"a","timeMax":"b"}}}"#
+        ))
+        .is_empty());
         assert_eq!(write_cursor(BTreeMap::new()), None);
     }
 
@@ -398,14 +436,28 @@ mod tests {
             time_min: min,
             time_max: max,
         };
-        assert!(covers(&entry, at("2026-11-20T00:00:00Z"), at("2027-04-19T00:00:00Z")));
-        assert!(!covers(&entry, at("2026-12-15T00:00:00Z"), at("2027-05-14T00:00:00Z")));
-        assert!(!covers(&entry, at("2026-10-01T00:00:00Z"), at("2027-03-01T00:00:00Z")));
+        assert!(covers(
+            &entry,
+            at("2026-11-20T00:00:00Z"),
+            at("2027-04-19T00:00:00Z")
+        ));
+        assert!(!covers(
+            &entry,
+            at("2026-12-15T00:00:00Z"),
+            at("2027-05-14T00:00:00Z")
+        ));
+        assert!(!covers(
+            &entry,
+            at("2026-10-01T00:00:00Z"),
+            at("2027-03-01T00:00:00Z")
+        ));
     }
 
     #[test]
     fn links_off_graph_are_never_followed() {
-        assert!(on_graph("https://graph.microsoft.com/v1.0/me/calendarView/delta"));
+        assert!(on_graph(
+            "https://graph.microsoft.com/v1.0/me/calendarView/delta"
+        ));
         assert!(!on_graph("https://graph.microsoft.com.evil.example/v1.0/x"));
         assert!(!on_graph("https://evil.example/delta"));
     }

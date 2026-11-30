@@ -278,7 +278,7 @@ export const tauriRuntime: ModuoRuntime = {
           });
         } catch (err) {
           // A shell older than NATIVE_API 4 has no such command: read the window's list.
-          if (!String(err).includes("not found")) throw err;
+          if (!String(err).includes("calendar_outlook_changes_sync not found")) throw err;
         }
       }
       const events = await invoke<Record<string, unknown>[]>("calendar_outlook_events_sync", {

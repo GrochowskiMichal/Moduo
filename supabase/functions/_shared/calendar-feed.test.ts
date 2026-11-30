@@ -62,7 +62,17 @@ describe("Google", () => {
     const seen = stubFetch((url) => {
       if (!list(url)) return null;
       if (url.searchParams.get("singleEvents") === "false") {
-        return { body: { items: [gEvent("ignored-master", "2026-12-02T09:00:00Z")], nextSyncToken: "token-1" } };
+        return {
+          body: {
+            items: [
+              gEvent("standup", "2026-01-05T09:00:00Z", { recurrence: ["RRULE:FREQ=DAILY"] }),
+              gEvent("meeting", "2026-12-02T09:00:00Z"),
+              // A booking moved past the snapshot range: still there, so mirrored.
+              gEvent("booking-moved-far", "2027-09-01T09:00:00Z"),
+            ],
+            nextSyncToken: "token-1",
+          },
+        };
       }
       return {
         body: {
@@ -83,9 +93,9 @@ describe("Google", () => {
     // The token comes first: a change between the two reads is replayed next time.
     expect(seen.indexOf(tokenCall)).toBe(0);
 
-    expect(feed.events.map((e) => e.id)).toEqual(["meeting"]);
-    expect(feed.events[0].calendarId).toBe(TAG);
-    expect(feed.removed).toEqual(["gone_20261203"]);
+    expect(feed.events.map((e) => e.id)).toEqual(["meeting", "booking-moved-far"]);
+    expect(feed.events.every((e) => e.calendarId === TAG)).toBe(true);
+    expect(feed.removed).toEqual([{ calendarId: TAG, id: "gone_20261203" }]);
     expect(feed.scopes).toEqual([{ calendarId: TAG, timeMin: WINDOW.timeMin, timeMax: SNAPSHOT_MAX }]);
     expect(feed.entry).toEqual({ token: "token-1", timeMin: WINDOW.timeMin, timeMax: SNAPSHOT_MAX });
   });
@@ -122,7 +132,7 @@ describe("Google", () => {
     expect(instances.searchParams.get("timeMax")).toBe(entry.timeMax);
 
     expect(feed.events.map((e) => e.id).sort()).toEqual(["moved-far", "standup_20261203T090000Z"]);
-    expect(feed.removed).toEqual(["cancelled-one"]);
+    expect(feed.removed).toEqual([{ calendarId: TAG, id: "cancelled-one" }]);
     expect(feed.scopes).toEqual([{ calendarId: TAG, seriesId: "standup", timeMin: entry.timeMin, timeMax: entry.timeMax }]);
     expect(feed.entry).toEqual({ ...entry, token: "token-2" });
   });
@@ -140,16 +150,21 @@ describe("Google", () => {
     expect(feed.scopes).toEqual([{ calendarId: TAG, timeMin: WINDOW.timeMin, timeMax: SNAPSHOT_MAX }]);
   });
 
-  it("rebuilds when the sync window has moved past the range the token was taken for", async () => {
+  it("rebuilds when the sync window has moved past the token's range, after draining the old feed", async () => {
     const entry = { token: "old", timeMin: "2026-08-01T00:00:00.000Z", timeMax: "2027-01-01T00:00:00.000Z" };
     const seen = stubFetch((url) => {
       if (!list(url)) return null;
+      if (url.searchParams.get("syncToken") === "old") {
+        return { body: { items: [gEvent("moved-just-now", "2027-08-01T09:00:00Z")], nextSyncToken: "drained" } };
+      }
       if (url.searchParams.get("singleEvents") === "false") return { body: { items: [], nextSyncToken: "new" } };
       return { body: { items: [] } };
     });
     const feed = await googleCalendarFeed({ accessToken: "a", calendarId: "work", tag: TAG, window: WINDOW, entry });
-    expect(seen.some((u) => u.searchParams.has("syncToken"))).toBe(false);
-    expect(feed.entry?.token).toBe("new");
+    expect(seen[0].searchParams.get("syncToken")).toBe("old");
+    expect(feed.events.map((e) => e.id)).toEqual(["moved-just-now"]);
+    expect(feed.entry).toEqual({ token: "new", timeMin: WINDOW.timeMin, timeMax: SNAPSHOT_MAX });
+    expect(feed.scopes).toEqual([{ calendarId: TAG, timeMin: WINDOW.timeMin, timeMax: SNAPSHOT_MAX }]);
   });
 
   it("fails rather than answer a partial snapshot when Google fails mid-way", async () => {
@@ -198,14 +213,14 @@ describe("Microsoft", () => {
               },
             }
           : null,
-      (url) => (url.pathname.endsWith("/me/events/deleted") ? { status: 404, body: { error: { code: "ErrorItemNotFound" } } } : null),
+      (url) => (url.pathname.endsWith("/me/calendars/cal-1/events/deleted") ? { status: 404, body: { error: { code: "ErrorItemNotFound" } } } : null),
       (url) =>
-        url.pathname.endsWith("/me/events/moved-out")
+        url.pathname.endsWith("/me/calendars/cal-1/events/moved-out")
           ? { body: { id: "moved-out", subject: "Booked", start: { dateTime: "2027-09-01T09:00:00" } } }
           : null,
     );
     const feed = await microsoftCalendarFeed({ accessToken: "a", calendarId: "cal-1", tag: MTAG, window: WINDOW, entry });
-    expect(feed.removed).toEqual(["deleted"]);
+    expect(feed.removed).toEqual([{ calendarId: MTAG, id: "deleted" }]);
     expect(feed.events.map((e) => e.id)).toEqual(["moved-out"]);
     expect(feed.events[0].calendarId).toBe(MTAG);
     expect(feed.scopes).toEqual([]);

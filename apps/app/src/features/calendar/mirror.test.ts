@@ -201,11 +201,28 @@ describe("mirror — batch + deletion diff", () => {
           at("standup_1", "2026-12-01", { externalSeriesId: "standup" }),
         ],
         present,
-        removed: ["standup"],
+        removed: [
+          { calendarId: "cal", id: "standup" },
+          // The same id on another calendar of the login: not this copy.
+          { calendarId: "other-cal", id: "a" },
+          { calendarId: "other-cal", id: "after" },
+        ],
         scopes: [scope],
         keep,
       }).sort(),
     ).toEqual(["b", "standup_1"]);
+  });
+
+  it("sends a removal the loaded list doesn't hold, by id", () => {
+    expect(
+      deletedExternalIds({
+        mirrored: [],
+        present: [],
+        removed: [{ calendarId: "cal", id: "far-future" }],
+        scopes: [],
+        keep: { ids: new Set(), series: new Set() },
+      }),
+    ).toEqual(["far-future"]);
   });
 });
 

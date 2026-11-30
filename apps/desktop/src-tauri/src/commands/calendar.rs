@@ -581,32 +581,42 @@ pub async fn calendar_outlook_changes_sync(
     }
     let access_token = calendar_access_token(&state, "microsoft", &account_id).await?;
     let client = reqwest::Client::new();
-    let calendars = client
-        .get("https://graph.microsoft.com/v1.0/me/calendars?$select=id")
-        .bearer_auth(&access_token)
-        .send()
-        .await
-        .map_err(|e| format!("microsoft_calendars_request_failed:{e}"))?;
-    if !calendars.status().is_success() {
-        let body = calendars.text().await.unwrap_or_default();
-        return Err(format!("microsoft_calendars_failed:{body}"));
+    // Every page: a calendar missing from the list would read as removed.
+    let mut calendar_ids: Vec<String> = Vec::new();
+    let mut next = Some("https://graph.microsoft.com/v1.0/me/calendars?$select=id".to_string());
+    while let Some(url) = next.take() {
+        let resp = client
+            .get(&url)
+            .bearer_auth(&access_token)
+            .send()
+            .await
+            .map_err(|e| format!("microsoft_calendars_request_failed:{e}"))?;
+        if !resp.status().is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("microsoft_calendars_failed:{body}"));
+        }
+        let page = resp
+            .json::<serde_json::Value>()
+            .await
+            .map_err(|e| format!("microsoft_calendars_parse_failed:{e}"))?;
+        if let Some(items) = page.get("value").and_then(|v| v.as_array()) {
+            calendar_ids.extend(
+                items
+                    .iter()
+                    .filter_map(|item| item.get("id").and_then(|v| v.as_str()))
+                    .filter(|v| !v.trim().is_empty())
+                    .map(str::to_string),
+            );
+        }
+        next = page
+            .get("@odata.nextLink")
+            .and_then(|v| v.as_str())
+            .filter(|link| link.starts_with("https://graph.microsoft.com/v1.0/"))
+            .map(str::to_string);
+        if calendar_ids.len() > 10_000 {
+            return Err("microsoft_calendars_too_many".into());
+        }
     }
-    let list = calendars
-        .json::<serde_json::Value>()
-        .await
-        .map_err(|e| format!("microsoft_calendars_parse_failed:{e}"))?;
-    let calendar_ids: Vec<String> = list
-        .get("value")
-        .and_then(|v| v.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("id").and_then(|v| v.as_str()))
-                .filter(|v| !v.trim().is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
     super::calendar_feed::outlook_changes(
         &client,
         &access_token,

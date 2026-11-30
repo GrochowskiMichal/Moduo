@@ -351,22 +351,32 @@ function kept(id: string, keep: MirrorKeep): boolean {
 export function deletedExternalIds(input: {
   mirrored: MirroredRef[];
   present: CalendarMirrorEventInput[];
-  removed: string[];
+  /** Gone at the provider, per calendar (Google reuses an id across a login's calendars). */
+  removed: { calendarId: string; id: string }[];
   scopes: SnapshotScope[];
   keep: MirrorKeep;
 }): string[] {
   const present = new Set(input.present.map((e) => e.externalEventId));
-  const removed = new Set(input.removed);
+  const removed = new Set(input.removed.map((r) => JSON.stringify([r.calendarId, r.id])));
+  const isRemoved = (calendarId: string, id: string | null | undefined) =>
+    Boolean(id) && removed.has(JSON.stringify([calendarId, id]));
   const out = new Set<string>();
   for (const event of input.mirrored) {
     const id = event.externalEventId;
     if (!id || present.has(id)) continue;
-    if (removed.has(id) || (event.externalSeriesId && removed.has(event.externalSeriesId))) {
+    if (isRemoved(event.calendarId, id) || isRemoved(event.calendarId, event.externalSeriesId)) {
       out.add(id);
       continue;
     }
     if (kept(id, input.keep)) continue;
     if (input.scopes.some((scope) => inScope(event, scope))) out.add(id);
+  }
+  // A removal the loaded list doesn't hold (past its window or cap) still goes
+  // to the op by id: the cursor moves past it, so no later sync would see it.
+  // A repeat's own id names no row (the mirror keeps instances): matched above.
+  const loaded = new Set(input.mirrored.flatMap((e) => [e.externalEventId, e.externalSeriesId]));
+  for (const r of input.removed) {
+    if (!loaded.has(r.id) && !present.has(r.id)) out.add(r.id);
   }
   return [...out];
 }

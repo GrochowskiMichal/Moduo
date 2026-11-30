@@ -30,8 +30,9 @@ BEGIN
   PERFORM public.calendar_op__guard(p_workspace_id);
   -- Only the connecting user syncs an account (calendar_op_mirror_events checks
   -- the same); a removed account keeps no cursor to carry on from.
+  -- An oversized cursor isn't kept: the next sync takes a full snapshot instead.
   UPDATE public.calendar_accounts
-     SET provider_cursor = NULLIF(p_cursor, '')
+     SET provider_cursor = CASE WHEN length(p_cursor) <= 262144 THEN NULLIF(p_cursor, '') END
    WHERE id = p_account_id
      AND workspace_id = p_workspace_id
      AND owner_id = auth.uid()

@@ -302,8 +302,11 @@ export type ProviderScope = {
 export type ProviderChanges = {
   /** Events to mirror, each tagged with its `calendarId`. */
   events: Record<string, unknown>[];
-  /** Ids the provider says are gone; a repeat's id also retires its instances. */
-  removed: string[];
+  /**
+   * What the provider says is gone, on the calendar that said so (Google reuses
+   * one id across a login's calendars); a repeat's id also retires its instances.
+   */
+  removed: { calendarId: string; id: string }[];
   /** What was enumerated whole; empty for a pure change read. */
   scopes: ProviderScope[];
   /** The cursor to store after the mirror; null = none (the next sync takes a full snapshot). */

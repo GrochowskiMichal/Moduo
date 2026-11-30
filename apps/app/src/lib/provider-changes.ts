@@ -30,7 +30,13 @@ export function readProviderChanges(payload: unknown): ProviderChanges | null {
     events: p.events.filter(
       (e): e is Record<string, unknown> => Boolean(e) && typeof e === "object",
     ),
-    removed: p.removed.filter((id): id is string => typeof id === "string" && id.length > 0),
+    // A removal it can't read is dropped: never deleting is the safe side.
+    removed: p.removed.flatMap((raw) => {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      return typeof r.calendarId === "string" && typeof r.id === "string" && r.id
+        ? [{ calendarId: r.calendarId, id: r.id }]
+        : [];
+    }),
     scopes,
     cursor: typeof p.cursor === "string" && p.cursor ? p.cursor : null,
   };

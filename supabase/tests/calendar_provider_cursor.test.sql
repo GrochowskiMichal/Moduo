@@ -35,6 +35,9 @@ BEGIN
   PERFORM test.as_user('O', pg_temp.store('AR', '{"v":1}'));
   PERFORM test.ok(pg_temp.cursor_of('AR') IS NULL, 'a removed account keeps no cursor');
 
+  PERFORM test.as_user('O', pg_temp.store('AO', repeat('x', 262145)));
+  PERFORM test.ok(pg_temp.cursor_of('AO') IS NULL, 'an oversized cursor is not kept');
+
   PERFORM test.as_user('O', pg_temp.store('AO', NULL));
   PERFORM test.ok(pg_temp.cursor_of('AO') IS NULL, 'null clears it (the next sync takes a full snapshot)');
 
