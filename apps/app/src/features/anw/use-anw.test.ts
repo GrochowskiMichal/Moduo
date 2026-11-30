@@ -119,7 +119,13 @@ describe("useAnw", () => {
       createElement(WorkspaceContext.Provider, { value }, children);
 
   it("reads the workspace's switch; no D.I. yet", () => {
-    expect(renderHook(() => useAnw(), { wrapper: within(on) }).result.current).toEqual({ enabled: true, myDi: null });
-    expect(renderHook(() => useAnw(), { wrapper: within(off) }).result.current).toEqual({ enabled: false, myDi: null });
+    expect(renderHook(() => useAnw(), { wrapper: within(on) }).result.current).toEqual({
+      enabled: true,
+      myDi: null,
+    });
+    expect(renderHook(() => useAnw(), { wrapper: within(off) }).result.current).toEqual({
+      enabled: false,
+      myDi: null,
+    });
   });
 });

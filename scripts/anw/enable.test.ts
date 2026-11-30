@@ -11,7 +11,9 @@ const WS = "11111111-2222-4333-8444-555555555555";
 type Call = { table?: string; fn?: string; op: string; args: unknown[] };
 
 /** A stand-in for the service-role supabase-js client that records every call. */
-function fakeClient(opts: { workspace?: { id: string; name: string } | null; hook?: "ok" | "missing" } = {}) {
+function fakeClient(
+  opts: { workspace?: { id: string; name: string } | null; hook?: "ok" | "missing" } = {},
+) {
   const calls: Call[] = [];
   const workspace = opts.workspace === undefined ? { id: WS, name: "Moduo team" } : opts.workspace;
   const builder = (table: string) => {
@@ -22,7 +24,21 @@ function fakeClient(opts: { workspace?: { id: string; name: string } | null; hoo
         calls.push({ table, op, args });
         return chain;
       };
-    for (const op of ["select", "eq", "is", "in", "neq", "match", "filter", "limit", "order", "upsert", "insert", "update", "delete"]) {
+    for (const op of [
+      "select",
+      "eq",
+      "is",
+      "in",
+      "neq",
+      "match",
+      "filter",
+      "limit",
+      "order",
+      "upsert",
+      "insert",
+      "update",
+      "delete",
+    ]) {
       chain[op] = record(op);
     }
     const answer = () =>
@@ -35,6 +51,7 @@ function fakeClient(opts: { workspace?: { id: string; name: string } | null; hoo
       calls.push({ table, op: "single", args: [] });
       return Promise.resolve(answer());
     };
+    // eslint-disable-next-line unicorn/no-thenable -- a fake supabase-js query builder is awaited like the real one
     chain.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
       Promise.resolve(answer()).then(resolve, reject);
     return chain;
@@ -46,7 +63,10 @@ function fakeClient(opts: { workspace?: { id: string; name: string } | null; hoo
       if (fn === "anw__enable_workspace" && (opts.hook ?? "missing") === "missing") {
         return Promise.resolve({
           data: null,
-          error: { code: "PGRST202", message: "Could not find the function public.anw__enable_workspace" },
+          error: {
+            code: "PGRST202",
+            message: "Could not find the function public.anw__enable_workspace",
+          },
         });
       }
       return Promise.resolve({ data: null, error: null });
@@ -70,7 +90,12 @@ const filtersAfter = (calls: Call[], write: Call) =>
 describe("switchAnw", () => {
   it("enable and disable write one row and keep data", async () => {
     const on = fakeClient();
-    const enabled = await switchAnw({ client: on.client as never, workspaceId: WS, on: true, confirm: async () => true });
+    const enabled = await switchAnw({
+      client: on.client as never,
+      workspaceId: WS,
+      on: true,
+      confirm: async () => true,
+    });
     expect(enabled).toBe("enabled");
     const enableWrites = writesOf(on.calls);
     expect(enableWrites).toHaveLength(1);
@@ -82,7 +107,12 @@ describe("switchAnw", () => {
     expect(rows[0].feature).toBe("anw");
 
     const off = fakeClient();
-    const disabled = await switchAnw({ client: off.client as never, workspaceId: WS, on: false, confirm: async () => true });
+    const disabled = await switchAnw({
+      client: off.client as never,
+      workspaceId: WS,
+      on: false,
+      confirm: async () => true,
+    });
     expect(disabled).toBe("disabled");
     const disableWrites = writesOf(off.calls);
     // One delete, of the switch row only: scoped to this workspace and to 'anw'.
@@ -99,7 +129,12 @@ describe("switchAnw", () => {
   it("enabling runs the enable hook for the workspace, and goes on without it until it exists", async () => {
     const missing = fakeClient({ hook: "missing" });
     expect(
-      await switchAnw({ client: missing.client as never, workspaceId: WS, on: true, confirm: async () => true }),
+      await switchAnw({
+        client: missing.client as never,
+        workspaceId: WS,
+        on: true,
+        confirm: async () => true,
+      }),
     ).toBe("enabled");
     expect(missing.calls.filter((c) => c.op === "rpc")).toEqual([
       { fn: "anw__enable_workspace", op: "rpc", args: [{ p_workspace_id: WS }] },
@@ -107,7 +142,12 @@ describe("switchAnw", () => {
 
     const present = fakeClient({ hook: "ok" });
     expect(
-      await switchAnw({ client: present.client as never, workspaceId: WS, on: true, confirm: async () => true }),
+      await switchAnw({
+        client: present.client as never,
+        workspaceId: WS,
+        on: true,
+        confirm: async () => true,
+      }),
     ).toBe("enabled");
     // The row is written before the hook runs.
     const write = present.calls.findIndex((c) => c.op === "upsert" || c.op === "insert");
@@ -143,13 +183,15 @@ describe("switchAnw", () => {
       asked++;
       return true;
     };
-    await expect(switchAnw({ client: bad.client as never, workspaceId: "not-a-uuid", on: true, confirm })).rejects.toThrow();
+    await expect(
+      switchAnw({ client: bad.client as never, workspaceId: "not-a-uuid", on: true, confirm }),
+    ).rejects.toThrow();
     expect(bad.calls).toEqual([]);
 
     const unknown = fakeClient({ workspace: null });
-    await expect(switchAnw({ client: unknown.client as never, workspaceId: WS, on: true, confirm })).rejects.toThrow(
-      /workspace/i,
-    );
+    await expect(
+      switchAnw({ client: unknown.client as never, workspaceId: WS, on: true, confirm }),
+    ).rejects.toThrow(/workspace/i);
     expect(writesOf(unknown.calls)).toEqual([]);
     expect(asked).toBe(0);
   });
