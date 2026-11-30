@@ -106,6 +106,14 @@ SELECT test.describe('E', 'T', '');
 SELECT test.ok(test.links('task', 'T', 'note', 'N2', 'manual') = 1, 'and clearing the text keeps the hand-made link');
 SELECT test.ok(test.links('task', 'T', 'note', 'N') = 0, 'clearing the text removes the mention link');
 
+-- A reference shown as code (a backtick fence or an inline span) links nothing.
+SELECT test.describe('E', 'T', E'```\n' || test.ref('note', 'N') || E'\n```\nand `' || test.ref('note', 'N2') || '`');
+SELECT test.ok(test.links('task', 'T', 'note', 'N', '*') = 0, 'a reference inside a fenced block links nothing');
+SELECT test.ok(test.links('task', 'T', 'note', 'N2', '*') = 1, 'nor one in an inline code span (only the hand-made link)');
+SELECT test.describe('E', 'T', E'\\`' || test.ref('note', 'N') || '`');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 1, 'an escaped backtick opens no span: that one links');
+SELECT test.describe('E', 'T', '');
+
 -- The connector's path (tasks_op_update_with, as E's key) is the same write.
 DO $$
 DECLARE

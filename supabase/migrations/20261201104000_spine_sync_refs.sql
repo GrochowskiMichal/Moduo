@@ -1,0 +1,196 @@
+-- macro-mention-refs-sync · Mention links follow the text that holds them.
+--
+-- A chip in a task's description or a note wrote its link once, from the
+-- client (executeMention, the typed-handle autolink, quick capture) or the
+-- connector (linkDescribed), and nothing removed it when the chip went, so a
+-- deleted reference left a backlink forever. Now the server owns them: every
+-- write of a task's description or a note's Markdown reads the moduo://
+-- references out of the stored text and replaces the source's links with
+-- origin 'mention' in the same transaction:
+--   * a reference with no live link between the two items is linked
+--     ('mentions', origin 'mention', created by the writer) when it is a live
+--     registered item in this workspace the writer can see
+--     (perm_can_see_entity); never a conversation or a message (Chat's own),
+--     never the item itself, never a page row (a note's child note);
+--   * a live 'mention' link from the source whose target is no longer in the
+--     text is soft-deleted, whoever wrote it;
+--   * links made any other way (manual, drag, ref, suggest) are never touched.
+-- Without an actor (a system write) nothing is added; removals still follow
+-- the text. Chat keeps its own rule (chat__link_mentions): a mention there is
+-- history.
+
+-- ── The references a stored text holds ─────────────────────────────────────
+-- The form description-markdown.ts (DESCRIPTION_LINK) and the Notes Markdown
+-- export write: [label](moduo://<type>/<uuid>) with an optional "link"/"chip"/
+-- "card" title. A task's handle or a date is not a uuid and is skipped. The
+-- connector's kind words map to registry types as its reachType does. A
+-- reference met twice comes back twice; spine__sync_refs dedupes.
+CREATE OR REPLACE FUNCTION public.spine__body_refs(p_body text)
+RETURNS TABLE (target_type text, target_id uuid)
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_line text;
+  v_fence integer := 0;  -- the open fence's backtick count, 0 outside one
+  v_open text;
+BEGIN
+  IF position('moduo://' IN coalesce(p_body, '')) = 0 THEN
+    RETURN;
+  END IF;
+  -- Line by line (never character by character): a reference inside a fenced
+  -- block or an inline code span is shown as code, so it links nothing, as
+  -- description-markdown.ts's codeRanges decides. Only backtick fences count.
+  FOREACH v_line IN ARRAY string_to_array(left(p_body, 200000), E'\n') LOOP
+    v_open := substring(v_line FROM '^[ \t]*(`{3,})');
+    IF v_fence > 0 THEN
+      IF v_open IS NOT NULL AND length(v_open) >= v_fence AND btrim(v_line) = v_open THEN
+        v_fence := 0;
+      END IF;
+      CONTINUE;
+    ELSIF v_open IS NOT NULL THEN
+      v_fence := length(v_open);
+      CONTINUE;
+    END IF;
+    IF position('moduo://' IN v_line) = 0 THEN
+      CONTINUE;
+    END IF;
+    -- An escaped backtick opens nothing; a span is a run to the next run as long.
+    v_line := regexp_replace(regexp_replace(v_line, '\\`', '', 'g'), '(`+)[^`]*\1', '', 'g');
+    RETURN QUERY
+      SELECT CASE m[1] WHEN 'project' THEN 'bucket' WHEN 'email' THEN 'email_thread' ELSE m[1] END,
+             m[2]::uuid
+        FROM regexp_matches(v_line,
+          '\[[^][\n]*\]\(moduo://([a-z][a-z_-]*)/([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})(?: "(?:link|chip|card)")?\)',
+          'g') AS m;
+  END LOOP;
+END;
+$$;
+
+-- ── Replace a source's mention links with what its text references ─────────
+CREATE OR REPLACE FUNCTION public.spine__sync_refs(
+  p_workspace_id uuid, p_source_type text, p_source_id uuid, p_body text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_actor uuid := public.perm_actor_id();
+  v_refs jsonb;
+BEGIN
+  SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('t', r.target_type, 'id', r.target_id)), '[]'::jsonb)
+    INTO v_refs FROM public.spine__body_refs(p_body) r;
+
+  -- Gone from the text: its mention link goes (soft delete, as links_op_delete).
+  UPDATE public.entity_links l SET deleted_at = now()
+   WHERE l.workspace_id = p_workspace_id
+     AND l.source_type = p_source_type AND l.source_id = p_source_id
+     AND l.origin = 'mention' AND l.deleted_at IS NULL
+     AND NOT v_refs @> jsonb_build_array(jsonb_build_object('t', l.target_type, 'id', l.target_id));
+
+  IF v_actor IS NULL OR jsonb_array_length(v_refs) = 0 THEN
+    RETURN;
+  END IF;
+  -- The link's source end must be registered (the FK); its own op normally did.
+  PERFORM public.entities_op_ensure(p_workspace_id, p_source_type, p_source_id, NULL, NULL);
+
+  INSERT INTO public.entity_links
+    (workspace_id, source_type, source_id, target_type, target_id, relation_kind, origin, created_by)
+  SELECT p_workspace_id, p_source_type, p_source_id, f.t, f.id, 'mentions', 'mention', v_actor
+    FROM jsonb_to_recordset(v_refs) AS f(t text, id uuid)
+   WHERE NOT (f.t = p_source_type AND f.id = p_source_id)
+     AND f.t NOT IN ('chat_channel', 'chat_message')
+     -- Linked already, any way round and of any kind: nothing to add.
+     AND NOT EXISTS (
+       SELECT 1 FROM public.entity_links x
+        WHERE x.workspace_id = p_workspace_id AND x.deleted_at IS NULL
+          AND x.pair_key = public.spine_pair_key(p_source_type, p_source_id, f.t, f.id))
+     -- A page under the note is its row, not a mention.
+     AND NOT (p_source_type = 'note' AND f.t = 'note' AND EXISTS (
+       SELECT 1 FROM public.notes c WHERE c.id = f.id AND c.parent_id = p_source_id))
+     AND EXISTS (
+       SELECT 1 FROM public.entities e
+        WHERE e.workspace_id = p_workspace_id AND e.entity_type = f.t
+          AND e.entity_id = f.id AND e.deleted_at IS NULL)
+     AND public.perm_can_see_entity(p_workspace_id, f.t, f.id)
+  ON CONFLICT (workspace_id, pair_key, relation_kind) WHERE deleted_at IS NULL
+  DO NOTHING;
+END;
+$$;
+
+COMMENT ON FUNCTION public.spine__sync_refs(uuid, text, uuid, text) IS
+  'Replaces the source''s origin-mention links with the moduo:// references its stored text holds (macro-mention-refs-sync).';
+
+-- ── Where the text is written ──────────────────────────────────────────────
+-- Triggers, so every writer is covered in the write's own transaction:
+-- tasks_op_create / tasks_op_update (and the _with ops, imports, restores and
+-- recurrence that go through them or the table), and every notes op that
+-- stores body_md (apply_updates, save_snapshot, seed_doc, import, duplicate).
+-- tasks_sync_refs sorts after tasks_registry_sync, which registers the task.
+CREATE OR REPLACE FUNCTION public.tasks__sync_refs()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.description IS NOT DISTINCT FROM OLD.description THEN
+    RETURN NULL;
+  END IF;
+  -- No reference before or after: nothing to do (most writes).
+  IF position('moduo://' IN coalesce(NEW.description, '')) = 0
+     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.description, '')) = 0) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM public.spine__sync_refs(NEW.workspace_id, 'task', NEW.id, NEW.description);
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS tasks_sync_refs ON public.tasks;
+CREATE TRIGGER tasks_sync_refs
+  AFTER INSERT OR UPDATE OF description ON public.tasks
+  FOR EACH ROW EXECUTE FUNCTION public.tasks__sync_refs();
+
+CREATE OR REPLACE FUNCTION public.note_bodies__sync_refs()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.body_md IS NOT DISTINCT FROM OLD.body_md THEN
+    RETURN NULL;
+  END IF;
+  IF position('moduo://' IN coalesce(NEW.body_md, '')) = 0
+     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.body_md, '')) = 0) THEN
+    RETURN NULL;
+  END IF;
+  PERFORM public.spine__sync_refs(NEW.workspace_id, 'note', NEW.note_id, NEW.body_md);
+  RETURN NULL;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS note_bodies_sync_refs ON public.note_bodies;
+CREATE TRIGGER note_bodies_sync_refs
+  AFTER INSERT OR UPDATE OF body_md ON public.note_bodies
+  FOR EACH ROW EXECUTE FUNCTION public.note_bodies__sync_refs();
+
+-- ── Grants: internal helpers, no client may call them ──────────────────────
+DO $do$
+DECLARE
+  fn text;
+BEGIN
+  FOREACH fn IN ARRAY ARRAY[
+    'spine__body_refs(text)',
+    'spine__sync_refs(uuid, text, uuid, text)',
+    'tasks__sync_refs()',
+    'note_bodies__sync_refs()'
+  ] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO service_role', fn);
+  END LOOP;
+END;
+$do$;

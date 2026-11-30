@@ -190,37 +190,6 @@ async function describeForWrite(
   return { markdown: guardMarkdownStart(out), refs };
 }
 
-/**
- * Link a task to what its description references, as quick capture does
- * (`mentions`, origin `mention`), through the links op. Only a key with Links
- * at Edit makes links; the references were checked by `describeForWrite`.
- * Quiet: the reference is in the text either way.
- */
-async function linkDescribed(
-  ctx: ToolContext,
-  taskId: string,
-  refs: ReadonlyArray<{ type: string; id: string }>,
-): Promise<void> {
-  if (!keyScopeAllows(ctx.key.scopes, "links", "edit")) return;
-  for (const ref of refs) {
-    if (ref.type === "task" && ref.id === taskId) continue;
-    try {
-      // An error comes back in the answer (not thrown) and is let go.
-      await ctx.db.rpc("links_op_create", {
-        p_workspace_id: ctx.key.workspaceId,
-        p_source_type: "task",
-        p_source_id: taskId,
-        p_target_type: ref.type,
-        p_target_id: ref.id,
-        p_relation_kind: "mentions",
-        p_origin: "mention",
-      });
-    } catch {
-      // Quiet, as above.
-    }
-  }
-}
-
 /** The fields tasks_create / tasks_update take, as the ops want them. */
 function taskFieldsFromArgs(args: Row): Row {
   const fields: Row = {};
@@ -1251,14 +1220,12 @@ export const tasksConnectorModule: ConnectorModule = {
         }));
         // A tag name new to the workspace became a tag with no colour (MOD-93).
         if (Array.isArray(extras.tags) && extras.tags.length) await colourBareTags(ctx);
-        // What the description references links from the task (call #15).
-        const createdId = (out.task as Row | undefined)?.id;
-        if (described?.refs.length && typeof createdId === "string") {
-          await linkDescribed(ctx, createdId, described.refs);
-        }
+        // What the description references is linked by the write itself
+        // (spine__sync_refs, on the server), and unlinked when it goes.
+        const made = out.task as Row;
         return {
           action: out.action,
-          ...(await shapeOne(ctx, out.task as Row)),
+          ...(await shapeOne(ctx, made)),
           ...(out.reminders_added ? { reminders_added: out.reminders_added } : {}),
           ...(out.sessions_added ? { sessions_added: out.sessions_added } : {}),
         };
@@ -1325,7 +1292,6 @@ export const tasksConnectorModule: ConnectorModule = {
         if (extras.tags_add) await colourBareTags(ctx); // MOD-93, as in tasks_create
         const row = Array.isArray(answered) ? answered[0] : answered;
         if (!row) throw new Error("The operation returned nothing.");
-        if (described?.refs.length) await linkDescribed(ctx, task.id as string, described.refs);
         // Finishing through an edit finishes its open subtasks too (call 87).
         const also =
           typeof patch.status === "string"
