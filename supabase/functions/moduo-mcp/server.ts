@@ -211,12 +211,17 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
         () => {},
       );
   }
+  // ANW-1: the workspace's switched-on features. A failed read leaves the key
+  // working with every switched feature off.
+  const switched = await admin.from("workspace_features").select("feature").eq("workspace_id", data.workspace_id);
+  const features = switched.error ? [] : ((switched.data ?? []) as { feature: string }[]).map((r) => r.feature);
   return {
     id: data.id,
     workspaceId: data.workspace_id,
     name: data.name,
     createdBy: data.created_by,
     scopes: effective.data as Record<string, string>,
+    features,
   };
 }
 

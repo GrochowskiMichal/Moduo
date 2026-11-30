@@ -1110,6 +1110,17 @@ export function normalizeSlotOfferStatus(input: unknown): SlotOfferStatus {
   return isSlotOfferStatus(input) ? input : "expired";
 }
 
+/** A per-workspace switch an operator flips (ANW-1, workspace_features.feature CHECK in 20261130190000). */
+export const WORKSPACE_FEATURES = ["anw"] as const;
+export type WorkspaceFeature = (typeof WORKSPACE_FEATURES)[number];
+export const workspaceFeatureSchema = z.enum(WORKSPACE_FEATURES);
+export function isWorkspaceFeature(value: unknown): value is WorkspaceFeature {
+  return typeof value === "string" && (WORKSPACE_FEATURES as readonly string[]).includes(value);
+}
+export function parseWorkspaceFeature(input: unknown): SafeParseResult<WorkspaceFeature> {
+  return parseOrError(workspaceFeatureSchema, input);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes

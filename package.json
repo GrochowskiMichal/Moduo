@@ -73,6 +73,8 @@
     "lint:decisions": "bun scripts/docs/decisions.ts check",
     "lint:rules": "bun scripts/agent/rules.ts",
     "queue": "bun scripts/agent/queue.ts",
+    "anw:enable": "bun scripts/anw/enable.ts on",
+    "anw:disable": "bun scripts/anw/enable.ts off",
     "queue:import": "bun scripts/agent/queue-import.ts",
     "docs:find": "bun scripts/docs/decisions.ts find",
     "docs:current": "bun scripts/docs/decisions.ts current",

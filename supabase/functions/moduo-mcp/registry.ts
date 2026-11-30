@@ -24,6 +24,7 @@ import { notesConnectorModule } from "./modules/notes.ts";
 import { emailConnectorModule } from "./modules/email.ts";
 import { chatConnectorModule } from "./modules/chat.ts";
 import { searchConnectorModule } from "./modules/search.ts";
+import { anwConnectorModule } from "./modules/anw.ts";
 
 /** A verified, live API key — the connector's caller identity. */
 export type KeyContext = {
@@ -34,6 +35,8 @@ export type KeyContext = {
   createdBy: string;
   /** module → 'none' | 'view' | 'edit', already capped by the creator's permission. */
   scopes: Record<string, string>;
+  /** The key's workspace's switched-on features (workspace_features, ANW-1); [] when the read fails. */
+  features: string[];
 };
 
 export type ToolContext = {
@@ -99,6 +102,7 @@ export const connectorModules: ConnectorModule[] = [
   emailConnectorModule,
   chatConnectorModule,
   searchConnectorModule,
+  anwConnectorModule,
 ];
 
 const ownAccess = (module: string) => connectorModules.find((m) => m.module === module)?.keyAccess;
