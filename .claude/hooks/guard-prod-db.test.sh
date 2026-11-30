@@ -53,6 +53,14 @@ expect none Bash 'supabase db push' 1 'opt-in lifts the ask for db push'
 # Never "allow": a compound command must still go through the normal rules.
 expect none Bash 'supabase db push && rm -rf /tmp/x' 1 'opt-in never auto-allows a compound command'
 
+# Bash: release.yml's apply step (SF-2) pushes migrations and deploys functions; only `plan` reads.
+expect ask Bash 'bun scripts/release/db-release.ts apply --base v1.9.0 --head abc1234' '' 'db-release apply asks'
+expect ask Bash 'GITHUB_ACTIONS=true bun scripts/release/db-release.ts apply' '' 'db-release apply with a faked CI asks'
+expect ask Bash 'bun scripts/release/db-release.ts' '' 'db-release with no subcommand asks'
+expect ask Bash 'bun scripts/release/db-release.ts plan --base v1 --head x && bun scripts/release/db-release.ts apply' '' 'plan then apply asks'
+expect none Bash 'bun scripts/release/db-release.ts plan --base v1.9.0 --head abc1234' '' 'db-release plan is not gated'
+expect none Bash 'bun test scripts/release/db-release.test.ts' '' 'its tests are not gated'
+
 # Bash: everything else is left to the normal flow.
 expect none Bash 'supabase db query "select 1"' '' 'local db query is not gated'
 expect none Bash 'supabase start' '' 'supabase start is not gated'
