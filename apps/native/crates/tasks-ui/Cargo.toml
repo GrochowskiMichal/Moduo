@@ -23,5 +23,15 @@ moduo-ui = { workspace = true }
 name = "list"
 harness = false
 
+[[bench]]
+# NT-51 Gate B: the Board with 400 cards per column (see the file header).
+name = "board"
+harness = false
+
+[[bench]]
+# NT-51 Gate B: the Timeline with 2,000 rows (see the file header).
+name = "timeline"
+harness = false
+
 [dev-dependencies]
 moduo-ui = { workspace = true, features = ["test-support"] }

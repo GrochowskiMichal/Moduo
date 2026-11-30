@@ -7,6 +7,7 @@ import {
   ABOUT_TAGLINE,
   APP_VERSION,
   desktopDownloads,
+  resolveAppEnvironment,
   resolveDesktopChannel,
   versionLabel,
 } from "./about";
@@ -88,5 +89,17 @@ describe("Desktop downloads", () => {
     expect(resolveDesktopChannel({}, "app.moduo.app")).toBe("production");
     expect(resolveDesktopChannel({}, "app.staging.moduo.app")).toBeNull();
     expect(resolveDesktopChannel({}, "127.0.0.1")).toBeNull();
+  });
+});
+
+describe("resolveAppEnvironment (analytics' and feature flags' `environment`)", () => {
+  it("is the channel when there is one, else development on this machine, else preview", () => {
+    expect(resolveAppEnvironment("production", "localhost")).toBe("production");
+    expect(resolveAppEnvironment("staging", "app.staging.moduo.app")).toBe("staging");
+    expect(resolveAppEnvironment(null, "localhost")).toBe("development");
+    expect(resolveAppEnvironment(null, "127.0.0.1")).toBe("development");
+    expect(resolveAppEnvironment(null, "app.localhost")).toBe("development");
+    expect(resolveAppEnvironment(null, "moduo-git-x.vercel.app")).toBe("preview");
+    expect(resolveAppEnvironment(null, "")).toBe("preview");
   });
 });

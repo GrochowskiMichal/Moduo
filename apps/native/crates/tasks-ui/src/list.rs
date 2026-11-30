@@ -31,7 +31,7 @@ use moduo_tokens::Token;
 use moduo_ui::gpui::{
     div, prelude::*, AnyView, App, Context, Entity, FocusHandle, SharedString, Subscription, Window,
 };
-use moduo_ui::primitives::{ContextMenu, TextField, VirtualStack};
+use moduo_ui::primitives::{TextField, VirtualStack};
 use moduo_ui::theme;
 
 use crate::columns::RowColumns;
@@ -39,7 +39,7 @@ use crate::facts::{FactsInput, RowFacts};
 use crate::keys::KEY_CONTEXT;
 use crate::layout::Item;
 use crate::row::task_row;
-use crate::row_menu::{row_menu, task_row_editing, toggle_label, ToggleLabel};
+use crate::row_menu::{list_menu, task_row_editing, MenuTarget};
 use crate::states;
 use crate::words::Clock;
 use moduo_contracts::model::ProjectStatus;
@@ -77,6 +77,7 @@ mod filters_impl;
 mod groups;
 #[path = "list_header.rs"]
 mod header;
+pub use header::{view_switch, OnLayout};
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]
@@ -121,6 +122,8 @@ pub struct TaskList {
     cursor: Option<String>,
     scroll_seq: u64,
     on_cursor: Option<OnCursor>,
+    /// ⏎ on the cursor's row: open its full page (NT-49).
+    on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
@@ -167,6 +170,10 @@ pub struct TaskList {
     snoozed: Vec<(String, moduo_tasks_core::inbox::InboxSnooze)>,
     /// q: the cursor's task in or out of my queue (NT-40).
     on_toggle_queue: Option<OnCursorId>,
+    /// The row the one row menu acts on (NT-58).
+    menu_target: MenuTarget,
+    /// ⇧F: "Focus on this" (NT-57).
+    on_focus_on: Option<OnCursorId>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -203,6 +210,7 @@ impl TaskList {
             cursor: None,
             scroll_seq: 0,
             on_cursor: None,
+            on_open: None,
             accessory: None,
             on_intent: None,
             on_edit: None,
@@ -236,6 +244,8 @@ impl TaskList {
             triage: Default::default(),
             snoozed: Vec::new(),
             on_toggle_queue: None,
+            menu_target: Rc::default(),
+            on_focus_on: None,
         };
         list.rebuild();
         list
@@ -278,6 +288,11 @@ impl TaskList {
     }
 
     /// Where the list reports cursor gestures (the cursor's owner).
+    /// ⏎ opens the cursor's task as a full page (`task-full-page.tsx`): the owner shows it.
+    pub fn on_open(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
+        self.on_open = Some(Rc::new(f));
+    }
+
     pub fn on_cursor(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
         self.on_cursor = Some(Rc::new(f));
     }
@@ -557,7 +572,6 @@ impl Render for TaskList {
             .editing
             .as_ref()
             .map(|(id, field, _)| (SharedString::from(id.clone()), field.clone()));
-        let can_edit = self.can_edit;
         let multi: Rc<HashSet<SharedString>> =
             Rc::new(self.selected().into_iter().map(Into::into).collect());
         let picker = self.picker.clone();
@@ -580,12 +594,6 @@ impl Render for TaskList {
                 .into_iter()
                 .collect(),
         );
-        let done_of: Rc<HashMap<String, ToggleLabel>> = Rc::new(
-            self.kept
-                .iter()
-                .map(|(id, k)| (id.clone(), toggle_label(&k.task)))
-                .collect(),
-        );
         let body = if !self.snapshot.loaded {
             states::skeleton(cx)
         } else if items.is_empty() && (!self.filters.is_empty() || !self.query.trim().is_empty()) {
@@ -601,6 +609,7 @@ impl Render for TaskList {
             states::empty_place(&self.title)
         } else {
             let rects = self.rects.clone();
+            let menu_target = self.menu_target.clone();
             let this_press = cx.entity().downgrade();
             let decor = Rc::new(std::cell::RefCell::new(self.drag_decor()));
             let pinned = self.drag_pinned();
@@ -686,24 +695,23 @@ impl Render for TaskList {
                     ),
                     None => row,
                 };
-                let done = done_of.get(&id).copied().unwrap_or(ToggleLabel::MarkDone);
-                let menu = ContextMenu::new(format!("task-{id}-ctx"), row, move |_, _| {
-                    row_menu(&id, done, can_edit, &this)
-                })
-                .grow(false);
                 let measured = TaskList::measure(&rects, id_key.clone());
                 let mark = decor.borrow_mut().remove(id_key.as_ref());
                 // A subtask sits one step in, under its parent.
                 let presser = this_press.clone();
                 let pressed = id_key.to_string();
+                let target = menu_target.clone();
                 div()
                     .relative()
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |e, w, cx| {
                         let id = pressed.clone();
                         presser.update(cx, |l, cx| l.press_row(id, e, w, cx)).ok();
                     })
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Right, move |_, _, _| {
+                        target.borrow_mut().0 = Some(id.clone());
+                    })
                     .when(depth > 0, |d| d.pl(sp(6.)))
-                    .child(menu)
+                    .child(row)
                     .child(measured)
                     .children(mark)
                     .into_any_element()
@@ -757,7 +765,11 @@ impl Render for TaskList {
                 )
             }))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
-            .child(div().flex_1().min_h_0().child(body))
+            .child(div().flex_1().min_h_0().child(list_menu(
+                body,
+                &self.menu_target,
+                cx.entity().downgrade(),
+            )))
             .children(self.accessory.clone())
     }
 }

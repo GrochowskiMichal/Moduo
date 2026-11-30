@@ -66,7 +66,8 @@ pub struct LayoutInput<'a> {
     pub grouped: bool,
     pub status_grouping: bool,
     pub statuses: &'a [ProjectStatus],
-    pub facts: &'a HashMap<String, Rc<RowFacts>>,
+    /// A task's row facts by id (a lookup, so a cursor move copies no map of every task).
+    pub facts: &'a dyn Fn(&str) -> Option<Rc<RowFacts>>,
     /// Subtasks under each listed parent, in order.
     pub children: &'a HashMap<String, Vec<String>>,
     pub folds: &'a FoldChoices,
@@ -95,21 +96,21 @@ pub fn layout(i: &LayoutInput) -> Vec<Item> {
     let cursor_top = i.cursor.map(|c| parent_of.get(c).copied().unwrap_or(c));
     let mut out = Vec::new();
     let push_task = |out: &mut Vec<Item>, t: &Task| {
-        let Some(f) = i.facts.get(&t.id) else { return };
+        let Some(f) = (i.facts)(&t.id) else { return };
         let kids = i.children.get(&t.id).filter(|k| !k.is_empty());
         let open = kids.is_some()
             && (i.expanded.contains(&t.id)
                 || (cursor_top == Some(t.id.as_str()) && i.cursor != Some(t.id.as_str())));
         out.push(Item::Task {
-            facts: f.clone(),
+            facts: f,
             depth: 0,
             parent: kids.map(|_| open),
         });
         if open {
             for k in kids.into_iter().flatten() {
-                if let Some(kf) = i.facts.get(k) {
+                if let Some(kf) = (i.facts)(k) {
                     out.push(Item::Task {
-                        facts: kf.clone(),
+                        facts: kf,
                         depth: 1,
                         parent: None,
                     });

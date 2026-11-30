@@ -98,7 +98,7 @@ pub struct TasksFrame {
     workspace: String,
     snapshot: Arc<Snapshot>,
     plan: PlanState,
-    inputs: PlanInputs,
+    pub(crate) inputs: PlanInputs,
     rail: RailModel,
     list: Entity<TaskList>,
     /// The right pane: the cursor's task, read-only for now (NT-20).
@@ -109,6 +109,10 @@ pub struct TasksFrame {
     board: Entity<moduo_tasks_ui::board::TaskBoard>,
     /// The Focus place (NT-40).
     focus: Entity<moduo_tasks_ui::focus_view::FocusView>,
+    /// The Timeline, shown when the place's layout is Timeline (NT-53).
+    timeline: Entity<moduo_tasks_ui::timeline_view::TimelineView>,
+    /// Saved views, Templates, Recently deleted, Import and Export (NT-54).
+    places_ui: Entity<crate::tasks_places::Places>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -120,6 +124,8 @@ pub struct TasksFrame {
     settled_key: (String, bool),
     /// Edit rights to Tasks in this workspace.
     can_edit: bool,
+    /// The full page, the open-by-id link and the welcome (NT-55).
+    pub(crate) opener: crate::tasks_open::Opener,
 }
 
 /// Views that keep a task selected (the backstop); Focus and Upcoming may keep none.
@@ -152,7 +158,10 @@ impl TasksFrame {
             cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
         let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
         let board = crate::tasks_board::mount_board(cx.weak_entity(), s.clone(), cx);
+        let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);
         let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
+        let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
+        crate::tasks_open::wire(&list, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -266,6 +275,14 @@ impl TasksFrame {
                     cx,
                 )
             });
+            // ⇧F: Focus on this (NT-57).
+            let focuser = writer.clone();
+            l.on_focus_on(move |id, _, cx| {
+                let cmd = crate::tasks_ops::StructureCmd::Focus(
+                    moduo_tasks_ui::focus_view::FocusIntent::Promote { id },
+                );
+                crate::tasks_project::send(&focuser, cmd, cx)
+            });
             // The Inbox's triage (NT-37).
             let triager = writer.clone();
             l.on_inbox(move |intent, _, cx| crate::tasks_inbox::run(&triager, intent, cx));
@@ -293,6 +310,8 @@ impl TasksFrame {
             project,
             board,
             focus,
+            timeline,
+            places_ui,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -310,12 +329,15 @@ impl TasksFrame {
                         f.fold_key.clear();
                         let place = f.place();
                         f.load_folds(&place, cx);
+                        // Reconciled at last: the welcome may be decided now (NT-55).
+                        crate::tasks_welcome::check(f, cx);
                     })
                 }),
             _feed: None,
             settled_rows: Vec::new(),
             settled_key: (String::new(), false),
             can_edit: true,
+            opener: Default::default(),
         };
         frame.open_workspace(workspace, cx);
         frame
@@ -328,9 +350,23 @@ impl TasksFrame {
         self.detail.update(cx, |d, cx| d.set_can_edit(can_edit, cx));
     }
 
-    /// The place the centre shows.
+    /// The place the centre shows: a saved view's selection shows the view's place.
     pub fn place(&self) -> String {
+        let selection = self.selection();
+        crate::tasks_places::view_place_of(&selection, &self.snapshot).unwrap_or(selection)
+    }
+
+    /// The rail's selection: a place, or `view:<id>`.
+    pub fn selection(&self) -> String {
         self.plan.place(&self.inputs)
+    }
+
+    pub fn places(&self) -> &Entity<crate::tasks_places::Places> {
+        &self.places_ui
+    }
+
+    pub fn focus(&self) -> &Entity<moduo_tasks_ui::focus_view::FocusView> {
+        &self.focus
     }
 
     /// The right pane.
@@ -341,6 +377,10 @@ impl TasksFrame {
     /// The centre's List.
     pub fn board(&self) -> &Entity<moduo_tasks_ui::board::TaskBoard> {
         &self.board
+    }
+
+    pub fn timeline(&self) -> &Entity<moduo_tasks_ui::timeline_view::TimelineView> {
+        &self.timeline
     }
 
     pub fn list(&self) -> &Entity<TaskList> {
@@ -354,6 +394,7 @@ impl TasksFrame {
 
     /// A cursor gesture from the List (a click, a key), or a deep link's task.
     pub fn select(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        crate::tasks_open::cursor_moved(self, id.as_deref());
         if self.plan.set_cursor(id) {
             self.push_cursor(cx);
             cx.notify();
@@ -408,6 +449,7 @@ impl TasksFrame {
             return;
         }
         self.workspace = workspace.into();
+        crate::tasks_open::leave_page(self, cx);
         let remembered = self
             .places
             .as_ref()
@@ -454,6 +496,7 @@ impl TasksFrame {
         }
         self.rail = RailModel::of(&snapshot);
         self.inputs = inputs_of(&snapshot);
+        self.inputs.hold_default = !self.opener.settled();
         self.snapshot = snapshot.clone();
         self.list
             .update(cx, |l, cx| l.set_snapshot(snapshot.clone(), cx));
@@ -469,6 +512,25 @@ impl TasksFrame {
             },
         );
         self.apply(cx);
+        crate::tasks_welcome::check(self, cx);
+        if !self.opener.settled() {
+            let me = cx.entity();
+            cx.defer(move |cx| crate::tasks_open::evaluate(&me, cx));
+        }
+    }
+
+    /// What the place resolves against (`hold_default` among them).
+    pub fn inputs(&self) -> &PlanInputs {
+        &self.inputs
+    }
+
+    /// The full page, the link and the welcome (NT-55).
+    pub fn opener(&self) -> &crate::tasks_open::Opener {
+        &self.opener
+    }
+
+    pub fn opener_mut(&mut self) -> &mut crate::tasks_open::Opener {
+        &mut self.opener
     }
 
     fn save_display(&self, place: &str, display: &moduo_tasks_core::display::TasksDisplay) {
@@ -544,6 +606,7 @@ impl TasksFrame {
             // No address bar, no lag: a write is committed at once.
             self.plan.commit(Some(write));
         }
+        crate::tasks_open::check_page(self, cx);
         if let (Some(place), Some(store)) = (effects.remember, &self.places) {
             let key = place_key(&self.user, &self.workspace);
             let mut all = store.load();
@@ -556,17 +619,27 @@ impl TasksFrame {
         }
         let place = self.place();
         self.list.update(cx, |l, cx| l.set_place(&place, cx));
-        self.load_display(&place, cx);
+        // Leaving a view gives the place back its own Display and Filter (NT-54).
+        let (sel, list) = (self.selection(), self.list.clone());
+        self.places_ui
+            .update(cx, |p, cx| p.selection_changed(&sel, &place, &list, cx));
+        // A saved view brings its own Display (`tasks_places::open_view`).
+        if !self.selection().starts_with("view:") {
+            self.load_display(&place, cx);
+        }
         self.load_folds(&place, cx);
         let rows = self.list.read(cx).order();
         let key = (place.clone(), self.snapshot.loaded);
         let fresh = key != self.settled_key;
         if self.snapshot.loaded {
-            let list = has_backstop(&place).then_some(rows.as_slice());
+            // The full page holds its task: no backstop under it (`listInCentre`).
+            let list =
+                (has_backstop(&place) && self.opener.page.is_none()).then_some(rows.as_slice());
             self.plan.settle_cursor(&self.settled_rows, list, fresh);
             self.settled_rows = rows;
             self.settled_key = key;
         }
+        crate::tasks_open::sync_page(self, cx);
         self.push_cursor(cx);
         cx.notify();
     }
@@ -588,8 +661,13 @@ impl RailPane {
         let rail = view.downgrade();
         view.update(cx, |v, _| {
             v.on_pick(move |place, _, cx| picker.update(cx, |f, cx| f.pick(place, cx)));
-            v.on_intent(move |intent, _, cx| {
+            v.on_intent(move |intent, w, cx| {
                 use moduo_tasks_ui::rail_view::RailIntent;
+                if crate::tasks_templates::rail_dialog(&writer, &intent, w, cx)
+                    || crate::tasks_confirms::rail_confirm(&writer, &intent, w, cx)
+                {
+                    return;
+                }
                 if let RailIntent::ReorderProject { order, .. } = &intent {
                     // Each person's own order (MOD-38), in their synced preferences.
                     let ws = writer.read(cx).workspace.clone();
@@ -600,13 +678,7 @@ impl RailPane {
                     let order = order.clone();
                     rail.update(cx, |r, cx| r.set_order(order, cx)).ok();
                 }
-                let (user, ws, can_edit) = {
-                    let f = writer.read(cx);
-                    (f.user.clone(), f.workspace.clone(), f.can_edit)
-                };
-                if let Some(engine) = engine(cx) {
-                    engine.rail_intent(&user, &ws, can_edit, intent);
-                }
+                crate::tasks_project::send_rail(&writer.downgrade(), intent, cx);
             });
         });
         Self { frame, view }
@@ -616,7 +688,7 @@ impl RailPane {
 impl Render for RailPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = self.frame.read(cx);
-        let (snap, place, can_edit) = (f.snapshot.clone(), f.place(), f.can_edit);
+        let (snap, place, can_edit) = (f.snapshot.clone(), f.selection(), f.can_edit);
         let order = crate::prefs_domain::project_order(
             &crate::prefs_domain::SyncedPrefs::value(cx),
             &self.frame.read(cx).workspace,
@@ -627,7 +699,13 @@ impl Render for RailPane {
             v.set_selection(&place, cx);
             v.set_can_edit(can_edit, cx);
         });
-        div().size_full().child(self.view.clone())
+        let extras = crate::tasks_places::rail_extras(&self.frame, cx);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().child(self.view.clone()))
+            .child(extras)
     }
 }
 
@@ -645,30 +723,7 @@ impl CenterPane {
 
 impl Render for CenterPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let f = self.frame.read(cx);
-        crate::perf::watch_first_rows(&f.list, window);
-        let place = f.place();
-        let body = match place.as_str() {
-            // Focus and Upcoming bring their own content (NT-40, NT-36).
-            "today" => {
-                let snap = f.snapshot.clone();
-                let view = f.focus.clone();
-                view.update(cx, |v, cx| v.set_snapshot(snap, cx));
-                view.into_any_element()
-            }
-            _ => f.list.clone().into_any_element(),
-        };
-        let body = match crate::tasks_board::sync_board(&self.frame, cx) {
-            Some(board) => board.into_any_element(),
-            None => body,
-        };
-        moduo_ui::findable(
-            div()
-                .id("tasks-center")
-                .aria_label(format!("Place: {place}")),
-        )
-        .size_full()
-        .child(body)
+        crate::tasks_places::center(&self.frame, window, cx)
     }
 }
 
@@ -681,10 +736,20 @@ fn load_feed(frame: &moduo_ui::gpui::WeakEntity<TasksFrame>, task_id: String, cx
     let ws = f.read(cx).workspace.clone();
     let detail = f.read(cx).detail.clone();
     let id = task_id.clone();
+    let history = crate::runtime::spawn_io(
+        cx,
+        crate::tasks_feed::read_history(conn.client.clone(), ws.clone(), task_id.clone()),
+    );
     let task = crate::runtime::spawn_io(cx, crate::tasks_feed::read_feed(conn.client, ws, task_id));
     cx.spawn(async move |cx| {
         let data = task.await;
-        cx.update(|cx| detail.update(cx, |d, cx| d.set_feed(&id, data, cx)));
+        let cycles = history.await;
+        cx.update(|cx| {
+            detail.update(cx, |d, cx| {
+                d.set_feed(&id, data, cx);
+                d.set_history(&id, cycles, cx);
+            })
+        });
     })
     .detach();
 }
@@ -740,7 +805,16 @@ pub(crate) fn send_edit(
         send_comment(frame, edit, cx);
         return;
     }
+    // Links are the spine's, and the native app has no port to it yet (NT-52 gap).
+    if matches!(edit, TaskEdit::Link { .. }) {
+        moduo_ui::primitives::toast(
+            cx,
+            moduo_ui::primitives::Toast::new("Links aren’t available yet"),
+        );
+        return;
+    }
     let Some(f) = frame.upgrade() else { return };
+    crate::tasks_project::sent(cx, crate::tasks_project::Sent::Edit(edit.clone()));
     let (user, ws, can_edit) = {
         let f = f.read(cx);
         (f.user.clone(), f.workspace.clone(), f.can_edit)

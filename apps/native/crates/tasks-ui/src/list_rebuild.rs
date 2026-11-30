@@ -93,6 +93,11 @@ impl TaskList {
                 subtasks.push(t.clone());
             }
         }
+        // The agent marks (NT-55), grouped by task once.
+        let mut agents: HashMap<&str, Vec<&moduo_contracts::model::AgentSession>> = HashMap::new();
+        for a in s.agent_sessions.iter() {
+            agents.entry(a.task_id.as_str()).or_default().push(a);
+        }
         let mut kept = HashMap::with_capacity(shown.len() + subtasks.len());
         for task in shown.iter().chain(subtasks.iter()) {
             let section = task
@@ -117,6 +122,11 @@ impl TaskList {
                 comments: s.comment_counts.get(&task.id).copied().unwrap_or(0),
                 attachments: s.attachment_counts.get(&task.id).copied().unwrap_or(0),
                 blocked: data.blocked_ids.contains(&task.id),
+                agent: agents.get(task.id.as_str()).and_then(|v| {
+                    moduo_tasks_core::agent_mark::agent_row_mark(v, Some(task), |a| {
+                        moduo_tasks_core::agent_mark::agent_who(a, Some(&s.user_id), |_| None)
+                    })
+                }),
             };
             let facts = match self.kept.remove(&task.id) {
                 Some(k) if k.task == *task && k.input == input => k.facts,

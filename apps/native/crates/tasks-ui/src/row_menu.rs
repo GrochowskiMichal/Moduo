@@ -1,9 +1,11 @@
 //! The row's menu and the row while its title is edited (NT-17), apart from the List host.
 
-use moduo_contracts::model::Task;
 use moduo_tokens::Token;
-use moduo_ui::gpui::{div, prelude::*, App, Entity, SharedString, WeakEntity};
-use moduo_ui::primitives::{MenuItem, MenuModel, TextField};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Entity, SharedString, WeakEntity};
+use moduo_ui::primitives::{ContextMenu, MenuItem, MenuModel, TextField};
 use moduo_ui::theme;
 
 use crate::facts::RowFacts;
@@ -37,11 +39,48 @@ pub(crate) enum ToggleLabel {
     Reopen,
 }
 
-pub(crate) fn toggle_label(t: &Task) -> ToggleLabel {
-    use moduo_contracts::vocab::TaskStatusCategory as C;
-    match t.category() {
-        C::Done => ToggleLabel::MarkNotDone,
-        C::WontDo => ToggleLabel::Reopen,
+/// The row a right press landed on, and the row the open menu acts on (taken from the first when
+/// the menu opens, so a later press between rows opens nothing).
+pub(crate) type MenuTarget = Rc<RefCell<(Option<String>, Option<String>)>>;
+
+/// One menu over all the List's rows (NT-58): a menu per row cost every frame a keyed state and a
+/// wrapper per row built. A right press on a row records it in `target`; the menu opens over it.
+pub(crate) fn list_menu(
+    area: AnyElement,
+    target: &MenuTarget,
+    list: WeakEntity<TaskList>,
+) -> AnyElement {
+    let (gate, open) = (target.clone(), target.clone());
+    ContextMenu::new("task-row", area, move |_, cx| {
+        let Some((id, l)) = open.borrow().1.clone().zip(list.upgrade()) else {
+            return MenuModel::default();
+        };
+        let l = l.read(cx);
+        let done = l
+            .facts_of(&id)
+            .map_or(ToggleLabel::MarkDone, |f| toggle_label_of(f.glyph));
+        row_menu(&id, done, l.can_edit(), &list)
+    })
+    .fill()
+    .open_if(move |_, _| {
+        let mut t = gate.borrow_mut();
+        let pressed = t.0.take();
+        let opens = pressed.is_some();
+        if opens {
+            t.1 = pressed;
+        }
+        opens
+    })
+    .into_any_element()
+}
+
+/// The menu's status item from a row's facts (its glyph is its category), so a frame needs no
+/// lookup per task.
+pub(crate) fn toggle_label_of(glyph: crate::facts::Glyph) -> ToggleLabel {
+    use crate::facts::Glyph;
+    match glyph {
+        Glyph::Done => ToggleLabel::MarkNotDone,
+        Glyph::WontDo => ToggleLabel::Reopen,
         _ => ToggleLabel::MarkDone,
     }
 }

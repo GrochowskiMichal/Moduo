@@ -33,6 +33,7 @@ export default defineConfig({
     "functions/_shared/email/**/*.test.ts",
     "functions/auth-email-hook/*.test.ts",
     "functions/email-worker/*.test.ts",
+    "functions/feature-flags/*.test.ts",
     "functions/booking-public/*.test.ts",
     "functions/manage-integration/*.test.ts",
     "functions/notes-public/*.test.ts",

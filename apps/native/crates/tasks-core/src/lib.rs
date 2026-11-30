@@ -2,6 +2,7 @@
 //! domain types from `moduo_contracts::model` and the rules on them. No GPUI: plain `cargo test`.
 
 pub mod activity;
+pub mod agent_mark;
 pub mod board;
 pub mod bulk;
 pub mod capture_parser;
@@ -19,8 +20,11 @@ pub mod focus;
 pub mod folds;
 pub mod grouping;
 mod helpers;
+pub mod importers;
 pub mod inbox;
+pub mod list_export;
 pub mod memo;
+pub mod onboarding;
 pub mod order;
 pub mod place;
 pub mod plan_state;
@@ -38,6 +42,8 @@ pub mod statuses;
 pub mod subtask_order;
 pub mod subtasks;
 pub mod time_report;
+pub mod timeline;
+pub mod trash;
 pub mod upcoming;
 pub mod views;
 pub mod write_plan;

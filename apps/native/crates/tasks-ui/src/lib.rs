@@ -4,6 +4,7 @@
 //! (`.claude/rules/ui-react.md`, "Long lists"), and GPUI redraws a whole entity on `notify`, so
 //! rows and cells are plain elements built from facts kept per task.
 
+pub mod agent_session;
 pub mod board;
 pub mod capture;
 pub mod columns;
@@ -14,13 +15,19 @@ pub mod detail_description;
 pub mod detail_subtasks;
 pub mod drift_triage;
 pub mod edit;
+pub mod export_menu;
 pub mod facts;
 pub mod feed;
+pub mod focus_hand_off;
 pub mod focus_view;
+pub mod full_page;
+pub mod import_dialog;
+mod import_preview;
 pub mod keys;
 pub mod layout;
 pub mod list;
 pub mod pickers;
+pub mod project_confirms;
 pub mod project_panel;
 pub mod rail;
 pub mod rail_view;
@@ -32,5 +39,14 @@ mod row_menu;
 pub mod saved_views;
 pub mod states;
 pub mod statuses_dialog;
+pub mod template_dialogs;
+pub mod template_editor;
+pub mod templates_view;
 pub mod time_view;
+pub mod timeline_drag;
+pub mod timeline_keys;
+mod timeline_track;
+pub mod timeline_view;
+pub mod trash_view;
+pub mod welcome;
 pub mod words;

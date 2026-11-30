@@ -14,27 +14,7 @@ use moduo_tasks_core::capture_parser::{parse_capture, remove_span, CaptureParseO
 impl TaskList {
     /// What a capture's text creates: its words' dates and repeat when it has any (NT-28).
     fn capture_edit(&self, text: &str) -> TaskEdit {
-        let parsed = parse_capture(text, &self.clock.now, &CaptureParseOptions::default());
-        let (place, queue) = (self.place.clone(), self.capture_queue);
-        if !parsed.matched || parsed.title.trim().is_empty() {
-            return TaskEdit::Create {
-                title: text.trim().to_string(),
-                place,
-                queue,
-            };
-        }
-        let iso = |z: &jiff::ZonedDateTime| moduo_contracts::task_rows::iso_string(z.timestamp());
-        TaskEdit::CreateParsed {
-            title: parsed.title.clone(),
-            place,
-            queue,
-            due_day: parsed.due_date.as_ref().map(|d| d.date().to_string()),
-            scheduled_at: parsed.scheduled_at.as_ref().map(iso),
-            recurrence: parsed
-                .recurrence
-                .as_ref()
-                .and_then(|r| serde_json::to_value(r.to_rule()).ok()),
-        }
+        crate::capture::capture_edit(text, &self.place, self.capture_queue, &self.clock.now)
     }
 
     /// The recognised parts of the text now: what each pill shows and the span it removes.

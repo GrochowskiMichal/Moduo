@@ -54,6 +54,8 @@ pub const OPTIONAL_PROPERTIES: [(&str, &str); 6] = [
 /// Where the pane asks for a task's thread.
 pub type OnFeedRequest = Rc<dyn Fn(String, crate::feed::FeedReason, &mut App)>;
 
+#[path = "detail_extras.rs"]
+mod extras;
 #[path = "detail_fields.rs"]
 mod fields;
 
@@ -85,6 +87,7 @@ pub struct TaskDetail {
     selection: Vec<String>,
     /// With no task open: the project panel (NT-35).
     project_view: Option<moduo_ui::gpui::AnyView>,
+    extras: extras::Extras,
 }
 
 impl TaskDetail {
@@ -108,6 +111,7 @@ impl TaskDetail {
             on_feed_request: None,
             selection: Vec::new(),
             project_view: None,
+            extras: Default::default(),
         }
     }
 
@@ -125,6 +129,7 @@ impl TaskDetail {
         let before = self.task().cloned();
         let rest = self.snapshot.rest_loaded;
         self.snapshot = snapshot;
+        self.extras_snapshot(cx);
         if self.task().cloned() != before
             || rest != self.snapshot.rest_loaded
             || self.selection.len() >= 2
@@ -334,6 +339,10 @@ impl TaskDetail {
     fn panel(&mut self, t: &Task, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let on = self.edits(cx);
         let editable = self.can_edit;
+        let (mut repeat, relations) = (
+            Some(self.repeat_value(t, editable, cx)),
+            self.relations_section(t, cx),
+        );
         if editable {
             self.ensure_tag_field(window, cx);
             self.ensure_subtask_field(window, cx);
@@ -627,18 +636,8 @@ impl TaskDetail {
             );
         }
         {
-            let (key, name) = ("repeat", "Repeat");
-            if set.contains(&key) {
-                rows.push(
-                    PropertyRow::new(name)
-                        .child(value_text(
-                            &format!("detail-{key}"),
-                            format!("{name}: set"),
-                            "Set".into(),
-                            cx,
-                        ))
-                        .into_any_element(),
-                );
+            if let (true, Some(r)) = (set.contains(&"repeat"), repeat.take()) {
+                rows.push(PropertyRow::new("Repeat").child(r).into_any_element());
             }
         }
         let tags: Vec<String> = s
@@ -829,6 +828,7 @@ impl TaskDetail {
                 subtask_field,
                 cx,
             ))
+            .child(relations)
             .into_any_element()
     }
 }

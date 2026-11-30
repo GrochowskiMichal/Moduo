@@ -65,6 +65,9 @@ struct State {
     store: Option<DeviceStore<LocalPrefs>>,
     user: Option<String>,
     client: Option<Client>,
+    /// The device's copy is the one to read: nobody is signed in, or the sign-in's reconcile has
+    /// finished (or failed). False in between, when the account's copy may still replace it.
+    ready: bool,
 }
 
 /// The app's copy of the domain (a global). Observers hear every change (`observe_global`).
@@ -82,7 +85,15 @@ impl SyncedPrefs {
             store: Some(store),
             user: None,
             client: None,
+            ready: true,
         }))));
+    }
+
+    /// Reconciled with the account's copy (or nobody signed in): what the domain says now is what
+    /// the person has. A decision made once per person (Tasks' welcome) waits for it; observers
+    /// hear it flip.
+    pub fn ready(cx: &App) -> bool {
+        Self::get(cx).is_some_and(|p| p.0.borrow().ready)
     }
 
     fn get(cx: &App) -> Option<Self> {
@@ -115,6 +126,7 @@ impl SyncedPrefs {
             let mut s = me.0.borrow_mut();
             s.user = Some(user.into());
             s.client = Some(client.clone());
+            s.ready = false;
             s.local.clone()
         };
         let stamp = local.meta.updated_at.clone();
@@ -132,21 +144,26 @@ impl SyncedPrefs {
         });
         cx.spawn(async move |cx| {
             let (ok, local, user) = task.await;
-            if !ok {
-                return;
-            }
             cx.update(|cx| {
                 let Some(me) = Self::get(cx) else { return };
-                {
+                let took = {
                     let mut s = me.0.borrow_mut();
-                    // Signed out, or changed here meanwhile: the newer local change stands.
-                    if s.user.as_deref() != Some(user.as_str()) || s.local.meta.updated_at != stamp
-                    {
+                    // Signed out meanwhile: that sign-in is over.
+                    if s.user.as_deref() != Some(user.as_str()) {
                         return;
                     }
-                    s.local = local;
+                    // Done, or failed (offline: the device's copy stands): ready either way.
+                    s.ready = true;
+                    // Changed here meanwhile: the newer local change stands.
+                    let take = ok && s.local.meta.updated_at == stamp;
+                    if take {
+                        s.local = local;
+                    }
+                    take
+                };
+                if took {
+                    me.save();
                 }
-                me.save();
                 Self::changed(cx);
             });
         })
@@ -159,6 +176,7 @@ impl SyncedPrefs {
             let mut s = me.0.borrow_mut();
             s.user = None;
             s.client = None;
+            s.ready = true;
         }
     }
 

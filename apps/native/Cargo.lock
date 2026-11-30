@@ -4494,6 +4494,7 @@ dependencies = [
  "chrono",
  "jiff",
  "moduo-contracts",
+ "regex",
  "rrule",
  "serde",
  "serde_json",

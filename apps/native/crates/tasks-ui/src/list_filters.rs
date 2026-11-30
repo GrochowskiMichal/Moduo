@@ -64,6 +64,19 @@ impl TaskList {
         }
     }
 
+    /// The Filter in force, as a view stores it (`{dimension, operator, values}` each).
+    pub fn filters_json(&self) -> Vec<serde_json::Value> {
+        self.filters.iter().map(|c| c.to_json()).collect()
+    }
+
+    /// A saved view's Filter put on the page (opening it, Reset).
+    pub fn set_filters_json(&mut self, filters: &[serde_json::Value], cx: &mut Context<Self>) {
+        let raw = serde_json::Value::Array(filters.to_vec());
+        self.filters = moduo_tasks_core::filters::sanitize_task_filters(&raw);
+        self.rebuild();
+        cx.notify();
+    }
+
     pub(super) fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.filters.clear();
         self.query.clear();

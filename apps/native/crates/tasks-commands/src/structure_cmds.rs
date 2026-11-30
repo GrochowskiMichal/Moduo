@@ -7,6 +7,7 @@
 //!   - **Triage never says "overdue"**: Reschedule keeps the time of day, Ignore clears the stale
 //!     time and keeps the task, Archive is Won't do.
 
+use futures::FutureExt;
 use jiff::{Timestamp, ToSpan};
 use moduo_contracts::task_rows::iso_string;
 use moduo_contracts::vocab::TaskStatusCategory;
@@ -50,6 +51,70 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             }
             Err(e) => ctx.failed(&e, "Something went wrong."),
         }
+    }
+
+    /// A section's dates (the Timeline's band and diamond, `setSectionDates`): one write and, with
+    /// a label, one Undo that puts the old dates back unless they changed again since.
+    pub async fn set_section_dates(
+        &self,
+        id: &str,
+        starts_on: Option<String>,
+        ends_on: Option<String>,
+        label: Option<String>,
+    ) {
+        let ctx = &self.0;
+        if ctx.edit_blocked() {
+            return;
+        }
+        let Some(before) = ctx
+            .store
+            .snapshot()
+            .sections
+            .iter()
+            .find(|s| s.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        if before.starts_on == starts_on && before.ends_on == ends_on {
+            return;
+        }
+        match ctx
+            .server
+            .set_section_dates(&ctx.ws, id, starts_on.as_deref(), ends_on.as_deref())
+            .await
+        {
+            Ok(rows) => ctx.store.answer(SyncTable::Sections, rows),
+            Err(e) => {
+                ctx.failed(&e, "Something went wrong.");
+                return;
+            }
+        }
+        let Some(label) = label else { return };
+        let me = self.clone();
+        let id = id.to_string();
+        ctx.notifier.undo_toast(
+            &label,
+            Box::new(move || {
+                async move {
+                    let now =
+                        me.0.store
+                            .snapshot()
+                            .sections
+                            .iter()
+                            .find(|s| s.id == id)
+                            .cloned();
+                    let Some(now) = now else { return };
+                    if now.starts_on != starts_on || now.ends_on != ends_on {
+                        me.0.say(Toast::info("Undo kept a newer change."));
+                        return;
+                    }
+                    me.set_section_dates(&id, before.starts_on, before.ends_on, None)
+                        .await;
+                }
+                .boxed_local()
+            }),
+        );
     }
 
     /// A status edit; the set comes back with the next sync.

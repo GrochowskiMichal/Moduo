@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod bundle;
 pub mod caldav;
 pub mod calendar;
 pub mod local_store;

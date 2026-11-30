@@ -16,4 +16,6 @@ serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 # Assumption 6 (specs/native-tasks.md NT-10): the engine is rrule 0.14, read in floating time.
 rrule = "=0.14.0"
+# NT-50: the importers read exports with the same patterns as the TypeScript (already in the lockfile).
+regex = "1"
 

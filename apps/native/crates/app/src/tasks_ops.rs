@@ -292,6 +292,8 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
         RailIntent::CreateArea { name } => commands.create_area(&name).await,
         RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
         RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
+        // Dialogs the app opens (`tasks_templates`); their commands come from the dialogs.
+        RailIntent::DuplicateProject { .. } | RailIntent::NewProjectFromTemplate => {}
     }
 }
 
@@ -308,6 +310,30 @@ pub enum StructureCmd {
     Focus(moduo_tasks_ui::focus_view::FocusIntent),
     /// q on a row: in or out of my queue.
     ToggleQueue(String),
+    /// Hand off from Focus (NT-57): waiting on, its check-back, one Undo.
+    HandOff {
+        id: String,
+        hand_off: moduo_tasks_ui::focus_hand_off::HandOff,
+    },
+    /// Archive… answered (NT-57): the open tasks kept, moved or marked Won't do first.
+    Archive {
+        id: String,
+        choice: moduo_tasks_commands::CloseChoice,
+    },
+    /// A Timeline band or diamond (NT-53): one write, one Undo.
+    SectionDates {
+        id: String,
+        starts_on: Option<String>,
+        ends_on: Option<String>,
+        label: String,
+    },
+    /// A Timeline project bar (NT-53): one write, one Undo.
+    ProjectDates {
+        id: String,
+        starts_on: Option<String>,
+        target_on: Option<String>,
+        label: String,
+    },
 }
 
 pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
@@ -382,6 +408,31 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
         }
         StructureCmd::Triage(T::Close) => {}
         StructureCmd::ToggleQueue(id) => commands.toggle_queue(&id).await,
+        StructureCmd::HandOff { id, hand_off } => {
+            let at = hand_off.check_back_at.as_deref();
+            commands.hand_off(&id, &hand_off.target, at).await
+        }
+        StructureCmd::Archive { id, choice } => commands.archive_bucket(&id, choice).await,
+        StructureCmd::SectionDates {
+            id,
+            starts_on,
+            ends_on,
+            label,
+        } => {
+            commands
+                .set_section_dates(&id, starts_on, ends_on, Some(label))
+                .await
+        }
+        StructureCmd::ProjectDates {
+            id,
+            starts_on,
+            target_on,
+            label,
+        } => {
+            commands
+                .set_project_dates(&id, starts_on, target_on, Some(label))
+                .await
+        }
         StructureCmd::Focus(intent) => {
             use moduo_tasks_ui::focus_view::FocusIntent as F;
             match intent {
@@ -403,7 +454,7 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
                         commands.add_to_queue(&id, false).await;
                     }
                 }
-                // Capture and Hand off open surfaces of their own (gaps of this block).
+                // Capture and Hand off open surfaces of their own (`tasks_focus`).
                 F::Capture | F::HandOff { .. } => {}
             }
         }
@@ -454,6 +505,24 @@ pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
     }
 }
 
+/// A capture's create (NT-27): into my queue when asked, and from Focus on top of it ("New, at the
+/// top of Up next", `capture-create.ts` queueTop).
+pub async fn create_captured(
+    commands: &Commands,
+    fields: moduo_tasks_commands::NewTaskInput,
+    queue: bool,
+    place: &str,
+) -> Option<moduo_contracts::model::Task> {
+    if !queue {
+        return commands.create_task(fields).await;
+    }
+    let saved = commands.create_queued_task(fields).await;
+    if let Some(t) = saved.as_ref().filter(|_| place == "today") {
+        commands.add_to_queue(&t.id, true).await;
+    }
+    saved
+}
+
 /// Runs one property edit through the commands (NT-21).
 pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit) {
     use moduo_tasks_ui::edit::TaskEdit;
@@ -486,6 +555,16 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         TaskEdit::SetParent { id, parent } => {
             commands.set_task_parent(&id, parent.as_deref()).await
         }
+        TaskEdit::SetRepeat { id, rule } => commands.set_repeat(&id, rule).await,
+        TaskEdit::MoveOccurrence { id, due_on } => commands.move_occurrence(&id, &due_on).await,
+        TaskEdit::AddWaiting { id, label } => commands.add_waiting(&id, &label).await,
+        TaskEdit::RemoveWaiting { entry_id } => commands.remove_waiting(&entry_id).await,
+        TaskEdit::AddBlocker { id, blocker_id } => commands.add_blocker(&id, &blocker_id).await,
+        TaskEdit::RemoveBlocker { id, blocker_id } => {
+            commands.remove_blocker(&id, &blocker_id).await
+        }
+        // No task-to-task link port on the native side yet: `send_edit` says so before here.
+        TaskEdit::Link { .. } => {}
         // Comments go straight to the server from the app (`tasks_feed`), never through the store.
         TaskEdit::PostComment { .. }
         | TaskEdit::EditComment { .. }

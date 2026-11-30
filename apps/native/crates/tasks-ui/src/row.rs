@@ -59,6 +59,9 @@ pub fn task_row(f: &RowFacts, cols: &RowColumns, cx: &App) -> Row {
             .child("Blocked"),
         );
     }
+    if let Some(mark) = &f.agent {
+        meta = meta.child(crate::agent_session::row_agent_mark(&f.id, mark, cx));
+    }
     if f.attachments > 0 {
         meta = meta.child(MetaCount::new(
             IconName::Paperclip,

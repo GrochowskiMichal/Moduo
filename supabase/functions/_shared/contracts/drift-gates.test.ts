@@ -88,6 +88,7 @@ import {
   STATUS_PRESETS,
   WAITLIST_STATUSES,
   SLOT_OFFER_STATUSES,
+  WORKSPACE_FEATURES,
 } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(
@@ -145,6 +146,13 @@ describe("cross-runtime drift guards", () => {
     );
     const listed = [...sql.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
     expect(listed).toEqual([...INTEGRATION_PROVIDERS]);
+  });
+
+  it("WORKSPACE_FEATURES matches its CHECK (ANW-1)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261130190000_anw_workspace_switch.sql"), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect([...WORKSPACE_FEATURES]).toEqual(["anw"]);
+    expect(sql).toContain(`feature IN (${inList(WORKSPACE_FEATURES)})`);
   });
 
   it("slot_offers CHECK lists the canonical offer statuses (CALR-19)", () => {
