@@ -86,8 +86,8 @@ AS $function$
 DECLARE
   -- A hub item stays cheap: per hop, only the c_scan best candidates by the
   -- cheap keys (link weight, recency) get the access check and the people
-  -- count, and hop 2 starts from the c_front best hop-1 items. Hitting either
-  -- cap is trimming.
+  -- count, and hop 2 starts from the c_front best hop-1 items. A visible
+  -- item left past either cap is trimming.
   c_scan constant int := 400;
   c_front constant int := 50;
   v_hit1 boolean;
@@ -168,7 +168,12 @@ BEGIN
            'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
            'kind', tp.k, 'hop', 1, 'via', NULL, 'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o),
          (array_agg(tp.t ORDER BY tp.o))[1:c_front], (array_agg(tp.i ORDER BY tp.o))[1:c_front],
-         (SELECT count(*) > c_scan FROM live)
+         -- Trimmed only when something the caller can see lies past the window
+         -- (an unchecked count would tell them hidden neighbours exist). The
+         -- look stops at the first visible one, and after one more window.
+         EXISTS (SELECT 1 FROM live x
+                  WHERE x.r > c_scan AND x.r <= 2 * c_scan
+                    AND coalesce(public.perm_can_see_entity(p_workspace_id, x.t, x.i), false))
     INTO v_hop1, v_ft, v_fi, v_hit1
     FROM top tp;
   v_hop1 := coalesce(v_hop1, '[]'::jsonb);
@@ -222,7 +227,12 @@ BEGIN
              'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
              'kind', tp.k, 'hop', 2, 'via', jsonb_build_object('type', tp.vt, 'id', tp.vi),
              'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o2),
-           (SELECT count(*) > c_scan FROM live)
+           -- Trimmed only when something the caller can see lies past the window
+         -- (an unchecked count would tell them hidden neighbours exist). The
+         -- look stops at the first visible one, and after one more window.
+         EXISTS (SELECT 1 FROM live x
+                  WHERE x.r > c_scan AND x.r <= 2 * c_scan
+                    AND coalesce(public.perm_can_see_entity(p_workspace_id, x.t, x.i), false))
       INTO v_hop2, v_hit2
       FROM top tp;
   END IF;
