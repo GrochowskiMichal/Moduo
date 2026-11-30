@@ -315,6 +315,14 @@ BEGIN
                    WHERE workspace_id = test.id('WY') AND entity_id = test.id('T1')
                      AND (actor_type = 'di' OR actor_label IS NOT NULL)),
     'a bound key writing into another workspace''s trail names neither its D.I. nor its person', v);
+  -- The same for a row the key's D.I. would stamp (anw__stamp_di): only its own workspace's.
+  INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position)
+  VALUES (test.id('WYB'), test.id('WY'), test.id('M'), 'Elsewhere', false, '0001');
+  v := test.key_val('KD', format($q$INSERT INTO public.comments (workspace_id, entity_type, entity_id, body, created_by)
+    VALUES (%L, 'bucket', %L, 'Stamped elsewhere', %L) RETURNING coalesce(di_id::text, 'none') || '|' || coalesce(author_label, '-')$q$,
+    test.id('WY'), test.id('WYB'), test.id('M')));
+  PERFORM test.ok(v LIKE 'none|%' AND v NOT LIKE '%D.I.%',
+    'a bound key''s D.I. never stamps a row of another workspace', v);
 END $$;
 
 -- ── Grants and erasure ──────────────────────────────────────────────────────
