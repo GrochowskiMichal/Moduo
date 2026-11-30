@@ -217,22 +217,7 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
   // working with every switched feature off.
   const switched = await admin.from("workspace_features").select("feature").eq("workspace_id", data.workspace_id);
   const features = switched.error ? [] : ((switched.data ?? []) as { feature: string }[]).map((r) => r.feature);
-  // ANW-4: a key bound to a D.I. (only while ANW is on: off, the binding is
-  // dormant). The database caps every call by the mandate and stops a paused
-  // or revoked D.I.'s keys whatever happens here; the connector mirrors the
-  // cap for its listing and says why in the D.I.'s words. A failed read leaves
-  // the key to the database's cap.
-  let di: KeyDi | undefined;
-  if (features.includes("anw")) {
-    const bound = await admin.rpc("anw_key_di", { p_key_id: data.id });
-    if (!bound.error && bound.data && typeof bound.data === "object") di = bound.data as KeyDi;
-  }
-  if (di?.state === "paused") {
-    throw new KeyRefused(`${di.name} is paused, so its keys can't be used. ${di.person} can resume it in Moduo → Settings → Delegated identity.`);
-  }
-  if (di && di.state !== "active") {
-    throw new KeyRefused(`${di.name} was revoked, so its keys no longer work. Create a new key in Moduo → Settings → API keys.`);
-  }
+  const di = await boundDi(admin, data.id, features);
   return {
     id: data.id,
     workspaceId: data.workspace_id,
@@ -242,6 +227,32 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
     features,
     ...(di ? { di } : {}),
   };
+}
+
+/**
+ * ANW-4: the D.I. a key is bound to, only while ANW is on (off, the binding is
+ * dormant); throws KeyRefused, naming it, when it's paused or revoked. The
+ * database caps every call by the mandate and stops a paused or revoked
+ * D.I.'s keys whatever happens here; the connector mirrors the cap for its
+ * listing and says why in the D.I.'s words. A failed read leaves the key to
+ * the database's cap.
+ */
+async function boundDi(admin: SupabaseClient, keyId: string, features: string[]): Promise<KeyDi | undefined> {
+  if (!features.includes("anw")) return undefined;
+  const bound = await admin.rpc("anw_key_di", { p_key_id: keyId });
+  if (bound.error || !bound.data || typeof bound.data !== "object") return undefined;
+  const di = bound.data as KeyDi;
+  if (di.state === "paused") {
+    throw new KeyRefused(
+      `${di.name} is paused, so its keys can't be used. ${di.person} can resume it in Moduo → Settings → Delegated identity.`,
+    );
+  }
+  if (di.state !== "active") {
+    throw new KeyRefused(
+      `${di.name} was revoked, so its keys no longer work. Create a new key in Moduo → Settings → API keys.`,
+    );
+  }
+  return di;
 }
 
 /**
@@ -384,21 +395,21 @@ function envelopeClaim(message: { params?: unknown }): string | null {
   return typeof claimed === "string" ? claimed : "";
 }
 
-/** Answer one HTTP request to the connector. */
-export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promise<Response> {
-  if (req.method !== "POST") {
-    return json({ error: "moduo-mcp speaks MCP Streamable HTTP: POST JSON-RPC messages." }, { status: 405 });
-  }
-
-  const token = appToken(req);
-  let key: KeyContext | null;
+/** The request's verified key, the reason it may not be used now, or null. */
+async function callerKey(req: Request, token: string | null, deps: ConnectorDeps): Promise<KeyContext | KeyRefused | null> {
   try {
-    key = token ? await authenticateApp(token, deps) : await authenticate(req, deps.admin);
+    return token ? await authenticateApp(token, deps) : await authenticate(req, deps.admin);
   } catch (e) {
-    if (e instanceof KeyRefused) return json({ error: e.message }, { status: 403 });
+    if (e instanceof KeyRefused) return e;
     throw e;
   }
-  if (!key && token) {
+}
+
+/** The answer to a caller without a usable key. */
+function refusedCaller(refused: KeyRefused | null, token: string | null, deps: ConnectorDeps): Response {
+  // ANW-4: a real key its D.I. stops: signing in again wouldn't help.
+  if (refused) return json({ error: refused.message }, { status: 403 });
+  if (token) {
     // RFC 6750: the app's token is no good (disconnected, expired, never
     // connected): the client signs in again, which shows the consent screen.
     const description = "This connection to Moduo was disconnected, has expired or doesn't exist. Sign in again.";
@@ -412,15 +423,25 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
       { status: 401, headers: { "WWW-Authenticate": challenge } },
     );
   }
-  if (!key) {
-    return json(
-      {
-        error:
-          "Missing, invalid, revoked or expired API key. Send Authorization: Bearer moduo_sk_… (Workspace settings → API keys).",
-      },
-      { status: 401 },
-    );
+  return json(
+    {
+      error:
+        "Missing, invalid, revoked or expired API key. Send Authorization: Bearer moduo_sk_… (Workspace settings → API keys).",
+    },
+    { status: 401 },
+  );
+}
+
+/** Answer one HTTP request to the connector. */
+export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promise<Response> {
+  if (req.method !== "POST") {
+    return json({ error: "moduo-mcp speaks MCP Streamable HTTP: POST JSON-RPC messages." }, { status: 405 });
   }
+
+  const token = appToken(req);
+  const caller = await callerKey(req, token, deps);
+  if (!caller || caller instanceof KeyRefused) return refusedCaller(caller, token, deps);
+  const key = caller;
 
   let raw: unknown;
   try {
