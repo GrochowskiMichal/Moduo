@@ -486,6 +486,16 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         TaskEdit::SetParent { id, parent } => {
             commands.set_task_parent(&id, parent.as_deref()).await
         }
+        TaskEdit::SetRepeat { id, rule } => commands.set_repeat(&id, rule).await,
+        TaskEdit::MoveOccurrence { id, due_on } => commands.move_occurrence(&id, &due_on).await,
+        TaskEdit::AddWaiting { id, label } => commands.add_waiting(&id, &label).await,
+        TaskEdit::RemoveWaiting { entry_id } => commands.remove_waiting(&entry_id).await,
+        TaskEdit::AddBlocker { id, blocker_id } => commands.add_blocker(&id, &blocker_id).await,
+        TaskEdit::RemoveBlocker { id, blocker_id } => {
+            commands.remove_blocker(&id, &blocker_id).await
+        }
+        // No task-to-task link port on the native side yet: `send_edit` says so before here.
+        TaskEdit::Link { .. } => {}
         // Comments go straight to the server from the app (`tasks_feed`), never through the store.
         TaskEdit::PostComment { .. }
         | TaskEdit::EditComment { .. }

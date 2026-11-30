@@ -681,10 +681,20 @@ fn load_feed(frame: &moduo_ui::gpui::WeakEntity<TasksFrame>, task_id: String, cx
     let ws = f.read(cx).workspace.clone();
     let detail = f.read(cx).detail.clone();
     let id = task_id.clone();
+    let history = crate::runtime::spawn_io(
+        cx,
+        crate::tasks_feed::read_history(conn.client.clone(), ws.clone(), task_id.clone()),
+    );
     let task = crate::runtime::spawn_io(cx, crate::tasks_feed::read_feed(conn.client, ws, task_id));
     cx.spawn(async move |cx| {
         let data = task.await;
-        cx.update(|cx| detail.update(cx, |d, cx| d.set_feed(&id, data, cx)));
+        let cycles = history.await;
+        cx.update(|cx| {
+            detail.update(cx, |d, cx| {
+                d.set_feed(&id, data, cx);
+                d.set_history(&id, cycles, cx);
+            })
+        });
     })
     .detach();
 }
@@ -738,6 +748,14 @@ pub(crate) fn send_edit(
             | TaskEdit::DeleteComment { .. }
     ) {
         send_comment(frame, edit, cx);
+        return;
+    }
+    // Links are the spine's, and the native app has no port to it yet (NT-52 gap).
+    if matches!(edit, TaskEdit::Link { .. }) {
+        moduo_ui::primitives::toast(
+            cx,
+            moduo_ui::primitives::Toast::new("Links aren’t available yet"),
+        );
         return;
     }
     let Some(f) = frame.upgrade() else { return };

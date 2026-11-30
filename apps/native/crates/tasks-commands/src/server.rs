@@ -85,6 +85,15 @@ pub trait CommandServer {
         workspace_id: &str,
         relation_id: &str,
     ) -> impl Future<Output = Result<(), ServerError>>;
+    /// The detail pane's ops (NT-52): waiting marks and one occurrence's move.
+    fn detail_op(
+        &self,
+        ws: &str,
+        op: crate::DetailOp,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (ws, op);
+        async { Err(ServerError::Refused("This can't be saved here.".into())) }
+    }
     /// Work sessions and reminders (NT-23): each answers that table's rows for the task.
     fn session_add(
         &self,
@@ -743,6 +752,11 @@ impl CommandServer for ClientServer {
 
     async fn delete_relation(&self, ws: &str, relation_id: &str) -> Result<(), ServerError> {
         Ok(self.ops().delete_task_relation(ws, relation_id).await?)
+    }
+
+    async fn detail_op(&self, ws: &str, op: crate::DetailOp) -> Result<Value, ServerError> {
+        let (f, args) = op.rpc(ws);
+        Ok(self.client.rpc::<Value>(f, args).await?)
     }
 
     async fn create_tag(&self, ws: &str, name: &str) -> Result<Value, ServerError> {
