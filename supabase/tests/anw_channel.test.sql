@@ -296,6 +296,24 @@ BEGIN
          FROM public.anw_threads_for_me(%L) WHERE root_id = %L$q$, test.id('W'), test.ref('A5')));
   PERFORM test.ok(v = 'ask|task|' || test.id('T3') || '|Nobody''s|true', 'a thread row carries its type, item and whether it asks my D.I.', v);
 
+  -- Through a key the list is chat text: it needs Chat: View, and names an
+  -- item only of a type the key may see (security fix, anw-threads-scope).
+  v := test.value_as('N', format(
+    $q$SELECT (public.workspace_api_keys_create(%L, 'KN no chat', '{"tasks": "edit"}'::jsonb, NULL, NULL)).id::text$q$, test.id('W')));
+  INSERT INTO test.ids VALUES ('KN0', v::uuid);
+  v := test.value_as('N', format(
+    $q$SELECT (public.workspace_api_keys_create(%L, 'KN chat only', '{"chat": "view"}'::jsonb, NULL, NULL)).id::text$q$, test.id('W')));
+  INSERT INTO test.ids VALUES ('KNC', v::uuid);
+  v := test.key_val('KN0', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('W')));
+  PERFORM test.ok(v LIKE '42501%Chat: View%', 'a key without Chat: View reads no threads', v);
+  v := test.key_val('KNC', format(
+    $q$SELECT coalesce(topic_type, '-') || '|' || coalesce(topic_id::text, '-') || '|' || coalesce(topic_label, '-') || '|' || body
+         FROM public.anw_threads_for_me(%L) WHERE root_id = %L$q$, test.id('W'), test.ref('A5')));
+  PERFORM test.ok(v LIKE '-|-|-|T3 for %', 'a key with Chat: View but Tasks: None reads the thread without its item', v);
+  v := test.key_val('KN', format(
+    $q$SELECT topic_label FROM public.anw_threads_for_me(%L) WHERE root_id = %L$q$, test.id('W'), test.ref('A5')));
+  PERFORM test.ok(v = 'Nobody''s', 'a key with Tasks: View still reads the item''s title', v);
+
   -- A person reads their own list; ANW off answers nothing.
   v := test.value_as('N', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('W')));
   PERFORM test.ok(v = '3', 'the person reads the same list in the app', v);
