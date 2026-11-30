@@ -510,10 +510,15 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
     let now = std::env::var("MODUO_NOW").unwrap_or_else(|_| file.now.clone());
     let zone = std::env::var("MODUO_TZ").unwrap_or_else(|_| file.timezone.clone());
     freeze_clock(frozen_now(&now, &zone)?);
+    // `bun run parity --sweep` captures every scene in each look of the list (MODUO_LOOK).
+    let look_name = std::env::var("MODUO_LOOK")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| scene.look.clone());
     let look = file
         .looks
-        .get(&scene.look)
-        .ok_or_else(|| format!("no look {:?}", scene.look))?;
+        .get(&look_name)
+        .ok_or_else(|| format!("no look {look_name:?}"))?;
     let prefs: crate::prefs::AppearancePrefs = serde_json::from_value(serde_json::json!({
         "theme": look.theme,
         "density": look.density,
@@ -527,6 +532,23 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The picture and, beside it (`<scene>.boxes.json`), every findable element's box: the parity
+/// report compares the regions' boxes with the web app's.
+#[cfg(feature = "parity")]
+fn write_picture(window: &Window, path: &Path) -> Result<(), String> {
+    moduo_ui::capture::write_png(window, path)?;
+    let boxes: serde_json::Map<String, serde_json::Value> = moduo_ui::capture::boxes(window)
+        .into_iter()
+        .map(|(id, [x, y, width, height])| {
+            let b = serde_json::json!({ "x": x, "y": y, "width": width, "height": height });
+            (id, b)
+        })
+        .collect();
+    let out = path.with_extension("boxes.json");
+    let json = serde_json::to_string_pretty(&boxes).map_err(|e| e.to_string())?;
+    std::fs::write(&out, json).map_err(|e| format!("{}: {e}", out.display()))
+}
+
 /// Ticks the capture once per drawn frame until it writes (then quits) or fails (exit 4).
 /// `find` reaches the Tasks frame once the workspace is open.
 pub fn drive(
@@ -538,8 +560,7 @@ pub fn drive(
         return;
     };
     #[cfg(feature = "parity")]
-    let (writer, hands): (Writer, Option<Hands>) =
-        (Box::new(moduo_ui::capture::write_png), Some(hands()));
+    let (writer, hands): (Writer, Option<Hands>) = (Box::new(write_picture), Some(hands()));
     #[cfg(not(feature = "parity"))]
     let (writer, hands): (Writer, Option<Hands>) = (
         Box::new(|_: &Window, _: &Path| Err("not a parity build".to_string())),

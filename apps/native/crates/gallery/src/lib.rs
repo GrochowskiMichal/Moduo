@@ -14,6 +14,7 @@ mod nav_page;
 mod panels_page;
 mod people_page;
 mod static_page;
+pub mod text_sheet;
 mod toasts_page;
 mod tokens_page;
 mod toolbar_page;
@@ -54,6 +55,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(toasts_page::ToastsPage),
         Box::new(modals_page::ModalsPage),
         Box::new(toolbar_page::ToolbarPage::default()),
+        Box::new(text_sheet::TextSheetPage),
     ]
 }
 
@@ -233,10 +235,17 @@ impl Render for Gallery {
     }
 }
 
-/// Opens the gallery window. Closing it quits.
+/// Opens the gallery window. Closing it quits. With `MODUO_TEXT_SHEET=<png>` (a `parity` build)
+/// it draws only the text sheet, writes the window's frame there and quits: the calibration's
+/// native half (NV-4).
 pub fn run() {
     moduo_ui::application().run(|cx| {
         moduo_ui::init(cx);
+        #[cfg(feature = "parity")]
+        if let Some(path) = std::env::var_os("MODUO_TEXT_SHEET") {
+            snapshot_text_sheet(std::path::PathBuf::from(path), cx);
+            return;
+        }
         let size = moduo_app_window_size();
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
@@ -255,6 +264,50 @@ pub fn run() {
         })
         .detach();
         cx.activate(true);
+    });
+}
+
+/// The text sheet alone in a window the app's size, its frame written to `path` once drawn.
+#[cfg(feature = "parity")]
+fn snapshot_text_sheet(path: std::path::PathBuf, cx: &mut App) {
+    struct Sheet;
+    impl Render for Sheet {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            text_sheet::sheet(cx)
+        }
+    }
+    // Reduced motion, the default look otherwise: the parity scenes' (dark, comfortable).
+    theme::set_appearance(cx, Appearance::default().prefers_reduced_motion(true));
+    let size = moduo_app_window_size();
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
+        ..Default::default()
+    };
+    let (handle, _) =
+        moduo_ui::open_window(options, cx, |_, cx| cx.new(|_| Sheet)).expect("the sheet opens");
+    cx.activate(true);
+    let _ = handle.update(cx, |_, window, _| write_when_drawn(path, 3, window));
+}
+
+/// Waits `frames` drawn frames, then writes the picture and quits (exit 4 when it can't).
+#[cfg(feature = "parity")]
+fn write_when_drawn(path: std::path::PathBuf, frames: usize, window: &mut Window) {
+    window.on_next_frame(move |window, cx| {
+        if frames > 0 {
+            window.refresh();
+            write_when_drawn(path, frames - 1, window);
+            return;
+        }
+        match moduo_ui::capture::write_png(window, &path) {
+            Ok(()) => {
+                println!("{}", path.display());
+                cx.quit();
+            }
+            Err(e) => {
+                eprintln!("moduo gallery: {e}");
+                std::process::exit(4);
+            }
+        }
     });
 }
 
