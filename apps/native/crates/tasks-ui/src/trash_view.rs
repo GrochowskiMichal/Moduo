@@ -60,7 +60,7 @@ impl RecentlyDeletedView {
     pub fn new(can_edit: bool) -> Self {
         Self {
             entries: Vec::new(),
-            now: Timestamp::now(),
+            now: moduo_ui::clock::now().timestamp(),
             can_edit,
             on_intent: None,
         }

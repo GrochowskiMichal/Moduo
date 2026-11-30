@@ -148,6 +148,7 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     authorKind: normalizeContentAuthorKind(r.author_kind),
     authorLabel: str(r.author_label),
     apiKeyId: str(r.api_key_id),
+    diId: str(r.di_id),
     body: str(r.body) ?? "",
     mentionedUserIds: strArr(r.mentioned_user_ids),
     mentionedTeamIds: strArr(r.mentioned_team_ids),
@@ -350,6 +351,7 @@ export function mapSearchHit(raw: unknown): ChatSearchHit | null {
     replyToId: str(r.reply_to_id),
     authorId: str(r.author_id),
     authorLabel: r.author_kind === "api_key" ? str(r.author_label) : null,
+    diId: str(r.di_id),
     createdAt: str(r.created_at) ?? EPOCH,
     snippet: str(r.snippet) ?? "",
   };

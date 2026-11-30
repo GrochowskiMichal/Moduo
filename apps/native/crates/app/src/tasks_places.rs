@@ -246,7 +246,7 @@ impl Places {
                 .find(|b| b.id == id)
                 .map(|b| b.name.clone())
         };
-        let now = jiff::Timestamp::now();
+        let now = moduo_ui::clock::now().timestamp();
         self.trash
             .update(cx, |v, cx| v.set_trash(trash.as_ref(), name, now, cx));
     }
@@ -524,7 +524,7 @@ pub fn csv_bytes(csv: &str) -> Vec<u8> {
 }
 
 /// Save the CSV through the native save panel, written off the main thread.
-fn save_csv(file_name: String, csv: String, cx: &mut App) {
+pub(crate) fn save_csv(file_name: String, csv: String, cx: &mut App) {
     let dir = std::env::var_os("HOME")
         .map(|h| PathBuf::from(h).join("Downloads"))
         .unwrap_or_else(std::env::temp_dir);
@@ -701,11 +701,12 @@ pub fn center(
                     bar = bar.child(moduo_tasks_ui::list::view_switch(layout, on, cx));
                 }
                 let view = other.unwrap_or_else(|| list.into_any_element());
+                let report = crate::tasks_time::report_button(frame, &place, cx);
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .child(bar.child(export))
+                    .child(bar.children(report).child(export))
                     .child(div().flex_1().min_h_0().child(view))
                     .into_any_element()
             }
@@ -751,8 +752,13 @@ impl Render for DetailHost {
             return div().size_full();
         }
         let agent = crate::tasks_open::agent_panel(f, cx);
+        let can_edit = f.can_edit();
         let mut root = div().size_full().flex().flex_col();
-        if let (Some(t), true) = (task, f.can_edit()) {
+        let time = match (&task, can_edit) {
+            (Some(t), true) => Some(crate::tasks_time::detail_rows(&self.frame, t, cx)),
+            _ => None,
+        };
+        if let (Some(t), true) = (task, can_edit) {
             root = root.child(
                 div().flex().justify_end().px(sp(2.)).py(sp(1.)).child(
                     Button::new("detail-save-template", "Save as template…")
@@ -765,7 +771,8 @@ impl Render for DetailHost {
                 ),
             );
         }
-        root.children(agent)
+        root.children(time)
+            .children(agent)
             .child(div().flex_1().min_h_0().child(detail))
     }
 }

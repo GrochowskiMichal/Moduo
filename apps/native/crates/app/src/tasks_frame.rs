@@ -26,7 +26,7 @@ use moduo_tasks_core::plan_state::{PlanInputs, PlanState};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::rail::RailModel;
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, Global, Task, Window};
 
 use crate::prefs::DeviceStore;
@@ -113,6 +113,8 @@ pub struct TasksFrame {
     timeline: Entity<moduo_tasks_ui::timeline_view::TimelineView>,
     /// Saved views, Templates, Recently deleted, Import and Export (NT-54).
     places_ui: Entity<crate::tasks_places::Places>,
+    /// The task timer, your entries and the time report (NT-56).
+    time: Entity<crate::tasks_time::TimeHost>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -153,14 +155,14 @@ impl TasksFrame {
     ) -> Self {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
-        let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
-        let detail =
-            cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
+        let list = cx.new(|_| TaskList::new(s.clone(), clock()));
+        let detail = cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), clock()));
         let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
         let board = crate::tasks_board::mount_board(cx.weak_entity(), s.clone(), cx);
         let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);
         let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
+        let time = crate::tasks_time::mount_time(cx.weak_entity(), cx);
         crate::tasks_open::wire(&list, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
@@ -312,6 +314,7 @@ impl TasksFrame {
             focus,
             timeline,
             places_ui,
+            time,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -363,6 +366,10 @@ impl TasksFrame {
 
     pub fn places(&self) -> &Entity<crate::tasks_places::Places> {
         &self.places_ui
+    }
+
+    pub fn time(&self) -> &Entity<crate::tasks_time::TimeHost> {
+        &self.time
     }
 
     pub fn focus(&self) -> &Entity<moduo_tasks_ui::focus_view::FocusView> {

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use url::Url;
 
 use super::oauth_flow::{
     refresh_access_token, run_oauth_authorization_code_flow, should_refresh, OAuthRefreshError,
@@ -225,20 +224,6 @@ async fn calendar_access_token(
     }
 }
 
-fn google_calendar_events_url(calendar_id: &str) -> Result<Url, String> {
-    let mut url = Url::parse("https://www.googleapis.com/calendar/v3/calendars/")
-        .map_err(|e| format!("google_url_parse_failed:{e}"))?;
-    {
-        let mut segs = url
-            .path_segments_mut()
-            .map_err(|_| "google_url_invalid_base".to_string())?;
-        segs.pop_if_empty();
-        segs.push(calendar_id);
-        segs.push("events");
-    }
-    Ok(url)
-}
-
 #[tauri::command]
 pub async fn calendar_google_oauth_start(
     state: State<'_, AppState>,
@@ -454,96 +439,6 @@ pub async fn calendar_outlook_oauth_start(
         display_name,
         calendars,
     })
-}
-
-#[tauri::command]
-pub async fn calendar_google_events_sync(
-    state: State<'_, AppState>,
-    account_id: String,
-    time_min: String,
-    time_max: String,
-) -> Result<Vec<serde_json::Value>, String> {
-    let access_token = calendar_access_token(&state, "google", &account_id).await?;
-    let client = reqwest::Client::new();
-
-    // Fetch the account's calendarList so we iterate every calendar.
-    let calendars_resp = client
-        .get("https://www.googleapis.com/calendar/v3/users/me/calendarList")
-        .bearer_auth(&access_token)
-        .send()
-        .await
-        .map_err(|e| format!("google_calendars_request_failed:{e}"))?;
-    if !calendars_resp.status().is_success() {
-        let body = calendars_resp.text().await.unwrap_or_default();
-        return Err(format!("google_calendars_failed:{body}"));
-    }
-    let calendar_list = calendars_resp
-        .json::<GoogleCalendarListResponse>()
-        .await
-        .map_err(|e| format!("google_calendars_parse_failed:{e}"))?;
-
-    // account_id has the form `google:{email}`, and the OAuth flow attributes
-    // calendars as `google:{email}:{calendarId}` — reuse account_id as the prefix
-    // so the TS mapper's calendarId matches exactly.
-    let mut results: Vec<serde_json::Value> = Vec::new();
-
-    for cal in calendar_list.items.unwrap_or_default() {
-        let Some(cal_id) = cal.id.filter(|v| !v.trim().is_empty()) else {
-            continue;
-        };
-        let source_id = format!("{account_id}:{cal_id}");
-
-        let mut page_token: Option<String> = None;
-        loop {
-            let url = google_calendar_events_url(&cal_id)?;
-            let mut req = client.get(url).bearer_auth(&access_token).query(&[
-                ("timeMin", time_min.as_str()),
-                ("timeMax", time_max.as_str()),
-                ("singleEvents", "true"),
-                ("orderBy", "startTime"),
-                ("maxResults", "2500"),
-                ("showDeleted", "false"),
-            ]);
-            if let Some(ref token) = page_token {
-                req = req.query(&[("pageToken", token.as_str())]);
-            }
-            let resp = req
-                .send()
-                .await
-                .map_err(|e| format!("google_events_request_failed:{e}"))?;
-            if !resp.status().is_success() {
-                let body = resp.text().await.unwrap_or_default();
-                return Err(format!("google_events_failed:{body}"));
-            }
-            let payload = resp
-                .json::<serde_json::Value>()
-                .await
-                .map_err(|e| format!("google_events_parse_failed:{e}"))?;
-
-            if let Some(items) = payload.get("items").and_then(|v| v.as_array()) {
-                for item in items {
-                    let mut event = item.clone();
-                    if let Some(obj) = event.as_object_mut() {
-                        obj.insert(
-                            "calendarId".to_string(),
-                            serde_json::Value::String(source_id.clone()),
-                        );
-                    }
-                    results.push(event);
-                }
-            }
-
-            page_token = payload
-                .get("nextPageToken")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-            if page_token.is_none() {
-                break;
-            }
-        }
-    }
-
-    Ok(results)
 }
 
 #[tauri::command]

@@ -526,7 +526,7 @@ export const priorityLevelSchema = z.enum(PRIORITY_LEVELS);
 // Activity actor — mirrors CHECK in 20260612150000_module_activity_intent_ops.
 // ---------------------------------------------------------------------------
 
-export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key"] as const;
+export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key", "di"] as const;
 export type ActivityActorType = (typeof ACTIVITY_ACTOR_TYPES)[number];
 export const activityActorTypeSchema = z.enum(ACTIVITY_ACTOR_TYPES);
 
@@ -1119,6 +1119,33 @@ export function isWorkspaceFeature(value: unknown): value is WorkspaceFeature {
 }
 export function parseWorkspaceFeature(input: unknown): SafeParseResult<WorkspaceFeature> {
   return parseOrError(workspaceFeatureSchema, input);
+}
+
+/** A D.I.'s lifecycle (ANW-2, delegated_identities.state CHECK in 20261130200000). */
+export const DI_STATES = ["active", "paused", "revoked"] as const;
+export type DiState = (typeof DI_STATES)[number];
+export const diStateSchema = z.enum(DI_STATES);
+export function isDiState(value: unknown): value is DiState {
+  return typeof value === "string" && (DI_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * A D.I.'s mandate for one module (ANW-2): Watch reads, Pencil proposes, Act
+ * writes. The mandate's modules are PERMISSION_MODULES (anw__mandate_valid).
+ */
+export const DI_MANDATE_LEVELS = ["watch", "pencil", "act"] as const;
+export type DiMandateLevel = (typeof DI_MANDATE_LEVELS)[number];
+export const diMandateLevelSchema = z.enum(DI_MANDATE_LEVELS);
+export function isDiMandateLevel(value: unknown): value is DiMandateLevel {
+  return typeof value === "string" && (DI_MANDATE_LEVELS as readonly string[]).includes(value);
+}
+
+/** What a D.I. does with other people's requests (ANW-2 column, ANW-15 behaviour). */
+export const DI_REQUEST_POLICIES = ["answer", "propose", "act", "off"] as const;
+export type DiRequestPolicy = (typeof DI_REQUEST_POLICIES)[number];
+export const diRequestPolicySchema = z.enum(DI_REQUEST_POLICIES);
+export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
+  return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------

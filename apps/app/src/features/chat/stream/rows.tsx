@@ -33,12 +33,25 @@ import type { ChatMessage, ChatPerson } from "../model";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
 
-/** A post through a key (CV-21) is its creator's: "Alex · via CI key". */
-export function viaKey(m: Pick<ChatMessage, "authorKind" | "authorId">): boolean {
-  return m.authorKind === "api_key" && !!m.authorId;
+/**
+ * A post through a key (CV-21) is its creator's: "Alex · via CI key". Not one
+ * through a key bound to a D.I. (`viaDi`): that one is the D.I.'s.
+ */
+export function viaKey(m: Pick<ChatMessage, "authorKind" | "authorId" | "diId">): boolean {
+  return m.authorKind === "api_key" && !!m.authorId && !m.diId;
+}
+
+/**
+ * A post through a key bound to a D.I. (ANW-3): it reads as the D.I.
+ * ("D.I. Mike", its `authorLabel`) with the round "D.I." avatar, never as the
+ * person.
+ */
+export function viaDi(m: Pick<ChatMessage, "diId">): boolean {
+  return !!m.diId;
 }
 
 export function authorName(m: ChatMessage, person: ChatPerson | undefined): string {
+  if (viaDi(m)) return m.authorLabel ?? "A D.I.";
   if (viaKey(m)) return `${person?.name ?? "Former member"} · via ${m.authorLabel ?? "an app"}`;
   // v1's app posts have no person: the app's name alone.
   if (m.authorKind === "api_key") return m.authorLabel ?? "An app";
@@ -486,6 +499,7 @@ export function MessageRow({
             id={message.authorId ?? message.authorLabel ?? undefined}
             src={person?.avatarUrl}
             size="feed"
+            di={viaDi(message)}
             className="mt-0.5"
           />
         ) : (
@@ -511,11 +525,13 @@ export function MessageRow({
                 <span data-slot="via-key" className="text-xs text-muted-foreground">
                   via {message.authorLabel ?? "an app"}
                 </span>
-              ) : message.authorKind === "api_key" ? (
+              ) : message.authorKind === "api_key" && !viaDi(message) ? (
                 <span className="text-xs text-muted-foreground">app</span>
               ) : null}
               {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
-              {(message.authorKind !== "api_key" || viaKey(message)) && person?.former ? (
+              {(message.authorKind !== "api_key" || viaKey(message)) &&
+              !viaDi(message) &&
+              person?.former ? (
                 <span data-slot="former-member" className="text-xs text-muted-foreground">
                   former member
                 </span>

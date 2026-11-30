@@ -487,6 +487,8 @@ pub struct CommentRow {
     pub author_kind: Option<String>,
     #[serde(default)]
     pub author_label: Option<String>,
+    #[serde(default)]
+    pub di_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     #[serde(default)]
@@ -893,6 +895,7 @@ pub const ROW_FIELDS: &[(&str, &[&str])] = &[
             "created_by",
             "author_kind",
             "author_label",
+            "di_id",
             "created_at",
             "updated_at",
             "deleted_at",

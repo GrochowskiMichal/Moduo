@@ -174,7 +174,7 @@ impl HandOffForm {
             return;
         };
         // A fresh clock: the form may have been open a while.
-        let now = ZonedDateTime::now().with_time_zone(self.clock.now.time_zone().clone());
+        let now = moduo_ui::clock::now().with_time_zone(self.clock.now.time_zone().clone());
         let at = check_back_at(&self.check_back, &now, Weekday::Monday);
         let note = self.note.read(cx).value(cx).trim().to_string();
         self.say(

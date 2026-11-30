@@ -11,6 +11,9 @@ import { isTauriRuntime } from "./runtime";
 export function useShowWindowAfterFirstCommit(): void {
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    // A reload the shell made for a UI bundle (SF-5) keeps the window as it was: an apply while
+    // it is hidden (closed to the Dock or menu bar, minimised) must not bring it back.
+    if (takeBundleReloadMark()) return;
     void (async () => {
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -20,4 +23,27 @@ export function useShowWindowAfterFirstCommit(): void {
       }
     })();
   }, []);
+}
+
+const BUNDLE_RELOAD_MARK = "moduo:bundle-reload";
+
+/** True once after a shell-made bundle reload (apps/desktop/src-tauri/src/bundle/host.rs). */
+export function takeBundleReloadMark(
+  storage: Pick<Storage, "getItem" | "removeItem"> | null = safeSession(),
+): boolean {
+  try {
+    if (storage?.getItem(BUNDLE_RELOAD_MARK) !== "1") return false;
+    storage.removeItem(BUNDLE_RELOAD_MARK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeSession(): Storage | null {
+  try {
+    return typeof sessionStorage === "undefined" ? null : sessionStorage;
+  } catch {
+    return null;
+  }
 }

@@ -111,6 +111,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
+- 2026-11-30 · A failed first trial start is asked again next launch (EB-3); `start-trial` refuses any customer that ever had a subscription.
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
 - 2026-10-06 · Billing runs on the Stripe Sync Engine; Free is a real tier; four plans (Free / Pro $12 / Duo $20 / Team $15-per-seat).
@@ -126,6 +127,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
+- 2026-11-30 · SF-6: a release builds the native desktop app only when the shell changes, or weekly.
+- 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles.
+- 2026-11-30 · SF-4: how OTA bundles are built, signed and published.
 - 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
 - 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
 - 2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.
@@ -248,6 +252,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Calendar and booking links → [decisions/calendar.md](decisions/calendar.md)
 
+- 2026-11-30 · Desktop Google reads go through `calendar-google-web`; the keychain is only the publish source (EB-2).
 - 2026-11-03 · Sync trouble is quiet; Calendar keeps its last read across modules.
 - 2026-11-03 · Outlook Calendar connects on the web too, view only, through one function.
 - 2026-10-30 · An event has a history, not comments.

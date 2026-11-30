@@ -8,7 +8,7 @@ use moduo_tasks_core::display::TaskLayout;
 use moduo_tasks_core::folds::board_fold_key;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::board::TaskBoard;
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{prelude::*, App, Entity, WeakEntity};
 
 use crate::tasks_frame::TasksFrame;
@@ -24,7 +24,7 @@ pub fn mount_board(
     snapshot: Arc<Snapshot>,
     cx: &mut App,
 ) -> Entity<TaskBoard> {
-    let board = cx.new(|_| TaskBoard::new(snapshot, Clock::system(false)));
+    let board = cx.new(|_| TaskBoard::new(snapshot, clock()));
     let (f1, f2, f3, f4) = (frame.clone(), frame.clone(), frame.clone(), frame);
     board.update(cx, |b, _| {
         b.on_cursor(move |id, _, cx| {
