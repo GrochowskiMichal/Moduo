@@ -2,6 +2,16 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+## 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
+
+status: current · supersedes: 2026-10-10 "Tasks v3 re-plan — agents, switching, onboarding"
+
+- **A D.I. is a record, not a member.** Each person in an ANW workspace may have one Delegated Identity (`delegated_identities`), always named "D.I. <first name>", with a mandate per module: Watch, Pencil or Act (Act-and-tell waits for v2). A key or Claude connection bound to it is attributed `actor_type = 'di'`, label "D.I. Mike", with the person's standard round avatar showing "D.I." instead of initials; `perm_actor_id()` still answers the person, so permissions are unchanged and the D.I. never exceeds its person. Unbound keys keep "Mike · via KeyName".
+- **Partly supersedes call 52 ("Moduo shows agent status, not conversation") in ANW workspaces only.** A D.I. may ask its person (or any member) anything and propose changes; both wait in the workspace's "D.I." chat channel and are answered only by Reply on the message: approve/yes/ok/tak or reject/no/nie as the first word decides a proposal, anything else is feedback. Outside ANW workspaces call 52 holds as written: these features don't exist there. Why (Mike): agents already do much of the team's work, and a person in the loop needs a place to answer and approve that the agents can read back.
+- **D.I.s run on each person's own Claude subscription.** The Moduo desktop app launches the person's installed Claude Code headless when their D.I. is @mentioned or addressed, and a Claude Code routine can stand in while their computer is off; no model API is used. **Hands-off mode is in v1** behind one toggle per D.I.: a self-wake every 15 minutes (settable) only when something changed, a playbook note, D.I.s waking each other, a daily summary, with limits that are all editable in Settings (wakes per hour, sessions per day, turns per thread, timeout, cloud budget, lease length), plus "stop" and Pause all. External effects always stay proposals.
+- **Requests between people's D.I.s.** A D.I.'s *Requests from others* is Answer only (default), May propose, May act (opt-in: others can make it change things, recorded "D.I. Maciej · asked by D.I. Mike") or Off. Its own person steers it in chat with "@D.I. Mike pause / resume / stop".
+- **Leases, proposals, questions, the Board widget and capsules** follow `specs/anw-v1.md`.
+
 ## 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
 
 status: current
@@ -3344,7 +3354,7 @@ status: current
 
 ### 2026-10-10 · Tasks v3 re-plan — agents, switching, onboarding (9, 34–36, 51, 52, 58, 79)
 
-status: current
+status: current · by: 2026-11-30 "Agent-native workspace: Delegated Identities act"
 
 - **9 · Templates, the minimal version** → TV-D15
   - Who: Maciej, 2026-10-10 (re-asked "prove that this solves problems").
