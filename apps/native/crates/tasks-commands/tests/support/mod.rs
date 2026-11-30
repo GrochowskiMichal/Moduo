@@ -17,7 +17,9 @@ use jiff::tz::TimeZone;
 use moduo_contracts::task_rows::{task_patch_to_columns, TaskFieldPatch};
 use moduo_sync_kernel::collection::CollectionRead;
 use moduo_sync_kernel::registry::Hold;
-use moduo_tasks_commands::{CommandContext, CommandServer, Notifier, TaskCommands, Toast, Undo};
+use moduo_tasks_commands::{
+    CommandContext, CommandServer, ImportOp, Notifier, TaskCommands, Toast, Undo,
+};
 use moduo_tasks_store::reads::{AccessResult, IdsResult, Part, ReadInput, SearchResult, SyncTable};
 use moduo_tasks_store::store::{
     OutboxEntry, ServerError, StatusOp, Store, StoreOptions, TasksServer, Timing,
@@ -81,6 +83,8 @@ pub struct FakeInner {
     pub template_answer: RefCell<Option<Value>>,
     pub template_patches: RefCell<Vec<Value>>,
     pub can_copy: Cell<bool>,
+    /// NT-50: every import op (its rpc name and arguments), in order.
+    pub import_ops: RefCell<Vec<(String, Value)>>,
 }
 
 /// The server: the store reads it, the commands write it.
@@ -371,6 +375,79 @@ impl TasksServer for Fake {
 }
 
 impl CommandServer for Fake {
+    /// The import engine, small: a run makes projects and tasks (tagged with the run) and its Undo
+    /// deletes the tasks it made.
+    async fn import_op(&self, ws: &str, op: ImportOp) -> Result<Value, ServerError> {
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        let args = op.args(ws);
+        self.0
+            .import_ops
+            .borrow_mut()
+            .push((op.rpc_name().into(), args.clone()));
+        let stamp = self.stamp();
+        let mut tables = self.0.tables.borrow_mut();
+        Ok(match op {
+            ImportOp::Begin { .. } => json!({ "id": "run-1" }),
+            ImportOp::ProjectCreate { project, .. } => {
+                let row = with(
+                    bucket(s(&project, "id"), false),
+                    json!({ "name": project["name"], "updated_at": stamp, "import_id": "run-1" }),
+                );
+                tables.entry(SyncTable::Buckets).or_default().push(row);
+                project
+            }
+            ImportOp::TaskCreateWith { task: sent, .. } => {
+                let rows = tables.entry(SyncTable::Tasks).or_default();
+                let key = sent["imported_from"].clone();
+                match rows
+                    .iter_mut()
+                    .find(|r| r["imported_from"] == key && !key.is_null())
+                {
+                    Some(r) => {
+                        let next = with(r.clone(), sent);
+                        *r = with(next, json!({ "updated_at": stamp }));
+                        json!({ "action": "updated", "task": r.clone() })
+                    }
+                    None => {
+                        let row = with(task("", ""), sent.clone());
+                        let row = with(
+                            row,
+                            json!({ "updated_at": stamp, "position": sent["position"], "import_id": "run-1" }),
+                        );
+                        rows.push(row.clone());
+                        json!({ "action": "created", "task": row })
+                    }
+                }
+            }
+            ImportOp::Finish { .. } => {
+                let made = tables.get(&SyncTable::Tasks).map_or(0, |r| {
+                    r.iter().filter(|r| r["import_id"] == "run-1").count()
+                });
+                json!({ "tasks_created": made, "tasks_updated": 0, "projects_created": 1, "sections_created": 0 })
+            }
+            ImportOp::Undo { .. } => {
+                let mut removed = 0;
+                for table in [SyncTable::Tasks, SyncTable::Buckets] {
+                    for r in tables
+                        .entry(table)
+                        .or_default()
+                        .iter_mut()
+                        .filter(|r| r["import_id"] == "run-1" && r["deleted_at"].is_null())
+                    {
+                        r["deleted_at"] = json!(stamp);
+                        r["updated_at"] = json!(stamp);
+                        removed += usize::from(table == SyncTable::Tasks);
+                    }
+                }
+                json!({ "tasks_removed": removed, "tasks_kept": 0, "sections_removed": 0, "projects_removed": 1 })
+            }
+            ImportOp::SectionCreate { .. } | ImportOp::StatusCreate { .. } => json!([]),
+            ImportOp::Comment { .. } => json!({}),
+        })
+    }
+
     /// NT-48: an apply answers `template_answer`; nothing is answered while offline.
     async fn apply_task_template(
         &self,

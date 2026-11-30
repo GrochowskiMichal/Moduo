@@ -30,6 +30,8 @@ const TRASH_HERE: &str = "Recently deleted can't be changed here.";
 /// The deleted (projects, tasks) rows.
 pub type TrashRows = (Vec<Value>, Vec<Value>);
 const TEMPLATES_HERE: &str = "Templates can't be saved here.";
+const IMPORTS_HERE: &str = "Imports can't be saved here.";
+use crate::import_cmds::{read_imports, ImportOp, ImportRows};
 
 /// The commands' op calls. Each answers the server's row(s).
 pub trait CommandServer {
@@ -369,6 +371,20 @@ pub trait CommandServer {
         let _ = (kind, id);
         async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
     }
+    /// An import op (NT-50, `crate::ImportOp`): the op's answer as the server sent it.
+    fn import_op(
+        &self,
+        ws: &str,
+        op: ImportOp,
+    ) -> impl Future<Output = Result<Value, ServerError>> {
+        let _ = (ws, op);
+        async { Err(ServerError::Refused(IMPORTS_HERE.into())) }
+    }
+    /// Your import runs and their rows (`listImports`).
+    fn list_imports(&self, ws: &str) -> impl Future<Output = Result<ImportRows, ServerError>> {
+        let _ = ws;
+        async { Err(ServerError::Refused(IMPORTS_HERE.into())) }
+    }
     /// "Duplicate project…" (`projects_op_duplicate`).
     fn duplicate_project(
         &self,
@@ -589,6 +605,14 @@ impl CommandServer for ClientServer {
         self.structure_rpc("projects_op_delete", args)
             .await
             .map(|_| ())
+    }
+
+    async fn import_op(&self, ws: &str, op: ImportOp) -> Result<Value, ServerError> {
+        self.structure_rpc(op.rpc_name(), op.args(ws)).await
+    }
+
+    async fn list_imports(&self, ws: &str) -> Result<ImportRows, ServerError> {
+        read_imports(&self.client, ws).await
     }
 
     async fn list_trash(&self, ws: &str) -> Result<TrashRows, ServerError> {
