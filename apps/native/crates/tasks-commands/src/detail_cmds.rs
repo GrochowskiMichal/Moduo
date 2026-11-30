@@ -7,7 +7,9 @@
 //! the server computes the next occurrence; a removal is shown at once and forgotten once settled.
 
 use futures::FutureExt;
+use moduo_contracts::model::TaskWaitingEntry;
 use moduo_contracts::task_rows::due_on_to_local_instant;
+use moduo_contracts::vocab::TaskReminderKind;
 use moduo_tasks_core::change::TaskChange;
 use moduo_tasks_core::write_plan::WritePlan;
 use moduo_tasks_store::reads::SyncTable;
@@ -174,7 +176,56 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         self.put_waiting(task_id, &new_entry_id(), label).await;
     }
 
-    async fn put_waiting(&self, task_id: &str, id: &str, label: &str) {
+    /// Hand off (Focus's W, `focus-view.tsx` handOff): the task waits on someone or something,
+    /// with a check-back (one of my reminders) when one is given; one Undo takes both back.
+    pub async fn hand_off(&self, task_id: &str, label: &str, check_back_at: Option<&str>) {
+        let ctx = &self.0;
+        let label = label.trim();
+        if label.is_empty() || ctx.edit_blocked() || ctx.saving_blocked(task_id) {
+            return;
+        }
+        let entry = new_entry_id();
+        if !self.put_waiting(task_id, &entry, label).await {
+            return;
+        }
+        if let Some(at) = check_back_at {
+            self.add_reminder(task_id, TaskReminderKind::At, Some(at))
+                .await;
+        }
+        let me = self.clone();
+        let (task, at) = (task_id.to_string(), check_back_at.map(String::from));
+        ctx.notifier.undo_toast(
+            &format!("Waiting on {label} · In flight"),
+            Box::new(move || {
+                async move {
+                    me.drop_waiting(&entry).await;
+                    let Some(at) = at.and_then(|a| a.parse::<jiff::Timestamp>().ok()) else {
+                        return;
+                    };
+                    let reminder =
+                        me.0.store
+                            .snapshot()
+                            .reminders
+                            .iter()
+                            .find(|r| {
+                                r.task_id == task
+                                    && r.kind == TaskReminderKind::At
+                                    && r.at
+                                        .as_deref()
+                                        .and_then(|a| a.parse::<jiff::Timestamp>().ok())
+                                        == Some(at)
+                            })
+                            .map(|r| r.id.clone());
+                    if let Some(id) = reminder {
+                        me.remove_reminder(&id).await;
+                    }
+                }
+                .boxed_local()
+            }),
+        );
+    }
+
+    async fn put_waiting(&self, task_id: &str, id: &str, label: &str) -> bool {
         let ctx = &self.0;
         let now = jiff::Timestamp::now().to_string();
         let shown = json!({
@@ -197,30 +248,51 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             .await
             .map(rows)
         {
-            Ok(rows) => write.settle(vec![(SyncTable::Waiting, rows)]),
+            Ok(rows) => {
+                write.settle(vec![(SyncTable::Waiting, rows)]);
+                true
+            }
             Err(e) => {
                 write.fail();
                 ctx.failed(&e, "Couldn’t add it to Waiting on.");
+                false
             }
         }
     }
 
     /// Remove a waiting mark; Undo puts it back (same id and words).
     pub async fn remove_waiting(&self, entry_id: &str) {
+        let Some(entry) = self.drop_waiting(entry_id).await else {
+            return;
+        };
+        let Some(label) = entry.label.clone() else {
+            return;
+        };
+        let me = self.clone();
+        self.0.notifier.undo_toast(
+            "Removed from Waiting on",
+            Box::new(move || {
+                async move {
+                    me.put_waiting(&entry.task_id, &entry.id, &label).await;
+                }
+                .boxed_local()
+            }),
+        );
+    }
+
+    /// A waiting mark gone, quietly: the entry it was, once the server took it.
+    async fn drop_waiting(&self, entry_id: &str) -> Option<TaskWaitingEntry> {
         let ctx = &self.0;
         if ctx.edit_blocked() {
-            return;
+            return None;
         }
-        let Some(entry) = ctx
+        let entry = ctx
             .store
             .snapshot()
             .waiting
             .iter()
             .find(|w| w.id == entry_id)
-            .cloned()
-        else {
-            return;
-        };
+            .cloned()?;
         let write = ctx
             .store
             .begin(vec![Overlay::remove(SyncTable::Waiting, entry_id)]);
@@ -239,21 +311,12 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                 ctx.store
                     .apply_live(SyncTable::Waiting, LiveChange::Delete(entry_id.into()));
                 write.settle(vec![(SyncTable::Waiting, rows)]);
-                let Some(label) = entry.label.clone() else {
-                    return;
-                };
-                let me = self.clone();
-                ctx.notifier.undo_toast(
-                    "Removed from Waiting on",
-                    Box::new(move || {
-                        async move { me.put_waiting(&entry.task_id, &entry.id, &label).await }
-                            .boxed_local()
-                    }),
-                );
+                Some(entry)
             }
             Err(e) => {
                 write.fail();
                 ctx.failed(&e, "Couldn’t remove it from Waiting on.");
+                None
             }
         }
     }

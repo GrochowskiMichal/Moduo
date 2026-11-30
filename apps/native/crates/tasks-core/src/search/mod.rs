@@ -140,6 +140,18 @@ pub fn task_link_id(task_key: Option<&str>, task: &Task) -> String {
 
 /// A typed handle split into key and number: 2–5 letters, a hyphen or spaces, 1–9 digits.
 fn parse_handle(handle: &str) -> Option<(&str, i64)> {
+    let (key, digits) = split_handle(handle)?;
+    Some((key, digits.parse().ok()?))
+}
+
+/// A typed handle as the server stores it, "KEY-N" in capitals ("mod 142" is "MOD-142"); None
+/// when it isn't one.
+pub fn normalize_handle(handle: &str) -> Option<String> {
+    let (key, digits) = split_handle(handle)?;
+    Some(format!("{}-{digits}", key.to_ascii_uppercase()))
+}
+
+fn split_handle(handle: &str) -> Option<(&str, &str)> {
     let h = handle.trim();
     let letters = h.bytes().take_while(u8::is_ascii_alphabetic).count();
     if !(2..=5).contains(&letters) {
@@ -158,7 +170,7 @@ fn parse_handle(handle: &str) -> Option<(&str, i64)> {
     if digits.is_empty() || digits.len() > 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    Some((key, digits.parse().ok()?))
+    Some((key, digits))
 }
 
 /// The loaded task a handle names under the workspace's current key (`taskIdForHandle`); a space

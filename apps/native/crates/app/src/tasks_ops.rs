@@ -310,6 +310,16 @@ pub enum StructureCmd {
     Focus(moduo_tasks_ui::focus_view::FocusIntent),
     /// q on a row: in or out of my queue.
     ToggleQueue(String),
+    /// Hand off from Focus (NT-57): waiting on, its check-back, one Undo.
+    HandOff {
+        id: String,
+        hand_off: moduo_tasks_ui::focus_hand_off::HandOff,
+    },
+    /// Archive… answered (NT-57): the open tasks kept, moved or marked Won't do first.
+    Archive {
+        id: String,
+        choice: moduo_tasks_commands::CloseChoice,
+    },
     /// A Timeline band or diamond (NT-53): one write, one Undo.
     SectionDates {
         id: String,
@@ -398,6 +408,11 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
         }
         StructureCmd::Triage(T::Close) => {}
         StructureCmd::ToggleQueue(id) => commands.toggle_queue(&id).await,
+        StructureCmd::HandOff { id, hand_off } => {
+            let at = hand_off.check_back_at.as_deref();
+            commands.hand_off(&id, &hand_off.target, at).await
+        }
+        StructureCmd::Archive { id, choice } => commands.archive_bucket(&id, choice).await,
         StructureCmd::SectionDates {
             id,
             starts_on,
@@ -439,7 +454,7 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
                         commands.add_to_queue(&id, false).await;
                     }
                 }
-                // Capture and Hand off open surfaces of their own (gaps of this block).
+                // Capture and Hand off open surfaces of their own (`tasks_focus`).
                 F::Capture | F::HandOff { .. } => {}
             }
         }
@@ -488,6 +503,24 @@ pub fn show(event: StoreEvent, cx: &mut moduo_ui::gpui::App) {
             });
         }
     }
+}
+
+/// A capture's create (NT-27): into my queue when asked, and from Focus on top of it ("New, at the
+/// top of Up next", `capture-create.ts` queueTop).
+pub async fn create_captured(
+    commands: &Commands,
+    fields: moduo_tasks_commands::NewTaskInput,
+    queue: bool,
+    place: &str,
+) -> Option<moduo_contracts::model::Task> {
+    if !queue {
+        return commands.create_task(fields).await;
+    }
+    let saved = commands.create_queued_task(fields).await;
+    if let Some(t) = saved.as_ref().filter(|_| place == "today") {
+        commands.add_to_queue(&t.id, true).await;
+    }
+    saved
 }
 
 /// Runs one property edit through the commands (NT-21).

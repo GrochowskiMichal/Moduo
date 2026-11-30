@@ -615,11 +615,8 @@ async fn serve(
                                     title,
                                     parent_id: None,
                                 };
-                                if queue {
-                                    commands.create_queued_task(fields).await;
-                                } else {
-                                    commands.create_task(fields).await;
-                                }
+                                crate::tasks_ops::create_captured(&commands, fields, queue, &place)
+                                    .await;
                             });
                             continue;
                         }
@@ -650,11 +647,10 @@ async fn serve(
                                     title,
                                     parent_id: None,
                                 };
-                                let saved = if queue {
-                                    commands.create_queued_task(fields).await
-                                } else {
-                                    commands.create_task(fields).await
-                                };
+                                let saved = crate::tasks_ops::create_captured(
+                                    &commands, fields, queue, &place,
+                                )
+                                .await;
                                 // The words' dates and repeat follow the create.
                                 if let Some(t) = saved {
                                     let tz = jiff::tz::TimeZone::system();

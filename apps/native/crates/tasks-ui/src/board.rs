@@ -55,9 +55,14 @@ pub struct TaskBoard {
     group: BoardGroupBy,
     lanes: BoardLanes,
     columns: Vec<BoardColumn>,
+    /// Each column's cards, shared with its stack so a frame copies no task (NT-58).
+    column_cards: Vec<Rc<Vec<Task>>>,
     lane_list: Vec<BoardLane>,
     folds: HashMap<String, bool>,
     cursor: Option<String>,
+    /// Bumped per cursor move: the column holding the cursor scrolls its card into view once per
+    /// move, so a wheel scroll afterwards is never pulled back (NT-58).
+    scroll_seq: u64,
     focus: Option<FocusHandle>,
     can_edit: bool,
     on_cursor: Option<OnCursor>,
@@ -102,9 +107,11 @@ impl TaskBoard {
             group: BoardGroupBy::Status,
             lanes: BoardLanes::None,
             columns: Vec::new(),
+            column_cards: Vec::new(),
             lane_list: Vec::new(),
             folds: HashMap::new(),
             cursor: None,
+            scroll_seq: 0,
             focus: None,
             can_edit: true,
             on_cursor: None,
@@ -166,6 +173,7 @@ impl TaskBoard {
     pub fn set_cursor(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         if id != self.cursor {
             self.cursor = id;
+            self.scroll_seq += 1;
             cx.notify();
         }
     }
@@ -254,6 +262,11 @@ impl TaskBoard {
         tasks.sort_by(|a, b| a.position.cmp(&b.position));
         let ctx = self.context();
         self.columns = build_board_columns(&tasks, &ctx);
+        self.column_cards = self
+            .columns
+            .iter()
+            .map(|c| Rc::new(c.tasks.clone()))
+            .collect();
         let lanes = effective_lanes(self.lanes, &self.place);
         self.lane_list = build_board_lanes(&tasks, lanes, &ctx);
     }
@@ -447,13 +460,15 @@ impl TaskBoard {
         .into_any_element()
     }
 
-    fn cards(&self, id: String, tasks: Vec<Task>, cx: &mut Context<Self>) -> AnyElement {
+    fn cards(&self, id: String, tasks: Rc<Vec<Task>>, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
         let cursor = self.cursor.clone();
+        let scroll = cursor
+            .clone()
+            .map(|c| (SharedString::from(c), self.scroll_seq));
         let built = self.built.clone();
         let rects = self.rects.clone();
         let n = tasks.len();
-        let tasks = Rc::new(tasks);
         let keys = tasks.clone();
         VirtualStack::new(
             SharedString::from(format!("{id}-stack")),
@@ -491,13 +506,14 @@ impl TaskBoard {
         .key(move |i| SharedString::from(keys[i].id.clone()))
         .estimate(|_| sp(16.))
         .virtualize_from(VIRTUAL_FROM)
+        .scroll_to(scroll)
         .into_any_element()
     }
 
     fn column(
         &self,
         c: &BoardColumn,
-        tasks: Vec<Task>,
+        tasks: Rc<Vec<Task>>,
         stack: String,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -534,15 +550,19 @@ impl Render for TaskBoard {
         let fg = theme::color(cx, Token::Foreground);
         let body: AnyElement =
             if self.lane_list.is_empty() {
-                let columns = self.columns.clone();
                 div()
                     .size_full()
                     .flex()
                     .gap(sp(2.))
-                    .children(columns.iter().map(|c| {
-                        let stack = format!("colcell-{}", c.key);
-                        self.column(c, c.tasks.clone(), stack, cx)
-                    }))
+                    .children(
+                        self.columns
+                            .iter()
+                            .zip(&self.column_cards)
+                            .map(|(c, cards)| {
+                                let stack = format!("colcell-{}", c.key);
+                                self.column(c, cards.clone(), stack, cx)
+                            }),
+                    )
                     .into_any_element()
             } else {
                 let (columns, lanes) = (self.columns.clone(), self.lane_list.clone());
@@ -575,7 +595,7 @@ impl Render for TaskBoard {
                                         .cloned()
                                         .collect();
                                     let stack = format!("lane-{}-col-{}", lane.key, c.key);
-                                    self.column(c, tasks, stack, cx)
+                                    self.column(c, Rc::new(tasks), stack, cx)
                                 }),
                             ))
                     }))
