@@ -22,6 +22,7 @@ function WorkspaceGate() {
  *
  *  - First sign-in on this device asks the server to start the no-card Pro trial. The server
  *    is idempotent (one trial per customer, ever) and skips founders, so this is safe to repeat.
+ *    Only a 2xx answer marks the device checked; a failed start is asked again next launch.
  *  - Returning from the Stripe Billing Portal (`?billing=return`) lets the server extend a
  *    card-holding trial to 30 days.
  * The resulting plan arrives via the Stripe Sync Engine; nothing here writes entitlements.
@@ -49,14 +50,18 @@ function useBillingBootstrap() {
       // storage unavailable — the server call is idempotent, so just ask again
     }
     if (!checked) {
-      void ensureTrial(accessToken).then(() => {
+      const startTrial = async () => {
+        const done = await ensureTrial(accessToken);
+        // Remember only a 2xx: a failed start is asked again on the next launch.
+        if (!done) return;
         try {
           window.localStorage.setItem(key, "1");
         } catch {
           // ignore
         }
         refreshSoon();
-      });
+      };
+      void startTrial();
     }
 
     const params = new URLSearchParams(window.location.search);
