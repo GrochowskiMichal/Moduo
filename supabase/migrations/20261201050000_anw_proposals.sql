@@ -189,6 +189,21 @@ $$;
 REVOKE ALL ON FUNCTION public.anw__proposal_json(public.anw_proposals) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__proposal_json(public.anw_proposals) TO service_role;
 
+-- Text as one plain line of the message: no line breaks, no markup or
+-- mentions (<@…>), at most p_max characters.
+CREATE OR REPLACE FUNCTION public.anw__plain(p_text text, p_max integer)
+  RETURNS text
+  LANGUAGE sql
+  IMMUTABLE
+  SET search_path = ''
+AS $$
+  SELECT CASE WHEN char_length(v) > p_max THEN left(v, p_max - 1) || '…' ELSE v END
+    FROM (SELECT btrim(regexp_replace(regexp_replace(coalesce(p_text, ''), '[\r\n]+', ' ', 'g'),
+                                      '[*_`<>~|\[\]#@]', '', 'g')) AS v) x
+$$;
+REVOKE ALL ON FUNCTION public.anw__plain(text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__plain(text, integer) TO service_role;
+
 -- One field's value as the message shows it (a person by name, null as "—").
 CREATE OR REPLACE FUNCTION public.anw__proposal_value(p_field text, p_value jsonb)
   RETURNS text
@@ -208,9 +223,7 @@ BEGIN
     v := coalesce((SELECT nullif(btrim(pr.display_name), '') FROM public.profiles pr WHERE pr.id = v::uuid), 'someone');
   END IF;
   -- One line each: markup characters and line breaks don't reach the message.
-  v := regexp_replace(v, '[\r\n]+', ' ', 'g');
-  v := regexp_replace(v, '[*_`<>~|]', '', 'g');
-  RETURN CASE WHEN char_length(v) > 200 THEN left(v, 199) || '…' ELSE v END;
+  RETURN public.anw__plain(v, 200);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__proposal_value(text, jsonb) FROM PUBLIC, anon, authenticated;
@@ -268,6 +281,9 @@ DECLARE
   v_lines text := '';
   v_field text;
   v_bypass text;
+  v_allowed text[];
+  v_with jsonb;
+  v_hidden boolean;
 BEGIN
   PERFORM public.anw__guard(p_workspace_id);
   IF v_di_id IS NULL OR v_key IS NULL THEN
@@ -297,7 +313,33 @@ BEGIN
   IF p_args IS NULL OR jsonb_typeof(p_args) <> 'object' THEN
     RAISE EXCEPTION 'A proposal''s arguments are an object.' USING ERRCODE = '22023';
   END IF;
-  v_args := p_args - 'p_workspace_id' - '__before';
+  -- Each op's arguments by name: anything else is refused, so what is applied
+  -- is what the message shows. A status's recurrence pointer and position and
+  -- a reschedule's day count are the connector's own; the op works them out.
+  v_allowed := CASE p_op_name
+    WHEN 'tasks_op_create_with' THEN ARRAY['p_task', 'p_with']
+    WHEN 'tasks_op_update_with' THEN ARRAY['p_task_id', 'p_patch', 'p_with']
+    WHEN 'tasks_op_set_status' THEN ARRAY['p_task_id', 'p_status', 'p_recurrence', 'p_position']
+    WHEN 'tasks_op_reschedule' THEN ARRAY['p_task_id', 'p_scheduled_at', 'p_days']
+    WHEN 'tasks_op_assign' THEN ARRAY['p_task_id', 'p_assignee_id'] END;
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(p_args - 'p_workspace_id') k WHERE k <> ALL (v_allowed)) THEN
+    RAISE EXCEPTION 'A proposal of % takes only %.', p_op_name, array_to_string(v_allowed, ', ') USING ERRCODE = '22023';
+  END IF;
+  v_args := p_args - 'p_workspace_id' - 'p_recurrence' - 'p_position' - 'p_days';
+  -- What else a create or an edit carries: tags only (no reminders, sessions or imports).
+  v_with := coalesce(v_args -> 'p_with', '{}'::jsonb);
+  IF jsonb_typeof(v_with) <> 'object' OR EXISTS (
+       SELECT 1 FROM jsonb_object_keys(v_with) k
+        WHERE k <> ALL (CASE WHEN p_op_name = 'tasks_op_create_with' THEN ARRAY['tags'] ELSE ARRAY['tags_add', 'tags_remove'] END)) THEN
+    RAISE EXCEPTION 'A proposal carries tags only, beside the task''s fields.' USING ERRCODE = '22023';
+  END IF;
+  v_args := v_args - 'p_with' || CASE WHEN v_with = '{}'::jsonb THEN '{}'::jsonb ELSE jsonb_build_object('p_with', v_with) END;
+  IF EXISTS (SELECT 1 FROM jsonb_object_keys(CASE WHEN jsonb_typeof(v_args -> 'p_task') = 'object' THEN v_args -> 'p_task'
+                                                 WHEN jsonb_typeof(v_args -> 'p_patch') = 'object' THEN v_args -> 'p_patch'
+                                                 ELSE '{}'::jsonb END) k
+              WHERE k !~ '^[a-z_]{1,40}$') THEN
+    RAISE EXCEPTION 'A task field is a lower-case name.' USING ERRCODE = '22023';
+  END IF;
 
   IF p_op_name = 'tasks_op_create_with' THEN
     IF jsonb_typeof(v_args -> 'p_task') IS DISTINCT FROM 'object' THEN
@@ -312,10 +354,8 @@ BEGIN
        OR NOT coalesce(public.perm_can_see_entity(p_workspace_id, 'bucket', v_bucket), false) THEN
       RAISE EXCEPTION 'That project isn''t there.' USING ERRCODE = 'P0002';
     END IF;
-    v_after := jsonb_strip_nulls(jsonb_build_object(
-      'title', v_args #> '{p_task,title}', 'status', v_args #> '{p_task,status}',
-      'assignee_id', v_args #> '{p_task,assignee_id}', 'due_date', v_args #> '{p_task,due_date}',
-      'scheduled_at', v_args #> '{p_task,scheduled_at}'));
+    -- Every field it is made with is shown.
+    v_after := (v_args -> 'p_task') || v_with;
     v_what := 'a new task in ' || coalesce((SELECT '"' || public.anw__proposal_value('name', to_jsonb(b.name)) || '"'
                                              FROM public.buckets b WHERE b.id = v_bucket), 'a project');
   ELSE
@@ -331,9 +371,9 @@ BEGIN
         IF jsonb_typeof(v_args -> 'p_patch') IS DISTINCT FROM 'object' THEN
           RAISE EXCEPTION 'A proposed edit needs its changes (p_patch).' USING ERRCODE = '22023';
         END IF;
-        v_after := v_args -> 'p_patch';
+        v_after := (v_args -> 'p_patch') || v_with;
         SELECT coalesce(jsonb_object_agg(k, to_jsonb(v_task) -> k), '{}'::jsonb) INTO v_before
-          FROM jsonb_object_keys(v_after) k;
+          FROM jsonb_object_keys(v_args -> 'p_patch') k;
       WHEN 'tasks_op_set_status' THEN
         v_after := jsonb_build_object('status', v_args -> 'p_status');
         v_before := jsonb_build_object('status', v_task.status);
@@ -360,15 +400,30 @@ BEGIN
      v_task.id, v_bucket, left(v_reason, 2000), v_task.updated_at)
   RETURNING * INTO v_p;
 
+  -- Someone in the D.I. channel who can't see the item gets no detail of it
+  -- (decision 14): the message names neither the item nor its values, and
+  -- those who can see it read them through anw_proposal.
+  v_hidden := EXISTS (
+    SELECT 1 FROM (SELECT wm.user_id FROM public.workspace_members wm WHERE wm.workspace_id = p_workspace_id
+                   UNION SELECT w.owner_id FROM public.workspaces w WHERE w.id = p_workspace_id) u
+     WHERE u.user_id IS NOT NULL
+       AND NOT coalesce(CASE WHEN v_task.id IS NULL THEN public.can_access('bucket', v_bucket, 'view', u.user_id)
+                             ELSE public.can_access('task', v_task.id, 'view', u.user_id) END, false));
+  IF v_hidden THEN
+    v_what := CASE WHEN v_task.id IS NULL THEN 'a new task in a project' ELSE 'a change to a task' END
+              || ' not everyone here can see; open it to read the details';
+    v_after := '{}'::jsonb;
+  END IF;
+
   -- The message: its person @mentioned, the item, the reason, before → after.
   FOR v_field IN SELECT k FROM jsonb_object_keys(v_after) k ORDER BY k LOOP
-    v_lines := v_lines || E'\n• ' || v_field || ': '
+    v_lines := v_lines || E'\n• ' || public.anw__plain(v_field, 40) || ': '
       || CASE WHEN v_task.id IS NULL THEN '' ELSE public.anw__proposal_value(v_field, v_before -> v_field) || ' → ' END
       || public.anw__proposal_value(v_field, v_after -> v_field);
   END LOOP;
   v_body := '<@' || v_di.principal_id::text || '> **' || v_name || ' proposes ' || v_what || '.**'
-    || CASE WHEN v_reason IS NOT NULL
-            THEN E'\nWhy: ' || regexp_replace(left(v_reason, 1000), '[\r\n]+', ' ', 'g') ELSE '' END
+    || CASE WHEN v_reason IS NOT NULL AND NOT v_hidden
+            THEN E'\nWhy: ' || public.anw__plain(v_reason, 1000) ELSE '' END
     || v_lines
     || E'\nReply approve or reject; anything else goes back to ' || v_name || '.';
   v_msg := public.chat_op_agent_post(p_workspace_id, v_room, left(v_body, 7900), NULL, 'propose',
@@ -421,12 +476,11 @@ BEGIN
         a -> 'p_patch', coalesce(a -> 'p_with', '{}'::jsonb)) LIMIT 1;
       v_out := jsonb_build_object('task_id', p.entity_id);
     WHEN 'tasks_op_set_status' THEN
-      v_task := public.tasks_op_set_status(p.workspace_id, p.entity_id, a ->> 'p_status',
-        CASE WHEN jsonb_typeof(a -> 'p_recurrence') = 'object' THEN a -> 'p_recurrence' END, a ->> 'p_position');
+      v_task := public.tasks_op_set_status(p.workspace_id, p.entity_id, a ->> 'p_status', NULL, NULL);
       v_out := jsonb_build_object('task_id', p.entity_id);
     WHEN 'tasks_op_reschedule' THEN
       v_task := public.tasks_op_reschedule(p.workspace_id, p.entity_id,
-        (a ->> 'p_scheduled_at')::timestamptz, (a ->> 'p_days')::integer);
+        (a ->> 'p_scheduled_at')::timestamptz, NULL);
       v_out := jsonb_build_object('task_id', p.entity_id);
     WHEN 'tasks_op_assign' THEN
       v_task := public.tasks_op_assign(p.workspace_id, p.entity_id, (a ->> 'p_assignee_id')::uuid);
