@@ -20,7 +20,7 @@ use moduo_tasks_core::timeline::{day_num_of_key, DaySpan};
 use moduo_tasks_core::write_plan::BulkWrite;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::timeline_view::{SpanTarget, TimelineIntent, TimelineView};
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{prelude::*, App, Entity, WeakEntity, Window};
 
 use crate::tasks_frame::TasksFrame;
@@ -241,7 +241,7 @@ pub fn mount_timeline(
     snapshot: Arc<Snapshot>,
     cx: &mut App,
 ) -> Entity<TimelineView> {
-    let view = cx.new(|_| TimelineView::new(snapshot, Clock::system(false)));
+    let view = cx.new(|_| TimelineView::new(snapshot, clock()));
     let (f1, f2) = (frame.clone(), frame);
     view.update(cx, |v, _| {
         v.on_intent(move |intent, _: &mut Window, cx| run(&f1, intent, cx));

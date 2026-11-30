@@ -29,7 +29,7 @@ use moduo_tasks_core::time_report::{range_label, report_range, ReportPeriod};
 use moduo_tasks_core::upcoming::format_duration;
 use moduo_tasks_store::store::{new_entry_id, Snapshot, TasksServer};
 use moduo_tasks_ui::time_view::{TimeEntriesView, TimeIntent, TimeReportView};
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
 use moduo_ui::primitives::{open_dialog, Button, ButtonVariant, Dialog, ModalHandle};
 use moduo_ui::space::sp;
@@ -135,7 +135,7 @@ pub fn mount_time(frame: WeakEntity<TasksFrame>, cx: &mut App) -> Entity<TimeHos
     cx.new(|cx| {
         let me = cx.weak_entity();
         let report = cx.new(|_| {
-            let mut v = TimeReportView::new(Clock::system(false));
+            let mut v = TimeReportView::new(clock());
             v.on_intent(move |i, w, cx| send(&me, i, w, cx));
             v
         });
@@ -233,7 +233,7 @@ impl TimeHost {
         let me = cx.weak_entity();
         let on = self.running.as_ref().is_some_and(|(t, _)| t == task_id);
         let view = cx.new(|cx| {
-            let mut v = TimeEntriesView::new(task_id.to_string(), Clock::system(false));
+            let mut v = TimeEntriesView::new(task_id.to_string(), clock());
             v.on_intent(move |i, w, cx| send(&me, i, w, cx));
             v.set_running(on, cx);
             v
@@ -421,7 +421,7 @@ fn open_report(
 ) {
     let Some(f) = frame.upgrade() else { return };
     let host = f.read(cx).time().clone();
-    let now = jiff::ZonedDateTime::now();
+    let now = moduo_ui::clock::now();
     let range = report_range(ReportPeriod::ThisMonth, &now, 1, None, None);
     let view = host.read(cx).report.clone();
     host.update(cx, |h, cx| h.set_report(Vec::new(), cx));

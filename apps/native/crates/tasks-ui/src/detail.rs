@@ -193,6 +193,11 @@ impl TaskDetail {
         }
     }
 
+    /// The clock the view reads dates on.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
     pub fn set_clock(&mut self, clock: Clock, cx: &mut Context<Self>) {
         if clock != self.clock {
             self.clock = clock;
@@ -753,8 +758,7 @@ impl TaskDetail {
         } else {
             t.title.clone()
         };
-        div()
-            .id("detail-panel")
+        findable(div().id("detail-panel"))
             .size_full()
             .flex()
             .flex_col()

@@ -13,7 +13,7 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::drift_triage::{DriftTriage, TriageIntent};
 use moduo_tasks_ui::project_panel::{ProjectIntent, ProjectPanel};
 use moduo_tasks_ui::statuses_dialog::{StatusIntent, StatusesDialog};
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{prelude::*, App, Entity, WeakEntity, Window};
 use moduo_ui::primitives::{open_dialog, Dialog, ModalHandle};
 
@@ -167,14 +167,14 @@ fn open_triage(
         .map(|b| b.name.clone())
         .unwrap_or_default();
     let drifted = move |s: &Snapshot| {
-        let now = jiff::Timestamp::now();
+        let now = moduo_ui::clock::now().timestamp();
         s.tasks
             .iter()
             .filter(|t| t.bucket_id == project_id && moduo_tasks_core::is_drifted(t, now))
             .cloned()
             .collect::<Vec<_>>()
     };
-    let view = cx.new(|_| DriftTriage::new(name, drifted(&snap), can_edit, Clock::system(false)));
+    let view = cx.new(|_| DriftTriage::new(name, drifted(&snap), can_edit, clock()));
     let handle: Rc<RefCell<Option<ModalHandle>>> = Rc::default();
     let (fr, h2) = (frame.clone(), handle.clone());
     view.update(cx, |t, _| {
@@ -209,7 +209,7 @@ pub fn mount_project_panel(
     snapshot: Arc<Snapshot>,
     cx: &mut App,
 ) -> Entity<ProjectPanel> {
-    let panel = cx.new(|_| ProjectPanel::new(snapshot, Clock::system(false)));
+    let panel = cx.new(|_| ProjectPanel::new(snapshot, clock()));
     panel.update(cx, |p, _| {
         p.on_intent(move |intent, w, cx| match intent {
             ProjectIntent::EditStatuses { project_id } => open_statuses(&frame, project_id, w, cx),
@@ -226,8 +226,7 @@ pub fn mount_focus(
     snapshot: Arc<Snapshot>,
     cx: &mut App,
 ) -> Entity<moduo_tasks_ui::focus_view::FocusView> {
-    let view =
-        cx.new(|_| moduo_tasks_ui::focus_view::FocusView::new(snapshot, Clock::system(false)));
+    let view = cx.new(|_| moduo_tasks_ui::focus_view::FocusView::new(snapshot, clock()));
     view.update(cx, |v, _| {
         v.on_intent(move |intent, w, cx| crate::tasks_focus::on_intent(&frame, intent, w, cx))
     });

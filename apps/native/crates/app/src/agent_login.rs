@@ -1,12 +1,13 @@
 //! `MODUO_AGENT_LOGIN`: lets an agent (or a perf run) start the app signed in on the LOCAL stack,
-//! with no sign-in screen and no Keychain write. `agent` and `perf` name the local people
-//! `bun run agent:login` and `bun run perf:seed` make; `email:password` names any other local
+//! with no sign-in screen and no Keychain write. `agent`, `perf` and `parity` name the local people
+//! `bun run agent:login`, `bun run perf:seed` and `bun run parity:seed` make; `email:password` names any other local
 //! person. A cloud backend refuses it, in every build.
 
 /// The local people, with their local-only passwords (the scripts above set them).
-const PRESETS: [(&str, &str, &str); 2] = [
+const PRESETS: [(&str, &str, &str); 3] = [
     ("agent", "agent@moduo.local", "localagent"),
     ("perf", "perf@moduo.local", "localperf-10k"),
+    ("parity", "parity@moduo.local", "localparity"),
 ];
 
 /// The email and password to sign in with, or none (unset, unknown, or a cloud backend).

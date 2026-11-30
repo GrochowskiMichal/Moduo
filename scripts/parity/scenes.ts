@@ -21,8 +21,10 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { PARITY_FIXTURE, parityId } from "./seed";
+// ./fixture, not ./seed: Playwright (NV-2) loads this under Node, and seed.ts is Bun-only.
+import { PARITY_FIXTURE, parityId } from "./fixture";
 
 export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar"] as const;
 export type Region = (typeof REGIONS)[number];
@@ -83,7 +85,10 @@ export type ScenesFile = {
   scenes: Scene[];
 };
 
-export const SCENES_PATH = path.join(import.meta.dir, "../../e2e/parity/scenes.json");
+export const SCENES_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../e2e/parity/scenes.json",
+);
 
 export function loadScenes(): ScenesFile {
   return JSON.parse(readFileSync(SCENES_PATH, "utf8")) as ScenesFile;

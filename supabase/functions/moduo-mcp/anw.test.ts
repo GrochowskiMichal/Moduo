@@ -8,9 +8,9 @@ import { describe, expect, it, rs } from "@rstest/core";
 rs.mock("https://esm.sh/rrule@2.8.1?target=deno", () => ({ RRule: class {} }));
 
 import { anwConnectorModule } from "./modules/anw.ts";
-import { connectorModules, type KeyContext, type ToolDef, toolAllowed, toolsForKey } from "./registry.ts";
-import { authenticate } from "./server.ts";
-import { callThroughSdk } from "./through-sdk.ts";
+import { connectorModules, type KeyContext, type ToolDef, toolAllowed, toolRefusal, toolsForKey } from "./registry.ts";
+import { answerMessage, authenticate, handleMcpRequest } from "./server.ts";
+import { callThroughSdk, listThroughSdk } from "./through-sdk.ts";
 
 const WS = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -213,5 +213,139 @@ describe("anw_threads (ANW-7, AC11)", () => {
       "Not available in this workspace.",
     );
     expect(calls).toEqual([]);
+  });
+});
+
+// ── ANW-4 (spec decision 8, AC5): the mandate caps a bound key ───────────────
+
+const MANDATE = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "act", chat: "act" };
+const ALL_EDIT = { tasks: "edit", notes: "edit", calendar: "edit", contacts: "edit", email: "edit", chat: "edit", links: "edit" };
+
+/** authenticate()'s reads with a bound key: effective scopes all Edit (as if SQL didn't cap), and its D.I. */
+function boundAdmin(opts: { state?: string; anw?: boolean; diError?: boolean } = {}) {
+  const calls: string[] = [];
+  const from = (table: string) => {
+    const rows =
+      table === "workspace_api_keys"
+        ? [keyRow(WS)]
+        : table === "workspace_features"
+          ? opts.anw === false ? [] : [{ workspace_id: WS, feature: "anw" }]
+          : [];
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      update: () => chain,
+      is: () => chain,
+      eq: () => chain,
+      maybeSingle: () => Promise.resolve({ data: rows[0] ?? null, error: null }),
+      then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve({ data: rows, error: null }).then(resolve, reject),
+    };
+    return chain;
+  };
+  const rpc = (fn: string, args: Row) => {
+    calls.push(fn);
+    if (fn === "module_api_key_effective_scopes") return Promise.resolve({ data: { ...ALL_EDIT }, error: null });
+    if (fn === "anw_key_di") {
+      expect(args).toEqual({ p_key_id: "key-1" });
+      if (opts.diError) return Promise.resolve({ data: null, error: { code: "XX000", message: "boom" } });
+      return Promise.resolve({
+        data: { id: "di-1", name: "D.I. Mike", person: "Mike", state: opts.state ?? "active", mandate: MANDATE },
+        error: null,
+      });
+    }
+    return Promise.resolve({ data: null, error: { code: "PGRST202", message: "missing" } });
+  };
+  return { admin: { from, rpc } as never, calls };
+}
+
+/** A db that fails the test if any tool touches it. */
+const untouchable = new Proxy({}, {
+  get() {
+    throw new Error("a refused write must not reach the database");
+  },
+}) as never;
+
+describe("a Pencil D.I. cannot write directly", () => {
+  it("a bound key carries its D.I., and its scopes are capped by the mandate", async () => {
+    const { admin, calls } = boundAdmin();
+    const k = await authenticate(request(), admin);
+    expect(k).not.toBeNull();
+    expect(calls).toContain("anw_key_di");
+    expect(k?.di).toEqual({ id: "di-1", name: "D.I. Mike", person: "Mike", state: "active", mandate: MANDATE });
+    // Pencil and Watch read only; Act keeps the key's Edit; email reads only;
+    // links follow the lowest mandate level.
+    expect(k?.scopes).toEqual({
+      tasks: "view",
+      calendar: "view",
+      notes: "view",
+      contacts: "edit",
+      chat: "edit",
+      email: "view",
+      links: "view",
+    });
+  });
+
+  it("lists no write tool for a Pencil module, and reads stay", async () => {
+    const k = (await authenticate(request(), boundAdmin().admin)) as KeyContext;
+    const listed = new Set((await listThroughSdk(k)).map((t) => t.name));
+    expect(listed.has("tasks_list")).toBe(true);
+    expect(listed.has("tasks_queue_add")).toBe(false);
+  });
+
+  it("a write tool is refused in the D.I.'s words, before touching the database", async () => {
+    const k = (await authenticate(request(), boundAdmin().admin)) as KeyContext;
+    await expect(callThroughSdk("tasks_queue_add", { task: "x" }, { key: k, db: untouchable })).rejects.toThrow(
+      "D.I. Mike has Pencil for Tasks; ask Mike.",
+    );
+    const answer = await answerMessage(
+      { id: 1, method: "tools/call", params: { name: "tasks_queue_add", arguments: { task: "x" } } },
+      k,
+      { admin: untouchable, keyClient: () => untouchable },
+    );
+    const body = await answer.json();
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0].text).toBe("D.I. Mike has Pencil for Tasks; ask Mike.");
+  });
+
+  it("an unbound key keeps the API-keys advice", () => {
+    const words = toolRefusal("tasks", { ...probe, name: "tasks_probe", access: "edit" }, key(["anw"]));
+    expect(words).toContain("This API key can't use tasks_probe");
+  });
+
+  it("a paused or revoked D.I.'s key is refused by name", async () => {
+    for (const [state, words] of [
+      ["paused", "D.I. Mike is paused"],
+      ["revoked", "D.I. Mike was revoked"],
+    ] as const) {
+      const { admin } = boundAdmin({ state });
+      const res = await handleMcpRequest(
+        new Request("https://example.test/moduo-mcp", {
+          method: "POST",
+          headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        }),
+        { admin, keyClient: () => untouchable },
+      );
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toContain(words);
+      await expect(authenticate(request(), admin)).rejects.toThrow(words);
+    }
+  });
+
+  it("with ANW off the binding is dormant: no D.I., the key acts as its person", async () => {
+    const { admin, calls } = boundAdmin({ anw: false });
+    const k = await authenticate(request(), admin);
+    expect(calls).not.toContain("anw_key_di");
+    expect(k?.di).toBeUndefined();
+    expect(k?.scopes).toEqual(ALL_EDIT);
+  });
+
+  it("a failed D.I. read leaves the key to the database's own cap", async () => {
+    // module_api_key_effective_scopes and the write triggers already apply the
+    // mandate and the D.I.'s state; the connector only adds its words.
+    const k = await authenticate(request(), boundAdmin({ diError: true }).admin);
+    expect(k).not.toBeNull();
+    expect(k?.di).toBeUndefined();
+    expect(k?.scopes).toEqual(ALL_EDIT);
   });
 });
