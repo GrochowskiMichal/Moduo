@@ -33,6 +33,9 @@ vocab!(TaskViewIdDimension { Assignee = "assignee", Creator = "creator", Team = 
 vocab!(TaskViewWordDimension { Status = "status", Completed = "completed", Priority = "priority", Energy = "energy", Due = "due", Scheduled = "scheduled", Queued = "queued", Blocked = "blocked", Waiting = "waiting", Recurring = "recurring", Subtasks = "subtasks", Attachments = "attachments" });
 vocab!(AttachmentStatus { Pending = "pending", Ready = "ready", Failed = "failed" });
 vocab!(LabelColor { Blue = "blue", Green = "green", Amber = "amber", Red = "red", Violet = "violet", Teal = "teal", Pink = "pink", Gray = "gray" }; lax Gray);
+vocab!(TemplateKind { Task = "task", Project = "project" });
+vocab!(ImportEntityType { Task = "task", Bucket = "bucket", Section = "section" });
+vocab!(ImportRowAction { Created = "created", Updated = "updated" });
 
 /// Every vocabulary, by its name in tasks-native.json.
 pub const VOCABULARIES: &[(&str, &[&str])] = &[
@@ -144,6 +147,9 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
             "blue", "green", "amber", "red", "violet", "teal", "pink", "gray",
         ],
     ),
+    ("template_kinds", &["task", "project"]),
+    ("import_entity_types", &["task", "bucket", "section"]),
+    ("import_row_actions", &["created", "updated"]),
 ];
 
 /// Every enum's words, read back from the enum (the drift test holds them to VOCABULARIES).
@@ -182,6 +188,9 @@ pub const ENUM_WORDS: &[(&str, crate::WordsFn)] = &[
     ("task_view_word_dimensions", TaskViewWordDimension::words),
     ("attachment_statuses", AttachmentStatus::words),
     ("label_colors", LabelColor::words),
+    ("template_kinds", TemplateKind::words),
+    ("import_entity_types", ImportEntityType::words),
+    ("import_row_actions", ImportRowAction::words),
 ];
 
 /// Every lax reader, applied (the drift test holds unknown input to LAX).

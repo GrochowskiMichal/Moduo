@@ -205,6 +205,47 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         }
     }
 
+    /// A project's dates (the Timeline's bar, `setProjectDates`): one write and, with a label, one
+    /// Undo that puts the old dates back unless they changed again since.
+    pub async fn set_project_dates(
+        &self,
+        id: &str,
+        starts_on: Option<String>,
+        target_on: Option<String>,
+        label: Option<String>,
+    ) {
+        let Some(b) = self.bucket(id) else { return };
+        let (was_start, was_target) =
+            (b.starts_on.clone().flatten(), b.target_on.clone().flatten());
+        if self.0.edit_blocked() || (was_start == starts_on && was_target == target_on) {
+            return;
+        }
+        let mut p = Map::new();
+        p.insert("starts_on".into(), json!(starts_on));
+        p.insert("target_on".into(), json!(target_on));
+        if self.save_project(id, p).await.is_none() {
+            return;
+        }
+        let Some(label) = label else { return };
+        let me = self.clone();
+        let id = id.to_string();
+        self.0.notifier.undo_toast(
+            &label,
+            Box::new(move || {
+                async move {
+                    let Some(now) = me.bucket(&id) else { return };
+                    if now.starts_on.flatten() != starts_on || now.target_on.flatten() != target_on
+                    {
+                        me.0.say(Toast::info("Undo kept a newer change."));
+                        return;
+                    }
+                    me.set_project_dates(&id, was_start, was_target, None).await;
+                }
+                .boxed_local()
+            }),
+        );
+    }
+
     pub async fn unarchive_project(&self, id: &str) {
         if self.0.edit_blocked() {
             return;

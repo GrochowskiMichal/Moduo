@@ -803,3 +803,9 @@ async fn session_and_reminder_ops_post_the_web_clients_arguments() {
         &["p_workspace_id", "p_task_id"],
     );
 }
+
+// ── NT-48: templates, one to one from apps/app/src/lib/runtime.web.templates.test.ts (5) ──────
+// The trap: argument names are p_* and copied from runtime.web.templates.ts.
+
+#[path = "ops/templates.rs"]
+mod templates;

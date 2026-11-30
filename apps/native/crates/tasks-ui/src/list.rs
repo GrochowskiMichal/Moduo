@@ -77,6 +77,7 @@ mod filters_impl;
 mod groups;
 #[path = "list_header.rs"]
 mod header;
+pub use header::{view_switch, OnLayout};
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]
@@ -121,6 +122,8 @@ pub struct TaskList {
     cursor: Option<String>,
     scroll_seq: u64,
     on_cursor: Option<OnCursor>,
+    /// ⏎ on the cursor's row: open its full page (NT-49).
+    on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
@@ -203,6 +206,7 @@ impl TaskList {
             cursor: None,
             scroll_seq: 0,
             on_cursor: None,
+            on_open: None,
             accessory: None,
             on_intent: None,
             on_edit: None,
@@ -278,6 +282,11 @@ impl TaskList {
     }
 
     /// Where the list reports cursor gestures (the cursor's owner).
+    /// ⏎ opens the cursor's task as a full page (`task-full-page.tsx`): the owner shows it.
+    pub fn on_open(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
+        self.on_open = Some(Rc::new(f));
+    }
+
     pub fn on_cursor(&mut self, f: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
         self.on_cursor = Some(Rc::new(f));
     }

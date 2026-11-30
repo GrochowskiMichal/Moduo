@@ -14,7 +14,9 @@
 
 mod activity;
 mod bulk;
+mod detail_cmds;
 mod drop;
+mod import_cmds;
 mod notify;
 mod projects;
 mod queue_cmds;
@@ -25,7 +27,10 @@ mod status;
 mod structure_cmds;
 mod tags;
 mod task;
+mod templates_cmds;
 mod time_cmds;
+mod trash_cmds;
+mod views_cmds;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -35,14 +40,18 @@ use jiff::tz::TimeZone;
 use moduo_tasks_store::store::{Store, TasksServer};
 
 pub use bulk::BulkWriteOptions;
+pub use detail_cmds::DetailOp;
 pub use drop::{undo_write, UndoWrite};
+pub use import_cmds::{ImportHandle, ImportOp, ImportRows, IMPORT_RPCS};
+pub use moduo_tasks_core::importers::run::ImportPeople;
 pub use notify::{Notifier, Toast, Undo};
 pub use projects::CloseChoice;
-pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit};
+pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit, TrashRows};
 pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;
 pub use time_cmds::TimeEntryChange;
+pub use views_cmds::{NewView, ViewDirection, ViewOp, ViewServer};
 
 /// What the commands are built from.
 pub struct CommandContext<S: TasksServer, C: CommandServer> {
@@ -69,6 +78,9 @@ pub(crate) struct Ctx<S: TasksServer, C: CommandServer> {
     pub chains: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
     /// Each running Focus timer's start, by task (`start_timer`).
     pub timers: RefCell<HashMap<String, jiff::Timestamp>>,
+    /// Imports undone here, by id, with what their Undo said: a second Undo (the toast's and the
+    /// dialog's) answers that, never a second op.
+    pub undone_imports: RefCell<HashMap<String, String>>,
 }
 
 /// The commands. Cheap to clone: an Undo keeps a clone and runs the commands when pressed.
@@ -94,6 +106,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             tz: ctx.tz,
             chains: RefCell::default(),
             timers: RefCell::default(),
+            undone_imports: RefCell::default(),
         }))
     }
 

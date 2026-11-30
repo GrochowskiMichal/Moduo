@@ -10,6 +10,7 @@
 //!     ⌘⌦ delete. They act on the cursor's task and only with edit rights; the multi-selection's
 //!     come with NT-31: ⇧J ⇧K extend, ⌘A selects the view, a bare ⌫ deletes the
 //!     selection and i assigns it to me (`use-bulk-actions.tsx` :213).
+//!   - ⏎ (OpenTask, NT-49) opens the cursor's task as a full page; its own keys live in `TaskPage`.
 
 use moduo_ui::gpui::{self, actions};
 
@@ -57,12 +58,52 @@ actions!(
         FocusSkip,
         FocusHandOff,
         FocusPromote,
-        ToggleQueue
+        ToggleQueue,
+        OpenTask
+    ]
+);
+
+// The full-page task's keys (`registry.ts` :127-129, NT-49): Esc and ⌘[ close it, ↑ k and ↓ j walk
+// the view's order. Bound in the `TaskPage` scope only.
+actions!(task_page, [ClosePage, PagePrev, PageNext]);
+
+actions!(
+    timeline,
+    [
+        TimelineNext,
+        TimelinePrev,
+        TimelineFold,
+        TimelineUnfold,
+        TimelineOpen,
+        TimelineToggle,
+        TimelineToday,
+        TimelineZoomIn,
+        TimelineZoomOut,
+        TimelineNameColumn,
+        TimelineClear,
+        TimelineFit,
+        TimelineSelectAll,
+        TimelineLate,
+        TimelineShiftEarlier,
+        TimelineShiftLater,
+        TimelineShiftEarlierWeek,
+        TimelineShiftLaterWeek,
+        TimelineDate,
+        TimelineClearDate,
+        TimelineExtendNext,
+        TimelineExtendPrev
     ]
 );
 
 /// The key context the List's container sets: the registry's `tasks` scope.
 pub const KEY_CONTEXT: &str = "Tasks";
 
+/// The full-page task's key context (`HotkeyScope scope="task-page"`).
+pub const TASK_PAGE_CONTEXT: &str = "TaskPage";
+
 /// The Board's own key context, inside the `Tasks` scope: ⌥⇧←/→ move a card between columns there.
 pub const BOARD_CONTEXT: &str = "Board";
+
+/// The Timeline's own key context, inside the `Tasks` scope (`timeline-keys.ts`, NT-46): its keys
+/// are bare letters and arrows that mean other things in the List.
+pub const TIMELINE_CONTEXT: &str = "Timeline";

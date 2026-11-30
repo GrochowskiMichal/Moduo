@@ -48,6 +48,13 @@ impl TaskList {
             .on_action(cx.listener(|l, _: &DayEarlier, w, cx| l.move_days(-1, w, cx)))
             .on_action(cx.listener(|l, _: &WeekLater, w, cx| l.move_days(7, w, cx)))
             .on_action(cx.listener(|l, _: &WeekEarlier, w, cx| l.move_days(-7, w, cx)))
+            .on_action(cx.listener(|l, _: &OpenTask, w, cx| {
+                let id = l.cursor.clone();
+                match (l.owns_key(w, cx), id, l.on_open.clone()) {
+                    (true, Some(id), Some(f)) => w.defer(cx, move |w, cx| f(Some(id), w, cx)),
+                    _ => cx.propagate(),
+                }
+            }))
             .on_action(cx.listener(|l, _: &ExpandRow, w, cx| l.expand(w, cx)))
             .on_action(cx.listener(|l, _: &Nest, w, cx| {
                 if !l.bulk_key(None, w, cx) {

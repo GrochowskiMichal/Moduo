@@ -41,6 +41,11 @@ pub enum ViewIntent {
     Delete {
         id: String,
     },
+    /// Move one of your views a place up (`up`) or down.
+    Move {
+        id: String,
+        up: bool,
+    },
     /// Put the page's Filter and Display back to what the view stores.
     Reset {
         prefs: TasksViewPrefs,
@@ -96,6 +101,11 @@ impl SavedViews {
         self.selection = selection;
         self.current = Some(current);
         cx.notify();
+    }
+
+    /// "Save as view…" from elsewhere (the view's ⋯): the name field opens here.
+    pub fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.name_field("views-name".into(), String::new(), None, window, cx);
     }
 
     fn open_view(&self) -> Option<&TaskView> {
@@ -204,6 +214,26 @@ impl Render for SavedViews {
                 ),
             );
             if mine {
+                for (up, word) in [(true, "up"), (false, "down")] {
+                    let (m, id) = (me.clone(), id.clone());
+                    let icon = if up {
+                        IconName::ChevronUp
+                    } else {
+                        IconName::ChevronDown
+                    };
+                    row = row.child(
+                        IconButton::new(
+                            SharedString::from(format!("view-{id}-{word}")),
+                            icon,
+                            format!("Move {} {word}", v.name),
+                        )
+                        .on_click(move |w, cx| {
+                            let id = id.clone();
+                            m.update(cx, |s, cx| s.say(ViewIntent::Move { id, up }, w, cx))
+                                .ok();
+                        }),
+                    );
+                }
                 row = row
                     .child(
                         IconButton::new(
