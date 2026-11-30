@@ -142,6 +142,11 @@ impl TaskBoard {
         cx.notify();
     }
 
+    /// The clock the view reads dates on.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
     pub fn set_clock(&mut self, clock: Clock) {
         self.clock = clock;
     }

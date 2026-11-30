@@ -26,7 +26,7 @@ use moduo_tasks_core::plan_state::{PlanInputs, PlanState};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::rail::RailModel;
-use moduo_tasks_ui::words::Clock;
+use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, Global, Task, Window};
 
 use crate::prefs::DeviceStore;
@@ -155,9 +155,8 @@ impl TasksFrame {
     ) -> Self {
         let snapshot = Arc::new(Snapshot::default());
         let s = snapshot.clone();
-        let list = cx.new(|_| TaskList::new(s.clone(), Clock::system(false)));
-        let detail =
-            cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
+        let list = cx.new(|_| TaskList::new(s.clone(), clock()));
+        let detail = cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), clock()));
         let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
         let board = crate::tasks_board::mount_board(cx.weak_entity(), s.clone(), cx);
         let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);

@@ -246,7 +246,7 @@ impl Places {
                 .find(|b| b.id == id)
                 .map(|b| b.name.clone())
         };
-        let now = jiff::Timestamp::now();
+        let now = moduo_ui::clock::now().timestamp();
         self.trash
             .update(cx, |v, cx| v.set_trash(trash.as_ref(), name, now, cx));
     }

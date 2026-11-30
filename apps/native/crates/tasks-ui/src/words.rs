@@ -19,11 +19,16 @@ pub struct Clock {
     pub hour12: bool,
 }
 
+/// The clock every view takes: one place, so a frozen clock reaches them all.
+pub fn clock() -> Clock {
+    Clock::system(false)
+}
+
 impl Clock {
-    /// The device's zone, now.
+    /// The device's zone, now (or the parity capture's frozen instant, `moduo_ui::clock`).
     pub fn system(hour12: bool) -> Self {
         Self {
-            now: ZonedDateTime::now(),
+            now: moduo_ui::clock::now(),
             hour12,
         }
     }
