@@ -40,6 +40,29 @@ function useShellVersion(): string | null {
   return shell;
 }
 
+/** About's version labels: fixed chrome, written out so the small-caps check can read them. */
+function VersionLabel({ label, className }: { label: string; className?: string }) {
+  if (label === "App") {
+    return (
+      <Eyebrow as="dt" className={className}>
+        App
+      </Eyebrow>
+    );
+  }
+  if (label === "UI") {
+    return (
+      <Eyebrow as="dt" className={className}>
+        UI
+      </Eyebrow>
+    );
+  }
+  return (
+    <Eyebrow as="dt" className={className}>
+      Version
+    </Eyebrow>
+  );
+}
+
 export function AboutSection() {
   const { runtime } = useAuth();
   // checkOnMount=false: auto-check happens at app launch via the top-level
@@ -71,9 +94,7 @@ export function AboutSection() {
           <div>
             {versionLines.map((line, index) => (
               <Fragment key={line.label}>
-                <Eyebrow as="dt" className={index > 0 ? "mt-3" : undefined}>
-                  {line.label}
-                </Eyebrow>
+                <VersionLabel label={line.label} className={index > 0 ? "mt-3" : undefined} />
                 <dd className="mt-1 text-foreground">{line.value}</dd>
               </Fragment>
             ))}

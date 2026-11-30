@@ -6,7 +6,7 @@
 import { normalizeEmailProvider } from "@contracts/vocabularies";
 import { invoke } from "@tauri-apps/api/core";
 
-import { withBundleHold } from "../features/updater/bundle-holds";
+import { withBundleHold } from "./bundle-holds";
 import type { EmailRuntime, EmailSettingsItem } from "./runtime.types.email";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;

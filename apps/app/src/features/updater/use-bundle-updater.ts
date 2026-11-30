@@ -5,8 +5,6 @@
 // while a reload hold is set (`bundle-holds.ts`). At launch the shell applies a pending bundle
 // itself (apps/desktop/src-tauri/src/bundle/startup.rs).
 
-import { useEffect } from "react";
-
 import { IS_DESKTOP } from "../settings/about";
 import { activeBundleHolds, subscribeBundleHolds } from "./bundle-holds";
 import { showBundleReadyToast } from "./update-toast";
@@ -126,16 +124,16 @@ async function tauriInvoke(cmd: string, args?: unknown): Promise<unknown> {
   return invoke(cmd, args as Record<string, unknown> | undefined);
 }
 
-/** Desktop builds only (renders nothing): runs the bundle updater with the real shell. */
-export function BundleUpdater(): null {
-  useEffect(() => {
-    if (!IS_DESKTOP || import.meta.env.MODUO_TARGET === "web") return;
-    return startBundleUpdater({
-      invoke: tauriInvoke,
-      onReady: ({ version }, reload) => showBundleReadyToast(version, reload),
-      onNativeUpdateRequired: requestNativeUpdateCheck,
-      document,
-    });
-  }, []);
-  return null;
+/**
+ * Desktop builds only: runs the bundle updater with the real shell and returns its stop. The
+ * router's root layout starts it lazily, signed in or not, so a signed-out app updates too.
+ */
+export function startDesktopBundleUpdater(): () => void {
+  if (!IS_DESKTOP || import.meta.env.MODUO_TARGET === "web") return () => {};
+  return startBundleUpdater({
+    invoke: tauriInvoke,
+    onReady: ({ version }, reload) => showBundleReadyToast(version, reload),
+    onNativeUpdateRequired: requestNativeUpdateCheck,
+    document,
+  });
 }

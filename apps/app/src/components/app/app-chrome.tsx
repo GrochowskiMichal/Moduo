@@ -38,7 +38,6 @@ import { SoundspaceNowPlayingChip } from "../../features/soundspace/ui/now-playi
 import { ReferencesProvider } from "../../features/spine/references/provider";
 import { requestTasksWelcome } from "../../features/tasks/welcome-request";
 import { UpdateOnLaunch } from "../../features/updater/update-on-launch";
-import { BundleUpdater } from "../../features/updater/use-bundle-updater";
 import { WhatsNewOnLaunch } from "../../features/whats-new/whats-new-on-launch";
 import {
   ENTITY_OPEN_EVENT,
@@ -572,8 +571,6 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             {/* MR-8 — the desktop mail engine, app-wide (renders nothing). */}
             <MailEngineProvider />
             <UpdateOnLaunch />
-            {/* SF-5 — new UI bundles: checks hourly, applies on Reload or hide (renders nothing). */}
-            <BundleUpdater />
             {/* "Updated to X · See what's new" once, and the What's new dialog (REL-4). */}
             <WhatsNewOnLaunch />
             {/* The shared Tasks store for this workspace, held all session, and its

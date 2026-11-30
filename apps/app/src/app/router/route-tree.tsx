@@ -30,9 +30,19 @@ function RootLayout() {
   useFileDropGuard();
   // Signed in or not: the desktop shell reverts a bundle that never acknowledges (SF-3).
   // Desktop builds only, and lazily: the web build drops it, and it stays out of first load.
+  // SF-5: and checks for new UI bundles, signed in or not (the module starts it on desktop only).
   useEffect(() => {
     if (import.meta.env.MODUO_TARGET === "web") return;
     void import("../../lib/bundle-ack").then(({ ackBundle }) => ackBundle());
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    void import("../../features/updater/use-bundle-updater").then((m) => {
+      if (!cancelled) stop = m.startDesktopBundleUpdater();
+    });
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   }, []);
   return (
     <AuthProvider>

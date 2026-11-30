@@ -280,7 +280,10 @@ impl BundleHost {
             return false;
         }
         let old = std::mem::replace(&mut live.routes.active, serve);
-        live.routes.fallback = Some(old);
+        // The open document's lazy chunks come from the old build until it reloads, unless
+        // that build is bad (revoked or failed its health check): a bad build never answers.
+        let old_is_bad = matches!(&old, Source::Ota { build, .. } if live.bad.contains(build));
+        live.routes.fallback = (!old_is_bad).then_some(old);
         drop(live);
         if let (true, Some(build)) = (out.probation, out.serve) {
             start_ack_timer(app, build);
