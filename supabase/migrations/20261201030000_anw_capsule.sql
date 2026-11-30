@@ -84,8 +84,14 @@ CREATE OR REPLACE FUNCTION public.anw_capsule(
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  -- Candidates per hop, so a hub item stays cheap; hitting it is trimming.
-  c_cap constant int := 200;
+  -- A hub item stays cheap: per hop, only the c_scan best candidates by the
+  -- cheap keys (link weight, recency) get the access check and the people
+  -- count, and hop 2 starts from the c_front best hop-1 items. Hitting either
+  -- cap is trimming.
+  c_scan constant int := 400;
+  c_front constant int := 50;
+  v_hit1 boolean;
+  v_hit2 boolean;
   v_me uuid := public.perm_actor_id();
   v_budget int := coalesce(p_budget_tokens, 4000);
   v_title text;
@@ -137,7 +143,8 @@ BEGIN
        AND (p_types IS NULL OR l.t = ANY (p_types))
      ORDER BY l.t, l.i, public.anw__capsule_weight(l.k) DESC, l.k
   ), live AS MATERIALIZED (
-    SELECT b.t, b.i, b.k, b.w, e.label, e.updated_at
+    SELECT b.t, b.i, b.k, b.w, e.label, e.updated_at,
+           row_number() OVER (ORDER BY b.w DESC, e.updated_at DESC, b.t, b.i) AS r
       FROM best b
       JOIN public.entities e
         ON e.workspace_id = p_workspace_id AND e.entity_type = b.t AND e.entity_id = b.i
@@ -145,7 +152,8 @@ BEGIN
   ), seen AS MATERIALIZED (
     SELECT lv.*
       FROM live lv
-     WHERE coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+     WHERE lv.r <= c_scan
+       AND coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
   ), ranked AS (
     SELECT s.*,
            (SELECT count(DISTINCT a.actor_id)::int FROM public.module_activity a
@@ -159,17 +167,12 @@ BEGIN
   SELECT jsonb_agg(jsonb_build_object(
            'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
            'kind', tp.k, 'hop', 1, 'via', NULL, 'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o),
-         array_agg(tp.t ORDER BY tp.o), array_agg(tp.i ORDER BY tp.o)
-    INTO v_hop1, v_ft, v_fi
-    FROM top tp
-   WHERE tp.o <= c_cap + 1;
+         (array_agg(tp.t ORDER BY tp.o))[1:c_front], (array_agg(tp.i ORDER BY tp.o))[1:c_front],
+         (SELECT count(*) > c_scan FROM live)
+    INTO v_hop1, v_ft, v_fi, v_hit1
+    FROM top tp;
   v_hop1 := coalesce(v_hop1, '[]'::jsonb);
-  IF jsonb_array_length(v_hop1) > c_cap THEN
-    v_hop1 := v_hop1 - c_cap;
-    v_ft := v_ft[1:c_cap];
-    v_fi := v_fi[1:c_cap];
-    v_truncated := true;
-  END IF;
+  v_truncated := v_truncated OR coalesce(v_hit1, false);
 
   -- Hop 2: the live links of the hop-1 items, to anything not already in.
   -- Per item its heaviest link, through the best-ranked hop-1 item.
@@ -194,7 +197,8 @@ BEGIN
          AND (p_types IS NULL OR l.t = ANY (p_types))
        ORDER BY l.t, l.i, public.anw__capsule_weight(l.k) DESC, l.o
     ), live AS MATERIALIZED (
-      SELECT b.*, e.label, e.updated_at
+      SELECT b.*, e.label, e.updated_at,
+             row_number() OVER (ORDER BY b.w DESC, e.updated_at DESC, b.t, b.i) AS r
         FROM best b
         JOIN public.entities e
           ON e.workspace_id = p_workspace_id AND e.entity_type = b.t AND e.entity_id = b.i
@@ -202,7 +206,8 @@ BEGIN
     ), seen AS MATERIALIZED (
       SELECT lv.*
         FROM live lv
-       WHERE coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+       WHERE lv.r <= c_scan
+         AND coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
     ), ranked AS (
       SELECT s.*,
              (SELECT count(DISTINCT a.actor_id)::int FROM public.module_activity a
@@ -216,16 +221,15 @@ BEGIN
     SELECT jsonb_agg(jsonb_build_object(
              'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
              'kind', tp.k, 'hop', 2, 'via', jsonb_build_object('type', tp.vt, 'id', tp.vi),
-             'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o2)
-      INTO v_hop2
-      FROM top tp
-     WHERE tp.o2 <= c_cap + 1;
+             'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o2),
+           (SELECT count(*) > c_scan FROM live)
+      INTO v_hop2, v_hit2
+      FROM top tp;
   END IF;
   v_hop2 := coalesce(v_hop2, '[]'::jsonb);
-  IF jsonb_array_length(v_hop2) > c_cap THEN
-    v_hop2 := v_hop2 - c_cap;
-    v_truncated := true;
-  END IF;
+  -- Hop-1 items past the frontier may have had hop-2 neighbours.
+  v_truncated := v_truncated OR coalesce(v_hit2, false)
+    OR jsonb_array_length(v_hop1) > c_front;
 
   -- The item first: its title always, its text as far as the budget goes.
   v_text := public.anw__capsule_text(p_type, p_id);
