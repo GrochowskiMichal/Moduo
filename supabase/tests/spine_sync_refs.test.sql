@@ -216,6 +216,12 @@ $$;
 SELECT test.ok(test.pair('T', 'T2') = 1, 'two tasks that mention each other have one link');
 SELECT test.describe('E', 'T', 'No chip now');
 SELECT test.ok(test.pair('T', 'T2') = 1, 'removing the chip in A keeps the link while B still mentions A');
+SELECT test.ok(public.spine__text_references('task', test.id('T2'), 'task', test.id('T')),
+  'the check finds B''s reference to A');
+UPDATE public.tasks SET description = description || repeat('x', 50001) WHERE id = test.id('T2');
+SELECT test.ok(NOT public.spine__text_references('task', test.id('T2'), 'task', test.id('T')),
+  'a text past the limit is not parsed for the check');
+UPDATE public.tasks SET description = 'Blocks ' || test.ref('task', 'T') WHERE id = test.id('T2');
 SELECT test.describe('E', 'T2', 'No chip here either');
 SELECT test.describe('E', 'T', 'Still none');
 SELECT test.ok(test.pair('T', 'T2') = 0, 'once neither mentions the other, A''s next save removes it, though A holds no reference');

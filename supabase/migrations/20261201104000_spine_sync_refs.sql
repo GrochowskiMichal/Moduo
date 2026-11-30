@@ -107,7 +107,8 @@ END;
 $$;
 
 -- ── The stored text of an item whose text owns its mentions ───────────────
--- A task's description or a note's Markdown; NULL for anything else.
+-- A task's description or a note's Markdown; NULL for anything else, and for
+-- a text past what the sync parses (the limits spine__sync_refs uses).
 CREATE OR REPLACE FUNCTION public.spine__source_text(p_type text, p_id uuid)
 RETURNS text
 LANGUAGE plpgsql
@@ -115,13 +116,38 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v text;
 BEGIN
   IF p_type = 'task' THEN
-    RETURN (SELECT t.description FROM public.tasks t WHERE t.id = p_id);
+    SELECT t.description INTO v FROM public.tasks t WHERE t.id = p_id;
+    RETURN CASE WHEN length(v) <= 50000 THEN v END;
   ELSIF p_type = 'note' THEN
-    RETURN (SELECT b.body_md FROM public.note_bodies b WHERE b.note_id = p_id);
+    SELECT b.body_md INTO v FROM public.note_bodies b WHERE b.note_id = p_id;
+    RETURN CASE WHEN length(v) <= 150000 THEN v END;
   END IF;
   RETURN NULL;
+END;
+$$;
+
+-- Does an item's stored text reference (p_type, p_id)? A plain search for the
+-- id first; the full parse only when it's there.
+CREATE OR REPLACE FUNCTION public.spine__text_references(
+  p_from_type text, p_from_id uuid, p_type text, p_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v text := public.spine__source_text(p_from_type, p_from_id);
+BEGIN
+  IF v IS NULL OR strpos(lower(v), p_id::text) = 0 THEN
+    RETURN false;
+  END IF;
+  RETURN EXISTS (SELECT 1 FROM public.spine__body_refs(v) r
+                  WHERE r.target_type = p_type AND r.target_id = p_id);
 END;
 $$;
 
@@ -163,9 +189,7 @@ BEGIN
      -- One live link serves both directions (pair_key): when the other item's
      -- own text still references this one, the link is its mention too and
      -- stays (A mentions B, B mentions A, A drops its chip).
-     AND NOT EXISTS (
-       SELECT 1 FROM public.spine__body_refs(public.spine__source_text(l.target_type, l.target_id)) o
-        WHERE o.target_type = p_source_type AND o.target_id = p_source_id);
+     AND NOT public.spine__text_references(l.target_type, l.target_id, p_source_type, p_source_id);
 
   IF jsonb_array_length(v_refs) = 0 THEN
     RETURN;
@@ -289,9 +313,7 @@ BEGIN
   UPDATE public.entity_links l SET origin = 'ref'
    WHERE l.deleted_at IS NULL AND l.origin = 'mention'
      AND l.source_type IN ('task', 'note')
-     AND NOT EXISTS (
-       SELECT 1 FROM public.spine__body_refs(public.spine__source_text(l.source_type, l.source_id)) r
-        WHERE r.target_type = l.target_type AND r.target_id = l.target_id);
+     AND NOT public.spine__text_references(l.source_type, l.source_id, l.target_type, l.target_id);
   GET DIAGNOSTICS v_count = ROW_COUNT;
   RETURN v_count;
 END;
@@ -308,6 +330,7 @@ BEGIN
     'tasks__sync_refs()',
     'note_bodies__sync_refs()',
     'spine__source_text(text, uuid)',
+    'spine__text_references(text, uuid, text, uuid)',
     'spine__retag_legacy_mentions()'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', fn);
