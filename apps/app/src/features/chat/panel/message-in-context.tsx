@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import type { ChatMessage, ChatPerson, ChatRuntime } from "../model";
 import { keyOf } from "../store/keys";
 import { type BodyContext, MessageBody } from "../stream/message-body";
-import { authorName } from "../stream/rows";
+import { authorName, viaDi } from "../stream/rows";
 
 /** Messages either side of the one in context. */
 export const CONTEXT_SPAN = 10;
@@ -111,6 +111,7 @@ export function MessageInContext({
                 id={m.authorId ?? m.authorLabel ?? undefined}
                 src={person?.avatarUrl}
                 size="icon"
+                di={viaDi(m)}
                 className="mt-0.5"
               />
               <div className="min-w-0 flex-1">

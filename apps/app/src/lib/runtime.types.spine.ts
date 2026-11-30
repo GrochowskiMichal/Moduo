@@ -22,6 +22,11 @@ export type SpineComment = {
   authorKind: ContentAuthorKind;
   /** The key's name when the comment was written (api_key authors only). */
   authorLabel: string | null;
+  /**
+   * ANW-3: the D.I. it was written as, through a key bound to it; `authorLabel`
+   * is then the D.I.'s name ("D.I. Mike"). Absent before the ANW-3 migration.
+   */
+  diId?: string | null;
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;

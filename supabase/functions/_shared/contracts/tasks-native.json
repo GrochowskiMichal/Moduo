@@ -122,7 +122,8 @@
     "activity_actor_types": [
       "user",
       "agent",
-      "api_key"
+      "api_key",
+      "di"
     ],
     "relation_kinds": [
       "references",
@@ -2130,7 +2131,8 @@
             "enum": [
               "user",
               "agent",
-              "api_key"
+              "api_key",
+              "di"
             ]
           },
           "actor_id": {
@@ -2225,6 +2227,12 @@
               "null"
             ]
           },
+          "di_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string"
           },
@@ -2309,6 +2317,7 @@
         "created_by": "x",
         "author_kind": "x",
         "author_label": "x",
+        "di_id": "x",
         "created_at": "x",
         "updated_at": "x",
         "deleted_at": "x",

@@ -45,7 +45,7 @@ import type {
 import { MessageInContext } from "../panel/message-in-context";
 import { conversationTitle, dmPeople } from "../shell/sidebar-model";
 import type { ChatStore } from "../store/store";
-import { authorName } from "../stream/rows";
+import { authorName, viaDi } from "../stream/rows";
 import { useCatchup } from "./catchup-store";
 import { LaterDialog } from "./later-dialog";
 import { laterHint } from "./later-times";
@@ -413,6 +413,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
               id={m?.authorId ?? m?.authorLabel ?? undefined}
               src={person?.avatarUrl}
               size="icon"
+              di={m ? viaDi(m) : false}
               className="mt-0.5"
             />
           )}
