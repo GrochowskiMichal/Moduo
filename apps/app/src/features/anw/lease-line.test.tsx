@@ -101,9 +101,9 @@ describe("LeaseLine", () => {
     expect(fake.reads).toEqual(["task:T1"]);
     expect(screen.getByText("D.I. Anna · 12 min left")).toBeTruthy();
 
-    // Once a minute the minutes move on.
+    // Once a minute the minutes move on (advancing the fake clock moves Date
+    // too; setSystemTime would also push the pending tick a minute later).
     act(() => {
-      rs.setSystemTime(NOW + MIN);
       rs.advanceTimersByTime(MIN);
     });
     expect(screen.getByText("D.I. Anna · 11 min left")).toBeTruthy();

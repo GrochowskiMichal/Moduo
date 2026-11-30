@@ -1,4 +1,5 @@
 import type {
+  AnwLeaseEntityType,
   DiMandateLevel,
   DiRequestPolicy,
   DiState,
@@ -25,6 +26,16 @@ export type DelegatedIdentity = {
   revokedAt: string | null;
 };
 
+/** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
+export type ItemLease = {
+  entityType: AnwLeaseEntityType;
+  entityId: string;
+  diId: string;
+  /** "D.I. <first name>"; null when the D.I. isn't among the workspace's live ones. */
+  holderName: string | null;
+  expiresAt: string;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -38,4 +49,17 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */
+  itemLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+  ): Promise<ItemLease | null>;
+  /** Calls `onChange` whenever the item's lease rows change or the feed reconnects; returns the stop. */
+  watchLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+    onChange: () => void,
+  ): () => void;
 };

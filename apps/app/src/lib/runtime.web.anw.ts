@@ -1,11 +1,11 @@
 /**
  * ANW for web and desktop (specs/anw-v1.md decision 3): the workspace switch,
- * read through anw_workspace_enabled, and the D.I. record (ANW-2).
- * Supabase-direct on both surfaces.
+ * read through anw_workspace_enabled, the D.I. record (ANW-2) and an item's
+ * live lease (ANW-6). Supabase-direct on both surfaces.
  */
 
-import { runRpc, untypedDb } from "./runtime.db";
-import type { AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
+import { runQuery, runRpc, untypedDb } from "./runtime.db";
+import type { AnwRuntime, DelegatedIdentity, DiMandate, ItemLease } from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
 type DiRow = {
@@ -43,6 +43,16 @@ export function diFromRow(row: DiRow): DelegatedIdentity {
 // its RPC literally: min-build.test.ts reads the names from the source.
 const db = () => untypedDb(supabaseClient);
 
+type LeaseRow = {
+  entity_type: ItemLease["entityType"];
+  entity_id: string;
+  di_id: string;
+  expires_at: string;
+};
+
+/** One feed per open item; the sequence keeps two views of one item on their own topics. */
+let leaseFeedSeq = 0;
+
 async function one(call: ReturnType<ReturnType<typeof db>["rpc"]>): Promise<DelegatedIdentity> {
   return diFromRow((await runRpc(call)) as DiRow);
 }
@@ -77,5 +87,49 @@ export const webAnw: AnwRuntime = {
   },
   revokeDi(diId) {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
+  },
+  async itemLease(workspaceId, entityType, entityId) {
+    const row = (await runQuery(
+      db()
+        .from("anw_leases")
+        .select("entity_type, entity_id, di_id, expires_at")
+        .eq("workspace_id", workspaceId)
+        .eq("entity_type", entityType)
+        .eq("entity_id", entityId)
+        .is("released_at", null)
+        .maybeSingle(),
+    )) as LeaseRow | null;
+    if (!row) return null;
+    // The name is derived on the server ("D.I. <first name>"), so it comes from anw_dis.
+    const holder = (await webAnw.listDis(workspaceId)).find((d) => d.id === row.di_id);
+    return {
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      diId: row.di_id,
+      holderName: holder?.name ?? null,
+      expiresAt: row.expires_at,
+    };
+  },
+  watchLease(workspaceId, entityType, entityId, onChange) {
+    // Realtime reads through the subscriber's RLS (anw_leases_select); a
+    // release is an UPDATE, so every take, renewal and release arrives here.
+    // Every (re)join re-reads too: a change while the feed was down is missed.
+    leaseFeedSeq += 1;
+    const channel = supabaseClient
+      .channel(`anw-lease:${workspaceId}:${entityType}:${entityId}:${leaseFeedSeq}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "anw_leases", filter: `entity_id=eq.${entityId}` },
+        (payload) => {
+          const row = (payload.new ?? payload.old) as Partial<LeaseRow> | null;
+          if (!row?.entity_type || row.entity_type === entityType) onChange();
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") onChange();
+      });
+    return () => {
+      void supabaseClient.removeChannel(channel);
+    };
   },
 };

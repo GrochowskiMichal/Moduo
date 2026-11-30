@@ -22,6 +22,7 @@ import { Ban, Check, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { LeaseLine } from "@/features/anw/lease-line";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -373,6 +374,13 @@ function DetailBody({
                   sessions={agentSessions}
                   userId={currentUserId}
                   runtime={runtime}
+                />
+                <LeaseLine
+                  runtime={runtime}
+                  workspaceId={task.workspaceId}
+                  entityType="task"
+                  entityId={task.id}
+                  className="pl-6"
                 />
                 {description}
               </div>
