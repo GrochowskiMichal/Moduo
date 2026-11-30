@@ -525,9 +525,13 @@ jobs:
           echo "::add-mask::$KEY"
           export TAURI_SIGNING_PRIVATE_KEY="$KEY"
           cd "$DESKTOP_DIR"
+          # The built-in UI's bundle build (SF-4): an OTA bundle is offered only when newer.
+          MODUO_BUNDLE_BUILD="$(date +%s)"
+          export MODUO_BUNDLE_BUILD
           # tauri.conf.json's own beforeBuildCommand, run from the same folder Tauri runs it in.
           WEB_BUILD="$(node -p 'require("./src-tauri/tauri.conf.json").build.beforeBuildCommand || ""')"
           bash -c "$WEB_BUILD"
+          bun "$GITHUB_WORKSPACE"/.ci/scripts/release/ota-manifest.ts builtin --dist ../app/dist
           SKIP_WEB='{"build":{"beforeBuildCommand":""}}'
           for target in aarch64-apple-darwin x86_64-apple-darwin; do
             bunx tauri build --target "$target" --bundles app --config "$RUNNER_TEMP/ci-tauri-config.json" --config "$SKIP_WEB"
@@ -803,7 +807,15 @@ jobs:
           echo "::add-mask::$KEY"
           export TAURI_SIGNING_PRIVATE_KEY="$KEY"
           cd "$DESKTOP_DIR"
-          bunx tauri build --bundles nsis --config "$GITHUB_WORKSPACE/ci-tauri-config.json"
+          # The built-in UI's bundle build (SF-4), then the web build once, as on the Mac, so
+          # bundle-manifest.json lands in the dist before tauri build packs it.
+          MODUO_BUNDLE_BUILD="$(date +%s)"
+          export MODUO_BUNDLE_BUILD
+          WEB_BUILD="$(node -p 'require("./src-tauri/tauri.conf.json").build.beforeBuildCommand || ""')"
+          bash -c "$WEB_BUILD"
+          bun "$GITHUB_WORKSPACE"/.ci/scripts/release/ota-manifest.ts builtin --dist ../app/dist
+          SKIP_WEB='{"build":{"beforeBuildCommand":""}}'
+          bunx tauri build --bundles nsis --config "$GITHUB_WORKSPACE/ci-tauri-config.json" --config "$SKIP_WEB"
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
