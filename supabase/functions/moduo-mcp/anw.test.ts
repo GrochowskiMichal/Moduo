@@ -208,6 +208,51 @@ describe("anw_threads (ANW-7, AC11)", () => {
     });
   });
 
+  // Security: the threads are chat text and item titles, so the key needs Chat: View too.
+  const scoped = (scopes: Record<string, string>): KeyContext => ({ ...key(["anw"]), scopes }) as KeyContext;
+
+  it("needs the key's Chat: View as well as the switch", () => {
+    const tool = anwConnectorModule.tools.find((t) => t.name === "anw_threads")!;
+    for (const chat of [undefined, "none", "admin"]) {
+      const k = scoped({ tasks: "edit", ...(chat ? { chat } : {}) });
+      expect(toolAllowed(k, "anw", tool), String(chat)).toBe(false);
+      expect(toolsForKey(k).map((t) => t.name), String(chat)).not.toContain("anw_threads");
+    }
+    expect(toolAllowed(scoped({ chat: "view" }), "anw", tool)).toBe(true);
+    expect(toolsForKey(scoped({ chat: "view" })).map((t) => t.name)).toContain("anw_threads");
+    // The switch still comes first: Chat: Edit doesn't list it while ANW is off.
+    expect(toolAllowed({ ...scoped({ chat: "edit" }), features: [] } as KeyContext, "anw", tool)).toBe(false);
+  });
+
+  it("refuses a key without Chat: View with the API-keys advice, before any read", async () => {
+    const { db, calls } = fakeDb([]);
+    await expect(callThroughSdk("anw_threads", {}, { key: scoped({ tasks: "edit", chat: "none" }), db })).rejects.toThrow(
+      "Chat: View",
+    );
+    expect(calls).toEqual([]);
+    const tool = anwConnectorModule.tools.find((t) => t.name === "anw_threads")!;
+    expect(toolRefusal("anw", tool, scoped({ chat: "none" }))).toContain("Chat: View");
+    expect(toolRefusal("anw", tool, { ...scoped({ chat: "view" }), features: [] } as KeyContext)).toBe(
+      "Not available in this workspace.",
+    );
+  });
+
+  it("names a thread's item only when the key can see its type", async () => {
+    const NOTE = "88888888-8888-4888-8888-888888888888";
+    const row = (topic_type: string, topic_id: string, topic_label: string) => ({
+      root_id: ROOT, di_act: "inform", topic_type, topic_id, topic_label, body: "hi", di_id: MY_DI,
+      author_label: "D.I. Mike", addressed_di: null, addressed_to_me: false, reply_count: 0,
+      last_reply_at: null, created_at: "2026-12-01T10:00:00Z",
+    });
+    const { db } = fakeDb([row("task", TASK, "Launch"), row("note", NOTE, "Salary review"), row("event", NOTE, "1:1")]);
+    const out = (await callThroughSdk("anw_threads", {}, { key: scoped({ chat: "view", tasks: "view", notes: "none" }), db })) as {
+      threads: Array<{ about: unknown }>;
+    };
+    expect(out.threads.map((t) => t.about)).toEqual([{ type: "task", id: TASK, title: "Launch" }, null, null]);
+    expect(JSON.stringify(out)).not.toContain("Salary review");
+    expect(JSON.stringify(out)).not.toContain(NOTE);
+  });
+
   it("is refused in the switch's words while ANW is off", async () => {
     const { db, calls } = fakeDb([]);
     await expect(callThroughSdk("anw_threads", {}, { key: key([]), db })).rejects.toThrow(

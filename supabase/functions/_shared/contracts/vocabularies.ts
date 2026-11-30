@@ -1148,6 +1148,14 @@ export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
   return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
 }
 
+/** What a D.I. can hold a lease on (ANW-5, anw_leases.entity_type CHECK in 20261201045000). */
+export const ANW_LEASE_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwLeaseEntityType = (typeof ANW_LEASE_ENTITY_TYPES)[number];
+export const anwLeaseEntityTypeSchema = z.enum(ANW_LEASE_ENTITY_TYPES);
+export function isAnwLeaseEntityType(value: unknown): value is AnwLeaseEntityType {
+  return typeof value === "string" && (ANW_LEASE_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
 /**
  * A D.I.'s typed message in the D.I. channel (ANW-7, chat_messages.di_act
  * CHECK in 20261201020000). "open" starts a thread about one item.
