@@ -10,6 +10,7 @@ import type { AuthRuntime } from "./runtime.types.auth";
 import type { CalendarRuntime } from "./runtime.types.calendar";
 import type { ContactsRuntime } from "./runtime.types.contacts";
 import type { EmailRuntime } from "./runtime.types.email";
+import type { FlagsRuntime } from "./runtime.types.flags";
 import type { HabitsRuntime } from "./runtime.types.habits";
 import type { NotesRuntime, NotesV2Runtime } from "./runtime.types.notes";
 import type { DashboardRuntime, PreferencesRuntime } from "./runtime.types.preferences";
@@ -25,6 +26,7 @@ export type * from "./runtime.types.auth";
 export type * from "./runtime.types.calendar";
 export type * from "./runtime.types.contacts";
 export type * from "./runtime.types.email";
+export type * from "./runtime.types.flags";
 export { mailViewKey } from "./runtime.types.mail-engine";
 export type * from "./runtime.types.habits";
 export type * from "./runtime.types.notes";
@@ -92,6 +94,8 @@ export type ModuoRuntime = {
    * widget's optimistic update can roll back.
    */
   habits: HabitsRuntime;
+  /** Feature flags (SF-7): values from our feature-flags function; see lib/flags.ts. */
+  flags: FlagsRuntime;
   /**
    * Attachments (AT-1 storage, AT-2 upload) — files on tasks. `list` returns
    * every row this person can see (trash included; the workspace export reads

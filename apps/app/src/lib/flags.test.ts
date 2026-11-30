@@ -46,7 +46,14 @@ const WORKSPACE = "22222222-2222-4222-8222-222222222222";
 const KEY = "new-thing" as FlagKey;
 
 function ctx(over: Partial<FlagContext> = {}): FlagContext {
-  return { userId: USER, workspaceId: WORKSPACE, platform: "web", environment: "production", build: "1.0.0", ...over };
+  return {
+    userId: USER,
+    workspaceId: WORKSPACE,
+    platform: "web",
+    environment: "production",
+    build: "1.0.0",
+    ...over,
+  };
 }
 
 const answer = (flags: Record<string, boolean>) => ({ flags, at: "2026-11-30T12:00:00.000Z" });
@@ -87,7 +94,12 @@ describe("defaults and the cache (AC15)", () => {
     startFlags(ctx({ platform: "desktop", environment: "staging", build: "1.2.3" }));
     await settle();
     expect(flagOn(KEY)).toBe(true);
-    expect(h.state.requests[0]).toEqual({ workspaceId: WORKSPACE, platform: "desktop", environment: "staging", build: "1.2.3" });
+    expect(h.state.requests[0]).toEqual({
+      workspaceId: WORKSPACE,
+      platform: "desktop",
+      environment: "staging",
+      build: "1.2.3",
+    });
   });
 
   it("keeps the last fetched values for this person on this device while offline", async () => {
@@ -198,7 +210,10 @@ describe("refetching (AC17)", () => {
     await settle();
     startFlags(ctx({ workspaceId: "44444444-4444-4444-8444-444444444444" }));
     await settle();
-    expect(h.state.requests.map((r) => r.workspaceId)).toEqual([WORKSPACE, "44444444-4444-4444-8444-444444444444"]);
+    expect(h.state.requests.map((r) => r.workspaceId)).toEqual([
+      WORKSPACE,
+      "44444444-4444-4444-8444-444444444444",
+    ]);
   });
 
   it("stops asking once signed out", async () => {

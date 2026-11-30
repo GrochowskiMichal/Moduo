@@ -97,7 +97,7 @@ describe("evaluateFlag: release conditions", () => {
   it("icontains is a case-insensitive substring match", () => {
     expect(evaluateFlag(flag({ properties: [prop("build", "icontains", "1.42")] }), USER, PROPS).value).toBe(true);
     expect(evaluateFlag(flag({ properties: [prop("environment", "icontains", "PROD")] }), USER, PROPS).value).toBe(true);
-    expect(evaluateFlag(flag({ properties: [prop("build", "icontains", "2.0")] }), USER, PROPS).value).toBe(false);
+    expect(evaluateFlag(flag({ properties: [prop("build", "icontains", "2.1")] }), USER, PROPS).value).toBe(false);
   });
 
   it("is_set is true only when we sent the property", () => {
