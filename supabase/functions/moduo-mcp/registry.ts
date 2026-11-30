@@ -13,9 +13,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   keyScopeAllows,
   MCP_KEY_MODULE_LABELS,
+  mcpKeyScopeRank,
   mcpToolNeeds,
 } from "../_shared/contracts/mcp-key-scopes.ts";
-import { isMcpKeyModule, normalizeMcpKeyScope } from "../_shared/contracts/vocabularies.ts";
+import {
+  DI_MANDATE_LEVELS,
+  type DiMandateLevel,
+  type DiState,
+  isDiMandateLevel,
+  isMcpKeyModule,
+  normalizeMcpKeyScope,
+} from "../_shared/contracts/vocabularies.ts";
 import { tasksConnectorModule } from "./modules/tasks.ts";
 import { linksConnectorModule } from "./modules/links.ts";
 import { contactsConnectorModule } from "./modules/contacts.ts";
@@ -37,7 +45,60 @@ export type KeyContext = {
   scopes: Record<string, string>;
   /** The key's workspace's switched-on features (workspace_features, ANW-1); [] when the read fails. */
   features: string[];
+  /**
+   * The D.I. this key acts as (ANW-4, anw_key_di), loaded only while ANW is on
+   * in the workspace; absent for an unbound key. `scopes` are already capped
+   * by its mandate.
+   */
+  di?: KeyDi;
 };
+
+/** A bound key's D.I. as the connector knows it. */
+export type KeyDi = {
+  id: string;
+  /** "D.I. <first name>" */
+  name: string;
+  /** The person it acts for, as named in `name`. */
+  person: string;
+  state: DiState;
+  /** PERMISSION_MODULES → watch | pencil | act */
+  mandate: Record<string, string>;
+};
+
+const MANDATE_RANK: Record<string, number> = { watch: 0, pencil: 1, act: 2 };
+
+/**
+ * The mandate level that governs a key scope module (mirrors SQL's
+ * anw__key_mandate_cap): Email is always Watch, Links the lowest level.
+ */
+export function diMandateLevel(di: KeyDi, module: string): DiMandateLevel {
+  if (module === "email") return "watch";
+  if (module === "links") {
+    const levels = Object.values(di.mandate).map((l) => MANDATE_RANK[l] ?? 0);
+    const lowest = levels.length ? Math.min(...levels) : 0;
+    return DI_MANDATE_LEVELS[lowest];
+  }
+  const level = di.mandate[module];
+  return isDiMandateLevel(level) ? level : "watch";
+}
+
+/** The most a D.I. may have in a key scope module: Act → edit, else view; none unless active. */
+export function diScopeCap(di: KeyDi, module: string): "none" | "view" | "edit" {
+  if (di.state !== "active") return "none";
+  return diMandateLevel(di, module) === "act" ? "edit" : "view";
+}
+
+/** Key scopes capped by a D.I.'s mandate (the connector's mirror of the SQL cap). */
+export function capScopesByMandate(scopes: Record<string, string>, di: KeyDi | undefined): Record<string, string> {
+  if (!di) return scopes;
+  const out: Record<string, string> = {};
+  for (const [module, value] of Object.entries(scopes)) {
+    const level = normalizeMcpKeyScope(value);
+    const cap = diScopeCap(di, module);
+    out[module] = mcpKeyScopeRank(cap) < mcpKeyScopeRank(level) ? cap : level;
+  }
+  return out;
+}
 
 export type ToolContext = {
   key: KeyContext;
@@ -140,9 +201,23 @@ export function toolRequirement(module: string, tool: ToolDef): string {
 }
 
 /** What a key that may not call this tool is told. */
-export function toolRefusal(module: string, tool: ToolDef): string {
+export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): string {
   const switched = ownAccess(module)?.refusal;
   if (switched) return switched;
+  // ANW-4: a D.I. held back by its mandate is told so, in its person's terms.
+  const di = key?.di;
+  if (di?.state === "active") {
+    const label = (m: string) => (isMcpKeyModule(m) ? MCP_KEY_MODULE_LABELS[m] : m);
+    const held = [
+      ...(tool.access === "edit" ? [module] : []),
+      ...mcpToolNeeds(tool.name),
+    ].find((m) => diScopeCap(di, m) !== "edit");
+    if (held) {
+      const level = diMandateLevel(di, held);
+      const name = level.charAt(0).toUpperCase() + level.slice(1);
+      return `${di.name} has ${name} for ${label(held)}; ask ${di.person}.`;
+    }
+  }
   return `This API key can't use ${tool.name}: it needs ${toolRequirement(module, tool)}. Change the key's access in Moduo → Settings → API keys.`;
 }
 
