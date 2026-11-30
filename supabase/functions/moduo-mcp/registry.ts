@@ -208,15 +208,50 @@ function diRoomPost(key: KeyContext, module: string, tool: ToolDef): boolean {
   );
 }
 
+/**
+ * ANW-8 (decision 11): a Pencil D.I. is offered the task writes it may
+ * propose; their handlers send the op to anw_op_propose instead
+ * (tasks-helpers `proposesInstead`), and the database checks the key's own
+ * Tasks scope.
+ */
+const PENCIL_TASK_TOOLS = new Set(["tasks_create", "tasks_update", "tasks_set_status", "tasks_reschedule", "tasks_assign"]);
+function diPencilProposes(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    module === "tasks" &&
+    PENCIL_TASK_TOOLS.has(tool.name) &&
+    key.di?.state === "active" &&
+    key.di.mandate?.tasks === "pencil" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, "tasks", "view")
+  );
+}
+
+/**
+ * ANW tools that post in the D.I. channel (anw_op_ask, anw_op_propose): like
+ * chat_post there, the D.I.'s Chat mandate doesn't cap them (ANW-7), so their
+ * Chat: Edit need is met by the mandate-capped Chat: View; the database still
+ * checks the key's own Chat scope.
+ */
+const DI_ROOM_TOOLS = new Set(["anw_ask", "anw_propose"]);
+function diRoomNeed(key: KeyContext, tool: ToolDef, need: { module: McpKeyModule; access: McpToolAccess }): boolean {
+  return (
+    need.module === "chat" &&
+    DI_ROOM_TOOLS.has(tool.name) &&
+    key.di?.state === "active" &&
+    keyScopeAllows(key.scopes, "chat", "view")
+  );
+}
+
 /** Does the key hold every scope in the tool's own keyNeeds? */
 function keyNeedsMet(key: KeyContext, tool: ToolDef): boolean {
-  return (tool.keyNeeds ?? []).every((n) => keyScopeAllows(key.scopes, n.module, n.access));
+  return (tool.keyNeeds ?? []).every((n) => keyScopeAllows(key.scopes, n.module, n.access) || diRoomNeed(key, tool, n));
 }
 
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
   const own = ownAccess(module);
   if (own) return own.allows(key) && keyNeedsMet(key, tool);
   if (diRoomPost(key, module, tool)) return true;
+  if (diPencilProposes(key, module, tool)) return true;
   if (!keyScopeAllows(key.scopes, module, tool.access)) return false;
   return mcpToolNeeds(tool.name).every((needed) => keyScopeAllows(key.scopes, needed, "edit"));
 }

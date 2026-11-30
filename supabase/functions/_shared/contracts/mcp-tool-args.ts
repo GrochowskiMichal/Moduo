@@ -9,6 +9,7 @@ import { parseOrStructured } from "./errors.ts";
 import {
   agentSessionStateSchema,
   anwMessageTypeSchema,
+  anwProposableOpSchema,
   anwTopicTypeSchema,
   energyLevelSchema,
   priorityLevelSchema,
@@ -429,6 +430,9 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
 
   // ANW (specs/anw-v1.md): listed only while the workspace has ANW on.
   anw_threads: z.object({}),
+  // ANW-8: the server checks the op's arguments.
+  anw_propose: z.object({ op: anwProposableOpSchema, args: z.record(z.string(), z.unknown()), reason: nonempty }),
+  anw_proposal_status: z.object({ proposal_id: nonempty }),
 
   // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
   search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
@@ -442,6 +446,18 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     entity_id: nonempty,
     budget_tokens: z.coerce.number().min(1).max(1_000_000).optional(),
   }),
+
+  // ANW-11: a D.I.'s questions. The server checks whom, the options and the item.
+  anw_ask: z.object({
+    question: nonempty,
+    addressed_to: nonempty.optional(),
+    options: z.array(z.string()).min(2).max(4).optional(),
+    default_option: z.coerce.number().int().min(1).max(4).optional(),
+    due_at: nonempty.optional(),
+    entity_type: nonempty.optional(),
+    entity_id: nonempty.optional(),
+  }),
+  anw_question: z.object({ question_id: nonempty }),
 };
 
 export function parseToolArgs(

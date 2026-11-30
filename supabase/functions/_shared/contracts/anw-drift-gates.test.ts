@@ -7,7 +7,15 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { ANW_LEASE_ENTITY_TYPES, ANW_MESSAGE_TYPES, ANW_TOPIC_TYPES } from "./vocabularies.ts";
+import {
+  ANW_LEASE_ENTITY_TYPES,
+  ANW_MESSAGE_TYPES,
+  ANW_PROPOSABLE_OPS,
+  ANW_PROPOSAL_STATES,
+  ANW_QUESTION_STATES,
+  ANW_REF_TYPES,
+  ANW_TOPIC_TYPES,
+} from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../migrations");
 
@@ -21,9 +29,32 @@ describe("ANW drift guards", () => {
     expect(sql).toContain(`p_topic_type NOT IN (${q(ANW_TOPIC_TYPES)})`);
   });
 
+  it("proposal vocabularies match their CHECKs (ANW-8)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201050000_anw_proposals.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect([...ANW_PROPOSABLE_OPS]).toEqual([
+      "tasks_op_create_with",
+      "tasks_op_update_with",
+      "tasks_op_set_status",
+      "tasks_op_reschedule",
+      "tasks_op_assign",
+    ]);
+    expect(sql).toContain(`op_name IN (${q(ANW_PROPOSABLE_OPS)})`);
+    expect(sql).toContain(`state IN (${q(ANW_PROPOSAL_STATES)})`);
+    expect(sql).toContain(`anw_state IN (${q(ANW_PROPOSAL_STATES)})`);
+  });
+
   it("ANW_LEASE_ENTITY_TYPES matches its CHECK (ANW-5)", () => {
     const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201045000_anw_leases.sql"), "utf8");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect(sql).toContain(`entity_type IN (${inList(ANW_LEASE_ENTITY_TYPES)})`);
+  });
+
+  it("question vocabularies match their CHECKs (ANW-11)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201060000_anw_questions.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect(sql).toContain(`anw_ref_type IN (${q(ANW_REF_TYPES)})`);
+    expect(sql).toContain(`state IN (${q(ANW_QUESTION_STATES)})`);
+    expect(sql).toContain(`entity_type IN (${q(ANW_TOPIC_TYPES)})`);
   });
 });

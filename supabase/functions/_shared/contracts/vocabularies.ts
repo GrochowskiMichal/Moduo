@@ -1203,6 +1203,88 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
   return isAnwTopicType(input) ? input : null;
 }
 
+/**
+ * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
+ * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
+ * branch of anw__apply; ANW-10 adds the calendar ops.
+ */
+export const ANW_PROPOSABLE_OPS = [
+  "tasks_op_create_with",
+  "tasks_op_update_with",
+  "tasks_op_set_status",
+  "tasks_op_reschedule",
+  "tasks_op_assign",
+] as const;
+export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
+export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
+export function isAnwProposableOp(value: unknown): value is AnwProposableOp {
+  return typeof value === "string" && (ANW_PROPOSABLE_OPS as readonly string[]).includes(value);
+}
+export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposableOp> {
+  return parseOrError(anwProposableOpSchema, input);
+}
+/** Lax read: an op this build doesn't know is not proposable. */
+export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
+  return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * A proposal's state (ANW-8, anw_proposals.state and chat_messages.anw_state
+ * CHECKs in 20261201050000). Only `pending` is decided by a reply.
+ */
+export const ANW_PROPOSAL_STATES = ["pending", "approved", "rejected", "stale", "cancelled", "failed"] as const;
+export type AnwProposalState = (typeof ANW_PROPOSAL_STATES)[number];
+export const anwProposalStateSchema = z.enum(ANW_PROPOSAL_STATES);
+export function isAnwProposalState(value: unknown): value is AnwProposalState {
+  return typeof value === "string" && (ANW_PROPOSAL_STATES as readonly string[]).includes(value);
+}
+export function parseAnwProposalState(input: unknown): SafeParseResult<AnwProposalState> {
+  return parseOrError(anwProposalStateSchema, input);
+}
+/** Lax read: an unknown state shows as undecided. */
+export function normalizeAnwProposalState(input: unknown): AnwProposalState {
+  return isAnwProposalState(input) ? input : "pending";
+}
+
+/**
+ * What a D.I. channel message carries for a reply to decide (ANW-8, decision
+ * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11's
+ * 20261201060000 widens it to `question`.
+ */
+export const ANW_REF_TYPES = ["proposal", "question"] as const;
+export type AnwRefType = (typeof ANW_REF_TYPES)[number];
+export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
+export function isAnwRefType(value: unknown): value is AnwRefType {
+  return typeof value === "string" && (ANW_REF_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
+  return parseOrError(anwRefTypeSchema, input);
+}
+/** Lax read: an unknown ref draws as a plain message. */
+export function normalizeAnwRefType(input: unknown): AnwRefType | null {
+  return isAnwRefType(input) ? input : null;
+}
+
+/**
+ * A D.I.'s question's state (ANW-11, decision 13, anw_questions.state CHECK in
+ * 20261201060000): open until the addressed person's first reply answers it;
+ * past its due time it takes its default (`defaulted`) or `expired`;
+ * `cancelled` when its D.I. is revoked (ANW-14).
+ */
+export const ANW_QUESTION_STATES = ["open", "answered", "defaulted", "expired", "cancelled"] as const;
+export type AnwQuestionState = (typeof ANW_QUESTION_STATES)[number];
+export const anwQuestionStateSchema = z.enum(ANW_QUESTION_STATES);
+export function parseAnwQuestionState(input: unknown): SafeParseResult<AnwQuestionState> {
+  return parseOrError(anwQuestionStateSchema, input);
+}
+/** Lax read: an unknown state reads as still open. */
+export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
+  return isAnwQuestionState(input) ? input : "open";
+}
+export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
+  return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes

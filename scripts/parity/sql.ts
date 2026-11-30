@@ -54,8 +54,15 @@ function people(c: Ctx): void {
     c.add(`update public.profiles set display_name = ${lit(person.name)}
       where id = '${id}' and display_name is distinct from ${lit(person.name)};`);
   }
+  // Both apps seed a person's starter views ("Done last week") and teaching tasks once per
+  // workspace unless these stamps say it happened: stamped, the workspace holds only the fixture's.
   const prefs = JSON.stringify({
-    tasksOnboarding: { welcomeSeenAt: PARITY_NOW, roleAt: PARITY_NOW },
+    tasksOnboarding: {
+      welcomeSeenAt: PARITY_NOW,
+      roleAt: PARITY_NOW,
+      seeded: { [c.ws]: PARITY_NOW },
+      viewsSeeded: { [c.ws]: PARITY_NOW },
+    },
   });
   c.add(`delete from public.user_preferences where user_id = '${c.me}';`);
   c.add(`insert into public.user_preferences (user_id, preferences, preferences_updated_at, appearance_updated_at,
@@ -88,9 +95,9 @@ function workspace(c: Ctx): void {
       values ('${parityId("tag", t.name)}', '${ws}', '${me}', ${lit(t.name)}, ${lit(t.color)}, ${minutesAgo(60 * DAY)});`);
   }
   PARITY_FIXTURE.views.forEach((v, i) =>
-    c.add(`insert into public.task_views (id, workspace_id, owner_id, name, scope, project_id, filters, display, position, created_at)
+    c.add(`insert into public.task_views (id, workspace_id, owner_id, name, scope, project_id, seed, filters, display, position, created_at)
       values ('${parityId("view", v.name)}', '${ws}', '${me}', ${lit(v.name)}, ${lit(v.scope)}, ${uuid(v.project && pid(v.project))},
-        '[]'::jsonb, ${lit(JSON.stringify(v.display))}::jsonb, ${i + 1}, ${minutesAgo(20 * DAY)});`),
+        ${lit(v.seed)}, ${lit(JSON.stringify(v.filters ?? []))}::jsonb, ${lit(JSON.stringify(v.display))}::jsonb, ${i + 1}, ${minutesAgo(20 * DAY)});`),
   );
 }
 

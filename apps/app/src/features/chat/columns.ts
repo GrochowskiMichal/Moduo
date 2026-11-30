@@ -24,6 +24,9 @@ export const CHAT_MESSAGE_COLUMN_LIST = [
   "topic_type",
   "topic_id",
   "addressed_di",
+  // ANW-11: the question (or ANW-8 proposal) a message stands for; its card reads it.
+  "anw_ref_type",
+  "anw_ref_id",
   "body",
   "mentioned_user_ids",
   "mentioned_team_ids",

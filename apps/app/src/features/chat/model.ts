@@ -7,6 +7,7 @@
 
 import type {
   AnwMessageType,
+  AnwRefType,
   AnwTopicType,
   ChatCatchupReason,
   ChatChannelKind,
@@ -138,6 +139,9 @@ export type ChatMessage = {
   topicId?: string | null;
   /** ANW-7: the D.I. a typed message is addressed to. */
   addressedDi?: string | null;
+  /** ANW-11: the question (or proposal) this message stands for (set together). */
+  anwRefType?: AnwRefType | null;
+  anwRefId?: string | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];
