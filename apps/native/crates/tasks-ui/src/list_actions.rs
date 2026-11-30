@@ -101,6 +101,7 @@ impl TaskList {
             }))
             .on_action(cx.listener(|l, _: &TriageDecline, w, cx| l.triage_decline(w, cx)))
             .on_action(cx.listener(|l, _: &ToggleQueue, w, cx| l.toggle_queue_key(w, cx)))
+            .on_action(cx.listener(|l, _: &FocusOn, w, cx| l.focus_on_key(w, cx)))
             .on_action(cx.listener(|l, _: &TriageDuplicate, w, cx| {
                 l.triage_menu(super::inbox_impl::TriageMenu::Duplicate, w, cx)
             }))

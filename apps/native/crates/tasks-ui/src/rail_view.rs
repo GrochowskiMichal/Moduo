@@ -330,7 +330,7 @@ impl RailView {
         let p = pid;
         items.push(act(
             "delete",
-            "Delete…",
+            "Delete project…",
             Rc::new(move |r, w, cx| r.say(RailIntent::DeleteProject { id: p.clone() }, w, cx)),
         ));
         MenuModel::new(items)

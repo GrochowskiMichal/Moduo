@@ -91,6 +91,36 @@ impl TaskList {
         cx.notify();
     }
 
+    /// The group keys, in order.
+    pub fn group_keys(&self) -> Vec<String> {
+        self.groups.iter().map(|g| g.key.clone()).collect()
+    }
+
+    /// A link opened this task (NT-55): its group unfolds so the row shows; when every group was
+    /// folded the reset keeps all but this one folded (`fold_reset_keeping_open`).
+    pub fn reveal(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        let Some(group) = self.group_of(task_id) else {
+            return;
+        };
+        let keys = self.group_keys();
+        let all_folded = keys
+            .iter()
+            .all(|k| self.folds.get(k).copied().unwrap_or(false));
+        if all_folded {
+            self.folds =
+                moduo_tasks_core::deep_link::fold_reset_keeping_open(&keys, true, Some(&group));
+        } else {
+            self.folds.insert(group, false);
+        }
+        self.relayout();
+        cx.notify();
+    }
+
+    /// The task is one of the place's rows, folded away or under a closed parent included.
+    pub fn holds(&self, task_id: &str) -> bool {
+        self.group_of(task_id).is_some()
+    }
+
     fn group_of(&self, task_id: &str) -> Option<String> {
         let top = self
             .children

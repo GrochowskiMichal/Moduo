@@ -10,6 +10,7 @@
 //!   - **The keys are the screen's only while it holds focus** (⏎ has no Undo), bound in its own
 //!     context (`FOCUS_CONTEXT`).
 
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -20,7 +21,7 @@ use moduo_ui::findable;
 use moduo_ui::gpui::{
     div, prelude::*, AnyElement, App, Context, FocusHandle, SharedString, Window,
 };
-use moduo_ui::primitives::{Button, DetailTitle, EmptyState};
+use moduo_ui::primitives::{Button, ButtonVariant, DetailTitle, EmptyState};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
@@ -71,6 +72,9 @@ pub struct FocusView {
     selected: Option<String>,
     can_edit: bool,
     on_intent: Option<OnFocusIntent>,
+    /// The moment between two tasks (NT-57; `focus-between.tsx`): the along-the-way offer, in
+    /// Now's place until it's answered.
+    between: Option<Task>,
 }
 
 impl FocusView {
@@ -82,6 +86,7 @@ impl FocusView {
             selected: None,
             can_edit: true,
             on_intent: None,
+            between: None,
         }
     }
 
@@ -111,15 +116,75 @@ impl FocusView {
         }
     }
 
-    /// My queue's open tasks, in the queue's order.
+    /// Tasks that wait on someone or something: In flight, never on the Now card (TV-F8).
+    fn waiting_ids(&self) -> HashSet<String> {
+        self.snapshot
+            .waiting
+            .iter()
+            .map(|w| w.task_id.clone())
+            .collect()
+    }
+
+    /// The offer shown between two tasks, if any.
+    pub fn between(&self) -> Option<&Task> {
+        self.between.as_ref()
+    }
+
+    /// Hand off went out for `id` (`focus-view.tsx` handOff): leaving it for the next in line, the
+    /// along-the-way offer takes Now's place when one fits.
+    pub fn handed_off(&mut self, id: &str, cx: &mut Context<Self>) {
+        use moduo_tasks_core::focus::{along_the_way_offer, AlongTheWayInput};
+        let s = self.snapshot.clone();
+        let Some(leaving) = s.tasks.iter().find(|t| t.id == id).cloned() else {
+            return;
+        };
+        let queued = self.queue();
+        let lineup: HashSet<String> = s
+            .queue
+            .iter()
+            .filter(|e| e.user_id == s.user_id)
+            .map(|e| e.task_id.clone())
+            .collect();
+        let blocked = moduo_tasks_core::subtasks::blocked_task_ids(&s.tasks, &s.relations);
+        let waiting = self.waiting_ids();
+        self.between = along_the_way_offer(AlongTheWayInput {
+            leaving: &leaving,
+            next: queued.iter().find(|t| t.id != id),
+            tasks: &s.tasks,
+            lineup: &lineup,
+            me: Some(&s.user_id),
+            blocked: &blocked,
+            waiting: &waiting,
+        });
+        cx.notify();
+    }
+
+    /// Take it: the offer goes on top of my line-up (it's the Now card).
+    fn take_offer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(t) = self.between.take() {
+            self.say(FocusIntent::Promote { id: t.id }, window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Not now: the offer goes; Now is back.
+    fn decline_offer(&mut self, cx: &mut Context<Self>) {
+        if self.between.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// My queue's open tasks not in flight, in the queue's order.
     fn queue(&self) -> Vec<Task> {
         let s = &self.snapshot;
+        let waiting = self.waiting_ids();
         let mut entries: Vec<_> = s.queue.iter().filter(|e| e.user_id == s.user_id).collect();
         entries.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
         entries
             .iter()
             .filter_map(|e| s.tasks.iter().find(|t| t.id == e.task_id))
             .filter(|t| t.deleted_at.is_none() && !t.category().is_closed())
+            .filter(|t| !waiting.contains(&t.id))
             .cloned()
             .collect()
     }
@@ -165,7 +230,7 @@ impl FocusView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.owns_key(window, cx) || !self.can_edit {
+        if !self.owns_key(window, cx) || !self.can_edit || self.between.is_some() {
             return;
         }
         if let Some(id) = self.now_id() {
@@ -194,6 +259,113 @@ impl FocusView {
                 let intent = intent.clone();
                 me.update(cx, |v, cx| v.say(intent, w, cx)).ok();
             })
+            .into_any_element()
+    }
+
+    /// The Now card: its task, Done, Skip and Hand off.
+    fn now_card(&self, now: &Task, cx: &mut Context<Self>) -> AnyElement {
+        let muted = theme::color(cx, Token::MutedForeground);
+        div()
+            .flex()
+            .flex_col()
+            .gap(sp(2.))
+            .p(sp(4.))
+            .rounded(theme::px(cx, Token::RadiusLg))
+            .bg(theme::color(cx, Token::Card))
+            .child(div().text_color(muted).child("Now"))
+            .child(
+                findable(
+                    div()
+                        .id("focus-now")
+                        .aria_label(SharedString::from(Self::title(now))),
+                )
+                .child(DetailTitle::new(Self::title(now))),
+            )
+            .children(self.can_edit.then(|| {
+                div()
+                    .flex()
+                    .gap(sp(2.))
+                    .child(self.button(
+                        "focus-done".into(),
+                        "Done",
+                        FocusIntent::Done { id: now.id.clone() },
+                        cx,
+                    ))
+                    .child(self.button(
+                        "focus-skip".into(),
+                        "Skip",
+                        FocusIntent::Skip { id: now.id.clone() },
+                        cx,
+                    ))
+                    .child(self.button(
+                        "focus-hand-off-btn".into(),
+                        "Hand off",
+                        FocusIntent::HandOff { id: now.id.clone() },
+                        cx,
+                    ))
+            }))
+            .into_any_element()
+    }
+
+    /// The along-the-way offer (`AlongTheWayOffer`): one quick task from the project you're
+    /// leaving, Take it ⏎ · Not now Esc.
+    fn offer(&self, t: &Task, cx: &mut Context<Self>) -> AnyElement {
+        let muted = theme::color(cx, Token::MutedForeground);
+        let fg = theme::color(cx, Token::Foreground);
+        let project = self
+            .snapshot
+            .buckets
+            .iter()
+            .find(|b| b.id == t.bucket_id)
+            .map_or_else(|| "Private project".to_string(), |b| b.name.clone());
+        let mut line = Self::title(t);
+        if let Some(est) = moduo_tasks_core::estimate_of(t).filter(|e| *e > 0) {
+            line.push_str(&format!(" · {}", crate::words::format_duration(est)));
+        }
+        let (take, decline) = (cx.entity().downgrade(), cx.entity().downgrade());
+        findable(div().id("focus-offer").aria_label("Along the way"))
+            .flex()
+            .flex_col()
+            .gap(sp(2.))
+            .p(sp(4.))
+            .rounded(theme::px(cx, Token::RadiusLg))
+            .border_1()
+            .border_color(theme::color(cx, Token::Hairline))
+            .bg(theme::color(cx, Token::Card))
+            .child(
+                div()
+                    .flex()
+                    .gap(sp(1.5))
+                    .text_color(muted)
+                    .child("Before you leave")
+                    .child(div().text_color(fg).child(project)),
+            )
+            .child(
+                findable(
+                    div()
+                        .id("focus-offer-task")
+                        .aria_label(SharedString::from(Self::title(t))),
+                )
+                .text_color(fg)
+                .child(line),
+            )
+            .children(self.can_edit.then(|| {
+                div()
+                    .flex()
+                    .gap(sp(2.))
+                    .child(
+                        Button::new("focus-offer-take", "Take it").on_click(move |w, cx| {
+                            take.update(cx, |v, cx| v.take_offer(w, cx)).ok();
+                        }),
+                    )
+                    .child(
+                        Button::new("focus-offer-not-now", "Not now")
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(move |_, cx| {
+                                decline.update(cx, |v, cx| v.decline_offer(cx)).ok();
+                            }),
+                    )
+            }))
             .into_any_element()
     }
 
@@ -243,9 +415,17 @@ impl Render for FocusView {
         let fg = theme::color(cx, Token::Foreground);
         let muted = theme::color(cx, Token::MutedForeground);
         let queued = self.queue();
+        if queued.is_empty() {
+            // Nothing left to move on to: no offer waits.
+            self.between = None;
+        }
         let body = match queued.split_first() {
             None => self.empty(&queued, cx),
             Some((now, rest)) => {
+                let card = match self.between.clone() {
+                    Some(offer) => self.offer(&offer, cx),
+                    None => self.now_card(now, cx),
+                };
                 let mut up = div().flex().flex_col().gap(sp(1.));
                 let minutes: i64 = rest.iter().filter_map(moduo_tasks_core::estimate_of).sum();
                 let mut head = format!("Up next · {}", rest.len());
@@ -332,41 +512,7 @@ impl Render for FocusView {
                     .flex()
                     .flex_col()
                     .gap(sp(4.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(sp(2.))
-                            .p(sp(4.))
-                            .rounded(theme::px(cx, Token::RadiusLg))
-                            .bg(theme::color(cx, Token::Card))
-                            .child(div().text_color(muted).child("Now"))
-                            .child(
-                                findable(
-                                    div()
-                                        .id("focus-now")
-                                        .aria_label(SharedString::from(Self::title(now))),
-                                )
-                                .child(DetailTitle::new(Self::title(now))),
-                            )
-                            .children(self.can_edit.then(|| {
-                                div()
-                                    .flex()
-                                    .gap(sp(2.))
-                                    .child(self.button(
-                                        "focus-done".into(),
-                                        "Done",
-                                        FocusIntent::Done { id: now.id.clone() },
-                                        cx,
-                                    ))
-                                    .child(self.button(
-                                        "focus-skip".into(),
-                                        "Skip",
-                                        FocusIntent::Skip { id: now.id.clone() },
-                                        cx,
-                                    ))
-                            })),
-                    )
+                    .child(card)
                     .child(up)
                     .into_any_element()
             }
@@ -381,6 +527,13 @@ impl Render for FocusView {
             .p(sp(4.))
             .on_click(cx.listener(|v, _, w, cx| v.focus_handle(cx).focus(w, cx)))
             .on_action(cx.listener(|v, _: &FocusEnter, w, cx| {
+                // Between tasks, ⏎ takes the offer.
+                if v.between.is_some() {
+                    if v.owns_key(w, cx) && v.can_edit {
+                        v.take_offer(w, cx);
+                    }
+                    return;
+                }
                 v.on_now(|id| FocusIntent::Done { id }, w, cx)
             }))
             .on_action(
@@ -396,7 +549,14 @@ impl Render for FocusView {
                     v.say(FocusIntent::Capture, w, cx);
                 }
             }))
-            .on_action(cx.listener(|_, _: &FocusDecline, _, cx| cx.propagate()))
+            .on_action(cx.listener(|v, _: &FocusDecline, w, cx| {
+                // Esc declines the offer; with none, it's the wider scope's.
+                if v.between.is_some() && v.owns_key(w, cx) {
+                    v.decline_offer(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|v, _: &FocusPromote, w, cx| {
                 if !v.owns_key(w, cx) || !v.can_edit {
                     return;

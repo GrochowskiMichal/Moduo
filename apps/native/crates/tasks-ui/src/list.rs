@@ -172,6 +172,8 @@ pub struct TaskList {
     on_toggle_queue: Option<OnCursorId>,
     /// The row the one row menu acts on (NT-58).
     menu_target: MenuTarget,
+    /// ⇧F: "Focus on this" (NT-57).
+    on_focus_on: Option<OnCursorId>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -243,6 +245,7 @@ impl TaskList {
             snoozed: Vec::new(),
             on_toggle_queue: None,
             menu_target: Rc::default(),
+            on_focus_on: None,
         };
         list.rebuild();
         list
