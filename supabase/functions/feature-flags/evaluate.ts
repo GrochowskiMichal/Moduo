@@ -68,8 +68,10 @@ function propertyValue(key: string, distinctId: string, props: FlagProperties): 
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-/** Whether one property filter matches; throws Unsupported for anything outside the subset. */
-function matchProperty(filter: unknown, distinctId: string, props: FlagProperties): boolean {
+type PropertyFilter = { key: string; operator: string; value: unknown };
+
+/** The filter's key, operator and value; throws Unsupported for anything outside the subset. */
+function checkedFilter(filter: unknown): PropertyFilter {
   if (!isRecord(filter)) throw new Unsupported("malformed property");
   const type = filter.type ?? "person";
   if (type !== "person") throw new Unsupported(`property type ${asText(type)}`);
@@ -80,18 +82,23 @@ function matchProperty(filter: unknown, distinctId: string, props: FlagPropertie
   if (typeof operator !== "string" || !SUPPORTED_OPERATORS.has(operator)) {
     throw new Unsupported(`operator ${asText(operator)}`);
   }
-
   if (operator !== "is_set" && (filter.value === undefined || filter.value === null)) {
     throw new Unsupported("property without a value");
   }
+  return { key, operator, value: filter.value };
+}
+
+/** Whether one property filter matches; throws Unsupported for anything outside the subset. */
+function matchProperty(raw: unknown, distinctId: string, props: FlagProperties): boolean {
+  const { key, operator, value } = checkedFilter(raw);
   const actual = propertyValue(key, distinctId, props);
   if (operator === "is_set") return actual !== undefined;
   // A property we support but didn't get (no workspace yet): the condition just doesn't match.
   if (actual === undefined) return false;
 
-  if (operator === "icontains") return asciiLower(actual).includes(asciiLower(asText(filter.value)));
+  if (operator === "icontains") return asciiLower(actual).includes(asciiLower(asText(value)));
 
-  const wanted = Array.isArray(filter.value) ? filter.value : [filter.value];
+  const wanted = Array.isArray(value) ? value : [value];
   const exact = wanted.some((candidate) => asText(candidate).toLowerCase() === actual.toLowerCase());
   return operator === "exact" ? exact : !exact;
 }
