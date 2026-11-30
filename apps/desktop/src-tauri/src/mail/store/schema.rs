@@ -209,6 +209,12 @@ ALTER TABLE accounts ADD COLUMN push INTEGER;
 ALTER TABLE messages ADD COLUMN classify_stage TEXT;
 ALTER TABLE messages ADD COLUMN classify_rule_id TEXT;
 "#,
+    // v3: the server's arrival time (IMAP INTERNALDATE), which the sender can't
+    // forge; follow-up replies are judged by it, not by the Date header.
+    // Rows stored before v3 keep NULL until they are fetched again.
+    r#"
+ALTER TABLE messages ADD COLUMN internal_date_ms INTEGER;
+"#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> rusqlite::Result<u32> {

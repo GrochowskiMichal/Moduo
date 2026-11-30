@@ -35,7 +35,10 @@ fn a_forged_future_date_on_mail_already_there_does_not_clear() {
     s.ingest(&[at(msg("m2", "inbox", "t1", "anna@y.test", 50_000), 1_500)])
         .unwrap();
     s.set_follow_up("t1", Some(5_000), 2_000).unwrap();
-    assert!(still_listed(&s), "a Date header in the future counted as a reply");
+    assert!(
+        still_listed(&s),
+        "a Date header in the future counted as a reply"
+    );
 }
 
 #[test]
@@ -45,7 +48,10 @@ fn a_new_reply_with_a_backdated_date_clears() {
     s.ingest(&[at(msg("m2", "inbox", "t1", "anna@y.test", 500), 3_000)])
         .unwrap();
     assert!(s.followup_rows(6_000).unwrap().is_empty());
-    assert!(s.follow_up("t1").unwrap().is_none(), "the reply clears it for good");
+    assert!(
+        s.follow_up("t1").unwrap().is_none(),
+        "the reply clears it for good"
+    );
 }
 
 #[test]
@@ -55,7 +61,10 @@ fn mail_in_the_thread_when_armed_never_counts_even_with_a_server_clock_ahead() {
     s.ingest(&[at(msg("m2", "inbox", "t1", "anna@y.test", 2_100), 2_500)])
         .unwrap();
     s.set_follow_up("t1", Some(5_000), 2_000).unwrap();
-    assert!(still_listed(&s), "a message in the baseline counted as a reply");
+    assert!(
+        still_listed(&s),
+        "a message in the baseline counted as a reply"
+    );
 }
 
 #[test]
@@ -65,7 +74,10 @@ fn older_mail_backfilled_after_arming_does_not_clear() {
     // Not in the baseline, but it arrived before the follow-up was armed.
     s.ingest(&[at(msg("m2", "inbox", "t1", "anna@y.test", 9_000), 1_200)])
         .unwrap();
-    assert!(still_listed(&s), "a backfilled older message counted as a reply");
+    assert!(
+        still_listed(&s),
+        "a backfilled older message counted as a reply"
+    );
 }
 
 #[test]
