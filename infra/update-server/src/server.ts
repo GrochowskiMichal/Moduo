@@ -7,10 +7,27 @@
 //   desktop/<channel>/latest.json        the channel's current manifest; written last, after
 //                                        every file it points at is in place
 //
+//   desktop/<channel>/bundles/<build>/  an OTA UI bundle (specs/ship-fast.md, SF-4): bundle.zip,
+//                                        manifest.json and manifest.sig; written once
+//                                        (.github/workflows/_publish-bundle.yml)
+//   desktop/<channel>/bundle.json        the channel's current bundle, {"build": N}; written last,
+//                                        and only ever forward
+//
 // Rollout and kill switch live in Workers KV under `channel:<channel>`, as JSON
 // {"rollout": 0-100, "paused": false}, so they change without a rebuild (desktop-rollout.yml).
 // No key means everyone gets the update. A value that doesn't parse counts as paused: a typo
-// in the kill switch must not ship an update.
+// in the kill switch must not ship an update. Bundles have their own, `bundle:<channel>`, in the
+// same shape, and `bundle-revoked:<channel>`, a JSON array of revoked bundle builds.
+//
+// Routes:
+//   GET /health
+//   GET /desktop/<channel>/latest.json                               the native manifest
+//   GET /desktop/<channel>/bundle/<target>/<arch>?build=&native_api=&install=
+//                                                                    the bundle check (SF-4)
+//   GET /desktop/<channel>/<target>/<arch>/<current_version>         the native updater check
+//   GET /download/desktop/<channel>/<version>/<file>                 native files
+//   GET /download/desktop/<channel>/latest/<file>                    302 to the newest installer
+//   GET /download/desktop/<channel>/bundles/<build>/<file>           a bundle's three files
 
 /** The slice of the R2 binding this Worker uses (keeps the package free of Cloudflare types). */
 export interface Bucket {
@@ -155,9 +172,11 @@ export async function rolloutBucket(seed: string, version: string): Promise<numb
  * without it (a production build that predates the change) falls back to the connecting
  * IP, hashed with the version and never stored.
  */
-function rolloutSeed(request: Request): string {
-  const id = request.headers.get(INSTALL_ID_HEADER) ?? "";
-  if (INSTALL_ID.test(id)) return `install:${id}`;
+function rolloutSeed(request: Request, installParam?: string | null): string {
+  // The bundle check (SF-5) may send the id as `install=`; the native updater sends the header.
+  for (const id of [installParam ?? "", request.headers.get(INSTALL_ID_HEADER) ?? ""]) {
+    if (INSTALL_ID.test(id)) return `install:${id}`;
+  }
   return `ip:${request.headers.get("cf-connecting-ip") ?? ""}`;
 }
 
@@ -320,6 +339,212 @@ async function downloadLatest(
   });
 }
 
+// ── OTA UI bundles (SF-4) ──────────────────────────────────────────────────────────────────────
+
+const BUILD = /^(0|[1-9]\d{0,15})$/;
+const BUNDLE_FILES: Record<string, string> = {
+  "bundle.zip": "application/zip",
+  "manifest.json": "application/json",
+  "manifest.sig": "text/plain; charset=utf-8",
+};
+
+/** A non-negative integer query value, or null. */
+function wholeNumber(value: string | null): number | null {
+  if (value === null || !BUILD.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** The revoked builds. Missing → none; anything but an array of integers → null (unreadable). */
+function parseRevoked(raw: string | null): number[] | null {
+  if (raw === null) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value) || !value.every((b) => Number.isSafeInteger(b))) return null;
+    return value as number[];
+  } catch {
+    return null;
+  }
+}
+
+interface BundleManifest {
+  build: number;
+  version: string;
+  minNativeApi: number;
+}
+
+/** The fields the server decides on, from a manifest the shell would also accept, or null. */
+function parseBundleManifest(text: string, channel: Channel, build: number): BundleManifest | null {
+  try {
+    const m = JSON.parse(text) as Record<string, unknown>;
+    if (typeof m !== "object" || m === null) return null;
+    if (m.kind !== "moduo-ota-bundle" || m.schema !== 1 || m.channel !== channel) return null;
+    if (m.build !== build || typeof m.version !== "string") return null;
+    if (typeof m.minNativeApi !== "number" || !Number.isSafeInteger(m.minNativeApi)) return null;
+    return { build, version: m.version, minNativeApi: m.minNativeApi };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * GET /desktop/<channel>/bundle/<target>/<arch>?build=&native_api=&install= (the desktop
+ * shell's bundle check, SF-5). Each step in order, the first answer wins:
+ *   1. a malformed check: 404 (target, arch) or 400 (build, native_api)
+ *   2. bundles paused or at 0% (`bundle:<channel>`): 204
+ *   3. the install runs a revoked build (`bundle-revoked:<channel>`): 200 {status: "clear"};
+ *      an unreadable list: 204, never a clear
+ *   4. nothing published, or the pointer or its manifest broken: 204
+ *   5. the published build is revoked, or isn't newer than the install's: 204
+ *   6. it needs a newer shell: 200 {status: "native_update_required", build, minNativeApi}
+ *   7. the install is outside the rollout share: 204
+ *   8. 200 {status: "update", build, version, minNativeApi, url, manifest, signature}
+ */
+interface Published {
+  build: number;
+  prefix: string;
+  manifest: BundleManifest;
+  manifestText: string;
+  signature: string;
+}
+
+/** The pointer's build, if it names a positive integer. */
+async function pointerBuild(env: Env, channel: Channel): Promise<number | null> {
+  const pointer = await env.RELEASES.get(`desktop/${channel}/bundle.json`);
+  if (!pointer) return null;
+  try {
+    const value = JSON.parse(await pointer.text()) as { build?: unknown };
+    const build = value?.build;
+    return typeof build === "number" && Number.isSafeInteger(build) && build > 0 ? build : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The channel's published bundle (pointer, manifest, signature), or null when any is missing or broken. */
+async function readPublished(env: Env, channel: Channel): Promise<Published | null> {
+  const build = await pointerBuild(env, channel);
+  if (build === null) return null;
+  const prefix = `desktop/${channel}/bundles/${build}`;
+  const manifestObject = await env.RELEASES.get(`${prefix}/manifest.json`);
+  const sigObject = await env.RELEASES.get(`${prefix}/manifest.sig`);
+  if (!manifestObject || !sigObject) return null;
+  const manifestText = await manifestObject.text();
+  const signature = (await sigObject.text()).trim();
+  const manifest = parseBundleManifest(manifestText, channel, build);
+  if (!manifest || signature === "") return null;
+  return { build, prefix, manifest, manifestText, signature };
+}
+
+async function checkForBundle(
+  request: Request,
+  env: Env,
+  channel: Channel,
+  target: string,
+  arch: string,
+): Promise<Response> {
+  // 1. Validate.
+  if (!TARGET.test(target) || !ARCH.test(arch)) return notFound();
+  const query = new URL(request.url).searchParams;
+  const current = wholeNumber(query.get("build"));
+  const nativeApi = wholeNumber(query.get("native_api"));
+  if (current === null || nativeApi === null) return json({ error: "bad_query" }, 400);
+
+  // 2. Paused or 0%.
+  const config = parseConfig(await env.UPDATE_CONFIG.get(`bundle:${channel}`));
+  if (config.paused || config.rollout <= 0) return noUpdate();
+
+  // 3. The install's own build revoked.
+  const revoked = parseRevoked(await env.UPDATE_CONFIG.get(`bundle-revoked:${channel}`));
+  if (revoked === null) return noUpdate();
+  if (revoked.includes(current)) return json({ status: "clear" });
+
+  // 4. The published bundle: pointer, manifest, signature.
+  const published = await readPublished(env, channel);
+  if (!published) return noUpdate();
+  const { build, prefix, manifest, manifestText, signature } = published;
+
+  // 5. Revoked, or not newer.
+  if (revoked.includes(build)) return noUpdate();
+  if (build <= current) return noUpdate();
+
+  // 6. Needs a newer shell.
+  if (manifest.minNativeApi > nativeApi) {
+    return json({ status: "native_update_required", build, minNativeApi: manifest.minNativeApi });
+  }
+
+  // 7. Rollout share, stable per install and build.
+  if (config.rollout < 100) {
+    const bucket = await rolloutBucket(rolloutSeed(request, query.get("install")), String(build));
+    if (bucket >= config.rollout) return noUpdate();
+  }
+
+  // 8. Offer it, with the signed manifest for the shell to verify.
+  return json({
+    status: "update",
+    build,
+    version: manifest.version,
+    minNativeApi: manifest.minNativeApi,
+    url: new URL(`/download/${prefix}/bundle.zip`, request.url).toString(),
+    manifest: manifestText,
+    signature,
+  });
+}
+
+/** /download/desktop/<channel>/bundles/<build>/<file>: one of a bundle's three files. */
+async function downloadBundle(
+  request: Request,
+  env: Env,
+  channel: Channel,
+  build: string,
+  file: string,
+): Promise<Response> {
+  const contentType = BUNDLE_FILES[file];
+  if (!contentType || !BUILD.test(build)) return notFound();
+  const key = `desktop/${channel}/bundles/${build}/${file}`;
+  const head = request.method === "HEAD";
+  const object = head ? await env.RELEASES.head(key) : await env.RELEASES.get(key);
+  if (!object) return notFound();
+  return new Response(head ? null : (object as StoredObject).body, {
+    headers: {
+      "content-type": contentType,
+      "content-length": String(object.size),
+      etag: object.httpEtag,
+      // A build's folder is written once and never changes.
+      "cache-control": "public, max-age=31536000, immutable",
+    },
+  });
+}
+
+/**
+ * The two bundle routes (SF-4), or null for any other path:
+ *   /desktop/<channel>/bundle/<target>/<arch>?build=&native_api=&install=  the check
+ *   /download/desktop/<channel>/bundles/<build>/<file>                     a bundle's file
+ * The check has five parts like the native one, so handle() asks here first.
+ */
+function routeBundle(parts: string[], request: Request, env: Env): Promise<Response> | null {
+  if (parts.length === 5 && parts[0] === "desktop" && parts[2] === "bundle") {
+    const [, channel, , target, arch] = parts as [string, string, string, string, string];
+    if (!isChannel(channel)) return Promise.resolve(notFound());
+    // Fail closed, as the native check does.
+    return checkForBundle(request, env, channel, target, arch).catch((err: unknown) => {
+      console.error(JSON.stringify({ event: "bundle_check_failed", channel, error: String(err) }));
+      return noUpdate();
+    });
+  }
+  if (
+    parts.length === 6 &&
+    parts[0] === "download" &&
+    parts[1] === "desktop" &&
+    parts[3] === "bundles"
+  ) {
+    const [, , channel, , build, file] = parts as [string, string, string, string, string, string];
+    if (!isChannel(channel)) return Promise.resolve(notFound());
+    return downloadBundle(request, env, channel, build, file);
+  }
+  return null;
+}
+
 export async function handle(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
@@ -344,6 +569,10 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
   }
+
+  // OTA UI bundles (SF-4): before the native check, which also has five parts.
+  const bundle = routeBundle(parts, request, env);
+  if (bundle) return bundle;
 
   // /desktop/<channel>/<target>/<arch>/<current_version> (Tauri's {{target}}/{{arch}}/{{current_version}})
   if (parts.length === 5 && parts[0] === "desktop") {

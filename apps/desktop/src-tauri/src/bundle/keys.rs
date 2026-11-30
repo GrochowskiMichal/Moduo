@@ -37,3 +37,7 @@ pub fn verify(key: &[u8; 32], message: &[u8], signature: &[u8]) -> bool {
 #[cfg(test)]
 #[path = "keys.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "keys.interop.test.rs"]
+mod interop;

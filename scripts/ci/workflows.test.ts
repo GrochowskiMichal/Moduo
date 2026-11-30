@@ -131,3 +131,188 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     expect(condition(job(release, "desktop"))).toContain("needs.resolve.outputs.desktop == 'true'");
   });
 });
+
+// Contract tests for SF-4 (specs/ship-fast.md): signed OTA UI bundles are built and published by
+// the shared workflow _publish-bundle.yml, from release.yml after the web canary and from
+// app-staging.yml after the staging deploy.
+const read = (rel: string) => {
+  const file = path.join(root, rel);
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+};
+const publishBundle = read(".github/workflows/_publish-bundle.yml");
+const appStaging = read(".github/workflows/app-staging.yml");
+const desktopRelease = read(".github/workflows/_desktop-release.yml");
+const rollout = read(".github/workflows/desktop-rollout.yml");
+
+describe("release.yml: bundle publishes after web", () => {
+  const bundle = job(release, "bundle");
+
+  it("runs the shared bundle workflow for production, from the commit resolve checked", () => {
+    expect(bundle).not.toBe("");
+    expect(bundle).toMatch(/uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/);
+    expect(bundle).toMatch(/channel:\s*production\b/);
+    expect(bundle).toMatch(/ref:\s*\$\{\{\s*needs\.resolve\.outputs\.sha\s*\}\}/);
+    expect(bundle).toMatch(/web_origin:\s*"?https:\/\/app\.moduo\.app"?/);
+    expect(bundle).toMatch(/secrets:\s*inherit/);
+  });
+
+  it("waits for the web canary and publishes only when it succeeded", () => {
+    expect(needs(bundle)).toContain("resolve");
+    expect(needs(bundle)).toContain("web");
+    expect(condition(bundle)).toContain("needs.web.result == 'success'");
+  });
+});
+
+describe("_publish-bundle.yml: build and sign apart from the upload", () => {
+  const build = job(publishBundle, "build");
+  const publish = job(publishBundle, "publish");
+
+  it("is a reusable workflow with a channel, a ref and the desktop build's public values", () => {
+    expect(publishBundle).toMatch(/^on:\s*\n\s+workflow_call:/m);
+    for (const input of ["channel", "ref", "web_origin", "staging_portal", "desktop_channel"]) {
+      expect(publishBundle).toMatch(new RegExp(`^\\s{6}${input}:\\s*$`, "m"));
+    }
+  });
+
+  it("builds a desktop-target UI, never the web build", () => {
+    expect(build).toMatch(/build:desktop|MODUO_TARGET=desktop/);
+    expect(build).not.toMatch(/build:web|dist\/web/);
+    expect(build).toMatch(/MODUO_BUNDLE_BUILD/);
+    // The desktop build's public values, as the native build passes them.
+    for (const name of [
+      "PUBLIC_SUPABASE_URL",
+      "PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "PUBLIC_WEB_ORIGIN",
+      "PUBLIC_STAGING_PORTAL",
+      "PUBLIC_DESKTOP_CHANNEL",
+    ]) {
+      expect(build).toContain(name);
+    }
+  });
+
+  it("writes the built-in manifest, then packs and signs in desktop-signing", () => {
+    expect(build).toMatch(/^ {4}environment:\s*desktop-signing\s*$/m);
+    const builtin = build.search(/ota-manifest\.ts builtin\b/);
+    const pack = build.search(/ota-manifest\.ts pack\b/);
+    expect(builtin).toBeGreaterThan(-1);
+    expect(pack).toBeGreaterThan(builtin);
+    expect(build).toContain("secrets.MODUO_OTA_KEY_PRODUCTION");
+    expect(build).toContain("secrets.MODUO_OTA_KEY_STAGING");
+    expect(build).not.toContain("CLOUDFLARE_API_TOKEN");
+  });
+
+  it("uploads in cloudflare-deploy after verifying against the shell's key, pointer last", () => {
+    expect(needs(publish)).toContain("build");
+    expect(publish).toMatch(/^ {4}environment:\s*cloudflare-deploy\s*$/m);
+    expect(publish).toMatch(/ota-manifest\.ts verify\b/);
+    expect(publish).toContain("CLOUDFLARE_API_TOKEN");
+    expect(publish).not.toContain("MODUO_OTA_KEY");
+    // Files under bundles/<build>/ first, then the channel pointer, which only moves forward.
+    const files = publish.search(/bundles\//);
+    const pointer = publish.lastIndexOf("bundle.json");
+    expect(files).toBeGreaterThan(-1);
+    expect(pointer).toBeGreaterThan(files);
+    expect(publish).toMatch(/r2 object get[^\n]*bundle\.json|bundle\.json[^\n]*r2 object get/);
+  });
+
+  it("only the build job ever sees the OTA signing keys", () => {
+    const dir = path.join(root, ".github/workflows");
+    for (const name of fs.readdirSync(dir)) {
+      const text = code(fs.readFileSync(path.join(dir, name), "utf8"));
+      if (name === "_publish-bundle.yml") {
+        expect(code(publishBundle).replace(build, "")).not.toContain("MODUO_OTA_KEY");
+      } else {
+        expect(text).not.toContain("MODUO_OTA_KEY");
+      }
+    }
+  });
+});
+
+describe("app-staging.yml: staging publishes a bundle after its deploy", () => {
+  const bundle = job(appStaging, "bundle");
+
+  it("runs the shared workflow for staging from the deployed commit", () => {
+    expect(bundle).not.toBe("");
+    expect(needs(bundle)).toContain("deploy");
+    expect(bundle).toMatch(/uses:\s*\.\/\.github\/workflows\/_publish-bundle\.yml/);
+    expect(bundle).toMatch(/channel:\s*staging\b/);
+    expect(bundle).toMatch(/ref:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/);
+    expect(bundle).toMatch(/web_origin:\s*"?https:\/\/app\.staging\.moduo\.app"?/);
+    expect(bundle).toMatch(/staging_portal:\s*true/);
+    expect(bundle).toMatch(/secrets:\s*inherit/);
+  });
+});
+
+describe("_desktop-release.yml: the built-in UI carries its bundle manifest", () => {
+  for (const name of ["build-mac", "build-windows"]) {
+    it(`${name} bakes MODUO_BUNDLE_BUILD and writes bundle-manifest.json before tauri build`, () => {
+      const block = job(desktopRelease, name);
+      expect(block).not.toBe("");
+      expect(block).toContain("MODUO_BUNDLE_BUILD");
+      const web = block.search(/bash -c "\$WEB_BUILD"/);
+      const builtin = block.search(/ota-manifest\.ts builtin\b/);
+      const tauri = block.search(/tauri build/);
+      expect(web).toBeGreaterThan(-1);
+      expect(builtin).toBeGreaterThan(web);
+      expect(tauri).toBeGreaterThan(builtin);
+    });
+  }
+});
+
+describe("desktop-rollout.yml: bundle rollout, pause and revoke apart from native", () => {
+  it("takes a kind, native or bundle, and writes the matching key", () => {
+    expect(rollout).toMatch(/^\s{6}kind:\s*$/m);
+    expect(rollout).toMatch(/options:\s*\[\s*native\s*,\s*bundle\s*\]/);
+    expect(code(rollout)).toContain("channel:$CHANNEL");
+    expect(code(rollout)).toContain("bundle:$CHANNEL");
+  });
+
+  it("can revoke a bundle build", () => {
+    expect(rollout).toMatch(/^\s{6}revoke:\s*$/m);
+    expect(code(rollout)).toContain("bundle-revoked:$CHANNEL");
+  });
+});
+
+// SF-4 review follow-ups (validator, 2026-11-30).
+describe("SF-4 guards", () => {
+  it("production is never signed with the staging key", () => {
+    const key = /MODUO_OTA_KEY:\s*(.+)$/m.exec(code(job(publishBundle, "build")))?.[1] ?? "";
+    expect(key).toContain("inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION");
+    // An unset production secret must not fall through to the staging one.
+    expect(key).not.toMatch(/MODUO_OTA_KEY_PRODUCTION\s*\|\|\s*secrets\.MODUO_OTA_KEY_STAGING/);
+    expect(key).toMatch(/inputs\.channel == 'staging' && secrets\.MODUO_OTA_KEY_STAGING/);
+  });
+
+  it("stamps the bundle build from the commit's time, the same in the native build", () => {
+    expect(code(job(publishBundle, "build"))).toContain(
+      'MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"',
+    );
+    for (const name of ["build-mac", "build-windows"]) {
+      expect(job(desktopRelease, name)).toContain(
+        'MODUO_BUNDLE_BUILD="$(git log -1 --format=%ct HEAD)"',
+      );
+    }
+    expect(code(publishBundle)).not.toContain("date +%s");
+  });
+
+  it("publishes nothing when the pointer is at or past the build, and stops on a failed read", () => {
+    const publish = code(job(publishBundle, "publish"));
+    const check = publish.search(/-le "\$CURRENT"/);
+    const firstPut = publish.search(/r2 object put[^\n]*bundles\//);
+    expect(check).toBeGreaterThan(-1);
+    expect(firstPut).toBeGreaterThan(check);
+    expect(publish).not.toMatch(/bundle\.json[^\n]*\|\|\s*true/);
+  });
+
+  it("a revoke run touches only the revoked list, refuses a pause, and never drops the list on a read error", () => {
+    const run = code(rollout);
+    expect(run).toMatch(/\[ "\$PAUSED" = false \]/);
+    // The settings put happens only on the branch without a revoke.
+    const put = run.search(/kv key put[^\n]*"\$KEY"/);
+    const noRevoke = run.search(/if \[ -z "\$REVOKE" \]; then/);
+    expect(noRevoke).toBeGreaterThan(-1);
+    expect(put).toBeGreaterThan(noRevoke);
+    expect(run).toMatch(/exit 0\s*\n\s*fi[\s\S]*bundle-revoked/);
+    expect(run).not.toMatch(/kv key get[^\n]*\|\|\s*true/);
+  });
+});

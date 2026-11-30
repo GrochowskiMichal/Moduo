@@ -14,6 +14,9 @@ name: release
 #            start only when it succeeded or was skipped
 #   web      app.moduo.app, then moduo.app (_deploy-web.yml), with the smoke tests
 #   mcp      mcp.moduo.app, the MCP connector's address (_deploy-mcp-proxy.yml), with its smoke test
+#   bundle   the production desktop UI bundle of the checked commit (_publish-bundle.yml, SF-4): built,
+#            signed and published to the update server only once web (the canary) succeeded, so
+#            installed apps get the new UI without a native build
 #   desktop  the production desktop build of the checked commit (_desktop-release.yml), built alongside
 #            web and published only once web succeeded, only when
 #            something the desktop bundle is built from changed since the last tag that shipped
@@ -213,6 +216,25 @@ jobs:
     with:
       sha: ${{ needs.resolve.outputs.sha }}
       label: ${{ github.ref_name }}
+
+  bundle:
+    # After web: a rolled-back canary fails web, and then no bundle ships.
+    needs: [resolve, web]
+    if: ${{ !cancelled() && needs.web.result == 'success' }}
+    # One production bundle publish at a time.
+    concurrency:
+      group: publish-bundle-production
+      cancel-in-progress: false
+    uses: ./.github/workflows/_publish-bundle.yml
+    # inherit is required for the called jobs to see their environment's secrets.
+    secrets: inherit
+    with:
+      channel: production
+      # The commit resolve checked, so a moved tag can't swap in an unchecked one.
+      ref: ${{ needs.resolve.outputs.sha }}
+      web_origin: "https://app.moduo.app"
+      staging_portal: false
+      desktop_channel: "production"
 
   desktop:
     # Alongside web, not after it: the builds take 8–12 minutes, and publish waits for web's jobs
