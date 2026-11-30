@@ -37,8 +37,8 @@ describe("welcome (D1)", () => {
     expect(text).toContain("Hi Tom,");
     expect(text).toContain("Northwind Studio is set up. Thanks for trying Moduo this early.");
     expect(text).toContain("Three things worth trying first:");
-    expect(text).toContain("Press ⌘K to find anything, or ⌘⇧K to add a task from anywhere.");
-    expect(text).toContain("Your Pro trial runs until Thursday 22 October. Nothing is charged during the beta.");
+    expect(text).toContain("Press ⌘K to find anything, or ⌘N to add anything.");
+    expect(text).toContain("Your trial runs until Thursday 22 October. Nothing is charged during your trial.");
     expect(text).toContain("reply to this email. We read everything, and one of us writes back.");
     expect(text).toContain("Maciej & Mike");
     expect(text).toContain("You got this email because you set up a Moduo workspace.");
@@ -82,7 +82,7 @@ describe("welcome (D1)", () => {
 describe("trial ends in 3 days (D2)", () => {
   it("has the ratified subject, preheader and copy", () => {
     const doc = trialEndingEmail(parseTrialEndingPayload(ENDING));
-    expect(doc.subject).toBe("Your Pro trial ends on Thursday");
+    expect(doc.subject).toBe("Your trial ends on Thursday");
     expect(doc.preheader).toBe("After that you're on Free. Nothing is deleted.");
     const text = textOf(doc);
     expect(text).toContain("Your trial ends on Thursday 22 October");
@@ -94,7 +94,7 @@ describe("trial ends in 3 days (D2)", () => {
     expect(text).toContain("Choose a plan");
     expect(text).toContain("https://app.moduo.app/settings?section=billing");
     expect(text).toContain("Happy on Free? You don't need to do anything.");
-    expect(text).toContain("You got this email because your Moduo Pro trial ends soon.");
+    expect(text).toContain("You got this email because your Moduo trial ends soon.");
     expect(doc.footer.links).toEqual([
       { label: "Notification settings", href: "https://app.moduo.app/settings?section=preferences" },
     ]);
@@ -102,7 +102,7 @@ describe("trial ends in 3 days (D2)", () => {
 
   it("names the day in the recipient's zone", () => {
     const doc = trialEndingEmail(parseTrialEndingPayload({ ...ENDING, ends_at: "2026-10-22T23:30:00Z" }));
-    expect(doc.subject).toBe("Your Pro trial ends on Friday");
+    expect(doc.subject).toBe("Your trial ends on Friday");
     expect(textOf(doc)).toContain("Your trial ends on Friday 23 October");
   });
 
@@ -118,11 +118,11 @@ describe("trial ended (D3)", () => {
     expect(doc.preheader).toBe("Everything you made is still here.");
     const text = textOf(doc);
     expect(text).toContain("You're on Free now");
-    expect(text).toContain("Your Pro trial ended today. Everything you made is still here, and nothing was charged.");
+    expect(text).toContain("Your trial ended today. Everything you made is still here, and nothing was charged.");
     expect(text).toContain("Tasks, notes, calendar, email and contacts, all linked. 1 workspace and 1 email account.");
     expect(text).not.toContain("Pro adds");
     expect(text).toContain("See plans");
-    expect(text).toContain("You got this email because your Moduo Pro trial ended.");
+    expect(text).toContain("You got this email because your Moduo trial ended.");
     expect(doc.footer.links?.[0]?.label).toBe("Notification settings");
   });
 });

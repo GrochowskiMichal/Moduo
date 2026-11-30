@@ -42,7 +42,7 @@ const PRO_ADDS = `${PRO_ADDS_PHRASES[0]}, ${PRO_ADDS_PHRASES[1]}, ${PRO_ADDS_PHR
 
 /** The three first-week tips. They must name features that exist on the day D1 ships. */
 export const WELCOME_TIPS = [
-  "Press ⌘K to find anything, or ⌘⇧K to add a task from anywhere.",
+  "Press ⌘K to find anything, or ⌘N to add anything.",
   "Drag a task from the calendar's Tasks panel onto a day to give it a time.",
   "Type / in a note to link a task, a contact or a meeting.",
 ] as const;
@@ -122,7 +122,7 @@ export function welcomeEmail(data: WelcomeData): EmailDoc {
       ...(data.trialEndsAt
         ? [
             paragraph(
-              `Your Pro trial runs until ${dayLong(new Date(data.trialEndsAt), data.zone)}. Nothing is charged during the beta.`,
+              `Your trial runs until ${dayLong(new Date(data.trialEndsAt), data.zone)}. Nothing is charged during your trial.`,
             ),
           ]
         : []),
@@ -138,7 +138,7 @@ export function trialEndingEmail(data: TrialEndingData): EmailDoc {
   const day = dayLong(new Date(data.endsAt), data.zone);
   const weekday = day.split(" ")[0];
   return {
-    subject: `Your Pro trial ends on ${weekday}`,
+    subject: `Your trial ends on ${weekday}`,
     preheader: "After that you're on Free. Nothing is deleted.",
     blocks: [
       lockup(),
@@ -155,7 +155,7 @@ export function trialEndingEmail(data: TrialEndingData): EmailDoc {
       muted("Happy on Free? You don't need to do anything."),
     ],
     footer: {
-      reason: "You got this email because your Moduo Pro trial ends soon.",
+      reason: "You got this email because your Moduo trial ends soon.",
       links: [{ label: "Notification settings", href: TRIAL_SETTINGS_URL }],
     },
   };
@@ -169,12 +169,12 @@ export function trialEndedEmail(_data: TrialEndedData): EmailDoc {
     blocks: [
       lockup(),
       heading("You're on Free now"),
-      paragraph("Your Pro trial ended today. Everything you made is still here, and nothing was charged."),
+      paragraph("Your trial ended today. Everything you made is still here, and nothing was charged."),
       { type: "rows", rows: [{ label: "Free keeps", value: FREE_KEEPS }] },
       button("See plans", BILLING_SETTINGS_URL),
     ],
     footer: {
-      reason: "You got this email because your Moduo Pro trial ended.",
+      reason: "You got this email because your Moduo trial ended.",
       links: [{ label: "Notification settings", href: TRIAL_SETTINGS_URL }],
     },
   };
