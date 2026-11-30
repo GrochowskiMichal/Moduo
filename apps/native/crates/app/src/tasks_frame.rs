@@ -113,6 +113,8 @@ pub struct TasksFrame {
     timeline: Entity<moduo_tasks_ui::timeline_view::TimelineView>,
     /// Saved views, Templates, Recently deleted, Import and Export (NT-54).
     places_ui: Entity<crate::tasks_places::Places>,
+    /// The task timer, your entries and the time report (NT-56).
+    time: Entity<crate::tasks_time::TimeHost>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -159,6 +161,7 @@ impl TasksFrame {
         let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);
         let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
+        let time = crate::tasks_time::mount_time(cx.weak_entity(), cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -301,6 +304,7 @@ impl TasksFrame {
             focus,
             timeline,
             places_ui,
+            time,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -349,6 +353,10 @@ impl TasksFrame {
 
     pub fn places(&self) -> &Entity<crate::tasks_places::Places> {
         &self.places_ui
+    }
+
+    pub fn time(&self) -> &Entity<crate::tasks_time::TimeHost> {
+        &self.time
     }
 
     pub fn focus(&self) -> &Entity<moduo_tasks_ui::focus_view::FocusView> {

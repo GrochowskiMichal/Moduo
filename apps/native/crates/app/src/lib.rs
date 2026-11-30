@@ -26,6 +26,7 @@ pub mod tasks_ops;
 pub mod tasks_places;
 pub mod tasks_project;
 pub mod tasks_templates;
+pub mod tasks_time;
 pub mod tasks_timeline;
 pub mod window;
 pub mod workspaces;

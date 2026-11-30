@@ -524,7 +524,7 @@ pub fn csv_bytes(csv: &str) -> Vec<u8> {
 }
 
 /// Save the CSV through the native save panel, written off the main thread.
-fn save_csv(file_name: String, csv: String, cx: &mut App) {
+pub(crate) fn save_csv(file_name: String, csv: String, cx: &mut App) {
     let dir = std::env::var_os("HOME")
         .map(|h| PathBuf::from(h).join("Downloads"))
         .unwrap_or_else(std::env::temp_dir);
@@ -696,11 +696,12 @@ pub fn center(
                 bar = bar.child(moduo_tasks_ui::list::view_switch(layout, on, cx));
             }
             let view = other.unwrap_or_else(|| list.into_any_element());
+            let report = crate::tasks_time::report_button(frame, &place, cx);
             div()
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(bar.child(export))
+                .child(bar.children(report).child(export))
                 .child(div().flex_1().min_h_0().child(view))
                 .into_any_element()
         }
@@ -737,8 +738,13 @@ impl Render for DetailHost {
         let task = f
             .cursor()
             .and_then(|id| f.snapshot().tasks.iter().find(|t| t.id == id).cloned());
+        let can_edit = f.can_edit();
         let mut root = div().size_full().flex().flex_col();
-        if let (Some(t), true) = (task, f.can_edit()) {
+        let time = match (&task, can_edit) {
+            (Some(t), true) => Some(crate::tasks_time::detail_rows(&self.frame, t, cx)),
+            _ => None,
+        };
+        if let (Some(t), true) = (task, can_edit) {
             root = root.child(
                 div().flex().justify_end().px(sp(2.)).py(sp(1.)).child(
                     Button::new("detail-save-template", "Save as template…")
@@ -751,7 +757,8 @@ impl Render for DetailHost {
                 ),
             );
         }
-        root.child(div().flex_1().min_h_0().child(detail))
+        root.children(time)
+            .child(div().flex_1().min_h_0().child(detail))
     }
 }
 

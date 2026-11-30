@@ -377,6 +377,7 @@ impl Render for TimeReportView {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .gap(sp(2.))
                     .child(Button::new("time-report-group-task", "By task").on_click(
                         move |_, cx| {

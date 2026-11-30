@@ -844,6 +844,7 @@ fn open(
         }),
         tz: TimeZone::system(),
     });
+    commands.set_device_id(&crate::tasks_time::device_id(e.data_dir.as_deref()));
     let wake = Rc::new(Notify::new());
     let mut channels = TasksLive::open(&socket, &workspace, &user);
     let pump = {
