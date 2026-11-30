@@ -245,7 +245,11 @@ CREATE OR REPLACE FUNCTION public.anw__lease_on_write()
  SET search_path TO 'public'
 AS $function$
 BEGIN
-  IF public.perm_di_id() IS NULL THEN
+  -- A system write under share.bypass (subtasks orphaned by a parent's delete,
+  -- hand-offs) isn't the D.I. writing that row; nor is purging a trashed row.
+  IF public.perm_di_id() IS NULL
+     OR coalesce(current_setting('share.bypass', true), '') = '1'
+     OR (TG_OP = 'DELETE' AND OLD.deleted_at IS NOT NULL) THEN
     RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
   END IF;
   IF TG_OP = 'DELETE' THEN
@@ -425,6 +429,7 @@ BEGIN
     SELECT * FROM public.anw_leases
      WHERE workspace_id = p_workspace_id AND di_id = v_di
        AND released_at IS NULL AND expires_at > now()
+       AND public.can_access(entity_type, entity_id, 'view', public.perm_actor_id())
      ORDER BY expires_at;
 END;
 $function$;

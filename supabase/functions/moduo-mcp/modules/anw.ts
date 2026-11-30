@@ -15,6 +15,8 @@ import { resolveTaskRef } from "../task-ref.ts";
 
 type Row = Record<string, any>;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** A lease as agents read it. */
 export function shapeLease(l: Row): Row {
   return {
@@ -33,6 +35,7 @@ async function leaseItem(args: Row, ctx: ToolContext): Promise<{ type: string; i
   }
   const raw = typeof args?.item_id === "string" ? args.item_id.trim() : "";
   if (!raw) throw new Error("Missing required argument: item_id");
+  if (type === "event" && !UUID.test(raw)) throw new Error("item_id must be the event's uuid.");
   return { type, id: type === "task" ? await resolveTaskRef(ctx, raw) : raw };
 }
 
