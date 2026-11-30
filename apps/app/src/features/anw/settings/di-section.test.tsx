@@ -87,7 +87,7 @@ function renderView(runtime: ReturnType<typeof fakeRuntime>) {
 
 /** The segment `level` in the mandate control for `module`. */
 function segment(moduleLabel: string, level: "Watch" | "Pencil" | "Act") {
-  const group = screen.getByRole("group", { name: `${moduleLabel} mandate` });
+  const group = screen.getByRole("radiogroup", { name: `${moduleLabel} mandate` });
   return within(group).getByRole("radio", { name: level });
 }
 
