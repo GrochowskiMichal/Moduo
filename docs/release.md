@@ -124,11 +124,11 @@ The desktop app has two layers: the native shell and the UI. The shell is built,
 - Run `desktop-rollout.yml` with kind `bundle`, the channel and `revoke: <build>`. Leave `paused` off, because a paused channel never tells installs to clear.
 - The server stops offering that build. Installs running it go back to the previous good bundle, or the UI built into the app, at their next check.
 - Kind `bundle` also sets the bundle rollout share and pause, separate from the native ones.
-- The current bundle: `curl -s https://updates.moduo.app/desktop/production/bundle/darwin/aarch64?build=0\&native_api=99` answers the published build (staging: `/desktop/staging/`).
+- The current bundle: `curl -s https://updates.moduo.app/desktop/production/bundle/darwin/aarch64?build=0\&native_api=99` answers the published build while the channel isn't paused and its rollout is 100% (with no install id, a partial rollout may answer 204; staging: `/desktop/staging/`).
 
 **When the native app builds.**
 - The release builds it (`scripts/release/desktop-needed.ts`, SF-6) only when one of these holds:
-  - a shell file changed since the tag production desktop runs (`SHELL_PATHS`: `apps/desktop`, `supabase/functions/_shared`, the lockfile and toolchain files, not `apps/app`, `packages` or `assets`);
+  - a shell file changed since the tag production desktop runs (`SHELL_PATHS`: `apps/desktop`, `supabase/functions/_shared`, the lockfile and toolchain files, `_desktop-release.yml` and the CI scripts it runs from the tag; not `apps/app`, `packages` or `assets`);
   - `NATIVE_API` differs from that tag's;
   - that tag is a week old, so the website `.dmg` a new install starts from carries a recent UI.
 - A UI-only release builds no native app.

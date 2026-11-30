@@ -57,3 +57,57 @@ describe("SHELL_PATHS", () => {
     for (const ui of ["apps/app", "packages", "assets"]) expect(SHELL_PATHS).not.toContain(ui);
   });
 });
+
+// SF-6 review: the facts from a real repository, not only the pure rules.
+describe("gatherFacts on a real repository", () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs") as typeof import("node:fs");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+  const path = require("node:path") as typeof import("node:path");
+
+  function repo() {
+    const dir = mkdtempSync(path.join(tmpdir(), "desktop-needed-"));
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+      return r.stdout.toString().trim();
+    };
+    const write = (file: string, text: string) => {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      writeFileSync(path.join(dir, file), text);
+    };
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    write("apps/desktop/src-tauri/src/native_api.rs", "pub const NATIVE_API: u32 = 3;\n");
+    write("apps/app/src/a.ts", "1");
+    git("add", ".");
+    git("commit", "-qm", "base");
+    git("tag", "v1.0.0");
+    return { dir, git, write };
+  }
+
+  it("a change under apps/app alone is UI-only: no native build", async () => {
+    const { gatherFacts } = await import("./desktop-needed");
+    const r = repo();
+    r.write("apps/app/src/a.ts", "2");
+    r.git("commit", "-qam", "ui");
+    const facts = gatherFacts(r.git("rev-parse", "HEAD"), "1.0.0", r.dir);
+    expect(facts.changedShellFiles).toEqual([]);
+    expect(facts.liveNativeApi).toBe(3);
+    expect(decideDesktop(facts).desktop).toBe(false);
+  });
+
+  it("a shell change or a missing tag builds; an unknown commit throws", async () => {
+    const { gatherFacts } = await import("./desktop-needed");
+    const r = repo();
+    r.write("apps/desktop/src-tauri/src/lib.rs", "fn main() {}");
+    r.git("add", ".");
+    r.git("commit", "-qm", "shell");
+    const head = r.git("rev-parse", "HEAD");
+    expect(gatherFacts(head, "1.0.0", r.dir).changedShellFiles).toEqual([
+      "apps/desktop/src-tauri/src/lib.rs",
+    ]);
+    expect(decideDesktop(gatherFacts(head, "0.9.0", r.dir)).desktop).toBe(true);
+    expect(() => gatherFacts("0000000", "1.0.0", r.dir)).toThrow();
+  });
+});

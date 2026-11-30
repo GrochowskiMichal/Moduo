@@ -121,7 +121,9 @@ jobs:
           MODUO_OTA_KEY: ${{ inputs.channel == 'production' && secrets.MODUO_OTA_KEY_PRODUCTION || inputs.channel == 'staging' && secrets.MODUO_OTA_KEY_STAGING || '' }}
         run: |
           if [ -z "$MODUO_OTA_KEY" ]; then
-            echo "::notice::No $CHANNEL bundle signing key in desktop-signing yet (scripts/release/ota-keygen.ts makes it); built but not signed or published."
+            # Production: a release that skipped the native build reaches desktop only through this bundle.
+            level=notice; [ "$CHANNEL" = production ] && level=warning
+            echo "::$level::No $CHANNEL bundle signing key in desktop-signing yet (scripts/release/ota-keygen.ts makes it); built but not signed or published."
             echo "signed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -183,7 +185,10 @@ jobs:
           set -e
           case "$code" in
             0) echo "verified=true" >> "$GITHUB_OUTPUT" ;;
-            3) echo "verified=false" >> "$GITHUB_OUTPUT" ;;
+            3)
+              echo "verified=false" >> "$GITHUB_OUTPUT"
+              [ "$CHANNEL" = production ] && echo "::warning::No production key in keys.rs: this release's UI reaches no desktop install as a bundle."
+              ;;
             *) exit "$code" ;;
           esac
 

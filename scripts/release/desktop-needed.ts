@@ -25,6 +25,12 @@ export const SHELL_PATHS = [
   "tsconfig.base.json",
   ".bun-version",
   ".nvmrc",
+  // _desktop-release.yml runs from the tag (github.workflow_sha), with these CI scripts: its
+  // Tauri config overlay (version, updater endpoints, which SF-3 reads the OTA channel from),
+  // the built-in bundle manifest, and signing and notarizing.
+  ".github/workflows/_desktop-release.yml",
+  "scripts/release/ota-manifest.ts",
+  "scripts/ci-*",
 ];
 
 /** The downloadable app is rebuilt at a release when production's is at least this old. */
@@ -64,6 +70,8 @@ export function decideDesktop(f: DesktopFacts): DesktopDecision {
       reason: `${f.changedShellFiles.length} shell file(s) changed since v${f.live}`,
     };
   }
+  // NATIVE_API lives under apps/desktop, so a change is a shell change above; these two rules are a
+  // defence in case the file ever moves out of SHELL_PATHS.
   if (f.liveNativeApi === null) {
     return { desktop: true, reason: `v${f.live} predates OTA bundles (no NATIVE_API)` };
   }
@@ -87,13 +95,13 @@ export function decideDesktop(f: DesktopFacts): DesktopDecision {
 
 // ── Facts from git and the update server ─────────────────────────────────────────────────────────
 
-function git(args: string[]): { ok: boolean; out: string } {
-  const r = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe" });
+function git(args: string[], cwd?: string): { ok: boolean; out: string } {
+  const r = Bun.spawnSync(["git", ...args], { stdout: "pipe", stderr: "pipe", cwd });
   return { ok: r.exitCode === 0, out: r.stdout.toString().trim() };
 }
 
-function nativeApiAt(ref: string): number | null {
-  const shown = git(["show", `${ref}:${NATIVE_API_FILE}`]);
+function nativeApiAt(ref: string, cwd?: string): number | null {
+  const shown = git(["show", `${ref}:${NATIVE_API_FILE}`], cwd);
   if (!shown.ok) return null;
   try {
     return readNativeApi(shown.out);
@@ -115,13 +123,13 @@ async function liveVersion(server: string): Promise<string | null> {
   }
 }
 
-export async function gatherFacts(sha: string, server: string): Promise<DesktopFacts> {
-  const nativeApi = nativeApiAt(sha);
+/** The facts from git, given the version production desktop runs. `cwd` is the repository. */
+export function gatherFacts(sha: string, live: string | null, cwd?: string): DesktopFacts {
+  const nativeApi = nativeApiAt(sha, cwd);
   if (nativeApi === null) throw new Error(`no NATIVE_API in ${NATIVE_API_FILE} at ${sha}`);
-  const live = await liveVersion(server);
   const tag = live ? `v${live}` : "";
   const liveTagExists =
-    Boolean(live) && git(["rev-parse", "--verify", "--quiet", `${tag}^{commit}`]).ok;
+    Boolean(live) && git(["rev-parse", "--verify", "--quiet", `${tag}^{commit}`], cwd).ok;
   if (!live || !liveTagExists) {
     return {
       live,
@@ -132,13 +140,15 @@ export async function gatherFacts(sha: string, server: string): Promise<DesktopF
       liveTagAgeDays: null,
     };
   }
-  const diff = git(["diff", "--name-only", tag, sha, "--", ...SHELL_PATHS]);
-  const taggedAt = Number(git(["log", "-1", "--format=%ct", tag]).out);
+  // A diff that fails must never read as "nothing changed".
+  const diff = git(["diff", "--name-only", tag, sha, "--", ...SHELL_PATHS], cwd);
+  if (!diff.ok) throw new Error(`git diff ${tag} ${sha} failed`);
+  const taggedAt = Number(git(["log", "-1", "--format=%ct", tag], cwd).out);
   return {
     live,
     liveTagExists,
     changedShellFiles: diff.out ? diff.out.split("\n") : [],
-    liveNativeApi: nativeApiAt(tag),
+    liveNativeApi: nativeApiAt(tag, cwd),
     nativeApi,
     liveTagAgeDays:
       Number.isFinite(taggedAt) && taggedAt > 0 ? (Date.now() / 1000 - taggedAt) / 86_400 : null,
@@ -161,7 +171,7 @@ if (import.meta.main) {
     );
     process.exit(2);
   }
-  const decision = decideDesktop(await gatherFacts(sha, server));
+  const decision = decideDesktop(gatherFacts(sha, await liveVersion(server)));
   const line = `Desktop: **${decision.desktop ? "builds" : "skipped"}** (${decision.reason}).`;
   console.log(line);
   if (process.env.GITHUB_OUTPUT)
