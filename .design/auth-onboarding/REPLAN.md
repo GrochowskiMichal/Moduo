@@ -4,12 +4,12 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–38 open (§12). Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
+- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–39 answered the same day (§12). Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 4 since 2026-11-30 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** calls 36–38 and his round-4 notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** his round-4 notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -517,6 +517,8 @@ How many places is still open:
 - (a) **Drop the preview panel.** First run uses one card, the same as sign-in, where sign-in left it. Home is the preview, one step later. *(Drawn as O1–O6.)*
 - (b) **Keep a preview, drawn differently.** The real Home fills the right half of the window, edge to edge and cut off at the edge, and changes with each answer. *(Not drawn.)*
 - (c) **Show a preview only on step 3** (What you'll run), the one answer that changes the most.
+**Maciej, 2026-11-30:** 36a. The preview panel is dropped.
+
 - **Recommend (a).** The round-3 panel was mostly empty because three of the four steps change very little that you can see. Linear, Notion and Vercel run first-run as one centred column. The real reward is H1, one click later.
 
 **37 · Agent connection: what's picked when the screen opens** (amends call 21; drawn as K1–K4).
@@ -525,14 +527,32 @@ The screen follows PostHog's authorize screen (`OAuthAuthorize.tsx` and `UserDef
 - (b) **The workspace you came from**, set to Can view.
 - (c) **All workspaces**, set to Can edit.
 - **Recommend (a).** Agents are connected to do things, and widening access is one click away.
+- Asked again 2026-11-30 ("would you still recommend the same answers if the user's ability to control what their agents can see is important to the product?"): the agent switched to (b), because Edit is where a misled agent does damage and most people accept the default.
+
+**Maciej, 2026-11-30:** 37a. The workspace you came from opens set to Can edit.
 
 **38 · Does "All workspaces" include workspaces joined later?**
 - (a) **Yes**, as PostHog's All access does. The line under the choice says so.
 - (b) **No**: only the workspaces you have now. A new workspace asks again the first time the agent reaches for it.
-- **Recommend (a),** with Settings → Connected apps listing every workspace the grant covers.
+- **Recommend (a),** with Settings → Connected apps listing every workspace the grant covers. Asked again on 2026-11-30 with control as a product value, the agent switched to (b): with (a), a grant quietly reaches workspaces joined months later, including a client's, whose owner never agreed.
+
+**Maciej, 2026-11-30:** 38b. "All workspaces" means the ones the person has when they allow it. When the agent reaches for a workspace the grant doesn't cover, the connector answers that it isn't connected there, and the person adds it in Settings → Connected apps (agent's choice, deferred: confirmed for building, may be reconsidered; rejected: reopening the consent screen from inside the agent's session).
+
+**39 · Do workspace owners control agents in their workspace?** (added 2026-11-30)
+- (a) **Yes.** Workspace settings get an Agents section: Allowed, View only or Off, plus a list of the agents connected to this workspace and who connected each one, with Remove.
+- (b) **No.** Each person decides for their own agent.
+- **Recommend (a).** A member's agent reads what teammates share; without this the owner has no say.
+
+**Maciej, 2026-11-30:** 39a. Drawn as K5 (the consent screen when an owner has limited or turned off agents) and K6 (the owner's setting).
+- **Agent's choices (confirmed for building, may be reconsidered):**
+  - View only caps every grant in that workspace at View, whatever the person picked. Off stops every grant there at once; the grants come back when the owner allows agents again. Rejected: deleting grants, which would make the owner's switch hard to undo.
+  - The default for new and existing workspaces is Allowed, so nothing breaks for people who already use the connector.
+  - Who can change it: the workspace owner (and admins, if workspace roles grow an admin).
 
 **Seam for Mike (agent connection):**
 - Today a Moduo API key belongs to one workspace.
 - K1–K4 need one OAuth grant that covers several workspaces, each with its own module levels, still capped at what the person can do there.
 - The connector also needs to reach the right workspace: either each tool names its workspace, or there's a "switch workspace" tool the way PostHog's MCP switches projects.
 - Settings → Connected apps then lists each grant by workspace.
+- Call 38b: no grant grows by itself. A tool call for a workspace outside the grant gets a plain "not connected to this workspace" answer.
+- Call 39a: a per-workspace agent policy (Allowed, View only, Off) that the connector checks on every call, and a list of grants per workspace that the owner can read and revoke. Settings placement is a seam with #1 (Settings).
