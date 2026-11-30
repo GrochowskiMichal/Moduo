@@ -195,6 +195,18 @@ section.frame.on { display: block; }
 .prog { height: 2px; margin: var(--s1) var(--s2) var(--s2); background: var(--hairline); border-radius: var(--radius-full); overflow: hidden; }
 .prog i { display: block; height: 100%; background: var(--muted-foreground); }
 
+/* Pinned and open: the view is a wing only as tall as itself, anchored at
+   the cell or tool that opened it; the rail stays narrow above and below. */
+.wing { position: absolute; z-index: 1; }
+.wb { background: var(--island); color: var(--foreground); border-radius: var(--radius-xl) 0 0 var(--radius-xl); overflow: hidden; display: flex; justify-content: flex-end; transition: width var(--motion-slow) var(--ease-out); }
+.wb > .ib { flex: none; padding-right: var(--s1); }
+.wing .wf { position: absolute; right: 0; width: var(--fil); height: var(--fil); pointer-events: none; }
+.wing .wf.t { top: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 0, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.wing .wf.b { bottom: calc(-1 * var(--fil)); background: radial-gradient(circle at 0 100%, transparent calc(var(--fil) - .5px), var(--island) var(--fil)); }
+.iw.look-b .wb { border: 1px solid var(--hairline); border-right: 0; box-shadow: var(--shadow-lg); }
+.iw.look-b .wing .wf { display: none; }
+.chip2 { display: inline-flex; align-items: center; gap: var(--s1); height: var(--ctrl-h-xs); padding: 0 var(--s2); border-radius: var(--radius-sm); background: var(--state-active-hover); font-size: var(--text-sm); color: var(--foreground); flex: none; }
+
 /* DI25 b: the peek as a separate card beside the island (the app's floating surface). */
 .apart { position: absolute; z-index: 6; background: var(--popover); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: var(--shadow-md); color: var(--foreground); transform: translateY(-50%); animation: pop var(--motion-base) var(--ease-out); transform-origin: right center; }
 .apart .ib { animation: none; padding-right: var(--s3); }
@@ -255,7 +267,7 @@ table.rules td { color: var(--muted-foreground); }
     <p class="lede"><b>DI22:</b> while something is live, does the hidden island show it as a cell (a), or stay a thin handle and only peek (b)? <b>DI23:</b> several live things as a stack, one cell each in the app's fixed order (a), or one cell and dots (b)? "Pinned" adds your tools under the live cells (DI6 c).</p>
     <div class="controls" id="c2"></div>
     <div class="stagewrap"><div class="stage" id="st2"></div></div>
-    <p class="note" id="n2"></p>
+    <p class="note">Click a cell or, pinned, a tool: it opens in place. Click it again to close.</p><p class="note" id="n2"></p>
   </section>
 
   <section class="frame" id="f3">
@@ -329,7 +341,7 @@ const TOOLS = [["meeting", I.cal, "Meeting"], ["focus", I.timer, "Focus"], ["tas
 
 /* ── Peeks: a look and one control ────────────────────────────────────── */
 const P = {
-  meetSoon: () => `<div class="ib"><div class="t1">Design review</div><div class="s1">In 8 min, with Anna and Mike</div>
+  meetSoon: () => `<div class="ib"><div class="t1">Design review</div><div class="s1">In 5 min, with Anna and Mike</div>
     <div class="ctx">${I.note}<span>Agenda in its note</span></div>
     <div class="btns"><button class="btn pri">${I.video}Join</button></div></div>`,
   meetStart: () => `<div class="ib"><div class="t1">Design review is starting</div><div class="s1">10:00 to 10:30, Anna and Mike</div>
@@ -353,7 +365,7 @@ const P = {
 
 /* ── Open views: a click widens the island in place ──────────────────── */
 const O = {
-  meetSoon: () => `<div class="ib open"><div class="oh"><div class="t1">Design review</div><div class="s1">10:00 to 10:30, in 8 min</div></div>
+  meetSoon: () => `<div class="ib open"><div class="oh"><div class="t1">Design review</div><div class="s1">10:00 to 10:30, in 5 min</div></div>
     <div class="prow">${I.video}<span class="tx">Join</span><span class="tr">Google Meet</span></div>
     <div class="prow">${I.note}<span class="tx">Design review agenda</span><span class="tr">Note</span></div>
     <div class="og">With Anna</div>
@@ -385,6 +397,22 @@ const O = {
     <div class="prow"><span class="chk"></span><span class="tx">Send the revised quote</span><span class="tr">Anna</span></div>
     <div class="prow"><span class="chk"></span><span class="tx">Book the venue call</span></div>
     <div class="prow"><span class="chk"></span><span class="tx">Review Mike's pricing table</span></div></div>`,
+  events: () => `<div class="ib open"><div class="oh"><div class="t1">Today's events</div><div class="s1">3 left</div></div>
+    <div class="prow">${I.cal}<span class="tx">Design review</span><span class="tr">10:00</span></div>
+    <div class="prow">${I.cal}<span class="tx">Lunch with Ola</span><span class="tr">13:30</span></div>
+    <div class="prow">${I.cal}<span class="tx">Client sync</span><span class="tr">16:00</span></div></div>`,
+  notes: () => `<div class="ib open"><div class="oh"><div class="t1">Notes</div></div>
+    <div class="jot"><span class="caret"></span><span class="ph2">Jot a note</span></div>
+    <div class="og">Pinned and recent</div>
+    <div class="prow">${I.note}<span class="tx">Design review agenda</span></div>
+    <div class="prow">${I.note}<span class="tx">Q4 brief outline</span></div>
+    <div class="prow">${I.note}<span class="tx">Pricing ideas</span></div></div>`,
+  newf: () => `<div class="ib open"><div class="oh"><div class="t1">New</div><div class="s1">⌘1 Task, ⌘2 Note, ⌘3 Event</div></div>
+    <div class="jot"><span class="chip2">${I.tasks}Task</span><span class="caret"></span><span class="ph2">What needs doing?</span><span class="k">Return</span></div></div>`,
+  pinned: () => `<div class="ib open"><div class="oh"><div class="t1">Pinned</div></div>
+    <div class="prow">${I.note}<span class="tx">Brand voice</span><span class="tr">Note</span></div>
+    <div class="prow">${I.tasks}<span class="tx">Website relaunch</span><span class="tr">Project</span></div>
+    <div class="prow">${I.user}<span class="tx">Anna Kowal</span><span class="tr">Contact</span></div></div>`,
   drop: () => `<div class="ib open"><div class="oh"><div class="t1">Drop to add to</div><div class="s1">Q4 numbers.xlsx</div></div>
     <div class="prow hit">${I.timer}<span class="tx">Write the Q4 brief</span><span class="tr">In focus</span></div>
     <div class="prow">${I.note}<span class="tx">Design review agenda</span><span class="tr">Last meeting</span></div>
@@ -392,6 +420,7 @@ const O = {
 };
 const HOVER = { meet: P.meetSoon, focus: P.focus, agents: P.agentNeeds, music: P.music, offline: P.offline };
 const OPEN = { meet: O.meetSoon, focus: O.focus, agents: O.agents, music: O.music, offline: O.offline };
+const TOOLBODY = { meeting: O.meetSoon, focus: O.focus, tasks: O.tasks, events: O.events, notes: O.notes, new: O.newf, agents: O.agents, pinned: O.pinned };
 
 /* ── Desktop and island builders ──────────────────────────────────────── */
 function desk({ clock = "Tue 9:40", dark = false, black = false } = {}) {
@@ -413,7 +442,7 @@ function islandInner(st) {
     if (col) col += '<span class="hl"></span>';
     col += TOOLS.map(([k, ic, n]) => `<button class="tool" data-t="${k}" aria-label="${n}" aria-current="${st.toolK === k}">${ic}</button>`).join("");
   }
-  const body = st.body && !st.apart ? st.body : "";
+  const body = st.body && !st.apart && !st.pinned ? st.body : "";
   if (!col && !body) return "";
   return `<div class="isl-in">${body}${col ? `<div class="col">${col}</div>` : ""}</div>`;
 }
@@ -436,6 +465,19 @@ function setIsland(deskEl, st) {
   iw.classList.toggle("look-b", st.look === "b");
   iw.classList.toggle("is-handle", !html);
   if (st.iy) iw.style.setProperty("--iy", st.iy);
+  let wing = iw.querySelector(".wing");
+  if (st.pinned && st.body && !st.apart) {
+    if (!wing) { wing = document.createElement("div"); wing.className = "wing"; wing.innerHTML = '<span class="wf t"></span><span class="wf b"></span><div class="wb"></div>'; iw.appendChild(wing); }
+    const wb = wing.querySelector(".wb");
+    const ww0 = wb.offsetWidth;
+    wb.style.transition = "none"; wb.style.width = ""; wb.innerHTML = st.body;
+    const ww1 = wb.offsetWidth, wh = wb.offsetHeight;
+    const a = iw.querySelector(st.toolK ? `.tool[data-t="${st.toolK}"]` : `.cell[data-k="${st.openK}"]`);
+    let top = a ? a.offsetTop + a.offsetHeight / 2 - wh / 2 : (h1 - wh) / 2;
+    if (wh < h1 - 56) top = Math.max(28, Math.min(h1 - wh - 28, top));
+    wing.style.top = top + "px"; wing.style.right = w1 + "px";
+    wb.style.width = ww0 + "px"; void wb.offsetWidth; wb.style.transition = ""; wb.style.width = ww1 + "px";
+  } else if (wing) wing.remove();
   const old = deskEl.querySelector(".apart"); if (old) old.remove();
   if (st.body && st.apart) {
     const a = document.createElement("div"); a.className = "apart"; a.innerHTML = st.body;
@@ -455,17 +497,17 @@ function seg(id, label, opts, cur, on) {
 /* ── Frame 1: a day ───────────────────────────────────────────────────── */
 const DAY = [
   { t: "9:40", n: "Nothing live", d: "Only a thin handle on the edge. Touch it, or drag it inward to pin your tools.", s: { live: [] } },
-  { t: "9:52", n: "A meeting soon", d: "The meeting heads-up grows out of the island by itself (your DI16 lead time, 8 min here). Moduo knows its agenda is the note linked to the event.", tag: "DI27.1", s: { live: [C.meet(8)], body: P.meetSoon() } },
-  { t: "9:53", n: "It settles", d: "After a few seconds it shrinks back to a cell: the ring fills as the start comes closer.", s: { live: [C.meet(7)] } },
+  { t: "9:55", n: "A meeting in 5 min", d: "The meeting heads-up grows out of the island by itself 5 minutes before (DI16's default, While active) and stays open until the meeting starts. Moduo knows its agenda is the note linked to the event.", tag: "DI27.1", s: { live: [C.meet(5)], body: P.meetSoon() } },
+  { t: "9:56", n: "You close it", d: "Esc, or a click anywhere else, shrinks it to its cell; the ring fills as the start comes closer. It peeks again when the meeting starts.", s: { live: [C.meet(4)] } },
   { t: "10:00", n: "It starts", d: "One more peek with Join. Join opens the call's link; the note is one click away.", s: { live: [C.meetNow(30)], body: P.meetStart() } },
   { t: "10:04", n: "Jot into the note", d: "Click the cell and the island opens in place on the meeting: type a line, press Return, and it lands in the meeting's note with the time. The people and their open tasks sit under it.", tag: "DI27.2", s: { live: [C.meetNow(26)], body: O.meetNow(), openK: "meet" } },
   { t: "10:30", n: "It ends", d: "The cell turns into the note for 10 minutes, so you can finish it, then leaves. No action-line wizard (you dropped wrap-up).", s: { live: [C.meetAfter()] } },
   { t: "10:35", n: "Focus, with music", d: "You start Focus in Moduo and Soundspace plays: two cells, in the app's fixed order.", s: { live: [C.focus(25), C.music()] } },
-  { t: "11:00", n: "Time's up", d: "Focus ends; the island peeks with Done, next from your Focus queue, or 10 more minutes.", tag: "DI27.3", s: { live: [C.focus(0), C.music()], body: P.focusEnd() } },
-  { t: "11:10", n: "An agent needs you", d: "An agent reports Needs you on a Moduo task (through the MCP connector). It peeks briefly; Open the task brings Moduo forward on it.", tag: "DI27.4", s: { live: [C.focus(23), C.agents(3, true), C.music()], body: P.agentNeeds() } },
+  { t: "11:00", n: "Time's up", d: "Focus ends. Focus peeks are Off by default (DI16), so normally the ring just empties and you click it; with them on, the island peeks with Done, next from your Focus queue, or 10 more minutes. Shown here with them on.", tag: "DI27.3", s: { live: [C.focus(0), C.music()], body: P.focusEnd() } },
+  { t: "11:10", n: "An agent needs you", d: "An agent reports Needs you on a Moduo task (through the MCP connector). It peeks Briefly (DI16's default for agents); Open the task brings Moduo forward on it.", tag: "DI27.4", s: { live: [C.focus(23), C.agents(3, true), C.music()], body: P.agentNeeds() } },
   { t: "11:11", n: "All agents", d: "Click the Agents cell: every session, the ones that need you first.", s: { live: [C.focus(22), C.agents(3, true), C.music()], body: O.agents(), openK: "agents" } },
-  { t: "11:20", n: "Pinned", d: "Drag the island inward and your tools stay under the live cells. Drag it out again to hide them.", s: { live: [C.focus(13), C.agents(3, false), C.music()], pinned: true } },
-  { t: "11:25", n: "Drop a file on it", d: "After the drop test (§6): drag a file onto the island and it offers what's live, the task in focus first, then the last meeting's note.", tag: "DI27.5, after the drop test", s: { live: [C.focus(8), C.agents(3, false), C.music()], pinned: true, body: O.drop() }, ghost: true },
+  { t: "11:20", n: "Pinned", d: "Drag the island inward and your tools stay under the live cells. Drag it out again to hide them. A tool opens as a wing only as tall as its view; try the tools in frame 2.", s: { live: [C.focus(13), C.agents(3, false), C.music()], pinned: true } },
+  { t: "11:25", n: "Drop a file on it", d: "After the drop test (§6): drag a file onto the island and it offers what's live, the task in focus first, then the last meeting's note.", tag: "DI27.5, after the drop test", s: { live: [C.focus(8), C.agents(3, false), C.music()], pinned: true, body: O.drop(), openK: "focus" }, ghost: true },
 ];
 const s1 = { i: 0, timer: null };
 function render1() {
@@ -494,8 +536,8 @@ document.getElementById("play").addEventListener("click", () => {
 });
 
 /* ── Frame 2: rest and several ────────────────────────────────────────── */
-const s2 = { rest: "hidden", live: "three", di22: "a", di23: "a" };
-const LIVESETS = { none: [], one: () => [C.meet(8)], three: () => [C.meet(8), C.focus(18), C.agents(2, true)], five: () => [C.offline(), C.meet(8), C.focus(18), C.agents(2, true), C.music()] };
+const s2 = { rest: "hidden", live: "three", di22: "a", di23: "a", toolK: null, openK: null };
+const LIVESETS = { none: [], one: () => [C.meet(5)], three: () => [C.meet(5), C.focus(18), C.agents(2, true)], five: () => [C.offline(), C.meet(5), C.focus(18), C.agents(2, true), C.music()] };
 const c2 = [
   seg("s2r", "Rest", [["hidden", "Hidden"], ["pinned", "Pinned"]], s2.rest, v => { s2.rest = v; render2(); }),
   seg("s2l", "Live", [["none", "None"], ["one", "One"], ["three", "Three"], ["five", "Five"]], s2.live, v => { s2.live = v; render2(); }),
@@ -505,10 +547,15 @@ const c2 = [
 document.getElementById("c2").innerHTML = c2.map(x => x.html).join(""); c2.forEach(x => x.bind());
 function render2() {
   const st = document.getElementById("st2");
-  if (!st.firstElementChild) st.innerHTML = desk({ clock: "Tue 9:52" });
+  if (!st.firstElementChild) st.innerHTML = desk({ clock: "Tue 9:55" });
   const live = s2.live === "none" ? [] : LIVESETS[s2.live]();
   const pinned = s2.rest === "pinned";
-  setIsland(st.querySelector(".desk"), { live, pinned, several: s2.di23 === "b" ? "dots" : "stack", rest: s2.di22 === "b" && !pinned ? "handleOnly" : "" });
+  if (!pinned) s2.toolK = null;
+  if (s2.openK && !live.some(c => c.k === s2.openK)) s2.openK = null;
+  const body = s2.toolK ? TOOLBODY[s2.toolK]() : s2.openK ? OPEN[s2.openK]() : "";
+  const iw = setIsland(st.querySelector(".desk"), { live, pinned, body, toolK: s2.toolK, openK: s2.openK, several: s2.di23 === "b" ? "dots" : "stack", rest: s2.di22 === "b" && !pinned ? "handleOnly" : "" });
+  iw.querySelectorAll(".tool").forEach(t => t.addEventListener("click", () => { s2.openK = null; s2.toolK = s2.toolK === t.dataset.t ? null : t.dataset.t; render2(); }));
+  iw.querySelectorAll(".cell").forEach(c => c.addEventListener("click", () => { s2.toolK = null; s2.openK = s2.openK === c.dataset.k ? null : c.dataset.k; render2(); }));
   const n = [];
   if (s2.di22 === "b" && !pinned && live.length) n.push("<b>DI22 b:</b> nothing live shows at rest; you'd only learn of the meeting from its peek, and a running Focus or agent wouldn't show at all until you touch the edge.");
   if (s2.di23 === "b" && live.length > 1) n.push("<b>DI23 b:</b> only the first in the fixed order shows; the dots say how many more, and you'd point at the island to see them. Apple does this on the iPhone because its island has no room; the edge has room.");
@@ -529,10 +576,10 @@ document.getElementById("c3").innerHTML = c3.map(x => x.html).join(""); c3.forEa
 function render3() {
   const st = document.getElementById("st3");
   if (!st.firstElementChild) {
-    st.innerHTML = desk({ clock: "Tue 9:52", dark: s3.app === "dark", black: s3.app === "black" });
+    st.innerHTML = desk({ clock: "Tue 9:55", dark: s3.app === "dark", black: s3.app === "black" });
     if (s3.app === "black") st.querySelector(".win").remove();
   }
-  const live = s3.state === "handle" ? [] : [C.meet(8), C.focus(18), C.agents(2, true)];
+  const live = s3.state === "handle" ? [] : [C.meet(5), C.focus(18), C.agents(2, true)];
   const body = s3.state === "peek" ? P.meetSoon() : s3.state === "open" ? O.meetSoon() : "";
   setIsland(st.querySelector(".desk"), { live, body, look: s3.look, openK: s3.state === "open" ? "meet" : null });
   scaleStage(st);
@@ -549,13 +596,13 @@ document.getElementById("c4").innerHTML = c4.map(x => x.html).join(""); c4.forEa
 function render4() {
   const st = document.getElementById("st4");
   if (!st.firstElementChild) {
-    st.innerHTML = desk({ clock: "Tue 9:52" });
+    st.innerHTML = desk({ clock: "Tue 9:55" });
     const d = st.querySelector(".desk");
     d.addEventListener("click", e => { if (!e.target.closest(".iw, .apart")) { s4.openK = null; s4.peekK = null; render4(); } });
   }
   const d = st.querySelector(".desk");
   const body = s4.openK ? OPEN[s4.openK]() : s4.peekK ? HOVER[s4.peekK]() : "";
-  const iw = setIsland(d, { live: [C.meet(8), C.focus(18), C.agents(2, true), C.music()], body, apart: s4.di25 === "b" && !s4.openK, openK: s4.openK });
+  const iw = setIsland(d, { live: [C.meet(5), C.focus(18), C.agents(2, true), C.music()], body, apart: s4.di25 === "b" && !s4.openK, openK: s4.openK });
   iw.querySelectorAll(".cell").forEach(c => {
     c.addEventListener("click", e => { e.stopPropagation(); clearTimeout(s4.ht); s4.auto = false; s4.peekK = null; s4.openK = s4.openK === c.dataset.k ? null : c.dataset.k; render4(); });
     c.addEventListener("mouseenter", () => {
@@ -578,17 +625,17 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && (s4.openK 
 
 /* ── Frame 5: the Mac's own Live Activities (mock) ────────────────────── */
 document.getElementById("la").innerHTML = `
-  <div><div class="la"><div class="mbar"><span class="app">Pages</span><span>File</span><span class="sp"></span><span class="chip">${I.cal}Design review 8m</span><span class="mi">${I.logo}</span><span class="mi">Tue 9:52</span></div>
-    <div class="drop"><div style="font-weight:500">Design review</div><div style="color:var(--muted-foreground);font-size:var(--text-xs);margin-top:2px">In 8 min, with Anna and Mike</div><div class="btns" style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
+  <div><div class="la"><div class="mbar"><span class="app">Pages</span><span>File</span><span class="sp"></span><span class="chip">${I.cal}Design review 5m</span><span class="mi">${I.logo}</span><span class="mi">Tue 9:55</span></div>
+    <div class="drop"><div style="font-weight:500">Design review</div><div style="color:var(--muted-foreground);font-size:var(--text-xs);margin-top:2px">In 5 min, with Anna and Mike</div><div class="btns" style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
     <p class="la-cap"><b>Any Apple silicon Mac on 27.3:</b> a Live Activity sits in the menu bar beside Moduo's own icon; clicking it shows a small view with up to a couple of buttons. It would sit next to our menu-bar dock and say the same thing.</p></div>
-  <div><div class="la" style="background:#000"><div class="di c">${I.cal}<span class="cam"></span><span style="font-variant-numeric:tabular-nums">8m</span></div>
-    <div class="di e"><div style="display:flex;align-items:center;gap:8px">${I.cal}<span style="font-weight:500;font-size:var(--text-sm)">Design review</span><span style="margin-left:auto;color:var(--muted-foreground)">in 8 min</span></div><div style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
+  <div><div class="la" style="background:#000"><div class="di c">${I.cal}<span class="cam"></span><span style="font-variant-numeric:tabular-nums">5m</span></div>
+    <div class="di e"><div style="display:flex;align-items:center;gap:8px">${I.cal}<span style="font-weight:500;font-size:var(--text-sm)">Design review</span><span style="margin-left:auto;color:var(--muted-foreground)">in 5 min</span></div><div style="display:flex;gap:6px;margin-top:12px"><button class="btn pri">${I.video}Join</button><button class="btn">${I.note}Note</button></div></div></div>
     <p class="la-cap"><b>Touchscreen MacBook Pro:</b> the same activity sits around the camera in its compact form and opens to the expanded one on touch. Drawn by macOS in SwiftUI from a widget extension inside the app, not by our web code.</p></div>`;
 
 /* ── Frame 6: rules ───────────────────────────────────────────────────── */
 document.getElementById("rules").innerHTML = `<tr><th>Rule</th><th>How the island follows it</th><th>My choice (agent's, revisitable)</th></tr>
 <tr><td>Expands in place</td><td>Peeks and opening widen the one shape; nothing opens beside it (DI25 b is the only exception, and only if you pick it).</td><td>Grows from its middle, so a cell stays under your pointer.</td></tr>
-<tr><td>Hugs its content</td><td>Width follows the content, 232 to 300 px; height follows too.</td><td>Five cells at most, 276 px tall.</td></tr>
+<tr><td>Hugs its content</td><td>Width follows the content, 232 to 300 px; height follows too. When pinned, a view opens as a wing only as tall as itself, beside the cell or tool that opened it; the rail stays narrow above and below.</td><td>Five cells at most, 276 px tall.</td></tr>
 <tr><td>Radii by role</td><td>Island 16 (a shell surface), cells and tools 12 (16 − 4), rows and buttons 8. The edge side has no corners: it curves into the bezel.</td><td>Fillets of 12 px where it meets the edge.</td></tr>
 <tr><td>Quiet, one line per item</td><td>A cell is an icon and a number; a ring only for things with a start and an end; a dot only when something needs you. Sentence case, no caps, no dots between words.</td><td>Cells 44 × 52.</td></tr>
 <tr><td>Motion (DI7, R6)</td><td>Width and height on 280 ms ease-out, content fades in over 180 ms, no spring, no blur. Reduce motion: it just changes.</td><td>No sound, no haptics in v1.</td></tr>

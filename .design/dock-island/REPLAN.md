@@ -1,6 +1,6 @@
 # Dock and island: the plan
 
-> **Status (2026-11-30): round 6 sent: the side dock redrawn as a dynamic island on the screen edge. Eight calls open (DI22–DI29). Round 5 answered (DI19–DI21 all a). Nothing is built; the spec waits for round 6.**
+> **Status (2026-11-30): round 6 sent: the side dock redrawn as a dynamic island on the screen edge. Eight calls open (DI22–DI29). Round 5 answered (DI19–DI21 all a). Nothing is built; the spec waits for round 6. Round 6 is committed locally on `t/maciej/dock-island-plan` but **not pushed**: auto mode couldn't check git's network calls this session (a hook changes them), so push and fetch need Maciej's approval outside auto mode. The base check against `origin/maciej` is stale for the same reason.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
@@ -491,6 +491,8 @@ Prototype: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round
 4. **Open:** a click on a cell widens the island in place to that thing's view (the meeting with its note, Focus with its links, every agent). Esc or a click elsewhere closes it.
 5. **Pinned:** your tools sit under the cells; a tool opens the same way.
 
+**How DI16's peek settings work now that there are cells.** Cells aren't peeks: they show whenever something is live (if DI22 is a). A peek is the island growing out by itself. Per source: **Off**, no peek, the cell just changes (a ring empties, a dot appears); **Briefly**, it grows for a few seconds and shrinks back; **While active**, it grows and stays open until the moment passes or you press Esc. Your quiet defaults stay: the meeting While active from 5 minutes before until it starts, agents Briefly only when one needs you, Focus and Soundspace Off, nothing during Do not disturb. Frame 1 follows them, except "Time's up", which is drawn with Focus peeks turned on.
+
 **Moduo-only moments** (frame 1, tags DI27.n): the meeting heads-up knows its agenda is the note linked to the event, and who's coming; during the meeting you jot lines into that note from the island; when Focus ends, Done moves you to the next task in your Focus queue; an agent that reports Needs you peeks and opens its task; after the drop test, a file dropped on the island goes to what's live (the task in focus, the meeting's note).
 
 ### DI22. While something is live, does the hidden island show it?
@@ -538,11 +540,11 @@ Frame 4, "DI26 hover". Opening always takes a click.
 Frame 1. Pick any:
 1. **The meeting heads-up with its context:** Join, and the agenda as the note linked to the event, with who's coming. Open shows the open tasks with them and the last email.
 2. **Jot into the meeting's note** during the meeting: a line plus Return lands in the note with the time.
-3. **Time's up → Done, next** from your Focus queue, or 10 more minutes.
+3. **Time's up → Done, next** from your Focus queue, or 10 more minutes. It peeks only if you turn Focus peeks on (Off by default, DI16); otherwise the ring empties and Done, next is in the cell's open view.
 4. **An agent needs you:** a brief peek; Open the task brings Moduo forward on it.
 5. **Drop a file on the island** and add it to what's live (the task in focus, the meeting's note, or something else). Needs the drop test (§6).
 
-**Recommendation: 1–4 in v1, 5 after the drop test.** 1–4 use data that exists today (event links and notes, `notes_append`-style appends, the Focus queue, `agent_sessions`); 5 depends on whether macOS delivers drops to a panel that isn't focused. Your dropped ideas stay out (wrap-up, replies, Waiting on, Mentions, Booking). Replying to an agent from the island isn't offered: agents have no channel to read a reply today.
+**Recommendation: 1–4 in v1, 5 after the drop test.** 1–4 use data that exists today (event links and notes, `notes_append`-style appends, the Focus queue, `agent_sessions`); 5 depends on whether macOS delivers drops to a panel that isn't focused. Your dropped ideas stay out (wrap-up, replies, Waiting on, Mentions, Booking). Replying to an agent from the island is not offered in v1.
 
 ### DI28. Rename "Side dock" to "Island"?
 
