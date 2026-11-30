@@ -3,8 +3,10 @@
 //! `tasksOnboarding.welcomeSeenAt` is stamped at once, so it never comes back by itself on any
 //! device. The role answer is saved as the web app's (`role`, `roleAt`).
 //!
-//! The trap: deciding needs no window but showing does, so the frame marks it pending and the
-//! centre opens the dialog on its next draw.
+//! The traps: deciding needs no window but showing does, so the frame marks it pending and the
+//! centre opens the dialog on its next draw. And the preferences are ready only once the sign-in's
+//! reconcile has finished (`SyncedPrefs::ready`): before it, a new device's copy says "never seen",
+//! and the stamp would outdate the account's copy. The frame checks again when they change.
 
 use moduo_contracts::vocab::TasksRole;
 use moduo_tasks_core::onboarding::{marks_seen, welcome_decision, WelcomeDecision, WelcomeGate};
@@ -73,7 +75,7 @@ pub(crate) fn check(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
     }
     let snap = f.snapshot();
     let gate = WelcomeGate {
-        prefs_ready: cx.has_global::<SyncedPrefs>(),
+        prefs_ready: SyncedPrefs::ready(cx),
         tasks_ready: snap.loaded && !snap.from_cache && snap.rest_loaded,
         welcome_seen: stamped(&onboarding(cx), "welcomeSeenAt"),
         has_own_tasks: snap.tasks.iter().any(|t| t.creator_id == user),

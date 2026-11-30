@@ -1,11 +1,13 @@
 //! A task handle's server lookup (`runtime.web.previews.ts` resolveHandle, MOD-28, NT-55): a deep
 //! link to "MOD-142" that isn't loaded here asks the server which task it names. Copied from the web
-//! app: the handle is read upper-case and must look like one; a handle typed with an earlier key of
-//! the workspace means the same task under its current key; the answer is the `entities` row.
+//! app: the handle is read upper-case and must look like one ("mod 142" reads as "MOD-142", as the
+//! app's search does); a handle typed with an earlier key of the workspace means the same task
+//! under its current key; the answer is the `entities` row.
 //!
 //! The trap: a failed read is an error (asked again in 30 s), never "gone"; only the entities read
 //! can fail the lookup (the workspace read falls back to the handle as typed, as the web app's).
 
+use moduo_tasks_core::search::normalize_handle;
 use moduo_tasks_store::store::ServerError;
 use serde_json::Value;
 
@@ -29,17 +31,6 @@ pub fn handle_with_current_key(
     format!("{current}{}", &pattern[dash..])
 }
 
-/// `/^[A-Z]{2,5}-\d{1,9}$/`.
-fn looks_like_handle(typed: &str) -> bool {
-    let Some((key, number)) = typed.split_once('-') else {
-        return false;
-    };
-    (2..=5).contains(&key.len())
-        && key.bytes().all(|b| b.is_ascii_uppercase())
-        && (1..=9).contains(&number.len())
-        && number.bytes().all(|b| b.is_ascii_digit())
-}
-
 fn text(v: Option<&Value>) -> Option<String> {
     v.and_then(Value::as_str)
         .filter(|s| !s.is_empty())
@@ -53,10 +44,9 @@ impl ClientServer {
         ws: &str,
         handle: &str,
     ) -> Result<Option<String>, ServerError> {
-        let typed = handle.trim().to_uppercase();
-        if !looks_like_handle(&typed) {
+        let Some(typed) = normalize_handle(handle) else {
             return Ok(None);
-        }
+        };
         let row = self
             .client
             .from("workspaces")

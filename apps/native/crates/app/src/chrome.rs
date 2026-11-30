@@ -186,8 +186,10 @@ impl Chrome {
         } else if let Some(frame) = &self.tasks {
             let id = ws.id.clone();
             let can_edit = can_edit_tasks(&ws, cx);
+            let key = self.task_key(&id);
             frame.update(cx, |f, cx| {
                 f.open_workspace(&id, cx);
+                f.opener_mut().set_task_key(&id, key);
                 f.set_can_edit(can_edit, cx);
             });
         }
@@ -239,8 +241,10 @@ impl Chrome {
             None => {
                 let (user, ws) = (self.person.id.clone(), self.workspace().id.clone());
                 let can_edit = can_edit_tasks(self.workspace(), cx);
+                let key = self.task_key(&ws);
                 let f = cx.new(|cx| {
                     let mut f = crate::tasks_frame::TasksFrame::new(&user, &ws, cx);
+                    f.opener_mut().set_task_key(&ws, key);
                     f.set_can_edit(can_edit, cx);
                     f
                 });
@@ -252,6 +256,14 @@ impl Chrome {
         let left = cx.new(|cx| crate::tasks_frame::RailPane::new(frame, cx));
         let center = cx.new(|cx| crate::tasks_frame::CenterPane::new(f2, cx));
         (left.into(), center.into())
+    }
+
+    /// A workspace's task key as last read: the frame's links open a handle from it (NT-55).
+    fn task_key(&self, ws: &str) -> crate::workspaces::TaskKey {
+        self.store
+            .as_ref()
+            .map(|s| s.task_key(&self.person.id, ws))
+            .unwrap_or_default()
     }
 
     /// The Tasks frame, once the module has opened.

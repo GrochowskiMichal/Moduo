@@ -4,7 +4,9 @@
 //!
 //! The traps this file exists for:
 //!   - **While a link waits nothing else moves the place**: `PlanInputs::hold_default` is
-//!     `!link_settled(..)`, set by the frame on every snapshot.
+//!     `!link_settled(..)`, set on every snapshot and every change of the link (`sync_hold`).
+//!   - **The page holds one task**: another place or workspace, or its task gone, closes it; after
+//!     every settle it takes the List's order and the cursor (`check_page`, `sync_page`).
 //!   - **Reveal**: the place snaps to the task's project when the view open doesn't show it, its
 //!     group unfolds (`fold_reset_keeping_open`), and the cursor scrolls to the row.
 //!   - **A failed handle lookup is not "gone"**: it is asked again in 30 s (`HANDLE_RETRY_MS`)
@@ -17,21 +19,23 @@ use std::time::Duration;
 use futures::future::LocalBoxFuture;
 use futures::FutureExt as _;
 use moduo_contracts::model::Task as TaskRow;
+use moduo_tasks_commands::handle_with_current_key;
 use moduo_tasks_core::deep_link::{
     link_settled, reduce, DeepLinkCommand, DeepLinkEvent, DeepLinkPhase, DeepLinkStep,
     DeepLinkWorld, OpenTarget, HANDLE_RETRY_MS,
 };
-use moduo_tasks_core::search::{handle_link_step, resolve_tasks_deep_link};
+use moduo_tasks_core::search::{handle_link_step, normalize_handle, resolve_tasks_deep_link};
 use moduo_tasks_store::store::Snapshot;
 use moduo_tasks_ui::full_page::{PageIntent, TaskFullPage};
 use moduo_ui::gpui::{
-    self, div, prelude::*, AnyElement, App, Context, Entity, Global, SharedString, Task,
-    WeakEntity, Window,
+    self, div, prelude::*, AnyElement, App, Context, Entity, FocusHandle, Global, SharedString,
+    Task, WeakEntity, Window,
 };
 use moduo_ui::primitives::{Button, ButtonVariant};
 use moduo_ui::space::sp;
 
 use crate::tasks_frame::{TasksConnection, TasksFrame};
+use crate::workspaces::TaskKey;
 
 /// What `OpenEntity` names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +161,12 @@ pub struct Opener {
     server: Option<Rc<dyn LinkServer>>,
     retry: Option<Task<()>>,
     pub(crate) welcome: crate::tasks_welcome::WelcomeState,
+    /// The workspace's task key, by workspace id: a loaded task opens by its handle offline too.
+    task_key: Option<(String, TaskKey)>,
+    /// The rail's selection the page opened on: another place closes it (`[selection]` effect).
+    page_selection: String,
+    /// The page closed without a window: the List takes focus back on the centre's next draw.
+    refocus: Option<FocusHandle>,
 }
 
 impl Opener {
@@ -175,6 +185,18 @@ impl Opener {
 
     pub fn notice(&self) -> Option<&LinkNotice> {
         self.notice.as_ref()
+    }
+
+    /// The workspace's task key and earlier keys (from the workspaces list).
+    pub fn set_task_key(&mut self, workspace: &str, key: TaskKey) {
+        self.task_key = Some((workspace.to_string(), key));
+    }
+
+    fn task_key_for(&self, workspace: &str) -> Option<&TaskKey> {
+        self.task_key
+            .as_ref()
+            .filter(|(ws, _)| ws == workspace)
+            .map(|(_, k)| k)
     }
 
     /// Ask this server instead of the app's (tests).
@@ -238,6 +260,8 @@ pub fn open_page(frame: &Entity<TasksFrame>, id: String, window: &mut Window, cx
     frame.update(cx, |f, cx| {
         f.select(Some(id), cx);
         f.opener.page = Some(page.clone());
+        f.opener.page_selection = f.selection();
+        f.opener.refocus = None;
         cx.notify();
     });
     let focus = page.update(cx, |p, cx| p.focus_handle(cx));
@@ -261,6 +285,7 @@ fn page_intent(
 pub fn close_page(frame: &Entity<TasksFrame>, window: &mut Window, cx: &mut App) {
     let list = frame.update(cx, |f, cx| {
         f.opener.page = None;
+        f.opener.refocus = None;
         cx.notify();
         f.list().clone()
     });
@@ -268,16 +293,75 @@ pub fn close_page(frame: &Entity<TasksFrame>, window: &mut Window, cx: &mut App)
     focus.focus(window, cx);
 }
 
+/// Close the page with no window at hand (another place or workspace, its task gone): the List
+/// takes focus back on the centre's next draw (`refocus_list`).
+pub(crate) fn leave_page(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
+    let Some(page) = f.opener.page.take() else {
+        return;
+    };
+    f.opener.refocus = Some(page.update(cx, |p, cx| p.focus_handle(cx)));
+    cx.notify();
+}
+
+/// Before the frame settles: another selection, or the page's task gone from the workspace
+/// (deleted, out of reach), closes the page (`use-plan-panel-state.tsx`).
+pub(crate) fn check_page(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
+    let Some(page) = &f.opener.page else { return };
+    let id = page.read(cx).current().to_string();
+    let snap = f.snapshot();
+    let gone = snap.loaded
+        && !snap
+            .tasks
+            .iter()
+            .chain(snap.archived_tasks.iter())
+            .any(|t| t.id == id);
+    if gone || f.selection() != f.opener.page_selection {
+        leave_page(f, cx);
+    }
+}
+
+/// After the frame settles: the page walks the List's order as it is now, on the frame's cursor,
+/// so its header never names another task than its body.
+pub(crate) fn sync_page(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
+    let Some(page) = f.opener.page.clone() else {
+        return;
+    };
+    let order = f.list().read(cx).order();
+    let cursor = f.cursor().map(str::to_string);
+    page.update(cx, |p, cx| {
+        p.set_order(order, cx);
+        if let Some(id) = cursor {
+            p.set_current(id, cx);
+        }
+    });
+}
+
+/// From the centre's draw: the List's focus back after the page closed by itself, unless the person
+/// has since focused something else.
+pub(crate) fn refocus_list(frame: &Entity<TasksFrame>, window: &mut Window, cx: &mut App) {
+    let Some(was) = frame.update(cx, |f, _| f.opener.refocus.take()) else {
+        return;
+    };
+    let list = frame.read(cx).list().clone();
+    window.defer(cx, move |w, cx| {
+        if was.contains_focused(w, cx) || w.focused(cx).is_none() {
+            let focus = list.update(cx, |l, cx| l.focus_handle(cx));
+            focus.focus(w, cx);
+        }
+    });
+}
+
 // ── Open by id or handle ─────────────────────────────────────────────────────
 
 /// The entry: the link is followed ("take me there"), then answered from what's loaded.
 pub fn open_entity(frame: &Entity<TasksFrame>, open: OpenEntity, cx: &mut App) {
     frame.update(cx, |f, cx| {
+        leave_page(f, cx);
         let o = &mut f.opener;
         o.notice = None;
         o.retry = None;
-        o.page = None;
         o.link = reduce(&o.link, DeepLinkEvent::open(&open.target)).state;
+        sync_hold(f);
         cx.notify();
     });
     evaluate(frame, cx);
@@ -292,16 +376,22 @@ pub(crate) fn evaluate(frame: &Entity<TasksFrame>, cx: &mut App) {
         }
         let can_lookup = f.opener.server.is_some() || cx.has_global::<TasksConnection>();
         let snap = f.snapshot();
-        let order = f.list().read(cx).order();
-        world_step(&f.opener.link, &snap, &order, can_lookup)
+        let key = f.opener.task_key_for(f.workspace());
+        world_step(&f.opener.link, &snap, f.list().read(cx), key, can_lookup)
     };
     run(frame, step, cx);
+}
+
+/// While a link waits nothing else moves the place: kept in step with every change of the link.
+fn sync_hold(f: &mut TasksFrame) {
+    f.inputs.hold_default = !f.opener.settled();
 }
 
 fn world_step(
     link: &moduo_tasks_core::deep_link::DeepLinkState,
     snap: &Snapshot,
-    order: &[String],
+    list: &moduo_tasks_ui::list::TaskList,
+    key: Option<&TaskKey>,
     can_lookup: bool,
 ) -> DeepLinkStep {
     let inputs = crate::tasks_frame::inputs_of(snap);
@@ -314,10 +404,17 @@ fn world_step(
     let mut buckets = inputs.bucket_ids.clone();
     buckets.extend(inputs.archived_bucket_ids.iter().cloned());
     let rest = snap.rest_loaded;
-    let handle_step =
-        |id: &str| looks_like_handle(id).then(|| handle_link_step(id, &all, None, rest));
+    // "mod 142" and an earlier key ("OLD-142") read as the current handle; a loaded task answers.
+    let current = key.and_then(|k| k.key.as_deref());
+    let handle_step = |id: &str| {
+        let typed = normalize_handle(id)?;
+        let aliases = key.map_or(&[][..], |k| k.aliases.as_slice());
+        let handle = handle_with_current_key(&typed, current, aliases);
+        Some(handle_link_step(&handle, &all, current, rest))
+    };
     let target = |id: &str| resolve_tasks_deep_link(id, &all, &buckets, inputs.inbox_id.as_deref());
-    let in_scope = |id: &str| order.iter().any(|o| o == id);
+    // The place's tasks, folded groups among them: a folded row unfolds in place (`scopeTasksAll`).
+    let in_scope = |id: &str| list.holds(id);
     let world = DeepLinkWorld {
         ready: snap.loaded,
         rest_loaded: rest,
@@ -329,19 +426,11 @@ fn world_step(
     reduce(link, DeepLinkEvent::Evaluate(world))
 }
 
-/// "MOD-142" or "mod 142": letters, then a hyphen or spaces, then digits.
-fn looks_like_handle(id: &str) -> bool {
-    let id = id.trim();
-    let letters = id.bytes().take_while(u8::is_ascii_alphabetic).count();
-    let rest = id[letters..].trim_start_matches([' ', '-']);
-    (2..=5).contains(&letters)
-        && rest.len() < id.len() - letters
-        && (1..=9).contains(&rest.len())
-        && rest.bytes().all(|b| b.is_ascii_digit())
-}
-
 fn run(frame: &Entity<TasksFrame>, step: DeepLinkStep, cx: &mut App) {
-    frame.update(cx, |f, _| f.opener.link = step.state);
+    frame.update(cx, |f, _| {
+        f.opener.link = step.state;
+        sync_hold(f);
+    });
     for c in step.commands {
         command(frame, c, cx);
     }
@@ -491,8 +580,9 @@ fn retry_later(frame: &Entity<TasksFrame>, cx: &mut App) {
 }
 
 /// The cursor moved: a failed handle link lets go once you pick another task.
-pub(crate) fn cursor_moved(o: &mut Opener, id: Option<&str>) {
-    o.link = reduce(&o.link, DeepLinkEvent::CursorMoved { id }).state;
+pub(crate) fn cursor_moved(f: &mut TasksFrame, id: Option<&str>) {
+    f.opener.link = reduce(&f.opener.link, DeepLinkEvent::CursorMoved { id }).state;
+    sync_hold(f);
 }
 
 // ── What the centre and the right pane draw ──────────────────────────────────

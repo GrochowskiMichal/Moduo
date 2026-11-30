@@ -657,6 +657,7 @@ pub fn center(
     };
     places.update(cx, |p, cx| p.read_on_demand(&place, cx));
     crate::tasks_welcome::show_pending(frame, window, cx);
+    crate::tasks_open::refocus_list(frame, window, cx);
     let page = frame.read(cx).opener().page().cloned();
     let body = if let Some(page) = page {
         page.into_any_element()

@@ -120,6 +120,11 @@ impl TaskList {
         cx.notify();
     }
 
+    /// The task is one of the place's rows, folded away or under a closed parent included.
+    pub fn holds(&self, task_id: &str) -> bool {
+        self.group_of(task_id).is_some()
+    }
+
     fn group_of(&self, task_id: &str) -> Option<String> {
         let top = self
             .children

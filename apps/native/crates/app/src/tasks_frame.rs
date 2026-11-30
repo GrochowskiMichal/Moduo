@@ -98,7 +98,7 @@ pub struct TasksFrame {
     workspace: String,
     snapshot: Arc<Snapshot>,
     plan: PlanState,
-    inputs: PlanInputs,
+    pub(crate) inputs: PlanInputs,
     rail: RailModel,
     list: Entity<TaskList>,
     /// The right pane: the cursor's task, read-only for now (NT-20).
@@ -321,6 +321,8 @@ impl TasksFrame {
                         f.fold_key.clear();
                         let place = f.place();
                         f.load_folds(&place, cx);
+                        // Reconciled at last: the welcome may be decided now (NT-55).
+                        crate::tasks_welcome::check(f, cx);
                     })
                 }),
             _feed: None,
@@ -384,7 +386,7 @@ impl TasksFrame {
 
     /// A cursor gesture from the List (a click, a key), or a deep link's task.
     pub fn select(&mut self, id: Option<String>, cx: &mut Context<Self>) {
-        crate::tasks_open::cursor_moved(&mut self.opener, id.as_deref());
+        crate::tasks_open::cursor_moved(self, id.as_deref());
         if self.plan.set_cursor(id) {
             self.push_cursor(cx);
             cx.notify();
@@ -439,6 +441,7 @@ impl TasksFrame {
             return;
         }
         self.workspace = workspace.into();
+        crate::tasks_open::leave_page(self, cx);
         let remembered = self
             .places
             .as_ref()
@@ -506,6 +509,11 @@ impl TasksFrame {
             let me = cx.entity();
             cx.defer(move |cx| crate::tasks_open::evaluate(&me, cx));
         }
+    }
+
+    /// What the place resolves against (`hold_default` among them).
+    pub fn inputs(&self) -> &PlanInputs {
+        &self.inputs
     }
 
     /// The full page, the link and the welcome (NT-55).
@@ -590,6 +598,7 @@ impl TasksFrame {
             // No address bar, no lag: a write is committed at once.
             self.plan.commit(Some(write));
         }
+        crate::tasks_open::check_page(self, cx);
         if let (Some(place), Some(store)) = (effects.remember, &self.places) {
             let key = place_key(&self.user, &self.workspace);
             let mut all = store.load();
@@ -615,11 +624,14 @@ impl TasksFrame {
         let key = (place.clone(), self.snapshot.loaded);
         let fresh = key != self.settled_key;
         if self.snapshot.loaded {
-            let list = has_backstop(&place).then_some(rows.as_slice());
+            // The full page holds its task: no backstop under it (`listInCentre`).
+            let list =
+                (has_backstop(&place) && self.opener.page.is_none()).then_some(rows.as_slice());
             self.plan.settle_cursor(&self.settled_rows, list, fresh);
             self.settled_rows = rows;
             self.settled_key = key;
         }
+        crate::tasks_open::sync_page(self, cx);
         self.push_cursor(cx);
         cx.notify();
     }
