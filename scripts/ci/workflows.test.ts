@@ -77,6 +77,31 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     expect(supabase).toMatch(/uses:\s*oven-sh\/setup-bun@[0-9a-f]{40}/);
   });
 
+  // The steps of a job, each from its `- name:`/`- uses:` line to the next step.
+  const steps = (block: string) => block.split(/\n(?=\s+- (?:name|uses|id):)/);
+
+  it("refuses to apply unless supabase-production requires a reviewer", () => {
+    // A job naming a missing environment creates it with no rules: a secret added to that one
+    // later would let CI write to prod with no approval.
+    const all = steps(supabase);
+    const check = all.findIndex((s) => s.includes("environments/supabase-production"));
+    const apply = all.findIndex((s) => /db-release\.ts apply\b/.test(s));
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(apply);
+    expect(all[check]).toContain("required_reviewers");
+  });
+
+  it("gives the Supabase token to the apply step alone", () => {
+    const withToken = steps(supabase).filter((s) => s.includes("SUPABASE_ACCESS_TOKEN"));
+    expect(withToken).toHaveLength(1);
+    expect(withToken[0]).toMatch(/db-release\.ts apply\b/);
+  });
+
+  it("plans from production web's build only when it is a commit hash", () => {
+    expect(resolve).toContain("app.moduo.app/config.json");
+    expect(resolve).toMatch(/\^\[0-9a-f\]\{7,40\}\$/);
+  });
+
   it("is the only job that names supabase-production or the Supabase secrets", () => {
     for (const other of ["resolve", "web", "mcp", "desktop", "notes"]) {
       const block = job(release, other);

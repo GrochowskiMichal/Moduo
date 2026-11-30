@@ -17,6 +17,7 @@ import {
   planFromDiff,
   prepareScratch,
   PROD_REF,
+  redactRowValues,
   runRelease,
 } from "./db-release.ts";
 import { parseRepoFile, type ProdRow, type RepoFile } from "./migration-history.ts";
@@ -552,6 +553,48 @@ describe("runRelease", () => {
       stderr: "Unauthorized",
     });
     await expect(runRelease({ ...base, cli, functions: [] })).rejects.toThrow(/Unauthorized/);
+  });
+});
+
+describe("redactRowValues", () => {
+  it("keeps Postgres row values out of the public Actions log", () => {
+    const stderr = [
+      'ERROR: duplicate key value violates unique constraint "contacts_email_key" (SQLSTATE 23505)',
+      "DETAIL: Key (workspace_id, email)=(7f1c, ada@example.com) already exists.",
+      "At statement 3: insert into contacts …",
+    ].join("\n");
+    const out = redactRowValues(stderr);
+    expect(out).not.toContain("ada@example.com");
+    expect(out).toContain("contacts_email_key");
+    expect(out).toContain("Key (workspace_id, email)=(…)");
+  });
+
+  it("drops a DETAIL line that carries a failing row", () => {
+    const out = redactRowValues(
+      "ERROR: new row violates check constraint\nDETAIL: Failing row contains (1, ada@example.com, null).",
+    );
+    expect(out).not.toContain("ada@example.com");
+    expect(out).toContain("new row violates check constraint");
+  });
+
+  it("is the error runRelease throws for a failed CLI call", async () => {
+    const cli: Cli = async () => ({
+      code: 1,
+      stdout: "",
+      stderr: "ERROR: boom\nDETAIL: Key (email)=(ada@example.com) already exists.",
+    });
+    const err = await runRelease({
+      repo: repoFiles("20261010000000_first"),
+      configToml: "",
+      ref: PROD_REF,
+      scratch: "/scratch",
+      root: "/repo",
+      functions: [],
+      log: () => {},
+      cli,
+    }).catch((e: Error) => e);
+    expect(String(err)).toContain("boom");
+    expect(String(err)).not.toContain("ada@example.com");
   });
 });
 
