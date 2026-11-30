@@ -1,0 +1,2411 @@
+{
+  "vocabularies": {
+    "task_statuses": [
+      "todo",
+      "in_progress",
+      "done",
+      "archived"
+    ],
+    "task_open_statuses": [
+      "todo",
+      "in_progress"
+    ],
+    "task_status_categories": [
+      "backlog",
+      "todo",
+      "in_progress",
+      "done",
+      "wont_do"
+    ],
+    "task_open_categories": [
+      "todo",
+      "in_progress"
+    ],
+    "task_closed_categories": [
+      "done",
+      "wont_do"
+    ],
+    "task_time_entry_kinds": [
+      "focus",
+      "waiting",
+      "adjustment",
+      "legacy",
+      "manual"
+    ],
+    "task_time_actions": [
+      "focus",
+      "waiting",
+      "adjust",
+      "set_total",
+      "undo",
+      "add",
+      "edit",
+      "remove"
+    ],
+    "task_time_statuses": [
+      "saved",
+      "duplicate",
+      "noop",
+      "gone"
+    ],
+    "task_time_adjustment_reasons": [
+      "give_back"
+    ],
+    "hour_cycles": [
+      "h12",
+      "h23"
+    ],
+    "date_orders": [
+      "month_day",
+      "day_month"
+    ],
+    "focus_run_statuses": [
+      "running",
+      "paused",
+      "ended"
+    ],
+    "focus_timer_modes": [
+      "per_task",
+      "pomodoro",
+      "off"
+    ],
+    "focus_run_phases": [
+      "work",
+      "break",
+      "long_break"
+    ],
+    "project_states": [
+      "active",
+      "on_hold",
+      "done"
+    ],
+    "task_reminder_kinds": [
+      "at",
+      "day_before",
+      "hour_before"
+    ],
+    "recurrence_modes": [
+      "after_completion"
+    ],
+    "agent_session_states": [
+      "working",
+      "needs_you",
+      "ready",
+      "failed"
+    ],
+    "task_waiting_kinds": [
+      "person",
+      "email",
+      "agent",
+      "text"
+    ],
+    "access_change_resources": [
+      "bucket",
+      "task",
+      "workspace"
+    ],
+    "sync_tombstone_tables": [
+      "task_queue",
+      "tag_links",
+      "task_relations"
+    ],
+    "energy_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "priority_levels": [
+      "low",
+      "medium",
+      "high"
+    ],
+    "activity_actor_types": [
+      "user",
+      "agent",
+      "api_key"
+    ],
+    "relation_kinds": [
+      "references",
+      "spawned-from",
+      "blocks",
+      "attachment",
+      "mentions",
+      "works-at",
+      "follow-up",
+      "paid-by",
+      "conversation-of"
+    ],
+    "tasks_roles": [
+      "student",
+      "developer",
+      "pm",
+      "founder",
+      "client_work",
+      "creator"
+    ],
+    "task_view_scopes": [
+      "all",
+      "mine",
+      "upcoming",
+      "project"
+    ],
+    "task_view_id_dimensions": [
+      "assignee",
+      "creator",
+      "team",
+      "tag",
+      "project"
+    ],
+    "task_view_word_dimensions": [
+      "status",
+      "completed",
+      "priority",
+      "energy",
+      "due",
+      "scheduled",
+      "queued",
+      "blocked",
+      "waiting",
+      "recurring",
+      "subtasks",
+      "attachments"
+    ],
+    "attachment_statuses": [
+      "pending",
+      "ready",
+      "failed"
+    ]
+  },
+  "lax": {
+    "task_statuses": "todo",
+    "task_status_categories": "todo",
+    "focus_run_statuses": "ended",
+    "focus_timer_modes": "per_task",
+    "focus_run_phases": "work",
+    "project_states": "active",
+    "task_reminder_kinds": "at",
+    "agent_session_states": "working",
+    "task_waiting_kinds": "text",
+    "access_change_resources": "workspace",
+    "relation_kinds": "references"
+  },
+  "rows": {
+    "task": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creator_unknown": {
+            "type": "boolean"
+          },
+          "bucket_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduled_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration_minutes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "time_spent_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "recurrence": {},
+          "energy_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status_category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "section_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estimate_minutes": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "imported_from": {},
+          "committed_for": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit_order": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reschedule_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_batch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "bucket_id",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "bucket_id": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "assignee_id": "x",
+        "creator_unknown": false,
+        "bucket_id": "x",
+        "parent_id": "x",
+        "title": "x",
+        "description": "x",
+        "due_date": "x",
+        "scheduled_at": "x",
+        "duration_minutes": 1.5,
+        "time_spent_seconds": 1.5,
+        "recurrence": null,
+        "energy_level": "low",
+        "priority": "low",
+        "status": "x",
+        "number": 1.5,
+        "status_id": "x",
+        "status_category": "x",
+        "completed_at": "x",
+        "completed_by": "x",
+        "due_on": "x",
+        "due_time": "x",
+        "section_id": "x",
+        "team_id": "x",
+        "estimate_minutes": 1.5,
+        "imported_from": null,
+        "committed_for": "x",
+        "commit_order": 1.5,
+        "reschedule_count": 1.5,
+        "position": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "deleted_batch_id": "x"
+      }
+    },
+    "task_completion": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "type": "string"
+          },
+          "cycle_key": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "task_id",
+          "completed_at",
+          "cycle_key",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "completed_at": "x",
+        "cycle_key": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "completed_at": "x",
+        "cycle_key": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "project_status": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "category",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "category": "x",
+        "name": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "project_id": "x",
+        "category": "x",
+        "name": "x",
+        "position": 1.5,
+        "hidden": false,
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "area": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "color": "x",
+        "position": 1.5,
+        "shared": false,
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "section": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "project_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "project_id": "x",
+        "name": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "project_id": "x",
+        "name": "x",
+        "position": 1.5,
+        "starts_on": "x",
+        "ends_on": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "team": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "mark": {
+            "type": "string"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "mark",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "mark": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "mark": "x",
+        "color": "x",
+        "default_project_id": "x",
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "team_member": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "team_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "team_id",
+          "user_id",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "team_id": "x",
+        "user_id": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "team_id": "x",
+        "user_id": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "task_session": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "task_id",
+          "starts_at",
+          "ends_at",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "starts_at": "x",
+        "ends_at": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "starts_at": "x",
+        "ends_at": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "task_reminder": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fired_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "suspended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "task_id",
+          "user_id",
+          "kind",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "kind": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "kind": "x",
+        "at": "x",
+        "fired_at": "x",
+        "suspended_at": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "task_waiting": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "since": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "task_id",
+          "kind",
+          "since",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "kind": "x",
+        "since": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "kind": "x",
+        "ref": "x",
+        "label": "x",
+        "since": "x",
+        "created_by": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "agent_session": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "agent": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "step": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "steps": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "links": {},
+          "earlier": {},
+          "summary_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary_posted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "stopped_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "task_id",
+          "user_id",
+          "agent",
+          "state",
+          "started_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "agent": "x",
+        "state": "x",
+        "started_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "task_id": "x",
+        "user_id": "x",
+        "agent": "x",
+        "state": "x",
+        "note": "x",
+        "step": 1.5,
+        "steps": 1.5,
+        "links": null,
+        "earlier": null,
+        "summary_at": "x",
+        "summary_posted_at": "x",
+        "started_at": "x",
+        "updated_at": "x",
+        "stopped_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "bucket": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "is_system": {
+            "type": "boolean"
+          },
+          "group_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_contact_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "area_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleted_batch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trash_moved_task_ids": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_company_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "name": "x",
+        "is_system": false,
+        "group_label": "x",
+        "position": "x",
+        "status": "x",
+        "starts_on": "x",
+        "target_on": "x",
+        "lead_id": "x",
+        "client_contact_id": "x",
+        "area_id": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "color": "x",
+        "archived_at": "x",
+        "deleted_batch_id": "x",
+        "trash_moved_task_ids": [],
+        "description": "x",
+        "client_company_id": "x"
+      }
+    },
+    "tag": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "name": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "owner_id": "x",
+        "name": "x",
+        "color": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x"
+      }
+    },
+    "tag_link": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tag_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "tag_id",
+          "entity_type",
+          "entity_id",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "tag_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "tag_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "created_at": "x"
+      }
+    },
+    "task_relation": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "blocker_task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "blocked_task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "blocker_task_id",
+          "blocked_task_id",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "blocker_task_id": "x",
+        "blocked_task_id": "x",
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "blocker_task_id": "x",
+        "blocked_task_id": "x",
+        "created_at": "x"
+      }
+    },
+    "task_queue": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "type": "string",
+            "minLength": 1
+          },
+          "queued_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "user_id",
+          "task_id",
+          "position",
+          "queued_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "user_id": "x",
+        "task_id": "x",
+        "position": "x",
+        "queued_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "user_id": "x",
+        "task_id": "x",
+        "position": "x",
+        "queued_at": "x",
+        "updated_at": "x"
+      }
+    },
+    "task_time_answer": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "duplicate",
+              "noop",
+              "gone"
+            ]
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entry_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "my_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "my_waiting_seconds": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "task_id"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "status": "saved",
+        "task_id": "x"
+      },
+      "example_full": {
+        "status": "saved",
+        "task_id": "x",
+        "entry_id": "x",
+        "total_seconds": 1.5,
+        "my_seconds": 1.5,
+        "my_waiting_seconds": 1.5
+      }
+    },
+    "task_time_totals": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total_seconds": {
+            "type": "number"
+          },
+          "my_seconds": {
+            "type": "number"
+          },
+          "my_waiting_seconds": {
+            "type": "number"
+          },
+          "my_seconds_since": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "task_id",
+          "total_seconds",
+          "my_seconds",
+          "my_waiting_seconds"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "task_id": "x",
+        "total_seconds": 1.5,
+        "my_seconds": 1.5,
+        "my_waiting_seconds": 1.5
+      },
+      "example_full": {
+        "task_id": "x",
+        "total_seconds": 1.5,
+        "my_seconds": 1.5,
+        "my_waiting_seconds": 1.5,
+        "my_seconds_since": 1.5
+      }
+    },
+    "task_time_entry": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "focus",
+              "waiting",
+              "adjustment",
+              "legacy",
+              "manual"
+            ]
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entry_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "give_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "task_id",
+          "kind",
+          "seconds",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "task_id": "x",
+        "kind": "focus",
+        "seconds": 1.5,
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "task_id": "x",
+        "kind": "focus",
+        "seconds": 1.5,
+        "started_at": "x",
+        "ended_at": "x",
+        "entry_on": "x",
+        "note": "x",
+        "reason": "give_back",
+        "run_id": "x",
+        "created_at": "x"
+      }
+    },
+    "time_report": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "entry_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "task_title": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_is_inbox": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "is_mine": {
+            "type": "boolean"
+          },
+          "entry_day": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "focus",
+              "waiting",
+              "adjustment",
+              "legacy",
+              "manual"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "give_back"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "entry_id",
+          "task_id",
+          "task_title",
+          "user_id",
+          "is_mine",
+          "entry_day",
+          "seconds",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "entry_id": "x",
+        "task_id": "x",
+        "task_title": "x",
+        "user_id": "x",
+        "is_mine": false,
+        "entry_day": "x",
+        "seconds": 1.5,
+        "kind": "focus"
+      },
+      "example_full": {
+        "entry_id": "x",
+        "task_id": "x",
+        "task_title": "x",
+        "project_id": "x",
+        "project_name": "x",
+        "project_is_inbox": false,
+        "user_id": "x",
+        "is_mine": false,
+        "entry_day": "x",
+        "seconds": 1.5,
+        "kind": "focus",
+        "reason": "give_back",
+        "note": "x"
+      }
+    },
+    "time_region": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_zone_manual": {
+            "type": "boolean"
+          },
+          "week_start": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 6
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hour_cycle": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "h12",
+                  "h23"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date_order": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "month_day",
+                  "day_month"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "share_time_with_owner": {
+            "type": "boolean"
+          },
+          "quiet_hours": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "boolean"
+              },
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "example": {},
+      "example_full": {
+        "time_zone": "x",
+        "time_zone_manual": false,
+        "week_start": 1,
+        "hour_cycle": "h12",
+        "date_order": "month_day",
+        "share_time_with_owner": false,
+        "quiet_hours": {
+          "on": false,
+          "from": "x",
+          "to": "x"
+        }
+      }
+    },
+    "activity": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "module": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "op": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actor_type": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "api_key"
+            ]
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actor_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": {},
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "module",
+          "entity_type",
+          "entity_id",
+          "op",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "module": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "op": "x",
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "module": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "op": "x",
+        "actor_type": "user",
+        "actor_id": "x",
+        "actor_label": "x",
+        "payload": null,
+        "created_at": "x"
+      }
+    },
+    "comment": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "workspace_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edited_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "anchor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_reactions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "user_id": {
+                      "type": "string"
+                    },
+                    "reaction": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "user_id",
+                    "reaction"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workspace_id",
+          "entity_type",
+          "entity_id",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "workspace_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "created_at": "x",
+        "updated_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "workspace_id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "body": "x",
+        "created_by": "x",
+        "author_kind": "x",
+        "author_label": "x",
+        "created_at": "x",
+        "updated_at": "x",
+        "deleted_at": "x",
+        "edited_at": "x",
+        "anchor_id": "x",
+        "resolved_at": "x",
+        "comment_reactions": []
+      }
+    },
+    "attachment": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entity_type": {
+            "type": "string"
+          },
+          "entity_id": {
+            "type": "string"
+          },
+          "uploader_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {},
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "object_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preview_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preview_mime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "file_name",
+          "mime",
+          "size_bytes",
+          "status",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "file_name": "x",
+        "mime": "x",
+        "size_bytes": null,
+        "status": null,
+        "created_at": "x"
+      },
+      "example_full": {
+        "id": "x",
+        "entity_type": "x",
+        "entity_id": "x",
+        "uploader_id": "x",
+        "file_name": "x",
+        "mime": "x",
+        "size_bytes": null,
+        "width": 1.5,
+        "height": 1.5,
+        "status": null,
+        "deleted_at": "x",
+        "created_at": "x",
+        "object_path": "x",
+        "preview_path": "x",
+        "preview_mime": "x"
+      }
+    }
+  }
+}

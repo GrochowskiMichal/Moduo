@@ -1,0 +1,17 @@
+[package]
+name = "moduo-sync-kernel"
+description = "The sync kernel: stamps, keyset deltas, landing and delete marks, overlays, the outbox, the synced collection, the per-person registry. No GPUI."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+indexmap = "2"
+jiff = "=1.0.3"
+
+[dev-dependencies]
+futures = "0.3"
+proptest = "=1.12.0"

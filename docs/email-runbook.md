@@ -1,6 +1,6 @@
 # Email runbook
 
-How Moduo's own emails are switched on, checked and rolled back. The build plan is [specs/transactional-email.md](../specs/transactional-email.md); every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
+How Moduo's own emails are switched on, checked and rolled back. The build plan is specs/transactional-email.md; every TX block adds its section here. Never paste a secret into a chat or a doc: set it in your own terminal.
 
 ## Pieces
 
@@ -30,13 +30,15 @@ The worker's own secret is not an Edge Function secret: the TX-3 migration gener
 
 ## TX-2 · Sign-in codes through Resend: going live
 
+**Live since 2026-11-22.** The hook was switched on that day; the first designed code went out at 03:53 UTC. Checked 2026-11-29: `supabase config diff` shows the Send Email hook enabled at the URL below and Email OTP Expiration `600`; the dashboard shows the email rate limit at `300` per hour; a real code arrived in the designed template with the logo. The capacity test and the rollback drill in step 8 have not been run.
+
 Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the session; steps 4–8 are Maciej's, in the Supabase dashboard (project `wtoonrvuqumihpkbvwvs`) and his own terminal.
 
-1. **Logos are real files.** All four must answer `content-type: image/png` (a 200 alone proves nothing: a missing file returns the app's HTML). Expect `image/png` four times:
+1. **Logos are real files.** All four must answer `content-type: image/png` (a 200 alone proves nothing: a missing file returns the app's HTML). app.moduo.app first answers `307` to the `%40` spelling of `@`; `-L` follows it, as mail apps do. Expect `image/png` four times:
    ```bash
-   for f in lockup-light lockup-dark mark-light mark-dark; do curl -sI "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
+   for f in lockup-light lockup-dark mark-light mark-dark; do curl -sIL "https://app.moduo.app/email/$f@2x.png" | grep -i '^content-type'; done
    ```
-   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vX.Y.Z` tags through `/ship` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
+   If any says `text/html`, the web app hasn't been deployed since BRAND-1 merged. Deploy it first; don't switch the hook on, or every code email shows a broken logo. app.moduo.app deploys from `vX.Y.Z` tags through `/release` (docs/release.md; this step predates it). The files reached `staging-app` on 2026-10-08, and Vercel's build of it served all four as PNGs at the contracted sizes, so one promotion is all step 1 needs. Steps 4 and 5 are safe before that (the hook stays off); 6 and 7 wait for it.
 1b. **The privacy policy says it first.** Once the hook is on, Resend sends sign-in codes and `email_outbox` keeps a 30-day record, so moduo.app/privacy must already say both. The lines ship through PR #319 into `prod-landing` (Mike merges it with a merge commit). Check that the page shows the "Emails we sent you" entry:
    ```bash
    curl -s https://moduo.app/privacy | grep -c 'Emails we sent you'
@@ -48,14 +50,14 @@ Run in this order. Steps 2–3 are agent steps that need Maciej's OK in the sess
    supabase functions deploy auth-email-hook --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
    then `bun run functions:reconcile`. Until the hook is switched on, nothing calls it.
-4. **Code lifetime.** Authentication → Sign In / Providers → Email → "Email OTP Expiration": `600` seconds. Save. (Dashboard invite links follow the same lifetime.)
-5. **Create the hook, switched off.** Authentication → Auth Hooks → Add hook → "Send Email hook" → type HTTPS → URL `https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/auth-email-hook` → "Generate secret". Leave **Enable** off and save. Copy the secret (`v1,whsec_…`), then in your own terminal:
+4. ✅ (checked 2026-11-29: `600`) **Code lifetime.** Authentication → Sign In / Providers → Email → "Email OTP Expiration": `600` seconds. Save. (Dashboard invite links follow the same lifetime.)
+5. ✅ (2026-11-22, secret set 00:35 UTC) **Create the hook, switched off.** Authentication → Auth Hooks → Add hook → "Send Email hook" → type HTTPS → URL `https://wtoonrvuqumihpkbvwvs.supabase.co/functions/v1/auth-email-hook` → "Generate secret". Leave **Enable** off and save. Copy the secret (`v1,whsec_…`), then in your own terminal:
    ```bash
    supabase secrets set --project-ref wtoonrvuqumihpkbvwvs SEND_EMAIL_HOOK_SECRET='<paste here>'
    ```
-6. **Switch the hook on**, only once steps 1 and 1b pass. Same dialog → Enable → save. From now on Auth sends no email itself.
-7. **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
-8. **Test** with the checklist in `docs/testing/t-maciej-tx-2-sign-in-codes.md`: web sign-in, desktop sign-in, 31+ codes in an hour, the rollback drill below.
+6. ✅ (2026-11-22) **Switch the hook on**, only once steps 1 and 1b pass. Same dialog → Enable → save. From now on Auth sends no email itself.
+7. ✅ (checked 2026-11-29: `300`) **Rate limit.** Authentication → Rate Limits → "Rate limit for sending emails": `300` per hour. Save.
+8. **Test** with the checklist that was in `docs/testing/t-maciej-tx-2-sign-in-codes.md` (removed with the testing folder; read it with `git show 0365de526^:docs/testing/t-maciej-tx-2-sign-in-codes.md`): web sign-in, desktop sign-in, 31+ codes in an hour, the rollback drill below.
 
 Nothing about the old sender changes: the custom SMTP settings (Hostinger) stay as they are, unused while the hook is on.
 
@@ -230,7 +232,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. The wor
    supabase functions deploy booking-public --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
    ```
    then `bun run functions:reconcile`. From here on `booking-public` sends nothing itself (the old `sendGuestEmail` and its `RESEND_FROM` are gone).
-4. **Booking page copy** ships with the app (develop, then the next `/ship` release). Until then the confirmation keeps saying a calendar invite is coming on Zoom-only links.
+4. **Booking page copy** ships with the app (develop, then the next `/release` release). Until then the confirmation keeps saying a calendar invite is coming on Zoom-only links.
 5. **Live check:** book a slot on a Google-connected link and on a Zoom-only link (docs/testing/ checklist for TX-5), cancel each, and read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key from public.email_outbox
@@ -283,7 +285,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
    bun run functions:reconcile
    ```
    Expect `404` (the gateway's `NOT_FOUND`) and a clean reconcile. Its secret `WORKSPACE_INVITE_WEBHOOK_SECRET` was never set, so there is nothing to remove.
-4. **The app** (join page mismatch state, the pending-join fix, the "Invite sent" toast) ships through develop and the next `/ship` release, **in the same train as step 2 or after it**: before the migration, the toast says "Invite sent" while the old trigger still sends nothing. Until then an invitee on the old build who signs in with a code lands in onboarding and has to open the invite link again, and a mismatched address sees the raw `invite_email_mismatch`.
+4. **The app** (join page mismatch state, the pending-join fix, the "Invite sent" toast) ships through develop and the next `/release` release, **in the same train as step 2 or after it**: before the migration, the toast says "Invite sent" while the old trigger still sends nothing. Until then an invitee on the old build who signs in with a code lands in onboarding and has to open the invite link again, and a mismatched address sees the raw `invite_email_mismatch`.
 5. **Live check** (docs/testing/ checklist for TX-7): invite a throwaway address you can read from Settings → Members and access → B3 "<you> invited you to <workspace>" from "<you> via Moduo", reply-to you → "Accept invite" opens `app.moduo.app/join?invite=…` → sign in with a code → you land in the workspace, not onboarding. Read the rows:
    ```sql
    select kind, status, attempts, last_error, dedupe_key from public.email_outbox

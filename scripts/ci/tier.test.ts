@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@rstest/core";
+import { describe, expect, it } from "bun:test";
 
 import { classify, globToRegExp, TIER2, tierOf } from "./tier";
 
@@ -8,7 +8,6 @@ const TIER2_FIXTURES = [
   "supabase/tests/rls_tasks.test.sql",
   "supabase/functions/_shared/contracts/vocabularies.ts",
   "supabase/functions/delete-account/index.ts",
-  ".claude/skills/security-audit/SKILL.md",
   "supabase/functions/_shared/account-erasure.ts",
   "supabase/functions/_shared/billing.ts",
   "supabase/functions/create-checkout-session/index.ts",
@@ -42,6 +41,13 @@ const TIER2_FIXTURES = [
   "apps/desktop/src-tauri/capabilities/default.json",
   ".claude/hooks/guard-git.sh",
   ".claude/settings.json",
+  "apps/native/crates/auth/src/session.rs",
+  "apps/native/crates/config/src/lib.rs",
+  "apps/native/crates/sync-kernel/src/outbox.rs",
+  "apps/native/crates/tasks-store/src/lib.rs",
+  "apps/native/crates/realtime/src/lib.rs",
+  "apps/native/Cargo.toml",
+  "apps/native/Cargo.lock",
 ];
 
 describe("paths → tier", () => {

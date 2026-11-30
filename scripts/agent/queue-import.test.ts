@@ -1,3 +1,4 @@
+import { bridgeFrom, type Call } from "./connector-bridge";
 import type { Rpc } from "./moduo-sync";
 import {
   applyPlan,
@@ -7,7 +8,6 @@ import {
   type Lookup,
   parseLedger,
   planImport,
-  retryingReads,
   specLine,
   type Step,
 } from "./queue-import";
@@ -275,18 +275,45 @@ describe("applyPlan", () => {
     expect(tally.failed).toBe(1);
     expect(lines[0]).toMatch(/^failed update HV-7: tasks_update: refused/);
   });
-});
-
-describe("retryingReads", () => {
-  it("retries a timed-out read or edge, never a create", async () => {
+  it("over the connector loop: asks each write once, finishes the import last, matches a direct run", async () => {
+    const steps: Step[] = [
+      { kind: "create", block: blocks[1]!, placement: { project_id: "p" }, status: "todo" },
+      { kind: "create", block: blocks[2]!, placement: { project_id: "p" }, status: "todo" },
+      { kind: "edge", from: "HV-8", to: blocks[2]!.id },
+    ];
     let n = 0;
-    const flaky: Rpc = async (tool) => {
-      n++;
-      if (n < 3) throw new Error("The operation timed out.");
-      return tool;
-    };
-    expect(await retryingReads(flaky)("tasks_search", {})).toBe("tasks_search");
-    n = 0;
-    await expect(retryingReads(flaky)("tasks_create", {})).rejects.toThrow(/timed out/);
+    const answer = (tool: string) =>
+      tool === "imports_begin"
+        ? { id: "run-1" }
+        : tool === "tasks_create"
+          ? { handle: `MOD-${++n}` }
+          : {};
+    const recorded: Call[] = [];
+    const asked: string[] = [];
+    let tally: Awaited<ReturnType<typeof applyPlan>> | undefined;
+    for (let round = 0; round < 10; round++) {
+      const b = bridgeFrom(recorded);
+      const t = await applyPlan(b.rpc, steps, new Map(), () => {});
+      if (b.missing.length === 0) {
+        tally = t;
+        break;
+      }
+      // The agent makes this round's calls; the finish must never ride along with a write.
+      if (b.missing.some((c) => c.tool === "imports_finish"))
+        expect(b.missing.map((c) => c.tool)).toEqual(["imports_finish"]);
+      for (const c of b.missing) {
+        asked.push(`${c.tool} ${JSON.stringify(c.args)}`);
+        recorded.push({ ...c, result: answer(c.tool) });
+      }
+    }
+    expect(tally).toEqual({ created: 2, updated: 0, edges: 1, failed: 0 });
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked.map((a) => a.split(" ")[0])).toEqual([
+      "imports_begin",
+      "tasks_create",
+      "tasks_create",
+      "links_create",
+      "imports_finish",
+    ]);
   });
 });

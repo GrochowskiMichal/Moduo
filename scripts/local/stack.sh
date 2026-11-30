@@ -32,6 +32,10 @@ PSQL=(psql "$DB_URL" -v ON_ERROR_STOP=1 -q -X)
 need() { command -v "$1" >/dev/null || { echo "✗ $1 is missing. $2" >&2; exit 1; }; }
 need docker "Install OrbStack: brew install --cask orbstack, then open it once."
 need supabase "brew install supabase/tap/supabase"
+# CLI 3 or newer: the snapshot asks for prod with --remote and --read-only, which CLI 2
+# does not have, and CLI 3 sends an unmarked db command to the local stack instead.
+sb_version="$(supabase --version 2>/dev/null | head -1 || true)"
+[[ "${sb_version%%.*}" =~ ^[0-9]+$ ]] && (( ${sb_version%%.*} >= 3 )) || { echo "✗ Supabase CLI 3 or newer is needed (found ${sb_version:-none}). brew upgrade supabase/tap/supabase" >&2; exit 1; }
 need psql "brew install libpq && brew link --force libpq"
 need jq "brew install jq"
 # The stack runs in OrbStack. "No such container: supabase_db_moduo" while it is up means
@@ -46,10 +50,10 @@ snapshot() {
   rm -rf "$tmp"; mkdir -p "$tmp"
   echo "→ Dumping prod schema (structure only, no rows) into $SNAP/ …"
   supabase link --project-ref "$PROD_REF" >/dev/null
-  supabase db dump --linked --schema public,private,stripe -f "$tmp/public.sql"
-  supabase db dump --linked --schema storage -f "$tmp/storage.sql"
-  supabase db dump --linked --schema auth -f "$tmp/auth.sql"
-  supabase db dump --linked --schema realtime -f "$tmp/realtime.sql"
+  supabase db dump --remote --schema public,private,stripe -f "$tmp/public.sql"
+  supabase db dump --remote --schema storage -f "$tmp/storage.sql"
+  supabase db dump --remote --schema auth -f "$tmp/auth.sql"
+  supabase db dump --remote --schema realtime -f "$tmp/realtime.sql"
   # What a schema dump leaves out, read from prod's catalog (read-only): the
   # extensions; the migration versions prod has applied, so bootstrap replays
   # exactly the others; the API roles' settings (PostgREST's db_pre_request);
@@ -69,8 +73,10 @@ snapshot() {
 # One SQL statement per row of a read-only query on prod; no rows is an empty file, a failed
 # query fails the snapshot. The CLI prints a bare array of rows, or wraps it in
 # {"rows": …} when it detects an AI agent (a Claude session), so take either.
+# --remote is the linked project (CLI 3 reads the local stack without it); --read-only
+# runs in a read-only transaction, the one hosted query the CLI lets run unattended.
 prod_rows() {
-  local out; out="$(supabase db query --linked --output-format json "$1")"
+  local out; out="$(supabase db query --remote --read-only --output-format json "$1")"
   jq -r 'if type == "array" then .[] else .rows[]? end | .sql' <<< "$out"
 }
 
@@ -160,7 +166,7 @@ SQL
 realtime_policies() {
   if [[ ! -f "$SNAP/realtime.sql" ]]; then
     supabase link --project-ref "$PROD_REF" >/dev/null
-    supabase db dump --linked --schema realtime -f "$SNAP/realtime.sql"
+    supabase db dump --remote --schema realtime -f "$SNAP/realtime.sql"
   fi
   awk '/^CREATE POLICY/{p=1} p{print} p&&/;[[:space:]]*$/{p=0}' "$SNAP/realtime.sql" \
     | sed -E 's/^CREATE POLICY ("[^"]+") ON ([^ ]+)/DROP POLICY IF EXISTS \1 ON \2; CREATE POLICY \1 ON \2/' \

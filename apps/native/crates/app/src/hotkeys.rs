@@ -1,0 +1,226 @@
+//! The shortcut registry (`lib/hotkeys/registry.ts`, `use-app-hotkeys.ts`, `lib/shortcuts.ts`):
+//! one table of bindings, each with its scope, label and keys. A scope is a key context on the view
+//! that owns it, so GPUI's dispatch from the focused element outward makes the narrowest scope win
+//! and a handled action stop there. A binding not marked for fields leaves out every text field
+//! (`!Input`), so typing never fires it. The shortcuts sheet and tooltips read the same table.
+//!
+//! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules.
+
+use moduo_ui::gpui::{self, actions, App, KeyBinding};
+
+actions!(
+    moduo,
+    [
+        Palette,
+        Capture,
+        NewItem,
+        NewNote,
+        Settings,
+        WorkspaceSwitcher,
+        Notifications,
+        Help,
+        Module1,
+        Module2,
+        Module3,
+        Module4,
+        Module5,
+        Module6,
+        Module7,
+        PanelBack,
+        PanelView1,
+        PanelView2,
+        PanelView3,
+        PanelView4,
+        PanelView5,
+        PanelView6,
+        PanelView7,
+        PanelView8,
+        PanelView9,
+    ]
+);
+
+/// Where a binding is live, widest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// The whole window (the app chrome).
+    Global,
+    /// The right panel, while focus is in it.
+    Panel,
+}
+
+impl Scope {
+    /// The key context the owning view sets.
+    pub const fn context(self) -> &'static str {
+        match self {
+            Self::Global => "Moduo",
+            Self::Panel => "Panel",
+        }
+    }
+}
+
+/// One shortcut. Keys are GPUI keystrokes, written for macOS: `cmd` binds as Ctrl elsewhere.
+pub struct Binding {
+    pub id: &'static str,
+    pub scope: Scope,
+    pub label: &'static str,
+    pub keys: &'static [&'static str],
+    /// Fires from a text field too. Off by default.
+    pub in_inputs: bool,
+    bind: fn(&'static str, Option<&str>) -> KeyBinding,
+}
+
+macro_rules! binding {
+    ($id:literal, $scope:ident, $label:literal, [$($key:literal),+], $action:ident $(, $in:ident)?) => {
+        Binding {
+            id: $id,
+            scope: Scope::$scope,
+            label: $label,
+            keys: &[$($key),+],
+            in_inputs: binding!(@in $($in)?),
+            bind: |k, c| KeyBinding::new(k, $action, c),
+        }
+    };
+    (@in) => { false };
+    (@in in_inputs) => { true };
+}
+
+pub const BINDINGS: &[Binding] = &[
+    // ⌘K and ⌘⇧K reach you mid-typing: search and capture are not text-editing keys.
+    binding!(
+        "palette",
+        Global,
+        "Command palette",
+        ["cmd-k"],
+        Palette,
+        in_inputs
+    ),
+    binding!(
+        "capture",
+        Global,
+        "Quick capture",
+        ["cmd-shift-k"],
+        Capture,
+        in_inputs
+    ),
+    binding!("new-item", Global, "New item", ["cmd-n"], NewItem),
+    binding!("new-note", Global, "New note", ["cmd-shift-n"], NewNote),
+    binding!("settings", Global, "Settings", ["cmd-,"], Settings),
+    binding!(
+        "workspace-switcher",
+        Global,
+        "Workspace switcher",
+        ["cmd-shift-w"],
+        WorkspaceSwitcher
+    ),
+    binding!(
+        "notifications",
+        Global,
+        "Notifications",
+        ["cmd-/"],
+        Notifications
+    ),
+    binding!("help", Global, "Keyboard shortcuts", ["shift-/"], Help),
+    binding!("module-1", Global, "Module 1", ["cmd-1"], Module1),
+    binding!("module-2", Global, "Module 2", ["cmd-2"], Module2),
+    binding!("module-3", Global, "Module 3", ["cmd-3"], Module3),
+    binding!("module-4", Global, "Module 4", ["cmd-4"], Module4),
+    binding!("module-5", Global, "Module 5", ["cmd-5"], Module5),
+    binding!("module-6", Global, "Module 6", ["cmd-6"], Module6),
+    binding!("module-7", Global, "Module 7", ["cmd-7"], Module7),
+    binding!(
+        "panel.back",
+        Panel,
+        "Back out of the open item",
+        ["escape"],
+        PanelBack
+    ),
+    binding!("panel.view-1", Panel, "Panel view 1", ["alt-1"], PanelView1),
+    binding!("panel.view-2", Panel, "Panel view 2", ["alt-2"], PanelView2),
+    binding!("panel.view-3", Panel, "Panel view 3", ["alt-3"], PanelView3),
+    binding!("panel.view-4", Panel, "Panel view 4", ["alt-4"], PanelView4),
+    binding!("panel.view-5", Panel, "Panel view 5", ["alt-5"], PanelView5),
+    binding!("panel.view-6", Panel, "Panel view 6", ["alt-6"], PanelView6),
+    binding!("panel.view-7", Panel, "Panel view 7", ["alt-7"], PanelView7),
+    binding!("panel.view-8", Panel, "Panel view 8", ["alt-8"], PanelView8),
+    binding!("panel.view-9", Panel, "Panel view 9", ["alt-9"], PanelView9),
+];
+
+impl Binding {
+    /// The context predicate: the scope, minus text fields unless the binding works in them.
+    pub fn predicate(&self) -> String {
+        if self.in_inputs {
+            self.scope.context().to_string()
+        } else {
+            format!("{} && !Input", self.scope.context())
+        }
+    }
+
+    pub fn key_bindings(&self) -> impl Iterator<Item = KeyBinding> + '_ {
+        let predicate = self.predicate();
+        self.keys
+            .iter()
+            .map(move |k| (self.bind)(k, Some(&predicate)))
+    }
+}
+
+/// Registers every binding once (at start-up).
+pub fn init(cx: &mut App) {
+    cx.bind_keys(BINDINGS.iter().flat_map(Binding::key_bindings));
+}
+
+/// The binding of an id, for a tooltip or the sheet.
+pub fn find(id: &str) -> Option<&'static Binding> {
+    BINDINGS.iter().find(|b| b.id == id)
+}
+
+/// A keystroke as people read it: "⌘⇧K" on macOS, "Ctrl Shift K" elsewhere (`shortcuts.ts`).
+pub fn display(keystroke: &str, mac: bool) -> String {
+    if keystroke == "shift-/" {
+        return "?".into();
+    }
+    let parts: Vec<&str> = match keystroke.strip_suffix("--") {
+        // A binding of the minus key itself: "cmd--".
+        Some(rest) => rest
+            .split('-')
+            .chain(["-"])
+            .filter(|p| !p.is_empty())
+            .collect(),
+        None => keystroke.split('-').collect(),
+    };
+    let Some((key, mods)) = parts.split_last() else {
+        return String::new();
+    };
+    let mut out: Vec<String> = mods
+        .iter()
+        .map(|m| {
+            match (*m, mac) {
+                ("secondary" | "cmd", true) => "⌘",
+                ("secondary" | "ctrl", false) | ("cmd", false) => "Ctrl",
+                ("ctrl", true) => "⌃",
+                ("alt", true) => "⌥",
+                ("alt", false) => "Alt",
+                ("shift", true) => "⇧",
+                ("shift", false) => "Shift",
+                (other, _) => other,
+            }
+            .to_string()
+        })
+        .collect();
+    out.push(match *key {
+        "escape" => "Esc".into(),
+        "enter" => {
+            if mac {
+                "↵".into()
+            } else {
+                "Enter".into()
+            }
+        }
+        "space" => "Space".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "left" => "←".into(),
+        "right" => "→".into(),
+        k => k.to_uppercase(),
+    });
+    out.join(if mac { "" } else { " " })
+}

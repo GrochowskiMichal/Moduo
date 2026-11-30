@@ -70,7 +70,12 @@ describe("the four routines", () => {
   });
 
   it("keeps the prod watch read-only: no file tools, and only the watch and the post", () => {
-    expect(routine("prod-watch").allowedTools).toEqual(["Bash", "Read"]);
+    expect(routine("prod-watch").allowedTools).toEqual([
+      "Bash",
+      "Read",
+      "mcp__claude_ai_Moduo__chat_list_channels",
+      "mcp__claude_ai_Moduo__chat_post",
+    ]);
     const prompt = readPrompt("prod-watch", ROOT);
     const runs = [...prompt.matchAll(/`bun run (?:--silent )?routine (\S+)/g)].map((m) => m[1]);
     expect(new Set(runs)).toEqual(new Set(["watch", "post"]));
@@ -105,7 +110,12 @@ describe("createBody / localTask", () => {
       session_context: {
         model: "claude-haiku-5-5",
         sources: [{ git_repository: { url: "https://github.com/GrochowskiMichal/Moduo" } }],
-        allowed_tools: ["Bash", "Read"],
+        allowed_tools: [
+          "Bash",
+          "Read",
+          "mcp__claude_ai_Moduo__chat_list_channels",
+          "mcp__claude_ai_Moduo__chat_post",
+        ],
       },
       events: [
         {

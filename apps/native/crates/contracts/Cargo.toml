@@ -1,0 +1,15 @@
+[package]
+name = "moduo-contracts"
+description = "The Tasks vocabularies and rows, checked copies of supabase/functions/_shared/contracts/."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Civil dates for due days, the same pin as moduo-ui.
+jiff = "=1.0.3"
