@@ -17,9 +17,10 @@
 //   bun scripts/release/db-release.ts plan --base <ref> --head <ref>    read-only, no Supabase
 //   bun scripts/release/db-release.ts apply --base <ref> --head <ref>   GitHub Actions only
 //
-// `apply` needs SUPABASE_ACCESS_TOKEN (and SUPABASE_DB_PASSWORD for the push) and the Supabase
-// CLI 3 on PATH. Every prod call names the project with --remote=<ref>: CLI 3 sends an unmarked db
-// command to the local stack. Exit 0: done. 1: failed (the message names each mismatch). 2: usage.
+// `apply` needs SUPABASE_ACCESS_TOKEN (it must be able to write the database and deploy functions)
+// and the Supabase CLI 3 on PATH. Every prod call names the project with --remote=<ref>: CLI 3
+// sends an unmarked db command to the local stack, and with an explicit ref it mints a temporary
+// login role for the push (SUPABASE_DB_PASSWORD is ignored). Exit 0: done. 1: failed (the message names each mismatch). 2: usage.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

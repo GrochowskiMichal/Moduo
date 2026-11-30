@@ -112,9 +112,17 @@ jobs:
           SHA: ${{ steps.check.outputs.sha }}
           TAG: ${{ github.ref_name }}
         run: |
-          # The tag before this one (fetch-depth 0 has them all): what prod's functions were
-          # deployed from. Read-only: plan never calls Supabase.
-          BASE="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$TAG" "$SHA")"
+          # The commit production web serves: the last release whose supabase job got through
+          # (web waits for it), so a release that failed there is planned again. Without it, the
+          # tag before this one (fetch-depth 0 has them all). Read-only: plan never calls Supabase;
+          # which migrations are pending is read from prod by the supabase job itself.
+          live="$(curl -sf --max-time 20 https://app.moduo.app/config.json | jq -r '.build // empty' || true)"
+          if [ -n "$live" ] && git rev-parse --verify --quiet "$live^{commit}" > /dev/null &&
+            git merge-base --is-ancestor "$live" "$SHA"; then
+            BASE="$(git rev-parse "$live^{commit}")"
+          else
+            BASE="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude "$TAG" "$SHA")"
+          fi
           bun scripts/release/db-release.ts plan --base "$BASE" --head "$SHA"
 
   supabase:
@@ -130,9 +138,10 @@ jobs:
     environment: supabase-production
     permissions:
       contents: read
+    # The token alone: with --remote=<ref> the CLI mints a temporary login role for the push and
+    # ignores SUPABASE_DB_PASSWORD, so no database password is stored.
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

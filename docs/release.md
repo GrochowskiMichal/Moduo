@@ -22,7 +22,7 @@ Blocks land on the personal branch with a release note (`.changes/`, written by 
 
 ## 2. Database migrations
 
-**A release applies them** (since SF-2, 2026-11-30). When the diff since the previous `vX.Y.Z` tag adds a migration or changes a function, `release.yml`'s `supabase` job runs after `resolve` and before `web`, `mcp` and `desktop`. It runs in the GitHub environment **`supabase-production`**, so the run pauses until Mike or Maciej approves it (Actions → the release run → **Review deployments**). That approval is the person's OK for the prod write (rule 11): read the job's plan in the run summary first. A release with neither skips the job without asking, and the rest of the release goes on.
+**A release applies them** (since SF-2, 2026-11-30). When the diff since the commit production web serves (`app.moduo.app/config.json`, else the previous `vX.Y.Z` tag) adds a migration or changes a function, `release.yml`'s `supabase` job runs after `resolve` and before `web`, `mcp` and `desktop`. It runs in the GitHub environment **`supabase-production`**, so the run pauses until Mike or Maciej approves it (Actions → the release run → **Review deployments**). That approval is the person's OK for the prod write (rule 11): read the job's plan in the run summary first. A release with neither skips the job without asking, and the rest of the release goes on.
 
 What the job does (`scripts/release/db-release.ts apply`, every step against prod with `--remote=<ref>`):
 
@@ -35,7 +35,7 @@ What the job does (`scripts/release/db-release.ts apply`, every step against pro
 
 Steps 1–3 fail before anything is written. A failure after the push (verify, a function) leaves what was applied in place: read the job log, fix forward with a new release, or finish by hand below. `web`, `mcp` and `desktop` run only when the job succeeded or was skipped; a rejected approval stops the release there.
 
-**One-time setup (a person, in GitHub settings):** the environment `supabase-production` with deployment tags `v*` only, required reviewers Mike and Maciej, and the secrets `SUPABASE_ACCESS_TOKEN` (a token that can write the database and deploy functions) and `SUPABASE_DB_PASSWORD`. Without them the job fails before reading prod.
+**One-time setup (a person, in GitHub settings):** the environment `supabase-production` with deployment tags `v*` only, required reviewers Mike and Maciej, and the secret `SUPABASE_ACCESS_TOKEN` (a token that can write the database and deploy functions). No database password: with `--remote=<ref>` the CLI mints a temporary login role from the token and ignores `SUPABASE_DB_PASSWORD`. Without the token the job fails before reading prod.
 
 **Writing a migration** (still yours, before it lands):
 
@@ -51,7 +51,7 @@ Steps 1–3 fail before anything is written. A failure after the push (verify, a
 
 ## 3. Edge Functions
 
-The release's `supabase` job deploys them after the migrations (§2): every function whose files changed since the previous tag, every function that imports `_shared/` when `_shared/` changed, and all of them when `supabase/functions/deno.json` or `deno.lock` changed (test files don't count). **`moduo-mcp` goes first**, and `mcp.moduo.app`'s Worker (the `mcp` job) deploys only after the whole job succeeded: that job refuses while the function still names only its Supabase URL in discovery. The first failing deploy stops the job, naming the function.
+The release's `supabase` job deploys them after the migrations (§2): every function whose files changed since the commit production web serves (the same base as §2), every function that imports `_shared/` when `_shared/` changed, and all of them when `supabase/functions/deno.json` or `deno.lock` changed (test files don't count). **`moduo-mcp` goes first**, and `mcp.moduo.app`'s Worker (the `mcp` job) deploys only after the whole job succeeded: that job refuses while the function still names only its Supabase URL in discovery. The first failing deploy stops the job, naming the function.
 
 Each deploy is `supabase functions deploy <name> --remote=<ref> --use-api --yes` plus the flags its `[functions.<name>]` block in `supabase/config.toml` pins (`verify_jwt = false` → `--no-verify-jwt`, the import map). A function without a block there fails the job: add one (every function does its own auth, so `verify_jwt = false`, and `import_map = "./functions/deno.json"`, which the hosted bundler needs for `zod`).
 
