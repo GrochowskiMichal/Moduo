@@ -336,6 +336,9 @@ pub struct ImportHandle {
     pub progress: Rc<Cell<(usize, usize)>>,
     /// The outcome, once it's in.
     pub outcome: Rc<RefCell<Option<ImportOutcome>>>,
+    /// What Undo said once the run was undone (from the toast or the dialog): the dialog's Done
+    /// step shows it (`TaskImportDialog::undone`) instead of offering Undo again.
+    pub undone: Rc<RefCell<Option<String>>>,
 }
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
@@ -424,12 +427,15 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                         ProjectTarget::New => None,
                     }));
                     let label = done_lines(done, &names).remove(0);
-                    let (again, id) = (me.clone(), done.import_id.clone());
+                    let (again, id, undone) =
+                        (me.clone(), done.import_id.clone(), h.undone.clone());
                     ctx.notifier.undo_toast(
                         &label,
                         Box::new(move || {
                             async move {
-                                again.undo_import(&id).await;
+                                if let Some(said) = again.undo_import(&id).await {
+                                    *undone.borrow_mut() = Some(said);
+                                }
                             }
                             .boxed_local()
                         }),
@@ -445,9 +451,13 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     }
 
     /// "Undo this import": the whole run's tasks to Recently deleted (those changed since stay).
-    /// The sentence it said, or None when it didn't go through (said).
+    /// The sentence it said, or None when it didn't go through (said). Once undone, a second Undo
+    /// of the same run answers the same sentence and sends nothing.
     pub async fn undo_import(&self, import_id: &str) -> Option<String> {
         let ctx = &self.0;
+        if let Some(said) = ctx.undone_imports.borrow().get(import_id) {
+            return Some(said.clone());
+        }
         if ctx.edit_blocked() {
             return None;
         }
@@ -464,6 +474,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             Ok(row) => {
                 ctx.store.sync_now().await;
                 let said = undone_sentence(&UndoCounts::from_row(&row));
+                ctx.undone_imports
+                    .borrow_mut()
+                    .insert(import_id.to_string(), said.clone());
                 ctx.say(Toast::info(said.clone()));
                 Some(said)
             }

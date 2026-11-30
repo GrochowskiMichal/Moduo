@@ -198,3 +198,20 @@ fn pick_a_file_map_it_import_undo_the_import(cx: &mut TestAppContext) {
     assert_eq!(label(cx, h, "import-undone"), Some(said));
     assert!(!shown(cx, h, "import-undo"), "Undo is offered once");
 }
+
+/// The toast's Undo ran first: the Done step shows it undone and offers no second Undo.
+#[gpui::test]
+fn the_done_step_shows_an_undo_made_from_the_toast(cx: &mut TestAppContext) {
+    let (h, dialog, log) = mount(cx);
+    let done = ImportDone {
+        import_id: "run-1".into(),
+        ..ImportDone::default()
+    };
+    cx.update(|cx| dialog.update(cx, |d, cx| d.finished(Ok(done), vec![], cx)));
+    assert!(shown(cx, h, "import-undo"));
+    let said = "Moved 2 tasks to Recently deleted".to_string();
+    cx.update(|cx| dialog.update(cx, |d, cx| d.undone(Some(said.clone()), cx)));
+    assert_eq!(label(cx, h, "import-undone"), Some(said));
+    assert!(!shown(cx, h, "import-undo"));
+    assert!(log.borrow().is_empty(), "nothing asked of the app");
+}

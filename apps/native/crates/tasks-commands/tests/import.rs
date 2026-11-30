@@ -182,3 +182,69 @@ fn the_import_ops_are_the_engines_and_none_looks_people_up() {
         ]
     );
 }
+
+fn args_of(fake: &Fake, op: &str) -> Vec<serde_json::Value> {
+    fake.0
+        .import_ops
+        .borrow()
+        .iter()
+        .filter(|(name, _)| name == op)
+        .map(|(_, a)| a.clone())
+        .collect()
+}
+
+/// The ops' `p_*` names are the web runtime's (`runtime.web.agents.ts` :268-370): a rename fails here.
+#[tokio::test]
+async fn the_ops_carry_the_web_runtimes_argument_names() {
+    LocalSet::new()
+        .run_until(async {
+            let fake = Fake::new(vec![]);
+            let m = mount(&fake).await;
+            let (_, run) = m.cmds.start_import(plan(), ImportPeople::default(), ids(), None);
+            let done = run.await.unwrap();
+            m.cmds.undo_import(&done.import_id).await;
+            assert_eq!(
+                args_of(&fake, "imports_op_begin"),
+                [serde_json::json!({ "p_workspace_id": WS, "p_source": "linear", "p_label": "eng" })]
+            );
+            let first = &args_of(&fake, "tasks_op_create_with")[0];
+            let keys: Vec<_> = first.as_object().unwrap().keys().cloned().collect();
+            assert_eq!(keys.len(), 3, "{first}");
+            assert_eq!(first["p_workspace_id"], WS);
+            assert_eq!(first["p_with"], serde_json::json!({ "import_id": "run-1" }));
+            assert_eq!(first["p_task"]["title"], "Billing page");
+            assert_eq!(
+                first["p_task"]["imported_from"],
+                serde_json::json!({ "source": "linear", "key": "ENG-1" })
+            );
+            assert_eq!(
+                args_of(&fake, "imports_op_undo"),
+                [serde_json::json!({ "p_workspace_id": WS, "p_import_id": "run-1" })]
+            );
+        })
+        .await;
+}
+
+/// The toast's Undo and the dialog's "Undo this import" undo one run once: the second answers what
+/// the first said, sends nothing, and the handle tells the dialog it was undone.
+#[tokio::test]
+async fn an_import_is_undone_once_from_the_toast_or_the_dialog() {
+    LocalSet::new()
+        .run_until(async {
+            let fake = Fake::new(vec![]);
+            let m = mount(&fake).await;
+            let (handle, run) = m
+                .cmds
+                .start_import(plan(), ImportPeople::default(), ids(), None);
+            let done = run.await.unwrap();
+            assert_eq!(*handle.undone.borrow(), None);
+            m.said.take_undo(0)().await;
+            let said = "Moved 2 tasks to Recently deleted and 1 project".to_string();
+            assert_eq!(handle.undone.borrow().as_ref(), Some(&said));
+            // The dialog's Undo afterwards.
+            assert_eq!(m.cmds.undo_import(&done.import_id).await, Some(said));
+            assert_eq!(args_of(&fake, "imports_op_undo").len(), 1);
+            assert_eq!(m.said.toasts.borrow().len(), 1, "said once");
+        })
+        .await;
+}

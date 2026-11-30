@@ -74,6 +74,9 @@ pub(crate) struct Ctx<S: TasksServer, C: CommandServer> {
     pub chains: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
     /// Each running Focus timer's start, by task (`start_timer`).
     pub timers: RefCell<HashMap<String, jiff::Timestamp>>,
+    /// Imports undone here, by id, with what their Undo said: a second Undo (the toast's and the
+    /// dialog's) answers that, never a second op.
+    pub undone_imports: RefCell<HashMap<String, String>>,
 }
 
 /// The commands. Cheap to clone: an Undo keeps a clone and runs the commands when pressed.
@@ -99,6 +102,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             tz: ctx.tz,
             chains: RefCell::default(),
             timers: RefCell::default(),
+            undone_imports: RefCell::default(),
         }))
     }
 
