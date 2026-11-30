@@ -5,8 +5,10 @@ import {
   ABOUT_RUNTIME_LINE,
   ABOUT_STORAGE_LINE,
   ABOUT_TAGLINE,
+  aboutVersionLines,
   APP_VERSION,
   desktopDownloads,
+  minBuildCurrentVersion,
   resolveAppEnvironment,
   resolveDesktopChannel,
   versionLabel,
@@ -101,5 +103,30 @@ describe("resolveAppEnvironment (analytics' and feature flags' `environment`)", 
     expect(resolveAppEnvironment(null, "app.localhost")).toBe("development");
     expect(resolveAppEnvironment(null, "moduo-git-x.vercel.app")).toBe("preview");
     expect(resolveAppEnvironment(null, "")).toBe("preview");
+  });
+});
+
+// SF-5 (AC13): with OTA UI bundles the desktop app's shell and UI can differ, so About shows both.
+describe("shows shell and UI versions", () => {
+  it("desktop: the app (native shell) version and the UI build", () => {
+    expect(
+      aboutVersionLines({ desktop: true, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([
+      { label: "App", value: "1.3.0" },
+      { label: "UI", value: "1.4.0 · build abc1234" },
+    ]);
+  });
+
+  it("desktop before the shell version is known, and web: one line", () => {
+    expect(
+      aboutVersionLines({ desktop: true, shell: null, ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+    expect(
+      aboutVersionLines({ desktop: false, shell: "1.3.0", ui: "1.4.0", build: "abc1234" }),
+    ).toEqual([{ label: "Version", value: "1.4.0 · build abc1234" }]);
+  });
+
+  it("min_build compares the UI's version, not the shell's", () => {
+    expect(minBuildCurrentVersion()).toBe(APP_VERSION);
   });
 });

@@ -41,10 +41,9 @@ impl CompletionRecord {
     /// - `Err(Rejection::FilesMissing)` when a listed file is missing, isn't a
     ///   regular file, or its size differs from the record.
     pub fn check(&self, site: &Path) -> Result<(), Rejection> {
-        let plain = |p: &str| {
-            !p.contains(['\\', '\0']) && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
-        };
-        if !self.files.iter().any(|f| f.path == "index.html") || !self.files.iter().all(|f| plain(&f.path)) {
+        if !self.files.iter().any(|f| f.path == "index.html")
+            || !self.files.iter().all(|f| is_plain_path(&f.path))
+        {
             return Err(Rejection::ExtractionIncomplete);
         }
         for f in &self.files {
@@ -55,6 +54,13 @@ impl CompletionRecord {
         }
         Ok(())
     }
+}
+
+/// A plain relative `/`-separated path: not empty, no `.` or `..` or empty
+/// segment (so not absolute), no backslash and no NUL. The completion record
+/// and the unpacker (`install::extract`) hold bundle paths to it.
+pub fn is_plain_path(p: &str) -> bool {
+    !p.contains(['\\', '\0']) && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
 #[cfg(test)]

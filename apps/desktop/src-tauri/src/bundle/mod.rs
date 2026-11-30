@@ -26,11 +26,13 @@
 pub mod channel;
 pub mod completion;
 pub mod host;
+pub mod install;
 pub mod keys;
 pub mod manifest;
 pub mod resolver;
 pub mod startup;
 pub mod state;
+pub mod verify;
 
 pub use channel::Channel;
 
