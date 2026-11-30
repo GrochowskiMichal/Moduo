@@ -1,6 +1,5 @@
 //! The List's groups, folds and subtask expansion (NT-18), apart from the host in `list.rs`.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use moduo_tasks_core::folds::FoldChoices;
@@ -8,7 +7,6 @@ use moduo_tasks_core::GroupBy;
 use moduo_ui::gpui::{App, Context, Window};
 
 use super::TaskList;
-use crate::facts::RowFacts;
 use crate::layout::{layout, Item, LayoutInput};
 
 impl TaskList {
@@ -49,16 +47,13 @@ impl TaskList {
     }
 
     pub(super) fn relayout(&mut self) {
-        let facts: HashMap<String, Rc<RowFacts>> = self
-            .kept
-            .iter()
-            .map(|(id, k)| (id.clone(), k.facts.clone()))
-            .collect();
+        let kept = &self.kept;
+        let facts = |id: &str| kept.get(id).map(|k| k.facts.clone());
         let by = self.effective_group_by();
         let grouped = !(self.groups.len() == 1
             && self.groups[0].key == "all"
             && self.groups[0].label.is_empty());
-        self.items = Rc::new(layout(&LayoutInput {
+        let items = layout(&LayoutInput {
             groups: &self.groups,
             grouped,
             status_grouping: by == GroupBy::Status,
@@ -69,7 +64,8 @@ impl TaskList {
             expanded: &self.expanded,
             open_backlogs: &self.open_backlogs,
             cursor: self.cursor.as_deref(),
-        }));
+        });
+        self.items = Rc::new(items);
     }
 
     pub(super) fn toggle_fold(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {

@@ -280,3 +280,67 @@ fn a_column_with_400_cards_builds_only_what_is_visible(cx: &mut TestAppContext) 
     let built = board.read_with(cx, |b, _| b.cards_built());
     assert!(built < 120, "built {built} of 400 cards");
 }
+
+fn bounds(
+    cx: &mut TestAppContext,
+    h: AnyWindowHandle,
+    id: &str,
+) -> Option<gpui::Bounds<gpui::Pixels>> {
+    let id = gpui::SharedString::from(id.to_string());
+    cx.update_window(h, |_, w, cx| {
+        w.render_frame(cx);
+        w.try_find(id).filter(|n| n.visible()).map(|n| n.bounds())
+    })
+    .unwrap()
+}
+
+/// NT-58 (AC8 its part): the cursor's card scrolls into its column's view as the List's row does,
+/// and a wheel scroll the person makes afterwards is not pulled back to the cursor.
+#[gpui::test]
+fn two_hundred_down_presses_keep_the_cursors_card_on_screen(cx: &mut TestAppContext) {
+    let tasks: Vec<Task> = (0..400)
+        .map(|i| card(&format!("t{i}"), &format!("{i:05}"), "s-todo"))
+        .collect();
+    let (h, _board, seen) = mount(cx, tasks);
+    let stack = "colcell-s-todo-stack";
+    act(cx, h, |w, cx| w.click("card-t0", cx));
+    assert_eq!(seen.borrow().cursor.as_deref(), Some("t0"));
+    for i in 1..=200 {
+        press(cx, h, "down");
+        let want = format!("t{i}");
+        assert_eq!(seen.borrow().cursor.as_deref(), Some(want.as_str()));
+        let view = bounds(cx, h, stack).expect("the column's view");
+        let card = bounds(cx, h, &format!("card-{want}"))
+            .unwrap_or_else(|| panic!("press {i}: the cursor's card {want} is not on screen"));
+        assert!(
+            card.top() >= view.top() - px(1.) && card.bottom() <= view.bottom() + px(1.),
+            "press {i}: card {want} at {:?} is outside the column's view {:?}",
+            card,
+            view
+        );
+    }
+    assert!(
+        bounds(cx, h, "card-t0").is_none(),
+        "the column scrolled down with the cursor"
+    );
+
+    // A wheel scroll back to the top stays there: the follow happens per cursor move, not per frame.
+    act(cx, h, |w, cx| {
+        w.scroll(
+            stack,
+            gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(1_000_000.))),
+            cx,
+        )
+    });
+    for _ in 0..3 {
+        act(cx, h, |_, _| {});
+    }
+    assert!(
+        bounds(cx, h, "card-t0").is_some(),
+        "the wheel took the column to the top"
+    );
+    assert!(
+        bounds(cx, h, "card-t200").is_none(),
+        "and the cursor's card did not pull it back"
+    );
+}
