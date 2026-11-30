@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 
 import { isRevokedSignIn } from "../features/calendar/hooks/use-calendar-sync";
 
-const h = rs.hoisted(() => ({ invoke: rs.fn(async () => undefined as unknown) }));
+const h = rs.hoisted(() => ({
+  invoke: rs.fn(async (_cmd: string, _args?: Record<string, unknown>) => undefined as unknown),
+}));
 rs.mock("@tauri-apps/api/core", () => ({ invoke: h.invoke }));
 
 import { tauriRuntime } from "./runtime.tauri";
@@ -230,10 +232,7 @@ describe("desktop Google reads (EB-2)", () => {
     });
 
     expect(h.invoke.mock.calls).toEqual([
-      [
-        "calendar_outlook_events_sync",
-        { accountId: "outlook:jo@example.com", ...WINDOW },
-      ],
+      ["calendar_outlook_events_sync", { accountId: "outlook:jo@example.com", ...WINDOW }],
       [
         "calendar_caldav_events_sync",
         {

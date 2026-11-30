@@ -61,16 +61,35 @@ function sentenceFor(reason: string): string {
   return FUNCTION_ERRORS[reason] ?? reason;
 }
 
+/**
+ * A refusal from calendar-google-web. `message` is the sentence for a toast;
+ * `reason` is the function's own code (`google_reauth`, `google_not_connected`),
+ * or "" when it never answered (offline, a relay error).
+ */
+export class GoogleFunctionError extends Error {
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.name = "GoogleFunctionError";
+    this.reason = reason;
+  }
+}
+
 async function invoke(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { data, error } = await supabaseClient.functions.invoke("calendar-google-web", { body });
   if (error) {
-    throw new Error(
-      sentenceFor(await readFunctionError(error)) || "Google Calendar is unavailable.",
+    // Only an answer from the function carries its code; a fetch that never got
+    // one (offline) has a transport message, which is not a reason.
+    const answered = (error as { context?: unknown }).context instanceof Response;
+    const reason = await readFunctionError(error);
+    throw new GoogleFunctionError(
+      answered ? reason : "",
+      sentenceFor(reason) || "Google Calendar is unavailable.",
     );
   }
   const payload = (data ?? {}) as Record<string, unknown>;
   if (typeof payload.error === "string" && payload.error.length > 0) {
-    throw new Error(sentenceFor(payload.error));
+    throw new GoogleFunctionError(payload.error, sentenceFor(payload.error));
   }
   return payload;
 }
