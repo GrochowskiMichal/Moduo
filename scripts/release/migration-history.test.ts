@@ -1,7 +1,6 @@
 // Contract tests for SF-1 (specs/ship-fast.md): the one-time repair of prod's
 // migration history and the drift check SF-2's release job runs before a push.
 import { describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,8 +12,8 @@ import {
   fingerprint,
   parseRepoFile,
   planRepair,
-  renderRepairSql,
   type ProdRow,
+  renderRepairSql,
   type RepoFile,
 } from "./migration-history.ts";
 
@@ -187,21 +186,22 @@ describe("checkDrift", () => {
     const prodFile = path.join(dir, "prod.json");
     fs.writeFileSync(
       prodFile,
-      JSON.stringify([prodRow("20261020120000", "same"), prodRow("20261201000000", "from_the_editor")]),
+      JSON.stringify([
+        prodRow("20261020120000", "same"),
+        prodRow("20261201000000", "from_the_editor"),
+      ]),
     );
 
     const script = path.join(import.meta.dir, "migration-history.ts");
     const run = (prod: string) =>
-      spawnSync("bun", [script, "check", "--prod", prod, "--migrations", migrations], {
-        encoding: "utf8",
-      });
+      Bun.spawnSync(["bun", script, "check", "--prod", prod, "--migrations", migrations]);
 
     const bad = run(prodFile);
-    expect(bad.status).not.toBe(0);
-    expect(`${bad.stdout}${bad.stderr}`).toContain("20261201000000");
+    expect(bad.exitCode).not.toBe(0);
+    expect(`${bad.stdout.toString()}${bad.stderr.toString()}`).toContain("20261201000000");
 
     fs.writeFileSync(prodFile, JSON.stringify([prodRow("20261020120000", "same")]));
-    expect(run(prodFile).status).toBe(0);
+    expect(run(prodFile).exitCode).toBe(0);
   });
 });
 

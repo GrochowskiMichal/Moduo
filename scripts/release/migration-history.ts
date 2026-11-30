@@ -35,6 +35,20 @@ export function parseRepoFile(fileName: string): RepoFile {
   return { version: m[1], name: m[2] };
 }
 
+/** Where a repo file stands against prod: on it under its own version or another, not yet, or unknown. */
+function classify(
+  f: RepoFile,
+  prodVersions: Set<string>,
+  prodNames: Set<string>,
+  checks: Record<string, boolean>,
+): "applied" | "renamed" | "pending" | Check {
+  if (prodVersions.has(f.version)) return "applied";
+  if (prodNames.has(f.name)) return "renamed";
+  if (f.version >= CUTOFF) return "pending";
+  if (checks[f.name] === true) return "pass";
+  return checks[f.name] === false ? "fail" : "missing";
+}
+
 export function planRepair({
   prod,
   repo,
@@ -57,24 +71,15 @@ export function planRepair({
   };
   const left = new Set<string>();
   for (const f of repo) {
-    if (prodVersions.has(f.version)) continue;
-    if (prodNames.has(f.name)) plan.insert.push(f);
-    else if (f.version >= CUTOFF) (plan.pending.push(f), left.add(f.version));
-    else {
-      const check: Check =
-        checks[f.name] === true
-          ? "pass"
-          : checks[f.name] === false
-            ? "fail"
-            : "missing";
-      plan.unmatched.push({ file: f, check });
-      if (check === "pass") plan.insert.push(f);
-      else (left.add(f.version), (plan.ready = false));
-    }
+    const kind = classify(f, prodVersions, prodNames, checks);
+    if (kind === "applied") continue;
+    if (kind === "pending") plan.pending.push(f);
+    if (kind !== "renamed" && kind !== "pending") plan.unmatched.push({ file: f, check: kind });
+    if (kind === "renamed" || kind === "pass") plan.insert.push(f);
+    else left.add(f.version);
   }
-  plan.remove = prod
-    .filter((r) => !repoVersions.has(r.version))
-    .map((r) => r.version);
+  plan.ready = plan.unmatched.every((u) => u.check === "pass");
+  plan.remove = prod.filter((r) => !repoVersions.has(r.version)).map((r) => r.version);
   plan.expectedVersions = [...repoVersions].filter((v) => !left.has(v)).sort();
   return plan;
 }
@@ -108,15 +113,11 @@ end $$;`,
     `create table ${t}_pre_sf1 as table ${t};`,
   ];
   if (plan.remove.length)
-    sql.push(
-      `delete from ${t} where version in (${plan.remove.map(q).join(", ")});`,
-    );
+    sql.push(`delete from ${t} where version in (${plan.remove.map(q).join(", ")});`);
   if (plan.insert.length)
     sql.push(
       `insert into ${t} (version, name, statements) values\n` +
-        plan.insert
-          .map((f) => `  (${q(f.version)}, ${q(f.name)}, ARRAY[]::text[])`)
-          .join(",\n") +
+        plan.insert.map((f) => `  (${q(f.version)}, ${q(f.name)}, ARRAY[]::text[])`).join(",\n") +
         ";",
     );
   sql.push(
@@ -174,14 +175,11 @@ if (import.meta.main) {
   }
   const plan = planRepair({ prod, repo, checks });
   if (cmd === "plan") {
-    console.log(
-      `remove: ${plan.remove.length}\n${plan.remove.map((v) => `  ${v}`).join("\n")}`,
-    );
+    console.log(`remove: ${plan.remove.length}\n${plan.remove.map((v) => `  ${v}`).join("\n")}`);
     console.log(`insert: ${plan.insert.length}\n${list(plan.insert)}`);
     console.log(`pending: ${plan.pending.length}\n${list(plan.pending)}`);
     console.log(`unmatched: ${plan.unmatched.length}`);
-    for (const u of plan.unmatched)
-      console.log(`  ${u.file.version} ${u.file.name}: ${u.check}`);
+    for (const u of plan.unmatched) console.log(`  ${u.file.version} ${u.file.name}: ${u.check}`);
     for (const u of plan.unmatched.filter((u) => u.check !== "pass"))
       console.log(
         `run for ${u.file.name}: ${CATALOG_CHECKS[u.file.name] ?? "(no probe: check by hand)"}`,
