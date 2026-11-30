@@ -6,21 +6,24 @@
 //! therefore managed on the builder (`.manage(BundleHost::default())`) and
 //! starts itself on first use, from whichever comes first: a request or setup.
 //! Startup does file I/O, so it never runs on the main thread: the protocol
-//! handler answers from a blocking task.
+//! handler answers from a blocking task, and setup starts it from one too.
 //!
 //! What the handler must keep from Tauri's own (`tauri::protocol::tauri`, which
 //! is private): the `Content-Type` (the built-in asset's MIME type; for OTA
 //! files, `tauri::utils::mime_type::MimeType::parse`), the built-in asset's
 //! `Content-Security-Policy` header when it has one, and
 //! `Access-Control-Allow-Origin` set to the window origin (`tauri://localhost`,
-//! or `http://tauri.localhost` on Windows). It never serves outside a bundle's
-//! `site/` directory ([`super::resolver::AssetPath`]).
+//! or `http(s)://tauri.localhost` on Windows), and the headers configured in
+//! `app.security.headers`. It never serves outside a bundle's `site/` directory:
+//! [`super::resolver::AssetPath`] refuses escapes, and a file reached through a
+//! symlink that leaves `site/` is refused too.
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-use tauri::http::{header, Response, StatusCode};
+use tauri::http::{header, Response, StatusCode, Uri};
+use tauri::utils::config::HeaderAddition;
 use tauri::{AppHandle, Manager, Runtime, UriSchemeContext, UriSchemeResponder};
 
 use super::manifest::BuiltinManifest;
@@ -30,10 +33,15 @@ use super::state::{self, BundleState};
 use super::{keys, Channel};
 use crate::native_api::NATIVE_API;
 
-#[cfg(windows)]
-const ORIGIN: &str = "http://tauri.localhost";
-#[cfg(not(windows))]
-const ORIGIN: &str = "tauri://localhost";
+/// The window origin, as Tauri's own handler sends it: `tauri://localhost`, or
+/// `http(s)://tauri.localhost` where the webview maps the scheme to http(s).
+fn origin(uri: &Uri) -> &'static str {
+    match uri.scheme_str() {
+        Some("https") => "https://tauri.localhost",
+        Some("http") => "http://tauri.localhost",
+        _ => "tauri://localhost",
+    }
+}
 
 /// Managed state behind the scheme handler and `bundle_ack`.
 #[derive(Default)]
@@ -118,17 +126,24 @@ impl BundleHost {
             native_api: NATIVE_API,
             inspect: &inspect,
         };
-        let mut live = started.live();
-        let Some(revert) = startup::revert_after_missed_ack(&live.state, &live.bad, build, &env)
-        else {
+        // Inspecting stats every file of the previous build: do it without the lock,
+        // then apply only if nothing changed meanwhile (an ack that just landed).
+        let (state, bad) = {
+            let live = started.live();
+            (live.state.clone(), live.bad.clone())
+        };
+        let Some(revert) = startup::revert_after_missed_ack(&state, &bad, build, &env) else {
             return;
         };
+        let mut live = started.live();
+        if live.state != state || live.bad != bad {
+            return;
+        }
         eprintln!("[bundle] build {build} never acknowledged; reverting");
         persist(dir, &revert.state, &revert.bad);
-        live.routes = Routes {
-            active: source(dir, revert.serve),
-            fallback: Some(source(dir, Some(build))),
-        };
+        // No fallback: the page reloads at once, and the bad build must not answer
+        // any request again.
+        live.routes = Routes { active: source(dir, revert.serve), fallback: None };
         live.state = revert.state;
         live.bad = revert.bad;
         drop(live);
@@ -231,7 +246,8 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Started {
     for (build, why) in &out.rejections {
         eprintln!("[bundle] build {build} not served: {why:?}");
     }
-    if !persist(&dir, &out.state, &out.bad) {
+    let changed = out.state != state || out.bad != bad;
+    if changed && !persist(&dir, &out.state, &out.bad) {
         return started;
     }
     for build in &out.remove {
@@ -241,7 +257,10 @@ fn start<R: Runtime>(app: &AppHandle<R>) -> Started {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(super::ACK_TIMEOUT).await;
-            app.state::<BundleHost>().missed_ack(&app, build);
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                app.state::<BundleHost>().missed_ack(&app, build);
+            })
+            .await;
         });
     }
     started.live = Mutex::new(Live {
@@ -265,19 +284,23 @@ pub fn protocol<R: Runtime>(
 ) {
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        responder.respond(serve(&app, request.uri().path()));
+        responder.respond(serve(&app, request.uri()));
     });
 }
 
-fn serve<R: Runtime>(app: &AppHandle<R>, uri_path: &str) -> Response<Vec<u8>> {
+fn serve<R: Runtime>(app: &AppHandle<R>, uri: &Uri) -> Response<Vec<u8>> {
     let started = app.state::<BundleHost>().inner().started(app);
     let routes = started.live().routes.clone();
-    let resolution = match AssetPath::parse(uri_path) {
+    let resolution = match AssetPath::parse(uri.path()) {
         Some(path) => resolve(&routes, &path, &started.embedded),
         None => Resolution::NotFound,
     };
     let (bytes, mime, csp) = match resolution {
         Resolution::NotFound => return status(StatusCode::NOT_FOUND),
+        Resolution::Ota(file) if !inside_a_site(&file, &routes) => {
+            eprintln!("[bundle] refused {}: it leaves the bundle", file.display());
+            return status(StatusCode::NOT_FOUND);
+        }
         Resolution::Ota(file) => match std::fs::read(&file) {
             Ok(bytes) => {
                 let mime =
@@ -302,14 +325,31 @@ fn serve<R: Runtime>(app: &AppHandle<R>, uri_path: &str) -> Response<Vec<u8>> {
         },
     };
     let mut response = Response::builder()
+        .add_configured_headers(app.config().app.security.headers.as_ref())
         .header(header::CONTENT_TYPE, mime)
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN);
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin(uri));
     if let Some(csp) = csp {
         response = response.header(header::CONTENT_SECURITY_POLICY, csp);
     }
     response
         .body(bytes)
         .unwrap_or_else(|_| status(StatusCode::INTERNAL_SERVER_ERROR))
+}
+
+/// True when `file`, with every symlink resolved, is still inside the `site/`
+/// directory of the routes' OTA source it was resolved under.
+fn inside_a_site(file: &Path, routes: &Routes) -> bool {
+    [Some(&routes.active), routes.fallback.as_ref()]
+        .into_iter()
+        .flatten()
+        .filter_map(|source| match source {
+            Source::Ota { root, .. } if file.starts_with(root) => Some(root),
+            _ => None,
+        })
+        .any(|root| match (std::fs::canonicalize(file), std::fs::canonicalize(root)) {
+            (Ok(file), Ok(root)) => file.starts_with(root),
+            _ => false,
+        })
 }
 
 fn status(code: StatusCode) -> Response<Vec<u8>> {

@@ -31,6 +31,13 @@ impl Routes {
     }
 }
 
+/// Extensions the web build emits or serves as files.
+const FILE_EXTENSIONS: &[&str] = &[
+    "js", "mjs", "cjs", "css", "map", "json", "webmanifest", "html", "htm", "txt", "xml",
+    "ico", "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "woff", "woff2", "ttf", "otf",
+    "eot", "wasm", "mp3", "mp4", "webm", "wav", "ogg", "pdf", "md",
+];
+
 /// A request path made safe to join under a bundle root: percent-decoded,
 /// relative, `/`-separated, never empty.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -70,12 +77,18 @@ impl AssetPath {
         self.0 == "index.html"
     }
 
-    /// True when the last segment has a file extension (`app.1a2b.js`), so it
-    /// names a file rather than a client-side route (`tasks`, `notes/today`).
-    /// A leading dot alone (`.well-known`) is not an extension.
+    /// True when the last segment ends in a web file extension (`app.1a2b.js`,
+    /// `manifest.webmanifest`), so it names a file rather than a client-side
+    /// route (`tasks`, `notes/today`). Only known extensions count: a route
+    /// whose last segment has a dot (`/book/jane.doe`) still gets `index.html`,
+    /// as it did under Tauri's own handler. A leading dot alone (`.well-known`)
+    /// is not an extension.
     pub fn has_extension(&self) -> bool {
         let name = self.0.rsplit('/').next().unwrap_or_default();
-        matches!(name.rfind('.'), Some(i) if i > 0)
+        match name.rfind('.') {
+            Some(i) if i > 0 => FILE_EXTENSIONS.contains(&name[i + 1..].to_ascii_lowercase().as_str()),
+            _ => false,
+        }
     }
 
     /// The file under `root`.

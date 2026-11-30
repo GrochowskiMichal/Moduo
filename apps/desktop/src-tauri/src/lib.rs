@@ -435,7 +435,11 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            app.state::<bundle::host::BundleHost>().ensure_started(app.handle());
+            // Off the main thread: startup reads and checks the bundle directories.
+            let bundle_app = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                bundle_app.state::<bundle::host::BundleHost>().ensure_started(&bundle_app);
+            });
             // The updater is registered here, not on the builder, because it sends this
             // install's id (for staged rollouts) and the id lives in the app data folder.
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
