@@ -36,7 +36,14 @@ import {
   bookingOrigin,
   CANONICAL_BOOKING_ORIGIN,
 } from "../_shared/app-origin.ts";
-import { busyFromHostEvents, readHostEvents } from "../_shared/booking-busy.ts";
+import {
+  busyFromHostEvents,
+  busyIds,
+  CalendarRefusedError,
+  hostCalendarGate,
+  intersectDates,
+  readHostEvents,
+} from "../_shared/booking-busy.ts";
 import { sessionBusyIntervals, TASKS_BUSY_ID } from "../_shared/booking-sessions.ts";
 import { clientIp } from "../_shared/client-ip.ts";
 import { escapeHtml, singleLine } from "../_shared/escape.ts";
@@ -173,11 +180,6 @@ async function bookingGate(
   return error.code === "PGRST202" ? "ok" : "error";
 }
 
-function busyIds(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return ["moduo", TASKS_BUSY_ID];
-  return raw.filter((id): id is string => typeof id === "string" && id.length > 0);
-}
-
 async function loadLink(db: SupabaseClient, slug: string): Promise<LinkRow | null> {
   const res = await db
     .from("exposed_slot_links")
@@ -210,15 +212,16 @@ async function offerOpenSlots(
   link: LinkRow,
   found: LoadedOffer<LinkRow>,
   now: Date,
-  access: { accessToken: string } | null,
+  access: GoogleAccess | null,
 ): Promise<Date[] | null> {
   const slots = offerSlots(found.offer, found.times, now);
   if (slots.length === 0) return slots;
   const last = new Date(Math.max(...found.times.map((t) => Date.parse(t.end_at))));
   try {
-    const busy = await busyIntervals(db, link, now, last, access?.accessToken ?? null);
+    const busy = await busyIntervals(db, link, now, last, access);
     return freeOfferSlots(slots, found.offer.duration_minutes, busy, found.times);
   } catch (err) {
+    if (err instanceof CalendarRefusedError) throw err;
     console.error("[booking-public] offer availability read failed:", err);
     return null;
   }
@@ -232,10 +235,9 @@ function offerClosed(found: LoadedOffer<LinkRow>, action: string, base: object):
   return json({ ...base, slots: [], offer: { status } });
 }
 
-async function googleAccess(
-  db: SupabaseClient,
-  userId: string,
-): Promise<{ accessToken: string; email: string | null } | null> {
+type GoogleAccess = { accessToken: string; email: string | null };
+
+async function googleAccess(db: SupabaseClient, userId: string): Promise<GoogleAccess | null> {
   if (!ENC || GOOGLE_CLIENTS.length === 0) return null;
   const row = await db
     .from("user_integrations")
@@ -261,9 +263,24 @@ async function busyIntervals(
   link: LinkRow,
   from: Date,
   to: Date,
-  accessToken: string | null,
+  google: GoogleAccess | null,
 ): Promise<Interval[]> {
   const ids = new Set(busyIds(link.busy_calendar_ids));
+  // A stale counted calendar refuses the booking (hostCalendarGate).
+  const accounts = db
+    .from("calendar_accounts")
+    .select("id, provider, external_id, status, last_sync_at")
+    .eq("workspace_id", link.workspace_id ?? "")
+    .eq("owner_id", link.owner_user_id)
+    .is("deleted_at", null);
+  const live = await hostCalendarGate(
+    () => accounts,
+    ids,
+    google && {
+      email: google.email,
+      read: () => googleFreeBusy(google.accessToken, from.toISOString(), to.toISOString()),
+    },
+  );
   // PERM-0: only the host's own calendar decides their availability (a
   // teammate's events must neither block slots nor be inferable here), with
   // repeats expanded over the window on the server. A day either side, so an
@@ -308,21 +325,8 @@ async function busyIntervals(
     });
   }
 
-  if (accessToken && link.workspace_id) {
-    const accounts = await db
-      .from("calendar_accounts")
-      .select("id, provider")
-      .eq("workspace_id", link.workspace_id)
-      .is("deleted_at", null);
-    const wantsGoogle = (accounts.data ?? []).some(
-      (account) => account.provider === "google" && ids.has(String(account.id)),
-    );
-    if (wantsGoogle) {
-      const live = await googleFreeBusy(accessToken, from.toISOString(), to.toISOString());
-      for (const block of live) {
-        intervals.push({ start: new Date(block.start), end: new Date(block.end) });
-      }
-    }
+  for (const block of live ?? []) {
+    intervals.push({ start: new Date(block.start), end: new Date(block.end) });
   }
   return intervals;
 }
@@ -349,15 +353,31 @@ async function googleMirrorAccount(
   return row ? { id: String(row.id), calendarId: primary } : null;
 }
 
-function intersectDates(lists: Date[][]): Date[] {
-  if (lists.length === 0) return [];
-  const key = (d: Date) => d.toISOString();
-  let set = new Set(lists[0].map(key));
-  for (const list of lists.slice(1)) {
-    const next = new Set(list.map(key));
-    set = new Set([...set].filter((iso) => next.has(iso)));
+/** The link's open times: preview, an offer's times and book all pass this one gate. */
+async function availability(
+  db: SupabaseClient,
+  link: LinkRow,
+  found: LoadedOffer<LinkRow> | null,
+  span: { now: Date; end: Date; access: GoogleAccess | null },
+  action: string,
+  base: object,
+): Promise<Date[] | "paused" | Response> {
+  try {
+    const open = found
+      ? await offerOpenSlots(db, link, found, span.now, span.access)
+      : await collectiveOpenSlots(db, link, span.now, span.end);
+    // A busy read that failed answers "can't check times", never every slot free.
+    return open ?? json({ error: "unavailable" }, 503);
+  } catch (err) {
+    if (!(err instanceof CalendarRefusedError)) {
+      console.error("[booking-public] availability read failed:", err);
+      return json({ error: "unavailable" }, 503);
+    }
+    console.warn("[booking-public] calendar not current:", link.id, err.accountId, err.reason);
+    if (action === "book") return json({ error: "calendar_unavailable" }, 409);
+    const offer = found && { offer: { status: "open" } };
+    return json({ ...base, calendarUnavailable: true, slots: [], ...offer });
   }
-  return [...set].map((iso) => new Date(iso)).sort((a, b) => a.getTime() - b.getTime());
 }
 
 async function collectiveOpenSlots(
@@ -376,13 +396,7 @@ async function collectiveOpenSlots(
   const lists: Date[][] = [];
   for (const person of people) {
     const access = await googleAccess(db, person).catch(() => null);
-    const busy = await busyIntervals(
-      db,
-      { ...link, owner_user_id: person },
-      now,
-      horizonEnd,
-      access?.accessToken ?? null,
-    );
+    const busy = await busyIntervals(db, { ...link, owner_user_id: person }, now, horizonEnd, access);
     lists.push(openSlots({ ...link, owner_user_id: person }, busy, now));
   }
   return intersectDates(lists);
@@ -671,14 +685,10 @@ Deno.serve(async (req: Request) => {
     if (action === "book") return json({ error: "host_unavailable" }, 409);
     return json({ ...publicLink(link, host, video), slots: [] });
   }
-  // A busy read that failed answers "can't check times", never every slot free.
-  const collective = found
-    ? await offerOpenSlots(db, link, found, now, access)
-    : await collectiveOpenSlots(db, link, now, horizonEnd).catch((err: unknown) => {
-        console.error("[booking-public] availability read failed:", err);
-        return null;
-      });
-  if (collective === null) return json({ error: "unavailable" }, 503);
+  const span = { now, end: horizonEnd, access };
+  const base = publicLink(link, host, video);
+  const collective = await availability(db, link, found, span, action, base);
+  if (collective instanceof Response) return collective;
   if (collective === "paused") {
     if (action === "book") return json({ error: "paused" }, 409);
     return json({ ...publicLink(link, host, video), paused: true, slots: [] });

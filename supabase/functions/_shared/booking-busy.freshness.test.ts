@@ -12,6 +12,7 @@ import {
   calendarUse,
   checkHostCalendars,
   googleLiveCovered,
+  hostCalendarGate,
   STALE_AVAILABILITY_WINDOW_MS,
 } from "./booking-busy.ts";
 
@@ -160,5 +161,42 @@ describe("googleLiveCovered · what a primary freeBusy read vouches for", () => 
 
   it("covers nothing without a read (no token, or freeBusy failed)", () => {
     expect(googleLiveCovered([primary, login], null).size).toBe(0);
+  });
+});
+
+describe("hostCalendarGate · the reads behind the gate", () => {
+  const stalePrimary = account({
+    id: "g-1",
+    provider: "google",
+    external_id: "google:host@example.com:host@example.com",
+    last_sync_at: minutesAgo(3000),
+  });
+  const read = (data: unknown, error: { message: string } | null = null) => () =>
+    Promise.resolve({ data, error });
+  const busy = [{ start: "2030-03-05T13:00:00Z", end: "2030-03-05T14:00:00Z" }];
+  const ids = new Set(["g-1"]);
+
+  it("serves a stale Google primary freeBusy read live, and returns the live blocks", async () => {
+    const google = { email: "host@example.com", read: () => Promise.resolve(busy) };
+    expect(await hostCalendarGate(read([stalePrimary]), ids, google, NOW)).toEqual(busy);
+  });
+
+  it("refuses the same calendar when freeBusy failed", async () => {
+    const google = { email: "host@example.com", read: () => Promise.resolve(null) };
+    const err = await hostCalendarGate(read([stalePrimary]), ids, google, NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CalendarRefusedError);
+  });
+
+  it("refuses it when there is no Google token", async () => {
+    const err = await hostCalendarGate(read([stalePrimary]), ids, null, NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CalendarRefusedError);
+  });
+
+  it("throws, never serves, when the accounts can't be read", async () => {
+    const err = await hostCalendarGate(read(null, { message: "boom" }), ids, null, NOW).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(CalendarRefusedError);
   });
 });
