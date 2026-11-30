@@ -9,6 +9,12 @@
 -- shared with A one by one, 100 in A's own Inbox. Whole reads run once to
 -- warm up, then 20 times timed; point reads of 200 random tasks run once to
 -- warm up, then timed. Everything as A, through the role the app uses.
+--
+-- RLS-2 (AC3, AC4): the child tables hang off the same 10,000 tasks. One
+-- completion (O's), one session (A's) and one waiting line per task; a
+-- relation from every odd task to the next; a reminder and a time entry per
+-- task, alternating between A's and O's. Each table is read whole the same
+-- way (p95 ≤ 60 ms), and 200 random child rows by id (≤ 2 ms each).
 
 SELECT test.person(n) FROM unnest(ARRAY['O', 'A']) AS n;
 INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'Tasks read perf');
@@ -43,9 +49,35 @@ DELETE FROM public.resource_grants WHERE workspace_id = test.id('W') AND resourc
 INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by)
 SELECT test.id('W'), 'task', test.id('t' || i), 'member', test.id('A'), 'view', test.id('O')
   FROM generate_series(9801, 9900) i;
+
+-- Child rows past their triggers (a bulk fixture, not edits).
+SET LOCAL session_replication_role = replica;
+INSERT INTO public.task_completions (id, workspace_id, task_id, user_id, cycle_key)
+SELECT test.id('c' || i), test.id('W'), test.id('t' || i), test.id('O'), 'perf' FROM generate_series(1, 10000) i;
+INSERT INTO public.task_sessions (id, workspace_id, task_id, user_id, starts_at, ends_at)
+SELECT test.id('s' || i), test.id('W'), test.id('t' || i), test.id('A'), now(), now() + interval '1 hour'
+  FROM generate_series(1, 10000) i;
+INSERT INTO public.task_waiting (id, workspace_id, task_id, kind, label)
+SELECT test.id('w' || i), test.id('W'), test.id('t' || i), 'text', 'Waiting ' || i FROM generate_series(1, 10000) i;
+INSERT INTO public.task_relations (id, workspace_id, blocker_task_id, blocked_task_id)
+SELECT test.id('r' || i), test.id('W'), test.id('t' || i), test.id('t' || (i + 1)) FROM generate_series(1, 9999, 2) i;
+INSERT INTO public.task_reminders (id, workspace_id, task_id, user_id, kind)
+SELECT test.id('m' || i), test.id('W'), test.id('t' || i), test.id(CASE WHEN i % 2 = 1 THEN 'A' ELSE 'O' END), 'day_before'
+  FROM generate_series(1, 10000) i;
+INSERT INTO public.task_time_entries (id, workspace_id, task_id, user_id, kind, seconds)
+SELECT test.id('e' || i), test.id('W'), test.id('t' || i), test.id(CASE WHEN i % 2 = 1 THEN 'A' ELSE 'O' END), 'legacy', 60
+  FROM generate_series(1, 10000) i;
+SET LOCAL session_replication_role = origin;
+
 ANALYZE public.tasks;
 ANALYZE public.buckets;
 ANALYZE public.resource_grants;
+ANALYZE public.task_completions;
+ANALYZE public.task_sessions;
+ANALYZE public.task_waiting;
+ANALYZE public.task_relations;
+ANALYZE public.task_reminders;
+ANALYZE public.task_time_entries;
 
 SELECT test.ok((SELECT count(*) FROM public.tasks WHERE workspace_id = test.id('W')) = 10000,
   'the workspace holds 10,000 tasks');
@@ -113,5 +145,92 @@ BEGIN
   PERFORM test.ok(v_found > 0 AND v_found < 200,
     'the point reads hit tasks A can read and tasks A can''t', v_found || ' of 200 found');
   PERFORM test.ok(v_point <= 2, 'single row ≤ 2 ms', round(v_point::numeric, 3) || ' ms a read');
+END;
+$$;
+
+-- Whether A may read task i, from how the world was built (as v_expect above).
+CREATE FUNCTION test.a_reads(i int) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+  SELECT (i <= 9500 AND 1 + i % 20 <= 12) OR i > 9500
+$$;
+
+CREATE TABLE test.child (tbl text PRIMARY KEY, prefix text NOT NULL, expect int NOT NULL, ids int[] NOT NULL);
+INSERT INTO test.child VALUES
+  ('task_completions', 'c', (SELECT count(*) FROM generate_series(1, 10000) i WHERE test.a_reads(i)),
+   ARRAY(SELECT 1 + (i * 7919) % 10000 FROM generate_series(1, 200) i)),
+  ('task_sessions', 's', (SELECT count(*) FROM generate_series(1, 10000) i WHERE test.a_reads(i)),
+   ARRAY(SELECT 1 + (i * 7919) % 10000 FROM generate_series(1, 200) i)),
+  ('task_waiting', 'w', (SELECT count(*) FROM generate_series(1, 10000) i WHERE test.a_reads(i)),
+   ARRAY(SELECT 1 + (i * 7919) % 10000 FROM generate_series(1, 200) i)),
+  ('task_relations', 'r', (SELECT count(*) FROM generate_series(1, 9999, 2) i WHERE test.a_reads(i) AND test.a_reads(i + 1)),
+   ARRAY(SELECT 1 + 2 * ((i * 7919) % 5000) FROM generate_series(1, 200) i)),
+  ('task_reminders', 'm', (SELECT count(*) FROM generate_series(1, 10000) i WHERE i % 2 = 1 AND test.a_reads(i)),
+   ARRAY(SELECT 1 + (i * 7919) % 10000 FROM generate_series(1, 200) i)),
+  ('task_time_entries', 'e', (SELECT count(*) FROM generate_series(1, 10000) i WHERE i % 2 = 1 AND test.a_reads(i)),
+   ARRAY(SELECT 1 + (i * 7919) % 10000 FROM generate_series(1, 200) i));
+
+DO $$
+DECLARE
+  v_ws uuid := test.id('W');
+  v_claims text := json_build_object('sub', test.id('A'), 'role', 'authenticated')::text;
+  r record;
+  v_ids uuid[];
+  v_ms double precision[];
+  v_n int;
+  v_t timestamptz;
+  v_warm double precision;
+  v_p95 double precision;
+  v_p50 double precision;
+  v_point double precision;
+  v_found int;
+  v_got int;
+BEGIN
+  FOR r IN SELECT * FROM test.child ORDER BY tbl LOOP
+    v_ids := ARRAY(SELECT test.id(r.prefix || n) FROM unnest(r.ids) n);
+    v_ms := '{}';
+    v_found := 0;
+    PERFORM set_config('request.jwt.claims', v_claims, true);
+    SET LOCAL ROLE authenticated;
+
+    v_t := clock_timestamp();
+    EXECUTE format('SELECT count(*) FROM public.%I WHERE workspace_id = $1', r.tbl) INTO v_n USING v_ws;
+    v_warm := extract(epoch FROM clock_timestamp() - v_t) * 1000;
+    -- Far over budget (the per-row rules): one read says enough.
+    IF v_warm <= 600 THEN
+      FOR i IN 1..20 LOOP
+        v_t := clock_timestamp();
+        EXECUTE format('SELECT count(*) FROM public.%I WHERE workspace_id = $1', r.tbl) INTO v_n USING v_ws;
+        v_ms := v_ms || (extract(epoch FROM clock_timestamp() - v_t) * 1000);
+      END LOOP;
+    ELSE
+      v_ms := ARRAY[v_warm];
+    END IF;
+
+    FOR i IN 1..200 LOOP
+      EXECUTE format('SELECT count(*) FROM public.%I WHERE id = $1', r.tbl) INTO v_got USING v_ids[i];
+    END LOOP;
+    v_t := clock_timestamp();
+    FOR i IN 1..200 LOOP
+      EXECUTE format('SELECT count(*) FROM public.%I WHERE id = $1', r.tbl) INTO v_got USING v_ids[i];
+      v_found := v_found + v_got;
+    END LOOP;
+    v_point := extract(epoch FROM clock_timestamp() - v_t) * 1000 / 200;
+
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claims', '{}', true);
+
+    SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY m), percentile_cont(0.5) WITHIN GROUP (ORDER BY m)
+      INTO v_p95, v_p50 FROM unnest(v_ms) m;
+    RAISE NOTICE '% read through RLS at 10k tasks: % rows, p50 % ms, p95 % ms; point read % ms',
+      r.tbl, v_n, round(v_p50::numeric, 1), round(v_p95::numeric, 1), round(v_point::numeric, 3);
+
+    PERFORM test.ok(v_n = r.expect,
+      format('%s: A reads exactly the rows of tasks A can read', r.tbl),
+      format('%s read, %s expected', v_n, r.expect));
+    PERFORM test.ok(v_p95 <= 60, format('%s at 10k tasks: p95 ≤ 60 ms', r.tbl),
+      format('p50 %s ms, p95 %s ms', round(v_p50::numeric, 1), round(v_p95::numeric, 1)));
+    PERFORM test.ok(v_found > 0 AND v_found < 200,
+      format('%s: the point reads hit rows A can read and rows A can''t', r.tbl), v_found || ' of 200 found');
+    PERFORM test.ok(v_point <= 2, format('%s: single row ≤ 2 ms', r.tbl), round(v_point::numeric, 3) || ' ms a read');
+  END LOOP;
 END;
 $$;
