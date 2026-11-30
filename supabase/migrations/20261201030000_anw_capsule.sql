@@ -84,11 +84,15 @@ CREATE OR REPLACE FUNCTION public.anw_capsule(
  SET search_path TO 'public'
 AS $function$
 DECLARE
-  -- A hub item stays cheap: per hop, only the c_scan best candidates by the
-  -- cheap keys (link weight, recency) get the access check and the people
-  -- count, and hop 2 starts from the c_front best hop-1 items. A visible
-  -- item left past either cap is trimming.
+  -- A hub item stays cheap: per hop, candidates are access-checked in order
+  -- of the cheap keys (link weight, recency) until c_scan + 1 visible ones
+  -- are found, and never more than c_check of them; only the first c_scan
+  -- visible get the people count. Hop 2 starts from the c_front best hop-1
+  -- items. A visible item left out is trimming. What lies past c_check isn't
+  -- looked at and isn't flagged: flagging it would tell the caller how many
+  -- hidden neighbours an item has.
   c_scan constant int := 400;
+  c_check constant int := 2000;
   c_front constant int := 50;
   v_hit1 boolean;
   v_hit2 boolean;
@@ -150,16 +154,19 @@ BEGIN
         ON e.workspace_id = p_workspace_id AND e.entity_type = b.t AND e.entity_id = b.i
        AND e.deleted_at IS NULL
   ), seen AS MATERIALIZED (
+    -- Sorted first (OFFSET 0 keeps the check out of the sort), so the
+    -- check runs in rank order and stops at the limit.
     SELECT lv.*
-      FROM live lv
-     WHERE lv.r <= c_scan
-       AND coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+      FROM (SELECT * FROM live WHERE live.r <= c_check ORDER BY live.r OFFSET 0) lv
+     WHERE coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+     LIMIT c_scan + 1
   ), ranked AS (
     SELECT s.*,
            (SELECT count(DISTINCT a.actor_id)::int FROM public.module_activity a
              WHERE a.workspace_id = p_workspace_id AND a.entity_type = s.t AND a.entity_id = s.i
                AND a.actor_type = 'user') AS people
       FROM seen s
+     WHERE s.r <= (SELECT max(x.r) FROM (SELECT y.r FROM seen y ORDER BY y.r LIMIT c_scan) x)
   ), top AS (
     SELECT r.*, row_number() OVER (ORDER BY r.w DESC, r.updated_at DESC, r.people DESC, r.t, r.i) AS o
       FROM ranked r
@@ -168,12 +175,7 @@ BEGIN
            'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
            'kind', tp.k, 'hop', 1, 'via', NULL, 'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o),
          (array_agg(tp.t ORDER BY tp.o))[1:c_front], (array_agg(tp.i ORDER BY tp.o))[1:c_front],
-         -- Trimmed only when something the caller can see lies past the window
-         -- (an unchecked count would tell them hidden neighbours exist). The
-         -- look stops at the first visible one, and after one more window.
-         EXISTS (SELECT 1 FROM live x
-                  WHERE x.r > c_scan AND x.r <= 2 * c_scan
-                    AND coalesce(public.perm_can_see_entity(p_workspace_id, x.t, x.i), false))
+         (SELECT count(*) > c_scan FROM seen)
     INTO v_hop1, v_ft, v_fi, v_hit1
     FROM top tp;
   v_hop1 := coalesce(v_hop1, '[]'::jsonb);
@@ -209,16 +211,19 @@ BEGIN
           ON e.workspace_id = p_workspace_id AND e.entity_type = b.t AND e.entity_id = b.i
          AND e.deleted_at IS NULL
     ), seen AS MATERIALIZED (
+      -- Sorted first (OFFSET 0 keeps the check out of the sort), so the
+      -- check runs in rank order and stops at the limit.
       SELECT lv.*
-        FROM live lv
-       WHERE lv.r <= c_scan
-         AND coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+        FROM (SELECT * FROM live WHERE live.r <= c_check ORDER BY live.r OFFSET 0) lv
+       WHERE coalesce(public.perm_can_see_entity(p_workspace_id, lv.t, lv.i), false)
+       LIMIT c_scan + 1
     ), ranked AS (
       SELECT s.*,
              (SELECT count(DISTINCT a.actor_id)::int FROM public.module_activity a
                WHERE a.workspace_id = p_workspace_id AND a.entity_type = s.t AND a.entity_id = s.i
                  AND a.actor_type = 'user') AS people
         FROM seen s
+       WHERE s.r <= (SELECT max(x.r) FROM (SELECT y.r FROM seen y ORDER BY y.r LIMIT c_scan) x)
     ), top AS (
       SELECT r.*, row_number() OVER (ORDER BY r.w DESC, r.updated_at DESC, r.people DESC, r.t, r.i) AS o2
         FROM ranked r
@@ -227,12 +232,7 @@ BEGIN
              'type', tp.t, 'id', tp.i, 'title', tp.label, 'text', public.anw__capsule_text(tp.t, tp.i),
              'kind', tp.k, 'hop', 2, 'via', jsonb_build_object('type', tp.vt, 'id', tp.vi),
              'at', tp.updated_at, 'people', tp.people) ORDER BY tp.o2),
-           -- Trimmed only when something the caller can see lies past the window
-         -- (an unchecked count would tell them hidden neighbours exist). The
-         -- look stops at the first visible one, and after one more window.
-         EXISTS (SELECT 1 FROM live x
-                  WHERE x.r > c_scan AND x.r <= 2 * c_scan
-                    AND coalesce(public.perm_can_see_entity(p_workspace_id, x.t, x.i), false))
+           (SELECT count(*) > c_scan FROM seen)
       INTO v_hop2, v_hit2
       FROM top tp;
   END IF;
