@@ -198,3 +198,22 @@ describe("what PostHog sees (AC16)", () => {
     expect((await res.json()).flags.everyone).toBe(true);
   });
 });
+
+describe("whose flags (SF-7 review)", () => {
+  it("evaluates for the token's person, whatever id the body claims", async () => {
+    const OTHER = "33333333-3333-4333-8333-333333333333";
+    const onlyOther = {
+      flags: [
+        {
+          id: 9,
+          key: "only-other",
+          active: true,
+          filters: { groups: [{ properties: [{ key: "id", operator: "exact", value: [OTHER], type: "person" }], rollout_percentage: 100 }] },
+        },
+      ],
+    };
+    posthogAnswer = () => Response.json(onlyOther);
+    const res = await handler()(request({ body: { id: OTHER, distinct_id: OTHER, user_id: OTHER } }));
+    expect((await res.json()).flags["only-other"]).toBe(false);
+  });
+});

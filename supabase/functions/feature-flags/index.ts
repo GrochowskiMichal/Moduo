@@ -18,7 +18,8 @@
  *
  * Secrets:
  *   POSTHOG_FLAGS_KEY      a project secret key (phs_…) with feature_flag:read; set by a person
- *   POSTHOG_PROJECT_TOKEN  optional, the public project key (phc_…), sent as `token` like the SDKs
+ *   POSTHOG_PROJECT_TOKEN  the public project key (phc_…), sent as `token` as the SDKs do; optional
+ *                          for a project secret key, which names its project (check on staging)
  *   POSTHOG_FLAGS_HOST     optional, https://eu.i.posthog.com (default) or https://us.i.posthog.com
  *
  * Returns:
@@ -40,6 +41,9 @@ export const DEFINITIONS_TTL_MS = 60_000;
 const POSTHOG_DEFAULT_FLAGS_HOST = "https://eu.i.posthog.com";
 /** The only places the flags key may go. */
 const POSTHOG_FLAGS_HOSTS = new Set([POSTHOG_DEFAULT_FLAGS_HOST, "https://us.i.posthog.com"]);
+
+/** Each call out (auth server, PostHog) gives up after this; a hung PostHog then falls back to the cached copy. */
+export const FETCH_TIMEOUT_MS = 5_000;
 
 const CORS = { methods: "POST, OPTIONS", headers: "authorization, content-type, apikey, x-client-info" };
 const MAX_PROPERTY_LENGTH = 100;
@@ -92,6 +96,12 @@ function postHogDefinitions(env: Env, fetchImpl: typeof fetch, now: () => number
   };
 }
 
+/** `fetch` that aborts after FETCH_TIMEOUT_MS unless the caller passed its own signal. */
+function withTimeout(fetchImpl: typeof fetch): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) =>
+    fetchImpl(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS) })) as typeof fetch;
+}
+
 /** The auth server, through supabase-js with the injected fetch: `verifiedPerson` calls its `getUser(jwt)`. */
 function authServer(env: Env, fetchImpl: typeof fetch): UserVerifier<{ id: string }> {
   const client = createClient(env("SUPABASE_URL") ?? "", parseSecretKeys(env("SUPABASE_SECRET_KEYS")), {
@@ -120,7 +130,8 @@ function readProperties(body: unknown): FlagProperties {
  * One handler is one instance: it holds the definitions cache and the set of
  * unsupported keys already logged.
  */
-export function createFlagsHandler(env: Env, fetchImpl: typeof fetch, now: () => number = Date.now) {
+export function createFlagsHandler(env: Env, rawFetch: typeof fetch, now: () => number = Date.now) {
+  const fetchImpl = withTimeout(rawFetch);
   const definitions = postHogDefinitions(env, fetchImpl, now);
   const loggedUnsupported = new Set<string>();
   let auth: UserVerifier<{ id: string }> | null = null;

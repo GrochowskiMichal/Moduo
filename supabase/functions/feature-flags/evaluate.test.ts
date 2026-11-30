@@ -190,3 +190,20 @@ describe("evaluateFlags", () => {
     expect(result.unsupported).toEqual(["cohort-thing"]);
   });
 });
+
+describe("evaluateFlag: definitions the validator found (SF-7 review)", () => {
+  it("is off, never throws, for a malformed property, and the other flags still evaluate", () => {
+    const broken = { ...flag({ properties: [{ key: "platform", operator: "exact", type: "person" }] }), key: "broken" };
+    const result = evaluateFlags([broken, flag({ properties: [] })], USER, PROPS);
+    expect(result.flags).toEqual({ broken: false, "new-thing": true });
+    expect(result.unsupported).toEqual(["broken"]);
+    const weird = { ...flag({ properties: [] }), key: "weird", filters: { groups: [{ properties: [{ key: "platform", value: { a: 1 } }] }] } };
+    expect(evaluateFlag(weird, USER, PROPS).value).toBe(false);
+  });
+
+  it("is off with experience continuity, which posthog-node won't evaluate locally either", () => {
+    const result = evaluateFlag(flag({ properties: [], rollout_percentage: 100 }, { ensure_experience_continuity: true }), USER, PROPS);
+    expect(result.value).toBe(false);
+    expect(result.unsupported).toBeTruthy();
+  });
+});

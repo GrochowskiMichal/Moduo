@@ -10,7 +10,8 @@
  *
  * Anything else (cohorts, flag dependencies, group or other property types,
  * negation, other operators, properties we don't send, multivariate, group
- * aggregation, holdouts, early access enrollment) makes the whole flag off
+ * aggregation, holdouts, early access enrollment, experience continuity, or a
+ * malformed definition) makes the whole flag off
  * and is reported as `unsupported`, so the function can log it.
  *
  * The rules mirror posthog-python's `feature_flags.py` (`_hash`,
@@ -51,7 +52,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** A filter value as PostHog compares it: strings as they are, everything else JSON. */
 function asText(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value);
+  return typeof value === "string" ? value : (JSON.stringify(value) ?? "");
 }
 
 /** ASCII-only lowercasing, as posthog-python's `_ascii_lower` (icontains). */
@@ -80,6 +81,9 @@ function matchProperty(filter: unknown, distinctId: string, props: FlagPropertie
     throw new Unsupported(`operator ${asText(operator)}`);
   }
 
+  if (operator !== "is_set" && (filter.value === undefined || filter.value === null)) {
+    throw new Unsupported("property without a value");
+  }
   const actual = propertyValue(key, distinctId, props);
   if (operator === "is_set") return actual !== undefined;
   // A property we support but didn't get (no workspace yet): the condition just doesn't match.
@@ -118,6 +122,8 @@ function assertSupportedFlag(definition: Record<string, unknown>, filters: Recor
   if (Array.isArray(variants) && variants.length > 0) throw new Unsupported("multivariate");
   if (filters.holdout != null && filters.holdout !== false) throw new Unsupported("holdout");
   if (filters.super_groups != null || filters.feature_enrollment) throw new Unsupported("early access");
+  // posthog-node won't evaluate these locally either: it needs the server's stored hash overrides.
+  if (definition.ensure_experience_continuity) throw new Unsupported("experience continuity");
 }
 
 /** One flag definition (an entry of /flags/definitions' `flags`) for one person. */
@@ -135,8 +141,8 @@ export function evaluateFlag(definition: unknown, distinctId: string, props: Fla
     const matches = groups.map((group) => matchCondition(key, group, distinctId, props));
     return { value: matches.some(Boolean) };
   } catch (error) {
-    if (error instanceof Unsupported) return { value: false, unsupported: error.message };
-    throw error;
+    // A malformed definition is off too: one bad flag in the project never stops the others.
+    return { value: false, unsupported: error instanceof Unsupported ? error.message : "malformed flag" };
   }
 }
 
