@@ -5,6 +5,7 @@
  * anw_threads, ANW-13 anw_capsule; later blocks add the rest.
  */
 
+import { keyCanSeeEntityType } from "../../_shared/contracts/mcp-key-scopes.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
 import { readable } from "./chat.ts";
 import { registryTypesForKey } from "./links.ts";
@@ -35,6 +36,8 @@ export const anwConnectorModule: ConnectorModule = {
         "The open D.I. threads (not wrapped up) in the D.I. channel about items the key's person is connected to (assigned, a member of its project, mentioned in the thread, or linked one hop away) and can see, most recent first. Each has its type, the item it's about, the first message, who started it and whether it's addressed to the person's D.I. Read a thread with chat_read (chain_id); answer with chat_reply.",
       access: "view",
       hints: "read",
+      // Chat text and item titles: the key needs Chat: View, not only the switch.
+      keyNeeds: [{ module: "chat", access: "view" }],
       inputSchema: { type: "object", properties: {} },
       handler: async (_args, ctx) => {
         const { data, error } = await ctx.db.rpc("anw_threads_for_me", { p_workspace_id: ctx.key.workspaceId });
@@ -44,7 +47,11 @@ export const anwConnectorModule: ConnectorModule = {
           threads: rows.map((t) => ({
             chain_id: t.root_id,
             type: t.di_act ?? null,
-            about: { type: t.topic_type, id: t.topic_id, title: t.topic_label ?? null },
+            // The item only when the key holds View on its type's module (the
+            // server nulls it too); otherwise the thread is about nothing it can name.
+            about: t.topic_type && t.topic_id && keyCanSeeEntityType(ctx.key.scopes, String(t.topic_type))
+              ? { type: t.topic_type, id: t.topic_id, title: t.topic_label ?? null }
+              : null,
             text: readable(t.body),
             from: t.author_label ?? null,
             addressed_to_me: t.addressed_to_me === true,
