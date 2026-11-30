@@ -1,11 +1,11 @@
 //! The view header (`plan-view-header.tsx`, NT-29): the place's title and count, the Display menu
 //! (Group by, Order by: a choice applies at once and is remembered for the place), the view switch
-//! (List; Board and Timeline off until NT-38 and NT-46), and the "Sorted by … · Back to manual
+//! (List · Board · Timeline, NT-53), and the "Sorted by … · Back to manual
 //! order" line under a sort, where a drag is off (TV-U4).
 
 use std::rc::Rc;
 
-use moduo_tasks_core::display::{tasks_display_base, TasksDisplay, GROUP_BYS};
+use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay, GROUP_BYS};
 use moduo_tasks_core::order::{
     shows_sorted_note, sorted_by_label, TaskOrder, BACK_TO_MANUAL_ORDER,
 };
@@ -30,6 +30,32 @@ const ORDERS: [(TaskOrder, &str); 9] = [
     (TaskOrder::Status, "Status"),
     (TaskOrder::Id, "ID"),
 ];
+
+/// Where the view switch reports a choice.
+pub type OnLayout = Rc<dyn Fn(TaskLayout, &mut Window, &mut App)>;
+
+/// The view switch (List · Board · Timeline, `plan-view-header.tsx`): the List's header has it, and
+/// the app shows the same one over the Board and the Timeline.
+pub fn view_switch(current: TaskLayout, on: OnLayout, cx: &App) -> AnyElement {
+    let fg = theme::color(cx, Token::Foreground);
+    let muted = theme::color(cx, Token::MutedForeground);
+    let item = |id: &'static str, label: &'static str, layout: TaskLayout| {
+        let on = on.clone();
+        findable(div().id(id).aria_label(label))
+            .cursor_pointer()
+            .text_color(if layout == current { fg } else { muted })
+            .on_click(move |_, w, cx| on(layout, w, cx))
+            .child(label)
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(sp(1.))
+        .child(item("view-list", "List", TaskLayout::List))
+        .child(item("view-board", "Board", TaskLayout::Board))
+        .child(item("view-timeline", "Timeline", TaskLayout::Timeline))
+        .into_any_element()
+}
 
 impl TaskList {
     /// Where a Display choice is reported, to be kept for the place.
@@ -71,6 +97,13 @@ impl TaskList {
             window.defer(cx, move |w, cx| cb(place, d, w, cx));
         }
         cx.notify();
+    }
+
+    /// List, Board or Timeline for the place (the view switch): applied at once, kept for the place.
+    pub fn set_layout(&mut self, layout: TaskLayout, window: &mut Window, cx: &mut Context<Self>) {
+        if self.display().layout != layout {
+            self.choose(|d| d.layout = layout, window, cx);
+        }
     }
 
     pub(super) fn view_header(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -119,21 +152,16 @@ impl TaskList {
                 },
             )
         };
-        let switch = div()
-            .flex()
-            .items_center()
-            .gap(sp(1.))
-            .child(findable(div().id("view-list").aria_label("List")).child("List"))
-            .child(
-                findable(div().id("view-board").aria_label("Board"))
-                    .text_color(muted)
-                    .child("Board"),
+        let switch = {
+            let me = me.clone();
+            view_switch(
+                d.layout,
+                Rc::new(move |layout, w, cx| {
+                    me.update(cx, |l, cx| l.set_layout(layout, w, cx)).ok();
+                }),
+                cx,
             )
-            .child(
-                findable(div().id("view-timeline").aria_label("Timeline"))
-                    .text_color(muted)
-                    .child("Timeline"),
-            );
+        };
         let header = div()
             .flex()
             .items_center()

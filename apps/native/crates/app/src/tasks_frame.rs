@@ -109,6 +109,8 @@ pub struct TasksFrame {
     board: Entity<moduo_tasks_ui::board::TaskBoard>,
     /// The Focus place (NT-40).
     focus: Entity<moduo_tasks_ui::focus_view::FocusView>,
+    /// The Timeline, shown when the place's layout is Timeline (NT-53).
+    timeline: Entity<moduo_tasks_ui::timeline_view::TimelineView>,
     places: Option<DeviceStore<Places>>,
     displays: Option<DeviceStore<DisplaysFile>>,
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
@@ -152,6 +154,7 @@ impl TasksFrame {
             cx.new(|_| moduo_tasks_ui::detail::TaskDetail::new(s.clone(), Clock::system(false)));
         let project = crate::tasks_project::mount_project_panel(cx.weak_entity(), s.clone(), cx);
         let board = crate::tasks_board::mount_board(cx.weak_entity(), s.clone(), cx);
+        let timeline = crate::tasks_timeline::mount_timeline(cx.weak_entity(), s.clone(), cx);
         let focus = crate::tasks_project::mount_focus(cx.weak_entity(), s, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
@@ -293,6 +296,7 @@ impl TasksFrame {
             project,
             board,
             focus,
+            timeline,
             places: places_store(data_dir.clone()),
             displays: displays_store(data_dir),
             fold_key: String::new(),
@@ -341,6 +345,10 @@ impl TasksFrame {
     /// The centre's List.
     pub fn board(&self) -> &Entity<moduo_tasks_ui::board::TaskBoard> {
         &self.board
+    }
+
+    pub fn timeline(&self) -> &Entity<moduo_tasks_ui::timeline_view::TimelineView> {
+        &self.timeline
     }
 
     pub fn list(&self) -> &Entity<TaskList> {
@@ -658,8 +666,35 @@ impl Render for CenterPane {
             }
             _ => f.list.clone().into_any_element(),
         };
-        let body = match crate::tasks_board::sync_board(&self.frame, cx) {
-            Some(board) => board.into_any_element(),
+        let list = self.frame.read(cx).list.clone();
+        let other = match crate::tasks_board::sync_board(&self.frame, cx) {
+            Some(board) => Some(board.into_any_element()),
+            None => {
+                crate::tasks_timeline::sync_timeline(&self.frame, cx).map(|t| t.into_any_element())
+            }
+        };
+        // Board and Timeline bring no List header: the switch stays in reach above them (NT-53).
+        let body = match other {
+            Some(view) => {
+                let layout = list.read(cx).display().layout;
+                let on: moduo_tasks_ui::list::OnLayout = std::rc::Rc::new(move |l, w, cx| {
+                    list.update(cx, |list, cx| list.set_layout(l, w, cx));
+                });
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .px(moduo_ui::space::sp(2.))
+                            .py(moduo_ui::space::sp(1.))
+                            .child(moduo_tasks_ui::list::view_switch(layout, on, cx)),
+                    )
+                    .child(div().flex_1().min_h_0().child(view))
+                    .into_any_element()
+            }
             None => body,
         };
         moduo_ui::findable(

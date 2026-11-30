@@ -308,6 +308,20 @@ pub enum StructureCmd {
     Focus(moduo_tasks_ui::focus_view::FocusIntent),
     /// q on a row: in or out of my queue.
     ToggleQueue(String),
+    /// A Timeline band or diamond (NT-53): one write, one Undo.
+    SectionDates {
+        id: String,
+        starts_on: Option<String>,
+        ends_on: Option<String>,
+        label: String,
+    },
+    /// A Timeline project bar (NT-53): one write, one Undo.
+    ProjectDates {
+        id: String,
+        starts_on: Option<String>,
+        target_on: Option<String>,
+        label: String,
+    },
 }
 
 pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
@@ -382,6 +396,26 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
         }
         StructureCmd::Triage(T::Close) => {}
         StructureCmd::ToggleQueue(id) => commands.toggle_queue(&id).await,
+        StructureCmd::SectionDates {
+            id,
+            starts_on,
+            ends_on,
+            label,
+        } => {
+            commands
+                .set_section_dates(&id, starts_on, ends_on, Some(label))
+                .await
+        }
+        StructureCmd::ProjectDates {
+            id,
+            starts_on,
+            target_on,
+            label,
+        } => {
+            commands
+                .set_project_dates(&id, starts_on, target_on, Some(label))
+                .await
+        }
         StructureCmd::Focus(intent) => {
             use moduo_tasks_ui::focus_view::FocusIntent as F;
             match intent {

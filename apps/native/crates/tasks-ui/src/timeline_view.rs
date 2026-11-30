@@ -216,6 +216,9 @@ pub struct TimelineView {
     pub(crate) swallow_click: bool,
     pub(crate) track_rect: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub(crate) mark_rects: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// The due picker d opened (NT-53): its tasks and its open request.
+    pub(crate) date_picker: Option<(Vec<String>, Rc<Cell<bool>>)>,
+    pub(crate) on_edit: Option<crate::edit::OnEdit>,
 }
 
 impl TimelineView {
@@ -250,6 +253,8 @@ impl TimelineView {
             swallow_click: false,
             track_rect: Rc::default(),
             mark_rects: Rc::default(),
+            date_picker: None,
+            on_edit: None,
         };
         v.rebuild();
         v
@@ -265,11 +270,24 @@ impl TimelineView {
 
     pub fn set_place(&mut self, place: &str, cx: &mut Context<Self>) {
         self.place = place.into();
+        self.date_picker = None;
         self.cursor = None;
         self.selected.clear();
         self.rebuild();
         self.pending_today = true;
         cx.notify();
+    }
+
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    pub fn place(&self) -> &str {
+        &self.place
+    }
+
+    pub fn can_edit(&self) -> bool {
+        self.can_edit
     }
 
     pub fn set_clock(&mut self, clock: Clock) {
@@ -283,6 +301,82 @@ impl TimelineView {
 
     pub fn on_intent(&mut self, f: impl Fn(TimelineIntent, &mut Window, &mut App) + 'static) {
         self.on_intent = Some(Rc::new(f));
+    }
+
+    /// Where the date picker's choices go (the List's `TaskEdit`s, one per task picked).
+    pub fn on_edit(&mut self, f: impl Fn(crate::edit::TaskEdit, &mut Window, &mut App) + 'static) {
+        self.on_edit = Some(Rc::new(f));
+    }
+
+    /// d: the due picker for these tasks (the List's choices), opened over the track.
+    pub fn open_date_picker(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if ids.is_empty() {
+            return;
+        }
+        self.date_picker = Some((ids, Rc::new(Cell::new(true))));
+        cx.notify();
+    }
+
+    /// The tasks the open date picker is for.
+    pub fn date_picker(&self) -> Option<&[String]> {
+        self.date_picker.as_ref().map(|(ids, _)| ids.as_slice())
+    }
+
+    /// ⇧↓/↑: the cursor's task and the next (or previous) row's join the selection; the cursor moves.
+    pub fn extend_selection(&mut self, step: i32, cx: &mut Context<Self>) {
+        let n = self.items.len();
+        let Some(i) = self
+            .cursor
+            .as_deref()
+            .and_then(|c| self.items.iter().position(|it| it.key == c))
+        else {
+            return;
+        };
+        let next = (i as i64 + step as i64).clamp(0, n as i64 - 1) as usize;
+        for at in [i, next] {
+            if let Some(id) = self.items[at].task_id.clone() {
+                if !self.selected.contains(&id) {
+                    self.selected.push(id);
+                }
+            }
+        }
+        self.set_cursor_row(Some(self.items[next].key.clone()));
+        cx.notify();
+    }
+
+    /// The date picker, when d opened one: the due menu of the first task, its choice made for each.
+    fn date_menu(&self) -> Option<moduo_ui::gpui::AnyElement> {
+        let (ids, request) = self.date_picker.clone()?;
+        let on = self.on_edit.clone()?;
+        let task = self
+            .snapshot
+            .tasks
+            .iter()
+            .find(|t| t.id == ids[0])
+            .cloned()?;
+        let clock = self.clock.clone();
+        let fan: crate::edit::OnEdit = Rc::new(move |edit, w, cx| match edit {
+            crate::edit::TaskEdit::Patch { change, .. } => {
+                for id in &ids {
+                    on(
+                        crate::edit::TaskEdit::Patch {
+                            id: id.clone(),
+                            change: change.clone(),
+                        },
+                        w,
+                        cx,
+                    );
+                }
+            }
+            other => on(other, w, cx),
+        });
+        Some(
+            moduo_ui::primitives::DropdownMenu::new("timeline-date-picker", div(), move |_, _| {
+                crate::date_pickers::due_menu(&task, &clock, &fan)
+            })
+            .toggle_on(request)
+            .into_any_element(),
+        )
     }
 
     /// Takes the keys (the owner focuses the Timeline when it opens).
@@ -528,6 +622,7 @@ impl Render for TimelineView {
                 cx.listener(|v, e, w, cx| v.drag_up(e, w, cx)),
             )
             .child(toolbar)
+            .children(self.date_menu())
             .child(
                 findable(div().id("timeline").aria_label("Timeline"))
                     .key_context(TIMELINE_CONTEXT)

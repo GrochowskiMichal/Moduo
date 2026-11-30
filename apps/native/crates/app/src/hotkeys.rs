@@ -5,7 +5,8 @@
 //! (`!Input`), so typing never fires it. The shortcuts sheet and tooltips read the same table.
 //!
 //! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules:
-//! Tasks' (NT-15) binds the List's movement keys, whose actions live in `moduo_tasks_ui::keys`.
+//! Tasks' (NT-15) binds the List's movement keys, whose actions live in `moduo_tasks_ui::keys`;
+//! the Timeline's (NT-53) sit in their own context inside it, so its t and d win over the List's.
 
 use moduo_ui::gpui::{self, actions, App, KeyBinding};
 
@@ -53,6 +54,8 @@ pub enum Scope {
     Board,
     /// The Focus screen (NT-40).
     Focus,
+    /// The Tasks Timeline, inside the Tasks scope (NT-53): its letters (t, d) beat the List's.
+    Timeline,
 }
 
 impl Scope {
@@ -64,6 +67,7 @@ impl Scope {
             Self::Tasks => moduo_tasks_ui::keys::KEY_CONTEXT,
             Self::Board => moduo_tasks_ui::keys::BOARD_CONTEXT,
             Self::Focus => moduo_tasks_ui::focus_view::FOCUS_CONTEXT,
+            Self::Timeline => moduo_tasks_ui::keys::TIMELINE_CONTEXT,
         }
     }
 }
@@ -448,6 +452,161 @@ pub const BINDINGS: &[Binding] = &[
         ["shift-f"],
         moduo_tasks_ui::keys::FocusPromote
     ),
+    // The Timeline (NT-53; `timeline-keys.ts`, mirrors `timeline_bindings`).
+    binding!(
+        "timeline.next",
+        Timeline,
+        "Next row",
+        ["j", "down"],
+        moduo_tasks_ui::keys::TimelineNext
+    ),
+    binding!(
+        "timeline.prev",
+        Timeline,
+        "Previous row",
+        ["k", "up"],
+        moduo_tasks_ui::keys::TimelinePrev
+    ),
+    binding!(
+        "timeline.fold",
+        Timeline,
+        "Fold the row",
+        ["left"],
+        moduo_tasks_ui::keys::TimelineFold
+    ),
+    binding!(
+        "timeline.unfold",
+        Timeline,
+        "Open the row",
+        ["right"],
+        moduo_tasks_ui::keys::TimelineUnfold
+    ),
+    binding!(
+        "timeline.open",
+        Timeline,
+        "Open the task",
+        ["enter"],
+        moduo_tasks_ui::keys::TimelineOpen
+    ),
+    binding!(
+        "timeline.toggle",
+        Timeline,
+        "Add to or take from the selection",
+        ["space"],
+        moduo_tasks_ui::keys::TimelineToggle
+    ),
+    binding!(
+        "timeline.today",
+        Timeline,
+        "Go to today",
+        ["t"],
+        moduo_tasks_ui::keys::TimelineToday
+    ),
+    binding!(
+        "timeline.zoom-in",
+        Timeline,
+        "Zoom in",
+        ["=", "+", "shift-="],
+        moduo_tasks_ui::keys::TimelineZoomIn
+    ),
+    binding!(
+        "timeline.zoom-out",
+        Timeline,
+        "Zoom out",
+        ["-", "shift--"],
+        moduo_tasks_ui::keys::TimelineZoomOut
+    ),
+    binding!(
+        "timeline.name-column",
+        Timeline,
+        "Show or hide the names",
+        ["shift-[", "{"],
+        moduo_tasks_ui::keys::TimelineNameColumn
+    ),
+    binding!(
+        "timeline.clear",
+        Timeline,
+        "Clear the selection",
+        ["escape"],
+        moduo_tasks_ui::keys::TimelineClear
+    ),
+    binding!(
+        "timeline.fit",
+        Timeline,
+        "Fit every date in view",
+        ["shift-t"],
+        moduo_tasks_ui::keys::TimelineFit
+    ),
+    binding!(
+        "timeline.select-all",
+        Timeline,
+        "Select every task",
+        ["cmd-a"],
+        moduo_tasks_ui::keys::TimelineSelectAll
+    ),
+    binding!(
+        "timeline.late",
+        Timeline,
+        "Select the late tasks",
+        ["shift-l"],
+        moduo_tasks_ui::keys::TimelineLate
+    ),
+    binding!(
+        "timeline.shift-earlier",
+        Timeline,
+        "A day earlier",
+        ["alt-left"],
+        moduo_tasks_ui::keys::TimelineShiftEarlier
+    ),
+    binding!(
+        "timeline.shift-later",
+        Timeline,
+        "A day later",
+        ["alt-right"],
+        moduo_tasks_ui::keys::TimelineShiftLater
+    ),
+    binding!(
+        "timeline.shift-earlier-week",
+        Timeline,
+        "A week earlier",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::TimelineShiftEarlierWeek
+    ),
+    binding!(
+        "timeline.shift-later-week",
+        Timeline,
+        "A week later",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::TimelineShiftLaterWeek
+    ),
+    binding!(
+        "timeline.date",
+        Timeline,
+        "Set the date",
+        ["d"],
+        moduo_tasks_ui::keys::TimelineDate
+    ),
+    binding!(
+        "timeline.clear-date",
+        Timeline,
+        "Clear the date",
+        ["shift-d"],
+        moduo_tasks_ui::keys::TimelineClearDate
+    ),
+    binding!(
+        "timeline.extend-next",
+        Timeline,
+        "Extend the selection down",
+        ["shift-down"],
+        moduo_tasks_ui::keys::TimelineExtendNext
+    ),
+    binding!(
+        "timeline.extend-prev",
+        Timeline,
+        "Extend the selection up",
+        ["shift-up"],
+        moduo_tasks_ui::keys::TimelineExtendPrev
+    ),
 ];
 
 impl Binding {
@@ -482,6 +641,10 @@ pub fn find(id: &str) -> Option<&'static Binding> {
 pub fn display(keystroke: &str, mac: bool) -> String {
     if keystroke == "shift-/" {
         return "?".into();
+    }
+    // The minus key alone (the Timeline's zoom out).
+    if keystroke == "-" {
+        return "-".into();
     }
     let parts: Vec<&str> = match keystroke.strip_suffix("--") {
         // A binding of the minus key itself: "cmd--".
