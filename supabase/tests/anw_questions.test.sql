@@ -342,6 +342,39 @@ BEGIN
     pfx || 'a reply locks the message, then the question');
 END $$;
 
+-- ── A key reads a question only with Chat: View (security, anw-question-scope) ──
+-- M's keys without a D.I.: KQ0 has no Chat scope, KQC only Chat: View, KQT
+-- Chat: View and Tasks: View.
+INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by) VALUES
+  (test.id('KQ0'), test.id('W'), 'KQ0', 'mdo_kq0', md5('db-test-key-anw-q0'), '{"tasks": "edit"}'::jsonb, test.id('M')),
+  (test.id('KQC'), test.id('W'), 'KQC', 'mdo_kqc', md5('db-test-key-anw-qc'), '{"chat": "view"}'::jsonb, test.id('M')),
+  (test.id('KQT'), test.id('W'), 'KQT', 'mdo_kqt', md5('db-test-key-anw-qt'), '{"chat": "view", "tasks": "view"}'::jsonb, test.id('M'));
+INSERT INTO test.ids SELECT n, test.id(n) FROM unnest(ARRAY['KQ0', 'KQC', 'KQT']) AS n;
+
+DO $$
+DECLARE
+  v text;
+  pfx constant text := 'a key reads a question only with Chat: View: ';
+  about constant text := $q$SELECT coalesce(x ->> 'entity_type', '-') || '|' || coalesce(x ->> 'entity_id', '-') || '|'
+                                   || coalesce(x ->> 'entity_title', '-') || '|' || (x ->> 'question')
+                              FROM public.anw_question(%L, %L) AS x$q$;
+BEGIN
+  v := test.as_key('KQ0', format('SELECT public.anw_question(%L, %L)', test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v LIKE '42501%Chat: View%', pfx || 'a key without Chat: View is refused', v);
+  v := test.as_key('KQ0', format('SELECT public.anw_question(%L, %L)', test.id('W'), test.ref('Q2')));
+  PERFORM test.ok(v LIKE '42501%Chat: View%', pfx || 'also for a question about no item', v);
+  v := test.as_key('KQC', format('SELECT public.anw_question(%L, %L)', test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v = 'ok 1', pfx || 'a key with Chat: View reads it', v);
+  v := test.key_val('KQC', format(about, test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v = '-|-|-|Which day suits the review?', pfx || 'without Tasks: View it reads the question without its item', v);
+  v := test.key_val('KQT', format(about, test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v = 'task|' || test.id('T1') || '|Assigned to N|Which day suits the review?',
+    pfx || 'with Tasks: View it reads the item and its title', v);
+  v := test.value_as('M', format(about, test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v = 'task|' || test.id('T1') || '|Assigned to N|Which day suits the review?',
+    pfx || 'a signed-in person reads the item and its title', v);
+END $$;
+
 -- ── The switch: every ANW-11 function refuses while ANW is off ─────────────
 DO $$
 DECLARE
