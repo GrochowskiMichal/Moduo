@@ -2,7 +2,8 @@
  * ANW for agents (specs/anw-v1.md decision 4). Not a module with a key scope of
  * its own: its tools are listed and served only to a key whose workspace has
  * ANW switched on (KeyContext.features, loaded in liveKey). ANW-7 adds
- * anw_threads, ANW-13 anw_capsule; later blocks add the rest.
+ * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-13 anw_capsule;
+ * later blocks add the rest.
  *
  * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
  * item's lease in the database; these tools list, renew and release them. The
@@ -11,7 +12,11 @@
  */
 
 import { keyCanSeeEntityType } from "../../_shared/contracts/mcp-key-scopes.ts";
-import { ANW_LEASE_ENTITY_TYPES, isAnwLeaseEntityType } from "../../_shared/contracts/vocabularies.ts";
+import {
+  ANW_LEASE_ENTITY_TYPES,
+  ANW_PROPOSABLE_OPS,
+  isAnwLeaseEntityType,
+} from "../../_shared/contracts/vocabularies.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
 import { resolveTaskRef } from "../task-ref.ts";
 import { readable } from "./chat.ts";
@@ -184,5 +189,83 @@ export const anwConnectorModule: ConnectorModule = {
         return data;
       },
     },
+    {
+      // ANW-8 (decisions 10, 11; AC12): a proposal with its reason. A Pencil
+      // D.I.'s task writes become proposals by themselves; this one says why.
+      name: "anw_propose",
+      description:
+        "Propose a task change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the task, the reason and each field before → after; someone who can edit the task approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}. Read the outcome with anw_proposal_status.",
+      access: "edit",
+      hints: { destructive: false, idempotent: false },
+      // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
+      // the mandate caps it): a person applies the change, the key must be able to.
+      keyNeeds: [{ module: "tasks", access: "edit" }],
+      inputSchema: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: [...ANW_PROPOSABLE_OPS], description: "The change to propose." },
+          args: { type: "object", description: "The change's arguments (see the description)." },
+          reason: { type: "string", description: "Why, in a sentence: shown to the person deciding." },
+        },
+        required: ["op", "args", "reason"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const op = required(args, "op");
+        const reason = required(args, "reason");
+        const opArgs = args?.args;
+        if (!opArgs || typeof opArgs !== "object" || Array.isArray(opArgs)) throw new Error("args must be an object.");
+        const { data, error } = await ctx.db.rpc("anw_op_propose", {
+          p_workspace_id: ctx.key.workspaceId,
+          p_op_name: op,
+          p_args: opArgs,
+          p_reason: reason,
+        });
+        if (error) throw new Error(error.message);
+        return proposalOut(data as Row);
+      },
+    },
+    {
+      // ANW-8 (AC13): the D.I. reads the outcome of its proposal.
+      name: "anw_proposal_status",
+      description:
+        "A proposal's state (pending, approved, rejected, stale, cancelled or failed), who decided and when, why it wasn't applied (error), what it made (result), and replies that were feedback for you (each with its message id: read them with chat_read).",
+      access: "view",
+      hints: "read",
+      // anw_proposal answers only when the key's Tasks permission isn't none.
+      keyNeeds: [{ module: "tasks", access: "view" }],
+      inputSchema: {
+        type: "object",
+        properties: { proposal_id: { type: "string", description: "The proposal's id (from anw_propose or a task write)." } },
+        required: ["proposal_id"],
+      },
+      handler: async (args, ctx: ToolContext) => {
+        const id = required(args, "proposal_id");
+        if (!UUID.test(id)) throw new Error("proposal_id must be the proposal's uuid.");
+        const { data, error } = await ctx.db.rpc("anw_proposal", { p_workspace_id: ctx.key.workspaceId, p_id: id });
+        if (error) throw new Error(error.message);
+        return proposalOut(data as Row);
+      },
+    },
   ],
 };
+
+/** A proposal as an agent reads it. */
+function proposalOut(p: Row | null): Row {
+  if (!p) throw new Error("That proposal isn't there.");
+  return {
+    proposal_id: p.id,
+    op: p.op_name,
+    about: p.entity_id ? { type: p.entity_type, id: p.entity_id } : { type: "bucket", id: p.bucket_id },
+    reason: p.reason ?? null,
+    before: p.before ?? {},
+    args: p.args ?? {},
+    state: p.state,
+    decided_by: p.decided_by ?? null,
+    decided_at: p.decided_at ?? null,
+    error: p.error ?? null,
+    result: p.result ?? null,
+    message_id: p.message_id ?? null,
+    feedback: Array.isArray(p.feedback) ? p.feedback : [],
+    created_at: p.created_at ?? null,
+  };
+}
