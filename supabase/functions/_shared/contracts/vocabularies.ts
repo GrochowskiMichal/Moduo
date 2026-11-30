@@ -1195,6 +1195,45 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
   return isAnwTopicType(input) ? input : null;
 }
 
+/**
+ * What an ANW message stands for (specs/anw-v1.md decision 14,
+ * chat_messages.anw_ref_type CHECK in 20261201060000): a proposal (ANW-8) or a
+ * question (ANW-11).
+ */
+export const ANW_REF_TYPES = ["proposal", "question"] as const;
+export type AnwRefType = (typeof ANW_REF_TYPES)[number];
+export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
+export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
+  return parseOrError(anwRefTypeSchema, input);
+}
+export function isAnwRefType(value: unknown): value is AnwRefType {
+  return typeof value === "string" && (ANW_REF_TYPES as readonly string[]).includes(value);
+}
+/** Lax read: an unknown kind is a plain message. */
+export function normalizeAnwRefType(input: unknown): AnwRefType | null {
+  return isAnwRefType(input) ? input : null;
+}
+
+/**
+ * A D.I.'s question's state (ANW-11, decision 13, anw_questions.state CHECK in
+ * 20261201060000): open until the addressed person's first reply answers it;
+ * past its due time it takes its default (`defaulted`) or `expired`;
+ * `cancelled` when its D.I. is revoked (ANW-14).
+ */
+export const ANW_QUESTION_STATES = ["open", "answered", "defaulted", "expired", "cancelled"] as const;
+export type AnwQuestionState = (typeof ANW_QUESTION_STATES)[number];
+export const anwQuestionStateSchema = z.enum(ANW_QUESTION_STATES);
+export function parseAnwQuestionState(input: unknown): SafeParseResult<AnwQuestionState> {
+  return parseOrError(anwQuestionStateSchema, input);
+}
+/** Lax read: an unknown state reads as still open. */
+export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
+  return isAnwQuestionState(input) ? input : "open";
+}
+export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
+  return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes
