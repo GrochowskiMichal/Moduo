@@ -217,8 +217,28 @@ SELECT test.ok(test.pair('T', 'T2') = 1, 'two tasks that mention each other have
 SELECT test.describe('E', 'T', 'No chip now');
 SELECT test.ok(test.pair('T', 'T2') = 1, 'removing the chip in A keeps the link while B still mentions A');
 SELECT test.describe('E', 'T2', 'No chip here either');
-SELECT test.describe('E', 'T', 'Now only ' || test.ref('note', 'N'));
-SELECT test.ok(test.pair('T', 'T2') = 0, 'once neither mentions the other, A''s next sync removes it');
+SELECT test.describe('E', 'T', 'Still none');
+SELECT test.ok(test.pair('T', 'T2') = 0, 'once neither mentions the other, A''s next save removes it, though A holds no reference');
+
+-- ── A task with a single chip ──────────────────────────────────────────────
+
+DO $$
+DECLARE
+  r text;
+BEGIN
+  r := test.as_user('E', format($q$SELECT public.tasks_op_create(%L, %L::jsonb)$q$, test.id('W'),
+    jsonb_build_object('id', test.id('T3'), 'title', 'One chip', 'description', test.ref('note', 'N'))));
+  PERFORM test.ok(r = 'ok 1', 'E makes a task whose description is one chip', r);
+END;
+$$;
+SELECT test.ok(test.links('task', 'T3', 'note', 'N') = 1, 'its one chip is linked');
+SELECT test.describe('E', 'T3', 'Plain words');
+SELECT test.ok(test.links('task', 'T3', 'note', 'N') = 0, 'removing the only chip removes its link');
+SELECT test.describe('E', 'T3', '');
+SELECT test.describe('E', 'T3', test.ref('note', 'N'));
+SELECT test.ok(test.links('task', 'T3', 'note', 'N') = 1, 'putting it back links it again');
+SELECT test.describe('E', 'T3', '');
+SELECT test.ok(test.links('task', 'T3', 'note', 'N') = 0, 'clearing the description removes it');
 
 -- ── Links from before the server owned them ────────────────────────────────
 

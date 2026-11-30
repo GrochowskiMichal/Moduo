@@ -219,9 +219,14 @@ BEGIN
   IF TG_OP = 'UPDATE' AND NEW.description IS NOT DISTINCT FROM OLD.description THEN
     RETURN NULL;
   END IF;
-  -- No reference before or after: nothing to do (most writes).
+  -- Nothing to do only when the text holds no reference, before or after,
+  -- and no live mention link starts here (most writes). A text that drops
+  -- its last chip, or one whose link outlived it, still syncs.
   IF position('moduo://' IN coalesce(NEW.description, '')) = 0
-     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.description, '')) = 0) THEN
+     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.description, '')) = 0)
+     AND NOT EXISTS (SELECT 1 FROM public.entity_links l
+                      WHERE l.workspace_id = NEW.workspace_id AND l.source_type = 'task'
+                        AND l.source_id = NEW.id AND l.origin = 'mention' AND l.deleted_at IS NULL) THEN
     RETURN NULL;
   END IF;
   PERFORM public.spine__sync_refs(NEW.workspace_id, 'task', NEW.id, NEW.description);
@@ -245,7 +250,10 @@ BEGIN
     RETURN NULL;
   END IF;
   IF position('moduo://' IN coalesce(NEW.body_md, '')) = 0
-     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.body_md, '')) = 0) THEN
+     AND (TG_OP = 'INSERT' OR position('moduo://' IN coalesce(OLD.body_md, '')) = 0)
+     AND NOT EXISTS (SELECT 1 FROM public.entity_links l
+                      WHERE l.workspace_id = NEW.workspace_id AND l.source_type = 'note'
+                        AND l.source_id = NEW.note_id AND l.origin = 'mention' AND l.deleted_at IS NULL) THEN
     RETURN NULL;
   END IF;
   PERFORM public.spine__sync_refs(NEW.workspace_id, 'note', NEW.note_id, NEW.body_md);
