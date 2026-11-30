@@ -212,6 +212,9 @@ export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): st
       ...(tool.access === "edit" ? [module] : []),
       ...mcpToolNeeds(tool.name),
     ].find((m) => diScopeCap(di, m) !== "edit");
+    // Email and Links have no mandate of their own: say what governs them.
+    if (held === "email") return `${di.name} reads Email only: a D.I. never sends or changes email.`;
+    if (held === "links") return `${di.name} can change links and comments only with Act in every module; ask ${di.person}.`;
     if (held) {
       const level = diMandateLevel(di, held);
       const name = level.charAt(0).toUpperCase() + level.slice(1);
