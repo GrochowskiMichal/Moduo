@@ -128,6 +128,19 @@ impl Shell {
         };
         let store = Arc::new(WorkspaceStore::new(data_dir));
         self.show_sign_in(auth, client, store, window, cx);
+        // A parity capture (NV-3) plays its scene once the Tasks frame is open.
+        let shell = cx.weak_entity();
+        crate::parity::drive(
+            move |cx| {
+                let shell = shell.upgrade()?;
+                let gate = shell.read(cx).gate.clone()?;
+                let chrome = gate.read(cx).chrome()?.clone();
+                let frame = chrome.read(cx).tasks_frame().cloned();
+                frame
+            },
+            window,
+            cx,
+        );
     }
 
     /// Sign-in, then the workspace step once it says who is signed in. Log out comes back here.
@@ -146,7 +159,10 @@ impl Shell {
             &signin,
             window,
             move |shell, _, e: &SignedIn, window, cx| {
-                crate::prefs_domain::SyncedPrefs::signed_in(cx, &e.0.user.id, client.clone());
+                // A parity capture never syncs preferences: one scene's folds never reach the next.
+                if !crate::parity::active(cx) {
+                    crate::prefs_domain::SyncedPrefs::signed_in(cx, &e.0.user.id, client.clone());
+                }
                 let person = Person {
                     id: e.0.user.id.clone(),
                     name: None,

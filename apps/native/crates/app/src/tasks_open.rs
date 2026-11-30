@@ -192,7 +192,7 @@ impl Opener {
         self.task_key = Some((workspace.to_string(), key));
     }
 
-    fn task_key_for(&self, workspace: &str) -> Option<&TaskKey> {
+    pub(crate) fn task_key_for(&self, workspace: &str) -> Option<&TaskKey> {
         self.task_key
             .as_ref()
             .filter(|(ws, _)| ws == workspace)
@@ -623,7 +623,7 @@ pub(crate) fn notice_bar(frame: &Entity<TasksFrame>, cx: &App) -> Option<AnyElem
 pub(crate) fn agent_panel(frame: &TasksFrame, cx: &App) -> Option<AnyElement> {
     let id = frame.cursor()?;
     let snap = frame.snapshot();
-    let clock = moduo_tasks_ui::words::Clock::system(false);
+    let clock = moduo_tasks_ui::words::clock();
     let lines = moduo_tasks_ui::agent_session::agent_session_lines(
         &snap.agent_sessions,
         id,

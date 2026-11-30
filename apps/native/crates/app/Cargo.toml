@@ -9,6 +9,10 @@ default-run = "moduo-app"
 [lints]
 workspace = true
 
+[features]
+# Dev-only: the parity capture's hands and camera (NV-3). Never in a release build.
+parity = ["moduo-ui/test-support"]
+
 [dependencies]
 moduo-auth = { path = "../auth" }
 moduo-config = { path = "../config" }

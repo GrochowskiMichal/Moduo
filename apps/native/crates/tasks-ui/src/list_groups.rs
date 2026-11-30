@@ -91,6 +91,33 @@ impl TaskList {
         cx.notify();
     }
 
+    /// Whether the group shown under this label is folded; None when no group has it.
+    pub fn group_folded(&self, label: &str) -> Option<bool> {
+        let key = &self.groups.iter().find(|g| g.label == label)?.key;
+        Some(self.items.iter().any(
+            |i| matches!(i, Item::Header { key: k, folded: true, .. } if k.as_ref() == key.as_str()),
+        ))
+    }
+
+    /// Folds the group shown under this label, as its header's chevron does (and is kept the same
+    /// way); false when no group has the label. An already folded group stays folded.
+    pub fn fold_group(&mut self, label: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(folded) = self.group_folded(label) else {
+            return false;
+        };
+        if !folded {
+            let key = self
+                .groups
+                .iter()
+                .find(|g| g.label == label)
+                .map(|g| g.key.clone());
+            if let Some(key) = key {
+                self.toggle_fold(key, window, cx);
+            }
+        }
+        true
+    }
+
     /// The group keys, in order.
     pub fn group_keys(&self) -> Vec<String> {
         self.groups.iter().map(|g| g.key.clone()).collect()

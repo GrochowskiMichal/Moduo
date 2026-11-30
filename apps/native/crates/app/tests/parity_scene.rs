@@ -19,7 +19,7 @@ use moduo_tasks_core::display::TaskLayout;
 use moduo_tasks_store::store::Snapshot;
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
-    self, div, prelude::*, px, AnyWindowHandle, App, Context, Entity, TestAppContext, Window,
+    self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window,
 };
 use moduo_ui::Root;
 
@@ -215,9 +215,8 @@ fn run(
     max: usize,
 ) -> (Tick, usize) {
     for n in 1..=max {
-        match tick(cx, h, frame, c) {
-            t @ (Tick::Wrote(_) | Tick::Failed(_)) => return (t, n),
-            _ => {}
+        if let t @ (Tick::Wrote(_) | Tick::Failed(_)) = tick(cx, h, frame, c) {
+            return (t, n);
         }
     }
     panic!("the capture neither wrote nor failed in {max} frames");

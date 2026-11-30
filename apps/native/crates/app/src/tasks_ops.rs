@@ -172,7 +172,7 @@ pub async fn run_bulk(
         all: &snap.tasks,
         statuses_for: &statuses_for,
         names,
-        now: jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::system()),
+        now: moduo_ui::clock::now(),
     };
     let plan = plan_bulk(&tasks, &change, &ctx);
     let label = plan.label;

@@ -276,6 +276,11 @@ impl TaskList {
         &self.place
     }
 
+    /// The clock the view reads dates on.
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
     /// A new day or a new clock setting: every date reads again.
     pub fn set_clock(&mut self, clock: Clock, cx: &mut Context<Self>) {
         if clock == self.clock {

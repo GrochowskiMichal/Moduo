@@ -47,6 +47,9 @@ pub use moduo_tokens as tokens;
 pub use jiff::civil;
 
 pub mod assets;
+#[cfg(feature = "test-support")]
+pub mod capture;
+pub mod clock;
 pub mod dates;
 pub mod focus;
 pub mod fonts;
