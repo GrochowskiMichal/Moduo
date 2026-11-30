@@ -84,7 +84,7 @@ export async function googleFreeBusy(
   accessToken: string,
   timeMin: string,
   timeMax: string,
-): Promise<{ start: string; end: string }[]> {
+): Promise<{ start: string; end: string }[] | null> {
   const res = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", {
     method: "POST",
     headers: {
@@ -97,11 +97,14 @@ export async function googleFreeBusy(
       items: [{ id: "primary" }],
     }),
   });
-  if (!res.ok) return [];
+  // null, never []: a failed read must not vouch for the calendar (booking-busy.ts googleLiveCovered).
+  if (!res.ok) return null;
   const json = (await res.json()) as {
-    calendars?: { primary?: { busy?: { start: string; end: string }[] } };
+    calendars?: { primary?: { busy?: { start: string; end: string }[]; errors?: unknown[] } };
   };
-  return json.calendars?.primary?.busy ?? [];
+  const primary = json.calendars?.primary;
+  if (!primary || (primary.errors?.length ?? 0) > 0) return null;
+  return primary.busy ?? [];
 }
 
 export async function googleUserEmail(accessToken: string): Promise<string | null> {
