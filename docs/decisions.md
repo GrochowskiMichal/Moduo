@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-11-30 · Migrations and Edge Functions ship from `release.yml` after one founder approval; prod's migration history is repaired once to match the repo (SF-1, SF-2, `specs/ship-fast.md`).
 - 2026-11-29 · Every business service gets one MCP server in `.mcp.json` (Cloudflare, Stripe, Resend, PostHog beside Moduo and Supabase), each the vendor's remote server with OAuth; a `stack` skill says what each is for; writes through them ask first.
 - 2026-11-29 · The harness reaches Moduo only through the session's OAuth connector; `MODUO_MCP_KEY` is gone, and scripts ask the agent for connector calls (`--moduo <file>`).
 - 2026-11-26 · Releases take about 8–15 minutes, not 35 (up to 25 when desktop builds on GitHub's Mac): the canary soaks 3 minutes in lean mode, desktop builds alongside web, and the release PR's checks count for its merge commit.
@@ -78,6 +79,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-11-30 · Feature flags are edited in PostHog and evaluated by our `feature-flags` Edge Function, so no person's data goes to PostHog for them (SF-7, SF-8, `specs/ship-fast.md`).
 - 2026-11-29 · Tasks read rules are set-based: small visibility sets computed once per statement replace the per-row `can_access` call (RLS-1..4, Mike's engineer-mode call).
 - 2026-11-27 · The signed-in Edge Functions answer only Moduo's own origins; public ones keep `*` (MOD-75, Mike's engineer-mode call).
 - 2026-11-27 · `manage-integration` takes only a desktop Google Calendar token and has no disconnect; the desktop has no Zoom/Meet sign-in (EB-1, Mike's engineer-mode call).
@@ -120,6 +122,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-11-30 · The Tauri desktop app takes signed OTA UI bundles: a web release reaches desktop users without a native build (SF-3 to SF-6, `specs/ship-fast.md`).
 - 2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.
 - 2026-11-29 · Gate A (NT-16) measurements on the 10,000-task fixture: native GPUI vs the web build. Mike: go (2026-11-29), NT-17 onward proceeds; the Tauri runs were skipped.
 - 2026-11-28 · A native macOS app on GPUI lives in `apps/native`, beside the Tauri app, and replaces it module by module.
