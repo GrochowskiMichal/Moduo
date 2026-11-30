@@ -90,7 +90,12 @@ export type ConnectorModule = {
    * For a module with no key scope of its own (search, across modules): who
    * may list and call its tools, and that rule in words for the refusal.
    */
-  keyAccess?: { allows: (key: KeyContext) => boolean; needs: string };
+  keyAccess?: {
+    allows: (key: KeyContext) => boolean;
+    needs: string;
+    /** A switch the key's access can't change (ANW-1): the whole refusal, said instead of the API-keys advice. */
+    refusal?: string;
+  };
 };
 
 export const connectorModules: ConnectorModule[] = [
@@ -132,6 +137,13 @@ export function toolRequirement(module: string, tool: ToolDef): string {
   const parts = [`${label(module)}: ${tool.access === "edit" ? "Edit" : "View"}`];
   for (const needed of mcpToolNeeds(tool.name)) parts.push(`${label(needed)}: Edit`);
   return parts.join(" and ");
+}
+
+/** What a key that may not call this tool is told. */
+export function toolRefusal(module: string, tool: ToolDef): string {
+  const switched = ownAccess(module)?.refusal;
+  if (switched) return switched;
+  return `This API key can't use ${tool.name}: it needs ${toolRequirement(module, tool)}. Change the key's access in Moduo → Settings → API keys.`;
 }
 
 /** The registered tool with this name, and its module. */

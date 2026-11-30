@@ -12,6 +12,8 @@ export const anwConnectorModule: ConnectorModule = {
   keyAccess: {
     allows: (key) => key.features?.includes("anw") ?? false,
     needs: "ANW switched on for this workspace",
+    // AC1: the same words as every ANW server function, not the API-keys advice.
+    refusal: "Not available in this workspace.",
   },
   tools: [],
 };

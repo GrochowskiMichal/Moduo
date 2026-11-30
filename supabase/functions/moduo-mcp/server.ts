@@ -53,7 +53,7 @@ import {
   moduleScope,
   toolAllowed,
   toolAnnotations,
-  toolRequirement,
+  toolRefusal,
   toolsForKey,
   type KeyContext,
   type ToolDef,
@@ -336,7 +336,7 @@ function toolCallAnsweredHere(
     return result(
       message.id,
       textResult(
-        `This API key can't use ${name}: it needs ${toolRequirement(found.module, found.tool)}. Change the key's access in Moduo → Settings → API keys.`,
+        toolRefusal(found.module, found.tool),
         true,
       ),
     );
