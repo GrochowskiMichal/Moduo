@@ -2,8 +2,8 @@
 //!
 //! The private halves are `MODUO_OTA_KEY_STAGING` and `MODUO_OTA_KEY_PRODUCTION`
 //! in the `desktop-signing` environment (`scripts/release/ota-keygen.ts`, SF-4).
-//! Until a channel's key is filled in here, nothing verifies on that channel and
-//! the shell only ever serves its built-in UI (fail closed). These are not the
+//! A channel without a key here verifies nothing, so the shell serves only its
+//! built-in UI there (fail closed). These are not the
 //! Tauri updater's minisign key: that one is shared by both channels, and a
 //! native-update signature must never pass as a bundle.
 
@@ -14,10 +14,11 @@ use super::Channel;
 
 /// The channel's 32-byte ed25519 public key, or `None` while it has none.
 pub fn public_key(channel: Channel) -> Option<[u8; 32]> {
-    // No keys yet: SF-4's `scripts/release/ota-keygen.ts` produces them.
+    // Made with SF-4's `scripts/release/ota-keygen.ts` on 2026-11-30; the private halves are
+    // MODUO_OTA_KEY_STAGING and MODUO_OTA_KEY_PRODUCTION in the `desktop-signing` environment.
     match channel {
-        Channel::Staging => None,
-        Channel::Production => None,
+        Channel::Staging => Some([111, 72, 57, 150, 127, 127, 65, 233, 82, 243, 242, 191, 91, 253, 109, 65, 97, 213, 32, 178, 34, 195, 225, 171, 136, 239, 220, 222, 101, 166, 171, 224]),
+        Channel::Production => Some([42, 36, 38, 17, 224, 177, 61, 247, 116, 254, 161, 92, 132, 166, 50, 235, 28, 250, 54, 198, 120, 80, 104, 13, 242, 103, 81, 83, 122, 212, 92, 96]),
     }
 }
 

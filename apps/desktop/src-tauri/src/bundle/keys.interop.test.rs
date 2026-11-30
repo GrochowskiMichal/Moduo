@@ -21,3 +21,15 @@ fn a_node_signed_manifest_verifies_and_parses() {
     // One byte different no longer verifies.
     assert!(!verify(&PUBLIC, MANIFEST.replace("1.4.0-rc", "1.4.1-rc").as_bytes(), SIGNATURE.as_bytes()));
 }
+
+#[test]
+fn the_committed_channel_keys_are_distinct_valid_points() {
+    use crate::bundle::keys::public_key;
+    use crate::bundle::Channel;
+    let staging = public_key(Channel::Staging).expect("staging key");
+    let production = public_key(Channel::Production).expect("production key");
+    assert_ne!(staging, production);
+    for key in [staging, production] {
+        assert!(ed25519_dalek::VerifyingKey::from_bytes(&key).is_ok());
+    }
+}
