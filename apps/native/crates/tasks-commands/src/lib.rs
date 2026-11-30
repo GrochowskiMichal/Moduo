@@ -30,6 +30,7 @@ mod task;
 mod templates_cmds;
 mod time_cmds;
 mod trash_cmds;
+mod views_cmds;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -50,6 +51,7 @@ pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;
 pub use time_cmds::TimeEntryChange;
+pub use views_cmds::{NewView, ViewDirection, ViewOp, ViewServer};
 
 /// What the commands are built from.
 pub struct CommandContext<S: TasksServer, C: CommandServer> {

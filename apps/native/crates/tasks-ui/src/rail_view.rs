@@ -65,6 +65,12 @@ pub enum RailIntent {
         id: String,
         name: String,
     },
+    /// "Duplicate project…": the app opens its dialog.
+    DuplicateProject {
+        id: String,
+    },
+    /// "New project from template…": the app opens its dialog.
+    NewProjectFromTemplate,
     DeleteArea {
         id: String,
     },
@@ -271,6 +277,13 @@ impl RailView {
             "New project",
             Rc::new(|r, w, cx| r.start_create(w, cx)),
         )];
+        if self.can_edit {
+            items.push(act(
+                "new-from-template",
+                "New project from template…",
+                Rc::new(|r, w, cx| r.say(RailIntent::NewProjectFromTemplate, w, cx)),
+            ));
+        }
         if is_inbox || !self.can_edit {
             return MenuModel::new(items);
         }
@@ -280,6 +293,12 @@ impl RailView {
             "rename",
             "Rename",
             Rc::new(move |r, w, cx| r.start_rename(p.clone(), w, cx)),
+        ));
+        let p = pid.clone();
+        items.push(act(
+            "duplicate",
+            "Duplicate…",
+            Rc::new(move |r, w, cx| r.say(RailIntent::DuplicateProject { id: p.clone() }, w, cx)),
         ));
         items.push(MenuItem::separator());
         items.push(MenuItem::label("Colour"));

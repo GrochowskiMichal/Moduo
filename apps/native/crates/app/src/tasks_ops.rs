@@ -292,6 +292,8 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
         RailIntent::CreateArea { name } => commands.create_area(&name).await,
         RailIntent::RenameArea { id, name } => commands.update_area(&id, Some(&name), false).await,
         RailIntent::DeleteArea { id } => commands.update_area(&id, None, true).await,
+        // Dialogs the app opens (`tasks_templates`); their commands come from the dialogs.
+        RailIntent::DuplicateProject { .. } | RailIntent::NewProjectFromTemplate => {}
     }
 }
 

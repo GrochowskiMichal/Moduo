@@ -127,6 +127,12 @@ enum Cmd {
         cmd: Box<crate::tasks_ops::StructureCmd>,
     },
     Undo(u64),
+    Run {
+        user: String,
+        workspace: String,
+        can_edit: bool,
+        job: Job,
+    },
     Search {
         user: String,
         workspace: String,
@@ -140,6 +146,11 @@ enum Cmd {
         edit: Box<moduo_tasks_ui::edit::TaskEdit>,
     },
 }
+
+/// A command the caller builds (the places, NT-54), run on the stores' thread with its commands.
+pub type Job = Box<
+    dyn FnOnce(crate::tasks_ops::Commands) -> futures::future::LocalBoxFuture<'static, ()> + Send,
+>;
 
 /// The handle the app holds (a global): commands go to the stores' thread.
 #[derive(Clone)]
@@ -346,6 +357,17 @@ impl TasksEngine {
             reply,
         });
         rx
+    }
+
+    /// A caller's command on this person and workspace's store (NT-54).
+    pub fn run(&self, user: &str, workspace: &str, can_edit: bool, job: Job) {
+        let (user, workspace) = (user.into(), workspace.into());
+        let _ = self.tx.send(Cmd::Run {
+            user,
+            workspace,
+            can_edit,
+            job,
+        });
     }
 
     /// The Undo of an offered toast, once.
@@ -676,6 +698,17 @@ async fn serve(
                     let _ = reply.send(None);
                 }
             },
+            Cmd::Run {
+                user,
+                workspace,
+                can_edit,
+                job,
+            } => {
+                if let Some(r) = engine.borrow().stores.get(&(user, workspace)) {
+                    r.commands.set_can_edit(can_edit);
+                    spawn_local(job(r.commands.clone()));
+                }
+            }
             Cmd::Undo(id) => {
                 let undo = engine.borrow().undos.take(id);
                 if let Some(undo) = undo {

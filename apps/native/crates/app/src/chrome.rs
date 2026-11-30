@@ -216,7 +216,7 @@ impl Chrome {
         let right = panes
             .as_ref()
             .and(self.tasks.as_ref())
-            .map(|f| moduo_ui::gpui::AnyView::from(f.read(cx).detail().clone()));
+            .map(|f| crate::tasks_places::detail_host(f, cx));
         let shell = cx.new(|cx| {
             let shell = crate::panels::PanelsShell::new(key, layouts, window, cx);
             let shell = match panes {
