@@ -100,8 +100,11 @@ export const webAnw: AnwRuntime = {
         .maybeSingle(),
     )) as LeaseRow | null;
     if (!row) return null;
-    // The name is derived on the server ("D.I. <first name>"), so it comes from anw_dis.
-    const holder = (await webAnw.listDis(workspaceId)).find((d) => d.id === row.di_id);
+    // The name is derived on the server ("D.I. <first name>"), so it comes
+    // from anw_dis; a failed name read still shows the lease, unnamed.
+    const holder = (await webAnw.listDis(workspaceId).catch(() => [])).find(
+      (d) => d.id === row.di_id,
+    );
     return {
       entityType: row.entity_type,
       entityId: row.entity_id,

@@ -104,7 +104,7 @@ export function LeaseLine({
         className,
       )}
     >
-      <LockKeyhole aria-hidden className="size-3 shrink-0" />
+      <LockKeyhole aria-hidden className="size-icon-xs shrink-0" />
       <span className="min-w-0 truncate">{text}</span>
     </div>
   );
