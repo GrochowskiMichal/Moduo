@@ -39,6 +39,14 @@ Frames: round-2 "Black, Dark, Light" view; Black 1 and Light 1 are the ratified 
 - **Contrast: Standard / High / Match system** (default Match system, which picks High when macOS "Increase contrast" or the browser's `prefers-contrast: more` is on).
 - High makes borders stronger (+0.075 lightness on dark, −0.09 on Light), hairlines 16% instead of 10%, and secondary text brighter (0.80 on dark, 0.40 on Light). Primary text and accents don't change.
 
+### Paper (e-ink, hidden) — REPLAN call 15a
+
+- **What it is:** a mode for e-ink screens. White canvas, panels and menus; black text; borders at 45% black; secondary text #474747-ish (OKLCH 0.38); no hover fills; "pressed" and "current" as a 14% black fill plus bold; "selected" as a 2px black outline; tag chips outlined; no shadows and no scrim (dialogs and menus get a 2px black border); Mono accent (black button, white text). Tints and the accent choice are ignored while it's on. Prototype: `.design/themes/prototypes/eink.html`.
+- **Motion:** while Paper is on, motion is reduced as if the Reduced motion preference were set (without changing that stored preference), and looping animations (spinners, pulses) stop and show a static icon, because each frame makes an e-ink panel flash.
+- **Hidden:** it isn't in the Contrast row until it's on. It's turned on by opening Settings → Appearance with `?paper=on` in the address; from then on the Contrast row shows a fourth option, "Paper (e-ink)", so it can be turned off. It can't be detected automatically (an e-ink monitor reports itself as an ordinary display).
+- **Per device:** Paper describes the screen, not the person, so it stays on the device that turned it on and doesn't sync. On that device it overrides the surface (Paper is always white) and Match system.
+- **Not covered here:** places that carry meaning only through colour (project dots, tag colours, calendar event colours, status colours) turn grey on e-ink. Fixing those is accessibility work (WCAG 1.4.1) tracked separately; until it lands, Paper stays hidden.
+
 ### Zoom (desktop app)
 
 - ⌘+ and ⌘− step through 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200%; ⌘0 resets to 100%. The level is remembered on that device and restored at launch.
@@ -65,6 +73,8 @@ All accounts open in Dark after the update (REPLAN 5a). An account on today's Li
 - **Scoped previews** (a swatch that previews another surface, tint or accent) render their own value without changing the app, as accent swatches do today.
 - **Print** keeps its own light print styles; it does not follow the surface.
 - **Zoom at the limits:** ⌘+ at 200% and ⌘− at 67% do nothing.
+- **Paper on, then the user picks Black in the Surface row:** the surface choice is stored (and syncs as usual) but Paper keeps rendering white on this device until Paper is turned off; the Surface row shows a note "Paper is on for this screen".
+- **Paper link opened on a device that's signed out:** the parameter is kept through sign-in and applied after.
 - **Pilat** stays out of scope here (a font-picker cleanup); `textSize` and `data-text-size` are deleted.
 
 ## Acceptance criteria
@@ -83,6 +93,7 @@ All accounts open in Dark after the update (REPLAN 5a). An account on today's Li
 - **AC12** — Launching the desktop app or loading the web app shows the stored surface from the first frame (no black or white flash for the other surfaces).
 - **AC13** — Sign-in, setup and public pages use the Mono accent on every surface.
 - **AC14** — Every module's main screens (Home, Tasks, Notes, Calendar, Email, Contacts, Chat, Settings) render readably on Black, Dark and Light: no invisible text, no hard-coded black or white surface, status and event colours readable.
+- **AC15** — Opening Settings → Appearance with `?paper=on` turns Paper on for this device only: every surface is white, text black, borders 45% black, no hover fill, selection a 2px outline, no shadows, motion reduced, spinners static. The Contrast row then shows "Paper (e-ink)" and turning it off restores the stored surface. Without the link the option never appears. Under a 16-grey quantisation every state (border, pressed, selected) stays at least two grey levels from its panel and secondary text stays at 7:1 or more.
 
 ## Tests that prove them
 
@@ -103,11 +114,16 @@ All accounts open in Dark after the update (REPLAN 5a). An account on today's Li
 | `apps/app/src/styles/tokens.test.ts` · existing "keeps preWorkspace()'s scoped accent a data-accent wrapper", extended to a custom accent on `<html>` | AC13 | Pre-workspace routes stay inside the Mono wrapper, and a custom accent set on the page root doesn't leak into them. |
 | `apps/app/src/lib/appearance.test.ts` · "pre-paint stamps the stored surface" (new file) | AC12 | The synchronous pre-paint sets `data-surface` before React mounts. |
 | Manual (desktop) · launch on Light and on Black | AC12 | No flash of the wrong surface at launch. |
+| `apps/app/src/lib/theme-model.test.ts` · "Paper survives 16 greys" | AC15 | Quantises Paper's panel, border, pressed, selected-outline and secondary-text colours to 16 grey levels and checks each pair is at least two levels apart and secondary text is 7:1 or more. |
+| `apps/app/src/lib/appearance.test.ts` · "Paper is hidden, per device and overrides the surface" | AC15 | `?paper=on` sets the device key; it's never in the synced subset; with it on, `data-paper` is stamped and the rendered surface is white whatever the stored surface; off restores it. |
+| `apps/app/src/features/settings/sections/appearance-section.test.tsx` · "Paper option appears only once on" | AC15 | The Contrast row has three options normally and a fourth, "Paper (e-ink)", only when the device key is set. |
 | Playwright `tests/visual/themes.spec.ts` · screenshot each anchor page on Black, Dark, Light | AC14 | Home, Tasks, Notes, Calendar, Email, Contacts, Chat and Settings captured per surface; reviewed against the round-2 frames. |
 
 ## Assumptions & technical decisions
 
-All are agent's choices unless noted; the product calls are Maciej's (REPLAN calls 1–14).
+All are agent's choices unless noted; the product calls are Maciej's (REPLAN calls 1–15).
+
+- **Paper's storage and entry (agent's choice, revisitable).** A per-device key in the appearance localStorage mirror (like density), never in the synced subset, because Paper describes the screen. Entry by `?paper=on` on Settings → Appearance, so it can be shared as a support link without a visible option. Rejected: a fourth synced contrast value (it would turn a person's normal laptop white too), and a hidden keyboard chord (undiscoverable even for support).
 
 - **One theme model, `apps/app/src/lib/theme-model.ts`.** Pure functions: surface ladders, tint (hue, amount) → surface colours, accent (hue, mode) → fill + text colour, with sRGB gamut search. Used by the token generator, `appearance.ts` (custom values) and the tests. Rejected: hand-tuned values per preset (no Light versions, drift).
 - **Tokens stay attribute-driven.** `data-surface=black|dark|light` (replaces `data-theme` for surfaces; `data-theme` is kept as `dark|light` derived from the surface, so existing `[data-theme="light"]` rules keep working), `data-tint=<preset>|custom`, `data-accent=<preset>|custom`, `data-contrast=standard|high`. Preset blocks are generated into a marked region of tokens.css by `bun run tokens:themes` (script in `scripts/design/`), checked by the drift test. Custom tint and accent set `--tint-h`, `--tint-c`, `--accent-h`, `--accent-c`, `--accent-l`, `--accent-on` on `<html>` from `applyAppearance` (CSS can't search the sRGB gamut). Rejected: a CSS-only `oklch()` with clipping (browsers clip per channel and shift hue).
@@ -135,6 +151,7 @@ Blocks run in this order; each ends with `bun run verify`, the validator and bef
 | 5 | **TH-5** Appearance pickers | Settings → Appearance rows: Surface + Match system, Tint (10 swatches, Custom sliders), Contrast, Accent (9 swatches, Custom Hue slider), Zoom row (desktop); scoped swatch previews; brand amendment and decisions entries | AC2–AC5, AC7, AC10 (row), AC11 | TH-4 |
 | 6 | **TH-6** Desktop zoom + launch colour | ⌘+ ⌘− ⌘0 with steps and persistence, webview zoom capability, window background at launch, `tauri.conf.json` | AC10, AC12 (desktop) | TH-4 |
 | 7 | **TH-7** Cross-module visual pass | Playwright screenshots of every anchor page on Black, Dark, Light (standard and High); fixes for any surface that bypasses tokens; findings logged in `docs/gotchas/design-system.md` | AC14 | TH-3, TH-5 |
+| 8 | **TH-8** Paper (e-ink, hidden) | `data-paper` token block on the Light ladder (state-layer overrides, outlines, no shadows or scrim, Mono), reduced motion and static spinners under `data-paper`, the per-device key and `?paper=on` entry, the fourth Contrast option shown only when on, the 16-grey test, Playwright shots of Tasks and Calendar under Paper | AC15 | TH-3, TH-4, TH-5 |
 
 ## Out of scope
 
@@ -143,6 +160,8 @@ Blocks run in this order; each ends with `bun run verify`, the validator and bef
 - Settings v2's final layout (mini-project #1).
 - Mobile and tablet layouts.
 - Removing Pilat from the font picker (logged under Found in REPLAN).
+- Giving colour-only cues (project dots, tag and event colours, status) a non-colour mark. That's accessibility work Paper depends on before it becomes visible; it needs its own spec.
+- Making Paper visible in the picker, and colour e-ink (Kaleido) tuning.
 
 ---
 
