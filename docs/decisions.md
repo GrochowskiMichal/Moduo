@@ -120,6 +120,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.
 - 2026-11-29 · Gate A (NT-16) measurements on the 10,000-task fixture: native GPUI vs the web build. Mike: go (2026-11-29), NT-17 onward proceeds; the Tauri runs were skipped.
 - 2026-11-28 · A native macOS app on GPUI lives in `apps/native`, beside the Tauri app, and replaces it module by module.
 - 2026-11-02 · The Calendar sign-in clients are baked into desktop release builds.

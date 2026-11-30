@@ -2,6 +2,26 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Superseded entries are in [archive/2026-Q3.md](archive/2026-Q3.md).
 
+- **2026-11-30 · Gate B (NT-51): parity sweep and measurements of the finished native Tasks. Result: partial.** Every React Tasks surface has a native counterpart in `tasks-ui`, but those of NT-41 to NT-50 aren't mounted or wired in the app yet. Fix blocks NT-52 to NT-58 are in `specs/native-tasks.md`; AC21 closes when they land.
+  - **Drift:** none since NT-1 (`5f21c9885`). No React Tasks source or test file changed after it; only `tasks-native.json`, through the port's own exports.
+  - **Measurements** (local stack, the Perf 10k workspace, this Mac, release build):
+
+    | Measure | Gate A | Gate B |
+    |---|---|---|
+    | Cold start to the first List frame | 724 ms | 821 ms (launches 5–7) |
+    | Footprint at about 12 s | 317 MB | 384 MB |
+    | Binary | 37.9 MB | 44.4 MB |
+    | List bench, first frame | 25.5 ms | 31.6 ms |
+    | List bench, scroll step median / p95 | 3.95 / 4.24 ms | 7.15 / 8.68 ms |
+    | List bench, 200 ↓ presses | 4.13 ms | 7.12 ms |
+
+    - New benches: the Board with 4 × 400 cards (first frame 12.4 ms, scroll step 6.87 / 7.27 ms, ↓ 6.40 ms); the Timeline with 2,000 rows (first frame 10.6 ms, scroll step 2.91 / 3.20 ms with 36 rows built, zoom 0.75 ms).
+    - Web perf spec: first rows 283 ms from the store's start, 520 ms from navigation.
+    - Still not measured: Tauri; scroll and key-to-paint inside the real app (synthetic keys need Accessibility access).
+  - **Reading:** start, memory and size grew 13–21% with the module's full surface. The List and Board step cost doubled but stays well inside a 16.7 ms frame; NT-58 takes it back and fixes the Board cursor running off screen.
+  - **Differences that need Maciej:** description as Markdown source (NT-25); capture pills (NT-28); no @mention menu and no reactions shown (NT-26); task-only links (NT-43); Pomodoro in or out (NT-41 B2); Keep or Move on archive (NT-34).
+
+  → `specs/native-tasks.md` NT-52 to NT-58 · `apps/native/crates/tasks-ui/benches/{board,timeline}.rs`
 - **2026-11-29 · Gate A (NT-16) measurements on the 10,000-task fixture: native GPUI vs the web build. Mike: go (2026-11-29), NT-17 onward proceeds; the Tauri runs were skipped.** Local stack, `bun run perf:seed` (perf@moduo.local, "Perf 10k"), this Mac, same commit. **Native release** (`MODUO_PERF=1 MODUO_AGENT_LOGIN=perf`, launches 2–4): process start → first List frame with rows 754 / 720 / 724 ms (median 724; this includes the password sign-in request a Keychain restore skips; the first place is Inbox, 440 tasks); footprint 12 s after launch 315 / 317 / 432 MB (median 317, the sync still filling the device copy). Bench in GPUI's test harness (`crates/tasks-ui/benches/list.rs`, CPU layout and build, not GPU): first frame of 10,000 tasks 25.5 ms, scroll step median 3.95 ms (p95 4.24), 200 ↓ presses median 4.13 ms. **Web** (`e2e/tests/perf/tasks-10k.spec.ts`, Chromium, dev build): warm open → first rows median 259 ms from the store's start, 490 ms from navigation; open a task 60 ms; search 104 ms; switch views 99 ms; project switch 124 ms. **Size:** native release binary 37.9 MB; Tauri release Moduo.app 17.3 MB (binary 15.5 MB). **Not yet measured:** the Tauri app's start and memory (needs a perf sign-in in the Tauri build), and scroll and key-to-paint inside either real app (macOS refused synthetic keystrokes without Accessibility access). The perf spec needs the Bun runtime (`bun --bun x playwright test --project=perf …`): under Node, `seed-tasks-10k.ts` fails with `Bun is not defined`. → `apps/native/crates/app/src/{perf.rs,agent_login.rs}` · `apps/native/crates/tasks-ui/benches/list.rs` · `scripts/native/perf-sizes.sh`
   - status: current
 
