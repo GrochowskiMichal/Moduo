@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { ANW_MESSAGE_TYPES, ANW_TOPIC_TYPES } from "./vocabularies.ts";
+import { ANW_LEASE_ENTITY_TYPES, ANW_MESSAGE_TYPES, ANW_TOPIC_TYPES } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../migrations");
 
@@ -19,5 +19,11 @@ describe("ANW drift guards", () => {
     expect(sql).toContain(`topic_type IN (${q(ANW_TOPIC_TYPES)})`);
     // chat_op_agent_post's friendly refusal repeats the topic list.
     expect(sql).toContain(`p_topic_type NOT IN (${q(ANW_TOPIC_TYPES)})`);
+  });
+
+  it("ANW_LEASE_ENTITY_TYPES matches its CHECK (ANW-5)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201045000_anw_leases.sql"), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect(sql).toContain(`entity_type IN (${inList(ANW_LEASE_ENTITY_TYPES)})`);
   });
 });
