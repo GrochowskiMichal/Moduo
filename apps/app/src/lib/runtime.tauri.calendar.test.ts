@@ -247,3 +247,43 @@ describe("desktop Google reads (EB-2)", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+// EB-2 validator MAJOR: a stored token the server can't use right now answers
+// 503 google_unavailable. That is an ordinary, quiet sync error: no Reconnect,
+// no publish. A revoked login (invalid_grant → google_reauth) still asks to reconnect.
+describe("desktop Google reads: an unusable server token stays quiet", () => {
+  const UNAVAILABLE: Answer = { status: 503, body: { error: "google_unavailable" } };
+
+  async function caught(externalAccountId: string): Promise<unknown> {
+    try {
+      await google(externalAccountId);
+    } catch (err) {
+      return err;
+    }
+    throw new Error("expected the read to fail");
+  }
+
+  it("503 google_unavailable is a quiet error, without publishing", async () => {
+    fakeFunction([UNAVAILABLE]);
+    const err = await caught("google:jo@example.com");
+    expect(err).toBeInstanceOf(Error);
+    expect(isRevokedSignIn(err)).toBe(false);
+    expect(publishes()).toEqual([]);
+  });
+
+  it("503 google_unavailable after a publish is still quiet, and the next sync reads again", async () => {
+    const { bodies } = fakeFunction([NO_ROW, UNAVAILABLE, EVENTS]);
+    const err = await caught("google:ka@example.com");
+    expect(isRevokedSignIn(err)).toBe(false);
+    expect(publishes()).toHaveLength(1);
+
+    expect(await google("google:ka@example.com")).toEqual([GOOGLE_EVENT]);
+    expect(publishes()).toHaveLength(1);
+    expect(bodies).toHaveLength(3);
+  });
+
+  it("a revoked login still asks to reconnect", async () => {
+    fakeFunction([REVOKED]);
+    expect(isRevokedSignIn(await caught("google:li@example.com"))).toBe(true);
+  });
+});

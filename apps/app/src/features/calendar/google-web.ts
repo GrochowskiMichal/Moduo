@@ -49,6 +49,7 @@ const FUNCTION_ERRORS: Record<string, string> = {
   google_not_connected:
     "Google isn't connected for this account on the web. Reconnect it in Settings › Integrations.",
   google_reauth: "Google stopped accepting Moduo's access. Reconnect it in Calendar accounts.",
+  google_unavailable: "Google Calendar didn't answer just now. Moduo will try again.",
   google_not_configured: "Google Calendar isn't set up on this server.",
   bad_patch: "Google events can't change that here yet.",
   bad_event: "That event is missing something Google needs.",
@@ -63,7 +64,7 @@ function sentenceFor(reason: string): string {
 
 /**
  * A refusal from calendar-google-web. `message` is the sentence for a toast;
- * `reason` is the function's own code (`google_reauth`, `google_not_connected`),
+ * `reason` is the function's own code (`google_reauth`, `google_not_connected`, `google_unavailable`),
  * or "" when it never answered (offline, a relay error).
  */
 export class GoogleFunctionError extends Error {
