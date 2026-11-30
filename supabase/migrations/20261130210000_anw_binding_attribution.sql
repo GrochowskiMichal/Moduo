@@ -95,6 +95,9 @@ CREATE INDEX IF NOT EXISTS workspace_api_keys_di ON public.workspace_api_keys (d
 CREATE INDEX IF NOT EXISTS chat_messages_di ON public.chat_messages (di_id) WHERE di_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS comments_di ON public.comments (di_id) WHERE di_id IS NOT NULL;
 
+-- workspace_api_keys has column-level SELECT grants: members read the binding.
+GRANT SELECT (di_id) ON public.workspace_api_keys TO authenticated;
+
 COMMENT ON COLUMN public.workspace_api_keys.di_id IS
   'ANW-3: the D.I. this key acts as (its creator''s own), or NULL for the person.';
 
@@ -583,6 +586,11 @@ DECLARE
   v_di record;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
+    -- The FK's own ON DELETE SET NULL (account or D.I. deleted) goes through.
+    IF NEW.di_id IS NULL AND NOT EXISTS (
+         SELECT 1 FROM public.delegated_identities d WHERE d.id = OLD.di_id) THEN
+      RETURN NEW;
+    END IF;
     NEW.di_id := OLD.di_id;
     RETURN NEW;
   END IF;

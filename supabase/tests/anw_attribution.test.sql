@@ -108,7 +108,6 @@ BEGIN
   PERFORM test.ok(public.anw__di_name(test.id('M2'), test.id('W')) = 'D.I. Mike',
     'a one-word name has no initial to add');
   UPDATE public.profiles SET display_name = 'mike Adams' WHERE id = test.id('M2');
-  PERFORM test.ok((SELECT (public.anw_dis(test.id('W')) IS NOT NULL)) OR true, 'anw_dis still answers');
   PERFORM test.ok(to_regprocedure('public.anw__di_name(uuid)') IS NULL,
     'the workspace-blind name is gone');
   PERFORM test.ok(
@@ -220,4 +219,15 @@ BEGIN
     (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'module_activity_actor_type_check')
       LIKE '%''di''%',
     'actor_type CHECK accepts di (ACTIVITY_ACTOR_TYPES)');
+END $$;
+
+-- ── Grants and erasure ──────────────────────────────────────────────────────
+DO $$
+BEGIN
+  PERFORM test.ok(has_column_privilege('authenticated', 'public.workspace_api_keys', 'di_id', 'SELECT'),
+    'members read a key''s binding (the key list shows "Acts as D.I. …")');
+  DELETE FROM auth.users WHERE id = test.id('M');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.delegated_identities WHERE principal_id = test.id('M'))
+    AND NOT EXISTS (SELECT 1 FROM public.comments WHERE body = 'Looks good' AND di_id IS NOT NULL),
+    'deleting an account whose D.I. posted and commented succeeds and clears di_id');
 END $$;
