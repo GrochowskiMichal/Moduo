@@ -20,11 +20,15 @@ use serde_json::Value;
 
 use crate::rows::{relation_to_row, task_to_row};
 use moduo_contracts::vocab::TemplateKind;
+use moduo_tasks_core::trash::TrashKind;
 use moduo_tasks_store::templates::{
     ApplyTaskTemplate, ProjectCopy, Template, TemplateApplied, TemplateOps, TemplatePatch,
     TemplateWithBody,
 };
 
+const TRASH_HERE: &str = "Recently deleted can't be changed here.";
+/// The deleted (projects, tasks) rows.
+pub type TrashRows = (Vec<Value>, Vec<Value>);
 const TEMPLATES_HERE: &str = "Templates can't be saved here.";
 
 /// The commands' op calls. Each answers the server's row(s).
@@ -184,6 +188,22 @@ pub trait CommandServer {
                 "Projects can't be deleted here.".into(),
             ))
         }
+    }
+    /// Recently deleted (`listTrash`): the deleted projects' and tasks' rows of the last 30 days.
+    fn list_trash(&self, ws: &str) -> impl Future<Output = Result<TrashRows, ServerError>> {
+        let _ = ws;
+        async { Err(ServerError::Refused(TRASH_HERE.into())) }
+    }
+    /// Restore (`tasks_op_trash_restore`) or delete forever (`tasks_op_trash_purge`).
+    fn trash_op(
+        &self,
+        ws: &str,
+        kind: TrashKind,
+        id: &str,
+        purge: bool,
+    ) -> impl Future<Output = Result<(), ServerError>> {
+        let _ = (ws, kind, id, purge);
+        async { Err(ServerError::Refused(TRASH_HERE.into())) }
     }
     /// Bring a project back from Recently deleted (`tasks_op_trash_restore`).
     fn restore_project(
@@ -569,6 +589,26 @@ impl CommandServer for ClientServer {
         self.structure_rpc("projects_op_delete", args)
             .await
             .map(|_| ())
+    }
+
+    async fn list_trash(&self, ws: &str) -> Result<TrashRows, ServerError> {
+        crate::trash_cmds::read_trash(&self.client, ws).await
+    }
+
+    async fn trash_op(
+        &self,
+        ws: &str,
+        kind: TrashKind,
+        id: &str,
+        purge: bool,
+    ) -> Result<(), ServerError> {
+        let f = if purge {
+            "tasks_op_trash_purge"
+        } else {
+            "tasks_op_trash_restore"
+        };
+        let args = serde_json::json!({"p_workspace_id": ws, "p_entity_type": kind.as_str(), "p_entity_id": id});
+        self.structure_rpc(f, args).await.map(|_| ())
     }
 
     async fn restore_project(&self, ws: &str, project_id: &str) -> Result<(), ServerError> {

@@ -27,6 +27,7 @@ mod tags;
 mod task;
 mod templates_cmds;
 mod time_cmds;
+mod trash_cmds;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -39,7 +40,7 @@ pub use bulk::BulkWriteOptions;
 pub use drop::{undo_write, UndoWrite};
 pub use notify::{Notifier, Toast, Undo};
 pub use projects::CloseChoice;
-pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit};
+pub use server::{ClientServer, CommandServer, QueueEdit, StatusEdit, TrashRows};
 pub use shared::{NO_EDIT, STILL_SAVING};
 pub use status::Finished;
 pub use task::NewTaskInput;
