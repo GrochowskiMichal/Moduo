@@ -32,7 +32,7 @@ DROP FUNCTION IF EXISTS public.chat_op_catchup_done(uuid[]);
 -- that moved past it stays open. A NULL entry (an item with no message) closes
 -- as before; a message that isn't there, or is in another conversation, closes
 -- nothing.
-CREATE FUNCTION public.chat_op_catchup_done(p_item_ids uuid[], p_seen_message_ids uuid[] DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.chat_op_catchup_done(p_item_ids uuid[], p_seen_message_ids uuid[] DEFAULT NULL)
  RETURNS integer
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -90,7 +90,10 @@ DROP FUNCTION IF EXISTS public.notifications_op_mark_all_read(uuid);
 
 -- Read marks for every targeting-me, unread activity row in the workspace
 -- created at or before p_as_of (the newest row the bell showed; NULL: all).
-CREATE FUNCTION public.notifications_op_mark_all_read(p_workspace_id uuid, p_as_of timestamptz DEFAULT NULL)
+-- created_at is its transaction's start, so a row committed just after the
+-- bell read but begun before p_as_of still counts as seen: a tiny window,
+-- the same any as-of cut has.
+CREATE OR REPLACE FUNCTION public.notifications_op_mark_all_read(p_workspace_id uuid, p_as_of timestamptz DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER

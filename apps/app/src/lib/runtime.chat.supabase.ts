@@ -372,7 +372,8 @@ export function chatRuntimeOn(db: () => Db): ChatRuntime {
         const seen = items.map((i) => i.seenMessageId);
         const { data, error } = await db().rpc("chat_op_catchup_done", {
           p_item_ids: items.map((i) => i.id),
-          ...(seen.some((s) => s !== null) ? { p_seen_message_ids: seen } : {}),
+          // A NULL entry (an item with no message) is fine in a uuid[]; the generated type can't say so.
+          ...(seen.some((s) => s !== null) ? { p_seen_message_ids: seen as string[] } : {}),
         });
         return error ? bad(chatError(error)) : ok(Number(data) || 0);
       }),

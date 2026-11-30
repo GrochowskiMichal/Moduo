@@ -8744,7 +8744,7 @@ export type Database = {
         }
       }
       chat_op_catchup_done: {
-        Args: { p_item_ids: string[] | null; p_seen_message_ids?: (string | null)[] | null }
+        Args: { p_item_ids: string[] | null; p_seen_message_ids?: string[] | null }
         Returns: number
       }
       chat_op_catchup_reopen: {

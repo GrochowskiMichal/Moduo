@@ -54,6 +54,8 @@ export class CatchupStore {
   private messages: Record<string, ChatMessage> = {};
   /** Hidden at once (Done, Later) until the server's list agrees. */
   private hidden = new Set<string>();
+  /** Whether the last read answered (a failed one keeps what's shown). */
+  private lastReadOk = false;
 
   private watchers = 0;
   private stale = true;
@@ -152,6 +154,7 @@ export class CatchupStore {
       this.notify();
     }
     const res = await this.transport.catchupOpen(this.workspaceId);
+    this.lastReadOk = !res.error;
     if (res.error) {
       this.stale = true;
       // A failed re-read keeps what's shown; only a first read shows the error.
@@ -209,13 +212,24 @@ export class CatchupStore {
         return writeResult(res.error);
       }
     }
-    // Un-hide after a read that started after the write: what the server kept
-    // open (it moved past what was shown) comes back, on its newest message.
-    if (this.watchers > 0) await this.loadFresh();
-    else this.stale = true;
+    void this.unhideAfterRead(ids);
+    return { ok: true };
+  }
+
+  /**
+   * Un-hide after a successful read that started after the write: what the
+   * server kept open (it moved past what was shown) comes back, on its newest
+   * message; what it closed is no longer listed. A failed read keeps them hidden.
+   */
+  private async unhideAfterRead(ids: readonly string[]): Promise<void> {
+    if (this.watchers > 0) {
+      await this.loadFresh();
+      if (!this.lastReadOk) return;
+    } else {
+      this.stale = true;
+    }
     for (const id of ids) this.hidden.delete(id);
     this.notify();
-    return { ok: true };
   }
 
   /** Undo Done. */
