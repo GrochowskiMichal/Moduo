@@ -650,3 +650,9 @@ mod tests;
 // Run: cargo test --lib unreadable_followup
 #[cfg(test)]
 mod unreadable_followup;
+
+// Follow-up replies are judged by server arrival time and the baseline taken
+// when armed, never by the sender's Date header (macro-followup-baseline).
+// Run: cargo test --lib followup_baseline
+#[cfg(test)]
+mod followup_baseline;

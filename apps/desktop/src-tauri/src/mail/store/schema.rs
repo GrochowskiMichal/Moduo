@@ -248,11 +248,11 @@ mod tests {
                VALUES ('a1', 'e1', 't1', 'Hello', 5, 'personal');",
         )
         .unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), 2);
+        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
         let v: u32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, MIGRATIONS.len() as u32);
         let acc = columns(&conn, "accounts");
         assert!(acc.contains(&"last_synced_ms".to_string()) && acc.contains(&"push".to_string()));
         let msg = columns(&conn, "messages");
@@ -275,6 +275,31 @@ mod tests {
             .unwrap();
         assert_eq!((subject.as_str(), stage), ("Hello", None));
         // Re-running is a no-op.
-        assert_eq!(migrate(&mut conn).unwrap(), 2);
+        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
+    }
+
+    #[test]
+    fn v3_adds_the_arrival_time_and_keeps_rows() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..2] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 2u32).unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, provider, created_at_ms) VALUES ('a1', 'me@x.test', 'imap', 1);
+             INSERT INTO messages (account_id, ext_id, thread_id, subject, date_ms, tab)
+               VALUES ('a1', 'e1', 't1', 'Hello', 5, 'personal');",
+        )
+        .unwrap();
+        assert_eq!(migrate(&mut conn).unwrap(), 3);
+        assert!(columns(&conn, "messages").contains(&"internal_date_ms".to_string()));
+        let (subject, arrived): (String, Option<i64>) = conn
+            .query_row(
+                "SELECT subject, internal_date_ms FROM messages WHERE ext_id = 'e1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((subject.as_str(), arrived), ("Hello", None));
     }
 }
