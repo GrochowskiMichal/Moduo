@@ -4,12 +4,12 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** every call (1–34) answered 2026-11-29; call 35 (Tobi, places per bump) open. Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
+- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–38 open (§12). Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
-- **Artifact (round 3):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq (source: `prototypes/round-3.html`).
+- **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 4 since 2026-11-30 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** fix round 3 from his notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** calls 36–38 and his round-4 notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -469,13 +469,15 @@ Accept both: **33a 34a**
 **35 · Tobi (Maciej's idea, 2026-11-29).** S6 ("You're on the list") drops "Back to sign in", because there's nothing to sign in to yet. Its link becomes **"Look at Mike's dog"**. That opens S6b:
 - **"This is Tobi"** with a photo.
 - Two buttons at the bottom, both reading **"Good boy"**: one primary, one secondary, and they do the same thing.
-- A press moves that address up the waitlist. The buttons are replaced by "Tobi moved you up 50 places on the waitlist." (S6c)
+- A press moves that address up the waitlist. The buttons are replaced by "Tobi moved you up 10 places on the waitlist." (S6c)
 
 How many places is still open:
 - (a) 10.
 - (b) 50.
 - (c) 100.
 - **Recommend (b):** big enough to notice, small enough not to skip the line.
+
+**Maciej, 2026-11-30:** "10 places is what I would go for." → (a), 10 places.
 
 **Agent's choices:**
 - **One bump per address.** A second visit shows "Tobi already moved you up. He's still a good boy." (S6d)
@@ -485,3 +487,52 @@ How many places is still open:
 **Round 3 notes from Maciej (2026-11-29), applied in round 3 v3:**
 - **Spacing.** "Shouldn't the smaller text be closer to the heading than the component below?" Yes. A heading and its line are one group, 6 px apart, with 24 px from that group to the field or control under it. The mark sits 24 px above the heading. This applies to every card.
 - **Context lines get their own card (amends call 10).** Notices ("Your address is confirmed", "Claude wants to connect") and the invite context ("Northwind Studio, invited by Jamie Ross") move out of the main card into a small card 8 px above it, with an icon or the app or workspace tile. The main card never changes or moves between states, so the mark stays where it is on S1. With the workspace in the context card, the invite heading shortens to "Join Northwind Studio".
+
+## 12. Round 4 (2026-11-30)
+
+**Maciej's notes on round 3 (2026-11-30):**
+- "There's a bit too much space around the cards' content. The padding is different on the upper cards (smaller) and looks better. The upper mini cards also have different corner radius and look weird next to each other."
+- "Tobi's photos will need to have almost no padding and match corner radius on all screens."
+- "The first-visit modals also have a huge frame around the images and the corners aren't matching."
+- "The split views on first run look very bad. Bad enough that I'm tempted to resign from the right panels on split view entirely. If you can't figure out a better way to display that content, I'm happy to drop the split view."
+- "Go through all screens and make sure they're correct and up to current industry standards. For most people this is going to be the first contact with our product."
+- "The agent connection screen will have to change a bit. I want to use PostHog's way of connecting agents to give users the ability to choose multiple workspaces or all of them. Someone has 2 workspaces (personal and work, like I do) and wants their agent to have access to both. These would probably need separate permissions."
+- S1, S2 and S3 were marked Right before round 4. Round 4 changed their padding, so they're worth a second look.
+
+**What round 4 changed (agent's choices, confirmed for building, may be reconsidered):**
+- **One card system, the app's own Dialog** (`dialog.tsx`: `rounded-xl`, `p-6`). Agent's choice · every card uses a 16 px corner and 24 px padding; controls are 36 px tall with 8 px corners · why: the first screens should match the dialogs people meet next · rejected: a separate auth look with its own numbers.
+- **Spacing inside a card.** Agent's choice · the heading and its line sit 6 px apart, groups sit 24 px apart and items in a group 12 px apart, a field's help line sits 6 px under it, and type is 12, 14 or 20 px only · why: a fixed scale ends the drift · rejected: per-screen spacing.
+- **Context cards share the card's corners** (16 px) with 12 px padding, and their tile corner is 16 − 12 = 4 px. Agent's choice · why: concentric corners read as one family · rejected: 12 px corners.
+- **Photos and clips (Tobi, first-visit modals) sit 6 px inside the card**, with corners of 16 − 6 = 10 px. Text below keeps the card's 24 px edge. Agent's choice · why: one rule for every picture, which follows the card if the radius token changes (the sharp theme sets it to 0) · rejected: full-bleed, which needs clipping per screen.
+- **Cards hang from the same height.** Every signed-out card's top edge sits at the same place on every screen, instead of being centred. Agent's choice · why: a centred card jumps when its height changes between steps · rejected: vertical centring.
+- **The mark is on every signed-out card**, including the code and invite screens. Agent's choice · why: the card's top stays put between steps · rejected: the mark on S1 only.
+- **The code row fills the card's content width.** In round 3 it spilled about 10 px past the right edge. Found and fixed.
+- **Tiles in a group share one height,** whether or not their second line wraps. In O2 every tile now has a second line.
+- **Two-button rows are secondary then primary** (Copy link / Send invites, Not now / Join, Good boy / Good boy, Cancel / Allow).
+- **Onboarding counts steps with a bar** at the top of the card instead of dots.
+- **Home (H1, T1).** The widgets fill the top half in two even rows. Free cells show only in edit mode, so the dashed outlines are gone.
+- **Checked by measurement.** A script measured every card on the page: equal insets on both sides, nothing spilling, photo corners concentric, tiles one height. All 38 screens passed.
+
+**36 · First run without the preview panel (amends call 2's "split works for onboarding").**
+- (a) **Drop the preview panel.** First run uses one card, the same as sign-in, where sign-in left it. Home is the preview, one step later. *(Drawn as O1–O6.)*
+- (b) **Keep a preview, drawn differently.** The real Home fills the right half of the window, edge to edge and cut off at the edge, and changes with each answer. *(Not drawn.)*
+- (c) **Show a preview only on step 3** (What you'll run), the one answer that changes the most.
+- **Recommend (a).** The round-3 panel was mostly empty because three of the four steps change very little that you can see. Linear, Notion and Vercel run first-run as one centred column. The real reward is H1, one click later.
+
+**37 · Agent connection: what's picked when the screen opens** (amends call 21; drawn as K1–K4).
+The screen follows PostHog's authorize screen (`OAuthAuthorize.tsx` and `UserDefinedAccessSelector.tsx` in PostHog's public repo). PostHog offers All access, chosen organisations or chosen projects. Moduo has no organisations, so this becomes **All workspaces** or **Pick workspaces**. Each picked workspace gets **Can view**, **Can edit** or **Custom**. Custom opens None, View or Edit for each of the seven modules, the same levels as today's API keys (`mcp-key-scopes.ts`).
+- (a) **The workspace you came from**, set to Can edit.
+- (b) **The workspace you came from**, set to Can view.
+- (c) **All workspaces**, set to Can edit.
+- **Recommend (a).** Agents are connected to do things, and widening access is one click away.
+
+**38 · Does "All workspaces" include workspaces joined later?**
+- (a) **Yes**, as PostHog's All access does. The line under the choice says so.
+- (b) **No**: only the workspaces you have now. A new workspace asks again the first time the agent reaches for it.
+- **Recommend (a),** with Settings → Connected apps listing every workspace the grant covers.
+
+**Seam for Mike (agent connection):**
+- Today a Moduo API key belongs to one workspace.
+- K1–K4 need one OAuth grant that covers several workspaces, each with its own module levels, still capped at what the person can do there.
+- The connector also needs to reach the right workspace: either each tool names its workspace, or there's a "switch workspace" tool the way PostHog's MCP switches projects.
+- Settings → Connected apps then lists each grant by workspace.
