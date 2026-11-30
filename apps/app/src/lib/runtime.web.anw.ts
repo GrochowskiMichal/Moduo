@@ -5,7 +5,9 @@
  */
 
 import { runRpc, untypedDb } from "./runtime.db";
-import type { AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
+import { normalizeAnwQuestionState, normalizeAnwTopicType } from "@contracts/vocabularies";
+
+import type { AnwQuestion, AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
 type DiRow = {
@@ -36,6 +38,38 @@ export function diFromRow(row: DiRow): DelegatedIdentity {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     revokedAt: row.revoked_at,
+  };
+}
+
+type QuestionRow = Record<string, unknown>;
+
+const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+/** One question from its anw_questions row (lax: unknown fields read as empty). */
+export function questionFromRow(row: QuestionRow): AnwQuestion {
+  const type = normalizeAnwTopicType(row.entity_type);
+  const entityId = strOrNull(row.entity_id);
+  const options = Array.isArray(row.options)
+    ? row.options.filter((o): o is string => typeof o === "string")
+    : null;
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    diId: String(row.di_id),
+    askedBy: String(row.asked_by),
+    addressedTo: String(row.addressed_to),
+    about: type && entityId ? { type, id: entityId } : null,
+    question: typeof row.question === "string" ? row.question : "",
+    options: options && options.length > 0 ? options : null,
+    defaultOption: numOrNull(row.default_option),
+    dueAt: strOrNull(row.due_at),
+    state: normalizeAnwQuestionState(row.state),
+    answer: strOrNull(row.answer),
+    answerOption: numOrNull(row.answer_option),
+    answeredBy: strOrNull(row.answered_by),
+    answeredAt: strOrNull(row.answered_at),
+    messageId: strOrNull(row.message_id),
   };
 }
 
@@ -77,5 +111,14 @@ export const webAnw: AnwRuntime = {
   },
   revokeDi(diId) {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
+  },
+  async getQuestion(questionId) {
+    const { data, error } = await db()
+      .from("anw_questions")
+      .select("*")
+      .eq("id", questionId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? questionFromRow(data as QuestionRow) : null;
   },
 };

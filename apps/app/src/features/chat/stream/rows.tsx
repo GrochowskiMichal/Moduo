@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
+import { QuestionCard } from "@/features/anw/question-message";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -555,13 +556,23 @@ export function MessageRow({
             />
           ) : null}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
-          {editor ?? (
-            <MessageBody
-              message={message}
-              ctx={ctx}
-              className={pending ? "opacity-60" : undefined}
-            />
-          )}
+          {editor ??
+            (message.anwRefType === "question" && message.anwRefId ? (
+              // ANW-11: a D.I.'s question draws as its card (options, answer).
+              <QuestionCard
+                questionId={message.anwRefId}
+                version={message.updatedAt}
+                nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}
+                selfId={ctx.selfId}
+                fallback={<MessageBody message={message} ctx={ctx} />}
+              />
+            ) : (
+              <MessageBody
+                message={message}
+                ctx={ctx}
+                className={pending ? "opacity-60" : undefined}
+              />
+            ))}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}

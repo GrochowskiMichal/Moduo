@@ -1,4 +1,6 @@
 import type {
+  AnwQuestionState,
+  AnwTopicType,
   DiMandateLevel,
   DiRequestPolicy,
   DiState,
@@ -25,6 +27,30 @@ export type DelegatedIdentity = {
   revokedAt: string | null;
 };
 
+/** A D.I.'s question (ANW-11, decision 13), as its message's card reads it. */
+export type AnwQuestion = {
+  id: string;
+  workspaceId: string;
+  diId: string;
+  /** The D.I.'s person. */
+  askedBy: string;
+  addressedTo: string;
+  about: { type: AnwTopicType; id: string } | null;
+  question: string;
+  /** 2–4 labels, numbered from 1; null for an open question. */
+  options: string[] | null;
+  /** 1-based. */
+  defaultOption: number | null;
+  dueAt: string | null;
+  state: AnwQuestionState;
+  answer: string | null;
+  /** 1-based; null for a free-text answer. */
+  answerOption: number | null;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  messageId: string | null;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -38,4 +64,6 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** A question the caller may read (anw_questions under RLS); null when it isn't there. */
+  getQuestion(questionId: string): Promise<AnwQuestion | null>;
 };
