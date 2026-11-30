@@ -1,13 +1,14 @@
 # Dock and island: the plan
 
-> **Status (2026-11-30): round 6 sent: the side dock redrawn as a dynamic island on the screen edge. Eight calls open (DI22–DI29). Round 5 answered (DI19–DI21 all a). Nothing is built; the spec waits for round 6. Round 6 is committed locally on `t/maciej/dock-island-plan` but **not pushed**: auto mode couldn't check git's network calls this session (a hook changes them), so push and fetch need Maciej's approval outside auto mode. The base check against `origin/maciej` is stale for the same reason.**
+> **Status (2026-11-30): round 7 sent: the island's peeks redrawn as rows the height of a cell (one, two and five live things), plus a name and one behaviour call (DI28.1, DI30). Round 6 answered. Nothing is built; the spec waits for round 7. Committed locally on `t/maciej/dock-island-plan`, **not pushed**: auto mode couldn't check git's network calls this session (a hook changes them), so push and fetch need Maciej's approval outside auto mode; the base check against `origin/maciej` is stale for the same reason.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
 > - **Round 3 answered** (2026-11-29): DI5 (a + c), DI6 (c, plus a when-to-show setting), DI7 a, DI8 rec, DI9 a, DI10 a, DI11 b, DI14 a, DI15 c, DI16 a, DI17 rec, DI18 (with his meeting-centred changes). Round 3 artifact: https://claude.ai/artifact/CiSCnDnc2G69W7ydodPUFD.
 > - **Round 4 answered** (2026-11-30): DI6.1 (a by default, b in Settings), DI18.1 (Agents and Pinned only), DI18.2 a. He also reworked the capsules (one Agents capsule, no wrap-up, no "Back to the call"), asked for the side dock to widen in place and size to its content, and asked for a design pass against the app's own rules: §5d records it all. Round 4 artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE.
 > - **Round 5 answered** (2026-11-30): DI19 a, DI20 a, DI21 a. Artifact: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7).
-> - **Open now (round 6):** DI22–DI29 (§5e), the island on the screen edge. Artifact: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round-6.html`](./prototypes/round-6.html), keys 1–6; ← and → step through the day).
+> - **Round 6 answered** (2026-11-30): DI22 b (cells at rest as a Settings option), DI23 a, DI24 a, DI25 a (with the layout redone), DI26 a (switching between peeks without the pause), DI27 rec, DI28 open as DI28.1, DI29 a. Artifact: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round-6.html`](./prototypes/round-6.html)).
+> - **Open now (round 7):** DI28.1 (name), DI30 (touching the edge) (§5f). Artifact: https://claude.ai/artifact/2gWJN26UvGo9DgmDFaCM1p ([`prototypes/round-7.html`](./prototypes/round-7.html), keys 1–5; ← and → step through the day in frame 2).
 > - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
@@ -503,6 +504,8 @@ Frame 2, "DI22".
 
 **Recommendation: a.** Showing what's live at a glance is what makes it an island and not a hidden dock; with b, a running Focus or a working agent would be invisible until you touch the edge. Cells take 52 px of the edge only while something is live.
 
+**Maciej, 2026-11-30: b, "but could be the user's decision in settings".** So by default the hidden island stays a handle and live things show only when they peek or when you touch the edge; "Show live cells" is an option in Settings (#1).
+
 ### DI23. Several live things at once?
 
 Frame 2, "DI23".
@@ -510,6 +513,8 @@ Frame 2, "DI23".
 - **b)** One cell (the first in the order) and a dot for each of the others; point at it to see them (the iPhone's way).
 
 **Recommendation: a.** You chose one capsule per live thing in the app so you can count them at a glance; the edge has the height for it, which the iPhone's island doesn't.
+
+**Maciej, 2026-11-30: a.**
 
 ### DI24. How does it look over other apps?
 
@@ -519,6 +524,8 @@ Frame 3 (try it over a light app, a dark app and a black desktop).
 
 **Recommendation: a.** Black reads as part of the screen, not as a window floating over your work, and it's what makes the grow-and-shrink read as one object. It's the same shape language as the app (radius 16 away from the edge), just a fill that matches the bezel. Over a black desktop it nearly disappears, which is right for something that should be quiet until it's live.
 
+**Maciej, 2026-11-30: a.** `--island-black` goes to #6.
+
 ### DI25. A peek: grows out of the island, or a separate card?
 
 Frame 4, "DI25 peek". In round 4 you said a peek *can* be a separate surface on hover; this asks which you'd rather have now that the dock is an island.
@@ -527,6 +534,8 @@ Frame 4, "DI25 peek". In round 4 you said a peek *can* be a separate surface on 
 
 **Recommendation: a.** The island changing shape is the dynamic-island idea itself; a card beside it is a notification with extra steps. Opening already widens in place (your round-4 rule), so peeks behaving the same way keeps one motion for everything.
 
+**Maciej, 2026-11-30: a, visually**, *"but the layout inside the card matters a lot. I need to know how it would look like with one thing, two things and 5 things. Currently, the card is way too large for its content."* Round 7 (§5f) redraws the peek as rows the height of a cell.
+
 ### DI26. What does pointing at a cell do?
 
 Frame 4, "DI26 hover". Opening always takes a click.
@@ -534,6 +543,8 @@ Frame 4, "DI26 hover". Opening always takes a click.
 - **b)** Nothing; everything takes a click.
 
 **Recommendation: a.** Glancing is the point, and a peek holds nothing you type into, so an accidental one costs nothing (the reason DI6 kept panels on click). Hover never takes your keyboard.
+
+**Maciej, 2026-11-30: a**, *"but switching between peeks should be quicker while one is already open. 300ms between different peeks will feel slow."* So the 300 ms pause applies only to the first peek; while one is open, moving to another switches at once (the row's content crossfades over 100 ms).
 
 ### DI27. Which Moduo-only moments are in v1?
 
@@ -546,6 +557,8 @@ Frame 1. Pick any:
 
 **Recommendation: 1–4 in v1, 5 after the drop test.** 1–4 use data that exists today (event links and notes, `notes_append`-style appends, the Focus queue, `agent_sessions`); 5 depends on whether macOS delivers drops to a panel that isn't focused. Your dropped ideas stay out (wrap-up, replies, Waiting on, Mentions, Booking). Replying to an agent from the island is not offered in v1.
 
+**Maciej, 2026-11-30: rec** (1–4 in v1, 5 after the drop test).
+
 ### DI28. Rename "Side dock" to "Island"?
 
 DI14 named it "Side dock". It now leads with what's live.
@@ -553,6 +566,8 @@ DI14 named it "Side dock". It now leads with what's live.
 - **b)** Keep "Side dock".
 
 **Recommendation: a.** It's what you call it, and it says what it does now. "Live" (the capsules) and "Menu bar" stay.
+
+**Maciej, 2026-11-30:** *"Tempted to choose a, but it's not really an island. It's more like a notch, but I don't like that word. If we can't find anything better, island is okay."* Names: DI28.1 (§5f).
 
 ### DI29. The Mac's own Live Activities (new since DI2)
 
@@ -563,7 +578,43 @@ Frame 5. The macOS 27.3 beta lets any Mac app post Live Activities: in the menu 
 
 **Recommendation: b.** On a touchscreen MacBook Pro it's the most native place there is, but by default it would say the same thing as our menu bar right next to it, and it's a second UI stack (Swift) for Mike to keep. Off by default, after the island, once the API is final.
 
+**Maciej, 2026-11-30: a.** Not planned.
+
 **My choices for the island** (agent's, revisitable; frame 6): cells 44 × 52 and tools 44 × 32 (concentric radii 16, 12, 8); grows from its middle so the cell stays under your pointer; starts in the middle of the edge, drag it along the edge to move it, each screen remembers its spot, never covers the menu bar; width and height animate on 280 ms ease-out and the content fades in over 180 ms, no spring or blur, instant with reduce motion; no sound or haptics in v1; a click on something you type into (jot, Notes, New) takes the keyboard and Esc hands it back to the app you were in (as Raycast Notes does); no shortcuts of its own (#5 owns keys). Pinned covers 52 px of the edge over the island's height only, which is why it starts hidden.
+
+## 5f. Round 7: the peek's layout, a name, and touching the edge
+
+Prototype: https://claude.ai/artifact/2gWJN26UvGo9DgmDFaCM1p ([`prototypes/round-7.html`](./prototypes/round-7.html), keys 1–5). Frame 1 answers your DI25 note (one, two and five live things); frame 2 is the day again at every default; frame 3 lets you touch, point and click; frame 4 is the name.
+
+**The peek's layout, redone** (your DI25 note: *"the card is way too large for its content"*). Round 6's peek was a card about 300 × 150 with a heading, a line, a context line and a button row. Now:
+- **A peek is one row, exactly as tall as its cell (52 px):** a title, one short line, and at most one control, right next to the cell. It's as wide as its words, 140 to 260 px. Example: *Design review / In 5 min* and Join.
+- **Context moves into the open view.** The agenda, the people, the linked tasks and the last email show only when you click.
+- **Each peek widens only its own row.** Two peeking rows side by side grow as one block and share a width, so their controls line up. Rows that aren't side by side each grow on their own, joined to the rail with the same 12 px curve as the bezel.
+- **Touching the edge widens every row**, so with five live things you get five rows, 276 px tall, in one glance.
+- **An open view (a click) sits beside its row**, only as tall as its rows (about 140 to 190 px). The rail stays narrow above and below. If the view is taller than the rail (one live thing), the rail grows with it and the two read as one block.
+- **With DI22 b at rest it's a handle**, and a peek grows out of it as just that one row. With "Show live cells" on, the cells stay and the row grows beside its cell.
+
+**DI26 as you amended it:** the first peek waits 300 ms; while one is open, pointing at another cell moves the same peek to that row at once (100 ms) and its words crossfade. Frame 3, "Rest: Cells".
+
+### DI28.1. What do we call it?
+
+You said it's more like a notch than an island, and you don't like "notch". Frame 4 shows how each reads in Settings.
+- **a) Screen edge.** Named for where it is, like its sibling "Menu bar": Settings lists *Menu bar* and *Screen edge* as a pair, and Help says "Moduo on your screen edge". It's a place, not a brand word, and needs no explaining.
+- **b) Ledge.** A narrow shelf sticking out of a wall: attached, holding things, the notch's shape without the word. A small open-source notch app is also called Ledge.
+- **c) Glance.** Says what it's for; says nothing about the tools you pin.
+- **d) Island.** Your fallback.
+
+**Recommendation: a.** Its sibling is already named for its place, and a plain place name can't be misread. If you want it to have a name you'd say out loud, b.
+
+### DI30. What does touching the edge show (at rest, with the default handle)?
+
+Frame 3 with "Rest: Handle".
+- **a)** Every live thing at once, as rows with their words and controls (frame 1, "You touch the edge").
+- **b)** Just the cells; then you point at one to see its row.
+
+**Recommendation: a.** With the handle as the default, touching the edge is how you check what's live, so one move should answer it; b makes you point twice. With "Show live cells" on, you already see the cells, so pointing at one shows its row (DI26).
+
+**My choices in round 7** (agent's, revisitable; frame 5): rows are 52 px with 12 px left padding and 12 px between words and control; icon-only buttons for Pause and Try now, with a label on hover; text buttons for Join, Open, Note and Done, next; a run of peeking rows shares one width; the edge's touch zone is 10 px wide and only over the island's band, so scrollbars elsewhere on the edge still work; a wing that reaches the rail's end squares that corner, so the shape stays one piece.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -599,10 +650,11 @@ Feasibility details and the spike list are in research/field.md.
 - **#5 again:** the dock's New uses their type chip; which type it starts on is their call 5.
 - **Mail v4 and every module with Undo:** if DI19 is a, toasts move to just above the bottom bar's centre; Mail's one-toast-per-triage rule is unchanged.
 - **MCP connector:** agents show only if they call `tasks_session_status`. Worth a line in the connector's instructions telling agents to report status on the task they work on.
+- **Round 7:** #1 Settings gets "Show live cells at rest" (off by default, DI22) under the island's entry, and the entry's name from DI28.1 (recommended "Screen edge", beside "Menu bar"). #6: `--island-black` is decided (DI24 a). Mac Live Activities are not planned (DI29 a).
 - **Round 6 (the island):** #1 Settings: rename "Side dock" to "Island" if DI28 is a; its options are unchanged (show only while Moduo isn't in front or always, hidden or pinned, edge and screen, tools and order, peeks per source, hide from screen sharing). #6 Themes: one new, unthemed value `--island-black` if DI24 is a. MCP connector: the "Needs you" peek makes reporting matter more.
 
 ## 8. What happens next
 
-1. Maciej answers round 6 (DI22–DI29).
-2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (cells, peeks, open views, pinned tools), then the island's Moduo-only moments.
+1. Maciej answers round 7 (DI28.1, DI30).
+2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test).
 3. Build after the spec is Ready.
