@@ -16,40 +16,63 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
-/** The top-level keys of `FLAG_KEYS = { … }` in lib/flags.ts's source. */
-export function declaredFlagKeys(flagsSource: string): string[] {
-  const code = stripComments(flagsSource);
+/** The text between FLAG_KEYS' own braces. */
+function registryBody(code: string): string {
   const start = code.match(/\bFLAG_KEYS\s*=\s*\{/);
-  if (!start || start.index === undefined)
+  if (!start || start.index === undefined) {
     throw new Error("FLAG_KEYS = { … } not found in lib/flags.ts");
+  }
+  const open = start.index + start[0].length - 1;
   let depth = 0;
-  let end = -1;
-  for (let i = start.index + start[0].length - 1; i < code.length; i += 1) {
+  for (let i = open; i < code.length; i += 1) {
     if (code[i] === "{") depth += 1;
-    else if (code[i] === "}" && --depth === 0) {
-      end = i;
-      break;
-    }
+    else if (code[i] === "}" && --depth === 0) return code.slice(open + 1, i);
   }
-  if (end < 0) throw new Error("FLAG_KEYS has no closing brace");
-  const body = code.slice(start.index + start[0].length, end);
-  const keys: string[] = [];
-  for (const m of body.matchAll(
-    /(?:^|[{,])\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z_$][\w$-]*))\s*:\s*\{/g,
-  )) {
-    keys.push(m[1] ?? m[2] ?? m[3]);
-  }
-  return keys;
+  throw new Error("FLAG_KEYS has no closing brace");
 }
 
-const isTest = (file: string) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
+/** The body split at its own commas (depth 0), so each part is one entry. */
+function topLevelEntries(body: string): string[] {
+  const entries: string[] = [];
+  let level = 0;
+  let from = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body[i];
+    if ("{[(".includes(c)) level += 1;
+    else if ("}])".includes(c)) level -= 1;
+    else if (c === "," && level === 0) {
+      entries.push(body.slice(from, i));
+      from = i + 1;
+    }
+  }
+  entries.push(body.slice(from));
+  return entries.filter((e) => e.trim() !== "");
+}
+
+/**
+ * The top-level keys of `FLAG_KEYS = { … }` in lib/flags.ts's source. An entry
+ * it can't read (a spread, a computed key) fails rather than hides.
+ */
+export function declaredFlagKeys(flagsSource: string): string[] {
+  return topLevelEntries(registryBody(stripComments(flagsSource))).map((entry) => {
+    const m = entry.match(/^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z_$][\w$]*))\s*:/);
+    if (!m) throw new Error(`can't read a FLAG_KEYS entry: ${entry.trim().slice(0, 60)}`);
+    return m[1] ?? m[2] ?? m[3];
+  });
+}
+
+/** Tests and stories don't count as using a flag. */
+const isTest = (file: string) => /\.(test|spec|stories)\.[cm]?[jt]sx?$/.test(file);
 
 /** Declared keys that no other non-test file mentions as an exact string literal. */
 export function unusedFlagKeys(
   flagsSource: string,
   files: readonly { path: string; text: string }[],
 ): string[] {
-  const sources = files.filter((f) => !isTest(f.path) && f.path !== FLAGS_FILE).map((f) => f.text);
+  // A key in a comment ("// TODO useFlag(…)") doesn't count either.
+  const sources = files
+    .filter((f) => !isTest(f.path) && f.path !== FLAGS_FILE)
+    .map((f) => stripComments(f.text));
   return declaredFlagKeys(flagsSource).filter((key) => {
     const literal = new RegExp(`["'\`]${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`);
     return !sources.some((text) => literal.test(text));

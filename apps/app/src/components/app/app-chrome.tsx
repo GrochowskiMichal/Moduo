@@ -336,11 +336,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
       visibleModuleNavItems(modulePermissions, flags.on).filter(
         (tab) => tab.module !== "chat" || chatTabShows,
       ),
-    [modulePermissions, flags, chatTabShows],
+    [modulePermissions, flags.on, chatTabShows],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
-  useUnknownRouteRedirect(navHrefs);
+  useUnknownRouteRedirect(navHrefs, flags.ready);
 
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index

@@ -29,7 +29,9 @@ export function useFlag(key: FlagKey): boolean {
 
 /**
  * Every flag at once, for code that filters by flags (the module tabs): a new
- * object whenever a value changes, so `useMemo(…, [flags])` recomputes.
+ * object, with a new `on`, whenever a value changes, so a memo over `flags`
+ * or `flags.on` recomputes (the React Compiler keys on `flags.on`). `ready`
+ * says the store has started for this person.
  */
 export function useFlags(): FlagsSnapshot {
   return useSyncExternalStore(subscribeFlags, flagsSnapshot, flagsSnapshot);

@@ -137,18 +137,32 @@ function sameValues(a: Values, b: Values): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => b[k] === a[k]);
 }
 
-/** What React reads: one object per change, so it can be a memo dependency. */
-export type FlagsSnapshot = { version: number; on: (key: FlagKey) => boolean };
+/**
+ * What React reads: a new object, with a new `on`, whenever a value or
+ * readiness changes. The React Compiler memoizes on `flags.on` itself, so the
+ * function must change identity too, or a memo over it never recomputes.
+ * `ready` is false until the store was started for a person (its cached
+ * values and overrides are loaded): code that acts on "flag off" (the
+ * unknown-route redirect) waits for it.
+ */
+export type FlagsSnapshot = { version: number; ready: boolean; on: (key: FlagKey) => boolean };
 
-let snapshot: FlagsSnapshot = { version, on: flagOn };
+let snapshot: FlagsSnapshot = { version, ready: false, on: (key) => flagOn(key) };
+
+function publish(): void {
+  version += 1;
+  snapshot = { version, ready: context !== null, on: (key) => flagOn(key) };
+  for (const listener of [...listeners]) listener();
+}
 
 function set(nextValues: Values, nextOverrides: Values = overrides): void {
-  if (sameValues(values, nextValues) && sameValues(overrides, nextOverrides)) return;
+  if (sameValues(values, nextValues) && sameValues(overrides, nextOverrides)) {
+    if (snapshot.ready !== (context !== null)) publish();
+    return;
+  }
   values = nextValues;
   overrides = nextOverrides;
-  version += 1;
-  snapshot = { version, on: flagOn };
-  for (const listener of [...listeners]) listener();
+  publish();
 }
 
 function onFocus(): void {

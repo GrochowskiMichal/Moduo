@@ -51,6 +51,19 @@ export function visibleModuleNavItems(
   });
 }
 
+/**
+ * Whether a module's tab is behind a flag that is off (SF-8). Everything that
+ * lists modules on its own (the capture's types, ⌘K's actions, chat's create
+ * commands) asks this, so a flagged-off module disappears everywhere at once.
+ */
+export function moduleHiddenByFlag(
+  module: string,
+  isOn: (key: FlagKey) => boolean = flagOn,
+  items: readonly ModuleNavItem[] = baseModulesNavItems,
+): boolean {
+  return items.some((tab) => tab.module === module && tab.flag !== undefined && !isOn(tab.flag));
+}
+
 // Routes that are intentionally reachable but NOT shown in the nav — kept wired
 // for later work but hidden from the alpha. The app-chrome "bounce unknown
 // routes home" guard must exempt these, or a direct visit gets redirected to the

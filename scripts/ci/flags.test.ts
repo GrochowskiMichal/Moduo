@@ -60,3 +60,22 @@ describe("unusedFlagKeys", () => {
     expect(await repoUnusedFlagKeys()).toEqual([]);
   });
 });
+
+describe("holes the SF-8 review found", () => {
+  it("doesn't count a key in a comment or a story", () => {
+    const files = [
+      {
+        path: "apps/app/src/features/x.tsx",
+        text: `// TODO useFlag("wiki-module")\n/* useFlag("forgotten") */`,
+      },
+      { path: "apps/app/src/features/x.stories.tsx", text: `useFlag("forgotten")` },
+    ];
+    expect(unusedFlagKeys(FLAGS_SOURCE, files)).toEqual(["wiki-module", "forgotten"]);
+  });
+
+  it("reads an entry whose value isn't an object literal, and fails on one it can't read", () => {
+    const meta = `export const FLAG_KEYS = { "wiki-module": META, other: { owner: "mike", removeBy: "2027-01-01" } } as const;`;
+    expect(declaredFlagKeys(meta)).toEqual(["wiki-module", "other"]);
+    expect(() => declaredFlagKeys("export const FLAG_KEYS = { ...MORE } as const;")).toThrow();
+  });
+});

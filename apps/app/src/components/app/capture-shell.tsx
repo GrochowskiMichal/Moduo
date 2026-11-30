@@ -42,7 +42,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { visibleModuleNavItems } from "./app-chrome-constants";
+import { moduleHiddenByFlag, visibleModuleNavItems } from "./app-chrome-constants";
 import { announceOverlayOpen, onOtherOverlayOpen } from "./global-overlay-events";
 
 const OVERLAY_ID = "capture";
@@ -88,7 +88,7 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
   const flags = useFlags();
   const visibleModules = useMemo(
     () => visibleModuleNavItems(modulePermissions, flags.on),
-    [modulePermissions, flags],
+    [modulePermissions, flags.on],
   );
   // The type's body; a pick from the chip menu hands focus back to its line.
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -96,6 +96,8 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
   openRef.current = open;
   const permsRef = useRef(modulePermissions);
   permsRef.current = modulePermissions;
+  const flagsOnRef = useRef(flags.on);
+  flagsOnRef.current = flags.on;
 
   const active = types.find((t) => t.type === typeId) ?? types[0];
 
@@ -109,7 +111,11 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
       // this person may create. The draft stays (Esc kept it) unless the
       // opener prefills the line.
       const asked = request?.type ? types.find((t) => t.type === request.type) : undefined;
-      setTypeId((asked && asked.canWrite(permsRef.current) ? asked : types[0])?.type ?? "");
+      const allowed =
+        asked &&
+        asked.canWrite(permsRef.current) &&
+        !moduleHiddenByFlag(asked.module, flagsOnRef.current);
+      setTypeId((allowed ? asked : types[0])?.type ?? "");
       const before = lineBeforePrefill.current;
       lineBeforePrefill.current = null;
       if (request?.draft !== undefined) {
@@ -152,10 +158,13 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
   }, [open]);
   useEffect(() => onOtherOverlayOpen(OVERLAY_ID, () => setOpen(false)), []);
 
+  // A module behind a flag that is off has no capture type at all (SF-8).
   const writable = useCallback(
-    (type: CaptureTypeDef) => type.canWrite(modulePermissions),
-    [modulePermissions],
+    (type: CaptureTypeDef) =>
+      type.canWrite(modulePermissions) && !moduleHiddenByFlag(type.module, flags.on),
+    [modulePermissions, flags.on],
   );
+  const listed = types.filter((type) => !moduleHiddenByFlag(type.module, flags.on));
 
   const pick = useCallback(
     (type: CaptureTypeDef | null | undefined) => {
@@ -214,7 +223,7 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
           value={active.type}
           onValueChange={(value) => pick(types.find((t) => t.type === value))}
         >
-          {types.map((type) => {
+          {listed.map((type) => {
             const digit = captureDigitFor(type, visibleModules);
             return (
               <DropdownMenuRadioItem key={type.type} value={type.type} disabled={!writable(type)}>

@@ -83,8 +83,9 @@ evaluates them itself, so no user id goes to PostHog, and posthog-js keeps its f
 1. Add the key to `FLAG_KEYS` in `apps/app/src/lib/flags.ts` with `owner` and `removeBy`.
 2. Gate the surface:
    - a whole module: `flag: "<key>"` on its item in `baseModulesNavItems`
-     (`apps/app/src/components/app/app-chrome-constants.ts`); the tab, its ⌘N, its capture type
-     and its route (which then redirects) go together;
+     (`apps/app/src/components/app/app-chrome-constants.ts`); the tab, its ⌘N, its capture type,
+     its ⌘K entries, its chat `/` command and its route (which then redirects) go together. Code
+     that lists modules on its own asks `moduleHiddenByFlag`;
    - a component: `<FlagGate flag="<key>">…</FlagGate>` (`apps/app/src/components/flag-gate.tsx`);
    - logic: `useFlag("<key>")` (`apps/app/src/hooks/use-flag.ts`).
 3. Create the flag here (EU project) through the PostHog MCP, which asks first. Release conditions
