@@ -200,10 +200,29 @@ function diRoomPost(key: KeyContext, module: string, tool: ToolDef): boolean {
   );
 }
 
+/**
+ * ANW-8 (decision 11): a Pencil D.I. is offered the task writes it may
+ * propose; their handlers send the op to anw_op_propose instead
+ * (tasks-helpers `proposesInstead`), and the database checks the key's own
+ * Tasks scope.
+ */
+const PENCIL_TASK_TOOLS = new Set(["tasks_create", "tasks_update", "tasks_set_status", "tasks_reschedule", "tasks_assign"]);
+function diPencilProposes(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    module === "tasks" &&
+    PENCIL_TASK_TOOLS.has(tool.name) &&
+    key.di?.state === "active" &&
+    key.di.mandate?.tasks === "pencil" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, "tasks", "view")
+  );
+}
+
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
   const own = ownAccess(module);
   if (own) return own.allows(key);
   if (diRoomPost(key, module, tool)) return true;
+  if (diPencilProposes(key, module, tool)) return true;
   if (!keyScopeAllows(key.scopes, module, tool.access)) return false;
   return mcpToolNeeds(tool.name).every((needed) => keyScopeAllows(key.scopes, needed, "edit"));
 }
