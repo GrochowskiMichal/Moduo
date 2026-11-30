@@ -19,15 +19,10 @@ import {
   PROD_REF,
   runRelease,
 } from "./db-release.ts";
-import {
-  parseRepoFile,
-  type ProdRow,
-  type RepoFile,
-} from "./migration-history.ts";
+import { parseRepoFile, type ProdRow, type RepoFile } from "./migration-history.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const repoFiles = (...names: string[]): RepoFile[] =>
-  names.map((n) => parseRepoFile(`${n}.sql`));
+const repoFiles = (...names: string[]): RepoFile[] => names.map((n) => parseRepoFile(`${n}.sql`));
 const rows = (files: RepoFile[]): ProdRow[] =>
   files.map((f) => ({ version: f.version, name: f.name }));
 const fileName = (f: RepoFile) => `${f.version}_${f.name}.sql`;
@@ -39,8 +34,7 @@ const tempDir = () => {
   return dir;
 };
 afterEach(() => {
-  for (const dir of temps.splice(0))
-    fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of temps.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
 // What CLI 3.4.0 prints for `db push --dry-run` (DbPush.run): the list goes to stderr, each name
@@ -49,10 +43,7 @@ const dryRunOutput = (names: string[]) =>
   [
     "DRY RUN: migrations will *not* be pushed to the database.",
     ...(names.length
-      ? [
-          "Would push these migrations:",
-          ...names.map((n) => ` • \u001b[1m${n}\u001b[22m`),
-        ]
+      ? ["Would push these migrations:", ...names.map((n) => ` • \u001b[1m${n}\u001b[22m`)]
       : ["Remote database is up to date."]),
     "",
   ].join("\n");
@@ -61,15 +52,9 @@ describe("parseDryRun", () => {
   it("reads the files a dry run would push, in the order it lists them", () => {
     expect(
       parseDryRun(
-        dryRunOutput([
-          "20261129200000_rls_set_tasks_read.sql",
-          "20261201090000_next_thing.sql",
-        ]),
+        dryRunOutput(["20261129200000_rls_set_tasks_read.sql", "20261201090000_next_thing.sql"]),
       ),
-    ).toEqual([
-      "20261129200000_rls_set_tasks_read.sql",
-      "20261201090000_next_thing.sql",
-    ]);
+    ).toEqual(["20261129200000_rls_set_tasks_read.sql", "20261201090000_next_thing.sql"]);
   });
 
   it("reads nothing when the database is up to date", () => {
@@ -86,10 +71,7 @@ describe("parseDryRun", () => {
 });
 
 describe("pending set equals the dry run", () => {
-  const pending = repoFiles(
-    "20261129200000_rls_set_tasks_read",
-    "20261201090000_next_thing",
-  );
+  const pending = repoFiles("20261129200000_rls_set_tasks_read", "20261201090000_next_thing");
 
   it("passes when the dry run lists exactly the pending files, in version order", () => {
     expect(dryRunMismatches(pending.map(fileName), pending)).toEqual([]);
@@ -110,18 +92,15 @@ describe("pending set equals the dry run", () => {
   });
 
   it("names a pending file whose name differs from the dry run's under the same version", () => {
-    const out = dryRunMismatches(
-      ["20261129200000_renamed.sql", fileName(pending[1])],
-      pending,
-    );
+    const out = dryRunMismatches(["20261129200000_renamed.sql", fileName(pending[1])], pending);
     expect(out.join("\n")).toContain("20261129200000_renamed.sql");
     expect(out.join("\n")).toContain(fileName(pending[0]));
   });
 
   it("refuses the right files in the wrong order", () => {
-    expect(
-      dryRunMismatches([...pending].reverse().map(fileName), pending).length,
-    ).toBeGreaterThan(0);
+    expect(dryRunMismatches([...pending].reverse().map(fileName), pending).length).toBeGreaterThan(
+      0,
+    );
   });
 });
 
@@ -131,39 +110,25 @@ describe("listFunctions", () => {
     const names = fns.map((f) => f.name);
     expect(names).toContain("moduo-mcp");
     expect(names).not.toContain("_shared");
-    expect(names.every((n) => !n.startsWith("_") && !n.startsWith("."))).toBe(
-      true,
-    );
+    expect(names.every((n) => !n.startsWith("_") && !n.startsWith("."))).toBe(true);
     expect(fns.find((f) => f.name === "moduo-mcp")?.importsShared).toBe(true);
   });
 
   it("tells an importer of _shared from a function that imports nothing from it", () => {
     const dir = tempDir();
     fs.mkdirSync(path.join(dir, "_shared"));
-    fs.writeFileSync(
-      path.join(dir, "_shared/cors.ts"),
-      "export const cors = {};\n",
-    );
+    fs.writeFileSync(path.join(dir, "_shared/cors.ts"), "export const cors = {};\n");
     fs.mkdirSync(path.join(dir, "uses-shared/lib"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "uses-shared/index.ts"),
-      'import { x } from "./lib/x.ts";\n',
-    );
+    fs.writeFileSync(path.join(dir, "uses-shared/index.ts"), 'import { x } from "./lib/x.ts";\n');
     fs.writeFileSync(
       path.join(dir, "uses-shared/lib/x.ts"),
       'export { cors as x } from "../../_shared/cors.ts";\n',
     );
     fs.mkdirSync(path.join(dir, "standalone"));
-    fs.writeFileSync(
-      path.join(dir, "standalone/index.ts"),
-      'import { z } from "zod";\n',
-    );
+    fs.writeFileSync(path.join(dir, "standalone/index.ts"), 'import { z } from "zod";\n');
     fs.writeFileSync(path.join(dir, "deno.json"), "{}\n");
     const fns = listFunctions(dir);
-    expect(fns.map((f) => f.name).sort()).toEqual([
-      "standalone",
-      "uses-shared",
-    ]);
+    expect(fns.map((f) => f.name).sort()).toEqual(["standalone", "uses-shared"]);
     expect(fns.find((f) => f.name === "uses-shared")?.importsShared).toBe(true);
     expect(fns.find((f) => f.name === "standalone")?.importsShared).toBe(false);
   });
@@ -189,29 +154,19 @@ describe("functions to deploy from a diff", () => {
 
   it("redeploys every importer when _shared changes, moduo-mcp first", () => {
     const plan = planFromDiff(["supabase/functions/_shared/cors.ts"], fns);
-    expect(plan.functions).toEqual([
-      "moduo-mcp",
-      "booking-public",
-      "push-send",
-    ]);
+    expect(plan.functions).toEqual(["moduo-mcp", "booking-public", "push-send"]);
   });
 
   it("puts moduo-mcp first whatever else changed", () => {
     const plan = planFromDiff(
-      [
-        "supabase/functions/push-send/index.ts",
-        "supabase/functions/moduo-mcp/tools.ts",
-      ],
+      ["supabase/functions/push-send/index.ts", "supabase/functions/moduo-mcp/tools.ts"],
       fns,
     );
     expect(plan.functions).toEqual(["moduo-mcp", "push-send"]);
   });
 
   it("redeploys every function when the import map or its lock changes", () => {
-    for (const file of [
-      "supabase/functions/deno.json",
-      "supabase/functions/deno.lock",
-    ])
+    for (const file of ["supabase/functions/deno.json", "supabase/functions/deno.lock"])
       expect(planFromDiff([file], fns).functions).toEqual([
         "moduo-mcp",
         "booking-public",
@@ -222,10 +177,7 @@ describe("functions to deploy from a diff", () => {
 
   it("ignores test files", () => {
     const plan = planFromDiff(
-      [
-        "supabase/functions/push-send/index.test.ts",
-        "supabase/functions/_shared/cors.test.ts",
-      ],
+      ["supabase/functions/push-send/index.test.ts", "supabase/functions/_shared/cors.test.ts"],
       fns,
     );
     expect(plan.functions).toEqual([]);
@@ -233,30 +185,19 @@ describe("functions to deploy from a diff", () => {
   });
 
   it("ignores a function that no longer exists (deleted in the diff)", () => {
-    expect(
-      planFromDiff(["supabase/functions/retired/index.ts"], fns).functions,
-    ).toEqual([]);
+    expect(planFromDiff(["supabase/functions/retired/index.ts"], fns).functions).toEqual([]);
   });
 
   it("needs the job for a new migration, with no function to deploy", () => {
-    const plan = planFromDiff(
-      ["supabase/migrations/20261201090000_next_thing.sql"],
-      fns,
-    );
-    expect(plan.migrations).toEqual([
-      "supabase/migrations/20261201090000_next_thing.sql",
-    ]);
+    const plan = planFromDiff(["supabase/migrations/20261201090000_next_thing.sql"], fns);
+    expect(plan.migrations).toEqual(["supabase/migrations/20261201090000_next_thing.sql"]);
     expect(plan.functions).toEqual([]);
     expect(plan.needed).toBe(true);
   });
 
   it("skips the job when neither migrations nor functions changed", () => {
     const plan = planFromDiff(
-      [
-        "apps/app/src/main.tsx",
-        "supabase/tests/rls.test.sql",
-        "docs/release.md",
-      ],
+      ["apps/app/src/main.tsx", "supabase/tests/rls.test.sql", "docs/release.md"],
       fns,
     );
     expect(plan).toEqual({ migrations: [], functions: [], needed: false });
@@ -288,9 +229,7 @@ verify_jwt = false
   it("passes --no-verify-jwt and the import map exactly as config.toml pins them", () => {
     const mcp = deployArgs("moduo-mcp", config, PROD_REF);
     expect(mcp).toContain("--no-verify-jwt");
-    expect(mcp[mcp.indexOf("--import-map") + 1]).toBe(
-      "supabase/functions/deno.json",
-    );
+    expect(mcp[mcp.indexOf("--import-map") + 1]).toBe("supabase/functions/deno.json");
 
     const jwt = deployArgs("checks-jwt", config, PROD_REF);
     expect(jwt).not.toContain("--no-verify-jwt");
@@ -306,10 +245,7 @@ verify_jwt = false
   });
 
   it("pins every function in the repo", () => {
-    const repoConfig = fs.readFileSync(
-      path.join(root, "supabase/config.toml"),
-      "utf8",
-    );
+    const repoConfig = fs.readFileSync(path.join(root, "supabase/config.toml"), "utf8");
     for (const f of listFunctions(path.join(root, "supabase/functions")))
       expect(() => deployArgs(f.name, repoConfig, PROD_REF)).not.toThrow();
   });
@@ -347,10 +283,7 @@ describe("prepareScratch", () => {
     const scratch = path.join(tempDir(), "scratch");
     prepareScratch(repo, scratch);
 
-    const copied = fs.readFileSync(
-      path.join(scratch, "supabase/config.toml"),
-      "utf8",
-    );
+    const copied = fs.readFileSync(path.join(scratch, "supabase/config.toml"), "utf8");
     const section = (text: string, name: string) =>
       text.split(/\n(?=\[)/).find((s) => s.startsWith(`[${name}]`)) ?? "";
     expect(section(copied, "db.migrations")).toMatch(/^enabled = true$/m);
@@ -360,22 +293,15 @@ describe("prepareScratch", () => {
     expect(fs.readdirSync(path.join(scratch, "supabase/migrations"))).toEqual([
       "20261129200000_rls_set_tasks_read.sql",
     ]);
-    expect(
-      fs.existsSync(path.join(scratch, "supabase/templates/invite.html")),
-    ).toBe(true);
+    expect(fs.existsSync(path.join(scratch, "supabase/templates/invite.html"))).toBe(true);
   });
 
   it("refuses a config.toml with no [db.migrations] enabled line to turn on", () => {
     const repo = tempDir();
     fs.mkdirSync(path.join(repo, "supabase/migrations"), { recursive: true });
     fs.mkdirSync(path.join(repo, "supabase/templates"), { recursive: true });
-    fs.writeFileSync(
-      path.join(repo, "supabase/config.toml"),
-      "[db]\nport = 54322\n",
-    );
-    expect(() => prepareScratch(repo, path.join(tempDir(), "scratch"))).toThrow(
-      /db\.migrations/,
-    );
+    fs.writeFileSync(path.join(repo, "supabase/config.toml"), "[db]\nport = 54322\n");
+    expect(() => prepareScratch(repo, path.join(tempDir(), "scratch"))).toThrow(/db\.migrations/);
   });
 });
 
@@ -428,26 +354,16 @@ function fakeCli(o: {
     };
   };
   const writes = () =>
-    calls.filter(
-      (a) =>
-        (a.includes("push") && !a.includes("--dry-run")) ||
-        a.includes("deploy"),
-    );
+    calls.filter((a) => (a.includes("push") && !a.includes("--dry-run")) || a.includes("deploy"));
   return { cli, calls, writes };
 }
 
 describe("runRelease", () => {
-  const applied = repoFiles(
-    "20261010000000_first",
-    "20261122120000_tasks_rrule_until_wall_clock",
-  );
+  const applied = repoFiles("20261010000000_first", "20261122120000_tasks_rrule_until_wall_clock");
   const pending = repoFiles("20261129200000_rls_set_tasks_read");
   const repo = [...applied, ...pending];
   const config = ["moduo-mcp", "push-send"]
-    .map(
-      (n) =>
-        `[functions.${n}]\nverify_jwt = false\nimport_map = "./functions/deno.json"\n`,
-    )
+    .map((n) => `[functions.${n}]\nverify_jwt = false\nimport_map = "./functions/deno.json"\n`)
     .join("\n");
   const base = {
     repo,
@@ -485,9 +401,10 @@ describe("runRelease", () => {
     expect(kinds.indexOf("read")).toBeLessThan(kinds.indexOf("dry-run"));
     expect(kinds.slice(kinds.indexOf("dry-run"), push)).toContain("read");
     expect(kinds.slice(push)).toContain("read");
-    expect(kinds.slice(push + 1).filter((k) => k.startsWith("deploy"))).toEqual(
-      ["deploy moduo-mcp", "deploy push-send"],
-    );
+    expect(kinds.slice(push + 1).filter((k) => k.startsWith("deploy"))).toEqual([
+      "deploy moduo-mcp",
+      "deploy push-send",
+    ]);
     expect(kinds.filter((k) => k === "push")).toHaveLength(1);
     const lastRead = kinds.lastIndexOf("read");
     expect(lastRead).toBeGreaterThan(push);
@@ -506,9 +423,7 @@ describe("runRelease", () => {
       expect(read).toContain(`--remote=${PROD_REF}`);
     }
     const dry = fake.calls.find((a) => a.includes("--dry-run"));
-    const push = fake.calls.find(
-      (a) => a.includes("push") && !a.includes("--dry-run"),
-    );
+    const push = fake.calls.find((a) => a.includes("push") && !a.includes("--dry-run"));
     for (const call of [dry, push]) {
       expect(call).toBeDefined();
       expect(call).toContain("--include-all");
@@ -558,29 +473,23 @@ describe("runRelease", () => {
 
   it("fails before writing when prod has a version the repo doesn't, naming it", async () => {
     const fake = fakeCli({
-      history: [
-        ...rows(applied),
-        { version: "20261125000000", name: "hotfix_in_sql_editor" },
-      ],
+      history: [...rows(applied), { version: "20261125000000", name: "hotfix_in_sql_editor" }],
       dryRun: pending.map(fileName),
     });
-    await expect(
-      runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] }),
-    ).rejects.toThrow(/20261125000000/);
+    await expect(runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] })).rejects.toThrow(
+      /20261125000000/,
+    );
     expect(fake.writes()).toEqual([]);
   });
 
   it("fails before writing when the dry run lists anything but the pending set, naming it", async () => {
     const fake = fakeCli({
       history: rows(applied),
-      dryRun: [
-        "20261122120000_tasks_rrule_until_wall_clock.sql",
-        ...pending.map(fileName),
-      ],
+      dryRun: ["20261122120000_tasks_rrule_until_wall_clock.sql", ...pending.map(fileName)],
     });
-    await expect(
-      runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] }),
-    ).rejects.toThrow(/20261122120000_tasks_rrule_until_wall_clock/);
+    await expect(runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] })).rejects.toThrow(
+      /20261122120000_tasks_rrule_until_wall_clock/,
+    );
     expect(fake.writes()).toEqual([]);
   });
 
@@ -589,13 +498,11 @@ describe("runRelease", () => {
       history: rows(applied),
       dryRun: pending.map(fileName),
       onRead: (n, h) =>
-        n === 2
-          ? [...h, { version: "20261130120000", name: "someone_elses" }]
-          : h,
+        n === 2 ? [...h, { version: "20261130120000", name: "someone_elses" }] : h,
     });
-    await expect(
-      runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] }),
-    ).rejects.toThrow(/20261130120000/);
+    await expect(runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] })).rejects.toThrow(
+      /20261130120000/,
+    );
     expect(fake.writes()).toEqual([]);
   });
 
@@ -605,9 +512,9 @@ describe("runRelease", () => {
       history: rows(applied),
       dryRun: pending.map(fileName),
     });
-    await expect(
-      runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] }),
-    ).rejects.toThrow(/20261129200000/);
+    await expect(runRelease({ ...base, cli: fake.cli, functions: ["moduo-mcp"] })).rejects.toThrow(
+      /20261129200000/,
+    );
     expect(fake.writes().filter((a) => a.includes("deploy"))).toEqual([]);
   });
 
@@ -615,14 +522,11 @@ describe("runRelease", () => {
     const fake = fakeCli({
       history: rows(applied),
       dryRun: pending.map(fileName),
-      afterPush: [
-        ...rows(applied),
-        { version: "20261129200000", name: "something_else" },
-      ],
+      afterPush: [...rows(applied), { version: "20261129200000", name: "something_else" }],
     });
-    await expect(
-      runRelease({ ...base, cli: fake.cli, functions: [] }),
-    ).rejects.toThrow(/20261129200000/);
+    await expect(runRelease({ ...base, cli: fake.cli, functions: [] })).rejects.toThrow(
+      /20261129200000/,
+    );
   });
 
   it("stops at the first function that fails to deploy, naming it", async () => {
@@ -638,9 +542,7 @@ describe("runRelease", () => {
         functions: ["moduo-mcp", "push-send"],
       }),
     ).rejects.toThrow(/moduo-mcp/);
-    expect(
-      fake.calls.filter((a) => a.includes("deploy")).map((a) => a[2]),
-    ).toEqual(["moduo-mcp"]);
+    expect(fake.calls.filter((a) => a.includes("deploy")).map((a) => a[2])).toEqual(["moduo-mcp"]);
   });
 
   it("fails on a CLI error instead of reading an empty history", async () => {
@@ -649,9 +551,7 @@ describe("runRelease", () => {
       stdout: "",
       stderr: "Unauthorized",
     });
-    await expect(runRelease({ ...base, cli, functions: [] })).rejects.toThrow(
-      /Unauthorized/,
-    );
+    await expect(runRelease({ ...base, cli, functions: [] })).rejects.toThrow(/Unauthorized/);
   });
 });
 

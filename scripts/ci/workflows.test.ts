@@ -5,10 +5,7 @@ import path from "node:path";
 // Contract tests for SF-2 (specs/ship-fast.md): release.yml's `supabase` job. Text checks, like
 // config-traps.test.ts: the repo has no YAML parser.
 const root = path.resolve(import.meta.dirname, "../..");
-const release = fs.readFileSync(
-  path.join(root, ".github/workflows/release.yml"),
-  "utf8",
-);
+const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
 
 // Comments may say anything; the checks are about what runs.
 const code = (text: string) =>
@@ -56,12 +53,8 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
   const supabase = job(release, "supabase");
 
   it("resolve decides whether the release needs it, with db-release.ts plan", () => {
-    expect(resolve).toMatch(
-      /^\s+supabase:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.supabase\s*\}\}/m,
-    );
-    expect(resolve).toMatch(
-      /^\s+base:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.base\s*\}\}/m,
-    );
+    expect(resolve).toMatch(/^\s+supabase:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.supabase\s*\}\}/m);
+    expect(resolve).toMatch(/^\s+base:\s*\$\{\{\s*steps\.[\w-]+\.outputs\.base\s*\}\}/m);
     expect(resolve).toMatch(/bun scripts\/release\/db-release\.ts plan\b/);
   });
 
@@ -69,9 +62,7 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     expect(supabase).not.toBe("");
     expect(needs(supabase)).toEqual(["resolve"]);
     // A job-level `if`: when it's false the job is skipped before its environment asks anyone.
-    expect(condition(supabase)).toContain(
-      "needs.resolve.outputs.supabase == 'true'",
-    );
+    expect(condition(supabase)).toContain("needs.resolve.outputs.supabase == 'true'");
     expect(supabase).toMatch(/^ {4}environment:\s*supabase-production\s*$/m);
   });
 
@@ -112,8 +103,6 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
   }
 
   it("desktop still builds only when resolve says so", () => {
-    expect(condition(job(release, "desktop"))).toContain(
-      "needs.resolve.outputs.desktop == 'true'",
-    );
+    expect(condition(job(release, "desktop"))).toContain("needs.resolve.outputs.desktop == 'true'");
   });
 });
