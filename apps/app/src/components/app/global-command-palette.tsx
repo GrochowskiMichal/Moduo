@@ -23,6 +23,7 @@ import { mergeMailRows } from "../../features/email/search-palette";
 import { useMailStore } from "../../features/email/store/use-mail-store";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import { taskIdForHandle } from "../../features/tasks/search";
+import { useFlags } from "../../hooks/use-flag";
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import {
   buildPaletteView,
@@ -38,6 +39,7 @@ import { findWorkspaceStore } from "../../lib/sync/store";
 import { taskHandle } from "../../lib/task-handle";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
+import { moduleHiddenByFlag } from "./app-chrome-constants";
 import { announceOverlayOpen, onOtherOverlayOpen } from "./global-overlay-events";
 import {
   GlobalSearchPalette,
@@ -82,6 +84,7 @@ export function GlobalCommandPalette() {
   const navigate = useNavigate();
   const { runtime } = useAuth();
   const { selectedWorkspaceId, selectedWorkspace, modulePermissions } = useWorkspace();
+  const flags = useFlags();
   const taskKey = selectedWorkspace?.taskKey ?? null;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -411,7 +414,9 @@ export function GlobalCommandPalette() {
   // the tasks lane per specs/calendar.md; home/email/contacts are ungated at
   // alpha, matching the nav). Without this the palette would deep-link into a
   // module the workspace has no access to.
+  // SF-8: and never a module whose tab is behind a flag that is off.
   const canReachModule = (id: string): boolean => {
+    if (moduleHiddenByFlag(id, flags.on)) return false;
     if (id === "notes") return modulePermissions.notes !== "none";
     if (id === "tasks") return modulePermissions.tasks !== "none";
     if (id === "calendar") return modulePermissions.calendar !== "none";
@@ -495,8 +500,14 @@ export function GlobalCommandPalette() {
     q ? actions.filter((a) => a.label.toLowerCase().includes(q)) : actions;
   const actionGroups = [
     { heading: "Navigate", actions: filterActions(navActions) },
-    { heading: "Notes", actions: filterActions(notesActions) },
-    { heading: "Contacts", actions: filterActions(contactsActions) },
+    {
+      heading: "Notes",
+      actions: moduleHiddenByFlag("notes", flags.on) ? [] : filterActions(notesActions),
+    },
+    {
+      heading: "Contacts",
+      actions: moduleHiddenByFlag("contacts", flags.on) ? [] : filterActions(contactsActions),
+    },
     { heading: "Workspace", actions: filterActions(settingsActions) },
   ];
   // Mail (MR-13): operator suggestions, the server escalation per account and
