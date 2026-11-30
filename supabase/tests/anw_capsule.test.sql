@@ -10,8 +10,10 @@
 -- The focus F is a task in SB. Around it (hop 1):
 --   TS  spawned-from (5)          TB  blocks (4)
 --   NR  references (3), a note    E   references (3), M's mail, 2 h old
---   TH1 references (3), a day old, two people worked on it
---   TH0 references (3), a day old, only a D.I. worked on it
+--   TA  references (3), registry 40 days old, but worked on an hour ago
+--   BUSY references (3), a day old, two people worked on it
+--   QUIET references (3), a day old, only a D.I. worked on it (its id sorts
+--        before BUSY's, so only human involvement puts BUSY first)
 --   TR2 references (3), ten days old
 --   C   works-at (2), a contact   X   mentions (1)
 -- and, hidden or gone: TP (blocks, in PB), EN (N's mail), TD (tombstoned),
@@ -44,8 +46,9 @@ INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status, 
   (test.id('F'), test.id('W'), test.id('SB'), test.id('O'), 'Launch plan', 'todo', 'Ship the beta on Friday.'),
   (test.id('TS'), test.id('W'), test.id('SB'), test.id('O'), 'Spec', 'todo', 'The spec this came from.'),
   (test.id('TB'), test.id('W'), test.id('SB'), test.id('O'), 'Blocker', 'todo', ''),
-  (test.id('TH1'), test.id('W'), test.id('SB'), test.id('O'), 'Handled', 'todo', ''),
-  (test.id('TH0'), test.id('W'), test.id('SB'), test.id('O'), 'Hands off', 'todo', ''),
+  (test.id('TA'), test.id('W'), test.id('SB'), test.id('O'), 'Active again', 'todo', ''),
+  (test.id('BUSY'), test.id('W'), test.id('SB'), test.id('O'), 'Handled', 'todo', ''),
+  (test.id('QUIET'), test.id('W'), test.id('SB'), test.id('O'), 'Hands off', 'todo', ''),
   (test.id('TR2'), test.id('W'), test.id('SB'), test.id('O'), 'Older ref', 'todo', ''),
   (test.id('X'), test.id('W'), test.id('SB'), test.id('O'), 'Mentioned', 'todo', ''),
   (test.id('TD'), test.id('W'), test.id('SB'), test.id('O'), 'Gone', 'todo', ''),
@@ -76,8 +79,9 @@ SELECT test.id('W'), t, test.id(n), l, now() - a, CASE WHEN n = 'TD' THEN now() 
     ('task', 'TB', 'Blocker', interval '20 days'),
     ('note', 'NR', 'Research', interval '0'),
     ('email_thread', 'E', 'Invoice question', interval '2 hours'),
-    ('task', 'TH1', 'Handled', interval '1 day'),
-    ('task', 'TH0', 'Hands off', interval '1 day'),
+    ('task', 'TA', 'Active again', interval '40 days'),
+    ('task', 'BUSY', 'Handled', interval '1 day'),
+    ('task', 'QUIET', 'Hands off', interval '1 day'),
     ('task', 'TR2', 'Older ref', interval '10 days'),
     ('contact', 'C', 'Ana Nowak', interval '0'),
     ('task', 'X', 'Mentioned', interval '0'),
@@ -103,8 +107,9 @@ SELECT test.id('W'), st, test.id(s), tt, test.id(t), k, test.id('O'), CASE WHEN 
     ('task', 'TB', 'task', 'F', 'blocks'),
     ('task', 'F', 'note', 'NR', 'references'),
     ('email_thread', 'E', 'task', 'F', 'references'),
-    ('task', 'F', 'task', 'TH1', 'references'),
-    ('task', 'F', 'task', 'TH0', 'references'),
+    ('task', 'F', 'task', 'TA', 'references'),
+    ('task', 'F', 'task', 'BUSY', 'references'),
+    ('task', 'F', 'task', 'QUIET', 'references'),
     ('task', 'F', 'task', 'TR2', 'references'),
     ('contact', 'C', 'task', 'F', 'works-at'),
     ('task', 'F', 'task', 'X', 'mentions'),
@@ -119,14 +124,17 @@ SELECT test.id('W'), st, test.id(s), tt, test.id(t), k, test.id('O'), CASE WHEN 
     ('task', 'TS', 'task', 'TB', 'references')
   ) AS v(st, s, tt, t, k);
 
--- Human involvement: TH1 was worked on by two people, TH0 by a D.I. alone.
-INSERT INTO public.module_activity (workspace_id, module, entity_type, entity_id, op, actor_type, actor_id, actor_label)
+-- Human involvement: BUSY was worked on by two people, QUIET by a D.I. alone,
+-- both a day ago. Recency: TA was worked on (by an app) an hour ago.
+INSERT INTO public.module_activity
+  (workspace_id, module, entity_type, entity_id, op, actor_type, actor_id, actor_label, created_at)
 VALUES
-  (test.id('W'), 'tasks', 'task', test.id('TH1'), 'update', 'user', test.id('M'), 'M'),
-  (test.id('W'), 'tasks', 'task', test.id('TH1'), 'update', 'user', test.id('N'), 'N'),
-  (test.id('W'), 'tasks', 'task', test.id('TH1'), 'update', 'user', test.id('N'), 'N'),
-  (test.id('W'), 'tasks', 'task', test.id('TH0'), 'update', 'di', gen_random_uuid(), 'D.I. Mike'),
-  (test.id('W'), 'tasks', 'task', test.id('TH0'), 'update', 'di', gen_random_uuid(), 'D.I. Mike');
+  (test.id('W'), 'tasks', 'task', test.id('BUSY'), 'update', 'user', test.id('M'), 'M', now() - interval '1 day'),
+  (test.id('W'), 'tasks', 'task', test.id('BUSY'), 'update', 'user', test.id('N'), 'N', now() - interval '1 day'),
+  (test.id('W'), 'tasks', 'task', test.id('BUSY'), 'update', 'user', test.id('N'), 'N', now() - interval '1 day'),
+  (test.id('W'), 'tasks', 'task', test.id('QUIET'), 'update', 'di', gen_random_uuid(), 'D.I. Mike', now() - interval '1 day'),
+  (test.id('W'), 'tasks', 'task', test.id('QUIET'), 'update', 'di', gen_random_uuid(), 'D.I. Mike', now() - interval '1 day'),
+  (test.id('W'), 'tasks', 'task', test.id('TA'), 'update', 'api_key', gen_random_uuid(), 'App', now() - interval '1 hour');
 
 CREATE TABLE test.ids (name text PRIMARY KEY, id uuid NOT NULL);
 CREATE TABLE test.caps (name text PRIMARY KEY, j jsonb);
@@ -134,7 +142,7 @@ CREATE TABLE test.caps (name text PRIMARY KEY, j jsonb);
 -- Names for the ids a capsule returns.
 CREATE FUNCTION test.names(p jsonb) RETURNS text LANGUAGE sql STABLE AS $$
   SELECT coalesce(string_agg(
-    coalesce((SELECT n FROM unnest(ARRAY['F','TS','TB','NR','E','TH1','TH0','TR2','C','X','TD','TL','H2','TQ','TP','EN'])
+    coalesce((SELECT n FROM unnest(ARRAY['F','TS','TB','NR','E','TA','BUSY','QUIET','TR2','C','X','TD','TL','H2','TQ','TP','EN'])
                 AS n WHERE test.id(n) = (i ->> 'id')::uuid), '?'), ',' ORDER BY o), '')
     FROM jsonb_array_elements(p -> 'items') WITH ORDINALITY AS a(i, o)
 $$;
@@ -190,6 +198,14 @@ BEGIN
   PERFORM test.ok(to_regprocedure('public.anw_capsule(uuid,text,uuid,integer,text[])') IS NOT NULL,
     'anw_capsule(ws, type, id, budget_tokens, types) exists');
   PERFORM test.ok(
+    NOT has_function_privilege('authenticated', 'public.anw__capsule_text(text,uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.anw__capsule_text(text,uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.anw__capsule_weight(text)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.anw__capsule_weight(text)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.anw__capsule_tokens(jsonb)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.anw__capsule_tokens(jsonb)', 'EXECUTE'),
+    'the helpers are the service role''s');
+  PERFORM test.ok(
     has_function_privilege('authenticated', 'public.anw_capsule(uuid,text,uuid,integer,text[])', 'EXECUTE')
     AND has_function_privilege('service_role', 'public.anw_capsule(uuid,text,uuid,integer,text[])', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.anw_capsule(uuid,text,uuid,integer,text[])', 'EXECUTE'),
@@ -220,8 +236,9 @@ BEGIN
   PERFORM test.ok(j #>> '{item,id}' = test.id('F')::text AND j #>> '{item,type}' = 'task'
               AND j #>> '{item,title}' = 'Launch plan' AND j #>> '{item,text}' = 'Ship the beta on Friday.',
     'the capsule leads with the item itself, its title and text', j ->> 'item');
-  PERFORM test.ok(test.names(j) = 'TS,TB,NR,E,TH1,TH0,TR2,C,X,H2',
-    'ranked: link kind first, then recency, then human involvement; hop 1 before hop 2', test.names(j));
+  PERFORM test.ok(test.names(j) = 'TS,TB,NR,TA,E,BUSY,QUIET,TR2,C,X,H2',
+    'ranked: link kind first, then recency (registry or latest activity), then human involvement; hop 1 before hop 2',
+    test.names(j));
   PERFORM test.ok(j::text NOT LIKE '%Hidden plan%' AND j::text NOT LIKE '%PRIVATE-PLAN%'
               AND j::text NOT LIKE '%Nora private mail%' AND j::text NOT LIKE '%Behind a wall%',
     'what M can''t see is dropped, and so is what sits only behind it');
@@ -247,14 +264,14 @@ BEGIN
           WHERE i ->> 'id' = test.id('TB')::text),
     'each item says its hop, its link kind and, at hop 2, what it came through');
   PERFORM test.ok(
-    (SELECT (i ->> 'people')::int FROM jsonb_array_elements(j -> 'items') i WHERE i ->> 'id' = test.id('TH1')::text) = 2
-    AND (SELECT (i ->> 'people')::int FROM jsonb_array_elements(j -> 'items') i WHERE i ->> 'id' = test.id('TH0')::text) = 0,
+    (SELECT (i ->> 'people')::int FROM jsonb_array_elements(j -> 'items') i WHERE i ->> 'id' = test.id('BUSY')::text) = 2
+    AND (SELECT (i ->> 'people')::int FROM jsonb_array_elements(j -> 'items') i WHERE i ->> 'id' = test.id('QUIET')::text) = 0,
     'human involvement counts the people who worked on it, never a D.I.');
   PERFORM test.ok(
     NOT EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'items') i
-                 WHERE (i ->> 'tokens')::int <> ceil(char_length(concat_ws(' ', i ->> 'title', i ->> 'text')) / 4.0)::int)
-    AND (j #>> '{item,tokens}')::int = ceil(char_length('Launch plan Ship the beta on Friday.') / 4.0)::int,
-    'tokens are characters ÷ 4, rounded up');
+                 WHERE (i ->> 'tokens')::int <> ceil(char_length((i - 'tokens')::text) / 4.0)::int)
+    AND (j #>> '{item,tokens}')::int = ceil(char_length(((j -> 'item') - 'tokens')::text) / 4.0)::int,
+    'tokens are the characters of each entry as returned ÷ 4, rounded up');
   PERFORM test.ok((j ->> 'truncated')::boolean = false AND (j ->> 'budget_tokens')::int = 100000
               AND (j ->> 'used_tokens')::int = (j #>> '{item,tokens}')::int
                 + (SELECT sum((i ->> 'tokens')::int) FROM jsonb_array_elements(j -> 'items') i),
@@ -303,7 +320,7 @@ BEGIN
   PERFORM test.ok(j #>> '{item,title}' = 'Launch plan' AND j #>> '{item,text}' IS NULL
               AND (j ->> 'used_tokens')::int = (j #>> '{item,tokens}')::int,
     'the item keeps its title; text that doesn''t fit is left out', j ->> 'item');
-  v := test.cap('M', 'cut', 'F', ceil(char_length('Launch plan') / 4.0)::int + 2);
+  v := test.cap('M', 'cut', 'F', (j #>> '{item,tokens}')::int + 2);
   j := test.c('cut');
   PERFORM test.ok(v = 'ok' AND j #>> '{item,text}' = left('Ship the beta on Friday.', char_length(j #>> '{item,text}'))
               AND char_length(j #>> '{item,text}') BETWEEN 1 AND 23
@@ -320,26 +337,78 @@ BEGIN
   v := test.as_user('M', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
   PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. in W', v);
   v := test.value_as('M', format(
-    $q$SELECT (public.workspace_api_keys_create(%L, 'capsule', '{"tasks": "view", "links": "view"}'::jsonb, NULL,
+    $q$SELECT (public.workspace_api_keys_create(%L, 'capsule',
+       '{"tasks": "view", "notes": "view", "contacts": "view", "email": "view", "links": "view"}'::jsonb, NULL,
        (SELECT id FROM public.delegated_identities WHERE workspace_id = %L AND principal_id = %L AND state <> 'revoked'))).id::text$q$,
     test.id('W'), test.id('W'), test.id('M')));
   PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: a key bound to M''s D.I.', v);
   INSERT INTO test.ids VALUES ('KD', v::uuid);
+  v := test.value_as('M', format(
+    $q$SELECT (public.workspace_api_keys_create(%L, 'tasks only', '{"tasks": "view", "links": "view"}'::jsonb, NULL,
+       (SELECT id FROM public.delegated_identities WHERE workspace_id = %L AND principal_id = %L AND state <> 'revoked'))).id::text$q$,
+    test.id('W'), test.id('W'), test.id('M')));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: a Tasks-only key bound to M''s D.I.', v);
+  INSERT INTO test.ids VALUES ('KT', v::uuid);
 
   v := test.key_val('KD', format('SELECT public.anw_capsule(%L, %L, %L, 100000)::text', test.id('W'), 'task', test.id('F')));
   PERFORM test.ok(v LIKE '{%', 'the D.I. asks for a capsule through its key', v);
   j := v::jsonb;
-  PERFORM test.ok(test.names(j) = 'TS,TB,NR,E,TH1,TH0,TR2,C,X,H2',
+  PERFORM test.ok(test.names(j) = 'TS,TB,NR,TA,E,BUSY,QUIET,TR2,C,X,H2',
     'the D.I. sees what its person sees, ranked the same', test.names(j));
+
+  -- The server holds the key to its modules, whatever the caller passes.
+  v := test.key_val('KT', format('SELECT public.anw_capsule(%L, %L, %L, 100000)::text', test.id('W'), 'task', test.id('F')));
+  PERFORM test.ok(v LIKE '{%' AND test.names(v::jsonb) = 'TS,TB,TA,BUSY,QUIET,TR2,X,H2',
+    'a key with Tasks alone gets tasks alone: no note, mail or contact', v);
+  v := test.key_val('KT', format($q$SELECT public.anw_capsule(%L, 'task', %L, 100000, ARRAY['task', 'note', 'email_thread'])::text$q$,
+    test.id('W'), test.id('F')));
+  PERFORM test.ok(v LIKE '{%' AND test.names(v::jsonb) = 'TS,TB,TA,BUSY,QUIET,TR2,X,H2',
+    'and asking for more types doesn''t widen it', v);
+  v := test.key_val('KT', format('SELECT public.anw_capsule(%L, %L, %L)::text', test.id('WX'), 'task', test.id('XF')));
+  PERFORM test.ok(v LIKE '%Not available in this workspace.%', 'a key answers only in its own workspace', v);
   PERFORM test.ok(j::text NOT LIKE '%Hidden plan%' AND j::text NOT LIKE '%SECRET-MAIL-BODY%'
               AND j::text NOT LIKE '%Nora private mail%',
     'and nothing its person can''t see');
 
   v := test.key_val('KD', format($q$SELECT public.anw_capsule(%L, 'task', %L, 100000, ARRAY['task'])::text$q$,
     test.id('W'), test.id('F')));
-  PERFORM test.ok(v LIKE '{%' AND test.names(v::jsonb) = 'TS,TB,TH1,TH0,TR2,X,H2',
-    'the types a key may see narrow the capsule (the connector passes them)', v);
+  PERFORM test.ok(v LIKE '{%' AND test.names(v::jsonb) = 'TS,TB,TA,BUSY,QUIET,TR2,X,H2',
+    'the types the connector passes narrow the capsule', v);
   v := test.key_val('KD', format($q$SELECT public.anw_capsule(%L, 'note', %L, 100000, ARRAY['task'])::text$q$,
     test.id('W'), test.id('NR')));
   PERFORM test.ok(v LIKE '%Not found.%', 'a focus outside those types is "Not found."', v);
+END $$;
+
+-- ── Hub items: hop 2 never repeats hop 1 ────────────────────────────────────
+-- Sixty more weight-1 neighbours, older than everything: some fall past the
+-- hop-2 frontier (the 50 best hop-1 items). The last of them is also linked
+-- to TS, which is in the frontier; it stays a hop-1 item, once.
+DO $$
+DECLARE
+  v text;
+  j jsonb;
+BEGIN
+  INSERT INTO public.tasks (id, workspace_id, bucket_id, owner_id, title, status, description)
+  SELECT test.id('FILL' || g), test.id('W'), test.id('SB'), test.id('O'), 'Filler ' || g, 'todo', ''
+    FROM generate_series(1, 60) g;
+  INSERT INTO public.entities (workspace_id, entity_type, entity_id, label, updated_at)
+  SELECT test.id('W'), 'task', test.id('FILL' || g), 'Filler ' || g, now() - interval '100 days' - g * interval '1 hour'
+    FROM generate_series(1, 60) g
+  ON CONFLICT (workspace_id, entity_type, entity_id) DO UPDATE SET updated_at = EXCLUDED.updated_at;
+  INSERT INTO public.entity_links (workspace_id, source_type, source_id, target_type, target_id, relation_kind, created_by)
+  SELECT test.id('W'), 'task', test.id('F'), 'task', test.id('FILL' || g), 'mentions', test.id('O')
+    FROM generate_series(1, 60) g;
+  INSERT INTO public.entity_links (workspace_id, source_type, source_id, target_type, target_id, relation_kind, created_by)
+  VALUES (test.id('W'), 'task', test.id('TS'), 'task', test.id('FILL60'), 'references', test.id('O'));
+
+  v := test.cap('M', 'hub', 'F', 100000);
+  j := test.c('hub');
+  PERFORM test.ok(v = 'ok' AND jsonb_array_length(j -> 'items')
+                = (SELECT count(DISTINCT i ->> 'id') FROM jsonb_array_elements(j -> 'items') i),
+    'no item comes twice', v);
+  PERFORM test.ok(
+    (SELECT (i ->> 'hop')::int FROM jsonb_array_elements(j -> 'items') i WHERE i ->> 'id' = test.id('FILL60')::text) = 1,
+    'a hop-1 item past the frontier stays hop 1');
+  PERFORM test.ok((j ->> 'truncated')::boolean,
+    'hop-1 items past the frontier weren''t followed: the capsule says it was trimmed');
 END $$;

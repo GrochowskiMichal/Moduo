@@ -1,8 +1,8 @@
 /**
  * ANW for agents (specs/anw-v1.md decision 4). Not a module with a key scope of
  * its own: its tools are listed and served only to a key whose workspace has
- * ANW switched on (KeyContext.features, loaded in liveKey). Later blocks add
- * the tools.
+ * ANW switched on (KeyContext.features, loaded in liveKey). ANW-13 adds
+ * anw_capsule; later blocks add the rest.
  */
 
 import type { ConnectorModule, ToolContext } from "../registry.ts";
@@ -51,7 +51,7 @@ export const anwConnectorModule: ConnectorModule = {
           p_workspace_id: ctx.key.workspaceId,
           p_type: type,
           p_id: id,
-          ...(args?.budget_tokens != null && Number.isFinite(budget) ? { p_budget_tokens: Math.floor(budget) } : {}),
+          ...(args?.budget_tokens != null && Number.isFinite(budget) ? { p_budget_tokens: Math.min(Math.max(Math.floor(budget), 1), 1_000_000) } : {}),
           p_types: registryTypesForKey(ctx.key.scopes),
         });
         if (error) throw new Error(error.message);

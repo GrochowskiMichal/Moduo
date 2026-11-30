@@ -375,12 +375,6 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     types: z.array(nonempty).optional(),
     limit,
   }),
-  anw_capsule: z.object({
-    entity_type: nonempty,
-    entity_id: nonempty,
-    budget_tokens: z.coerce.number().min(1).optional(),
-  }),
-
   links_list: z.object({ entity_type: nonempty, entity_id: nonempty }),
   links_suggest: z.object({ entity_type: nonempty, entity_id: nonempty, limit }),
   links_create: z.object({
@@ -422,6 +416,12 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
 
   // Global search (GS-7): a limit up to 500 is read as the cap (50), not refused.
   search: z.object({ query: nonempty, types: z.array(nonempty).optional(), limit: wideLimit }),
+
+  anw_capsule: z.object({
+    entity_type: nonempty,
+    entity_id: nonempty,
+    budget_tokens: z.coerce.number().min(1).max(1_000_000).optional(),
+  }),
 };
 
 export function parseToolArgs(
