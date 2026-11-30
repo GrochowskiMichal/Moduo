@@ -11,6 +11,8 @@ use futures::FutureExt;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_contracts::task_rows::TaskFieldPatch;
 use moduo_contracts::vocab::ProjectState;
+use moduo_tasks_core::change::TaskChange;
+use moduo_tasks_core::write_plan::WritePlan;
 use moduo_tasks_store::reads::SyncTable;
 use moduo_tasks_store::store::{Overlay, TasksServer};
 use serde_json::{json, Map, Value};
@@ -25,6 +27,8 @@ pub enum CloseChoice {
     Keep,
     /// They move to this project first.
     Move(String),
+    /// Each of them is marked Won't do first.
+    WontDo,
 }
 
 fn named(b: &Bucket) -> String {
@@ -179,7 +183,33 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         true
     }
 
-    /// Archive a project, its open tasks kept or moved first. One Undo unarchives it.
+    /// Won't do on every unfinished task of the project (`closeOpenWork`): what each was, to put
+    /// back.
+    async fn mark_wont_do(&self, id: &str) -> Vec<(String, TaskChange)> {
+        use moduo_contracts::vocab::TaskStatusCategory as C;
+        let open = moduo_tasks_core::sidebar::project_open_work(&self.0.live_tasks(), id).open;
+        let to = TaskChange {
+            status_category: Some(Some(C::WontDo)),
+            status: Some(C::WontDo.legacy_status()),
+            ..TaskChange::default()
+        };
+        let mut was = Vec::new();
+        for t in open {
+            if let Some(WritePlan::Write(_)) = self.write_task(&t.id, &to).await {
+                let back = TaskChange {
+                    status_id: Some(t.status_id.clone()),
+                    status_category: Some(Some(t.category())),
+                    status: Some(t.status),
+                    ..TaskChange::default()
+                };
+                was.push((t.id.clone(), back));
+            }
+        }
+        was
+    }
+
+    /// Archive a project, its open tasks kept, moved or marked Won't do first. One Undo
+    /// unarchives it and puts the marked tasks back.
     pub async fn archive_bucket(&self, id: &str, choice: CloseChoice) {
         let Some(b) = self.bucket(id) else { return };
         if self.0.edit_blocked() || self.inbox_blocked(&b) {
@@ -193,6 +223,11 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                 return;
             }
         }
+        let marked = if choice == CloseChoice::WontDo {
+            self.mark_wont_do(id).await
+        } else {
+            Vec::new()
+        };
         let mut p = Map::new();
         p.insert("archived_at".into(), json!("now"));
         if self.save_project(id, p).await.is_some() {
@@ -200,7 +235,15 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             let id = id.to_string();
             self.0.notifier.undo_toast(
                 &format!("Archived {}", named(&b)),
-                Box::new(move || async move { me.unarchive_project(&id).await }.boxed_local()),
+                Box::new(move || {
+                    async move {
+                        me.unarchive_project(&id).await;
+                        for (task, back) in marked {
+                            me.write_task(&task, &back).await;
+                        }
+                    }
+                    .boxed_local()
+                }),
             );
         }
     }
@@ -268,6 +311,9 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             if !self.move_open(&open, to).await {
                 return;
             }
+        }
+        if choice == CloseChoice::WontDo {
+            self.mark_wont_do(id).await;
         }
         let mut p = Map::new();
         p.insert("status".into(), json!(state.as_str()));

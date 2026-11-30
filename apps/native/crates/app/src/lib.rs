@@ -16,18 +16,22 @@ pub mod session;
 pub mod signin;
 pub mod sync_status;
 pub mod tasks_board;
+pub mod tasks_confirms;
 pub mod tasks_data;
 pub mod tasks_engine;
 pub mod tasks_feed;
+pub mod tasks_focus;
 pub mod tasks_frame;
 pub mod tasks_import;
 pub mod tasks_inbox;
+pub mod tasks_open;
 pub mod tasks_ops;
 pub mod tasks_places;
 pub mod tasks_project;
 pub mod tasks_templates;
 pub mod tasks_time;
 pub mod tasks_timeline;
+pub mod tasks_welcome;
 pub mod window;
 pub mod workspaces;
 
@@ -105,6 +109,7 @@ pub fn run() {
         cx.set_global(sync_status::TasksSync::default());
         runtime::init(cx);
         hotkeys::init(cx);
+        tasks_open::init(cx);
         chrome::init_menus(cx);
         cx.set_global(CurrentBackend(backend));
         if let Some(owner) = owner {

@@ -1,6 +1,5 @@
 //! The List's groups, folds and subtask expansion (NT-18), apart from the host in `list.rs`.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use moduo_tasks_core::folds::FoldChoices;
@@ -8,7 +7,6 @@ use moduo_tasks_core::GroupBy;
 use moduo_ui::gpui::{App, Context, Window};
 
 use super::TaskList;
-use crate::facts::RowFacts;
 use crate::layout::{layout, Item, LayoutInput};
 
 impl TaskList {
@@ -49,16 +47,13 @@ impl TaskList {
     }
 
     pub(super) fn relayout(&mut self) {
-        let facts: HashMap<String, Rc<RowFacts>> = self
-            .kept
-            .iter()
-            .map(|(id, k)| (id.clone(), k.facts.clone()))
-            .collect();
+        let kept = &self.kept;
+        let facts = |id: &str| kept.get(id).map(|k| k.facts.clone());
         let by = self.effective_group_by();
         let grouped = !(self.groups.len() == 1
             && self.groups[0].key == "all"
             && self.groups[0].label.is_empty());
-        self.items = Rc::new(layout(&LayoutInput {
+        let items = layout(&LayoutInput {
             groups: &self.groups,
             grouped,
             status_grouping: by == GroupBy::Status,
@@ -69,7 +64,8 @@ impl TaskList {
             expanded: &self.expanded,
             open_backlogs: &self.open_backlogs,
             cursor: self.cursor.as_deref(),
-        }));
+        });
+        self.items = Rc::new(items);
     }
 
     pub(super) fn toggle_fold(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -93,6 +89,36 @@ impl TaskList {
             window.defer(cx, move |w, cx| f(key, next, w, cx));
         }
         cx.notify();
+    }
+
+    /// The group keys, in order.
+    pub fn group_keys(&self) -> Vec<String> {
+        self.groups.iter().map(|g| g.key.clone()).collect()
+    }
+
+    /// A link opened this task (NT-55): its group unfolds so the row shows; when every group was
+    /// folded the reset keeps all but this one folded (`fold_reset_keeping_open`).
+    pub fn reveal(&mut self, task_id: &str, cx: &mut Context<Self>) {
+        let Some(group) = self.group_of(task_id) else {
+            return;
+        };
+        let keys = self.group_keys();
+        let all_folded = keys
+            .iter()
+            .all(|k| self.folds.get(k).copied().unwrap_or(false));
+        if all_folded {
+            self.folds =
+                moduo_tasks_core::deep_link::fold_reset_keeping_open(&keys, true, Some(&group));
+        } else {
+            self.folds.insert(group, false);
+        }
+        self.relayout();
+        cx.notify();
+    }
+
+    /// The task is one of the place's rows, folded away or under a closed parent included.
+    pub fn holds(&self, task_id: &str) -> bool {
+        self.group_of(task_id).is_some()
     }
 
     fn group_of(&self, task_id: &str) -> Option<String> {

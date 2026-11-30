@@ -550,7 +550,7 @@ pub(crate) fn save_csv(file_name: String, csv: String, cx: &mut App) {
 }
 
 /// The export's title: the place's name.
-fn place_title(selection: &str, place: &str, snap: &Snapshot) -> String {
+pub(crate) fn place_title(selection: &str, place: &str, snap: &Snapshot) -> String {
     if let Some(id) = view_id_of(Some(selection)) {
         if let Some(v) = views_of(snap).into_iter().find(|v| v.id == id) {
             return v.name;
@@ -656,54 +656,60 @@ pub fn center(
         )
     };
     places.update(cx, |p, cx| p.read_on_demand(&place, cx));
-    let body = match place.as_str() {
-        // Focus brings its own content (NT-40).
-        "today" => {
-            focus.update(cx, |v, cx| v.set_snapshot(snap, cx));
-            focus.into_any_element()
-        }
-        "templates" => crate::tasks_templates::body(&places, window, cx),
-        "trash" => places.read(cx).trash.clone().into_any_element(),
-        _ => {
-            let title = place_title(&selection, &place, &snap);
-            places.update(cx, |p, cx| {
-                if p.export_title != title {
-                    p.export_title = title.clone();
-                    p.export.update(cx, |m, cx| m.set_title(title, cx));
-                }
-            });
-            let export = places.read(cx).export.clone();
-            let other = match crate::tasks_board::sync_board(frame, cx) {
-                Some(board) => Some(board.into_any_element()),
-                None => {
-                    crate::tasks_timeline::sync_timeline(frame, cx).map(|t| t.into_any_element())
-                }
-            };
-            let mut bar = div()
-                .flex()
-                .justify_end()
-                .items_center()
-                .gap(sp(1.))
-                .px(sp(2.))
-                .py(sp(1.));
-            // Board and Timeline bring no List header: the switch stays in reach above them (NT-53).
-            if other.is_some() {
-                let layout = list.read(cx).display().layout;
-                let l = list.clone();
-                let on: moduo_tasks_ui::list::OnLayout = Rc::new(move |layout, w, cx| {
-                    l.update(cx, |list, cx| list.set_layout(layout, w, cx));
-                });
-                bar = bar.child(moduo_tasks_ui::list::view_switch(layout, on, cx));
+    crate::tasks_welcome::show_pending(frame, window, cx);
+    crate::tasks_open::refocus_list(frame, window, cx);
+    let page = frame.read(cx).opener().page().cloned();
+    let body = if let Some(page) = page {
+        page.into_any_element()
+    } else {
+        match place.as_str() {
+            // Focus brings its own content (NT-40).
+            "today" => {
+                focus.update(cx, |v, cx| v.set_snapshot(snap, cx));
+                focus.into_any_element()
             }
-            let view = other.unwrap_or_else(|| list.into_any_element());
-            let report = crate::tasks_time::report_button(frame, &place, cx);
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(bar.children(report).child(export))
-                .child(div().flex_1().min_h_0().child(view))
-                .into_any_element()
+            "templates" => crate::tasks_templates::body(&places, window, cx),
+            "trash" => places.read(cx).trash.clone().into_any_element(),
+            _ => {
+                let title = place_title(&selection, &place, &snap);
+                places.update(cx, |p, cx| {
+                    if p.export_title != title {
+                        p.export_title = title.clone();
+                        p.export.update(cx, |m, cx| m.set_title(title, cx));
+                    }
+                });
+                let export = places.read(cx).export.clone();
+                let other = match crate::tasks_board::sync_board(frame, cx) {
+                    Some(board) => Some(board.into_any_element()),
+                    None => crate::tasks_timeline::sync_timeline(frame, cx)
+                        .map(|t| t.into_any_element()),
+                };
+                let mut bar = div()
+                    .flex()
+                    .justify_end()
+                    .items_center()
+                    .gap(sp(1.))
+                    .px(sp(2.))
+                    .py(sp(1.));
+                // Board and Timeline bring no List header: the switch stays in reach above them (NT-53).
+                if other.is_some() {
+                    let layout = list.read(cx).display().layout;
+                    let l = list.clone();
+                    let on: moduo_tasks_ui::list::OnLayout = Rc::new(move |layout, w, cx| {
+                        l.update(cx, |list, cx| list.set_layout(layout, w, cx));
+                    });
+                    bar = bar.child(moduo_tasks_ui::list::view_switch(layout, on, cx));
+                }
+                let view = other.unwrap_or_else(|| list.into_any_element());
+                let report = crate::tasks_time::report_button(frame, &place, cx);
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(bar.children(report).child(export))
+                    .child(div().flex_1().min_h_0().child(view))
+                    .into_any_element()
+            }
         }
     };
     moduo_ui::findable(
@@ -712,7 +718,10 @@ pub fn center(
             .aria_label(format!("Place: {place}")),
     )
     .size_full()
-    .child(body)
+    .flex()
+    .flex_col()
+    .children(crate::tasks_open::notice_bar(frame, cx))
+    .child(div().flex_1().min_h_0().child(body))
     .into_any_element()
 }
 
@@ -738,6 +747,11 @@ impl Render for DetailHost {
         let task = f
             .cursor()
             .and_then(|id| f.snapshot().tasks.iter().find(|t| t.id == id).cloned());
+        // The full page shows the details in the centre; the pane leaves them out (NT-55).
+        if f.opener().page().is_some() {
+            return div().size_full();
+        }
+        let agent = crate::tasks_open::agent_panel(f, cx);
         let can_edit = f.can_edit();
         let mut root = div().size_full().flex().flex_col();
         let time = match (&task, can_edit) {
@@ -758,6 +772,7 @@ impl Render for DetailHost {
             );
         }
         root.children(time)
+            .children(agent)
             .child(div().flex_1().min_h_0().child(detail))
     }
 }

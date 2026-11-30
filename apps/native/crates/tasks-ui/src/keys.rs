@@ -59,7 +59,8 @@ actions!(
         FocusHandOff,
         FocusPromote,
         ToggleQueue,
-        OpenTask
+        OpenTask,
+        FocusOn
     ]
 );
 
