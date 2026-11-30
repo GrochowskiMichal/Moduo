@@ -146,8 +146,8 @@ CREATE POLICY delegated_identities_select ON public.delegated_identities
 
 -- ── Internal: the derived name ──────────────────────────────────────────────
 
--- "D.I. " + the first word of the person's display name (their email's local
--- part when they have none).
+-- "D.I. " + the first word of the person's display name, "D.I. member" when
+-- they have none (never their email: other members read this name).
 CREATE OR REPLACE FUNCTION public.anw__di_name(p_person uuid)
  RETURNS text
  LANGUAGE sql
@@ -156,12 +156,11 @@ CREATE OR REPLACE FUNCTION public.anw__di_name(p_person uuid)
 AS $function$
   SELECT 'D.I. ' || coalesce(
     nullif(split_part(btrim((SELECT p.display_name FROM public.profiles p WHERE p.id = p_person)), ' ', 1), ''),
-    nullif(split_part((SELECT u.email FROM auth.users u WHERE u.id = p_person), '@', 1), ''),
     'member')
 $function$;
 
 COMMENT ON FUNCTION public.anw__di_name(uuid) IS
-  'ANW-2: "D.I. <first name>" for a person (first word of profiles.display_name, else the email''s local part). Internal: the service role only.';
+  'ANW-2: "D.I. <first name>" for a person (first word of profiles.display_name, else "member"). Internal: the service role only.';
 
 REVOKE ALL ON FUNCTION public.anw__di_name(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__di_name(uuid) TO service_role;
