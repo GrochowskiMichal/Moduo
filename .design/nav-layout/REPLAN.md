@@ -2,12 +2,12 @@
 
 ## Status (re-entry point)
 
-- **Phase:** decided 2026-11-30 (9 c, 12 a). Building call 12 as one fast-lane fix; no spec or block needed.
+- **Phase:** decided 2026-11-30 (9 c, 12 a). Call 12 built as one fast-lane fix (109397dad): Notes' first section header and Calendar's month caption take a full `--row-h`; Contacts drops its `p-2` and its toolbar takes a full `--row-h`. Measured on the real components (temporary harness, deleted) at comfortable, compact and dense: every first row centres on the centre title's line (27 / 25 / 23 px from the card's top).
 - **Scope now:** the top of the left panel in every module, and nothing else. The alternative side-rail layout was dropped in round 1 (call 1). Its research stays below as history.
 - **Branch:** `t/maciej/nav-layout` off `origin/maciej` (e566e71ef). The left-panel code hasn't changed on `origin/maciej` since (checked 2026-11-29, 26749c9cf).
 - **Prototype:** round 2, [Left panel header](https://claude.ai/artifact/VqFegGAtoMbbQB1QgNAzGB) (no header against a header, six modules, 1024×700 and 1600×900). Source: [prototypes/round-2-header.html](./prototypes/round-2-header.html). Round 1 (both layouts): [Nav layout round 1](https://claude.ai/artifact/5y3cNN3CRhyunaFidfGzrd).
 - **Open:** nothing. Calls 10 and 11 closed with 9 c.
-- **Next:** land call 12's fix (Notes, Calendar, Contacts first rows on the shared first line) with a PR into `maciej`.
+- **Next:** push `t/maciej/nav-layout` and open its PR into `maciej` (blocked 2026-11-30: a hook rewrites network git commands, so auto mode can't run them). Then #7 is done.
 - **Mini-project:** #7 of the hub "Moduo mini-projects". Seams: #2 dock / island (the top bar and bottom bar change under DI3; the header must not repeat their buttons).
 
 ## The ask, in his words
