@@ -496,6 +496,8 @@ pub fn run() {
             commands::mail_compose::mail_queue_send,
             commands::mail_compose::mail_undo_send,
             commands::mail_compose::mail_list_outbox,
+            commands::mail_compose::mail_resend_unconfirmed,
+            commands::mail_compose::mail_discard_unconfirmed,
             commands::mail_compose::mail_size_limit,
             commands::mail_compose::mail_correspondents,
             commands::mail_compose::mail_storage_stats,

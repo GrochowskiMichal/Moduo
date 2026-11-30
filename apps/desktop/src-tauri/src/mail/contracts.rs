@@ -20,6 +20,7 @@ vocab!(TabKind { Personal => "personal", Custom => "custom", Notifications => "n
 vocab!(ClassifyStage { Block => "block", Rules => "rules", SenderOverride => "sender_override", CustomTabs => "custom_tabs", KnownContact => "known_contact", HeaderHeuristics => "header_heuristics" });
 vocab!(OpKind { Done => "done", Undone => "undone", Move => "move", Delete => "delete", Restore => "restore", MarkRead => "mark_read", MarkUnread => "mark_unread", Pin => "pin", Unpin => "unpin", Snooze => "snooze", Unsnooze => "unsnooze", Mute => "mute", Unmute => "unmute", Spam => "spam", NotSpam => "not_spam", LabelAdd => "label_add", LabelRemove => "label_remove", BlockSender => "block_sender" });
 vocab!(OpState { Pending => "pending", InFlight => "in_flight", Done => "done", Failed => "failed" });
+vocab!(OutboxState { Pending => "pending", InFlight => "in_flight", Unconfirmed => "unconfirmed" });
 vocab!(RuleCondition { From => "from", Domain => "domain", To => "to", SubjectContains => "subject_contains", IsNewsletter => "is_newsletter" });
 vocab!(RuleAction { MoveToFolder => "move_to_folder", AddLabel => "add_label", PutInTab => "put_in_tab", MarkRead => "mark_read", SkipInbox => "skip_inbox", MarkPriority => "mark_priority", Block => "block" });
 vocab!(BlockDestination { Trash => "trash", Spam => "spam", Archive => "archive", Folder => "folder" });

@@ -658,6 +658,12 @@ impl Worker {
                 server_uid: None,
             });
         }
+        // An unconfirmed send changes the Outbox, not a draft: refresh its count.
+        if !sends.unconfirmed.is_empty() {
+            if let Ok(counts) = self.store.counts() {
+                self.events.emit(MailEvent::Counts { counts });
+            }
+        }
         Ok(())
     }
 }

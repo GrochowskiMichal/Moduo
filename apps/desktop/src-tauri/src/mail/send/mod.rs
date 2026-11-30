@@ -12,6 +12,13 @@
 //!   queue: transient failures (offline) back off and retry for 24 h and
 //!   [`Store::wake_sends`] drains them at once on reconnect; a permanent failure
 //!   (or 24 h) returns the message to Drafts with the reason.
+//! - **Unconfirmed** (after Macro's fenced delivery): `submitted_at_ms` is
+//!   stamped before the server is contacted. A failure after the body may have
+//!   been accepted ([`SendError::Uncertain`]), or a crash after the stamp, is
+//!   never retried: the send is looked up in Sent by its stable Message-ID
+//!   ([`SendTransport::find_sent`]). Found, it completes; not found, it waits in
+//!   the Outbox as `unconfirmed` (looked up again every
+//!   [`RECONCILE_DELAY_MS`] for a day) until the user picks Resend or Discard.
 //! - **Sent copy**: APPENDed `\Seen` except on Gmail and Microsoft, which file
 //!   it themselves.
 //! - **Microsoft**: SMTP `535 5.7.139` (SMTP AUTH off for the tenant) re-sends
@@ -23,6 +30,7 @@
 
 pub mod graph;
 pub mod mime;
+mod reconcile;
 pub mod smtp;
 pub mod staging;
 
@@ -45,6 +53,9 @@ pub const UNDO_CHOICES_S: &[i64] = &[5, 10, 20, 30];
 pub const UNDO_DEFAULT_S: i64 = 10;
 /// Transient send failures retry this long before the message returns to Drafts.
 pub const SEND_GIVE_UP_MS: i64 = 24 * 3_600_000;
+/// An unconfirmed send is looked up in Sent again this often (for
+/// [`SEND_GIVE_UP_MS`] after its submission), never resent.
+pub const RECONCILE_DELAY_MS: i64 = 5 * 60_000;
 
 const MB: usize = 1024 * 1024;
 
@@ -117,16 +128,20 @@ pub struct OutboxItem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendError {
-    /// Offline, timeout, 4xx: retried with backoff.
+    /// Nothing reached the provider (offline, refused connection, a 4xx before
+    /// or after the body): retried with backoff.
     Transient(String),
     /// Refused for good (5xx, bad recipient, too large).
     Permanent(String),
+    /// The provider may have accepted it (the connection died or timed out
+    /// after the body went out): reconciled by lookup, never resent on its own.
+    Uncertain(String),
 }
 
 impl SendError {
     pub fn message(&self) -> &str {
         match self {
-            SendError::Transient(s) | SendError::Permanent(s) => s,
+            SendError::Transient(s) | SendError::Permanent(s) | SendError::Uncertain(s) => s,
         }
     }
 }
@@ -153,6 +168,14 @@ pub trait SendTransport {
     /// `UID STORE +FLAGS \Deleted` plus `UID EXPUNGE` of one message.
     fn delete_uid(&mut self, account_id: &str, mailbox_path: &str, uid: i64)
         -> Result<(), SendError>;
+    /// Whether the mailbox holds a message with this Message-ID
+    /// (`UID SEARCH HEADER Message-ID`): reconciles an unconfirmed send.
+    fn find_sent(
+        &mut self,
+        account_id: &str,
+        mailbox_path: &str,
+        message_id: &str,
+    ) -> Result<bool, SendError>;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -162,6 +185,8 @@ pub struct SendReport {
     /// (draft id, reason): back in Drafts, to notify.
     pub failed: Vec<(Option<String>, String)>,
     pub retrying: Vec<String>,
+    /// Outbox ids the provider may have taken but Sent doesn't show (yet).
+    pub unconfirmed: Vec<String>,
     /// Sent via Graph because SMTP AUTH is off.
     pub via_graph: Vec<String>,
 }
@@ -412,7 +437,7 @@ impl Store {
                     self.w().execute("DELETE FROM kv WHERE key = ?1", [&key])?;
                     rep.deleted_server_copies += 1;
                 }
-                Err(SendError::Transient(e)) => rep.errors.push((key, e)),
+                Err(SendError::Transient(e) | SendError::Uncertain(e)) => rep.errors.push((key, e)),
             }
         }
         // 2. Uploads.
@@ -550,13 +575,6 @@ impl Store {
         )?)
     }
 
-    /// After a crash: an in-flight send is retried (a rare duplicate beats a loss).
-    pub fn recover_in_flight_sends(&self) -> StoreResult<()> {
-        self.w()
-            .execute("UPDATE outbox SET state = 'pending' WHERE state = 'in_flight'", [])?;
-        Ok(())
-    }
-
     /// The Outbox view (and disconnect's "N unsent messages" prompt).
     pub fn outbox_items(&self, account_id: &str) -> StoreResult<Vec<OutboxItem>> {
         let rows: Vec<(String, String, Option<String>, String, i64, Option<String>, i64)> = {
@@ -614,8 +632,10 @@ impl Store {
         Ok(())
     }
 
-    /// Sends every due outbox row.
+    /// Reconciles due unconfirmed sends, then sends every due outbox row.
     pub fn run_due_sends<T: SendTransport>(&self, t: &mut T, now: i64) -> StoreResult<SendReport> {
+        let mut rep = SendReport::default();
+        self.reconcile_unconfirmed(t, now, &mut rep)?;
         let due: Vec<(String, String, Option<String>, Vec<u8>, i64, i64)> = {
             let c = self.w();
             let mut s = c.prepare(
@@ -629,7 +649,6 @@ impl Store {
                 .collect::<Result<_, _>>()?;
             v
         };
-        let mut rep = SendReport::default();
         for (id, account, draft_id, bytes, attempts, created) in due {
             let claimed = self.w().execute(
                 "UPDATE outbox SET state = 'in_flight' WHERE id = ?1 AND state = 'pending'",
@@ -657,6 +676,12 @@ impl Store {
                 }
             };
             let from = draft.doc.from_addr.trim().to_string();
+            // The submission boundary: stamped before the server is contacted, so
+            // a crash from here on reconciles the send instead of repeating it.
+            self.w().execute(
+                "UPDATE outbox SET submitted_at_ms = ?2 WHERE id = ?1",
+                params![id, now],
+            )?;
             let mut via_graph = provider == Provider::Outlook && self.sends_via_graph(&account)?;
             let mut res = if via_graph {
                 t.graph_send(&account, &bytes)
@@ -692,9 +717,25 @@ impl Store {
                     self.drop_draft(&draft)?;
                     rep.sent.push((id, draft_id));
                 }
-                Err(SendError::Transient(m)) if now - created < SEND_GIVE_UP_MS => {
+                Err(SendError::Uncertain(m)) => {
+                    // It may be out: never retried. Look it up now (Gmail and
+                    // Microsoft file it at once); else it waits as unconfirmed.
                     self.w().execute(
-                        "UPDATE outbox SET state = 'pending', attempts = attempts + 1,
+                        "UPDATE outbox SET state = 'unconfirmed', last_error = ?2, not_before_ms = ?3
+                         WHERE id = ?1",
+                        params![id, m, now + RECONCILE_DELAY_MS],
+                    )?;
+                    if self.found_in_sent(t, &account, &bytes)? {
+                        self.finish_send(&id, draft_id.as_deref())?;
+                        rep.sent.push((id, draft_id));
+                    } else {
+                        rep.unconfirmed.push(id);
+                    }
+                }
+                Err(SendError::Transient(m)) if now - created < SEND_GIVE_UP_MS => {
+                    // Nothing reached the provider: clear the boundary and retry.
+                    self.w().execute(
+                        "UPDATE outbox SET state = 'pending', submitted_at_ms = NULL, attempts = attempts + 1,
                            last_error = ?2, not_before_ms = ?3 WHERE id = ?1",
                         params![id, m, now + backoff_ms(attempts + 1)],
                     )?;

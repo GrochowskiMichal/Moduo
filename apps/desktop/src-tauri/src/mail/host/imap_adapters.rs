@@ -141,21 +141,11 @@ pub struct ImapSend<'a, T: Stream> {
     pub smtp: SmtpLeg<'a>,
 }
 
-/// The `Message-ID` header value of a MIME message, if it has one.
-pub fn header_message_id(mime: &[u8]) -> Option<String> {
-    let head_end = mime
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .unwrap_or(mime.len());
-    let head = String::from_utf8_lossy(&mime[..head_end]);
-    head.split("\r\n")
-        .find_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            k.trim()
-                .eq_ignore_ascii_case("message-id")
-                .then(|| v.trim().to_string())
-        })
-        .filter(|v| !v.is_empty())
+pub use crate::mail::send::mime::header_message_id;
+
+/// A Message-ID safe to quote in a `SEARCH HEADER` string.
+fn searchable(mid: &str) -> bool {
+    !mid.is_empty() && !mid.contains('"') && !mid.contains('\\') && !mid.contains('\r') && !mid.contains('\n')
 }
 
 async fn append_uid<T: Stream>(
@@ -173,7 +163,7 @@ async fn append_uid<T: Stream>(
     let Some(mid) = header_message_id(mime) else {
         return Ok(None);
     };
-    if mid.contains('"') || mid.contains('\r') || mid.contains('\n') {
+    if !searchable(&mid) {
         return Ok(None);
     }
     srv.select(path).await.map_err(SendError::Transient)?;
@@ -183,6 +173,22 @@ async fn append_uid<T: Stream>(
         .await
         .map_err(send_err)?;
     Ok(hits.into_iter().max().map(i64::from))
+}
+
+/// `UID SEARCH HEADER Message-ID` in one mailbox (the Sent lookup that
+/// reconciles an unconfirmed send). Gmail and Microsoft file what they sent,
+/// Graph's `sendMail` included, in the Sent folder this reads.
+async fn has_message_id<T: Stream>(srv: &mut ImapServer<T>, path: &str, mid: &str) -> Result<bool, SendError> {
+    if !searchable(mid) {
+        return Err(SendError::Permanent("unsearchable_message_id".into()));
+    }
+    srv.select(path).await.map_err(SendError::Transient)?;
+    let hits = srv
+        .session
+        .uid_search(format!("HEADER Message-ID \"{mid}\""))
+        .await
+        .map_err(send_err)?;
+    Ok(!hits.is_empty())
 }
 
 async fn delete_one<T: Stream>(srv: &mut ImapServer<T>, path: &str, uid: i64) -> Result<(), SendError> {
@@ -247,6 +253,15 @@ impl<T: Stream> SendTransport for ImapSend<'_, T> {
         uid: i64,
     ) -> Result<(), SendError> {
         block(delete_one(self.srv, mailbox_path, uid))
+    }
+
+    fn find_sent(
+        &mut self,
+        _account_id: &str,
+        mailbox_path: &str,
+        message_id: &str,
+    ) -> Result<bool, SendError> {
+        block(has_message_id(self.srv, mailbox_path, message_id))
     }
 }
 

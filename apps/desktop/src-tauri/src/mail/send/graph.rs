@@ -16,13 +16,25 @@ pub fn request_body(mime: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(mime)
 }
 
-/// 202 is success; 429 and 5xx retry; 401 means the token needs a refresh
-/// (retry after it); the rest fail.
+/// 202 is success; 408 and 429 retry; 401 means the token needs a refresh
+/// (retry after it); a 5xx may come after Graph queued the message, so it is
+/// unconfirmed (reconciled, never resent); the rest fail.
 pub fn classify_status(status: u16, body: &str) -> Result<(), SendError> {
     match status {
         200..=299 => Ok(()),
-        401 | 408 | 429 | 500..=599 => Err(SendError::Transient(format!("graph_{status}:{body}"))),
+        401 | 408 | 429 => Err(SendError::Transient(format!("graph_{status}:{body}"))),
+        500..=599 => Err(SendError::Uncertain(format!("graph_{status}:{body}"))),
         _ => Err(SendError::Permanent(format!("graph_{status}:{body}"))),
+    }
+}
+
+/// A request that got no response: only a failed connect is sure to have
+/// sent nothing; a timeout or a dropped connection after it may hide a 202.
+pub fn unreachable(connect_failed: bool, m: String) -> SendError {
+    if connect_failed {
+        SendError::Transient(format!("graph_unreachable:{m}"))
+    } else {
+        SendError::Uncertain(format!("graph_no_response:{m}"))
     }
 }
 
@@ -34,7 +46,7 @@ pub async fn send_mime(client: &reqwest::Client, token: &str, mime: &[u8]) -> Re
         .body(request_body(mime))
         .send()
         .await
-        .map_err(|e| SendError::Transient(format!("graph_unreachable:{e}")))?;
+        .map_err(|e| unreachable(e.is_connect(), e.to_string()))?;
     let status = res.status().as_u16();
     let body = res.text().await.unwrap_or_default();
     classify_status(status, &body)
@@ -81,6 +93,11 @@ impl<T: SendTransport> SendTransport for GraphFallback<'_, T> {
     }
     fn delete_uid(&mut self, a: &str, path: &str, uid: i64) -> Result<(), SendError> {
         self.inner.delete_uid(a, path, uid)
+    }
+    /// Graph's token is `Mail.Send` only, so the Sent lookup goes through the
+    /// account's IMAP session: Graph files what it sends in Sent Items.
+    fn find_sent(&mut self, a: &str, path: &str, message_id: &str) -> Result<bool, SendError> {
+        self.inner.find_sent(a, path, message_id)
     }
 }
 
@@ -161,13 +178,25 @@ mod tests {
     fn graph_failures_after_the_request_went_out_are_unconfirmed() {
         // Throttled or unauthorised: Graph refused it outright.
         for s in [401, 408, 429] {
-            assert!(matches!(classify_status(s, ""), Err(SendError::Transient(_))), "{s}");
+            assert!(
+                matches!(classify_status(s, ""), Err(SendError::Transient(_))),
+                "{s}"
+            );
         }
         // A 5xx may come after Graph queued the message.
         for s in [500, 502, 503, 504] {
-            assert!(matches!(classify_status(s, ""), Err(SendError::Uncertain(_))), "{s}");
+            assert!(
+                matches!(classify_status(s, ""), Err(SendError::Uncertain(_))),
+                "{s}"
+            );
         }
-        assert!(matches!(unreachable(true, "refused".into()), SendError::Transient(_)));
-        assert!(matches!(unreachable(false, "timed out".into()), SendError::Uncertain(_)));
+        assert!(matches!(
+            unreachable(true, "refused".into()),
+            SendError::Transient(_)
+        ));
+        assert!(matches!(
+            unreachable(false, "timed out".into()),
+            SendError::Uncertain(_)
+        ));
     }
 }

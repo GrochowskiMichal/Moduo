@@ -278,6 +278,29 @@ pub fn mail_undo_send(outbox_id: String, host: State<'_, MailHost>) -> Result<Un
     Ok(UndoSendOut { draft_id })
 }
 
+/// Resend (an unconfirmed send): the user decided it didn't go out.
+#[tauri::command]
+pub fn mail_resend_unconfirmed(outbox_id: String, host: State<'_, MailHost>) -> Result<bool, String> {
+    check_id(&outbox_id)?;
+    host.store()?
+        .resend_unconfirmed(&outbox_id, crate::mail::store::now_ms())
+        .map_err(s)
+}
+
+/// Discard (an unconfirmed send): drops it and its draft; nothing is sent.
+#[tauri::command]
+pub fn mail_discard_unconfirmed(
+    outbox_id: String,
+    host: State<'_, MailHost>,
+) -> Result<UndoSendOut, String> {
+    check_id(&outbox_id)?;
+    let draft_id = host.store()?.discard_unconfirmed(&outbox_id).map_err(s)?;
+    if let Some(d) = &draft_id {
+        draft_changed(&host, d);
+    }
+    Ok(UndoSendOut { draft_id })
+}
+
 #[tauri::command]
 pub fn mail_list_outbox(
     account_id: Option<String>,

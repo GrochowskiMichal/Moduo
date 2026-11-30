@@ -354,7 +354,7 @@ describe("OutboxView (AC22)", () => {
     draftId: "d",
     subject: "Hi",
     to: ["x@y.com"],
-    state: "pending",
+    state: "pending" as const,
     attempts: 0,
     lastError: null,
     notBeforeMs: 5000,
