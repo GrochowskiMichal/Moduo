@@ -75,15 +75,18 @@ END;
 $$;
 
 -- ── Setup: D.I.s, chat ──────────────────────────────────────────────────────
+-- Act everywhere: this file is about attribution; the mandate's cap (ANW-4)
+-- is anw_mandate.test.sql's.
 DO $$
 DECLARE
   v text;
+  v_act text := '{"tasks": "act", "calendar": "act", "notes": "act", "contacts": "act", "chat": "act"}';
 BEGIN
-  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
+  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('W'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. in W', v);
-  v := test.as_user('N', format('SELECT public.anw_op_di_create(%L)', test.id('W')));
+  v := test.as_user('N', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('W'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: N has a D.I. in W', v);
-  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L)', test.id('WY')));
+  v := test.as_user('M', format('SELECT public.anw_op_di_create(%L, %L::jsonb)', test.id('WY'), v_act));
   PERFORM test.ok(v LIKE 'ok %', 'setup: M has a D.I. in WY', v);
   v := test.as_user('M', format('SELECT public.chat_op_bootstrap(%L)', test.id('W')));
   PERFORM test.ok(v LIKE 'ok %', 'setup: chat starts in W', v);
@@ -298,6 +301,28 @@ BEGIN
   PERFORM test.ok((SELECT actor_type FROM public.module_activity
                     WHERE entity_id = test.id('T4') AND op = 'tasks.create') = 'di',
     'ANW on again: its writes are the D.I.''s', v);
+END $$;
+
+-- ── A trail names only this workspace's key or D.I. (the TV-D16 privacy fix, kept by ANW-3) ──
+DO $$
+DECLARE
+  v text;
+BEGIN
+  -- KD is bound to M's D.I. in W; WY is another workspace of M's.
+  v := test.key_val('KD', format($q$SELECT public.module_activity_log(%L, 'tasks', 'task', %L, 'tasks.update', '{}'::jsonb)::text$q$,
+    test.id('WY'), test.id('T1')));
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.module_activity
+                   WHERE workspace_id = test.id('WY') AND entity_id = test.id('T1')
+                     AND (actor_type = 'di' OR actor_label IS NOT NULL)),
+    'a bound key writing into another workspace''s trail names neither its D.I. nor its person', v);
+  -- The same for a row the key's D.I. would stamp (anw__stamp_di): only its own workspace's.
+  INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position)
+  VALUES (test.id('WYB'), test.id('WY'), test.id('M'), 'Elsewhere', false, '0001');
+  v := test.key_val('KD', format($q$INSERT INTO public.comments (workspace_id, entity_type, entity_id, body, created_by)
+    VALUES (%L, 'bucket', %L, 'Stamped elsewhere', %L) RETURNING coalesce(di_id::text, 'none') || '|' || coalesce(author_label, '-')$q$,
+    test.id('WY'), test.id('WYB'), test.id('M')));
+  PERFORM test.ok(v LIKE 'none|%' AND v NOT LIKE '%D.I.%',
+    'a bound key''s D.I. never stamps a row of another workspace', v);
 END $$;
 
 -- ── Grants and erasure ──────────────────────────────────────────────────────

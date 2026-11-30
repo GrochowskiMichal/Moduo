@@ -79,6 +79,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-11-30 · A key bound to a D.I. gets, per module, the lowest of its scope, its person's access and the mandate. Email is always read-only for a D.I., Links follow its lowest mandate level, and a paused or revoked D.I. stops its keys even while ANW is off (ANW-4, spec decision 8; Mike's engineer-mode calls, pending the designer on Links).
 - 2026-11-30 · The ANW operator command takes the prod service-role key only from `MODUO_PROD_SERVICE_ROLE_KEY` in the environment, not from `.env.cloud.local` (ANW-1 build, refines spec decision 2).
 - 2026-11-30 · ANW is switched on per workspace by an operator; off, nothing of it is visible or callable (ANW-1, Mike's engineer-mode call).
 - 2026-11-30 · Feature flags are edited in PostHog and evaluated by our `feature-flags` Edge Function, so no person's data goes to PostHog for them (SF-7, SF-8, `specs/ship-fast.md`).
@@ -232,6 +233,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).
 - 2026-10-23 · The connector's address is `https://mcp.moduo.app`: a forwarding Worker in front of the unchanged Edge Function, so Claude shows Moduo's icon.
 - 2026-10-24 · MCPO-5 follow-ups: duplicate "Claude" connections can be told apart and replaced; the connector speaks MCP 2026-07-28.
 - 2026-10-23 · MCPO-5: sign-in is on in prod; tested on prod by dogfooding instead of a staging pass.
