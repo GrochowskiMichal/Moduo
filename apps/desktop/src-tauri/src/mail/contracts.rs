@@ -82,6 +82,10 @@ mod tests {
         assert_eq!(list(&v, "op_kinds"), strs(OpKind::ALL, OpKind::as_str));
         assert_eq!(list(&v, "op_states"), strs(OpState::ALL, OpState::as_str));
         assert_eq!(
+            list(&v, "outbox_states"),
+            strs(OutboxState::ALL, OutboxState::as_str)
+        );
+        assert_eq!(
             list(&v, "rule_conditions"),
             strs(RuleCondition::ALL, RuleCondition::as_str)
         );

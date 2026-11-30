@@ -54,3 +54,25 @@ pub fn send_raw(
     };
     b.build().send_raw(&env, mime).map(|_| ()).map_err(|e| classify(&e))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_failure_before_the_body_is_retried() {
+        let m = || "x".to_string();
+        let t = |e: SendError| matches!(e, SendError::Transient(_));
+        let p = |e: SendError| matches!(e, SendError::Permanent(_));
+        let u = |e: SendError| matches!(e, SendError::Uncertain(_));
+        // Connect, TLS, AUTH, MAIL, RCPT, DATA: nothing was handed over yet.
+        assert!(t(outcome(Stage::BeforeBody, Reply::NoAnswer, m())));
+        assert!(t(outcome(Stage::BeforeBody, Reply::TryLater, m())));
+        assert!(p(outcome(Stage::BeforeBody, Reply::Refused, m())));
+        // After the body: an explicit answer still says it was not accepted…
+        assert!(t(outcome(Stage::AfterBody, Reply::TryLater, m())));
+        assert!(p(outcome(Stage::AfterBody, Reply::Refused, m())));
+        // …but a timeout or a dropped connection may hide an acceptance.
+        assert!(u(outcome(Stage::AfterBody, Reply::NoAnswer, m())));
+    }
+}

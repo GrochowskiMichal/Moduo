@@ -106,6 +106,10 @@ mod tests {
             self.0.push("delete");
             Ok(())
         }
+        fn find_sent(&mut self, _: &str, _: &str, _: &str) -> Result<bool, SendError> {
+            self.0.push("find");
+            Ok(true)
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -122,7 +126,9 @@ mod tests {
             assert!(t.smtp_send("a", "me@x", &[], b"m").is_err());
             assert!(t.graph_send("a", b"mime").is_ok());
             assert_eq!(t.append("a", "Sent", &[], b"m").unwrap(), None);
-            assert_eq!(t.inner.0, vec!["smtp", "append"]);
+            // The Sent lookup that reconciles an unconfirmed send is the inner (IMAP) one.
+            assert!(t.find_sent("a", "Sent", "<m@x>").unwrap());
+            assert_eq!(t.inner.0, vec!["smtp", "append", "find"]);
         }
         assert_eq!(got, vec![b"mime".to_vec()]);
         let mut none = GraphFallback { inner: Inner(vec![]), leg: None };
@@ -149,5 +155,19 @@ mod tests {
         assert!(classify_status(202, "").is_ok());
         assert!(matches!(classify_status(429, ""), Err(SendError::Transient(_))));
         assert!(matches!(classify_status(403, "ErrorAccessDenied"), Err(SendError::Permanent(_))));
+    }
+
+    #[test]
+    fn graph_failures_after_the_request_went_out_are_unconfirmed() {
+        // Throttled or unauthorised: Graph refused it outright.
+        for s in [401, 408, 429] {
+            assert!(matches!(classify_status(s, ""), Err(SendError::Transient(_))), "{s}");
+        }
+        // A 5xx may come after Graph queued the message.
+        for s in [500, 502, 503, 504] {
+            assert!(matches!(classify_status(s, ""), Err(SendError::Uncertain(_))), "{s}");
+        }
+        assert!(matches!(unreachable(true, "refused".into()), SendError::Transient(_)));
+        assert!(matches!(unreachable(false, "timed out".into()), SendError::Uncertain(_)));
     }
 }

@@ -12,6 +12,35 @@ struct Fake {
     deletes: Vec<(String, i64)>,
     smtp_fail: Option<SendError>,
     next_uid: i64,
+    /// Message-IDs in the provider's Sent folder ("SENT").
+    sent_folder: Vec<String>,
+    /// The provider files the Sent copy itself (Gmail, Microsoft).
+    files_sent: bool,
+    /// Fault: the server accepts the message, then the connection dies before
+    /// its reply arrives, so the client can't know it went out.
+    accept_then_drop: bool,
+    /// Fault: the app dies right after the server accepted the message.
+    crash_after_accept: bool,
+    /// Fault: the Sent lookup itself fails (offline).
+    lookup_fail: bool,
+    lookups: usize,
+}
+impl Fake {
+    /// The server took the message: it is out, whatever the client hears next.
+    fn accept(&mut self, mime: &[u8]) -> Result<(), SendError> {
+        if self.files_sent {
+            if let Some(mid) = mime::header_message_id(mime) {
+                self.sent_folder.push(mid);
+            }
+        }
+        if self.crash_after_accept {
+            panic!("the app died after the server accepted the message");
+        }
+        if self.accept_then_drop {
+            return Err(SendError::Uncertain("connection reset after the message body".into()));
+        }
+        Ok(())
+    }
 }
 impl SendTransport for Fake {
     fn smtp_send(&mut self, _a: &str, from: &str, rcpts: &[String], mime: &[u8]) -> Result<(), SendError> {
@@ -19,17 +48,29 @@ impl SendTransport for Fake {
             return Err(e.clone());
         }
         self.smtp.push((from.into(), rcpts.to_vec(), mime.to_vec()));
-        Ok(())
+        self.accept(mime)
     }
     fn graph_send(&mut self, _a: &str, mime: &[u8]) -> Result<(), SendError> {
         self.graph.push(mime.to_vec());
-        Ok(())
+        self.accept(mime)
     }
     fn append(&mut self, _a: &str, path: &str, flags: &[&str], mime: &[u8]) -> Result<Option<i64>, SendError> {
         self.appends
             .push((path.into(), flags.iter().map(|s| s.to_string()).collect(), mime.to_vec()));
+        if path == "SENT" {
+            if let Some(mid) = mime::header_message_id(mime) {
+                self.sent_folder.push(mid);
+            }
+        }
         self.next_uid += 1;
         Ok(Some(self.next_uid))
+    }
+    fn find_sent(&mut self, _a: &str, path: &str, message_id: &str) -> Result<bool, SendError> {
+        self.lookups += 1;
+        if self.lookup_fail {
+            return Err(SendError::Transient("imap: offline".into()));
+        }
+        Ok(path == "SENT" && self.sent_folder.iter().any(|m| m == message_id))
     }
     fn delete_uid(&mut self, _a: &str, path: &str, uid: i64) -> Result<(), SendError> {
         self.deletes.push((path.into(), uid));
@@ -401,4 +442,158 @@ fn saving_a_draft_under_another_account_moves_it_and_its_server_copy() {
     assert!(st.outbox_items("a").unwrap().is_empty());
     // A queued draft can't change account.
     assert!(st.save_draft_at(Some(&id), "a", None, doc(), T0 + 9_500).is_err());
+}
+
+// Unconfirmed sends (Macro's fenced delivery): once the message may have
+// reached the provider, Moduo looks it up in Sent by its Message-ID and never
+// submits it again on its own.
+
+#[test]
+fn an_accepted_send_whose_reply_was_lost_is_never_sent_twice() {
+    // Gmail files the Sent copy itself: the lookup finds it and the send completes.
+    let st = store("lost-reply-gmail", "gmail");
+    let mut t = Fake {
+        files_sent: true,
+        accept_then_drop: true,
+        ..Fake::default()
+    };
+    let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+    let h = st.queue_send_at(&id, 5, T0).unwrap();
+    let rep = st.run_due_sends(&mut t, T0 + 5_000).unwrap();
+    assert_eq!(rep.sent, vec![(h.outbox_id.clone(), Some(id.clone()))]);
+    assert!(rep.retrying.is_empty() && rep.failed.is_empty() && rep.unconfirmed.is_empty());
+    assert!(st.draft(&id).unwrap().is_none());
+    assert!(st.outbox_items("").unwrap().is_empty());
+    t.accept_then_drop = false;
+    st.run_due_sends(&mut t, T0 + SEND_GIVE_UP_MS).unwrap();
+    assert_eq!(t.smtp.len(), 1, "submitted exactly once");
+
+    // A provider whose Sent copy Moduo appends itself: nothing to find, so the
+    // send waits in the Outbox as unconfirmed.
+    let st = store("lost-reply-imap", "imap");
+    let mut t = Fake {
+        accept_then_drop: true,
+        ..Fake::default()
+    };
+    let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+    let h = st.queue_send_at(&id, 5, T0).unwrap();
+    let rep = st.run_due_sends(&mut t, T0 + 5_000).unwrap();
+    assert_eq!(rep.unconfirmed, vec![h.outbox_id.clone()]);
+    assert!(rep.sent.is_empty() && rep.retrying.is_empty() && rep.failed.is_empty());
+    assert_eq!(t.lookups, 1, "looked up right after the failure");
+    let items = st.outbox_items("").unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].state, "unconfirmed");
+    let d = st.draft(&id).unwrap().unwrap();
+    assert!(d.queued, "the draft stays with its send");
+    assert_eq!(d.doc.last_error, None, "not back in Drafts as failed");
+    assert_eq!(st.undo_send(&h.outbox_id).unwrap(), None, "too late to undo");
+    assert!(st.discard_draft(&id).is_err());
+    // Never resent on its own: not after a wake, an hour or two days.
+    t.accept_then_drop = false;
+    st.wake_sends("a", T0 + 6_000).unwrap();
+    for at in [T0 + 6_000, T0 + 3_600_000, T0 + 2 * SEND_GIVE_UP_MS] {
+        st.run_due_sends(&mut t, at).unwrap();
+    }
+    assert_eq!(t.smtp.len(), 1);
+    assert!(t.lookups >= 2, "it keeps looking");
+    assert_eq!(st.outbox_items("").unwrap()[0].state, "unconfirmed");
+    // Counted in the Outbox, so the rail shows it.
+    assert_eq!(st.counts().unwrap().outbox, 1);
+}
+
+#[test]
+fn an_unconfirmed_send_found_later_in_sent_completes() {
+    let st = store("found-later", "outlook");
+    let mut t = Fake {
+        files_sent: true,
+        accept_then_drop: true,
+        lookup_fail: true,
+        ..Fake::default()
+    };
+    let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+    let h = st.queue_send_at(&id, 5, T0).unwrap();
+    let rep = st.run_due_sends(&mut t, T0 + 5_000).unwrap();
+    assert_eq!(rep.unconfirmed, vec![h.outbox_id.clone()]);
+    t.lookup_fail = false;
+    t.accept_then_drop = false;
+    // The next lookup waits its delay, then finds the copy: sent, never resent.
+    assert!(st.run_due_sends(&mut t, T0 + 5_001).unwrap().sent.is_empty());
+    let rep = st.run_due_sends(&mut t, T0 + 5_000 + RECONCILE_DELAY_MS).unwrap();
+    assert_eq!(rep.sent, vec![(h.outbox_id, Some(id.clone()))]);
+    assert_eq!(t.smtp.len(), 1);
+    assert!(t.graph.is_empty());
+    assert!(st.draft(&id).unwrap().is_none());
+    assert!(st.outbox_items("").unwrap().is_empty());
+}
+
+#[test]
+fn a_crash_after_submission_reconciles_on_start_instead_of_resending() {
+    for (provider, found) in [("gmail", true), ("imap", false)] {
+        let st = store(&format!("crash-after-{provider}"), provider);
+        let mut t = Fake {
+            files_sent: server_saves_sent(Provider::parse(provider).unwrap()),
+            crash_after_accept: true,
+            ..Fake::default()
+        };
+        let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+        let h = st.queue_send_at(&id, 5, T0).unwrap();
+        let crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            st.run_due_sends(&mut t, T0 + 5_000)
+        }));
+        assert!(crashed.is_err());
+        t.crash_after_accept = false;
+        // The next start: the submission was recorded before the server was
+        // contacted, so the row is reconciled, not put back to send.
+        st.recover_in_flight_sends().unwrap();
+        assert_eq!(st.outbox_items("").unwrap()[0].state, "unconfirmed", "{provider}");
+        let rep = st.run_due_sends(&mut t, T0 + 6_000).unwrap();
+        assert_eq!(t.smtp.len(), 1, "{provider}: never submitted again");
+        if found {
+            assert_eq!(rep.sent, vec![(h.outbox_id.clone(), Some(id.clone()))]);
+        } else {
+            assert_eq!(rep.unconfirmed, vec![h.outbox_id.clone()]);
+            assert!(st.draft(&id).unwrap().unwrap().queued);
+        }
+    }
+}
+
+#[test]
+fn unconfirmed_resend_and_discard_are_the_users_call() {
+    let st = store("resend-discard", "imap");
+    let mut t = Fake {
+        accept_then_drop: true,
+        ..Fake::default()
+    };
+    let id = st.save_draft_at(None, "a", None, doc(), T0).unwrap();
+    let h = st.queue_send_at(&id, 5, T0).unwrap();
+    st.run_due_sends(&mut t, T0 + 5_000).unwrap();
+    assert_eq!(st.outbox_items("").unwrap()[0].state, "unconfirmed");
+
+    // Neither touches a send that is still pending.
+    let id2 = st.save_draft_at(None, "a", None, doc(), T0 + 6_000).unwrap();
+    let h2 = st.queue_send_at(&id2, 10, T0 + 6_000).unwrap();
+    assert!(!st.resend_unconfirmed(&h2.outbox_id, T0 + 6_000).unwrap());
+    assert_eq!(st.discard_unconfirmed(&h2.outbox_id).unwrap(), None);
+    assert_eq!(st.undo_send(&h2.outbox_id).unwrap(), Some(id2.clone()));
+
+    // Resend: the user asked, so it goes out once more.
+    t.accept_then_drop = false;
+    assert!(st.resend_unconfirmed(&h.outbox_id, T0 + 10_000).unwrap());
+    let rep = st.run_due_sends(&mut t, T0 + 10_000).unwrap();
+    assert_eq!(rep.sent, vec![(h.outbox_id.clone(), Some(id.clone()))]);
+    assert_eq!(t.smtp.len(), 2);
+
+    // Discard: the send and its draft go; nothing more leaves.
+    t.accept_then_drop = true;
+    let id3 = st.save_draft_at(None, "a", None, doc(), T0 + 20_000).unwrap();
+    let h3 = st.queue_send_at(&id3, 5, T0 + 20_000).unwrap();
+    st.run_due_sends(&mut t, T0 + 25_000).unwrap();
+    assert_eq!(t.smtp.len(), 3);
+    assert_eq!(st.discard_unconfirmed(&h3.outbox_id).unwrap(), Some(id3.clone()));
+    assert!(st.outbox_items("").unwrap().is_empty());
+    assert!(st.draft(&id3).unwrap().is_none());
+    t.accept_then_drop = false;
+    st.run_due_sends(&mut t, T0 + SEND_GIVE_UP_MS).unwrap();
+    assert_eq!(t.smtp.len(), 3);
 }
