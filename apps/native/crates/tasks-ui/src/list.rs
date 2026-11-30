@@ -77,6 +77,7 @@ mod filters_impl;
 mod groups;
 #[path = "list_header.rs"]
 mod header;
+pub use header::{view_switch, OnLayout};
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]

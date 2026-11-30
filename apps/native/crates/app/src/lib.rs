@@ -23,6 +23,7 @@ pub mod tasks_frame;
 pub mod tasks_inbox;
 pub mod tasks_ops;
 pub mod tasks_project;
+pub mod tasks_timeline;
 pub mod window;
 pub mod workspaces;
 

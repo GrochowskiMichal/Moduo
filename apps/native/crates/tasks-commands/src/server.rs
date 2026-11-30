@@ -259,6 +259,17 @@ pub trait CommandServer {
         let _ = (workspace_id, project_id, name);
         async { Err(ServerError::Refused("Sections can't be saved here.".into())) }
     }
+    /// A section's dates (`sections_op_update`); None clears a day.
+    fn set_section_dates(
+        &self,
+        workspace_id: &str,
+        section_id: &str,
+        starts_on: Option<&str>,
+        ends_on: Option<&str>,
+    ) -> impl Future<Output = Result<Vec<Value>, ServerError>> {
+        let _ = (workspace_id, section_id, starts_on, ends_on);
+        async { Err(ServerError::Refused("Sections can't be saved here.".into())) }
+    }
     /// Rename or delete a section (`sections_op_update`): its project's sections.
     fn update_section(
         &self,
@@ -515,6 +526,24 @@ impl CommandServer for ClientServer {
         let args = serde_json::json!({"p_workspace_id": ws, "p_project_id": project_id, "p_section": {"name": name}});
         Ok(
             match self.structure_rpc("sections_op_create", args).await? {
+                Value::Array(rows) => rows,
+                _ => Vec::new(),
+            },
+        )
+    }
+
+    async fn set_section_dates(
+        &self,
+        ws: &str,
+        section_id: &str,
+        starts_on: Option<&str>,
+        ends_on: Option<&str>,
+    ) -> Result<Vec<Value>, ServerError> {
+        let patch = serde_json::json!({"starts_on": starts_on, "ends_on": ends_on});
+        let args =
+            serde_json::json!({"p_workspace_id": ws, "p_section_id": section_id, "p_patch": patch});
+        Ok(
+            match self.structure_rpc("sections_op_update", args).await? {
                 Value::Array(rows) => rows,
                 _ => Vec::new(),
             },
