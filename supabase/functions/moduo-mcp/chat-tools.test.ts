@@ -203,6 +203,12 @@ describe("chat tools: what they send", () => {
     await expect(
       tool("chat_post").handler({ channel: CH, text: "x", act: "open", topic_type: "contact", topic_id: MSG }, { key: key({ chat: "edit" }), db }),
     ).rejects.toThrow();
+    await expect(
+      tool("chat_post").handler(
+        { channel: CH, text: "x", act: "open", topic_type: "task", topic_id: "MOD-1" },
+        { key: key({ chat: "edit" }), db },
+      ),
+    ).rejects.toThrow("topic_id must be an id.");
     expect(calls).toEqual([]);
   });
 

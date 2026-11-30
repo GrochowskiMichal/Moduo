@@ -67,6 +67,15 @@ CREATE OR REPLACE FUNCTION public.anw__typed_guard()
   SET search_path = ''
 AS $$
 BEGIN
+  -- A D.I. deleted with its account nulls di_id (and addressed_di) on its
+  -- messages: that keeps what was typed, so account erasure goes through.
+  IF TG_OP = 'UPDATE'
+     AND NEW.di_act IS NOT DISTINCT FROM OLD.di_act
+     AND NEW.topic_type IS NOT DISTINCT FROM OLD.topic_type
+     AND NEW.topic_id IS NOT DISTINCT FROM OLD.topic_id
+     AND (NEW.addressed_di IS NULL OR NEW.addressed_di IS NOT DISTINCT FROM OLD.addressed_di) THEN
+    RETURN NEW;
+  END IF;
   IF (NEW.di_act IS NOT NULL OR NEW.topic_id IS NOT NULL OR NEW.addressed_di IS NOT NULL)
      AND NEW.di_id IS NULL THEN
     RAISE EXCEPTION 'Only a D.I. posts typed messages.' USING ERRCODE = '42501';
@@ -79,6 +88,79 @@ GRANT EXECUTE ON FUNCTION public.anw__typed_guard() TO service_role;
 DROP TRIGGER IF EXISTS anw_typed_guard ON public.chat_messages;
 CREATE TRIGGER anw_typed_guard BEFORE INSERT OR UPDATE OF di_act, topic_type, topic_id, addressed_di, di_id
   ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__typed_guard();
+
+-- With ANW off the D.I. channel takes nothing new, from anyone, through any op
+-- (chat_op_send, chat_op_agent_post, a move): it is hidden then.
+CREATE OR REPLACE FUNCTION public.anw__room_closed_guard()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.chat_channels c WHERE c.id = NEW.channel_id AND c.anw_room)
+     AND NOT public.anw__workspace_enabled(NEW.workspace_id) THEN
+    RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__room_closed_guard() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__room_closed_guard() TO service_role;
+DROP TRIGGER IF EXISTS anw_room_closed_guard ON public.chat_messages;
+CREATE TRIGGER anw_room_closed_guard BEFORE INSERT OR UPDATE OF channel_id
+  ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__room_closed_guard();
+
+-- Whether the D.I. channel is open for reading: ANW is on for its workspace.
+-- A definer, as the switch's table is the service role's; it answers only for
+-- an anw_room channel (true for any other), so it tells nothing new.
+CREATE OR REPLACE FUNCTION public.chat__anw_room_open(p_channel_id uuid)
+  RETURNS boolean
+  LANGUAGE sql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = ''
+AS $$
+  SELECT coalesce((SELECT NOT c.anw_room OR public.anw__workspace_enabled(c.workspace_id)
+                     FROM public.chat_channels c WHERE c.id = p_channel_id), true)
+$$;
+REVOKE ALL ON FUNCTION public.chat__anw_room_open(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.chat__anw_room_open(uuid) TO authenticated, service_role;
+
+-- Readers see the D.I. channel only while ANW is on: every chat read built on
+-- chat__readable_channel_ids (sync, people, search, ⌘K, Catch up, the
+-- connector's conversations) and a key's read by id. Latest bodies:
+-- 20261017104000 and 20261017123000, plus the anw_room clause.
+CREATE OR REPLACE FUNCTION public.chat__readable_channel_ids(p_workspace_id uuid, p_user uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT c.id
+    FROM public.chat_channels c
+   WHERE c.workspace_id = p_workspace_id
+     AND c.deleted_at IS NULL
+     AND public.chat__reads_workspace(p_workspace_id, p_user)
+     AND ((c.kind = 'channel' AND NOT c.is_private)
+          OR EXISTS (SELECT 1 FROM public.chat_members m
+                      WHERE m.channel_id = c.id AND m.user_id = p_user AND m.left_at IS NULL))
+     AND CASE WHEN c.anw_room THEN public.chat__anw_room_open(c.id) ELSE true END
+$function$;
+
+CREATE OR REPLACE FUNCTION public.chat__key_reads_channel(p_channel_id uuid, p_creator uuid, p_private_ok boolean)
+  RETURNS boolean
+  LANGUAGE sql
+  STABLE
+  SET search_path = ''
+AS $$
+  SELECT p_creator IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.chat_channels c
+     WHERE c.id = p_channel_id AND c.kind = 'channel' AND c.deleted_at IS NULL
+       AND (NOT c.is_private OR coalesce(p_private_ok, false))
+       AND CASE WHEN c.anw_room THEN public.chat__anw_room_open(c.id) ELSE true END)
+    AND public.chat__can_read_channel_as(p_channel_id, p_creator)
+$$;
 
 -- The D.I. channel stays what enabling made: public, named, live, marked. A
 -- manager (the owner too) can't rename, archive, delete or close it, through
@@ -683,13 +765,11 @@ DECLARE
   v_me uuid := public.perm_actor_id();
   v_my_di uuid;
 BEGIN
+  PERFORM public.anw__guard(p_workspace_id);
   IF v_me IS NULL OR NOT (
        EXISTS (SELECT 1 FROM public.workspace_members wm WHERE wm.workspace_id = p_workspace_id AND wm.user_id = v_me)
        OR EXISTS (SELECT 1 FROM public.workspaces w WHERE w.id = p_workspace_id AND w.owner_id = v_me)) THEN
     RAISE EXCEPTION 'Not a member of this workspace.' USING ERRCODE = '42501';
-  END IF;
-  IF NOT public.anw__workspace_enabled(p_workspace_id) THEN
-    RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
   END IF;
   SELECT d.id INTO v_my_di FROM public.delegated_identities d
    WHERE d.workspace_id = p_workspace_id AND d.principal_id = v_me AND d.state <> 'revoked';
@@ -717,6 +797,10 @@ BEGIN
       ON en.workspace_id = p_workspace_id AND en.entity_type = rt.topic_type AND en.entity_id = rt.topic_id
    WHERE (
            public.anw__connected(p_workspace_id, v_me, rt.topic_type, rt.topic_id)
+           -- Addressed to my D.I. (the root or a reply in its thread).
+           OR (v_my_di IS NOT NULL AND (rt.addressed_di = v_my_di OR EXISTS (
+                 SELECT 1 FROM public.chat_messages y
+                  WHERE y.parent_id = rt.id AND y.addressed_di = v_my_di AND y.deleted_at IS NULL)))
            OR v_me = ANY (coalesce(rt.mentioned_user_ids, '{}'::uuid[]))
            OR EXISTS (SELECT 1 FROM public.chat_messages y
                        WHERE y.parent_id = rt.id AND y.deleted_at IS NULL

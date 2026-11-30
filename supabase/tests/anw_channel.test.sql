@@ -217,11 +217,12 @@ BEGIN
   PERFORM test.ok(v LIKE '22023%D.I.%', 'a message is addressed only to a live D.I. of the workspace', v);
   v := test.as_user('M', format($q$SELECT (public.chat_op_send(gen_random_uuid(), %L, 'by hand')).id$q$, test.room()));
   PERFORM test.ok(v LIKE 'ok %', 'people post plain messages in the D.I. channel', v);
-  v := test.try('M', format(
+  -- Past the grants too (as an op would write it): the row trigger refuses.
+  v := test.as_op('M', format(
     $q$INSERT INTO public.chat_messages (workspace_id, channel_id, author_id, author_kind, body, format_version, di_act, topic_type, topic_id)
        VALUES (%L, %L, %L, 'user', 'forged', 2, 'open', 'task', %L)$q$,
     test.id('W'), test.room(), test.id('M'), test.id('T1')));
-  PERFORM test.ok(v NOT LIKE 'ok%', 'a person can''t write a typed message by hand', v);
+  PERFORM test.ok(v LIKE '%Only a D.I. posts typed messages.%', 'a person can''t write a typed message by hand', v);
 
   -- Wrap up folds the thread: the root is wrapped, its replies leave the stream.
   v := test.as_user('N', format('SELECT public.chat_op_wrap_up(%L, %L)', test.ref('R1'), test.ref('R1a')));
@@ -256,6 +257,9 @@ BEGIN
   INSERT INTO test.ids VALUES ('A2', v::uuid);
   PERFORM test.ok((SELECT count(*) FROM test.ids WHERE name IN ('A1', 'A2', 'A3', 'A4', 'A5')) = 5,
     'setup: five open threads');
+  -- T3 once more, addressed to M's D.I. without naming M (M isn't connected to T3).
+  v := test.post('KN', test.room(), 'T3, over to you', NULL, 'handoff', 'task', test.id('T3'), test.di('M'));
+  INSERT INTO test.ids VALUES ('A6', v::uuid);
 
   v_ids := test.key_val('KN', format(
     $q$SELECT string_agg(root_id::text, ',' ORDER BY root_id) FROM public.anw_threads_for_me(%L)$q$, test.id('W')));
@@ -271,6 +275,8 @@ BEGIN
     $q$SELECT string_agg(root_id::text, ',' ORDER BY root_id) FROM public.anw_threads_for_me(%L)$q$, test.id('W')));
   PERFORM test.ok(v_ids LIKE '%' || test.ref('A2') || '%' AND v_ids NOT LIKE '%' || test.ref('A1') || '%',
     'project member is connected; another person''s assignment is not', v_ids);
+  PERFORM test.ok(v_ids LIKE '%' || test.ref('A6') || '%', 'a thread addressed to my D.I. is listed', v_ids);
+  PERFORM test.ok(v_ids NOT LIKE '%' || test.ref('A3') || '%', 'one on the same item that isn''t stays out', v_ids);
 
   -- The row says what it is about.
   v := test.key_val('KN', format(
@@ -281,13 +287,25 @@ BEGIN
   -- A person reads their own list; ANW off answers nothing.
   v := test.value_as('N', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('W')));
   PERFORM test.ok(v = '3', 'the person reads the same list in the app', v);
+  PERFORM test.ok(test.room() IN (SELECT public.chat__readable_channel_ids(test.id('W'), test.id('N'))),
+    'with ANW on the D.I. channel is readable');
+  INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('WOFF'), 'anw', 'anw_channel.test.sql');
   v := test.value_as('X', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('WOFF')));
   PERFORM test.ok(v LIKE '%Not a member of this workspace.%', 'a non-member gets nothing', v);
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('WOFF') AND feature = 'anw';
   DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
   v := test.value_as('N', format('SELECT count(*)::text FROM public.anw_threads_for_me(%L)', test.id('W')));
   PERFORM test.ok(v LIKE '%Not available in this workspace.%', 'with ANW off the list refuses', v);
   v := test.post('KM', test.room(), 'Off', NULL, 'open', 'task', test.id('T1'));
   PERFORM test.ok(v NOT LIKE '________-%', 'with ANW off a D.I. posts no typed message', v);
+  -- The channel is hidden while off: no reads list it, nobody posts in it.
+  PERFORM test.ok(test.room() NOT IN (SELECT public.chat__readable_channel_ids(test.id('W'), test.id('N'))),
+    'with ANW off the D.I. channel is in no one''s readable set');
+  v := test.key_val('KN', format($q$SELECT count(*)::text FROM public.chat_agent_conversations(%L) WHERE id = %L$q$,
+    test.id('W'), test.room()));
+  PERFORM test.ok(v = '0', 'with ANW off a key doesn''t list it', v);
+  v := test.as_user('N', format($q$SELECT (public.chat_op_send(gen_random_uuid(), %L, 'still here?')).id$q$, test.room()));
+  PERFORM test.ok(v LIKE '%Not available in this workspace.%', 'with ANW off a person can''t post there', v);
   INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('W'), 'anw', 'anw_channel.test.sql');
 END $$;
 
@@ -360,4 +378,28 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     PERFORM test.ok(SQLERRM LIKE '%The D.I. channel%', 'the D.I. mark can''t be taken off', SQLERRM);
   END;
+END $$;
+
+-- ── Erasure: an account whose D.I. posted, then the workspace, delete ───────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  BEGIN
+    DELETE FROM auth.users WHERE id = test.id('M');
+    v := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v := SQLSTATE || ' ' || SQLERRM;
+  END;
+  PERFORM test.ok(v = 'ok', 'an account whose D.I. wrote typed messages deletes', v);
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_messages WHERE id = test.ref('R1') AND di_act = 'open' AND di_id IS NULL),
+    'its typed messages stay, without the D.I.');
+  BEGIN
+    DELETE FROM public.workspaces WHERE id = test.id('W');
+    v := 'ok';
+  EXCEPTION WHEN OTHERS THEN
+    v := SQLSTATE || ' ' || SQLERRM;
+  END;
+  PERFORM test.ok(v = 'ok' AND NOT EXISTS (SELECT 1 FROM public.chat_channels WHERE workspace_id = test.id('W')),
+    'the workspace deletes, its D.I. channel with it', v);
 END $$;
