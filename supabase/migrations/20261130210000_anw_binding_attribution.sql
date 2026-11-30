@@ -43,7 +43,7 @@ AS $function$
          SELECT 1 FROM public.workspace_members wm
            JOIN public.profiles o ON o.id = wm.user_id
           WHERE wm.workspace_id = p_workspace_id AND wm.user_id <> p_person
-            AND lower(split_part(btrim(coalesce(o.display_name, '')), ' ', 1)) = lower(parts.first))
+            AND lower((regexp_split_to_array(btrim(coalesce(o.display_name, '')), '\s+'))[1]) = lower(parts.first))
        THEN parts.first || ' ' || upper(left(parts.last, 1)) || '.'
        ELSE parts.first END
        FROM parts),
