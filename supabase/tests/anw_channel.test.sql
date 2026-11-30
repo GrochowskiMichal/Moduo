@@ -330,3 +330,34 @@ BEGIN
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup WHERE user_id = test.id('M') AND message_id::text = v AND reason = 'reply'),
     'outside the D.I. channel a thread reply still reaches its people', v);
 END $$;
+
+-- ── The D.I. channel stays: no rename, archive, delete or going private ─────
+DO $$
+DECLARE
+  v text;
+  v_name text := (SELECT name FROM public.chat_channels WHERE id = test.room());
+BEGIN
+  PERFORM test.ok(public.chat__is_manager((SELECT c FROM public.chat_channels c WHERE c.id = test.room()), test.id('O')),
+    'setup: the owner manages the D.I. channel');
+  v := test.as_user('O', format($q$SELECT public.chat_op_update_channel(%L, 'Bots')$q$, test.room()));
+  PERFORM test.ok(v LIKE '%The D.I. channel can''t be renamed%', 'the owner can''t rename the D.I. channel', v);
+  v := test.as_user('O', format('SELECT public.chat_op_archive_channel(%L)', test.room()));
+  PERFORM test.ok(v LIKE '%The D.I. channel can''t be archived%', 'the owner can''t archive the D.I. channel', v);
+  v := test.as_user('M', format('SELECT public.chat_op_delete_channel(%L)', test.room()));
+  PERFORM test.ok(v LIKE '%The D.I. channel can''t be deleted%', 'an admin can''t delete the D.I. channel', v);
+  v := test.as_user('O', format('SELECT public.chat_op_make_private(%L)', test.room()));
+  PERFORM test.ok(v LIKE '%The D.I. channel stays public%', 'nor make it private', v);
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_channels WHERE id = test.room() AND name = v_name
+                            AND archived_at IS NULL AND deleted_at IS NULL AND NOT is_private AND anw_room),
+    'the D.I. channel is unchanged');
+  -- Its topic is a manager's, as anywhere.
+  v := test.as_user('O', format($q$SELECT public.chat_op_update_channel(%L, NULL, 'Where D.I.s talk')$q$, test.room()));
+  PERFORM test.ok(v LIKE 'ok %', 'its topic can change', v);
+  -- Not even a direct write un-marks it.
+  BEGIN
+    UPDATE public.chat_channels SET anw_room = false WHERE id = test.room();
+    PERFORM test.ok(false, 'the D.I. mark can''t be taken off');
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM test.ok(SQLERRM LIKE '%The D.I. channel%', 'the D.I. mark can''t be taken off', SQLERRM);
+  END;
+END $$;

@@ -92,6 +92,8 @@ import {
   DI_MANDATE_LEVELS,
   DI_REQUEST_POLICIES,
   DI_STATES,
+  ANW_MESSAGE_TYPES,
+  ANW_TOPIC_TYPES,
   PERMISSION_MODULES,
 } from "./vocabularies.ts";
 
@@ -166,6 +168,15 @@ describe("cross-runtime drift guards", () => {
     expect(sql).toContain(`requests_from_others IN (${q(DI_REQUEST_POLICIES)})`);
     expect(sql).toContain(`NOT IN (${q(DI_MANDATE_LEVELS, ", ")})`);
     expect(sql).toContain(`ARRAY[${q([...PERMISSION_MODULES].sort(), ", ")}]`);
+  });
+
+  it("D.I. channel vocabularies match their CHECKs (ANW-7)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201020000_anw_channel.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect(sql).toContain(`di_act IN (${q(ANW_MESSAGE_TYPES)})`);
+    expect(sql).toContain(`topic_type IN (${q(ANW_TOPIC_TYPES)})`);
+    // chat_op_agent_post's friendly refusal repeats the topic list.
+    expect(sql).toContain(`p_topic_type NOT IN (${q(ANW_TOPIC_TYPES)})`);
   });
 
   it("slot_offers CHECK lists the canonical offer statuses (CALR-19)", () => {

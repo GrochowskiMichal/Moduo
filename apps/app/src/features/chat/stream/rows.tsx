@@ -19,6 +19,7 @@ import {
 import type { ReactNode } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
@@ -528,6 +529,7 @@ export function MessageRow({
               ) : message.authorKind === "api_key" && !viaDi(message) ? (
                 <span className="text-xs text-muted-foreground">app</span>
               ) : null}
+              <ActTag message={message} />
               {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
               {(message.authorKind !== "api_key" || viaKey(message)) &&
               !viaDi(message) &&
@@ -552,6 +554,7 @@ export function MessageRow({
               onClick={() => handlers.onJumpTo?.(quoted)}
             />
           ) : null}
+          {first ? null : <ActTag message={message} className="mb-0.5" />}
           {editor ?? (
             <MessageBody
               message={message}
@@ -593,6 +596,34 @@ export function MessageRow({
         {toolbar}
       </div>
     </div>
+  );
+}
+
+/** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */
+export function actLabel(act: NonNullable<ChatMessage["diAct"]>): string {
+  return act.charAt(0).toUpperCase() + act.slice(1);
+}
+
+/**
+ * A typed message's small tag (ANW-7, AC10): beside the name on a message that
+ * starts a person's run, above the words on the ones under it.
+ */
+function ActTag({
+  message,
+  className,
+}: {
+  message: Pick<ChatMessage, "diAct">;
+  className?: string;
+}) {
+  if (!message.diAct) return null;
+  return (
+    <Badge
+      variant="secondary"
+      data-slot="message-act"
+      className={cn("py-0 text-2xs text-muted-foreground", className)}
+    >
+      {actLabel(message.diAct)}
+    </Badge>
   );
 }
 

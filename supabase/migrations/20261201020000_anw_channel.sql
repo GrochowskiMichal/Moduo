@@ -80,6 +80,41 @@ DROP TRIGGER IF EXISTS anw_typed_guard ON public.chat_messages;
 CREATE TRIGGER anw_typed_guard BEFORE INSERT OR UPDATE OF di_act, topic_type, topic_id, addressed_di, di_id
   ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__typed_guard();
 
+-- The D.I. channel stays what enabling made: public, named, live, marked. A
+-- manager (the owner too) can't rename, archive, delete or close it, through
+-- any op (chat_op_update_channel, _archive_channel, _delete_channel,
+-- _make_private) or a direct write; its topic and people work as anywhere.
+-- Taking back an archive or delete made before this guard stays allowed.
+CREATE OR REPLACE FUNCTION public.anw__room_guard()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = ''
+AS $$
+BEGIN
+  IF NOT NEW.anw_room THEN
+    RAISE EXCEPTION 'The D.I. channel stays the D.I. channel.' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.deleted_at IS NOT NULL AND NEW.deleted_at IS DISTINCT FROM OLD.deleted_at THEN
+    RAISE EXCEPTION 'The D.I. channel can''t be deleted.' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.archived_at IS NOT NULL AND NEW.archived_at IS DISTINCT FROM OLD.archived_at THEN
+    RAISE EXCEPTION 'The D.I. channel can''t be archived.' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.name IS DISTINCT FROM OLD.name THEN
+    RAISE EXCEPTION 'The D.I. channel can''t be renamed.' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.is_private AND NOT OLD.is_private THEN
+    RAISE EXCEPTION 'The D.I. channel stays public.' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__room_guard() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS anw_room_guard ON public.chat_channels;
+CREATE TRIGGER anw_room_guard BEFORE UPDATE OF name, archived_at, deleted_at, is_private, anw_room
+  ON public.chat_channels FOR EACH ROW WHEN (OLD.anw_room)
+  EXECUTE FUNCTION public.anw__room_guard();
+
 -- ── The enable hook ─────────────────────────────────────────────────────────
 
 -- anw__enable_workspace(ws): the D.I. channel exists and every member who has

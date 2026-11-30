@@ -4,6 +4,8 @@
 
 import {
   isChatChannelKind,
+  normalizeAnwMessageType,
+  normalizeAnwTopicType,
   normalizeChatCatchupReason,
   normalizeChatLinkTarget,
   normalizeChatMessageKind,
@@ -65,6 +67,7 @@ export function mapChannel(raw: unknown): ChatChannel | null {
     managersOnly: r.managers_only === true,
     link: mapLink(r.linked_type, r.linked_id),
     rosterAt: str(r.roster_at),
+    anwRoom: r.anw_room === true,
   };
 }
 
@@ -149,6 +152,10 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     authorLabel: str(r.author_label),
     apiKeyId: str(r.api_key_id),
     diId: str(r.di_id),
+    diAct: normalizeAnwMessageType(r.di_act),
+    topicType: normalizeAnwTopicType(r.topic_type),
+    topicId: str(r.topic_id),
+    addressedDi: str(r.addressed_di),
     body: str(r.body) ?? "",
     mentionedUserIds: strArr(r.mentioned_user_ids),
     mentionedTeamIds: strArr(r.mentioned_team_ids),

@@ -62,6 +62,12 @@
  * drift, tags and search; the gate beside the row for the one-task tools),
  * taken over by script from this run with every answer, status and CORS
  * compared equal first; nothing else moved.
+ * ANW-7 (2026-11-30) gave chat_post act, topic_type, topic_id and
+ * addressed_di and chat_reply act and addressed_di (a D.I.'s typed message,
+ * sent only when given): only those two tools' entries moved, in the four
+ * answers that list them, taken over by script with every other tool
+ * compared equal first. anw_threads is listed only while ANW is on, which no
+ * fixture key has, so it adds no case; nothing else moved.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
