@@ -340,6 +340,15 @@ pub trait CommandServer {
         let _ = (workspace_id, template_id, input);
         async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
     }
+    /// May you copy this project or task (`templates_can_copy`, Edit on it, D15-11)?
+    fn can_copy(
+        &self,
+        kind: TemplateKind,
+        id: &str,
+    ) -> impl Future<Output = Result<bool, ServerError>> {
+        let _ = (kind, id);
+        async { Err(ServerError::Refused(TEMPLATES_HERE.into())) }
+    }
     /// "Duplicate project…" (`projects_op_duplicate`).
     fn duplicate_project(
         &self,
@@ -814,6 +823,10 @@ impl CommandServer for ClientServer {
         Ok(TemplateOps::new(&self.client)
             .apply_project_template(ws, template_id, input)
             .await?)
+    }
+
+    async fn can_copy(&self, kind: TemplateKind, id: &str) -> Result<bool, ServerError> {
+        Ok(TemplateOps::new(&self.client).can_copy(kind, id).await?)
     }
 
     async fn duplicate_project(

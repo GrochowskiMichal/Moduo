@@ -77,6 +77,10 @@ pub struct FakeInner {
     pub update_calls: Cell<usize>,
     pub op_update_calls: Cell<usize>,
     pub status_calls: Cell<usize>,
+    /// NT-48: what the template ops answer (an apply or a duplicate), and each patch sent.
+    pub template_answer: RefCell<Option<Value>>,
+    pub template_patches: RefCell<Vec<Value>>,
+    pub can_copy: Cell<bool>,
 }
 
 /// The server: the store reads it, the commands write it.
@@ -134,6 +138,19 @@ impl Fake {
             .get(&SyncTable::Tasks)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// NT-48: one template op, logged; its answer is `template_answer`.
+    fn template_op(
+        &self,
+        line: String,
+    ) -> Result<moduo_tasks_store::templates::TemplateApplied, ServerError> {
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        self.0.log.borrow_mut().push(line);
+        let raw = self.0.template_answer.borrow().clone().unwrap_or(json!({}));
+        Ok(moduo_tasks_store::templates::TemplateApplied { raw })
     }
 
     pub fn log(&self) -> Vec<String> {
@@ -354,6 +371,66 @@ impl TasksServer for Fake {
 }
 
 impl CommandServer for Fake {
+    /// NT-48: an apply answers `template_answer`; nothing is answered while offline.
+    async fn apply_task_template(
+        &self,
+        _ws: &str,
+        template_id: &str,
+        _input: &moduo_tasks_store::templates::ApplyTaskTemplate,
+    ) -> Result<moduo_tasks_store::templates::TemplateApplied, ServerError> {
+        self.template_op(format!("apply task {template_id}"))
+    }
+
+    async fn apply_project_template(
+        &self,
+        _ws: &str,
+        template_id: &str,
+        _input: &moduo_tasks_store::templates::ProjectCopy,
+    ) -> Result<moduo_tasks_store::templates::TemplateApplied, ServerError> {
+        self.template_op(format!("apply project {template_id}"))
+    }
+
+    async fn duplicate_project(
+        &self,
+        _ws: &str,
+        project_id: &str,
+        _input: &moduo_tasks_store::templates::ProjectCopy,
+    ) -> Result<moduo_tasks_store::templates::TemplateApplied, ServerError> {
+        self.template_op(format!("duplicate {project_id}"))
+    }
+
+    async fn update_template(
+        &self,
+        _ws: &str,
+        kind: moduo_contracts::vocab::TemplateKind,
+        template_id: &str,
+        patch: &moduo_tasks_store::templates::TemplatePatch,
+    ) -> Result<moduo_tasks_store::templates::TemplateWithBody, ServerError> {
+        if self.0.offline.get() {
+            return Err(ServerError::Network);
+        }
+        let p = Value::Object(patch.to_op());
+        self.0.template_patches.borrow_mut().push(p.clone());
+        self.0
+            .log
+            .borrow_mut()
+            .push(format!("template {template_id} {p}"));
+        let row = json!({"id": template_id, "workspace_id": WS, "owner_id": ME, "name": "Brief",
+            "shared": p.get("shared").cloned().unwrap_or(json!(false)), "body": {}});
+        let template =
+            moduo_tasks_store::templates::template_from_row(&row, Some(kind)).expect("a template");
+        let body = moduo_tasks_store::templates::TemplateBody::of(&json!({}), kind);
+        Ok(moduo_tasks_store::templates::TemplateWithBody { template, body })
+    }
+
+    async fn can_copy(
+        &self,
+        _kind: moduo_contracts::vocab::TemplateKind,
+        _id: &str,
+    ) -> Result<bool, ServerError> {
+        Ok(self.0.can_copy.get())
+    }
+
     /// `tasks_op_track_time`: a task it can't find answers {status: 'gone'}.
     async fn track_time(
         &self,

@@ -7,6 +7,7 @@
 
 use std::rc::Rc;
 
+use crate::template_dialogs::share_confirm_text;
 use moduo_contracts::vocab::TemplateKind;
 use moduo_tasks_store::templates::{template_size, Template, TemplatePatch};
 use moduo_tokens::Token;
@@ -90,6 +91,8 @@ pub struct TemplatesView {
     /// The workspace's owner or an admin: may stop sharing or delete a shared one.
     is_admin: bool,
     menu_open: Option<String>,
+    /// The template whose share waits on "Share “X”?".
+    confirming: Option<String>,
     on_intent: Option<OnTemplateIntent>,
 }
 
@@ -108,6 +111,7 @@ impl TemplatesView {
             can_edit,
             is_admin,
             menu_open: None,
+            confirming: None,
             on_intent: None,
         }
     }
@@ -221,15 +225,35 @@ impl TemplatesView {
                     },
                 ));
             if !t.shared && can_share {
-                menu = menu.child(intent_button(
-                    "share",
-                    "Share with the workspace…".into(),
-                    TemplateIntent::Share {
-                        id: id.clone(),
-                        kind,
-                        shared: true,
-                    },
-                ));
+                if t.private_source {
+                    // From a private project: ask first (use-template-actions.tsx requestShare).
+                    let (m, ask) = (me.clone(), id.clone());
+                    menu = menu.child(
+                        Button::new(
+                            SharedString::from(format!("template-{id}-share")),
+                            "Share with the workspace…",
+                        )
+                        .on_click(move |_, cx| {
+                            let ask = ask.clone();
+                            m.update(cx, |v, cx| {
+                                v.menu_open = None;
+                                v.confirming = Some(ask);
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
+                    );
+                } else {
+                    menu = menu.child(intent_button(
+                        "share",
+                        "Share with the workspace…".into(),
+                        TemplateIntent::Share {
+                            id: id.clone(),
+                            kind,
+                            shared: true,
+                        },
+                    ));
+                }
             }
             if can_stop {
                 menu = menu.child(intent_button(
@@ -254,7 +278,61 @@ impl TemplatesView {
             }
             out = out.child(menu);
         }
+        if self.confirming.as_deref() == Some(id.as_str()) {
+            out = out.child(self.share_confirm(t, cx));
+        }
         out.into_any_element()
+    }
+
+    /// "Share “X”?" for a template saved from a private project: Cancel or Share.
+    fn share_confirm(&self, t: &Template, cx: &mut Context<Self>) -> AnyElement {
+        let fg = theme::color(cx, Token::Foreground);
+        let muted = theme::color(cx, Token::MutedForeground);
+        let (title, says) = share_confirm_text(t);
+        let me = cx.entity().downgrade();
+        let m = me.clone();
+        let share = TemplateIntent::Share {
+            id: t.id.clone(),
+            kind: t.kind,
+            shared: true,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(sp(2.))
+            .p(sp(3.))
+            .child(
+                findable(div().id("template-share-confirm-title"))
+                    .text_color(fg)
+                    .child(title),
+            )
+            .child(div().text_color(muted).child(says))
+            .child(
+                div()
+                    .flex()
+                    .gap(sp(2.))
+                    .child(
+                        Button::new("template-share-cancel", "Cancel").on_click(move |_, cx| {
+                            m.update(cx, |v, cx| {
+                                v.confirming = None;
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
+                    )
+                    .child(Button::new("template-share-confirm", "Share").on_click(
+                        move |w, cx| {
+                            let share = share.clone();
+                            me.update(cx, |v, cx| {
+                                v.confirming = None;
+                                say(&v.on_intent, share, w, cx);
+                                cx.notify();
+                            })
+                            .ok();
+                        },
+                    )),
+            )
+            .into_any_element()
     }
 
     fn section(

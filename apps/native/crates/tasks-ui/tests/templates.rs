@@ -243,3 +243,55 @@ fn duplicate_a_project(cx: &mut TestAppContext) {
         }
     );
 }
+
+#[gpui::test]
+fn share_a_template_from_a_private_project_asks_first(cx: &mut TestAppContext) {
+    let private = template_from_row(
+        &json!({"id": "pt9", "workspace_id": "w", "owner_id": "u1", "name": "Hiring",
+            "shared": false, "shareable": true, "private_source": true, "summary": {"tasks": 4}}),
+        Some(TemplateKind::Project),
+    )
+    .unwrap();
+    let (h, seen) = mount(cx, move |sink, _, _| {
+        let mut v = TemplatesView::new(vec![private], true, Some("u1".into()), true, false);
+        v.on_intent_rc(sink);
+        v
+    });
+    act(cx, h, |w, cx| w.click("template-pt9-more", cx));
+    act(cx, h, |w, cx| w.click("template-pt9-share", cx));
+    assert!(
+        seen.borrow().is_empty(),
+        "nothing shared before the confirm"
+    );
+    assert!(exists(cx, h, "template-share-confirm-title"));
+    act(cx, h, |w, cx| w.click("template-share-cancel", cx));
+    assert!(!exists(cx, h, "template-share-confirm-title"));
+    assert!(seen.borrow().is_empty());
+    act(cx, h, |w, cx| w.click("template-pt9-more", cx));
+    act(cx, h, |w, cx| w.click("template-pt9-share", cx));
+    act(cx, h, |w, cx| w.click("template-share-confirm", cx));
+    assert_eq!(
+        last(&seen),
+        TemplateIntent::Share {
+            id: "pt9".into(),
+            kind: TemplateKind::Project,
+            shared: true
+        }
+    );
+}
+
+#[test]
+fn the_share_confirm_says_how_many_tasks_come_from_the_private_project() {
+    let t = template_from_row(
+        &json!({"id": "x", "workspace_id": "w", "owner_id": "u1", "name": "Hiring",
+            "summary": {"tasks": 1}}),
+        Some(TemplateKind::Project),
+    )
+    .unwrap();
+    let (title, says) = moduo_tasks_ui::template_dialogs::share_confirm_text(&t);
+    assert_eq!(title, "Share “Hiring”?");
+    assert_eq!(
+        says,
+        "This includes 1 task from a private project. Everyone in the workspace who uses Tasks will see them."
+    );
+}

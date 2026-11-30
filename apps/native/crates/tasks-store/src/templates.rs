@@ -482,14 +482,31 @@ impl TemplateApplied {
             .unwrap_or_default()
     }
 
-    /// The new project's id (an apply or a duplicate), when it made one.
-    pub fn project_id(&self) -> Option<String> {
-        self.rows("buckets").first().and_then(|b| s(b.get("id")))
+    /// The id `minted` for the new root (a task or a project) as the answer has it: the row whose id
+    /// equals it, else the minted id itself (the op made it with that id).
+    pub fn root_id(&self, key: &str, minted: &str) -> String {
+        self.rows(key)
+            .iter()
+            .find_map(|r| s(r.get("id")).filter(|id| id == minted))
+            .unwrap_or_else(|| minted.to_string())
     }
 
-    /// The new task's id (a task template's apply): the first top-level task.
-    pub fn task_id(&self) -> Option<String> {
-        self.rows("tasks").first().and_then(|t| s(t.get("id")))
+    /// The new task's id: the minted root, never just the first row.
+    pub fn task_id(&self, minted: &str) -> String {
+        self.root_id("tasks", minted)
+    }
+
+    /// The new project's id.
+    pub fn project_id(&self, minted: &str) -> String {
+        self.root_id("buckets", minted)
+    }
+
+    /// The name of the bucket the answer made with `minted`, when it has one.
+    pub fn project_name(&self, minted: &str) -> Option<String> {
+        self.rows("buckets")
+            .iter()
+            .find(|r| r.get("id").and_then(Value::as_str) == Some(minted))
+            .and_then(|r| s(r.get("name")))
     }
 }
 
@@ -650,18 +667,6 @@ impl<'a> TemplateOps<'a> {
         let args = json!({"p_workspace_id": ws, "p_project_id": project_id,
             "p_fields": Self::save_fields(id, name)});
         let data = first_row(self.rpc("project_templates_op_save", args).await?);
-        template_from_row(&data, Some(TemplateKind::Project)).ok_or_else(unreadable)
-    }
-
-    /// A starter template Moduo ships (TV-U17): the server builds its body from the key.
-    pub async fn create_starter_template(
-        &self,
-        ws: &str,
-        id: &str,
-        starter: &str,
-    ) -> Result<Template, Error> {
-        let args = json!({"p_workspace_id": ws, "p_fields": {"id": id, "starter": starter}});
-        let data = first_row(self.rpc("project_templates_op_starter", args).await?);
         template_from_row(&data, Some(TemplateKind::Project)).ok_or_else(unreadable)
     }
 

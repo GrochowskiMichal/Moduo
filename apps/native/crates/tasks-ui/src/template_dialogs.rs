@@ -13,7 +13,9 @@ use moduo_tasks_store::templates::{copy_name, template_size, Template};
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, App, Context, Entity, SharedString, Subscription, Window};
-use moduo_ui::primitives::{Button, Checkbox, TextField, TextFieldEvent};
+use moduo_ui::primitives::{
+    Button, Checkbox, DateField, DateFieldVariant, TextField, TextFieldEvent,
+};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
@@ -31,6 +33,34 @@ pub fn no_copy_reason(kind: TemplateKind) -> &'static str {
 
 fn capped(s: &str) -> String {
     s.trim().chars().take(NAME_CAP).collect()
+}
+
+/// An outline date field ("No dates" when empty), starting on `day` (YYYY-MM-DD) when it reads.
+fn date_field(id: &str, day: &str, window: &mut Window, cx: &mut App) -> Entity<DateField> {
+    let (id, value) = (id.to_string(), day.parse::<jiff::civil::Date>().ok());
+    cx.new(|cx| {
+        DateField::new(SharedString::from(id), window, cx)
+            .variant(DateFieldVariant::Outline)
+            .placeholder("No dates")
+            .value(value)
+    })
+}
+
+fn day_of(f: &Entity<DateField>, cx: &App) -> Option<String> {
+    f.read(cx).get().map(|d| d.to_string())
+}
+
+/// The share confirm for a template saved from a private project (`use-template-actions.tsx`):
+/// its title and what it says.
+pub fn share_confirm_text(t: &Template) -> (String, String) {
+    let n = t.facts.tasks;
+    let tasks = format!("{n} {}", if n == 1 { "task" } else { "tasks" });
+    (
+        format!("Share “{}”?", t.name),
+        format!(
+            "This includes {tasks} from a private project. Everyone in the workspace who uses Tasks will see them."
+        ),
+    )
 }
 
 fn field(
@@ -204,7 +234,7 @@ pub struct ProjectCopyDialog {
     people: bool,
     keep_people: bool,
     name: Entity<TextField>,
-    start: Entity<TextField>,
+    start: Entity<DateField>,
     on_intent: Option<OnTemplateIntent>,
     _subs: Vec<Subscription>,
 }
@@ -235,7 +265,7 @@ impl ProjectCopyDialog {
                 window,
                 cx,
             ),
-            start: field("project-copy-start", &today, Some("No dates"), window, cx),
+            start: date_field("project-copy-start-date", &today, window, cx),
             on_intent: None,
             _subs: vec![],
         };
@@ -267,7 +297,7 @@ impl ProjectCopyDialog {
             people: false,
             keep_people: true,
             name: field("project-copy-name", "", None, window, cx),
-            start: field("project-copy-start", &today, Some("No dates"), window, cx),
+            start: date_field("project-copy-start-date", &today, window, cx),
             on_intent: None,
             _subs: vec![],
         };
@@ -312,12 +342,12 @@ impl ProjectCopyDialog {
         if !ready {
             return;
         }
-        let start = self.start.read(cx).value(cx).trim().to_string();
+        let start = day_of(&self.start, cx);
         let intent = TemplateIntent::CopyProject {
             template_id: self.source.is_none().then(|| self.picked.clone()).flatten(),
             project_id: self.source.as_ref().map(|s| s.0.clone()),
             name,
-            starts_on: (self.dated && !start.is_empty()).then_some(start),
+            starts_on: start.filter(|_| self.dated),
             keep_people: if self.people { self.keep_people } else { true },
         };
         say(&self.on_intent, intent, window, cx);
@@ -407,7 +437,7 @@ impl Render for ProjectCopyDialog {
                     .flex_col()
                     .gap(sp(1.5))
                     .child(div().text_color(muted).child("Starts on"))
-                    .child(self.start.clone())
+                    .child(findable(div().id("project-copy-start")).child(self.start.clone()))
                     .child(
                         div()
                             .text_color(muted)
@@ -464,7 +494,7 @@ pub struct TaskFromTemplateDialog {
     projects: Vec<Bucket>,
     project: Option<String>,
     title: Entity<TextField>,
-    date: Entity<TextField>,
+    date: Entity<DateField>,
     on_intent: Option<OnTemplateIntent>,
     _subs: Vec<Subscription>,
 }
@@ -496,7 +526,7 @@ impl TaskFromTemplateDialog {
                 .filter(|p| !p.is_system && p.archived_at.is_none() && p.deleted_at.is_none())
                 .collect(),
             title: field("template-apply-title", &first, None, window, cx),
-            date: field("template-apply-date", &date, Some("No dates"), window, cx),
+            date: date_field("template-apply-date-field", &date, window, cx),
             template,
             on_intent: None,
             _subs: vec![],
@@ -514,13 +544,13 @@ impl TaskFromTemplateDialog {
         if title.is_empty() {
             return;
         }
-        let date = self.date.read(cx).value(cx).trim().to_string();
+        let date = day_of(&self.date, cx);
         let intent = TemplateIntent::ApplyTask {
             template_id: self.template.id.clone(),
             title,
             // The template's own project keeps its section too (the server's default).
             project_id: (self.project != self.default_project).then(|| self.project.clone()),
-            date: (self.template.facts.dated && !date.is_empty()).then_some(date),
+            date: date.filter(|_| self.template.facts.dated),
         };
         say(&self.on_intent, intent, window, cx);
     }
@@ -591,7 +621,7 @@ impl Render for TaskFromTemplateDialog {
                     } else {
                         "Starts on"
                     }))
-                    .child(self.date.clone())
+                    .child(findable(div().id("template-apply-date")).child(self.date.clone()))
                     .child(
                         div()
                             .text_color(muted)
