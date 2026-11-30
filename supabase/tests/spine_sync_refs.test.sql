@@ -7,14 +7,16 @@
 -- open is never linked.
 --
 -- Cast: O owns W; E is a member. N, N2 and N3 are O's notes E can view; H is
--- O's note nobody else can open; NC is a page under O's note NO. KE is E's key.
+-- O's note nobody else can open; NC is a page under O's note NO. KE is E's key
+-- with Tasks at Edit only, KL E's key with Links at Edit too.
 
 SELECT test.person(n) FROM unnest(ARRAY['O', 'E']) AS n;
 INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'Refs sync');
 INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES (test.id('W'), test.id('E'), 'member')
 ON CONFLICT (workspace_id, user_id) DO NOTHING;
 INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by) VALUES
-  (test.id('KE'), test.id('W'), 'Agent', 'mdo_refs', md5('db-test-refs-ke'), '{"tasks": "edit"}', test.id('E'));
+  (test.id('KE'), test.id('W'), 'Agent', 'mdo_refs', md5('db-test-refs-ke'), '{"tasks": "edit"}', test.id('E')),
+  (test.id('KL'), test.id('W'), 'Linker', 'mdo_refl', md5('db-test-refs-kl'), '{"tasks": "edit", "links": "edit"}', test.id('E'));
 
 INSERT INTO test.notes_in (id, workspace_id, created_by, title, body_md, body_text, position) VALUES
   (test.id('N'), test.id('W'), test.id('O'), 'Shared', '', '', 'a'),
@@ -114,18 +116,53 @@ SELECT test.describe('E', 'T', E'\\`' || test.ref('note', 'N') || '`');
 SELECT test.ok(test.links('task', 'T', 'note', 'N') = 1, 'an escaped backtick opens no span: that one links');
 SELECT test.describe('E', 'T', '');
 
--- The connector's path (tasks_op_update_with, as E's key) is the same write.
+-- A reference E can't open, still in the text, keeps the link someone who
+-- can made (here written straight in, as O's edit would have).
+INSERT INTO public.entity_links (workspace_id, source_type, source_id, target_type, target_id, relation_kind, origin, created_by)
+VALUES (test.id('W'), 'task', test.id('T'), 'note', test.id('H'), 'mentions', 'mention', test.id('O'));
+SELECT test.describe('E', 'T', 'Still ' || test.ref('note', 'H') || ', and ' || test.ref('note', 'N'));
+SELECT test.ok(test.links('task', 'T', 'note', 'H') = 1, 'a hidden reference still in the text keeps its link');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 1, 'and the visible one beside it is linked');
+SELECT test.describe('E', 'T', 'Only ' || test.ref('note', 'N'));
+SELECT test.ok(test.links('task', 'T', 'note', 'H') = 0, 'once the text drops it, that link goes too');
+
+-- The connector's path (tasks_op_update_with, as E's key) is the same write,
+-- and asks the key's links scope as links_op_create does.
 DO $$
 DECLARE
   r text;
 BEGIN
   r := test.as_key('KE', format($q$SELECT public.tasks_op_update_with(%L, %L, %L::jsonb)$q$,
+    test.id('W'), test.id('T'), jsonb_build_object('description', test.ref('note', 'N3'))));
+  PERFORM test.ok(r LIKE 'ok %', 'E''s key without Links writes a description', r);
+END;
+$$;
+SELECT test.ok(test.links('task', 'T', 'note', 'N3', '*') = 0, 'a key without Links at Edit links nothing');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 1, 'and unlinks nothing: N''s link stays though its chip went');
+DO $$
+DECLARE
+  r text;
+BEGIN
+  r := test.as_key('KL', format($q$SELECT public.tasks_op_update_with(%L, %L, %L::jsonb)$q$,
     test.id('W'), test.id('T'), jsonb_build_object('description', test.ref('note', 'N3') || test.ref('note', 'H'))));
-  PERFORM test.ok(r LIKE 'ok %', 'E''s key writes a description with references', r);
+  PERFORM test.ok(r LIKE 'ok %', 'E''s key with Links writes a description with references', r);
 END;
 $$;
 SELECT test.ok(test.links('task', 'T', 'note', 'N3') = 1, 'an agent''s description links what it references');
 SELECT test.ok(test.links('task', 'T', 'note', 'H', '*') = 0, 'and never what its person can''t open');
+SELECT test.ok(test.links('task', 'T', 'note', 'N') = 0, 'and unlinks what left the text');
+
+-- Past the length the app reads, the text isn't parsed.
+SELECT test.describe('E', 'T', test.ref('note', 'N') || repeat('x', 50001));
+SELECT test.ok(test.links('task', 'T', 'note', 'N', '*') = 0 AND test.links('task', 'T', 'note', 'N3') = 1,
+  'a description past 50,000 characters changes no link');
+
+-- A crafted run of backticks is read in one pass.
+SELECT test.ok((SELECT count(*) FROM public.spine__body_refs(
+    repeat('`', 1) || repeat('a``', 3000) || test.ref('note', 'N') || repeat('```a', 3000))) >= 0,
+  'many backtick runs on one line are read without blowing up');
+SELECT test.ok((SELECT count(*) FROM public.spine__body_refs('a `x` ' || test.ref('note', 'N') || ' ``y`` z')) = 1,
+  'text between two code spans is read');
 
 -- ── Notes: the saved Markdown owns the note's mention links ────────────────
 

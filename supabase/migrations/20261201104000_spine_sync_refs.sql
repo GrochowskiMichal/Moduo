@@ -15,8 +15,9 @@
 --   * a live 'mention' link from the source whose target is no longer in the
 --     text is soft-deleted, whoever wrote it;
 --   * links made any other way (manual, drag, ref, suggest) are never touched.
--- Without an actor (a system write) nothing is added; removals still follow
--- the text. Chat keeps its own rule (chat__link_mentions): a mention there is
+-- Only a writer with the Links lane at Edit (an API key: its links scope)
+-- syncs; without it, or without an actor (a system write), or past the
+-- length the app reads, the text saves and no link changes. Chat keeps its own rule (chat__link_mentions): a mention there is
 -- history.
 
 -- ── The references a stored text holds ─────────────────────────────────────
@@ -35,6 +36,9 @@ DECLARE
   v_line text;
   v_fence integer := 0;  -- the open fence's backtick count, 0 outside one
   v_open text;
+  v_kept text;
+  v_until bigint;
+  s record;
 BEGIN
   IF position('moduo://' IN coalesce(p_body, '')) = 0 THEN
     RETURN;
@@ -42,7 +46,7 @@ BEGIN
   -- Line by line (never character by character): a reference inside a fenced
   -- block or an inline code span is shown as code, so it links nothing, as
   -- description-markdown.ts's codeRanges decides. Only backtick fences count.
-  FOREACH v_line IN ARRAY string_to_array(left(p_body, 200000), E'\n') LOOP
+  FOREACH v_line IN ARRAY string_to_array(p_body, E'\n') LOOP
     v_open := substring(v_line FROM '^[ \t]*(`{3,})');
     IF v_fence > 0 THEN
       IF v_open IS NOT NULL AND length(v_open) >= v_fence AND btrim(v_line) = v_open THEN
@@ -56,8 +60,38 @@ BEGIN
     IF position('moduo://' IN v_line) = 0 THEN
       CONTINUE;
     END IF;
-    -- An escaped backtick opens nothing; a span is a run to the next run as long.
-    v_line := regexp_replace(regexp_replace(v_line, '\\`', '', 'g'), '(`+)[^`]*\1', '', 'g');
+    IF position('`' IN v_line) > 0 THEN
+      -- Inline code spans in one linear pass: the line as (words, backtick
+      -- run) pieces; a run that isn't escaped opens a span closed by the next
+      -- run of the same length (lead() over the runs of each length), and one
+      -- with no closer is a literal backtick. What a span holds is dropped.
+      v_kept := '';
+      v_until := 0;
+      FOR s IN
+        SELECT p.i, p.words, p.run,
+               lead(p.i) OVER (PARTITION BY p.run ORDER BY p.i) AS closer
+          FROM (SELECT m.i, m.piece[1] AS words, length(m.piece[2]) AS run
+                  FROM regexp_matches(v_line, '([^`]*)(`*)', 'g') WITH ORDINALITY AS m(piece, i)) p
+         ORDER BY p.i
+      LOOP
+        IF v_until > 0 THEN
+          -- Inside a span: skip to its closing run (that piece's words are
+          -- the span's last; its run closes it).
+          IF s.i = v_until THEN
+            v_until := 0;
+          END IF;
+          CONTINUE;
+        END IF;
+        v_kept := v_kept || s.words;
+        IF s.run > 0 AND s.closer IS NOT NULL
+           AND (length(s.words) - length(rtrim(s.words, '\'))) % 2 = 0 THEN
+          v_until := s.closer;
+        ELSE
+          v_kept := v_kept || repeat('`', s.run);
+        END IF;
+      END LOOP;
+      v_line := v_kept;
+    END IF;
     RETURN QUERY
       SELECT CASE m[1] WHEN 'project' THEN 'bucket' WHEN 'email' THEN 'email_thread' ELSE m[1] END,
              m[2]::uuid
@@ -79,18 +113,32 @@ AS $$
 DECLARE
   v_actor uuid := public.perm_actor_id();
   v_refs jsonb;
+  v_limit integer := CASE WHEN p_source_type = 'task' THEN 50000 ELSE 150000 END;
 BEGIN
+  -- Only a writer who may make and remove links here syncs them: the Links
+  -- lane at Edit (a key: its links scope), as links_op_create and
+  -- links_op_delete ask. Otherwise the text saves and its links stay as they
+  -- are. A text past what the app reads (a description's CONVERT_LIMIT, the
+  -- note search's 150,000) is not parsed and changes no link either.
+  IF v_actor IS NULL
+     OR coalesce(public.spine_module_permission(p_workspace_id), 'none') NOT IN ('edit', 'admin')
+     OR length(coalesce(p_body, '')) > v_limit THEN
+    RETURN;
+  END IF;
+
   SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('t', r.target_type, 'id', r.target_id)), '[]'::jsonb)
     INTO v_refs FROM public.spine__body_refs(p_body) r;
 
   -- Gone from the text: its mention link goes (soft delete, as links_op_delete).
+  -- "Gone" is judged against every reference the text holds, seen or not, so
+  -- a reference this writer can't open keeps the link someone else made.
   UPDATE public.entity_links l SET deleted_at = now()
    WHERE l.workspace_id = p_workspace_id
      AND l.source_type = p_source_type AND l.source_id = p_source_id
      AND l.origin = 'mention' AND l.deleted_at IS NULL
      AND NOT v_refs @> jsonb_build_array(jsonb_build_object('t', l.target_type, 'id', l.target_id));
 
-  IF v_actor IS NULL OR jsonb_array_length(v_refs) = 0 THEN
+  IF jsonb_array_length(v_refs) = 0 THEN
     RETURN;
   END IF;
   -- The link's source end must be registered (the FK); its own op normally did.
@@ -115,6 +163,9 @@ BEGIN
         WHERE e.workspace_id = p_workspace_id AND e.entity_type = f.t
           AND e.entity_id = f.id AND e.deleted_at IS NULL)
      AND public.perm_can_see_entity(p_workspace_id, f.t, f.id)
+     -- links__assert_may_link's rule, without raising: the writer edits one end.
+     AND (public.perm_can_edit_entity(p_workspace_id, p_source_type, p_source_id)
+          OR public.perm_can_edit_entity(p_workspace_id, f.t, f.id))
   ON CONFLICT (workspace_id, pair_key, relation_kind) WHERE deleted_at IS NULL
   DO NOTHING;
 END;
