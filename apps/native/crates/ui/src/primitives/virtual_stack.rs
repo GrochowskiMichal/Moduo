@@ -152,6 +152,15 @@ impl RenderOnce for VirtualStack {
                 let y = (-scroll.offset().y + by).max(Pixels::ZERO).min(max);
                 scroll.set_offset(point(scroll.offset().x, -y));
             }
+            // A new scroll request brings its item into view (the items are the scroll's children).
+            if let Some((key, seq)) = self.scroll_to.clone() {
+                if state.read(cx).seq != Some(seq) {
+                    if let Some(ix) = (0..self.count).position(|i| (self.key)(i) == key) {
+                        scroll.scroll_to_item(ix);
+                    }
+                    state.update(cx, |s, _| s.seq = Some(seq));
+                }
+            }
             let items: Vec<AnyElement> = (0..self.count)
                 .map(|i| (self.render)(i, Place { sticky: false }, window, cx))
                 .collect();
@@ -161,7 +170,7 @@ impl RenderOnce for VirtualStack {
                 .size_full()
                 .overflow_y_scroll()
                 .track_scroll(&scroll)
-                .child(div().flex().flex_col().children(items))
+                .children(items)
                 .into_any_element();
         }
 
