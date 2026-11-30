@@ -400,6 +400,42 @@ function parseBundleManifest(text: string, channel: Channel, build: number): Bun
  *   7. the install is outside the rollout share: 204
  *   8. 200 {status: "update", build, version, minNativeApi, url, manifest, signature}
  */
+interface Published {
+  build: number;
+  prefix: string;
+  manifest: BundleManifest;
+  manifestText: string;
+  signature: string;
+}
+
+/** The pointer's build, if it names a positive integer. */
+async function pointerBuild(env: Env, channel: Channel): Promise<number | null> {
+  const pointer = await env.RELEASES.get(`desktop/${channel}/bundle.json`);
+  if (!pointer) return null;
+  try {
+    const value = JSON.parse(await pointer.text()) as { build?: unknown };
+    const build = value?.build;
+    return typeof build === "number" && Number.isSafeInteger(build) && build > 0 ? build : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The channel's published bundle (pointer, manifest, signature), or null when any is missing or broken. */
+async function readPublished(env: Env, channel: Channel): Promise<Published | null> {
+  const build = await pointerBuild(env, channel);
+  if (build === null) return null;
+  const prefix = `desktop/${channel}/bundles/${build}`;
+  const manifestObject = await env.RELEASES.get(`${prefix}/manifest.json`);
+  const sigObject = await env.RELEASES.get(`${prefix}/manifest.sig`);
+  if (!manifestObject || !sigObject) return null;
+  const manifestText = await manifestObject.text();
+  const signature = (await sigObject.text()).trim();
+  const manifest = parseBundleManifest(manifestText, channel, build);
+  if (!manifest || signature === "") return null;
+  return { build, prefix, manifest, manifestText, signature };
+}
+
 async function checkForBundle(
   request: Request,
   env: Env,
@@ -424,26 +460,9 @@ async function checkForBundle(
   if (revoked.includes(current)) return json({ status: "clear" });
 
   // 4. The published bundle: pointer, manifest, signature.
-  const pointer = await env.RELEASES.get(`desktop/${channel}/bundle.json`);
-  if (!pointer) return noUpdate();
-  let build: number | null = null;
-  try {
-    const value = JSON.parse(await pointer.text()) as { build?: unknown };
-    if (typeof value?.build === "number" && Number.isSafeInteger(value.build) && value.build > 0) {
-      build = value.build;
-    }
-  } catch {
-    return noUpdate();
-  }
-  if (build === null) return noUpdate();
-  const prefix = `desktop/${channel}/bundles/${build}`;
-  const manifestObject = await env.RELEASES.get(`${prefix}/manifest.json`);
-  const sigObject = await env.RELEASES.get(`${prefix}/manifest.sig`);
-  if (!manifestObject || !sigObject) return noUpdate();
-  const manifestText = await manifestObject.text();
-  const signature = (await sigObject.text()).trim();
-  const manifest = parseBundleManifest(manifestText, channel, build);
-  if (!manifest || signature === "") return noUpdate();
+  const published = await readPublished(env, channel);
+  if (!published) return noUpdate();
+  const { build, prefix, manifest, manifestText, signature } = published;
 
   // 5. Revoked, or not newer.
   if (revoked.includes(build)) return noUpdate();
@@ -497,6 +516,35 @@ async function downloadBundle(
   });
 }
 
+/**
+ * The two bundle routes (SF-4), or null for any other path:
+ *   /desktop/<channel>/bundle/<target>/<arch>?build=&native_api=&install=  the check
+ *   /download/desktop/<channel>/bundles/<build>/<file>                     a bundle's file
+ * The check has five parts like the native one, so handle() asks here first.
+ */
+function routeBundle(parts: string[], request: Request, env: Env): Promise<Response> | null {
+  if (parts.length === 5 && parts[0] === "desktop" && parts[2] === "bundle") {
+    const [, channel, , target, arch] = parts as [string, string, string, string, string];
+    if (!isChannel(channel)) return Promise.resolve(notFound());
+    // Fail closed, as the native check does.
+    return checkForBundle(request, env, channel, target, arch).catch((err: unknown) => {
+      console.error(JSON.stringify({ event: "bundle_check_failed", channel, error: String(err) }));
+      return noUpdate();
+    });
+  }
+  if (
+    parts.length === 6 &&
+    parts[0] === "download" &&
+    parts[1] === "desktop" &&
+    parts[3] === "bundles"
+  ) {
+    const [, , channel, , build, file] = parts as [string, string, string, string, string, string];
+    if (!isChannel(channel)) return Promise.resolve(notFound());
+    return downloadBundle(request, env, channel, build, file);
+  }
+  return null;
+}
+
 export async function handle(request: Request, env: Env): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
@@ -522,19 +570,9 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     });
   }
 
-  // /desktop/<channel>/bundle/<target>/<arch>?build=&native_api=&install= (SF-4). Also five
-  // parts, so it goes before the native check.
-  if (parts.length === 5 && parts[0] === "desktop" && parts[2] === "bundle") {
-    const [, channel, , target, arch] = parts as [string, string, string, string, string];
-    if (!isChannel(channel)) return notFound();
-    // Fail closed, as the native check does.
-    try {
-      return await checkForBundle(request, env, channel, target, arch);
-    } catch (err) {
-      console.error(JSON.stringify({ event: "bundle_check_failed", channel, error: String(err) }));
-      return noUpdate();
-    }
-  }
+  // OTA UI bundles (SF-4): before the native check, which also has five parts.
+  const bundle = routeBundle(parts, request, env);
+  if (bundle) return bundle;
 
   // /desktop/<channel>/<target>/<arch>/<current_version> (Tauri's {{target}}/{{arch}}/{{current_version}})
   if (parts.length === 5 && parts[0] === "desktop") {
@@ -556,18 +594,6 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     if (!isChannel(channel)) return notFound();
     if (version === "latest") return downloadLatest(request, env, channel, file);
     return download(request, env, channel, version, file);
-  }
-
-  // /download/desktop/<channel>/bundles/<build>/<file>
-  if (
-    parts.length === 6 &&
-    parts[0] === "download" &&
-    parts[1] === "desktop" &&
-    parts[3] === "bundles"
-  ) {
-    const [, , channel, , build, file] = parts as [string, string, string, string, string, string];
-    if (!isChannel(channel)) return notFound();
-    return downloadBundle(request, env, channel, build, file);
   }
 
   return notFound();

@@ -370,58 +370,72 @@ const USAGE = `usage:
   bun scripts/release/ota-manifest.ts pack --dist <dir> --out <dir> --channel <staging|production>
   bun scripts/release/ota-manifest.ts verify --dir <dir> --channel <staging|production>`;
 
+type Flags = Record<string, string>;
+
+function runBuiltin(f: Flags): number {
+  // The desktop app beside the dist (<repo>/apps/app/dist → <repo>/apps/desktop), so this
+  // works when the script itself comes from another checkout (_desktop-release.yml's .ci).
+  const nativeApiFile =
+    f["native-api"] ?? path.resolve(f.dist!, "../../desktop/src-tauri/src/native_api.rs");
+  // A native build of a commit from before SF-3 has no NATIVE_API, and its shell takes no
+  // OTA bundles: build it as before, without a manifest.
+  if (!existsSync(nativeApiFile)) {
+    console.log(
+      `::notice::No ${nativeApiFile}: this shell predates OTA bundles; no bundle-manifest.json.`,
+    );
+    return 0;
+  }
+  const text = builtinManifest({
+    build: Number(process.env.MODUO_BUNDLE_BUILD ?? ""),
+    version: process.env.MODUO_VERSION ?? "",
+    gitSha: process.env.MODUO_BUILD ?? "",
+    minNativeApi: nativeApiOf(readFileSync(nativeApiFile, "utf8")),
+  });
+  const file = path.join(f.dist!, "bundle-manifest.json");
+  writeFileSync(file, text);
+  console.log(`${file}: ${text.trim()}`);
+  return 0;
+}
+
+async function runPack(f: Flags, channel: Channel): Promise<number> {
+  const key = process.env.MODUO_OTA_KEY ?? "";
+  if (key.trim() === "") {
+    console.error("::error::MODUO_OTA_KEY is empty: nothing to sign with.");
+    return 1;
+  }
+  const manifest = await pack({ dist: f.dist!, out: f.out!, channel, privateKey: key });
+  console.log(canonicalManifest(manifest));
+  return 0;
+}
+
+function runVerify(f: Flags, channel: Channel): number {
+  const publicKey = shellPublicKey(channel);
+  if (!publicKey) {
+    console.log(
+      `::notice::apps/desktop/src-tauri/src/bundle/keys.rs has no ${channel} key yet, so no shell would accept this bundle; not publishing it.`,
+    );
+    return 3;
+  }
+  const errors = verifyBundle({ dir: f.dir!, channel, publicKey });
+  for (const e of errors) console.error(`::error::${e}`);
+  if (errors.length > 0) return 1;
+  console.log(`${f.dir}: verifies with the ${channel} key in keys.rs`);
+  return 0;
+}
+
 async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
-  let f: Record<string, string>;
+  let f: Flags;
   try {
     f = flags(rest);
   } catch (err) {
     console.error(`${(err as Error).message}\n${USAGE}`);
     return 2;
   }
-
-  if (command === "builtin" && f.dist) {
-    // The desktop app beside the dist (<repo>/apps/app/dist → <repo>/apps/desktop), so this
-    // works when the script itself comes from another checkout (_desktop-release.yml's .ci).
-    const nativeApiFile =
-      f["native-api"] ?? path.resolve(f.dist, "../../desktop/src-tauri/src/native_api.rs");
-    const text = builtinManifest({
-      build: Number(process.env.MODUO_BUNDLE_BUILD ?? ""),
-      version: process.env.MODUO_VERSION ?? "",
-      gitSha: process.env.MODUO_BUILD ?? "",
-      minNativeApi: nativeApiOf(readFileSync(nativeApiFile, "utf8")),
-    });
-    writeFileSync(path.join(f.dist, "bundle-manifest.json"), text);
-    console.log(`${path.join(f.dist, "bundle-manifest.json")}: ${text.trim()}`);
-    return 0;
-  }
-
-  if (command === "pack" && f.dist && f.out && isChannel(f.channel)) {
-    const key = process.env.MODUO_OTA_KEY ?? "";
-    if (key.trim() === "") {
-      console.error("::error::MODUO_OTA_KEY is empty: nothing to sign with.");
-      return 1;
-    }
-    const manifest = await pack({ dist: f.dist, out: f.out, channel: f.channel, privateKey: key });
-    console.log(canonicalManifest(manifest));
-    return 0;
-  }
-
-  if (command === "verify" && f.dir && isChannel(f.channel)) {
-    const publicKey = shellPublicKey(f.channel);
-    if (!publicKey) {
-      console.log(
-        `::notice::apps/desktop/src-tauri/src/bundle/keys.rs has no ${f.channel} key yet, so no shell would accept this bundle; not publishing it.`,
-      );
-      return 3;
-    }
-    const errors = verifyBundle({ dir: f.dir, channel: f.channel, publicKey });
-    for (const e of errors) console.error(`::error::${e}`);
-    if (errors.length > 0) return 1;
-    console.log(`${f.dir}: verifies with the ${f.channel} key in keys.rs`);
-    return 0;
-  }
-
+  const channel = isChannel(f.channel) ? f.channel : null;
+  if (command === "builtin" && f.dist) return runBuiltin(f);
+  if (command === "pack" && f.dist && f.out && channel) return runPack(f, channel);
+  if (command === "verify" && f.dir && channel) return runVerify(f, channel);
   console.error(USAGE);
   return 2;
 }
