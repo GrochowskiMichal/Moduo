@@ -67,6 +67,25 @@ describe("anw_ask and anw_question (ANW-11)", () => {
     expect(tool("anw_question").hints).toBe("read");
   });
 
+  it("anw_ask needs Chat: Edit, which a D.I.'s Chat mandate doesn't cap; anw_question needs no scope", () => {
+    const listed = (k: KeyContext) => toolsForKey(k).map((t) => t.name);
+    const withChat = (chat: string, di?: KeyContext["di"]) => ({ ...key(["anw"]), scopes: { chat }, di }) as KeyContext;
+    const watching = {
+      id: "di-1",
+      name: "D.I. Mike",
+      person: "Mike",
+      state: "active" as const,
+      mandate: { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "watch", chat: "watch" },
+    };
+    expect(listed(withChat("edit"))).toContain("anw_ask");
+    expect(listed(withChat("view"))).not.toContain("anw_ask");
+    // A Watch D.I.'s scopes are capped to Chat: View; it still asks in its channel.
+    expect(listed(withChat("view", watching))).toContain("anw_ask");
+    expect(listed(withChat("none", watching))).not.toContain("anw_ask");
+    expect(listed(withChat("view", { ...watching, state: "paused" }))).not.toContain("anw_ask");
+    expect(listed(withChat("none"))).toContain("anw_question");
+  });
+
   it("anw_ask sends the question with only what was given", async () => {
     const { ctx, calls } = ctxWith({ data: { ...ROW, state: "open", answer: null, answer_option: null }, error: null });
     const out = (await tool("anw_ask").handler(

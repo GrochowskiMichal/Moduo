@@ -200,7 +200,12 @@ export const anwConnectorModule: ConnectorModule = {
       hints: { destructive: false, idempotent: false },
       // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
       // the mandate caps it): a person applies the change, the key must be able to.
-      keyNeeds: [{ module: "tasks", access: "edit" }],
+      // It posts in the D.I. channel as the key: Chat: Edit, which the Chat
+      // mandate doesn't cap there (registry DI_ROOM_TOOLS).
+      keyNeeds: [
+        { module: "tasks", access: "edit" },
+        { module: "chat", access: "edit" },
+      ],
       inputSchema: {
         type: "object",
         properties: {
@@ -255,6 +260,9 @@ export const anwConnectorModule: ConnectorModule = {
         "Ask your person, or any member, a question in the D.I. channel. It @mentions them; they answer only by replying in its thread, and their first reply is the answer (a number or an option's label picks that option, anything else is free text). Optionally about one item (task, event, note or project), with 2–4 options, a default option (its number) and a due time: past it, the question takes its default or expires. Read the answer with anw_question.",
       access: "edit",
       hints: { destructive: false, idempotent: false },
+      // anw_op_ask posts as the key (chat__key_actor('edit')): Chat: Edit, which
+      // the Chat mandate doesn't cap in the D.I. channel (registry DI_ROOM_TOOLS).
+      keyNeeds: [{ module: "chat", access: "edit" }],
       inputSchema: {
         type: "object",
         properties: {
@@ -293,6 +301,7 @@ export const anwConnectorModule: ConnectorModule = {
         "Read a question your D.I. asked (or one your person asked or was asked): its state (open, answered, defaulted when due with a default, expired when due without one, cancelled), the answer, the picked option's number and who answered.",
       access: "view",
       hints: "read",
+      // anw_question checks membership and the ANW switch only: no other scope.
       inputSchema: {
         type: "object",
         properties: { question_id: { type: "string", description: "The question's id (from anw_ask)." } },

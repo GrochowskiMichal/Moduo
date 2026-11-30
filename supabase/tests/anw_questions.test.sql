@@ -243,6 +243,21 @@ BEGIN
                   AND test.value_as('N', format('SELECT count(*)::text FROM public.anw_questions WHERE id = %L', test.ref('Q5'))) = '0'
                   AND test.value_as('N', format('SELECT count(*)::text FROM public.anw_questions WHERE id = %L', test.ref('Q1'))) = '1',
     pfx || 'a question about an item reads only for those who see the item');
+  -- Not everyone in the D.I. channel sees T2: the message names neither the
+  -- item nor the question; those who see it read the question row (the card).
+  SELECT * INTO m FROM public.chat_messages WHERE id = (test.q(test.ref('Q5'))).message_id;
+  PERFORM test.ok(m.body NOT LIKE '%Keep this private%' AND m.body LIKE '%asked%about an item%'
+                  AND m.anw_ref_type = 'question' AND test.id('M') = ANY (m.mentioned_user_ids),
+    pfx || 'a question about an item not everyone sees leaves its text out of the message', m.body);
+  PERFORM test.ok(test.value_as('N', format('SELECT count(*)::text FROM public.chat_messages WHERE id = %L AND body NOT LIKE %L',
+                                            m.id, '%Keep this private%')) = '1',
+    pfx || 'N reads the message, without the question');
+  v := test.key_val('KM', format($q$SELECT public.anw_question(%L, %L) ->> 'question'$q$, test.id('W'), test.ref('Q5')));
+  PERFORM test.ok(v = 'Keep this private?', pfx || 'the D.I. reads the full question from its row', v);
+  -- Everyone sees T1: Q1's message carries the question.
+  PERFORM test.ok((SELECT body LIKE '%Which day suits the review?%' FROM public.chat_messages
+                    WHERE id = (test.q(test.ref('Q1'))).message_id),
+    pfx || 'a question about an item everyone sees is in its message');
   PERFORM test.ok(NOT has_table_privilege('authenticated', 'public.anw_questions', 'INSERT')
                   AND NOT has_table_privilege('authenticated', 'public.anw_questions', 'UPDATE')
                   AND NOT has_table_privilege('anon', 'public.anw_questions', 'SELECT')
@@ -307,4 +322,40 @@ BEGIN
   PERFORM test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'anw-questions-due'
                            AND schedule = '*/5 * * * *' AND command LIKE '%anw__questions_due%'),
     pfx || 'the reaper is scheduled every 5 minutes');
+END $$;
+
+-- ── The reaper and a reply take locks in one order ─────────────────────────
+DO $$
+DECLARE
+  v_due text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__questions_due(timestamptz, integer)'::regprocedure);
+  v_reply text := (SELECT prosrc FROM pg_proc WHERE oid = 'public.anw__question_reply()'::regprocedure);
+  pfx constant text := 'no deadlock between the reaper and a reply: ';
+BEGIN
+  -- Two sessions can't run here: hold the order in the bodies.
+  PERFORM test.ok(v_due ~ 'chat_messages m WHERE m\.id = v_c\.message_id FOR UPDATE SKIP LOCKED.*anw_questions q\s+WHERE q\.id = v_c\.id[^;]*FOR UPDATE SKIP LOCKED',
+    pfx || 'the reaper locks the message, then the question, skipping locked rows');
+  PERFORM test.ok(v_due ~ 'LIMIT greatest\(coalesce\(p_limit, 500\), 1\)\s+LOOP',
+    pfx || 'the candidate scan itself locks nothing');
+  PERFORM test.ok(position('FROM public.chat_messages r WHERE r.id = NEW.parent_id FOR UPDATE' IN v_reply) > 0
+                  AND position('FROM public.chat_messages r WHERE r.id = NEW.parent_id FOR UPDATE' IN v_reply)
+                      < position('FROM public.anw_questions' IN v_reply),
+    pfx || 'a reply locks the message, then the question');
+END $$;
+
+-- ── The switch: every ANW-11 function refuses while ANW is off ─────────────
+DO $$
+DECLARE
+  v text;
+  pfx constant text := 'the switch: ';
+BEGIN
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
+  v := test.ask('KM', 'Still there?');
+  PERFORM test.ok(v = '42501 Not available in this workspace.', pfx || 'anw_op_ask refuses while ANW is off', v);
+  v := test.key_val('KM', format($q$SELECT public.anw_question(%L, %L)::text$q$, test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v = '42501 Not available in this workspace.', pfx || 'anw_question refuses a member while ANW is off', v);
+  INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('W'), 'anw', 'anw_questions.test.sql');
+  -- A non-member learns nothing about the switch.
+  PERFORM test.person('Z');
+  v := test.value_as('Z', format($q$SELECT public.anw_question(%L, %L)::text$q$, test.id('W'), test.ref('Q1')));
+  PERFORM test.ok(v LIKE '%Not a member of this workspace.%', pfx || 'a non-member is told only that', v);
 END $$;

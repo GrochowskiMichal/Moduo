@@ -1,40 +1,55 @@
 -- ANW-11 (specs/anw-v1.md decisions 12–14; AC16, AC17): a D.I.'s questions.
 --
--- * chat_messages.anw_ref_type/anw_ref_id (ANW_REF_TYPES, set together) mark a
---   message that stands for a proposal (ANW-8) or a question. Only ANW's own
---   definer writes set them (transaction-local `anw.ref_write`).
+-- * chat_messages.anw_ref_type/anw_ref_id, their CHECK and anw__ref_guard are
+--   ANW-8's (20261201050000): this file widens the CHECK (ANW_REF_TYPES) to
+--   'question' and refuses to run without them.
 -- * anw_questions: what a D.I. asked whom, with or without an item, with 2–4
 --   numbered options, a default and a due time; state ANW_QUESTION_STATES.
 -- * anw_op_ask (API key of a D.I.): posts the question in the D.I. channel,
 --   authored by the D.I., @mentioning the asked person (chat's mention notice).
+--   When not every member can see the item, the message says only who was
+--   asked about an item (as ANW-8's proposals do); the anw_questions row, read
+--   only by those who see the item, carries the text and the card reads it.
 -- * anw__question_reply (chat_messages AFTER INSERT): the asked person's first
 --   reply answers; a number 1–4 or an option's label picks that option,
 --   anything else is a free-text answer. Replies by D.I.s and anyone else are
 --   ordinary thread messages.
 -- * anw__questions_due (cron every 5 minutes): an open question past its due
---   time takes its default, or expires.
+--   time takes its default, or expires. It locks the message, then the
+--   question (a reply's order), skipping locked ones.
 -- * anw_question(ws, id): the D.I. reads its question and the answer.
--- ANW-8's proposals reply path lands beside this trigger, not in it.
+-- ANW-8's anw__reply_decide (proposals) runs beside this trigger, not in it.
 -- Additive and re-runnable.
 
 SET LOCAL lock_timeout = '5s';
 
--- ── chat_messages: the ANW reference ───────────────────────────────────────
+-- ANW-8's message mark must be there: this file builds on it.
+DO $guard$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.chat_messages'::regclass
+                  AND attname = 'anw_ref_type' AND NOT attisdropped)
+     OR NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'public.chat_messages'::regclass
+                     AND attname = 'anw_ref_id' AND NOT attisdropped)
+     OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_messages_anw_ref_check'
+                     AND conrelid = 'public.chat_messages'::regclass)
+     OR to_regprocedure('public.anw__ref_guard()') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'anw_ref_guard'
+                     AND tgrelid = 'public.chat_messages'::regclass)
+     OR to_regprocedure('public.anw__guard(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'ANW-8 (20261201050000_anw_proposals.sql) is not applied; apply it first.';
+  END IF;
+END;
+$guard$;
 
-ALTER TABLE public.chat_messages
-  ADD COLUMN IF NOT EXISTS anw_ref_type text,
-  ADD COLUMN IF NOT EXISTS anw_ref_id uuid;
-CREATE INDEX IF NOT EXISTS chat_messages_anw_ref
-  ON public.chat_messages (anw_ref_type, anw_ref_id) WHERE anw_ref_id IS NOT NULL;
+-- ── chat_messages: questions join the ANW mark ─────────────────────────────
 
 DO $do$
 BEGIN
-  -- ANW-8 (stamped earlier) may have added it for proposals only: widen it.
+  -- ANW-8's CHECK allows proposals only: widen it (once).
   IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_messages_anw_ref_check'
+              AND conrelid = 'public.chat_messages'::regclass
               AND pg_get_constraintdef(oid) NOT LIKE '%question%') THEN
     ALTER TABLE public.chat_messages DROP CONSTRAINT chat_messages_anw_ref_check;
-  END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chat_messages_anw_ref_check') THEN
     -- ANW_REF_TYPES (supabase/functions/_shared/contracts/vocabularies.ts).
     ALTER TABLE public.chat_messages ADD CONSTRAINT chat_messages_anw_ref_check CHECK (
       (anw_ref_type IS NULL) = (anw_ref_id IS NULL)
@@ -43,33 +58,6 @@ BEGIN
     ALTER TABLE public.chat_messages VALIDATE CONSTRAINT chat_messages_anw_ref_check;
   END IF;
 END $do$;
-
--- Only ANW's definer writes mark a message (decision 14): nobody posts or edits
--- their way into a question card.
-CREATE OR REPLACE FUNCTION public.anw__ref_guard()
-  RETURNS trigger
-  LANGUAGE plpgsql
-  SECURITY DEFINER
-  SET search_path = ''
-AS $$
-BEGIN
-  IF TG_OP = 'UPDATE'
-     AND NEW.anw_ref_type IS NOT DISTINCT FROM OLD.anw_ref_type
-     AND NEW.anw_ref_id IS NOT DISTINCT FROM OLD.anw_ref_id THEN
-    RETURN NEW;
-  END IF;
-  IF (NEW.anw_ref_type IS NOT NULL OR NEW.anw_ref_id IS NOT NULL OR TG_OP = 'UPDATE')
-     AND coalesce(current_setting('anw.ref_write', true), '') <> '1' THEN
-    RAISE EXCEPTION 'Only a D.I.''s question or proposal carries that mark.' USING ERRCODE = '42501';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.anw__ref_guard() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.anw__ref_guard() TO service_role;
-DROP TRIGGER IF EXISTS anw_ref_guard ON public.chat_messages;
-CREATE TRIGGER anw_ref_guard BEFORE INSERT OR UPDATE OF anw_ref_type, anw_ref_id
-  ON public.chat_messages FOR EACH ROW EXECUTE FUNCTION public.anw__ref_guard();
 
 -- ── anw_questions ───────────────────────────────────────────────────────────
 
@@ -227,20 +215,25 @@ DECLARE
   v_everyone boolean;
   v_q public.anw_questions;
   v_msg public.chat_messages;
+  v_hidden boolean := false;
   i integer;
 BEGIN
-  IF v_key IS NULL OR public.perm_di_id() IS NULL THEN
+  IF v_key IS NULL THEN
     RAISE EXCEPTION 'Only a D.I. asks questions.' USING ERRCODE = '42501';
   END IF;
+  -- The key's own workspace first, then the switch (a key's binding is
+  -- dormant while ANW is off, so the D.I. checks come after it).
+  IF NOT EXISTS (SELECT 1 FROM public.workspace_api_keys k
+                  WHERE k.id = v_key AND k.workspace_id = p_workspace_id) THEN
+    RAISE EXCEPTION 'This API key belongs to another workspace.' USING ERRCODE = '42501';
+  END IF;
+  PERFORM public.anw__guard(p_workspace_id);
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = public.perm_di_id();
   IF v_di.id IS NULL OR v_di.state <> 'active' THEN
     RAISE EXCEPTION 'Only a D.I. asks questions.' USING ERRCODE = '42501';
   END IF;
   IF v_di.workspace_id IS DISTINCT FROM p_workspace_id THEN
     RAISE EXCEPTION 'This API key belongs to another workspace.' USING ERRCODE = '42501';
-  END IF;
-  IF NOT public.anw__workspace_enabled(p_workspace_id) THEN
-    RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
   END IF;
   SELECT * INTO v_channel FROM public.chat_channels
    WHERE workspace_id = p_workspace_id AND anw_room AND deleted_at IS NULL;
@@ -323,10 +316,26 @@ BEGIN
      p_default_option, p_due_at)
   RETURNING * INTO v_q;
 
+  -- Someone in the D.I. channel who can't see the item gets no detail of it
+  -- (decision 14, as ANW-8's proposals): the message says only who was asked
+  -- about an item; those who see it read the question row (the card).
+  IF p_entity_id IS NOT NULL THEN
+    v_hidden := EXISTS (
+      SELECT 1 FROM (SELECT wm.user_id FROM public.workspace_members wm WHERE wm.workspace_id = p_workspace_id
+                     UNION SELECT w.owner_id FROM public.workspaces w WHERE w.id = p_workspace_id) u
+       WHERE u.user_id IS NOT NULL
+         AND NOT coalesce(public.can_access(p_entity_type, p_entity_id, 'view', u.user_id), false));
+  END IF;
+
   -- The message: @asked person, the question, its numbered options (v1 markup,
   -- stored as v2, as chat_op_agent_post writes). The card renders the rest.
-  v_body := format('<@%s> %s', v_to, v_text);
-  IF v_options IS NOT NULL THEN
+  IF v_hidden THEN
+    v_body := format('%s asked <@%s> about an item not everyone here can see; open it to read the question.',
+                     public.anw__di_name(v_di.principal_id, v_di.workspace_id), v_to);
+  ELSE
+    v_body := format('<@%s> %s', v_to, v_text);
+  END IF;
+  IF v_options IS NOT NULL AND NOT v_hidden THEN
     SELECT v_body || string_agg(E'\n' || o.n || '. ' || o.label, '' ORDER BY o.n)
       INTO v_body
       FROM jsonb_array_elements_text(v_options) WITH ORDINALITY o(label, n);
@@ -414,6 +423,8 @@ BEGIN
   IF v_root.anw_ref_type IS DISTINCT FROM 'question' THEN
     RETURN NULL;
   END IF;
+  -- The message first, then the question: the reaper locks in the same order.
+  PERFORM 1 FROM public.chat_messages r WHERE r.id = NEW.parent_id FOR UPDATE;
   -- The first reply of the asked person wins; later ones are thread messages.
   SELECT * INTO v_q FROM public.anw_questions
    WHERE id = v_root.anw_ref_id AND state = 'open' AND addressed_to = NEW.author_id
@@ -456,16 +467,27 @@ CREATE OR REPLACE FUNCTION public.anw__questions_due(p_now timestamptz DEFAULT n
   SET search_path = ''
 AS $$
 DECLARE
+  v_c record;
   v_q public.anw_questions;
   v_n integer := 0;
 BEGIN
-  FOR v_q IN
-    SELECT * FROM public.anw_questions
-     WHERE state = 'open' AND due_at IS NOT NULL AND due_at <= p_now
-     ORDER BY due_at
+  FOR v_c IN
+    SELECT q.id, q.message_id FROM public.anw_questions q
+     WHERE q.state = 'open' AND q.due_at IS NOT NULL AND q.due_at <= p_now
+     ORDER BY q.due_at
      LIMIT greatest(coalesce(p_limit, 500), 1)
-     FOR UPDATE SKIP LOCKED
   LOOP
+    -- A reply locks the question's message, then the question
+    -- (anw__question_reply): take them in that order, and skip either one a
+    -- reply holds; the next run picks it up if it's still open.
+    IF v_c.message_id IS NOT NULL THEN
+      PERFORM 1 FROM public.chat_messages m WHERE m.id = v_c.message_id FOR UPDATE SKIP LOCKED;
+      CONTINUE WHEN NOT FOUND;
+    END IF;
+    SELECT * INTO v_q FROM public.anw_questions q
+     WHERE q.id = v_c.id AND q.state = 'open' AND q.due_at <= p_now
+     FOR UPDATE SKIP LOCKED;
+    CONTINUE WHEN v_q.id IS NULL;
     UPDATE public.anw_questions
        SET state = CASE WHEN v_q.default_option IS NOT NULL THEN 'defaulted' ELSE 'expired' END,
            answer_option = v_q.default_option,
@@ -510,15 +532,16 @@ DECLARE
   v_di uuid := public.perm_di_id();
   v_q public.anw_questions;
 BEGIN
+  -- Membership first: a non-member doesn't learn whether ANW is on.
   IF v_me IS NULL OR NOT public.chat_is_workspace_member(p_workspace_id, v_me) THEN
     RAISE EXCEPTION 'Not a member of this workspace.' USING ERRCODE = '42501';
   END IF;
-  IF NOT public.anw__workspace_enabled(p_workspace_id) THEN
-    RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
-  END IF;
+  PERFORM public.anw__guard(p_workspace_id);
   SELECT * INTO v_q FROM public.anw_questions q
    WHERE q.id = p_id AND q.workspace_id = p_workspace_id
-     AND (q.di_id = v_di OR q.asked_by = v_me OR q.addressed_to = v_me);
+     AND (q.di_id = v_di OR q.asked_by = v_me OR q.addressed_to = v_me)
+     AND (q.entity_id IS NULL
+          OR coalesce(public.perm_can_see_entity(p_workspace_id, q.entity_type, q.entity_id), false));
   IF v_q.id IS NULL THEN
     RAISE EXCEPTION 'That question isn''t there.' USING ERRCODE = 'P0002';
   END IF;
