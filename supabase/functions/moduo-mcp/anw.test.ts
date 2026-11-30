@@ -262,6 +262,70 @@ describe("anw_threads (ANW-7, AC11)", () => {
   });
 });
 
+// Security (anw-question-scope): a question is chat text, so the key needs Chat: View too.
+describe("anw_question needs Chat: View", () => {
+  const Q = "99999999-9999-4999-8999-999999999999";
+  const TASK = "44444444-4444-4444-8444-444444444444";
+  const scoped = (scopes: Record<string, string>): KeyContext => ({ ...key(["anw"]), scopes }) as KeyContext;
+  const tool = () => anwConnectorModule.tools.find((t) => t.name === "anw_question")!;
+
+  function fakeDb(row: Row) {
+    const calls: Array<{ fn: string; params: Row }> = [];
+    const db = {
+      rpc: async (fn: string, params: Row) => {
+        calls.push({ fn, params });
+        return { data: row, error: null };
+      },
+      from: (table: string) => {
+        throw new Error(`table read: ${table}`);
+      },
+    };
+    return { db: db as never, calls };
+  }
+
+  it("is listed only to a key with Chat: View, and only while ANW is on", () => {
+    for (const chat of [undefined, "none", "admin"]) {
+      const k = scoped({ tasks: "edit", ...(chat ? { chat } : {}) });
+      expect(toolAllowed(k, "anw", tool()), String(chat)).toBe(false);
+      expect(toolsForKey(k).map((t) => t.name), String(chat)).not.toContain("anw_question");
+    }
+    expect(toolAllowed(scoped({ chat: "view" }), "anw", tool())).toBe(true);
+    expect(toolsForKey(scoped({ chat: "view" })).map((t) => t.name)).toContain("anw_question");
+    expect(toolAllowed({ ...scoped({ chat: "edit" }), features: [] } as KeyContext, "anw", tool())).toBe(false);
+  });
+
+  it("refuses a key without Chat: View with the API-keys advice, before any read", async () => {
+    const { db, calls } = fakeDb({});
+    await expect(
+      callThroughSdk("anw_question", { question_id: Q }, { key: scoped({ tasks: "edit", chat: "none" }), db }),
+    ).rejects.toThrow("Chat: View");
+    expect(calls).toEqual([]);
+    expect(toolRefusal("anw", tool(), scoped({ chat: "none" }))).toContain("Chat: View");
+    expect(toolRefusal("anw", tool(), { ...scoped({ chat: "view" }), features: [] } as KeyContext)).toBe(
+      "Not available in this workspace.",
+    );
+  });
+
+  it("names the question's item only when the key can see its type", async () => {
+    const row = {
+      id: Q, question: "Which day?", entity_type: "task", entity_id: TASK, entity_title: "Launch",
+      state: "open", created_at: "2026-12-01T10:00:00Z",
+    };
+    const seen = (await callThroughSdk("anw_question", { question_id: Q }, {
+      key: scoped({ chat: "view", tasks: "view" }),
+      db: fakeDb(row).db,
+    })) as { question: { about: unknown } };
+    expect(seen.question.about).toEqual({ type: "task", id: TASK, title: "Launch" });
+    const hidden = (await callThroughSdk("anw_question", { question_id: Q }, {
+      key: scoped({ chat: "view", tasks: "none" }),
+      db: fakeDb(row).db,
+    })) as { question: { about: unknown } };
+    expect(hidden.question.about).toBeNull();
+    expect(JSON.stringify(hidden)).not.toContain("Launch");
+    expect(JSON.stringify(hidden)).not.toContain(TASK);
+  });
+});
+
 // ── ANW-4 (spec decision 8, AC5): the mandate caps a bound key ───────────────
 
 const MANDATE = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "act", chat: "act" };
