@@ -160,6 +160,58 @@ describe("chat tools: what they send", () => {
     expect(calls[0]?.fn).toBe("chat_op_agent_post");
   });
 
+  it("chat_post sends a D.I.'s message type, its item and the D.I. it addresses (ANW-7)", async () => {
+    const { db, calls } = fakeDb({ chat_op_agent_post: { id: "m", channel_id: CH } });
+    const TASK = "44444444-4444-4444-8444-444444444444";
+    const DI = "55555555-5555-4555-8555-555555555555";
+    await tool("chat_post").handler(
+      { channel: CH, text: "Can we move it?", act: "open", topic_type: "task", topic_id: TASK, addressed_di: DI },
+      { key: key({ chat: "edit" }), db },
+    );
+    expect(calls[0]).toEqual({
+      fn: "chat_op_agent_post",
+      params: {
+        p_workspace_id: WS,
+        p_channel_id: CH,
+        p_body: "Can we move it?",
+        p_parent_id: null,
+        p_act: "open",
+        p_topic_type: "task",
+        p_topic_id: TASK,
+        p_addressed_di: DI,
+      },
+    });
+  });
+
+  it("chat_reply sends a D.I.'s message type; the thread keeps its item (ANW-7)", async () => {
+    const { db, calls } = fakeDb({ chat_op_agent_post: { id: "m", parent_id: MSG, reply_to_id: MSG } });
+    await tool("chat_reply").handler({ message_id: MSG, text: "Agreed", act: "agree" }, { key: key({ chat: "edit" }), db });
+    expect(calls[0]?.params).toEqual({
+      p_workspace_id: WS,
+      p_channel_id: null,
+      p_body: "Agreed",
+      p_parent_id: MSG,
+      p_act: "agree",
+    });
+  });
+
+  it("chat_post refuses a message type or item kind it doesn't know before calling (ANW-7)", async () => {
+    const { db, calls } = fakeDb();
+    await expect(
+      tool("chat_post").handler({ channel: CH, text: "x", act: "huddle" }, { key: key({ chat: "edit" }), db }),
+    ).rejects.toThrow();
+    await expect(
+      tool("chat_post").handler({ channel: CH, text: "x", act: "open", topic_type: "contact", topic_id: MSG }, { key: key({ chat: "edit" }), db }),
+    ).rejects.toThrow();
+    await expect(
+      tool("chat_post").handler(
+        { channel: CH, text: "x", act: "open", topic_type: "task", topic_id: "MOD-1" },
+        { key: key({ chat: "edit" }), db },
+      ),
+    ).rejects.toThrow("topic_id must be an id.");
+    expect(calls).toEqual([]);
+  });
+
   it("chat_post still answers the channel's name (v1 agents read it)", async () => {
     const { db } = fakeDb({
       chat_agent_conversations: [{ id: CH, name: "builds" }],
