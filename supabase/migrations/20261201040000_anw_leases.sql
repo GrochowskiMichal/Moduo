@@ -65,12 +65,14 @@ REVOKE ALL ON TABLE public.anw_leases FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.anw_leases TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.anw_leases TO service_role;
 
--- Every member of a workspace with ANW on reads its leases (who holds what is
--- not private: ANW-6 shows it on the item); nobody else. Writes are definer only.
+-- A member of a workspace with ANW on reads the leases on the items they can
+-- see (ANW-6 shows them on the item); nobody else. A lease names its item, so
+-- it is never more visible than the item. Writes are definer only.
 DROP POLICY IF EXISTS anw_leases_select ON public.anw_leases;
 CREATE POLICY anw_leases_select ON public.anw_leases
   FOR SELECT TO authenticated
-  USING (public.anw_workspace_enabled(workspace_id));
+  USING (public.anw_workspace_enabled(workspace_id)
+         AND public.perm_can_see_entity(workspace_id, entity_type, entity_id));
 
 COMMENT ON TABLE public.anw_leases IS
   'ANW-5: a D.I.''s lease on a task or calendar event. One live row (released_at IS NULL) per item; released by UPDATE, never deleted (except by cascade).';
@@ -313,6 +315,37 @@ $function$;
 REVOKE ALL ON FUNCTION public.anw__lease_mine(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__lease_mine(uuid, text, uuid) TO service_role;
 
+-- Whether the calling key may still write the item: its mandate-capped key
+-- scope on the item's module, and the person's own edit access (a task) or
+-- ownership of a native event. A heartbeat needs it, so a D.I. whose access
+-- was lowered can't keep holding other D.I.s back.
+CREATE OR REPLACE FUNCTION public.anw__lease_can_write(p_workspace_id uuid, p_entity_type text, p_entity_id uuid)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_module text := CASE p_entity_type WHEN 'task' THEN 'tasks' ELSE 'calendar' END;
+BEGIN
+  IF coalesce(public.module_api_key_scope(p_workspace_id, v_module, public.perm_scope_lane(v_module)), 'none')
+     NOT IN ('edit', 'admin') THEN
+    RETURN false;
+  END IF;
+  IF p_entity_type = 'task' THEN
+    RETURN EXISTS (SELECT 1 FROM public.tasks t
+                    WHERE t.id = p_entity_id AND t.workspace_id = p_workspace_id AND t.deleted_at IS NULL)
+       AND public.can_access('task', p_entity_id, 'edit', public.perm_actor_id());
+  END IF;
+  RETURN EXISTS (SELECT 1 FROM public.calendar_events e
+                  WHERE e.id = p_entity_id AND e.workspace_id = p_workspace_id AND e.deleted_at IS NULL
+                    AND e.owner_id = public.perm_actor_id() AND e.source_account_id IS NULL);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.anw__lease_can_write(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__lease_can_write(uuid, text, uuid) TO service_role;
+
 -- Renew the calling D.I.'s lease to the full lease length.
 CREATE OR REPLACE FUNCTION public.anw_op_lease_heartbeat(p_workspace_id uuid, p_entity_type text, p_entity_id uuid)
  RETURNS public.anw_leases
@@ -328,6 +361,9 @@ BEGIN
   l := public.anw__lease_mine(p_workspace_id, p_entity_type, p_entity_id);
   IF l.id IS NULL THEN
     RAISE EXCEPTION 'You don''t hold this item''s lease. Writing to it takes the lease.' USING ERRCODE = 'P0002';
+  END IF;
+  IF NOT public.anw__lease_can_write(p_workspace_id, p_entity_type, p_entity_id) THEN
+    RAISE EXCEPTION 'You can''t write to this item, so you can''t keep its lease. Release it.' USING ERRCODE = '42501';
   END IF;
   SELECT s.lease_minutes INTO v_minutes FROM public.anw_workspace_state s WHERE s.workspace_id = p_workspace_id;
   UPDATE public.anw_leases

@@ -268,6 +268,27 @@ BEGIN
   UPDATE public.anw_leases SET di_id = test.di('M') WHERE id = l.id;
 END $$;
 
+-- ── A heartbeat needs write access to the item ──────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  PERFORM test.value_as('M', format($q$SELECT public.workspace_api_keys_set_scopes(%L, '{"tasks": "view", "calendar": "edit"}'::jsonb)$q$,
+    test.ref('KM')));
+  PERFORM public.anw__lease_touch(test.id('W'), 'task', test.ref('T')) ;  -- no-op: no key context
+  UPDATE public.anw_leases SET di_id = test.di('M') WHERE entity_id = test.ref('T') AND released_at IS NULL;
+  v := test.key_val('KM', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'task', %L)).expires_at::text$q$,
+    test.id('W'), test.ref('T')));
+  PERFORM test.ok(v LIKE '42501 You can''t write to this item%', 'a D.I. whose key lost Tasks: Edit can''t renew its lease', v);
+  v := test.key_val('KM', format($q$SELECT (public.anw_op_lease_release(%L, 'task', %L))::text$q$,
+    test.id('W'), test.ref('T')));
+  PERFORM test.ok(v = 'true', 'but can still release it', v);
+  PERFORM test.value_as('M', format($q$SELECT public.workspace_api_keys_set_scopes(%L, '{"tasks": "edit", "calendar": "edit"}'::jsonb)$q$,
+    test.ref('KM')));
+  v := test.set_status('KN', 'in_progress');
+  PERFORM test.ok(v = 'in_progress', 'setup: N''s D.I. holds T again', v);
+END $$;
+
 -- ── Reads: members while ANW is on; no client writes ────────────────────────
 DO $$
 DECLARE
@@ -275,7 +296,10 @@ DECLARE
 BEGIN
   v := test.value_as('O', format('SELECT count(*)::text FROM public.anw_leases WHERE workspace_id = %L AND released_at IS NULL',
     test.id('W')));
-  PERFORM test.ok(v = '2', 'a member reads the workspace''s live leases', v);
+  PERFORM test.ok(v = '1', 'a member reads the live leases on items they can see (the shared task)', v);
+  v := test.value_as('M', format('SELECT count(*)::text FROM public.anw_leases WHERE workspace_id = %L AND released_at IS NULL',
+    test.id('W')));
+  PERFORM test.ok(v = '2', 'and the event''s owner reads its lease too (a lease is never more visible than its item)', v);
   v := test.value_as('X', format('SELECT count(*)::text FROM public.anw_leases WHERE workspace_id = %L', test.id('W')));
   PERFORM test.ok(v = '0', 'an outsider reads none', v);
   v := test.as_user('M', format($q$UPDATE public.anw_leases SET released_at = now() WHERE workspace_id = %L$q$, test.id('W')));
