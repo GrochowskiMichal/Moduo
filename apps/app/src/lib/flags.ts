@@ -137,11 +137,17 @@ function sameValues(a: Values, b: Values): boolean {
   return keys.length === Object.keys(b).length && keys.every((k) => b[k] === a[k]);
 }
 
+/** What React reads: one object per change, so it can be a memo dependency. */
+export type FlagsSnapshot = { version: number; on: (key: FlagKey) => boolean };
+
+let snapshot: FlagsSnapshot = { version, on: flagOn };
+
 function set(nextValues: Values, nextOverrides: Values = overrides): void {
   if (sameValues(values, nextValues) && sameValues(overrides, nextOverrides)) return;
   values = nextValues;
   overrides = nextOverrides;
   version += 1;
+  snapshot = { version, on: flagOn };
   for (const listener of [...listeners]) listener();
 }
 
@@ -256,4 +262,9 @@ export function subscribeFlags(listener: () => void): () => void {
 /** useSyncExternalStore's snapshot: a number that changes only when a value does. */
 export function flagsVersion(): number {
   return version;
+}
+
+/** The same until a value changes (useSyncExternalStore's snapshot for `useFlags`). */
+export function flagsSnapshot(): FlagsSnapshot {
+  return snapshot;
 }

@@ -19,7 +19,9 @@ describe("declaredFlagKeys", () => {
   });
 
   it("reads an empty registry", () => {
-    expect(declaredFlagKeys("export const FLAG_KEYS = {} as const satisfies Record<string, FlagMeta>;")).toEqual([]);
+    expect(
+      declaredFlagKeys("export const FLAG_KEYS = {} as const satisfies Record<string, FlagMeta>;"),
+    ).toEqual([]);
   });
 
   it("throws when it can't find FLAG_KEYS, so the check can't pass by reading nothing", () => {
@@ -30,15 +32,24 @@ describe("declaredFlagKeys", () => {
 describe("unusedFlagKeys", () => {
   it("names a key no other file references as a string", () => {
     const files = [
-      { path: "apps/app/src/components/app/app-chrome-constants.ts", text: `{ href: "/wiki", flag: "wiki-module" }` },
-      { path: "apps/app/src/features/x.tsx", text: `// forgotten is only in a comment, not a string` },
+      {
+        path: "apps/app/src/components/app/app-chrome-constants.ts",
+        text: `{ href: "/wiki", flag: "wiki-module" }`,
+      },
+      {
+        path: "apps/app/src/features/x.tsx",
+        text: `// forgotten is only in a comment, not a string`,
+      },
     ];
     expect(unusedFlagKeys(FLAGS_SOURCE, files)).toEqual(["forgotten"]);
   });
 
   it("doesn't count a test, or a key inside a longer string", () => {
     const files = [
-      { path: "apps/app/src/features/x.test.tsx", text: `useFlag("wiki-module"); useFlag("forgotten")` },
+      {
+        path: "apps/app/src/features/x.test.tsx",
+        text: `useFlag("wiki-module"); useFlag("forgotten")`,
+      },
       { path: "apps/app/src/features/y.tsx", text: `const s = "not-wiki-module-really";` },
     ];
     expect(unusedFlagKeys(FLAGS_SOURCE, files)).toEqual(["wiki-module", "forgotten"]);

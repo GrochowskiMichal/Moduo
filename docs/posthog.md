@@ -72,6 +72,42 @@ the email. That id is what joins one person's web, desktop and mobile use.
   (`billing_portal_opened`, `onboarding_step_completed`). Add new ones to the list in
   `analytics.ts`.
 
+## Feature flags
+
+Unfinished work merges and ships hidden behind a flag (`specs/ship-fast.md` part C; decision
+`permissions.md` 2026-11-30). Flags are edited in this project, but PostHog never evaluates them for
+a person: our `feature-flags` Edge Function fetches the definitions with a server-only key and
+evaluates them itself, so no user id goes to PostHog, and posthog-js keeps its flags disabled.
+
+**Add one.**
+1. Add the key to `FLAG_KEYS` in `apps/app/src/lib/flags.ts` with `owner` and `removeBy`.
+2. Gate the surface:
+   - a whole module: `flag: "<key>"` on its item in `baseModulesNavItems`
+     (`apps/app/src/components/app/app-chrome-constants.ts`); the tab, its ⌘N, its capture type
+     and its route (which then redirects) go together;
+   - a component: `<FlagGate flag="<key>">…</FlagGate>` (`apps/app/src/components/flag-gate.tsx`);
+   - logic: `useFlag("<key>")` (`apps/app/src/hooks/use-flag.ts`).
+3. Create the flag here (EU project) through the PostHog MCP, which asks first. Release conditions
+   may use only user `id` (or `distinct_id`), `platform`, `environment`, `workspace_id` and `build`,
+   with exact, is_not, icontains or is_set, plus a rollout percentage. Anything else (cohorts,
+   multivariate, other properties, experience continuity) evaluates off, and the function logs the
+   key. A key PostHog doesn't know is off too.
+
+A change here reaches signed-in apps within 10 minutes, or on the next focus after that. A device
+that never fetched a value has every flag off; afterwards the last values hold offline.
+
+**Try it.** In development and on staging, `?flag=<key>` forces a flag on and `?flag=-<key>` off for
+that browser profile, and `?flag=reset` clears them. The store reads them when it starts, so reload
+after changing the URL. Production ignores them.
+
+**Remove one** once the work has shipped: drop the gate and the key (CI fails on a key used nowhere,
+`scripts/ci/flags.test.ts`), then delete the flag here.
+
+**Setup** (a person sets these Edge Function secrets): `POSTHOG_FLAGS_KEY`, a project secret key
+(`phs_…`) with `feature_flag:read`; `POSTHOG_PROJECT_TOKEN`, the public `phc_…` key, sent as `token`
+as PostHog's SDKs do; optionally `POSTHOG_FLAGS_HOST` (`https://eu.i.posthog.com` by default).
+Without the key the function answers 503 and every flag stays off.
+
 ## Open
 
 - **Landing → sign-up attribution.** The landing and the app keep separate PostHog storage on

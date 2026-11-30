@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
-import { useFlagsSync } from "@/hooks/use-flag";
+import { useFlags, useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -330,12 +330,13 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   }, [navigate, runtime]);
 
   const chatTabShows = chatBadge.shows;
+  const flags = useFlags();
   const modulesNavItems = useMemo(
     () =>
-      visibleModuleNavItems(modulePermissions).filter(
+      visibleModuleNavItems(modulePermissions, flags.on).filter(
         (tab) => tab.module !== "chat" || chatTabShows,
       ),
-    [modulePermissions, chatTabShows],
+    [modulePermissions, flags, chatTabShows],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);

@@ -16,6 +16,7 @@
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useFlags } from "../../hooks/use-flag";
 import { CAPTURE_OPEN_EVENT } from "../../lib/capture-open";
 import {
   CAPTURE_TYPES,
@@ -83,9 +84,11 @@ export function CaptureShell({ types = CAPTURE_TYPES }: Props) {
   // dialog has no trigger, so Radix alone would drop focus on <body> (ui.md).
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
+  // SF-8: a flagged-off module has no capture type, as it has no tab.
+  const flags = useFlags();
   const visibleModules = useMemo(
-    () => visibleModuleNavItems(modulePermissions),
-    [modulePermissions],
+    () => visibleModuleNavItems(modulePermissions, flags.on),
+    [modulePermissions, flags],
   );
   // The type's body; a pick from the chip menu hands focus back to its line.
   const bodyRef = useRef<HTMLDivElement>(null);
