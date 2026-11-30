@@ -68,7 +68,7 @@ COMMENT ON FUNCTION public.anw__guard(uuid) IS
 REVOKE ALL ON FUNCTION public.anw__guard(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__guard(uuid) TO service_role;
 
--- What the app and the connector read.
+-- What the app reads (the connector reads the table with the service role).
 CREATE OR REPLACE FUNCTION public.anw_workspace_enabled(p_workspace_id uuid)
  RETURNS boolean
  LANGUAGE plpgsql

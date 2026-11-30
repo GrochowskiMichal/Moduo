@@ -1,12 +1,16 @@
 /**
  * Turn ANW on or off for one workspace (specs/anw-v1.md decision 2).
  *
- *   bun run anw:enable <workspace-id> [--note "why"] [--local]
- *   bun run anw:disable <workspace-id> [--local]
+ *   MODUO_PROD_SERVICE_ROLE_KEY=… bun run anw:enable <workspace-id> [--note "why"]
+ *   MODUO_PROD_SERVICE_ROLE_KEY=… bun run anw:disable <workspace-id>
+ *   bun run anw:enable|anw:disable <workspace-id> --local
  *
- * Writes the one workspace_features row with the service role (from
- * .env.cloud.local, or the local stack with --local) after asking first (rule
- * 11). Enabling then runs ANW's enable hook (anw__enable_workspace, ANW-7) when
+ * Writes the one workspace_features row with the service role after asking
+ * first (rule 11). The cloud project's URL comes from MODUO_PROD_SUPABASE_URL,
+ * else from .env.cloud.local (the parked cloud values, scripts/local/env.ts);
+ * its service-role key only from MODUO_PROD_SERVICE_ROLE_KEY in the
+ * environment, never from a file that env.ts rewrites. --local uses the local
+ * stack's own URL and key from `supabase status`. Enabling then runs ANW's enable hook (anw__enable_workspace, ANW-7) when
  * it exists. Disabling deletes the switch row only: every other ANW row stays,
  * so turning it back on restores it.
  */
@@ -49,7 +53,12 @@ export async function switchAnw(opts: {
     return "disabled";
   }
 
-  const row = { workspace_id: workspaceId, feature: "anw", note: note ?? null };
+  // Re-enabling keeps the first enabled_at, and the note unless a new one is given.
+  const row = {
+    workspace_id: workspaceId,
+    feature: "anw",
+    ...(note === undefined ? {} : { note }),
+  };
   const up = await client
     .from("workspace_features")
     .upsert(row, { onConflict: "workspace_id,feature" });
@@ -97,14 +106,20 @@ async function connection(
       where: "the LOCAL stack",
     };
   }
-  const file = await readEnvFile(`${root}/.env.cloud.local`);
-  const pick = (...names: string[]) => names.map((n) => process.env[n] || file[n]).find(Boolean);
-  const url = pick("SUPABASE_URL", "MODUO_SUPABASE_URL", "PUBLIC_SUPABASE_URL");
-  const key = pick("SUPABASE_SERVICE_ROLE_KEY", "SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY");
-  if (!url || !key) {
-    throw new Error(
-      "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.cloud.local (or the environment).",
-    );
+  // Names Bun never loads from .env.local, so a local-mode .env.local can't
+  // slip a local URL in beside the cloud key.
+  const parked = await readEnvFile(`${root}/.env.cloud.local`);
+  const url =
+    process.env.MODUO_PROD_SUPABASE_URL || parked.MODUO_SUPABASE_URL || parked.PUBLIC_SUPABASE_URL;
+  const key = process.env.MODUO_PROD_SERVICE_ROLE_KEY;
+  if (!url) {
+    throw new Error("No cloud URL: set MODUO_PROD_SUPABASE_URL (or keep .env.cloud.local).");
+  }
+  if (/\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url)) {
+    throw new Error(`${url} is a local address: use --local for the local stack.`);
+  }
+  if (!key) {
+    throw new Error("Set MODUO_PROD_SERVICE_ROLE_KEY in the environment for this one command.");
   }
   return { url, key, where: `PRODUCTION (${url})` };
 }
@@ -120,7 +135,8 @@ if (import.meta.main) {
   const mode = args[0];
   const workspaceId = args[1];
   const noteAt = args.indexOf("--note");
-  const note = noteAt >= 0 ? args[noteAt + 1] : undefined;
+  const noteArg = noteAt >= 0 ? args[noteAt + 1] : undefined;
+  const note = noteArg && !noteArg.startsWith("--") ? noteArg : undefined;
   if ((mode !== "on" && mode !== "off") || !workspaceId) {
     console.error(
       "Usage: bun scripts/anw/enable.ts on|off <workspace-id> [--note <text>] [--local]",

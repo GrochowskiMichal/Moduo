@@ -8,13 +8,15 @@ import { useContext, useEffect, useState } from "react";
 import type { AnwRuntime } from "../../lib/runtime.types.anw";
 import { WorkspaceContext } from "../workspaces/workspace-context";
 
-/** How often the switch is re-read on its own, so a flip shows within a minute (AC2). */
-export const ANW_REFRESH_MS = 60_000;
+/** How often the switch is re-read on its own, so a flip shows within a minute (AC2), read time included. */
+export const ANW_REFRESH_MS = 45_000;
 
 /**
  * Whether ANW is on for this workspace. Re-reads when `refreshKey` changes and
- * every ANW_REFRESH_MS. Off while the first read is out, when a read fails,
- * when signed out and for another workspace's answer.
+ * every ANW_REFRESH_MS while the window is visible (and at once when it comes
+ * back). Off while the first read is out, when that read fails, when signed
+ * out and for another workspace's answer; a later failed read keeps the last
+ * answer, so a network blip doesn't hide ANW for a minute.
  */
 export function useAnwSwitch(
   runtime: { anw: AnwRuntime } | null,
@@ -29,21 +31,36 @@ export function useAnwSwitch(
   useEffect(() => {
     if (!anw || !workspaceId) return;
     let active = true;
+    // Same answer, same object: the provider doesn't redraw on every read.
+    const settle = (on: boolean) =>
+      setAnswer((prev) =>
+        prev?.workspaceId === workspaceId && prev.on === on ? prev : { workspaceId, on },
+      );
     const read = () => {
       anw.isEnabled(workspaceId).then(
         (on) => {
-          if (active) setAnswer({ workspaceId, on });
+          if (active) settle(on);
         },
         () => {
-          if (active) setAnswer({ workspaceId, on: false });
+          // A failed read: off only when there is no answer for this workspace yet.
+          if (active)
+            setAnswer((prev) =>
+              prev?.workspaceId === workspaceId ? prev : { workspaceId, on: false },
+            );
         },
       );
     };
+    // Hidden windows don't poll; coming back reads at once.
+    const readIfVisible = () => {
+      if (!document.hidden) read();
+    };
     read();
-    const timer = setInterval(read, ANW_REFRESH_MS);
+    const timer = setInterval(readIfVisible, ANW_REFRESH_MS);
+    document.addEventListener("visibilitychange", readIfVisible);
     return () => {
       active = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", readIfVisible);
     };
   }, [anw, workspaceId, refreshKey]);
 

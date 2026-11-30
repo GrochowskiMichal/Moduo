@@ -10,7 +10,7 @@ import type { ConnectorModule } from "../registry.ts";
 export const anwConnectorModule: ConnectorModule = {
   module: "anw",
   keyAccess: {
-    allows: (key) => key.features.includes("anw"),
+    allows: (key) => key.features?.includes("anw") ?? false,
     needs: "ANW switched on for this workspace",
   },
   tools: [],
