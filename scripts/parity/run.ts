@@ -15,7 +15,15 @@
 // Local stack only (the seed refuses anything else). Each native capture runs with its own empty
 // HOME, so the device folder starts fresh and nothing one scene left reaches the next.
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -23,7 +31,7 @@ import { calibrate, describeCalibration } from "./calibrate";
 import { type Box, BUDGET, compareImages, decodePng } from "./diff";
 import { type SceneResult, writeReport } from "./report";
 import { loadScenes, type Scene } from "./scenes";
-import { seedParity, stack } from "./seed";
+import { seededFixture, seedParity, stack } from "./seed";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
 const NATIVE = path.join(ROOT, "apps/native");
@@ -140,6 +148,11 @@ async function captureNative(binary: string, scene: Scene, dir: string, look: st
       stdout: "pipe",
       stderr: "pipe",
     });
+    // A display that sleeps stops the window drawing and the capture never ticks: caffeinate
+    // wakes it (-u) and keeps it on (-d) until the app exits (-w).
+    Bun.spawn(["caffeinate", "-d", "-u", "-i", "-w", String(proc.pid)], {
+      stdio: ["ignore", "ignore", "ignore"],
+    });
     const timer = setTimeout(() => proc.kill(), NATIVE_TIMEOUT_MS);
     const [code, err] = await Promise.all([proc.exited, new Response(proc.stderr).text()]);
     clearTimeout(timer);
@@ -209,7 +222,7 @@ function judgeScene(
   };
 }
 
-type Pass = { label: string; results: SceneResult[] };
+type Pass = { label: string; results: SceneResult[]; reseeded?: boolean };
 type Why = Map<string, { web?: string; native?: string }>;
 
 /** Every scene's native picture, each from a fresh app; the reason for each one missing. */
@@ -241,15 +254,42 @@ async function runPass(
   const dirs = { web: path.join(dir, "web"), native: path.join(dir, "native") };
   // Every pass starts from the fixture: the seed wipes whatever the last captures left behind.
   if ((await seedParity()).seeded) console.log("parity: the workspace was reseeded");
+  const fixture = seededFixture();
   const webMissing = args.web ? captureWeb(scenes, dirs.web, look) : new Map<string, string>();
   const nativeMissing = native
     ? await captureNativeAll(native, scenes, dirs.native, look)
     : new Map<string, string>();
+  // Why a picture is missing, kept beside the pictures so a later --skip-web/--skip-native diff
+  // still names the reason.
+  const kept =
+    readJson<Record<string, { web?: string; native?: string }>>(path.join(dir, "why.json")) ?? {};
   const why: Why = new Map(
-    scenes.map((s) => [s.id, { web: webMissing.get(s.id), native: nativeMissing.get(s.id) }]),
+    scenes.map((s) => [
+      s.id,
+      {
+        web: args.web ? webMissing.get(s.id) : kept[s.id]?.web,
+        native: native ? nativeMissing.get(s.id) : kept[s.id]?.native,
+      },
+    ]),
   );
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    path.join(dir, "why.json"),
+    JSON.stringify({ ...kept, ...Object.fromEntries(why) }, null, 2),
+  );
+  // The stack is shared: a checkout with another fixture that seeds meanwhile rewrites the
+  // workspace under the captures. Its pictures can't be trusted, so say so loudly.
+  const reseeded = seededFixture() !== fixture;
+  if (reseeded)
+    console.warn(
+      "parity: another checkout reseeded the workspace with a different fixture during this pass; run again",
+    );
   const scale = loadScenes().window.scale;
-  return { label, results: scenes.map((s) => judgeScene(s, dirs, why.get(s.id) ?? {}, scale)) };
+  return {
+    label,
+    reseeded,
+    results: scenes.map((s) => judgeScene(s, dirs, why.get(s.id) ?? {}, scale)),
+  };
 }
 
 function pickScenes(args: Args): Scene[] {
@@ -290,7 +330,11 @@ async function main(): Promise<number> {
   const report = writeReport(path.join(PARITY, "report"), passes, { budget: BUDGET, unstable });
   console.log(`\n${report.summary}\n\nReport: ${path.relative(ROOT, report.index)}`);
   if (unstable.length) console.log(`Verdicts changed between runs: ${unstable.join(", ")}`);
-  const allPass = passes.every((p) => p.results.every((r) => r.verdict === "pass"));
+  if (passes.some((p) => p.reseeded))
+    console.log(
+      "Another checkout reseeded the parity workspace mid-run: these verdicts are unreliable.",
+    );
+  const allPass = passes.every((p) => !p.reseeded && p.results.every((r) => r.verdict === "pass"));
   return allPass && unstable.length === 0 ? 0 : 1;
 }
 

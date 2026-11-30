@@ -126,7 +126,7 @@ section { border-top: 1px solid GrayText; padding-top: 8px; margin-top: 24px; }`
 /** Writes the report for every pass; returns its index and the summary of the last pass. */
 export function writeReport(
   dir: string,
-  passes: Array<{ label: string; results: SceneResult[] }>,
+  passes: Array<{ label: string; results: SceneResult[]; reseeded?: boolean }>,
   opts: { budget: Budget; unstable: string[] },
 ): { index: string; summary: string } {
   rmSync(dir, { recursive: true, force: true });
@@ -142,7 +142,10 @@ export function writeReport(
         return `<tr><td><a href="#${esc(`${rel}-${id}`)}">${esc(id)}</a></td><td>${overall}</td><td>${esc(worst)}</td><td class="${slug(r.verdict)}">${esc(verdict)}</td></tr>`;
       })
       .join("\n");
-    return `<h1>Pass ${esc(p.label)}</h1>
+    const warn = p.reseeded
+      ? `<p class="fail">Another checkout reseeded the workspace with a different fixture during this pass: run again.</p>`
+      : "";
+    return `<h1>Pass ${esc(p.label)}</h1>${warn}
 <table><tr><th>Scene</th><th>Overall diff</th><th>Worst region</th><th>Verdict</th></tr>${rows}</table>
 ${p.results.map((r) => sceneHtml(r, imgDir, rel)).join("\n")}`;
   });

@@ -202,6 +202,16 @@ function readMarker(db: string, me: string): Marker | null {
   return m && typeof m.fixture === "string" && typeof m.fingerprint === "string" ? m : null;
 }
 
+/** The fixture hash the workspace was last seeded with (by any checkout), or null. */
+export function seededFixture(): string | null {
+  const s = stack();
+  const me = psql(
+    s.DB_URL,
+    `select id from auth.users where email = ${lit(PARITY_PEOPLE[0]!.email)};`,
+  );
+  return me ? (readMarker(s.DB_URL, me)?.fixture ?? null) : null;
+}
+
 export async function seedParity(opts: { force?: boolean } = {}): Promise<{
   workspaceId: string;
   userIds: Record<PersonKey, string>;
