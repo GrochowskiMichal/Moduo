@@ -284,6 +284,8 @@ DECLARE
   v_allowed text[];
   v_with jsonb;
   v_hidden boolean;
+  v_shortened boolean := false;
+  v_raw text;
 BEGIN
   PERFORM public.anw__guard(p_workspace_id);
   IF v_di_id IS NULL OR v_key IS NULL THEN
@@ -417,6 +419,13 @@ BEGIN
 
   -- The message: its person @mentioned, the item, the reason, before → after.
   FOR v_field IN SELECT k FROM jsonb_object_keys(v_after) k ORDER BY k LOOP
+    -- A value the line can't show as it is (long, markup, line breaks) says so.
+    v_raw := CASE jsonb_typeof(v_after -> v_field) WHEN 'string' THEN v_after ->> v_field
+                                                  WHEN 'null' THEN NULL ELSE (v_after -> v_field)::text END;
+    IF v_raw IS NOT NULL AND v_field NOT IN ('assignee_id', 'owner_id')
+       AND public.anw__proposal_value(v_field, v_after -> v_field) IS DISTINCT FROM v_raw THEN
+      v_shortened := true;
+    END IF;
     v_lines := v_lines || E'\n• ' || public.anw__plain(v_field, 40) || ': '
       || CASE WHEN v_task.id IS NULL THEN '' ELSE public.anw__proposal_value(v_field, v_before -> v_field) || ' → ' END
       || public.anw__proposal_value(v_field, v_after -> v_field);
@@ -425,8 +434,13 @@ BEGIN
     || CASE WHEN v_reason IS NOT NULL AND NOT v_hidden
             THEN E'\nWhy: ' || public.anw__plain(v_reason, 1000) ELSE '' END
     || v_lines
+    || CASE WHEN v_shortened THEN E'\nSome values are shortened here: open the proposal for the exact change.' ELSE '' END
     || E'\nReply approve or reject; anything else goes back to ' || v_name || '.';
-  v_msg := public.chat_op_agent_post(p_workspace_id, v_room, left(v_body, 7900), NULL, 'propose',
+  -- Never cut: a message too long to show the change is refused.
+  IF char_length(v_body) > 7900 THEN
+    RAISE EXCEPTION 'This proposal changes too much for one message: propose fewer fields at a time.' USING ERRCODE = '22023';
+  END IF;
+  v_msg := public.chat_op_agent_post(p_workspace_id, v_room, v_body, NULL, 'propose',
     CASE WHEN v_task.id IS NULL THEN 'bucket' ELSE 'task' END, coalesce(v_task.id, v_bucket), NULL);
 
   v_bypass := current_setting('share.bypass', true);
