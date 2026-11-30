@@ -104,6 +104,21 @@ impl TaskList {
         window.defer(cx, move |w, cx| f(id, w, cx));
     }
 
+    /// ⇧F on a row: "Focus on this", it goes on the Now card (`list-keys.ts` focus-on, call 31).
+    pub fn on_focus_on(&mut self, f: impl Fn(String, &mut Window, &mut App) + 'static) {
+        self.on_focus_on = Some(Rc::new(f));
+    }
+
+    pub(super) fn focus_on_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.owns_key(window, cx) || !self.can_edit {
+            return;
+        }
+        let (Some(id), Some(f)) = (self.cursor.clone(), self.on_focus_on.clone()) else {
+            return;
+        };
+        window.defer(cx, move |w, cx| f(id, w, cx));
+    }
+
     pub fn on_inbox(&mut self, f: impl Fn(InboxIntent, &mut Window, &mut App) + 'static) {
         self.on_inbox = Some(Rc::new(f));
     }

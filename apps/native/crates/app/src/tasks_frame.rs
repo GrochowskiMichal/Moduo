@@ -272,6 +272,14 @@ impl TasksFrame {
                     cx,
                 )
             });
+            // ⇧F: Focus on this (NT-57).
+            let focuser = writer.clone();
+            l.on_focus_on(move |id, _, cx| {
+                let cmd = crate::tasks_ops::StructureCmd::Focus(
+                    moduo_tasks_ui::focus_view::FocusIntent::Promote { id },
+                );
+                crate::tasks_project::send(&focuser, cmd, cx)
+            });
             // The Inbox's triage (NT-37).
             let triager = writer.clone();
             l.on_inbox(move |intent, _, cx| crate::tasks_inbox::run(&triager, intent, cx));
@@ -623,7 +631,9 @@ impl RailPane {
             v.on_pick(move |place, _, cx| picker.update(cx, |f, cx| f.pick(place, cx)));
             v.on_intent(move |intent, w, cx| {
                 use moduo_tasks_ui::rail_view::RailIntent;
-                if crate::tasks_templates::rail_dialog(&writer, &intent, w, cx) {
+                if crate::tasks_templates::rail_dialog(&writer, &intent, w, cx)
+                    || crate::tasks_confirms::rail_confirm(&writer, &intent, w, cx)
+                {
                     return;
                 }
                 if let RailIntent::ReorderProject { order, .. } = &intent {
@@ -636,13 +646,7 @@ impl RailPane {
                     let order = order.clone();
                     rail.update(cx, |r, cx| r.set_order(order, cx)).ok();
                 }
-                let (user, ws, can_edit) = {
-                    let f = writer.read(cx);
-                    (f.user.clone(), f.workspace.clone(), f.can_edit)
-                };
-                if let Some(engine) = engine(cx) {
-                    engine.rail_intent(&user, &ws, can_edit, intent);
-                }
+                crate::tasks_project::send_rail(&writer.downgrade(), intent, cx);
             });
         });
         Self { frame, view }
@@ -778,6 +782,7 @@ pub(crate) fn send_edit(
         return;
     }
     let Some(f) = frame.upgrade() else { return };
+    crate::tasks_project::sent(cx, crate::tasks_project::Sent::Edit(edit.clone()));
     let (user, ws, can_edit) = {
         let f = f.read(cx);
         (f.user.clone(), f.workspace.clone(), f.can_edit)

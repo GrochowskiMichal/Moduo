@@ -170,6 +170,8 @@ pub struct TaskList {
     snoozed: Vec<(String, moduo_tasks_core::inbox::InboxSnooze)>,
     /// q: the cursor's task in or out of my queue (NT-40).
     on_toggle_queue: Option<OnCursorId>,
+    /// ⇧F: "Focus on this" (NT-57).
+    on_focus_on: Option<OnCursorId>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -240,6 +242,7 @@ impl TaskList {
             triage: Default::default(),
             snoozed: Vec::new(),
             on_toggle_queue: None,
+            on_focus_on: None,
         };
         list.rebuild();
         list
