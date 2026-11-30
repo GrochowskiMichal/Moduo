@@ -31,6 +31,7 @@ mod tags;
 mod task;
 mod templates_cmds;
 mod time_cmds;
+mod timer_book;
 mod timer_cmds;
 mod trash_cmds;
 mod views_cmds;
@@ -82,10 +83,11 @@ pub(crate) struct Ctx<S: TasksServer, C: CommandServer> {
     /// One chain per task: its drops (and their Undos) go out in order.
     pub chains: RefCell<HashMap<String, Rc<tokio::sync::Mutex<()>>>>,
     /// My open Focus run as last read here (NT-56, `timer_cmds`), this device's id on the runs
-    /// it starts, and the runs whose stretch this device already saved or left to another.
+    /// it starts, and its timer book: the run whose clock runs here, the runs settled and the
+    /// stretches owed (`timer_book`, kept in the data folder by the app).
     pub timer: RefCell<Option<moduo_tasks_store::focus_run::FocusRun>>,
     pub device: RefCell<String>,
-    pub settled_runs: RefCell<std::collections::HashSet<String>>,
+    pub book: timer_book::TimerBook,
     /// Imports undone here, by id, with what their Undo said: a second Undo (the toast's and the
     /// dialog's) answers that, never a second op.
     pub undone_imports: RefCell<HashMap<String, String>>,
@@ -104,6 +106,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> Clone for TaskCommand
 
 impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
     pub fn new(ctx: CommandContext<S, C>) -> Self {
+        let book = timer_book::TimerBook::new(&ctx.user_id);
         Self(Rc::new(Ctx {
             store: ctx.store,
             server: ctx.server,
@@ -115,7 +118,7 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
             chains: RefCell::default(),
             timer: RefCell::default(),
             device: RefCell::new(moduo_tasks_store::store::new_entry_id()),
-            settled_runs: RefCell::default(),
+            book,
             undone_imports: RefCell::default(),
         }))
     }

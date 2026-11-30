@@ -8,10 +8,16 @@
 //!   - **The timer lives on the server** (`timer_cmds`): it's read when the Tracked row opens and
 //!     once a minute while the app runs, which also keeps a clock running here alive for the web.
 //!   - **This device's id lasts across restarts** (`device_id`), or its own running timer would
-//!     read as another device's after a restart and its time would never be saved here.
+//!     read as another device's after a restart and its time would never be saved here. Without a
+//!     data folder (no HOME) it lasts for the process only, and so does the timer book: a timer
+//!     left running across such a restart is never saved here.
+//!   - **The once-a-minute read starts when the frame mounts** (`mount_time`): a timer still
+//!     running after a restart keeps its claim with the detail pane closed.
+//!   - **A failed read says so** ("Couldn't load"), never an empty list that reads as no time.
 
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use futures::FutureExt as _;
@@ -34,6 +40,14 @@ use crate::tasks_places::ask;
 /// How often the timer is read again while the app runs (a running clock here says it's on).
 const TIMER_EVERY: Duration = Duration::from_secs(60);
 const DEVICE_FILE: &str = "focus-device-id";
+/// This device's timer book (`TaskCommands::keep_timer_at`), next to its id.
+pub const TIMER_BOOK_FILE: &str = "focus-timer.json";
+
+/// The id when none can be kept: one for the whole process.
+fn process_device_id() -> String {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(new_entry_id).clone()
+}
 
 /// This device's id on the Focus runs it starts: kept in the data folder, made once.
 pub fn device_id(data_dir: Option<&Path>) -> String {
@@ -43,7 +57,7 @@ pub fn device_id(data_dir: Option<&Path>) -> String {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     };
     let Some(dir) = data_dir else {
-        return new_entry_id();
+        return process_device_id();
     };
     let path = dir.join(DEVICE_FILE);
     if let Ok(kept) = std::fs::read_to_string(&path) {
@@ -55,6 +69,7 @@ pub fn device_id(data_dir: Option<&Path>) -> String {
     let id = new_entry_id();
     if let Err(e) = std::fs::write(&path, &id) {
         tracing::warn!("{DEVICE_FILE} not saved: {e}");
+        return process_device_id();
     }
     id
 }
@@ -124,7 +139,7 @@ pub fn mount_time(frame: WeakEntity<TasksFrame>, cx: &mut App) -> Entity<TimeHos
             v.on_intent(move |i, w, cx| send(&me, i, w, cx));
             v
         });
-        TimeHost {
+        let mut host = TimeHost {
             frame,
             open: None,
             entries: Vec::new(),
@@ -133,7 +148,9 @@ pub fn mount_time(frame: WeakEntity<TasksFrame>, cx: &mut App) -> Entity<TimeHos
             running: None,
             watcher: None,
             poll: None,
-        }
+        };
+        host.keep_reading(cx);
+        host
     })
 }
 
@@ -150,6 +167,19 @@ impl TimeHost {
             view.update(cx, |v, cx| v.replace_entries(rows, cx));
         }
         cx.notify();
+    }
+
+    /// The open task's entries couldn't be read.
+    pub fn entries_failed(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, view)) = &self.open {
+            view.update(cx, |v, cx| v.set_failed(true, cx));
+        }
+        cx.notify();
+    }
+
+    /// The report couldn't be read.
+    pub fn report_failed(&mut self, cx: &mut Context<Self>) {
+        self.report.update(cx, |v, cx| v.set_failed(cx));
     }
 
     /// The report's rows, as read. Whose time a line is: you, or "A member" (the app reads no
@@ -229,7 +259,7 @@ impl TimeHost {
             async move {
                 c.refresh_timer().await;
                 let entries = match &task {
-                    Some(t) => Some(c.my_time_entries(t).await),
+                    Some(t) => Some(c.read_time_entries(t).await),
                     None => None,
                 };
                 (running_of(&c), entries)
@@ -240,8 +270,10 @@ impl TimeHost {
             if let Ok((running, entries)) = rx.await {
                 me.update(cx, |h, cx| {
                     h.set_running(running, cx);
-                    if let Some(rows) = entries {
-                        h.set_entries(rows, cx);
+                    match entries {
+                        Some(Some(rows)) => h.set_entries(rows, cx),
+                        Some(None) => h.entries_failed(cx),
+                        None => {}
                     }
                 })
                 .ok();
@@ -410,9 +442,11 @@ fn open_report(
     });
     let weak = host.downgrade();
     cx.spawn(async move |cx| {
-        if let Ok(Some((rows, _cut))) = rx.await {
-            weak.update(cx, |h, cx| h.set_report(rows, cx)).ok();
-        }
+        match rx.await {
+            Ok(Some((rows, _cut))) => weak.update(cx, |h, cx| h.set_report(rows, cx)).ok(),
+            Ok(None) => weak.update(cx, |h, cx| h.report_failed(cx)).ok(),
+            Err(_) => None,
+        };
     })
     .detach();
 }

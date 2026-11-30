@@ -9,6 +9,8 @@
 //!   - **A device id is 8 to 64 letters, digits, `-` or `_`**: the ops refuse anything else.
 //!   - **A save from a device not in control changes nothing** unless it takes the run.
 //!   - A row this build can't read is no run (None), never a panic.
+//!   - **An end writes the ending device** (and `control_at` when that device differs): an ended
+//!     row naming this device says who ended it, not whose clock ran.
 
 use moduo_contracts::vocab::{FocusRunStatus, FocusTimerMode};
 use moduo_supabase::{Client, Error, Order};
@@ -79,11 +81,26 @@ pub fn focus_run_row_to_model(r: &Value) -> Option<FocusRun> {
     })
 }
 
+/// The model back to a row of its fields (`focus_run_row_to_model` reads it): a device keeps the
+/// run it holds this way.
+pub fn focus_run_to_row(r: &FocusRun) -> Value {
+    json!({
+        "id": r.id, "workspace_id": r.workspace_id, "user_id": r.user_id,
+        "status": r.status.as_str(), "mode": r.mode.as_str(), "started_at": r.started_at,
+        "ended_at": r.ended_at, "now_task_id": r.now_task_id,
+        "phase_started_at": r.phase_started_at, "paused_at": r.paused_at,
+        "focused_seconds": r.focused_seconds, "device_id": r.device_id,
+        "control_at": r.control_at, "seen_at": r.seen_at,
+    })
+}
+
 /// One read or write of my run.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FocusRunOp {
     /// My latest run, open or ended, in any workspace (`latestRun`).
     Latest,
+    /// One run of mine by its id, open or ended (a plain read of `focus_runs`, as the web's).
+    Get { run_id: String },
     /// Start a run; any open run of mine ends first (`focus_op_run_start`).
     Start {
         workspace_id: String,
@@ -111,7 +128,7 @@ impl FocusRunOp {
     /// The op's rpc name and arguments, as the web client sends them (None: a table read).
     pub fn rpc(&self) -> Option<(&'static str, Value)> {
         Some(match self {
-            FocusRunOp::Latest => return None,
+            FocusRunOp::Latest | FocusRunOp::Get { .. } => return None,
             FocusRunOp::Start {
                 workspace_id,
                 device,
@@ -166,15 +183,14 @@ impl<'a> FocusRunOps<'a> {
         match op.rpc() {
             Some((f, args)) => Ok(first(self.client.rpc::<Value>(f, args).await?)),
             None => {
-                let rows: Vec<Value> = self
-                    .client
-                    .from("focus_runs")
-                    .select("*")
-                    .order("started_at", Order::Desc)
-                    .order("id", Order::Asc)
-                    .limit(1)
-                    .fetch()
-                    .await?;
+                let query = self.client.from("focus_runs").select("*");
+                let query = match op {
+                    FocusRunOp::Get { run_id } => query.eq("id", run_id),
+                    _ => query
+                        .order("started_at", Order::Desc)
+                        .order("id", Order::Asc),
+                };
+                let rows: Vec<Value> = query.limit(1).fetch().await?;
                 Ok(rows.first().and_then(focus_run_row_to_model))
             }
         }

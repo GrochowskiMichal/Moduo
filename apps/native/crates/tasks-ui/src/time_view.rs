@@ -64,11 +64,20 @@ fn say(on: &Option<OnTimeIntent>, intent: TimeIntent, window: &mut Window, cx: &
     }
 }
 
+/// A read that failed, said in place (`id` finds it).
+fn failed_line(id: &'static str, text: &'static str, cx: &App) -> impl IntoElement {
+    findable(div().id(id).aria_label(SharedString::from(text)))
+        .text_color(theme::color(cx, Token::Destructive))
+        .child(text)
+}
+
 /// A task's time: the timer and its entries.
 pub struct TimeEntriesView {
     task_id: String,
     clock: Clock,
     entries: Vec<TaskTimeEntryRow>,
+    /// The last read of the entries failed: said in place of the list.
+    failed: bool,
     running: bool,
     on_intent: Option<OnTimeIntent>,
     add: Option<Field>,
@@ -81,6 +90,7 @@ impl TimeEntriesView {
             task_id,
             clock,
             entries: Vec::new(),
+            failed: false,
             running: false,
             on_intent: None,
             add: None,
@@ -95,6 +105,13 @@ impl TimeEntriesView {
     /// New entries read on demand, redrawn.
     pub fn replace_entries(&mut self, entries: Vec<TaskTimeEntryRow>, cx: &mut Context<Self>) {
         self.entries = entries;
+        self.failed = false;
+        cx.notify();
+    }
+
+    /// The entries couldn't be read: "Couldn't load your entries" until a read works.
+    pub fn set_failed(&mut self, failed: bool, cx: &mut Context<Self>) {
+        self.failed = failed;
         cx.notify();
     }
 
@@ -209,6 +226,13 @@ impl Render for TimeEntriesView {
             .flex_col()
             .gap(sp(1.))
             .child(div().text_color(muted).child("Your entries"));
+        if self.failed {
+            list = list.child(failed_line(
+                "time-entries-failed",
+                "Couldn't load your entries",
+                cx,
+            ));
+        }
         for e in self.entries.clone() {
             if let Some((_, (field, _))) = self.editing.as_ref().filter(|(id, _)| *id == e.id) {
                 list = list.child(field.clone());
@@ -277,6 +301,8 @@ impl Render for TimeEntriesView {
 pub struct TimeReportView {
     clock: Clock,
     rows: Vec<TimeReportRow>,
+    /// The last read failed: said in place of the lines.
+    failed: bool,
     /// Members' names by id (a teammate's row says who, never an id).
     names: std::collections::HashMap<String, String>,
     group: ReportGroupBy,
@@ -289,6 +315,7 @@ impl TimeReportView {
         Self {
             clock,
             rows: Vec::new(),
+            failed: false,
             names: Default::default(),
             group: ReportGroupBy::Task,
             round: false,
@@ -298,6 +325,14 @@ impl TimeReportView {
 
     pub fn set_rows(&mut self, rows: Vec<TimeReportRow>) {
         self.rows = rows;
+        self.failed = false;
+    }
+
+    /// The report couldn't be read (React's "Couldn't load the report").
+    pub fn set_failed(&mut self, cx: &mut Context<Self>) {
+        self.rows.clear();
+        self.failed = true;
+        cx.notify();
     }
 
     /// Members' names by id, for whose time a line is.
@@ -332,7 +367,13 @@ impl Render for TimeReportView {
         let csv = report_csv(&report, self.group);
         let _ = &self.clock;
         let mut body = div().flex().flex_col().gap(sp(2.));
-        if report.sections.is_empty() {
+        if self.failed {
+            body = body.child(failed_line(
+                "time-report-failed",
+                "Couldn't load the report",
+                cx,
+            ));
+        } else if report.sections.is_empty() {
             body = body.child(div().text_color(muted).child("No tracked time"));
         }
         for s in &report.sections {

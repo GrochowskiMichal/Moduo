@@ -28,7 +28,13 @@ impl Fake {
     /// NT-56: time passes on the server: every run started `seconds` earlier.
     pub fn age_runs(&self, seconds: i64) {
         for r in self.0.runs.borrow_mut().iter_mut() {
-            for key in ["started_at", "phase_started_at", "control_at", "seen_at"] {
+            for key in [
+                "started_at",
+                "phase_started_at",
+                "control_at",
+                "seen_at",
+                "ended_at",
+            ] {
                 if let Ok(at) = s(r, key).parse::<jiff::Timestamp>() {
                     let back = at - jiff::SignedDuration::from_secs(seconds);
                     r[key] = json!(moduo_contracts::task_rows::iso_string(back));

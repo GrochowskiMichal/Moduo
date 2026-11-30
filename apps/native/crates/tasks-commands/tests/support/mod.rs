@@ -8,6 +8,7 @@
 
 #![allow(dead_code)]
 
+mod runs;
 mod server;
 
 use std::cell::{Cell, RefCell};
@@ -95,6 +96,8 @@ pub struct FakeInner {
     pub runs: RefCell<Vec<Value>>,
     pub entries: RefCell<Vec<Value>>,
     pub time_writes: RefCell<Vec<TrackTimeInput>>,
+    /// NT-56 review: time writes lose their answer (the run ops still answer).
+    pub time_offline: Cell<bool>,
 }
 
 /// The server: the store reads it, the commands write it.
@@ -227,91 +230,16 @@ async fn ticks_inner() {
 }
 
 impl CommandServer for Fake {
-    /// NT-56: `focus_op_run_*` and "my latest run", as the SQL does them (one person's runs).
+    /// NT-56: `focus_op_run_*` and "my latest run" (`runs.rs`).
     async fn focus_run(&self, op: FocusRunOp) -> Result<Option<FocusRun>, ServerError> {
-        if self.0.offline.get() {
-            return Err(ServerError::Network);
-        }
-        let now = moduo_contracts::task_rows::iso_string(jiff::Timestamp::now());
-        let apply = |row: &mut Value, state: &Value| {
-            if let Value::Object(st) = state {
-                for (k, v) in st {
-                    row[k] = v.clone();
-                }
-            }
-        };
-        let mut runs = self.0.runs.borrow_mut();
-        let row = match op {
-            FocusRunOp::Latest => runs.last().cloned(),
-            FocusRunOp::Start {
-                workspace_id,
-                device,
-                mode,
-                state,
-            } => {
-                for r in runs.iter_mut().filter(|r| s(r, "status") != "ended") {
-                    r["status"] = json!("ended");
-                    r["ended_at"] = json!(now);
-                    r["paused_at"] = Value::Null;
-                }
-                let mut row = json!({
-                    "id": format!("00000000-0000-4000-8000-{:012}", runs.len() + 1),
-                    "workspace_id": workspace_id, "user_id": ME, "status": "running",
-                    "mode": mode.as_str(), "started_at": now, "ended_at": null,
-                    "now_task_id": null, "phase": "work", "phase_started_at": now,
-                    "phase_seconds": null, "paused_at": null, "blocks_completed": 0,
-                    "focused_seconds": 0, "done_task_ids": [], "device_id": device,
-                    "control_at": now, "seen_at": now,
-                });
-                apply(&mut row, &state);
-                runs.push(row.clone());
-                Some(row)
-            }
-            FocusRunOp::Save {
-                run_id,
-                device,
-                take,
-                state,
-            } => runs.iter_mut().find(|r| s(r, "id") == run_id).map(|r| {
-                if s(r, "status") == "ended" || (s(r, "device_id") != device && !take) {
-                    return r.clone();
-                }
-                apply(r, &state);
-                if s(r, "device_id") != device {
-                    r["control_at"] = json!(now);
-                }
-                r["device_id"] = json!(device);
-                r["seen_at"] = json!(now);
-                r.clone()
-            }),
-            FocusRunOp::End {
-                run_id,
-                device,
-                mut state,
-            } => runs.iter_mut().find(|r| s(r, "id") == run_id).map(|r| {
-                if s(r, "status") == "ended" {
-                    return r.clone();
-                }
-                if let Value::Object(st) = &mut state {
-                    st.remove("status");
-                }
-                apply(r, &state);
-                r["status"] = json!("ended");
-                r["ended_at"] = json!(now);
-                r["paused_at"] = Value::Null;
-                r["device_id"] = json!(device);
-                r["seen_at"] = json!(now);
-                r.clone()
-            }),
-        };
-        Ok(row.as_ref().and_then(focus_run_row_to_model))
+        self.run_op(op)
     }
 
     /// NT-56: `tasks_op_track_time`, small: entries per task, a client key counted once, the
     /// task's total the sum of its entries.
     async fn track_time(&self, input: &TrackTimeInput) -> Result<TaskTimeResult, ServerError> {
         use moduo_contracts::vocab::{TaskTimeAction as A, TaskTimeStatus};
-        if self.0.offline.get() {
+        if self.0.offline.get() || self.0.time_offline.get() {
             return Err(ServerError::Network);
         }
         self.0.time_writes.borrow_mut().push(input.clone());

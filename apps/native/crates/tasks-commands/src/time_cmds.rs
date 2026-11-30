@@ -19,7 +19,7 @@ use moduo_contracts::vocab::{TaskTimeAction, TaskTimeStatus};
 use moduo_tasks_core::is_unsaved_task_id;
 use moduo_tasks_core::time_report::entry_day;
 use moduo_tasks_store::reads::SyncTable;
-use moduo_tasks_store::store::{Overlay, TasksServer};
+use moduo_tasks_store::store::{Overlay, ServerError, TasksServer};
 use moduo_tasks_store::time::{TaskTimeEntry, TaskTimeResult, TimeReportQuery, TrackTimeInput};
 use serde_json::json;
 
@@ -90,6 +90,22 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
         input: TrackTimeInput,
         fallback: &str,
     ) -> Option<TaskTimeResult> {
+        match self.send_time(id, delta, input).await {
+            Ok(result) => Some(result),
+            Err(e) => {
+                self.0.failed(&e, fallback);
+                None
+            }
+        }
+    }
+
+    /// As `write_time`, the failure handed back unsaid (a resend decides what to say).
+    pub(crate) async fn send_time(
+        &self,
+        id: &str,
+        delta: i64,
+        input: TrackTimeInput,
+    ) -> Result<TaskTimeResult, ServerError> {
         let ctx = &self.0;
         let chain = ctx.chain(id);
         let turn = chain.lock().await;
@@ -114,12 +130,11 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
                     }
                     _ => write.fail(),
                 }
-                Some(result)
+                Ok(result)
             }
             Err(e) => {
                 write.fail();
-                ctx.failed(&e, fallback);
-                None
+                Err(e)
             }
         };
         drop(turn);
@@ -216,13 +231,16 @@ impl<S: TasksServer + 'static, C: CommandServer + 'static> TaskCommands<S, C> {
 
     /// Your own entries on a task, newest first (none for a task not saved yet, or unread).
     pub async fn my_time_entries(&self, id: &str) -> Vec<TaskTimeEntryRow> {
+        self.read_time_entries(id).await.unwrap_or_default()
+    }
+
+    /// As `my_time_entries`; None when they couldn't be read (the view says so).
+    pub async fn read_time_entries(&self, id: &str) -> Option<Vec<TaskTimeEntryRow>> {
         if is_unsaved_task_id(id) {
-            return Vec::new();
+            return Some(Vec::new());
         }
-        match self.0.server.time_entries(&self.0.ws, id).await {
-            Ok(list) => list.iter().map(entry_row).collect(),
-            Err(_) => Vec::new(),
-        }
+        let list = self.0.server.time_entries(&self.0.ws, id).await.ok()?;
+        Some(list.iter().map(entry_row).collect())
     }
 
     /// The report from `from` to `to` (YYYY-MM-DD, the person's zone), for `project_ids` or the
