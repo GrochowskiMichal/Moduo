@@ -111,7 +111,32 @@ It refuses to start while the Worker is split (a previous rollout half-done), an
 
 ## 5. Desktop
 
-The desktop app bundles its own copy of the UI at build time, so a web change reaches desktop users only when a desktop build ships. The release run builds it whenever something it bundles changed (§4).
+The desktop app has two layers: the native shell and the UI. The shell is built, signed and installed through the updater with a restart. The UI is a signed OTA bundle (SF-3 to SF-5, `specs/ship-fast.md`) the running app downloads and swaps in, with no reinstall.
+
+**A UI change (OTA bundle).**
+- Every release, once `web` (the canary) succeeds, runs job `bundle` (`_publish-bundle.yml`). It builds the desktop-target UI, signs it with `MODUO_OTA_KEY_PRODUCTION` (`desktop-signing`), checks it against the public key in `apps/desktop/src-tauri/src/bundle/keys.rs`, and publishes it to R2 under `desktop/production/bundles/<build>/`. The pointer `bundle.json` is written last and only moves forward.
+- Staging does the same after each staging deploy (`app-staging.yml`).
+- `<build>` is the commit's time. A native build of the same commit carries the same number, so it isn't offered its own bundle.
+- Installed apps check 8 s after launch and hourly. They download and verify the bundle, then apply it on Reload (the toast), when the window is hidden, or at the next launch. They never apply while a compose, chat draft, OAuth sign-in or native update is in progress.
+- A bundle whose UI doesn't start (no ack in 30 s, or two launches) reverts on that install and is never used there again.
+
+**Pulling a bad bundle.**
+- Run `desktop-rollout.yml` with kind `bundle`, the channel and `revoke: <build>`. Leave `paused` off, because a paused channel never tells installs to clear.
+- The server stops offering that build. Installs running it go back to the previous good bundle, or the UI built into the app, at their next check.
+- Kind `bundle` also sets the bundle rollout share and pause, separate from the native ones.
+- The current bundle: `curl -s https://updates.moduo.app/desktop/production/bundle/darwin/aarch64?build=0\&native_api=99` answers the published build while the channel isn't paused and its rollout is 100% (with no install id, a partial rollout may answer 204; staging: `/desktop/staging/`).
+
+**When the native app builds.**
+- The release builds it (`scripts/release/desktop-needed.ts`, SF-6) only when one of these holds:
+  - a shell file changed since the tag production desktop runs (`SHELL_PATHS`: `apps/desktop`, `supabase/functions/_shared`, the lockfile and toolchain files, `_desktop-release.yml` and the CI scripts it runs from the tag; not `apps/app`, `packages` or `assets`);
+  - `NATIVE_API` differs from that tag's;
+  - that tag is a week old, so the website `.dmg` a new install starts from carries a recent UI.
+- A UI-only release builds no native app.
+- Bump `NATIVE_API` (`apps/desktop/src-tauri/src/native_api.rs`, then `bun scripts/ci/native-api.ts --write`) whenever the commands, capabilities or plugins change; CI fails otherwise. A bundle needing a higher level than an install's shell isn't applied there, and the server answers `native_update_required`.
+
+**Signing keys.**
+- `bun scripts/release/ota-keygen.ts --out ~/.moduo-ota-keys` writes a new key pair per channel outside the repo. It prints only the public halves and the `gh secret set` commands.
+- A shell trusts one key per channel. A rotation ships a native build with the new public key in `keys.rs`, then swaps the secret in `desktop-signing`. Installs that haven't taken that native update get no bundles until they do.
 
 - **The build** (`_desktop-release.yml`, channel production, from the tag): the signed Mac universal `.dmg` (the website download), per-arch Mac updater bundles (`darwin-aarch64`, `darwin-x86_64`; REL-5) and the Windows NSIS installer, published with `latest.json` for the in-app updater through the update server (R2 `moduo-releases`). The manifest's notes are that version's entry in `releases.json`, as Markdown (`changes.ts notes`); the update toast shows its two highlights. Staging's manifest carries the pending `.changes` notes as "Coming next".
 - **Desktop Release (production)** (`desktop-release-prod.yml`, manual, owner only) builds a tag again: a release whose desktop job failed, or one that skipped desktop. It takes `tag` and runs the same check as the release.

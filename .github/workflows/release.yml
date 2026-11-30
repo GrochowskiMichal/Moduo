@@ -18,10 +18,9 @@ name: release
 #            signed and published to the update server only once web (the canary) succeeded, so
 #            installed apps get the new UI without a native build
 #   desktop  the production desktop build of the checked commit (_desktop-release.yml), built alongside
-#            web and published only once web succeeded, only when
-#            something the desktop bundle is built from changed since the last tag that shipped
-#            desktop (desktop bundles the UI; the list is in "Does desktop need a build?"). First
-#            tag release: always.
+#            web and published only once web succeeded, only when the shell changed since the tag
+#            production desktop runs, NATIVE_API moved, or that tag is a week old
+#            (scripts/release/desktop-needed.ts, SF-6). UI-only changes reach desktop as the bundle.
 #   notes    a GitHub release vX.Y.Z on moduo-releases with that version's notes (releases.json)
 #
 # Re-runs: "Re-run failed jobs". To redeploy only web (or mcp) from a tag, run deploy-prod; only desktop,
@@ -75,40 +74,20 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: bash scripts/release/check-tag.sh "$TAG" --wait-checks 40
 
-      - name: Does desktop need a build?
-        id: desktop
-        env:
-          SHA: ${{ steps.check.outputs.sha }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          # The last tag that shipped desktop is the one the production channel serves.
-          paths=(apps/app apps/desktop packages supabase/functions/_shared assets bun.lock package.json tsconfig.base.json .bun-version .nvmrc)
-          live="$(curl -sf --max-time 20 "$UPDATE_SERVER_URL/desktop/production/latest.json" | jq -r '.version // empty' || true)"
-          if [ -z "$live" ]; then
-            reason="the update server didn't say which version production desktop runs"
-            desktop=true
-          elif ! git rev-parse --verify --quiet "refs/tags/v$live^{commit}" > /dev/null; then
-            reason="production desktop runs $live, which has no tag (the first tag release)"
-            desktop=true
-          elif git diff --quiet "v$live" "$SHA" -- "${paths[@]}"; then
-            reason="nothing in ${paths[*]} changed since v$live, which production desktop runs"
-            desktop=false
-          else
-            reason="$(git diff --name-only "v$live" "$SHA" -- "${paths[@]}" | wc -l | tr -d ' ') file(s) in ${paths[*]} changed since v$live"
-            desktop=true
-          fi
-          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
-          if [ "$desktop" = true ]; then
-            echo "Desktop: **builds** ($reason)." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Desktop: **skipped** ($reason)." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
-      # db-release.ts uses only node: built-ins and a relative import: no bun install.
+      # desktop-needed.ts and db-release.ts use only node: built-ins and relative imports: no bun install.
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+
+      # SF-6: a UI-only release reaches desktop users as a signed OTA bundle (the bundle job), so the
+      # native app builds only when the shell changed, NATIVE_API moved, or production's
+      # downloadable app is a week old (scripts/release/desktop-needed.ts).
+      - name: Does desktop need a build?
+        id: desktop
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+        run: bun scripts/release/desktop-needed.ts --sha "$SHA" --update-server "$UPDATE_SERVER_URL"
 
       - name: Does Supabase need a release?
         id: supabase

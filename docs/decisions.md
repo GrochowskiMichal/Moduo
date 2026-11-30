@@ -127,6 +127,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
+- 2026-11-30 · SF-6: a release builds the native desktop app only when the shell changes, or weekly.
 - 2026-11-30 · SF-5: how the desktop app checks for, downloads and applies OTA bundles.
 - 2026-11-30 · SF-4: how OTA bundles are built, signed and published.
 - 2026-11-30 · SF-3: how the shell serves and health-checks OTA bundles.
