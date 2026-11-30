@@ -67,8 +67,19 @@ impl TaskFullPage {
     }
 
     pub fn set_order(&mut self, order: Vec<String>, cx: &mut Context<Self>) {
-        self.order = order;
-        cx.notify();
+        if self.order != order {
+            self.order = order;
+            cx.notify();
+        }
+    }
+
+    /// The task the page shows, when its owner's cursor moved (a snapshot settled it elsewhere).
+    pub fn set_current(&mut self, id: impl Into<String>, cx: &mut Context<Self>) {
+        let id = id.into();
+        if self.current != id {
+            self.current = id;
+            cx.notify();
+        }
     }
 
     pub fn current(&self) -> &str {
