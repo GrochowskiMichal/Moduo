@@ -1,6 +1,6 @@
 # Dock and island: the plan
 
-> **Status (2026-11-30): round 7 sent: the island's peeks redrawn as rows the height of a cell (one, two and five live things), plus a name and one behaviour call (DI28.1, DI30). Round 6 answered. Nothing is built; the spec waits for round 7. Committed locally on `t/maciej/dock-island-plan`, **not pushed**: auto mode couldn't check git's network calls this session (a hook changes them), so push and fetch need Maciej's approval outside auto mode; the base check against `origin/maciej` is stale for the same reason.**
+> **Status (2026-11-30): round 7 sent: the island's peeks redrawn as rows the height of a cell (one, two and five live things), plus a name and one behaviour call (DI28.1, DI30). Round 6 answered. Nothing is built; the spec waits for round 7. Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
