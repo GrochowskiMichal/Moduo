@@ -22,6 +22,22 @@ pub enum GroupBy {
     Team,
 }
 
+impl GroupBy {
+    /// The stored key (`GROUP_BYS`; "bucket" is Project).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GroupBy::None => "none",
+            GroupBy::Status => "status",
+            GroupBy::Bucket => "bucket",
+            GroupBy::Assignee => "assignee",
+            GroupBy::Priority => "priority",
+            GroupBy::Date => "date",
+            GroupBy::Section => "section",
+            GroupBy::Team => "team",
+        }
+    }
+}
+
 /// Rail scopes whose rows come from more than one project (`spansProjects`).
 pub fn spans_projects(scope: &str) -> bool {
     matches!(scope, "all" | "mine" | "today" | "upcoming" | "wontdo")

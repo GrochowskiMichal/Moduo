@@ -1,6 +1,7 @@
-// Google Calendar calls for a stored refresh token. Client id/secret must be the
-// same OAuth client the desktop app used (MODUO_CALENDAR_GOOGLE_CLIENT_ID),
-// because refresh tokens are bound to that client.
+// Google Calendar calls for a stored refresh token. A refresh token is bound to
+// the OAuth client that issued it: the desktop client or the web one.
+// `_shared/google-token.ts` `refreshAny` tries each pair, so every desktop and web
+// read and write goes through the server.
 
 export type GoogleAuth = { accessToken: string; refreshToken: string; expiresAt: string | null };
 

@@ -29,7 +29,14 @@ export default defineConfig({
   projects: [
     {
       name: "e2e",
-      testIgnore: ["**/visual/**", "**/perf/**", "**/clips/**", "billing/**", "smoke/**"],
+      testIgnore: [
+        "**/visual/**",
+        "**/perf/**",
+        "**/clips/**",
+        "billing/**",
+        "smoke/**",
+        "parity/**",
+      ],
       // One spec at a time: every spec signs in as the same seed person in
       // the same workspace on the local stack, so parallel files read each
       // other's rows (a bell's newest notices, a project's order, the
@@ -58,6 +65,22 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         baseURL: APP_URL,
+      },
+    },
+    // The web half of the native parity check (specs/native-visual-parity.md,
+    // NV-2): every scene of parity/scenes.json, as the parity person on the
+    // local stack (`bun run parity:seed`), saved to .parity/web/<scene>.png.
+    // The window, clock and look come from scenes.json (parity/web.ts).
+    {
+      name: "parity",
+      testMatch: ["parity/**/*.spec.ts"],
+      timeout: 90_000,
+      workers: 1,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: APP_URL,
+        // A recipe step that finds nothing fails fast and leaves its page's tree.
+        actionTimeout: 15_000,
       },
     },
     // Tasks' welcome clips (TV-U17): frames of the real app, written to
@@ -94,7 +117,7 @@ export default defineConfig({
     : [
         // Playwright starts every entry whatever `--project` says, so each
         // server boots only when a project that needs it is part of the run.
-        ...(["e2e", "smoke", "perf", "clips"].some((name) => runsProject(name))
+        ...(["e2e", "smoke", "perf", "clips", "parity"].some((name) => runsProject(name))
           ? [
               {
                 // Rsbuild directly (not `bun run dev:web`): that script pins

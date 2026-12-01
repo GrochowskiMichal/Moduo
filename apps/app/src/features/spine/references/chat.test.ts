@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { createElement } from "react";
 
 import type { ChatChannel, ChatMessageRef } from "../../chat/model";
-import { conversationName, firstWords, messageConversation } from "./chat";
+import { conversationName, firstWords, messageConversation, messageFacts } from "./chat";
 import { ReferenceStoreProvider } from "./context";
 import { PRIVATE_ITEM_LABEL } from "./kinds";
 import { openReferenceFull } from "./open";
@@ -223,6 +223,21 @@ describe("a conversation reference", () => {
     const { store } = makeStore();
     show(store, "chat_channel", DM, "chip");
     await screen.findByRole("button", { name: /Sofia Reyes/ });
+  });
+});
+
+describe("a D.I.'s message reference (ANW-3)", () => {
+  it("names the D.I. alone with the round D.I. avatar in its person's colour", () => {
+    const row = messageRef({ authorKind: "api_key", authorLabel: "D.I. Sofia", diId: "di-1" });
+    const personOf = (id: string) =>
+      id === "u2" ? { name: "Sofia Ortiz", id: "u2", avatarUrl: "https://x/sofia.png" } : null;
+    const facts = messageFacts(row, { personOf, now: () => NOW }, "card", "#acme");
+    expect(facts.title).toBe("D.I. Sofia · Can you send the logo SVGs before Friday?");
+    expect(facts.lead).toEqual({
+      kind: "person",
+      person: { name: "D.I. Sofia", id: "u2", avatarUrl: null, di: true },
+    });
+    expect(facts.card?.overline?.text).toBe("D.I. Sofia · #acme");
   });
 });
 
