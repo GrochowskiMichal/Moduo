@@ -96,14 +96,32 @@ $$;
 --    (Defined after plan__subscriptions_of, which the backfill below reads.)
 CREATE OR REPLACE FUNCTION public.plan__members_read_only(p_workspace_id uuid)
 RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT EXISTS (
-    SELECT 1
-      FROM public.workspaces w
-      JOIN public.profiles p ON p.id = w.owner_id
-     WHERE w.id = p_workspace_id
-       AND public.plan_tier_rank(coalesce(p.plan_tier::text, 'free')) < public.plan_tier_rank('duo')
-       AND p.team_plan_since IS NOT NULL)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_lapsed boolean;
+  v_grant text;
+BEGIN
+  SELECT public.plan_tier_rank(coalesce(p.plan_tier::text, 'free')) < public.plan_tier_rank('duo')
+         AND p.team_plan_since IS NOT NULL
+    INTO v_lapsed
+    FROM public.workspaces w
+    JOIN public.profiles p ON p.id = w.owner_id
+   WHERE w.id = p_workspace_id;
+  IF NOT coalesce(v_lapsed, false) THEN
+    RETURN false;
+  END IF;
+  -- A dated plan grant (TX-9b) on the workspace keeps the plan on, read the
+  -- way chat__workspace_enabled reads it, when its function exists.
+  IF to_regprocedure('public.plan_grant_effective_tier(uuid)') IS NULL THEN
+    RETURN true;
+  END IF;
+  BEGIN
+    v_grant := public.plan_grant_effective_tier(p_workspace_id)::text;
+  EXCEPTION WHEN OTHERS THEN
+    RETURN true;
+  END;
+  RETURN public.plan_tier_rank(v_grant) < public.plan_tier_rank('duo');
+END;
 $$;
 
 -- Existing people whose plan is, or was, Duo or Team (as far as the mirror

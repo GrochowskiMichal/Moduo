@@ -215,6 +215,19 @@ BEGIN
                     WHERE workspace_id = test.id('W') AND user_id = test.id('O')),
     'when T''s Team ends, the outgoing owner reads only like any member');
 
+  -- A dated plan grant on the workspace (TX-9b's function; a stub here when it
+  -- isn't there yet) keeps the plan on, as chat reads it.
+  PERFORM test.ok(NOT test.writes('W', 'M'), 'setup: W''s members read only after T''s Team ends');
+  IF to_regprocedure('public.plan_grant_effective_tier(uuid)') IS NULL THEN
+    EXECUTE format($f$CREATE FUNCTION public.plan_grant_effective_tier(p_workspace_id uuid) RETURNS text
+      LANGUAGE sql STABLE AS $b$ SELECT 'team'::text WHERE p_workspace_id = %L::uuid $b$ $f$, test.id('W'));
+    PERFORM public.plan__reresolve_members(test.id('W'), NULL);
+    PERFORM test.ok(test.writes('W', 'M'), 'a Team grant on the workspace lets members write');
+    DROP FUNCTION public.plan_grant_effective_tier(uuid);
+    PERFORM public.plan__reresolve_members(test.id('W'), NULL);
+    PERFORM test.ok(NOT test.writes('W', 'M'), 'and without it they read only again');
+  END IF;
+
   -- A Team trial switched to Pro in place (create-checkout-session updates the
   -- subscription's price): the Team still counts once it was on Team.
   PERFORM test.sub('sub_db_test_s_trial', 'S', 'team', 'trialing', 'auto_trial', 3);
