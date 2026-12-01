@@ -13,6 +13,27 @@ import type { ModuoRuntime } from "../../lib/runtime.types";
 import { useChatStore } from "../chat/store/react";
 import { useAnw } from "./use-anw";
 
+/**
+ * The same signal for every proposal in the workspace (ANW-10's dashed
+ * blocks): a proposed new event's message has no item, so any proposal
+ * message moving re-reads.
+ */
+export function useAnyProposalWatch(
+  runtime: ModuoRuntime | null,
+  userId: string | null,
+  workspaceId: string | null,
+): ProposalWatch | undefined {
+  const { enabled } = useAnw();
+  const store = useChatStore(runtime?.chat ? runtime : null, userId, workspaceId, enabled);
+  return useMemo(() => {
+    if (!store) return undefined;
+    return (onChange: () => void) =>
+      store.onLiveMessage((row) => {
+        if (!row || row.anwRefType === "proposal") onChange();
+      });
+  }, [store]);
+}
+
 /** Calls `onChange` when the item's proposals may have moved; returns the stop. */
 export type ProposalWatch = (onChange: () => void) => () => void;
 
