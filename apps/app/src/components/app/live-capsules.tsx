@@ -11,7 +11,7 @@
 // first opens, so the app's first load stays small.
 
 import { CloudOff, Coffee, type LucideIcon, Pause, RefreshCw, Timer } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 
 import { formatAwaySpan } from "../../features/focus/away-copy";
 import { type FocusTimerView, useFocusTimer } from "../../features/focus/timer";
@@ -30,11 +30,11 @@ import { cn } from "../../lib/utils";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { LiveCard, OfflineLiveCard } from "./live-card";
 
-// The cards render only while open: their code loads the first time one does.
-const OfflineCardLive = lazy(() =>
-  import("./live-cards").then((m) => ({ default: m.OfflineLiveCard })),
-);
+// The Focus and Soundspace cards render only while open: their code loads
+// the first time one does, or as soon as something is live (preloaded below).
+// The Offline card is in the main bundle (live-card.tsx): it must open offline.
 const FocusCardLive = lazy(() =>
   import("./live-cards").then((m) => ({ default: m.FocusCardLive })),
 );
@@ -151,11 +151,10 @@ export function LiveCapsuleRow({
 }) {
   if (items.length === 0) return null;
   return (
-    <div
+    <fieldset
       data-slot="live"
-      role="group"
       aria-label="Live"
-      className="flex min-w-0 items-center gap-1.5"
+      className="m-0 flex min-w-0 items-center gap-1.5 border-0 p-0"
     >
       {items.map(({ capsule, card }) => (
         <Popover
@@ -176,7 +175,7 @@ export function LiveCapsuleRow({
           </PopoverContent>
         </Popover>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -202,6 +201,34 @@ export function focusInputOf(timer: FocusTimerView, awaySpan: string | null): Fo
 export function soundspaceInputOf(pb: PlaybackSnapshot): SoundspaceInput | null {
   if (!pb.ownerId || !pb.scene || voiceCount(pb.scene) === 0) return null;
   return { mixName: pb.scene.mixName, playing: pb.playing };
+}
+
+/** A card whose code couldn't load (offline, a chunk gone) says so in place. */
+class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <LiveCard
+        head={{
+          title: "Couldn't open this",
+          meta: "Try again when you're back online.",
+          progress: null,
+        }}
+      />
+    );
+  }
+}
+
+function LazyCard({ children }: { children: ReactNode }) {
+  return (
+    <CardBoundary>
+      <Suspense fallback={null}>{children}</Suspense>
+    </CardBoundary>
+  );
 }
 
 /**
@@ -234,25 +261,33 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
     soundspace: soundspaceInputOf(pb),
   });
 
+  // A capsule that went while its card was open leaves no open card behind:
+  // it would pop open by itself the next time that thing goes live.
+  if (open && !capsules.some((c) => c.kind === open)) setOpen(null);
+
+  // Something is live: fetch the cards' code now, while the network is there.
+  const anyLive = capsules.length > 0;
+  useEffect(() => {
+    if (anyLive) void import("./live-cards");
+  }, [anyLive]);
+
   const cardOf = (kind: LiveKind): ReactNode => {
     switch (kind) {
       case "offline":
         return offline ? (
-          <Suspense fallback={null}>
-            <OfflineCardLive input={offline} onTryNow={() => void store?.reload()} />
-          </Suspense>
+          <OfflineLiveCard input={offline} onTryNow={() => void store?.reload()} />
         ) : null;
       case "focus":
         return (
-          <Suspense fallback={null}>
+          <LazyCard>
             <FocusCardLive timer={timer} store={store} snap={snap} close={close} />
-          </Suspense>
+          </LazyCard>
         );
       case "soundspace":
         return (
-          <Suspense fallback={null}>
+          <LazyCard>
             <SoundspaceCardLive pb={pb} />
-          </Suspense>
+          </LazyCard>
         );
       default:
         return null;

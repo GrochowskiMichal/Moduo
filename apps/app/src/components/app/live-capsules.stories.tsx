@@ -4,7 +4,8 @@ import { useState } from "react";
 import { liveCapsules, type LiveKind } from "../../features/live/live-model";
 import type { FocusInput, OfflineInput, SoundspaceInput } from "../../features/live/live-words";
 import { LiveCapsuleRow, type LiveItem } from "./live-capsules";
-import { FocusLiveCard, OfflineLiveCard, SoundspaceLiveCard } from "./live-cards";
+import { OfflineLiveCard } from "./live-card";
+import { FocusLiveCard, SoundspaceLiveCard } from "./live-cards";
 
 // Live in the bottom bar's centre (LC-1): every kind this block ships, compact
 // beside a mode, and each card. Plain data, no engines: the designer's

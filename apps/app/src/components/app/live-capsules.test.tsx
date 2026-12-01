@@ -10,13 +10,19 @@ import {
   registerFocusFlushSink,
   startFocus,
   stopFocus,
+  useFocusSession,
 } from "../../features/focus/engine";
+import { FocusAwayPrompt } from "../../features/focus/ui/away-prompt";
 import type { LiveCapsule, LiveKind } from "../../features/live/live-model";
+import { makeTask } from "../../features/tasks/helpers";
+import type { Task, TaskQueueEntry } from "../../features/tasks/model";
+import { EMPTY_SNAPSHOT, type StoreSnapshot } from "../../lib/sync/store";
 import { TooltipProvider } from "../ui/tooltip";
 import { clearBottomBarMode, setBottomBarMode } from "./bottom-bar-mode";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { LiveCapsuleRow, LiveCapsules, type LiveItem } from "./live-capsules";
-import { OfflineLiveCard } from "./live-cards";
+import { OfflineLiveCard } from "./live-card";
+import { doneAndNext } from "./live-cards";
 
 const h = rs.hoisted(() => ({
   navigate: rs.fn(),
@@ -159,6 +165,30 @@ describe("Live capsules (AC1, AC4)", () => {
     expect(document.querySelector('[data-live-card="offline"]')).toBeNull();
   });
 
+  it("Try now asks the store again", () => {
+    const tryNow = rs.fn();
+    render(
+      <OfflineLiveCard input={{ offline: true, pending: 0, syncError: null }} onTryNow={tryNow} />,
+    );
+    screen.getByText("Your tasks show the copy on this device until you're back.");
+    fireEvent.click(screen.getByRole("button", { name: "Try now" }));
+    expect(tryNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("a card whose capsule went doesn't open by itself when it comes back", async () => {
+    renderBar();
+    startOn("Write spec");
+    await openCard(screen.getByRole("button", { name: /^Focus on Write spec/ }));
+    expect(document.querySelector('[data-live-card="focus"]')).not.toBeNull();
+    act(() => {
+      stopFocus();
+    });
+    expect(document.querySelector('[data-live="focus"]')).toBeNull();
+    startOn("Write spec");
+    expect(document.querySelector('[data-live="focus"]')).not.toBeNull();
+    expect(document.querySelector('[data-live-card="focus"]')).toBeNull();
+  });
+
   it("compact beside a mode", async () => {
     setBottomBarMode({
       id: "test-mode",
@@ -248,6 +278,22 @@ describe("the Focus capsule (AC2, AC4; the old top-bar timer's cases)", () => {
     expect(screen.getByRole("button", { name: /^Focus on Write spec/ })).not.toBeNull();
   });
 
+  it("leaves the away question to the Focus view while it's asking (asked once)", () => {
+    render(
+      <TooltipProvider>
+        <LiveCapsules />
+        <AwayOnFocusView />
+      </TooltipProvider>,
+    );
+    startOn("Write spec");
+    act(() => {
+      rs.setSystemTime(Date.now() + 10 * 60_000);
+      rs.advanceTimersByTime(1000);
+    });
+    expect(screen.queryByRole("button", { name: /^You were away/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Focus on Write spec/ })).not.toBeNull();
+  });
+
   it("after Stop keeps unsaved time visible until the retry lands (F1-7)", async () => {
     registerFocusFlushSink("ws-1", () => Promise.resolve(false)); // saves fail
     renderBar();
@@ -258,5 +304,67 @@ describe("the Focus capsule (AC2, AC4; the old top-bar timer's cases)", () => {
     });
     const unsaved = screen.getByRole("button", { name: /^Focus time not saved yet/ });
     expect(unsaved.textContent).toBe("Focus time not saved yet");
+  });
+});
+
+/** Stands in for the Focus view's Now card, which shows the full prompt. */
+function AwayOnFocusView() {
+  const session = useFocusSession();
+  return session.away ? <FocusAwayPrompt away={session.away} /> : null;
+}
+
+describe("Done, next (AC4)", () => {
+  const task = (id: string, over: Partial<Task> = {}): Task => ({
+    ...makeTask({ workspaceId: "ws-1", bucketId: "b1", title: `Task ${id}`, position: id }),
+    id,
+    ...over,
+  });
+  const entry = (taskId: string, position: string, userId = "u1"): TaskQueueEntry => ({
+    id: `q-${taskId}-${userId}`,
+    workspaceId: "ws-1",
+    userId,
+    taskId,
+    position,
+    queuedAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+  });
+  const snapOf = (tasks: Task[], queue: TaskQueueEntry[], over: Partial<StoreSnapshot> = {}) =>
+    ({
+      ...EMPTY_SNAPSHOT,
+      loaded: true,
+      bundle: { ...EMPTY_SNAPSHOT.bundle, tasks },
+      queue,
+      ...over,
+    }) as StoreSnapshot;
+
+  it("names the task after the session's in my line-up, skipping waits and unsaved ones", () => {
+    const tasks = [task("a"), task("b"), task("tmp-c"), task("d"), task("e")];
+    const queue = [
+      entry("a", "1"),
+      entry("b", "2"),
+      entry("tmp-c", "3"),
+      entry("d", "4"),
+      entry("e", "0", "someone-else"),
+    ];
+    const plan = doneAndNext(snapOf(tasks, queue), "u1", "a");
+    expect(plan?.task.id).toBe("a");
+    expect(plan?.next?.id).toBe("b");
+    expect(plan?.lineup).toEqual(["a", "b", "tmp-c", "d"]);
+
+    // b waits on someone (In flight), tmp-c isn't saved yet: d is next.
+    const waiting = snapOf(tasks, queue, {
+      waiting: [{ taskId: "b" }] as StoreSnapshot["waiting"],
+    });
+    expect(doneAndNext(waiting, "u1", "a")?.next?.id).toBe("d");
+
+    // The last one: Done ends the session.
+    expect(doneAndNext(snapOf(tasks, [entry("a", "1")]), "u1", "a")?.next).toBeNull();
+  });
+
+  it("offers nothing for a closed, missing or not yet loaded task", () => {
+    const queue = [entry("a", "1")];
+    expect(doneAndNext(snapOf([task("a", { status: "done" })], queue), "u1", "a")).toBeNull();
+    expect(doneAndNext(snapOf([], queue), "u1", "a")).toBeNull();
+    expect(doneAndNext(snapOf([task("a")], queue, { loaded: false }), "u1", "a")).toBeNull();
   });
 });

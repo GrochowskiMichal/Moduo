@@ -4,36 +4,27 @@
 
 import { isOpenTask } from "@contracts/vocabularies";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  Check,
-  ExternalLink,
-  type LucideIcon,
-  Pause,
-  Play,
-  RefreshCw,
-  SkipForward,
-} from "lucide-react";
+import { Check, ExternalLink, Pause, Play, SkipForward } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import { formatAwaySpan } from "../../features/focus/away-copy";
-import { type FocusTimerView, toggleFocusPause } from "../../features/focus/timer";
+import { type FocusTimerView, takeOverFocus, toggleFocusPause } from "../../features/focus/timer";
 import { FocusAwayPrompt, useFullAwayPromptShown } from "../../features/focus/ui/away-prompt";
 import { requestFocusView } from "../../features/focus/view-request";
 import {
   focusCard,
   type FocusInput,
-  type LiveCardHead,
-  offlineCard,
-  type OfflineInput,
   soundspaceCard,
   type SoundspaceInput,
 } from "../../features/live/live-words";
 import { nextMixScene } from "../../features/soundspace/model";
 import {
+  getSoundspaceSnapshot,
   pauseSoundspace,
   type PlaybackSnapshot,
   playSoundspace,
+  syncSoundspace,
 } from "../../features/soundspace/store";
 import { finishOutsideTasks } from "../../features/tasks/check-off";
 import { focusLineup } from "../../features/tasks/focus-screen";
@@ -41,82 +32,13 @@ import type { Task } from "../../features/tasks/model";
 import { queueEntriesOf } from "../../features/tasks/queue";
 import type { StoreSnapshot, WorkspaceStore } from "../../lib/sync/store";
 import { undoToast } from "../../lib/undo-toast";
-import { cn } from "../../lib/utils";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { Progress } from "../ui/progress";
 import { focusInputOf, soundspaceInputOf } from "./live-capsules";
-
-// ── The card ──────────────────────────────────────────────────────────────────
-
-/** A card's head: the thing's name, one quiet meta line, a thin progress line. */
-export function LiveCard({ head, children }: { head: LiveCardHead; children?: ReactNode }) {
-  return (
-    <div className="flex flex-col">
-      <div className="px-2 pt-2 pb-1.5">
-        <div className="truncate text-sm font-medium text-foreground">{head.title}</div>
-        <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">{head.meta}</div>
-      </div>
-      {head.progress ? (
-        <Progress
-          size="sm"
-          value={head.progress.value}
-          max={head.progress.max}
-          label="Time through this block"
-          className="mx-2 mt-1 mb-2 w-auto"
-        />
-      ) : null}
-      {children}
-    </div>
-  );
-}
-
-/** One menu row inside a card (the floating surface's row recipe). */
-export function LiveCardRow({
-  icon: Glyph,
-  onSelect,
-  disabled,
-  children,
-}: {
-  icon: LucideIcon;
-  onSelect: () => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      disabled={disabled}
-      className={cn(
-        "flex w-full min-w-0 items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm text-popover-foreground",
-        "transition-colors duration-(--motion-fade) ease-(--ease-out) outline-none hover:bg-state-active focus-visible:bg-state-active",
-        "disabled:pointer-events-none disabled:opacity-50",
-      )}
-    >
-      <Glyph aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate">{children}</span>
-    </button>
-  );
-}
+import { LiveCard, LiveCardRow } from "./live-card";
 
 // ── The cards, presentational ─────────────────────────────────────────────────
-
-export function OfflineLiveCard({
-  input,
-  onTryNow,
-}: {
-  input: OfflineInput;
-  onTryNow: () => void;
-}) {
-  return (
-    <LiveCard head={offlineCard(input)}>
-      <LiveCardRow icon={RefreshCw} onSelect={onTryNow}>
-        Try now
-      </LiveCardRow>
-    </LiveCard>
-  );
-}
 
 export function FocusLiveCard({
   input,
@@ -141,17 +63,32 @@ export function FocusLiveCard({
       Open in Focus
     </LiveCardRow>
   );
-  if (!input.active) return <LiveCard head={focusCard(input)}>{open}</LiveCard>;
+  const head = focusCard(input);
+  const line = head.progress ? (
+    <Progress
+      size="sm"
+      value={head.progress.value}
+      max={head.progress.max}
+      label="Time through this block"
+      className="mx-2 mt-1 mb-2 w-auto"
+    />
+  ) : null;
+  if (!input.active)
+    return (
+      <LiveCard head={head} progress={line}>
+        {open}
+      </LiveCard>
+    );
   if (away) {
     return (
-      <LiveCard head={focusCard(input)}>
+      <LiveCard head={head} progress={line}>
         <div className="px-2 pb-1">{away}</div>
         {open}
       </LiveCard>
     );
   }
   return (
-    <LiveCard head={focusCard(input)}>
+    <LiveCard head={head} progress={line}>
       <LiveCardRow icon={input.running ? Pause : Play} onSelect={onToggle}>
         {input.running ? "Pause" : "Resume"}
       </LiveCardRow>
@@ -189,7 +126,7 @@ export function SoundspaceLiveCard({
 // ── The cards, live ──────────────────────────────────────────────────────────
 
 /** The task after the session's in my line-up, and the session's own task (open, saved). */
-function doneAndNext(
+export function doneAndNext(
   snap: StoreSnapshot,
   userId: string | null,
   taskId: string,
@@ -239,6 +176,9 @@ export function FocusCardLive({
     plan && store && runtime && selectedWorkspaceId
       ? () => {
           close();
+          // Run on another device: take it over first (as Pause does), so this
+          // device's run follower moves it on and counts it done.
+          if (timer.elsewhere) takeOverFocus();
           void finishOutsideTasks({
             store,
             tasks: runtime.tasks,
@@ -276,7 +216,14 @@ export function SoundspaceCardLive({ pb }: { pb: PlaybackSnapshot }) {
         const next = nextMixScene(scene);
         playSoundspace(ownerId, next);
         undoToast(`Playing ${next.mixName ?? "Soundspace"}`, {
-          onUndo: () => playSoundspace(ownerId, scene),
+          onUndo: () => {
+            // Only while that mix is still the one loaded here; playing or
+            // paused stays as it is now.
+            const now = getSoundspaceSnapshot();
+            if (now.ownerId !== ownerId || now.scene !== next) return;
+            if (now.playing) playSoundspace(ownerId, scene);
+            else syncSoundspace(ownerId, scene);
+          },
         });
       }}
     />

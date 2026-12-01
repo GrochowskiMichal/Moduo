@@ -99,10 +99,18 @@ export function useSoundspaceScene({
 
   // The bar's Live card can switch the playing space (Next mix, LC-1): a
   // widget that owns it follows and saves the change. Its own edits hand the
-  // store this same scene, so they never come back here.
+  // store this same scene, so they never come back here. Switched while this
+  // widget wasn't on screen, it opened on the playing scene: saved once here.
   const live = owns ? playback.scene : null;
+  const configAtMount = useRef<Record<string, unknown> | null>(widget.config);
   useEffect(() => {
-    if (!live || live === sceneRef.current) return;
+    const saved = configAtMount.current;
+    configAtMount.current = null;
+    if (!live) return;
+    const unsaved =
+      saved !== null &&
+      JSON.stringify(sceneToConfig(live)) !== JSON.stringify(sceneToConfig(sceneFromConfig(saved)));
+    if (live === sceneRef.current && !unsaved) return;
     sceneRef.current = live;
     setScene(live);
     setSelected(null);
