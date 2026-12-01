@@ -29,6 +29,10 @@
 -- refuses to run on an older body.
 -- Verified on the local stack by supabase/tests/trial_per_answer.test.sql.
 
+-- Fail fast instead of queueing the app behind this migration's table locks
+-- (workspaces' new column, the triggers on profiles, workspaces and members).
+SET LOCAL lock_timeout = '5s';
+
 DO $do$
 BEGIN
   IF position('plan__caller_may_ask_about' IN (
