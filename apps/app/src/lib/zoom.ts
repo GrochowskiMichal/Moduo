@@ -97,15 +97,20 @@ function ensureLoaded(): void {
   if (loaded) return;
   loaded = true;
   level = readStored();
-  confirmed = level;
+  // The webview starts at 100%: the stored level counts only once it took it.
+  confirmed = DEFAULT_ZOOM;
 }
 
 function notify(): void {
   for (const listener of listeners) listener();
 }
 
-/** Ask the webview for `value`. A refusal (a shell without the zoom permission) rolls back. */
-function apply(value: ZoomPercent): Promise<void> {
+/**
+ * Ask the webview for `value`. A refusal (a shell without the zoom permission)
+ * rolls the shown level back to what the webview has. A key press also puts the
+ * stored level back; a refused launch keeps it, for a shell that can zoom.
+ */
+function apply(value: ZoomPercent, { atLaunch = false } = {}): Promise<void> {
   queue = queue.then(async () => {
     try {
       await applier(value / 100);
@@ -115,7 +120,7 @@ function apply(value: ZoomPercent): Promise<void> {
       // Only roll back if nothing newer has been asked for since.
       if (level === value && level !== confirmed) {
         level = confirmed;
-        writeStored(level);
+        if (!atLaunch) writeStored(level);
         notify();
       }
     }
@@ -184,7 +189,7 @@ export function subscribeZoom(listener: () => void): () => void {
 export function startZoom(): Promise<void> {
   if (!enabled()) return Promise.resolve();
   ensureLoaded();
-  return apply(level);
+  return apply(level, { atLaunch: true });
 }
 
 export interface UseZoom {

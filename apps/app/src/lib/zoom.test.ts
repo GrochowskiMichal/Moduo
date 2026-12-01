@@ -150,6 +150,21 @@ describe("zoom.ts · steps, limits, persistence", () => {
     expect(store.data.has(ZOOM_STORAGE_KEY)).toBe(false);
   });
 
+  it("shows 100% when the webview refuses at launch, keeping the stored level", async () => {
+    desktop({ [ZOOM_STORAGE_KEY]: "150" }, async () => {
+      throw new Error("not allowed");
+    });
+    const original = console.error;
+    console.error = () => {};
+    try {
+      await startZoom();
+    } finally {
+      console.error = original;
+    }
+    expect(getZoom()).toBe(100);
+    expect(store.data.get(ZOOM_STORAGE_KEY)).toBe("150");
+  });
+
   it("does nothing in a browser: the browser zooms", async () => {
     applied = [];
     store = memoryStorage({ [ZOOM_STORAGE_KEY]: "150" });

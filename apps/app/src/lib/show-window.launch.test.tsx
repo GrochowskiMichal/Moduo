@@ -4,12 +4,13 @@
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, renderHook } from "@testing-library/react";
 
-const h = rs.hoisted(() => ({ log: [] as string[] }));
+const h = rs.hoisted(() => ({ log: [] as string[], rejectZoom: false }));
 
 rs.mock("./runtime", () => ({ isTauriRuntime: () => true }));
 rs.mock("./zoom", () => ({
   startZoom: async () => {
     await Promise.resolve();
+    if (h.rejectZoom) throw new Error("refused");
     h.log.push("zoom");
   },
 }));
@@ -48,6 +49,17 @@ describe("useShowWindowAfterFirstCommit · launch order", () => {
     expect(h.log).toHaveLength(3);
     expect(h.log[2]).toBe("show");
     expect([...h.log].sort()).toEqual(["background", "show", "zoom"]);
+  });
+
+  it("shows the window even when a start rejects", async () => {
+    h.rejectZoom = true;
+    try {
+      renderHook(() => useShowWindowAfterFirstCommit());
+      await settle();
+      expect(h.log).toContain("show");
+    } finally {
+      h.rejectZoom = false;
+    }
   });
 
   it("still sets them after a bundle reload, without showing the window", async () => {

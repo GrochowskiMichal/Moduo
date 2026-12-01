@@ -31,9 +31,9 @@ describe("startWindowBackground", () => {
     await startWindowBackground();
     expect(h.sets).toEqual(["#f5f5f4"]);
 
-    // Two quick flips: the last one is the colour that stays.
+    // Two flips with both sets in flight: they land in order, the last one stays.
     meta.content = "#0b0b0b";
-    await flush();
+    await Promise.resolve();
     meta.content = "#000000";
     await flush();
     expect(h.sets).toEqual(["#f5f5f4", "#0b0b0b", "#000000"]);
