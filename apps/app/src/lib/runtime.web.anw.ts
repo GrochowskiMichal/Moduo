@@ -6,6 +6,7 @@
 
 import {
   type AnwLeaseEntityType,
+  isAnwWakeReason,
   normalizeAnwProposalState,
   normalizeAnwQuestionState,
   normalizeAnwTopicType,
@@ -17,8 +18,11 @@ import type {
   AnwProposal,
   AnwQuestion,
   AnwRuntime,
+  AnwWorkspaceState,
   CalendarProposal,
   DelegatedIdentity,
+  DiHandsOff,
+  DiLimits,
   DiMandate,
   ItemLease,
   ItemProposal,
@@ -490,6 +494,42 @@ export const webAnw: AnwRuntime = {
       };
     },
   },
+  handsOff: {
+    async get(diId) {
+      return handsOffFromJson(await runRpc(db().rpc("anw_di_hands_off", { p_di_id: diId })));
+    },
+    async setHandsOff(diId, on) {
+      return handsOffFromJson(
+        await runRpc(db().rpc("anw_op_di_set_hands_off", { p_di_id: diId, p_on: on })),
+      );
+    },
+    async setLimits(diId, patch) {
+      return handsOffFromJson(
+        await runRpc(
+          db().rpc("anw_op_di_set_settings", { p_di_id: diId, p_settings: limitsToJson(patch) }),
+        ),
+      );
+    },
+    async workspaceState(workspaceId) {
+      return workspaceStateFromJson(
+        await runRpc(db().rpc("anw_workspace_state_get", { p_workspace_id: workspaceId })),
+      );
+    },
+    async setLeaseMinutes(workspaceId, minutes) {
+      return workspaceStateFromJson(
+        await runRpc(
+          db().rpc("anw_op_set_lease_minutes", { p_workspace_id: workspaceId, p_minutes: minutes }),
+        ),
+      );
+    },
+    async pauseAll(workspaceId, paused) {
+      return workspaceStateFromJson(
+        await runRpc(
+          db().rpc("anw_op_pause_all", { p_workspace_id: workspaceId, p_paused: paused }),
+        ),
+      );
+    },
+  },
   cloud: {
     async status(diId) {
       const row = (await runRpc(db().rpc("anw_cloud_trigger_status", { p_di_id: diId }))) as {
@@ -520,6 +560,80 @@ export const webAnw: AnwRuntime = {
 
 let runnerFeedSeq = 0;
 
+/** DiLimits' fields by their settings keys (spec decision 27). */
+const LIMIT_KEYS: Record<keyof DiLimits, string> = {
+  scheduleMinutes: "schedule_minutes",
+  summaryAt: "summary_at",
+  maxWakesPerHour: "max_wakes_per_hour",
+  maxSessionsPerDay: "max_sessions_per_day",
+  maxThreadTurns: "max_thread_turns",
+  runTimeoutMinutes: "run_timeout_minutes",
+  cloudRunsPerDay: "cloud_runs_per_day",
+  cloudMinGapMinutes: "cloud_min_gap_minutes",
+};
+
+/** The defaults of delegated_identities.settings, for a key the row lacks. */
+export const DEFAULT_LIMITS: DiLimits = {
+  scheduleMinutes: 15,
+  summaryAt: "08:00",
+  maxWakesPerHour: 8,
+  maxSessionsPerDay: 100,
+  maxThreadTurns: 20,
+  runTimeoutMinutes: 20,
+  cloudRunsPerDay: 10,
+  cloudMinGapMinutes: 15,
+};
+
+/** A limits patch as the settings object anw_op_di_set_settings merges. */
+export function limitsToJson(patch: Partial<DiLimits>): Record<string, unknown> {
+  return Object.fromEntries(
+    (Object.keys(patch) as (keyof DiLimits)[]).map((k) => [LIMIT_KEYS[k], patch[k]]),
+  );
+}
+
+/** Hands-off state from anw_di_hands_off and the set ops' JSON (lax). */
+export function handsOffFromJson(data: unknown): DiHandsOff {
+  const o = objectOr(data);
+  const s = objectOr(o.settings);
+  const limits = { ...DEFAULT_LIMITS };
+  for (const [field, key] of Object.entries(LIMIT_KEYS) as [keyof DiLimits, string][]) {
+    const v = s[key];
+    if (field === "summaryAt") {
+      if (typeof v === "string") limits.summaryAt = v;
+    } else if (typeof v === "number" && Number.isInteger(v)) {
+      limits[field] = v;
+    }
+  }
+  return {
+    handsOff: o.hands_off === true,
+    playbookNoteId: strOrNull(o.playbook_note_id),
+    limits,
+  };
+}
+
+/** The workspace's ANW state from anw_workspace_state_get's JSON (lax). */
+export function workspaceStateFromJson(data: unknown): AnwWorkspaceState {
+  const o = objectOr(data);
+  return {
+    leaseMinutes: typeof o.lease_minutes === "number" ? o.lease_minutes : 15,
+    pausedAllAt: strOrNull(o.paused_all_at),
+    canAdmin: o.can_admin === true,
+  };
+}
+
+const POLICY_RANK = { answer: 0, propose: 1, act: 2 } as const;
+
+/** The narrowest rule among the wake's messages from others; null when all are its person's. */
+function othersPolicyOf(messages: unknown): "answer" | "propose" | "act" | null {
+  let best: "answer" | "propose" | "act" | null = null;
+  for (const m of rowsOf(messages)) {
+    const p = m.policy;
+    if (p !== "answer" && p !== "propose" && p !== "act") continue;
+    if (best === null || POLICY_RANK[p] < POLICY_RANK[best]) best = p;
+  }
+  return best;
+}
+
 /** A claim from `anw_op_wake_claim`'s JSON; null for nothing (or anything unusable). */
 export function wakeClaimFromJson(data: unknown): WakeClaim | null {
   if (!data || typeof data !== "object") return null;
@@ -541,6 +655,11 @@ export function wakeClaimFromJson(data: unknown): WakeClaim | null {
     resumeSessionId: strOrNull(o.resume_session_id),
     timeoutMinutes: Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 20,
     fromPrincipal: o.from_principal === true,
+    reason: isAnwWakeReason(o.reason) ? o.reason : undefined,
+    handsOff: o.hands_off === true,
+    playbook: strOrNull(o.playbook),
+    playbookNoteId: strOrNull(o.playbook_note_id),
+    othersPolicy: othersPolicyOf(o.messages),
   };
 }
 

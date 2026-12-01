@@ -3,6 +3,8 @@ import type {
   AnwProposalState,
   AnwQuestionState,
   AnwTopicType,
+  AnwWakePolicy,
+  AnwWakeReason,
   DiMandateLevel,
   DiRequestPolicy,
   DiState,
@@ -153,6 +155,57 @@ export type WakeClaim = {
   timeoutMinutes: number;
   /** Every message is the person's own instruction: only then the project folder. */
   fromPrincipal: boolean;
+  /** Why it woke (ANW-19: also its own schedule and daily summary). */
+  reason?: AnwWakeReason;
+  handsOff?: boolean;
+  /** The D.I.'s playbook note's text (its template until the person writes one); null when none. */
+  playbook?: string | null;
+  playbookNoteId?: string | null;
+  /** The narrowest rule among others' messages in the wake; null when all are the person's. */
+  othersPolicy?: Exclude<AnwWakePolicy, "instruction"> | null;
+};
+
+/** A D.I.'s hands-off limits (ANW-19, spec decision 27), each range-checked on the server. */
+export type DiLimits = {
+  scheduleMinutes: number;
+  /** "HH:MM", in the person's time zone. */
+  summaryAt: string;
+  maxWakesPerHour: number;
+  maxSessionsPerDay: number;
+  maxThreadTurns: number;
+  runTimeoutMinutes: number;
+  cloudRunsPerDay: number;
+  cloudMinGapMinutes: number;
+};
+
+/** My D.I.'s hands-off state (`anw_di_hands_off`). */
+export type DiHandsOff = {
+  handsOff: boolean;
+  playbookNoteId: string | null;
+  limits: DiLimits;
+};
+
+/** The workspace's ANW state (`anw_workspace_state_get`): any member reads it. */
+export type AnwWorkspaceState = {
+  leaseMinutes: number;
+  /** When an owner or admin paused every D.I.; null while not paused. */
+  pausedAllAt: string | null;
+  /** The caller is an owner or admin, who may change these. */
+  canAdmin: boolean;
+};
+
+/** Hands-off mode's calls (ANW-19). */
+export type AnwHandsOffRuntime = {
+  get(diId: string): Promise<DiHandsOff>;
+  /** Turning it on the first time creates the playbook note. */
+  setHandsOff(diId: string, on: boolean): Promise<DiHandsOff>;
+  /** Changes the named limits; the server refuses one out of range. */
+  setLimits(diId: string, patch: Partial<DiLimits>): Promise<DiHandsOff>;
+  workspaceState(workspaceId: string): Promise<AnwWorkspaceState>;
+  /** Owners and admins only. */
+  setLeaseMinutes(workspaceId: string, minutes: number): Promise<AnwWorkspaceState>;
+  /** Owners and admins only: stops every D.I. at once, or lets them go on. */
+  pauseAll(workspaceId: string, paused: boolean): Promise<AnwWorkspaceState>;
 };
 
 /** A change the runner watches for (ANW-16): a wake to claim, or a run's new state. */
@@ -304,6 +357,8 @@ export type AnwRuntime = {
   cloud?: AnwCloudRuntime;
   /** The desktop runner's server calls (ANW-16). */
   runner?: AnwRunnerRuntime;
+  /** Hands-off mode and limits (ANW-19); absent where the runtime has none. */
+  handsOff?: AnwHandsOffRuntime;
   /** The Board widget's groups for the caller (ANW-12, anw_board); throws while ANW is off. */
   board(workspaceId: string): Promise<AnwBoard>;
   /**

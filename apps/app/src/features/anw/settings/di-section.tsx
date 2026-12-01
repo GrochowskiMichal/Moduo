@@ -37,6 +37,7 @@ import { useWorkspace } from "../../../providers/workspace-provider";
 import { SettingsSectionShell } from "../../settings/sections/section-shell";
 import type { WorkspaceMember } from "../../workspaces/types";
 import { CloudFallback } from "./cloud-fallback";
+import { HandsOffGroup } from "./hands-off";
 import { RunOnThisComputer } from "./run-on-this-computer";
 
 /** The mandate a new D.I. starts with: Pencil for Tasks and Calendar, Watch for the rest. */
@@ -242,6 +243,13 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
       {mine && anw.cloud ? (
         <CloudFallback cloud={anw.cloud} diId={mine.id} diName={mine.name} />
       ) : null}
+
+      <HandsOffGroup
+        handsOff={anw.handsOff}
+        mine={mine}
+        listed={dis !== null}
+        workspaceId={workspaceId}
+      />
 
       {others.length > 0 ? (
         <section className="flex flex-col gap-2">
