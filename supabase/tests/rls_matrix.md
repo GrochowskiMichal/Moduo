@@ -663,10 +663,14 @@ What the probe calls but can't get past argument checks, even as the owner (ids 
 
 ```text unreached
 anw_op_di_create
+anw_op_di_set_settings
 anw_op_propose
 anw_op_run_finish
 anw_op_run_progress
 anw_op_run_session
+anw_op_run_take_over
+anw_op_run_terminal_closed
+anw_op_set_lease_minutes
 anw_proposal
 anw_question
 areas_op_move
