@@ -119,6 +119,8 @@ BEGIN
       WHEN v_n = 'subject_type' THEN 'member'
       WHEN v_n = 'relation_kind' THEN 'references'
       WHEN v_n = 'origin' THEN 'manual'
+      -- A D.I.'s Requests from others (anw_op_di_set_requests): its vocabulary.
+      WHEN v_n = 'requests' THEN 'answer'
       WHEN v_n IN ('body', 'title', 'name', 'note', 'topic', 'markdown', 'label') THEN 'HV16 probe'
       ELSE 'hv16' END);
   ELSIF p_type = 'jsonb'::regtype AND v_n = 'mandate' THEN

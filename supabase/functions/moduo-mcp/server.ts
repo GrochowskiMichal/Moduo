@@ -89,8 +89,11 @@ export const CORS_HEADERS = {
 export type ConnectorDeps = {
   /** Service-role client for the key lookup and the workspace name. */
   admin: SupabaseClient;
-  /** A service-role client carrying the x-moduo-key-id actor header. */
-  keyClient: (keyId: string) => SupabaseClient;
+  /**
+   * A service-role client carrying the x-moduo-key-id actor header and, for a
+   * D.I.'s run, x-moduo-wake-id (ANW-15).
+   */
+  keyClient: (keyId: string, wakeId?: string) => SupabaseClient;
   /**
    * Verifies a Supabase access token (signature against the project's JWKS,
    * expiry) and answers its claims, or null. Absent: OAuth tokens are refused.
@@ -334,8 +337,17 @@ export function buildServer(key: KeyContext, deps: ConnectorDeps, workspaceName:
         // Per-call client: the x-moduo-key-id header is what Postgres uses to
         // attribute mutations to this key (module_api_key_id() trusts it only
         // under the service-role key this client carries).
-        const db = deps.keyClient(key.id);
+        const db = deps.keyClient(key.id, key.wakeId);
         try {
+          // ANW-15 (AC22): mail is the D.I.'s person's alone, so a run answering
+          // someone else's request reads none (anw_run_narrowed says which).
+          if (key.di && findTool(tool.name)?.module === "email") {
+            const { data, error } = await db.rpc("anw_run_narrowed", { p_workspace_id: key.workspaceId });
+            if (error) throw new Error(error.message);
+            if (data === true) {
+              return textResult(`${key.di.name} doesn't read ${key.di.person}'s mail for someone else's request.`, true);
+            }
+          }
           const result = await tool.handler(parsedArgs.data, { key, db });
           const text = JSON.stringify(result, null, 2);
           // The same value as the text, read back from it, so the two never differ.
@@ -432,6 +444,21 @@ function refusedCaller(refused: KeyRefused | null, token: string | null, deps: C
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The wake a D.I.'s run names (ANW-15, specs/anw-v1.md decision 21): its
+ * runner sends the wake's id as the x-moduo-wake-id header on every request.
+ * Kept only for a key bound to a D.I. and only when it is one uuid; Postgres
+ * trusts it only for a wake of that same D.I. (anw__run_wake,
+ * anw__wake_asked_by), so another key's header changes nothing.
+ */
+export function runWakeId(headers: Headers, key: KeyContext): string | undefined {
+  if (!key.di) return undefined;
+  const raw = headers.get("x-moduo-wake-id")?.trim() ?? "";
+  return UUID_RE.test(raw) ? raw.toLowerCase() : undefined;
+}
+
 /** Answer one HTTP request to the connector. */
 export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promise<Response> {
   if (req.method !== "POST") {
@@ -441,7 +468,8 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
   const token = appToken(req);
   const caller = await callerKey(req, token, deps);
   if (!caller || caller instanceof KeyRefused) return refusedCaller(caller, token, deps);
-  const key = caller;
+  const wakeId = runWakeId(req.headers, caller);
+  const key: KeyContext = wakeId ? { ...caller, wakeId } : caller;
 
   let raw: unknown;
   try {
