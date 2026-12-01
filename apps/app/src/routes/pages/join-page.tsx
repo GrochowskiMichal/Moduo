@@ -68,28 +68,101 @@ function useInvitePreview(
   return read && read.key === key ? read.preview : null;
 }
 
+type Names = { workspaceName: string; inviterName: string | null };
+
 /** The names an invite carries, or none for a read that failed or found nothing. */
-function namesOf(preview: InvitePreview | null) {
-  return preview && "workspaceName" in preview
+function namesOf(preview: InvitePreview): Names | null {
+  return "workspaceName" in preview
     ? { workspaceName: preview.workspaceName, inviterName: preview.inviterName }
     : null;
 }
 
-export function JoinPage() {
-  const { runtime, userId, userEmail, isSignedIn, loading, signOut } = useAuth();
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { invite?: string };
-  const inviteParsed = parseOrError(nonEmptyString, search.invite ?? "");
-  const token = inviteParsed.success ? inviteParsed.data : null;
+/** The signed-in card (I3–I6). What Join found wins over what the read said. */
+export type SignedInStep =
+  | { kind: "join" }
+  | { kind: "other_address"; maskedEmail: string | null }
+  | { kind: "expired" }
+  | { kind: "used" };
 
-  // Signed out on arrival, or after I4's "Sign in as": the sign-in card stays up
-  // until its code leads on, though the session shows up a moment before the
-  // page moves (I2 holds "Checking" meanwhile).
-  const [signInHere, setSignInHere] = useState(false);
-  if (!loading && !isSignedIn && !signInHere) setSignInHere(true);
-  const side = loading ? null : signInHere ? "out" : "in";
-  const preview = useInvitePreview(runtime, token, side);
+export function signedInStep(preview: InvitePreview, refused: AcceptOutcome | null): SignedInStep {
+  if (refused?.kind === "other_address") return refused;
+  if (refused?.kind === "gone") return { kind: "expired" };
+  switch (preview.state) {
+    case "other_address":
+      return { kind: "other_address", maskedEmail: preview.maskedEmail };
+    case "expired":
+    case "used":
+      return { kind: preview.state };
+    default:
+      return { kind: "join" };
+  }
+}
 
+type Ways = { onSignIn: () => void; onToWorkspaces: () => void };
+
+/** I5 or I6, under the invite's context card when its names are known. */
+function EndedInvite({
+  kind,
+  names,
+  signedIn,
+  ...ways
+}: Ways & { kind: "expired" | "used"; names: Names | null; signedIn: boolean }) {
+  const Ended = kind === "expired" ? ExpiredStep : UsedStep;
+  return (
+    <AuthScreen>
+      <Ended
+        context={names ? <InviteContextCard {...names} /> : null}
+        workspaceName={names?.workspaceName ?? null}
+        inviterName={names?.inviterName ?? null}
+        signedIn={signedIn}
+        {...ways}
+      />
+    </AuthScreen>
+  );
+}
+
+/**
+ * Signed out: I1 then I2 on one page (AC8), or I5 and I6. An invite that can't
+ * be read is I1 without the context card, with an empty field.
+ */
+function SignedOutInvite({
+  token,
+  preview,
+  ...ways
+}: Ways & { token: string; preview: InvitePreview }) {
+  const afterSignIn = useMemo(() => inviteAfterSignIn(token), [token]);
+  if (preview.state === "expired" || preview.state === "used") {
+    return <EndedInvite kind={preview.state} names={namesOf(preview)} signedIn={false} {...ways} />;
+  }
+  const valid = preview.state === "valid" ? preview : null;
+  return (
+    <AuthScreen>
+      <EmailAuthPanel
+        invite={{
+          context: valid ? (
+            <InviteContextCard
+              workspaceName={valid.workspaceName}
+              inviterName={valid.inviterName}
+            />
+          ) : null,
+          title: JOIN_COPY.signInTitle(valid?.workspaceName ?? JOIN_COPY.unknownWorkspace),
+          description: JOIN_COPY.signInDescription,
+          note: valid ? JOIN_COPY.sentToNote : null,
+          email: valid?.email ?? "",
+          afterSignIn,
+        }}
+      />
+    </AuthScreen>
+  );
+}
+
+/** Signed in: I3 Join, I4 another address, I5, I6 (AC9). */
+function SignedInInvite({
+  token,
+  preview,
+  ...ways
+}: Ways & { token: string; preview: InvitePreview }) {
+  const { runtime, userId, userEmail, signOut } = useAuth();
   const [joining, setJoining] = useState(false);
   const joiningRef = useRef(false);
   const [joinFailed, setJoinFailed] = useState(false);
@@ -98,18 +171,14 @@ export function JoinPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
-  const afterSignIn = useMemo(() => (token ? inviteAfterSignIn(token) : null), [token]);
-  const toWorkspaces = () => void navigate({ to: "/", replace: true });
-  const toSignIn = () => void navigate({ to: "/auth", replace: true });
-
   const join = async () => {
-    if (!runtime || !token || joiningRef.current) return;
+    if (!runtime || joiningRef.current) return;
     joiningRef.current = true;
     setJoining(true);
     setJoinFailed(false);
     const outcome = await acceptInvite(runtime, token, userId);
     if (outcome.kind === "joined" || outcome.kind === "already") {
-      toWorkspaces();
+      ways.onToWorkspaces();
       return;
     }
     joiningRef.current = false;
@@ -118,101 +187,38 @@ export function JoinPage() {
     else setRefused(outcome);
   };
 
-  // I4: sign out and stay here; the signed-out read then fills I1 with the invited address.
+  // I4: sign out and stay; the page then reads the invite signed out, which fills I1.
   const signInAs = async () => {
     if (signingOut) return;
     setSigningOut(true);
     setSignOutFailed(false);
     try {
       await signOut();
-      setRefused(null);
     } catch {
       setSignOutFailed(true);
     }
     setSigningOut(false);
   };
 
-  if (!token) {
-    return (
-      <AuthScreen>
-        <IncompleteStep signedIn={isSignedIn} onSignIn={toSignIn} onToWorkspaces={toWorkspaces} />
-      </AuthScreen>
-    );
-  }
-
-  if (!side || !preview || !afterSignIn) return <CheckingMark />;
-
   const names = namesOf(preview);
   const context = names ? <InviteContextCard {...names} /> : null;
-
-  if (signInHere) {
-    if (preview.state === "expired" || preview.state === "used") {
-      const Ended = preview.state === "expired" ? ExpiredStep : UsedStep;
-      return (
-        <AuthScreen>
-          <Ended
-            context={context}
-            inviterName={names?.inviterName ?? null}
-            workspaceName={names?.workspaceName ?? null}
-            signedIn={false}
-            onSignIn={toSignIn}
-            onToWorkspaces={toWorkspaces}
-          />
-        </AuthScreen>
-      );
-    }
-    const valid = preview.state === "valid" ? preview : null;
-    return (
-      <AuthScreen>
-        <EmailAuthPanel
-          invite={{
-            context: valid ? context : null,
-            title: JOIN_COPY.signInTitle(valid?.workspaceName ?? JOIN_COPY.unknownWorkspace),
-            description: JOIN_COPY.signInDescription,
-            note: valid ? JOIN_COPY.sentToNote : null,
-            email: valid?.email ?? "",
-            afterSignIn,
-          }}
-        />
-      </AuthScreen>
-    );
-  }
-
   const address = userEmail ?? "";
-  const ended = refused?.kind === "gone" ? "expired" : preview.state;
-  if (refused?.kind === "other_address" || (!refused && preview.state === "other_address")) {
-    const masked =
-      refused?.kind === "other_address"
-        ? refused.maskedEmail
-        : preview.state === "other_address"
-          ? preview.maskedEmail
-          : null;
+  const step = signedInStep(preview, refused);
+  if (step.kind === "expired" || step.kind === "used") {
+    return <EndedInvite kind={step.kind} names={names} signedIn {...ways} />;
+  }
+  if (step.kind === "other_address") {
     return (
       <AuthScreen>
         <OtherAddressStep
           context={context}
           inviterName={names?.inviterName ?? null}
-          invitedAddress={masked}
+          invitedAddress={step.maskedEmail}
           address={address}
           signingOut={signingOut}
           signOutFailed={signOutFailed}
           onSignInAs={() => void signInAs()}
-          onToWorkspaces={toWorkspaces}
-        />
-      </AuthScreen>
-    );
-  }
-  if (ended === "expired" || ended === "used") {
-    const Ended = ended === "expired" ? ExpiredStep : UsedStep;
-    return (
-      <AuthScreen>
-        <Ended
-          context={context}
-          inviterName={names?.inviterName ?? null}
-          workspaceName={names?.workspaceName ?? null}
-          signedIn
-          onSignIn={toSignIn}
-          onToWorkspaces={toWorkspaces}
+          onToWorkspaces={ways.onToWorkspaces}
         />
       </AuthScreen>
     );
@@ -228,8 +234,43 @@ export function JoinPage() {
         joining={joining}
         failed={joinFailed}
         onJoin={() => void join()}
-        onNotNow={toWorkspaces}
+        onNotNow={ways.onToWorkspaces}
       />
     </AuthScreen>
+  );
+}
+
+export function JoinPage() {
+  const { runtime, isSignedIn, loading } = useAuth();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { invite?: string };
+  const inviteParsed = parseOrError(nonEmptyString, search.invite ?? "");
+  const token = inviteParsed.success ? inviteParsed.data : null;
+
+  // Signed out on arrival, or after I4's "Sign in as": the sign-in card stays up
+  // until its code leads on, though the session shows up a moment before the
+  // page moves (I2 holds "Checking" meanwhile).
+  const [signInHere, setSignInHere] = useState(false);
+  if (!loading && !isSignedIn && !signInHere) setSignInHere(true);
+  const side = loading ? null : signInHere ? "out" : "in";
+  const preview = useInvitePreview(runtime, token, side);
+
+  const ways: Ways = {
+    onSignIn: () => void navigate({ to: "/auth", replace: true }),
+    onToWorkspaces: () => void navigate({ to: "/", replace: true }),
+  };
+
+  if (!token) {
+    return (
+      <AuthScreen>
+        <IncompleteStep signedIn={isSignedIn} {...ways} />
+      </AuthScreen>
+    );
+  }
+  if (!preview) return <CheckingMark />;
+  return signInHere ? (
+    <SignedOutInvite token={token} preview={preview} {...ways} />
+  ) : (
+    <SignedInInvite token={token} preview={preview} {...ways} />
   );
 }

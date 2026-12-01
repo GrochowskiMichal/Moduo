@@ -114,6 +114,30 @@ export type InviteCard = {
   note: string | null;
 };
 
+/** S3, S4: a notice in a context card above the sign-in card; nothing without one. */
+function noticeCard(notice: AuthNotice | null | undefined): React.ReactNode {
+  if (!notice) return null;
+  const said = noticeCopy(notice);
+  return (
+    <ContextCard
+      role="status"
+      data-notice={notice}
+      tile={NOTICE_TILE[notice]}
+      title={said.title}
+      description={said.description}
+    />
+  );
+}
+
+/** I1's "The invite was sent to this address.", under the button. */
+function InviteNote({ note }: { note: string | null }) {
+  return note ? (
+    <AuthCardFooter className="mt-6">
+      <p data-slot="invite-note">{note}</p>
+    </AuthCardFooter>
+  ) : null;
+}
+
 /** S1, S2, S7, S8: one email field and Continue, with notices above the card (S3, S4). */
 export function EmailStep({
   notice,
@@ -133,28 +157,11 @@ export function EmailStep({
 }: EmailStepProps) {
   const line =
     emailError ?? (limited ? SIGN_IN_COPY.tooMany : sendFailed ? SIGN_IN_COPY.sendFailed : null);
-  const said = notice ? noticeCopy(notice) : null;
+  const heading = invite ?? SIGN_IN_COPY;
   return (
-    <AuthStack
-      context={
-        invite ? (
-          invite.context
-        ) : notice && said ? (
-          <ContextCard
-            role="status"
-            data-notice={notice}
-            tile={NOTICE_TILE[notice]}
-            title={said.title}
-            description={said.description}
-          />
-        ) : null
-      }
-    >
+    <AuthStack context={invite ? invite.context : noticeCard(notice)}>
       <AuthCard>
-        <AuthCardHeader
-          title={invite?.title ?? SIGN_IN_COPY.title}
-          description={invite?.description ?? SIGN_IN_COPY.description}
-        />
+        <AuthCardHeader title={heading.title} description={heading.description} />
         <form
           noValidate
           className="flex flex-col"
@@ -201,11 +208,7 @@ export function EmailStep({
             </Button>
             {footer}
           </AuthCardBody>
-          {invite?.note ? (
-            <AuthCardFooter className="mt-6">
-              <p data-slot="invite-note">{invite.note}</p>
-            </AuthCardFooter>
-          ) : null}
+          <InviteNote note={invite?.note ?? null} />
           <p className="sr-only" aria-live="polite">
             {announcement}
           </p>

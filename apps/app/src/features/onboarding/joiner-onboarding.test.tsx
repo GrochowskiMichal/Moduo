@@ -11,7 +11,7 @@ const h = rs.hoisted(() => {
     navigate: [] as Array<{ to: string }>,
     search: { joined: 1 } as { joined?: 1 },
     trialCalls: 0,
-    workspaces: [{ id: "w-north", name: "Northwind Studio" }] as Array<{ id: string }>,
+    workspaces: [{ id: "w-north" }] as Array<{ id: string }>,
     created: 0,
     auth: null as unknown,
   };
