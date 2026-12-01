@@ -7,6 +7,8 @@
 import { ExternalLink, Trash2, Video } from "lucide-react";
 
 import { Button } from "../../../components/ui/button";
+import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { LeaseLine } from "../../anw/lease-line";
 import type { CalendarEventModel } from "../events";
 import { meetingLinkOf } from "../meeting-link";
 import { ChipPopover } from "./chip-popover";
@@ -24,6 +26,8 @@ type Props = {
   writable?: boolean;
   /** "Personal — Google" attribution for mirrored events. */
   sourceLabel: string | null;
+  /** Reads the event's lease line (ANW-6); none without it. */
+  runtime?: ModuoRuntime | null;
   onOpenDetail: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -37,6 +41,7 @@ export function EventPopover({
   canEdit,
   writable,
   sourceLabel,
+  runtime = null,
   onOpenDetail,
   onDelete,
   onClose,
@@ -59,6 +64,14 @@ export function EventPopover({
         {external ? (sourceLabel ?? "External calendar") : "Moduo"}
         {external && !canWrite ? " · read-only" : ""}
       </span>
+      {event.workspaceId ? (
+        <LeaseLine
+          runtime={runtime}
+          workspaceId={event.workspaceId}
+          entityType="event"
+          entityId={event.id}
+        />
+      ) : null}
       <div className="mt-1 flex items-center gap-1.5">
         {meeting ? (
           <Button asChild size="sm" className="gap-1.5">

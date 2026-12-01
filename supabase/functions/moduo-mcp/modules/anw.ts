@@ -18,7 +18,7 @@ import {
   ANW_PROPOSABLE_OPS,
   isAnwLeaseEntityType,
 } from "../../_shared/contracts/vocabularies.ts";
-import type { ConnectorModule, ToolContext } from "../registry.ts";
+import type { ConnectorModule, KeyContext, ToolContext } from "../registry.ts";
 import { resolveTaskRef } from "../task-ref.ts";
 import { readable } from "./chat.ts";
 import { registryTypesForKey } from "./links.ts";
@@ -301,7 +301,9 @@ export const anwConnectorModule: ConnectorModule = {
         "Read a question your D.I. asked (or one your person asked or was asked): its state (open, answered, defaulted when due with a default, expired when due without one, cancelled), the answer, the picked option's number and who answered.",
       access: "view",
       hints: "read",
-      // anw_question checks membership and the ANW switch only: no other scope.
+      // The question and its answer are chat text: the key needs Chat: View too
+      // (anw_question refuses it in the same words).
+      keyNeeds: [{ module: "chat", access: "view" }],
       inputSchema: {
         type: "object",
         properties: { question_id: { type: "string", description: "The question's id (from anw_ask)." } },
@@ -312,7 +314,7 @@ export const anwConnectorModule: ConnectorModule = {
         if (!UUID.test(id)) throw new Error("question_id must be the question's uuid.");
         const { data, error } = await ctx.db.rpc("anw_question", { p_workspace_id: ctx.key.workspaceId, p_id: id });
         if (error) throw new Error(error.message);
-        return { question: questionOut(data as Row) };
+        return { question: questionOut(data as Row, ctx.key.scopes) };
       },
     },
   ],
@@ -378,12 +380,21 @@ function askArgs(args: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** A question as the D.I. reads it. */
-function questionOut(q: Row) {
+function questionOut(q: Row, scopes?: KeyContext["scopes"]) {
+  // Read back (anw_question): the item only when the key holds View on its
+  // type's module, as the server does; anw_ask's caller named the item itself.
+  const about = !q.entity_id
+    ? null
+    : !scopes
+      ? { type: q.entity_type, id: q.entity_id }
+      : keyCanSeeEntityType(scopes, String(q.entity_type))
+        ? { type: q.entity_type, id: q.entity_id, title: q.entity_title ?? null }
+        : null;
   return {
     id: q.id,
     question: q.question,
     addressed_to: q.addressed_to,
-    about: q.entity_id ? { type: q.entity_type, id: q.entity_id } : null,
+    about,
     options: Array.isArray(q.options) ? q.options : null,
     default_option: q.default_option ?? null,
     due_at: q.due_at ?? null,
