@@ -6,6 +6,8 @@
 // UI and names the transport the chat store (`store/store.ts`) reads through.
 
 import type {
+  AnwMessageType,
+  AnwTopicType,
   ChatCatchupReason,
   ChatChannelKind,
   ChatLinkTarget,
@@ -67,6 +69,8 @@ export type ChatChannel = {
   managersOnly?: boolean;
   /** What the channel links to (CV-13), null when nothing. */
   link?: ChatLink | null;
+  /** ANW-7: the workspace's one D.I. channel (hidden while ANW is off). */
+  anwRoom?: boolean;
   /** When its people or managers last changed (CV-15): People and managers are re-read on it. */
   rosterAt?: string | null;
 };
@@ -127,6 +131,13 @@ export type ChatMessage = {
    * name and the round "D.I." avatar, never the person.
    */
   diId?: string | null;
+  /** ANW-7: a D.I.'s typed message in the D.I. channel (drawn as a tag); null on others. */
+  diAct?: AnwMessageType | null;
+  /** ANW-7: the one item a D.I. thread is about (set together). */
+  topicType?: AnwTopicType | null;
+  topicId?: string | null;
+  /** ANW-7: the D.I. a typed message is addressed to. */
+  addressedDi?: string | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];
