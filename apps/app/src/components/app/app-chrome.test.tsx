@@ -24,6 +24,7 @@ const workspace = rs.hoisted(() => ({
 }));
 rs.mock("../../providers/workspace-provider", () => ({ useWorkspace: () => workspace }));
 
+import { hasOpenIntent, resetFirstVisitForTests } from "../../features/first-visit/first-visit";
 import { TopBarGroup } from "../../features/settings/sections/top-bar-group";
 import {
   SETTINGS_OPEN_EVENT,
@@ -84,6 +85,26 @@ async function pick(label: string, item: string) {
   fireEvent.click(screen.getByRole("menuitem", { name: item }));
   await settle();
 }
+
+describe("first visit: a tab is an on-purpose open (AO-10, AC17)", () => {
+  afterEach(() => resetFirstVisitForTests());
+
+  it("clicking a module's tab notes it before navigating", () => {
+    const { navigate } = renderTabs();
+    expect(hasOpenIntent("calendar")).toBe(false);
+    fireEvent.click(tab("Calendar"));
+    expect(hasOpenIntent("calendar")).toBe(true);
+    expect(navigate).toHaveBeenCalledWith("/calendar");
+  });
+
+  it("Home's tab notes nothing, and nothing but a tab does", () => {
+    renderTabs("/calendar");
+    fireEvent.click(tab("Home"));
+    for (const module of ["notes", "tasks", "calendar", "email", "contacts", "chat"] as const) {
+      expect(hasOpenIntent(module)).toBe(false);
+    }
+  });
+});
 
 describe("hide a tab", () => {
   it("shows every tab at the start", () => {

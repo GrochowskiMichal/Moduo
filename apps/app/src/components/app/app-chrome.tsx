@@ -21,6 +21,7 @@ import { EmailDueWebSweep } from "../../features/email/hooks/use-email-due-web-s
 import { useMailBadge } from "../../features/email/store/use-mail-store";
 import {
   dropOpenIntentUnless,
+  forgetFirstVisitRequests,
   moduleForPath,
   noteOpenedOnPurposeAt,
   requestShowMeAround,
@@ -299,9 +300,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // visible tabs (6 after Mindmap was hidden in DF-4) — keep it in sync with
   // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
   // points past the list.
-  // A tab or ⌘ number is an on-purpose open: the module may show its
-  // first-visit modal (AO-10, call 31a). Links, search and capture navigate
-  // without noting it.
+  // A ⌘ number is an on-purpose open, like a tab (module-tabs.tsx): the
+  // module may show its first-visit modal (AO-10, call 31a). Links, search
+  // and capture navigate without noting it.
   const openModuleOnPurpose = useCallback(
     (href: string) => {
       noteOpenedOnPurposeAt(href);
@@ -309,11 +310,13 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
     },
     [navigate],
   );
-  // An on-purpose open lapses once the address shows another module.
+  // An on-purpose open lapses once the address shows another module, and
+  // with the shell (sign-out), so the next person never inherits one.
   const pathModule = moduleForPath(pathname);
   useEffect(() => {
     dropOpenIntentUnless(pathModule);
   }, [pathModule]);
+  useEffect(() => () => forgetFirstVisitRequests(), []);
 
   const navigateToIndex = useCallback(
     (index: number) => {
@@ -509,7 +512,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
           <ModuleTabs
             items={modulesNavItems}
             pathname={pathname}
-            onNavigate={openModuleOnPurpose}
+            onNavigate={(href) => void navigate({ to: href })}
             badgeFor={(tab) =>
               tab.module === "email"
                 ? mailBadge.live

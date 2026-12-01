@@ -10,6 +10,7 @@ import { AppWindow, Eye, EyeOff, Pencil } from "lucide-react";
 import { type ComponentProps, type Ref, useRef } from "react";
 import { toast } from "sonner";
 
+import { noteOpenedOnPurposeAt } from "../../features/first-visit/first-visit";
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import {
   currentPreferences,
@@ -197,7 +198,12 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
                 item={item}
                 active={isActive(item, pathname)}
                 index={index}
-                onClick={() => onNavigate(item.href)}
+                onClick={() => {
+                  // A tab is an on-purpose open: the module may show its
+                  // first-visit modal (AO-10, call 31a).
+                  noteOpenedOnPurposeAt(item.href);
+                  onNavigate(item.href);
+                }}
                 badgeCount={badgeFor?.(item) ?? 0}
               />
             </ContextMenuTrigger>

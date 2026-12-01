@@ -6,7 +6,7 @@ import { cn } from "../../lib/utils";
 
 const DAYS = ["Mon 7", "Tue 8", "Wed 9", "Thu 10", "Fri 11"] as const;
 
-function Event({ className, children }: { className?: string; children?: string }) {
+function StillEvent({ className, children }: { className?: string; children?: string }) {
   return (
     <span
       className={cn(
@@ -32,14 +32,14 @@ export function CalendarStill() {
           className="relative border-l border-border px-2 py-2.5 text-xs text-muted-foreground first:border-l-0"
         >
           {day}
-          {day === "Mon 7" ? <Event className="top-16 h-9">Acme call</Event> : null}
-          {day === "Wed 9" ? <Event className="top-28 h-10">Review</Event> : null}
+          {day === "Mon 7" ? <StillEvent className="top-16 h-9">Acme call</StillEvent> : null}
+          {day === "Wed 9" ? <StillEvent className="top-28 h-10">Review</StillEvent> : null}
           {day === "Thu 10" ? (
             <>
-              <Event className="top-16 h-11 border border-dashed border-muted-foreground bg-transparent" />
-              <Event className="top-13 -left-8 right-1 -rotate-3 bg-state-active text-foreground shadow-(--shadow-overlay)">
+              <StillEvent className="top-16 h-11 border border-dashed border-muted-foreground bg-transparent" />
+              <StillEvent className="top-13 -left-8 right-1 -rotate-3 bg-state-active text-foreground shadow-(--shadow-overlay)">
                 Send the moodboard to Acme
-              </Event>
+              </StillEvent>
             </>
           ) : null}
         </div>

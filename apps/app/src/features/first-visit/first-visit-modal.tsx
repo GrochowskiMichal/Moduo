@@ -80,7 +80,8 @@ export function FirstVisitModal({
           {highlight.media}
         </AuthCardMedia>
         <AuthCardMediaBody>
-          <div className="flex flex-col gap-1.5">
+          {/* Next swaps the words while focus stays on it: read them out. */}
+          <div className="flex flex-col gap-1.5" aria-live="polite">
             <DialogTitle className="font-display text-xl leading-tight">
               {highlight.title}
             </DialogTitle>

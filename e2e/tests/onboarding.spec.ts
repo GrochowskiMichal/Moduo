@@ -12,12 +12,14 @@ import {
 
 /**
  * Tasks v3 TV-U17 · "role question and welcome once" (AC2–AC7 defaults,
- * AC11.1), on the real app against the local stack: a new person who owns an
- * empty workspace gets the role question, then Tasks' welcome with Learn more
- * / Explore on your own; the role sets the first view and the rows; their Inbox
- * holds three teaching tasks; the welcome shows once per person, not per
- * device, and reopens from the sidebar's ⋯ and from Help. A PM's answer adds
- * the Project kickoff starter. Run it like the other Tasks specs:
+ * AC11.1), on the first-visit modal (AO-10, AC17), on the real app against the
+ * local stack: a new person who owns an empty workspace and opens Tasks from
+ * its tab gets the role question, then Tasks' three highlights in the
+ * first-visit frame; arriving by a link shows nothing; the role sets the first
+ * view and the rows; their Inbox holds three teaching tasks; the modal shows
+ * once per person, not per device, and reopens from the sidebar's ⋯ and from
+ * Help → Show me around. A PM's answer adds the Project kickoff starter. Run
+ * it like the other Tasks specs:
  *   bun run local:up && bun run env:local
  *   MODUO_TARGET=web ./node_modules/.bin/rsbuild dev --host 127.0.0.1 --port 8139
  *   E2E_BASE_URL=http://127.0.0.1:8139 bunx playwright test --project=e2e tests/onboarding.spec.ts
@@ -77,17 +79,31 @@ async function freshStart(who: Session): Promise<string> {
   return ws.id;
 }
 
-async function onboarding(who: Session): Promise<Record<string, unknown>> {
-  const [row] = await rest<Array<{ preferences: { tasksOnboarding?: Record<string, unknown> } }>>(
+type Prefs = {
+  tasksOnboarding?: Record<string, unknown>;
+  firstVisit?: Record<string, unknown>;
+};
+
+async function prefs(who: Session): Promise<Prefs> {
+  const [row] = await rest<Array<{ preferences: Prefs }>>(
     "service",
     `user_preferences?user_id=eq.${who.user.id}&select=preferences`,
   );
-  return row?.preferences?.tasksOnboarding ?? {};
+  return row?.preferences ?? {};
 }
 
+async function onboarding(who: Session): Promise<Record<string, unknown>> {
+  return (await prefs(who)).tasksOnboarding ?? {};
+}
+
+/** The top bar's Tasks tab: an on-purpose open (AO-10). */
+const tasksTab = (page: Page) => page.getByRole("button", { name: /^Tasks \(/ });
+
+/** Signed in on Home, then Tasks from its tab. */
 async function openTasks(page: Page, who: Session, workspaceId: string) {
   await signInPage(page, who, workspaceId, { welcome: true });
-  await page.goto("/tasks");
+  await page.goto("/");
+  await tasksTab(page).click({ timeout: 30_000 });
 }
 
 async function newDevice(browser: Browser, who: Session, workspaceId: string): Promise<Page> {
@@ -100,40 +116,51 @@ async function newDevice(browser: Browser, who: Session, workspaceId: string): P
   return page;
 }
 
-const welcome = (page: Page) => page.locator('[data-slot="tasks-welcome"]');
+/** Tasks' first-visit modal (the highlights). */
+const frame = (page: Page) => page.locator('[data-slot="first-visit"][data-module="tasks"]');
 
 test.beforeAll(async () => {
   newbie = await ensureNewbie();
 });
 
-test("a new person: the role question, the welcome once, teaching tasks, reopen", async ({
+test("arriving by a link shows nothing; the tab opens it", async ({ page }) => {
+  const ws = await freshStart(newbie);
+  await signInPage(page, newbie, ws, { welcome: true });
+  await page.goto("/tasks");
+  await expect(page.getByRole("main")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2_000);
+  await expect(page.getByRole("heading", { name: "What will you run in Moduo?" })).toHaveCount(0);
+  await expect(frame(page)).toHaveCount(0);
+  expect((await prefs(newbie)).firstVisit?.tasks).toBeFalsy();
+  // Then the tab: an on-purpose open.
+  await tasksTab(page).click();
+  await expect(page.getByRole("heading", { name: "What will you run in Moduo?" })).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("a new person: the role question, the highlights once, teaching tasks, reopen", async ({
   page,
   browser,
 }) => {
   const ws = await freshStart(newbie);
   await openTasks(page, newbie, ws);
 
-  // ── The role question first, then the basics ─────────────────────────────
+  // ── The role question first, then the highlights ─────────────────────────
   await expect(page.getByRole("heading", { name: "What will you run in Moduo?" })).toBeVisible({
     timeout: 30_000,
   });
   await page.getByRole("button", { name: /^Software/ }).click();
-  await expect(page.getByRole("heading", { name: "Welcome to Tasks" })).toBeVisible();
-  await expect(welcome(page).getByRole("button", { name: "Explore on your own" })).toBeVisible();
+  await expect(frame(page).getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
+  await expect(frame(page).locator('[data-slot="first-visit-clip"] img').first()).toBeAttached();
 
-  // ── Learn more: three steps, Back / Next, dots ───────────────────────────
-  await welcome(page).getByRole("button", { name: "Learn more" }).click();
-  await expect(page.getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
-  await expect(welcome(page).locator('[data-slot="welcome-clip"] img').first()).toBeAttached();
-  await welcome(page).getByRole("button", { name: "Next" }).click();
+  // ── Three highlights: dots, Skip and Next, Done on the last ──────────────
+  await frame(page).getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "Line things up in Focus" })).toBeVisible();
-  await welcome(page).getByRole("button", { name: "Back" }).click();
-  await expect(page.getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
-  await welcome(page).getByRole("button", { name: "Next" }).click();
-  await welcome(page).getByRole("button", { name: "Next" }).click();
+  await frame(page).getByRole("button", { name: "Next" }).click();
   await expect(page.getByRole("heading", { name: "@, # and / work everywhere" })).toBeVisible();
-  await welcome(page).getByRole("button", { name: "Done" }).click();
-  await expect(welcome(page)).toHaveCount(0);
+  await frame(page).getByRole("button", { name: "Done" }).click();
+  await expect(frame(page)).toHaveCount(0);
 
   // ── The owner's empty workspace: three teaching tasks in the Inbox ───────
   const inbox = page.getByRole("main");
@@ -146,31 +173,33 @@ test("a new person: the role question, the welcome once, teaching tasks, reopen"
     .poll(async () => (await onboarding(newbie)).role, { timeout: 15_000 })
     .toBe("developer");
   expect((await onboarding(newbie)).welcomeSeenAt).toBeTruthy();
+  expect((await prefs(newbie)).firstVisit?.tasks).toBeTruthy();
 
-  // ── Once per person: not on a reload, not on another device ──────────────
-  await page.reload();
+  // ── Once per person: not from the tab again, not on another device ───────
+  await page.goto("/");
+  await tasksTab(page).click({ timeout: 30_000 });
   await expect(inbox.getByText(/anywhere to capture a task/)).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1_500);
-  await expect(welcome(page)).toHaveCount(0);
+  await expect(frame(page)).toHaveCount(0);
   const other = await newDevice(browser, newbie, ws);
   await expect(other.getByRole("main").getByText(/anywhere to capture a task/)).toBeVisible({
     timeout: 30_000,
   });
   await other.waitForTimeout(1_500);
-  await expect(welcome(other)).toHaveCount(0);
+  await expect(frame(other)).toHaveCount(0);
   await other.context().close();
 
-  // ── Reopens from the sidebar's ⋯ and from Help, at the basics ────────────
+  // ── Reopens from the sidebar's ⋯ and from Help → Show me around ──────────
   await page.getByRole("button", { name: "Sidebar options" }).click({ force: true });
-  await page.getByRole("menuitem", { name: "What’s in Tasks" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome to Tasks" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Show me around" }).click();
+  await expect(page.getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(welcome(page)).toHaveCount(0);
+  await expect(frame(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Help" }).click();
-  await page.getByRole("menuitem", { name: "What’s in Tasks" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome to Tasks" })).toBeVisible();
-  await welcome(page).getByRole("button", { name: "Explore on your own" }).click();
-  await expect(welcome(page)).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Show me around" }).click();
+  await expect(page.getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
+  await frame(page).getByRole("button", { name: "Skip" }).click();
+  await expect(frame(page)).toHaveCount(0);
 });
 
 test("a PM's answer opens All (no project yet) and adds the Project kickoff starter", async ({
@@ -190,7 +219,7 @@ test("a PM's answer opens All (no project yet) and adds the Project kickoff star
     `project_templates?workspace_id=eq.${ws}&owner_id=eq.${newbie.user.id}&select=name,shared`,
   );
   expect(rows).toEqual([{ name: "Project kickoff", shared: false }]);
-  await welcome(page).getByRole("button", { name: "Explore on your own" }).click();
+  await frame(page).getByRole("button", { name: "Skip" }).click();
   // All, with no projects yet, says how to make one.
   await expect(page.getByText("No projects yet")).toBeVisible();
 });

@@ -100,11 +100,14 @@ export function consumeShowMeAroundRequest(module: FirstVisitModule): boolean {
   return true;
 }
 
-/** For tests: forget any intent or request. */
-export function resetFirstVisitForTests(): void {
+/** Forget any intent or request: the shell went away (sign-out, a workspace switch). */
+export function forgetFirstVisitRequests(): void {
   intent = null;
   showRequest = null;
 }
+
+/** For tests: forget any intent or request. */
+export const resetFirstVisitForTests = forgetFirstVisitRequests;
 
 /** When this person saw the module's modal, or null. */
 export function firstVisitSeenAt(prefs: Preferences, module: FirstVisitModule): string | null {

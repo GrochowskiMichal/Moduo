@@ -338,6 +338,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -1390,6 +1394,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -2441,6 +2449,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -3491,6 +3503,10 @@
       "feed-person-gap": {
         "text": "0.625rem",
         "px": 10
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -4547,6 +4563,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -5597,6 +5617,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -6651,6 +6675,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -7701,6 +7729,10 @@
         "text": "1.125rem",
         "px": 18
       },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
+      },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
       },
@@ -8749,6 +8781,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "first-visit-media-h": {
+        "text": "13.75rem",
+        "px": 220
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -9851,6 +9887,10 @@
           "text": "1.125rem",
           "px": 18
         },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
+        },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
         },
@@ -10904,6 +10944,10 @@
           "text": "1.125rem",
           "px": 18
         },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
+        },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
         },
@@ -11954,6 +11998,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "first-visit-media-h": {
+          "text": "13.75rem",
+          "px": 220
         },
         "font-body": {
           "text": "\"Inter\", \"Geist\", system-ui, -apple-system, sans-serif"
