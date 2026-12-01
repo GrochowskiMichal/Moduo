@@ -10,9 +10,27 @@ use std::path::Path;
 use std::process::Command;
 
 /// Mail, when nobody picked another `mailto:` handler (Launch Services keeps no entry then).
+#[cfg(any(test, target_os = "macos"))]
 const APPLE_MAIL: &str = "com.apple.mail";
 
+/// The default mail app's bundle id from Launch Services' `LSHandlers` list:
+/// the `mailto:` entry, Mail when there's none, `None` when the entry isn't a
+/// bundle id (no button beats opening the wrong app).
+#[cfg(any(test, target_os = "macos"))]
+fn mail_bundle_id(handlers: &serde_json::Value) -> Option<String> {
+    let entry = handlers.as_array()?.iter().find(|h| {
+        h.get("LSHandlerURLScheme")
+            .and_then(|v| v.as_str())
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("mailto"))
+    });
+    match entry {
+        None => Some(APPLE_MAIL.to_string()),
+        Some(_) => mailto_handler(handlers),
+    }
+}
+
 /// The `mailto:` handler's bundle id in Launch Services' `LSHandlers` list.
+#[cfg(any(test, target_os = "macos"))]
 fn mailto_handler(handlers: &serde_json::Value) -> Option<String> {
     handlers
         .as_array()?
@@ -28,6 +46,7 @@ fn mailto_handler(handlers: &serde_json::Value) -> Option<String> {
 }
 
 /// A bundle id we'll hand to `open -b` and `mdfind`: reverse-DNS characters only.
+#[cfg(any(test, target_os = "macos"))]
 fn is_bundle_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 255
@@ -37,34 +56,40 @@ fn is_bundle_id(id: &str) -> bool {
 }
 
 /// "Spark Desktop" from ".../Spark Desktop.app", the name Finder and the Dock show.
+#[cfg(any(test, target_os = "macos"))]
 fn app_name(path: &str) -> Option<String> {
     let name = path.trim().trim_end_matches('/').rsplit('/').next()?;
     let stem = name.strip_suffix(".app")?;
     (!stem.is_empty()).then(|| stem.to_string())
 }
 
+/// The default mail app's bundle id, or `None` when Launch Services can't be read.
 #[cfg(target_os = "macos")]
-fn default_mail_bundle_id() -> String {
-    let Some(home) = std::env::var_os("HOME") else {
-        return APPLE_MAIL.to_string();
-    };
+fn default_mail_bundle_id() -> Option<String> {
+    let home = std::env::var_os("HOME")?;
     let prefs = Path::new(&home).join(
         "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure.plist",
     );
-    Command::new("/usr/bin/plutil")
+    if !prefs.exists() {
+        // A fresh account that never picked a handler: Mail.
+        return Some(APPLE_MAIL.to_string());
+    }
+    let out = Command::new("/usr/bin/plutil")
         .args(["-extract", "LSHandlers", "json", "-o", "-"])
         .arg(&prefs)
         .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| serde_json::from_slice::<serde_json::Value>(&out.stdout).ok())
-        .and_then(|handlers| mailto_handler(&handlers))
-        .unwrap_or_else(|| APPLE_MAIL.to_string())
+        .ok()?;
+    if !out.status.success() {
+        // No LSHandlers key yet: nobody picked a handler, so Mail.
+        return Some(APPLE_MAIL.to_string());
+    }
+    let handlers = serde_json::from_slice::<serde_json::Value>(&out.stdout).ok()?;
+    mail_bundle_id(&handlers)
 }
 
 #[cfg(target_os = "macos")]
 fn default_mail_name() -> Option<String> {
-    let id = default_mail_bundle_id();
+    let id = default_mail_bundle_id()?;
     let query = format!("kMDItemCFBundleIdentifier == '{id}'");
     let found = Command::new("/usr/bin/mdfind")
         .arg(query)
@@ -101,18 +126,20 @@ pub async fn default_mail_app() -> Result<Option<String>, String> {
 pub async fn open_default_mail_app() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let id = tauri::async_runtime::spawn_blocking(default_mail_bundle_id)
-            .await
-            .map_err(|e| format!("open_default_mail_app_failed: {e}"))?;
-        let status = Command::new("/usr/bin/open")
-            .args(["-b", &id])
-            .status()
-            .map_err(|e| format!("open_default_mail_app_failed: {e}"))?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err("open_default_mail_app_failed".to_string())
-        }
+        tauri::async_runtime::spawn_blocking(|| {
+            let id = default_mail_bundle_id().ok_or("no_default_mail_app")?;
+            let status = Command::new("/usr/bin/open")
+                .args(["-b", &id])
+                .status()
+                .map_err(|e| format!("open_default_mail_app_failed: {e}"))?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err("open_default_mail_app_failed".to_string())
+            }
+        })
+        .await
+        .map_err(|e| format!("open_default_mail_app_failed: {e}"))?
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -138,10 +165,18 @@ mod tests {
     }
 
     #[test]
-    fn no_mailto_entry_means_no_handler() {
+    fn no_mailto_entry_means_mail() {
         let handlers = json!([{ "LSHandlerURLScheme": "https", "LSHandlerRoleAll": "x.y" }]);
         assert_eq!(mailto_handler(&handlers), None);
-        assert_eq!(mailto_handler(&json!({})), None);
+        assert_eq!(mail_bundle_id(&handlers).as_deref(), Some(APPLE_MAIL));
+        // Not a list at all: unreadable, so no button rather than the wrong app.
+        assert_eq!(mail_bundle_id(&json!({})), None);
+    }
+
+    #[test]
+    fn a_handler_that_isnt_a_bundle_id_gives_no_app() {
+        let handlers = json!([{ "LSHandlerURLScheme": "mailto", "LSHandlerRoleAll": "a b" }]);
+        assert_eq!(mail_bundle_id(&handlers), None);
     }
 
     #[test]

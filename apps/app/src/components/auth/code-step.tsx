@@ -51,10 +51,12 @@ export type CodeStepProps = {
 /** The line under the code: help, Checking, or what went wrong. */
 function codeLine(state: CodeState, resendError: string | null): string {
   if (state === "checking") return SIGN_IN_COPY.codeChecking;
+  // A new code that couldn't go out says so in every state (C4, C5 included).
+  if (resendError) return resendError;
   if (state === "wrong") return SIGN_IN_COPY.codeWrong;
   if (state === "expired") return SIGN_IN_COPY.codeExpired;
   if (state === "failed") return SIGN_IN_COPY.codeCheckFailed;
-  return resendError ?? SIGN_IN_COPY.codeHelp;
+  return SIGN_IN_COPY.codeHelp;
 }
 
 /** "We sent a code to [address]. Change", or C6's "We sent a new code …". */

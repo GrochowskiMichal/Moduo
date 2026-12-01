@@ -7,7 +7,7 @@
  * Rejected: `mailto:` on the web, which opens a blank message, not the inbox.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { isTauriRuntime } from "@/lib/runtime";
 
@@ -133,20 +133,17 @@ function webMailButton(address: string): MailButton | null {
 
 /**
  * The code step's mail button. The web's is known at once (no button popping
- * in); the Mac app's arrives when the shell answers, once per session.
+ * in); the Mac app's is asked of the shell once, when the code step opens
+ * (`enabled`), never per keystroke on the email step.
  */
-export function useMailButton(address: string): MailButton | null {
+export function useMailButton(address: string, enabled = true): MailButton | null {
   const desktop = isTauriRuntime();
   const [native, setNative] = useState<MailButton | null>(null);
+  const asked = useRef(false);
   useEffect(() => {
-    if (!desktop) return;
-    let live = true;
-    void loadMailButton(address, { desktop: true }).then((button) => {
-      if (live) setNative(button);
-    });
-    return () => {
-      live = false;
-    };
-  }, [desktop, address]);
+    if (!desktop || !enabled || asked.current) return;
+    asked.current = true;
+    void loadMailButton("", { desktop: true }).then(setNative);
+  }, [desktop, enabled]);
   return desktop ? native : webMailButton(address);
 }

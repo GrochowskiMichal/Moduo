@@ -25,6 +25,7 @@ import {
 import { type AuthNotice, SIGN_IN_COPY } from "./sign-in-copy";
 import { CheckingMark, EmailStep, OnListStep, WaitlistStep } from "./sign-in-steps";
 import { signedInPath } from "./signed-in-path";
+import { useCodeStepFocus } from "./use-code-step-focus";
 import { useCountdown } from "./use-countdown";
 
 type DesktopFlow =
@@ -169,31 +170,16 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     else if (flow === "waitlisted") joinedRef.current?.focus();
   }, [cloudAuth, flow]);
 
-  // The code step: the field lets go while it's off (C3, C5), so no slot keeps
-  // its focus edge; back to the first slot after a wrong code (C4) or a failed
-  // check. Keyed on the state alone, so a countdown never pulls focus back.
-  useEffect(() => {
-    if (flow !== "otp_sent") return;
-    const field = document.getElementById(codeInputId);
-    if (codeState === "checking" || codeState === "expired") {
-      if (field && document.activeElement === field) field.blur();
-    } else if (codeState === "wrong" || codeState === "failed") {
-      field?.focus();
-    }
-  }, [flow, codeState, codeInputId]);
-
-  // C5: focus "Send a new code" once it can go.
-  const resendReady = resendSecondsLeft === 0;
-  useEffect(() => {
-    if (flow === "otp_sent" && codeState === "expired" && resendReady) resendRef.current?.focus();
-  }, [flow, codeState, resendReady]);
-
-  // C6: the control that sent the new code is gone; the caret goes back to the slots.
-  useEffect(() => {
-    if (flow === "otp_sent" && codeResent) document.getElementById(codeInputId)?.focus();
-  }, [flow, codeResent, otpSentAt, codeInputId]);
-
-  const mailButton = useMailButton(otpEmail.trim().toLowerCase());
+  const mailButton = useMailButton(otpEmail.trim().toLowerCase(), flow === "otp_sent");
+  useCodeStepFocus({
+    active: flow === "otp_sent",
+    state: codeState,
+    inputId: codeInputId,
+    resendRef,
+    resendReady: resendSecondsLeft === 0,
+    resentAt: codeResent ? otpSentAt : null,
+    resendError,
+  });
 
   const avatarInitial = useMemo(() => profileName.trim().slice(0, 1).toUpperCase(), [profileName]);
 

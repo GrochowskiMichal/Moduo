@@ -380,6 +380,75 @@ describe("EmailAuthPanel code states (AO-3 AC5, AC6)", () => {
   });
 });
 
+describe("EmailAuthPanel code step, new code refused (AO-3 validator)", () => {
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  it("an expired code whose new code can't go out says so, and keeps Send a new code", async () => {
+    let sends = 0;
+    const tooMany = { message: "email rate limit exceeded", status: 429 };
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        async () => {
+          sends += 1;
+          return sends === 1 ? { data: {}, error: null } : { data: {}, error: tooMany };
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    await typeCode("482913");
+    // C5's code stays dimmed.
+    const slots = [...document.querySelectorAll('[data-slot="input-otp-slot"]')];
+    expect(slots.every((slot) => slot.className.includes("text-muted-foreground"))).toBe(true);
+    const again = screen.getByRole("button", { name: "Send a new code" });
+    await act(async () => {
+      fireEvent.click(again);
+    });
+    expect(sends).toBe(2);
+    expect(lineFor(codeField())).toBe("Too many codes asked for.");
+    expect(screen.getByRole("button", { name: "Send a new code" })).toBe(document.activeElement);
+  });
+
+  it("keeps the field off while a new code is on its way, so no code is swallowed", async () => {
+    let release: () => void = () => {};
+    let sends = 0;
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        () => {
+          sends += 1;
+          if (sends === 1) return Promise.resolve({ data: {}, error: null });
+          return new Promise((resolve) => {
+            release = () => resolve({ data: {}, error: null });
+          });
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(60_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    });
+    expect(codeField().disabled).toBe(true);
+    await act(async () => release());
+    expect(codeField().disabled).toBe(false);
+    expect(document.activeElement).toBe(codeField());
+  });
+});
+
 describe("EmailAuthPanel mail button (AO-3 AC7)", () => {
   it("offers Open Gmail for a Gmail address on the web", async () => {
     renderPanel(
