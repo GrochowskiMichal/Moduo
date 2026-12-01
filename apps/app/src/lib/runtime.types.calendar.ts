@@ -255,6 +255,15 @@ export type CalendarRuntime = {
   disconnectOutlook?(email: string): Promise<void>;
 
   /**
+   * CalDAV kept live for booking links (calendar-caldav-web, booking-live-availability):
+   * the server reads a CalDAV calendar only with a password the host gave it.
+   * The ids of the caller's CalDAV calendars it can read.
+   */
+  caldavLiveCalendars?(): Promise<string[]>;
+  /** Give the server a CalDAV calendar's password (checked against the server first). Refusals throw their code. */
+  storeCaldavPassword?(input: { accountId: string; password: string }): Promise<void>;
+
+  /**
    * Fetch a connected account's RAW provider events for a window. Desktop
    * uses the Tauri OAuth engine. Web fetches Google and Outlook through the
    * stored refresh token and throws for providers it cannot read (so the sync

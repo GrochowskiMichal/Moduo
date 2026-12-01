@@ -18,6 +18,10 @@ const DESCRIPTOR = JSON.stringify({
   calendarName: "Work",
 });
 
+/** A three-part token with a readable payload, as personBearer requires. */
+const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const GOOD = `${b64({ alg: "HS256" })}.${b64({ sub: ME, role: "authenticated" })}.sig`;
+
 type Row = { user_id: string; provider: string; account_key: string; access_token_enc: string; refresh_token_enc: string | null };
 
 function world(over: Partial<CaldavWebDeps> = {}) {
@@ -31,7 +35,7 @@ function world(over: Partial<CaldavWebDeps> = {}) {
   const deps: CaldavWebDeps = {
     auth: {
       getUser: async (jwt: string) =>
-        jwt === "good" ? { data: { user: { id: ME } }, error: null } : { data: { user: null }, error: { message: "bad" } },
+        jwt === GOOD ? { data: { user: { id: ME } }, error: null } : { data: { user: null }, error: { message: "bad" } },
     } as CaldavWebDeps["auth"],
     encryptionSecret: SECRET,
     accounts: async (userId) => accounts.filter((a) => a.owner_id === userId),
@@ -57,7 +61,7 @@ function world(over: Partial<CaldavWebDeps> = {}) {
   return { deps, rows, checked };
 }
 
-function post(body: unknown, auth = "good"): Request {
+function post(body: unknown, auth = GOOD): Request {
   return new Request("https://fn.example/calendar-caldav-web", {
     method: "POST",
     headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },

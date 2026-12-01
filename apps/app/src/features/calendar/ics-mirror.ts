@@ -24,8 +24,9 @@
 
 import ICAL from "ical.js";
 
-import type { CalendarMirrorEventInput } from "./events";
-import type { RawProviderEvent } from "./mirror";
+import type { CalendarMirrorEventInput } from "./mirror-input.ts";
+// Extensions: the server-side sync loads this file under Deno.
+import type { RawProviderEvent } from "./mirror.ts";
 
 /** Hard caps so a pathological rule can't wedge a sync. */
 const MAX_ITERATIONS_PER_EVENT = 10_000;

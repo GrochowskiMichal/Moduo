@@ -229,6 +229,9 @@ export const tauriRuntime: ModuoRuntime = {
     startOutlookConnect: webRuntime.calendar.startOutlookConnect,
     outlookEvents: webRuntime.calendar.outlookEvents,
     disconnectOutlook: webRuntime.calendar.disconnectOutlook,
+    // CalDAV kept live for booking links: the server's copy, beside the keychain's.
+    caldavLiveCalendars: webRuntime.calendar.caldavLiveCalendars,
+    storeCaldavPassword: webRuntime.calendar.storeCaldavPassword,
     firstOpenBookingLink: webRuntime.calendar.firstOpenBookingLink,
 
     // CAL-6b: fetch raw provider events via the OAuth engine so the frontend

@@ -10,8 +10,9 @@
 // east of UTC. We resolve it to LOCAL midnight so the grid's local-day math
 // lands it on the right column.
 
-import type { CalendarAttendee, CalendarEventModel, CalendarMirrorEventInput } from "./events";
-import { googleConferenceUrl, graphConferenceUrl } from "./meeting-link";
+// Extensions and no app aliases: the server-side sync loads this file under Deno.
+import { googleConferenceUrl, graphConferenceUrl } from "./meeting-link.ts";
+import type { CalendarAttendee, CalendarMirrorEventInput } from "./mirror-input.ts";
 
 /** Loosely-typed provider JSON — we read only the fields we normalize. */
 export type RawProviderEvent = Record<string, unknown>;
@@ -315,10 +316,11 @@ export type SnapshotScope = {
 export type MirrorKeep = { ids: Set<string>; series: Set<string> };
 
 /** A mirrored event, as much as the diff reads. */
-export type MirroredRef = Pick<
-  CalendarEventModel,
-  "externalEventId" | "calendarId" | "startsAt" | "endsAt"
-> & {
+export type MirroredRef = {
+  externalEventId: string | null;
+  calendarId: string;
+  startsAt: string;
+  endsAt: string;
   externalSeriesId?: string | null;
 };
 

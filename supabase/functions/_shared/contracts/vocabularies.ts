@@ -1032,15 +1032,16 @@ export const syncableProviderSchema = z.enum(SYNCABLE_PROVIDERS);
 
 // ---------------------------------------------------------------------------
 // user_integrations.provider — mirrors user_integrations_provider_check
-// (20261103120000_user_integrations_microsoft_calendar.sql).
+// (20261201107000_user_integrations_caldav.sql).
 // ---------------------------------------------------------------------------
 
-/** Which provider a stored OAuth token (`user_integrations` row) belongs to. */
+/** Which provider a stored credential (`user_integrations` row) belongs to: an OAuth token, or a CalDAV password (caldav). */
 export const INTEGRATION_PROVIDERS = [
   "zoom",
   "google_meet",
   "google_calendar",
   "microsoft_calendar",
+  "caldav",
 ] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 export const integrationProviderSchema = z.enum(INTEGRATION_PROVIDERS);

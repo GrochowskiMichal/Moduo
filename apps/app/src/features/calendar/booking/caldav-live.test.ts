@@ -15,7 +15,11 @@ const accounts = [
 
 describe("caldavNeedingPassword", () => {
   it("lists the counted CalDAV calendars the server can't read yet", () => {
-    expect(caldavNeedingPassword(accounts, ["moduo", "c-1", "c-2", "g-1"], new Set(["c-2"])).map((a) => a.id)).toEqual(["c-1"]);
+    expect(
+      caldavNeedingPassword(accounts, ["moduo", "c-1", "c-2", "g-1"], new Set(["c-2"])).map(
+        (a) => a.id,
+      ),
+    ).toEqual(["c-1"]);
   });
 
   it("asks nothing when the link counts no CalDAV calendar", () => {

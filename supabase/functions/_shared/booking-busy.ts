@@ -93,10 +93,11 @@ export async function readHostEvents(
 
 /**
  * How long after a calendar's last sync booking keeps offering time from its
- * mirrored events. Moduo's sync writer runs every 15 minutes while someone has
- * the calendar open (use-calendar-sync.ts) and retries a failure within 10, so
- * a healthy mirror is never this old; past it, booking would offer times from
- * a mirror it can't vouch for. The same window as Macro's calendar scheduling.
+ * mirrored events, when no live read covered it (booking-live.ts). The server
+ * syncs Google, Outlook and CalDAV every 5 minutes (calendar-sync) and the app
+ * every 15 while open, so a healthy mirror is never this old; past it, booking
+ * would offer times from a mirror it can't vouch for. The same window as
+ * Macro's calendar scheduling.
  */
 export const STALE_AVAILABILITY_WINDOW_MS = 45 * 60_000;
 
@@ -104,11 +105,13 @@ export const STALE_AVAILABILITY_WINDOW_MS = 45 * 60_000;
 export const CALENDAR_REFUSALS = ["not_synced", "stale", "reauth_required"] as const;
 export type CalendarRefusal = (typeof CALENDAR_REFUSALS)[number];
 
-/** The calendar_accounts columns the freshness check reads. */
+/** The calendar_accounts columns the freshness check (and the live read) reads. */
 export type CalendarAccountHealth = {
   id: string;
   provider: unknown;
   external_id: unknown;
+  /** The CalDAV descriptor (server, username, calendar URL); never a secret. */
+  sync_token?: unknown;
   /** 'ok' | 'error' | 'reauth' (calendar_accounts_status_contract). */
   status: unknown;
   last_sync_at: unknown;
@@ -124,8 +127,8 @@ export type CalendarUse =
  * How booking may use one calendar's mirrored events at `now`. A calendar a
  * live provider read just covered is current whatever its mirror. A revoked
  * sign-in refuses; a mirror never synced refuses; otherwise its age decides,
- * and an 'ok' status doesn't stretch the window: the writer only runs while
- * the app is open, so an old 'ok' is as stale as an old failure.
+ * and an 'ok' status doesn't stretch the window: an old 'ok' is as stale as an
+ * old failure (the writers stopped, or can't reach the calendar).
  */
 export function calendarUse(account: CalendarAccountHealth, now: Date, liveCovered = false): CalendarUse {
   if (liveCovered) return { kind: "current" };
@@ -178,47 +181,37 @@ export function checkHostCalendars(
   return { served };
 }
 
-/**
- * The accounts a Google freeBusy read of `email`'s primary calendar covered
- * (its login row `google:<email>` and primary `google:<email>:<email>`), or
- * none when there was no read: no token, or freeBusy failed.
- */
-export function googleLiveCovered(accounts: readonly CalendarAccountHealth[], email: string | null): Set<string> {
-  const out = new Set<string>();
-  if (!email) return out;
-  const address = email.trim().toLowerCase();
-  const keys = new Set([`google:${address}`, `google:${address}:${address}`]);
-  for (const account of accounts) {
-    if (account.provider !== "google" || typeof account.external_id !== "string") continue;
-    if (keys.has(account.external_id.toLowerCase())) out.add(account.id);
-  }
-  return out;
-}
-
 type Busy = { start: string; end: string };
 
+/** What a live provider read found (booking-live.ts readLiveBusy). */
+export type LiveCoverage = { covered: ReadonlySet<string>; busy: Busy[] };
+
 /**
- * The gate's reads for one host: their live calendar accounts and, when the
- * link counts a Google calendar and a token is at hand, Google's freeBusy for
- * their primary calendar. Throws CalendarRefusedError when a counted calendar
- * isn't current (a failed accounts read throws too: never "all free"); else
- * returns the live busy blocks, null when there was no live read.
+ * The gate's reads for one host: their live calendar accounts, then the live
+ * provider read of the counted ones (booking-live.ts). Throws
+ * CalendarRefusedError when a counted calendar is neither covered live nor
+ * fresh enough in the mirror (a failed accounts read throws too: never "all
+ * free"); else returns the live busy blocks. A live read that throws counts
+ * as no read: the mirror and its window decide.
  */
 export async function hostCalendarGate(
   readAccounts: () => PromiseLike<Read>,
   busyIds: ReadonlySet<string>,
-  google: { email: string | null; read: () => Promise<Busy[] | null> } | null,
+  live: ((accounts: readonly CalendarAccountHealth[]) => Promise<LiveCoverage>) | null,
   now = new Date(),
-): Promise<Busy[] | null> {
+): Promise<Busy[]> {
   const res = await readAccounts();
   if (res.error) throw new Error(`calendar accounts: ${res.error.message}`);
   if (!Array.isArray(res.data)) throw new Error("calendar accounts: the answer is not a list");
   const accounts = res.data as CalendarAccountHealth[];
-  const wantsGoogle = accounts.some((a) => a.provider === "google" && busyIds.has(a.id));
-  const live = google && wantsGoogle ? await google.read() : null;
-  const covered = googleLiveCovered(accounts, live ? (google?.email ?? null) : null);
-  checkHostCalendars(accounts, busyIds, now, covered);
-  return live;
+  const read = live
+    ? await live(accounts).catch((err: unknown) => {
+        console.warn("[booking] live calendar read failed:", err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
+  checkHostCalendars(accounts, busyIds, now, new Set(read?.covered ?? []));
+  return read?.busy ?? [];
 }
 
 /** The times every host of a collective link is free for, in order (booking-public). */

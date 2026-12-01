@@ -31,7 +31,7 @@ import {
   googleSendUpdates,
   googleUserEmail,
   getGoogleEvent,
-  googleCalendarFeed,
+  googleAccountFeed,
   insertGoogleEvent,
   isGoogleEventId,
   listGoogleCalendars,
@@ -41,7 +41,6 @@ import {
   ymdInZone,
 } from "../_shared/google-calendar.ts";
 import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
-import { type CalendarFeed, combineFeeds, readFeedCursor } from "../_shared/calendar-feed.ts";
 import { googleAccessOutcome, googleClients } from "../_shared/google-token.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 import { withAppCors } from "../_shared/cors.ts";
@@ -203,24 +202,11 @@ async function feedAction(input: {
   calendars: { id: string }[];
   window: { timeMin: string; timeMax: string };
 }): Promise<Response> {
-  const previous = readFeedCursor(input.cursor);
-  const feeds: { tag: string; feed: CalendarFeed }[] = [];
   try {
-    for (const cal of input.calendars) {
-      const tag = `google:${input.email}:${cal.id}`;
-      const feed = await googleCalendarFeed({
-        accessToken: input.accessToken,
-        calendarId: cal.id,
-        tag,
-        window: input.window,
-        entry: previous[tag] ?? null,
-      });
-      feeds.push({ tag, feed });
-    }
+    return json(await googleAccountFeed(input));
   } catch {
     return json({ error: "google_events_failed" }, 502);
   }
-  return json(combineFeeds(feeds, previous));
 }
 
 async function eventsAction({ body, accessToken, email, calendarId }: AccountCtx): Promise<Response> {

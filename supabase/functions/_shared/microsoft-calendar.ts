@@ -12,6 +12,9 @@
 import { decryptToken, encryptToken } from "./token-cipher.ts";
 import {
   type CalendarFeed,
+  combineFeeds,
+  type FeedAnswer,
+  readFeedCursor,
   coversWindow,
   type FeedCursorEntry,
   FeedTooLarge,
@@ -113,6 +116,74 @@ export async function microsoftUserEmail(accessToken: string): Promise<string | 
 }
 
 export type MicrosoftCalendarInfo = { id: string; name: string };
+
+/** Busy as Graph's free/busy reads it: not cancelled, and shown as anything but free. */
+const NOT_BUSY = new Set(["free", "workingelsewhere"]);
+const BUSY_PAGE_CAP = 20;
+
+/** "2030-03-05T09:00:00.0000000" (UTC by the Prefer header) → an ISO instant. */
+function graphUtc(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  const iso = /([zZ]|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/** A calendarView item's busy block; null when it doesn't block time or has no readable times. */
+function busyBlock(
+  item: Record<string, unknown>,
+  allDay: (ymd: string) => string,
+): { start: string; end: string } | null {
+  if (item.isCancelled === true || NOT_BUSY.has(String(item.showAs ?? "").toLowerCase())) return null;
+  const start = (item.start ?? {}) as Record<string, unknown>;
+  const end = (item.end ?? {}) as Record<string, unknown>;
+  if (item.isAllDay === true) {
+    const from = String(start.dateTime ?? "").slice(0, 10);
+    const to = String(end.dateTime ?? "").slice(0, 10);
+    return from && to ? { start: allDay(from), end: allDay(to) } : null;
+  }
+  const s = graphUtc(start.dateTime);
+  const e = graphUtc(end.dateTime);
+  return s && e ? { start: s, end: e } : null;
+}
+
+/**
+ * One Outlook calendar's busy blocks in the range, read live for booking
+ * (booking-live.ts): its calendarView in UTC, every page. An all-day event's
+ * day is taken as the host's (`allDay` converts it). Throws on any refused or
+ * capped page: a partial read must not vouch for the calendar.
+ */
+export async function microsoftCalendarBusy(input: {
+  accessToken: string;
+  calendarId: string;
+  timeMin: string;
+  timeMax: string;
+  allDay: (ymd: string) => string;
+  signal?: AbortSignal;
+}): Promise<{ start: string; end: string }[]> {
+  const first = new URL(`${GRAPH}/me/calendars/${encodeURIComponent(input.calendarId)}/calendarView`);
+  first.searchParams.set("startDateTime", input.timeMin);
+  first.searchParams.set("endDateTime", input.timeMax);
+  first.searchParams.set("$top", "250");
+  first.searchParams.set("$select", "start,end,isAllDay,isCancelled,showAs");
+  const out: { start: string; end: string }[] = [];
+  let next: string | null = first.toString();
+  for (let page = 0; next; page++) {
+    if (page >= BUSY_PAGE_CAP) throw new FeedTooLarge("microsoft_busy");
+    const res = await fetch(next, {
+      headers: { authorization: `Bearer ${input.accessToken}`, prefer: 'outlook.timezone="UTC"' },
+      signal: input.signal,
+    });
+    if (!res.ok) throw new Error(`microsoft_busy_failed:${res.status}`);
+    const body = (await res.json()) as Record<string, unknown>;
+    for (const raw of Array.isArray(body.value) ? body.value : []) {
+      const block = busyBlock((raw ?? {}) as Record<string, unknown>, input.allDay);
+      if (block) out.push(block);
+    }
+    next = nextPage(body);
+  }
+  return out;
+}
 
 export async function listMicrosoftCalendars(accessToken: string): Promise<MicrosoftCalendarInfo[]> {
   const out: MicrosoftCalendarInfo[] = [];
@@ -306,6 +377,33 @@ export async function microsoftCalendarFeed(input: {
     });
   }
   return feed;
+}
+
+/**
+ * Every calendar's delta feed of one Outlook login as one answer, events tagged
+ * `<accountId>:<calendarId>` (calendar-microsoft-web and the server sync,
+ * calendar-sync). Throws on any failed read.
+ */
+export async function microsoftAccountFeed(input: {
+  accessToken: string;
+  accountId: string;
+  cursor: unknown;
+  window: FeedWindow;
+}): Promise<FeedAnswer> {
+  const previous = readFeedCursor(input.cursor);
+  const feeds: { tag: string; feed: CalendarFeed }[] = [];
+  for (const cal of await listMicrosoftCalendars(input.accessToken)) {
+    const tag = `${input.accountId}:${cal.id}`;
+    const feed = await microsoftCalendarFeed({
+      accessToken: input.accessToken,
+      calendarId: cal.id,
+      tag,
+      window: input.window,
+      entry: previous[tag] ?? null,
+    });
+    feeds.push({ tag, feed });
+  }
+  return combineFeeds(feeds, previous);
 }
 
 /** The stored token columns of one user_integrations row (provider microsoft_calendar). */

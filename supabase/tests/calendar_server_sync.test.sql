@@ -59,8 +59,9 @@ DECLARE
   v_claims text;
 BEGIN
   -- The shared stack holds other people's accounts: set them aside (rolled back).
-  UPDATE public.calendar_accounts SET server_sync_claimed_until = now() + interval '1 hour'
-   WHERE owner_id IS DISTINCT FROM test.id('O');
+  INSERT INTO public.calendar_server_sync (account_id, claimed_until)
+  SELECT id, now() + interval '1 hour' FROM public.calendar_accounts WHERE owner_id IS DISTINCT FROM test.id('O')
+  ON CONFLICT (account_id) DO UPDATE SET claimed_until = EXCLUDED.claimed_until;
   v := pg_temp.as_service($q$SELECT string_agg(external_id, ',' ORDER BY external_id) FROM public.calendar_sync__claim(25, 240, 240)$q$);
   PERFORM test.ok(v = 'google:robin@example.com:robin@example.com,https://dav.example.com/calendars/robin/home/,https://dav.example.com/calendars/robin/work/',
     'a claim takes the due accounts the server holds a credential for: not one the app just synced, nor one without a token, revoked or removed', v);
@@ -87,9 +88,10 @@ BEGIN
   PERFORM test.ok((SELECT deleted_at IS NOT NULL FROM public.calendar_events WHERE id = test.id('E1'))
       AND (SELECT deleted_at IS NOT NULL FROM public.calendar_events WHERE id = test.id('E2')),
     'deletions and unloaded removals are written through the same ops');
-  PERFORM test.ok((SELECT provider_cursor = 'cursor-2' AND status = 'ok' AND last_sync_at = now() AND server_synced_at = now()
-                          AND server_sync_claimed_until IS NULL AND last_error IS NULL
-                     FROM public.calendar_accounts WHERE id = test.id('AG')),
+  PERFORM test.ok((SELECT a.provider_cursor = 'cursor-2' AND a.status = 'ok' AND a.last_sync_at = now() AND s.synced_at = now()
+                          AND s.claimed_until IS NULL AND a.last_error IS NULL
+                     FROM public.calendar_accounts a JOIN public.calendar_server_sync s ON s.account_id = a.id
+                    WHERE a.id = test.id('AG')),
     'the cursor moves with its write, and the account is stamped synced and released');
   PERFORM test.ok(coalesce(current_setting('request.jwt.claims', true), '') = coalesce(v_claims, ''),
     'the caller''s claims are back after the write');
@@ -106,9 +108,10 @@ BEGIN
   -- Failures: recorded on the server's own columns; a failure never flips the shared status.
   UPDATE public.calendar_accounts SET last_sync_at = '2030-01-01T00:00Z' WHERE id = test.id('AC2');
   PERFORM pg_temp.as_service(format($q$SELECT public.calendar_sync__finish(%L, 'error', 'caldav_report_failed:503')::text$q$, test.id('AC2')));
-  PERFORM test.ok((SELECT status = 'ok' AND last_sync_at = '2030-01-01T00:00Z' AND server_sync_error = 'caldav_report_failed:503'
-                          AND server_synced_at = now() AND server_sync_claimed_until IS NULL
-                     FROM public.calendar_accounts WHERE id = test.id('AC2')),
+  PERFORM test.ok((SELECT a.status = 'ok' AND a.last_sync_at = '2030-01-01T00:00Z' AND s.error = 'caldav_report_failed:503'
+                          AND s.synced_at = now() AND s.claimed_until IS NULL
+                     FROM public.calendar_accounts a JOIN public.calendar_server_sync s ON s.account_id = a.id
+                    WHERE a.id = test.id('AC2')),
     'an error is the server''s note; status and last sync stay');
   PERFORM pg_temp.as_service(format($q$SELECT public.calendar_sync__finish(%L, 'reauth', 'caldav_auth_failed')::text$q$, test.id('AC2')));
   PERFORM test.ok((SELECT status FROM public.calendar_accounts WHERE id = test.id('AC2')) = 'reauth',
@@ -131,7 +134,9 @@ BEGIN
     AND has_function_privilege('service_role', 'public.calendar_sync__write(uuid, text, text, jsonb, text[], jsonb, boolean)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.calendar_sync__finish(uuid, text, text)', 'EXECUTE')
     AND has_function_privilege('service_role', 'public.calendar_sync__finish(uuid, text, text)', 'EXECUTE')
-    AND NOT has_function_privilege('authenticated', 'public.calendar_sync__kick()', 'EXECUTE'),
+    AND NOT has_function_privilege('authenticated', 'public.calendar_sync__kick()', 'EXECUTE')
+    AND NOT has_table_privilege('authenticated', 'public.calendar_server_sync', 'SELECT')
+    AND NOT has_table_privilege('anon', 'public.calendar_server_sync', 'SELECT'),
     'the sync ops are the service role''s alone');
 
   PERFORM test.ok(test.as_user('O', format($q$SELECT public.calendar_sync__write(%L, NULL, NULL, '[]'::jsonb, '{}', '[]'::jsonb, false)$q$, test.id('AG'))) LIKE '42501%',
