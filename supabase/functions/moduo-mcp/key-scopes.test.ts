@@ -177,7 +177,10 @@ describe("which tools a key lists and may call", () => {
 
   it("gives an Edit-everywhere key every tool", async () => {
     const everything = Object.fromEntries(connectorModules.map((m) => [m.module, "edit"]));
-    expect(await names(key(everything))).toEqual(connectorModules.flatMap((m) => m.tools.map((t) => t.name)));
+    // ANW's tools also need ANW on for the workspace (anw.test.ts).
+    expect(await names({ ...key(everything), features: ["anw"] })).toEqual(
+      connectorModules.flatMap((m) => m.tools.map((t) => t.name)),
+    );
   });
 
   it("keeps Links tools from a key without Links, and suggestions behind Links: Edit", async () => {

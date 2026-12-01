@@ -101,6 +101,10 @@ export function useMinBuild(): MinBuildState {
  * this file hasn't classified.
  */
 export const READ_RPCS: ReadonlySet<string> = new Set([
+  // ANW-2: the workspace's D.I.s (Settings → Delegated identity).
+  "anw_dis",
+  // ANW-1: whether the workspace has ANW on.
+  "anw_workspace_enabled",
   // AT-3: Settings → Storage's largest-files list.
   "attachments_largest",
   "booking_google_connected",

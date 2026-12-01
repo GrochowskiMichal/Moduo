@@ -83,6 +83,7 @@ const mockWorkspace: WorkspaceContextValue = {
     contacts: "edit",
     chat: "edit",
   },
+  anwEnabled: false,
   canManageWorkspace: true,
   myPerms: [],
   can: () => true,

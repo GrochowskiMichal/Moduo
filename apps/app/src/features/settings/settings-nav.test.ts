@@ -19,13 +19,15 @@ describe("SETTINGS_GROUPS (grouped nav — DF-19a)", () => {
       "chat",
       "mail",
     ]);
-    // Storage (AT-3) sits with the workspace's own settings, after access.
+    // Storage (AT-3) sits with the workspace's own settings, after access;
+    // Delegated identity (ANW-2) last, shown only while ANW is on.
     expect(byLabel.Workspace).toEqual([
       "workspace",
       "access",
       "storage",
       "integrations",
       "apikeys",
+      "di",
     ]);
     expect(byLabel.App).toEqual(["advanced", "about"]);
   });

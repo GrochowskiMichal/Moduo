@@ -8,7 +8,6 @@ import { defineConfig } from "@playwright/test";
  *
  * Required env vars for full coverage (see billing/helpers.ts):
  *   E2E_BASE_URL            – app dev server  (default: http://localhost:8081)
- *   E2E_LANDING_URL         – landing dev server (default: http://localhost:3000)
  *   E2E_SUPABASE_URL        – Supabase project URL
  *   E2E_SUPABASE_PUBLISHABLE_KEY – Supabase publishable key
  *   E2E_TEST_EMAIL_DOMAIN   – disposable email domain (default: mailinator.com)
@@ -26,18 +25,9 @@ export default defineConfig({
   projects: [
     {
       name: "app-chromium",
-      testIgnore: /landing-download/,
       use: {
         browserName: "chromium",
         baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8081",
-      },
-    },
-    {
-      name: "landing-chromium",
-      testMatch: /landing-download/,
-      use: {
-        browserName: "chromium",
-        baseURL: process.env.E2E_LANDING_URL ?? "http://localhost:3000",
       },
     },
   ],

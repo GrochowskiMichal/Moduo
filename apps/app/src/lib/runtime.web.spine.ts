@@ -65,6 +65,8 @@ function commentRowToModel(raw: unknown): SpineComment {
     createdBy: r.created_by ?? null,
     authorKind: normalizeContentAuthorKind(r.author_kind),
     authorLabel: r.author_label ?? null,
+    // ANW-3: not in the shared row schema yet, so read off the raw row (`select *`).
+    diId: rawString(raw, "di_id"),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     deletedAt: r.deleted_at ?? null,
@@ -73,6 +75,12 @@ function commentRowToModel(raw: unknown): SpineComment {
     anchorId: r.anchor_id ?? null,
     resolvedAt: r.resolved_at ?? null,
   };
+}
+
+/** A string column off a raw row, or null. */
+function rawString(raw: unknown, key: string): string | null {
+  const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>)[key] : null;
+  return typeof v === "string" && v ? v : null;
 }
 
 /** Reaction rows → marks; a reaction this build doesn't know is left out. */

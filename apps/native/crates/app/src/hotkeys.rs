@@ -4,7 +4,9 @@
 //! and a handled action stop there. A binding not marked for fields leaves out every text field
 //! (`!Input`), so typing never fires it. The shortcuts sheet and tooltips read the same table.
 //!
-//! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules.
+//! macOS keeps ⌘H, ⌘M, ⌘Q and ⌃⌘F for the menu bar (NF-29). Module scopes arrive with their modules:
+//! Tasks' (NT-15) binds the List's movement keys, whose actions live in `moduo_tasks_ui::keys`;
+//! the Timeline's (NT-53) sit in their own context inside it, so its t and d win over the List's.
 
 use moduo_ui::gpui::{self, actions, App, KeyBinding};
 
@@ -46,6 +48,16 @@ pub enum Scope {
     Global,
     /// The right panel, while focus is in it.
     Panel,
+    /// The Tasks List, while focus is in it.
+    Tasks,
+    /// The Tasks Board, inside the Tasks scope (NT-38).
+    Board,
+    /// The Focus screen (NT-40).
+    Focus,
+    /// The Tasks Timeline, inside the Tasks scope (NT-53): its letters (t, d) beat the List's.
+    Timeline,
+    /// The full-page task (NT-55): Esc and ⌘[ close it, ↑ k and ↓ j walk the view.
+    TaskPage,
 }
 
 impl Scope {
@@ -54,6 +66,11 @@ impl Scope {
         match self {
             Self::Global => "Moduo",
             Self::Panel => "Panel",
+            Self::Tasks => moduo_tasks_ui::keys::KEY_CONTEXT,
+            Self::Board => moduo_tasks_ui::keys::BOARD_CONTEXT,
+            Self::Focus => moduo_tasks_ui::focus_view::FOCUS_CONTEXT,
+            Self::Timeline => moduo_tasks_ui::keys::TIMELINE_CONTEXT,
+            Self::TaskPage => moduo_tasks_ui::keys::TASK_PAGE_CONTEXT,
         }
     }
 }
@@ -70,7 +87,7 @@ pub struct Binding {
 }
 
 macro_rules! binding {
-    ($id:literal, $scope:ident, $label:literal, [$($key:literal),+], $action:ident $(, $in:ident)?) => {
+    ($id:literal, $scope:ident, $label:literal, [$($key:literal),+], $action:path $(, $in:ident)?) => {
         Binding {
             id: $id,
             scope: Scope::$scope,
@@ -143,6 +160,492 @@ pub const BINDINGS: &[Binding] = &[
     binding!("panel.view-7", Panel, "Panel view 7", ["alt-7"], PanelView7),
     binding!("panel.view-8", Panel, "Panel view 8", ["alt-8"], PanelView8),
     binding!("panel.view-9", Panel, "Panel view 9", ["alt-9"], PanelView9),
+    binding!(
+        "tasks.next",
+        Tasks,
+        "Next task",
+        ["down", "j"],
+        moduo_tasks_ui::keys::CursorNext
+    ),
+    binding!(
+        "tasks.prev",
+        Tasks,
+        "Previous task",
+        ["up", "k"],
+        moduo_tasks_ui::keys::CursorPrev
+    ),
+    binding!(
+        "tasks.clear",
+        Tasks,
+        "Clear the selection",
+        ["escape"],
+        moduo_tasks_ui::keys::ClearCursor
+    ),
+    binding!(
+        "tasks.toggle-done",
+        Tasks,
+        "Mark done or not done",
+        ["space", "x"],
+        moduo_tasks_ui::keys::ToggleDone
+    ),
+    binding!(
+        "tasks.edit",
+        Tasks,
+        "Rename",
+        ["e"],
+        moduo_tasks_ui::keys::EditTitle
+    ),
+    binding!(
+        "tasks.delete",
+        Tasks,
+        "Delete",
+        ["cmd-backspace", "cmd-delete"],
+        moduo_tasks_ui::keys::DeleteTask
+    ),
+    binding!(
+        "tasks.expand",
+        Tasks,
+        "Show subtasks",
+        ["right"],
+        moduo_tasks_ui::keys::ExpandRow
+    ),
+    binding!(
+        "tasks.collapse",
+        Tasks,
+        "Hide subtasks, or go to the parent",
+        ["left"],
+        moduo_tasks_ui::keys::CollapseRow
+    ),
+    binding!(
+        "tasks.status",
+        Tasks,
+        "Change status",
+        ["shift-s"],
+        moduo_tasks_ui::keys::OpenStatus
+    ),
+    binding!(
+        "tasks.project",
+        Tasks,
+        "Move to project",
+        ["b"],
+        moduo_tasks_ui::keys::OpenProject
+    ),
+    binding!(
+        "tasks.schedule",
+        Tasks,
+        "Schedule",
+        ["s"],
+        moduo_tasks_ui::keys::OpenSchedule
+    ),
+    binding!(
+        "tasks.due",
+        Tasks,
+        "Set due date",
+        ["d"],
+        moduo_tasks_ui::keys::OpenDue
+    ),
+    binding!(
+        "tasks.nest",
+        Tasks,
+        "Nest under the task above",
+        ["shift-."],
+        moduo_tasks_ui::keys::Nest
+    ),
+    binding!(
+        "tasks.unnest",
+        Tasks,
+        "Move to the top level",
+        ["shift-,"],
+        moduo_tasks_ui::keys::Unnest
+    ),
+    binding!(
+        "tasks.capture",
+        Tasks,
+        "New task here",
+        ["c"],
+        moduo_tasks_ui::keys::Capture
+    ),
+    binding!(
+        "tasks.new",
+        Tasks,
+        "New task",
+        ["cmd-n"],
+        moduo_tasks_ui::keys::NewTask,
+        in_inputs
+    ),
+    binding!(
+        "tasks.search",
+        Tasks,
+        "Search",
+        ["/"],
+        moduo_tasks_ui::keys::FocusSearch
+    ),
+    binding!(
+        "tasks.filter",
+        Tasks,
+        "Filter",
+        ["f"],
+        moduo_tasks_ui::keys::OpenFilter
+    ),
+    binding!(
+        "tasks.extend_next",
+        Tasks,
+        "Extend the selection down",
+        ["shift-j", "shift-down"],
+        moduo_tasks_ui::keys::ExtendNext
+    ),
+    binding!(
+        "tasks.extend_prev",
+        Tasks,
+        "Extend the selection up",
+        ["shift-k", "shift-up"],
+        moduo_tasks_ui::keys::ExtendPrev
+    ),
+    binding!(
+        "tasks.select_all",
+        Tasks,
+        "Select every task shown",
+        ["cmd-a"],
+        moduo_tasks_ui::keys::SelectAll
+    ),
+    binding!(
+        "tasks.bulk_delete",
+        Tasks,
+        "Delete the selected tasks",
+        ["backspace", "delete"],
+        moduo_tasks_ui::keys::BulkDelete
+    ),
+    binding!(
+        "tasks.assign_me",
+        Tasks,
+        "Assign to me",
+        ["i"],
+        moduo_tasks_ui::keys::AssignToMe
+    ),
+    binding!(
+        "tasks.move_up",
+        Tasks,
+        "Move up",
+        ["alt-shift-up"],
+        moduo_tasks_ui::keys::MoveUp
+    ),
+    binding!(
+        "tasks.move_down",
+        Tasks,
+        "Move down",
+        ["alt-shift-down"],
+        moduo_tasks_ui::keys::MoveDown
+    ),
+    binding!(
+        "tasks.day_later",
+        Tasks,
+        "A day later (Upcoming)",
+        ["alt-right"],
+        moduo_tasks_ui::keys::DayLater
+    ),
+    binding!(
+        "tasks.day_earlier",
+        Tasks,
+        "A day earlier (Upcoming)",
+        ["alt-left"],
+        moduo_tasks_ui::keys::DayEarlier
+    ),
+    binding!(
+        "tasks.week_later",
+        Tasks,
+        "A week later (Upcoming)",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::WeekLater
+    ),
+    binding!(
+        "tasks.week_earlier",
+        Tasks,
+        "A week earlier (Upcoming)",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::WeekEarlier
+    ),
+    binding!(
+        "tasks.triage_accept",
+        Tasks,
+        "Accept (Inbox)",
+        ["1"],
+        moduo_tasks_ui::keys::TriageAccept
+    ),
+    binding!(
+        "tasks.triage_decline",
+        Tasks,
+        "Decline (Inbox)",
+        ["2"],
+        moduo_tasks_ui::keys::TriageDecline
+    ),
+    binding!(
+        "tasks.triage_duplicate",
+        Tasks,
+        "Duplicate of… (Inbox)",
+        ["3"],
+        moduo_tasks_ui::keys::TriageDuplicate
+    ),
+    binding!(
+        "tasks.triage_snooze",
+        Tasks,
+        "Snooze (Inbox)",
+        ["h"],
+        moduo_tasks_ui::keys::TriageSnooze
+    ),
+    binding!(
+        "tasks.board_move_left",
+        Board,
+        "Move to the column before",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::MoveLeft
+    ),
+    binding!(
+        "tasks.board_move_right",
+        Board,
+        "Move to the next column",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::MoveRight
+    ),
+    binding!(
+        "tasks.toggle_queue",
+        Tasks,
+        "Add to or remove from Focus",
+        ["q"],
+        moduo_tasks_ui::keys::ToggleQueue
+    ),
+    binding!(
+        "tasks.focus_on",
+        Tasks,
+        "Focus on this",
+        ["shift-f"],
+        moduo_tasks_ui::keys::FocusOn
+    ),
+    binding!(
+        "tasks.open",
+        Tasks,
+        "Open the task",
+        ["enter"],
+        moduo_tasks_ui::keys::OpenTask
+    ),
+    // The full-page task (NT-55; `registry.ts` :127-129).
+    binding!(
+        "task-page.close",
+        TaskPage,
+        "Back to the list",
+        ["escape", "cmd-["],
+        moduo_tasks_ui::keys::ClosePage
+    ),
+    binding!(
+        "task-page.prev",
+        TaskPage,
+        "Previous task",
+        ["up", "k"],
+        moduo_tasks_ui::keys::PagePrev
+    ),
+    binding!(
+        "task-page.next",
+        TaskPage,
+        "Next task",
+        ["down", "j"],
+        moduo_tasks_ui::keys::PageNext
+    ),
+    binding!(
+        "focus.enter",
+        Focus,
+        "Done · take the offer",
+        ["enter"],
+        moduo_tasks_ui::keys::FocusEnter
+    ),
+    binding!(
+        "focus.decline",
+        Focus,
+        "Decline the offer",
+        ["escape"],
+        moduo_tasks_ui::keys::FocusDecline
+    ),
+    binding!(
+        "focus.capture",
+        Focus,
+        "Capture",
+        ["c"],
+        moduo_tasks_ui::keys::FocusCapture
+    ),
+    binding!(
+        "focus.skip",
+        Focus,
+        "Skip",
+        ["s"],
+        moduo_tasks_ui::keys::FocusSkip
+    ),
+    binding!(
+        "focus.hand-off",
+        Focus,
+        "Hand off",
+        ["w"],
+        moduo_tasks_ui::keys::FocusHandOff
+    ),
+    binding!(
+        "focus.promote",
+        Focus,
+        "Make it the Now card",
+        ["shift-f"],
+        moduo_tasks_ui::keys::FocusPromote
+    ),
+    // The Timeline (NT-53; `timeline-keys.ts`, mirrors `timeline_bindings`).
+    binding!(
+        "timeline.next",
+        Timeline,
+        "Next row",
+        ["j", "down"],
+        moduo_tasks_ui::keys::TimelineNext
+    ),
+    binding!(
+        "timeline.prev",
+        Timeline,
+        "Previous row",
+        ["k", "up"],
+        moduo_tasks_ui::keys::TimelinePrev
+    ),
+    binding!(
+        "timeline.fold",
+        Timeline,
+        "Fold the row",
+        ["left"],
+        moduo_tasks_ui::keys::TimelineFold
+    ),
+    binding!(
+        "timeline.unfold",
+        Timeline,
+        "Open the row",
+        ["right"],
+        moduo_tasks_ui::keys::TimelineUnfold
+    ),
+    binding!(
+        "timeline.open",
+        Timeline,
+        "Open the task",
+        ["enter"],
+        moduo_tasks_ui::keys::TimelineOpen
+    ),
+    binding!(
+        "timeline.toggle",
+        Timeline,
+        "Add to or take from the selection",
+        ["space"],
+        moduo_tasks_ui::keys::TimelineToggle
+    ),
+    binding!(
+        "timeline.today",
+        Timeline,
+        "Go to today",
+        ["t"],
+        moduo_tasks_ui::keys::TimelineToday
+    ),
+    binding!(
+        "timeline.zoom-in",
+        Timeline,
+        "Zoom in",
+        ["=", "+", "shift-="],
+        moduo_tasks_ui::keys::TimelineZoomIn
+    ),
+    binding!(
+        "timeline.zoom-out",
+        Timeline,
+        "Zoom out",
+        ["-", "shift--"],
+        moduo_tasks_ui::keys::TimelineZoomOut
+    ),
+    binding!(
+        "timeline.name-column",
+        Timeline,
+        "Show or hide the names",
+        ["shift-[", "{"],
+        moduo_tasks_ui::keys::TimelineNameColumn
+    ),
+    binding!(
+        "timeline.clear",
+        Timeline,
+        "Clear the selection",
+        ["escape"],
+        moduo_tasks_ui::keys::TimelineClear
+    ),
+    binding!(
+        "timeline.fit",
+        Timeline,
+        "Fit every date in view",
+        ["shift-t"],
+        moduo_tasks_ui::keys::TimelineFit
+    ),
+    binding!(
+        "timeline.select-all",
+        Timeline,
+        "Select every task",
+        ["cmd-a"],
+        moduo_tasks_ui::keys::TimelineSelectAll
+    ),
+    binding!(
+        "timeline.late",
+        Timeline,
+        "Select the late tasks",
+        ["shift-l"],
+        moduo_tasks_ui::keys::TimelineLate
+    ),
+    binding!(
+        "timeline.shift-earlier",
+        Timeline,
+        "A day earlier",
+        ["alt-left"],
+        moduo_tasks_ui::keys::TimelineShiftEarlier
+    ),
+    binding!(
+        "timeline.shift-later",
+        Timeline,
+        "A day later",
+        ["alt-right"],
+        moduo_tasks_ui::keys::TimelineShiftLater
+    ),
+    binding!(
+        "timeline.shift-earlier-week",
+        Timeline,
+        "A week earlier",
+        ["alt-shift-left"],
+        moduo_tasks_ui::keys::TimelineShiftEarlierWeek
+    ),
+    binding!(
+        "timeline.shift-later-week",
+        Timeline,
+        "A week later",
+        ["alt-shift-right"],
+        moduo_tasks_ui::keys::TimelineShiftLaterWeek
+    ),
+    binding!(
+        "timeline.date",
+        Timeline,
+        "Set the date",
+        ["d"],
+        moduo_tasks_ui::keys::TimelineDate
+    ),
+    binding!(
+        "timeline.clear-date",
+        Timeline,
+        "Clear the date",
+        ["shift-d"],
+        moduo_tasks_ui::keys::TimelineClearDate
+    ),
+    binding!(
+        "timeline.extend-next",
+        Timeline,
+        "Extend the selection down",
+        ["shift-down"],
+        moduo_tasks_ui::keys::TimelineExtendNext
+    ),
+    binding!(
+        "timeline.extend-prev",
+        Timeline,
+        "Extend the selection up",
+        ["shift-up"],
+        moduo_tasks_ui::keys::TimelineExtendPrev
+    ),
 ];
 
 impl Binding {
@@ -177,6 +680,10 @@ pub fn find(id: &str) -> Option<&'static Binding> {
 pub fn display(keystroke: &str, mac: bool) -> String {
     if keystroke == "shift-/" {
         return "?".into();
+    }
+    // The minus key alone (the Timeline's zoom out).
+    if keystroke == "-" {
+        return "-".into();
     }
     let parts: Vec<&str> = match keystroke.strip_suffix("--") {
         // A binding of the minus key itself: "cmd--".

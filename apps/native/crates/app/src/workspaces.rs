@@ -173,10 +173,42 @@ pub fn map_workspace(row: &Value, user_id: &str) -> Option<Workspace> {
     })
 }
 
+/// A workspace's task key and its earlier keys (`task_key`, `task_key_aliases`): "MOD-142" names
+/// a task by them. Kept with the list, so a handle opens from what's loaded offline too (NT-55).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskKey {
+    pub key: Option<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+}
+
+/// The task key of a `workspaces` row.
+pub fn task_key_of(row: &Value) -> TaskKey {
+    TaskKey {
+        key: row
+            .get("task_key")
+            .and_then(Value::as_str)
+            .filter(|k| !k.is_empty())
+            .map(str::to_string),
+        aliases: row
+            .get("task_key_aliases")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
 #[derive(Default, Serialize, Deserialize)]
 struct PersonEntry {
     selected: Option<String>,
     list: Vec<Workspace>,
+    /// Each workspace's task key, by id.
+    #[serde(default)]
+    keys: HashMap<String, TaskKey>,
 }
 
 /// `workspaces.json` in the data folder: each person's selection and remembered list, keyed by user
@@ -243,8 +275,24 @@ impl WorkspaceStore {
             .filter(|l| !l.is_empty())
     }
 
-    fn remember(&self, user_id: &str, list: &[Workspace]) -> std::io::Result<()> {
-        self.update(user_id, |e| e.list = list.to_vec())
+    fn remember(
+        &self,
+        user_id: &str,
+        list: &[Workspace],
+        keys: HashMap<String, TaskKey>,
+    ) -> std::io::Result<()> {
+        self.update(user_id, |e| {
+            e.list = list.to_vec();
+            e.keys = keys;
+        })
+    }
+
+    /// A workspace's task key as last read (none known: the default).
+    pub fn task_key(&self, user_id: &str, workspace_id: &str) -> TaskKey {
+        self.read()
+            .remove(user_id)
+            .and_then(|mut e| e.keys.remove(workspace_id))
+            .unwrap_or_default()
     }
 
     /// Forgets this person (sign-out, NF-31).
@@ -267,17 +315,23 @@ pub struct WorkspaceState {
     pub selected: Option<Workspace>,
 }
 
-async fn read_list(client: &Client, user_id: &str) -> Result<Vec<Workspace>, Error> {
-    let rows: Vec<Value> = client
+async fn read_rows(client: &Client) -> Result<Vec<Value>, Error> {
+    client
         .from("workspaces")
         .select("*,workspace_members(*)")
         .is_null("deleted_at")
         .fetch()
-        .await?;
-    Ok(rows
-        .iter()
+        .await
+}
+
+fn list_of(rows: &[Value], user_id: &str) -> Vec<Workspace> {
+    rows.iter()
         .filter_map(|r| map_workspace(r, user_id))
-        .collect())
+        .collect()
+}
+
+async fn read_list(client: &Client, user_id: &str) -> Result<Vec<Workspace>, Error> {
+    Ok(list_of(&read_rows(client).await?, user_id))
 }
 
 /// Reads the workspaces, keeps a non-empty answer, and picks the one that opens.
@@ -287,9 +341,16 @@ pub async fn load(
     store: &WorkspaceStore,
 ) -> Result<WorkspaceState, Error> {
     let remembered = store.remembered(user_id);
-    let list = match read_list(client, user_id).await {
-        Ok(list) if !list.is_empty() => {
-            let _ = store.remember(user_id, &list);
+    let list = match read_rows(client)
+        .await
+        .map(|rows| (list_of(&rows, user_id), rows))
+    {
+        Ok((list, rows)) if !list.is_empty() => {
+            let keys = rows
+                .iter()
+                .filter_map(|r| Some((r.get("id")?.as_str()?.to_string(), task_key_of(r))))
+                .collect();
+            let _ = store.remember(user_id, &list, keys);
             list
         }
         // An empty answer proves nothing: keep what this device has.

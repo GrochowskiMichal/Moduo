@@ -124,6 +124,8 @@ export default defineConfig({
       "import.meta.env.MODUO_DEVTOOLS": JSON.stringify(process.env.MODUO_DEVTOOLS ?? "1"),
       "import.meta.env.MODUO_VERSION": JSON.stringify(appVersion),
       "import.meta.env.MODUO_BUILD": JSON.stringify(appBuild),
+      // The OTA bundle's build number (SF-3 `bundle_ack`); SF-4 sets it.
+      "import.meta.env.MODUO_BUNDLE_BUILD": JSON.stringify(process.env.MODUO_BUNDLE_BUILD ?? ""),
       "import.meta.env.PUBLIC_STRIPE_PUBLISHABLE_KEY": JSON.stringify(stripePublishableKey),
       "import.meta.env.PUBLIC_STRIPE_PRICE_PRO_MONTHLY": JSON.stringify(stripePriceProMonthly),
       "import.meta.env.PUBLIC_STRIPE_PRICE_PRO_YEARLY": JSON.stringify(stripePriceProYearly),

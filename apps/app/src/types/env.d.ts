@@ -14,6 +14,8 @@ interface ImportMetaEnv {
   readonly MODUO_DEVTOOLS?: string;
   /** Build id (short git SHA, or "dev") — set at build time by rsbuild.config.ts */
   readonly MODUO_BUILD?: string;
+  /** OTA bundle build (epoch seconds) — set by SF-4's bundle build, else unset */
+  readonly MODUO_BUNDLE_BUILD?: string;
   /** Stripe — set in .env.local */
   readonly PUBLIC_STRIPE_PUBLISHABLE_KEY?: string;
   readonly PUBLIC_STRIPE_PRICE_PRO_MONTHLY?: string;

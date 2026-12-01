@@ -74,6 +74,7 @@ export function ReferenceLead({ lead }: { lead: Lead }) {
           name={lead.person.name}
           id={lead.person.id ?? undefined}
           src={lead.person.avatarUrl}
+          di={lead.person.di}
           size="icon"
         />
       );
@@ -169,6 +170,7 @@ export function ReferenceCardBody({
               name={card.overline.person.name}
               id={card.overline.person.id ?? undefined}
               src={card.overline.person.avatarUrl}
+              di={card.overline.person.di}
             />
           ) : null}
           <span className="min-w-0 break-words font-medium">{card.overline.text}</span>

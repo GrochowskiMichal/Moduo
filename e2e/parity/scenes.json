@@ -1,0 +1,800 @@
+{
+  "$comment": "Parity scenes (specs/native-visual-parity.md, NV-1). One list, two players: the web capture (NV-2) opens web.path and plays web.steps; the native capture (NV-3) starts a fresh window and plays native.steps. Step kinds and placeholders: scripts/parity/scenes.ts. Data: scripts/parity/seed.ts.",
+  "version": 1,
+  "window": {
+    "width": 1280,
+    "height": 840,
+    "scale": 2
+  },
+  "now": "2026-10-09T13:00:00Z",
+  "timezone": "Europe/Warsaw",
+  "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+  "looks": {
+    "default": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default"
+    }
+  },
+  "scenes": [
+    {
+      "id": "inbox-list",
+      "title": "Inbox as a list, nothing selected",
+      "place": "inbox",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=inbox",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "inbox"
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-list-grouped",
+      "title": "Website as a list grouped by status, PAR-1 open in the detail pane",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-1",
+      "detail": true,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}&id={task:PAR-1}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "select",
+            "task": "PAR-1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "my-tasks-folded",
+      "title": "My tasks with the In progress group folded",
+      "place": "mine",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=mine",
+        "steps": [
+          {
+            "do": "fold",
+            "group": "In progress"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "mine"
+          },
+          {
+            "do": "fold",
+            "group": "In progress"
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-board",
+      "title": "Website as a board",
+      "place": "project:Website",
+      "layout": "board",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      }
+    },
+    {
+      "id": "project-timeline",
+      "title": "Mobile app on the timeline",
+      "place": "project:Mobile app",
+      "layout": "timeline",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Mobile app}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "timeline"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Mobile app"
+          },
+          {
+            "do": "layout",
+            "layout": "timeline"
+          }
+        ]
+      }
+    },
+    {
+      "id": "focus",
+      "title": "Focus: the queue for today",
+      "place": "today",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=today",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "today"
+          }
+        ]
+      }
+    },
+    {
+      "id": "upcoming",
+      "title": "Upcoming, by day",
+      "place": "upcoming",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=upcoming",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "upcoming"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inbox-triage",
+      "title": "Inbox triage on a task Ana sent",
+      "place": "inbox",
+      "layout": "list",
+      "task": "PAR-32",
+      "detail": true,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+      "web": {
+        "path": "/tasks?place=inbox&id={task:PAR-32}",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "inbox"
+          },
+          {
+            "do": "select",
+            "task": "PAR-32"
+          }
+        ]
+      }
+    },
+    {
+      "id": "detail-rich",
+      "title": "Detail pane scrolled to the description, subtasks and comments of PAR-1",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-1",
+      "detail": true,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}&id={task:PAR-1}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "scroll",
+            "region": "detail",
+            "to": "comments"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "select",
+            "task": "PAR-1"
+          },
+          {
+            "do": "scroll",
+            "region": "detail",
+            "to": "comments"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rail",
+      "title": "Rail with Views, areas, projects and the Archived and Recently deleted footer",
+      "place": "all",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["rail"],
+      "web": {
+        "path": "/tasks?place=all",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "all"
+          }
+        ]
+      }
+    },
+    {
+      "id": "saved-view",
+      "title": "The Website board saved view",
+      "place": "view:Website board",
+      "layout": "board",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=view:{view:Website board}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "view": "Website board"
+          },
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      }
+    },
+    {
+      "id": "row-menu",
+      "title": "Row menu open on PAR-5",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-5",
+      "detail": false,
+      "surface": "row-menu",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "row-menu",
+            "task": "PAR-5"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "row-menu",
+            "task": "PAR-5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "filter-menu",
+      "title": "Filter menu open over My tasks",
+      "place": "mine",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "filter-menu",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=mine",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "filter-menu"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "mine"
+          },
+          {
+            "do": "open",
+            "surface": "filter-menu"
+          }
+        ]
+      }
+    },
+    {
+      "id": "display-menu",
+      "title": "Display menu open over Website",
+      "place": "project:Website",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "display-menu",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "display-menu"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "display-menu"
+          }
+        ]
+      }
+    },
+    {
+      "id": "status-picker",
+      "title": "Status picker open on PAR-5",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-5",
+      "detail": false,
+      "surface": "status-picker",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "status-picker",
+            "task": "PAR-5"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "status-picker",
+            "task": "PAR-5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "date-picker",
+      "title": "Due date picker open on PAR-5",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-5",
+      "detail": false,
+      "surface": "date-picker",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "date-picker",
+            "task": "PAR-5"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "date-picker",
+            "task": "PAR-5"
+          }
+        ]
+      }
+    },
+    {
+      "id": "new-project",
+      "title": "New project dialog",
+      "place": "all",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "new-project",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=all",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "new-project"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "all"
+          },
+          {
+            "do": "open",
+            "surface": "new-project"
+          }
+        ]
+      }
+    },
+    {
+      "id": "template-dialog",
+      "title": "Templates dialog",
+      "place": "templates",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "templates",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=templates",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "templates"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "templates"
+          },
+          {
+            "do": "open",
+            "surface": "templates"
+          }
+        ]
+      }
+    },
+    {
+      "id": "time-report",
+      "title": "Time report for Website, opened from its project panel",
+      "place": "project:Website",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "time-report",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "time-report"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "open",
+            "surface": "time-report"
+          }
+        ]
+      }
+    },
+    {
+      "id": "full-page",
+      "title": "PAR-1 open as a full page",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-1",
+      "detail": false,
+      "surface": "full-page",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Website}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "full-page",
+            "task": "PAR-1"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "open",
+            "surface": "full-page",
+            "task": "PAR-1"
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty-project",
+      "title": "Side project, a project with no tasks",
+      "place": "project:Side project",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place={project:Side project}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Side project"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          }
+        ]
+      }
+    },
+    {
+      "id": "module-placeholder",
+      "title": "Notes tab: the not-yet-native placeholder (web shows Notes itself; the diff judges the bars only)",
+      "place": "inbox",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "bottombar"],
+      "web": {
+        "path": "/notes",
+        "steps": []
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "inbox"
+          },
+          {
+            "do": "module",
+            "module": "notes"
+          }
+        ]
+      }
+    },
+    {
+      "id": "quick-add",
+      "title": "Quick add open from the bottom bar +",
+      "place": "inbox",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "quick-add",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=inbox",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "quick-add"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "inbox"
+          },
+          {
+            "do": "open",
+            "surface": "quick-add"
+          }
+        ]
+      }
+    }
+  ]
+}
