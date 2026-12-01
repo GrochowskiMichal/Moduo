@@ -7,7 +7,8 @@ use moduo_tokens::Token;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Window};
 use moduo_ui::icon::{Icon, IconName};
 use moduo_ui::primitives::{
-    toast, AvatarHue, Eyebrow, MenuItem, MenuModel, NavRow, NavRowDot, NavSectionHeader, Toast,
+    toast, AvatarHue, Eyebrow, MenuItem, MenuModel, NavRow, NavRowDot, NavSectionHeader,
+    SidebarFooter, SidebarFooterItem, Toast,
 };
 use moduo_ui::theme;
 
@@ -27,6 +28,27 @@ impl Default for NavPage {
             folded: Rc::new(Cell::new(false)),
         }
     }
+}
+
+/// The sidebar's footer (Tasks: Archived · Recently deleted).
+fn footer(words: bool) -> SidebarFooter {
+    let tag = if words { "words" } else { "icons" };
+    SidebarFooter::new(vec![
+        SidebarFooterItem::new(
+            format!("g-foot-archived-{tag}"),
+            IconName::Archive,
+            "Archived",
+        )
+        .active(words)
+        .on_select(|_, cx| toast(cx, Toast::new("Archived"))),
+        SidebarFooterItem::new(
+            format!("g-foot-trash-{tag}"),
+            IconName::Trash2,
+            "Recently deleted",
+        )
+        .on_select(|_, cx| toast(cx, Toast::new("Recently deleted"))),
+    ])
+    .words(words)
 }
 
 impl Page for NavPage {
@@ -133,6 +155,11 @@ impl Page for NavPage {
                 "Rail rows: F2 or a double press renames; right-press for the menu",
             ))
             .child(rail)
+            .child(Eyebrow::new(
+                "Sidebar footer: icons alone, then with their words",
+            ))
+            .child(footer(false))
+            .child(footer(true))
             .into_any_element()
     }
 }

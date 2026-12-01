@@ -1,6 +1,7 @@
 //! The Tasks rail (`bucket-rail.tsx`, NT-14): Inbox, Focus, Upcoming, My tasks and All, then the
 //! projects without an area and each area with its projects (`sidebar.ts` `sidebarGroups`).
-//! Editing projects lives in `rail_view.rs` (NT-34); saved views are NT-44.
+//! Editing projects lives in `rail_view.rs` (NT-34); saved views are NT-44. NV-8 drew it as React
+//! does: places, the hairline, All, Views, loose projects, areas with counts and the drift marks.
 //!
 //! The traps this file exists for:
 //!   - **The highlight reads the selection, the centre reads the place** (`tasks-ui.md`): the rail
@@ -12,6 +13,7 @@ use std::rc::Rc;
 
 use moduo_contracts::vocab::LabelColor;
 use moduo_tasks_core::drops::RailDropTarget;
+use moduo_tasks_core::is_drifted;
 use moduo_tasks_core::place::{my_tasks_scope, open_count};
 use moduo_tasks_core::sidebar::{bucket_dot_color, sidebar_groups};
 use moduo_tasks_store::store::Snapshot;
@@ -21,6 +23,8 @@ use moduo_ui::gpui::{
 use moduo_ui::icon::{Icon, IconName};
 use moduo_ui::primitives::{AvatarHue, NavRow, NavRowDot, NavSectionHeader};
 use moduo_ui::space::sp;
+use moduo_ui::tokens::Token;
+use moduo_ui::{findable, theme};
 
 /// One project row.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +33,8 @@ pub struct RailProject {
     pub name: String,
     pub color: LabelColor,
     pub open: usize,
+    /// Open tasks whose scheduled time has passed (`isDrifted`).
+    pub drift: usize,
 }
 
 /// One area and its projects.
@@ -36,6 +42,8 @@ pub struct RailProject {
 pub struct RailArea {
     pub id: String,
     pub name: String,
+    /// Its projects' open tasks, for the header's count.
+    pub open: usize,
     pub projects: Vec<RailProject>,
 }
 
@@ -43,18 +51,22 @@ pub struct RailArea {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RailModel {
     pub inbox_open: usize,
+    pub inbox_drift: usize,
+    /// My open lined-up tasks (Focus).
+    pub focus_open: usize,
     pub mine_open: usize,
+    /// The open tasks outside the Inbox (All).
+    pub all_open: usize,
     pub loose: Vec<RailProject>,
     pub areas: Vec<RailArea>,
 }
 
-/// The rail's fixed places, in order: (place, label, id).
-pub const RAIL_PLACES: [(&str, &str); 5] = [
+/// The rail's places above the hairline, in order: (place, label). All sits under it.
+pub const RAIL_PLACES: [(&str, &str); 4] = [
     ("inbox", "Inbox"),
     ("today", "Focus"),
     ("upcoming", "Upcoming"),
     ("mine", "My tasks"),
-    ("all", "All"),
 ];
 
 impl RailModel {
@@ -70,11 +82,19 @@ impl RailModel {
                 .filter(|t| t.bucket_id == id && t.deleted_at.is_none() && t.category().is_open())
                 .count()
         };
+        let now = crate::words::clock().now.timestamp();
+        let drift_in = |id: &str| {
+            s.tasks
+                .iter()
+                .filter(|t| t.bucket_id == id && t.deleted_at.is_none() && is_drifted(t, now))
+                .count()
+        };
         let project = |b: &moduo_contracts::model::Bucket| RailProject {
             id: b.id.clone(),
             name: b.name.clone(),
             color: bucket_dot_color(b.color.as_deref()),
             open: open_in(&b.id),
+            drift: drift_in(&b.id),
         };
         // A soft-deleted project has no row (`derived::live_buckets_of`).
         let live: Vec<_> = s
@@ -89,17 +109,42 @@ impl RailModel {
             .or_else(|| live.iter().find(|b| b.is_system));
         let user = Some(s.user_id.as_str()).filter(|u| !u.is_empty());
         let groups = sidebar_groups(&live, &s.areas, order);
+        let inbox_id = inbox.map(|b| b.id.as_str());
+        let all_open = live
+            .iter()
+            .filter(|b| Some(b.id.as_str()) != inbox_id)
+            .map(|b| open_in(&b.id))
+            .sum();
+        let open_ids: std::collections::HashSet<&str> = s
+            .tasks
+            .iter()
+            .filter(|t| t.deleted_at.is_none() && t.category().is_open())
+            .map(|t| t.id.as_str())
+            .collect();
+        let focus_open = s
+            .queue
+            .iter()
+            .filter(|q| user.is_none_or(|u| q.user_id == u))
+            .filter(|q| open_ids.contains(q.task_id.as_str()))
+            .count();
         Self {
             inbox_open: inbox.map_or(0, |b| open_in(&b.id)),
+            inbox_drift: inbox.map_or(0, |b| drift_in(&b.id)),
+            focus_open,
             mine_open: open_count(&my_tasks_scope(&s.tasks, user)),
+            all_open,
             loose: groups.loose.iter().map(project).collect(),
             areas: groups
                 .areas
                 .iter()
-                .map(|a| RailArea {
-                    id: a.area.id.clone(),
-                    name: a.area.name.clone(),
-                    projects: a.projects.iter().map(project).collect(),
+                .map(|a| {
+                    let projects: Vec<RailProject> = a.projects.iter().map(project).collect();
+                    RailArea {
+                        id: a.area.id.clone(),
+                        name: a.area.name.clone(),
+                        open: projects.iter().map(|p| p.open).sum(),
+                        projects,
+                    }
                 })
                 .collect(),
         }
@@ -122,7 +167,7 @@ pub(crate) fn label_hue(color: LabelColor) -> AvatarHue {
 fn icon_of(place: &str) -> IconName {
     match place {
         "inbox" => IconName::Inbox,
-        "today" => IconName::Zap,
+        "today" => IconName::ListChecks,
         "upcoming" => IconName::CalendarDays,
         "mine" => IconName::UserRound,
         _ => IconName::Layers,
@@ -183,68 +228,142 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-fn project_row(p: &RailProject, selection: &str, level: u8, on_pick: &OnPick) -> NavRow {
+/// The drift mark (`DriftMark`): a 6 px muted dot in a 16 px box.
+pub(crate) fn drift_mark(id: SharedString, cx: &App) -> AnyElement {
+    findable(div().id(id))
+        .flex_none()
+        .size(sp(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .size(sp(1.5))
+                .rounded_full()
+                .bg(theme::color(cx, Token::MutedForeground)),
+        )
+        .into_any_element()
+}
+
+fn project_row(p: &RailProject, selection: &str, on_pick: &OnPick, cx: &App) -> NavRow {
     let pick = on_pick.clone();
     let id = p.id.clone();
     let mut row = NavRow::new(SharedString::from(format!("rail-{}", p.id)), p.name.clone())
         .icon(NavRowDot::new(label_hue(p.color)))
         .current(selection == p.id)
-        .level(level)
         .on_select(move |w, cx| pick(&id, w, cx));
     if p.open > 0 {
         row = row.count(count(p.open));
     }
+    if p.drift > 0 {
+        row = row.indicator(drift_mark(format!("rail-{}-drift", p.id).into(), cx));
+    }
     row
 }
 
-/// The rail, drawn from its model.
-pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick) -> AnyElement {
+/// The rail, drawn from its model, with nothing to edit.
+pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick, cx: &App) -> AnyElement {
+    let header = |a: &RailArea| {
+        NavSectionHeader::new(
+            SharedString::from(format!("rail-area-{}", a.id)),
+            a.name.clone(),
+        )
+        .count(count(a.open))
+        .into_any_element()
+    };
     rail_with(
         model,
         selection,
         on_pick,
-        &|_, row| row,
-        &|_, row| row,
-        None,
-        Vec::new(),
+        RailParts {
+            decorate: &|_, row| row,
+            area_header: &header,
+            collapsed: &|_| false,
+            hairline: None,
+            views: None,
+            tail: Vec::new(),
+        },
+        cx,
     )
 }
 
 /// What wraps a project row (its menu, its rename field).
 pub(crate) type Decorate<'a> = &'a dyn Fn(&RailProject, AnyElement) -> AnyElement;
-/// What wraps an area's header (its menu, its rename field).
-pub(crate) type DecorateArea<'a> = &'a dyn Fn(&RailArea, AnyElement) -> AnyElement;
 
-/// The rail with each project row decorated, an action beside "Projects" and rows after them.
+/// What the editing rail adds to the rows.
+pub(crate) struct RailParts<'a> {
+    pub decorate: Decorate<'a>,
+    /// An area's header (its count, fold, menu, rename field).
+    pub area_header: &'a dyn Fn(&RailArea) -> AnyElement,
+    /// Whether an area is folded away.
+    pub collapsed: &'a dyn Fn(&str) -> bool,
+    /// The hairline with its ⋯; a bare line when None.
+    pub hairline: Option<AnyElement>,
+    /// The Views group.
+    pub views: Option<AnyElement>,
+    /// After the areas: the name fields and "+ New project".
+    pub tail: Vec<AnyElement>,
+}
+
+/// A group under a 8 px margin (`mt-2 flex flex-col gap-px`).
+fn group() -> moduo_ui::gpui::Div {
+    div().mt(sp(2.)).flex().flex_col().gap(sp(0.25))
+}
+
+/// The bare hairline (`SidebarHairline`): a 1 px line 4 px clear above and below.
+pub(crate) fn hairline_line(cx: &App) -> moduo_ui::gpui::Div {
+    div()
+        .relative()
+        .my(sp(1.))
+        .h(sp(3.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .px(sp(2.))
+        .child(
+            div()
+                .h(sp(0.25))
+                .flex_1()
+                .bg(theme::color(cx, Token::Hairline)),
+        )
+}
+
+/// The rail's scrolling rows.
 pub(crate) fn rail_with(
     model: &RailModel,
     selection: &str,
     on_pick: OnPick,
-    decorate: Decorate<'_>,
-    decorate_area: DecorateArea<'_>,
-    projects_action: Option<AnyElement>,
-    footer: Vec<AnyElement>,
+    parts: RailParts<'_>,
+    cx: &App,
 ) -> AnyElement {
     let mut col = div()
         .id("tasks-rail")
         .size_full()
         .flex()
         .flex_col()
-        .gap(sp(0.5))
+        .gap(sp(0.25))
         .overflow_y_scroll();
-    for (place, label) in RAIL_PLACES {
+    let place_row = |place: &'static str, label: &'static str, n: usize| {
         let pick = on_pick.clone();
         let mut row = NavRow::new(SharedString::from(format!("rail-{place}")), label)
             .icon(Icon::new(icon_of(place)))
             .current(selection == place)
             .on_select(move |w, cx| pick(place, w, cx));
+        if n > 0 {
+            row = row.count(count(n));
+        }
+        row
+    };
+    for (place, label) in RAIL_PLACES {
         let n = match place {
             "inbox" => model.inbox_open,
+            "today" => model.focus_open,
             "mine" => model.mine_open,
             _ => 0,
         };
-        if n > 0 {
-            row = row.count(count(n));
+        let mut row = place_row(place, label, n);
+        if place == "inbox" && model.inbox_drift > 0 {
+            row = row.indicator(drift_mark("rail-inbox-drift".into(), cx));
         }
         let target = match place {
             "inbox" => Some(None),
@@ -257,46 +376,31 @@ pub(crate) fn rail_with(
             None => col.child(row),
         };
     }
-    let has_projects = !model.loose.is_empty() || !model.areas.is_empty();
-    if has_projects || projects_action.is_some() {
-        col = col.child(div().h(sp(3.)));
-        col = col.child(
-            div()
-                .flex()
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .child(NavSectionHeader::new("rail-projects", "Projects")),
-                )
-                .children(projects_action),
-        );
-    }
-    for p in &model.loose {
+    col = col.child(parts.hairline.unwrap_or_else(|| {
+        findable(div().id("rail-hairline"))
+            .child(hairline_line(cx))
+            .into_any_element()
+    }));
+    col = col.child(place_row("all", "All", model.all_open));
+    col = col.children(parts.views);
+    let project = |p: &RailProject| {
         let t = Some(RailDropTarget::Bucket(p.id.clone()));
         let row = zone(
-            project_row(p, selection, 0, &on_pick),
+            project_row(p, selection, &on_pick, cx),
             format!("rail-{}", p.id).into(),
             t,
         );
-        col = col.child(decorate(p, row));
+        (parts.decorate)(p, row)
+    };
+    if !model.loose.is_empty() {
+        col = col.child(group().children(model.loose.iter().map(project)));
     }
     for a in &model.areas {
-        let header = NavSectionHeader::new(
-            SharedString::from(format!("rail-area-{}", a.id)),
-            a.name.clone(),
-        )
-        .into_any_element();
-        col = col.child(decorate_area(a, header));
-        for p in &a.projects {
-            let t = Some(RailDropTarget::Bucket(p.id.clone()));
-            let row = zone(
-                project_row(p, selection, 1, &on_pick),
-                format!("rail-{}", p.id).into(),
-                t,
-            );
-            col = col.child(decorate(p, row));
+        let mut g = group().child((parts.area_header)(a));
+        if !(parts.collapsed)(&a.id) {
+            g = g.children(a.projects.iter().map(project));
         }
+        col = col.child(g);
     }
-    col.children(footer).into_any_element()
+    col.children(parts.tail).into_any_element()
 }

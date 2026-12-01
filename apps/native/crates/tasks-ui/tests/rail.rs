@@ -115,7 +115,10 @@ fn snapshot() -> Arc<Snapshot> {
             bucket("mobile", "Mobile app", Some("a1")),
             bucket("side", "Side project", Some("a2")),
         ]),
-        areas: Arc::new(vec![area("a1", "Product", 1.0), area("a2", "Personal", 2.0)]),
+        areas: Arc::new(vec![
+            area("a1", "Product", 1.0),
+            area("a2", "Personal", 2.0),
+        ]),
         tasks: Arc::new(vec![
             task("t1", "inbox"),
             task("t2", "web"),
@@ -136,7 +139,10 @@ fn the_model_counts_focus_all_areas_and_drift() {
     assert_eq!(m.focus_open, 1, "Focus counts my open lined-up tasks");
     assert_eq!(m.all_open, 4, "All counts the open tasks outside the Inbox");
     let product = m.areas.iter().find(|a| a.id == "a1").unwrap();
-    assert_eq!(product.open, 3, "an area's header counts its projects' open tasks");
+    assert_eq!(
+        product.open, 3,
+        "an area's header counts its projects' open tasks"
+    );
     let mobile = product.projects.iter().find(|p| p.id == "mobile").unwrap();
     assert_eq!(mobile.drift, 1, "a project knows its drifted tasks");
 }
@@ -157,7 +163,13 @@ type Picks = Rc<RefCell<Vec<String>>>;
 fn mount(
     cx: &mut TestAppContext,
     views: Vec<TaskView>,
-) -> (AnyWindowHandle, Entity<RailView>, Entity<SavedViews>, Seen, Picks) {
+) -> (
+    AnyWindowHandle,
+    Entity<RailView>,
+    Entity<SavedViews>,
+    Seen,
+    Picks,
+) {
     cx.update(moduo_ui::init);
     let snap = snapshot();
     let window = cx.add_window(move |_, cx| {
@@ -168,7 +180,12 @@ fn mount(
     });
     let host = window.root(cx).unwrap();
     let rail = cx.update(|cx| host.read(cx).rail.clone());
-    let saved = cx.update(|cx| rail.read(cx).saved_views().cloned().expect("the views slot"));
+    let saved = cx.update(|cx| {
+        rail.read(cx)
+            .saved_views()
+            .cloned()
+            .expect("the views slot")
+    });
     let (seen, picks): (Seen, Picks) = (Rc::default(), Rc::default());
     let (s, p) = (seen.clone(), picks.clone());
     rail.update(cx, |r, _| {
@@ -202,7 +219,10 @@ fn top(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> f32 {
     let key = gpui::SharedString::from(id.to_string());
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        let b = w.try_find(key).unwrap_or_else(|| panic!("{id} is drawn")).bounds();
+        let b = w
+            .try_find(key)
+            .unwrap_or_else(|| panic!("{id} is drawn"))
+            .bounds();
         f32::from(b.origin.y)
     })
     .unwrap()
@@ -244,7 +264,12 @@ fn the_rail_runs_in_reacts_order(cx: &mut TestAppContext) {
     assert_eq!(top(cx, h, "rail-archived"), top(cx, h, "rail-trash"));
     // Drift shows on its project; the old "Projects" header and the buttons are gone.
     assert!(shown(cx, h, "rail-mobile-drift"));
-    for gone in ["rail-projects", "rail-templates", "rail-import", "views-save"] {
+    for gone in [
+        "rail-projects",
+        "rail-templates",
+        "rail-import",
+        "views-save",
+    ] {
         assert!(!shown(cx, h, gone), "{gone} is not drawn in the rail");
     }
 }
@@ -252,7 +277,10 @@ fn the_rail_runs_in_reacts_order(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_hairline_menu_holds_templates_import_and_new(cx: &mut TestAppContext) {
     let (h, _, _, seen, picks) = mount(cx, vec![]);
-    assert!(!shown(cx, h, "views"), "no Views header before the first view");
+    assert!(
+        !shown(cx, h, "views"),
+        "no Views header before the first view"
+    );
     act(cx, h, |w, cx| w.click("rail-hairline-more", cx));
     for item in [
         "rail-menu-new-project",
@@ -309,7 +337,9 @@ fn a_saved_view_is_a_rail_row_with_a_menu(cx: &mut TestAppContext) {
     let (h, _, saved, ..) = mount(cx, vec![view("v1", "Website board")]);
     let views: Rc<RefCell<Vec<ViewIntent>>> = Rc::default();
     let v = views.clone();
-    saved.update(cx, |s, _| s.on_intent(move |i, _, _| v.borrow_mut().push(i)));
+    saved.update(cx, |s, _| {
+        s.on_intent(move |i, _, _| v.borrow_mut().push(i))
+    });
     for gone in ["view-v1-up", "view-v1-delete", "view-v1-rename"] {
         assert!(!shown(cx, h, gone), "{gone} waits in the row's menu");
     }
@@ -323,5 +353,8 @@ fn a_saved_view_is_a_rail_row_with_a_menu(cx: &mut TestAppContext) {
     act(cx, h, |w, cx| w.right_click("view-v1", cx));
     assert!(shown(cx, h, "view-v1-rename") && shown(cx, h, "view-v1-delete"));
     act(cx, h, |w, cx| w.click("view-v1-delete", cx));
-    assert_eq!(views.borrow().last(), Some(&ViewIntent::Delete { id: "v1".into() }));
+    assert_eq!(
+        views.borrow().last(),
+        Some(&ViewIntent::Delete { id: "v1".into() })
+    );
 }

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use moduo_tasks_core::display::{RowPreset, TasksViewPrefs};
 use moduo_tasks_core::views::{task_view_from_row, view_prefs_of, TaskView};
-use moduo_tasks_ui::saved_views::{SavedViews, ViewIntent};
+use moduo_tasks_ui::saved_views::{rail_rows, SavedViews, ViewIntent};
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, App, Context, Entity, TestAppContext, Window,
@@ -37,8 +37,13 @@ struct Host {
 }
 
 impl Render for Host {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(400.)).h(px(700.)).child(self.views.clone())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // NV-8: the rail draws the view rows; the entity draws what waits under them.
+        div()
+            .w(px(400.))
+            .h(px(700.))
+            .children(rail_rows(&self.views, cx))
+            .child(self.views.clone())
     }
 }
 
@@ -92,7 +97,8 @@ fn save_open_change_and_delete_a_view(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     // Save: the name field, then Enter; a taken name gets a number.
-    act(cx, h, |w, cx| w.click("views-save", cx));
+    // NV-8: "New view" lives in the rail's ⋯; it opens this field.
+    act(cx, h, |w, cx| e.update(cx, |v, cx| v.start_naming(w, cx)));
     act(cx, h, |w, cx| w.click("views-name", cx));
     act(cx, h, |w, cx| w.input("Waiting", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
@@ -120,6 +126,8 @@ fn save_open_change_and_delete_a_view(cx: &mut TestAppContext) {
     );
 
     // Rename.
+    // NV-8: Rename waits in the row's menu and edits the name in place.
+    act(cx, h, |w, cx| w.right_click("view-v1", cx));
     act(cx, h, |w, cx| w.click("view-v1-rename", cx));
     act(cx, h, |w, cx| w.click("view-v1-name", cx));
     act(cx, h, |w, cx| w.press("cmd-a", cx));
@@ -134,6 +142,7 @@ fn save_open_change_and_delete_a_view(cx: &mut TestAppContext) {
     );
 
     // Delete.
+    act(cx, h, |w, cx| w.right_click("view-v1", cx));
     act(cx, h, |w, cx| w.click("view-v1-delete", cx));
     assert_eq!(
         seen.borrow().last().cloned(),

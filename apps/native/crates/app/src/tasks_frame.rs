@@ -675,6 +675,16 @@ impl RailPane {
                 {
                     return;
                 }
+                match &intent {
+                    RailIntent::Import => {
+                        let places = writer.read(cx).places().clone();
+                        crate::tasks_import::open(&places, w, cx);
+                        return;
+                    }
+                    // The rail opened the name field itself.
+                    RailIntent::NewView => return,
+                    _ => {}
+                }
                 if let RailIntent::ReorderProject { order, .. } = &intent {
                     // Each person's own order (MOD-38), in their synced preferences.
                     let ws = writer.read(cx).workspace.clone();
@@ -705,14 +715,14 @@ impl Render for RailPane {
             v.set_snapshot(snap, cx);
             v.set_selection(&place, cx);
             v.set_can_edit(can_edit, cx);
+            v.set_saved_views(Some(saved), cx);
         });
-        let extras = crate::tasks_places::rail_extras(&self.frame, cx);
+        let saved = crate::tasks_places::rail_views(&self.frame, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(self.view.clone()))
-            .child(extras)
     }
 }
 
