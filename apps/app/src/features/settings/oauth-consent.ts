@@ -3,6 +3,8 @@
 // an ordinary scoped connection: the same None / View / Edit card, caps and
 // expiry as a new API key (api-keys.ts), so the two can't drift. No React here.
 
+import { oauthClientName } from "@contracts/oauth-client-name";
+
 import { formatDate, formatStamp, formatWhen } from "../../lib/time-format";
 import {
   clampScopes,
@@ -106,12 +108,14 @@ export const CAP_MESSAGE =
 
 export const NO_ACCESS_MESSAGE = "Give the app access to at least one module.";
 
-/** What the screen calls the app: its own name, else where it returns to. */
+/** What the screen calls the app: its own name, cleaned, else where it returns
+ * to. The server already sends the cleaned name (with teammates' names
+ * refused too); this holds against an older database. */
 export function appDisplayName(request: {
   appName: string | null;
   clientDomain: string | null;
 }): string {
-  return request.appName?.trim() || request.clientDomain?.trim() || "An app";
+  return oauthClientName(request.appName) || request.clientDomain?.trim() || "An app";
 }
 
 export function consentTitle(appName: string): string {

@@ -116,7 +116,7 @@ BEGIN
     (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'chat_op_send') = 1
     AND (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'chat_op_edit') = 1
     AND (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname = 'chat_op_react') = 1
-    AND to_regprocedure('public.chat_op_agent_post(uuid, uuid, text, uuid)') IS NOT NULL,
+    AND to_regprocedure('public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)') IS NOT NULL,
     'signatures: one of each op is left; the connector''s chat_op_agent_post stays');
   PERFORM test.ok(
     has_function_privilege('authenticated', 'public.chat_op_send(uuid, uuid, text, uuid)', 'EXECUTE')

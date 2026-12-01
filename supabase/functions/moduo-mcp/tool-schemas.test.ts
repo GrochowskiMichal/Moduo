@@ -38,6 +38,7 @@ describe("connector tool arguments: listing and parser", () => {
 
   it("are what a client lists through the SDK server, word for word", async () => {
     const scopes = Object.fromEntries(connectorModules.map((m) => [m.module, "edit"]));
+    // ANW on, so the ANW tools are listed too.
     const key: KeyContext = { id: "key-1", workspaceId: "ws", name: "Agent", createdBy: "u", scopes, features: ["anw"] };
     const listed = await listThroughSdk(key);
     expect(listed.map((t) => t.name)).toEqual(tools.map((t) => t.name));

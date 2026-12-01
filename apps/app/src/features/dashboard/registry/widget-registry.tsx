@@ -9,6 +9,7 @@ import { SoundspaceWidgetLazy } from "@/features/soundspace/ui/soundspace-widget
 import type { WidgetType } from "../engine/types";
 import { registerTeamNowLine } from "../team-now";
 import { ActivityFeedWidget } from "../ui/widgets/activity-feed-widget";
+import { BoardWidget } from "../ui/widgets/board-widget";
 import { CalendarTodayWidget } from "../ui/widgets/calendar-today-widget";
 import { CatchupWidget } from "../ui/widgets/catchup-widget";
 import { ClockWidget } from "../ui/widgets/clock-widget";
@@ -54,6 +55,8 @@ const WIDGET_COMPONENTS: Record<WidgetType, WidgetComponent> = {
   team: TeamWidget,
   upcoming: UpcomingWidget,
   soundspace: SoundspaceWidgetLazy,
+  // ANW-12:
+  board: BoardWidget,
 };
 
 // Chat's "now" line in the Team widget (CV-22, CH70).

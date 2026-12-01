@@ -16,6 +16,10 @@ INSERT INTO test.mx_allow (fn, persona, why) VALUES
 
 CREATE TABLE test.mx_unreached (fn text PRIMARY KEY);
 INSERT INTO test.mx_unreached (fn) VALUES
+  ('anw_op_di_create'),
+  ('anw_op_propose'),
+  ('anw_proposal'),
+  ('anw_question'),
   ('areas_op_move'),
   ('areas_op_update'),
   ('attachments_op_abandon'),

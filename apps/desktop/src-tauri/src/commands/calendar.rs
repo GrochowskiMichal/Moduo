@@ -552,6 +552,83 @@ pub async fn calendar_outlook_events_sync(
     Ok(results)
 }
 
+/// Outlook's delta feed for the sync (macro-calendar-change-feed): only what
+/// changed since `cursor`, or one full snapshot without a usable one. Answers
+/// the app's `ProviderChanges`; see `calendar_feed.rs`.
+#[tauri::command]
+pub async fn calendar_outlook_changes_sync(
+    state: State<'_, AppState>,
+    account_id: String,
+    time_min: String,
+    time_max: String,
+    cursor: Option<String>,
+) -> Result<super::calendar_feed::FeedAnswer, String> {
+    // The webview is not trusted: check every input before it reaches Graph.
+    if !account_id.starts_with("outlook:") || account_id.len() > 512 {
+        return Err("microsoft_bad_account".into());
+    }
+    let parse = |value: &str| {
+        chrono::DateTime::parse_from_rfc3339(value)
+            .map(|d| d.with_timezone(&chrono::Utc))
+            .map_err(|_| "microsoft_bad_window".to_string())
+    };
+    let (min, max) = (parse(&time_min)?, parse(&time_max)?);
+    if min >= max {
+        return Err("microsoft_bad_window".into());
+    }
+    if cursor.as_ref().is_some_and(|c| c.len() > 256 * 1024) {
+        return Err("microsoft_bad_cursor".into());
+    }
+    let access_token = calendar_access_token(&state, "microsoft", &account_id).await?;
+    let client = reqwest::Client::new();
+    // Every page: a calendar missing from the list would read as removed.
+    let mut calendar_ids: Vec<String> = Vec::new();
+    let mut next = Some("https://graph.microsoft.com/v1.0/me/calendars?$select=id".to_string());
+    while let Some(url) = next.take() {
+        let resp = client
+            .get(&url)
+            .bearer_auth(&access_token)
+            .send()
+            .await
+            .map_err(|e| format!("microsoft_calendars_request_failed:{e}"))?;
+        if !resp.status().is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("microsoft_calendars_failed:{body}"));
+        }
+        let page = resp
+            .json::<serde_json::Value>()
+            .await
+            .map_err(|e| format!("microsoft_calendars_parse_failed:{e}"))?;
+        if let Some(items) = page.get("value").and_then(|v| v.as_array()) {
+            calendar_ids.extend(
+                items
+                    .iter()
+                    .filter_map(|item| item.get("id").and_then(|v| v.as_str()))
+                    .filter(|v| !v.trim().is_empty())
+                    .map(str::to_string),
+            );
+        }
+        next = page
+            .get("@odata.nextLink")
+            .and_then(|v| v.as_str())
+            .filter(|link| link.starts_with("https://graph.microsoft.com/v1.0/"))
+            .map(str::to_string);
+        if calendar_ids.len() > 10_000 {
+            return Err("microsoft_calendars_too_many".into());
+        }
+    }
+    super::calendar_feed::outlook_changes(
+        &client,
+        &access_token,
+        &account_id,
+        calendar_ids,
+        min,
+        max,
+        cursor.as_deref(),
+    )
+    .await
+}
+
 /// Copy the desktop Google Calendar refresh token into `user_integrations`
 /// (`provider = google_calendar`) so a guest can book while this app is closed.
 #[tauri::command]

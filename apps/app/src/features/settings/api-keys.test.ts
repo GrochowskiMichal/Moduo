@@ -177,7 +177,9 @@ function keyLanes(fn: string, bodies: Map<string, string>, seen = new Set<string
     // A permission read that lets View through (`… NOT IN ('view', 'edit',
     // 'admin')`, TV-D12/D16 reads) is a View lane, not an Edit one.
     const tail = body.slice((m.index ?? 0) + m[0].length).split(/;|\bthen\b/)[0] ?? "";
-    const viewLevel = /(?:_module_permission|__require\w*)\s*\($/.test(m[0]) && /'view'/.test(tail);
+    // So is one that refuses only 'none' (`… = 'none'`, ANW-8's anw_proposal).
+    const viewLevel =
+      /(?:_module_permission|__require\w*)\s*\($/.test(m[0]) && /'view'|=\s*'none'/.test(tail);
     lanes.add(viewLevel ? `${owner}@view` : owner);
   }
   if (/\b\w+_can_access_workspace\s*\(/.test(body)) lanes.add("no-key");
@@ -278,9 +280,17 @@ describe("cross-module needs: the connector, the SQL and the key card agree", ()
         if (!scoped) {
           // A module without a scope (search) holds no level anywhere: its RPCs
           // may only narrow by each module's scope (View reads, the key-scope
-          // filter), never refuse for want of Edit.
+          // filter), never refuse for want of Edit, unless the tool declares
+          // that Edit in its own keyNeeds (ANW: anw_ask posts in the D.I. channel).
+          const declared = new Set(
+            [
+              ...(tool.source.match(/keyNeeds:\s*\[([^\]]*)\]/)?.[1] ?? "").matchAll(
+                /module:\s*"(\w+)",\s*access:\s*"edit"/g,
+              ),
+            ].map((n) => n[1]),
+          );
           const edits = [...lanes].filter(
-            (lane) => !lane.endsWith("@view") && lane !== "module_api",
+            (lane) => !lane.endsWith("@view") && lane !== "module_api" && !declared.has(lane),
           );
           expect(edits, `${file}: ${tool.name}`).toEqual([]);
           expect(mcpToolNeeds(tool.name), tool.name).toEqual([]);
@@ -366,6 +376,17 @@ describe("cross-module needs: the connector, the SQL and the key card agree", ()
       // `IF auth.uid() IS NOT NULL OR module_api_key_id() IS NOT NULL` → module_activity_log
       // for a person or a key alike; only system work (cron) writes as "Moduo".
       "tasks__notice",
+      // `auth.uid() IS NULL OR …`: a scope check on plan reads that a key (no
+      // auth.uid()) passes; it stamps nothing.
+      "plan__caller_may_ask_about",
+      // ANW-15: `IF auth.uid() IS NOT NULL THEN RETURN NULL`: a signed-in person is
+      // never a D.I.'s run; it stamps nothing.
+      "anw__run_wakes",
+      // ANW-15: `IF auth.uid() IS NULL` guards the narrowing to a D.I. run's
+      // askers (anw__run_askers); a person skips it. They stamp nothing.
+      "perm_can_see_entity",
+      "share_visible_ids",
+      "notes__visible_ids",
     ]);
     const bodies = latestSqlFunctionBodies();
     const roots = new Set<string>();

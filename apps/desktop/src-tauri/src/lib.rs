@@ -572,6 +572,7 @@ pub fn run() {
             commands::calendar::calendar_google_publish_booking_token,
             commands::calendar::calendar_outlook_oauth_start,
             commands::calendar::calendar_outlook_events_sync,
+            commands::calendar::calendar_outlook_changes_sync,
             commands::caldav::calendar_caldav_discover,
             commands::caldav::calendar_caldav_save_credentials,
             commands::caldav::calendar_caldav_delete_credentials,
