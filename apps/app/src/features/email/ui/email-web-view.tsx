@@ -105,15 +105,30 @@ type Props = {
   email: Pick<EmailTissue, "tissueRefs"> & { loading?: boolean };
   /** Each ref's linked tasks, notes and events; undefined while unknown (then every ref shows). */
   links?: Readonly<Record<string, readonly WebLinkedEntity[]>>;
+  /** The links read failed: a ref missing from `links` wasn't read, so it shows too. */
+  linksFailed?: boolean;
   highlightedRefId: string | null;
   onOpenEntity?: (entity: WebLinkedEntity) => void;
 };
 
 const WEB_HIDDEN_TOOLS = ["capture", "create"] as const;
 
-export function EmailWebView({ email, links, highlightedRefId, onOpenEntity }: Props) {
+/** Whether a ref shows: linked, or not read while the links read failed. */
+function shows(id: string, links: Props["links"], failed: boolean): boolean {
+  if (!links) return true;
+  if (failed && !(id in links)) return true;
+  return (links[id]?.length ?? 0) > 0;
+}
+
+export function EmailWebView({
+  email,
+  links,
+  linksFailed = false,
+  highlightedRefId,
+  onOpenEntity,
+}: Props) {
   const linked = [...email.tissueRefs]
-    .filter((r) => !links || (links[r.id]?.length ?? 0) > 0)
+    .filter((r) => shows(r.id, links, linksFailed))
     .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""));
   // No compose on the web (specs/mail-improve.md §5): the bar's capture and + go while
   // Mail shows here.
@@ -193,6 +208,7 @@ export function EmailWebPage({
     <EmailWebView
       email={{ ...email, loading: email.loading || threadLinks.loading }}
       links={threadLinks.links}
+      linksFailed={threadLinks.failed}
       highlightedRefId={highlightedRefId}
       onOpenEntity={(e) => openEntity(OPEN_TYPE[e.kind], e.id)}
     />

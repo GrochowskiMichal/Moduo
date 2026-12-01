@@ -115,6 +115,9 @@ export type MailV4CentreArgs = {
   rows: readonly MailThreadRow[];
   /** The Outbox's rows say who and when themselves (MV4-7), by row id. */
   placeExtras?: Readonly<Record<string, MailRowExtras>> | null;
+  /** The place's one note above its rows: the Outbox's "Sends while Moduo is open on
+   *  this computer" (D11). */
+  placeNote?: string | null;
   win: ThreadWindow;
   loading: boolean;
   state: ReturnType<typeof mailListState>;
@@ -640,6 +643,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
     },
     onDoneAll: (ids) => void a.act("done", ids),
     onUnfold: a.list.unfold,
+    onManageSubscriptions: a.onOpenSubscriptions,
     onNearEnd: a.win.loadMore,
     group: openedGroup
       ? {
@@ -665,7 +669,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       <>
         {headLines(a)}
         {agents.line}
-        <V4PlaceLine place={place} />
+        <V4PlaceLine place={place} note={a.placeNote} />
       </>
     ),
     footer,

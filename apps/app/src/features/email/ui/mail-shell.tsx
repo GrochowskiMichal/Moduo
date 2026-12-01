@@ -523,6 +523,7 @@ export function MailShell({
     asideSlot: aside,
     rows,
     placeExtras: box.extras,
+    placeNote: box.note,
     win,
     loading,
     state,
@@ -652,6 +653,8 @@ export function MailShell({
     onReconnect,
     ...backfillHandlers(engine, commands),
     setAside: asidePlace(v4, engine),
+    // A saved search's Make a tab: only while the Inbox shows Tabs (S1).
+    inboxTabs: display.inbox === "tabs",
     // v4: the Outbox's place reads the compose port (failed sends included, MV4-7).
     ...box.places,
   };

@@ -189,10 +189,10 @@ describe("Mail's search (flag on)", () => {
   it("offline: searches what's on this computer and names the partial history", async () => {
     await mount({ extra: ["offline"] });
     await search("from:ana has:pdf last month");
-    // The lab's Northwind keeps 2 years, so it is named too (S15).
+    // As 2a:search-offline draws it: only Home keeps part of its history here.
     expect(
       screen.getByText(
-        "Offline. Searching what's on this computer. Mail older than 2 years on Northwind Studio and 90 days on Home isn't here yet.",
+        "Offline. Searching what's on this computer. Mail older than 90 days on Home isn't here yet.",
       ),
     ).toBeTruthy();
     expect(rows()).toHaveLength(4);

@@ -87,6 +87,8 @@ export function v4PlaceRows(
   return {
     rows: outbox ? box : seen,
     extras: outbox ? box.extras : (seen?.extras ?? null),
+    /** The Outbox's one note above its rows while it holds a scheduled email (D11). */
+    note: outbox ? (box.note ?? null) : null,
     places: on ? { outboxCount: box.place.count, outboxFailed: box.place.failed } : {},
   };
 }

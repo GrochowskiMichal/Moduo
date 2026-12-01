@@ -506,9 +506,12 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           firstSyncCounts && state.syncState === "first_sync"
             ? { firstSyncCounts: i === 0 ? firstSyncCounts : { done: 0, total: 0 } }
             : {};
-        // MV4-8 (2a:search-offline): Home keeps its last 90 days on this computer.
+        // MV4-8 (2a:search-offline): Home keeps its last 90 days on this computer and
+        // Northwind all of it, so the line names Home alone, as the frame does.
         const depth =
-          v4 && i === 1 && scenario.has("offline") ? { historyDepth: "threeMonths" } : {};
+          v4 && scenario.has("offline")
+            ? { historyDepth: i === 1 ? "threeMonths" : "everything" }
+            : {};
         return { ...a, ...state, ...counts, ...depth };
       });
     },

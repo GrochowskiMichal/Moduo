@@ -55,6 +55,8 @@ export type MailV4CentreProps = {
   ctx: V4RowContext;
   onDoneAll: (ids: string[]) => void;
   onUnfold: (section: V4Section) => void;
+  /** Sections' and Cards' Newsletters menu: Manage subscriptions (S9). */
+  onManageSubscriptions?: () => void;
   onNearEnd?: () => void;
   group: {
     row: GroupedRow;
@@ -114,6 +116,7 @@ function ListBody(p: MailV4CentreProps) {
         ctx={p.ctx}
         onDoneAll={p.onDoneAll}
         onShowAll={p.onUnfold}
+        onManageSubscriptions={p.onManageSubscriptions}
         onNearEnd={p.onNearEnd}
         bottom={bottom}
       />
@@ -125,6 +128,7 @@ function ListBody(p: MailV4CentreProps) {
         ctx={p.ctx}
         onDoneAll={p.onDoneAll}
         onUnfold={p.onUnfold}
+        onManageSubscriptions={p.onManageSubscriptions}
         onNearEnd={p.onNearEnd}
         bottom={bottom}
       />

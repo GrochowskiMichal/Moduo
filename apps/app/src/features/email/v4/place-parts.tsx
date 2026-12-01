@@ -3,7 +3,7 @@
 // again, Recently seen's "What you opened lately"), each place's empty line, and the end
 // of an account's Archive with what isn't on this computer and Load more history.
 
-import { History, Send } from "lucide-react";
+import { Clock3, History, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -14,8 +14,15 @@ import { keyText } from "./keys-platform";
 import { V4SystemLine } from "./mail-list-states";
 import { backfillLines, PLACE_EMPTY, type V4PlaceKey } from "./places-model";
 
-/** The line under the header, where the frame draws one. */
-export function V4PlaceLine({ place }: { place: V4PlaceKey | null }) {
+/** The line under the header, where the frame draws one; a place's own note (the
+ *  Outbox's "Sends while Moduo is open on this computer", D11) otherwise. */
+export function V4PlaceLine({ place, note }: { place: V4PlaceKey | null; note?: string | null }) {
+  if (note)
+    return (
+      <V4SystemLine icon={<Clock3 aria-hidden className="size-icon-sm shrink-0" />}>
+        {note}
+      </V4SystemLine>
+    );
   if (place === "sent")
     return (
       <V4SystemLine icon={<Send aria-hidden className="size-icon-sm shrink-0" />}>

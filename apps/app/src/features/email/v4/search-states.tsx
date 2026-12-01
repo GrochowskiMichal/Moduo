@@ -17,6 +17,7 @@ import type { MailDensity } from "../engine/behavior";
 import { addSavedSearch } from "../hooks/use-saved-searches";
 import { AttachmentPreviewDialog } from "../reader/attachments";
 import { isSavedSearch, type SavedSearch } from "../search/palette";
+import { overlayOpen } from "../shell/overlay";
 import { formatRowTime } from "../ui/mail-row-model";
 import type { AttachmentEntry } from "../views/attachments-model";
 import type { V4Item } from "./list-model";
@@ -97,10 +98,12 @@ export function V4FileRows({
   const entryAt = (id: string | null) =>
     id?.startsWith(FILE_ROW) ? (entries[Number(id.slice(FILE_ROW.length))] ?? null) : null;
   const selected = entryAt(cursor);
-  // Space previews the selected file (not while typing, nor a key a menu took).
+  // Space previews the selected file (not while typing, nor a key a menu took, nor while
+  // a menu or dialog is open over the list: L1).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== " " || e.defaultPrevented || isTypingTarget(e.target) || !selected) return;
+      if (overlayOpen()) return;
       e.preventDefault();
       const entry = selected;
       setPreview({ entry, url: null });

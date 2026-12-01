@@ -9,10 +9,18 @@
 // three with "Show all" and "Done all ⇧E". The cursor stays in view on every move.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { MoreHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 
 import type { LabelColor } from "@/components/tag-colors";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { cn } from "@/lib/utils";
@@ -230,6 +238,27 @@ function DoneAll({ label, onClick }: { label: string; onClick: () => void }) {
   );
 }
 
+/** The Newsletters section's (or card's) menu: Manage subscriptions, as the
+ *  Newsletters tab's menu has it (S9). Nothing on the other sections. */
+function NewslettersMenu({ section, onManage }: { section: V4Section; onManage?: () => void }) {
+  if (section !== "newsletters" || !onManage) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton
+          icon={MoreHorizontal}
+          label="Newsletters menu"
+          tooltip={null}
+          className="text-subtle-foreground data-[state=open]:bg-state-active"
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuItem onSelect={onManage}>Manage subscriptions</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 type SectionBlock = { head: Extract<V4Item, { kind: "head" }>; rest: V4Item[] };
 
 function blocks(items: readonly V4Item[]): SectionBlock[] {
@@ -247,6 +276,7 @@ export function V4SectionsList({
   ctx,
   onDoneAll,
   onUnfold,
+  onManageSubscriptions,
   top,
   onNearEnd,
   bottom,
@@ -255,6 +285,8 @@ export function V4SectionsList({
   ctx: V4RowContext;
   onDoneAll: (ids: string[]) => void;
   onUnfold: (section: V4Section) => void;
+  /** The Newsletters header's menu: Manage subscriptions (S9). */
+  onManageSubscriptions?: () => void;
   top?: ReactNode;
   /** Near the end: the next page of the Inbox (L3). */
   onNearEnd?: () => void;
@@ -293,6 +325,7 @@ export function V4SectionsList({
               {head.ids.length > 0 ? (
                 <DoneAll label={label} onClick={() => onDoneAll(head.ids)} />
               ) : null}
+              <NewslettersMenu section={head.section} onManage={onManageSubscriptions} />
             </div>
             {rows.length > 0 ? (
               <div role="listbox" aria-label={label} aria-multiselectable className="flex flex-col">
@@ -362,6 +395,7 @@ export function V4CardsList({
   ctx,
   onDoneAll,
   onShowAll,
+  onManageSubscriptions,
   top,
   onNearEnd,
   bottom,
@@ -370,6 +404,8 @@ export function V4CardsList({
   ctx: V4RowContext;
   onDoneAll: (ids: string[]) => void;
   onShowAll: (section: V4Section) => void;
+  /** The Newsletters header's menu: Manage subscriptions (S9). */
+  onManageSubscriptions?: () => void;
   top?: ReactNode;
   /** Near the end: the next page of the Inbox (L3). */
   onNearEnd?: () => void;
@@ -406,6 +442,7 @@ export function V4CardsList({
                 </span>
                 <span className="flex-1" />
                 <DoneAll label={label} onClick={() => onDoneAll(card.ids)} />
+                <NewslettersMenu section={card.section} onManage={onManageSubscriptions} />
               </div>
               <div
                 role="listbox"

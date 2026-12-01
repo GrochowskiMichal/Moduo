@@ -254,6 +254,30 @@ describe("an Outbox email opened (#outbox)", () => {
     expect(ana?.scheduledForMs).toBe(at(1, 9));
   });
 
+  it("⌘↵ leaves the email alone while a menu is open over it (L1)", async () => {
+    const { compose } = await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+    await settle();
+    expect(screen.getByRole("menu", { name: "More actions" })).toBeTruthy();
+    act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await settle();
+    const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(ana?.state).toBe("scheduled");
+    expect(ana?.scheduledForMs).toBe(at(6, 9));
+  });
+
   it("the triage keys leave an Outbox email alone", async () => {
     const { engine } = await mount(["outbox"]);
     await openOutbox();

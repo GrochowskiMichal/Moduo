@@ -33,6 +33,7 @@ import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
 import { initialsOf } from "@/lib/initials";
 import { formatTime } from "@/lib/time-format";
 
+import { overlayOpen } from "../shell/overlay";
 import { keyText } from "./keys-platform";
 import {
   authReason,
@@ -128,11 +129,12 @@ function Banner(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
   );
 }
 
-/** ⌘↵ Send now and ⌘⇧L Change time while this email is open (not while typing). */
+/** ⌘↵ Send now and ⌘⇧L Change time while this email is open (not while typing, nor
+ *  while a menu or dialog is open over it: L1). */
 function useOutboxKeys(onSendNow: () => void, onChangeTime: (() => void) | null) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.altKey || overlayOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest("input, textarea, [contenteditable='true'], [role='dialog']")) return;
       if (e.key === "Enter" && !e.shiftKey) {

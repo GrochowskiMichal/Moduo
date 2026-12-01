@@ -5,7 +5,7 @@
 // With the flag off, `/email` on the web is today's view (email-web-view.tsx).
 
 import { taskCategoryOf } from "@contracts/vocabularies";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { EmailThreadRef } from "../../../lib/runtime.types";
 import { useAuth } from "../../../providers/auth-provider";
@@ -33,6 +33,16 @@ export function mailWebLab(): boolean {
 
 const open = (e: WebLinkedEntity) => openEntity(OPEN_TYPE[e.kind], e.id);
 
+/** Who a task's assignee is: you, or a teammate by their workspace name (P17), as the
+ *  Mac's side panel names them. */
+export function webTaskPeople(
+  members: readonly { userId: string; displayName: string | null }[] | undefined,
+  selfId: string | null,
+) {
+  const names = new Map((members ?? []).map((m) => [m.userId, m.displayName?.trim() || null]));
+  return { selfId, nameOf: (id: string) => names.get(id) ?? null };
+}
+
 function Page({
   source,
   nowMs = Date.now(),
@@ -49,20 +59,23 @@ function Page({
 }
 
 function RuntimeWebPage(props: DeepLink) {
-  const { runtime } = useAuth();
-  const { selectedWorkspaceId: workspaceId } = useWorkspace();
+  const { runtime, userId } = useAuth();
+  const { selectedWorkspaceId: workspaceId, members } = useWorkspace();
   const email = useEmailTissue(runtime, workspaceId);
   const threadLinks = useWebThreadLinks(runtime, workspaceId, email.tissueRefs, V4_WEB_KINDS);
   const liveTasks = useTasksSelector((d) => d.liveTasks);
   const buckets = useTasksSelector((d) => d.buckets);
   const statuses = useTasksSelector((d) => d.statuses);
   const commands = useTaskCommands();
+  const people = useMemo(() => webTaskPeople(members, userId ?? null), [members, userId]);
   const taskFor = useCallback(
     (id: string) => {
       const task = liveTasks.find((t) => t.id === id);
-      return task ? taskDetailFrom(task, { projects: buckets, statuses, nowMs: Date.now() }) : null;
+      return task
+        ? taskDetailFrom(task, { projects: buckets, statuses, nowMs: Date.now(), people })
+        : null;
     },
-    [liveTasks, buckets, statuses],
+    [liveTasks, buckets, statuses, people],
   );
   const completeTask = (id: string, done: boolean) => {
     const task = liveTasks.find((t) => t.id === id);
