@@ -38,6 +38,8 @@ async function openPresence(page: Page, surface: "black" | "dark" | "light") {
     `/iframe.html?id=components-ui-avatar--presence&viewMode=story&globals=surface:${surface}`,
   );
   await page.getByTestId("presence-shapes").first().waitFor({ state: "visible" });
+  // The URL global took: a dropped one would fall back to Dark and still pass.
+  await expect(page.locator("html")).toHaveAttribute("data-surface", surface);
 }
 
 /** The shape's own ink (its fill or its outline) and the card behind it. */
