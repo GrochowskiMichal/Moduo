@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
+import { ApprovalMessage } from "@/features/anw/approval-message";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -555,13 +556,7 @@ export function MessageRow({
             />
           ) : null}
           {first ? null : <ActTag message={message} className="mb-0.5" />}
-          {editor ?? (
-            <MessageBody
-              message={message}
-              ctx={ctx}
-              className={pending ? "opacity-60" : undefined}
-            />
-          )}
+          {editor ?? <RowBody message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}
@@ -596,6 +591,24 @@ export function MessageRow({
         {toolbar}
       </div>
     </div>
+  );
+}
+
+/** The message's words; a proposal's message is its approval card (ANW-9, decided by Reply). */
+function RowBody({
+  message,
+  ctx,
+  pending,
+}: {
+  message: ChatMessage;
+  ctx: BodyContext;
+  pending: boolean;
+}) {
+  if (message.anwRefType === "proposal") {
+    return <ApprovalMessage body={message.body} state={message.anwState} />;
+  }
+  return (
+    <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />
   );
 }
 

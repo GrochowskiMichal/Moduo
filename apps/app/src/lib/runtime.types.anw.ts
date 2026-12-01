@@ -25,6 +25,20 @@ export type DelegatedIdentity = {
   revokedAt: string | null;
 };
 
+/**
+ * A pending proposal on one item (ANW-9, `anw_item_proposals`): the item's
+ * line opens its message in the D.I. channel.
+ */
+export type ItemProposal = {
+  id: string;
+  diId: string;
+  /** "D.I. <first name>". */
+  diName: string;
+  messageId: string;
+  channelId: string;
+  createdAt: string;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -38,4 +52,6 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** The item's pending proposals, newest first; empty when none or hidden (ANW-9). */
+  itemProposals(workspaceId: string, entityType: "task", entityId: string): Promise<ItemProposal[]>;
 };

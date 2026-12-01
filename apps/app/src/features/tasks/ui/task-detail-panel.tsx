@@ -22,6 +22,7 @@ import { Ban, Check, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ItemWaitingLine } from "@/features/anw/item-waiting-line";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -374,6 +375,13 @@ function DetailBody({
                   userId={currentUserId}
                   runtime={runtime}
                 />
+                {/* ANW-9: a pending proposal on this task opens its approval message. */}
+                <ItemWaitingLine
+                  workspaceId={task.workspaceId}
+                  entityType="task"
+                  entityId={task.id}
+                  runtime={readRuntime}
+                />
                 {description}
               </div>
               {attachments}
@@ -427,6 +435,13 @@ function DetailBody({
               sessions={agentSessions}
               userId={currentUserId}
               runtime={runtime}
+            />
+            {/* ANW-9: a pending proposal on this task opens its approval message. */}
+            <ItemWaitingLine
+              workspaceId={task.workspaceId}
+              entityType="task"
+              entityId={task.id}
+              runtime={readRuntime}
             />
             {description}
           </div>

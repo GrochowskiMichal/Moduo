@@ -5,7 +5,7 @@
  */
 
 import { runRpc, untypedDb } from "./runtime.db";
-import type { AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
+import type { AnwRuntime, DelegatedIdentity, DiMandate, ItemProposal } from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
 type DiRow = {
@@ -37,6 +37,30 @@ export function diFromRow(row: DiRow): DelegatedIdentity {
     updatedAt: row.updated_at,
     revokedAt: row.revoked_at,
   };
+}
+
+type ItemProposalRow = {
+  id: string;
+  di_id: string;
+  di_name: string;
+  message_id: string;
+  channel_id: string;
+  created_at: string;
+};
+
+/** The item's pending proposals from the server's JSON. */
+export function itemProposalsFromRows(rows: unknown): ItemProposal[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as ItemProposalRow[])
+    .filter((r) => r && typeof r.message_id === "string" && typeof r.channel_id === "string")
+    .map((r) => ({
+      id: r.id,
+      diId: r.di_id,
+      diName: r.di_name,
+      messageId: r.message_id,
+      channelId: r.channel_id,
+      createdAt: r.created_at,
+    }));
 }
 
 // Not in the generated prod types until the migrations ship. Each call names
@@ -77,5 +101,15 @@ export const webAnw: AnwRuntime = {
   },
   revokeDi(diId) {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
+  },
+  async itemProposals(workspaceId, entityType, entityId) {
+    const data = await runRpc(
+      db().rpc("anw_item_proposals", {
+        p_workspace_id: workspaceId,
+        p_entity_type: entityType,
+        p_entity_id: entityId,
+      }),
+    );
+    return itemProposalsFromRows(data);
   },
 };

@@ -7,6 +7,8 @@
 
 import type {
   AnwMessageType,
+  AnwProposalState,
+  AnwRefType,
   AnwTopicType,
   ChatCatchupReason,
   ChatChannelKind,
@@ -138,6 +140,11 @@ export type ChatMessage = {
   topicId?: string | null;
   /** ANW-7: the D.I. a typed message is addressed to. */
   addressedDi?: string | null;
+  /** ANW-8: what the message carries ("proposal": an approval message) and its id. */
+  anwRefType?: AnwRefType | null;
+  anwRefId?: string | null;
+  /** ANW-8: the proposal's state, mirrored by the server (the approval card's outcome). */
+  anwState?: AnwProposalState | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];

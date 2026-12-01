@@ -60,12 +60,7 @@ describe("ItemWaitingLine (ANW-9)", () => {
       render(
         withAnw(
           true,
-          <ItemWaitingLine
-            workspaceId={W}
-            entityType="task"
-            entityId={TASK}
-            runtime={f.runtime}
-          />,
+          <ItemWaitingLine workspaceId={W} entityType="task" entityId={TASK} runtime={f.runtime} />,
         ),
       );
       const line = await screen.findByRole("button", { name: /D\.I\. Mike proposes a change/ });
@@ -95,7 +90,12 @@ describe("ItemWaitingLine (ANW-9)", () => {
     const r = render(
       withAnw(
         true,
-        <ItemWaitingLine workspaceId={W} entityType="task" entityId={TASK} runtime={none.runtime} />,
+        <ItemWaitingLine
+          workspaceId={W}
+          entityType="task"
+          entityId={TASK}
+          runtime={none.runtime}
+        />,
       ),
     );
     await waitFor(() => expect(none.reads.length).toBe(1));

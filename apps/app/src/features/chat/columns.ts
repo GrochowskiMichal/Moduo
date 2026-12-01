@@ -24,6 +24,10 @@ export const CHAT_MESSAGE_COLUMN_LIST = [
   "topic_type",
   "topic_id",
   "addressed_di",
+  // ANW-8/9: the proposal a D.I.'s message carries, and its state (the app draws the approval card).
+  "anw_ref_type",
+  "anw_ref_id",
+  "anw_state",
   "body",
   "mentioned_user_ids",
   "mentioned_team_ids",
