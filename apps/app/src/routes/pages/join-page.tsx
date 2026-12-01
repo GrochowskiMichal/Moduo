@@ -162,9 +162,10 @@ function SignedOutInvite({
 
 type Refusal = "gone" | "other_address";
 
-/** A refusal the code's accept brought back, unless the read already names the state. */
+/** A refusal the code's accept brought back, used only when the read can't say. */
 function seededRefusal(preview: InvitePreview, refused: Refusal | undefined): AcceptOutcome | null {
-  if (!refused || ["expired", "used", "other_address"].includes(preview.state)) return null;
+  if (!refused || !["unavailable", "not_found", "rate_limited"].includes(preview.state))
+    return null;
   return refused === "gone" ? { kind: "gone" } : { kind: "other_address", maskedEmail: null };
 }
 
@@ -259,6 +260,13 @@ export function JoinPage() {
   const { runtime, isSignedIn, loading } = useAuth();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { invite?: string; refused?: Refusal };
+  // Read once, then dropped from the address, so a reload or Back never repeats it.
+  const [refusedBefore] = useState(search.refused);
+  useEffect(() => {
+    if (search.refused && search.invite) {
+      void navigate({ to: "/join", search: { invite: search.invite }, replace: true });
+    }
+  }, [search.refused, search.invite, navigate]);
   const inviteParsed = parseOrError(nonEmptyString, search.invite ?? "");
   const token = inviteParsed.success ? inviteParsed.data : null;
 
@@ -286,6 +294,6 @@ export function JoinPage() {
   return signInHere ? (
     <SignedOutInvite token={token} preview={preview} {...ways} />
   ) : (
-    <SignedInInvite token={token} preview={preview} refusedBefore={search.refused} {...ways} />
+    <SignedInInvite token={token} preview={preview} refusedBefore={refusedBefore} {...ways} />
   );
 }

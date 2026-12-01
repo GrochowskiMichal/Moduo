@@ -12,11 +12,13 @@ const h = rs.hoisted(() => ({
   navigate: [] as unknown[],
 }));
 
+// One navigate for every render, as the router's own is.
+const navigate = (to: unknown) => {
+  h.navigate.push(to);
+  return Promise.resolve();
+};
 rs.mock("@tanstack/react-router", () => ({
-  useNavigate: () => (to: unknown) => {
-    h.navigate.push(to);
-    return Promise.resolve();
-  },
+  useNavigate: () => navigate,
   useSearch: () => h.search,
 }));
 
@@ -456,12 +458,21 @@ describe("JoinPage signed-in invite states (AO-7 AC9)", () => {
     cleanup();
 
     h.search = { invite: TOKEN, refused: "other_address" };
+    h.navigate = [];
     const other = fakeRuntime(() => ({ state: "unavailable" }));
     renderJoin(authValue(other.runtime, true));
     expect(
       await screen.findByRole("heading", { name: "This invite is for another address" }),
     ).toBeTruthy();
     expect(paragraphStarting("You're signed in as")).toBe("You're signed in as tom@gmail.com.");
+    // The reason leaves the address once read, so a reload or Back doesn't repeat it.
+    expect(h.navigate).toEqual([{ to: "/join", search: { invite: TOKEN }, replace: true }]);
+    cleanup();
+
+    // A readable invite always wins over a leftover reason.
+    const valid = fakeRuntime(() => VALID);
+    renderJoin(authValue(valid.runtime, true));
+    expect(await screen.findByRole("heading", { name: "Join Northwind Studio?" })).toBeTruthy();
   });
 
   it("an invite that can't be read signed in: Join this workspace?, no context card", async () => {
