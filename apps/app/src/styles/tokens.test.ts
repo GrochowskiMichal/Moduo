@@ -13,6 +13,7 @@ import { describe, expect, it } from "@rstest/core";
 import { compile } from "tailwindcss";
 
 import {
+  ACCENT_ROOT_PROPERTIES,
   COMPOSED_SCOPE,
   HIGH_HAIRLINE_SELECTORS,
   readGeneratedRegion,
@@ -82,6 +83,14 @@ const SURFACE_TOKENS = [
   "--secondary",
   "--border",
   "--muted-foreground",
+];
+// The accent tokens TH-2 composes from --accent-h/-c/-l/-on.
+const ACCENT_TOKENS = [
+  "--primary",
+  "--primary-hover",
+  "--primary-active",
+  "--primary-foreground",
+  "--ring",
 ];
 const SURFACE_STEPS = [
   "--s-bg",
@@ -232,6 +241,37 @@ describe("tokens.css state layer (DS-1)", () => {
     // silently fall back to the person's own accent on auth/onboarding/book.
     const routeTree = await read("src/app/router/route-tree.tsx");
     expect(routeTree).toMatch(/function preWorkspace[\s\S]*?<div data-accent="mono"/);
+
+    // TH-2 (AC13): a Custom accent is four root properties set inline on
+    // <html>. The Mono wrapper re-declares all four, on dark and on Light, and
+    // the accent tokens are composed from them only in the zero-specificity
+    // scope block, which re-resolves on the wrapper. So a custom accent on the
+    // page root never reaches sign-in, setup or the public pages.
+    const blocks = await tokenBlocks();
+    const mono = blocks.filter((b) => selectors(b).some((s) => s.endsWith('[data-accent="mono"]')));
+    expect(mono.map((b) => selectors(b))).toEqual([
+      [":root", '[data-accent="mono"]'],
+      ['[data-theme="light"]', '[data-theme="light"][data-accent="mono"]', '[data-theme="light"] [data-accent="mono"]'],
+    ]);
+    for (const block of mono) {
+      expect([...declarations(block).keys()]).toEqual([...ACCENT_ROOT_PROPERTIES]);
+    }
+    const composed = onlyBlock(blocks, SCOPES, "--primary");
+    expect([...declarations(composed).keys()]).toEqual(ACCENT_TOKENS);
+    for (const token of ACCENT_TOKENS) {
+      expect({ token, composed: /var\(--accent-h\)\)$/.test(declarations(composed).get(token) ?? "") }).toEqual({
+        token,
+        composed: token === "--primary-foreground" ? false : true,
+      });
+    }
+    const strays = blocks
+      .filter((b) => b !== composed && b.prelude !== "@theme inline")
+      .flatMap((b) =>
+        ACCENT_TOKENS.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
+      );
+    expect(strays).toEqual([]);
+    // Custom has no block: it reads the inline properties.
+    expect(blocks.some((b) => b.prelude.includes('[data-accent="custom"]'))).toBe(false);
   });
 });
 

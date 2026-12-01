@@ -1,16 +1,22 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// TH-1 (specs/themes.md): the theme model — ratified surface values, the AC6
-// readability sweep over every tint on Black and Dark, and presets as points on
-// the model so presets and Custom can't drift.
+// TH-1 and TH-2 (specs/themes.md): the theme model — ratified surface values,
+// the AC6 readability sweep over every tint and accent on Black and Dark, the
+// accents on Light, and presets as points on the model so presets and Custom
+// can't drift.
 import { describe, expect, it } from "@rstest/core";
 
 import {
   AC6,
+  accentLightness,
+  ACCENT_PRESET_IDS,
   ACCENT_PRESETS,
+  ACCENT_ROOT_PROPERTIES,
+  accentProperties,
   contrastRatio,
   DARK_SURFACES,
+  inGamut,
   maxChroma,
   oklchToHex,
   oklchToRgb,
@@ -31,21 +37,22 @@ import {
   tintChroma,
   type TintRole,
 } from "./theme-model";
+import { cssBlocks, declarations, selectors } from "../styles/css-blocks";
 
 const NEUTRAL = TINT_PRESETS.neutral;
-const every = (step: number) => Array.from({ length: 360 / step }, (_, i) => i * step);
 
-/** Accent hues as the tokens ship them today (tokens.css §2 --*-base): TH-2 regenerates these. */
-const SHIPPED_ACCENTS = [
-  { name: "pink", fill: { l: 0.71, c: 0.2, h: 350 } },
-  { name: "violet", fill: { l: 0.66, c: 0.2, h: 295 } },
-  { name: "blue", fill: { l: 0.66, c: 0.18, h: 245 } },
-  { name: "green", fill: { l: 0.72, c: 0.17, h: 150 } },
-  { name: "amber", fill: { l: 0.8, c: 0.16, h: 75 } },
-  { name: "red", fill: { l: 0.66, c: 0.22, h: 25 } },
-  { name: "teal", fill: { l: 0.72, c: 0.13, h: 200 } },
-  { name: "mono", fill: { l: 0.95, c: 0, h: 0 } },
-] as const;
+/** Where an accent preset's root properties are declared, per surface type. */
+function accentSelectors(id: string, mode: "dark" | "light"): string[] {
+  if (mode === "dark") {
+    return id === "mono" ? [":root", '[data-accent="mono"]'] : [`[data-accent="${id}"]`];
+  }
+  const pair = [
+    `[data-theme="light"][data-accent="${id}"]`,
+    `[data-theme="light"] [data-accent="${id}"]`,
+  ];
+  return id === "mono" ? ['[data-theme="light"]', ...pair] : pair;
+}
+const every = (step: number) => Array.from({ length: 360 / step }, (_, i) => i * step);
 
 describe("theme model (TH-1)", () => {
   it("surface ladders match the ratified values", () => {
@@ -177,32 +184,6 @@ describe("theme model (TH-1)", () => {
     }
   });
 
-  it("today's shipped accents stay readable on every tint preset", () => {
-    // Until TH-2 regenerates the accent tokens, the app keeps the §2 --*-base
-    // fills, and the only tints anyone can pick are presets (legacy shades
-    // today, the tint row in TH-5). Their focus ring and "selected" step must
-    // hold on every preset, surface and contrast. (A Custom teal tint at the
-    // cap on Black puts today's teal accent at ΔE 0.0239: unreachable until
-    // TH-5, by which time TH-2's model accents, swept above, replace it.)
-    const failures: string[] = [];
-    for (const id of DARK_SURFACES) {
-      for (const contrast of ["standard", "high"] as const) {
-        for (const tintId of TINT_PRESET_IDS) {
-          const s = resolveSurface(id, TINT_PRESETS[tintId], contrast);
-          for (const a of SHIPPED_ACCENTS) {
-            const r = readability(s, { fill: a.fill, on: { l: 0.1, c: 0, h: 0 } });
-            const where = `${id}/${contrast} ${tintId} ${a.name}`;
-            if (r.ring < AC6.ring) failures.push(`${where} ring ${r.ring.toFixed(2)}`);
-            if (r.selectedApart < AC6.selectedDeltaE) {
-              failures.push(`${where} selected ${r.selectedApart.toFixed(4)}`);
-            }
-          }
-        }
-      }
-    }
-    expect(failures).toEqual([]);
-  });
-
   it("presets are points on the model", () => {
     // A preset is a (hue, amount) pair and nothing else: it resolves exactly as
     // Custom with the same values.
@@ -240,6 +221,21 @@ describe("theme model (TH-1)", () => {
         hue: TINT_PRESETS[id].hue,
         chroma: Number(tintChroma(TINT_PRESETS[id]).toFixed(4)),
       });
+    }
+    // TH-2: each accent preset's generated block, dark and Light, carries
+    // exactly the root properties a Custom accent at the same hue would set.
+    const blocks = cssBlocks(css);
+    for (const id of ACCENT_PRESET_IDS) {
+      for (const mode of ["dark", "light"] as const) {
+        const want = accentSelectors(id, mode);
+        const found = blocks.filter((b) => selectors(b).join("|") === want.join("|"));
+        expect({ id, mode, blocks: found.length }).toEqual({ id, mode, blocks: 1 });
+        expect({ id, mode, props: Object.fromEntries(declarations(found[0])) }).toEqual({
+          id,
+          mode,
+          props: accentProperties(mode, ACCENT_PRESETS[id]),
+        });
+      }
     }
     expect(ACCENT_PRESETS).toEqual({
       mono: null,
@@ -305,6 +301,29 @@ describe("theme model (TH-1)", () => {
       border: "border",
       "muted-foreground": "mutedForeground",
     } as const;
+    // TH-2: the composed accent tokens paint the model's accent too.
+    const accentCases: [string, "dark" | "light", number | null][] = [
+      ["dark", "dark", null],
+      ["light", "light", null],
+      ["dark-warm-violet", "dark", ACCENT_PRESETS.violet],
+      ["light-violet", "light", ACCENT_PRESETS.violet],
+    ];
+    for (const [appearance, mode, hue] of accentCases) {
+      const a = resolveAccent(mode, hue);
+      const want = {
+        primary: a.fill,
+        ring: a.fill,
+        "primary-foreground": a.on,
+        "primary-hover": a.hover,
+        "primary-active": a.active,
+      };
+      for (const [token, color] of Object.entries(want)) {
+        const got = golden.tokens[appearance]?.[token]?.color;
+        const rgb = oklchToRgb(color);
+        const off = got ? Math.max(...rgb.map((c, i) => Math.abs(c - got[i]))) * 255 : Infinity;
+        expect({ appearance, token, within: off <= 1 }).toEqual({ appearance, token, within: true });
+      }
+    }
     for (const [appearance, surfaceId, tint, contrast] of cases) {
       const model = resolveSurface(surfaceId, tint, contrast);
       for (const [token, role] of Object.entries(roles)) {
@@ -318,5 +337,104 @@ describe("theme model (TH-1)", () => {
         });
       }
     }
+  });
+});
+
+describe("accent model (TH-2)", () => {
+  const hues = every(1);
+
+  it("an accent is a hue: one lightness per surface type and the most vivid in-gamut chroma", () => {
+    for (const h of hues) {
+      for (const mode of ["dark", "light"] as const) {
+        const { fill } = resolveAccent(mode, h);
+        expect(fill.l).toBe(accentLightness(mode, h));
+        expect(fill.h).toBe(h);
+        expect(inGamut(fill)).toBe(true);
+        expect(fill.c).toBeLessThanOrEqual(0.2);
+        // As vivid as the screen shows: at the 0.20 cap or within a hair of the gamut edge.
+        const room = Math.min(0.2, maxChroma(fill.l, h)) - fill.c;
+        expect({ mode, h, room: room < 0.0002 }).toEqual({ mode, h, room: true });
+      }
+    }
+    // Dark surfaces sit at 0.70, rising to 0.80 around yellow; Light sits at 0.53.
+    expect(accentLightness("dark", 245)).toBeCloseTo(0.7, 3);
+    expect(accentLightness("dark", 90)).toBeCloseTo(0.8, 10);
+    expect(accentLightness("light", 90)).toBe(0.53);
+    // Mono stays near-white on dark and near-black on Light.
+    expect(resolveAccent("dark", null).fill).toEqual({ l: 0.95, c: 0, h: 0 });
+    expect(resolveAccent("light", null).fill).toEqual({ l: 0.18, c: 0, h: 0 });
+  });
+
+  it("button text is dark or white, whichever reads better", () => {
+    const dark = { l: 0.1, c: 0, h: 0 };
+    const white = { l: 0.985, c: 0, h: 0 };
+    for (const h of [null, ...hues]) {
+      for (const mode of ["dark", "light"] as const) {
+        const a = resolveAccent(mode, h);
+        const fill = oklchToRgb(a.fill);
+        const best =
+          contrastRatio(oklchToRgb(dark), fill) >= contrastRatio(oklchToRgb(white), fill)
+            ? dark
+            : white;
+        expect({ mode, h, on: a.on }).toEqual({ mode, h, on: best });
+      }
+    }
+  });
+
+  it("every accent hue reads on Light: button text and the focus ring (AC6)", () => {
+    // Light's "selected" step is 18% from TH-3; here, the two accent clauses.
+    for (const contrast of ["standard", "high"] as const) {
+      const s = resolveSurface("light", NEUTRAL, contrast);
+      for (const h of [null, ...hues]) {
+        const r = readability(s, resolveAccent("light", h));
+        expect({ h, button: r.button >= AC6.button, ring: r.ring >= AC6.ring }).toEqual({
+          h,
+          button: true,
+          ring: true,
+        });
+      }
+    }
+  });
+
+  it("hover lifts towards the text colour and pressed sinks away from it, in gamut for every hue", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const toward = mode === "dark" ? 1 : -1;
+      for (const h of [null, ...every(0.5)]) {
+        const a = resolveAccent(mode, h);
+        expect(Math.sign(a.hover.l - a.fill.l)).toBe(toward);
+        expect(Math.sign(a.active.l - a.fill.l)).toBe(-toward);
+        expect(a.hover.h).toBe(a.fill.h);
+        expect(a.active.h).toBe(a.fill.h);
+        expect({ mode, h, hover: inGamut(a.hover), active: inGamut(a.active) }).toEqual({
+          mode,
+          h,
+          hover: true,
+          active: true,
+        });
+      }
+    }
+  });
+
+  it("a Custom accent is four root properties that compose to the model's colour", () => {
+    expect(ACCENT_ROOT_PROPERTIES).toEqual(["--accent-h", "--accent-c", "--accent-l", "--accent-on"]);
+    for (const mode of ["dark", "light"] as const) {
+      for (const h of [null, ...hues]) {
+        const props = accentProperties(mode, h);
+        expect(Object.keys(props)).toEqual([...ACCENT_ROOT_PROPERTIES]);
+        const a = resolveAccent(mode, h);
+        const composed = {
+          l: Number(props["--accent-l"]),
+          c: Number(props["--accent-c"]),
+          h: Number(props["--accent-h"]),
+        };
+        const off = Math.max(
+          ...oklchToRgb(composed).map((c, i) => Math.abs(c - oklchToRgb(a.fill)[i])),
+        );
+        expect({ mode, h, off: off * 255 <= 0.5 }).toEqual({ mode, h, off: true });
+        expect(Number(props["--accent-on"])).toBe(a.on.l);
+      }
+    }
+    // A hue outside 0–359 wraps.
+    expect(accentProperties("dark", 365)).toEqual(accentProperties("dark", 5));
   });
 });
