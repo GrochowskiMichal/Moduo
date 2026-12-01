@@ -4,12 +4,12 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–39 answered the same day (§12). Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
+- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–39 answered the same day (§12). His round-4 notes came in 2026-12-01: 36 screens Right, 4 Close; all fixed in version 6 (§13), with Tobi's real photo. Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
-- **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 4 since 2026-11-30 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
+- **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 6 since 2026-12-01 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** his round-4 notes → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** his look at the version-6 fixes (§13) → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -482,7 +482,7 @@ How many places is still open:
 **Agent's choices:**
 - **One bump per address.** A second visit shows "Tobi already moved you up. He's still a good boy." (S6d)
 - **The bump happens on the server.** Waitlist invites go out strictly in join order (`waitlist_invite_next`), so this needs a small change on Mike's side: a boost per address, with that function sorting on it.
-- **The photo.** It's a real photo from Mike, the one photo in an otherwise picture-free flow. It's Maciej's exception to the brand's "the product is the only picture".
+- **The photo.** It's a real photo (Maciej supplied it 2026-12-01; crop in `assets/tobi-card.jpg`, §13), the one photo in an otherwise picture-free flow. It's Maciej's exception to the brand's "the product is the only picture".
 
 **Round 3 notes from Maciej (2026-11-29), applied in round 3 v3:**
 - **Spacing.** "Shouldn't the smaller text be closer to the heading than the component below?" Yes. A heading and its line are one group, 6 px apart, with 24 px from that group to the field or control under it. The mark sits 24 px above the heading. This applies to every card.
@@ -556,3 +556,29 @@ The screen follows PostHog's authorize screen (`OAuthAuthorize.tsx` and `UserDef
 - Settings → Connected apps then lists each grant by workspace.
 - Call 38b: no grant grows by itself. A tool call for a workspace outside the grant gets a plain "not connected to this workspace" answer.
 - Call 39a: a per-workspace agent policy (Allowed, View only, Off) that the connector checks on every call, and a list of grants per workspace that the owner can read and revoke. Settings placement is a seam with #1 (Settings).
+
+## 13. Round-4 notes (2026-12-01)
+
+Read from the artifact's `notes` store. 36 screens marked Right and 4 Close (S7, I2, I3, O4); C5, H1 and T1 carried notes too. All fixed in version 6 and measured again: every card passes.
+
+**Tobi's photo.** Maciej supplied it (`IMG_0614`, 3024 × 4032, iPhone). It's good enough:
+- The card shows it at 386 × 280, so a 2× screen needs 772 × 560. The original has about four times that.
+- Up close the fur is a little smeared by the phone's low-light processing. At card size it isn't visible.
+- It crops well to landscape: the whole dog, with headroom, the path behind him and the tail on the left balancing the head on the right.
+- The crop is `assets/tobi-card.jpg` (772 × 560, 140 KB, metadata stripped). The photo slot grows from 240 to 280 px for it (agent's choice · why: the whole dog fits with room above his ears · rejected: 240 px, which cut his paws or ears).
+- For the build: ship it as WebP and JPEG at 1× and 2×, with alt text "Tobi, a golden cocker spaniel, on a forest path".
+
+**S7 · "Could the information and countdown be in the button?"** Yes, drawn that way. The button reads "Try again in 4:12" and stays off until zero, then reads Continue again. The line under the field keeps the reason ("Too many codes asked for."), so the reason doesn't depend on a greyed button. Screen readers hear the wait once, when it starts. Agent's choice, deferred (confirmed for building, may be reconsidered) · why: the countdown sits where the person will click, the common pattern for resend and rate-limit waits · rejected: the countdown in the line under the field with a plain off button, which splits the cause from the place you act.
+
+**C5 · "that" or "this"?** "This code has expired." The expired code is still in the boxes, so "this" points at it. C4 keeps "That code isn't right", because the boxes are cleared there.
+
+**I2 · "Shouldn't it also have an option to send a new code?"** Yes. It now matches C1: the mail button ("Open Spark") and "Send a new code in 0:42" under it. Only the context card differs.
+
+**I3 · "Not sure 'you'll keep your own workspaces' makes sense."** Replaced with what the person is joining as: "You'll join as a member, signed in as tom@becker.studio." The inviter is already in the context card, so the line no longer repeats it.
+
+**O4 · "How do we add more? Limiting users to 3 seems wrong."** There's no limit of 3. There's always one empty row at the bottom ("Add another, or paste a list"), and typing in it adds the next one. Pasting a list fills a row per address. O4b is new: after pasting seven, the list scrolls inside the card past five rows so the buttons never move, and the button counts them ("Send 7 invites"). The Team trial still caps at 10 seats (call 33). Agent's choices (confirmed for building, may be reconsidered) · rejected: one chip field, which hides typos in a long line.
+
+**T1 · "Can we add icons and shorten the hide label?"** The menu now has an icon per item: Open in new window, **Hide tab**, Edit tabs. The menu text is 14 px, like the rest of the type scale.
+
+**H1 · "Not sure about this one, but let's roll with it until I figure out something better."** Kept as drawn. It belongs to #8 (home widgets), which may replace it.
+
