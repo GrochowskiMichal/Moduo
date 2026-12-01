@@ -107,6 +107,7 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "anw_cloud_trigger_status",
   // ANW-2: the workspace's D.I.s (Settings → Delegated identity).
   "anw_dis",
+  "anw_di_hands_off",
   // ANW-14: your own D.I.s and what they hold (Settings → Export).
   "anw_export",
   // ANW-9: an item's pending proposals and one proposal's before → after (the task panel's line).
@@ -115,6 +116,7 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "anw_proposal",
   // ANW-1: whether the workspace has ANW on.
   "anw_workspace_enabled",
+  "anw_workspace_state_get",
   // AT-3: Settings → Storage's largest-files list.
   "attachments_largest",
   "booking_google_connected",

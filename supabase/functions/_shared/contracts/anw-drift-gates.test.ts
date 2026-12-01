@@ -78,7 +78,9 @@ describe("ANW drift guards", () => {
     const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201140000_anw_wakes.sql"), "utf8");
     const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
     expect(sql).toContain(`reason IN (${q(ANW_WAKE_REASONS)})`);
-    expect(sql).toContain(`limited IN (${q(ANW_WAKE_LIMITS)})`);
+    // ANW-19 widened the limits' CHECK (day, thread).
+    const handsOff = readFileSync(resolve(MIGRATIONS_DIR, "20261201220000_anw_handsoff.sql"), "utf8");
+    expect(handsOff).toContain(`limited IN (${q(ANW_WAKE_LIMITS)})`);
     // A message's rule: its person's instruction, or a request under the setting (Off wakes nothing).
     const requests = ANW_WAKE_POLICIES.filter((p) => p !== "instruction");
     expect([...requests]).toEqual(DI_REQUEST_POLICIES.filter((p) => p !== "off"));
