@@ -559,6 +559,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · /join reads the invite first and signs in on the same page; the code accepts the invite before onboarding, and a joiner gets two steps
 - 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
 - 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
 - 2026-12-01 · Onboarding asks who it's for and what you'll run on the card; the role leaves Tasks' welcome; the trial line reads start-trial's answer
