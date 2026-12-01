@@ -857,6 +857,11 @@
  * from it, so the sharp and round radius themes carry through. The derived
  * radii are re-declared on every [data-radius] scope so a scoped preview
  * re-resolves them against its own --radius-xl.
+ *
+ * This file also feeds the native app's token export (bun run native:tokens,
+ * scripts/native/export-tokens.ts): it can't read max() and only takes
+ * appearance-axis selectors, so a component-scoped override such as the card's
+ * --ctrl-h lives in global.css. Run bun run native:tokens after any change here.
  * ==========================================================================*/
 
 :root {
