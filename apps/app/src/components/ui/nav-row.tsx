@@ -135,7 +135,7 @@ const SWAP_IN = cn(
 const slotAction = cn(
   "pointer-events-auto absolute inset-y-0 right-0 flex size-5 items-center justify-center rounded-sm",
   "text-muted-foreground outline-none hover:bg-state-active hover:text-foreground",
-  "focus-visible:ring-2 focus-visible:ring-ring/50",
+  "focus-visible:ring-2 focus-visible:ring-ring",
   "transition-[opacity,background-color,color] duration-(--motion-fade) ease-(--ease-out)",
   SWAP_IN,
 );
@@ -237,7 +237,7 @@ const FIELD_TEXT = {
   header: "font-display text-sm font-medium",
 } as const;
 const FIELD_RING =
-  "has-[[data-slot=nav-row-input]:focus]:ring-2 has-[[data-slot=nav-row-input]:focus]:ring-ring/50";
+  "has-[[data-slot=nav-row-input]:focus]:ring-2 has-[[data-slot=nav-row-input]:focus]:ring-ring";
 
 type NavRowInputProps = Omit<React.ComponentProps<"input">, "type"> & {
   /** Whose text it stands in for: a row's label or a section header's. */
@@ -355,7 +355,7 @@ function NavRow({
         "group/nav relative flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-md pr-1.5",
         "font-display text-base font-medium select-none",
         "transition-[color,background-color,box-shadow,opacity] duration-(--motion-fade) ease-(--ease-out)",
-        "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring/50",
+        "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring",
         FIELD_RING,
         LEVEL_PAD[level],
         current
@@ -616,7 +616,7 @@ function NavSectionHeader({
       className={cn(
         "group/nav relative flex h-(--row-h-sm) min-w-0 items-center gap-2.5 rounded-md pr-1.5 pl-2 text-muted-foreground",
         onToggle && "hover:text-foreground",
-        "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring/50",
+        "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring",
         className,
       )}
       {...props}

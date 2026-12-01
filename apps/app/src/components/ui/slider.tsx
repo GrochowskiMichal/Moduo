@@ -49,7 +49,7 @@ function Slider({
         className={cn(
           "block rounded-full bg-foreground shadow-sm outline-none",
           "transition-transform duration-(--motion-fast) ease-(--ease-out) hover:scale-110 active:scale-95",
-          "focus-visible:ring-2 focus-visible:ring-ring/50",
+          "focus-visible:ring-2 focus-visible:ring-ring",
           "group-data-[size=default]/slider:size-3.5 group-data-[size=sm]/slider:size-3",
         )}
       />

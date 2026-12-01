@@ -13,7 +13,9 @@
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
 - **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
 - **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** TH-2 (accent model).
+- **TH-2 focus on filled controls (2026-12-01):** the full outer ring plus a 2px inner gap in the panel colour on filled controls (primary and destructive buttons and badges, a checked checkbox or switch, the done toggle, the selected calendar day); option A of [th-2-focus-options.png](./screenshots/th-2-focus-options.png). Agent's choice, deferred to Maciej: it keeps his full-strength ring and makes it visible on filled controls; rejected B (grows controls 4px, breaks the no ring-offset rule) and C (focus invisible on primary buttons). Confirmed for building, revisitable.
+- **Needs Maciej (from TH-2):** bare text fields (mail Subject and body, the inline task title, the rename fields) now show the full-strength ring while typing, since a click counts as keyboard focus there; left as built. The fields' focus edge stays `border-ring/50` (1.98–4.71:1 against the well, under AC6's 3:1 for some accents); left as built.
+- **Next:** TH-3 and TH-4 (TH-2 in PR #1087).
 
 ## 1. Where themes stand today (audit)
 

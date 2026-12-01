@@ -168,7 +168,7 @@ export function NoteCommentsPanel({
             type="button"
             disabled={kind !== "open"}
             onClick={() => focusThread(g.anchorId)}
-            className="flex min-w-0 flex-1 border-l-2 border-(--comment-mark-line) pl-2 text-left text-xs text-muted-foreground enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex min-w-0 flex-1 border-l-2 border-(--comment-mark-line) pl-2 text-left text-xs text-muted-foreground enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={kind === "open" ? "Show in the note" : undefined}
           >
             <span className="line-clamp-2">
@@ -432,7 +432,7 @@ function NoteComment({
             <button
               type="button"
               onClick={() => onScrollToQuote(parsed.quote!)}
-              className="mb-1.5 flex w-full gap-1.5 border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="mb-1.5 flex w-full gap-1.5 border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Jump to the quoted text"
             >
               <QuoteIcon className="mt-0.5 size-3 shrink-0" aria-hidden />

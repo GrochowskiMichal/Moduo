@@ -101,7 +101,7 @@ function SegmentedControl({
               size === "xs" ? "text-sm" : "text-base",
               "transition-[color,background-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
               "hover:text-foreground",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               "disabled:pointer-events-none disabled:opacity-50",
               // Raised plate: lighter than the bg-muted track on dark, the
               // white card + shadow on light (--control-raised, tokens.css §5b).

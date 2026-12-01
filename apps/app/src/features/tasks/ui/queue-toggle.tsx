@@ -208,7 +208,7 @@ export function QueueToggle({
             className={cn(
               // hit-min pads the pointer target to 24 px; the glyph stays put.
               "hit-min flex size-icon items-center justify-center rounded transition-[color,opacity] duration-(--motion-fade) ease-(--ease-out)",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               queued
                 ? "text-primary"
                 : showClaim

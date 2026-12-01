@@ -87,7 +87,7 @@ export function SidebarFooter({
                     // hit-min: 24 px to point at even on the dense rung (22 px, R13).
                     "hit-min max-w-full rounded-md text-muted-foreground outline-none",
                     "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-                    "hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                    "hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
                     "aria-[current=page]:bg-state-active aria-[current=page]:text-foreground",
                   )}
                 >
