@@ -33,3 +33,17 @@ describe("bookingPublicOrigin", () => {
     ).toBe("https://moduo.app/book/intro");
   });
 });
+
+describe("bookingPublicOrigin in the desktop app (tauri://localhost)", () => {
+  const desktop = { hostname: "localhost", origin: "tauri://localhost" };
+  test("never links to the app's own tauri:// origin", () => {
+    expect(bookingPublicOrigin(desktop, "https://app.moduo.app")).toBe("https://moduo.app");
+    expect(bookingPublicOrigin(desktop, "")).toBe("https://moduo.app");
+  });
+  test("a staging build links to staging, a local build to its dev server", () => {
+    expect(bookingPublicOrigin(desktop, "https://app.staging.moduo.app")).toBe(
+      "https://staging.moduo.app",
+    );
+    expect(bookingPublicOrigin(desktop, "http://127.0.0.1:8081/")).toBe("http://127.0.0.1:8081");
+  });
+});
