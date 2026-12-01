@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 sent: a whole-feature audit ([research/audit.md](./research/audit.md)) and six calls (DI30 re-asked, DI31–DI35, §5g). DI28.1 answered (Screen edge). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now (round 8):** DI30, DI31, DI32, DI33, DI34, DI35 (§5g). DI32 reopens DI17; DI35 revises DI27.3. Audit page: see §5g.
+> - **Open now (round 8):** DI30, DI31, DI32, DI33, DI34, DI35 (§5g). DI32 reopens DI17; DI35 revises DI27.3. Audit page: https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–4).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
@@ -625,7 +625,7 @@ Frame 3 with "Rest: Handle".
 
 ## 5g. Round 8: the audit, and six calls
 
-You asked for a deep look for anything that isn't right, so it holds up for years. The full audit is [research/audit.md](./research/audit.md). Each finding is tagged by how sure it is (read in the code, Apple's docs, field reports, or unverified) and by who acts on it. The audit page draws the cells that DI30 b depends on and the Focus states (DI35).
+You asked for a deep look for anything that isn't right, so it holds up for years. The full audit is [research/audit.md](./research/audit.md). Each finding is tagged by how sure it is (read in the code, Apple's docs, field reports, or unverified) and by who acts on it. The audit page (https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ, keys 1–4) draws the cells that DI30 b depends on and the Focus states (DI35).
 
 **What it found, in short.** The idea and the round-7 drawing hold. What doesn't hold is underneath:
 - **Focus's clock (A1).** Your default Focus timer counts up and has no end, and pomodoro has breaks. "18 min left" and "Time's up" fit only one case.
@@ -682,7 +682,7 @@ With DI22 b the handle looks the same whether nothing is live or an agent has ne
 
 ### DI35. Focus on the island (revises DI27.3)
 
-Focus has three timers (audit A1): **per task** (your default; the task's time so far, counting up, no end), **pomodoro** (work and break blocks, each with an end; a block can wait for Resume) and **off** (no clock). It can also be paused. Round 6 and 7 drew only a pomodoro work block, and the "Time's up → Done, next" moment (DI27.3) doesn't exist: a block's end starts a break (or waits for Resume), and Focus already chimes and says so. Audit page, "Focus".
+Focus has three timers (audit A1): **per task** (your default; the task's time so far, counting up, no end), **pomodoro** (work and break blocks, each with an end; a block can wait for Resume) and **off** (no clock). It can also be paused. Round 6 and 7 drew only a pomodoro work block, and the "Time's up → Done, next" moment (DI27.3) doesn't exist: a block's end starts a break (or waits for Resume), and Focus already chimes and says so. Audit page, "Cells", Focus.
 - **a)** The cell shows Focus's own clock:
   - per task: the timer icon and the time so far, no ring;
   - pomodoro: the ring fills through the block, with minutes left; a break shows a cup;
