@@ -75,6 +75,14 @@ pub struct TaskDetail {
     feed: Option<(String, crate::feed::FeedData)>,
     feed_opened: std::collections::HashSet<String>,
     feed_comments_only: bool,
+    /// The open task's comment reactions (NV-12).
+    reactions: Vec<crate::feed::Reaction>,
+    /// The open task's files (NV-12), read with its thread.
+    attachments: Option<(String, Vec<crate::detail_attachments::Attachment>)>,
+    /// "Add subtask" pressed: its line shows (`SubtasksSection`'s `adding`).
+    subtask_adding: bool,
+    /// The workspace's people (id → name): comment authors and subtask faces.
+    people: std::collections::HashMap<String, String>,
     composer: Option<(Entity<TextField>, Subscription)>,
     /// The comment the composer edits, when it does.
     editing_comment: Option<String>,
@@ -107,7 +115,12 @@ impl TaskDetail {
             focus: None,
             feed: None,
             feed_opened: Default::default(),
-            feed_comments_only: false,
+            // React opens the feed on Comments (`task-feed.tsx`).
+            feed_comments_only: true,
+            reactions: Vec::new(),
+            attachments: None,
+            subtask_adding: false,
+            people: Default::default(),
             composer: None,
             editing_comment: None,
             on_feed_request: None,
@@ -127,7 +140,9 @@ impl TaskDetail {
         }
         // A comment of this task changed (a post, an edit, a delete, live): read its thread again.
         if let Some(id) = self.task_id.clone() {
-            if self.snapshot.comment_counts.get(&id) != snapshot.comment_counts.get(&id) {
+            if self.snapshot.comment_counts.get(&id) != snapshot.comment_counts.get(&id)
+                || self.snapshot.attachment_counts.get(&id) != snapshot.attachment_counts.get(&id)
+            {
                 self.request_feed(id, crate::feed::FeedReason::Changed, cx);
             }
         }
@@ -153,9 +168,38 @@ impl TaskDetail {
             self.desc_editing = None;
             self.feed_opened.clear();
             self.editing_comment = None;
+            self.reactions.clear();
+            self.attachments = None;
+            self.subtask_adding = false;
             if let Some(id) = self.task_id.clone() {
                 self.request_feed(id, crate::feed::FeedReason::Opened, cx);
             }
+            cx.notify();
+        }
+    }
+
+    /// A task's files (`attachments`), oldest first; kept only for the open task.
+    pub fn set_attachments(
+        &mut self,
+        task_id: &str,
+        files: Vec<crate::detail_attachments::Attachment>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.task_id.as_deref() != Some(task_id) {
+            return;
+        }
+        let next = Some((task_id.to_string(), files));
+        if next != self.attachments {
+            self.attachments = next;
+            cx.notify();
+        }
+    }
+
+    /// The workspace's people (id, name): comment authors and subtask faces.
+    pub fn set_people(&mut self, people: Vec<(String, String)>, cx: &mut Context<Self>) {
+        let next: std::collections::HashMap<String, String> = people.into_iter().collect();
+        if next != self.people {
+            self.people = next;
             cx.notify();
         }
     }
@@ -401,7 +445,21 @@ impl TaskDetail {
         }
         let subtask_field = self.subtask_field.as_ref().map(|(f, _)| f.clone());
         self.ensure_composer(window, cx);
-        let composer = self.composer.as_ref().map(|(f, _)| f.clone());
+        let composer = self.composer_box(cx);
+        let add_subtask: Option<crate::detail_subtasks::OnAdd> = editable.then(|| {
+            let me = cx.entity().downgrade();
+            Box::new(move |w: &mut Window, cx: &mut App| {
+                me.update(cx, |d, cx| {
+                    d.subtask_adding = true;
+                    if let Some((f, _)) = d.subtask_field.as_ref() {
+                        let h = f.read(cx).focus_handle(cx);
+                        h.focus(w, cx);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }) as crate::detail_subtasks::OnAdd
+        });
         let feed_on: crate::feed::OnFeedPress = {
             let me = cx.entity().downgrade();
             Rc::new(move |p, w, cx| {
@@ -473,15 +531,16 @@ impl TaskDetail {
             .flex_col()
             .gap(sp(4.))
             .px(sp(1.))
+            // The scroller's own top (`pt-2.5`): the crumbs sit above it, pinned.
+            .pt(sp(1.875))
+            .pb(sp(4.))
             .overflow_y_scroll()
             .child(
-                div().flex().flex_col().gap(sp(2.)).child(crumbs).child(
-                    div().flex().items_start().gap(sp(3.)).child(toggle).child(
-                        labelled("detail-title", title.clone())
-                            .flex_1()
-                            .min_w_0()
-                            .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
-                    ),
+                div().flex().items_start().gap(sp(3.)).child(toggle).child(
+                    labelled("detail-title", title.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
                 ),
             )
             .children(done_line)
@@ -491,6 +550,7 @@ impl TaskDetail {
             .child(
                 div()
                     .pl(sp(4.))
+                    // The title block's 6 px (`gap-1.5`) under the body's 16.
                     .mt(-sp(3.))
                     .child(match self.desc_editing.as_ref() {
                         Some((field, _, _)) => div()
@@ -525,37 +585,51 @@ impl TaskDetail {
                         }
                     }),
             )
+            // The files, 16 px under the description (`attachments`, `task-detail-panel.tsx`).
+            .children(self.attachments.as_ref().and_then(|(id, files)| {
+                (id == &t.id)
+                    .then(|| crate::detail_attachments::strip(files, editable, cx))
+                    .flatten()
+            }))
             .child(props)
+            // Subtasks, then Waiting, Blocked by, Blocks and Linked (`task-detail-panel.tsx`).
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(sp(3.))
+                    .children(crate::detail_subtasks::subtasks_section(
+                        t,
+                        &self.snapshot,
+                        &on,
+                        editable,
+                        subtask_field.filter(|_| self.subtask_adding),
+                        add_subtask,
+                        &self.clock,
+                        &self.people,
+                        cx,
+                    ))
+                    .child(relations),
+            )
+            .child(moduo_ui::primitives::Separator::horizontal())
             .child(crate::feed::feed_view(
                 t,
-                &self.snapshot.user_id,
                 self.feed
                     .as_ref()
                     .filter(|(id, _)| *id == t.id)
                     .map(|(_, d)| d),
                 self.feed_comments_only,
                 &self.feed_opened,
-                self.clock.now.time_zone(),
+                &crate::feed::FeedContext {
+                    me: &self.snapshot.user_id,
+                    clock: &self.clock,
+                    snapshot: &self.snapshot,
+                    reactions: &self.reactions,
+                    people: &self.people,
+                },
                 feed_on,
                 cx,
-            ))
-            .children(composer.map(|f| {
-                div()
-                    .w_full()
-                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
-                        cx.stop_propagation()
-                    })
-                    .child(f)
-            }))
-            .children(crate::detail_subtasks::subtasks_section(
-                t,
-                &self.snapshot,
-                &on,
-                editable,
-                subtask_field,
-                cx,
-            ))
-            .child(relations);
+            ));
         div()
             .size_full()
             .flex()
@@ -563,7 +637,20 @@ impl TaskDetail {
             .gap(sp(2.))
             .child(header)
             // The panel body's 4 px (`right-panel.tsx`), then the view's own 4.
-            .child(div().flex_1().min_h_0().px(sp(1.)).child(body))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .px(sp(1.))
+                    // The crumb line, pinned above the scroller (`TaskDetailHeader`).
+                    .child(div().flex_none().child(crumbs))
+                    .child(body),
+            )
+            // The comment box, pinned under the scrolling body (MOD-129), the same inset.
+            // The root's 8 px gap stands in for the slot's own 4 px top, so pull back the rest.
+            .children(composer.map(|c| div().flex_none().px(sp(2.)).mt(-sp(1.)).child(c)))
             .into_any_element()
     }
 }

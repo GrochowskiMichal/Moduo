@@ -24,7 +24,15 @@ import { TASK_STATUS_CATEGORIES } from "../../supabase/functions/_shared/contrac
 export const ICONS_DIR = "apps/native/assets/icons";
 export const BRAND_DIR = "apps/native/assets/brand";
 /** Where the app imports icons from: the shell, the primitives and Tasks. */
-export const SOURCE_DIRS = ["apps/app/src/components", "apps/app/src/features/tasks"];
+export const SOURCE_DIRS = [
+  "apps/app/src/components",
+  "apps/app/src/features/tasks",
+  // The task feed's comment box and cards (NV-12).
+  "apps/app/src/features/spine/ui/comments-panel.tsx",
+  // The detail pane's attachment strip and its file-type icons (NV-12).
+  "apps/app/src/features/attachments/ui/attachment-strip.tsx",
+  "apps/app/src/features/attachments/files.ts",
+];
 
 const root = join(import.meta.dir, "../..");
 
@@ -61,6 +69,7 @@ function iconsIn(text: string): string[] {
 
 /** The app's source files under one folder, tests and stories left out. */
 function sourcesUnder(dir: string): string[] {
+  if (/\.tsx?$/.test(dir)) return [dir];
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return sourcesUnder(rel);

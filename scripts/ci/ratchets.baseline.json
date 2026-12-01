@@ -37,7 +37,6 @@
     "apps/app/src/lib/sync/store.ts": 85991,
     "apps/app/src/routes/pages/book-page.tsx": 33438,
     "apps/app/src/routes/pages/contacts-page.tsx": 33011,
-    "apps/desktop/src-tauri/src/commands/caldav.rs": 33474,
     "apps/desktop/src-tauri/src/store_redb/mod.rs": 46031,
     "apps/landing_awwwards/src/data/site.ts": 61573,
     "supabase/functions/_shared/account-erasure.test.ts": 40575,

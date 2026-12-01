@@ -19,9 +19,10 @@ pub struct Clock {
     pub hour12: bool,
 }
 
-/// The clock every view takes: one place, so a frozen clock reaches them all.
+/// The clock every view takes: one place, so a frozen clock reaches them all. It reads on the
+/// app's time region (`moduo_ui::region`: the saved hour cycle, else the device's).
 pub fn clock() -> Clock {
-    Clock::system(false)
+    Clock::system(moduo_ui::region::hour12())
 }
 
 impl Clock {
@@ -48,11 +49,50 @@ impl Clock {
     }
 }
 
+/// A file's size (`formatBytes`): "242 KB", "5.3 MB", "2 GB".
+pub fn format_bytes(bytes: i64) -> String {
+    const MIB: f64 = 1024.0 * 1024.0;
+    const GIB: f64 = MIB * 1024.0;
+    let b = bytes as f64;
+    let trim = |n: f64| {
+        if n >= 100.0 {
+            format!("{}", n.round())
+        } else {
+            let r = (n * 10.0).round() / 10.0;
+            format!("{r}")
+        }
+    };
+    if bytes <= 0 {
+        "0 KB".into()
+    } else if b >= GIB {
+        format!("{} GB", trim(b / GIB))
+    } else if b >= MIB {
+        format!("{} MB", trim(b / MIB))
+    } else {
+        format!("{} KB", (b / 1024.0).round().max(1.0))
+    }
+}
+
 /// "Today", "Tomorrow", "Thu", "Oct 16", "Jan 5, 2027" (`formatShortDate`); empty when unreadable.
 pub fn format_short_date(iso: &str, clock: &Clock) -> String {
     clock
         .local(iso)
         .map(|d| format_day(d.date(), clock.today()))
+        .unwrap_or_default()
+}
+
+/// A comment's time (`feedTime`): "2:15 PM" today, else "Oct 8" (with the year when it isn't
+/// this one).
+pub fn format_feed_time(iso: &str, clock: &Clock) -> String {
+    clock
+        .local(iso)
+        .map(|d| {
+            if d.date() == clock.today() {
+                clock.time(&d)
+            } else {
+                format_date(d.date(), clock.today())
+            }
+        })
         .unwrap_or_default()
 }
 

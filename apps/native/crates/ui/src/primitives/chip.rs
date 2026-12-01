@@ -36,6 +36,17 @@ pub enum ChipShape {
     Full,
 }
 
+/// A chip's surface on any element (a reaction chip lays out its own emoji and count).
+pub fn chip_surface<E: Styled>(
+    el: E,
+    size: ChipSize,
+    shape: ChipShape,
+    active: bool,
+    cx: &App,
+) -> E {
+    shell(el, size, shape, active, cx)
+}
+
 fn shell<E: Styled>(el: E, size: ChipSize, shape: ChipShape, active: bool, cx: &App) -> E {
     let (h, gap, pad, text_size) = match size {
         ChipSize::Sm => (Token::CtrlHSm, sp(1.5), sp(2.), Token::TextBase),
