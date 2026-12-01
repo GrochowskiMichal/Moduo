@@ -44,7 +44,7 @@ describe("a field's focus (MOD-160)", () => {
   it("is the controls' ring on a bare field, which has no edge", () => {
     const c = classes("bare");
     expect(c).toContain("focus-visible:ring-2");
-    expect(c).toContain("focus-visible:ring-ring/50");
+    expect(c).toContain("focus-visible:ring-ring"); // drawn at full strength since TH-2
   });
 
   it("uses the state layer on ghost, not the old muted fill", () => {

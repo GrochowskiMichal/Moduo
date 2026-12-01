@@ -117,9 +117,43 @@
         "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -670,15 +704,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -1117,9 +1151,43 @@
         "text": "oklch(0.965 calc(0 * 0 * 1.2) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "accent-active-c": {
+        "text": "1",
+        "number": 1
+      },
+      "accent-active-l": {
+        "text": "0.06",
+        "number": 0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.10  0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.906",
+        "number": 0.906
+      },
+      "accent-hover-l": {
+        "text": "-0.05",
+        "number": -0.05
+      },
+      "accent-l": {
+        "text": "0.18",
+        "number": 0.18
+      },
+      "accent-on": {
+        "text": "0.985",
+        "number": 0.985
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -1474,8 +1542,8 @@
         "color": [0.922332, 0.922501, 0.922516, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 13%, oklch(0.985 calc(0 * 0 * 0.77) 0))",
-        "color": [0.831272, 0.831425, 0.83144, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 13%, oklch(0.985 calc(0 * 0 * 0.77) 0))",
+        "color": [0.844536, 0.844691, 0.844706, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -1666,20 +1734,20 @@
         "color": [0.225845, 0.590611, 0.259696, 1]
       },
       "primary": {
-        "text": "oklch(0.10  0 0)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 1]
+        "text": "oklch(0.18 0 0)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 1]
       },
       "primary-active": {
-        "text": "oklch(0.22  0 0)",
-        "color": [0.103938, 0.103965, 0.103968, 1]
+        "text": "oklch(calc(0.18 + 0.06) calc(0 * 1) 0)",
+        "color": [0.1222, 0.12223, 0.122233, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.97 0 0)",
-        "color": [0.960462, 0.960638, 0.960654, 1]
+        "text": "oklch(0.985 0 0)",
+        "color": [0.980129, 0.980308, 0.980325, 1]
       },
       "primary-hover": {
-        "text": "oklch(0.14  0 0)",
-        "color": [0.035442, 0.0354568, 0.0354581, 1]
+        "text": "oklch(calc(0.18 + -0.05) calc(0 * 0.906) 0)",
+        "color": [0.0283769, 0.0283887, 0.0283898, 1]
       },
       "radius": {
         "text": "0.5rem",
@@ -1718,8 +1786,8 @@
         "color": [1.07723, 0.356321, 0.349826, 1]
       },
       "ring": {
-        "text": "oklch(0.10  0 0)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 1]
+        "text": "oklch(0.18 0 0)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 1]
       },
       "row-first-line-pad": {
         "text": "calc((1.625rem - 1lh) / 2)",
@@ -1791,8 +1859,8 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 0.32]
       },
       "search-match-bg": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 32%, transparent)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 0.32]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.32]
       },
       "secondary": {
         "text": "oklch(0.965 calc(0 * 0 * 1.2) 0)",
@@ -1803,12 +1871,12 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "selected-bg": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 14%, oklch(1 calc(0 * 0 * 1) 0))",
-        "color": [0.836432, 0.836587, 0.836601, 1]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 14%, oklch(1 calc(0 * 0 * 1) 0))",
+        "color": [0.850734, 0.850891, 0.850906, 1]
       },
       "selected-border": {
-        "text": "oklch(0.10  0 0)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 1]
+        "text": "oklch(0.18 0 0)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 1]
       },
       "shadow-control-raised": {
         "text": "0 1px 2px rgb(0 0 0 / 0.08)",
@@ -1847,20 +1915,20 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 13%, transparent)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 0.13]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 13%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.13]
       },
       "state-selected-edge": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 32%, transparent)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 0.32]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 18%, transparent)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 0.18]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 18%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.18]
       },
       "state-selected-ring": {
-        "text": "color-mix(in oklab, oklch(0.10  0 0) 32%, transparent)",
-        "color": [0.0129162, 0.0129216, 0.0129221, 0.32]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.32]
       },
       "status-danger": {
         "text": "oklch(0.66 0.22 25)",
@@ -2116,9 +2184,41 @@
         "text": "oklch(0.25 calc(0.0204 * 1 * 1.2) 70)",
         "color": [0.161875, 0.124066, 0.080938, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0.1767",
+        "number": 0.1767
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "295",
+        "number": 295
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.7",
+        "number": 0.7
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -2473,8 +2573,8 @@
         "color": [0.00154296, 0.0015436, 0.00154366, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 13%, oklch(0 calc(0.0204 * 1 * 0) 70))",
-        "color": [0.00967314, 0.00471618, 0.0279335, 1]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 13%, oklch(0 calc(0.0204 * 1 * 0) 70))",
+        "color": [0.0111041, 0.00651094, 0.0283986, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -2665,20 +2765,20 @@
         "color": [0.381548, 0.770857, 0.406845, 1]
       },
       "primary": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.7 0.1767 295)",
+        "color": [0.658535, 0.516236, 1.00021, 1]
       },
       "primary-active": {
-        "text": "oklch(0.60 0.20 295)",
-        "color": [0.549227, 0.368974, 0.911061, 1]
+        "text": "oklch(calc(0.7 + -0.06) calc(0.1767 * 0.914) 295)",
+        "color": [0.582907, 0.455745, 0.888285, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(0.72 0.20 295)",
-        "color": [0.689938, 0.520015, 1.07583, 1]
+        "text": "oklch(calc(0.7 + 0.05) calc(0.1767 * 0.775) 295)",
+        "color": [0.70775, 0.608905, 0.984749, 1]
       },
       "radius": {
         "text": "0.5rem",
@@ -2717,8 +2817,8 @@
         "color": [1.07723, 0.356321, 0.349826, 1]
       },
       "ring": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.7 0.1767 295)",
+        "color": [0.658535, 0.516236, 1.00021, 1]
       },
       "row-first-line-pad": {
         "text": "calc((1.625rem - 1lh) / 2)",
@@ -2791,8 +2891,8 @@
         "color": [0.980129, 0.980308, 0.980325, 0.32]
       },
       "search-match-bg": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 32%, transparent)",
+        "color": [0.658535, 0.516236, 1.00021, 0.32]
       },
       "secondary": {
         "text": "oklch(0.25 calc(0.0204 * 1 * 1.2) 70)",
@@ -2803,12 +2903,12 @@
         "color": [0.980129, 0.980308, 0.980325, 1]
       },
       "selected-bg": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 14%, oklch(0.165 calc(0.0204 * 1 * 1) 70))",
-        "color": [0.140502, 0.1038, 0.132918, 1]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 14%, oklch(0.165 calc(0.0204 * 1 * 1) 70))",
+        "color": [0.145535, 0.110041, 0.132576, 1]
       },
       "selected-border": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.7 0.1767 295)",
+        "color": [0.658535, 0.516236, 1.00021, 1]
       },
       "shadow-control-raised": {
         "text": "0 0 0 0 transparent",
@@ -2847,20 +2947,20 @@
         "color": [0.980129, 0.980308, 0.980325, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 13%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.13]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 13%, transparent)",
+        "color": [0.658535, 0.516236, 1.00021, 0.13]
       },
       "state-selected-edge": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 32%, transparent)",
+        "color": [0.658535, 0.516236, 1.00021, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 18%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.18]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 18%, transparent)",
+        "color": [0.658535, 0.516236, 1.00021, 0.18]
       },
       "state-selected-ring": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.7 0.1767 295) 32%, transparent)",
+        "color": [0.658535, 0.516236, 1.00021, 0.32]
       },
       "status-danger": {
         "text": "oklch(0.66 0.22 25)",
@@ -3114,9 +3214,43 @@
         "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -3668,15 +3802,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -4120,9 +4254,41 @@
         "text": "oklch(0.965 calc(0 * 0 * 1.2) 0)",
         "color": [0.953923, 0.954098, 0.954115, 1]
       },
+      "accent-active-c": {
+        "text": "1",
+        "number": 1
+      },
+      "accent-active-l": {
+        "text": "0.06",
+        "number": 0.06
+      },
+      "accent-c": {
+        "text": "0.2",
+        "number": 0.2
+      },
       "accent-foreground": {
         "text": "oklch(0.10  0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
+      },
+      "accent-h": {
+        "text": "295",
+        "number": 295
+      },
+      "accent-hover-c": {
+        "text": "0.906",
+        "number": 0.906
+      },
+      "accent-hover-l": {
+        "text": "-0.05",
+        "number": -0.05
+      },
+      "accent-l": {
+        "text": "0.53",
+        "number": 0.53
+      },
+      "accent-on": {
+        "text": "0.985",
+        "number": 0.985
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -4477,8 +4643,8 @@
         "color": [0.922332, 0.922501, 0.922516, 1]
       },
       "mail-row-bg-selected": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 13%, oklch(0.985 calc(0 * 0 * 0.77) 0))",
-        "color": [0.928692, 0.913909, 0.989253, 1]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 13%, oklch(0.985 calc(0 * 0 * 0.77) 0))",
+        "color": [0.906771, 0.892037, 0.967035, 1]
       },
       "mail-row-compact": {
         "text": "2rem",
@@ -4669,20 +4835,20 @@
         "color": [0.225845, 0.590611, 0.259696, 1]
       },
       "primary": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.53 0.2 295)",
+        "color": [0.470737, 0.27999, 0.816728, 1]
       },
       "primary-active": {
-        "text": "oklch(0.60 0.20 295)",
-        "color": [0.549227, 0.368974, 0.911061, 1]
+        "text": "oklch(calc(0.53 + 0.06) calc(0.2 * 1) 295)",
+        "color": [0.53784, 0.356368, 0.897503, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.97 0 0)",
-        "color": [0.960462, 0.960638, 0.960654, 1]
+        "text": "oklch(0.985 0 0)",
+        "color": [0.980129, 0.980308, 0.980325, 1]
       },
       "primary-hover": {
-        "text": "oklch(0.72 0.20 295)",
-        "color": [0.689938, 0.520015, 1.07583, 1]
+        "text": "oklch(calc(0.53 + -0.05) calc(0.2 * 0.906) 295)",
+        "color": [0.409513, 0.240876, 0.715298, 1]
       },
       "radius": {
         "text": "0.5rem",
@@ -4721,8 +4887,8 @@
         "color": [1.07723, 0.356321, 0.349826, 1]
       },
       "ring": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.53 0.2 295)",
+        "color": [0.470737, 0.27999, 0.816728, 1]
       },
       "row-first-line-pad": {
         "text": "calc((1.625rem - 1lh) / 2)",
@@ -4794,8 +4960,8 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 0.32]
       },
       "search-match-bg": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 32%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.32]
       },
       "secondary": {
         "text": "oklch(0.965 calc(0 * 0 * 1.2) 0)",
@@ -4806,12 +4972,12 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "selected-bg": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 14%, oklch(1 calc(0 * 0 * 1) 0))",
-        "color": [0.941566, 0.925537, 1.00686, 1]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 14%, oklch(1 calc(0 * 0 * 1) 0))",
+        "color": [0.917901, 0.901929, 0.982854, 1]
       },
       "selected-border": {
-        "text": "oklch(0.66 0.20 295)",
-        "color": [0.618675, 0.444413, 0.992972, 1]
+        "text": "oklch(0.53 0.2 295)",
+        "color": [0.470737, 0.27999, 0.816728, 1]
       },
       "shadow-control-raised": {
         "text": "0 1px 2px rgb(0 0 0 / 0.08)",
@@ -4850,20 +5016,20 @@
         "color": [0.0129162, 0.0129216, 0.0129221, 0.05]
       },
       "state-selected": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 13%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.13]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 13%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.13]
       },
       "state-selected-edge": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 32%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 18%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.18]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 18%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.18]
       },
       "state-selected-ring": {
-        "text": "color-mix(in oklab, oklch(0.66 0.20 295) 32%, transparent)",
-        "color": [0.618675, 0.444413, 0.992972, 0.32]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 32%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.32]
       },
       "status-danger": {
         "text": "oklch(0.66 0.22 25)",
@@ -5119,9 +5285,43 @@
         "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
         "color": [0.131476, 0.131509, 0.131512, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -5673,15 +5873,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -6120,9 +6320,43 @@
         "text": "oklch(0.285 calc(0 * 1 * 1.2) 0)",
         "color": [0.164662, 0.1647, 0.164704, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -6673,15 +6907,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -7118,9 +7352,43 @@
         "text": "oklch(0.25 calc(0.0204 * 1 * 1.2) 70)",
         "color": [0.161875, 0.124066, 0.080938, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -7671,15 +7939,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -8116,9 +8384,43 @@
         "text": "oklch(0.285 calc(0.0187 * 1 * 1.2) 195)",
         "color": [0.112558, 0.179186, 0.178376, 1]
       },
+      "accent-active-c": {
+        "text": "0.914",
+        "number": 0.914
+      },
+      "accent-active-l": {
+        "text": "-0.06",
+        "number": -0.06
+      },
+      "accent-c": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
       "accent-foreground": {
         "text": "oklch(0.985 0 0)",
         "color": [0.980129, 0.980308, 0.980325, 1]
+      },
+      "accent-h": {
+        "text": "0",
+        "px": 0,
+        "number": 0
+      },
+      "accent-hover-c": {
+        "text": "0.775",
+        "number": 0.775
+      },
+      "accent-hover-l": {
+        "text": "0.05",
+        "number": 0.05
+      },
+      "accent-l": {
+        "text": "0.95",
+        "number": 0.95
+      },
+      "accent-on": {
+        "text": "0.1",
+        "number": 0.1
       },
       "amber-active": {
         "text": "oklch(0.74 0.16 75)",
@@ -8668,15 +8970,15 @@
         "color": [0.934359, 0.934529, 0.934546, 1]
       },
       "primary-active": {
-        "text": "oklch(0.88 0 0)",
-        "color": [0.844088, 0.844244, 0.844259, 1]
+        "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+        "color": [0.856878, 0.857036, 0.85705, 1]
       },
       "primary-foreground": {
-        "text": "oklch(0.10 0 0)",
+        "text": "oklch(0.1 0 0)",
         "color": [0.0129162, 0.0129216, 0.0129221, 1]
       },
       "primary-hover": {
-        "text": "oklch(1.00 0 0)",
+        "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
       "radius": {
@@ -9164,9 +9466,43 @@
           "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
         },
+        "accent-active-c": {
+          "text": "0.914",
+          "number": 0.914
+        },
+        "accent-active-l": {
+          "text": "-0.06",
+          "number": -0.06
+        },
+        "accent-c": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
         "accent-foreground": {
           "text": "oklch(0.985 0 0)",
           "color": [0.980129, 0.980308, 0.980325, 1]
+        },
+        "accent-h": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
+        "accent-hover-c": {
+          "text": "0.775",
+          "number": 0.775
+        },
+        "accent-hover-l": {
+          "text": "0.05",
+          "number": 0.05
+        },
+        "accent-l": {
+          "text": "0.95",
+          "number": 0.95
+        },
+        "accent-on": {
+          "text": "0.1",
+          "number": 0.1
         },
         "amber-active": {
           "text": "oklch(0.74 0.16 75)",
@@ -9718,15 +10054,15 @@
           "color": [0.934359, 0.934529, 0.934546, 1]
         },
         "primary-active": {
-          "text": "oklch(0.88 0 0)",
-          "color": [0.844088, 0.844244, 0.844259, 1]
+          "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+          "color": [0.856878, 0.857036, 0.85705, 1]
         },
         "primary-foreground": {
-          "text": "oklch(0.10 0 0)",
+          "text": "oklch(0.1 0 0)",
           "color": [0.0129162, 0.0129216, 0.0129221, 1]
         },
         "primary-hover": {
-          "text": "oklch(1.00 0 0)",
+          "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
         "radius": {
@@ -10165,9 +10501,43 @@
           "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
         },
+        "accent-active-c": {
+          "text": "0.914",
+          "number": 0.914
+        },
+        "accent-active-l": {
+          "text": "-0.06",
+          "number": -0.06
+        },
+        "accent-c": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
         "accent-foreground": {
           "text": "oklch(0.985 0 0)",
           "color": [0.980129, 0.980308, 0.980325, 1]
+        },
+        "accent-h": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
+        "accent-hover-c": {
+          "text": "0.775",
+          "number": 0.775
+        },
+        "accent-hover-l": {
+          "text": "0.05",
+          "number": 0.05
+        },
+        "accent-l": {
+          "text": "0.95",
+          "number": 0.95
+        },
+        "accent-on": {
+          "text": "0.1",
+          "number": 0.1
         },
         "amber-active": {
           "text": "oklch(0.74 0.16 75)",
@@ -10717,15 +11087,15 @@
           "color": [0.934359, 0.934529, 0.934546, 1]
         },
         "primary-active": {
-          "text": "oklch(0.88 0 0)",
-          "color": [0.844088, 0.844244, 0.844259, 1]
+          "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+          "color": [0.856878, 0.857036, 0.85705, 1]
         },
         "primary-foreground": {
-          "text": "oklch(0.10 0 0)",
+          "text": "oklch(0.1 0 0)",
           "color": [0.0129162, 0.0129216, 0.0129221, 1]
         },
         "primary-hover": {
-          "text": "oklch(1.00 0 0)",
+          "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
         "radius": {
@@ -11164,9 +11534,43 @@
           "text": "oklch(0.25 calc(0 * 1 * 1.2) 0)",
           "color": [0.131476, 0.131509, 0.131512, 1]
         },
+        "accent-active-c": {
+          "text": "0.914",
+          "number": 0.914
+        },
+        "accent-active-l": {
+          "text": "-0.06",
+          "number": -0.06
+        },
+        "accent-c": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
         "accent-foreground": {
           "text": "oklch(0.985 0 0)",
           "color": [0.980129, 0.980308, 0.980325, 1]
+        },
+        "accent-h": {
+          "text": "0",
+          "px": 0,
+          "number": 0
+        },
+        "accent-hover-c": {
+          "text": "0.775",
+          "number": 0.775
+        },
+        "accent-hover-l": {
+          "text": "0.05",
+          "number": 0.05
+        },
+        "accent-l": {
+          "text": "0.95",
+          "number": 0.95
+        },
+        "accent-on": {
+          "text": "0.1",
+          "number": 0.1
         },
         "amber-active": {
           "text": "oklch(0.74 0.16 75)",
@@ -11717,15 +12121,15 @@
           "color": [0.934359, 0.934529, 0.934546, 1]
         },
         "primary-active": {
-          "text": "oklch(0.88 0 0)",
-          "color": [0.844088, 0.844244, 0.844259, 1]
+          "text": "oklch(calc(0.95 + -0.06) calc(0 * 0.914) 0)",
+          "color": [0.856878, 0.857036, 0.85705, 1]
         },
         "primary-foreground": {
-          "text": "oklch(0.10 0 0)",
+          "text": "oklch(0.1 0 0)",
           "color": [0.0129162, 0.0129216, 0.0129221, 1]
         },
         "primary-hover": {
-          "text": "oklch(1.00 0 0)",
+          "text": "oklch(calc(0.95 + 0.05) calc(0 * 0.775) 0)",
           "color": [0.999871, 1.00005, 1.00007, 1]
         },
         "radius": {

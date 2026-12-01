@@ -213,7 +213,7 @@ function SlotEditor({
           className={cn(
             "grid size-10 place-items-center rounded-md text-xl leading-none ring-1 ring-hairline ring-inset",
             "outline-none transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
             open && "ring-border bg-state-active",
           )}
         >
