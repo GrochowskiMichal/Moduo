@@ -27,8 +27,8 @@ type Props = {
 
 /**
  * One labelled Custom slider (round-2 prototype: "Hue" and "Amount" beside
- * their tracks). A previewed value is never left unpushed: release commits it,
- * key steps commit after a pause, and losing the pointer or unmounting mid-drag
+ * their tracks). A previewed value is never left unpushed: release pushes it
+ * at once, key steps push after a pause, and losing the pointer or unmounting mid-drag
  * commits what was last shown.
  */
 export function SliderLine({
@@ -47,6 +47,8 @@ export function SliderLine({
   // The value shown but not yet pushed, and the pause timer.
   const pending = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A pointer drag pushes at once on release; only key steps wait for the pause.
+  const dragging = useRef(false);
   const commitRef = useRef(onCommit);
   useEffect(() => {
     commitRef.current = onCommit;
@@ -97,7 +99,16 @@ export function SliderLine({
         onValueCommit={([next]) => {
           if (next === undefined) return;
           pending.current = next;
-          flushSoon();
+          if (dragging.current) {
+            dragging.current = false;
+            flush();
+          } else flushSoon();
+        }}
+        onPointerDown={() => {
+          dragging.current = true;
+        }}
+        onKeyDown={() => {
+          dragging.current = false;
         }}
         // Radix ends a slide only on pointerup; a lost capture would strand the value.
         onLostPointerCapture={flushSoon}
