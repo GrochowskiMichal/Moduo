@@ -1,6 +1,9 @@
 # Dock and island: the plan
 
-> **Status (2026-11-30): round 7 sent: the island's peeks redrawn as rows the height of a cell (one, two and five live things), plus a name and one behaviour call (DI28.1, DI30). Round 6 answered. Nothing is built; the spec waits for round 7. Pushed on `t/maciej/dock-island-plan`.**
+> **Status (2026-12-01): round 8 sent: a whole-feature audit ([research/audit.md](./research/audit.md)) and six calls (DI30 re-asked, DI31–DI35, §5g). DI28.1 answered (Screen edge). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
+>
+> - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
+> - **Open now (round 8):** DI30, DI31, DI32, DI33, DI34, DI35 (§5g). DI32 reopens DI17; DI35 revises DI27.3. Audit page: see §5g.
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
@@ -8,7 +11,7 @@
 > - **Round 4 answered** (2026-11-30): DI6.1 (a by default, b in Settings), DI18.1 (Agents and Pinned only), DI18.2 a. He also reworked the capsules (one Agents capsule, no wrap-up, no "Back to the call"), asked for the side dock to widen in place and size to its content, and asked for a design pass against the app's own rules: §5d records it all. Round 4 artifact: https://claude.ai/artifact/BMhJPeWeNbZGRMhbW9tiaE.
 > - **Round 5 answered** (2026-11-30): DI19 a, DI20 a, DI21 a. Artifact: https://claude.ai/artifact/Nze1vsDqTaUAY1zAPdQcrE ([`prototypes/round-5.html`](./prototypes/round-5.html), keys 1–7).
 > - **Round 6 answered** (2026-11-30): DI22 b (cells at rest as a Settings option), DI23 a, DI24 a, DI25 a (with the layout redone), DI26 a (switching between peeks without the pause), DI27 rec, DI28 open as DI28.1, DI29 a. Artifact: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round-6.html`](./prototypes/round-6.html)).
-> - **Open now (round 7):** DI28.1 (name), DI30 (touching the edge) (§5f). Artifact: https://claude.ai/artifact/2gWJN26UvGo9DgmDFaCM1p ([`prototypes/round-7.html`](./prototypes/round-7.html), keys 1–5; ← and → step through the day in frame 2).
+> - **Round 7 sent** (2026-11-30): DI28.1 (name), DI30 (touching the edge) (§5f). Artifact: https://claude.ai/artifact/2gWJN26UvGo9DgmDFaCM1p ([`prototypes/round-7.html`](./prototypes/round-7.html), keys 1–5; ← and → step through the day in frame 2).
 > - **Round 2 prototype:** https://claude.ai/artifact/Jg7usEtd3g8NvGJzbA8EsT ([`prototypes/round-2-bottom-bar.html`](./prototypes/round-2-bottom-bar.html)); its one-capsule island is superseded by DI3.6 c.
 > - **Round 1 prototype:** [`prototypes/round-1.html`](./prototypes/round-1.html), https://claude.ai/artifact/AFgeut7xGcfgJGT2aecnV1 (history: its notch and top-bar frames are no longer options).
 > - **Research:** [`research/field.md`](./research/field.md) (poffle.app, notch apps, floating docks and HUDs, Live Activities, Tauri feasibility). Summary in §2.
@@ -492,7 +495,7 @@ Prototype: https://claude.ai/artifact/GoJJfeYr3EjWE6i11N4Z8Y ([`prototypes/round
 4. **Open:** a click on a cell widens the island in place to that thing's view (the meeting with its note, Focus with its links, every agent). Esc or a click elsewhere closes it.
 5. **Pinned:** your tools sit under the cells; a tool opens the same way.
 
-**How DI16's peek settings work now that there are cells.** Cells aren't peeks: they show whenever something is live (if DI22 is a). A peek is the island growing out by itself. Per source: **Off**, no peek, the cell just changes (a ring empties, a dot appears); **Briefly**, it grows for a few seconds and shrinks back; **While active**, it grows and stays open until the moment passes or you press Esc. Your quiet defaults stay: the meeting While active from 5 minutes before until it starts, agents Briefly only when one needs you, Focus and Soundspace Off, nothing during Do not disturb. Frame 1 follows them, except "Time's up", which is drawn with Focus peeks turned on.
+**How DI16's peek settings work now that there are cells.** Cells aren't peeks: they show whenever something is live (if DI22 is a). A peek is the island growing out by itself. Per source: **Off**, no peek, the cell just changes (a ring fills, a dot appears; corrected 2026-12-01: rings fill toward the moment everywhere); **Briefly**, it grows for a few seconds and shrinks back; **While active**, it grows and stays open until the moment passes or you press Esc. Your quiet defaults stay: the meeting While active from 5 minutes before until it starts, agents Briefly only when one needs you, Focus and Soundspace Off, nothing during Do not disturb. Frame 1 follows them, except "Time's up", which is drawn with Focus peeks turned on.
 
 **Moduo-only moments** (frame 1, tags DI27.n): the meeting heads-up knows its agenda is the note linked to the event, and who's coming; during the meeting you jot lines into that note from the island; when Focus ends, Done moves you to the next task in your Focus queue; an agent that reports Needs you peeks and opens its task; after the drop test, a file dropped on the island goes to what's live (the task in focus, the meeting's note).
 
@@ -606,6 +609,8 @@ You said it's more like a notch than an island, and you don't like "notch". Fram
 
 **Recommendation: a.** Its sibling is already named for its place, and a plain place name can't be misread. If you want it to have a name you'd say out loud, b.
 
+**Maciej, 2026-12-01: a.** It's **Screen edge** in Settings and Help ("Moduo on your screen edge"), listed under Menu bar. In this plan "the island" stays the working name for the shape.
+
 ### DI30. What does touching the edge show (at rest, with the default handle)?
 
 Frame 3 with "Rest: Handle".
@@ -614,7 +619,100 @@ Frame 3 with "Rest: Handle".
 
 **Recommendation: a.** With the handle as the default, touching the edge is how you check what's live, so one move should answer it; b makes you point twice. With "Show live cells" on, you already see the cells, so pointing at one shows its row (DI26).
 
+**Maciej, 2026-12-01: still thinking**, leaning b: *"I'd go with b if you wouldn't give me any recommendation. I think the cells should be self-explanatory with their content enough to get all you need for a quick glance. The full window popping out is a lot for a quick glance and goes against the 'quiet' philosophy behind a lot of decisions that I make."* Re-asked in §5g with a new recommendation (b).
+
 **My choices in round 7** (agent's, revisitable; frame 5): rows are 52 px with 12 px left padding and 12 px between words and control; icon-only buttons for Pause and Try now, with a label on hover; text buttons for Join, Open, Note and Done, next; a run of peeking rows shares one width; the edge's touch zone is 10 px wide and only over the island's band, so scrollbars elsewhere on the edge still work; a wing that reaches the rail's end squares that corner, so the shape stays one piece.
+
+## 5g. Round 8: the audit, and six calls
+
+You asked for a deep look for anything that isn't right, so it holds up for years. The full audit is [research/audit.md](./research/audit.md). Each finding is tagged by how sure it is (read in the code, Apple's docs, field reports, or unverified) and by who acts on it. The audit page draws the cells that DI30 b depends on and the Focus states (DI35).
+
+**What it found, in short.** The idea and the round-7 drawing hold. What doesn't hold is underneath:
+- **Focus's clock (A1).** Your default Focus timer counts up and has no end, and pomodoro has breaks. "18 min left" and "Time's up" fit only one case.
+- **Double alerts (A2).** Agents and Focus already send OS notifications, so a peek on top would be the same moment twice.
+- **Meetings (A3).** Today's next-meeting rule skips meetings you're invited to and meetings in progress.
+- **Esc (B1).** A peek that grew by itself never has the keyboard, so Esc can't close it.
+- **Screen sharing (B2).** Hiding from screen sharing may no longer work on macOS 15+.
+- **Tools (A5).** Round 7 lost your tools unless the island is pinned. That breaks DI6 c, and it's my mistake.
+- **Collisions.** Missing rules for two displays, the Dock on the same edge, full-screen apps, and peeks colliding with typing.
+- **Process (H1).** The plan writes the spec before testing four platform behaviours; the audit recommends the spike first.
+
+### DI30. What does touching the edge show? (re-asked)
+
+Your note: the cells should speak for themselves, and rows popping out for a glance go against the quiet you keep choosing. Round 7 also hid your tools unless pinned (audit A5). Audit page, "Cells".
+- **a)** Every live thing at once, as rows with their words and controls.
+- **b)** The rail: your live cells, then your tools (as DI6 c first described it). Pointing at a cell shows its row at once, with no second wait. Leaving folds it all back after 400 ms.
+
+**Recommendation: b** (changed from a). Your reason is the right one: a touch is a glance, and a glance should be the smallest thing that answers it. b also brings your tools back when the island is hidden. It only works if each cell reads on its own, so b comes with the cell fixes: the value at 13 px in full white, not 11 px grey; a calendar before a meeting and people once it's on; Agents per DI21; Focus per DI35. Rejected: a, the loud version, which also left tools out.
+
+### DI31. One moment, one signal: does the OS notification still fire when the island peeks?
+
+Today, an agent that needs you, is ready or failed already sends an OS notification on the desktop, and a Focus block's end already chimes and notifies (audit A2). As drawn, an agent needing you would show a banner at the top right and grow the island on the side.
+- **a)** The island replaces it. For each source whose peek is on (DI16), while the island is on and Moduo isn't in front, the peek is the signal and the OS notification is skipped. Sources with peeks Off keep today's notification. With Moduo in front, the in-app toast stays as today. The Focus chime stays, because it's a sound, not a second picture.
+- **b)** Both fire.
+- **c)** The OS notification stays; the island never grows by itself, it only shows when touched.
+
+**Recommendation: a.** The peek setting becomes the one place you choose how each thing reaches you, and the island is the quieter channel: no banner over your work, nothing piling up in Notification Center. Rejected: b (twice for every moment), c (drops the peeks you chose in DI16).
+
+### DI32. Screen sharing (reopens DI17)
+
+DI17 a hides the island from screen sharing; its fallback (c) hides the island during calls. On macOS 15 and later, the "don't share this window" flag reportedly no longer works with the newer capture system (audit B2; contested, the spike tests Zoom, Meet, Teams and the macOS picker). Falling back to "hide during calls" would also hide the jot field you picked for meetings (DI27.2).
+- **a)** During a meeting on your calendar, the island goes private. The meeting's own row and jot stay. Other things don't grow by themselves, and their cells and rows show what they are without names ("An agent needs you", "Focus 18m") until the meeting ends. Right-click → "Hide until the meeting ends" for a share you know is coming. If the spike finds the window flag works, that's on top.
+- **b)** Hide the island for the whole meeting (DI17's fallback); no jotting from the island.
+- **c)** Trust the window flag (DI17 a only) and accept that some sharing tools show the island.
+
+**Recommendation: a.** It keeps the jot, and the only names on screen are the meeting's own, which everyone in it already knows. Sharing one window instead of the whole screen never shows the island at all. Rejected: b (loses DI27.2), c (a client could see another client's name in an agent's row).
+
+### DI33. Over full-screen apps and presentations
+
+The panel is built to show over full-screen apps. Without a rule, that means a handle on the edge of a full-screen film and rows over a slide on the projector (audit B6).
+- **a)** Over a full-screen app: no handle and no cells; only the meeting heads-up and its start grow, and only on your main display (the one with the menu bar). On a mirrored display: never.
+- **b)** Nothing at all over full-screen apps.
+- **c)** Same as over any other app.
+
+**Recommendation: a.** Full screen is where you lose track of time, and the meeting is the one thing worth breaking in for. Everything else waits until you leave full screen. Keeping peeks off the projector's display is what makes it safe to present. Rejected: b (you'd miss the meeting during a full-screen call or film), c (noise over the one thing you chose to fill the screen with). Detecting full screen and mirroring is a spike item.
+
+### DI34. The handle when something needs you
+
+With DI22 b the handle looks the same whether nothing is live or an agent has needed you for an hour. A Brief peek lasts seconds, so a missed one stays invisible until you touch the edge (audit C1).
+- **a)** While an agent needs you or failed, the handle carries a small dot (the same dot the cells use). Nothing else ever shows on the handle.
+- **b)** No: the handle never changes; the peek and (with DI31 b or c) the notification are the only signals.
+
+**Recommendation: a.** It's the quietest signal that lasts: one 4 px dot, only for "needs you", gone when you open it. With DI31 a the island is the only channel for those moments, so it shouldn't forget them after a few seconds. Rejected: b (a missed peek is lost).
+
+### DI35. Focus on the island (revises DI27.3)
+
+Focus has three timers (audit A1): **per task** (your default; the task's time so far, counting up, no end), **pomodoro** (work and break blocks, each with an end; a block can wait for Resume) and **off** (no clock). It can also be paused. Round 6 and 7 drew only a pomodoro work block, and the "Time's up → Done, next" moment (DI27.3) doesn't exist: a block's end starts a break (or waits for Resume), and Focus already chimes and says so. Audit page, "Focus".
+- **a)** The cell shows Focus's own clock:
+  - per task: the timer icon and the time so far, no ring;
+  - pomodoro: the ring fills through the block, with minutes left; a break shows a cup;
+  - paused: a pause glyph;
+  - off: the icon alone.
+
+  The row's one control is Pause or Resume. "Done, next" lives in Focus's open view. A block's end grows the island only if you turn Focus peeks on (DI16 has them Off), and DI31 decides the notification.
+- **b)** As a, plus the island grows at every pomodoro block's end with "Start break" or "Skip".
+
+**Recommendation: a.** The island must show the clock Focus shows, and Focus already marks a block's end with its chime; b would add a moment every 25 minutes, which is the opposite of quiet. Rejected: b. This changes DI27.3, which you ratified: "Done, next" moves from a peek into the open view.
+
+**My fixes in round 8** (agent's choices, revisitable; each one is in the audit with its reason):
+- **Touch:** pressing against the last 2 px of an outer edge, or resting on the handle, for 300 ms. Never while a mouse button is held (window tiling, text selection, scrollbars), except a file drag after the drop test.
+- **Seen:** pointing at a peek that grew by itself and then leaving marks it seen, so it folds back and doesn't return for that moment. This replaces "until Esc" (B1).
+- **The meeting heads-up:** it grows at your lead time, folds back once seen, and grows again Briefly at the start with Join. It never stays out for minutes unasked (C3).
+- **A new peek ignores clicks for 400 ms.**
+- **Nothing moves under your pointer;** changes apply when it leaves.
+- **A thing that ends while open stays open,** and so does your unsent jot.
+- **Peeks wait** while a view is open or a field has the keyboard.
+- **Switching apps:** the island shows 400 ms after Moduo leaves the front and hides at once when it comes back.
+- **No motion at rest:** Soundspace is a still icon; rings step once a minute.
+- **One filled button per peek column** (Join only); open views stop at 60 % of the screen and scroll; titles truncate, times never.
+- **A right-click menu:** Pin or Unpin, Hide until tomorrow, Move to the other edge, Settings.
+- **Placement:** outer edges only, and never on a mirrored display. "Follow me" means the display of your front window. The island takes the other side if your Dock or Stage Manager is on its edge.
+- **The meeting rule** (A3): timed, not declined or cancelled, not all-day, not a task's block, with people or a video link. Invitations count; in progress counts.
+- **Agents:** the cell shows DI21's most urgent state and count. The icon matches the one the app's task rows use for agent sessions.
+- **One wording source:** each provider writes its words once for all five surfaces (capsule, menu-bar title, cell, row, open view).
+- **VoiceOver:** labels on every cell; spoken peeks only for needs-you and a meeting start. Increase contrast adds a hairline.
+- **The state model** in the audit (§9) becomes the spec's backbone; one test per row.
+- **Flag:** the island ships behind a flag, on for you and Mike, until a week of dogfooding.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -638,7 +736,23 @@ Each: decision · why · rejected. Confirmed for building only after the calls l
 - **The island's fill** is one new value, `--island-black` (#000, not themed), if DI24 is a. Everything on it uses the existing dark tokens. · It matches the bezel on every theme. · Rejected: `--card` (reads as a floating window).
 - **Mac Live Activities (DI29), if b:** a WidgetKit extension target inside the Tauri bundle (ActivityKit starts, updates and ends the activity; App Intents for Join, Pause, Done), fed by the main window's engines through a small native bridge, with `NSSupportsLiveActivities` in Info.plist; macOS 27.3 or later only. · Apple draws it. · Not before the island ships and 27.3 is final. For Mike: a second, Swift UI stack and an extension signing step in the release.
 
-Feasibility details and the spike list are in research/field.md.
+- **Round 8 (audit) adds, for Mike:**
+  - **Spike before spec (H1).** A one-week native spike that draws the real rail and rows with fake data, on Maciej's Mac. It settles:
+    1. a non-activating panel over every app and full-screen Spaces;
+    2. hover without focus;
+    3. a resize in step with a 280 ms animation, or instead click-through on fully transparent pixels, which would allow one fixed-size window;
+    4. hiding from capture (Zoom, Meet in Chrome, Teams, the macOS picker, QuickTime) on macOS 15, 26 and 27;
+    5. drops on an unfocused panel;
+    6. reading Do not disturb with `INFocusStatusCenter`: its permission prompt and what it reports (unverified);
+    7. detecting full screen, mirroring, the Dock's side and outer display edges.
+
+    It also tunes the timings with a real pointer. · Seven rounds rest on these. · Rejected: spec first (it would bake in guesses).
+  - **No global key monitoring.** · `NSEvent.addGlobalMonitorForEvents` for keys needs Accessibility trust (Apple). · Esc works only once the panel has the keyboard. Pointer "seen" is used instead.
+  - **The notification rule (DI31)** lives in one place that both `notice-deliveries.tsx` and `phase-alert.ts` ask ("does the island own this moment?"), so a third source can't forget it.
+  - **The island's meeting rule** is its own function beside `nextMeeting()` (`focus-screen.ts:260`), which keeps serving Focus's divider unchanged. · Check whether Google-synced invitations carry `ownerId = me`.
+  - **The desktop build ships it behind a flag** until a week of dogfooding. · A desktop fix needs a desktop release.
+
+Feasibility details and the spike list are in research/field.md; the audit's evidence is in research/audit.md.
 
 ## 7. Seams with the other mini-projects
 
@@ -650,11 +764,17 @@ Feasibility details and the spike list are in research/field.md.
 - **#5 again:** the dock's New uses their type chip; which type it starts on is their call 5.
 - **Mail v4 and every module with Undo:** if DI19 is a, toasts move to just above the bottom bar's centre; Mail's one-toast-per-triage rule is unchanged.
 - **MCP connector:** agents show only if they call `tasks_session_status`. Worth a line in the connector's instructions telling agents to report status on the task they work on.
+- **Round 8 (audit):**
+  - **#1 Settings:** the entry is named **Screen edge** (DI28.1 a), under Menu bar. The island's right-click menu (Pin or Unpin, Hide until tomorrow, Move to the other edge, Settings) mirrors Settings, and Settings says why when the Dock forces the other side. If DI31 is a, each source's peek setting also decides whether its OS notification fires; Settings should say so in one line.
+  - **#5:** the system-wide "open the island" entry asked for in round 2 is still unconfirmed, and it's the island's only keyboard way in.
+  - **#8:** DI9's widget reuse needs an "on island" surface (transparent on black, dark tokens), or those tools draw their own rows.
+  - **#6:** `--island-black` is unchanged; Increase contrast adds a hairline on the island.
 - **Round 7:** #1 Settings gets "Show live cells at rest" (off by default, DI22) under the island's entry, and the entry's name from DI28.1 (recommended "Screen edge", beside "Menu bar"). #6: `--island-black` is decided (DI24 a). Mac Live Activities are not planned (DI29 a).
 - **Round 6 (the island):** #1 Settings: rename "Side dock" to "Island" if DI28 is a; its options are unchanged (show only while Moduo isn't in front or always, hidden or pinned, edge and screen, tools and order, peeks per source, hide from screen sharing). #6 Themes: one new, unthemed value `--island-black` if DI24 is a. MCP connector: the "Needs you" peek makes reporting matter more.
 
 ## 8. What happens next
 
-1. Maciej answers round 7 (DI28.1, DI30).
-2. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test).
-3. Build after the spec is Ready.
+1. Maciej answers round 8 (DI30–DI35).
+2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
+3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
+4. Build after the spec is Ready.
