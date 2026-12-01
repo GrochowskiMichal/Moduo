@@ -165,7 +165,7 @@ SELECT test.ok(test.scope_of(test.id('KP'), 'WP') = 'edit',
   'Off in Work leaves the same connection''s Personal row as it was');
 SELECT test.ok(test.key_writes('T3') LIKE 'P0001 You don''t have%access to Tasks in this workspace.' AND NOT test.task('T3'),
   'Off: the key''s write is refused', test.key_writes('T3'));
-SELECT test.ok(test.key_reads() <> 'ok 1', 'Off: the key reads nothing', test.key_reads());
+SELECT test.ok(test.key_reads() = 'ok 0', 'Off: the key reads nothing', test.key_reads());
 SELECT test.ok((SELECT count(*) FROM public.workspace_api_keys
                  WHERE id IN (test.id('K'), (SELECT id FROM kc)) AND revoked_at IS NULL) = 2,
   'Off revokes nothing');
@@ -237,6 +237,15 @@ SELECT test.ok((SELECT revoked_at IS NOT NULL FROM public.workspace_api_keys WHE
   'only Work''s row ends: the connector reaches Personal alone');
 SELECT test.ok(jsonb_array_length(test.rpc('O', format($q$SELECT public.workspace_agent_connections(%L)::text$q$, test.id('W')))::jsonb) = 0,
   'the list is empty again');
+
+SELECT test.ok(test.rpc('A', format($q$SELECT public.workspace_agent_connection_remove(%L, %L)::text$q$, test.id('W'), (SELECT id FROM kc)))
+                 = 'ERROR That connection isn''t in this workspace.',
+  'removing it again answers that it isn''t there');
+
+-- ── module_api_key_scope is patched, not replaced ─────────────────────────────
+SELECT test.ok(position('AO-S5: the workspace''s agent policy' IN pg_get_functiondef('public.module_api_key_scope(uuid, text, text)'::regprocedure)) > 0
+               AND position('ANW-4: the D.I.''s mandate is the third cap' IN pg_get_functiondef('public.module_api_key_scope(uuid, text, text)'::regprocedure)) > 0,
+  'the live module_api_key_scope keeps ANW-4''s mandate cap and has the policy cap');
 
 -- ── Grants ────────────────────────────────────────────────────────────────────
 SELECT test.ok(NOT has_function_privilege('anon', 'public.workspace_agent_policy_set(uuid, text)', 'EXECUTE')

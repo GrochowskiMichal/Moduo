@@ -12,7 +12,8 @@
 --
 --   workspaces.agent_policy                 the column + CHECK (@contracts AGENT_POLICIES)
 --   module_api_key_effective_scopes         what the connector lists: + the policy cap
---   module_api_key_scope                    what every read and write check resolves: + the policy cap
+--   module_api_key_scope                    what every read and write check resolves: + the
+--                                           policy cap, patched into the live body
 --   workspace_api_keys__agent_policy_guard  no key or connection gains more than the
 --                                           policy allows (a trigger: every write path)
 --   workspace_agent_policy_set              owners and admins set it
@@ -118,64 +119,53 @@ $function$;
 REVOKE ALL ON FUNCTION public.module_api_key_effective_scopes(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.module_api_key_effective_scopes(uuid) TO service_role;
 
-CREATE OR REPLACE FUNCTION public.module_api_key_scope(p_workspace_id uuid, p_scope_key text, p_lane text)
-RETURNS text
-LANGUAGE plpgsql
-STABLE SECURITY DEFINER
-SET search_path TO 'public'
-AS $function$
+-- module_api_key_scope is patched in place, not re-cut: other blocks re-cut
+-- it too (ANW-15 adds a cap for runs on someone else's request), so AO-S5
+-- adds its two steps to whatever body is live and keeps every cap already
+-- there. Off returns none straight after the key lookup (nothing below can
+-- lift it, the D.I. channel's lifted Chat mandate included); View only caps
+-- the final level. The earlier returns in the body only ever lower a level
+-- (ANW-4's mandate cap, ANW-15's 'view'), so they stay within View only.
+-- A body without the anchors is refused, not patched blind.
+DO $do$
 DECLARE
-  v_key_scope text;
-  v_creator   uuid;
-  v_di_id     uuid;
-  v_member    text;
-  v_level     text;
-  v_cap       text;
-  v_policy    text;
+  v_def  text := pg_get_functiondef('public.module_api_key_scope(uuid, text, text)'::regprocedure);
+  v_decl text := E'  v_cap       text;\nBEGIN';
+  v_key  text := E'  IF v_key_scope IS NULL OR v_creator IS NULL THEN\n    RETURN ''none'';\n  END IF;\n';
+  v_end  text := E'  RETURN v_level;\nEND;';
+  v_n    integer;
 BEGIN
-  SELECT CASE lower(coalesce(k.scopes ->> p_scope_key, 'none'))
-           WHEN 'edit' THEN 'edit'
-           WHEN 'view' THEN 'view'
-           ELSE 'none'
-         END,
-         k.created_by,
-         k.di_id,
-         public.workspace_agent_policy__cap(w.agent_policy)
-    INTO v_key_scope, v_creator, v_di_id, v_policy
-    FROM public.workspace_api_keys k
-    LEFT JOIN public.workspaces w ON w.id = k.workspace_id
-   WHERE k.id = public.module_api_key_id()
-     AND k.workspace_id = p_workspace_id
-     AND k.revoked_at IS NULL
-     AND (k.expires_at IS NULL OR k.expires_at > now());
-
-  IF v_key_scope IS NULL OR v_creator IS NULL THEN
-    RETURN 'none';
+  IF position('AO-S5: the workspace''s agent policy' IN v_def) > 0 THEN
+    RETURN;  -- already patched (a re-run)
   END IF;
-  -- AO-S5: Off pauses every key here (the fourth cap, checked first: nothing
-  -- below can lift it).
-  IF v_policy = 'none' THEN
-    RETURN 'none';
+  FOREACH v_n IN ARRAY ARRAY[
+      (length(v_def) - length(replace(v_def, v_decl, ''))) / length(v_decl),
+      (length(v_def) - length(replace(v_def, v_key, ''))) / length(v_key),
+      (length(v_def) - length(replace(v_def, v_end, ''))) / length(v_end)] LOOP
+    IF v_n <> 1 THEN
+      RAISE EXCEPTION 'AO-S5: module_api_key_scope''s live body changed shape; add the agent-policy cap by hand.';
+    END IF;
+  END LOOP;
+  IF v_def ~* 'RETURN\s+''edit''' THEN
+    RAISE EXCEPTION 'AO-S5: module_api_key_scope returns Edit early; add the agent-policy cap by hand.';
   END IF;
-
-  v_member := public.module_member_permission(p_workspace_id, v_creator, p_lane);
-  IF public.perm_rank(v_member) < public.perm_rank(v_key_scope) THEN
-    v_level := CASE WHEN v_member = 'view' THEN 'view' ELSE 'none' END;
-  ELSE
-    v_level := v_key_scope;
-  END IF;
-  -- ANW-4: the D.I.'s mandate is the third cap.
-  v_cap := public.anw__key_mandate_cap(v_di_id, p_workspace_id, p_scope_key);
-  IF public.perm_rank(v_cap) < public.perm_rank(v_level) THEN
-    v_level := v_cap;
-  END IF;
-  -- AO-S5: View only caps every key here at View.
-  IF public.perm_rank(v_policy) < public.perm_rank(v_level) THEN
-    v_level := v_policy;
-  END IF;
-  RETURN v_level;
+  v_def := replace(v_def, v_decl, E'  v_cap       text;\n  v_policy    text;\nBEGIN');
+  v_def := replace(v_def, v_key, v_key ||
+    E'  -- AO-S5: the workspace''s agent policy is the last cap. Off pauses every\n' ||
+    E'  -- key here: nothing below can lift it.\n' ||
+    E'  v_policy := public.workspace_agent_policy__cap(\n' ||
+    E'    (SELECT w.agent_policy FROM public.workspaces w WHERE w.id = p_workspace_id));\n' ||
+    E'  IF v_policy = ''none'' THEN\n' ||
+    E'    RETURN ''none'';\n' ||
+    E'  END IF;\n');
+  v_def := replace(v_def, v_end,
+    E'  -- AO-S5: View only caps every key here at View.\n' ||
+    E'  IF public.perm_rank(v_policy) < public.perm_rank(v_level) THEN\n' ||
+    E'    RETURN v_policy;\n' ||
+    E'  END IF;\n' || v_end);
+  EXECUTE v_def;
 END;
-$function$;
+$do$;
 REVOKE ALL ON FUNCTION public.module_api_key_scope(uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.module_api_key_scope(uuid, text, text) TO service_role;
 
@@ -347,16 +337,21 @@ BEGIN
     RAISE EXCEPTION 'Only owners and admins can remove agents from this workspace.' USING ERRCODE = '42501';
   END IF;
   SELECT k.* INTO v_row FROM public.workspace_api_keys k
-   WHERE k.id = p_key_id AND k.workspace_id = p_workspace_id AND k.oauth_client_id IS NOT NULL;
+   WHERE k.id = p_key_id AND k.workspace_id = p_workspace_id AND k.oauth_client_id IS NOT NULL
+     AND k.revoked_at IS NULL;
   IF v_row.id IS NULL THEN
     RAISE EXCEPTION 'That connection isn''t in this workspace.' USING ERRCODE = 'P0002';
   END IF;
   -- The connection's person+app lock, as AO-S4's Approve and Settings take
-  -- it, so a Remove and a reconnect of the same connection don't cross.
+  -- it, so a Remove and a reconnect of the same connection don't cross; then
+  -- the row again, under it.
   PERFORM pg_advisory_xact_lock(hashtextextended(
     'workspace_api_keys_connect_oauth:' || v_row.created_by || ':' || v_row.oauth_client_id, 0));
   UPDATE public.workspace_api_keys SET revoked_at = now()
    WHERE id = p_key_id AND revoked_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'That connection isn''t in this workspace.' USING ERRCODE = 'P0002';
+  END IF;
   SELECT count(*) INTO v_remaining FROM public.workspace_api_keys k
    WHERE k.connection_id = v_row.connection_id AND k.created_by = v_row.created_by AND k.revoked_at IS NULL;
   RETURN jsonb_build_object('id', v_row.id, 'workspace_id', p_workspace_id,
