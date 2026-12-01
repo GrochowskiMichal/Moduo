@@ -119,6 +119,7 @@ One 440 px card. A step bar counts the steps: 4 for two or a team, 3 for just me
 - **Owner limits (K5, 39a):**
   - When the owner allows View only, the level is fixed at Can view, with the line "The owner allows View only".
   - When the owner has turned agents off, the row can't be ticked: "The owner has turned agents off".
+- **More options** (call 41b): a quiet line under the workspaces opens how long the connection lasts (default 90 days) and whether it reads private channels you're in (default off).
 - **The buttons:** Cancel, then Allow, with the note "Remove access any time in Settings, under Connected apps."
 - **K4:** "[App] is connected / It can use [workspaces]. You can close this window." with Manage in Settings.
 - **K6, the owner's Agents section in workspace settings:**
@@ -222,7 +223,7 @@ All are agent's choices unless noted; the product calls are Maciej's (REPLAN cal
 - **First-visit modals:** generalize Tasks' welcome (`features/tasks/ui/use-tasks-welcome.ts`) into `features/first-visit/`, a registry of module, highlights and flag. Flags live in the synced `preferences` domain (`firstVisit: Record<ModuleId, string>`), and Tasks' existing `welcomeSeenAt` maps onto its entry. Tasks moves onto it.
 - **Agent connection (needs AO-S4 and AO-S5):**
   - The consent page keeps MCPO-4's reading path and holds Auth's redirect until Allow (`docs/decisions/mcp.md:15`).
-  - Today's consent screen also asks how long the connection lasts (default 90 days) and whether it reads private channels (default off). The drawn K screens don't show them: call 41 decides (REPLAN §15).
+  - **Expiry and private channels (call 41b, Maciej 2026-12-01):** a quiet "More options" line under the workspaces on K1–K3 opens both, set to today's defaults: the connection lasts 90 days (`DEFAULT_KEY_EXPIRY`), and private channels are off. Both reuse `KeyExpiryField` and today's private-channels switch, with the same wording. Settings → Connected apps can change them later.
   - Replacing a duplicate connection (MCPO-5) stays as a line under the workspaces when the app already has one.
 - **Agent policy vocabulary** `allowed | view_only | off` lives once in `@contracts` with a matching CHECK (AGENTS.md rule 4). It's a column on `workspaces` from AO-S5's migration, default `allowed`.
 - **Placement of K6** is a section in workspace settings today. Settings v2 (#1) may move it.
@@ -245,7 +246,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 | 8 | **AO-8** Tobi | The "Look at Mike's dog" link and S6b–S6d with the photo and the bump | AC15 | AO-2, AO-S3 |
 | 9 | **AO-9** Hide a tab | T1: tab menu, Undo toast, Settings list, Show in top bar | AC16 | — |
 | 10 | **AO-10** First-visit modal frame | M1 registry and modal; Tasks moved onto it; Calendar still | AC17 | AO-1 |
-| 11 | **AO-11** Agent consent | K1–K5 on the card; multi-workspace choices; held redirect; expiry and private channels per call 41 | AC18, AC19, AC20 | AO-1, AO-S4, AO-S5 |
+| 11 | **AO-11** Agent consent | K1–K5 on the card; multi-workspace choices; held redirect; More options for expiry and private channels (call 41b) | AC18, AC19, AC20 | AO-1, AO-S4, AO-S5 |
 | 12 | **AO-12** Owner's agent controls | K6 section; Connected apps by workspace, with adding a workspace to a connection | AC21, AC24 | AO-S4, AO-S5 |
 | 13 | **AO-S1** Trial per answer (Mike) | `start-trial` takes plan and seats; joiners skip; lapsed members read-only; Team seats grow per invite to 10 | AC12, AC14 | — |
 | 14 | **AO-S2** Invite preview read (Mike) | Read of an invite's workspace, inviter, role and state before accepting | AC8, AC9 | — |
@@ -420,7 +421,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - AC18: All or Pick workspaces; a level per workspace (Can view, Can edit, Custom, No access) with Custom per module, capped at the person's access; the origin workspace opens ticked at Can edit; All covers today's workspaces and says so.
   - AC19: View only fixes Can view; Off disables; each has its line.
   - AC20: one Allow, one connection across the ticked workspaces; the redirect is held until Allow.
-  - Expiry and private channels follow call 41's answer (REPLAN §15).
+  - Call 41b: a quiet "More options" line under the workspaces opens expiry (default 90 days) and private channels (default off), reusing `KeyExpiryField` and today's switch.
 - **Tests:** `features/settings/oauth-consent.test.ts` · "multi-workspace choices".
 - **Start here:**
   - `routes/pages/oauth-consent-page.tsx`.
@@ -511,7 +512,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 
 - [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous.
 - [x] **Every acceptance criterion has at least one test** with its plain-English note.
-- [x] **Open questions is empty** for the blocks marked ready. Call 41 holds AO-11; the AO-S blocks wait on Mike's confirmation (below).
+- [x] **Open questions is empty** for the blocks marked ready (call 41 answered 41b). The AO-S blocks wait on Mike's confirmation (below).
 - [x] **Data model is named and Supabase-first:**
   - Onboarding answers and hidden tabs go in synced preferences (no migration).
   - Photos use the existing `avatars` bucket.
@@ -529,9 +530,8 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - Claude connecting with two workspaces;
   - an owner switching agents Off.
 
-**Ready to execute:** AO-1, AO-2, AO-3, AO-4, AO-5, AO-9, AO-10. AO-6, AO-7, AO-8, AO-11 and AO-12 wait for their AO-S dependency; AO-11 also waits for call 41.
+**Ready to execute:** AO-1, AO-2, AO-3, AO-4, AO-5, AO-9, AO-10. AO-6, AO-7, AO-8, AO-11 and AO-12 wait for their AO-S dependency.
 
 ## Open questions
 
-- [ ] Call 41 (Maciej): expiry and private channels on the consent screen (REPLAN §15). Holds AO-11 only.
 - [ ] AO-S2, AO-S3, AO-S4, AO-S5 need Mike's confirmation of approach (server side, his area).

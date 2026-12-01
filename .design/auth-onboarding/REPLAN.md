@@ -625,3 +625,5 @@ Read from the artifact's `notes` store. 36 screens marked Right and 4 Close (S7,
 - (c) Show both on the consent screen every time, as today.
 - **Recommend (b).** You said control over what agents see matters: private channels are exactly that, so the choice belongs at the moment of consent, but most people keep the defaults and shouldn't have to read them every time.
 
+**Maciej, 2026-12-01:** 41b, More options.
+
