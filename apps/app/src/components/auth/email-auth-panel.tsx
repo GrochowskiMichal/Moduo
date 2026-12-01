@@ -171,18 +171,27 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
 
   // The code step: the field lets go while it's off (C3, C5), so no slot keeps
   // its focus edge; back to the first slot after a wrong code (C4) or a failed
-  // check; on "Send a new code" once the code has expired and it can go (C5).
-  const resendReady = resendSecondsLeft === 0;
+  // check. Keyed on the state alone, so a countdown never pulls focus back.
   useEffect(() => {
     if (flow !== "otp_sent") return;
     const field = document.getElementById(codeInputId);
     if (codeState === "checking" || codeState === "expired") {
       if (field && document.activeElement === field) field.blur();
-      if (codeState === "expired" && resendReady) resendRef.current?.focus();
     } else if (codeState === "wrong" || codeState === "failed") {
       field?.focus();
     }
-  }, [flow, codeState, codeInputId, resendReady]);
+  }, [flow, codeState, codeInputId]);
+
+  // C5: focus "Send a new code" once it can go.
+  const resendReady = resendSecondsLeft === 0;
+  useEffect(() => {
+    if (flow === "otp_sent" && codeState === "expired" && resendReady) resendRef.current?.focus();
+  }, [flow, codeState, resendReady]);
+
+  // C6: the control that sent the new code is gone; the caret goes back to the slots.
+  useEffect(() => {
+    if (flow === "otp_sent" && codeResent) document.getElementById(codeInputId)?.focus();
+  }, [flow, codeResent, otpSentAt, codeInputId]);
 
   const mailButton = useMailButton(otpEmail.trim().toLowerCase());
 

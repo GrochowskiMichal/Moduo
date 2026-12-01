@@ -211,8 +211,9 @@ export function CodeStep({
               value={code}
               onChange={onCodeChange}
               onComplete={onCodeComplete}
-              // Off while checking (re-enabled, Enter can retry) and once expired.
-              disabled={checking || expired}
+              // Off while checking (re-enabled, Enter can retry), while a new
+              // code is on its way, and once expired.
+              disabled={busy || expired}
               dimmed={expired}
               autoFocus
               aria-label={SIGN_IN_COPY.codeLabel}
@@ -221,6 +222,12 @@ export function CodeStep({
               className="has-disabled:opacity-100"
             />
             <CodeLine id={lineId} state={state} resendError={resendError} />
+            {/* C6 lives in the heading's line, which isn't read out on change. */}
+            <p className="sr-only" aria-live="polite">
+              {resent
+                ? `${SIGN_IN_COPY.newCodeSentLead}${address}${SIGN_IN_COPY.newCodeSentTail}`
+                : ""}
+            </p>
           </div>
           {expired ? <NewCodeButton resending={resending} {...resend} /> : null}
           {!expired && mailButton ? (

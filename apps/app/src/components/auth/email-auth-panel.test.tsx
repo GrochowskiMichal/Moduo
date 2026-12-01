@@ -265,6 +265,25 @@ describe("EmailAuthPanel code states (AO-3 AC5, AC6)", () => {
     expect(lineFor(codeField())).toBe("It works once, for 10 minutes.");
   });
 
+  it("the countdown running out never pulls focus back to the code", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode("tom@gmail.com");
+    await typeCode("111111");
+    expect(document.activeElement).toBe(codeField());
+    const mail = screen.getByRole("button", { name: "Open Gmail" });
+    mail.focus();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.getByRole("button", { name: "Send a new code" })).toBeTruthy();
+    expect(document.activeElement).toBe(mail);
+  });
+
   it("C5: an expired code stays, dimmed, with Send a new code as the one action", async () => {
     let sends = 0;
     renderPanel(
@@ -294,10 +313,11 @@ describe("EmailAuthPanel code states (AO-3 AC5, AC6)", () => {
     await act(async () => {
       fireEvent.click(again);
     });
-    // C6: a fresh, empty field and the new address line.
+    // C6: a fresh, empty field with the caret in it, and the new address line.
     expect(sends).toBe(2);
     expect(codeField().value).toBe("");
     expect(codeField().disabled).toBe(false);
+    expect(document.activeElement).toBe(codeField());
     expect(paragraphStarting("We sent a new code to")).toBe(
       "We sent a new code to tom@becker.studio. The earlier one no longer works. Change",
     );
