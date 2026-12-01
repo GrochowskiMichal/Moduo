@@ -200,7 +200,7 @@ describe("caldavResources · a calendar-query REPORT against the server", () => 
   it("never follows a redirect off the server's domain with the password", async () => {
     const server = fakeServer({ redirect: "https://evil.example.net/steal" });
     await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
-    expect(server.seen.filter((s) => s.url.startsWith("https://evil.example.net"))).toHaveLength(0);
+    expect(server.seen.filter((s) => new URL(s.url).hostname === "evil.example.net")).toHaveLength(0);
   });
 });
 

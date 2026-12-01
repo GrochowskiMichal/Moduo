@@ -114,7 +114,7 @@ describe("safeFetch", () => {
   it("re-checks a redirect and refuses one to a private address", async () => {
     const w = world(
       { "feeds.example.com": ["93.184.216.34"], "internal.example.com": ["10.0.0.5"] },
-      (url) => (url.startsWith("https://feeds.example.com") ? redirect("https://internal.example.com/admin") : ok()),
+      (url) => (new URL(url).hostname === "feeds.example.com" ? redirect("https://internal.example.com/admin") : ok()),
     );
     await expect(safeFetch("https://feeds.example.com/a.ics", {}, w.opts)).rejects.toBeInstanceOf(UnsafeDestination);
     expect(w.calls.map((c) => c.url)).toEqual(["https://feeds.example.com/a.ics"]);
