@@ -24,19 +24,42 @@ async function setNativeBackground(hex: string): Promise<void> {
 }
 
 let following = false;
+/** The colour last asked for; a quick second flip queues behind the first. */
 let lastSet: string | null = null;
+/** Sets run one after another, so the last flip is the colour that stays. */
+let queue: Promise<void> = Promise.resolve();
 
-async function sync(): Promise<void> {
+function sync(): Promise<void> {
   const hex = readCanvasHex();
-  if (!hex || hex === lastSet) return;
+  if (!hex || hex === lastSet) return queue;
   lastSet = hex;
-  try {
-    await setNativeBackground(hex);
-  } catch (err) {
-    // A shell without the permission keeps tauri.conf.json's colour; nothing else breaks.
-    lastSet = null;
-    console.error("[window-background] could not set the window colour:", err);
-  }
+  queue = queue.then(async () => {
+    try {
+      await setNativeBackground(hex);
+    } catch (err) {
+      // A shell without the permission keeps tauri.conf.json's colour; nothing else breaks.
+      if (lastSet === hex) lastSet = null;
+      console.error("[window-background] could not set the window colour:", err);
+    }
+  });
+  return queue;
+}
+
+/** Watch the meta's `content`, and `<head>` (not its subtree) for the meta arriving. */
+function follow(): void {
+  let watched: Element | null = null;
+  const onContent = new MutationObserver(() => void sync());
+  const watchMeta = () => {
+    const meta = document.head.querySelector(META_SELECTOR);
+    if (!meta || meta === watched) return;
+    watched = meta;
+    onContent.observe(meta, { attributes: true, attributeFilter: ["content"] });
+  };
+  new MutationObserver(() => {
+    watchMeta();
+    void sync();
+  }).observe(document.head, { childList: true });
+  watchMeta();
 }
 
 /**
@@ -47,13 +70,7 @@ export function startWindowBackground(): Promise<void> {
   if (!isTauriRuntime() || typeof document === "undefined") return Promise.resolve();
   if (!following && typeof MutationObserver !== "undefined") {
     following = true;
-    // applyAppearance may add the meta or change its content.
-    new MutationObserver(() => void sync()).observe(document.head, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ["content"],
-    });
+    follow();
   }
   return sync();
 }
