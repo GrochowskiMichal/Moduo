@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); H22, H23 and H24 wait on the expanded-widget prototype (`prototypes/expanded-widgets.html`). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). H23 (a) leaves no item detail inside the expanded view, so H21 (b)'s "clicked item open inside" needs a new reading: call H26 (§8). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
@@ -21,7 +21,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H22, H23 and H24 from the expanded-widget prototype, and round 2 (H4, H7, H16–H19).
+  1. Maciej answers H26 and round 2 (H4, H7, H16–H19).
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -449,6 +449,13 @@ Expanded-widget calls answered 2026-11-30:
 - H24: "a sounds good, but if the widget evolves a bit on click then we might not be able to see exactly how it will look like when in resting state while editing. not sure if I understand it right." → still open, leaning (a). Agent's proposal for his worry: the settings view shows the resting tile at its true size, live, next to the controls. The prototype shows that beside (b), settings in ⋯ on the tile, so he can compare.
 - H25: "a" → every widget expands, including Clock, Weather and Countdown.
 
+Expanded-widget calls answered 2026-12-01, after the prototype:
+
+- H22: "a" → one box for every widget, centred over a dimmed Home, about 960×640.
+- H23: "a" → the expanded view holds the full list, one-step actions, one-control quick edits and create by title. No item detail inside it; an item's detail lives in its module. Writing stays in modules.
+- H24: "ok" → (a): settings live in the expanded view, with the resting tile shown live at its true size next to the controls. The ⋯ popover on the tile goes.
+- Follow-on: H23 (a) removes the item detail that H21 (b) opened into, so the row click needs a new reading. Call H26 (§8).
+
 Round 2 answers (H4, H7, H16–H19): (pending)
 
 ## 7. Round 2: open calls
@@ -641,5 +648,11 @@ A widget can grow, with an animation, into a larger view over Home. That view sc
 - (b) only list widgets.
 
 **Recommendation: (a).** People learn one rule.
+
+**H26 What a row click does, now that there's no item detail (H23 a)**
+- **(a)** A row click expands the widget with that row highlighted and its quick edits in reach; clicking the row again (or its "Open in Tasks") opens it in the module.
+- **(b)** A row click opens the item in its module straight away; empty space, the count and "N more" expand. This is H21 (a) for rows.
+
+**Recommendation: (a).** It keeps H21 (b)'s point: you decide in the expanded view whether to visit the module. (b) is one click faster to the module, but makes a row and the tile around it do different things.
 
 **Next:** H20 (a) was chosen, so the prototype is built: `prototypes/expanded-widgets.html` (2026-11-30). It also draws Clock, so H22 shows a small widget next to a big one. Every widget's expanded view joins round 3's frames.
