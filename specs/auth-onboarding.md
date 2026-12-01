@@ -227,6 +227,13 @@ All are agent's choices unless noted; the product calls are Maciej's (REPLAN cal
   - Replacing a duplicate connection (MCPO-5) stays as a line under the workspaces when the app already has one.
 - **Agent policy vocabulary** `allowed | view_only | off` lives once in `@contracts` with a matching CHECK (AGENTS.md rule 4). It's a column on `workspaces` from AO-S5's migration, default `allowed`.
 - **Placement of K6** is a section in workspace settings today. Settings v2 (#1) may move it.
+- **Trial per answer (AO-S1; agent's choices, confirmed for building, revisitable):**
+  - **The plan:** `start-trial` takes `{ madeFor }` and picks the plan itself (solo → Pro, duo → Duo, team → Team at quantity 3). It never takes a plan or seats from the caller. An empty body is today's first-sign-in call and reads as solo. Rejected: the client sending a plan, because then any client could ask for Team.
+  - **Joiners (26a):** the server starts nothing for a person who owns no live workspace, whatever the body says. The app's first-sign-in latch no longer sticks on that answer, so a joiner who later makes a workspace gets their trial on a later load. Rejected: a flag stored at invite acceptance, which goes stale if they make a workspace later.
+  - **Team trial seats (33a):** derived in SQL, not stored. A Team trial (Stripe metadata `source = auto_trial`, still trialing) caps the workspace at 10 people. The reported seat count is `max(3, min(10, people + open invites))`, so it starts at 3 and grows by one per invite. The Stripe quantity stays 3 during the trial, and the plan picked at the end sets the paid seats. Rejected: changing the Stripe quantity per invite, because an invite is a table insert and can't call Stripe.
+  - **Members read only (27b):** `workspaces.team_plan_since` is stamped the first time a workspace's owner is on Duo or Team (trial or paid), from the plan itself, so a plan switched in place still counts. It stays with the workspace through a hand-off and never clears. The server owns it, and a client's write is ignored. While a workspace has it and its owner is on Free or Pro, every member except the owner reads as a viewer in `perm_members_resolve`: view permissions only, and the role text `viewer`. So every check on `workspace_members.perms` or `.role` follows (the ops, `perm_enforce_write`, RLS, agent keys, the email lane, the app's gates). The member's own role (`role_id`) is kept and comes back. A dated plan grant on the workspace (TX-9b's `plan_grant_effective_tier`, read the way chat reads it) keeps the plan on. A change of the owner's plan, or of the owner, re-resolves the members both ways. TX-9b must call `plan__reresolve_members` when a grant starts and when it ends, its expiry included. Picking Pro keeps members read only, because Pro is one person. Picking Duo, Team or founders gives writing back. Workspaces that never had Duo or Team are unchanged. Rejected: "owner on Free with members", which would also lock workspaces from before Pricing v2; and a stamp on the person, which a hand-off would carry away.
+  - **The plan read:** `billing_plan_state(workspace)` is a definer function that answers for the caller only. Its workspace facts come only to a member. Its states are `PLAN_STATES` in `@contracts`, with no column and so no CHECK; a drift test checks the SQL. `start-trial`'s own answer carries the state too, because the Stripe mirror lags by seconds.
+  - **Tests:** pgTAP-style SQL tests for the database rules and rstest for the function's pure half. The Stripe call itself isn't exercised locally.
 
 ## Execution blocks
 
@@ -454,7 +461,26 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - Joiners don't start a trial until they create their own workspace.
   - Members of an unpaid Duo or Team trial read only until a plan is picked.
   - A Team trial starts at 3 seats and gains one per invite, up to 10.
-- **Tests:** Mike's choice (pgTAP or function tests).
+- **Tests (built 2026-12-01, `t/maciej/ao-s1-trial-per-answer`):** both kinds.
+  - `supabase/tests/trial_per_answer.test.sql` (`bun run db:test trial_per_answer`) covers the database side. Plans come from Stripe mirror rows through the real sync trigger. It checks:
+    - Team trial seats: 3, one per invite, 10, the 11th refused. A paid Team keeps its paid seats.
+    - The trial ending: member, admin and agent key refused; the owner writes; a late joiner reads only; Pro keeps members read only; Duo gives writing back.
+    - A plan switched in place, an unfinished checkout, a dated plan grant, and hand-offs both ways.
+    - The email lane.
+    - A Free workspace that never had a team plan, unchanged.
+    - The plan read per caller, and grants.
+  - `supabase/functions/_shared/trial-request.test.ts` covers the plan per answer, the empty body, refusing unknown answers, joiners and founders, metadata, idempotency, and the state per profile or subscription list.
+  - `apps/app/src/features/billing/checkout.test.ts` covers the client call and the first-sign-in latch.
+  - `drift-gates.test.ts` checks that `billing_plan_state` answers exactly `PLAN_STATES` and that the seat numbers match `TEAM_TRIAL_SEATS`.
+- **Files:**
+  - `supabase/migrations/20261201120000_ao_s1_trial_per_answer.sql`;
+  - `supabase/functions/start-trial/index.ts` and `_shared/trial-request.ts`;
+  - `@contracts` `MADE_FOR_ANSWERS`, `TRIAL_PLAN_FOR`, `TEAM_TRIAL_SEATS`, `PLAN_STATES`, `START_TRIAL_SKIP_REASONS` and `startTrialBodySchema`;
+  - in the app, `features/billing/checkout.ts` (`startTrial(accessToken, madeFor)`) and `routes/layouts/app-gate.tsx`.
+- **For AO-5 and AO-6:**
+  - Call `startTrial(accessToken, madeFor)` right after creating the workspace at O2. Its answer (`state`, `plan`, `trial_ends_at`) is the last line. A joiner's call answers `no_workspace` and starts nothing.
+  - `supabase.rpc("billing_plan_state", { p_workspace_id })` gives `state`, `plan`, `trial_ends_at` and `workspace { owner_plan, seats_used, seat_limit, trial_seats, read_only }`. `seat_limit` is null for founders, and `trial_seats` is null outside a Team trial.
+  - O6 shows when `state` is `trial_used` and the answer is duo or team.
 - **Start here:** `supabase/functions/start-trial`; REPLAN §9 table.
 - **Not in this block:** the onboarding screens (AO-5, AO-6).
 
