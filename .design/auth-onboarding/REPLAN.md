@@ -9,7 +9,7 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 7 since 2026-12-01 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** call 40 and his look at version 7 (§14) → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** every call answered (1–40, by 2026-12-01). Spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -610,6 +610,8 @@ Read from the artifact's `notes` store. 36 screens marked Right and 4 Close (S7,
 - (a) Keep it. Someone whose trial is used and who picks Two of us or A team sees "Inviting needs Duo or Team" as the last step, with See plans or Continue on my own.
 - (b) Drop it. For them the Invite step is skipped, and the last step says "You're on Free." They see the plans when they first try to invite from the app.
 - **Recommend (b).** It's a rare case, onboarding stays free of a sales step, and the person learns about plans at the moment it matters.
+
+**Maciej, 2026-12-01:** a. "I think we can keep it, I just didn't know when it would appear." O6 stays as drawn.
 
 **Found and fixed:** a focused empty field showed its example text in white, like typed text (S1, S3, S4, S9, O4). It's grey now, with the caret before it.
 
