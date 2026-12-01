@@ -551,7 +551,8 @@ GRANT EXECUTE ON FUNCTION public.anw__chat_command() TO service_role;
 DROP TRIGGER IF EXISTS anw_0_chat_command ON public.chat_messages;
 CREATE TRIGGER anw_0_chat_command AFTER INSERT ON public.chat_messages
   FOR EACH ROW
-  WHEN (NEW.kind = 'message' AND NEW.author_id IS NOT NULL AND NEW.di_id IS NULL
+  -- Only what the person wrote in the app: a key (a connection, a D.I. session) never commands.
+  WHEN (NEW.kind = 'message' AND NEW.author_id IS NOT NULL AND NEW.di_id IS NULL AND NEW.api_key_id IS NULL
         AND NEW.body ~* '\m(stop|pause|resume)\M')
   EXECUTE FUNCTION public.anw__chat_command();
 
