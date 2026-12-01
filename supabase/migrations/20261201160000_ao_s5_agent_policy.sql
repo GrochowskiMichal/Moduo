@@ -176,7 +176,11 @@ GRANT EXECUTE ON FUNCTION public.module_api_key_scope(uuid, text, text) TO servi
 -- measured against its own levels before the write, so every path is covered
 -- (a new key, an Approve, a workspace added in Settings, a level raised) and a
 -- reconnect that restates a paused workspace's levels keeps it, paused (the
--- Approve ends any workspace it leaves out). Lowering and revoking stay open.
+-- Approve ends any workspace it leaves out). A reconnect through a new
+-- registration of the app (MCPO-5's replace) inserts a new row after ending
+-- the old one in the same transaction: that new row is measured against the
+-- person's connection row it replaced in the workspace, never against any
+-- other key. Lowering and revoking stay open.
 CREATE OR REPLACE FUNCTION public.workspace_api_keys__agent_policy_guard()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -200,10 +204,24 @@ BEGIN
   END IF;
   FOR v_scope IN SELECT key, value FROM jsonb_each_text(coalesce(NEW.scopes, '{}'::jsonb)) LOOP
     v_level := CASE lower(coalesce(v_scope.value, 'none')) WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END;
-    v_was := CASE WHEN TG_OP = 'UPDATE' AND OLD.revoked_at IS NULL
-                  THEN CASE lower(coalesce(OLD.scopes ->> v_scope.key, 'none'))
-                         WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END
-                  ELSE 'none' END;
+    IF TG_OP = 'UPDATE' AND OLD.revoked_at IS NULL THEN
+      v_was := CASE lower(coalesce(OLD.scopes ->> v_scope.key, 'none'))
+                 WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END;
+    ELSIF TG_OP = 'INSERT' AND NEW.oauth_client_id IS NOT NULL THEN
+      -- The person's connection row here that this same transaction ended
+      -- (the Approve's replace), if any.
+      SELECT CASE max(CASE lower(coalesce(k.scopes ->> v_scope.key, 'none'))
+                        WHEN 'edit' THEN 2 WHEN 'view' THEN 1 ELSE 0 END)
+               WHEN 2 THEN 'edit' WHEN 1 THEN 'view' ELSE 'none' END
+        INTO v_was
+        FROM public.workspace_api_keys k
+       WHERE k.created_by = NEW.created_by AND k.workspace_id = NEW.workspace_id
+         AND k.oauth_client_id IS NOT NULL AND k.oauth_client_id <> NEW.oauth_client_id
+         AND k.revoked_at = now();
+      v_was := coalesce(v_was, 'none');
+    ELSE
+      v_was := 'none';
+    END IF;
     CONTINUE WHEN public.perm_rank(v_level) <= public.perm_rank(v_was);
     IF v_policy = 'view_only' THEN
       CONTINUE WHEN v_level <> 'edit';
@@ -264,7 +282,7 @@ BEGIN
     RAISE EXCEPTION 'Agents can be allowed, view_only or off.' USING ERRCODE = '22023';
   END IF;
   SELECT w.agent_policy INTO v_previous FROM public.workspaces w
-   WHERE w.id = p_workspace_id FOR UPDATE;
+   WHERE w.id = p_workspace_id FOR NO KEY UPDATE;
   IF v_previous IS DISTINCT FROM p_policy THEN
     UPDATE public.workspaces SET agent_policy = p_policy WHERE id = p_workspace_id;
   END IF;

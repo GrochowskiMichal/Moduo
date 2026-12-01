@@ -22,6 +22,8 @@ INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, positio
 INSERT INTO auth.oauth_clients
   (id, registration_type, redirect_uris, grant_types, client_name, client_type, token_endpoint_auth_method)
 VALUES (test.id('C'), 'dynamic', 'https://claude.ai/api/mcp/auth_callback', 'authorization_code,refresh_token',
+        'Claude', 'public', 'none'),
+       (test.id('D'), 'dynamic', 'https://claude.ai/api/mcp/auth_callback', 'authorization_code,refresh_token',
         'Claude', 'public', 'none');
 INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by) VALUES
   (test.id('K'), test.id('W'), 'Script', 'mdo_k', md5('db-test-ao-s5-k'), '{"tasks": "edit"}'::jsonb, test.id('E'));
@@ -68,15 +70,43 @@ $$;
 CREATE FUNCTION test.rpc(p_who text, p_sql text) RETURNS text LANGUAGE sql AS $$
   SELECT test.value_as(p_who, p_sql)
 $$;
-CREATE FUNCTION test.sign_in(p_who text) RETURNS text LANGUAGE plpgsql AS $$
+CREATE FUNCTION test.sign_in(p_who text, p_client text DEFAULT 'C') RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
   v_id text := 'auth-' || gen_random_uuid();
 BEGIN
   INSERT INTO auth.oauth_authorizations
     (id, authorization_id, client_id, user_id, redirect_uri, scope, status, created_at, expires_at)
-  VALUES (gen_random_uuid(), v_id, test.id('C'), test.id(p_who), 'https://claude.ai/api/mcp/auth_callback', 'openid',
+  VALUES (gen_random_uuid(), v_id, test.id(p_client), test.id(p_who), 'https://claude.ai/api/mcp/auth_callback', 'openid',
           'pending'::auth.oauth_authorization_status, now() - interval '1 hour', now() + interval '3 minutes');
   RETURN v_id;
+END;
+$$;
+-- MCPO-5's replace under Off, undone afterwards: a new registration of Claude
+-- (D) replaces E's connection, restating (or raising) Work. Answers the
+-- Approve's error, or the levels D's new row in Work holds.
+CREATE FUNCTION test.replace_probe(p_work_scopes jsonb) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v_auth text := test.sign_in('E', 'D');
+  v_ws jsonb := jsonb_build_array(
+    jsonb_build_object('workspace_id', test.id('WP'), 'scopes', '{"tasks": "edit"}'::jsonb),
+    jsonb_build_object('workspace_id', test.id('W'), 'scopes', p_work_scopes));
+  v_replace uuid := test.id('KP');
+  v text;
+BEGIN
+  BEGIN
+    v := test.rpc('E', format($q$SELECT public.workspace_api_keys_connect_oauth_grant(%L, %L::jsonb, 90, false, %L::uuid[])::text$q$,
+           v_auth, v_ws, ARRAY[v_replace]));
+    IF v NOT LIKE 'ERROR%' THEN
+      SELECT coalesce((SELECT k.scopes::text FROM public.workspace_api_keys k
+                        WHERE k.created_by = test.id('E') AND k.oauth_client_id = test.id('D')
+                          AND k.workspace_id = test.id('W') AND k.revoked_at IS NULL), 'no row in Work')
+        INTO v;
+    END IF;
+    RAISE EXCEPTION USING ERRCODE = 'P0099', MESSAGE = v;
+  EXCEPTION WHEN SQLSTATE 'P0099' THEN
+    v := SQLERRM;
+  END;
+  RETURN v;
 END;
 $$;
 
@@ -197,6 +227,11 @@ SELECT test.ok(test.rpc('E', format($q$SELECT public.workspace_api_keys_connecti
                AND test.rpc('E', format($q$SELECT public.workspace_api_keys_connection_set_workspace(%L, %L, '{"tasks": "edit"}'::jsonb)::text$q$,
                  test.id('CONN'), test.id('W'))) = 'ERROR The owner has turned agents off in Work.',
   'Off: Settings keeps the paused connection''s level, and can''t raise it');
+SELECT test.ok(test.replace_probe('{"tasks": "view"}') = '{"tasks": "view"}',
+  'Off: a reconnect through a new registration (MCPO-5 replace) restating Work keeps Work, paused',
+  test.replace_probe('{"tasks": "view"}'));
+SELECT test.ok(test.replace_probe('{"tasks": "edit"}') = 'ERROR The owner has turned agents off in Work.',
+  'Off: the same reconnect asking for more in Work is refused');
 SELECT test.ok(test.as_op('O', format($q$UPDATE public.workspace_api_keys SET scopes = '{"tasks": "edit"}' WHERE id = %L$q$, (SELECT id FROM kc)))
                  = '42501 The owner has turned agents off in Work.',
   'Off: no write path raises a row''s level (the guard is on the table)');
