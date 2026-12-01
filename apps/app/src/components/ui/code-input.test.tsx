@@ -1,0 +1,105 @@
+// AO-1 (specs/auth-onboarding.md AC5): the six-slot code is one real field
+// marked as a one-time code, so paste and the browser's code suggestion fill
+// all six, and the sixth digit (or Enter) submits once.
+
+import { afterEach, describe, expect, it, rs } from "@rstest/core";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+
+import { CodeInput, extractCode } from "./code-input";
+
+afterEach(() => cleanup());
+
+function Harness({ onComplete }: { onComplete: (code: string) => void }) {
+  const [value, setValue] = useState("");
+  return <CodeInput value={value} onChange={setValue} onComplete={onComplete} />;
+}
+
+const field = () => screen.getByLabelText("Sign-in code") as HTMLInputElement;
+
+/** jsdom has no ClipboardEvent: a paste event carrying clipboardData. */
+function paste(el: HTMLElement, text: string) {
+  fireEvent.paste(el, { clipboardData: { getData: () => text } });
+}
+
+describe("extractCode", () => {
+  it("takes six digits with or without a space or dash", () => {
+    expect(extractCode("482913")).toBe("482913");
+    expect(extractCode("482 913")).toBe("482913");
+    expect(extractCode("482-913")).toBe("482913");
+  });
+
+  it("finds the code inside a sentence", () => {
+    expect(extractCode("Your Moduo code is 482 913. It works once.")).toBe("482913");
+  });
+
+  it("keeps fewer digits as they are", () => {
+    expect(extractCode("48")).toBe("48");
+    expect(extractCode("code: 4-8")).toBe("48");
+  });
+});
+
+describe("paste, autofill, submit", () => {
+  it("is one numeric field marked as a one-time code, six long", () => {
+    render(<Harness onComplete={() => {}} />);
+    const input = field();
+    expect(input.getAttribute("autocomplete")).toBe("one-time-code");
+    expect(input.getAttribute("inputmode")).toBe("numeric");
+    expect(input.getAttribute("maxlength")).toBe("6");
+    expect(document.querySelectorAll('[data-slot="input-otp-slot"]')).toHaveLength(6);
+    expect(document.querySelectorAll('[data-slot="input-otp-separator"]')).toHaveLength(1);
+  });
+
+  it("fills all six from a paste with a space and submits once", async () => {
+    const onComplete = rs.fn();
+    render(<Harness onComplete={onComplete} />);
+    const input = field();
+    input.focus();
+    await act(async () => {
+      paste(input, "482 913");
+    });
+    expect(input.value).toBe("482913");
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith("482913");
+    const slots = [...document.querySelectorAll('[data-slot="input-otp-slot"]')];
+    expect(slots.map((s) => s.textContent).join("")).toBe("482913");
+  });
+
+  it("fills all six when the browser fills the field (autofill)", async () => {
+    const onComplete = rs.fn();
+    render(<Harness onComplete={onComplete} />);
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: "482913" } });
+    });
+    expect(field().value).toBe("482913");
+    expect(onComplete).toHaveBeenCalledWith("482913");
+  });
+
+  it("refuses letters", async () => {
+    render(<Harness onComplete={() => {}} />);
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: "48a" } });
+    });
+    expect(field().value).toBe("");
+  });
+
+  it("submits on Enter with six digits, and not before", () => {
+    const onComplete = rs.fn();
+    const { rerender } = render(
+      <CodeInput value="48291" onChange={() => {}} onComplete={onComplete} />,
+    );
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onComplete).not.toHaveBeenCalled();
+    rerender(<CodeInput value="482913" onChange={() => {}} onComplete={onComplete} />);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onComplete).toHaveBeenCalledWith("482913");
+  });
+
+  it("marks a wrong code on the field and every slot", () => {
+    render(<CodeInput value="" onChange={() => {}} invalid />);
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    for (const s of document.querySelectorAll('[data-slot="input-otp-slot"]')) {
+      expect(s.getAttribute("aria-invalid")).toBe("true");
+    }
+  });
+});
