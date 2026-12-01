@@ -131,6 +131,7 @@ export function parseInvitePreview(raw: unknown): InvitePreview {
   if (!workspaceName) return INVITE_PREVIEW_UNAVAILABLE;
   const names: InviteNames = { workspaceName, inviterName: text(r.inviter_name) };
   if (state === "used" || state === "expired") return { state, ...names };
-  const parsed = state === "other_address" ? otherAddress(r, names) : validInvite(r, names);
-  return parsed ?? INVITE_PREVIEW_UNAVAILABLE;
+  if (state === "other_address") return otherAddress(r, names) ?? INVITE_PREVIEW_UNAVAILABLE;
+  if (state === "valid") return validInvite(r, names) ?? INVITE_PREVIEW_UNAVAILABLE;
+  return INVITE_PREVIEW_UNAVAILABLE;
 }

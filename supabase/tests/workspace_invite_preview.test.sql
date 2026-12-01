@@ -190,8 +190,10 @@ SELECT test.ok(test.preview('no-such-token-at-all-0000000000') = '{"state": "not
   'unknown, empty, NULL and oversized tokens: not_found and nothing else');
 SELECT test.ok(test.preview('no-such-token-at-all-0000000000', 'T') = '{"state": "not_found"}'::jsonb,
   'the same signed in');
-SELECT test.ok(test.preview(test.token('gone@becker.studio')) = '{"state": "not_found"}'::jsonb,
+SELECT test.ok(test.preview(test.token('gone@becker.studio'), NULL, 'ip-hash-gone-000001') = '{"state": "not_found"}'::jsonb,
   'an invite to a deleted workspace: not_found, no names');
+SELECT test.ok(NOT EXISTS (SELECT 1 FROM public.workspace_invite_preview_misses WHERE ip_hash = 'ip-hash-gone-000001'),
+  'a deleted workspace''s invite isn''t counted as a guess');
 SELECT test.ok(test.keys(test.preview(test.token('tom@becker.studio'))) = ARRAY['email', 'inviter_name', 'role_key', 'role_name', 'state', 'workspace_name']
            AND test.keys(test.preview(test.token('tom@becker.studio'), 'X')) = ARRAY['email_hint', 'inviter_name', 'state', 'workspace_name']
            AND test.keys(test.preview(test.token('ula@becker.studio'))) = ARRAY['inviter_name', 'state', 'workspace_name']

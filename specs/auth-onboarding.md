@@ -474,7 +474,8 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
     - `rate_limited`: nothing.
     - `unavailable`: the app's own value, for any failure. AO-7 shows I1 without the context card.
   - Used and expired win over the address check. `inviterName` is null when the inviter has no name.
-  - Guessing: each caller (an HMAC of the IP) gets 20 unknown-token reads an hour, then reads nothing for the rest of the hour.
+  - An invitee who is already a member reads `valid`; accepting then answers "You're already a member", which AO-7 maps.
+  - Guessing: each caller (an HMAC of the IP) gets 20 unknown-token reads in any hour, then reads nothing until its oldest miss is an hour old.
   - Decision: `docs/decisions/permissions.md` 2026-12-01. Tests: `supabase/tests/workspace_invite_preview.test.sql`, `invite-join.test.ts`, `runtime.web.invite-preview.test.ts`.
   - Not live until the migration is applied and the function deployed.
 - **Not in this block:** the screens (AO-7).

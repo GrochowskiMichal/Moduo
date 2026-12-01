@@ -24,23 +24,29 @@
 --                                                   role_name, role_key, email
 -- In that order: a used invite reads as used whoever opens it (I6's "If that
 -- was you, sign in"). `email` is the full invited address, for I1's filled-in
--- field: the token is the credential, sent only to that address. A signed-in
--- other address gets the hint the accept refusal carries, never the address.
+-- field: the token is the credential, sent only to that address, and anyone
+-- holding it can read the address signed out. So the hint a signed-in other
+-- address gets (the one the accept refusal carries) shapes I4; it isn't a
+-- secret. An invitee who is already a member reads `valid`; accepting then
+-- answers "You're already a member", which the join page maps (AO-7).
 -- `inviter_name` is null when the inviter has no name (or no account any
 -- more); it never falls back to their address. `role_key` is the system role
 -- (admin, member, viewer) or null for a custom role, whose name is role_name.
 --
--- Token and role are read exactly as workspace_op_accept_invite reads them
--- (TX-7), so a link that accepts also previews.
+-- Token and role are read as workspace_op_accept_invite reads them (TX-7):
+-- trimmed, a space back to '+', the role by id or else its tier.
 --
 -- Guessing: tokens are 24 random bytes, so the token is the protection, as for
 -- accepting. On top, each caller (the Edge Function's HMAC of the client IP)
--- gets 20 unknown-token reads an hour; past that, every read from that caller
--- answers rate_limited for the rest of the hour, valid tokens included. Only
--- unknown tokens count, so an office of real invitees behind one address is
--- never slowed. There's no project-wide cap: one would let a few addresses
--- switch the preview off for everyone (as booking_rate_check). The ledger is
--- pruned after 2 days and holds no token, account or raw address.
+-- gets 20 unknown-token reads in any hour; past that, every read from that
+-- caller answers rate_limited until its oldest miss is an hour old, valid
+-- tokens included. Only unknown tokens count (not a deleted workspace's
+-- invite), so an office of real invitees behind one address is never slowed.
+-- Callers the platform sends no address for share one key ("unknown"), as in
+-- waitlist-join and booking-public. There's no project-wide cap: one would let
+-- a few addresses switch the preview off for everyone (as booking_rate_check).
+-- Each miss prunes misses older than 2 days; the ledger holds no token,
+-- account or raw address.
 
 BEGIN;
 
@@ -98,9 +104,12 @@ BEGIN
     END IF;
   END IF;
 
-  IF v_invite.id IS NULL OR v_workspace IS NULL THEN
+  IF v_invite.id IS NULL THEN
     INSERT INTO public.workspace_invite_preview_misses (ip_hash) VALUES (p_ip_hash);
     DELETE FROM public.workspace_invite_preview_misses m WHERE m.created_at < now() - interval '2 days';
+    RETURN jsonb_build_object('state', 'not_found');
+  END IF;
+  IF v_workspace IS NULL THEN
     RETURN jsonb_build_object('state', 'not_found');
   END IF;
 

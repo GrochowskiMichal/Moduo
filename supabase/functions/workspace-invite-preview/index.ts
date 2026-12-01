@@ -60,6 +60,9 @@ Deno.serve(
     async (req: Request) => {
       if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
+      if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+        return json({ error: "too_large" }, 413);
+      }
       const raw = await req.text();
       if (raw.length > MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
       let body: unknown;
