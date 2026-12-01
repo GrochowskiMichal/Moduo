@@ -5,8 +5,9 @@
 // with real body text; contacts in each status at a company; a chat
 // conversation. Tasks, projects, events, notes and contacts go in through the
 // app's own ops as the owner (RLS applies); tags and tag links by table POST as
-// the owner; the people, the membership and the chat history as the service
-// role (chat-room.ts), scoped to these two people. LOCAL stack only. Each run soft-deletes the owner's earlier
+// the owner; the mate's live message through chat_op_send as the mate; the
+// people, plan tier, membership, chat history and appearance as the service
+// role, scoped to these two people. LOCAL stack only. Each run soft-deletes the owner's earlier
 // workspaces first and makes a fresh one; it touches no one else's rows.
 
 import { makeChatRoom, seedHistory, sendAs } from "../tests/support/chat-room";
@@ -125,9 +126,7 @@ export async function seedThemesWorkspace(): Promise<ThemesWorkspace> {
     "Client",
   ]);
   await task({ title: "Accessibility audit", status: "todo", energy_level: "high" }, ["Research"]);
-  for (const id of [hero]) {
-    await call("tasks_op_queue_add", { p_task_id: id, p_at: "end" });
-  }
+  await call("tasks_op_queue_add", { p_task_id: hero, p_at: "end" });
 
   // ── Calendar: this week, a few kinds, one later today for Home ───────────
   const event = (

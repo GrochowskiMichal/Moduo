@@ -6,8 +6,10 @@
 //     near-black on Light, which a component bypassing the tokens draws.
 // Colours are read through a 1×1 canvas, so any CSS colour (oklch, color-mix)
 // resolves the way the browser paints it. Translucent backgrounds and element
-// opacity are composited up the tree. Background images and gradients stop
-// the walk (the text is skipped: we can't know what it sits on).
+// opacity are composited up the tree. A one-colour gradient (`.cal-chip`'s
+// label tint) composites like a colour; a real gradient or a url() stops the
+// walk and the text is reported as skipped (we can't know what it sits on).
+// Under an open modal only the topmost modal's text is measured.
 //
 // It's a net for gross failures, not AC6's 4.5:1 sweep (theme-model.test.ts
 // owns that): 3:1 is where text reads as missing rather than faint, and only
@@ -37,7 +39,7 @@ export function auditInPage(args: {
   invisibleRatio: number;
   faintRatio: number;
   surfaceArea: number;
-}): { findings: Finding[]; skipped: string[] } {
+}): { findings: Finding[]; skipped: string[]; measured: number } {
   type Rgba = [number, number, number, number];
   const canvas = document.createElement("canvas");
   canvas.width = 1;
@@ -160,9 +162,14 @@ export function auditInPage(args: {
   const findings: Finding[] = [];
   const skipped: string[] = [];
   // Under an open modal only the modal is on top: text behind its overlay is not what you read.
-  const modal = document.querySelector(
-    '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [aria-modal="true"]',
-  );
+  // The last shown match is the topmost (an alert over Settings is portalled after it).
+  const modals = Array.from(
+    document.querySelectorAll(
+      '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [aria-modal="true"]',
+    ),
+  ).filter((m) => m.getClientRects().length > 0);
+  const modal = modals[modals.length - 1] ?? null;
+  let measured = 0;
   const seen = new Set<Element>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -186,6 +193,7 @@ export function auditInPage(args: {
     const alpha = fgRaw[3] * opacityOf(el);
     if (alpha < 0.05) continue; // deliberately transparent (an input's measuring copy)
     const fg = over([fgRaw[0], fgRaw[1], fgRaw[2], alpha], bg);
+    measured++;
     const r = ratio(fg, bg);
     if (r < args.faintRatio) {
       findings.push({
@@ -212,5 +220,5 @@ export function auditInPage(args: {
     if (wrong)
       findings.push({ kind: "surface", fill: hex(c), area: Math.round(area), path: path(el) });
   }
-  return { findings, skipped };
+  return { findings, skipped, measured };
 }

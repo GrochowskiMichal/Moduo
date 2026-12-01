@@ -51,7 +51,10 @@ function sheet(contrast: string): string {
       const faint = cell?.faint.length ?? 0;
       const flag =
         (n ? `<span class="flag">${n} failing</span>` : "") +
-        (faint ? `<span class="flag faint">${faint} faint (3–4.5:1)</span>` : "");
+        (faint ? `<span class="flag faint">${faint} faint (3–4.5:1)</span>` : "") +
+        (cell?.skipped.length
+          ? `<span class="flag skipped">${cell.skipped.length} unmeasured: check by eye</span>`
+          : "");
       return existsSync(file) && cell
         ? `<td><img src="file://${file}">${flag}</td>`
         : `<td class="missing">missing</td>`;
@@ -68,6 +71,7 @@ function sheet(contrast: string): string {
     img{display:block;width:${CELL}px;border-radius:4px}
     .flag{position:absolute;top:6px;right:6px;background:#c0392b;padding:2px 6px;border-radius:4px;font-size:12px}
     .flag.faint{top:auto;bottom:6px;background:#8a6d00}
+    .flag.skipped{top:auto;right:auto;left:6px;bottom:6px;background:#555}
     .stale{background:#c0392b;padding:2px 6px;border-radius:4px;font-size:12px;text-transform:none}
     .missing{width:${CELL}px;height:${Math.round((CELL * 900) / 1440)}px;background:#444;text-align:center}
   </style><h1>Moduo anchor pages, ${contrast} contrast (TH-7)</h1>

@@ -37,6 +37,8 @@ type AnchorPage = {
   path: (seed: ThemesWorkspace) => string;
   /** Something only the seeded content draws, so the shot waits for real data. */
   ready: (page: Page) => ReturnType<Page["getByText"]>;
+  /** A loading line that must be gone before the shot, when `ready` draws during loading too. */
+  loading?: (page: Page) => ReturnType<Page["getByText"]>;
 };
 
 const PAGES: AnchorPage[] = [
@@ -83,6 +85,8 @@ const PAGES: AnchorPage[] = [
     id: "settings-billing",
     path: () => "/settings?section=billing",
     ready: (p) => p.getByRole("dialog").getByText("Current plan").first(),
+    // "Current plan" draws while the subscription loads too.
+    loading: (p) => p.getByText("Checking subscription…"),
   },
 ];
 
@@ -95,6 +99,8 @@ const ALLOWED: Record<string, Array<{ match: string; why: string }>> = {};
 
 let seed: ThemesWorkspace | undefined;
 type PageReport = {
+  /** How many text runs the audit measured (zero would mean it looked at nothing). */
+  measured: number;
   /** Text the audit couldn't measure (a real image behind it), so a human checks it in the shot. */
   skipped: string[];
   /** Text under 3:1 or a hard-coded surface: these fail the run. */
@@ -209,6 +215,7 @@ async function shimLocalSchema(page: Page, dropped: Set<string>): Promise<void> 
         c
           .replace(/^[^:(]*:(?!:)/, "")
           .split("::")[0]!
+          .split("->")[0]!
           .trim();
       const kept = cols.filter((c) => c.includes("(") || c === "*" || have.has(column(c)));
       for (const c of cols) if (!kept.includes(c)) dropped.add(`${table}.${c}`);
@@ -244,6 +251,7 @@ test("the audit sees faint text, a flat-gradient chip and a hard-coded surface",
     </div>
     <div style="width:400px;height:200px;background:#ffffff"></div>
     <div style="background-image:linear-gradient(red, blue)"><span>Over a gradient</span></div>
+    <span aria-hidden="true" style="color:#2a2a2a">Hidden from readers</span>
   </body>`);
   const { findings, skipped } = await page.evaluate(auditInPage, {
     mode: "dark",
@@ -255,10 +263,26 @@ test("the audit sees faint text, a flat-gradient chip and a hard-coded surface",
     findings
       .filter((f) => f.kind === "text" && f.level === level)
       .map((f) => (f as { text: string }).text);
-  expect(text("invisible").sort()).toEqual(["Invisible", "On a chip"]);
+  expect(text("invisible").sort()).toEqual(["Hidden from readers", "Invisible", "On a chip"]);
   expect(text("faint")).toEqual(["Faint"]);
   expect(findings.filter((f) => f.kind === "surface")).toHaveLength(1);
   expect(skipped).toHaveLength(1);
+  // Under an open modal only the modal's text counts.
+  await page.evaluate(() => {
+    const modal = document.createElement("div");
+    modal.setAttribute("data-slot", "dialog-content");
+    modal.innerHTML = '<p style="color:#333">In the modal</p>';
+    document.body.append(modal);
+  });
+  const underModal = await page.evaluate(auditInPage, {
+    mode: "dark",
+    invisibleRatio: INVISIBLE_RATIO,
+    faintRatio: FAINT_RATIO,
+    surfaceArea: SURFACE_AREA,
+  });
+  expect(
+    underModal.findings.filter((f) => f.kind === "text").map((f) => (f as { text: string }).text),
+  ).toEqual(["In the modal"]);
   expect(splitSelect("id,author:author_id,rel(a,b),di_id")).toEqual([
     "id",
     "author:author_id",
@@ -283,12 +307,12 @@ for (const surface of SURFACES) {
     test(`anchor pages on ${surface}, ${contrast} contrast`, async ({ browser }) => {
       test.setTimeout(240_000);
       const s = seed!;
-      const dropped = new Set<string>();
-      const page = await openLook(browser, s, surface, contrast, dropped);
       const dir = path.join(THEMES_OUT, lookId);
-      // A fresh folder: a shot from an earlier run must never stand in for this one.
+      // A fresh folder first: a shot from an earlier run must never stand in for this one.
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
+      const dropped = new Set<string>();
+      const page = await openLook(browser, s, surface, contrast, dropped);
       const report: Record<string, PageReport> = {};
       const writeReport = () =>
         writeFileSync(path.join(dir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
@@ -301,48 +325,56 @@ for (const surface of SURFACES) {
       page.on("console", (m) => {
         if (m.type() === "error") errors.push(`console: ${m.text().slice(0, 300)}`);
       });
-      for (const anchor of PAGES.filter((p) => !ONLY || ONLY.includes(p.id))) {
-        errors = [];
-        dropped.clear();
-        await page.goto(anchor.path(s));
-        try {
-          await expect(anchor.ready(page)).toBeVisible({ timeout: 30_000 });
-        } catch (error) {
-          // What the page drew instead, to see why the content never came.
-          await page.screenshot({ path: path.join(dir, `${anchor.id}.failed.png`) });
-          console.log(`${anchor.id} never drew its content; page errors:\n${errors.join("\n")}`);
-          writeReport();
-          throw error;
+      try {
+        for (const anchor of PAGES.filter((p) => !ONLY || ONLY.includes(p.id))) {
+          errors = [];
+          dropped.clear();
+          await page.goto(anchor.path(s));
+          try {
+            await expect(anchor.ready(page)).toBeVisible({ timeout: 30_000 });
+            if (anchor.loading)
+              await expect(anchor.loading(page)).toHaveCount(0, { timeout: 30_000 });
+          } catch (error) {
+            // What the page drew instead, to see why the content never came.
+            await page.screenshot({ path: path.join(dir, `${anchor.id}.failed.png`) });
+            console.log(`${anchor.id} never drew its content; page errors:\n${errors.join("\n")}`);
+            throw error;
+          }
+          await expect(page.locator("html")).toHaveAttribute("data-surface", surface);
+          await expect(page.locator("html")).toHaveAttribute("data-contrast", contrast);
+          await settle(page);
+          await page.screenshot({
+            path: path.join(dir, `${anchor.id}.png`),
+            animations: "disabled",
+            caret: "hide",
+          });
+          const { findings, skipped, measured } = await page.evaluate(auditInPage, {
+            mode: surface === "light" ? "light" : "dark",
+            invisibleRatio: INVISIBLE_RATIO,
+            faintRatio: FAINT_RATIO,
+            surfaceArea: SURFACE_AREA,
+          });
+          const isFaint = (f: Finding) => f.kind === "text" && f.level === "faint";
+          const failing = findings.filter((f) => !isFaint(f) && !allowed(anchor.id, f));
+          report[anchor.id] = {
+            measured,
+            skipped,
+            failing,
+            faint: findings.filter(isFaint),
+            refused: [
+              ...errors.filter((e) => e.startsWith("http")),
+              ...[...dropped].map((c) => `shim dropped ${c}`),
+            ],
+          };
+          expect.soft(failing, `${anchor.id} on ${lookId}`).toEqual([]);
+          // A page where nothing was measured means the audit looked at the wrong thing.
+          expect.soft(measured, `text runs measured on ${anchor.id}`).toBeGreaterThan(10);
         }
-        await expect(page.locator("html")).toHaveAttribute("data-surface", surface);
-        await expect(page.locator("html")).toHaveAttribute("data-contrast", contrast);
-        await settle(page);
-        await page.screenshot({
-          path: path.join(dir, `${anchor.id}.png`),
-          animations: "disabled",
-          caret: "hide",
-        });
-        const { findings, skipped } = await page.evaluate(auditInPage, {
-          mode: surface === "light" ? "light" : "dark",
-          invisibleRatio: INVISIBLE_RATIO,
-          faintRatio: FAINT_RATIO,
-          surfaceArea: SURFACE_AREA,
-        });
-        const isFaint = (f: Finding) => f.kind === "text" && f.level === "faint";
-        const failing = findings.filter((f) => !isFaint(f) && !allowed(anchor.id, f));
-        report[anchor.id] = {
-          skipped,
-          failing,
-          faint: findings.filter(isFaint),
-          refused: [
-            ...errors.filter((e) => e.startsWith("http")),
-            ...[...dropped].map((c) => `shim dropped ${c}`),
-          ],
-        };
-        expect.soft(failing, `${anchor.id} on ${lookId}`).toEqual([]);
+      } finally {
+        // Whatever happened, the pages already shot keep their findings.
+        writeReport();
+        await page.context().close();
       }
-      writeReport();
-      await page.context().close();
     });
   }
 }
