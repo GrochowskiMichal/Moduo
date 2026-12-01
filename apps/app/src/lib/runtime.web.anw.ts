@@ -118,7 +118,11 @@ export function proposalFromJson(json: unknown): AnwProposal {
     error: strOrNull(p.error),
     changes: Object.keys(after)
       .sort()
-      .map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })),
+      .map((field) => ({
+        field,
+        before: before[field] ?? null,
+        after: after[field] ?? null,
+      })),
   };
 }
 
@@ -201,7 +205,12 @@ export const webAnw: AnwRuntime = {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
   },
   setDiRequests(diId, requests) {
-    return one(db().rpc("anw_op_di_set_requests", { p_di_id: diId, p_requests: requests }));
+    return one(
+      db().rpc("anw_op_di_set_requests", {
+        p_di_id: diId,
+        p_requests: requests,
+      }),
+    );
   },
   async itemProposals(workspaceId, entityType, entityId) {
     const data = await runRpc(
@@ -215,7 +224,10 @@ export const webAnw: AnwRuntime = {
   },
   async getProposal(workspaceId, proposalId) {
     const data = await runRpc(
-      db().rpc("anw_proposal", { p_workspace_id: workspaceId, p_id: proposalId }),
+      db().rpc("anw_proposal", {
+        p_workspace_id: workspaceId,
+        p_id: proposalId,
+      }),
     );
     return proposalFromJson(data);
   },
@@ -253,7 +265,12 @@ export const webAnw: AnwRuntime = {
       .channel(`anw-lease:${workspaceId}:${entityType}:${entityId}:${leaseFeedSeq}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "anw_leases", filter: `entity_id=eq.${entityId}` },
+        {
+          event: "*",
+          schema: "public",
+          table: "anw_leases",
+          filter: `entity_id=eq.${entityId}`,
+        },
         (payload) => {
           const row = (payload.new ?? payload.old) as Partial<LeaseRow> | null;
           if (!row?.entity_type || row.entity_type === entityType) onChange();
@@ -275,4 +292,50 @@ export const webAnw: AnwRuntime = {
     if (error) throw error;
     return data ? questionFromRow(data as QuestionRow) : null;
   },
+  cloud: {
+    async status(diId) {
+      const row = (await runRpc(db().rpc("anw_cloud_trigger_status", { p_di_id: diId }))) as {
+        saved?: boolean;
+        host?: string | null;
+        daily_budget?: number;
+        used_today?: number;
+        last_called_at?: string | null;
+        runner_seen_at?: string | null;
+      } | null;
+      return {
+        saved: row?.saved === true,
+        host: row?.host ?? null,
+        dailyBudget: row?.daily_budget ?? 10,
+        usedToday: row?.used_today ?? 0,
+        lastCalledAt: row?.last_called_at ?? null,
+        runnerSeenAt: row?.runner_seen_at ?? null,
+      };
+    },
+    async save(diId, url, token) {
+      await invokeWake({ di_id: diId, url, token });
+    },
+    async remove(diId) {
+      await invokeWake({ di_id: diId, remove: true });
+    },
+  },
 };
+
+const WAKE_ERRORS: Record<string, string> = {
+  bad_url: "Paste the routine's trigger URL (https://api.anthropic.com/…).",
+  bad_token: "Paste the routine's token.",
+  forbidden: "Only you can set up your D.I.'s cloud fallback.",
+};
+
+/** The anw-wake function's save path (ANW-18): the token goes in, never out. */
+async function invokeWake(body: Record<string, unknown>): Promise<void> {
+  const { data, error } = await supabaseClient.functions.invoke("anw-wake", {
+    body,
+  });
+  if (!error) return;
+  let code: string | undefined = (data as { error?: string } | null)?.error;
+  const context = (error as { context?: Response }).context;
+  if (!code && context && typeof context.json === "function") {
+    code = ((await context.json().catch(() => null)) as { error?: string } | null)?.error;
+  }
+  throw new Error((code && WAKE_ERRORS[code]) || "Couldn't save the cloud fallback.");
+}

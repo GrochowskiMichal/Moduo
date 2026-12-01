@@ -30,6 +30,7 @@ import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { SettingsSectionShell } from "../../settings/sections/section-shell";
 import type { WorkspaceMember } from "../../workspaces/types";
+import { CloudFallback } from "./cloud-fallback";
 
 /** The mandate a new D.I. starts with: Pencil for Tasks and Calendar, Watch for the rest. */
 export const DEFAULT_MANDATE: DiMandate = {
@@ -121,9 +122,10 @@ type ViewProps = {
 export function DiSectionView({ runtime, workspaceId, userId, members }: ViewProps) {
   const anw = runtime?.anw ?? null;
   // The list, tagged with the workspace it was read for.
-  const [loaded, setLoaded] = useState<{ workspaceId: string; dis: DelegatedIdentity[] } | null>(
-    null,
-  );
+  const [loaded, setLoaded] = useState<{
+    workspaceId: string;
+    dis: DelegatedIdentity[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -161,7 +163,10 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
           const rest = (prev?.workspaceId === workspaceId ? prev.dis : []).filter(
             (d) => d.id !== next.id,
           );
-          return { workspaceId, dis: next.state === "revoked" ? rest : [next, ...rest] };
+          return {
+            workspaceId,
+            dis: next.state === "revoked" ? rest : [next, ...rest],
+          };
         });
       } catch (e) {
         setError(errorText(e));
@@ -208,6 +213,10 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
           onCreate={(mandate) => run(() => anw.createDi(workspaceId, mandate))}
         />
       )}
+
+      {mine && anw.cloud ? (
+        <CloudFallback cloud={anw.cloud} diId={mine.id} diName={mine.name} />
+      ) : null}
 
       {others.length > 0 ? (
         <section className="flex flex-col gap-2">

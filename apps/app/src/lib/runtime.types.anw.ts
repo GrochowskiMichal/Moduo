@@ -94,6 +94,26 @@ export type AnwQuestion = {
   messageId: string | null;
 };
 
+/** Settings' view of a D.I.'s cloud routine trigger (ANW-18): never the token. */
+export type CloudTriggerStatus = {
+  saved: boolean;
+  /** The trigger URL's host, when saved. */
+  host: string | null;
+  dailyBudget: number;
+  usedToday: number;
+  lastCalledAt: string | null;
+  /** The last heartbeat of any of the D.I.'s runners. */
+  runnerSeenAt: string | null;
+};
+
+/** The cloud fallback's calls (ANW-18, decision 26). */
+export type AnwCloudRuntime = {
+  status(diId: string): Promise<CloudTriggerStatus>;
+  /** Encrypted and stored by the anw-wake function; the token never comes back. */
+  save(diId: string, url: string, token: string): Promise<void>;
+  remove(diId: string): Promise<void>;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -128,4 +148,6 @@ export type AnwRuntime = {
   ): () => void;
   /** A question the caller may read (anw_questions under RLS); null when it isn't there. */
   getQuestion(questionId: string): Promise<AnwQuestion | null>;
+  /** The cloud fallback (ANW-18); absent where the runtime has none. */
+  cloud?: AnwCloudRuntime;
 };
