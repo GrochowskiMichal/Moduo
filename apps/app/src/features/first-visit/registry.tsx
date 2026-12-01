@@ -6,17 +6,26 @@
 // - Calendar: one highlight, drawn as a still (frame M1) until its rebuild
 //   records the real clip.
 
-import { lazy, type ReactNode, Suspense } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
 
 import { Kbd } from "../../components/ui/kbd";
 import type { FirstVisitModule } from "../../lib/preferences";
 import { FOCUS_WHAT_IT_IS, FocusKeyHints } from "../tasks/ui/focus-empty-state";
 import { FirstVisitClip } from "./clip";
 
-// Only Calendar (a lazy route) shows it: kept out of the first load.
-const CalendarStill = lazy(() =>
-  import("./calendar-still").then((m) => ({ default: m.CalendarStill })),
-);
+// Only Calendar (a lazy route) shows it: kept out of the first load. A chunk
+// that can't load (offline, an old tab) leaves the box empty, like a broken clip.
+const CalendarStill = lazy(async (): Promise<{ default: ComponentType }> => {
+  try {
+    return { default: (await import("./calendar-still")).CalendarStill };
+  } catch {
+    return { default: NoStill };
+  }
+});
+
+function NoStill() {
+  return null;
+}
 
 export type FirstVisitHighlight = {
   id: string;
@@ -118,6 +127,18 @@ const REGISTRY: Partial<Record<FirstVisitModule, FirstVisitEntry>> = {
   tasks: TASKS,
   calendar: CALENDAR,
 };
+
+/**
+ * Whether Help offers "Show me around" here: the open module has content and
+ * the person can use it (a module their role can't open shows no modal).
+ */
+export function offersShowMeAround(
+  module: FirstVisitModule | null,
+  permissions: Partial<Record<string, string>>,
+): module is FirstVisitModule {
+  if (!module || !firstVisitEntry(module)) return false;
+  return permissions[module] !== "none";
+}
 
 /** The module's modal content, or null when it has none yet. */
 export function firstVisitEntry(module: FirstVisitModule | null): FirstVisitEntry | null {

@@ -73,9 +73,13 @@ export function consumeOpenIntent(module: FirstVisitModule): boolean {
   return true;
 }
 
-/** The address now shows `module` (null: no module): an intent for any other lapses. */
+/**
+ * The address now shows `module` (null: no module): an intent or a "Show me
+ * around" for any other lapses, so neither opens a modal on a later arrival.
+ */
 export function dropOpenIntentUnless(module: FirstVisitModule | null): void {
   if (intent !== null && intent !== module) intent = null;
+  if (showRequest !== null && showRequest !== module) showRequest = null;
 }
 
 let showRequest: FirstVisitModule | null = null;

@@ -14,13 +14,12 @@ import { useReturnFocus } from "../../hooks/use-return-focus";
 import { cn } from "../../lib/utils";
 import type { FirstVisitEntry } from "./registry";
 
-function Dots({ index, count }: { index: number; count: number }) {
+function Dots({ index, ids }: { index: number; ids: readonly string[] }) {
   return (
     <div className="flex items-center gap-1.5" data-slot="first-visit-dots">
-      {Array.from({ length: count }, (_, n) => (
+      {ids.map((id, n) => (
         <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: the dots are positions
-          key={n}
+          key={id}
           aria-hidden
           className={cn(
             "size-1.5 rounded-full transition-colors duration-(--motion-fade) ease-(--ease-out)",
@@ -29,7 +28,7 @@ function Dots({ index, count }: { index: number; count: number }) {
         />
       ))}
       <span className="sr-only">
-        {index + 1} of {count}
+        {index + 1} of {ids.length}
       </span>
     </div>
   );
@@ -41,12 +40,15 @@ export function FirstVisitModal({
   index,
   onIndexChange,
   onClose,
+  onCloseAutoFocus,
 }: {
   entry: FirstVisitEntry;
   open: boolean;
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
+  /** Where focus goes once it closes; by default, back to what opened it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const returnFocus = useReturnFocus(open);
   const nextRef = useRef<HTMLButtonElement>(null);
@@ -72,7 +74,7 @@ export function FirstVisitModal({
           event.preventDefault();
           nextRef.current?.focus();
         }}
-        onCloseAutoFocus={returnFocus}
+        onCloseAutoFocus={onCloseAutoFocus ?? returnFocus}
       >
         <AuthCardMedia key={highlight.id} className="h-(--first-visit-media-h)">
           {highlight.media}
@@ -87,7 +89,7 @@ export function FirstVisitModal({
             </DialogDescription>
           </div>
           <div className="flex items-center justify-between gap-2">
-            {count > 1 ? <Dots index={at} count={count} /> : <span />}
+            {count > 1 ? <Dots index={at} ids={entry.highlights.map((h) => h.id)} /> : <span />}
             <div className="flex items-center gap-2">
               {last ? null : (
                 <Button variant="outline" onClick={onClose}>

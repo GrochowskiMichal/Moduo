@@ -100,6 +100,22 @@ describe("the dialog", () => {
     expect(welcome.visit.close).toHaveBeenCalled();
   });
 
+  it("answering hands focus to the highlights, and closing them returns it to the opener", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const asking = fakeWelcome({ roleOpen: true });
+    const view = render(<TasksWelcomeDialog welcome={asking} />);
+    const answered = fakeWelcome();
+    view.rerender(<TasksWelcomeDialog welcome={answered} />);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Next" })),
+    );
+    view.rerender(<TasksWelcomeDialog welcome={fakeWelcome({ visit: { open: false } })} />);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    opener.remove();
+  });
+
   it("then Tasks' highlights, on the first-visit frame", () => {
     const welcome = fakeWelcome();
     render(<TasksWelcomeDialog welcome={welcome} />);

@@ -63,7 +63,9 @@ function RoleStep({ onChoose }: { onChoose: (role: TasksRole | null) => void }) 
 
 export function TasksWelcomeDialog({ welcome }: { welcome: TasksWelcome }) {
   const { roleOpen, chooseRole, visit } = welcome;
-  const returnFocus = useReturnFocus(roleOpen);
+  // One opener for the whole welcome: the role question hands over to the
+  // highlights, and focus goes back once the last of them closes.
+  const returnFocus = useReturnFocus(roleOpen || visit.open);
   const entry = firstVisitEntry("tasks");
   return (
     <>
@@ -86,7 +88,11 @@ export function TasksWelcomeDialog({ welcome }: { welcome: TasksWelcome }) {
             event.preventDefault();
             (event.currentTarget as HTMLElement | null)?.focus();
           }}
-          onCloseAutoFocus={returnFocus}
+          onCloseAutoFocus={(event) => {
+            // The highlights take over: leave focus to them.
+            if (visit.open) event.preventDefault();
+            else returnFocus(event);
+          }}
         >
           <RoleStep onChoose={chooseRole} />
         </DialogContent>
@@ -98,6 +104,7 @@ export function TasksWelcomeDialog({ welcome }: { welcome: TasksWelcome }) {
           index={visit.index}
           onIndexChange={visit.setIndex}
           onClose={visit.close}
+          onCloseAutoFocus={returnFocus}
         />
       ) : null}
     </>

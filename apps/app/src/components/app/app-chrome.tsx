@@ -25,7 +25,7 @@ import {
   noteOpenedOnPurposeAt,
   requestShowMeAround,
 } from "../../features/first-visit/first-visit";
-import { firstVisitEntry } from "../../features/first-visit/registry";
+import { offersShowMeAround } from "../../features/first-visit/registry";
 import { FocusRunFollower } from "../../features/focus/focus-run-follower";
 import { useFocusTimeSaver } from "../../features/focus/use-focus-time-saver";
 import {
@@ -542,8 +542,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             <FocusSessionChip />
             <HelpMenu
               onShowMeAround={
-                // The open module's first-visit modal, where it has one (AO-10).
-                pathModule && firstVisitEntry(pathModule)
+                // The open module's first-visit modal, where it has one and the
+                // person can use the module (AO-10).
+                offersShowMeAround(pathModule, modulePermissions)
                   ? () => requestShowMeAround(pathModule)
                   : undefined
               }

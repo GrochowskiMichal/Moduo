@@ -25,7 +25,7 @@ import {
   requestShowMeAround,
   resetFirstVisitForTests,
 } from "./first-visit";
-import { firstVisitEntry, MAX_HIGHLIGHTS } from "./registry";
+import { firstVisitEntry, MAX_HIGHLIGHTS, offersShowMeAround } from "./registry";
 import { useFirstVisit } from "./use-first-visit";
 
 const ME = "user-me";
@@ -134,6 +134,23 @@ describe("opens once, on purpose", () => {
     act(() => requestShowMeAround("calendar"));
     expect(result.current.open).toBe(true);
     expect(result.current.index).toBe(0);
+  });
+
+  it("a Show me around nothing took lapses once the address leaves its module", () => {
+    // Asked on a Tasks page that couldn't show it (no access), then the person moved on.
+    requestShowMeAround("tasks");
+    dropOpenIntentUnless("calendar");
+    const { result } = mount("tasks");
+    expect(result.current.open).toBe(false);
+  });
+
+  it("Help offers Show me around only in a module with content the person can use", () => {
+    const all = { notes: "edit", tasks: "edit", calendar: "edit", contacts: "edit", chat: "edit" };
+    expect(offersShowMeAround("tasks", all)).toBe(true);
+    expect(offersShowMeAround("calendar", { ...all, calendar: "none" })).toBe(false);
+    expect(offersShowMeAround("notes", all)).toBe(false);
+    expect(offersShowMeAround("email", all)).toBe(false);
+    expect(offersShowMeAround(null, all)).toBe(false);
   });
 
   it("Show me around asked before the page mounted opens on mount", () => {
