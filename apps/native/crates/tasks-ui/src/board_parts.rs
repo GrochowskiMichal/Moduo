@@ -448,3 +448,15 @@ impl TaskBoard {
             .into_any_element()
     }
 }
+
+/// GPUI rounds a text line to a whole pixel (a card title's 18.89 to 19), so a column of one-line
+/// cards drifts a device pixel lower every few cards against the web. The margin to pull card `i`
+/// back by: the cumulative excess floored to a device pixel (the web's cards measured against this), less what the cards above already took,
+/// so the error never passes half a device pixel (a lone margin under one device pixel would be
+/// rounded away before layout).
+pub(super) fn drift_fix(i: usize, scale: f32, cx: &App) -> moduo_ui::gpui::Pixels {
+    let line = f32::from(text::snug_line(Token::TextBase, cx));
+    let excess = (line.round() - line) * scale;
+    let took = |n: usize| (excess * n as f32).floor();
+    moduo_ui::gpui::px(-(took(i + 1) - took(i)) / scale)
+}

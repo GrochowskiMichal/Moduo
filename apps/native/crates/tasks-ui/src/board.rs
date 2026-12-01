@@ -485,10 +485,11 @@ impl TaskBoard {
         VirtualStack::new(
             SharedString::from(format!("{id}-stack")),
             n,
-            move |i, _, _, cx| {
+            move |i, _, window, cx| {
                 let t = &tasks[i];
                 built.set(built.get() + 1);
                 Self::card_slot(t, &ctx, &me, &rects, cx)
+                    .mb(parts::drift_fix(i, window.scale_factor(), cx))
                     .when(i + 1 < n, |el| el.pb(sp(1.5)))
                     .into_any_element()
             },
@@ -566,7 +567,7 @@ impl TaskBoard {
 
     /// The board with lanes (`LaneBoard`): the column headers on top, then each lane's header
     /// and its row of cells; a cell shows 20 cards, then "+ n more".
-    fn lane_board(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn lane_board(&self, scale: f32, cx: &mut Context<Self>) -> AnyElement {
         let col_w = theme::px(cx, Token::BoardColW);
         let columns = self.columns.clone();
         let heads = columns.iter().map(|c| {
@@ -700,9 +701,10 @@ impl TaskBoard {
                             .gap(sp(1.5))
                             .p(sp(1.))
                             .rounded(theme::px(cx, Token::RadiusMd))
-                            .children(drawn.iter().map(|t| {
+                            .children(drawn.iter().enumerate().map(|(i, t)| {
                                 self.built.set(self.built.get() + 1);
                                 Self::card_slot(t, &ctx, &me, &self.rects, cx)
+                                    .mb(parts::drift_fix(i, scale, cx))
                             }))
                             .children(more)
                             .into_any_element()
@@ -771,7 +773,7 @@ impl Render for TaskBoard {
                 )
                 .into_any_element()
         } else {
-            self.lane_board(cx)
+            self.lane_board(window.scale_factor(), cx)
         };
         let capture = self.drag_capture(window, cx);
         div()
