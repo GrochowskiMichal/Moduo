@@ -88,7 +88,7 @@ export function RunStep({ madeFor, step, count, last, trialLine, busy = false, o
           {RUN_COPY.somethingElse}
         </button>
         {last && trialLine ? (
-          <p data-slot="trial-line" className="text-xs text-muted-foreground">
+          <p data-slot="trial-line" className="text-xs text-subtle-foreground">
             {trialLine}
           </p>
         ) : null}

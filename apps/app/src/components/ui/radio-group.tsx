@@ -71,6 +71,8 @@ function RadioGroupTile({
         "transition-[background-color,border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
         // The keyboard's mark is an outline: arrow keys check the tile they
         // focus, and the selected tile's inset ring would hide a focus ring.
+        // `outline-solid` is needed: `outline-none` sets Tailwind v4's
+        // --tw-outline-style to none, and `outline-2` alone draws nothing.
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring/50",
         selected
           ? cn(SELECTED_OPTION, "hover:bg-state-selected-hover")
@@ -81,7 +83,7 @@ function RadioGroupTile({
       {...props}
     >
       <span className="text-sm font-medium text-foreground">{title}</span>
-      {line ? <span className="text-xs text-muted-foreground">{line}</span> : null}
+      {line ? <span className="text-xs text-subtle-foreground">{line}</span> : null}
     </RadioGroupPrimitive.Item>
   );
 }
