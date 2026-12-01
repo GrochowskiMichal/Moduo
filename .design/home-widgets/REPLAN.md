@@ -23,7 +23,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H30–H34 from the directions prototype (§7, "Research pass: calls"). Then step 3: the widget kit rules as calls.
+  1. Maciej answers H30–H35 from the directions prototype (§7, "Research pass: calls"). Then step 3: the widget kit rules as calls.
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -646,7 +646,7 @@ Step 1 is `research/visual-language.md`. Step 2 is `prototypes/visual-directions
 - **Paper:** words carry hierarchy. Soft borderless cards, sentence-case titles, two-line rows.
 - **Glance:** numbers carry hierarchy. No card, no title row, one huge light number per widget.
 
-All three keep today's rules: one font, the accent only on its R5 uses, no blur or glow, tokens only. Anything beyond those rules is behind the faces-only "beyond today's rules" switch.
+All three keep today's rules (one font, the accent only on its R5 uses, no blur or glow, tokens only) with one exception, call H35: the big numbers go past today's type scale. Anything else beyond the rules is behind the faces-only "beyond today's rules" switch.
 
 **H33 ★ Which direction.** Pick one, or mix by naming the axis you want from each.
 **Recommendation:** Paper as the base, with Instrument's ledger rows for dense lists (Focus at 4×2, Inbox, Team) and Glance's numbers for the ambient faces.
@@ -670,6 +670,12 @@ All three keep today's rules: one font, the accent only on its R5 uses, no blur 
 - (b) A quiet day, dusk and night hue on sky faces only, dropped in monochrome.
 
 **Recommendation: (b).** The hue carries meaning: the light outside.
+
+**H35 Display numbers.** Glance's numbers, the Numerals face and the 1×1 numbers use 64–118 px at weights 200–300. Today's type scale stops at 48 px (`--text-5xl`), and the app loads Geist only from 400 to 700 (`global.css`).
+- (a) Add a display step to the type tokens (64, 88, 120), and Geist 200 and 300 for widget numbers only.
+- (b) Cap widget numbers at 48 px and weight 400 or more.
+
+**Recommendation: (a).** It's a small, contained token addition, and it's what makes a glance readable from across the desk.
 
 **H34 Clock gains 2×2** (settles the H28 question).
 - (a) Yes: dial, stacked numerals, four zones.

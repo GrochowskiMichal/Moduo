@@ -1,10 +1,10 @@
 <title>Widget Directions</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@200..700&family=Geist+Mono:wght@300..500&family=Fraunces:opsz,wght@9..144,300..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@200..700&family=Geist+Mono:wght@300..500&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&display=swap">
 <style>
 /* Research pass step 2: three visual directions for Home widgets on one true-size 1440x900 Home,
-   then stress tests and the ambient faces. Surfaces use the real data-surface values (TH-1). */
+   then stress tests and the ambient faces. Black and Dark use the data-surface values from TH-1; Light uses the themes decision (white panels on #f3f3f3), not the token stub. */
 :root {
   color-scheme: dark;
   --page-bg: oklch(0.12 0 0);
@@ -26,6 +26,7 @@ header p { margin: 6px 0 0; color: var(--page-muted); max-width: 82ch; }
 h2.sec { margin: 16px 0 0; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 p.secp { margin: -12px 0 0; color: var(--page-muted); max-width: 82ch; font-size: 13px; }
 .ctls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; background: var(--page-bg); padding-block: 10px; }
+@media (max-width: 760px) { .ctls { position: static; } }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 31; background: var(--page-bg); }
 .ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .lbl { font-size: 11px; color: var(--page-faint); letter-spacing: 0.05em; }
@@ -142,6 +143,7 @@ button:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 1px; }
 .d-g .hero { font-weight: 250; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; line-height: 0.95; }
 .d-g .lab { font-size: 12px; color: var(--muted); }
 .d-g .kick { font-size: 12px; color: var(--subtle); }
+.surf[data-titles="off"] .kick { display: none; }
 .d-g .btnx { border: 0; background: transparent; padding: 0; color: var(--muted); }
 
 /* faces */
@@ -179,6 +181,7 @@ button:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 1px; }
   <div class="stage" id="stStress"><div class="scaler" id="scStress"></div></div>
 
   <h2 class="sec">Faces</h2>
+  <p class="secp"><b style="color:var(--page-fg);font-weight:600">One exception to "today's rules", in every direction:</b> the big numbers (64 to 118 px, weights 200 to 300) go past today's type scale, which stops at 48 px, and the app ships Geist only from 400. That's call H35.</p>
   <p class="secp">H28: Clock, Weather and Countdown get several faces each, picked in the widget's settings. The faces are the same in every direction; each direction only changes its default. Turn on "Beyond today's rules" to see what faces could do if you allow H30–H32: their own numerals, a sweeping second hand, and colour in the sky.</p>
   <div class="stage" id="stFaces"><div class="scaler" id="scFaces"></div></div>
 
@@ -211,6 +214,12 @@ button:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 1px; }
       <p><b>Recommendation: (b).</b> The hue carries meaning (light outside), not decoration, and monochrome rendering still works.</p>
     </div>
     <div class="note">
+      <h3>H35 Display numbers</h3>
+      <p>Glance's numbers, the Numerals face and every direction's 1×1 numbers go past today's type scale (it stops at 48 px) and use Geist weights the app doesn't ship (it loads 400 to 700).</p>
+      <p>(a) Add a display step to the type tokens (64, 88, 120) and Geist 200 and 300 for widget numbers only. (b) Cap widget numbers at 48 px, weight 400 or more.</p>
+      <p><b>Recommendation: (a).</b> Big, light numbers are what make a glance read from across the desk; it's a small, contained token addition.</p>
+    </div>
+    <div class="note">
       <h3>H34 Clock gains 2×2</h3>
       <p>A dial needs a square. Clock is 1×1 and 2×1 today; the Home above draws it at 2×2.</p>
       <p>(a) Clock adds 2×2 (dial, numerals stacked, four zones). (b) Clock stays 1×1 and 2×1.</p>
@@ -234,7 +243,7 @@ const S = { dir: "p", surf: "dark", titles: "on", mono: "off", beyond: "off" };
 try { Object.assign(S, JSON.parse(localStorage.getItem("hw-vd") || "{}")); } catch (e) { /* storage blocked */ }
 const save = () => { try { localStorage.setItem("hw-vd", JSON.stringify(S)); } catch (e) { /* storage blocked */ } };
 
-/* ---------- time: a simulated Monday, 1 December, from 10:35 ---------- */
+/* ---------- time: a simulated Tuesday, 1 December, from 10:35 ---------- */
 const T0 = new Date(2026, 11, 1, 10, 35, 0).getTime();
 const P0 = performance.now();
 const now = () => new Date(T0 + (performance.now() - P0));
@@ -352,11 +361,11 @@ function todayW(cols, rows) {
     const blocks = DATA.events.map((e) => `<rect x="${x(e.s) + 1}" y="20" width="${Math.max(4, x(e.e) - x(e.s) - 2)}" height="22" rx="4" fill="${e === next ? "var(--active)" : "transparent"}" stroke="var(--line)"/>`).join("");
     const svg = `<svg width="${W}" height="48" viewBox="0 0 ${W} 48">${ticks.join("")}${blocks}<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="48" stroke="var(--accent)" stroke-width="1.5"/></svg>`;
     const rowsHtml = DATA.events.map((e) => `<div class="row"><span class="col" style="width:92px;text-align:left">${clockLabel(e.s)}–${clockLabel(e.e)}</span><span class="t" style="${e.e < t ? "color:var(--subtle)" : ""}">${esc(e.t)}</span><span class="col" style="width:110px">${esc(e.w)}</span>${e === next ? `<span class="col" style="width:70px;color:var(--fg)">in ${mins} min</span>` : `<span class="col" style="width:70px"></span>`}</div>`).join("");
-    return `<div class="w-in">${title("Today", "Mon 1 Dec")}${svg}<div class="lst" style="margin-top:4px">${rowsHtml}</div></div>`;
+    return `<div class="w-in">${title("Today", "Tue 1 Dec")}${svg}<div class="lst" style="margin-top:4px">${rowsHtml}</div></div>`;
   }
   if (d === "p") {
     const list = DATA.events.map((e) => `<div class="row" style="${e.e < t ? "opacity:.55" : ""}"><span class="num" style="width:44px;flex:none;font-size:13px;color:var(--muted);padding-top:1px">${clockLabel(e.s)}</span><div class="tx"><span class="t">${esc(e.t)}</span><span class="s">${clockLabel(e.s)}–${clockLabel(e.e)}<span>${esc(e.w)}</span></span></div></div>`).join("");
-    return `<div class="w-in">${title("Today", "Monday, 1 December")}<div style="display:grid;grid-template-columns:270px 1fr;gap:24px;flex:1;min-height:0;align-items:start">
+    return `<div class="w-in">${title("Today", "Tuesday, 1 December")}<div style="display:grid;grid-template-columns:270px 1fr;gap:24px;flex:1;min-height:0;align-items:start">
       <div style="background:var(--active);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px">
         <span class="lab">Next, in ${mins} min</span>
         <div style="font-size:20px;font-weight:600;letter-spacing:-0.015em;line-height:1.2">${esc(next.t)}</div>
@@ -366,7 +375,7 @@ function todayW(cols, rows) {
       </div>
       <div class="lst">${list}</div></div></div>`;
   }
-  return `<div class="w-in" style="flex-direction:row;gap:32px"><div style="width:250px;flex:none;display:flex;flex-direction:column;justify-content:space-between"><span class="kick">Today, Monday 1 December</span><div><div class="hero" style="font-size:96px">${mins}<span style="font-size:28px;letter-spacing:0;margin-left:6px;color:var(--muted)">min</span></div><div style="font-size:17px;font-weight:300;margin-top:10px;line-height:1.3">until ${esc(next.t)}</div><div class="lab num" style="margin-top:4px">${clockLabel(next.s)}–${clockLabel(next.e)} on ${esc(next.w)}</div></div></div>
+  return `<div class="w-in" style="flex-direction:row;gap:32px"><div style="width:250px;flex:none;display:flex;flex-direction:column;justify-content:space-between"><span class="kick">Today, Tuesday 1 December</span><div><div class="hero" style="font-size:96px">${mins}<span style="font-size:28px;letter-spacing:0;margin-left:6px;color:var(--muted)">min</span></div><div style="font-size:17px;font-weight:300;margin-top:10px;line-height:1.3">until ${esc(next.t)}</div><div class="lab num" style="margin-top:4px">${clockLabel(next.s)}–${clockLabel(next.e)} on ${esc(next.w)}</div></div></div>
     <div class="lst" style="justify-content:center">${DATA.events.map((e) => `<div class="row" style="height:34px;${e.e < t ? "color:var(--subtle)" : ""}"><span class="num" style="width:46px;flex:none;color:${e === next ? "var(--accent)" : "var(--subtle)"}">${clockLabel(e.s)}</span><span class="t" style="font-size:14px">${esc(e.t)}</span></div>`).join("")}</div></div>`;
 }
 
@@ -374,23 +383,23 @@ function hubW(cols, rows) {
   const d = S.dir, pct = 62;
   const pie = (r, sw) => { const C = 2 * Math.PI * r; return `<svg width="${2 * r + sw}" height="${2 * r + sw}" viewBox="0 0 ${2 * r + sw} ${2 * r + sw}"><circle cx="${r + sw / 2}" cy="${r + sw / 2}" r="${r}" fill="none" stroke="var(--fill)" stroke-width="${sw}"/><circle cx="${r + sw / 2}" cy="${r + sw / 2}" r="${r}" fill="none" stroke="var(--fg)" stroke-width="${sw}" stroke-dasharray="${C * pct / 100} ${C}" transform="rotate(-90 ${r + sw / 2} ${r + sw / 2})" stroke-linecap="butt"/></svg>`; };
   const items = [
-    { ic: I.cal, t: "Northwind check-in", m: "Thu 15:30" },
+    { ic: I.cal, t: "Northwind check-in", m: "Today 15:30" },
     { ic: I.mail, t: "Jonas: the revised scope looks good", m: "09:12" },
     { ic: I.chat, t: "#northwind: 2 new messages", m: "10:20" },
     { ic: I.check, t: "Send Northwind the revised scope", m: "Today" },
   ];
   if (d === "i") {
-    const led = [["Milestone", "Website relaunch"], ["Progress", `${pct}%`], ["Due", "Fri 12 Dec"], ["Open tasks", "5"], ["Waiting on", "1"]];
+    const led = [["Milestone", "Website relaunch"], ["Progress", `${pct}%`], ["Due", "Fri 11 Dec"], ["Open tasks", "5"], ["Waiting on", "1"]];
     return `<div class="w-in">${title("Northwind", "Client")}<div style="display:grid;grid-template-columns:230px 1fr;gap:24px;flex:1;min-height:0">
       <div class="lst">${led.map(([k, v], i) => `<div class="row"><span class="lab" style="flex:1">${k}</span><span class="col" style="color:var(--fg)">${v}</span></div>${i === 1 ? `<div style="height:4px;background:var(--fill);border-radius:2px;margin:2px 0 6px"><div style="width:${pct}%;height:100%;background:var(--fg);border-radius:2px"></div></div>` : ""}`).join("")}</div>
       <div class="lst">${items.map((x) => `<div class="row"><span style="width:14px;height:14px;color:var(--subtle);flex:none;display:grid">${x.ic}</span><span class="t">${esc(x.t)}</span><span class="col">${esc(x.m)}</span></div>`).join("")}</div></div></div>`;
   }
   if (d === "p") {
     return `<div class="w-in">${title("Northwind", "Client")}<div style="display:grid;grid-template-columns:240px 1fr;gap:24px;flex:1;min-height:0">
-      <div style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;gap:14px;align-items:center">${pie(26, 7)}<div><div class="hero" style="font-size:30px">${pct}%</div><div class="lab">Website relaunch</div></div></div><div class="lab">Due Fri 12 December. 5 open tasks, 1 waiting on Jonas.</div></div>
+      <div style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;gap:14px;align-items:center">${pie(26, 7)}<div><div class="hero" style="font-size:30px">${pct}%</div><div class="lab">Website relaunch</div></div></div><div class="lab">Due Fri 11 December. 5 open tasks, 1 waiting on Jonas.</div></div>
       <div class="lst">${items.map((x) => `<div class="row"><span style="width:16px;height:16px;color:var(--muted);flex:none;display:grid;margin-top:2px">${x.ic}</span><div class="tx"><span class="t">${esc(x.t)}</span><span class="s">${esc(x.m)}</span></div></div>`).join("")}</div></div></div>`;
   }
-  return `<div class="w-in" style="flex-direction:row;gap:32px"><div style="width:250px;flex:none;display:flex;flex-direction:column;justify-content:space-between"><span class="kick">Northwind</span><div><div class="hero" style="font-size:96px">${pct}<span style="font-size:36px;color:var(--muted)">%</span></div><div style="font-size:17px;font-weight:300;margin-top:10px">of the website relaunch</div><div class="lab" style="margin-top:4px">due Fri 12 December</div></div></div>
+  return `<div class="w-in" style="flex-direction:row;gap:32px"><div style="width:250px;flex:none;display:flex;flex-direction:column;justify-content:space-between"><span class="kick">Northwind</span><div><div class="hero" style="font-size:96px">${pct}<span style="font-size:36px;color:var(--muted)">%</span></div><div style="font-size:17px;font-weight:300;margin-top:10px">of the website relaunch</div><div class="lab" style="margin-top:4px">due Fri 11 December</div></div></div>
     <div class="lst" style="justify-content:center">${items.map((x) => `<div class="row" style="height:36px"><span style="width:15px;height:15px;color:var(--subtle);flex:none;display:grid">${x.ic}</span><span class="t" style="font-size:14px">${esc(x.t)}</span><span class="m">${esc(x.m)}</span></div>`).join("")}</div></div>`;
 }
 
@@ -445,7 +454,7 @@ function clockFace(kind, cols, rows) {
   if (kind === "numerals") {
     const fsz = rows > 1 ? 118 : 64;
     const sty = S.beyond === "on" ? `font-family:Fraunces,Georgia,serif;font-weight:300;font-style:italic;letter-spacing:-0.03em` : `font-weight:200;letter-spacing:-0.05em`;
-    return `<div class="face" style="justify-content:space-between"><div style="font-size:${fsz}px;line-height:0.84;${sty};font-variant-numeric:tabular-nums">${pad(d.getHours())}<br>${pad(d.getMinutes())}</div><span class="lab">${cols > 1 ? "Monday 1 December, Warsaw" : "Mon 1 Dec"}</span></div>`;
+    return `<div class="face" style="justify-content:space-between"><div style="font-size:${fsz}px;line-height:0.84;${sty};font-variant-numeric:tabular-nums">${pad(d.getHours())}<br>${pad(d.getMinutes())}</div><span class="lab">${cols > 1 ? "Tuesday 1 December, Warsaw" : "Tue 1 Dec"}</span></div>`;
   }
   if (kind === "day") {
     const sr = `Sunset ${clockLabel(SUNSET)}`;
@@ -480,7 +489,7 @@ function weatherFace(kind, cols, rows) {
 }
 function countdownFace(kind, cols) {
   const days = 12, total = 30, fc = fontCls();
-  if (kind === "number") return `<div class="face" style="justify-content:space-between"><span class="lab">Lisbon trip</span><div><div class="hero ${fc}" style="font-size:${cols > 1 ? 88 : 72}px;font-weight:${S.dir === "g" || S.beyond === "on" ? 250 : 500}">${days}</div><div class="lab" style="margin-top:4px">days${cols > 1 ? ", Sat 13 December" : ""}</div></div></div>`;
+  if (kind === "number") return `<div class="face" style="justify-content:space-between"><span class="lab">Lisbon trip</span><div><div class="hero ${fc}" style="font-size:${cols > 1 ? 88 : 72}px;font-weight:${S.dir === "g" || S.beyond === "on" ? 250 : 500}">${days}</div><div class="lab" style="margin-top:4px">days${cols > 1 ? ", Sun 13 December" : ""}</div></div></div>`;
   if (kind === "dots") {
     const per = cols > 1 ? 15 : 6, gap = cols > 1 ? 18 : 19;
     let dots = "";
