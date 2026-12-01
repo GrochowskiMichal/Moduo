@@ -163,7 +163,13 @@ export function EmailStep({
                 onChange={(e) => onEmailChange(e.target.value)}
               />
               {line ? (
-                <p id={lineId} data-slot="auth-field-line" className="text-xs text-foreground">
+                <p
+                  id={lineId}
+                  data-slot="auth-field-line"
+                  // S1 and S8 are read out when they appear; S7's wait is said once, below.
+                  role={emailError || !limited ? "alert" : undefined}
+                  className="text-xs text-foreground"
+                >
                   {line}
                 </p>
               ) : null}

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { useContext } from "react";
 import { expect, fireEvent, userEvent, within } from "storybook/test";
 
+import { resetPublicConfigForTests } from "@/lib/public-config";
 import type { ModuoRuntime, OtpSendError } from "@/lib/runtime";
 import { AuthContext } from "@/providers/auth-provider";
 
@@ -157,9 +158,18 @@ export const S6OnTheList: Story = {
   args: { answer: refused({ message: "invite_only", status: 403 }) },
   beforeEach: () => {
     const real = window.fetch;
+    const config = window.__MODUO_CONFIG__;
+    // A project to post to (Storybook has none), answered by the stub below.
+    window.__MODUO_CONFIG__ = {
+      supabaseUrl: "https://example.supabase.co",
+      supabasePublishableKey: "story",
+    };
+    resetPublicConfigForTests();
     window.fetch = (async () => Response.json({ success: true })) as typeof fetch;
     return () => {
       window.fetch = real;
+      window.__MODUO_CONFIG__ = config;
+      resetPublicConfigForTests();
     };
   },
   play: async ({ canvasElement }) => {

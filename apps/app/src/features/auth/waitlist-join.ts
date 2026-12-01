@@ -9,9 +9,10 @@ import { publicConfig } from "@/lib/public-config";
 
 export type WaitlistJoinResult = "joined" | "failed";
 
-function endpoint(): string {
-  const base = publicConfig().supabaseUrl || "http://127.0.0.1:54321";
-  return `${base}/functions/v1/waitlist-join`;
+/** The function's address, or null on a build with no Supabase project (never localhost by accident). */
+function endpoint(): string | null {
+  const base = publicConfig().supabaseUrl;
+  return base ? `${base}/functions/v1/waitlist-join` : null;
 }
 
 /**
@@ -25,8 +26,10 @@ export async function joinWaitlist(
   elapsedMs: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<WaitlistJoinResult> {
+  const url = endpoint();
+  if (!url) return "failed";
   try {
-    const res = await fetchImpl(endpoint(), {
+    const res = await fetchImpl(url, {
       method: "POST",
       // Only content-type: the function's preflight allows nothing else.
       headers: { "content-type": "application/json" },

@@ -1,6 +1,18 @@
-import { describe, expect, it } from "@rstest/core";
+import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
+
+import { resetPublicConfigForTests } from "@/lib/public-config";
 
 import { joinWaitlist } from "./waitlist-join";
+
+beforeEach(() => {
+  rs.stubEnv("PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  resetPublicConfigForTests();
+});
+
+afterEach(() => {
+  rs.unstubAllEnvs();
+  resetPublicConfigForTests();
+});
 
 function fakeFetch(response: () => Response | Promise<Response>) {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -12,12 +24,20 @@ function fakeFetch(response: () => Response | Promise<Response>) {
 }
 
 describe("joinWaitlist (AO-2, S5)", () => {
+  it("fails without calling anything on a build with no Supabase project", async () => {
+    rs.stubEnv("PUBLIC_SUPABASE_URL", "");
+    resetPublicConfigForTests();
+    const { calls, impl } = fakeFetch(() => Response.json({ success: true }));
+    expect(await joinWaitlist("tom@becker.studio", 5000, impl)).toBe("failed");
+    expect(calls).toHaveLength(0);
+  });
+
   it("posts the address with the app's source, the empty honeypot and the time on screen", async () => {
     const { calls, impl } = fakeFetch(() => Response.json({ success: true }));
     expect(await joinWaitlist(" Tom@Becker.Studio ", 4321.4, impl)).toBe("joined");
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toMatch(/\/functions\/v1\/waitlist-join$/);
+    expect(calls[0]?.url).toBe("https://example.supabase.co/functions/v1/waitlist-join");
     expect(calls[0]?.init.method).toBe("POST");
     // Only content-type: waitlist-join's preflight allows nothing else.
     expect(calls[0]?.init.headers).toEqual({ "content-type": "application/json" });

@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, rs } from "@rstest/core";
+import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { PENDING_JOIN_KEY, setPendingJoin } from "@/features/workspaces/invite-join";
+import { resetPublicConfigForTests } from "@/lib/public-config";
 import type { ModuoRuntime } from "@/lib/runtime";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
 
@@ -70,6 +71,7 @@ describe("EmailAuthPanel S1 (AO-2)", () => {
       fireEvent.click(submit());
     });
     expect(lineFor(email())).toBe("Enter your email address.");
+    expect(screen.getByRole("alert").textContent).toBe("Enter your email address.");
     expect(email().getAttribute("aria-invalid")).toBe("true");
 
     fireEvent.change(email(), { target: { value: "tom@becker" } });
@@ -359,6 +361,9 @@ describe("EmailAuthPanel rate limit counts down in the button (AO-2 AC4, S7)", (
     await screen.findByRole("textbox", { name: "Email" });
     await requestCode();
     expect(lineFor(email())).toBe("We couldn't send your code. Try again in a minute.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "We couldn't send your code. Try again in a minute.",
+    );
     expect(screen.queryByText(/magic link/)).toBeNull();
     expect(submit().textContent).toBe("Try again");
 
@@ -381,9 +386,16 @@ describe("EmailAuthPanel uninvited address joins the waitlist (AO-2 AC3, S5, S6)
   }));
   let fetchSpy: ReturnType<typeof rs.spyOn> | null = null;
 
+  beforeEach(() => {
+    rs.stubEnv("PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    resetPublicConfigForTests();
+  });
+
   afterEach(() => {
     fetchSpy?.mockRestore();
     fetchSpy = null;
+    rs.unstubAllEnvs();
+    resetPublicConfigForTests();
   });
 
   function stubFetch(response: () => Response) {

@@ -7,7 +7,9 @@
 -- The function is re-created from its newest body (20261002120000), with only
 -- the source list changed; signature, grants and rate limits are unchanged, so
 -- the deployed waitlist-join keeps working before and after this applies.
--- Apply this before deploying the waitlist-join that sends `app`.
+-- Order on prod: this migration, then the waitlist-join that accepts `app` and
+-- the app's origins, then an app release that sends it. Out of order, every
+-- join from the app is refused (403 or invalid_source) and S5 says it couldn't add you.
 
 BEGIN;
 
