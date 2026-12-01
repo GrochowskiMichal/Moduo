@@ -100,6 +100,9 @@ export function calendarProposalsFromRows(rows: unknown): CalendarProposal[] {
         allDay: r.all_day === true,
         messageId: r.message_id,
         channelId: r.channel_id,
+        // Decision 14: the message names nothing, so the block carries the change.
+        reason: typeof r.reason === "string" ? r.reason : null,
+        changes: proposalFromJson(r).changes,
       },
     ];
   });
@@ -168,6 +171,7 @@ export function proposalFromJson(json: unknown): AnwProposal {
     opName,
     entityType: typeof p.entity_type === "string" ? p.entity_type : "task",
     entityId: strOrNull(p.entity_id),
+    reason: strOrNull(p.reason),
     state: normalizeAnwProposalState(p.state),
     error: strOrNull(p.error),
     changes: Object.keys(after)

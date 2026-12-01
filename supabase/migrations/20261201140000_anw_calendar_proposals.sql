@@ -17,8 +17,8 @@
 -- * anw_calendar_proposals(ws): the caller's pending proposed creates and moves
 --   with their new times, which the calendar draws as dashed blocks (AC15).
 -- Additive and re-runnable. Built on 20261201050000 (propose, apply, decide,
--- read) and 20261201090000 (anw_item_proposals). A proposed create's itemless
--- message calls chat__agent_post_gate (20261201130000) at run time.
+-- read), 20261201090000 (anw_item_proposals) and 20261201130000 (a proposed
+-- create's itemless message passes chat__agent_post_gate).
 -- Decision 14 (CTO, 2026-12-01): an event proposal's message never names the
 -- event while anyone in the D.I. channel can't see it; its person reads the
 -- details on the event's line, the dashed block and anw_proposal.
@@ -30,8 +30,10 @@ BEGIN
   IF to_regprocedure('public.anw_op_propose(uuid, text, jsonb, text)') IS NULL
      OR to_regprocedure('public.anw__proposal_decide(uuid, text, uuid, uuid)') IS NULL
      OR to_regprocedure('public.calendar_op_event_occurrence_update(uuid, uuid, timestamptz, jsonb)') IS NULL
-     OR to_regprocedure('public.chat__key_actor(text)') IS NULL THEN
-    RAISE EXCEPTION 'ANW-8, ANW-11 and CALR-11 (20261201050000, 20261201060000, 20261028170000) are not applied; apply them first.';
+     OR to_regprocedure('public.chat__key_actor(text)') IS NULL
+     OR to_regprocedure('public.anw_item_proposals(uuid, text, uuid)') IS NULL
+     OR to_regprocedure('public.chat__agent_post_gate(uuid, uuid, boolean)') IS NULL THEN
+    RAISE EXCEPTION 'ANW-8, ANW-9, ANW-11, the room gates or CALR-11 (20261201050000, 20261201090000, 20261201060000, 20261201130000, 20261028170000) are not applied; apply them first.';
   END IF;
 END;
 $guard$;
@@ -229,6 +231,11 @@ BEGIN
     END IF;
     -- Times that can't be read are refused now, not at the approving reply.
     PERFORM (v_patch ->> 'startsAt')::timestamptz, (v_patch ->> 'endsAt')::timestamptz;
+    -- So are flags that aren't true or false (the calendar's read casts them).
+    IF coalesce(jsonb_typeof(v_patch -> 'allDay'), 'boolean') <> 'boolean'
+       OR coalesce(jsonb_typeof(v_patch -> 'isPrivate'), 'boolean') <> 'boolean' THEN
+      RAISE EXCEPTION 'allDay and isPrivate are true or false.' USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   IF p_op_name = 'calendar_op_event_create' THEN
@@ -239,6 +246,10 @@ BEGIN
     v_ends := (v_args ->> 'p_ends_at')::timestamptz;
     IF v_starts IS NULL OR v_ends IS NULL OR v_ends <= v_starts THEN
       RAISE EXCEPTION 'A proposed event needs a valid time range.' USING ERRCODE = '22023';
+    END IF;
+    IF coalesce(jsonb_typeof(v_args -> 'p_all_day'), 'boolean') NOT IN ('boolean', 'null')
+       OR coalesce(jsonb_typeof(v_args -> 'p_is_private'), 'boolean') NOT IN ('boolean', 'null') THEN
+      RAISE EXCEPTION 'p_all_day and p_is_private are true or false.' USING ERRCODE = '22023';
     END IF;
     -- Every field it is made with is shown, by the patch's names.
     SELECT coalesce(jsonb_object_agg(CASE x.k WHEN 'p_title' THEN 'title' WHEN 'p_starts_at' THEN 'startsAt'
@@ -318,8 +329,18 @@ BEGIN
        AND CASE WHEN e.id IS NULL THEN u.user_id <> p_di.principal_id
                 ELSE NOT coalesce(public.can_access('event', e.id, 'view', u.user_id), false) END);
   IF v_hidden THEN
-    v_what := CASE WHEN e.id IS NULL THEN 'a new event on their calendar (a dashed block there until decided)'
-                   ELSE 'a change to an event not everyone here can see; open it to read the details' END;
+    -- The verb stays (it names nothing): a delete never reads as an edit.
+    v_what := CASE
+      WHEN e.id IS NULL THEN 'a new event on their calendar (a dashed block there until decided)'
+      WHEN p_op_name = 'calendar_op_event_delete'
+        THEN 'deleting an event not everyone here can see'
+             || CASE WHEN e.recurrence_rule IS NOT NULL THEN ', every occurrence' ELSE '' END
+             || '; its person reads the details on the event'
+      WHEN p_op_name = 'calendar_op_event_occurrence_delete'
+        THEN 'deleting one occurrence of an event not everyone here can see; its person reads the details on the event'
+      WHEN p_op_name = 'calendar_op_event_occurrence_update'
+        THEN 'a change to one occurrence of an event not everyone here can see; its person reads the details on the event'
+      ELSE 'a change to an event not everyone here can see; its person reads the details on the event' END;
     v_after := '{}'::jsonb;
     v_before := '{}'::jsonb;
   END IF;
@@ -888,10 +909,12 @@ REVOKE ALL ON FUNCTION public.anw_item_proposals(uuid, text, uuid) FROM PUBLIC, 
 GRANT EXECUTE ON FUNCTION public.anw_item_proposals(uuid, text, uuid) TO authenticated, service_role;
 
 -- AC15: the caller's pending proposed new and moved events, with the times
--- they'd have, for the calendar's dashed blocks. Only the caller's own D.I.'s
--- proposals on the caller's own events: one person's calendar. A move is an
--- edit of the times (of the event, or of one occurrence). Read-only; empty
--- when ANW is off or Calendar is none.
+-- they'd have, for the calendar's dashed blocks, and what each proposes (op,
+-- arguments, before, reason: decision 14 keeps them out of the D.I. channel's
+-- message, so the block shows them). Only the caller's own D.I.'s proposals
+-- on the caller's own events: one person's calendar. A move is an edit of the
+-- times (of the event, or of one occurrence). Read-only; empty when Calendar
+-- is none; anw__guard refuses while ANW is off.
 CREATE OR REPLACE FUNCTION public.anw_calendar_proposals(p_workspace_id uuid)
   RETURNS jsonb
   LANGUAGE plpgsql
@@ -920,6 +943,10 @@ BEGIN
              'all_day', x.all_day,
              'message_id', x.message_id,
              'channel_id', x.channel_id,
+             'op_name', x.op_name,
+             'args', x.args - '__before',
+             'before', coalesce(x.args -> '__before', '{}'::jsonb),
+             'reason', x.reason,
              'created_at', x.created_at)
            ORDER BY x.starts_at, x.id)
       FROM (
@@ -933,7 +960,7 @@ BEGIN
                         o.o_ends, e.end_time) AS ends_at,
                coalesce((p.args ->> 'p_all_day')::boolean, (p.args #>> '{p_patch,allDay}')::boolean,
                         (o.o_event ->> 'all_day')::boolean, e.all_day, false) AS all_day,
-               p.message_id, m.channel_id, p.created_at
+               p.message_id, m.channel_id, p.op_name, p.args, p.reason, p.created_at
           FROM public.anw_proposals p
           JOIN public.delegated_identities d ON d.id = p.di_id AND d.principal_id = v_me
           JOIN public.chat_messages m ON m.id = p.message_id AND m.deleted_at IS NULL
@@ -946,6 +973,7 @@ BEGIN
                 OR (p.op_name IN ('calendar_op_event_update', 'calendar_op_event_occurrence_update')
                     AND (p.args -> 'p_patch') ?| ARRAY['startsAt', 'endsAt', 'allDay']
                     AND e.id IS NOT NULL AND e.deleted_at IS NULL AND e.owner_id = v_me))
+         ORDER BY p.created_at DESC
          LIMIT 200
       ) x
      WHERE x.starts_at IS NOT NULL AND x.ends_at IS NOT NULL), '[]'::jsonb);

@@ -3,12 +3,16 @@
  * AC15): a dashed block at the times it would have, until the proposal is
  * decided. Clicking it opens its approval message in the D.I. channel; it
  * never accepts drag, and a press on it never reaches the grid's gestures.
- * All-day proposals aren't drawn here (the timed grid only).
+ * Hovering or focusing it previews what is proposed and why: decision 14
+ * keeps those out of the D.I. channel's message, and this calendar is only
+ * its person's. All-day proposals aren't drawn here (the timed grid only).
  */
 
 import { createContext, useContext } from "react";
 
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "../../../components/ui/hover-card";
 import type { CalendarProposal } from "../../../lib/runtime.types.anw";
+import { ProposalChanges } from "../../anw/approval-message";
 import { openProposalMessage } from "../../anw/item-waiting-line";
 import { type DayGeometry, GRID_LAYER, wallMinuteOf } from "../grid-layout";
 import { gridY } from "./grid-units";
@@ -41,7 +45,8 @@ export function ProposalBlocks({ geom }: { geom: DayGeometry }) {
         const title = p.title || "New event";
         const when = `${formatTimeOfDay(p.startMs)} – ${formatTimeOfDay(p.endMs)}`;
         const what = p.kind === "create" ? "proposes" : "proposes moving";
-        return (
+        const changes = p.changes ?? [];
+        const block = (
           <button
             key={p.id}
             type="button"
@@ -59,7 +64,8 @@ export function ProposalBlocks({ geom }: { geom: DayGeometry }) {
             style={{
               top: gridY(top),
               height: `max(${gridY(Math.max(bottom - top, 15))}, 1.125rem)`,
-              zIndex: GRID_LAYER.pending,
+              // Over the cards, under the now line; the cards keep their left third.
+              zIndex: GRID_LAYER.overflow,
             }}
           >
             <span className="block w-full truncate text-2xs text-foreground">
@@ -73,6 +79,27 @@ export function ProposalBlocks({ geom }: { geom: DayGeometry }) {
               {p.diName} {what}
             </span>
           </button>
+        );
+        if (changes.length === 0 && !p.reason) return block;
+        return (
+          <HoverCard key={p.id}>
+            <HoverCardTrigger asChild>{block}</HoverCardTrigger>
+            <HoverCardContent className="flex flex-col gap-1.5">
+              <p className="text-sm font-medium text-foreground">
+                {p.diName} {what}
+              </p>
+              {p.reason ? (
+                <p className="text-sm break-words text-muted-foreground">
+                  <span className="text-subtle-foreground">Why: </span>
+                  {p.reason}
+                </p>
+              ) : null}
+              <ProposalChanges
+                className="text-xs"
+                changes={changes.map((c) => ({ ...c, hasBefore: p.kind === "move" }))}
+              />
+            </HoverCardContent>
+          </HoverCard>
         );
       })}
     </>

@@ -11,6 +11,7 @@ import {
   ANW_LEASE_ENTITY_TYPES,
   ANW_MESSAGE_TYPES,
   ANW_PROPOSABLE_OPS,
+  ANW_PROPOSAL_ENTITY_TYPES,
   ANW_PROPOSAL_STATES,
   ANW_QUESTION_STATES,
   ANW_REF_TYPES,
@@ -30,7 +31,7 @@ describe("ANW drift guards", () => {
   });
 
   it("proposal vocabularies match their CHECKs (ANW-8)", () => {
-    const sql = ["20261201050000_anw_proposals.sql", "20261201120000_anw_calendar_proposals.sql"]
+    const sql = ["20261201050000_anw_proposals.sql", "20261201140000_anw_calendar_proposals.sql"]
       .map((f) => readFileSync(resolve(MIGRATIONS_DIR, f), "utf8"))
       .join("\n");
     // ANW-10 re-cuts the op CHECK; the states stay in ANW-8's file.
@@ -48,6 +49,7 @@ describe("ANW drift guards", () => {
       "calendar_op_event_occurrence_delete",
     ]);
     expect(sql).toContain(`op_name IN (${q(ANW_PROPOSABLE_OPS)})`);
+    expect(sql).toContain(`entity_type IN (${q(ANW_PROPOSAL_ENTITY_TYPES)})`);
     expect(sql).toContain(`state IN (${q(ANW_PROPOSAL_STATES)})`);
     expect(sql).toContain(`anw_state IN (${q(ANW_PROPOSAL_STATES)})`);
   });

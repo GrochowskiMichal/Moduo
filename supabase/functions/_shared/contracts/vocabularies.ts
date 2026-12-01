@@ -1207,7 +1207,7 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
  * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
  * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
  * branch of anw__apply; ANW-10 adds the calendar ops (CHECK re-cut in
- * 20261201120000).
+ * 20261201140000).
  */
 export const ANW_PROPOSABLE_OPS = [
   "tasks_op_create_with",
@@ -1232,6 +1232,16 @@ export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposa
 /** Lax read: an op this build doesn't know is not proposable. */
 export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
   return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * What a proposal changes (ANW-10; anw_proposals.entity_type CHECK in
+ * 20261201140000): a task, or a calendar event for the calendar ops.
+ */
+export const ANW_PROPOSAL_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwProposalEntityType = (typeof ANW_PROPOSAL_ENTITY_TYPES)[number];
+export function isAnwProposalEntityType(value: unknown): value is AnwProposalEntityType {
+  return typeof value === "string" && (ANW_PROPOSAL_ENTITY_TYPES as readonly string[]).includes(value);
 }
 
 /**

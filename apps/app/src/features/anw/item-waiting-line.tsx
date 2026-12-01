@@ -119,10 +119,25 @@ export function ItemWaitingLine({
       <span className="shrink-0 text-subtle-foreground">· Open</span>
     </button>
   );
-  if (!detail || detail.changes.length === 0) return line;
+  // A delete changes no field: say what it does (decision 14 keeps it out of the message).
+  const deletes = detail?.opName.endsWith("_delete") ?? false;
+  if (!detail || (detail.changes.length === 0 && !deletes && !detail.reason)) return line;
   return (
     <div data-slot="item-waiting" className={cn("flex min-w-0 flex-col gap-1", className)}>
       {line}
+      {detail.reason ? (
+        <p className="pl-5 text-xs break-words text-muted-foreground">
+          <span className="text-subtle-foreground">Why: </span>
+          {detail.reason}
+        </p>
+      ) : null}
+      {deletes ? (
+        <p className="pl-5 text-xs text-foreground">
+          {detail.opName.includes("occurrence")
+            ? "Deletes this occurrence"
+            : `Deletes this ${entityType === "event" ? "event" : "task"}`}
+        </p>
+      ) : null}
       <ProposalChanges
         className="pl-5 text-xs"
         nameOf={nameOf}

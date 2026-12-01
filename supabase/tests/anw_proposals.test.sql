@@ -400,7 +400,8 @@ BEGIN
       AND m.topic_type = 'event' AND m.topic_id = test.id('E1'),
     'calendar: the move''s message keeps the event private (decision 14)', m.body);
   v := test.value_as('M', format('SELECT public.anw_proposal(%L, %L)::text', test.id('W'), p_move));
-  PERFORM test.ok(v LIKE '%startsAt%' AND v LIKE '%Design review%' OR (v LIKE '%startsAt%' AND v::jsonb ? 'id'),
+  PERFORM test.ok(CASE WHEN v LIKE '{%' THEN (v::jsonb #> '{args,p_patch}') ? 'startsAt' AND (v::jsonb -> 'before') ? 'startsAt'
+                       ELSE false END,
     'calendar: M reads the move''s before → after through anw_proposal', v);
 
   -- One occurrence of a repeat proposes the occurrence form.
@@ -413,6 +414,13 @@ BEGIN
     test.id('W'), jsonb_build_object('p_event_id', test.id('E3'))));
   PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'calendar: the D.I. proposes a delete', v);
   p_del := v::uuid;
+  PERFORM test.ok((SELECT body_text FROM public.chat_messages
+                    WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p_del))
+                  LIKE '%deleting an event not everyone here can see%',
+    'calendar: a private delete still says it deletes');
+  v := test.key_val('KC', format($q$SELECT (public.anw_op_propose(%L, 'calendar_op_event_update', %L::jsonb, 'x')) ->> 'id'$q$,
+    test.id('W'), jsonb_build_object('p_event_id', test.id('E1'), 'p_patch', jsonb_build_object('allDay', 'x'))));
+  PERFORM test.ok(v LIKE '22023 %', 'calendar: a flag that isn''t true or false is refused', v);
 
   -- AC15's read: M's calendar gets the pending create and moves, N's nothing.
   v_list := test.value_as('M', format('SELECT public.anw_calendar_proposals(%L)::text', test.id('W')))::jsonb;
@@ -424,7 +432,9 @@ BEGIN
                   AND x ->> 'message_id' IS NOT NULL AND x ->> 'channel_id' = test.room()::text
                   AND x ->> 'title' = 'Design review')
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_list) x WHERE x ->> 'id' = p_create::text
-                  AND x ->> 'title' = 'Prep block' AND x ->> 'kind' = 'create'),
+                  AND x ->> 'title' = 'Prep block' AND x ->> 'kind' = 'create'
+                  AND x ->> 'reason' = 'Prep time' AND x ->> 'op_name' = 'calendar_op_event_create'
+                  AND x #>> '{args,p_title}' = 'Prep block'),
     'calendar: the person''s calendar reads the pending create and moves with their new times', v_list::text);
   v := test.value_as('N', format('SELECT jsonb_array_length(public.anw_calendar_proposals(%L))::text', test.id('W')));
   PERFORM test.ok(v = '0', 'calendar: another member''s calendar shows none of them', v);

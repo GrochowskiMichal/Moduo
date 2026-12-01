@@ -51,8 +51,10 @@ export type AnwProposal = {
   id: string;
   opName: string;
   entityType: string;
-  /** Null for a proposed new task. */
+  /** Null for a proposed new task or event. */
   entityId: string | null;
+  /** Why, in the D.I.'s words. */
+  reason?: string | null;
   state: AnwProposalState;
   /** Why nothing was applied (stale, cancelled, failed), in the server's words. */
   error: string | null;
@@ -78,6 +80,10 @@ export type CalendarProposal = {
   allDay: boolean;
   messageId: string;
   channelId: string;
+  /** Why, in the D.I.'s words (the D.I. channel's message leaves it out: decision 14). */
+  reason?: string | null;
+  /** Each proposed field, before (a move) and after, raw as `AnwProposal.changes`. */
+  changes?: { field: string; before: unknown; after: unknown }[];
 };
 
 /** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
