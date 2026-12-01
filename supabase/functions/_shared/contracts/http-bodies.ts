@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { parseOrStructured } from "./errors.ts";
 import { httpUrl, nonEmptyString } from "./primitives.ts";
-import { integrationProviderSchema, waitlistSourceSchema } from "./vocabularies.ts";
+import { integrationProviderSchema, madeForSchema, waitlistSourceSchema } from "./vocabularies.ts";
 
 export const emailBodySchema = z.object({
   email: z.email(),
@@ -28,6 +28,15 @@ export const waitlistJoinBodySchema = z.object({
   website: z.string().max(200).optional(),
   elapsedMs: z.number().int().nonnegative().optional(),
   updates: z.boolean().optional(),
+});
+
+/**
+ * start-trial (AO-S1): who the workspace is for picks the trial's plan
+ * (solo → Pro, duo → Duo, team → Team). An empty body is today's app calling
+ * at first sign-in: it reads as solo.
+ */
+export const startTrialBodySchema = z.object({
+  madeFor: madeForSchema.optional(),
 });
 
 export const createPortalSessionBodySchema = z.object({
