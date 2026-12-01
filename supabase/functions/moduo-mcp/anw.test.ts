@@ -8,7 +8,7 @@ import { describe, expect, it, rs } from "@rstest/core";
 rs.mock("https://esm.sh/rrule@2.8.1?target=deno", () => ({ RRule: class {} }));
 
 import { anwConnectorModule } from "./modules/anw.ts";
-import { connectorModules, type KeyContext, type ToolDef, toolAllowed, toolRefusal, toolsForKey } from "./registry.ts";
+import { connectorModules, findTool, type KeyContext, type ToolDef, toolAllowed, toolRefusal, toolsForKey } from "./registry.ts";
 import { answerMessage, authenticate, handleMcpRequest } from "./server.ts";
 import { callOp } from "./tasks-helpers.ts";
 import { callThroughSdk, listThroughSdk } from "./through-sdk.ts";
@@ -542,6 +542,70 @@ describe("Pencil turns task writes into proposals (ANW-8, AC5, AC12)", () => {
     ]);
     expect(out).toMatchObject({ proposed: true, proposal_id: "prop-1", state: "pending", message_id: "msg-1" });
     expect(String(out.note)).toContain("Mike");
+  });
+
+  it("a Pencil D.I.'s calendar write becomes a proposal (ANW-10)", async () => {
+    const EVENT = "55555555-5555-4555-8555-555555555555";
+    const calPencil = (features: string[]): KeyContext =>
+      ({
+        ...key(features),
+        scopes: { ...key(features).scopes, tasks: "view", calendar: "view" },
+        di: {
+          id: "di-1",
+          name: "D.I. Mike",
+          person: "Mike",
+          state: "active",
+          mandate: { tasks: "watch", calendar: "pencil", notes: "watch", contacts: "watch", chat: "act" },
+        },
+      }) as KeyContext;
+    // Listed: the event writes and anw_propose; not while ANW is off.
+    const names = toolsForKey(calPencil(["anw"])).map((t) => t.name);
+    for (const t of ["calendar_create_event", "calendar_update_event", "calendar_delete_event", "anw_propose", "anw_proposal_status"]) {
+      expect(names).toContain(t);
+    }
+    expect(names).not.toContain("tasks_assign");
+    expect(toolsForKey(calPencil([])).map((t) => t.name)).not.toContain("calendar_update_event");
+
+    // Each write's resolved arguments go to anw_op_propose; the op is never called.
+    const calls: Array<{ fn: string; args: Row }> = [];
+    const db = {
+      rpc: (fn: string, args: Row) => {
+        calls.push({ fn, args });
+        if (fn === "anw_op_propose") {
+          return Promise.resolve({ data: { id: "prop-2", state: "pending", message_id: "msg-2" }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { code: "XX000", message: `unexpected ${fn}` } });
+      },
+    } as never;
+    const ctx = { key: calPencil(["anw"]), db };
+    const tool = (name: string) => findTool(name)!.tool;
+    const moved = (await tool("calendar_update_event").handler(
+      { event_id: EVENT, starts_at: "2026-12-03T14:00:00Z", ends_at: "2026-12-03T15:00:00Z" },
+      ctx,
+    )) as Row;
+    await tool("calendar_create_event").handler(
+      { title: "Prep", starts_at: "2026-12-03T09:00:00Z", ends_at: "2026-12-03T10:00:00Z" },
+      ctx,
+    );
+    await tool("calendar_delete_event").handler({ event_id: EVENT }, ctx);
+    expect(calls.map((c) => [c.fn, c.args.p_op_name])).toEqual([
+      ["anw_op_propose", "calendar_op_event_update"],
+      ["anw_op_propose", "calendar_op_event_create"],
+      ["anw_op_propose", "calendar_op_event_delete"],
+    ]);
+    expect(calls[0]!.args.p_args).toEqual({
+      p_event_id: EVENT,
+      p_patch: { startsAt: "2026-12-03T14:00:00Z", endsAt: "2026-12-03T15:00:00Z" },
+    });
+    expect(calls[1]!.args.p_args).toMatchObject({ p_title: "Prep", p_starts_at: "2026-12-03T09:00:00Z" });
+    expect(moved).toMatchObject({ proposed: true, proposal_id: "prop-2", state: "pending" });
+    expect(String(moved.note)).toContain("dashed block");
+
+    // A Pencil for Tasks only: an event write is still the op.
+    calls.length = 0;
+    await expect(
+      callOp({ key: pencil(["anw"]), db } as never, "calendar_op_event_delete", { p_event_id: EVENT }),
+    ).rejects.toThrow("unexpected calendar_op_event_delete");
   });
 
   it("an op that can't be proposed is still the op (and the database refuses it under Pencil)", async () => {
