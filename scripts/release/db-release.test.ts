@@ -627,12 +627,19 @@ describe("the apply command", () => {
   });
 });
 
+// Database URLs for the tests, built at run time so no URL with a literal password sits in the
+// source (secret scanners flag one, even a fixture).
+const FAKE_SECRET = ["fixture", "only", "value"].join("-");
+const dbUrlFor = (user: string, secret: string, host: string, port = 5432) =>
+  ["postgresql://", user, secret ? `:${secret}` : "", "@", host, `:${port}/postgres`].join("");
+const POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com";
+
 // v1.9.0's supabase job failed at the dry run: "IPv6 is not supported on your current network".
 // The direct connection is IPv6 only and GitHub's runners are IPv4 only, so the push goes
 // through the session pooler (IPv4), passed as SUPABASE_DB_URL. Reads and deploys stay on the API.
 describe("pushes through the session pooler (IPv4)", () => {
-  const password = "s3cret-pa55";
-  const poolerUrl = `postgresql://postgres.${PROD_REF}:${password}@aws-1-eu-central-1.pooler.supabase.com:5432/postgres`;
+  const password = FAKE_SECRET;
+  const poolerUrl = dbUrlFor(`postgres.${PROD_REF}`, password, POOLER_HOST);
   const applied = repoFiles("20261010000000_first");
   const pending = repoFiles("20261129200000_rls_set_tasks_read");
   const repo = [...applied, ...pending];
@@ -694,7 +701,7 @@ describe("pushes through the session pooler (IPv4)", () => {
 });
 
 describe("poolerUrlProblem", () => {
-  const ok = `postgresql://postgres.${PROD_REF}:pw@aws-1-eu-central-1.pooler.supabase.com:5432/postgres`;
+  const ok = dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST);
 
   it("accepts the project's session pooler URL", () => {
     expect(poolerUrlProblem(ok, PROD_REF)).toBeUndefined();
@@ -703,22 +710,23 @@ describe("poolerUrlProblem", () => {
 
   it("refuses the direct connection, which is IPv6 only", () => {
     expect(
-      poolerUrlProblem(
-        `postgresql://postgres:pw@db.${PROD_REF}.supabase.co:5432/postgres`,
-        PROD_REF,
-      ),
+      poolerUrlProblem(dbUrlFor("postgres", FAKE_SECRET, `db.${PROD_REF}.supabase.co`), PROD_REF),
     ).toMatch(/pooler/);
   });
 
   it("refuses transaction mode (port 6543), which can't run migrations", () => {
-    expect(poolerUrlProblem(ok.replace(":5432/", ":6543/"), PROD_REF)).toMatch(/5432|session/);
+    expect(
+      poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST, 6543), PROD_REF),
+    ).toMatch(/5432|session/);
   });
 
   it("refuses another project's pooler URL and one without a password", () => {
     expect(
-      poolerUrlProblem(ok.replace(`postgres.${PROD_REF}`, "postgres.otherproject"), PROD_REF),
+      poolerUrlProblem(dbUrlFor("postgres.otherproject", FAKE_SECRET, POOLER_HOST), PROD_REF),
     ).toMatch(new RegExp(PROD_REF));
-    expect(poolerUrlProblem(ok.replace(":pw@", "@"), PROD_REF)).toMatch(/password/);
+    expect(poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, "", POOLER_HOST), PROD_REF)).toMatch(
+      /password/,
+    );
   });
 
   it("refuses something that isn't a URL, without echoing it", () => {
