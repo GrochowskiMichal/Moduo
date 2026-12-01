@@ -127,6 +127,8 @@ export type ModuoRuntime = {
   anw: AnwRuntime;
   /** The desktop runner's Claude Code commands (ANW-16); desktop only. */
   diRunner?: import("./runtime.types.anw").DiRunnerPort;
+  /** Take over's terminal (ANW-17): `claude --resume` in a pty; desktop only. */
+  diTerminal?: import("./runtime.types.anw").DiTerminalPort;
   /**
    * Connective-tissue spine — the link substrate (specs/connective-tissue.md
    * block CT-1). Any entity links/attaches/relates to any other through one

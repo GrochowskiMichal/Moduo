@@ -195,6 +195,10 @@ describe("runner loop", () => {
         change = cb;
         return () => calls.push("unwatch");
       },
+      runLine: async () => null,
+      takeOver: async () => {
+        throw new Error("not in these tests");
+      },
     };
     const stop = startRunnerLoop({
       server,

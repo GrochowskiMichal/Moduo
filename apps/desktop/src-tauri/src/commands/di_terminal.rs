@@ -79,7 +79,11 @@ fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
 /// The interactive arguments: resume the session with only the Moduo connector
 /// and the same tool limits as the headless run, but no `-p` and no
 /// `dontAsk`: the person at the keyboard answers the prompts.
-pub fn take_over_args(session_id: &str, mcp_config_path: &std::path::Path, folder: Option<&std::path::Path>) -> Vec<String> {
+pub fn take_over_args(
+    session_id: &str,
+    mcp_config_path: &std::path::Path,
+    folder: Option<&std::path::Path>,
+) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "--resume".into(),
         session_id.into(),
@@ -92,7 +96,10 @@ pub fn take_over_args(session_id: &str, mcp_config_path: &std::path::Path, folde
             let dir = dir.to_string_lossy();
             let dir = dir.trim_end_matches('/');
             args.extend(["--tools".into(), "Read,Glob,Grep".into()]);
-            args.extend(["--allowedTools".into(), format!("mcp__moduo__*,Read(/{dir}/**)")]);
+            args.extend([
+                "--allowedTools".into(),
+                format!("mcp__moduo__*,Read(/{dir}/**)"),
+            ]);
             args.extend(["--add-dir".into(), dir.to_string()]);
         }
         None => {
@@ -110,7 +117,10 @@ pub fn validate(req: &TerminalRequest) -> Result<(), String> {
     }
     let ok = !req.session_id.is_empty()
         && req.session_id.len() <= 100
-        && req.session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        && req
+            .session_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if !ok {
         return Err("That isn't a session id.".into());
     }
@@ -119,7 +129,12 @@ pub fn validate(req: &TerminalRequest) -> Result<(), String> {
 
 #[cfg(unix)]
 fn set_size(fd: std::os::fd::RawFd, cols: u16, rows: u16) {
-    let ws = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+    let ws = libc::winsize {
+        ws_row: rows,
+        ws_col: cols,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
     // SAFETY: TIOCSWINSZ reads a winsize from a valid pointer on an open fd.
     unsafe {
         libc::ioctl(fd, libc::TIOCSWINSZ, &ws);
@@ -143,24 +158,55 @@ pub fn di_terminal_open<R: Runtime>(
     use super::di_runner;
 
     validate(&req)?;
-    if state.terms.lock().map_err(|e| e.to_string())?.contains_key(&req.run_id) {
+    if state
+        .terms
+        .lock()
+        .map_err(|e| e.to_string())?
+        .contains_key(&req.run_id)
+    {
         return Err("That session is already open.".into());
     }
-    let key = di_runner::runner_key(&req.di_id)?;
-    let mcp_url = di_runner::mcp_url_for(&crate::config::AppConfig::from_env().supabase_url, cfg!(debug_assertions))?;
-    let folder = if req.use_project_folder { di_runner::di_folder(&app, &req.di_id)? } else { None };
+    let key = crate::keychain::get_secret_strict(
+        di_runner::KEYCHAIN_SERVICE,
+        &di_runner::keychain_account(&req.di_id),
+    )
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "This computer has no runner key for the D.I.".to_string())?;
+    let mcp_url = di_runner::mcp_url_for(
+        &crate::config::AppConfig::from_env().supabase_url,
+        cfg!(debug_assertions),
+    )?;
+    let folder = if req.use_project_folder {
+        di_runner::stored_folder(&di_runner::folders_path(&app)?, &req.di_id)?
+    } else {
+        None
+    };
     let config = std::env::temp_dir().join(format!("moduo-di-term-{}.json", req.run_id));
     let _ = std::fs::remove_file(&config);
-    di_runner::write_private_config(&config, &di_runner::mcp_config(&mcp_url, &key, &req.wake_id).to_string())
-        .map_err(|e| format!("Couldn't write the connector config: {e}"))?;
+    di_runner::write_private(
+        &config,
+        &di_runner::mcp_config(&mcp_url, &key, &req.wake_id).to_string(),
+    )
+    .map_err(|e| format!("Couldn't write the connector config: {e}"))?;
 
     let (cols, rows) = clamp_size(req.cols, req.rows);
     let mut master_fd: libc::c_int = -1;
     let mut slave_fd: libc::c_int = -1;
-    let mut ws = libc::winsize { ws_row: rows, ws_col: cols, ws_xpixel: 0, ws_ypixel: 0 };
+    let mut ws = libc::winsize {
+        ws_row: rows,
+        ws_col: cols,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
     // SAFETY: openpty writes two fds into valid pointers; the winsize is read only.
     let rc = unsafe {
-        libc::openpty(&mut master_fd, &mut slave_fd, std::ptr::null_mut(), std::ptr::null_mut(), &mut ws)
+        libc::openpty(
+            &mut master_fd,
+            &mut slave_fd,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut ws,
+        )
     };
     if rc != 0 {
         let _ = std::fs::remove_file(&config);
@@ -170,7 +216,7 @@ pub fn di_terminal_open<R: Runtime>(
     let master = unsafe { std::fs::File::from_raw_fd(master_fd) };
     let slave = unsafe { std::fs::File::from_raw_fd(slave_fd) };
 
-    let bin = di_runner::claude_bin(req.claude_path.as_deref())?;
+    let bin = di_runner::validate_claude_path(req.claude_path.as_deref())?;
     let mut cmd = Command::new(bin);
     cmd.args(take_over_args(&req.session_id, &config, folder.as_deref()))
         .env("TERM", "xterm-256color")
@@ -201,7 +247,11 @@ pub fn di_terminal_open<R: Runtime>(
     let master_raw = master.as_raw_fd();
     state.terms.lock().map_err(|e| e.to_string())?.insert(
         req.run_id.clone(),
-        Term { master, child, config: config.clone() },
+        Term {
+            master,
+            child,
+            config: config.clone(),
+        },
     );
     let _ = master_raw;
 
@@ -214,7 +264,13 @@ pub fn di_terminal_open<R: Runtime>(
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
                     let data = base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
-                    let _ = app.emit(DATA_EVENT, DataPayload { run_id: run_id.clone(), data });
+                    let _ = app.emit(
+                        DATA_EVENT,
+                        DataPayload {
+                            run_id: run_id.clone(),
+                            data,
+                        },
+                    );
                 }
             }
         }
@@ -242,13 +298,19 @@ pub fn di_terminal_open<R: Runtime>(
 
 /// Keys typed in the panel.
 #[tauri::command]
-pub fn di_terminal_write(state: State<'_, DiTerminalState>, run_id: String, data: String) -> Result<(), String> {
+pub fn di_terminal_write(
+    state: State<'_, DiTerminalState>,
+    run_id: String,
+    data: String,
+) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::io::Write;
         let mut m = state.terms.lock().map_err(|e| e.to_string())?;
         let t = m.get_mut(&run_id).ok_or("That session isn't open.")?;
-        t.master.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+        t.master
+            .write_all(data.as_bytes())
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
     #[cfg(not(unix))]
@@ -259,7 +321,12 @@ pub fn di_terminal_write(state: State<'_, DiTerminalState>, run_id: String, data
 }
 
 #[tauri::command]
-pub fn di_terminal_resize(state: State<'_, DiTerminalState>, run_id: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn di_terminal_resize(
+    state: State<'_, DiTerminalState>,
+    run_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;
@@ -278,10 +345,17 @@ pub fn di_terminal_resize(state: State<'_, DiTerminalState>, run_id: String, col
 
 /// The panel closed: kill the session.
 #[tauri::command]
-pub fn di_terminal_close(state: State<'_, DiTerminalState>, run_id: String) -> Result<bool, String> {
+pub fn di_terminal_close(
+    state: State<'_, DiTerminalState>,
+    run_id: String,
+) -> Result<bool, String> {
     #[cfg(unix)]
     {
-        let t = state.terms.lock().map_err(|e| e.to_string())?.remove(&run_id);
+        let t = state
+            .terms
+            .lock()
+            .map_err(|e| e.to_string())?
+            .remove(&run_id);
         Ok(match t {
             Some(mut t) => {
                 let _ = t.child.kill();
@@ -329,7 +403,11 @@ mod tests {
 
     #[test]
     fn folder_reads_stay_inside_it() {
-        let args = take_over_args("s", std::path::Path::new("/tmp/c.json"), Some(std::path::Path::new("/Users/x/p/")));
+        let args = take_over_args(
+            "s",
+            std::path::Path::new("/tmp/c.json"),
+            Some(std::path::Path::new("/Users/x/p/")),
+        );
         let at = args.iter().position(|a| a == "--allowedTools").unwrap();
         assert_eq!(args[at + 1], "mcp__moduo__*,Read(//Users/x/p/**)");
     }
@@ -352,7 +430,15 @@ mod tests {
         use std::io::{Read, Write};
         use std::os::fd::FromRawFd;
         let (mut m, mut s) = (-1, -1);
-        let rc = unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+        let rc = unsafe {
+            libc::openpty(
+                &mut m,
+                &mut s,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
         assert_eq!(rc, 0);
         let mut master = unsafe { std::fs::File::from_raw_fd(m) };
         let mut slave = unsafe { std::fs::File::from_raw_fd(s) };

@@ -460,6 +460,33 @@ export const webAnw: AnwRuntime = {
     async heartbeat(diId, device) {
       await runRpc(db().rpc("anw_runner_heartbeat", { p_di_id: diId, p_device: device }));
     },
+    async runLine(runId, device) {
+      const data = await runRpc(db().rpc("anw_op_run_line", { p_run_id: runId, p_device: device }));
+      return typeof data === "string" ? data : null;
+    },
+    async takeOver(runId, device) {
+      const data = (await runRpc(
+        db().rpc("anw_op_run_take_over", { p_run_id: runId, p_device: device }),
+      )) as {
+        session_id?: unknown;
+        wake_id?: unknown;
+        di_id?: unknown;
+        use_project_folder?: unknown;
+      } | null;
+      if (
+        typeof data?.session_id !== "string" ||
+        typeof data.wake_id !== "string" ||
+        typeof data.di_id !== "string"
+      ) {
+        throw new Error("This run can't be taken over.");
+      }
+      return {
+        sessionId: data.session_id,
+        wakeId: data.wake_id,
+        diId: data.di_id,
+        useProjectFolder: data.use_project_folder === true,
+      };
+    },
     watch(diId, onChange) {
       // Realtime reads through the subscriber's RLS (the D.I.'s own person).
       // Every (re)join reports a wake: one that arrived while the feed was

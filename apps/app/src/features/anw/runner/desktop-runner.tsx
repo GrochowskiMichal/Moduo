@@ -16,6 +16,7 @@ import type {
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { readWorkspaceDis } from "../my-di";
+import { feedRunStore } from "./run-feed";
 import { startRunnerLoop } from "./runner";
 import { runnerOn, useClaudePath, useRunnerSettingsVersion } from "./runner-setting";
 
@@ -81,9 +82,11 @@ function DiLoop({
     desktop.device().then(
       (device) => {
         if (!live) return;
+        // Each run's claim and lines go to the run store too, for Watch (ANW-17).
+        const fed = feedRunStore({ server, desktop, device, claudePath });
         stop = startRunnerLoop({
-          server,
-          desktop,
+          server: fed.server,
+          desktop: fed.desktop,
           diId,
           device,
           claudePath,

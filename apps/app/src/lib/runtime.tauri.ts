@@ -17,6 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { parseSyncDescriptor } from "../features/calendar/sync";
 import { createDesktopGoogleEvents } from "./runtime.tauri.calendar-google";
 import { createTauriDiRunner } from "./runtime.tauri.di-runner";
+import { createTauriDiTerminal } from "./runtime.tauri.di-terminal";
 import { createTauriMailAccounts } from "./runtime.tauri.mail-accounts";
 import { createTauriMailCompose } from "./runtime.tauri.mail-compose";
 import { createTauriMailEngine } from "./runtime.tauri.mail-engine";
@@ -315,6 +316,8 @@ export const tauriRuntime: ModuoRuntime = {
 
   // ANW-16: Claude Code on this computer, through the di_runner commands.
   diRunner: createTauriDiRunner(),
+  // ANW-17: Take over, `claude --resume` in a pty (the di_terminal commands).
+  diTerminal: createTauriDiTerminal(),
 
   // Cloud-first: Contacts is Supabase-direct on both surfaces (contacts_op_* /
   // companies_op_* RPCs + the entities registry). Same code path as web.

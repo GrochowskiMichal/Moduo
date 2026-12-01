@@ -27,7 +27,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 pub const LINE_EVENT: &str = "di-runner://line";
 pub const EXIT_EVENT: &str = "di-runner://exit";
-const KEYCHAIN_SERVICE: &str = "app.moduo.di-runner";
+pub(crate) const KEYCHAIN_SERVICE: &str = "app.moduo.di-runner";
 const MAX_PROMPT: usize = 20_000;
 const MAX_TIMEOUT_MINUTES: u32 = 120;
 const MIN_TIMEOUT_MINUTES: u32 = 1;
@@ -138,7 +138,7 @@ pub fn find_claude(path_env: Option<&std::ffi::OsStr>, home: Option<&str>) -> Op
 }
 
 /// A path the person set for `claude`: absolute, existing, named `claude`.
-fn validate_claude_path(p: Option<&str>) -> Result<PathBuf, String> {
+pub(crate) fn validate_claude_path(p: Option<&str>) -> Result<PathBuf, String> {
     match p.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(find_claude(std::env::var_os("PATH").as_deref(), std::env::var("HOME").ok().as_deref())
             .unwrap_or_else(|| PathBuf::from("claude"))),
@@ -267,7 +267,7 @@ pub fn build_args(req: &StartRequest, mcp_config_path: &Path, folder: Option<&Pa
     args
 }
 
-fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -280,7 +280,7 @@ fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
 }
 
 /// The project folder per D.I., picked natively and kept on this computer.
-fn folders_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(crate) fn folders_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     use tauri::Manager;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("moduo");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -356,7 +356,7 @@ pub fn di_runner_clear_folder<R: Runtime>(app: AppHandle<R>, di_id: String) -> R
     Ok(())
 }
 
-fn keychain_account(di_id: &str) -> String {
+pub(crate) fn keychain_account(di_id: &str) -> String {
     format!("runner-key:{di_id}")
 }
 
@@ -527,28 +527,6 @@ pub fn di_runner_start<R: Runtime>(
         let _ = app.emit(EXIT_EVENT, ExitPayload { run_id, code, timed_out, killed, error });
     });
     Ok(())
-}
-
-/// The D.I.'s runner key from the keychain (ANW-17 Take over uses it too).
-pub fn runner_key(di_id: &str) -> Result<String, String> {
-    crate::keychain::get_secret_strict(KEYCHAIN_SERVICE, &keychain_account(di_id))
-        .map_err(|e| e.to_string())?
-        .ok_or_else(|| "This computer has no runner key for the D.I.".to_string())
-}
-
-/// The project folder picked for the D.I. on this computer (ANW-17).
-pub fn di_folder<R: Runtime>(app: &AppHandle<R>, di_id: &str) -> Result<Option<PathBuf>, String> {
-    stored_folder(&folders_path(app)?, di_id)
-}
-
-/// A private temp file for a connector config (ANW-17).
-pub fn write_private_config(path: &Path, contents: &str) -> std::io::Result<()> {
-    write_private(path, contents)
-}
-
-/// The validated `claude` binary (ANW-17).
-pub fn claude_bin(p: Option<&str>) -> Result<PathBuf, String> {
-    validate_claude_path(p)
 }
 
 /// Kills a running session (a `stop`, a pause or the switch going off).
