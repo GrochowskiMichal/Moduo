@@ -170,7 +170,9 @@ async function gatherExport(
     // ANW-14: your own D.I.s with their proposals, questions, leases and wakes.
     read("anw", async () => {
       const anw = runtime.anw;
-      if (!anw.exportData || !(await anw.isEnabled(workspaceId))) return { delegated_identities: [] };
+      if (!anw.exportData || !(await anw.isEnabled(workspaceId))) {
+        return { delegated_identities: [] };
+      }
       return anw.exportData(workspaceId);
     }),
   ]);
