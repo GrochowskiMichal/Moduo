@@ -374,8 +374,15 @@ BEGIN
   SELECT * INTO r FROM public.anw_proposals WHERE id = p_create;
   SELECT * INTO m FROM public.chat_messages WHERE id = r.message_id;
   PERFORM test.ok(r.entity_type = 'event' AND r.entity_id IS NULL AND r.state = 'pending'
-      AND m.anw_ref_type = 'proposal' AND m.body_text LIKE '%Prep block%' AND m.body LIKE '<@' || test.id('M') || '>%',
-    'calendar: the create''s message @mentions M and names the event', m.body);
+      AND m.anw_ref_type = 'proposal' AND m.body_text LIKE '%a new event on their calendar%'
+      AND m.body_text NOT LIKE '%Prep block%' AND m.body_text NOT LIKE '%Prep time%'
+      AND test.id('M') = ANY (m.mentioned_user_ids),
+    'calendar: the create''s message @mentions M and keeps the event private (decision 14)', m.body);
+  v := test.value_as('M', format('SELECT public.anw_proposal(%L, %L)::text', test.id('W'), p_create));
+  PERFORM test.ok(CASE WHEN v LIKE '{%' THEN v::jsonb #>> '{args,p_title}' = 'Prep block' ELSE false END,
+    'calendar: M reads the new event''s details through anw_proposal', v);
+  v := test.value_as('N', format('SELECT public.anw_proposal(%L, %L)::text', test.id('W'), p_create));
+  PERFORM test.ok(v LIKE '%That proposal isn''t there.%', 'calendar: another member can''t read the new event''s details', v);
   PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.calendar_events WHERE workspace_id = test.id('W') AND title = 'Prep block'),
     'calendar: nothing is created before the reply');
 
@@ -387,9 +394,14 @@ BEGIN
   p_move := v::uuid;
   SELECT * INTO r FROM public.anw_proposals WHERE id = p_move;
   SELECT * INTO m FROM public.chat_messages WHERE id = r.message_id;
-  PERFORM test.ok(r.entity_type = 'event' AND r.entity_id = test.id('E1') AND m.body_text LIKE '%Design review%'
-      AND m.body_text LIKE '%startsAt%→%' AND m.topic_type = 'event' AND m.topic_id = test.id('E1'),
-    'calendar: the move''s message shows the event and before → after', m.body);
+  PERFORM test.ok(r.entity_type = 'event' AND r.entity_id = test.id('E1')
+      AND m.body_text LIKE '%a change to an event not everyone here can see%'
+      AND m.body_text NOT LIKE '%Design review%' AND m.body_text NOT LIKE '%startsAt%'
+      AND m.topic_type = 'event' AND m.topic_id = test.id('E1'),
+    'calendar: the move''s message keeps the event private (decision 14)', m.body);
+  v := test.value_as('M', format('SELECT public.anw_proposal(%L, %L)::text', test.id('W'), p_move));
+  PERFORM test.ok(v LIKE '%startsAt%' AND v LIKE '%Design review%' OR (v LIKE '%startsAt%' AND v::jsonb ? 'id'),
+    'calendar: M reads the move''s before → after through anw_proposal', v);
 
   -- One occurrence of a repeat proposes the occurrence form.
   v := test.key_val('KC', format($q$SELECT (public.anw_op_propose(%L, 'calendar_op_event_occurrence_update', %L::jsonb, 'Just this week')) ->> 'id'$q$,
@@ -409,7 +421,10 @@ BEGIN
     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_list) x WHERE x ->> 'id' = p_del::text)
     AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_list) x WHERE x ->> 'id' = p_move::text
                   AND (x ->> 'starts_at')::timestamptz = t0 + interval '1 day' AND x ->> 'event_id' = test.id('E1')::text
-                  AND x ->> 'message_id' IS NOT NULL AND x ->> 'channel_id' = test.room()::text),
+                  AND x ->> 'message_id' IS NOT NULL AND x ->> 'channel_id' = test.room()::text
+                  AND x ->> 'title' = 'Design review')
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements(v_list) x WHERE x ->> 'id' = p_create::text
+                  AND x ->> 'title' = 'Prep block' AND x ->> 'kind' = 'create'),
     'calendar: the person''s calendar reads the pending create and moves with their new times', v_list::text);
   v := test.value_as('N', format('SELECT jsonb_array_length(public.anw_calendar_proposals(%L))::text', test.id('W')));
   PERFORM test.ok(v = '0', 'calendar: another member''s calendar shows none of them', v);

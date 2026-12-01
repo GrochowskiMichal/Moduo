@@ -17,7 +17,11 @@
 -- * anw_calendar_proposals(ws): the caller's pending proposed creates and moves
 --   with their new times, which the calendar draws as dashed blocks (AC15).
 -- Additive and re-runnable. Built on 20261201050000 (propose, apply, decide,
--- read) and 20261201090000 (anw_item_proposals).
+-- read) and 20261201090000 (anw_item_proposals). A proposed create's itemless
+-- message calls chat__agent_post_gate (20261201130000) at run time.
+-- Decision 14 (CTO, 2026-12-01): an event proposal's message never names the
+-- event while anyone in the D.I. channel can't see it; its person reads the
+-- details on the event's line, the dashed block and anw_proposal.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -362,9 +366,9 @@ BEGIN
     IF v_actor.workspace_id IS DISTINCT FROM p_workspace_id THEN
       RAISE EXCEPTION 'This API key belongs to another workspace.' USING ERRCODE = '42501';
     END IF;
-    IF NOT public.chat_has_cap(p_workspace_id, v_actor.creator, 'post') THEN
-      RAISE EXCEPTION 'Your role can''t post in chat.' USING ERRCODE = '42501';
-    END IF;
+    -- The channel gates every post through a key passes (archived, removed,
+    -- role, managers-only): 20261201130000's chat__agent_post_gate.
+    PERFORM public.chat__agent_post_gate(v_room.id, v_actor.creator, v_actor.private_ok);
     PERFORM public.chat__check_body(v_body);
     v_stored := public.chat__v1_to_v2(v_body);
     PERFORM public.chat__check_body(v_stored);
