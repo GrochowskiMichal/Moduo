@@ -228,4 +228,11 @@ export type AnwRuntime = {
   cloud?: AnwCloudRuntime;
   /** The Board widget's groups for the caller (ANW-12, anw_board); throws while ANW is off. */
   board(workspaceId: string): Promise<AnwBoard>;
+  /**
+   * The caller's own D.I.s in the workspace, revoked too, with their proposals,
+   * questions, leases and wakes, for the data export (ANW-14, anw_export).
+   * Never a cloud trigger's token. Throws while ANW is off; absent where the
+   * runtime has none.
+   */
+  exportData?(workspaceId: string): Promise<unknown>;
 };
