@@ -221,6 +221,8 @@ fn runs_of_changes_fold_between_comments(cx: &mut TestAppContext) {
     ];
     let comments = vec![comment("c1", 6, "u2", "Looks good")];
     with_feed(cx, &host, FeedData { activity, comments });
+    // The feed opens on Comments, as React's does (NV-12): All shows the trail.
+    act(cx, h, |w, cx| w.click("feed-filter-all", cx));
     assert_eq!(
         label(cx, h, "feed-fold").as_deref(),
         Some("Show 4 earlier changes")
@@ -257,9 +259,12 @@ fn post_edit_delete_my_comment(cx: &mut TestAppContext) {
     act(cx, h, |w, cx| w.click("feed-composer", cx));
     act(cx, h, |w, cx| w.input("Ship it", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
+    // A comment's actions show on hover (NV-12).
+    act(cx, h, |w, cx| w.hover("comment-c1", cx));
     pick(cx, h, "comment-c1-menu", "comment-c1-edit");
     act(cx, h, |w, cx| w.input(" now", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
+    act(cx, h, |w, cx| w.hover("comment-c1", cx));
     pick(cx, h, "comment-c1-menu", "comment-c1-delete");
     assert!(
         label(cx, h, "comment-c2-menu").is_none(),

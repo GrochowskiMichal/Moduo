@@ -209,6 +209,12 @@ pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     element.line_height(relative(t.number(Token::LeadingSnug).unwrap_or(1.35)))
 }
 
+/// `leading-relaxed`: reading text (a comment's body).
+pub fn relaxed<E: Styled>(element: E, cx: &App) -> E {
+    let t = crate::theme::tokens(cx);
+    element.line_height(relative(t.number(Token::LeadingRelaxed).unwrap_or(1.65)))
+}
+
 /// One line of text laid out at the width Chromium gives it.
 ///
 /// GPUI's own text element rounds a line's width up to a whole logical pixel

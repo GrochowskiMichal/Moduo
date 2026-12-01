@@ -66,7 +66,7 @@ pub use breadcrumb::{Breadcrumb, Crumb};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::{device_today, Calendar, CalendarState};
 pub use checkbox::Checkbox;
-pub use chip::{Chip, ChipShape, ChipSize, PickerPill};
+pub use chip::{chip_surface, Chip, ChipShape, ChipSize, PickerPill};
 pub use collection_header::CollectionHeader;
 pub use command::{command_score, open_command, Command, CommandEntry, CommandEvent};
 pub use complete_toggle::CompleteToggle;

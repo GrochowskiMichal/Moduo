@@ -171,8 +171,14 @@ impl TasksFrame {
         }
         {
             let ed = cx.weak_entity();
+            let feed = ed.clone();
             detail.update(cx, |d, _| {
-                d.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx))
+                d.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx));
+                // Deferred: the pane asks while the frame may be updating.
+                d.on_feed_request(move |id, _, cx| {
+                    let feed = feed.clone();
+                    cx.defer(move |cx| crate::tasks_feed::load_feed(&feed, id, cx));
+                });
             });
         }
         let this = cx.weak_entity();
@@ -482,7 +488,13 @@ impl TasksFrame {
             access_token: conn.auth.session().map(|s| s.access_token),
         };
         let mut rx = engine.open(&self.user, workspace, conn.client.clone(), live);
-        crate::tasks_people::load(self.list.clone(), workspace.into(), self.user.clone(), cx);
+        crate::tasks_people::load(
+            self.list.clone(),
+            self.detail.clone(),
+            workspace.into(),
+            self.user.clone(),
+            cx,
+        );
         let (user, ws) = (self.user.clone(), workspace.to_string());
         let retry_engine = engine.clone();
         cx.set_global(SyncRetry(Arc::new(move || {
@@ -749,33 +761,6 @@ impl Render for CenterPane {
     }
 }
 
-/// Read a task's thread and hand it to the pane.
-fn load_feed(frame: &moduo_ui::gpui::WeakEntity<TasksFrame>, task_id: String, cx: &mut App) {
-    let Some(f) = frame.upgrade() else { return };
-    let Some(conn) = cx.try_global::<TasksConnection>().cloned() else {
-        return;
-    };
-    let ws = f.read(cx).workspace.clone();
-    let detail = f.read(cx).detail.clone();
-    let id = task_id.clone();
-    let history = crate::runtime::spawn_io(
-        cx,
-        crate::tasks_feed::read_history(conn.client.clone(), ws.clone(), task_id.clone()),
-    );
-    let task = crate::runtime::spawn_io(cx, crate::tasks_feed::read_feed(conn.client, ws, task_id));
-    cx.spawn(async move |cx| {
-        let data = task.await;
-        let cycles = history.await;
-        cx.update(|cx| {
-            detail.update(cx, |d, cx| {
-                d.set_feed(&id, data, cx);
-                d.set_history(&id, cycles, cx);
-            })
-        });
-    })
-    .detach();
-}
-
 /// A comment op, then the thread read again.
 fn send_comment(
     frame: &moduo_ui::gpui::WeakEntity<TasksFrame>,
@@ -804,7 +789,7 @@ fn send_comment(
                 );
             }
             if let Some(id) = task_id {
-                load_feed(&weak, id, cx);
+                crate::tasks_feed::load_feed(&weak, id, cx);
             }
         });
     })
