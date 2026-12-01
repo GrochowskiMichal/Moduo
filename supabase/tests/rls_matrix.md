@@ -661,6 +661,8 @@ What the probe calls but can't get past argument checks, even as the owner (ids 
 
 `anw_op_di_create` is the one listed for the opposite reason: the world turns ANW on in W and gives the owner a D.I. (so the other `anw_*` RPCs are reached), and a second D.I. per person is refused. Its refusals for an outsider and for a key are tested in `anw_di.test.sql`.
 
+The AO-S4 connection functions take a sign-in or a connection the world lacks, and AO-S5's policy setter and connection remove take a policy word or a connection: their refusals for others are tested in `oauth_connection_workspaces.test.sql` and `agent_policy.test.sql`.
+
 ```text unreached
 anw_op_di_create
 areas_op_move
@@ -780,7 +782,12 @@ user_op_set_chat_prefs
 user_op_set_status
 user_op_set_time_region
 user_op_set_time_zone
+workspace_agent_connection_remove
+workspace_agent_policy_set
 workspace_api_keys_connect_oauth
+workspace_api_keys_connect_oauth_grant
+workspace_api_keys_connection_remove
+workspace_api_keys_connection_set_workspace
 workspace_api_keys_create
 workspace_api_keys_oauth_request
 workspace_api_keys_set_scopes
