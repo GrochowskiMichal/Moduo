@@ -12,10 +12,11 @@
 --   headless run: a wake there waits (two processes resuming one session
 --   would write it twice). `anw_op_run_terminal_closed` ends the hold; so do a
 --   restart of the app on that computer (anw_op_runner_reset) and the computer
---   going quiet (no heartbeat for 2 minutes). anw_op_wake_claim and
---   anw_op_runner_reset are restated from 20261201200000_anw_runner.sql with
---   only that change.
--- Additive and re-runnable. Builds on 20261201200000_anw_runner.sql.
+--   going quiet (no heartbeat for 2 minutes). anw_op_wake_claim (as of
+--   20261201220000_anw_handsoff.sql) and anw_op_runner_reset (as of
+--   20261201200000_anw_runner.sql) are restated with only that change.
+-- Additive and re-runnable. Builds on 20261201200000_anw_runner.sql and
+-- 20261201220000_anw_handsoff.sql.
 
 -- The taken-over session's terminal is open on the runner's computer.
 ALTER TABLE public.anw_runs ADD COLUMN IF NOT EXISTS terminal_open boolean NOT NULL DEFAULT false;
@@ -124,7 +125,9 @@ $$;
 REVOKE ALL ON FUNCTION public.anw_op_run_terminal_closed(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.anw_op_run_terminal_closed(uuid, text) TO authenticated, service_role;
 
--- ── Restated from 20261201200000_anw_runner.sql: the terminal's hold ────────
+-- ── Restated with only the terminal's hold added: anw_op_wake_claim from
+-- 20261201220000_anw_handsoff.sql (its latest body), anw_op_runner_reset from
+-- 20261201200000_anw_runner.sql ──────────────────────────────────────────────
 
 CREATE OR REPLACE FUNCTION public.anw_op_wake_claim(p_di_id uuid, p_device text)
   RETURNS jsonb
@@ -201,6 +204,12 @@ BEGIN
     'messages', v_wake.messages,
     'resume_session_id', v_session,
     'from_principal', v_folder,
+    'hands_off', v_di.hands_off,
+    'playbook_note_id', v_di.playbook_note_id,
+    'playbook', coalesce((SELECT left(nullif(btrim(b.body_md), ''), 20000) FROM public.note_bodies b
+                            JOIN public.notes n ON n.id = b.note_id AND n.deleted_at IS NULL
+                           WHERE b.note_id = v_di.playbook_note_id),
+                         CASE WHEN v_di.hands_off THEN public.anw__playbook_template(v_name) END),
     'timeout_minutes', least(greatest(coalesce((v_di.settings ->> 'run_timeout_minutes')::int, 20), 1), 120));
 END;
 $$;
