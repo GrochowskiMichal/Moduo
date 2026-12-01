@@ -26,7 +26,7 @@ import type { MailStore } from "../store/mail-store";
 import { V4AssignSheet } from "./assign-sheet";
 import { markAssigned, unmarkAssigned } from "./assigned-marks";
 import { V4DiscussSheet } from "./discuss-sheet";
-import { endV4Drag, moveV4Drag, useV4Drag } from "./drag-state";
+import { endV4Drag, moveV4Drag, useV4Drag, type V4Drag } from "./drag-state";
 import { V4DragGhost, V4DropPanel } from "./drop-panel";
 import { readerExcerpt } from "./frame-selection";
 import { clockOf, dayLabel, firstName, type V4PanelPerson } from "./panel-model";
@@ -221,6 +221,133 @@ function useDraggedLinks(
 
 const NO_LINKS: readonly MailThreadLink[] = [];
 
+/** The real panel's chat target: the channel linked to the email's project or client. */
+function useDragChannels(port: V4WorkPort | null, drag: V4Drag | null) {
+  const [channels, setChannels] = useState<
+    Awaited<ReturnType<NonNullable<V4WorkPort["channels"]>>>
+  >([]);
+  useEffect(() => {
+    if (!port?.channels || drag === null) return;
+    let live = true;
+    void port.channels().then((c) => live && setChannels(c));
+    return () => {
+      live = false;
+    };
+  }, [port, drag]);
+  return channels;
+}
+
+/** Which dragged email the drop panel is for, and whether the open email's person is its. */
+function draggedEmail(drag: V4Drag | null, a: UseV4WorkArgs) {
+  const { person } = a;
+  // The panel's email when it is among the dragged rows, else the one grabbed.
+  const dragFor = drag && a.threadId && drag.ids.includes(a.threadId) ? a.threadId : drag?.ids[0];
+  const followsOpen = !!dragFor && dragFor === a.threadId;
+  // The open email's person (their contact, their open task) only when the dragged email
+  // is from them too.
+  const dragRow = drag?.rows?.find((r) => r.threadId === dragFor) ?? null;
+  const dragSender = dragRow ? senderOfRow(dragRow, a.selfAddresses) : null;
+  const samePerson =
+    followsOpen ||
+    (!!person && !!dragSender && dragSender.email.toLowerCase() === person.email.toLowerCase());
+  return { dragFor, followsOpen, samePerson };
+}
+
+/** Where the dragged emails can drop: their links, the person's contact and task, a channel. */
+function useDropTargets(a: UseV4WorkArgs, port: V4WorkPort | null, drag: V4Drag | null) {
+  const channels = useDragChannels(port, drag);
+  const { person } = a;
+  const { dragFor, followsOpen, samePerson } = draggedEmail(drag, a);
+  const draggedLinks = useDraggedLinks(a.spine, drag && !followsOpen ? (dragFor ?? null) : null);
+  return (
+    (dragFor ? port?.dropTargets?.(dragFor) : null) ??
+    dropTargetsFrom({
+      links: followsOpen ? a.linked : draggedLinks,
+      contact: samePerson && person?.contactId ? { id: person.contactId, name: person.name } : null,
+      openTask: samePerson ? (person?.openWork[0] ?? null) : null,
+      channels,
+    })
+  );
+}
+
+type SheetCtx = {
+  port: V4WorkPort;
+  selfAddresses: readonly string[];
+  nowMs: number;
+  close: () => void;
+  userId: string | null;
+  workspaceId: string | null;
+};
+
+function assignSheet(sheet: Extract<Sheet, { kind: "assign" }>, c: SheetCtx) {
+  const { port, close, userId, workspaceId } = c;
+  const sender = senderOfRow(sheet.row, c.selfAddresses);
+  return (
+    <V4AssignSheet
+      key={sheet.row.threadId}
+      teammates={sheet.teammates}
+      sender={firstName(sender?.name || sender?.email || "them")}
+      excerpt={sheet.excerpt}
+      today={new Date(c.nowMs)}
+      onClose={close}
+      onAssign={async (input) => {
+        const undo = await port.assign(sheet.row, input);
+        const id = sheet.row.threadId;
+        const name = firstName(input.to.name);
+        markAssigned(userId, id, name, workspaceId);
+        bumpThreadLinks();
+        close();
+        // You made the task, so you can take it back (Tasks keeps it in your sight).
+        undoToast(`Assigned to ${name}`, {
+          id: "mail-assigned",
+          onUndo: () =>
+            void undo().then(
+              () => (unmarkAssigned(id, userId, workspaceId), bumpThreadLinks()),
+              () => toast.error("Couldn't take it back.", { id: "mail-assigned" }),
+            ),
+        });
+      }}
+    />
+  );
+}
+
+function chatSheet(sheet: Extract<Sheet, { kind: "chat" }>, c: SheetCtx) {
+  const { port, close } = c;
+  const first = sheet.rows[0] as MailThreadRow;
+  const sender = senderOfRow(first, c.selfAddresses);
+  return (
+    <V4DiscussSheet
+      places={sheet.places}
+      place={sheet.place}
+      card={{
+        sender: sender?.name || sender?.email || "",
+        when: whenOf(first.lastDateMs, c.nowMs),
+        title: emailsLabel(sheet.rows),
+      }}
+      excerpt={sheet.excerpt}
+      onClose={close}
+      onPost={async (input) => {
+        const senders = sheet.rows.map((r) => {
+          const s = senderOfRow(r, c.selfAddresses);
+          return s?.name || s?.email || "";
+        });
+        await port.post(sheet.rows, { ...input, senders });
+        close();
+        toast(`Posted to ${input.to.name}`, { id: "mail-posted" });
+      }}
+    />
+  );
+}
+
+/** The open Assign or Discuss in chat sheet, if any. */
+function sheetNode(sheet: Sheet | null, c: Omit<SheetCtx, "port"> & { port: V4WorkPort | null }) {
+  const { port } = c;
+  if (!sheet || !port) return null;
+  return sheet.kind === "assign"
+    ? assignSheet(sheet, { ...c, port })
+    : chatSheet(sheet, { ...c, port });
+}
+
 export function useV4Work(a: UseV4WorkArgs) {
   const port = useWorkPort(a);
   const { userId } = useAuth();
@@ -269,39 +396,7 @@ export function useV4Work(a: UseV4WorkArgs) {
     setSheet({ kind: "chat", rows, excerpt, places, place: at });
   };
 
-  // The real panel's chat target: the channel linked to the email's project or client.
-  const [channels, setChannels] = useState<
-    Awaited<ReturnType<NonNullable<V4WorkPort["channels"]>>>
-  >([]);
-  useEffect(() => {
-    if (!port?.channels || drag === null) return;
-    let live = true;
-    void port.channels().then((c) => live && setChannels(c));
-    return () => {
-      live = false;
-    };
-  }, [port, drag]);
-
-  const person = a.person;
-  // The panel's email when it is among the dragged rows, else the one grabbed.
-  const dragFor = drag && a.threadId && drag.ids.includes(a.threadId) ? a.threadId : drag?.ids[0];
-  const followsOpen = !!dragFor && dragFor === a.threadId;
-  const draggedLinks = useDraggedLinks(spine, drag && !followsOpen ? (dragFor ?? null) : null);
-  // The open email's person (their contact, their open task) only when the dragged email
-  // is from them too.
-  const dragRow = drag?.rows?.find((r) => r.threadId === dragFor) ?? null;
-  const dragSender = dragRow ? senderOfRow(dragRow, a.selfAddresses) : null;
-  const samePerson =
-    followsOpen ||
-    (!!person && !!dragSender && dragSender.email.toLowerCase() === person.email.toLowerCase());
-  const targets =
-    (dragFor ? port?.dropTargets?.(dragFor) : null) ??
-    dropTargetsFrom({
-      links: followsOpen ? a.linked : draggedLinks,
-      contact: samePerson && person?.contactId ? { id: person.contactId, name: person.name } : null,
-      openTask: samePerson ? (person?.openWork[0] ?? null) : null,
-      channels,
-    });
+  const targets = useDropTargets(a, port, drag);
 
   const onDrop = (target: V4DropTarget) => {
     const ids = drag?.ids ?? [];
@@ -349,64 +444,14 @@ export function useV4Work(a: UseV4WorkArgs) {
     return false;
   };
 
-  const close = () => setSheet(null);
-  const nowMs = a.now();
-  let node = null;
-  if (sheet?.kind === "assign" && port) {
-    const sender = senderOfRow(sheet.row, a.selfAddresses);
-    node = (
-      <V4AssignSheet
-        key={sheet.row.threadId}
-        teammates={sheet.teammates}
-        sender={firstName(sender?.name || sender?.email || "them")}
-        excerpt={sheet.excerpt}
-        today={new Date(nowMs)}
-        onClose={close}
-        onAssign={async (input) => {
-          const undo = await port.assign(sheet.row, input);
-          const id = sheet.row.threadId;
-          const name = firstName(input.to.name);
-          markAssigned(userId, id, name, workspaceId);
-          bumpThreadLinks();
-          close();
-          // You made the task, so you can take it back (Tasks keeps it in your sight).
-          undoToast(`Assigned to ${name}`, {
-            id: "mail-assigned",
-            onUndo: () =>
-              void undo().then(
-                () => (unmarkAssigned(id, userId, workspaceId), bumpThreadLinks()),
-                () => toast.error("Couldn't take it back.", { id: "mail-assigned" }),
-              ),
-          });
-        }}
-      />
-    );
-  } else if (sheet?.kind === "chat" && port) {
-    const first = sheet.rows[0] as MailThreadRow;
-    const sender = senderOfRow(first, a.selfAddresses);
-    node = (
-      <V4DiscussSheet
-        places={sheet.places}
-        place={sheet.place}
-        card={{
-          sender: sender?.name || sender?.email || "",
-          when: whenOf(first.lastDateMs, nowMs),
-          title: emailsLabel(sheet.rows),
-        }}
-        excerpt={sheet.excerpt}
-        onClose={close}
-        onPost={async (input) => {
-          const senders = sheet.rows.map((r) => {
-            const s = senderOfRow(r, a.selfAddresses);
-            return s?.name || s?.email || "";
-          });
-          await port.post(sheet.rows, { ...input, senders });
-          close();
-          toast(`Posted to ${input.to.name}`, { id: "mail-posted" });
-        }}
-      />
-    );
-  }
+  const node = sheetNode(sheet, {
+    port,
+    selfAddresses: a.selfAddresses,
+    nowMs: a.now(),
+    close: () => setSheet(null),
+    userId,
+    workspaceId,
+  });
 
   const sheets = (
     <>

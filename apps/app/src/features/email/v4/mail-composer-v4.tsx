@@ -574,6 +574,47 @@ function bodyTakesFocus(mode: V4ComposerMode, state: ComposeState): boolean {
   return mode === "column" && !!state.to;
 }
 
+/** The file the size check names as over the provider's limit, if any. */
+function oversizeFile(state: ComposeState, limit: SendLimit | null) {
+  const over = limit
+    ? checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, limit)
+    : null;
+  return over && !over.ok ? over.largest : null;
+}
+
+/** The signature (it sits under the body, outside the editor) and the folded original. */
+function BodyTail({
+  signatureHtml,
+  quote,
+}: {
+  signatureHtml: string | undefined;
+  quote: ComposeQuote | null | undefined;
+}) {
+  const sigText = htmlToPlainText(signatureHtml ?? "");
+  return (
+    <>
+      {sigText ? (
+        <p className="mt-3 text-sm whitespace-pre-line text-muted-foreground">{sigText}</p>
+      ) : null}
+      {quote ? <QuoteToggle quote={quote} /> : null}
+    </>
+  );
+}
+
+/** Under the files: what a forward or a copy can't bring, and why a send failed. */
+function BodyNotes({ notice, error }: { notice: string | null | undefined; error: ReactNode }) {
+  return (
+    <>
+      {notice ? <p className="px-3.5 pb-2 text-xs text-muted-foreground">{notice}</p> : null}
+      {error ? (
+        <p role="alert" className="px-3.5 pb-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function ComposerV4Body(p: BodyProps) {
   const { session, state } = p;
   const editor = useRef<ComposerEditorApi | null>(null);
@@ -610,7 +651,6 @@ function ComposerV4Body(p: BodyProps) {
     editor.current?.focus();
   }, [focusSeq]);
 
-  const sigText = htmlToPlainText(aliasNow?.signatureHtml ?? "");
   // Set aside's box: Send & next sends only what was written (never a blank reply).
   const sendNext = async () => {
     const blank = !body.latest.current.text.trim() && state.attachments.length === 0;
@@ -646,9 +686,6 @@ function ComposerV4Body(p: BodyProps) {
         bookingLinks={bookingLinks}
       />
     );
-  const over = p.sizeLimit
-    ? checkSendSize(state.attachments, new Blob([state.bodyHtml]).size, p.sizeLimit)
-    : null;
   return (
     <section
       ref={section}
@@ -705,15 +742,12 @@ function ComposerV4Body(p: BodyProps) {
           onOpenCalendar={p.onOpenCalendar}
           apiRef={editor}
         />
-        {sigText ? (
-          <p className="mt-3 text-sm whitespace-pre-line text-muted-foreground">{sigText}</p>
-        ) : null}
-        {state.quote ? <QuoteToggle quote={state.quote} /> : null}
+        <BodyTail signatureHtml={aliasNow?.signatureHtml} quote={state.quote} />
       </div>
       <FileTiles
         files={state.attachments.filter((a) => !a.contentId)}
         uploads={files.uploads}
-        largest={over && !over.ok ? over.largest : null}
+        largest={oversizeFile(state, p.sizeLimit)}
         onRemove={(id) => {
           // The file the size check named is gone: its banner goes with it.
           sending.clearSizeFail();
@@ -721,14 +755,7 @@ function ComposerV4Body(p: BodyProps) {
         }}
         onDismiss={files.dismiss}
       />
-      {state.notice ? (
-        <p className="px-3.5 pb-2 text-xs text-muted-foreground">{state.notice}</p>
-      ) : null}
-      {sending.error ? (
-        <p role="alert" className="px-3.5 pb-2 text-sm text-destructive">
-          {sending.error}
-        </p>
-      ) : null}
+      <BodyNotes notice={state.notice} error={sending.error} />
       <SendRow
         {...p}
         sending={sending}

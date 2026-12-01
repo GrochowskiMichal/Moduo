@@ -3,40 +3,23 @@
 // the app-chrome `MailEngineProvider` fills. Search is ⌘K (MR-13) and the
 // settings live in Settings → Mail (MR-15).
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { onCreateNew } from "@/components/app/create-events";
 import { onSearchRequest } from "@/components/app/search-events";
 import { getRuntime } from "@/lib/runtime";
-import type { MailComposeEngine, MailDraftRow } from "@/lib/runtime.types.mail-compose";
-import type {
-  MailAccount,
-  MailMailbox,
-  MailMessage,
-  MailThread,
-  MailThreadRow,
-  MailView,
-} from "@/lib/runtime.types.mail-engine";
+import type { MailDraftRow } from "@/lib/runtime.types.mail-compose";
+import type { MailMailbox, MailThreadRow, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { openReferenceFull } from "../../spine/references/open";
-import type {
-  MailDropTarget,
-  MailSpineCommands,
-  SpineEntity,
-  SpineResult,
-} from "../commands/spine";
+import type { MailDropTarget, SpineResult } from "../commands/spine";
 import { createMailCommands } from "../commands/triage";
-import { forwardSubject, replySubject } from "../compose";
-import { personEntry } from "../compose/address-list";
-import { type MailAlias, openWithAlias } from "../compose/aliases";
+import { openWithAlias } from "../compose/aliases";
 import { draftForThread } from "../compose/drafts";
 import { applyMailtoPrefill, drainMailto, type MailtoPrefill } from "../compose/mailto";
-import { FILES_LEFT_OUT, forwardQuote, originalFiles, replyQuote } from "../compose/quote";
-import { type ComposeKind, type ComposeOpenSpec } from "../compose/session";
-import type { MailSnippet } from "../compose/snippets";
+import { type ComposeKind } from "../compose/session";
 import type { MailKeyId } from "../keys";
-import type { MailContactDetail } from "../panels/contact-view";
 import {
   createEventAllowed,
   MailSidePanel,
@@ -46,15 +29,10 @@ import {
   useMailPanelFirstView,
   useMailPanelFrame,
 } from "../panels/side-panel";
-import type { MailTaskDetail } from "../panels/task-view";
-import type { TodayEvent } from "../panels/today-events";
-import type { TodayTask } from "../panels/today-panel";
-import type { MailInvite, MailPartstat } from "../reader/invite-card";
 import { MailReader } from "../reader/mail-reader";
 import { useThreadLinks } from "../reader/thread-links";
-import type { MailWho } from "../reader/who-card";
 import { openMailSearch } from "../search/open";
-import { type MailPanelView, type MailStore, mailStore } from "../store/mail-store";
+import { type MailPanelView, mailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import type { V4AsideHandle } from "../v4/mail-composer-v4";
 import { MoveSlot } from "../v4/move-dialog-v4";
@@ -69,13 +47,26 @@ import {
   v4AsideKey,
 } from "../v4/use-v4-aside";
 import { useV4Outbox, useV4ScheduledToast } from "../v4/use-v4-outbox";
-import { useV4PageComposer, type V4ComposeProps } from "../v4/use-v4-page-composer";
+import { useV4PageComposer } from "../v4/use-v4-page-composer";
 import { useV4Reader } from "../v4/use-v4-reader";
 import { useSubscriptionUnsubscribe } from "../views/use-subscription-unsubscribe";
+import { composeSpec } from "./compose-spec";
 import { ConnectSlot, type MailConnectRequest } from "./connect-slot";
 import { useSnoozePicker } from "./email-snooze-picker";
 import { useMailLabels } from "./mail-labels";
 import { errText, runConvert, runGesture } from "./mail-page-gestures";
+import {
+  COMPOSE_INTENTS,
+  firstRun,
+  forThread,
+  knownName,
+  NO_CONTACTS,
+  readSubscriptions,
+  selPlaceKey,
+  todayView,
+  useWhyNames,
+} from "./mail-page-helpers";
+import type { MailPageProps } from "./mail-page-types";
 import { localDate, nextEventSlot } from "./mail-page-wiring";
 import { AttachmentsPlace, FailedSends, OutboxPlace, useNotSentThreadIds } from "./mail-places";
 import { MailShell, type MailShellApi } from "./mail-shell";
@@ -86,191 +77,7 @@ import { useComposeSession } from "./use-compose-session";
 import { useComposerSlot } from "./use-composer-slot";
 import { useReaderWiring } from "./use-reader-wiring";
 
-const COMPOSE_INTENTS: Partial<Record<MailKeyId, ComposeKind>> = {
-  "email.compose": "new",
-  "email.reply": "reply",
-  "email.reply-all": "reply-all",
-  "email.forward": "forward",
-};
-
-type Person = { name: string; email: string };
-
-/**
- * Who a reply goes to (W5): the message's sender, or, when that's you, the people you
- * wrote to; reply all adds everyone else on it, minus every address you own.
- */
-function replyRecipients(kind: ComposeKind, target: MailMessage | null, self: ReadonlySet<string>) {
-  if (!target || kind === "new" || kind === "forward") return { to: "", cc: "" };
-  const mine = (p: Person) => self.has(p.email.toLowerCase());
-  const fromMe = mine(target.from);
-  const to = fromMe ? target.to.filter((p) => !mine(p)) : [target.from];
-  const toSet = new Set(to.map((p) => p.email.toLowerCase()));
-  const toLine = (fromMe && to.length === 0 ? [target.from] : to).map(personEntry).join(", ");
-  if (kind === "reply") return { to: toLine, cc: "" };
-  const seen = new Set<string>();
-  const cc = [...(fromMe ? [] : target.to), ...target.cc].filter((p) => {
-    const e = p.email.toLowerCase();
-    if (mine(p) || toSet.has(e) || seen.has(e)) return false;
-    seen.add(e);
-    return true;
-  });
-  return { to: toLine, cc: cc.map(personEntry).join(", ") };
-}
-
-export type ComposeSpecOpts = {
-  /** Every address you own (each account and alias), for who a reply goes to (W5). */
-  self?: readonly string[];
-  /** Mail v4: the original rides along as the quote or the forwarded block (W2). */
-  quote?: boolean;
-};
-
-/** What a reply, reply-all, forward or new message opens with. */
-export function composeSpec(
-  kind: ComposeKind,
-  thread: MailThread | null,
-  account: MailAccount,
-  /** A message's own reply / forward (the reader's per-message actions); else the newest. */
-  messageId?: string,
-  opts: ComposeSpecOpts = {},
-): ComposeOpenSpec {
-  // `c` with a thread open starts a fresh message from that account, not a reply.
-  if (kind === "new") thread = null;
-  const self = new Set([account.address, ...(opts.self ?? [])].map((a) => a.toLowerCase()));
-  const picked = messageId ? thread?.messages.find((m) => m.id === messageId) : undefined;
-  const last = picked ?? thread?.messages.at(-1) ?? null;
-  // r goes to the newest message that isn't yours (else the newest, to whom you wrote).
-  const target =
-    picked ??
-    [...(thread?.messages ?? [])].reverse().find((m) => !self.has(m.from.email.toLowerCase())) ??
-    last;
-  const threaded = kind !== "forward" && last !== null;
-  const subject = thread
-    ? kind === "forward"
-      ? forwardSubject(thread.row.subject)
-      : replySubject(thread.row.subject)
-    : "";
-  const quoted = opts.quote && last && kind !== "new";
-  const quote = quoted
-    ? kind === "forward"
-      ? forwardQuote(last, thread?.row.subject ?? "")
-      : replyQuote(target ?? last)
-    : null;
-  return {
-    kind,
-    accountId: account.id,
-    threadId: threaded ? (thread?.row.threadId ?? null) : null,
-    fromAddr: account.address,
-    fromName: account.displayName || null,
-    ...replyRecipients(kind, target, self),
-    bcc: "",
-    subject,
-    bodyHtml: "",
-    inReplyTo: threaded ? last.messageId : null,
-    // MailMessage has no References header yet (engine lane): the parent's id alone.
-    references: threaded ? [last.messageId] : [],
-    attachments: [],
-    fromInbox: thread !== null,
-    ...(quote ? { quote } : {}),
-    // A forward can't carry the original's files yet (no port re-stages them).
-    ...(quoted && kind === "forward" && originalFiles(last) > 0 ? { notice: FILES_LEFT_OUT } : {}),
-  };
-}
-
-export type MailLinkPickerArgs = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onPick: (target: SpineEntity) => void;
-  /** What the thread already links to: those rows read "Linked" and toggle an unlink. */
-  linked?: readonly SpineEntity[];
-  onUnlink?: (target: SpineEntity) => void;
-};
-
-export type MailPageProps = {
-  store?: MailStore;
-  /** The compose port; defaults to the runtime's (desktop) when present. */
-  compose?: MailComposeEngine | null;
-  initialThreadId?: string | null;
-  onConsumeThreadDeepLink?: () => void;
-  /** Spine gestures (t, l, n, drag, event); absent until the route wires them. */
-  spine?: MailSpineCommands | null;
-  /** Today's open tasks, the Today panel's drop targets. */
-  todayTasks?: readonly TodayTask[];
-  /** Today's calendar events, shown in the Today panel beside the tasks. */
-  todayEvents?: readonly TodayEvent[];
-  /** Calendar's timed events around now, for an invite's day in the v4 reader (E6);
-   *  absent: unknown, so the reader claims no clash and no free time. */
-  readerEvents?: readonly { title: string; startMs: number; endMs: number }[];
-  /** The `l` target picker (the spine's registry search). */
-  renderLinkPicker?: (args: MailLinkPickerArgs) => ReactNode;
-  aliases?: MailAlias[];
-  snippets?: MailSnippet[];
-  /** Custom inbox tabs from Settings, in position order, at most three (AC2); `domains`
-   *  lets "Why is this in {Tab}?" name the domain a tab collects. */
-  customTabs?: readonly { id: string; label: string; domains?: readonly string[] }[];
-  /** Rules from Settings by item id, named for "Why is this in {Tab}?" (MV-9). */
-  rules?: readonly { id: string; label: string }[];
-  /** Priority people from Settings (item id, lower-case address), for ⋯ → Mark Priority. */
-  priorityPeople?: readonly { id: string; address: string }[];
-  /** Sync now for one account (Retry now, AC5); defaults to the runtime's. */
-  syncAccount?: (accountId: string) => Promise<unknown> | void;
-  /** Contacts for autocomplete and "Add as contact" (lower-case addresses). */
-  contacts?: { name: string; email: string }[];
-  onAddContact?: (email: string, name: string) => void;
-  /** The reader's who-card: what Moduo knows about a sender address (MV-8). */
-  whoFor?: (address: string) => Promise<MailWho | null>;
-  /** The side panel's Contact view: the open tasks, notes and meetings with a contact. */
-  contactDetailFor?: (address: string) => Promise<MailContactDetail | null>;
-  /** The side panel's Task view: a linked task's status, due date, project and notes. */
-  taskFor?: (taskId: string) => MailTaskDetail | null;
-  /** Renames a task (the title `t` opens editable, specs/mail-improve.md AC13). */
-  onRenameTask?: (taskId: string, title: string) => void;
-  /** An invite's parsed event; absent means the card isn't shown. */
-  loadInvite?: (messageId: string) => Promise<MailInvite | null>;
-  onRsvp?: (messageId: string, status: MailPartstat) => Promise<void> | void;
-  now?: () => number;
-  /** Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards. */
-  v4?: boolean;
-  /** Mail v4's Task view: marks a Tasks task done or not; false when Tasks doesn't have it. */
-  completeTask?: (taskId: string, done: boolean) => boolean;
-} & V4ComposeProps;
-
-/** A stable default, so the who-card's lookup (and v4's Contact read) keeps its identity. */
-const NO_CONTACTS: { name: string; email: string }[] = [];
-
-/** Changes whenever the Outbox or Drafts places may need a re-read. */
-const selPlaceKey = (s: ReturnType<MailStore["getState"]>) =>
-  `${s.threadsVersion}:${s.counts?.outbox ?? 0}`;
-
-/** The side panel's Today view: only with the spine (its drops and tasks need it). */
-function todayView<T>(spine: MailSpineCommands | null, today: T): T | null {
-  return spine ? today : null;
-}
-
-/** An action on the open thread, absent with none open. */
-function forThread(threadId: string | null, act: (threadId: string) => void) {
-  return threadId ? () => act(threadId) : undefined;
-}
-
-/** A known display name for an address (contacts, correspondents, the open thread). */
-function knownName(
-  email: string,
-  lists: readonly (readonly { name: string; email: string }[] | undefined)[],
-): string | null {
-  for (const list of lists) {
-    const hit = list?.find((p) => p.name && p.email.toLowerCase() === email);
-    if (hit) return hit.name;
-  }
-  return null;
-}
-
-/** Rule and custom-tab names for "Why is this in {Tab}?" (MV-9). */
-function useWhyNames(rules: MailPageProps["rules"], customTabs: MailPageProps["customTabs"]) {
-  return useMemo(() => ({ rules: rules ?? [], customTabs: customTabs ?? [] }), [rules, customTabs]);
-}
-
-/** v4's first run: no account, once the store has loaded (MV4-13). */
-const firstRun = (store: MailStore) =>
-  store.getState().accounts.length === 0 && store.getState().counts !== null;
+export type { MailLinkPickerArgs, MailPageProps } from "./mail-page-types";
 
 export function MailPage({
   store = mailStore,
@@ -673,26 +480,11 @@ export function MailPage({
 
   const openSubscriptions = async () => {
     if (!engine) return;
-    const read = (role: "all" | "inbox" | "archive") =>
-      engine.listThreads({
-        view: { kind: "unified", role },
-        tab: { kind: "newsletters" },
-        limit: 500,
-      });
-    // v4 counts what you opened across all your mail (MV4-9): All Mail where the account
-    // has one (Gmail), the Inbox and Archive everywhere, merged by conversation (E7).
-    const reads = await Promise.allSettled(
-      v4 ? [read("all"), read("inbox"), read("archive")] : [read("inbox")],
-    );
-    const pages = reads.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-    if (pages.length === 0) {
+    const rows = await readSubscriptions(engine, v4);
+    if (!rows) {
       toast.error("Couldn't read your subscriptions. Try again.");
       return;
     }
-    const byId = new Map<string, MailThreadRow>();
-    for (const page of pages)
-      for (const r of page.rows) if (!byId.has(r.threadId)) byId.set(r.threadId, r);
-    const rows = [...byId.values()].sort((a, b) => b.lastDateMs - a.lastDateMs).slice(0, 500);
     setFiles(false);
     setSubs(rows);
   };

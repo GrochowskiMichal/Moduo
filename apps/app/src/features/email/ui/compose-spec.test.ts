@@ -6,7 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 import type { MailAccount, MailMessage, MailThread } from "@/lib/runtime.types.mail-engine";
 
 import { FILES_LEFT_OUT } from "../compose/quote";
-import { composeSpec } from "./mail-page";
+import { composeSpec } from "./compose-spec";
 
 const ME = "maciej@northwind.studio";
 const ALIAS = "hello@northwind.studio";
