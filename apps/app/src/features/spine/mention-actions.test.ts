@@ -9,7 +9,7 @@ function fakeRuntime() {
   return { runtime: { spine: { createLink } } as unknown as ModuoRuntime, createLink };
 }
 
-const ctx = { workspaceId: "w1", source: { type: "note", id: "n1" } };
+const ctx = { workspaceId: "w1", source: { type: "event", id: "e1" } };
 
 describe("executeMention · link", () => {
   it("links an ordinary item and inserts its chip", async () => {
@@ -39,6 +39,26 @@ describe("executeMention · link", () => {
       });
       expect(createLink).not.toHaveBeenCalled();
       expect(insert).toEqual({ ref: { type, id: "c1" }, label: "acme", icon: null });
+    }
+  });
+
+  it("in a task's description or a note the chip writes no link: the saved text owns it", async () => {
+    for (const type of ["task", "note"]) {
+      const { runtime, createLink } = fakeRuntime();
+      const insert = await executeMention(
+        runtime,
+        { workspaceId: "w1", source: { type, id: "s1" } },
+        {
+          action: "link",
+          target: { type: "contact", id: "c1" },
+          relationKind: "mentions",
+          origin: "mention",
+          label: "Ana",
+          icon: "contact",
+        },
+      );
+      expect(createLink).not.toHaveBeenCalled();
+      expect(insert).toEqual({ ref: { type: "contact", id: "c1" }, label: "Ana", icon: "contact" });
     }
   });
 });

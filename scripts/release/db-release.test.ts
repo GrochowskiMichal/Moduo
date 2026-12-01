@@ -15,8 +15,10 @@ import {
   listFunctions,
   parseDryRun,
   planFromDiff,
+  poolerUrlProblem,
   prepareScratch,
   PROD_REF,
+  redactDbPassword,
   redactRowValues,
   runRelease,
 } from "./db-release.ts";
@@ -623,5 +625,159 @@ describe("the apply command", () => {
     );
     expect(run.exitCode).toBe(2);
     expect(run.stderr.toString()).toMatch(/GitHub Actions|release\.yml/);
+  });
+});
+
+// Database URLs for the tests, built at run time so no URL with a literal password sits in the
+// source (secret scanners flag one, even a fixture).
+const FAKE_SECRET = ["fixture", "only", "value"].join("-");
+const dbUrlFor = (user: string, secret: string, host: string, port = 5432) =>
+  ["postgresql://", user, secret ? `:${secret}` : "", "@", host, `:${port}/postgres`].join("");
+const POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com";
+
+// v1.9.0's supabase job failed at the dry run: "IPv6 is not supported on your current network".
+// The direct connection is IPv6 only and GitHub's runners are IPv4 only, so the push goes
+// through the session pooler (IPv4), passed as SUPABASE_DB_URL. Reads and deploys stay on the API.
+describe("pushes through the session pooler (IPv4)", () => {
+  const password = FAKE_SECRET;
+  const poolerUrl = dbUrlFor(`postgres.${PROD_REF}`, password, POOLER_HOST);
+  const applied = repoFiles("20261010000000_first");
+  const pending = repoFiles("20261129200000_rls_set_tasks_read");
+  const repo = [...applied, ...pending];
+  const config = `[functions.push-send]\nverify_jwt = false\nimport_map = "./functions/deno.json"\n`;
+  const base = { repo, configToml: config, ref: PROD_REF, scratch: "/scratch", root: "/repo" };
+
+  it("dry-runs and pushes through the database URL, and reads and deploys through the API", async () => {
+    const fake = fakeCli({
+      history: rows(applied),
+      dryRun: pending.map(fileName),
+      afterPush: rows(repo),
+    });
+    await runRelease({
+      ...base,
+      dbUrl: poolerUrl,
+      cli: fake.cli,
+      log: () => {},
+      functions: ["push-send"],
+    });
+    for (const call of fake.calls.filter((a) => a.includes("push"))) {
+      expect(call).toContain(`--remote=${poolerUrl}`);
+      expect(call).not.toContain(`--remote=${PROD_REF}`);
+    }
+    for (const call of fake.calls.filter((a) => a.includes("query") || a.includes("deploy")))
+      expect(call).toContain(`--remote=${PROD_REF}`);
+  });
+
+  it("never logs the database password, and keeps it out of a failed push's error", async () => {
+    const logs: string[] = [];
+    const ok = fakeCli({
+      history: rows(applied),
+      dryRun: pending.map(fileName),
+      afterPush: rows(repo),
+    });
+    await runRelease({
+      ...base,
+      dbUrl: poolerUrl,
+      cli: ok.cli,
+      log: (l) => logs.push(l),
+      functions: [],
+    });
+    expect(logs.join("\n")).not.toContain(password);
+    expect(logs.join("\n")).toContain("pooler.supabase.com");
+
+    const failing: Cli = async (args) =>
+      args.includes("query")
+        ? { code: 0, stdout: JSON.stringify(rows(applied)), stderr: "" }
+        : { code: 1, stdout: "", stderr: `failed to connect to ${poolerUrl}: timeout` };
+    const err = await runRelease({
+      ...base,
+      dbUrl: poolerUrl,
+      cli: failing,
+      log: () => {},
+      functions: [],
+    }).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).not.toContain(password);
+  });
+});
+
+describe("redactDbPassword", () => {
+  it("hides a password that holds a raw @ or :, up to the host's @ (validator, #1076)", () => {
+    const secret = ["pa", "ss:wd@more"].join("@");
+    const line = redactDbPassword(
+      `→ supabase db push --remote=${dbUrlFor("postgres.x", secret, POOLER_HOST)}`,
+    );
+    expect(line).not.toContain("ss:wd");
+    expect(line).not.toContain("more");
+    expect(line).toContain(`@${POOLER_HOST}`);
+  });
+
+  it("hides the password whatever the scheme's case", () => {
+    const line = redactDbPassword(dbUrlFor("postgres.x", FAKE_SECRET, POOLER_HOST).toUpperCase());
+    expect(line).not.toContain(FAKE_SECRET.toUpperCase());
+  });
+});
+
+describe("poolerUrlProblem", () => {
+  const ok = dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST);
+
+  it("accepts the project's session pooler URL", () => {
+    expect(poolerUrlProblem(ok, PROD_REF)).toBeUndefined();
+    expect(poolerUrlProblem(ok.replace("postgresql:", "postgres:"), PROD_REF)).toBeUndefined();
+  });
+
+  it("refuses the direct connection, which is IPv6 only", () => {
+    expect(
+      poolerUrlProblem(dbUrlFor("postgres", FAKE_SECRET, `db.${PROD_REF}.supabase.co`), PROD_REF),
+    ).toMatch(/pooler/);
+  });
+
+  it("refuses transaction mode (port 6543), which can't run migrations", () => {
+    expect(
+      poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST, 6543), PROD_REF),
+    ).toMatch(/5432|session/);
+  });
+
+  it("refuses another project's pooler URL and one without a password", () => {
+    expect(
+      poolerUrlProblem(dbUrlFor("postgres.otherproject", FAKE_SECRET, POOLER_HOST), PROD_REF),
+    ).toMatch(new RegExp(PROD_REF));
+    expect(poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, "", POOLER_HOST), PROD_REF)).toMatch(
+      /password/,
+    );
+  });
+
+  it("refuses the dashboard's [YOUR-PASSWORD] placeholder", () => {
+    expect(
+      poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, "[YOUR-PASSWORD]", POOLER_HOST), PROD_REF),
+    ).toMatch(/placeholder|password/i);
+  });
+
+  it("refuses a URL that turns TLS off or lets it fall back to plaintext", () => {
+    for (const mode of ["disable", "allow", "prefer"])
+      expect(poolerUrlProblem(`${ok}?sslmode=${mode}`, PROD_REF)).toMatch(/sslmode|TLS/);
+    expect(poolerUrlProblem(`${ok}?sslmode=require`, PROD_REF)).toBeUndefined();
+  });
+
+  it("accepts an upper-case host, and names the port when the URL has none", () => {
+    expect(
+      poolerUrlProblem(
+        dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST.toUpperCase()),
+        PROD_REF,
+      ),
+    ).toBeUndefined();
+    expect(poolerUrlProblem(ok.replace(":5432/", "/"), PROD_REF)).toMatch(/5432/);
+  });
+
+  it("refuses another database than postgres", () => {
+    expect(poolerUrlProblem(ok.replace(":5432/postgres", ":5432/other"), PROD_REF)).toMatch(
+      /postgres/,
+    );
+  });
+
+  it("refuses something that isn't a URL, without echoing it", () => {
+    const problem = poolerUrlProblem("not a url with secret-bits", PROD_REF);
+    expect(problem).toBeDefined();
+    expect(problem).not.toContain("secret-bits");
   });
 });

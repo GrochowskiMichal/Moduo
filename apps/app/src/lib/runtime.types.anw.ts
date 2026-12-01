@@ -120,7 +120,71 @@ export type AnwQuestion = {
   messageId: string | null;
 };
 
+/** Settings' view of a D.I.'s cloud routine trigger (ANW-18): never the token. */
+export type CloudTriggerStatus = {
+  saved: boolean;
+  /** The trigger URL's host, when saved. */
+  host: string | null;
+  dailyBudget: number;
+  usedToday: number;
+  lastCalledAt: string | null;
+  /** The last heartbeat of any of the D.I.'s runners. */
+  runnerSeenAt: string | null;
+};
+
+/** The cloud fallback's calls (ANW-18, decision 26). */
+export type AnwCloudRuntime = {
+  status(diId: string): Promise<CloudTriggerStatus>;
+  /** Encrypted and stored by the anw-wake function; the token never comes back. */
+  save(diId: string, url: string, token: string): Promise<void>;
+  remove(diId: string): Promise<void>;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
+/** The Board widget's read for the caller (ANW-12, `anw_board`, AC18). */
+export type AnwBoard = {
+  /** The D.I. channel, which a D.I.'s row opens; null before the workspace has one. */
+  channelId: string | null;
+  /** D.I.s at work (active), the caller's first. */
+  dis: { id: string; principalId: string; name: string; availableNow: boolean }[];
+  /** Live leases on items the caller can see. */
+  leases: {
+    entityType: AnwLeaseEntityType;
+    entityId: string;
+    /** The item's title; null when it has none. */
+    title: string | null;
+    diId: string;
+    diName: string;
+    expiresAt: string;
+  }[];
+  /** Pending proposals of the caller's own D.I.; each opens its message. */
+  approvals: {
+    id: string;
+    diId: string;
+    diName: string;
+    entityType: string;
+    /** Null for a proposed new task. */
+    entityId: string | null;
+    title: string | null;
+    messageId: string;
+    channelId: string;
+    createdAt: string;
+  }[];
+  /** Open questions addressed to the caller; each opens its message. */
+  questions: {
+    id: string;
+    diId: string;
+    diName: string;
+    question: string;
+    entityType: string | null;
+    entityId: string | null;
+    messageId: string;
+    channelId: string;
+    dueAt: string | null;
+    createdAt: string;
+  }[];
+};
+
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
   isEnabled(workspaceId: string): Promise<boolean>;
@@ -160,4 +224,8 @@ export type AnwRuntime = {
   ): () => void;
   /** A question the caller may read (anw_questions under RLS); null when it isn't there. */
   getQuestion(questionId: string): Promise<AnwQuestion | null>;
+  /** The cloud fallback (ANW-18); absent where the runtime has none. */
+  cloud?: AnwCloudRuntime;
+  /** The Board widget's groups for the caller (ANW-12, anw_board); throws while ANW is off. */
+  board(workspaceId: string): Promise<AnwBoard>;
 };

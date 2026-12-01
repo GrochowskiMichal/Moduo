@@ -37,7 +37,7 @@ describe("ANW drift guards", () => {
   });
 
   it("proposal vocabularies match their CHECKs (ANW-8)", () => {
-    const sql = ["20261201050000_anw_proposals.sql", "20261201140000_anw_calendar_proposals.sql"]
+    const sql = ["20261201050000_anw_proposals.sql", "20261201146000_anw_calendar_proposals.sql"]
       .map((f) => readFileSync(resolve(MIGRATIONS_DIR, f), "utf8"))
       .join("\n");
     // ANW-10 re-cuts the op CHECK; the states stay in ANW-8's file.

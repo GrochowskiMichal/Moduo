@@ -38,3 +38,8 @@ ca67ab1aad4cfda5b40179a2b3dce9cff5aeba0d:scripts/agent/risk-hook.test.ts:curl-au
 
 # CALR-19: a fake 32-hex offer token in a test fixture (offer.test.ts); not a secret.
 05ff780902317979180a6896e9e64764d7550705:supabase/functions/booking-public/offer.test.ts:generic-api-key:126
+
+# Live booking availability: fake fixtures in tests (an ICS feed key "Uppa9…" and a test encryption secret); not secrets.
+6765ec5ed869609e076e957712383618c9767bee:supabase/functions/_shared/account-erasure.test.ts:generic-api-key:386
+6765ec5ed869609e076e957712383618c9767bee:supabase/functions/calendar-live-web/handler.test.ts:generic-api-key:146
+a49f96127091d569ff9f7f3b120e474e239a3daf:supabase/functions/calendar-caldav-web/handler.test.ts:generic-api-key:11

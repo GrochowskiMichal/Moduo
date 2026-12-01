@@ -220,6 +220,9 @@ export type ChatCatchupItem = {
   channelName?: string | null;
 };
 
+/** Done on one Catch up item: the message the list showed it on (null: none). */
+export type ChatCatchupDone = { id: string; seenMessageId: string | null };
+
 /** A workspace person as chat renders them. */
 export type ChatPerson = {
   userId: string;
@@ -442,8 +445,12 @@ export type ChatRuntime = {
   messages(ids: readonly string[]): Promise<ChatResult<ChatMessage[]>>;
   /** Catch up's open items in this workspace (CV-11). */
   catchupOpen(workspaceId: string): Promise<ChatResult<ChatCatchupItem[]>>;
-  /** Done: your items close (and their bell rows). Up to 1,000 ids. */
-  catchupDone(ids: readonly string[]): Promise<ChatResult<number>>;
+  /**
+   * Done: your items close (and their bell rows), each only while the message
+   * it was shown on still covers it: a chain or line that moved past it stays
+   * open. Up to 1,000 items.
+   */
+  catchupDone(items: readonly ChatCatchupDone[]): Promise<ChatResult<number>>;
   /** Undo Done. */
   catchupReopen(ids: readonly string[]): Promise<ChatResult<number>>;
   /**

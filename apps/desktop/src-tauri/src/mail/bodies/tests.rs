@@ -61,6 +61,7 @@ fn msg(
         subject: format!("Subject {ext}"),
         snippet: String::new(),
         date_ms: date,
+        internal_date_ms: Some(date),
         flags: 0,
         size,
         list_unsubscribe: None,

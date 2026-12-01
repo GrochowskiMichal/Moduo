@@ -97,6 +97,15 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
     expect(withToken[0]).toMatch(/db-release\.ts apply\b/);
   });
 
+  it("gives the session pooler URL (it holds the database password) to the apply step alone", () => {
+    const withUrl = steps(supabase).filter((s) => s.includes("SUPABASE_DB_URL"));
+    expect(withUrl).toHaveLength(1);
+    expect(withUrl[0]).toMatch(/db-release\.ts apply\b/);
+    expect(withUrl[0]).toMatch(/SUPABASE_DB_URL:\s*\$\{\{\s*secrets\.SUPABASE_DB_URL\s*\}\}/);
+    // The CLI lets TLS fall back to plaintext unless told otherwise (validator, #1076).
+    expect(withUrl[0]).toMatch(/PGSSLMODE:\s*require\b/);
+  });
+
   it("plans from production web's build only when it is a commit hash", () => {
     expect(resolve).toContain("app.moduo.app/config.json");
     expect(resolve).toMatch(/\^\[0-9a-f\]\{7,40\}\$/);
@@ -108,6 +117,7 @@ describe("release.yml: supabase job gates web, mcp, desktop", () => {
       expect(block).not.toContain("supabase-production");
       expect(block).not.toContain("SUPABASE_ACCESS_TOKEN");
       expect(block).not.toContain("SUPABASE_DB_PASSWORD");
+      expect(block).not.toContain("SUPABASE_DB_URL");
     }
   });
 

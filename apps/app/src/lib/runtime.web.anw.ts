@@ -5,6 +5,7 @@
  */
 
 import {
+  type AnwLeaseEntityType,
   normalizeAnwProposalState,
   normalizeAnwQuestionState,
   normalizeAnwTopicType,
@@ -12,6 +13,7 @@ import {
 
 import { runQuery, runRpc, untypedDb } from "./runtime.db";
 import type {
+  AnwBoard,
   AnwProposal,
   AnwQuestion,
   AnwRuntime,
@@ -109,6 +111,68 @@ export function calendarProposalsFromRows(rows: unknown): CalendarProposal[] {
 }
 
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+type JsonRow = Record<string, unknown>;
+const rowsOf = (v: unknown): JsonRow[] =>
+  Array.isArray(v) ? (v.filter((r) => r && typeof r === "object") as JsonRow[]) : [];
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** The Board from `anw_board`'s JSON; rows without what opens them are dropped. */
+export function boardFromJson(data: unknown): AnwBoard {
+  const o = (data && typeof data === "object" ? data : {}) as JsonRow;
+  return {
+    channelId: strOrNull(o.channel_id),
+    dis: rowsOf(o.dis)
+      .filter((r) => typeof r.id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        principalId: str(r.principal_id),
+        name: str(r.name),
+        availableNow: r.available_now === true,
+      })),
+    leases: rowsOf(o.leases)
+      .filter(
+        (r) =>
+          (r.entity_type === "task" || r.entity_type === "event") &&
+          typeof r.entity_id === "string",
+      )
+      .map((r) => ({
+        entityType: r.entity_type as AnwLeaseEntityType,
+        entityId: str(r.entity_id),
+        title: strOrNull(r.title),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        expiresAt: str(r.expires_at),
+      })),
+    approvals: rowsOf(o.approvals)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        entityType: str(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        title: strOrNull(r.title),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        createdAt: str(r.created_at),
+      })),
+    questions: rowsOf(o.questions)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        question: str(r.question),
+        entityType: strOrNull(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        dueAt: strOrNull(r.due_at),
+        createdAt: str(r.created_at),
+      })),
+  };
+}
 const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
 type JsonObject = Record<string, unknown>;
@@ -176,7 +240,11 @@ export function proposalFromJson(json: unknown): AnwProposal {
     error: strOrNull(p.error),
     changes: Object.keys(after)
       .sort()
-      .map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })),
+      .map((field) => ({
+        field,
+        before: before[field] ?? null,
+        after: after[field] ?? null,
+      })),
   };
 }
 
@@ -228,6 +296,9 @@ async function one(call: ReturnType<ReturnType<typeof db>["rpc"]>): Promise<Dele
 }
 
 export const webAnw: AnwRuntime = {
+  async board(workspaceId) {
+    return boardFromJson(await runRpc(db().rpc("anw_board", { p_workspace_id: workspaceId })));
+  },
   async isEnabled(workspaceId) {
     const data = await runRpc(db().rpc("anw_workspace_enabled", { p_workspace_id: workspaceId }));
     return data === true;
@@ -259,7 +330,12 @@ export const webAnw: AnwRuntime = {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
   },
   setDiRequests(diId, requests) {
-    return one(db().rpc("anw_op_di_set_requests", { p_di_id: diId, p_requests: requests }));
+    return one(
+      db().rpc("anw_op_di_set_requests", {
+        p_di_id: diId,
+        p_requests: requests,
+      }),
+    );
   },
   async itemProposals(workspaceId, entityType, entityId) {
     const data = await runRpc(
@@ -277,7 +353,10 @@ export const webAnw: AnwRuntime = {
   },
   async getProposal(workspaceId, proposalId) {
     const data = await runRpc(
-      db().rpc("anw_proposal", { p_workspace_id: workspaceId, p_id: proposalId }),
+      db().rpc("anw_proposal", {
+        p_workspace_id: workspaceId,
+        p_id: proposalId,
+      }),
     );
     return proposalFromJson(data);
   },
@@ -315,7 +394,12 @@ export const webAnw: AnwRuntime = {
       .channel(`anw-lease:${workspaceId}:${entityType}:${entityId}:${leaseFeedSeq}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "anw_leases", filter: `entity_id=eq.${entityId}` },
+        {
+          event: "*",
+          schema: "public",
+          table: "anw_leases",
+          filter: `entity_id=eq.${entityId}`,
+        },
         (payload) => {
           const row = (payload.new ?? payload.old) as Partial<LeaseRow> | null;
           if (!row?.entity_type || row.entity_type === entityType) onChange();
@@ -337,4 +421,50 @@ export const webAnw: AnwRuntime = {
     if (error) throw error;
     return data ? questionFromRow(data as QuestionRow) : null;
   },
+  cloud: {
+    async status(diId) {
+      const row = (await runRpc(db().rpc("anw_cloud_trigger_status", { p_di_id: diId }))) as {
+        saved?: boolean;
+        host?: string | null;
+        daily_budget?: number;
+        used_today?: number;
+        last_called_at?: string | null;
+        runner_seen_at?: string | null;
+      } | null;
+      return {
+        saved: row?.saved === true,
+        host: row?.host ?? null,
+        dailyBudget: row?.daily_budget ?? 10,
+        usedToday: row?.used_today ?? 0,
+        lastCalledAt: row?.last_called_at ?? null,
+        runnerSeenAt: row?.runner_seen_at ?? null,
+      };
+    },
+    async save(diId, url, token) {
+      await invokeWake({ di_id: diId, url, token });
+    },
+    async remove(diId) {
+      await invokeWake({ di_id: diId, remove: true });
+    },
+  },
 };
+
+const WAKE_ERRORS: Record<string, string> = {
+  bad_url: "Paste the routine's trigger URL (https://api.anthropic.com/…).",
+  bad_token: "Paste the routine's token.",
+  forbidden: "Only you can set up your D.I.'s cloud fallback.",
+};
+
+/** The anw-wake function's save path (ANW-18): the token goes in, never out. */
+async function invokeWake(body: Record<string, unknown>): Promise<void> {
+  const { data, error } = await supabaseClient.functions.invoke("anw-wake", {
+    body,
+  });
+  if (!error) return;
+  let code: string | undefined = (data as { error?: string } | null)?.error;
+  const context = (error as { context?: Response }).context;
+  if (!code && context && typeof context.json === "function") {
+    code = ((await context.json().catch(() => null)) as { error?: string } | null)?.error;
+  }
+  throw new Error((code && WAKE_ERRORS[code]) || "Couldn't save the cloud fallback.");
+}

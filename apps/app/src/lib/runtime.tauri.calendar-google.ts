@@ -4,11 +4,19 @@
 // a login connected on this Mac before the server kept a copy has no
 // user_integrations row, so its first sync publishes it once, then reads again.
 
-type Window = { externalAccountId: string; timeMin: string; timeMax: string };
+import type { ProviderFetch } from "./runtime.types";
+
+/** `cursor` is passed through to the function (macro-calendar-change-feed). */
+type Window = {
+  externalAccountId: string;
+  timeMin: string;
+  timeMax: string;
+  cursor?: string | null;
+};
 
 type Deps = {
   /** calendar-google-web's events action (throws a GoogleFunctionError when refused). */
-  fetchEvents: (input: Window) => Promise<Record<string, unknown>[]>;
+  fetchEvents: (input: Window) => Promise<ProviderFetch>;
   /** `calendar_google_publish_booking_token`: keychain token → user_integrations. */
   publish: (loginId: string) => Promise<unknown>;
 };
@@ -50,7 +58,7 @@ export function createDesktopGoogleEvents(deps: Deps) {
   /** Logins published in this session (lowercased): never published twice, so a 409 can't loop. */
   const published = new Set<string>();
 
-  return async function desktopGoogleEvents(input: Window): Promise<Record<string, unknown>[]> {
+  return async function desktopGoogleEvents(input: Window): Promise<ProviderFetch> {
     try {
       return await deps.fetchEvents(input);
     } catch (err) {

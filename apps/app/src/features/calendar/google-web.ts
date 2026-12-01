@@ -2,8 +2,9 @@
 // desktop keychain is not available in the browser. Sync and create both go
 // through the calendar-google-web edge function.
 
+import { readProviderChanges } from "../../lib/provider-changes";
 import { DbError } from "../../lib/runtime.db";
-import type { ModuoRuntime } from "../../lib/runtime.types";
+import type { ModuoRuntime, ProviderFetch } from "../../lib/runtime.types";
 import { supabaseClient } from "../../lib/runtime.web.client";
 import {
   type CalendarPick,
@@ -108,11 +109,21 @@ export async function fetchGoogleWebEvents(input: {
   externalAccountId: string;
   timeMin: string;
   timeMax: string;
-}): Promise<Record<string, unknown>[]> {
-  const payload = await invoke({ action: "events", ...input });
+  /** Sent (null on a first sync) for the change feed; omitted for the window's list. */
+  cursor?: string | null;
+}): Promise<ProviderFetch> {
+  const body: Record<string, unknown> = { action: "events", ...input };
+  if (input.cursor === undefined) delete body.cursor;
+  const payload = await invoke(body);
   // An answer without an events list (a captive portal's HTML page, a damaged body) is a
   // failure, never "no events": read as empty, the sync would tombstone the mirror.
   if (!Array.isArray(payload.events)) throw new Error("google_no_events");
+  // A function older than the change feed answers the window's list.
+  if (input.cursor !== undefined && Array.isArray(payload.scopes)) {
+    const changes = readProviderChanges(payload);
+    if (!changes) throw new Error("google_no_events");
+    return changes;
+  }
   return payload.events as Record<string, unknown>[];
 }
 
