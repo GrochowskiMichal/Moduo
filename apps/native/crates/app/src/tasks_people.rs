@@ -1,6 +1,7 @@
 //! The workspace's people for the Tasks list (NV-10): who each assignee is, so a row's avatar shows
 //! their initials and the Inbox says "from Ana" (`listMembers`: `workspace_members` with
-//! `profiles(display_name)`, `withOwnName`). Read once per workspace; a failed read leaves the
+//! `profiles(display_name)`, `withOwnName`); the detail pane takes them too, for comment authors
+//! and subtask faces (NV-12). Read once per workspace; a failed read leaves the
 //! avatars on "?", never an error.
 
 use moduo_supabase::Client;
@@ -48,7 +49,13 @@ async fn read(client: Client, workspace: String) -> Option<Vec<Value>> {
 }
 
 /// Reads the workspace's people and hands them to the list.
-pub fn load(list: Entity<TaskList>, workspace: String, me: String, cx: &mut App) {
+pub fn load(
+    list: Entity<TaskList>,
+    detail: Entity<moduo_tasks_ui::detail::TaskDetail>,
+    workspace: String,
+    me: String,
+    cx: &mut App,
+) {
     let Some(conn) = cx.try_global::<TasksConnection>().cloned() else {
         return;
     };
@@ -57,7 +64,10 @@ pub fn load(list: Entity<TaskList>, workspace: String, me: String, cx: &mut App)
     cx.spawn(async move |cx| {
         if let Some(rows) = task.await {
             let people = people_of(&rows, &me, email.as_deref());
-            cx.update(|cx| list.update(cx, |l, cx| l.set_people(people, cx)));
+            cx.update(|cx| {
+                detail.update(cx, |d, cx| d.set_people(people.clone(), cx));
+                list.update(cx, |l, cx| l.set_people(people, cx))
+            });
         }
     })
     .detach();

@@ -56,6 +56,21 @@ pub fn format_short_date(iso: &str, clock: &Clock) -> String {
         .unwrap_or_default()
 }
 
+/// A comment's time (`feedTime`): "2:15 PM" today, else "Oct 8" (with the year when it isn't
+/// this one).
+pub fn format_feed_time(iso: &str, clock: &Clock) -> String {
+    clock
+        .local(iso)
+        .map(|d| {
+            if d.date() == clock.today() {
+                clock.time(&d)
+            } else {
+                format_date(d.date(), clock.today())
+            }
+        })
+        .unwrap_or_default()
+}
+
 /// "Oct 6, 12:07 PM" (`formatStamp`).
 pub fn format_stamp(iso: &str, clock: &Clock) -> String {
     clock

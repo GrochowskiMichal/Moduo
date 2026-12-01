@@ -86,6 +86,7 @@ pub struct FeedCard {
     author: SharedString,
     time: Option<SharedString>,
     body: AnyElement,
+    footer: Option<AnyElement>,
 }
 
 impl FeedCard {
@@ -95,6 +96,7 @@ impl FeedCard {
             author: author.into(),
             time: None,
             body: body.into_any_element(),
+            footer: None,
         }
     }
 
@@ -105,6 +107,12 @@ impl FeedCard {
 
     pub fn time(mut self, t: impl Into<SharedString>) -> Self {
         self.time = Some(t.into());
+        self
+    }
+
+    /// Under the body: the reactions row.
+    pub fn footer(mut self, el: impl IntoElement) -> Self {
+        self.footer = Some(el.into_any_element());
         self
     }
 }
@@ -142,21 +150,28 @@ impl RenderOnce for FeedCard {
                 )
                 .children(self.time.map(|t| {
                     div()
+                        .flex()
+                        .gap(sp(2.))
                         .whitespace_nowrap()
                         .text_color(quiet)
-                        .child(format!("· {t}"))
+                        .child("·")
+                        .child(t)
                 })),
             )
             .child(
-                text::font(
-                    div(),
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
+                text::relaxed(
+                    text::font(
+                        div(),
+                        Family::Sans,
+                        Token::TextSm,
+                        Token::FontWeightRegular,
+                        cx,
+                    ),
                     cx,
                 )
                 .child(self.body),
             )
+            .children(self.footer)
     }
 }
 

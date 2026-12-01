@@ -205,6 +205,14 @@ pub fn settled(frame: &TasksFrame) -> bool {
         && frame.opener().settled()
 }
 
+/// The open task's thread and the people who wrote it are read (only with a server to read them
+/// from: a test frame has none).
+fn thread_ready(frame: &Entity<TasksFrame>, cx: &App) -> bool {
+    cx.try_global::<crate::tasks_frame::TasksConnection>()
+        .is_none()
+        || frame.read(cx).detail().read(cx).thread_ready()
+}
+
 /// One scene's capture, ticked once per drawn frame.
 pub struct Capture {
     scene: Scene,
@@ -260,7 +268,8 @@ impl Capture {
         if let Some(e) = frame.read(cx).snapshot().error.clone() {
             return self.fail(format!("the store failed: {e}"));
         }
-        let ready = settled(frame.read(cx));
+        // The open task's thread and the people who wrote it are read too (NV-12).
+        let ready = settled(frame.read(cx)) && thread_ready(frame, cx);
         match self.phase {
             Phase::Done => Tick::Done,
             Phase::Store if !ready => {
@@ -494,6 +503,10 @@ pub fn play(
         }
         Step::Hover { target } => Ok((need()?.hover)(window, target, cx)),
         Step::Scroll { region, to } => {
+            // The thread must be in before the pane is scrolled to it.
+            if !thread_ready(frame, cx) {
+                return Ok(false);
+            }
             let region = match region.as_str() {
                 "detail" => "detail-panel",
                 other => return Err(format!("no native region {other:?} to scroll")),
