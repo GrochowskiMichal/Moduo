@@ -837,6 +837,13 @@ Now:
 
 Page frame 6. If it still isn't right, Maciej will tune it in a Figma prototype and hand over the values.
 
+**Fourth pass** (Maciej, same day: *"It's much closer. It should be quicker, and it should start fading away quicker (maybe even before it fully finishes the filling animation); it just feels too much 'in your face' now. The stripe can also have no gap to the edge of the screen, it's 'black' in a way anyway. It can also be a tiny bit smaller inside the black area."*). Now:
+- **The pill:** flush with the screen edge, with 4 pt of black above, below and on its inner side. That makes it 4 × 52 pt while it pulses and 2 × 44 pt while it waits.
+- **A pulse:** it fills from the centre in 0.42 s at 90 % white. It starts fading at 0.26 s, before it's full, and is gone by 0.64 s. A new pulse every 0.84 s.
+- **All three pulses:** about 2.3 s; the handle settles at 2.55 s.
+
+It reads as a quick glint rather than a flash.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
