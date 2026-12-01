@@ -30,8 +30,8 @@ for (const scene of scenes) {
     const out = await captureScene(page, file, scene);
     expect(out).toBe(webShotPath(scene.id));
     expect(pngSize(readFileSync(out))).toEqual({
-      width: file.window.width * file.window.scale,
-      height: file.window.height * file.window.scale,
+      width: (scene.window ?? file.window).width * file.window.scale,
+      height: (scene.window ?? file.window).height * file.window.scale,
     });
   });
 }

@@ -125,6 +125,9 @@ pub struct TaskList {
     /// ⏎ on the cursor's row: open its full page (NT-49).
     on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
+    header_more: Option<AnyView>,
+    search_open: bool,
+    open_total: usize,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
@@ -212,6 +215,9 @@ impl TaskList {
             on_cursor: None,
             on_open: None,
             accessory: None,
+            header_more: None,
+            search_open: false,
+            open_total: 0,
             on_intent: None,
             on_edit: None,
             picker: None,
@@ -750,7 +756,7 @@ impl Render for TaskList {
             .children(self.drag_overlay())
             .children(self.drag_capture(window, cx))
             .children(self.inbox_triage(cx))
-            .child(self.view_header(cx))
+            .child(self.view_header(window, cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();

@@ -1,5 +1,5 @@
 //! The view's ⋯ in the toolbar (`view-export-menu.tsx`, TV-D14): Save as view… (when offered),
-//! then Export view as CSV. The export takes the tasks the view shows right now, in their order,
+//! then Export view as CSV, then a project's Time report (React keeps it in the project's menu). The export takes the tasks the view shows right now, in their order,
 //! and hands the CSV to the owner as an intent.
 //!
 //! The trap: no file dialog here. The app saves the text through a non-blocking native save panel
@@ -11,7 +11,7 @@ use moduo_contracts::model::Task;
 use moduo_tasks_core::list_export::{csv_file_name, tasks_as_csv, ListExportContext};
 use moduo_ui::gpui::{prelude::*, App, Context, SharedString, Window};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{DropdownMenu, IconButton, MenuItem, MenuModel};
+use moduo_ui::primitives::{DropdownMenu, IconButton, IconButtonSize, MenuItem, MenuModel};
 
 /// What the menu asks its owner for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub enum ExportIntent {
     Csv { file_name: String, csv: String },
     /// "Save as view…" was picked.
     SaveAsView,
+    /// "Time report" was picked, on the project with this id.
+    TimeReport(String),
 }
 
 pub type OnExportIntent = Rc<dyn Fn(ExportIntent, &mut Window, &mut App)>;
@@ -33,6 +35,7 @@ pub struct ViewExportMenu {
     tasks: VisibleTasks,
     names: ExportNames,
     save_as_view: Option<String>,
+    time_report: Option<String>,
     on_intent: Option<OnExportIntent>,
 }
 
@@ -43,6 +46,7 @@ impl ViewExportMenu {
             tasks,
             names,
             save_as_view: None,
+            time_report: None,
             on_intent: None,
         }
     }
@@ -56,6 +60,14 @@ impl ViewExportMenu {
     pub fn set_title(&mut self, title: impl Into<String>, cx: &mut Context<Self>) {
         self.title = title.into();
         cx.notify();
+    }
+
+    /// Offer "Time report" for this project (its id), or not.
+    pub fn set_time_report(&mut self, project: Option<String>, cx: &mut Context<Self>) {
+        if self.time_report != project {
+            self.time_report = project;
+            cx.notify();
+        }
     }
 
     pub fn on_intent(&mut self, f: impl Fn(ExportIntent, &mut Window, &mut App) + 'static) {
@@ -77,9 +89,11 @@ impl Render for ViewExportMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity().downgrade();
         let save = self.save_as_view.clone();
+        let report = self.time_report.clone();
         DropdownMenu::new(
             "view-export",
-            IconButton::new("view-export-btn", IconName::Ellipsis, "More view options"),
+            IconButton::new("view-export-btn", IconName::Ellipsis, "More view options")
+                .size(IconButtonSize::Sm),
             move |_, _| {
                 let mut items = Vec::new();
                 let say = |intent: fn(&ViewExportMenu, &App) -> ExportIntent| {
@@ -106,6 +120,15 @@ impl Render for ViewExportMenu {
                     MenuItem::action("view-export-csv", "Export view as CSV")
                         .on_select(say(|v, cx| v.csv(cx))),
                 );
+                if report.is_some() {
+                    items.push(
+                        MenuItem::action("view-time-report", "Time report").on_select(say(
+                            |v, _| {
+                                ExportIntent::TimeReport(v.time_report.clone().unwrap_or_default())
+                            },
+                        )),
+                    );
+                }
                 MenuModel::new(items)
             },
         )

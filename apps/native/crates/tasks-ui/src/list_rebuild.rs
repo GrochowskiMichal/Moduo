@@ -33,6 +33,17 @@ impl TaskList {
         if upcoming {
             shown = self.upcoming_rows(&data);
         }
+        // The count after the title: the place's open tasks and their open subtasks.
+        let scope: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+        self.open_total = shown
+            .iter()
+            .chain(data.live_tasks.iter().filter(|t| {
+                t.parent_id
+                    .as_deref()
+                    .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
+            }))
+            .filter(|t| moduo_tasks_core::is_open_task(t))
+            .count();
         // Filters and search narrow the place's rows; a server search adds what the copy lacks.
         if !self.filters.is_empty() || !self.query.trim().is_empty() {
             let before = shown.len();
