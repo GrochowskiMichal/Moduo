@@ -1312,6 +1312,10 @@ export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
 export const ANW_WAKE_REASONS = ["mention", "request", "feedback", "schedule", "summary", "answer"] as const;
 export type AnwWakeReason = (typeof ANW_WAKE_REASONS)[number];
 export const anwWakeReasonSchema = z.enum(ANW_WAKE_REASONS);
+
+// anw_wakes.limited (CHECK anw_wakes_limited_check, 20261201220000): which limit held the wake.
+export const ANW_WAKE_LIMITS = ["hour", "day", "thread"] as const;
+export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
 export function parseAnwWakeReason(input: unknown): SafeParseResult<AnwWakeReason> {
   return parseOrError(anwWakeReasonSchema, input);
 }
