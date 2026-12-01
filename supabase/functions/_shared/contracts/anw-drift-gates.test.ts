@@ -16,6 +16,10 @@ import {
   ANW_QUESTION_STATES,
   ANW_REF_TYPES,
   ANW_TOPIC_TYPES,
+  ANW_WAKE_LIMITS,
+  ANW_WAKE_POLICIES,
+  ANW_WAKE_REASONS,
+  DI_REQUEST_POLICIES,
 } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../migrations");
@@ -66,5 +70,17 @@ describe("ANW drift guards", () => {
     expect(sql).toContain(`anw_ref_type IN (${q(ANW_REF_TYPES)})`);
     expect(sql).toContain(`state IN (${q(ANW_QUESTION_STATES)})`);
     expect(sql).toContain(`entity_type IN (${q(ANW_TOPIC_TYPES)})`);
+  });
+
+  it("wake reasons match their CHECK (ANW-15)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201140000_anw_wakes.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect(sql).toContain(`reason IN (${q(ANW_WAKE_REASONS)})`);
+    expect(sql).toContain(`limited IN (${q(ANW_WAKE_LIMITS)})`);
+    // A message's rule: its person's instruction, or a request under the setting (Off wakes nothing).
+    const requests = ANW_WAKE_POLICIES.filter((p) => p !== "instruction");
+    expect([...requests]).toEqual(DI_REQUEST_POLICIES.filter((p) => p !== "off"));
+    expect(sql).toContain("v_policy := 'instruction'");
+    expect(sql).toContain(`e ->> 'policy' IN (${q(requests)})`);
   });
 });

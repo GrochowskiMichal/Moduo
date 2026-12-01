@@ -458,6 +458,8 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     entity_id: nonempty.optional(),
   }),
   anw_question: z.object({ question_id: nonempty }),
+  // ANW-15: what waits for the calling D.I.; the server checks the key.
+  anw_wakes_pending: z.object({}),
 };
 
 export function parseToolArgs(

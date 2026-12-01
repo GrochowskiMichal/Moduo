@@ -53,6 +53,12 @@ export type KeyContext = {
    * by its mandate.
    */
   di?: KeyDi;
+  /**
+   * The wake a D.I.'s run is working on (ANW-15): the request's
+   * x-moduo-wake-id header, kept only for a key bound to a D.I. (runWakeId).
+   * Passed on to Postgres with every key call: anw__run_wake reads it there.
+   */
+  wakeId?: string;
 };
 
 /** A bound key's D.I. as the connector knows it. */
