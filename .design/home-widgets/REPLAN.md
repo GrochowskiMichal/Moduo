@@ -21,7 +21,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H27–H29 and says go on the research pass (§7).
+  1. The research pass (§7): inspiration, three directions, then the widget kit decisions.
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -467,6 +467,13 @@ Answered 2026-12-01:
 - H19: "ok, but we'll probably have to go through all for a full design pass anyway." → dispositions as proposed, including the three size changes; every shipped widget gets a full design pass in round 3. H24 (a) changes one row: "Set up" on an unset widget opens its expanded settings, not ⋯.
 
 Round 2 answers (H4, H7, H16–H19): all answered above.
+
+Answered 2026-12-01, later:
+
+- H27: "a" → a checked-off task stays in place, struck through, until you leave Home, switch page or close the expanded view; unticking is the undo. Same rule as Tasks.
+- H28: "a" → Clock, Weather and Countdown get several faces each in wave 1. New ambient widgets wait for the research pass.
+- H29: "not sure about desk, extras or other works better for me." → the second category is "Extras" (agent's pick between his two, revisitable; rejected "Other" because it reads as leftovers). The multi-module category is "Across modules" (he didn't object to the recommendation).
+- He said "start the research pass." → started 2026-12-01.
 
 ## 7. Round 2: open calls
 
