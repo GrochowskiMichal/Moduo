@@ -1361,8 +1361,12 @@ export function isAnwWakePolicy(value: unknown): value is AnwWakePolicy {
   return typeof value === "string" && (ANW_WAKE_POLICIES as readonly string[]).includes(value);
 }
 
-/** Which limit holds a wake back (`anw_wakes.limited`, ANW-15): the hourly one. */
-export const ANW_WAKE_LIMITS = ["hour"] as const;
+/**
+ * Which limit held a wake (`anw_wakes.limited`, CHECK anw_wakes_limited_check):
+ * the hourly one (ANW-15, the wake waits), or (ANW-19, 20261201220000) the
+ * daily session or thread turn limit (stored, not delivered).
+ */
+export const ANW_WAKE_LIMITS = ["hour", "day", "thread"] as const;
 export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
 export const anwWakeLimitSchema = z.enum(ANW_WAKE_LIMITS);
 export function parseAnwWakeLimit(input: unknown): SafeParseResult<AnwWakeLimit> {
