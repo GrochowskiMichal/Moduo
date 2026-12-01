@@ -87,7 +87,9 @@ export default defineConfig({
     // The themes visual pass (specs/themes.md, TH-7, AC14): every anchor page
     // on Black, Dark and Light at both contrasts, from its own seeded
     // workspace on the local stack, saved to .themes/ and audited for
-    // invisible text and hard-coded surfaces (e2e/themes/).
+    // invisible text and hard-coded surfaces (e2e/themes/). A bare `bun run e2e`
+    // runs it too (it writes only its own two people's rows); run it alone with
+    // `scripts/agent/e2e.sh --project=themes`.
     {
       name: "themes",
       testMatch: ["themes/**/*.spec.ts"],

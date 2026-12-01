@@ -3,8 +3,10 @@
 // anchor pages draw — a project of tasks across every status with priorities,
 // due dates, tags and an assignee; today's and this week's events; a note
 // with real body text; contacts in each status at a company; a chat
-// conversation. Rows go in through the app's own ops as the owner (RLS
-// applies), on the LOCAL stack only. Each run soft-deletes the owner's earlier
+// conversation. Tasks, projects, events, notes and contacts go in through the
+// app's own ops as the owner (RLS applies); tags and tag links by table POST as
+// the owner; the people, the membership and the chat history as the service
+// role (chat-room.ts), scoped to these two people. LOCAL stack only. Each run soft-deletes the owner's earlier
 // workspaces first and makes a fresh one; it touches no one else's rows.
 
 import { makeChatRoom, seedHistory, sendAs } from "../tests/support/chat-room";

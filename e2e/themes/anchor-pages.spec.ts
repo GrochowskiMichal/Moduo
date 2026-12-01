@@ -82,7 +82,7 @@ const PAGES: AnchorPage[] = [
   {
     id: "settings-billing",
     path: () => "/settings?section=billing",
-    ready: (p) => p.getByRole("dialog").first(),
+    ready: (p) => p.getByRole("dialog").getByText("Current plan").first(),
   },
 ];
 
@@ -95,6 +95,8 @@ const ALLOWED: Record<string, Array<{ match: string; why: string }>> = {};
 
 let seed: ThemesWorkspace | undefined;
 type PageReport = {
+  /** Text the audit couldn't measure (a real image behind it), so a human checks it in the shot. */
+  skipped: string[];
   /** Text under 3:1 or a hard-coded surface: these fail the run. */
   failing: Finding[];
   /** Text between 3:1 and 4.5:1, measured, for a human to judge. */
@@ -102,17 +104,15 @@ type PageReport = {
   /** Requests the page made that the local stack refused (4xx/5xx), and columns the schema shim dropped. */
   refused: string[];
 };
-const report: Record<string, Record<string, PageReport>> = {};
 
-test.describe.configure({ mode: "serial" });
-
+// Not serial: a failing look doesn't skip the others. Each look writes its own
+// .themes/<look>/report.json, so a worker restart (which seeds a fresh
+// workspace in beforeAll) loses nothing.
 test.beforeAll(async () => {
   seed = await seedThemesWorkspace();
 });
 
 test.afterAll(async () => {
-  mkdirSync(THEMES_OUT, { recursive: true });
-  writeFileSync(path.join(THEMES_OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await removeThemesWorkspace(seed);
 });
 
@@ -179,6 +179,23 @@ function localColumns(table: string): Set<string> {
   return new Set(run.stdout.split("\n").filter(Boolean));
 }
 
+/** A PostgREST select split at its top-level commas (an embed's own list stays whole). */
+export function splitSelect(select: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < select.length; i++) {
+    if (select[i] === "(") depth++;
+    else if (select[i] === ")") depth--;
+    else if (select[i] === "," && depth === 0) {
+      out.push(select.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(select.slice(start));
+  return out.filter((c) => c.trim() !== "");
+}
+
 async function shimLocalSchema(page: Page, dropped: Set<string>): Promise<void> {
   for (const table of SHIMMED_TABLES) {
     const have = localColumns(table);
@@ -186,8 +203,14 @@ async function shimLocalSchema(page: Page, dropped: Set<string>): Promise<void> 
       const url = new URL(route.request().url());
       const select = url.searchParams.get("select");
       if (!select || select === "*") return route.continue();
-      const cols = select.split(",");
-      const kept = cols.filter((c) => c.includes("(") || have.has(c.split(":")[0]!.trim()));
+      const cols = splitSelect(select);
+      // An embed (`rel(a,b)`) is kept whole; `alias:column` and `column::cast` are judged by the column.
+      const column = (c: string) =>
+        c
+          .replace(/^[^:(]*:(?!:)/, "")
+          .split("::")[0]!
+          .trim();
+      const kept = cols.filter((c) => c.includes("(") || c === "*" || have.has(column(c)));
       for (const c of cols) if (!kept.includes(c)) dropped.add(`${table}.${c}`);
       url.searchParams.set("select", kept.join(","));
       return route.continue({ url: url.toString() });
@@ -208,6 +231,42 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(400);
 }
 
+test("the audit sees faint text, a flat-gradient chip and a hard-coded surface", async ({
+  page,
+}) => {
+  // A page of known colours (no app), so a green run means the net has holes nowhere it claims to look.
+  await page.setContent(`<body style="margin:0;background:#161616;color:#fafafa">
+    <p id="ok">Readable</p>
+    <p style="color:#3a3a3a">Invisible</p>
+    <p style="color:#6a6a6a">Faint</p>
+    <div style="background-color:#161616;background-image:linear-gradient(rgb(240,240,240),rgb(240,240,240))">
+      <span style="color:#f5f5f5">On a chip</span>
+    </div>
+    <div style="width:400px;height:200px;background:#ffffff"></div>
+    <div style="background-image:linear-gradient(red, blue)"><span>Over a gradient</span></div>
+  </body>`);
+  const { findings, skipped } = await page.evaluate(auditInPage, {
+    mode: "dark",
+    invisibleRatio: INVISIBLE_RATIO,
+    faintRatio: FAINT_RATIO,
+    surfaceArea: SURFACE_AREA,
+  });
+  const text = (level: string) =>
+    findings
+      .filter((f) => f.kind === "text" && f.level === level)
+      .map((f) => (f as { text: string }).text);
+  expect(text("invisible").sort()).toEqual(["Invisible", "On a chip"]);
+  expect(text("faint")).toEqual(["Faint"]);
+  expect(findings.filter((f) => f.kind === "surface")).toHaveLength(1);
+  expect(skipped).toHaveLength(1);
+  expect(splitSelect("id,author:author_id,rel(a,b),di_id")).toEqual([
+    "id",
+    "author:author_id",
+    "rel(a,b)",
+    "di_id",
+  ]);
+});
+
 const allowed = (pageId: string, f: Finding) =>
   (ALLOWED[pageId] ?? []).some((a) =>
     f.kind === "text" ? f.text.includes(a.match) : a.match === `surface:${f.fill}`,
@@ -227,8 +286,12 @@ for (const surface of SURFACES) {
       const dropped = new Set<string>();
       const page = await openLook(browser, s, surface, contrast, dropped);
       const dir = path.join(THEMES_OUT, lookId);
+      // A fresh folder: a shot from an earlier run must never stand in for this one.
+      rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
-      report[lookId] = {};
+      const report: Record<string, PageReport> = {};
+      const writeReport = () =>
+        writeFileSync(path.join(dir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
       let errors: string[] = [];
       page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
       page.on("response", (r) => {
@@ -239,7 +302,6 @@ for (const surface of SURFACES) {
         if (m.type() === "error") errors.push(`console: ${m.text().slice(0, 300)}`);
       });
       for (const anchor of PAGES.filter((p) => !ONLY || ONLY.includes(p.id))) {
-        rmSync(path.join(dir, `${anchor.id}.failed.png`), { force: true });
         errors = [];
         dropped.clear();
         await page.goto(anchor.path(s));
@@ -249,6 +311,7 @@ for (const surface of SURFACES) {
           // What the page drew instead, to see why the content never came.
           await page.screenshot({ path: path.join(dir, `${anchor.id}.failed.png`) });
           console.log(`${anchor.id} never drew its content; page errors:\n${errors.join("\n")}`);
+          writeReport();
           throw error;
         }
         await expect(page.locator("html")).toHaveAttribute("data-surface", surface);
@@ -259,7 +322,7 @@ for (const surface of SURFACES) {
           animations: "disabled",
           caret: "hide",
         });
-        const findings = await page.evaluate(auditInPage, {
+        const { findings, skipped } = await page.evaluate(auditInPage, {
           mode: surface === "light" ? "light" : "dark",
           invisibleRatio: INVISIBLE_RATIO,
           faintRatio: FAINT_RATIO,
@@ -267,7 +330,8 @@ for (const surface of SURFACES) {
         });
         const isFaint = (f: Finding) => f.kind === "text" && f.level === "faint";
         const failing = findings.filter((f) => !isFaint(f) && !allowed(anchor.id, f));
-        report[lookId][anchor.id] = {
+        report[anchor.id] = {
+          skipped,
           failing,
           faint: findings.filter(isFaint),
           refused: [
@@ -277,6 +341,7 @@ for (const surface of SURFACES) {
         };
         expect.soft(failing, `${anchor.id} on ${lookId}`).toEqual([]);
       }
+      writeReport();
       await page.context().close();
     });
   }

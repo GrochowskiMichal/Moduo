@@ -37,7 +37,7 @@ export function auditInPage(args: {
   invisibleRatio: number;
   faintRatio: number;
   surfaceArea: number;
-}): Finding[] {
+}): { findings: Finding[]; skipped: string[] } {
   type Rgba = [number, number, number, number];
   const canvas = document.createElement("canvas");
   canvas.width = 1;
@@ -98,12 +98,43 @@ export function auditInPage(args: {
       ? canvasRgba
       : rgba(getComputedStyle(document.documentElement).backgroundColor);
 
-  /** The colour behind `el`, composited from the nearest opaque ancestor; null if an image is in the way. */
+  /**
+   * A background image that is one flat colour: `linear-gradient(X, X)` with
+   * equal stops, the way `.cal-chip` paints its label tint over its fill
+   * (global.css). Anything else (a real gradient, a url()) is null.
+   */
+  const flatImage = (image: string): Rgba | null => {
+    const m = image.match(/^linear-gradient\((.*)\)$/);
+    if (!m) return null;
+    const stops: string[] = [];
+    let depth = 0;
+    let start = 0;
+    const body = m[1]!;
+    for (let i = 0; i < body.length; i++) {
+      if (body[i] === "(") depth++;
+      else if (body[i] === ")") depth--;
+      else if (body[i] === "," && depth === 0) {
+        stops.push(body.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+    stops.push(body.slice(start).trim());
+    if (stops.length < 2 || stops.some((s) => s !== stops[0])) return null;
+    return rgba(stops[0]!);
+  };
+
+  /** The colour behind `el`, composited from the nearest opaque ancestor; null if a real image is in the way. */
   const behind = (el: Element): Rgba | null => {
     const layers: Rgba[] = [];
     for (let n: Element | null = el; n; n = n.parentElement) {
       const cs = getComputedStyle(n);
-      if (cs.backgroundImage && cs.backgroundImage !== "none") return null;
+      // The image paints over the element's own background colour.
+      if (cs.backgroundImage && cs.backgroundImage !== "none") {
+        const flat = flatImage(cs.backgroundImage);
+        if (!flat) return null;
+        if (flat[3] > 0) layers.push(flat);
+        if (flat[3] >= 0.999) break;
+      }
       const c = rgba(cs.backgroundColor);
       if (c[3] > 0) layers.push(c);
       if (c[3] >= 0.999) break;
@@ -127,6 +158,11 @@ export function auditInPage(args: {
   };
 
   const findings: Finding[] = [];
+  const skipped: string[] = [];
+  // Under an open modal only the modal is on top: text behind its overlay is not what you read.
+  const modal = document.querySelector(
+    '[data-slot="dialog-content"], [data-slot="alert-dialog-content"], [aria-modal="true"]',
+  );
   const seen = new Set<Element>();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -135,12 +171,17 @@ export function auditInPage(args: {
     if (!text || !el || seen.has(el)) continue;
     seen.add(el);
     if (!shown(el)) continue;
-    if (el.closest('[aria-hidden="true"], [inert], .sr-only, [disabled], [aria-disabled="true"]'))
-      continue;
+    if (modal && !modal.contains(el)) continue;
+    // aria-hidden text is still on screen (hour gutters, counts, initials): measured.
+    // Disabled controls are the decorative level, below the readable ones.
+    if (el.closest(".sr-only, [disabled], [aria-disabled='true']")) continue;
     const cs = getComputedStyle(el);
     if (cs.clip === "rect(0px, 0px, 0px, 0px)" || cs.clipPath === "inset(50%)") continue;
     const bg = behind(el);
-    if (!bg) continue;
+    if (!bg) {
+      skipped.push(`${text.slice(0, 30)} (an image behind it) at ${path(el)}`);
+      continue;
+    }
     const fgRaw = rgba(cs.color);
     const alpha = fgRaw[3] * opacityOf(el);
     if (alpha < 0.05) continue; // deliberately transparent (an input's measuring copy)
@@ -171,5 +212,5 @@ export function auditInPage(args: {
     if (wrong)
       findings.push({ kind: "surface", fill: hex(c), area: Math.round(area), path: path(el) });
   }
-  return findings;
+  return { findings, skipped };
 }
