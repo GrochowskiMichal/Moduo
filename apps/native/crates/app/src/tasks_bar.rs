@@ -26,7 +26,12 @@ pub fn attach(
 }
 
 /// Focuses the list, then hands it the action, as its key would.
-fn to_list(frame: &Entity<TasksFrame>, action: Box<dyn Action>, window: &mut Window, cx: &mut App) {
+pub(crate) fn to_list(
+    frame: &Entity<TasksFrame>,
+    action: Box<dyn Action>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let list = frame.read(cx).list().clone();
     let focus = list.update(cx, |l, cx| l.focus_handle(cx));
     focus.focus(window, cx);

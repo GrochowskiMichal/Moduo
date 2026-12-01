@@ -277,6 +277,7 @@ pub fn rail(model: &RailModel, selection: &str, on_pick: OnPick, cx: &App) -> An
         on_pick,
         RailParts {
             decorate: &|_, row| row,
+            row: &|_, row| row,
             area_header: &header,
             collapsed: &|_| false,
             hairline: None,
@@ -293,6 +294,8 @@ pub(crate) type Decorate<'a> = &'a dyn Fn(&RailProject, AnyElement) -> AnyElemen
 /// What the editing rail adds to the rows.
 pub(crate) struct RailParts<'a> {
     pub decorate: Decorate<'a>,
+    /// What the editing rail adds to a project row itself (its ⋯ and + slot actions).
+    pub row: &'a dyn Fn(&RailProject, NavRow) -> NavRow,
     /// An area's header (its count, fold, menu, rename field).
     pub area_header: &'a dyn Fn(&RailArea) -> AnyElement,
     /// Whether an area is folded away.
@@ -336,13 +339,7 @@ pub(crate) fn rail_with(
     parts: RailParts<'_>,
     cx: &App,
 ) -> AnyElement {
-    let mut col = div()
-        .id("tasks-rail")
-        .size_full()
-        .flex()
-        .flex_col()
-        .gap(sp(0.25))
-        .overflow_y_scroll();
+    let mut col = div().flex().flex_col().gap(sp(0.25));
     let place_row = |place: &'static str, label: &'static str, n: usize| {
         let pick = on_pick.clone();
         let mut row = NavRow::new(SharedString::from(format!("rail-{place}")), label)
@@ -386,7 +383,7 @@ pub(crate) fn rail_with(
     let project = |p: &RailProject| {
         let t = Some(RailDropTarget::Bucket(p.id.clone()));
         let row = zone(
-            project_row(p, selection, &on_pick, cx),
+            (parts.row)(p, project_row(p, selection, &on_pick, cx)),
             format!("rail-{}", p.id).into(),
             t,
         );
@@ -402,5 +399,11 @@ pub(crate) fn rail_with(
         }
         col = col.child(g);
     }
-    col.children(parts.tail).into_any_element()
+    // The rows keep their height and scroll; a flex column would squeeze them to fit.
+    div()
+        .id("tasks-rail")
+        .size_full()
+        .overflow_y_scroll()
+        .child(col.children(parts.tail))
+        .into_any_element()
 }

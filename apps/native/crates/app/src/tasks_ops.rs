@@ -296,6 +296,7 @@ pub async fn run_rail(commands: &Commands, intent: moduo_tasks_ui::rail_view::Ra
         RailIntent::DuplicateProject { .. }
         | RailIntent::NewProjectFromTemplate
         | RailIntent::Import
+        | RailIntent::NewTaskIn { .. }
         | RailIntent::NewView => {}
     }
 }

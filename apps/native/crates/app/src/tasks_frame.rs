@@ -683,6 +683,16 @@ impl RailPane {
                     }
                     // The rail opened the name field itself.
                     RailIntent::NewView => return,
+                    RailIntent::NewTaskIn { id } => {
+                        writer.update(cx, |f, cx| f.pick(id, cx));
+                        crate::tasks_bar::to_list(
+                            &writer,
+                            Box::new(moduo_tasks_ui::keys::NewTask),
+                            w,
+                            cx,
+                        );
+                        return;
+                    }
                     _ => {}
                 }
                 if let RailIntent::ReorderProject { order, .. } = &intent {

@@ -84,6 +84,10 @@ pub enum RailIntent {
     Import,
     /// "New view": the rail opens the name field under the views; the app may follow it.
     NewView,
+    /// A project row's +: a new task in that project (the app opens the list's new-task row).
+    NewTaskIn {
+        id: String,
+    },
 }
 
 pub type OnRailIntent = Rc<dyn Fn(RailIntent, &mut Window, &mut App)>;
@@ -620,7 +624,8 @@ impl RailView {
         if !folded {
             g = g.children(rail_rows(&saved, cx));
         }
-        Some(g.child(saved).into_any_element())
+        // The saved views' entity (its name field, its dialogs) sits outside the rows' gap.
+        Some(div().child(g).child(saved).into_any_element())
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -724,13 +729,32 @@ impl Render for RailView {
             })
             .collect();
         let menus = Rc::new(RefCell::new(menus));
+        let can_edit = self.can_edit;
+        let slots =
+            |p: &RailProject, row: moduo_ui::primitives::NavRow| -> moduo_ui::primitives::NavRow {
+                if !can_edit {
+                    return row;
+                }
+                let model = menus.borrow().get(&p.id).cloned();
+                let (me, id) = (me.clone(), p.id.clone());
+                let row = row.on_add(format!("New task in {}", p.name), move |w, cx| {
+                    let id = id.clone();
+                    me.update(cx, |r, cx| r.say(RailIntent::NewTaskIn { id }, w, cx))
+                        .ok();
+                });
+                match model {
+                    Some(m) => row.menu(move |_| m.clone()),
+                    None => row,
+                }
+            };
         let decorate = |p: &RailProject, row: AnyElement| -> AnyElement {
             if let Some((_, field)) = renaming.as_ref().filter(|(id, _)| *id == p.id) {
                 return div().px(sp(1.)).child(field.clone()).into_any_element();
             }
             let model = menus
-                .borrow_mut()
-                .remove(&p.id)
+                .borrow()
+                .get(&p.id)
+                .cloned()
                 .unwrap_or_else(|| MenuModel::new(Vec::new()));
             let (id, me, rects) = (p.id.clone(), me.clone(), rects.clone());
             let key = id.clone();
@@ -820,6 +844,7 @@ impl Render for RailView {
             pick,
             RailParts {
                 decorate: &decorate,
+                row: &slots,
                 area_header: &area_header,
                 collapsed: &is_collapsed,
                 hairline: Some(hairline),
@@ -840,11 +865,9 @@ impl Render for RailView {
                     r.drop_at(e.position, w, cx)
                 }),
             )
-            .child(div().flex_1().min_h_0().child(ContextMenu::new(
-                "rail-inbox-ctx",
-                body,
-                move |_, _| inbox_menu.clone(),
-            )))
+            .child(div().flex_1().min_h_0().child(
+                ContextMenu::new("rail-inbox-ctx", body, move |_, _| inbox_menu.clone()).fill(),
+            ))
             .child(footer)
     }
 }
