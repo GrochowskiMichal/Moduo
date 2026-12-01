@@ -20,7 +20,12 @@ import { createTauriMailAccounts } from "./runtime.tauri.mail-accounts";
 import { createTauriMailCompose } from "./runtime.tauri.mail-compose";
 import { createTauriMailEngine } from "./runtime.tauri.mail-engine";
 import { createTauriMailSettings } from "./runtime.tauri.mail-settings";
-import type { ModuoRuntime, RuntimeCapabilities, RuntimeSession } from "./runtime.types";
+import type {
+  ModuoRuntime,
+  ProviderChanges,
+  RuntimeCapabilities,
+  RuntimeSession,
+} from "./runtime.types";
 import { webRuntime } from "./runtime.web";
 
 // EB-2: Google reads go through calendar-google-web; the keychain only publishes.
@@ -207,6 +212,8 @@ export const tauriRuntime: ModuoRuntime = {
     restoreAccount: webRuntime.calendar.restoreAccount,
     setAccountBusy: webRuntime.calendar.setAccountBusy,
     mirrorEvents: webRuntime.calendar.mirrorEvents,
+    setAccountCursor: webRuntime.calendar.setAccountCursor,
+    mirrorRemovals: webRuntime.calendar.mirrorRemovals,
     listenLive: webRuntime.calendar.listenLive,
     updateGoogleEvent: webRuntime.calendar.updateGoogleEvent,
     removeGoogleEvent: webRuntime.calendar.removeGoogleEvent,
@@ -229,7 +236,14 @@ export const tauriRuntime: ModuoRuntime = {
     // CAL-8: caldav/ics ride the basic-auth engine — creds live in the OS
     // keychain, addressed by (serverUrl, username) / the feed id; the raw
     // result is ICS text mapped by ics-mirror.ts instead of mirror.ts.
-    async fetchExternalEvents({ provider, externalAccountId, timeMin, timeMax, syncToken }) {
+    async fetchExternalEvents({
+      provider,
+      externalAccountId,
+      timeMin,
+      timeMax,
+      syncToken,
+      cursor,
+    }) {
       if (provider === "caldav") {
         // Decode via the canonical parser (one descriptor schema, one owner).
         const desc = parseSyncDescriptor(syncToken);
@@ -252,7 +266,21 @@ export const tauriRuntime: ModuoRuntime = {
         return events ?? [];
       }
       if (provider === "google") {
-        return desktopGoogleEvents({ externalAccountId, timeMin, timeMax });
+        return desktopGoogleEvents({ externalAccountId, timeMin, timeMax, cursor });
+      }
+      if (cursor !== undefined) {
+        // macro-calendar-change-feed: Graph's delta feed, the same cursor as the web's.
+        try {
+          return await invoke<ProviderChanges>("calendar_outlook_changes_sync", {
+            accountId: externalAccountId,
+            timeMin,
+            timeMax,
+            cursor,
+          });
+        } catch (err) {
+          // A shell older than NATIVE_API 4 has no such command: read the window's list.
+          if (!String(err).includes("calendar_outlook_changes_sync not found")) throw err;
+        }
       }
       const events = await invoke<Record<string, unknown>[]>("calendar_outlook_events_sync", {
         accountId: externalAccountId,

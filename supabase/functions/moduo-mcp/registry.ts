@@ -14,6 +14,7 @@ import {
   keyScopeAllows,
   MCP_KEY_MODULE_LABELS,
   mcpKeyScopeRank,
+  type McpToolAccess,
   mcpToolNeeds,
 } from "../_shared/contracts/mcp-key-scopes.ts";
 import {
@@ -22,6 +23,7 @@ import {
   type DiState,
   isDiMandateLevel,
   isMcpKeyModule,
+  type McpKeyModule,
   normalizeMcpKeyScope,
 } from "../_shared/contracts/vocabularies.ts";
 import { tasksConnectorModule } from "./modules/tasks.ts";
@@ -51,6 +53,12 @@ export type KeyContext = {
    * by its mandate.
    */
   di?: KeyDi;
+  /**
+   * The wake a D.I.'s run is working on (ANW-15): the request's
+   * x-moduo-wake-id header, kept only for a key bound to a D.I. (runWakeId).
+   * Passed on to Postgres with every key call: anw__run_wake reads it there.
+   */
+  wakeId?: string;
 };
 
 /** A bound key's D.I. as the connector knows it. */
@@ -140,6 +148,17 @@ export type ToolDef = {
   access: "view" | "edit";
   /** How calling it behaves, listed as the tool's annotations (MCPO-6). */
   hints: ToolHints;
+  /**
+   * Key scopes the tool needs besides its module's rule, for a module with no
+   * key scope of its own (keyAccess): anw_threads returns chat text, so it
+   * needs Chat: View as well as the ANW switch.
+   */
+  keyNeeds?: ReadonlyArray<{ module: McpKeyModule; access: McpToolAccess }>;
+  /**
+   * At least one of these besides keyNeeds (ANW-10): anw_propose changes a
+   * task or an event, so it needs Tasks: Edit or Calendar: Edit.
+   */
+  keyNeedsAny?: ReadonlyArray<{ module: McpKeyModule; access: McpToolAccess }>;
   handler: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 };
 
@@ -183,9 +202,90 @@ export function moduleScope(key: KeyContext, module: string): "none" | "view" | 
  * tool's module, plus Edit on every module the tool's RPCs also guard
  * (MCP_TOOL_NEEDS: e.g. Calendar's task-block tools move the task itself).
  */
+/**
+ * ANW-7: an active D.I. posts in the D.I. channel whatever its Chat mandate
+ * (the CTO's call, 2026-11-30). Its mandate-capped Chat: View still offers the
+ * two post tools; the database lets the post through only in the D.I.
+ * channel, within the key's scope and its person's Chat access.
+ */
+const DI_ROOM_POSTS = new Set(["chat_post", "chat_reply"]);
+function diRoomPost(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    module === "chat" &&
+    DI_ROOM_POSTS.has(tool.name) &&
+    key.di?.state === "active" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, "chat", "view")
+  );
+}
+
+/**
+ * ANW-8 (decision 11): a Pencil D.I. is offered the task (ANW-10: and event) writes it may
+ * propose; their handlers send the op to anw_op_propose instead
+ * (tasks-helpers `proposesInstead`), and the database checks the key's own
+ * Tasks scope.
+ */
+const PENCIL_TOOLS: Record<string, ReadonlySet<string>> = {
+  tasks: new Set(["tasks_create", "tasks_update", "tasks_set_status", "tasks_reschedule", "tasks_assign"]),
+  // ANW-10: the calendar's event writes (calendar.ts sends them to anw_op_propose).
+  calendar: new Set(["calendar_create_event", "calendar_update_event", "calendar_delete_event"]),
+};
+function diPencilProposes(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    PENCIL_TOOLS[module]?.has(tool.name) === true &&
+    key.di?.state === "active" &&
+    key.di.mandate?.[module] === "pencil" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, module, "view")
+  );
+}
+
+/**
+ * ANW tools that post in the D.I. channel (anw_op_ask, anw_op_propose): like
+ * chat_post there, the D.I.'s Chat mandate doesn't cap them (ANW-7), so their
+ * Chat: Edit need is met by the mandate-capped Chat: View; the database still
+ * checks the key's own Chat scope.
+ */
+const DI_ROOM_TOOLS = new Set(["anw_ask", "anw_propose"]);
+function diRoomNeed(key: KeyContext, tool: ToolDef, need: { module: McpKeyModule; access: McpToolAccess }): boolean {
+  return (
+    need.module === "chat" &&
+    DI_ROOM_TOOLS.has(tool.name) &&
+    key.di?.state === "active" &&
+    keyScopeAllows(key.scopes, "chat", "view")
+  );
+}
+
+/**
+ * ANW-10: a D.I. with Pencil (or Act) for Tasks or Calendar may propose there,
+ * though the mandate caps the key to View: anw_op_propose checks the key's own
+ * scope for the change's module.
+ */
+const DI_PROPOSE_TOOLS = new Set(["anw_propose"]);
+function diProposeNeed(key: KeyContext, tool: ToolDef, need: { module: McpKeyModule; access: McpToolAccess }): boolean {
+  const level = key.di?.mandate?.[need.module];
+  return (
+    DI_PROPOSE_TOOLS.has(tool.name) &&
+    (need.module === "tasks" || need.module === "calendar") &&
+    key.di?.state === "active" &&
+    (level === "pencil" || level === "act") &&
+    keyScopeAllows(key.scopes, need.module, "view")
+  );
+}
+
+/** Does the key hold every scope in the tool's own keyNeeds, and one of its keyNeedsAny? */
+function keyNeedsMet(key: KeyContext, tool: ToolDef): boolean {
+  const met = (n: { module: McpKeyModule; access: McpToolAccess }) =>
+    keyScopeAllows(key.scopes, n.module, n.access) || diRoomNeed(key, tool, n) || diProposeNeed(key, tool, n);
+  const any = tool.keyNeedsAny ?? [];
+  return (tool.keyNeeds ?? []).every(met) && (any.length === 0 || any.some(met));
+}
+
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
   const own = ownAccess(module);
-  if (own) return own.allows(key);
+  if (own) return own.allows(key) && keyNeedsMet(key, tool);
+  if (diRoomPost(key, module, tool)) return true;
+  if (diPencilProposes(key, module, tool)) return true;
   if (!keyScopeAllows(key.scopes, module, tool.access)) return false;
   return mcpToolNeeds(tool.name).every((needed) => keyScopeAllows(key.scopes, needed, "edit"));
 }
@@ -193,8 +293,14 @@ export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boo
 /** What a tool needs, in words: "Calendar: Edit and Tasks: Edit". */
 export function toolRequirement(module: string, tool: ToolDef): string {
   const own = ownAccess(module);
-  if (own) return own.needs;
   const label = (m: string) => (isMcpKeyModule(m) ? MCP_KEY_MODULE_LABELS[m] : m);
+  if (own) {
+    const word = (n: { module: McpKeyModule; access: McpToolAccess }) =>
+      `${label(n.module)}: ${n.access === "edit" ? "Edit" : "View"}`;
+    const extra = (tool.keyNeeds ?? []).map(word);
+    if (tool.keyNeedsAny?.length) extra.push(tool.keyNeedsAny.map(word).join(" or "));
+    return [own.needs, ...extra].join(" and ");
+  }
   const parts = [`${label(module)}: ${tool.access === "edit" ? "Edit" : "View"}`];
   for (const needed of mcpToolNeeds(tool.name)) parts.push(`${label(needed)}: Edit`);
   return parts.join(" and ");
@@ -202,8 +308,10 @@ export function toolRequirement(module: string, tool: ToolDef): string {
 
 /** What a key that may not call this tool is told. */
 export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): string {
-  const switched = ownAccess(module)?.refusal;
-  if (switched) return switched;
+  const own = ownAccess(module);
+  // The switch's words while it is off (or the key unknown); the API-keys
+  // advice when it is on and only the key's own scopes are short.
+  if (own?.refusal && !(key && own.allows(key))) return own.refusal;
   // ANW-4: a D.I. held back by its mandate is told so, in its person's terms.
   const di = key?.di;
   if (di?.state === "active") {

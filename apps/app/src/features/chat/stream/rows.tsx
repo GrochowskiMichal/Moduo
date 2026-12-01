@@ -19,9 +19,12 @@ import {
 import type { ReactNode } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
+import { ApprovalMessage } from "@/features/anw/approval-message";
+import { QuestionCard } from "@/features/anw/question-message";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -528,6 +531,7 @@ export function MessageRow({
               ) : message.authorKind === "api_key" && !viaDi(message) ? (
                 <span className="text-xs text-muted-foreground">app</span>
               ) : null}
+              <ActTag message={message} />
               {/* Someone who left keeps their name, with a quiet label (AC6.5). */}
               {(message.authorKind !== "api_key" || viaKey(message)) &&
               !viaDi(message) &&
@@ -552,13 +556,8 @@ export function MessageRow({
               onClick={() => handlers.onJumpTo?.(quoted)}
             />
           ) : null}
-          {editor ?? (
-            <MessageBody
-              message={message}
-              ctx={ctx}
-              className={pending ? "opacity-60" : undefined}
-            />
-          )}
+          {first ? null : <ActTag message={message} className="mb-0.5" />}
+          {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
           <SendState
             message={message}
@@ -593,6 +592,73 @@ export function MessageRow({
         {toolbar}
       </div>
     </div>
+  );
+}
+
+/** A message's words; a proposal draws as its approval card (ANW-9, decided by Reply), a D.I.'s question as its card (ANW-11). */
+function MessageContent({
+  message,
+  ctx,
+  pending,
+}: {
+  message: ChatMessage;
+  ctx: BodyContext;
+  pending: boolean;
+}) {
+  if (message.anwRefType === "proposal") {
+    return (
+      <ApprovalMessage
+        body={message.body}
+        state={message.anwState}
+        item={
+          message.topicType && message.topicId
+            ? { type: message.topicType, id: message.topicId }
+            : null
+        }
+        selfId={ctx.selfId}
+        personOf={ctx.personOf}
+      />
+    );
+  }
+  if (message.anwRefType === "question" && message.anwRefId) {
+    return (
+      <QuestionCard
+        questionId={message.anwRefId}
+        version={message.updatedAt}
+        nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}
+        selfId={ctx.selfId}
+        fallback={<MessageBody message={message} ctx={ctx} />}
+      />
+    );
+  }
+  return <MessageBody message={message} ctx={ctx} className={pending ? "opacity-60" : undefined} />;
+}
+
+/** "Ask", "Handoff": a D.I.'s typed message (ANW-7, `di_act`). */
+export function actLabel(act: NonNullable<ChatMessage["diAct"]>): string {
+  return act.charAt(0).toUpperCase() + act.slice(1);
+}
+
+/**
+ * A typed message's small tag (ANW-7, AC10): beside the name on a message that
+ * starts a person's run, above the words on the ones under it.
+ */
+function ActTag({
+  message,
+  className,
+}: {
+  message: Pick<ChatMessage, "diAct">;
+  className?: string;
+}) {
+  if (!message.diAct) return null;
+  return (
+    <Badge
+      variant="secondary"
+      data-slot="message-act"
+      className={cn("py-0 text-2xs text-muted-foreground", className)}
+    >
+      {actLabel(message.diAct)}
+    </Badge>
   );
 }
 

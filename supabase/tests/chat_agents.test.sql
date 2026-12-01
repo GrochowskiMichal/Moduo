@@ -509,7 +509,7 @@ DECLARE
   v_bad text;
 BEGIN
   SELECT string_agg(f, ', ') INTO v_bad FROM unnest(ARRAY[
-    'chat_op_agent_post(uuid, uuid, text, uuid)', 'chat_op_agent_react(uuid, uuid, text, boolean)',
+    'chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)', 'chat_op_agent_react(uuid, uuid, text, boolean)',
     'chat_op_agent_mark_decision(uuid, uuid, boolean)', 'chat_op_agent_wrap_up(uuid, uuid, uuid, boolean)',
     'chat_op_agent_create_channel(uuid, text, text, boolean)', 'chat_agent_conversations(uuid)',
     'chat_agent_messages(uuid, uuid, timestamptz, uuid, integer)',

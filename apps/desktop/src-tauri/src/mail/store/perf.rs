@@ -96,6 +96,7 @@ pub(crate) fn load_into(store: &Store, rows: &[FixtureMessage]) {
                 subject: m.subject.clone(),
                 snippet: m.snippet.clone(),
                 date_ms: m.date_ms,
+                internal_date_ms: Some(m.date_ms),
                 flags: m.flags,
                 size: m.body_text.len() as i64,
                 list_unsubscribe: m.list_unsubscribe.clone(),

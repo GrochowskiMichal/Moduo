@@ -10,6 +10,8 @@
  * POST { action: "finish", code, state }  → { ok, email }; 403 wrong_account / bad_state as booking-google-connect
  * POST { action: "events", externalAccountId: "outlook:<email>", timeMin, timeMax }
  *   → { events } (every calendar, each tagged calendarId "<externalAccountId>:<calendarId>")
+ *   With `cursor` (null on a first sync): → { events, removed, scopes, cursor }, the delta feed
+ *   (_shared/calendar-feed.ts)
  *   409 { error: "outlook_reauth" } when Microsoft revoked the login, 409 outlook_not_connected without one
  * POST { action: "disconnect", email }    → { ok }
  *
@@ -24,10 +26,12 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno";
 
 import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
+import { type CalendarFeed, combineFeeds, readFeedCursor } from "../_shared/calendar-feed.ts";
 import {
   exchangeMicrosoftCode,
   listMicrosoftCalendars,
   listMicrosoftEvents,
+  microsoftCalendarFeed,
   MICROSOFT_AUTHORIZE_URL,
   MICROSOFT_SCOPES,
   type MicrosoftClient,
@@ -120,6 +124,33 @@ function accessFor(db: SupabaseClient, userId: string, row: TokenRow) {
   return microsoftAccessOutcome({ db, encSecret: ENC, client: CLIENT }, userId, row);
 }
 
+/** The delta feed of every calendar of the login (_shared/calendar-feed.ts). */
+async function feedAction(input: {
+  accessToken: string;
+  accountId: string;
+  cursor: unknown;
+  window: { timeMin: string; timeMax: string };
+}): Promise<Response> {
+  const previous = readFeedCursor(input.cursor);
+  const feeds: { tag: string; feed: CalendarFeed }[] = [];
+  try {
+    for (const cal of await listMicrosoftCalendars(input.accessToken)) {
+      const tag = `${input.accountId}:${cal.id}`;
+      const feed = await microsoftCalendarFeed({
+        accessToken: input.accessToken,
+        calendarId: cal.id,
+        tag,
+        window: input.window,
+        entry: previous[tag] ?? null,
+      });
+      feeds.push({ tag, feed });
+    }
+  } catch {
+    return json({ error: "outlook_events_failed" }, 502);
+  }
+  return json(combineFeeds(feeds, previous));
+}
+
 async function eventsAction(db: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {
   const email = outlookAccountEmail(body.externalAccountId);
   if (!email) return json({ error: "bad_account" }, 400);
@@ -134,6 +165,11 @@ async function eventsAction(db: SupabaseClient, userId: string, body: Record<str
   const outcome = await accessFor(db, userId, row);
   if (outcome.kind === "revoked") return json({ error: "outlook_reauth" }, 409);
   if (outcome.kind !== "ok") return json({ error: "outlook_unavailable" }, 502);
+  // A request with `cursor` (null on a first sync) reads the delta feed; an
+  // older app sends none and gets the window's list, as before.
+  if (body.cursor !== undefined) {
+    return feedAction({ accessToken: outcome.accessToken, accountId, cursor: body.cursor, window: { timeMin, timeMax } });
+  }
   // Any failed read fails the whole answer: a partial list would read as deletions.
   const events: Record<string, unknown>[] = [];
   try {

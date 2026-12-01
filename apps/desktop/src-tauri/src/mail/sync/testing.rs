@@ -75,6 +75,7 @@ pub fn put(
         subject: subject.into(),
         snippet: "".into(),
         date_ms,
+        internal_date_ms: Some(date_ms),
         flags: 0,
         size: 1,
         list_unsubscribe: None,
