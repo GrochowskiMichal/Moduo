@@ -222,7 +222,19 @@ function AppearanceSync({
 // A story's look comes from the toolbar's globals (the visual specs pass the
 // same ones in the URL: `globals=surface:light;tint:plum`). A story with no
 // globals gets the app's default, Dark.
-const storyAppearance = (globals: Record<string, unknown>): Appearance => parseAppearance(globals);
+//
+// One retired global stays as an alias: `theme: "light"` reads as the Light
+// surface, because open auth-onboarding work (the S9 Light story and its
+// visual spec) still passes it. `theme: "dark"` and `shade` are ignored (TH-7
+// moved every spec on maciej to surface/tint). Declared without a toolbar so
+// Storybook keeps it from the URL; drop it once nothing passes it.
+const RETIRED_GLOBALS = {
+  theme: { description: "Retired alias: theme light = the Light surface" },
+};
+
+function storyAppearance(globals: Record<string, unknown>): Appearance {
+  return parseAppearance(globals.theme === "light" ? { ...globals, surface: "light" } : globals);
+}
 
 const withAppearance: Decorator = (Story, context) => (
   <AppearanceSync key={context.id} appearance={storyAppearance(context.globals)}>
@@ -233,6 +245,7 @@ const withAppearance: Decorator = (Story, context) => (
 const preview: Preview = {
   decorators: [withAppearance, withAppProviders],
   globalTypes: Object.fromEntries([
+    ...Object.entries(RETIRED_GLOBALS),
     ...APPEARANCE_AXES.map(({ key, title, icon }) => [
       key,
       {
