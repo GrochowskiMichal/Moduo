@@ -45,6 +45,9 @@ export async function renderCrop(
   image: HTMLImageElement,
   rect: { x: number; y: number; size: number },
 ): Promise<File> {
+  // The element on screen decodes the blob on its own: a quick Use photo must
+  // not draw it before it has.
+  await image.decode();
   const canvas = document.createElement("canvas");
   canvas.width = AVATAR_EXPORT_PX;
   canvas.height = AVATAR_EXPORT_PX;

@@ -130,6 +130,7 @@ export function OnboardingPage() {
           busy={youBusy}
           error={youError}
           onContinue={(you) => void continueFromYou(you)}
+          onNameChange={() => setYouError(null)}
         />
       </AuthScreen>
     );

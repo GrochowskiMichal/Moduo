@@ -47,12 +47,27 @@ export function PhotoCrop({
   const [saving, setSaving] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; from: Offset } | null>(null);
 
-  // The box and circle sizes come from tokens; read them once laid out.
-  useLayoutEffect(() => {
+  // The box and circle sizes come from tokens: read them once laid out, and
+  // again if the box was laid out at zero (a hidden window) and grows later.
+  const readSizes = (): { box: Size; ring: number } | null => {
     const b = boxRef.current?.getBoundingClientRect();
     const r = ringRef.current?.getBoundingClientRect();
-    if (b?.width && b.height) setBox({ width: b.width, height: b.height });
-    if (r?.width) setRing(r.width);
+    if (!b?.width || !b.height || !r?.width) return null;
+    return { box: { width: b.width, height: b.height }, ring: r.width };
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads refs only; runs once per mount
+  useLayoutEffect(() => {
+    const read = () => {
+      const sizes = readSizes();
+      if (!sizes) return;
+      setBox(sizes.box);
+      setRing(sizes.ring);
+    };
+    read();
+    if (typeof ResizeObserver === "undefined" || !boxRef.current) return;
+    const observer = new ResizeObserver(read);
+    observer.observe(boxRef.current);
+    return () => observer.disconnect();
   }, []);
 
   const natural: Size = { width: photo.width, height: photo.height };
@@ -72,7 +87,12 @@ export function PhotoCrop({
     if (!image || saving) return;
     setSaving(true);
     try {
-      onUse(await renderCrop(image, cropRect(natural, scale, offset, ring)));
+      // Fresh sizes: a crop measured at zero would export an empty square.
+      const sizes = readSizes();
+      if (!sizes) throw new Error("The crop has no size");
+      const s = baseScale(natural, sizes.box) * zoom;
+      const at = clampOffset(offset, natural, s, sizes.ring);
+      onUse(await renderCrop(image, cropRect(natural, s, at, sizes.ring)));
     } catch {
       onFail();
     }

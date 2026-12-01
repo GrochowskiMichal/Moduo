@@ -12,6 +12,7 @@ const h = rs.hoisted(() => ({
   uploads: [] as Array<{ userId: string; file: File }>,
   uploadFails: false,
   decodes: true,
+  nextUrl: "blob:test/source",
 }));
 
 rs.mock("../branding/upload-image", () => ({
@@ -23,8 +24,7 @@ rs.mock("../branding/upload-image", () => ({
 }));
 
 rs.mock("./photo-image", () => ({
-  loadPhoto: async () =>
-    h.decodes ? { url: "blob:test/source", width: 1600, height: 1200 } : null,
+  loadPhoto: async () => (h.decodes ? { url: h.nextUrl, width: 1600, height: 1200 } : null),
   releasePhoto: () => {},
   renderCrop: async () => new File([new Uint8Array(2048)], "avatar.jpg", { type: "image/jpeg" }),
 }));
@@ -96,10 +96,21 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
+// jsdom has no layout: give the crop box and its circle the token sizes.
+const realRect = Element.prototype.getBoundingClientRect;
+Element.prototype.getBoundingClientRect = function rect(this: Element) {
+  const crop = this.getAttribute("data-slot") === "photo-crop";
+  const ring = this.parentElement?.getAttribute("data-slot") === "photo-crop";
+  if (!crop && !ring) return realRect.call(this);
+  const [width, height] = crop ? [392, 240] : [184, 184];
+  return { x: 0, y: 0, top: 0, left: 0, right: width, bottom: height, width, height, toJSON() {} };
+};
+
 beforeEach(() => {
   h.uploads = [];
   h.uploadFails = false;
   h.decodes = true;
+  h.nextUrl = "blob:test/source";
 });
 
 afterEach(() => {
@@ -197,6 +208,21 @@ describe("YouStep: pick, crop, remove, upload on continue", () => {
       fireEvent.drop(card, { dataTransfer: { types: ["Files"], files: [photoFile()] } });
     });
     screen.getByRole("heading", { name: YOU_COPY.cropTitle });
+  });
+
+  it("a second photo dropped on an open crop starts from zoom 1", async () => {
+    renderStep(() => {});
+    await pick(photoFile());
+    const slider = screen.getByRole("slider", { name: YOU_COPY.zoom });
+    fireEvent.keyDown(slider, { key: "End" });
+    expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("3");
+    const card = document.querySelector('[data-slot="you-step"]');
+    if (!card) throw new Error("no card");
+    h.nextUrl = "blob:test/second";
+    await act(async () => {
+      fireEvent.drop(card, { dataTransfer: { types: ["Files"], files: [photoFile("b.jpg")] } });
+    });
+    expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("1");
   });
 
   it("a 12 MB file keeps O1 with the not-a-photo line", async () => {

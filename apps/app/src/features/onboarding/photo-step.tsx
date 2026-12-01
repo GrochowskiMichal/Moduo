@@ -29,6 +29,8 @@ type Props = {
   error?: string | null;
   /** Nothing is uploaded before this: the caller saves the name and the photo. */
   onContinue: (you: You) => void;
+  /** The name changed: a failed save's line no longer applies. */
+  onNameChange?: () => void;
 };
 
 type Focus = "add" | "photo" | null;
@@ -57,6 +59,7 @@ function usePhotoPick(busy: boolean) {
     }
     setNotAPhoto(!loaded);
     setSource(loaded);
+    return loaded;
   };
 
   return { source, setSource, notAPhoto, setNotAPhoto, pick };
@@ -67,7 +70,15 @@ function usePhotoPick(busy: boolean) {
  * .design/auth-onboarding/prototypes/round-4.html): the name, and a photo that
  * is picked or dropped, cropped in the card, and only handed over on Continue.
  */
-export function YouStep({ initialName, step, count, busy = false, error, onContinue }: Props) {
+export function YouStep({
+  initialName,
+  step,
+  count,
+  busy = false,
+  error,
+  onContinue,
+  onNameChange,
+}: Props) {
   const [name, setName] = useState(initialName ?? "");
   const typed = useRef(false);
   const [photo, setPhoto] = useState<Photo | null>(null);
@@ -85,6 +96,20 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
 
   useEffect(() => () => (photo ? URL.revokeObjectURL(photo.url) : undefined), [photo]);
 
+  // A photo dropped beside the card must not make the browser open the file
+  // in place of the app.
+  useEffect(() => {
+    const keep = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    window.addEventListener("dragover", keep);
+    window.addEventListener("drop", keep);
+    return () => {
+      window.removeEventListener("dragover", keep);
+      window.removeEventListener("drop", keep);
+    };
+  }, []);
+
   // After the crop closes or the photo is removed, focus lands on what replaced
   // the control the person used, not on the page.
   useEffect(() => {
@@ -96,6 +121,14 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
 
   const openPicker = () => fileRef.current?.click();
   const back = photo ? "photo" : "add";
+
+  const pickFile = async (file: File | undefined) => {
+    const cropOpen = !!source;
+    const loaded = await pick(file);
+    // A file that isn't a photo, dropped on an open crop, closes it: focus
+    // goes where Cancel would have sent it.
+    if (cropOpen && loaded === null) focusNext.current = back;
+  };
 
   const closeCrop = (to: Focus) => {
     focusNext.current = to;
@@ -124,7 +157,7 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
       onDrop={(event) => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
-        void pick(event.dataTransfer.files[0]);
+        void pickFile(event.dataTransfer.files[0]);
       }}
     >
       <input
@@ -138,7 +171,7 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
           const file = event.target.files?.[0];
           // The same file picked twice still fires the next time.
           event.target.value = "";
-          void pick(file);
+          void pickFile(file);
         }}
       />
       <AuthCardHeader
@@ -149,6 +182,8 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
       />
       {source ? (
         <PhotoCrop
+          // A new photo dropped on an open crop starts from zoom 1, centred.
+          key={source.url}
           photo={source}
           onCancel={() => closeCrop(back)}
           onUse={(file) => {
@@ -166,6 +201,7 @@ export function YouStep({ initialName, step, count, busy = false, error, onConti
           onName={(next) => {
             typed.current = true;
             setName(next);
+            onNameChange?.();
           }}
           line={notAPhoto ? YOU_COPY.notAPhoto : (error ?? null)}
           saveFailed={!!error && !notAPhoto}
