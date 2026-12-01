@@ -1,5 +1,5 @@
 //! The resolver against Chromium: `golden.json` is what the browser computes for every token in
-//! nine appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
+//! ten appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
 //! 1/255 per channel; a length, a time and a number must match exactly (to rounding).
 
 use std::collections::BTreeSet;

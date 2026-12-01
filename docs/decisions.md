@@ -577,6 +577,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
