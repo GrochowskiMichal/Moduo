@@ -1,11 +1,28 @@
 /**
  * ANW for web and desktop (specs/anw-v1.md decision 3): the workspace switch,
- * read through anw_workspace_enabled, and the D.I. record (ANW-2).
- * Supabase-direct on both surfaces.
+ * read through anw_workspace_enabled, the D.I. record (ANW-2) and an item's
+ * live lease (ANW-6). Supabase-direct on both surfaces.
  */
 
-import { runRpc, untypedDb } from "./runtime.db";
-import type { AnwRuntime, DelegatedIdentity, DiMandate } from "./runtime.types.anw";
+import {
+  type AnwLeaseEntityType,
+  normalizeAnwProposalState,
+  normalizeAnwQuestionState,
+  normalizeAnwTopicType,
+} from "@contracts/vocabularies";
+
+import { runQuery, runRpc, untypedDb } from "./runtime.db";
+import type {
+  AnwBoard,
+  AnwProposal,
+  AnwQuestion,
+  AnwRuntime,
+  CalendarProposal,
+  DelegatedIdentity,
+  DiMandate,
+  ItemLease,
+  ItemProposal,
+} from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
 type DiRow = {
@@ -39,15 +56,245 @@ export function diFromRow(row: DiRow): DelegatedIdentity {
   };
 }
 
+type ItemProposalRow = {
+  id: string;
+  di_id: string;
+  di_name: string;
+  message_id: string;
+  channel_id: string;
+  created_at: string;
+};
+
+/** The item's pending proposals from the server's JSON. */
+export function itemProposalsFromRows(rows: unknown): ItemProposal[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as ItemProposalRow[])
+    .filter((r) => r && typeof r.message_id === "string" && typeof r.channel_id === "string")
+    .map((r) => ({
+      id: r.id,
+      diId: r.di_id,
+      diName: r.di_name,
+      messageId: r.message_id,
+      channelId: r.channel_id,
+      createdAt: r.created_at,
+    }));
+}
+
+type CalendarProposalRow = Record<string, unknown>;
+
+/** The caller's pending calendar proposals from anw_calendar_proposals' JSON (lax). */
+export function calendarProposalsFromRows(rows: unknown): CalendarProposal[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as CalendarProposalRow[]).flatMap((r): CalendarProposal[] => {
+    if (!r || typeof r.message_id !== "string" || typeof r.channel_id !== "string") return [];
+    const startMs = Date.parse(String(r.starts_at));
+    const endMs = Date.parse(String(r.ends_at));
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
+    return [
+      {
+        id: String(r.id),
+        diName: typeof r.di_name === "string" ? r.di_name : "D.I.",
+        kind: r.kind === "create" ? "create" : "move",
+        eventId: typeof r.event_id === "string" ? r.event_id : null,
+        title: typeof r.title === "string" ? r.title : "",
+        startMs,
+        endMs,
+        allDay: r.all_day === true,
+        messageId: r.message_id,
+        channelId: r.channel_id,
+        // Decision 14: the message names nothing, so the block carries the change.
+        reason: typeof r.reason === "string" ? r.reason : null,
+        changes: proposalFromJson(r).changes,
+      },
+    ];
+  });
+}
+
+const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+type JsonRow = Record<string, unknown>;
+const rowsOf = (v: unknown): JsonRow[] =>
+  Array.isArray(v) ? (v.filter((r) => r && typeof r === "object") as JsonRow[]) : [];
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** The Board from `anw_board`'s JSON; rows without what opens them are dropped. */
+export function boardFromJson(data: unknown): AnwBoard {
+  const o = (data && typeof data === "object" ? data : {}) as JsonRow;
+  return {
+    channelId: strOrNull(o.channel_id),
+    dis: rowsOf(o.dis)
+      .filter((r) => typeof r.id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        principalId: str(r.principal_id),
+        name: str(r.name),
+        availableNow: r.available_now === true,
+      })),
+    leases: rowsOf(o.leases)
+      .filter(
+        (r) =>
+          (r.entity_type === "task" || r.entity_type === "event") &&
+          typeof r.entity_id === "string",
+      )
+      .map((r) => ({
+        entityType: r.entity_type as AnwLeaseEntityType,
+        entityId: str(r.entity_id),
+        title: strOrNull(r.title),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        expiresAt: str(r.expires_at),
+      })),
+    approvals: rowsOf(o.approvals)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        entityType: str(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        title: strOrNull(r.title),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        createdAt: str(r.created_at),
+      })),
+    questions: rowsOf(o.questions)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        question: str(r.question),
+        entityType: strOrNull(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        dueAt: strOrNull(r.due_at),
+        createdAt: str(r.created_at),
+      })),
+  };
+}
+const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+type JsonObject = Record<string, unknown>;
+
+const objectOr = (v: unknown): JsonObject =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as JsonObject) : {};
+
+/** calendar_op_event_create's arguments by the update patch's field names. */
+const CREATE_FIELDS: Record<string, string> = {
+  p_title: "title",
+  p_starts_at: "startsAt",
+  p_ends_at: "endsAt",
+  p_all_day: "allDay",
+  p_rrule: "rrule",
+  p_description: "description",
+  p_calendar_id: "calendarId",
+  p_location: "location",
+  p_attendees: "attendees",
+  p_conference_url: "conferenceUrl",
+  p_is_private: "isPrivate",
+};
+
+/** Each op's proposed values by field, as anw_op_propose reads its arguments. */
+function proposedValues(opName: string, args: JsonObject): JsonObject {
+  switch (opName) {
+    case "tasks_op_update_with":
+      return objectOr(args.p_patch);
+    case "tasks_op_create_with":
+      return objectOr(args.p_task);
+    case "tasks_op_set_status":
+      return { status: args.p_status ?? null };
+    case "tasks_op_reschedule":
+      return { scheduled_at: args.p_scheduled_at ?? null };
+    case "tasks_op_assign":
+      return { assignee_id: args.p_assignee_id ?? null };
+    // ANW-10: the calendar's, by the patch's names (as the server's message).
+    case "calendar_op_event_update":
+    case "calendar_op_event_occurrence_update":
+      return objectOr(args.p_patch);
+    case "calendar_op_event_create":
+      return Object.fromEntries(
+        Object.entries(args).flatMap(([k, v]) => {
+          const field = CREATE_FIELDS[k];
+          return field ? [[field, v]] : [];
+        }),
+      );
+    default:
+      return {};
+  }
+}
+
+/** One proposal from anw_proposal's JSON: before → after per field, in field order. */
+export function proposalFromJson(json: unknown): AnwProposal {
+  const p = objectOr(json);
+  const opName = typeof p.op_name === "string" ? p.op_name : "";
+  const after = proposedValues(opName, objectOr(p.args));
+  const before = objectOr(p.before);
+  return {
+    id: String(p.id),
+    opName,
+    entityType: typeof p.entity_type === "string" ? p.entity_type : "task",
+    entityId: strOrNull(p.entity_id),
+    reason: strOrNull(p.reason),
+    state: normalizeAnwProposalState(p.state),
+    error: strOrNull(p.error),
+    changes: Object.keys(after)
+      .sort()
+      .map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })),
+  };
+}
+
+type QuestionRow = Record<string, unknown>;
+
+/** One question from its anw_questions row (lax: unknown fields read as empty). */
+export function questionFromRow(row: QuestionRow): AnwQuestion {
+  const type = normalizeAnwTopicType(row.entity_type);
+  const entityId = strOrNull(row.entity_id);
+  const options = Array.isArray(row.options)
+    ? row.options.filter((o): o is string => typeof o === "string")
+    : null;
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    diId: String(row.di_id),
+    askedBy: String(row.asked_by),
+    addressedTo: String(row.addressed_to),
+    about: type && entityId ? { type, id: entityId } : null,
+    question: typeof row.question === "string" ? row.question : "",
+    options: options && options.length > 0 ? options : null,
+    defaultOption: numOrNull(row.default_option),
+    dueAt: strOrNull(row.due_at),
+    state: normalizeAnwQuestionState(row.state),
+    answer: strOrNull(row.answer),
+    answerOption: numOrNull(row.answer_option),
+    answeredBy: strOrNull(row.answered_by),
+    answeredAt: strOrNull(row.answered_at),
+    messageId: strOrNull(row.message_id),
+  };
+}
+
 // Not in the generated prod types until the migrations ship. Each call names
 // its RPC literally: min-build.test.ts reads the names from the source.
 const db = () => untypedDb(supabaseClient);
+
+type LeaseRow = {
+  entity_type: ItemLease["entityType"];
+  entity_id: string;
+  di_id: string;
+  expires_at: string;
+};
+
+/** One feed per open item; the sequence keeps two views of one item on their own topics. */
+let leaseFeedSeq = 0;
 
 async function one(call: ReturnType<ReturnType<typeof db>["rpc"]>): Promise<DelegatedIdentity> {
   return diFromRow((await runRpc(call)) as DiRow);
 }
 
 export const webAnw: AnwRuntime = {
+  async board(workspaceId) {
+    return boardFromJson(await runRpc(db().rpc("anw_board", { p_workspace_id: workspaceId })));
+  },
   async isEnabled(workspaceId) {
     const data = await runRpc(db().rpc("anw_workspace_enabled", { p_workspace_id: workspaceId }));
     return data === true;
@@ -77,5 +324,84 @@ export const webAnw: AnwRuntime = {
   },
   revokeDi(diId) {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
+  },
+  setDiRequests(diId, requests) {
+    return one(db().rpc("anw_op_di_set_requests", { p_di_id: diId, p_requests: requests }));
+  },
+  async itemProposals(workspaceId, entityType, entityId) {
+    const data = await runRpc(
+      db().rpc("anw_item_proposals", {
+        p_workspace_id: workspaceId,
+        p_entity_type: entityType,
+        p_entity_id: entityId,
+      }),
+    );
+    return itemProposalsFromRows(data);
+  },
+  async calendarProposals(workspaceId) {
+    const data = await runRpc(db().rpc("anw_calendar_proposals", { p_workspace_id: workspaceId }));
+    return calendarProposalsFromRows(data);
+  },
+  async getProposal(workspaceId, proposalId) {
+    const data = await runRpc(
+      db().rpc("anw_proposal", { p_workspace_id: workspaceId, p_id: proposalId }),
+    );
+    return proposalFromJson(data);
+  },
+  async itemLease(workspaceId, entityType, entityId) {
+    const row = (await runQuery(
+      db()
+        .from("anw_leases")
+        .select("entity_type, entity_id, di_id, expires_at")
+        .eq("workspace_id", workspaceId)
+        .eq("entity_type", entityType)
+        .eq("entity_id", entityId)
+        .is("released_at", null)
+        .maybeSingle(),
+    )) as LeaseRow | null;
+    if (!row) return null;
+    // The name is derived on the server ("D.I. <first name>"), so it comes
+    // from anw_dis; a failed name read still shows the lease, unnamed.
+    const holder = (await webAnw.listDis(workspaceId).catch(() => [])).find(
+      (d) => d.id === row.di_id,
+    );
+    return {
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      diId: row.di_id,
+      holderName: holder?.name ?? null,
+      expiresAt: row.expires_at,
+    };
+  },
+  watchLease(workspaceId, entityType, entityId, onChange) {
+    // Realtime reads through the subscriber's RLS (anw_leases_select); a
+    // release is an UPDATE, so every take, renewal and release arrives here.
+    // Every (re)join re-reads too: a change while the feed was down is missed.
+    leaseFeedSeq += 1;
+    const channel = supabaseClient
+      .channel(`anw-lease:${workspaceId}:${entityType}:${entityId}:${leaseFeedSeq}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "anw_leases", filter: `entity_id=eq.${entityId}` },
+        (payload) => {
+          const row = (payload.new ?? payload.old) as Partial<LeaseRow> | null;
+          if (!row?.entity_type || row.entity_type === entityType) onChange();
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") onChange();
+      });
+    return () => {
+      void supabaseClient.removeChannel(channel);
+    };
+  },
+  async getQuestion(questionId) {
+    const { data, error } = await db()
+      .from("anw_questions")
+      .select("*")
+      .eq("id", questionId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? questionFromRow(data as QuestionRow) : null;
   },
 };

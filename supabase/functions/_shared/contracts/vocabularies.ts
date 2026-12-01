@@ -1148,6 +1148,213 @@ export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
   return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
 }
 
+/** What a D.I. can hold a lease on (ANW-5, anw_leases.entity_type CHECK in 20261201045000). */
+export const ANW_LEASE_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwLeaseEntityType = (typeof ANW_LEASE_ENTITY_TYPES)[number];
+export const anwLeaseEntityTypeSchema = z.enum(ANW_LEASE_ENTITY_TYPES);
+export function isAnwLeaseEntityType(value: unknown): value is AnwLeaseEntityType {
+  return typeof value === "string" && (ANW_LEASE_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * A D.I.'s typed message in the D.I. channel (ANW-7, chat_messages.di_act
+ * CHECK in 20261201020000). "open" starts a thread about one item.
+ */
+export const ANW_MESSAGE_TYPES = [
+  "open",
+  "ask",
+  "answer",
+  "inform",
+  "propose",
+  "object",
+  "agree",
+  "commit",
+  "review",
+  "handoff",
+] as const;
+export type AnwMessageType = (typeof ANW_MESSAGE_TYPES)[number];
+export const anwMessageTypeSchema = z.enum(ANW_MESSAGE_TYPES);
+export function isAnwMessageType(value: unknown): value is AnwMessageType {
+  return typeof value === "string" && (ANW_MESSAGE_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwMessageType(input: unknown): SafeParseResult<AnwMessageType> {
+  return parseOrError(anwMessageTypeSchema, input);
+}
+/** Lax read: an unknown type draws no tag. */
+export function normalizeAnwMessageType(input: unknown): AnwMessageType | null {
+  return isAnwMessageType(input) ? input : null;
+}
+
+/**
+ * What a D.I. thread is about (ANW-7, chat_messages.topic_type CHECK in
+ * 20261201020000): a task, an event, a note or a project (`bucket`).
+ */
+export const ANW_TOPIC_TYPES = ["task", "event", "note", "bucket"] as const;
+export type AnwTopicType = (typeof ANW_TOPIC_TYPES)[number];
+export const anwTopicTypeSchema = z.enum(ANW_TOPIC_TYPES);
+export function isAnwTopicType(value: unknown): value is AnwTopicType {
+  return typeof value === "string" && (ANW_TOPIC_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwTopicType(input: unknown): SafeParseResult<AnwTopicType> {
+  return parseOrError(anwTopicTypeSchema, input);
+}
+/** Lax read: an unknown type is no topic. */
+export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
+  return isAnwTopicType(input) ? input : null;
+}
+
+/**
+ * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
+ * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
+ * branch of anw__apply; ANW-10 adds the calendar ops (CHECK re-cut in
+ * 20261201140000).
+ */
+export const ANW_PROPOSABLE_OPS = [
+  "tasks_op_create_with",
+  "tasks_op_update_with",
+  "tasks_op_set_status",
+  "tasks_op_reschedule",
+  "tasks_op_assign",
+  "calendar_op_event_create",
+  "calendar_op_event_update",
+  "calendar_op_event_delete",
+  "calendar_op_event_occurrence_update",
+  "calendar_op_event_occurrence_delete",
+] as const;
+export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
+export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
+export function isAnwProposableOp(value: unknown): value is AnwProposableOp {
+  return typeof value === "string" && (ANW_PROPOSABLE_OPS as readonly string[]).includes(value);
+}
+export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposableOp> {
+  return parseOrError(anwProposableOpSchema, input);
+}
+/** Lax read: an op this build doesn't know is not proposable. */
+export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
+  return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * What a proposal changes (ANW-10; anw_proposals.entity_type CHECK in
+ * 20261201140000): a task, or a calendar event for the calendar ops.
+ */
+export const ANW_PROPOSAL_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwProposalEntityType = (typeof ANW_PROPOSAL_ENTITY_TYPES)[number];
+export function isAnwProposalEntityType(value: unknown): value is AnwProposalEntityType {
+  return typeof value === "string" && (ANW_PROPOSAL_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * A proposal's state (ANW-8, anw_proposals.state and chat_messages.anw_state
+ * CHECKs in 20261201050000). Only `pending` is decided by a reply.
+ */
+export const ANW_PROPOSAL_STATES = ["pending", "approved", "rejected", "stale", "cancelled", "failed"] as const;
+export type AnwProposalState = (typeof ANW_PROPOSAL_STATES)[number];
+export const anwProposalStateSchema = z.enum(ANW_PROPOSAL_STATES);
+export function isAnwProposalState(value: unknown): value is AnwProposalState {
+  return typeof value === "string" && (ANW_PROPOSAL_STATES as readonly string[]).includes(value);
+}
+export function parseAnwProposalState(input: unknown): SafeParseResult<AnwProposalState> {
+  return parseOrError(anwProposalStateSchema, input);
+}
+/** Lax read: an unknown state shows as undecided. */
+export function normalizeAnwProposalState(input: unknown): AnwProposalState {
+  return isAnwProposalState(input) ? input : "pending";
+}
+
+/**
+ * What a D.I. channel message carries for a reply to decide (ANW-8, decision
+ * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11's
+ * 20261201060000 widens it to `question`.
+ */
+export const ANW_REF_TYPES = ["proposal", "question"] as const;
+export type AnwRefType = (typeof ANW_REF_TYPES)[number];
+export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
+export function isAnwRefType(value: unknown): value is AnwRefType {
+  return typeof value === "string" && (ANW_REF_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
+  return parseOrError(anwRefTypeSchema, input);
+}
+/** Lax read: an unknown ref draws as a plain message. */
+export function normalizeAnwRefType(input: unknown): AnwRefType | null {
+  return isAnwRefType(input) ? input : null;
+}
+
+/**
+ * A D.I.'s question's state (ANW-11, decision 13, anw_questions.state CHECK in
+ * 20261201060000): open until the addressed person's first reply answers it;
+ * past its due time it takes its default (`defaulted`) or `expired`;
+ * `cancelled` when its D.I. is revoked (ANW-14).
+ */
+export const ANW_QUESTION_STATES = ["open", "answered", "defaulted", "expired", "cancelled"] as const;
+export type AnwQuestionState = (typeof ANW_QUESTION_STATES)[number];
+export const anwQuestionStateSchema = z.enum(ANW_QUESTION_STATES);
+export function parseAnwQuestionState(input: unknown): SafeParseResult<AnwQuestionState> {
+  return parseOrError(anwQuestionStateSchema, input);
+}
+/** Lax read: an unknown state reads as still open. */
+export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
+  return isAnwQuestionState(input) ? input : "open";
+}
+export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
+  return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why a D.I. was woken (`anw_wakes.reason`, specs/anw-v1.md decision 21,
+ * 20261201140000): an @mention of it, a typed request addressed to it,
+ * feedback on its proposal, an answer to its question, or (ANW-19) its own
+ * schedule and daily summary.
+ */
+export const ANW_WAKE_REASONS = ["mention", "request", "feedback", "schedule", "summary", "answer"] as const;
+export type AnwWakeReason = (typeof ANW_WAKE_REASONS)[number];
+export const anwWakeReasonSchema = z.enum(ANW_WAKE_REASONS);
+export function parseAnwWakeReason(input: unknown): SafeParseResult<AnwWakeReason> {
+  return parseOrError(anwWakeReasonSchema, input);
+}
+/** Lax read: an unknown reason reads as a request. */
+export function normalizeAnwWakeReason(input: unknown): AnwWakeReason {
+  return isAnwWakeReason(input) ? input : "request";
+}
+export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
+  return typeof value === "string" && (ANW_WAKE_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * The rule each message in a wake came under (`anw_wakes.messages[].policy`,
+ * ANW-15): its person's instruction, or someone else's request under the D.I.'s
+ * Requests from others (DI_REQUEST_POLICIES without "off": Off wakes nothing).
+ */
+export const ANW_WAKE_POLICIES = ["instruction", "answer", "propose", "act"] as const;
+export type AnwWakePolicy = (typeof ANW_WAKE_POLICIES)[number];
+export const anwWakePolicySchema = z.enum(ANW_WAKE_POLICIES);
+export function parseAnwWakePolicy(input: unknown): SafeParseResult<AnwWakePolicy> {
+  return parseOrError(anwWakePolicySchema, input);
+}
+/** Lax read: an unknown rule reads as the narrowest, Answer only. */
+export function normalizeAnwWakePolicy(input: unknown): AnwWakePolicy {
+  return isAnwWakePolicy(input) ? input : "answer";
+}
+export function isAnwWakePolicy(value: unknown): value is AnwWakePolicy {
+  return typeof value === "string" && (ANW_WAKE_POLICIES as readonly string[]).includes(value);
+}
+
+/** Which limit holds a wake back (`anw_wakes.limited`, ANW-15): the hourly one. */
+export const ANW_WAKE_LIMITS = ["hour"] as const;
+export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
+export const anwWakeLimitSchema = z.enum(ANW_WAKE_LIMITS);
+export function parseAnwWakeLimit(input: unknown): SafeParseResult<AnwWakeLimit> {
+  return parseOrError(anwWakeLimitSchema, input);
+}
+/** Lax read: an unknown limit reads as the hourly one. */
+export function normalizeAnwWakeLimit(input: unknown): AnwWakeLimit {
+  return isAnwWakeLimit(input) ? input : "hour";
+}
+export function isAnwWakeLimit(value: unknown): value is AnwWakeLimit {
+  return typeof value === "string" && (ANW_WAKE_LIMITS as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes

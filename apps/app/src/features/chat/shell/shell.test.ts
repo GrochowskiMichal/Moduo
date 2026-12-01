@@ -6,6 +6,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { ChatChannel, ChatMember, ChatPerson, ChatUnread } from "../model";
 import { EMPTY_CHAT_SNAPSHOT } from "../store/store";
+import { hideAnwRoom } from "./anw-room";
 import { chatTabShows } from "./chat-tab";
 import { COMPOSER_LINE_COPY, composerLine, joinNames } from "./composer-state";
 import { buildChatSidebar, sidebarOrder } from "./sidebar-model";
@@ -113,6 +114,30 @@ describe("the left panel (spec §2)", () => {
       "dmNew",
       "dmOld",
     ]);
+  });
+});
+
+describe("the D.I. channel (ANW-7)", () => {
+  const snap = {
+    ...EMPTY_CHAT_SNAPSHOT,
+    channels: { general: channel("general"), di: channel("di", { name: "D.I.", anwRoom: true }) },
+    mine: { general: member("general"), di: member("di") },
+    unread: { general: counts("general", 1, 0), di: counts("di", 3, 1) },
+  };
+
+  it("is hidden, with its counts, while ANW is off", () => {
+    const off = hideAnwRoom(snap, false);
+    expect(Object.keys(off.channels)).toEqual(["general"]);
+    expect(Object.keys(off.mine)).toEqual(["general"]);
+    expect(Object.keys(off.unread)).toEqual(["general"]);
+    const rows = buildChatSidebar({ ...off, selfId: ME, personOf }).channels;
+    expect(rows.map((r) => r.channel.id)).toEqual(["general"]);
+  });
+
+  it("shows while ANW is on, and a snapshot without it stays the same object", () => {
+    expect(hideAnwRoom(snap, true)).toBe(snap);
+    const plain = { ...snap, channels: { general: snap.channels.general } };
+    expect(hideAnwRoom(plain, false)).toBe(plain);
   });
 });
 

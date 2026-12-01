@@ -72,6 +72,9 @@ pub struct Button {
     disabled: bool,
     invalid: bool,
     tooltip: Option<SharedString>,
+    hint: Option<SharedString>,
+    kbd: Option<SharedString>,
+    quiet: bool,
     on_click: Option<OnPress>,
     roving: Option<super::Roving>,
 }
@@ -89,6 +92,9 @@ impl Button {
             disabled: false,
             invalid: false,
             tooltip: None,
+            hint: None,
+            kbd: None,
+            quiet: false,
             on_click: None,
             roving: None,
         }
@@ -148,6 +154,24 @@ impl Button {
     }
 
     /// A control in a toolbar's roving row (`Toolbar::roving`).
+    /// A key after the tooltip's text, also read in the name ("Search (⌘K)").
+    pub fn hint(mut self, keys: impl Into<SharedString>) -> Self {
+        self.hint = Some(keys.into());
+        self
+    }
+
+    /// A key hint after the label (`<Kbd>` inside the button).
+    pub fn kbd(mut self, keys: impl Into<SharedString>) -> Self {
+        self.kbd = Some(keys.into());
+        self
+    }
+
+    /// Muted text that lifts to the foreground on hover (`text-muted-foreground hover:text-foreground`).
+    pub fn quiet(mut self, quiet: bool) -> Self {
+        self.quiet = quiet;
+        self
+    }
+
     pub fn roving(mut self, roving: &super::Roving) -> Self {
         self.roving = Some(roving.clone());
         self
@@ -253,11 +277,21 @@ impl RenderOnce for Button {
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))
             // Named by its label (an icon alone is read by it too).
-            .when_some(self.label.clone(), |el, name| el.aria_label(name))
+            .when_some(self.label.clone(), |el, name| match &self.hint {
+                Some(h) => el.aria_label(SharedString::from(format!("{name} ({h})"))),
+                None => el.aria_label(name),
+            })
             .when_some(self.tooltip.clone(), |el, t| {
-                el.tooltip(super::tooltip::tooltip(t))
+                el.tooltip(super::tooltip::tooltip_hint(t, self.hint.clone()))
                     .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
             });
+        let el = el.when(self.quiet, |el| {
+            el.text_color(theme::color(cx, Token::MutedForeground))
+        });
+        // A quiet button's text lifts to the foreground on hover.
+        let lift = self
+            .quiet
+            .then(|| theme::color(cx, Self::foreground(self.variant)));
         let el = match self.size {
             ButtonSize::Icon | ButtonSize::IconSm => el.w(height),
             ButtonSize::Sm => el.px(sp(2.5)),
@@ -268,7 +302,10 @@ impl RenderOnce for Button {
             el
         } else {
             let el = match hover {
-                Some(h) => el.hover(move |s| s.bg(h)),
+                Some(h) => el.hover(move |s| match lift {
+                    Some(f) => s.bg(h).text_color(f),
+                    None => s.bg(h),
+                }),
                 None if self.variant == ButtonVariant::Link => el.hover(|s| s.underline()),
                 None => el,
             };
@@ -284,6 +321,7 @@ impl RenderOnce for Button {
         let el = if !self.loading {
             el.children(self.icon.map(|i| Icon::new(i).size(icon_size)))
                 .children(label)
+                .children(self.kbd.clone().map(super::kbd::Kbd::new))
         } else if self.icon.is_some() || label.is_none() {
             el.child(spinner(icon_size, fg, cx)).children(label)
         } else {
