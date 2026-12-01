@@ -11,7 +11,7 @@ use moduo_contracts::model::Task;
 use moduo_tasks_core::list_export::{csv_file_name, tasks_as_csv, ListExportContext};
 use moduo_ui::gpui::{prelude::*, App, Context, SharedString, Window};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{DropdownMenu, IconButton, MenuItem, MenuModel};
+use moduo_ui::primitives::{DropdownMenu, IconButton, IconButtonSize, MenuItem, MenuModel};
 
 /// What the menu asks its owner for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +79,8 @@ impl Render for ViewExportMenu {
         let save = self.save_as_view.clone();
         DropdownMenu::new(
             "view-export",
-            IconButton::new("view-export-btn", IconName::Ellipsis, "More view options"),
+            IconButton::new("view-export-btn", IconName::Ellipsis, "More view options")
+                .size(IconButtonSize::Sm),
             move |_, _| {
                 let mut items = Vec::new();
                 let say = |intent: fn(&ViewExportMenu, &App) -> ExportIntent| {

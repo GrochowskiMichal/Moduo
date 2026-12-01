@@ -406,6 +406,7 @@ pub fn report_button(frame: &Entity<TasksFrame>, place: &str, cx: &App) -> Optio
     Some(
         Button::new("view-time-report", "Time report")
             .variant(ButtonVariant::Ghost)
+            .size(moduo_ui::primitives::ButtonSize::Sm)
             .on_click(move |w, cx| open_report(&frame, &place, &name, w, cx))
             .into_any_element(),
     )

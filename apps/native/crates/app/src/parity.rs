@@ -62,7 +62,16 @@ pub struct Scene {
     pub id: String,
     #[serde(default = "default_look")]
     pub look: String,
+    /// A window of its own (logical px), e.g. a narrow centre (NV-9).
+    #[serde(default)]
+    pub window: Option<SceneWindow>,
     pub native: NativeRecipe,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct SceneWindow {
+    pub width: f32,
+    pub height: f32,
 }
 
 fn default_look() -> String {
@@ -265,6 +274,12 @@ impl Capture {
                 if self.phase == Phase::Store {
                     // No pointer over the window unless the scene hovers something.
                     self.park(window, cx);
+                    if let Some(s) = self.scene.window {
+                        window.resize(moduo_ui::gpui::size(
+                            moduo_ui::gpui::px(s.width),
+                            moduo_ui::gpui::px(s.height),
+                        ));
+                    }
                 }
                 self.phase = Phase::Steps;
                 let Some(step) = self.scene.native.steps.get(self.next).cloned() else {
