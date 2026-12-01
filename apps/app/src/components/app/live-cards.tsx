@@ -356,7 +356,9 @@ export function MeetingCardLive({
   const taskIds = others("task");
   const people = dayPrep(event, null).people.map((p) => p.name);
 
+  const ready = hub.status === "ready";
   const canNote =
+    ready &&
     (modulePermissions.notes === "edit" || modulePermissions.notes === "admin") &&
     !!runtime &&
     !!selectedWorkspaceId;
@@ -375,6 +377,8 @@ export function MeetingCardLive({
               { type: "event", id: event.id },
               ...others("contact").map((id) => ({ type: "contact", id })),
             ];
+            // The note is made: a link that fails never hides it (a retry
+            // would make a second one), it says so and opens anyway.
             await Promise.all(
               from.map((ref) =>
                 runtime.spine.createLink({
@@ -383,7 +387,7 @@ export function MeetingCardLive({
                   sourceLabel: ref.type === "event" ? title : undefined,
                 }),
               ),
-            );
+            ).catch(() => toast.error(`The note is made but couldn't be linked to ${title}.`));
             openEntity("note", note.id);
           })()
             .catch(() => toast.error("Couldn't start the note."))
@@ -395,8 +399,10 @@ export function MeetingCardLive({
     <MeetingLiveCard
       input={meetingInputOf(meeting)}
       joinUrl={meeting.joinUrl}
-      notes={notes}
-      taskCount={taskIds.length}
+      // Until the links are read, nothing about them: an offer to start a
+      // note could make a second one beside the note it already has.
+      notes={ready ? notes : []}
+      taskCount={ready ? taskIds.length : 0}
       people={people}
       onJoin={() => {
         close();

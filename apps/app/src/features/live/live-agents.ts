@@ -40,9 +40,16 @@ export interface LiveAgents {
   groups: { state: AgentSessionState; rows: LiveAgentRow[] }[];
 }
 
-/** A session's report, as opening it is remembered. */
-export function agentSeenKey(s: Pick<AgentSession, "id" | "updatedAt">): string {
-  return `${s.id}@${s.updatedAt}`;
+/**
+ * A session's report, as opening it is remembered. Not `updatedAt`: posting
+ * the summary or sharing agent work touches it without a new report. Each
+ * report (`tasks_op_agent_report`) either pushes the last line onto
+ * `earlier` or starts a new run (`startedAt`), so those name the report.
+ */
+export function agentSeenKey(
+  s: Pick<AgentSession, "id" | "state" | "startedAt" | "earlier">,
+): string {
+  return [s.id, s.startedAt, s.earlier[0]?.at ?? "", s.state].join("@");
 }
 
 /** Whether opening this row quiets it (Ready and Failed). */

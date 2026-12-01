@@ -80,9 +80,24 @@ describe("liveAgents (AC2, DI21 a)", () => {
     const live = liveAgents([ready, failed, needs], { me: ME, taskOf, seen });
     // Needs you stays until it stops needing you.
     expect(live.counts).toEqual({ needsYou: 1, failed: 0, ready: 0, working: 0 });
-    // A new report (a newer update) brings it back.
-    const again = { ...ready, updatedAt: "2026-12-01T11:00:00Z" };
+    // A write that isn't a report (posting the summary, sharing agent work)
+    // touches updatedAt only: it stays quiet.
+    const touched = {
+      ...ready,
+      updatedAt: "2026-12-01T11:00:00Z",
+      summaryPostedAt: "2026-12-01T11:00:00Z",
+    };
+    expect(liveAgents([touched], { me: ME, taskOf, seen }).counts.ready).toBe(0);
+    // A new report pushes the last line onto `earlier`: it comes back.
+    const again: AgentSession = {
+      ...ready,
+      updatedAt: "2026-12-01T11:05:00Z",
+      earlier: [{ at: ready.updatedAt, state: "ready", note: null }],
+    };
     expect(liveAgents([again], { me: ME, taskOf, seen }).counts.ready).toBe(1);
+    // So does a new run (it starts over, its earlier lines cleared).
+    const rerun: AgentSession = { ...ready, startedAt: "2026-12-01T12:00:00Z" };
+    expect(liveAgents([rerun], { me: ME, taskOf, seen }).counts.ready).toBe(1);
   });
 
   it("offers the agent's own link only when it's a web address", () => {

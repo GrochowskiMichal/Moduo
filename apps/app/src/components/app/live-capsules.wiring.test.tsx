@@ -14,7 +14,7 @@ import { EMPTY_SNAPSHOT, type StoreSnapshot } from "../../lib/sync/store";
 import { LiveCapsules } from "./live-capsules";
 
 const h = rs.hoisted(() => ({
-  auth: { runtime: null, userId: "u1" },
+  auth: { runtime: null as unknown, userId: "u1" },
   workspace: {
     selectedWorkspaceId: "ws-1",
     modulePermissions: { tasks: "edit", calendar: "edit", notes: "edit" },
@@ -44,6 +44,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   localStorage.clear();
+  h.auth.runtime = null;
   h.meeting = null;
   h.store = null;
   h.snap = EMPTY_SNAPSHOT;
@@ -63,17 +64,22 @@ async function openCard(button: HTMLElement) {
 
 const at = (hh: number, mm: number) => new Date(2026, 11, 1, hh, mm).getTime();
 
-function meetingNow(nowMs: number): LiveMeetingNow {
+function meetingNow(
+  nowMs: number,
+  id = "e1",
+  title = "Standup",
+  startMs = at(10, 0),
+): LiveMeetingNow {
   const event = {
-    id: "e1",
-    title: "Standup",
+    id,
+    title,
     attendees: [{ email: "anna@example.com", name: "Anna", status: "accepted" }],
   } as CalendarEventModel;
   return {
     event,
-    startMs: at(10, 0),
-    endMs: at(10, 30),
-    phase: nowMs < at(10, 0) ? "soon" : "on",
+    startMs,
+    endMs: startMs + 30 * 60_000,
+    phase: nowMs < startMs ? "soon" : "on",
     joinUrl: null,
     nowMs,
   };
@@ -99,6 +105,67 @@ describe("the Meeting capsule, live (AC1, AC3, AC4)", () => {
     rerender(<LiveCapsules />);
     expect(document.querySelector('[data-live-card="meeting"]')).toBeNull();
     expect(document.querySelector('[data-live="meeting"]')).toBeNull();
+  });
+
+  it("back to back, an open card keeps its meeting until closed, then the next shows", async () => {
+    h.meeting = meetingNow(at(10, 25));
+    const { rerender } = render(<LiveCapsules />);
+    await openCard(screen.getByRole("button", { name: "Standup, 5 min left" }));
+    h.meeting = meetingNow(at(10, 30), "e2", "Review", at(10, 30));
+    rerender(<LiveCapsules />);
+    const card = document.querySelector('[data-live-card="meeting"]') as HTMLElement;
+    expect(card.textContent).toContain("Standup");
+    expect(card.textContent).not.toContain("Review");
+    fireEvent.keyDown(card, { key: "Escape" });
+    rerender(<LiveCapsules />);
+    expect(screen.getByRole("button", { name: "Review, 30 min left" })).not.toBeNull();
+  });
+
+  it("starts a note named for it, linked to the event and its linked people, and opens it", async () => {
+    const createLink = rs.fn(() => Promise.resolve({}));
+    const create = rs.fn(() => Promise.resolve({ id: "n9", title: "Standup" }));
+    h.auth.runtime = {
+      spine: {
+        listLinks: () =>
+          Promise.resolve([
+            {
+              id: "l1",
+              sourceType: "event",
+              sourceId: "e1",
+              targetType: "contact",
+              targetId: "c1",
+              relationKind: "references",
+            },
+          ]),
+        getEntities: () =>
+          Promise.resolve([{ type: "contact", id: "c1", label: "Anna", deletedAt: null }]),
+        createLink,
+      },
+      notesV2: { create },
+    };
+    const opened: unknown[] = [];
+    const listen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener(ENTITY_OPEN_EVENT, listen);
+    try {
+      h.meeting = meetingNow(at(10, 18));
+      render(<LiveCapsules />);
+      await openCard(screen.getByRole("button", { name: "Standup, 12 min left" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Start a note for Standup" }));
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(create).toHaveBeenCalledWith({ workspaceId: "ws-1", title: "Standup" });
+      const sources = createLink.mock.calls.map(
+        (c) => (c as unknown as [{ source: unknown }])[0].source,
+      );
+      expect(sources).toEqual([
+        { type: "event", id: "e1" },
+        { type: "contact", id: "c1" },
+      ]);
+      expect(opened).toEqual([{ type: "note", id: "n9" }]);
+    } finally {
+      window.removeEventListener(ENTITY_OPEN_EVENT, listen);
+    }
   });
 });
 
@@ -155,8 +222,13 @@ describe("the Agents capsule, live (AC2, AC4, DI21 a)", () => {
       const again = render(<LiveCapsules />);
       expect(document.querySelector('[data-live="agents"]')).toBeNull();
 
-      // A new report brings it back.
-      h.snap = snapWith([session({ updatedAt: "2026-12-01T09:20:00Z" })]);
+      // A new report (its last line pushed onto earlier) brings it back.
+      h.snap = snapWith([
+        session({
+          updatedAt: "2026-12-01T09:20:00Z",
+          earlier: [{ at: "2026-12-01T09:10:00Z", state: "ready", note: "Tests pass" }],
+        }),
+      ]);
       again.rerender(<LiveCapsules />);
       expect(screen.getByRole("button", { name: "Agents, 1 ready" })).not.toBeNull();
     } finally {

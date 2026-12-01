@@ -247,6 +247,10 @@ export function soundspaceInputOf(pb: PlaybackSnapshot): SoundspaceInput | null 
   return { mixName: pb.scene.mixName, playing: pb.playing };
 }
 
+function sameOccurrence(a: LiveMeetingNow, b: LiveMeetingNow | null): boolean {
+  return !!b && a.event.id === b.event.id && a.startMs === b.startMs;
+}
+
 export function meetingInputOf(m: LiveMeetingNow): MeetingInput {
   return { title: m.event.title, startMs: m.startMs, endMs: m.endMs, nowMs: m.nowMs };
 }
@@ -313,9 +317,17 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
 
   // A meeting that ends while its card is open keeps its capsule and card
   // until the card closes (Edge cases).
+  // Back to back, an open card keeps the meeting it opened on.
   const [heldMeeting, setHeldMeeting] = useState<LiveMeetingNow | null>(null);
-  if (meetingNow && meetingNow !== heldMeeting) setHeldMeeting(meetingNow);
-  const meeting = meetingNow ?? (open === "meeting" ? heldMeeting : null);
+  const cardOpen = open === "meeting" && !!heldMeeting;
+  if (
+    meetingNow &&
+    meetingNow !== heldMeeting &&
+    (!cardOpen || sameOccurrence(meetingNow, heldMeeting))
+  ) {
+    setHeldMeeting(meetingNow);
+  }
+  const meeting = cardOpen ? heldMeeting : meetingNow;
 
   const tasks = snap.bundle.tasks;
   const taskById = useMemo(
