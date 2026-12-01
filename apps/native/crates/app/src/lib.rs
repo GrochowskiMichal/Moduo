@@ -2,6 +2,7 @@
 
 pub mod agent_login;
 pub mod chrome;
+pub mod chrome_bar;
 pub mod gate;
 pub mod hotkeys;
 pub mod instance;

@@ -451,7 +451,18 @@ pub fn play(
             }
         }
         Step::Module { module } if module == "tasks" => Ok(true),
-        Step::Module { module } => Err(format!("the {module} module is not native yet")),
+        // Another tab: its placeholder, pressed as a person would (NV-6).
+        Step::Module { module } => {
+            if !crate::chrome::MODULES.iter().any(|r| r.key == module) {
+                return Err(format!("no module tab {module:?}"));
+            }
+            Ok((need()?.click)(
+                window,
+                &format!("module-tab-{module}"),
+                false,
+                cx,
+            ))
+        }
         Step::Open { surface, task } => {
             let id = task
                 .as_deref()
