@@ -164,6 +164,7 @@ impl TasksFrame {
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
         let time = crate::tasks_time::mount_time(cx.weak_entity(), cx);
         crate::tasks_open::wire(&list, cx);
+        crate::tasks_people::wire(&list, &project, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -481,6 +482,7 @@ impl TasksFrame {
             access_token: conn.auth.session().map(|s| s.access_token),
         };
         let mut rx = engine.open(&self.user, workspace, conn.client.clone(), live);
+        crate::tasks_people::load(self.list.clone(), workspace.into(), self.user.clone(), cx);
         let (user, ws) = (self.user.clone(), workspace.to_string());
         let retry_engine = engine.clone();
         cx.set_global(SyncRetry(Arc::new(move || {

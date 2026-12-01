@@ -29,6 +29,7 @@ pub mod tasks_import;
 pub mod tasks_inbox;
 pub mod tasks_open;
 pub mod tasks_ops;
+pub mod tasks_people;
 pub mod tasks_places;
 pub mod tasks_project;
 pub mod tasks_templates;

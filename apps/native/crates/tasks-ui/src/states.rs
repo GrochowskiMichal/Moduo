@@ -181,15 +181,20 @@ pub fn backlog_line(
     .child(Icon::new(IconName::CircleDashed).size(IconSize::Xs))
     .child(format!("Backlog · {count}"))
     .child(Icon::new(chevron).size(IconSize::Xs));
-    div()
-        .id(SharedString::from(format!("backlog-{key}-press")))
-        .flex()
-        .items_center()
-        .min_h(theme::px(cx, Token::RowHSm))
-        .px(sp(2.5))
-        .on_click(move |_, w, cx| on_toggle(w, cx))
-        .child(line)
-        .into_any_element()
+    moduo_ui::text::font(
+        div().id(SharedString::from(format!("backlog-{key}-press"))),
+        moduo_ui::text::Family::Sans,
+        Token::TextXs,
+        Token::FontWeightRegular,
+        cx,
+    )
+    .flex()
+    .items_center()
+    .min_h(theme::px(cx, Token::RowHSm))
+    .px(sp(2.5))
+    .on_click(move |_, w, cx| on_toggle(w, cx))
+    .child(line)
+    .into_any_element()
 }
 
 /// A filter or search hides every task of the place (`TasksNoMatch`): say so, how many it hides, and

@@ -146,7 +146,8 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestA
         .expect("facts for t1");
     assert_eq!(facts.glyph, Glyph::Todo);
     assert_eq!(facts.title.as_ref(), "Write the brief");
-    assert_eq!(facts.project.as_deref(), Some("Acme rebrand"));
+    // All groups by project: the header names it, the row doesn't (`showBucketPill`, NV-10).
+    assert_eq!(facts.project.as_deref(), None);
     assert_eq!(facts.date.as_ref().map(|d| d.label.as_str()), Some("Today"));
     assert_eq!((facts.comments, facts.attachments), (3, 2));
     assert_eq!(facts.progress, Some((1, 2)));
@@ -154,8 +155,8 @@ fn a_row_shows_glyph_title_project_date_and_counts_from_its_facts(cx: &mut TestA
         assert!(w.try_find("task-t1-glyph").is_some(), "the status glyph");
         assert!(w.try_find("task-t1-title").is_some(), "the title");
         assert!(
-            w.try_find_by_label("Project: Acme rebrand").is_some(),
-            "the project"
+            w.try_find_by_label("Project: Acme rebrand").is_none(),
+            "the project is the group's"
         );
         assert!(w.try_find_by_label("Due Oct 9").is_some(), "the date");
         assert!(

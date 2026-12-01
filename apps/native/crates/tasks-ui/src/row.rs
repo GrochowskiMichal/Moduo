@@ -1,39 +1,208 @@
-//! The task row (`task-row.tsx`, its cells in `task-row-cells.tsx` and `task-meta.tsx`), read-only:
-//! status glyph · title · quiet counts · project …… date. The trap: GPUI redraws the whole list
-//! entity, so a row is a plain element built from its facts and the list's columns, with no
-//! entity, state or store of its own; the title is the one track that gives way when narrow.
+//! The task row (`task-row.tsx` :307-620, its cells in `task-row-cells.tsx` and `task-meta.tsx`):
+//! [expand gutter] status glyph · title · source · project … agent mark and counts ……… priority ·
+//! date · avatar · Focus mark. The trap: GPUI redraws the whole list entity, so a row is a plain
+//! element built from its facts and the list's columns, with no entity, state or store of its own;
+//! the title is the one track that gives way when narrow.
+
+use std::rc::Rc;
 
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, App, SharedString};
+use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, SharedString, Window};
 use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::primitives::{MetaCount, Row};
+use moduo_ui::primitives::{
+    AssigneeAvatar, AssigneeSize, AvatarHue, PriorityIcon, Row, StatusGlyph, StatusIcon,
+};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 use crate::columns::RowColumns;
 use crate::facts::{Glyph, RowFacts};
+use crate::words::DateKind;
+
+/// A press on one of the row's own controls, given the task id.
+pub type OnRowPress = Rc<dyn Fn(String, &mut Window, &mut App)>;
+
+/// What the list hands every row besides its facts and columns.
+#[derive(Clone, Default)]
+pub struct RowCtx {
+    /// The scope nests subtasks: every top-level row keeps the chevron's gutter.
+    pub expand_slot: bool,
+    /// The date column's width in px (its widest label, `--tl-col-date`).
+    pub date_px: f32,
+    pub can_edit: bool,
+    pub on_expand: Option<OnRowPress>,
+    pub on_queue: Option<OnRowPress>,
+    /// The cursor's and the multi-selection's rows: the Focus mark shows on them as on hover.
+    pub selected: Rc<std::collections::HashSet<SharedString>>,
+    /// The row under the pointer: its Focus mark shows (drawn only where it can be seen, so a
+    /// long list paints no hidden glyph per row).
+    pub hovered: Option<SharedString>,
+}
 
 /// The row's element id: `task-<id>`, its parts `task-<id>-title`, `task-<id>-glyph`.
 pub fn row_id(task_id: &str) -> SharedString {
     format!("task-{task_id}").into()
 }
 
-fn glyph_icon(glyph: Glyph) -> (IconName, Token) {
+/// A category's glyph and its tone (`glyphTone`: Done's check the accent's, Backlog and Won't do
+/// the quietest).
+pub fn status_glyph(glyph: Glyph) -> (StatusGlyph, Token) {
     match glyph {
-        Glyph::Backlog => (IconName::Circle, Token::SubtleForeground),
-        Glyph::Todo => (IconName::Circle, Token::MutedForeground),
-        Glyph::InProgress => (IconName::Loader2, Token::Warning),
-        Glyph::Done => (IconName::CircleCheck, Token::Success),
-        Glyph::WontDo => (IconName::OctagonX, Token::SubtleForeground),
+        Glyph::Backlog => (StatusGlyph::Backlog, Token::SubtleForeground),
+        Glyph::Todo => (StatusGlyph::Todo, Token::MutedForeground),
+        Glyph::InProgress => (StatusGlyph::InProgress, Token::MutedForeground),
+        Glyph::Done => (StatusGlyph::Done, Token::Primary),
+        Glyph::WontDo => (StatusGlyph::WontDo, Token::SubtleForeground),
     }
 }
 
+fn named(
+    id: String,
+    label: String,
+) -> impl IntoElement + Styled + ParentElement + StatefulInteractiveElement {
+    findable(
+        div()
+            .id(SharedString::from(id))
+            .aria_label(SharedString::from(label)),
+    )
+}
+
+/// One quiet mark: an icon and, when it counts, its number (`MetaCount`).
+fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &App) -> AnyElement {
+    named(id, label)
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(sp(0.5))
+        .text_color(theme::color(cx, Token::MutedForeground))
+        .child(Icon::new(icon).size(IconSize::Xs))
+        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v).exact())))
+        .into_any_element()
+}
+
+/// The agent's mark and the counts after the title, in their fixed order.
+fn details(f: &RowFacts, id: &str, cx: &App) -> Option<AnyElement> {
+    let mut marks: Vec<AnyElement> = Vec::new();
+    if let Some(mark) = &f.agent {
+        marks.push(crate::agent_session::row_agent_mark(&f.id, mark, cx));
+    }
+    if !f.tags.is_empty() {
+        let n = f.tags.len();
+        let label = format!(
+            "{n} {}: {}",
+            if n == 1 { "tag" } else { "tags" },
+            f.tags.join(", ")
+        );
+        marks.push(count(
+            format!("{id}-tags"),
+            label,
+            IconName::Tag,
+            Some(n.to_string()),
+            cx,
+        ));
+    }
+    if f.attachments > 0 {
+        let n = f.attachments;
+        let label = format!("{n} {}", if n == 1 { "file" } else { "files" });
+        marks.push(count(
+            format!("{id}-files"),
+            label,
+            IconName::Paperclip,
+            Some(n.to_string()),
+            cx,
+        ));
+    }
+    if f.comments > 0 {
+        let n = f.comments;
+        let label = format!("{n} {}", if n == 1 { "comment" } else { "comments" });
+        marks.push(count(
+            format!("{id}-comments"),
+            label,
+            IconName::MessageSquare,
+            Some(n.to_string()),
+            cx,
+        ));
+    }
+    if let Some((done, total)) = f.progress {
+        marks.push(count(
+            format!("{id}-subtasks"),
+            format!("{done} of {total} subtasks done"),
+            IconName::ListTree,
+            Some(format!("{done}/{total}")),
+            cx,
+        ));
+    }
+    if f.blocked {
+        marks.push(count(
+            format!("{id}-blocked"),
+            "Blocked".into(),
+            IconName::CircleDashed,
+            None,
+            cx,
+        ));
+    }
+    if f.waiting {
+        marks.push(count(
+            format!("{id}-waiting"),
+            "Waiting".into(),
+            IconName::Hourglass,
+            None,
+            cx,
+        ));
+    }
+    if f.repeats {
+        marks.push(count(
+            format!("{id}-repeats"),
+            "Repeats".into(),
+            IconName::Repeat,
+            None,
+            cx,
+        ));
+    }
+    if marks.is_empty() {
+        return None;
+    }
+    Some(
+        text::font(
+            div().flex().items_center().gap(sp(2.5)),
+            Family::Sans,
+            Token::TextXs,
+            Token::FontWeightRegular,
+            cx,
+        )
+        .children(marks)
+        .into_any_element(),
+    )
+}
+
+/// Quiet words after the title, in the cells' face.
+fn quiet(el: impl IntoElement + Styled + ParentElement, cx: &App) -> AnyElement {
+    text::font(
+        el,
+        Family::Sans,
+        Token::TextXs,
+        Token::FontWeightRegular,
+        cx,
+    )
+    .text_color(theme::color(cx, Token::MutedForeground))
+    .whitespace_nowrap()
+    .into_any_element()
+}
+
 /// One read-only task row from its facts.
-pub fn task_row(f: &RowFacts, cols: &RowColumns, cx: &App) -> Row {
+pub fn task_row(
+    f: &RowFacts,
+    cols: &RowColumns,
+    ctx: &RowCtx,
+    parent: Option<bool>,
+    fixes: Option<AnyElement>,
+    cx: &App,
+) -> Row {
     let id = row_id(&f.id);
-    let (icon, tone) = glyph_icon(f.glyph);
-    let glyph = findable(
+    let (glyph, tone) = status_glyph(f.glyph);
+    let lead = findable(
         div()
             .id(SharedString::from(format!("{id}-glyph")))
             .aria_label(f.status_name.clone()),
@@ -41,80 +210,108 @@ pub fn task_row(f: &RowFacts, cols: &RowColumns, cx: &App) -> Row {
     .flex()
     .items_center()
     .justify_center()
-    .child(
-        Icon::new(icon)
-            .size(IconSize::Sm)
-            .color(theme::color(cx, tone)),
-    );
-
-    let mut meta = div().flex().items_center().gap(sp(2.5));
-    if f.blocked {
-        meta = meta.child(
-            findable(
-                div()
-                    .id(SharedString::from(format!("{id}-blocked")))
-                    .aria_label(SharedString::from("Blocked")),
-            )
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .child("Blocked"),
-        );
-    }
-    if let Some(mark) = &f.agent {
-        meta = meta.child(crate::agent_session::row_agent_mark(&f.id, mark, cx));
-    }
-    if f.attachments > 0 {
-        meta = meta.child(MetaCount::new(
-            IconName::Paperclip,
-            f.attachments as i64,
-            if f.attachments == 1 { "file" } else { "files" },
-        ));
-    }
-    if f.comments > 0 {
-        meta = meta.child(MetaCount::new(
-            IconName::MessageSquare,
-            f.comments as i64,
-            if f.comments == 1 {
-                "comment"
-            } else {
-                "comments"
-            },
-        ));
-    }
-    if let Some((done, total)) = f.progress {
-        meta = meta.child(
-            findable(
-                div()
-                    .id(SharedString::from(format!("{id}-subtasks")))
-                    .aria_label(SharedString::from(format!(
-                        "{done} of {total} subtasks done"
-                    ))),
-            )
-            .flex()
-            .items_center()
-            .gap(sp(0.5))
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .child(Icon::new(IconName::CornerDownRight).size(IconSize::Xs))
-            .child(format!("{done}/{total}")),
-        );
-    }
-    if let Some(project) = &f.project {
-        meta = meta.child(
-            findable(
-                div()
-                    .id(SharedString::from(format!("{id}-project")))
-                    .aria_label(SharedString::from(format!("Project: {project}"))),
-            )
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .whitespace_nowrap()
-            .child(project.clone()),
-        );
-    }
+    .child(StatusIcon::new(glyph).color(theme::color(cx, tone)));
 
     let mut row = Row::new(id.clone())
         .done(f.done)
-        .lead(glyph)
-        .title(f.title.clone())
-        .meta(meta);
+        .quiet_title(f.blocked)
+        .lead(lead)
+        .title(f.title.clone());
+    if ctx.expand_slot {
+        let slot = div()
+            .flex_none()
+            .size(sp(4.))
+            .flex()
+            .items_center()
+            .justify_center();
+        let slot = match parent {
+            Some(open) => {
+                let (tid, on) = (f.id.to_string(), ctx.on_expand.clone());
+                let label = if open {
+                    "Collapse subtasks"
+                } else {
+                    "Expand subtasks"
+                };
+                slot.child(
+                    findable(
+                        div()
+                            .id(SharedString::from(format!("{id}-expand")))
+                            .aria_label(SharedString::from(label)),
+                    )
+                    .flex()
+                    .items_center()
+                    .text_color(theme::color(cx, Token::MutedForeground))
+                    .when(f.done, |el| el.opacity(0.4)) // design-literal: opacity-40, a closed parent's chevron
+                    .on_click(move |_, w, cx| {
+                        cx.stop_propagation();
+                        if let Some(on) = &on {
+                            on(tid.clone(), w, cx);
+                        }
+                    })
+                    .child(
+                        Icon::new(if open {
+                            IconName::ChevronDown
+                        } else {
+                            IconName::ChevronRight
+                        })
+                        .size(IconSize::Xs),
+                    ),
+                )
+            }
+            None => slot,
+        };
+        row = row.before(slot);
+    }
+    if let Some(source) = &f.source {
+        row = row.inline(quiet(
+            named(format!("{id}-source"), source.clone()).child(source.clone()),
+            cx,
+        ));
+    }
+    // The project's words, and a late row's fixes laid over them (an anchor alone without them).
+    let mut anchor = div().relative().flex_none().h(sp(5.)).flex().items_center();
+    let has_fixes = fixes.is_some();
+    if let Some(project) = &f.project {
+        let mark: AnyElement = if f.inbox {
+            Icon::new(IconName::Inbox)
+                .size(IconSize::Xs)
+                .into_any_element()
+        } else {
+            div()
+                .flex_none()
+                .size(sp(1.5))
+                .rounded_full()
+                .bg(AvatarHue::Gray.color(cx))
+                .into_any_element()
+        };
+        anchor = anchor.child(quiet(
+            named(format!("{id}-project"), format!("Project: {project}"))
+                .px(sp(1.))
+                .flex()
+                .items_center()
+                .gap(sp(1.5))
+                .child(mark)
+                .child(project.clone()),
+            cx,
+        ));
+    }
+    if f.project.is_some() || has_fixes {
+        row = row.inline(anchor.children(fixes));
+    }
+    if let Some(d) = details(f, &id, cx) {
+        row = row.meta(d);
+    }
+    if cols.priority {
+        row = row.column(
+            div()
+                .flex_none()
+                .w(theme::px(cx, Token::IconSm))
+                .flex()
+                .justify_center()
+                .text_color(theme::color(cx, Token::MutedForeground))
+                .when(f.priority > 0, |el| el.child(PriorityIcon::new(f.priority))),
+        );
+    }
     if cols.date {
         let cell = f.date.as_ref().map(|d| {
             let tone = if d.drifted {
@@ -122,15 +319,92 @@ pub fn task_row(f: &RowFacts, cols: &RowColumns, cx: &App) -> Row {
             } else {
                 Token::MutedForeground
             };
-            findable(
-                div()
-                    .id(SharedString::from(format!("{id}-date")))
-                    .aria_label(SharedString::from(d.description.clone())),
-            )
-            .text_color(theme::color(cx, tone))
-            .child(d.label.clone())
+            named(format!("{id}-date"), d.description.clone())
+                .flex()
+                .items_center()
+                .gap(sp(1.))
+                .text_color(theme::color(cx, tone))
+                .when(d.kind == DateKind::Scheduled, |el| {
+                    el.child(Icon::new(IconName::Clock).size(IconSize::Xs))
+                })
+                .child(text::tabular(div()).child(text::Label::new(d.label.clone())))
         });
-        row = row.column(div().flex_none().children(cell));
+        row = row.column(
+            div()
+                .flex_none()
+                .min_w(px(ctx.date_px))
+                .px(sp(1.))
+                .flex()
+                .justify_end()
+                .children(cell),
+        );
+    }
+    if cols.assignee {
+        let face = f.assignee.as_ref().map(|(uid, name)| {
+            let label = if name.is_empty() {
+                "Assignee".to_string()
+            } else {
+                format!("Assignee: {name}")
+            };
+            let avatar = AssigneeAvatar::new(format!("{id}-face")).size(AssigneeSize::Icon);
+            let avatar = if name.is_empty() {
+                avatar.unknown()
+            } else {
+                avatar.person(uid.clone(), name.clone(), None)
+            };
+            named(format!("{id}-assignee"), label).flex().child(avatar)
+        });
+        row = row.column(
+            div()
+                .flex_none()
+                .size(theme::px(cx, Token::Icon))
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(face),
+        );
+    }
+    if cols.queue {
+        let mut cell = div()
+            .flex_none()
+            .w(theme::px(cx, Token::Icon))
+            .flex()
+            .items_center()
+            .justify_center();
+        let shown = f.queued || ctx.selected.contains(&f.id) || ctx.hovered.as_ref() == Some(&f.id);
+        if !f.done && (ctx.can_edit || f.queued) {
+            let (tid, on) = (f.id.to_string(), ctx.on_queue.clone());
+            let label = match (ctx.can_edit, f.queued) {
+                (true, true) => "Remove from Focus",
+                (true, false) => "Add to Focus",
+                _ => "In your Focus",
+            };
+            // Mine: the accent's; offered: the muted tone at 40% (`text-muted-foreground/40`).
+            let tone = if f.queued {
+                theme::color(cx, Token::Primary)
+            } else {
+                theme::color_alpha(cx, Token::MutedForeground, 40.0)
+            };
+            cell = cell.child(
+                named(format!("{id}-queue"), label.into())
+                    .flex()
+                    .items_center()
+                    .text_color(tone)
+                    .on_click(move |_, w, cx| {
+                        cx.stop_propagation();
+                        if let Some(on) = &on {
+                            on(tid.clone(), w, cx);
+                        }
+                    })
+                    .size(theme::px(cx, Token::IconSm))
+                    // The glyph is drawn only where it shows (hover, selection, queued): a hidden
+                    // one per row would cost every frame of a long list.
+                    .when(shown, |el| {
+                        el.child(Icon::new(IconName::ListChecks).size(IconSize::Sm))
+                    }),
+            );
+        }
+        row = row.column(cell);
     }
     row
 }
