@@ -21,6 +21,7 @@ pub mod filter;
 mod filter_bar;
 mod icon_button;
 pub mod inline_text;
+mod item_card;
 mod kbd;
 mod label;
 mod list;
@@ -79,12 +80,12 @@ pub use eyebrow::{Eyebrow, EyebrowTone};
 pub use feed::{ComposerVariant, FeedCard, FeedComposer, FeedEvent, FeedItem};
 pub use filter_bar::{FilterBar, FilterButton};
 pub use icon_button::{IconButton, IconButtonSize};
+pub use item_card::ItemCard;
 pub use kbd::Kbd;
 pub use label::Label;
 pub use list::{
     chevron_turn, row_surface, DragOverlaySurface, GroupHeader, InsertionEdge, InsertionLine,
-    ItemCard, NestPreview, PropertyAlign, PropertyRow, Row, RowSurface, SortedNote,
-    DRAG_SOURCE_OPACITY,
+    NestPreview, PropertyAlign, PropertyRow, Row, RowSurface, SortedNote, DRAG_SOURCE_OPACITY,
 };
 pub use menu::{
     context_menu, dropdown, ContextMenu, DropdownMenu, MenuItem, MenuModel, MenuState,

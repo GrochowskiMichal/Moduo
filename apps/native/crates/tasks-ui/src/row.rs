@@ -83,7 +83,7 @@ fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &
 }
 
 /// The agent's mark and the counts after the title, in their fixed order.
-fn details(f: &RowFacts, id: &str, cx: &App) -> Option<AnyElement> {
+pub(crate) fn details(f: &RowFacts, id: &str, cx: &App) -> Option<AnyElement> {
     let mut marks: Vec<AnyElement> = Vec::new();
     if let Some(mark) = &f.agent {
         marks.push(crate::agent_session::row_agent_mark(&f.id, mark, cx));

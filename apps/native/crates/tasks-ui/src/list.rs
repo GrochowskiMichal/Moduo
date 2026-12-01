@@ -567,7 +567,7 @@ fn user_of(s: &Snapshot) -> Option<&str> {
     Some(s.user_id.as_str()).filter(|u| !u.is_empty())
 }
 
-fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
+pub(crate) fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
     let tables = Arc::new(TasksTables {
         tasks: s.tasks.clone(),
         buckets: s.buckets.clone(),

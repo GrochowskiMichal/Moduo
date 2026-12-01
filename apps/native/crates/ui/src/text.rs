@@ -203,6 +203,12 @@ pub fn tabular<E: Styled>(element: E) -> E {
     )])))
 }
 
+/// One `leading-snug` line of a text size, in px (`h-lh` beside a snug title).
+pub fn snug_line(size: Token, cx: &App) -> gpui_kit::Pixels {
+    let t = crate::theme::tokens(cx);
+    crate::theme::px(cx, size) * t.number(Token::LeadingSnug).unwrap_or(1.35)
+}
+
 /// `leading-snug`: dense titles (a row's, a card's).
 pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     let t = crate::theme::tokens(cx);

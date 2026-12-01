@@ -141,7 +141,7 @@ impl TaskList {
         }
     }
 
-    pub(super) fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_edit {
             return;
         }

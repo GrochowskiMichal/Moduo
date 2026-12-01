@@ -247,6 +247,17 @@ pub struct RowDate {
 /// The scheduled time or the due date, whichever comes first by day; the scheduled time wins a
 /// tie, and shows as the time when it is today (`rowDate`).
 pub fn row_date(task: &Task, clock: &Clock) -> Option<RowDate> {
+    // A row that carries only its due day (`due_on`) reads it as that day's local midnight.
+    if task.due_date.is_none() && task.due_on.is_some() {
+        let mut t = task.clone();
+        t.due_date = moduo_contracts::task_rows::due_on_to_local_instant(
+            task.due_on.as_deref(),
+            clock.now.time_zone(),
+        );
+        if t.due_date.is_some() {
+            return row_date(&t, clock);
+        }
+    }
     let scheduled = task.scheduled_at.as_deref().and_then(|s| clock.local(s));
     let due = task.due_date.as_deref().and_then(|s| clock.local(s));
     if scheduled.is_none() && due.is_none() {

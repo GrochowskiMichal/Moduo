@@ -26,7 +26,7 @@ type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 /// The dragged item, left in place and dimmed (`DRAG_SOURCE`).
 pub const DRAG_SOURCE_OPACITY: f32 = 0.4;
 /// What a done row or card fades its title and meta to.
-const DONE_OPACITY: f32 = 0.5;
+pub(super) const DONE_OPACITY: f32 = 0.5;
 
 /// A row's or card's fill and ring for its state.
 #[derive(Clone, Debug, PartialEq)]
@@ -344,145 +344,6 @@ impl RenderOnce for Row {
     }
 }
 
-/// One item on a board column, a gallery or a lane.
-#[derive(IntoElement)]
-pub struct ItemCard {
-    id: SharedString,
-    selected: bool,
-    done: bool,
-    drop_target: bool,
-    dragging: bool,
-    lead: Option<AnyElement>,
-    title: SharedString,
-    meta: Option<AnyElement>,
-}
-
-impl ItemCard {
-    pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
-        Self {
-            id: id.into(),
-            selected: false,
-            done: false,
-            drop_target: false,
-            dragging: false,
-            lead: None,
-            title: title.into(),
-            meta: None,
-        }
-    }
-
-    pub fn selected(mut self, v: bool) -> Self {
-        self.selected = v;
-        self
-    }
-
-    pub fn done(mut self, v: bool) -> Self {
-        self.done = v;
-        self
-    }
-
-    pub fn drop_target(mut self, v: bool) -> Self {
-        self.drop_target = v;
-        self
-    }
-
-    pub fn dragging(mut self, v: bool) -> Self {
-        self.dragging = v;
-        self
-    }
-
-    pub fn lead(mut self, el: impl IntoElement) -> Self {
-        self.lead = Some(el.into_any_element());
-        self
-    }
-
-    /// The one meta line, indented past the lead control.
-    pub fn meta(mut self, el: impl IntoElement) -> Self {
-        self.meta = Some(el.into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for ItemCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fade = if self.done { DONE_OPACITY } else { 1.0 };
-        let hairline = style::inset_ring(theme::color(cx, Token::Hairline));
-        let el = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .aria_selected(self.selected)
-            .relative()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .min_w_0()
-            .px(theme::px(cx, Token::PadXSm))
-            .py(theme::px(cx, Token::PadYSm))
-            .rounded(theme::px(cx, Token::RadiusLg))
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .bg(theme::color(cx, Token::Card))
-            .text_color(theme::color(cx, Token::CardForeground))
-            .shadow(vec![hairline]);
-        let hover = if self.selected {
-            theme::color(cx, Token::StateSelectedHover)
-        } else {
-            theme::color(cx, Token::StateHover)
-        };
-        let el = if self.drop_target {
-            let s = row_surface(false, true, cx);
-            el.bg(s.fill.unwrap_or_default())
-                .shadow(s.ring.into_iter().collect())
-        } else if self.selected {
-            style::selected_option(el, cx)
-        } else {
-            el
-        }
-        .hover(move |s| s.bg(hover))
-        .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY));
-        let has_lead = self.lead.is_some();
-        let title = text::font(
-            div().flex().items_start().gap(sp(2.)).min_w_0(),
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-            cx,
-        );
-        let title = text::snug(title, cx)
-            .children(
-                self.lead
-                    .map(|l| div().flex_none().flex().items_center().child(l)),
-            )
-            .child(
-                div()
-                    .id(name(&self.id, "title"))
-                    .test_support()
-                    .min_w_0()
-                    .opacity(fade)
-                    .child(self.title),
-            );
-        let meta = self.meta.map(|m| {
-            text::font(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(sp(2.5))
-                    .min_w_0()
-                    .opacity(fade)
-                    .when(has_lead, |el| el.pl(sp(6.)))
-                    .text_color(theme::color(cx, Token::MutedForeground)),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightRegular,
-                cx,
-            )
-            .child(m)
-        });
-        el.child(title).children(meta)
-    }
-}
-
 /// How far a group header's chevron turns, in degrees: down when open, a quarter back when folded.
 pub fn chevron_turn(collapsed: bool) -> f32 {
     if collapsed {
@@ -610,7 +471,12 @@ impl RenderOnce for GroupHeader {
         )
         .child(div().min_w_0().truncate().child(self.label.clone()))
         .children(self.sub.map(|s| small(s, cx)))
-        .children(self.count.map(|c| small(c, cx)));
+        .children(self.count.map(|c| {
+            small(c.clone(), cx)
+                .id(name(&self.id, "count"))
+                .test_support()
+                .aria_label(c)
+        }));
         let label: AnyElement = match self.on_toggle {
             Some(f) => {
                 let hover = theme::color(cx, Token::StateHover);
