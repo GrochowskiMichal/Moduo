@@ -878,8 +878,10 @@
   --step-bar-h:     0.1875rem; /* 3 — onboarding's step bar      */
   --crop-h:         15rem;    /* 240 — the profile photo crop    */
   --crop-ring:      11.5rem;  /* 184 — the circle inside it      */
-  /* Dims the crop outside its circle with the Dialog's scrim. */
-  --shadow-crop-mask: 0 0 0 100vmax var(--scrim);
+  /* Dims the crop outside its circle, lighter than a Dialog's scrim so the
+     rest of the photo still reads (frame O1b). */
+  --crop-mask:        color-mix(in oklab, var(--background) 60%, transparent);
+  --shadow-crop-mask: 0 0 0 100vmax var(--crop-mask);
   /* Text under a photo keeps the card's own edge. */
   --pad-media-body: calc(var(--pad-auth-card) - var(--inset-media));
 }

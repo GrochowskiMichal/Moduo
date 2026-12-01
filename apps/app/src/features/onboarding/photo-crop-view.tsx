@@ -90,8 +90,12 @@ export function PhotoCrop({
         className="relative h-(--crop-h) cursor-grab touch-none overflow-hidden rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
         onPointerDown={(event) => {
           if (event.button !== 0) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: offset };
+          try {
+            // Keeps the drag when the pointer leaves the box; an untracked
+            // pointer (a synthetic one) throws, and the drag still works inside.
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {}
         }}
         onPointerMove={(event) => {
           const d = drag.current;
