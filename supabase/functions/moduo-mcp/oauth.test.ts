@@ -74,6 +74,13 @@ function conn(id: string, person: string, client: string, extra: Row = {}): Row 
   };
 }
 
+/** AO-S5: each workspace's agent policy (allowed when unset). */
+const policies: Record<string, string> = {};
+/** AO-S5: a pasted key in Moduo Labs, Alex's, Tasks: Edit. */
+const PASTED_SECRET = `moduo_sk_${"ab".repeat(24)}`;
+const pastedKey = conn("key-pasted", ALEX, CLAUDE, { name: "Script", oauth_client_id: null });
+let pastedHash = "";
+
 /** Every call the request under test made: which client, what. */
 let calls: Array<{ client: string; method: string; path: string }> = [];
 
@@ -90,7 +97,9 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   let data: unknown = [];
   if (rest === "rpc/module_api_key_effective_scopes") {
     const body = JSON.parse(await req.text()) as { p_key_id: string };
-    data = connections.find((c) => c.id === body.p_key_id)?.scopes ?? {};
+    data = [...connections, pastedKey].find((c) => c.id === body.p_key_id)?.scopes ?? {};
+  } else if (rest === "workspace_api_keys" && req.method === "GET") {
+    data = q("key_hash") === `eq.${pastedHash}` ? [pastedKey] : [];
   } else if (rest === "rpc/workspace_api_keys__app_connection") {
     // As the SQL lookup: the person's live, unexpired rows for the app, in
     // workspaces they are still a member of.
@@ -101,7 +110,13 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
       .filter((c) => members.has(`${c.workspace_id}:${c.created_by}`))
       .map((c) => ({ ...c, workspace_name: NAMES[String(c.workspace_id)] }));
   } else if (rest === "workspaces") {
-    data = [{ name: NAMES[String(q("id")?.slice(3))] ?? "Moduo Labs" }];
+    const id = String(q("id")?.slice(3));
+    // "unread": an answer without the value (the policy can't be told).
+    data = [
+      policies[id] === "unread"
+        ? { name: NAMES[id] ?? "Moduo Labs" }
+        : { name: NAMES[id] ?? "Moduo Labs", agent_policy: policies[id] ?? "allowed" },
+    ];
   }
   if (Array.isArray(data) && req.headers.get("accept")?.includes("vnd.pgrst.object")) {
     if (data.length !== 1) return Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
@@ -166,6 +181,10 @@ beforeAll(async () => {
       handler = h;
     },
   };
+  pastedHash = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(PASTED_SECRET))),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
   rs.spyOn(globalThis, "fetch").mockImplementation(fakeFetch);
   await import("./index.ts");
   if (!handler) throw new Error("index.ts did not call Deno.serve");
@@ -417,6 +436,117 @@ describe("one connection, several workspaces (AO-S4)", () => {
       members.add(`${WORK}:${ROBIN}`);
     }
   });
+});
+
+describe("agent policy (AO-S5)", () => {
+  const call = (name: string, args: Row) => ({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name, arguments: args } });
+  const keyed = () => new Set(calls.filter((c) => c.client !== "admin").map((c) => c.client));
+  const robin = () => appToken(ROBIN, CLAUDE);
+  const withPolicies = async (set: Record<string, string>, run: () => Promise<void>) => {
+    Object.assign(policies, set);
+    try {
+      await run();
+    } finally {
+      for (const id of Object.keys(set)) delete policies[id];
+    }
+  };
+  const OFF_IN_WORK =
+    'The owner has turned agents off in "Work", so this connection is paused there. It works again when they allow agents.';
+
+  it("pauses a workspace whose agents are Off, and keeps the connection's others working", () =>
+    withPolicies({ [WORK]: "off" }, async () => {
+      // Work alone held Notes: View, so nothing of Notes is listed.
+      const listed = await post(listTools, `Bearer ${await robin()}`);
+      expect(listed.status).toBe(200);
+      const names = listed.body.result.tools.map((t: { name: string }) => t.name);
+      expect(names).toContain("tasks_create");
+      expect(names).not.toContain("notes_list");
+      let res = await post(call("tasks_list", { workspace: "Work" }), `Bearer ${await robin()}`);
+      expect(res.body.result.isError).toBe(true);
+      expect(res.body.result.content[0].text).toBe(OFF_IN_WORK);
+      expect(keyed()).toEqual(new Set());
+      res = await post(call("tasks_list", { workspace: "Personal" }), `Bearer ${await robin()}`);
+      expect(res.body.result.isError).toBeUndefined();
+      expect(keyed()).toEqual(new Set(["conn-personal"]));
+    }));
+
+  it("says so in the instructions", () =>
+    withPolicies({ [WORK]: "off" }, async () => {
+      const res = await post(
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } },
+        `Bearer ${await robin()}`,
+      );
+      expect(res.body.result.instructions).toContain(`"Work" (id ${WORK}; can't be used now: ${OFF_IN_WORK})`);
+    }));
+
+  it("answers 403 with the owner's words when every workspace is Off, never a 401 that reopens sign-in", () =>
+    withPolicies({ [WORK]: "off", [PERSONAL]: "off" }, async () => {
+      const res = await post(listTools, `Bearer ${await robin()}`);
+      expect(res.status).toBe(403);
+      expect(res.challenge).toBeNull();
+      expect(res.body.error).toMatch(/^The owner has turned agents off in "(Personal|Work)", so this connection is paused there\./);
+    }));
+
+  it("pauses a one-workspace connection the same way", () =>
+    withPolicies({ [WS]: "off" }, async () => {
+      const res = await post(listTools, `Bearer ${await appToken(ALEX, CLAUDE)}`);
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe(
+        'The owner has turned agents off in "Moduo Labs", so this connection is paused there. It works again when they allow agents.',
+      );
+    }));
+
+  it("pauses a pasted key too", async () => {
+    let res = await post(listTools, `Bearer ${PASTED_SECRET}`);
+    expect(res.status).toBe(200);
+    await withPolicies({ [WS]: "off" }, async () => {
+      res = await post(listTools, `Bearer ${PASTED_SECRET}`);
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe(
+        "The owner has turned agents off in this workspace, so this key is paused. It works again when they allow agents.",
+      );
+    });
+  });
+
+  it("lets agents read, never change, under View only, whatever the key's levels", () =>
+    withPolicies({ [PERSONAL]: "view_only" }, async () => {
+      const listed = await post(listTools, `Bearer ${await robin()}`);
+      const tools = listed.body.result.tools as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>;
+      // Personal's Tasks: Edit no longer lists a write tool; Work's View tools stay.
+      expect(tools.map((t) => t.name)).not.toContain("tasks_create");
+      expect(tools.map((t) => t.name)).toContain("tasks_list");
+      expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+      let res = await post(call("tasks_create", { workspace: "Personal", title: "x" }), `Bearer ${await robin()}`);
+      expect(res.body.result.isError).toBe(true);
+      expect(res.body.result.content[0].text).toBe(
+        "The owner allows View only in this workspace: agents can read here, not change anything.",
+      );
+      expect(keyed()).toEqual(new Set());
+      res = await post(call("tasks_list", { workspace: "Personal" }), `Bearer ${await robin()}`);
+      expect(res.body.result.isError).toBeUndefined();
+      expect(keyed()).toEqual(new Set(["conn-personal"]));
+      res = await post(
+        { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } },
+        `Bearer ${await robin()}`,
+      );
+      expect(res.body.result.instructions).toContain(`"Personal" (id ${PERSONAL}; access: tasks=edit`);
+      expect(res.body.result.instructions).toContain("; the owner allows View only)");
+    }));
+
+  it("leaves the decision to the database when the policy can't be read", () =>
+    withPolicies({ [PERSONAL]: "unread", [WORK]: "unread" }, async () => {
+      // No value reads as "can't tell": listed by the key's levels, and the
+      // database caps every call by the policy (module_api_key_scope).
+      const res = await post(listTools, `Bearer ${await robin()}`);
+      expect(res.status).toBe(200);
+      expect(res.body.result.tools.map((t: { name: string }) => t.name)).toContain("tasks_create");
+    }));
+
+  it("reads a value outside the vocabulary as Off", () =>
+    withPolicies({ [WORK]: "sometimes" }, async () => {
+      const res = await post(call("tasks_list", { workspace: "Work" }), `Bearer ${await robin()}`);
+      expect(res.body.result.content[0].text).toBe(OFF_IN_WORK);
+    }));
 });
 
 describe("two addresses: the Supabase URL and mcp.moduo.app", () => {

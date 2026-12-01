@@ -50,6 +50,7 @@ import { jsonRpcRequestSchema } from "../_shared/contracts/rows.ts";
 import { listingJsonSchema, parseToolArgs } from "../_shared/contracts/mcp-tool-args.ts";
 import { parseOrError } from "../_shared/contracts/errors.ts";
 import { apiKeyExpired } from "../_shared/api-key-expiry.ts";
+import { type AgentPolicy, normalizeAgentPolicy } from "../_shared/contracts/vocabularies.ts";
 import {
   capScopesByMandate,
   connectorModules,
@@ -201,13 +202,14 @@ export async function authenticateApp(token: string, deps: ConnectorDeps): Promi
 /**
  * One workspace of a connection: its key, the words for why it is refused
  * now, or null when it can't be used at all (expired, revoked, no creator).
- * The one place a workspace's own rules apply to a connection: AO-S5's agent
- * policy goes here.
+ * The workspace's own rules (AO-S5's agent policy, ANW-4's paused D.I.) are
+ * liveKey's, so a pasted key and a connection get the same ones; a workspace
+ * whose agents are Off answers its refusal here, and the others still work.
  */
 async function reachWorkspace(row: ConnectionRow, admin: SupabaseClient): Promise<ReachedWorkspace | null> {
   const base = { workspaceId: row.workspace_id, workspaceName: row.workspace_name ?? row.workspace_id };
   try {
-    const key = await liveKey(row, admin);
+    const key = await liveKey(row, admin, base.workspaceName);
     return key ? { ...base, key } : null;
   } catch (e) {
     if (e instanceof KeyRefused) return { ...base, key: null, refusal: e.message };
@@ -215,14 +217,25 @@ async function reachWorkspace(row: ConnectionRow, admin: SupabaseClient): Promis
   }
 }
 
-/** A found key row, if it may still be used: its context, or null; KeyRefused when its D.I. stops it. */
-async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext | null> {
+/**
+ * A found key row, if it may still be used: its context, or null; KeyRefused
+ * when its workspace has turned agents off (AO-S5) or its D.I. stops it.
+ * `workspaceName` names the workspace in a connection's refusal; a pasted
+ * key's says "this workspace".
+ */
+async function liveKey(data: KeyRow, admin: SupabaseClient, workspaceName?: string): Promise<KeyContext | null> {
   if (data.revoked_at) return null;
   // API-KEY-EXP-1: an expired key is refused like a revoked one (a 401).
   if (apiKeyExpired(data.expires_at)) return null;
   // PERM-0: a key acts as its creator. A key with no recorded creator can't be
   // scoped to anyone's private data, so it is refused outright.
   if (!data.created_by) return null;
+  // AO-S5: the workspace's agent policy. Off pauses the key (403, in the
+  // owner's terms: signing in again wouldn't help); View only rides on the
+  // context. A failed read leaves it to the database, which caps every call by
+  // the policy (module_api_key_scope) whatever the connector knows.
+  const policy = await agentPolicyOf(admin, data.workspace_id);
+  if (policy === "off") throw new KeyRefused(agentsOff(workspaceName));
   // Effective scopes = key scopes capped by the creator's current permission
   // (all 'none' once the creator leaves). Fail closed if the RPC is missing.
   const effective = await admin.rpc("module_api_key_effective_scopes", { p_key_id: data.id });
@@ -252,7 +265,26 @@ async function liveKey(data: KeyRow, admin: SupabaseClient): Promise<KeyContext 
     scopes: capScopesByMandate(effective.data as Record<string, string>, di),
     features,
     ...(di ? { di } : {}),
+    ...(policy ? { agentPolicy: policy } : {}),
   };
+}
+
+/**
+ * A workspace's agent policy (AO-S5); undefined when it can't be read (no
+ * answer, or no value: the column is NOT NULL, so that is a read that didn't
+ * carry it). A value outside the vocabulary reads as Off.
+ */
+async function agentPolicyOf(admin: SupabaseClient, workspaceId: string): Promise<AgentPolicy | undefined> {
+  const { data, error } = await admin.from("workspaces").select("agent_policy").eq("id", workspaceId).maybeSingle();
+  const raw = error || !data ? null : (data as { agent_policy?: unknown }).agent_policy;
+  return raw === undefined || raw === null ? undefined : normalizeAgentPolicy(raw);
+}
+
+/** The refusal while a workspace's owner has turned agents off (K6: paused, not removed). */
+export function agentsOff(workspaceName?: string): string {
+  return workspaceName
+    ? `The owner has turned agents off in "${workspaceName}", so this connection is paused there. It works again when they allow agents.`
+    : "The owner has turned agents off in this workspace, so this key is paused. It works again when they allow agents.";
 }
 
 /**
@@ -297,7 +329,8 @@ function instructionsFor(key: KeyContext, workspaceName: string): string {
     `(access: ${scopeSummary}). The key sees only modules it has View or Edit on, ` +
     `and changes only those it has Edit on; it never gets more than the person who ` +
     `created it. Read tools list each module's items; write tools are Moduo intent ` +
-    `ops, and every change is recorded and attributed to this key.`
+    `ops, and every change is recorded and attributed to this key.` +
+    (key.agentPolicy === "view_only" ? ` The workspace's owner allows agents View only, so nothing can be changed there.` : "")
   );
 }
 
@@ -309,7 +342,7 @@ function instructionsForReach(reach: ReachedWorkspace[]): string {
       ? `"${w.workspaceName}" (id ${w.workspaceId}; access: ${connectorModules
           .filter((m) => !m.keyAccess)
           .map((m) => `${m.module}=${moduleScope(w.key as KeyContext, m.module)}`)
-          .join(", ")})`
+          .join(", ")}${w.key.agentPolicy === "view_only" ? "; the owner allows View only" : ""})`
       : `"${w.workspaceName}" (id ${w.workspaceId}; can't be used now: ${w.refusal ?? "refused"})`,
   );
   const name = usable[0]?.key.name ?? "this app";
