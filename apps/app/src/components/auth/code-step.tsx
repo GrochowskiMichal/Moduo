@@ -46,6 +46,8 @@ export type CodeStepProps = {
   onChangeAddress: () => void;
   onResend: () => void;
   resendRef?: React.Ref<HTMLButtonElement>;
+  /** I2 (AO-7): the invite's workspace card above the code. */
+  context?: React.ReactNode;
 };
 
 /** The line under the code: help, Checking, or what went wrong. */
@@ -186,6 +188,7 @@ export function CodeStep({
   onChangeAddress,
   onResend,
   resendRef,
+  context,
 }: CodeStepProps) {
   const checking = state === "checking";
   const expired = state === "expired";
@@ -193,7 +196,7 @@ export function CodeStep({
   const waitLeft = resendSecondsLeft > 0 ? formatCountdown(resendSecondsLeft) : null;
   const resend = { waitLeft, onResend, resendRef };
   return (
-    <AuthStack>
+    <AuthStack context={context}>
       <AuthCard>
         <AuthCardHeader
           title={SIGN_IN_COPY.codeTitle}

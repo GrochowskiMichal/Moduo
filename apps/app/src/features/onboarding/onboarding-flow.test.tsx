@@ -50,6 +50,7 @@ const h = rs.hoisted(() => {
 
 rs.mock("@/providers/auth-provider", () => ({ useAuth: () => h.auth }));
 rs.mock("@tanstack/react-router", () => ({
+  useSearch: () => ({}),
   useNavigate: () => (to: { to: string }) => {
     h.navigate.push(to);
     return Promise.resolve();

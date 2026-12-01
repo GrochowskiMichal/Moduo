@@ -75,6 +75,9 @@ const onboardingRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/onboarding-page"), "OnboardingPage"),
   ),
+  // `joined=1`: the joiner's steps after an invite's code (AO-7, accept-invite.ts).
+  validateSearch: (search: Record<string, unknown>): { joined?: 1 } =>
+    search.joined === 1 || search.joined === "1" ? { joined: 1 } : {},
 });
 
 const paywallRoute = createRoute({

@@ -100,6 +100,18 @@ export type EmailStepProps = {
   announcement: string;
   /** A broken setup (no Supabase project), under the button. */
   footer?: React.ReactNode;
+  /** I1 (AO-7): the invite's card, its heading and the note under the button. */
+  invite?: InviteCard;
+};
+
+/** The sign-in card as an invite's (I1, I2): the workspace above, the invite's words on it. */
+export type InviteCard = {
+  /** The workspace's context card; null when the invite couldn't be read. */
+  context: React.ReactNode;
+  title: string;
+  description: string;
+  /** "The invite was sent to this address.", under the button; null without an address. */
+  note: string | null;
 };
 
 /** S1, S2, S7, S8: one email field and Continue, with notices above the card (S3, S4). */
@@ -117,6 +129,7 @@ export function EmailStep({
   sending,
   announcement,
   footer,
+  invite,
 }: EmailStepProps) {
   const line =
     emailError ?? (limited ? SIGN_IN_COPY.tooMany : sendFailed ? SIGN_IN_COPY.sendFailed : null);
@@ -124,7 +137,9 @@ export function EmailStep({
   return (
     <AuthStack
       context={
-        notice && said ? (
+        invite ? (
+          invite.context
+        ) : notice && said ? (
           <ContextCard
             role="status"
             data-notice={notice}
@@ -136,7 +151,10 @@ export function EmailStep({
       }
     >
       <AuthCard>
-        <AuthCardHeader title={SIGN_IN_COPY.title} description={SIGN_IN_COPY.description} />
+        <AuthCardHeader
+          title={invite?.title ?? SIGN_IN_COPY.title}
+          description={invite?.description ?? SIGN_IN_COPY.description}
+        />
         <form
           noValidate
           className="flex flex-col"
@@ -183,6 +201,11 @@ export function EmailStep({
             </Button>
             {footer}
           </AuthCardBody>
+          {invite?.note ? (
+            <AuthCardFooter className="mt-6">
+              <p data-slot="invite-note">{invite.note}</p>
+            </AuthCardFooter>
+          ) : null}
           <p className="sr-only" aria-live="polite">
             {announcement}
           </p>

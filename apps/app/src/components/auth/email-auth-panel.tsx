@@ -23,8 +23,14 @@ import {
   spokenDuration,
 } from "./otp-send-error";
 import { type AuthNotice, SIGN_IN_COPY } from "./sign-in-copy";
-import { CheckingMark, EmailStep, OnListStep, WaitlistStep } from "./sign-in-steps";
-import { signedInPath } from "./signed-in-path";
+import {
+  CheckingMark,
+  EmailStep,
+  type InviteCard,
+  OnListStep,
+  WaitlistStep,
+} from "./sign-in-steps";
+import { type AfterSignIn, signedInPath } from "./signed-in-path";
 import { useCodeStepFocus } from "./use-code-step-focus";
 import { useCountdown } from "./use-countdown";
 
@@ -56,6 +62,8 @@ function normalizePhrase(value: string) {
 export type EmailAuthPanelProps = {
   /** A context card above the sign-in card (S3, S4), on the email step only. */
   notice?: AuthNotice | null;
+  /** I1, I2 (AO-7): an invite's card and address, and where its code leads instead of signedInPath. */
+  invite?: InviteCard & { email: string; afterSignIn: AfterSignIn };
 };
 
 /**
@@ -63,7 +71,7 @@ export type EmailAuthPanelProps = {
  * .design/auth-onboarding/prototypes/round-4.html), and the code step C1–C6
  * (AO-3, code-step.tsx).
  */
-export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
+export function EmailAuthPanel({ notice, invite }: EmailAuthPanelProps) {
   const { runtime, configError } = useAuth();
   // Cloud auth (email OTP) is the default on web AND desktop (cloud-first).
   // The vault flows below only activate on runtimes that expose a local
@@ -80,7 +88,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
   const [loading, setLoading] = useState(true);
   const [flow, setFlow] = useState<Flow>("entry");
 
-  const [otpEmail, setOtpEmail] = useState("");
+  const [otpEmail, setOtpEmail] = useState(invite?.email ?? "");
   const [otpCode, setOtpCode] = useState("");
   const [otpSentAt, setOtpSentAt] = useState<number | null>(null);
   // The code step (AO-3): where it is, whether a new code went out from it
@@ -310,7 +318,8 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
       return;
     }
 
-    window.location.href = await signedInPath(runtime, !!data.isNewUser);
+    const next = invite?.afterSignIn ?? signedInPath;
+    window.location.href = await next(runtime, !!data.isNewUser, data.user?.id);
   };
 
   const handleResendOtp = async () => {
@@ -516,6 +525,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
         sending={busy}
         announcement={announcement}
         footer={configLine}
+        invite={invite}
       />
     );
   }
@@ -559,6 +569,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
         onChangeAddress={changeAddress}
         onResend={() => void handleResendOtp()}
         resendRef={resendRef}
+        context={invite?.context}
       />
     );
   }

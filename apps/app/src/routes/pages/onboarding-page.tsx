@@ -1,5 +1,5 @@
 import type { MadeFor, TasksRole } from "@contracts/vocabularies";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -7,6 +7,7 @@ import { AuthScreen } from "@/components/auth/auth-card";
 import { startTrial, type TrialAnswer } from "@/features/billing/checkout";
 import { WHO_COPY, YOU_COPY } from "@/features/onboarding/copy";
 import { runIsLast, stepCount, trialLine } from "@/features/onboarding/flow";
+import { JoinerOnboarding } from "@/features/onboarding/joiner-onboarding";
 import { type You, YouStep } from "@/features/onboarding/photo-step";
 import { RunStep } from "@/features/onboarding/run-step";
 import { saveYou } from "@/features/onboarding/save-you";
@@ -32,7 +33,9 @@ function patchOnboarding(patch: Partial<TasksOnboardingPrefs>): void {
 }
 
 /**
- * First-run setup, one card with a step bar (specs/auth-onboarding.md):
+ * First-run setup, one card with a step bar (specs/auth-onboarding.md). After an
+ * invite's code (`?joined=1`, AO-7) it is the joiner's two steps instead
+ * (joiner-onboarding.tsx). Otherwise:
  * O1 You (AO-4), O2 Who it's for and O3 What you'll run (AO-5). O2 makes the
  * workspace and starts the trial on the plan its answer picks (AO-S1's
  * `start-trial`); O3 stores the role and, as the last step (O5), shows the
@@ -44,6 +47,11 @@ function patchOnboarding(patch: Partial<TasksOnboardingPrefs>): void {
  * drift.
  */
 export function OnboardingPage() {
+  const { joined } = useSearch({ strict: false }) as { joined?: 1 };
+  return joined ? <JoinerOnboarding /> : <OwnOnboarding />;
+}
+
+function OwnOnboarding() {
   const { accessToken, isSignedIn, loading, runtime, userId } = useAuth();
   const navigate = useNavigate();
   const [stage, setStage] = useState<"you" | "who" | "run">("you");

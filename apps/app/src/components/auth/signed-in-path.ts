@@ -2,6 +2,13 @@ import { joinPath, takePendingJoin } from "@/features/workspaces/invite-join";
 import { consentPath, takePendingConsent } from "@/features/workspaces/pending-consent";
 import type { ModuoRuntime } from "@/lib/runtime";
 
+/** Where a checked code leads: signedInPath, or an invite's own step (AO-7). */
+export type AfterSignIn = (
+  runtime: ModuoRuntime,
+  isNewUser: boolean,
+  userId: string | undefined,
+) => Promise<string>;
+
 /**
  * Where a person goes once their code checks out (moved out of
  * email-auth-panel.tsx for AO-3, unchanged). Clears the `moduo:auth_resolving`
