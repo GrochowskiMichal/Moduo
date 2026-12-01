@@ -120,7 +120,9 @@ describe("permission + capability gating (AC8)", () => {
   });
 
   it("gallery includes every type when all lanes edit + all capabilities present", () => {
-    expect(galleryTypes(ALL_EDIT, DESKTOP_CAPS).sort()).toEqual([...WIDGET_TYPES].sort());
+    expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).sort()).toEqual(
+      [...WIDGET_TYPES].sort(),
+    );
   });
 });
 
@@ -132,8 +134,8 @@ describe("ANW-12: the Board widget (AC18, AC1)", () => {
     expect(galleryTypes(ALL_EDIT, { ...WEB_CAPS, anw: true })).toContain("board");
     expect(isTypeAvailable("board", { ...WEB_CAPS, anw: false })).toBe(false);
     // ANW gates nothing else.
-    expect(galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board")).toEqual(
-      galleryTypes(ALL_EDIT, DESKTOP_CAPS),
-    );
+    expect(
+      galleryTypes(ALL_EDIT, { ...DESKTOP_CAPS, anw: true }).filter((t) => t !== "board"),
+    ).toEqual(galleryTypes(ALL_EDIT, DESKTOP_CAPS));
   });
 });

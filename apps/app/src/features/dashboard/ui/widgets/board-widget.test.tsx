@@ -8,7 +8,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
 import type { AnwBoard } from "@/lib/runtime.types.anw";
 
-import { WorkspaceContext, type WorkspaceContextValue } from "../../../workspaces/workspace-context";
+import {
+  WorkspaceContext,
+  type WorkspaceContextValue,
+} from "../../../workspaces/workspace-context";
 import {
   DashboardSources,
   loadedSource,
@@ -89,7 +92,9 @@ function renderBoard(board: AnwBoard, anwEnabled = true) {
 
 function captureOpens(): { detail: unknown }[] {
   const opened: { detail: unknown }[] = [];
-  window.addEventListener(ENTITY_OPEN_EVENT, (e) => opened.push({ detail: (e as CustomEvent).detail }));
+  window.addEventListener(ENTITY_OPEN_EVENT, (e) =>
+    opened.push({ detail: (e as CustomEvent).detail }),
+  );
   return opened;
 }
 
