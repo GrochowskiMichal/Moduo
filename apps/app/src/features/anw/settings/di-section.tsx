@@ -84,7 +84,10 @@ export function DiSection() {
 type ViewProps = {
   /** The D.I. record's calls only: item reads (ANW-6 leases, ANW-9 proposals) and questions aren't this section's. */
   runtime: {
-    anw: Omit<AnwRuntime, "itemProposals" | "itemLease" | "watchLease" | "getQuestion">;
+    anw: Omit<
+      AnwRuntime,
+      "itemProposals" | "getProposal" | "itemLease" | "watchLease" | "getQuestion"
+    >;
   } | null;
   workspaceId: string | null;
   userId: string | null;

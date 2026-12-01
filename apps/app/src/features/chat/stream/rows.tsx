@@ -606,7 +606,19 @@ function MessageContent({
   pending: boolean;
 }) {
   if (message.anwRefType === "proposal") {
-    return <ApprovalMessage body={message.body} state={message.anwState} />;
+    return (
+      <ApprovalMessage
+        body={message.body}
+        state={message.anwState}
+        item={
+          message.topicType && message.topicId
+            ? { type: message.topicType, id: message.topicId }
+            : null
+        }
+        selfId={ctx.selfId}
+        personOf={ctx.personOf}
+      />
+    );
   }
   if (message.anwRefType === "question" && message.anwRefId) {
     return (

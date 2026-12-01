@@ -4,10 +4,15 @@
  * live lease (ANW-6). Supabase-direct on both surfaces.
  */
 
-import { normalizeAnwQuestionState, normalizeAnwTopicType } from "@contracts/vocabularies";
+import {
+  normalizeAnwProposalState,
+  normalizeAnwQuestionState,
+  normalizeAnwTopicType,
+} from "@contracts/vocabularies";
 
 import { runQuery, runRpc, untypedDb } from "./runtime.db";
 import type {
+  AnwProposal,
   AnwQuestion,
   AnwRuntime,
   DelegatedIdentity,
@@ -72,10 +77,52 @@ export function itemProposalsFromRows(rows: unknown): ItemProposal[] {
     }));
 }
 
-type QuestionRow = Record<string, unknown>;
-
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
 const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+type JsonObject = Record<string, unknown>;
+
+const objectOr = (v: unknown): JsonObject =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as JsonObject) : {};
+
+/** Each op's proposed values by field, as anw_op_propose reads its arguments. */
+function proposedValues(opName: string, args: JsonObject): JsonObject {
+  switch (opName) {
+    case "tasks_op_update_with":
+      return objectOr(args.p_patch);
+    case "tasks_op_create_with":
+      return objectOr(args.p_task);
+    case "tasks_op_set_status":
+      return { status: args.p_status ?? null };
+    case "tasks_op_reschedule":
+      return { scheduled_at: args.p_scheduled_at ?? null };
+    case "tasks_op_assign":
+      return { assignee_id: args.p_assignee_id ?? null };
+    default:
+      return {};
+  }
+}
+
+/** One proposal from anw_proposal's JSON: before → after per field, in field order. */
+export function proposalFromJson(json: unknown): AnwProposal {
+  const p = objectOr(json);
+  const opName = typeof p.op_name === "string" ? p.op_name : "";
+  const after = proposedValues(opName, objectOr(p.args));
+  const before = objectOr(p.before);
+  return {
+    id: String(p.id),
+    opName,
+    entityType: typeof p.entity_type === "string" ? p.entity_type : "task",
+    entityId: strOrNull(p.entity_id),
+    state: normalizeAnwProposalState(p.state),
+    error: strOrNull(p.error),
+    changes: Object.keys(after)
+      .sort()
+      .map((field) => ({ field, before: before[field] ?? null, after: after[field] ?? null })),
+  };
+}
+
+type QuestionRow = Record<string, unknown>;
 
 /** One question from its anw_questions row (lax: unknown fields read as empty). */
 export function questionFromRow(row: QuestionRow): AnwQuestion {
@@ -162,6 +209,12 @@ export const webAnw: AnwRuntime = {
       }),
     );
     return itemProposalsFromRows(data);
+  },
+  async getProposal(workspaceId, proposalId) {
+    const data = await runRpc(
+      db().rpc("anw_proposal", { p_workspace_id: workspaceId, p_id: proposalId }),
+    );
+    return proposalFromJson(data);
   },
   async itemLease(workspaceId, entityType, entityId) {
     const row = (await runQuery(

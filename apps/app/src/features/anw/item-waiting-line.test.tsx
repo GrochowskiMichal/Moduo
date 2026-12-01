@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
-import type { ItemProposal } from "../../lib/runtime.types.anw";
+import type { AnwProposal, ItemProposal } from "../../lib/runtime.types.anw";
 import { WorkspaceContext, type WorkspaceContextValue } from "../workspaces/workspace-context";
 import { ItemWaitingLine } from "./item-waiting-line";
 
@@ -27,17 +27,59 @@ const PENDING: ItemProposal = {
   createdAt: "2026-12-01T10:00:00Z",
 };
 
-function fake(list: ItemProposal[]) {
+const DETAIL: AnwProposal = {
+  id: PENDING.id,
+  opName: "tasks_op_update_with",
+  entityType: "task",
+  entityId: TASK,
+  state: "pending",
+  error: null,
+  changes: [
+    { field: "title", before: "Launch plan", after: "Launch plan v2" },
+    { field: "status", before: "todo", after: "in_progress" },
+  ],
+};
+
+function fake(list: ItemProposal[], detail: AnwProposal | null = null) {
   const reads: string[] = [];
+  const details: string[] = [];
+  let current = list;
   return {
     reads,
+    details,
+    set(next: ItemProposal[]) {
+      current = next;
+    },
     runtime: {
       anw: {
         itemProposals: (workspaceId: string, entityType: "task", entityId: string) => {
           reads.push(`${workspaceId}:${entityType}:${entityId}`);
-          return Promise.resolve(list);
+          return Promise.resolve(current);
+        },
+        getProposal: (workspaceId: string, id: string) => {
+          details.push(`${workspaceId}:${id}`);
+          return detail ? Promise.resolve(detail) : Promise.reject(new Error("not there"));
         },
       },
+    },
+  };
+}
+
+/** The live signal the panel hands in (the chat feed): the test fires it. */
+function signal() {
+  const fns = new Set<() => void>();
+  return {
+    watch: (fn: () => void) => {
+      fns.add(fn);
+      return () => {
+        fns.delete(fn);
+      };
+    },
+    fire: () => {
+      for (const fn of fns) fn();
+    },
+    get size() {
+      return fns.size;
     },
   };
 }
@@ -72,6 +114,49 @@ describe("ItemWaitingLine (ANW-9)", () => {
     } finally {
       window.removeEventListener(ENTITY_OPEN_EVENT, listen);
     }
+  });
+
+  it("shows the real before → after to a reader who can see the item, and stays live", async () => {
+    const f = fake([PENDING], DETAIL);
+    const live = signal();
+    render(
+      withAnw(
+        true,
+        <ItemWaitingLine
+          workspaceId={W}
+          entityType="task"
+          entityId={TASK}
+          runtime={f.runtime}
+          watch={live.watch}
+        />,
+      ),
+    );
+    await screen.findByRole("button", { name: /D\.I\. Mike proposes a change/ });
+    const changes = await screen.findAllByText(/Launch plan|todo|in_progress/);
+    expect(changes.length).toBeGreaterThan(0);
+    expect(screen.getByText("Launch plan v2")).toBeTruthy();
+    expect(screen.getByText("in_progress")).toBeTruthy();
+    expect(f.details).toEqual([`${W}:${PENDING.id}`]);
+
+    // Decided while the panel stays open: the feed says so and the line goes.
+    expect(live.size).toBe(1);
+    f.set([]);
+    live.fire();
+    await waitFor(() => expect(f.reads.length).toBe(2));
+    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+  });
+
+  it("a reader the proposal's detail is hidden from sees only the line", async () => {
+    const f = fake([PENDING], null);
+    const { container } = render(
+      withAnw(
+        true,
+        <ItemWaitingLine workspaceId={W} entityType="task" entityId={TASK} runtime={f.runtime} />,
+      ),
+    );
+    await screen.findByRole("button", { name: /D\.I\. Mike proposes a change/ });
+    await waitFor(() => expect(f.details.length).toBe(1));
+    expect(container.querySelectorAll('[data-slot="approval-change"]').length).toBe(0);
   });
 
   it("hidden when off, and when nothing waits", async () => {
