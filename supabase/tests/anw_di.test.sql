@@ -432,6 +432,12 @@ BEGIN
     'export: A gets their own D.I. with its proposals, questions, leases and wakes, never the trigger token', v);
   v := test.call('X', format('SELECT public.anw_export(%L)::text', test.id('W')));
   PERFORM test.ok(v LIKE '42501 %', 'export: an outsider is refused', v);
+  -- A person's own data exports whether or not ANW is on.
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
+  v := test.call('A', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok(jsonb_array_length(v::jsonb -> 'delegated_identities') = 1,
+    'export: with ANW off, A still gets their own D.I.', v);
+  INSERT INTO public.workspace_features (workspace_id, feature) VALUES (test.id('W'), 'anw');
 END;
 $$;
 

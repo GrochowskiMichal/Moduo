@@ -147,6 +147,13 @@ BEGIN
 END;
 $do$;
 
+-- Every published table refuses app tokens (20261022230000_app_token_lockout.sql):
+-- Realtime reads through each subscriber's RLS, so it takes the restrictive policy.
+DROP POLICY IF EXISTS app_tokens_refused ON public.delegated_identities;
+CREATE POLICY app_tokens_refused ON public.delegated_identities AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING ((SELECT public.request_app_client_id()) IS NULL)
+  WITH CHECK ((SELECT public.request_app_client_id()) IS NULL);
+
 -- ── Erasure (PRIV-2b), changed in place from its live body ─────────────────
 
 CREATE OR REPLACE FUNCTION pg_temp.recut(p_fn regprocedure, p_old text, p_new text)
@@ -237,8 +244,9 @@ GRANT EXECUTE ON FUNCTION public.account_erase_workspace_data(uuid, boolean) TO 
 
 -- The caller's own D.I.s in a workspace (revoked ones too) with their
 -- proposals, questions, leases and wakes, for Settings → Export. A cloud
--- trigger shows as saved and its host only. Members only, while ANW is on
--- (anw_gate.test.sql: every anw_* function gates).
+-- trigger shows as saved and its host only. Members only. Not gated on the
+-- ANW switch: people can always export their own data, so anw_gate.test.sql
+-- lists it as the one exception.
 CREATE OR REPLACE FUNCTION public.anw_export(p_workspace_id uuid)
   RETURNS jsonb
   LANGUAGE plpgsql
@@ -248,7 +256,6 @@ AS $$
 DECLARE
   v_me uuid := public.perm_actor_id();
 BEGIN
-  PERFORM public.anw__guard(p_workspace_id);
   IF v_me IS NULL OR NOT public.chat_is_workspace_member(p_workspace_id, v_me) THEN
     RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
   END IF;
@@ -289,7 +296,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.anw_export(uuid) IS
-  'ANW-14: the caller''s own D.I.s in a workspace (revoked too) with proposals, questions, leases and wakes, for the data export. Never a cloud trigger''s token or URL path. Members only; refuses while ANW is off.';
+  'ANW-14: the caller''s own D.I.s in a workspace (revoked too) with proposals, questions, leases and wakes, for the data export. Never a cloud trigger''s token or URL path. Members only; works whether or not ANW is on (a person''s own data).';
 
 REVOKE ALL ON FUNCTION public.anw_export(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.anw_export(uuid) TO authenticated, service_role;
