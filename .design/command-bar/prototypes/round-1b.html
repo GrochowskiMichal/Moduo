@@ -155,6 +155,7 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--sheet-b
 .field::placeholder { color: var(--subtle-foreground); }
 .numrow { display: flex; gap: 4px; padding: 0 12px 10px; flex-wrap: wrap; }
 .numrow.hide { display: none; }
+.numrow.float { position: absolute; left: 0; right: 0; z-index: 2; background: var(--popover); border-bottom: 1px solid var(--border); padding-top: 2px; }
 .numchip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--muted-foreground); border: 1px solid var(--border); background: none; font-family: inherit; cursor: pointer; }
 .numchip kbd { border-color: var(--border); color: var(--subtle-foreground); }
 .numchip.on { background: var(--state-active); color: var(--foreground); border-color: transparent; }
@@ -296,7 +297,7 @@ const PLACES = [
 ];
 const COMMANDS = [
   { t: "New in Inbox", icon: "inbox", k: [] , ctx: "No key yet; set one in Settings" },
-  { t: "Start Focus", icon: "target", k: ["⇧F"] },
+  { t: "Start Focus", icon: "target", k: [] },
   { t: "Join the meeting on now", icon: "video", k: ["⌘⇧J"] },
   { t: "Connect a calendar", icon: "calendar-plus", k: [] },
   { t: "Invite people", icon: "user-plus", k: [] },
@@ -307,12 +308,13 @@ const COMMANDS = [
 const SELECTED = { t: "Reply to Anna about the brief", mod: "tasks" };
 const SEL_ACTIONS = [
   { t: "Mark done", icon: "circle-check", k: ["Space"] },
-  { t: "Snooze", icon: "alarm-clock", k: ["H"] },
-  { t: "Assign", icon: "at-sign", k: ["@"] },
   { t: "Set due date", icon: "calendar", k: ["D"] },
+  { t: "Schedule", icon: "calendar-clock", k: ["S"] },
+  { t: "Assign", icon: "at-sign", k: ["@"] },
+  { t: "Move to project", icon: "folder-input", k: ["B"] },
   { t: "Add to Focus", icon: "target", k: ["Q"] },
-  { t: "Link to…", icon: "link", k: ["L"] },
-  { t: "Copy link", icon: "copy", k: ["⌘⇧C"] },
+  { t: "Link to…", icon: "link", k: [] },
+  { t: "Copy link", icon: "copy", k: [] },
 ];
 const LINKED = [
   { mod: "email", t: "Brief for the relaunch", icon: "mail", ctx: "Email this came from" },
@@ -329,11 +331,10 @@ const RECENT = {
 };
 const RESULT_ACTIONS = [
   { t: "Open", icon: "arrow-up-right", k: ["↵"] },
-  { t: "Open in the right panel", icon: "panel-right", k: ["⌘↵"] },
-  { t: "Link to what's open", icon: "link", k: ["L"] },
-  { t: "Copy link", icon: "copy", k: ["⌘⇧C"] },
-  { t: "Mark done", icon: "circle-check", k: ["Space"] },
-  { t: "Snooze", icon: "alarm-clock", k: ["H"] },
+  { t: "Open in the right panel", icon: "panel-right", k: ["⇧↵"] },
+  { t: "Link to what's open", icon: "link", k: [] },
+  { t: "Copy link", icon: "copy", k: [] },
+  { t: "Mark done", icon: "circle-check", k: [] },
 ];
 
 // ---------- state ----------
@@ -606,7 +607,7 @@ function renderBar() {
   document.getElementById("line").innerHTML = `${tokenHtml()}<textarea class="field" id="field" rows="1" placeholder="${esc(ph)}" aria-label="${st.verb === "find" ? "Search" : "New"}" spellcheck="false">${esc(st.text)}</textarea>${st.verb === "create" ? `<span class="dest">${I("corner-down-right", "xs")}${esc(destination())}</span>` : ""}`;
   const nr = document.getElementById("numrow");
   nr.innerHTML = numRowHtml();
-  nr.className = "numrow" + ((S.v20 === "b" || st.holding) ? "" : " hide");
+  setHoldRow();
   document.getElementById("pills").innerHTML = parsed.pills.map(p => `<span class="pill">${I(p.icon, "sm")}${esc(p.t)}</span>`).join("") + linkedChip;
   document.getElementById("pills").style.display = parsed.pills.length || linkedChip ? "flex" : "none";
   document.getElementById("body").innerHTML = st.verb === "find" ? findBody() : createBody(parsed);
@@ -616,13 +617,22 @@ function renderBar() {
     : `<span>${K(["↵"])} ${TYPES[st.type].editor ? "Open the editor" : "Add"}</span><span>${K(["⌘↵"])} Add and keep going</span><span>${K(["⌘K"])} Search instead</span><span>${K(["esc"])} Keep as draft</span>`;
   const f = document.getElementById("field");
   f.oninput = () => { st.text = f.value; st.hl = 0; st.actionsFor = null; renderBodyOnly(); };
-  document.getElementById("tok").onclick = () => { st.holding = !st.holding; renderBar(); focusField(); };
+  document.getElementById("tok").onclick = () => { st.holding = !st.holding; setHoldRow(); focusField(); };
   nr.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { setScope(+b.dataset.n); focusField(); });
   const ul = document.getElementById("unlink"); if (ul) ul.onclick = () => { st.linked = false; renderBar(); focusField(); };
   wireRows();
   autosize(f);
   draw();
 }
+function setHoldRow() {
+  const nr = document.getElementById("numrow"), line = document.getElementById("line");
+  const show = S.v20 === "b" || st.holding;
+  nr.classList.toggle("hide", !show);
+  nr.classList.toggle("float", S.v20 !== "b");
+  nr.style.top = S.v20 !== "b" ? line.offsetHeight + "px" : "";
+}
+function showHold() { if (!st.open || S.v20 === "b") return; st.holding = true; setHoldRow(); }
+function hideHold() { if (!st.holding) return; st.holding = false; setHoldRow(); }
 function renderBodyOnly() {
   const parsed = st.verb === "create" ? parse(st.text, st.type) : { pills: [] };
   if (st.verb === "create") {
@@ -674,14 +684,17 @@ function goTo(id) { st.here = id; st.notesEditor = false; if (st.open) closeBar(
 
 // ---------- keys ----------
 let holdTimer = null, nTap = null;
+const HOLD_MS = 350; // a normal ⌘K is released well before this, so the numbers never flash in
 function isMod(e) { return e.metaKey || e.ctrlKey; }
 document.addEventListener("keydown", (e) => {
   const digit = /^Digit([1-7])$/.exec(e.code);
-  if ((e.key === "Meta" || e.key === "Control") && !e.repeat) {
-    clearTimeout(holdTimer);
-    holdTimer = setTimeout(() => { if (st.open && S.v20 === "a") { st.holding = true; renderBar(); focusField(); } }, 150);
+  if (e.key === "Meta" || e.key === "Control") {
+    // Holding ⌘ on its own while the bar is open shows the numbers after a moment.
+    if (!e.repeat && st.open) { clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (heldMod) showHold(); }, HOLD_MS); }
     return;
   }
+  clearTimeout(holdTimer);
+  if ((isMod(e) && (e.code === "KeyN" || e.code === "KeyK" || digit)) && e.repeat) { e.preventDefault(); return; }
   // ⌘N tap or hold (call 6 c); ⌃N in this browser
   if (isMod(e) && e.code === "KeyN") {
     e.preventDefault();
@@ -691,21 +704,21 @@ document.addEventListener("keydown", (e) => {
       if (S.v6 === "b" && own) { goNotesEditor(); return; }
       if (S.v6 === "c" && own) {
         nTap = { at: Date.now(), picked: false };
-        setTimeout(() => { if (!nTap || nTap.picked) return; if (heldMod) { nTap.picked = true; openBar("create"); st.holding = true; renderBar(); focusField(); } else { nTap = null; goNotesEditor(); } }, 160);
+        setTimeout(() => { if (!nTap || nTap.picked) return; if (heldMod) { nTap.picked = true; openBar("create"); showHold(); } else { nTap = null; goNotesEditor(); } }, HOLD_MS);
         return;
       }
     }
-    openBar("create"); return;
+    openBar("create"); armVerbHold(); return;
   }
   if (isMod(e) && e.code === "KeyK") {
     e.preventDefault();
     if (st.open) { if (st.verb === "find") closeBar(); else { st.verb = "find"; st.scope = TYPES[st.type].mod === "tasks" && st.here === "home" ? "home" : TYPES[st.type].mod; st.hl = 0; renderBar(); renderShell(); focusField(); } return; }
-    openBar("find"); return;
+    openBar("find"); armVerbHold(); return;
   }
   if (digit && (isMod(e) || e.altKey)) {
     e.preventDefault();
     const n = +digit[1];
-    if (nTap && !nTap.picked) { nTap.picked = true; openBar("create", { type: n === 1 ? "task" : M[MODS[n - 1].id].types[0] }); st.holding = true; renderBar(); focusField(); return; }
+    if (nTap && !nTap.picked) { nTap.picked = true; openBar("create", { type: n === 1 ? "task" : M[MODS[n - 1].id].types[0] }); showHold(); return; }
     if (st.open) { setScope(n); focusField(); } else goTo(MODS[n - 1].id);
     return;
   }
@@ -737,15 +750,16 @@ document.addEventListener("keyup", (e) => {
     heldMod = false; clearTimeout(holdTimer);
     if (nTap && !nTap.picked) { nTap = null; goNotesEditor(); return; }
     nTap = null;
-    if (st.holding && S.v20 === "a") { st.holding = false; renderBar(); focusField(); }
+    hideHold();
   }
 }, true);
+function armVerbHold() { clearTimeout(holdTimer); holdTimer = setTimeout(() => { if (heldMod) showHold(); }, HOLD_MS); }
 function goNotesEditor() { st.here = "notes"; st.notesEditor = true; renderShell(); toast("Blank note opened in Notes"); }
 
 // ---------- scenes ----------
 const SCENES = [
-  { id: "s1", t: "1 Find here, a task selected", c: "11", note: "<b>Call 11.</b> ⌘K in Tasks with a task selected: its actions first (with their keys), then what it's linked to, then Recent and places. Tab on any row shows its actions (13).", run: () => { reset("tasks"); openBar("find"); } },
-  { id: "s2", t: "2 Hold ⌘ for the numbers", c: "20", note: "<b>Call 20.</b> The line shows one module token. Holding ⌘ (⌃ here) shows the numbered modules; press one while holding. Contacts keeps ⌘6 even when its tab is hidden (8).", run: () => { reset("tasks"); openBar("find"); st.holding = true; renderBar(); } },
+  { id: "s1", t: "1 Find here, a task selected", c: "11", note: "<b>Call 11.</b> ⌘K in Tasks with a task selected: its actions first, with today's Tasks keys, then what it's linked to, then Recent and places. Tab on a result shows its actions (13).", run: () => { reset("tasks"); openBar("find"); } },
+  { id: "s2", t: "2 Hold ⌘ for the numbers", c: "20", note: "<b>Call 20.</b> The line shows one module token. Holding ⌘ (⌃ here) for a moment shows the numbered modules over the results; press one while holding. A quick ⌘K never shows them. Contacts keeps ⌘6 even when its tab is hidden (8).", run: () => { reset("tasks"); openBar("find"); st.holding = true; setHoldRow(); } },
   { id: "s3", t: "3 “acme” here in Tasks", c: "2, 10", note: "<b>Calls 2 and 10.</b> ⌘K searches the module you're in. ⌘↵ shows all of them as Tasks' own list, where its keys work. The last row makes a task from what you typed (22).", run: () => { reset("tasks"); openBar("find", { text: "acme" }); } },
   { id: "s4", t: "4 ⌘1: everywhere", c: "1, 2, 9", note: "<b>Calls 1, 2, 9.</b> ⌘1 inside the bar widens to everything (Backspace on an empty line does too). Groups follow the tab order and show their number; “Show all” switches to that module.", run: () => { reset("tasks"); openBar("find", { text: "acme", scope: "home" }); } },
   { id: "s5", t: "5 Nothing here", c: "2", note: "<b>Call 2's safety net.</b> Nothing in Notes matches; the first results from everywhere appear under it, one ⌘1 away.", run: () => { reset("notes"); openBar("find", { text: "invoice" }); } },
@@ -755,7 +769,7 @@ const SCENES = [
   { id: "s9", t: "9 Search, then make it", c: "3, 22", note: "<b>Calls 3 and 22.</b> Typed in Find, nothing fits; ⌘N switches to New and keeps the words. Try it: press ⌃N now.", run: () => { reset("tasks"); openBar("find", { text: "order new business cards" }); } },
   { id: "s10", t: "10 A task that wants to be an event", c: "5, 23", note: "<b>Calls 5 and 23.</b> No guessing: the Task line notices a time and a person and offers ⌘4. ⌘4 keeps the words and the Event body parses them. Pressing ⌘4 again gives a Booking link.", run: () => { reset("tasks"); st.selected = false; openBar("create", { text: "Lunch with @anna thu 1pm" }); } },
   { id: "s11", t: "11 New person, duplicate guard", c: "23, 25", note: "<b>Calls 23 and 25.</b> ⌘N ⌘6: a person. Anna already exists, so she shows under the line; ↓ then ↵ opens her instead, ↵ alone still adds. ⌘6 again switches to Company.", run: () => { reset("tasks"); st.selected = false; openBar("create", { type: "person", text: "Anna Kowalska anna.k@acme.com" }); } },
-  { id: "s12", t: "12 ⌘N in Notes: tap or hold", c: "6 c", note: "<b>Call 6 c.</b> In Notes, tap ⌃N: a blank note opens at once, no bar. Hold ⌃ after N: the bar opens with the numbers; press ⌃3 while holding for a task instead. Switch “⌘N here” above to compare (a) and (b).", run: () => { reset("notes"); } },
+  { id: "s12", t: "12 ⌘N in Notes: tap or hold", c: "6 c", note: "<b>Call 6 c.</b> In Notes, tap ⌃N: a blank note opens at once, no bar. Keep ⌃ held after N: the bar opens with the numbers; press 3 while still holding for a task instead. The cost: if you let go of ⌃ before the number, the blank note has already opened, and ⌃3 then goes to Tasks. Switch “⌘N here” above to compare (a) and (b).", run: () => { reset("notes"); } },
   { id: "s13", t: "13 A scoped Home page", c: "21", note: "<b>Call 21.</b> On the Acme page of Home, ⌘K searches everything about Acme and ⌘N files into Acme.", run: () => { reset("home"); st.homePage = "acme"; renderShell(); openBar("find"); } },
   { id: "s14", t: "14 Offline, view only", c: "states", note: "<b>States.</b> Offline: search says it's showing this device; Task still works, others say they need a connection. Set Calendar to View only and press ⌃4.", run: () => { reset("tasks"); S.net = "off"; syncSeg(); openBar("create", { type: "event", text: "Design review mon 10am" }); } },
 ];

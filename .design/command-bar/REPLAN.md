@@ -225,7 +225,7 @@ is better … decided in the rethink session".*
   change it. Rules only, no AI.
 - **c) A short type list** to pick from first.
 - **Recommendation: a.** A known default beats a guess. Instead of guessing, the Task body can *suggest*: when
-  the words contain a time and a person, a quiet "Make it an event ⌘4" appears under the line (prototype frame 8).
+  the words contain a time and a person, a quiet "Make it an event ⌘4" appears under the line (prototype scene 10).
 
 ### ★6. What ⌘N "here" does in each module
 
@@ -240,9 +240,11 @@ Notes' open N11 (⌘N opens the editor with no window). Home is settled (H14 a).
 - **c) Tap or hold.** Tap ⌘N: "here" at once, as (b) (Notes opens the editor, Tasks the bar on Task). Keep ⌘
   held after N for a moment: the module numbers appear, press one while holding. Like ⌘Tab. Release without a
   number does "here".
-- **Recommendation: c, if it feels right in the prototype (frame 3); otherwise a.** (c) costs nothing extra for
-  the most common create and keeps the grammar. Feasible: browsers report ⌘'s key-up and GPUI reports modifier
-  changes; the risk is the ~150 ms threshold, which only a feel test settles.
+- **Recommendation: c, if it feels right in the prototype (scene 12); otherwise a.** (c) costs nothing extra for
+  the most common create and keeps the grammar. The cost: in Notes and Mail, ⌘N then a number only works with ⌘
+  still held; let go first and the blank note has opened, and the number then goes to that module. Feasible:
+  browsers report ⌘'s key-up and GPUI reports modifier changes. The prototype waits 350 ms (a normal ⌘N is
+  released sooner); only your hands can settle that number, and I tested it with timed key events, not by hand.
 
 ### 7. Retire ⌘⇧N "new note"
 
@@ -357,14 +359,15 @@ capsules.
 - **b) Dropping from the top bar's New and Search** buttons on the right.
 - **c) The middle of the window,** like a dialog.
 - **Recommendation: a.** Eyes go to the centre; a fixed top edge means the line you type in never jumps; the
-  buttons are one way in, the keys are the main one (prototype frame 1, variants).
+  buttons are one way in, the keys are the main one (prototype switch “Where it opens”).
 
 ### 20. How the module shows inside the bar
 
 - **a) A module token at the start of the line** ("Tasks"), Backspace on an empty line removes it and searches
   everything; the numbered module row appears only while you hold ⌘.
 - **b) A row of numbered modules always under the line** (today's chips, renumbered).
-- **Recommendation: a.** Quiet by default, and holding ⌘ teaches the numbers when you need them (frame 2).
+- **Recommendation: a.** Quiet by default, and holding ⌘ teaches the numbers when you need them (scene 2). They
+  float over the results, so nothing under them moves, and a quick ⌘K never shows them.
 
 ### 21. What "here" means
 
