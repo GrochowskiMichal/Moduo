@@ -31,9 +31,11 @@ CREATE TABLE IF NOT EXISTS public.anw_wakes (
   reason text NOT NULL,
   thread_root_id uuid REFERENCES public.chat_messages (id) ON DELETE CASCADE,
   message_id uuid REFERENCES public.chat_messages (id) ON DELETE SET NULL,
-  -- Filled by the insert trigger from message_id when not given.
-  asked_by uuid REFERENCES auth.users (id) ON DELETE SET NULL,
-  asked_by_di uuid REFERENCES public.delegated_identities (id) ON DELETE SET NULL,
+  -- Filled by the insert trigger from message_id when not given. No foreign
+  -- keys: an account deletion's own cascade can write a wake naming the D.I.
+  -- being deleted (anw_channel.test.sql), and these are a record, not a link.
+  asked_by uuid,
+  asked_by_di uuid,
   -- Each coalesced message: {message_id, reason, asked_by, asked_by_di, policy, at}.
   messages jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(messages) = 'array'),
   not_before timestamptz NOT NULL DEFAULT now(),
@@ -50,6 +52,9 @@ CREATE TABLE IF NOT EXISTS public.anw_wakes (
   CONSTRAINT anw_wakes_limited_check CHECK (limited IS NULL OR limited IN ('hour')),
   CONSTRAINT anw_wakes_claim_check CHECK ((claimed_at IS NULL) = (claimed_by_runner IS NULL))
 );
+
+ALTER TABLE public.anw_wakes DROP CONSTRAINT IF EXISTS anw_wakes_asked_by_fkey;
+ALTER TABLE public.anw_wakes DROP CONSTRAINT IF EXISTS anw_wakes_asked_by_di_fkey;
 
 CREATE UNIQUE INDEX IF NOT EXISTS anw_wakes_open_thread
   ON public.anw_wakes (di_id, thread_root_id)
