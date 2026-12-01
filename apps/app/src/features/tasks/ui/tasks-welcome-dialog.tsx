@@ -1,12 +1,12 @@
-// Tasks' welcome (TV-U17, tasks-v3 §16, REPLAN 34): the role question once per
-// person, then the basics with "Learn more" / "Explore on your own" (MOD-137), then up to
+// Tasks' welcome (TV-U17, tasks-v3 §16, REPLAN 34): the basics with "Learn
+// more" / "Explore on your own" (MOD-137), then up to
 // three steps, each a short clip recorded from the real app with one or two
 // sentences: (1) above the line is yours, below it is shared; (2) line things
 // up in Focus; (3) `@` `#` `/`. Back / Next, progress dots, a Close that's
 // always there, Esc closes. Quiet: no celebration, no forced steps. The state
-// and what opens it are use-tasks-welcome.ts.
+// and what opens it are use-tasks-welcome.ts. The role question moved to
+// onboarding's O3 (AO-5, auth-onboarding call 12a): the welcome reads it.
 
-import { TASKS_ROLES, type TasksRole } from "@contracts/vocabularies";
 import { useEffect, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
@@ -18,12 +18,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../components/ui/dialog";
-import { Eyebrow } from "../../../components/ui/eyebrow";
 import { Kbd } from "../../../components/ui/kbd";
 import { useReturnFocus } from "../../../hooks/use-return-focus";
 import { formatShortcut, SHORTCUTS } from "../../../lib/shortcuts";
 import { cn } from "../../../lib/utils";
-import { ROLE_DEFAULTS } from "../onboarding";
 import { FOCUS_WHAT_IT_IS, FocusKeyHints } from "./focus-empty-state";
 import type { TasksWelcome, WelcomeStep } from "./use-tasks-welcome";
 
@@ -112,42 +110,6 @@ function ProgressDots({ step }: { step: 1 | 2 | 3 }) {
         Step {step} of {STEPS.length}
       </span>
     </div>
-  );
-}
-
-function RoleStep({ onChoose }: { onChoose: (role: TasksRole | null) => void }) {
-  return (
-    <>
-      <DialogHeader>
-        <Eyebrow as="p">Welcome to Moduo</Eyebrow>
-        <DialogTitle>What will you run in Moduo?</DialogTitle>
-        <DialogDescription>
-          Your answer sets a few defaults, like where Tasks opens. Nothing is turned on or off.
-        </DialogDescription>
-      </DialogHeader>
-      <ul className="grid grid-cols-2 gap-2" aria-label="What you’ll run">
-        {TASKS_ROLES.map((role) => (
-          <li key={role}>
-            <button
-              type="button"
-              data-role={role}
-              onClick={() => onChoose(role)}
-              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-border px-3 py-2 text-left transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <span className="font-sans text-sm text-foreground">{ROLE_DEFAULTS[role].label}</span>
-              <span className="font-sans text-xs text-muted-foreground">
-                {ROLE_DEFAULTS[role].hint}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <DialogFooter>
-        <Button variant="ghost" onClick={() => onChoose(null)}>
-          Skip
-        </Button>
-      </DialogFooter>
-    </>
   );
 }
 
@@ -273,33 +235,27 @@ function LearnStep({
 }
 
 export function TasksWelcomeDialog({ welcome }: { welcome: TasksWelcome }) {
-  const { open, step, setStep, close, chooseRole, starterName } = welcome;
+  const { open, step, setStep, close, starterName } = welcome;
   const returnFocus = useReturnFocus(open);
   const go = (next: WelcomeStep) => setStep(next);
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) return;
-        // Closing the role question skips it (it's asked once).
-        if (step === "role") chooseRole(null);
-        close();
+        if (!next) close();
       }}
     >
       <DialogContent
         data-slot="tasks-welcome"
         className="max-w-xl"
-        // Focus the dialog, not its first choice: nothing reads as picked
-        // before you pick it (Tab reaches the choices in order).
+        // Focus the dialog, not its first button: Tab reaches them in order.
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           (event.currentTarget as HTMLElement | null)?.focus();
         }}
         onCloseAutoFocus={returnFocus}
       >
-        {step === "role" ? (
-          <RoleStep onChoose={chooseRole} />
-        ) : step === "basics" ? (
+        {step === "basics" ? (
           <BasicsStep starterName={starterName} onLearnMore={() => go(1)} onExplore={close} />
         ) : (
           <LearnStep

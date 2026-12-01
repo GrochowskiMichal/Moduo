@@ -82,6 +82,15 @@ BEGIN
   END LOOP;
   PERFORM test.ok(v_bad = '', 'no grant function: Duo, Team and Founder owners have chat, Free and Pro don''t (CHAT_PLAN_TIERS)', v_bad);
   UPDATE public.profiles SET plan_tier = 'free' WHERE id = test.id('O');
+  -- The loop probes the tier rule; O never had Duo or Team. AO-S1 stamps
+  -- W's workspaces.team_plan_since on the way through (members read only after a
+  -- team plan ends), so clear it and re-resolve W's members.
+  IF to_regprocedure('public.plan__reresolve_members(uuid,uuid)') IS NOT NULL THEN
+    SET LOCAL session_replication_role = replica;
+    EXECUTE format('UPDATE public.workspaces SET team_plan_since = NULL WHERE id = %L', test.id('W'));
+    SET LOCAL session_replication_role = origin;
+    PERFORM public.plan__reresolve_members(test.id('W'), NULL);
+  END IF;
 
   PERFORM test.ok(test.on('W2') AND NOT test.on('W3') AND NOT test.on('W'),
     'no grant function: W2 (Duo owner) on; W3 and W (Free owners) off');

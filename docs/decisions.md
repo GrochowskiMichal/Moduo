@@ -107,6 +107,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
 - 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
+- 2026-12-01 · The no-card trial follows who it's for; members read only after a Duo or Team plan ends
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
 - 2026-10-06 · Billing runs on the Stripe Sync Engine; Free is a real tier; four plans (Free / Pro $12 / Duo $20 / Team $15-per-seat).
@@ -559,6 +560,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
 - 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
+- 2026-12-01 · Onboarding asks who it's for and what you'll run on the card; the role leaves Tasks' welcome; the trial line reads start-trial's answer
+- 2026-12-01 · Onboarding's profile photo is cropped in the card by a hand-rolled pan-and-zoom, exported as a 512 px JPEG and uploaded only on Continue
 - 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code

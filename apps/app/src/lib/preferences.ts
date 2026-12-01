@@ -16,7 +16,12 @@
 // Only `motion` has a DOM surface (the `data-motion` attribute, layered over the OS
 // prefers-reduced-motion — see tokens.css); the rest are read by their consumers.
 
-import { normalizeTasksRole, type TasksRole } from "@contracts/vocabularies";
+import {
+  type MadeFor,
+  normalizeMadeFor,
+  normalizeTasksRole,
+  type TasksRole,
+} from "@contracts/vocabularies";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { z } from "zod";
 
@@ -214,12 +219,14 @@ export interface TasksInboxPrefs {
 }
 
 /**
- * Onboarding (TV-U17): the person's answer to "What will you run in Moduo?"
- * and whether they've seen Tasks' welcome. Once per person, so it lives here
- * and follows them to every device.
+ * Onboarding (TV-U17, AO-5): the person's answers to "Who's it for?" and
+ * "What will you run in Moduo?", and whether they've seen Tasks' welcome.
+ * Once per person, so it lives here and follows them to every device.
  */
 export interface TasksOnboardingPrefs {
-  /** The role they picked; null until answered, or when they skipped it. */
+  /** Who it's for (O2): just me, two of us, a team; null until answered (joiners never are). */
+  madeFor: MadeFor | null;
+  /** The role they picked (O3); null until answered, or for "Something else". */
   role: TasksRole | null;
   /** When the role question was answered or skipped (it's asked once). */
   roleAt: string | null;
@@ -294,7 +301,14 @@ export const DEFAULT_PREFERENCES: Preferences = {
   keepInMenuBar: true,
   tasksSidebar: { hidden: [], pinned: {}, projectOrder: {} },
   tasksInbox: { snoozed: {} },
-  tasksOnboarding: { role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} },
+  tasksOnboarding: {
+    madeFor: null,
+    role: null,
+    roleAt: null,
+    welcomeSeenAt: null,
+    seeded: {},
+    viewsSeeded: {},
+  },
   tasksFolds: {},
   lastSeenVersion: null,
 };
@@ -402,6 +416,7 @@ const stampSchema = z
   .unknown()
   .transform((v) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null));
 const NO_ONBOARDING: TasksOnboardingPrefs = {
+  madeFor: null,
   role: null,
   roleAt: null,
   welcomeSeenAt: null,
@@ -421,6 +436,7 @@ const workspaceStampsSchema = z
   });
 const tasksOnboardingSchema = z
   .object({
+    madeFor: z.unknown().transform(normalizeMadeFor),
     role: z.unknown().transform(normalizeTasksRole),
     roleAt: stampSchema,
     welcomeSeenAt: stampSchema,
@@ -510,6 +526,8 @@ export function mergeOnboardingForward(
 ): TasksOnboardingPrefs {
   const answered = cloud.roleAt ? cloud : local.roleAt ? local : cloud;
   return {
+    // Who it's for is answered once (O2); a copy without it never clears it.
+    madeFor: cloud.madeFor ?? local.madeFor,
     role: answered.role,
     roleAt: answered.roleAt,
     welcomeSeenAt: cloud.welcomeSeenAt ?? local.welcomeSeenAt,

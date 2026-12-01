@@ -1,4 +1,4 @@
-// TV-U17 · Tasks' welcome: the role question once, the basics with "Learn
+// TV-U17 · Tasks' welcome (the role is asked in onboarding since AO-5): the basics with "Learn
 // more" / "Explore on your own", three steps with Back / Next and dots, Esc and
 // Close always there; and when it opens by itself (once per person, never for
 // someone who already made tasks here), what it seeds, and what a role answer
@@ -57,7 +57,6 @@ function fakeWelcome(step: WelcomeStep, over: Partial<TasksWelcome> = {}): Tasks
     step,
     setStep: rs.fn(),
     close: rs.fn(),
-    chooseRole: rs.fn(),
     starterName: null,
     reopen: rs.fn(),
     ...over,
@@ -65,22 +64,10 @@ function fakeWelcome(step: WelcomeStep, over: Partial<TasksWelcome> = {}): Tasks
 }
 
 describe("the dialog", () => {
-  it("asks the role question once, each answer one click, with Skip", () => {
-    const welcome = fakeWelcome("role");
-    render(<TasksWelcomeDialog welcome={welcome} />);
-    expect(screen.getByRole("heading", { name: "What will you run in Moduo?" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Software/ }));
-    expect(welcome.chooseRole).toHaveBeenCalledWith("developer");
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(welcome.chooseRole).toHaveBeenLastCalledWith(null);
-  });
-
-  it("closing the role question skips it (it's asked once)", () => {
-    const welcome = fakeWelcome("role");
-    render(<TasksWelcomeDialog welcome={welcome} />);
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-    expect(welcome.chooseRole).toHaveBeenCalledWith(null);
-    expect(welcome.close).toHaveBeenCalled();
+  it("never asks the role: it opens on the basics (AO-5, call 12a)", () => {
+    render(<TasksWelcomeDialog welcome={fakeWelcome("basics")} />);
+    expect(screen.queryByRole("heading", { name: "What will you run in Moduo?" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Welcome to Tasks" })).toBeTruthy();
   });
 
   it("the basics: three lines, Learn more or Explore on your own, and where a starter went", () => {
@@ -193,7 +180,12 @@ async function tasksHost(
 
 async function renderWelcome(
   ws: FakeWorkspace,
-  opts: { isOwner?: boolean; runtime?: unknown; onFirstView?: () => void } = {},
+  opts: {
+    isOwner?: boolean;
+    runtime?: unknown;
+    onFirstView?: () => void;
+    holdFirstView?: boolean;
+  } = {},
 ) {
   const host = await tasksHost(ws);
   const view = renderHook(
@@ -203,6 +195,7 @@ async function renderWelcome(
         workspaceId: WS,
         isOwner: opts.isOwner ?? false,
         onFirstView: opts.onFirstView ?? (() => undefined),
+        holdFirstView: opts.holdFirstView,
       }),
     { wrapper: host.Wrapper },
   );
@@ -214,23 +207,14 @@ async function renderWelcome(
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 describe("useTasksWelcome", () => {
-  it("waits for the person's preferences, then opens on the role question, once", async () => {
+  it("waits for the person's preferences, then opens on the basics, once", async () => {
     const { result } = await renderWelcome(fakeWorkspace());
     expect(result.current.open).toBe(false);
     act(() => setDomainReconciledForTest("preferences", ME));
     expect(result.current.open).toBe(true);
-    expect(result.current.step).toBe("role");
+    expect(result.current.step).toBe("basics");
     expect(currentPreferences().tasksOnboarding.welcomeSeenAt).not.toBeNull();
     await flush();
-  });
-
-  it("opens on the basics when the role was already answered", async () => {
-    updatePreferences({
-      tasksOnboarding: { ...DEFAULT_PREFERENCES.tasksOnboarding, roleAt: "2026-10-13T09:00:00Z" },
-    });
-    setDomainReconciledForTest("preferences", ME);
-    const { result } = await renderWelcome(fakeWorkspace());
-    expect(result.current.step).toBe("basics");
   });
 
   it("never opens once seen, and never for someone who already made tasks here", async () => {
@@ -361,11 +345,18 @@ describe("useTasksWelcome", () => {
     expect(ws.createTask).not.toHaveBeenCalled();
   });
 
-  it("a role answer opens its first view and adds its starter template", async () => {
+  it("the role answered in onboarding opens its first view and adds its starter template", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "creator",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
     setDomainReconciledForTest("preferences", ME);
     const onFirstView = rs.fn();
     const createStarterTemplate = rs.fn(() =>
-      Promise.resolve({ id: "tpl-1", name: "Project kickoff" }),
+      Promise.resolve({ id: "tpl-1", name: "Podcast episode" }),
     );
     const runtime = {
       tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
@@ -373,26 +364,110 @@ describe("useTasksWelcome", () => {
     const { result } = await renderWelcome(fakeWorkspace({ buckets: [bucket("p1")] }), {
       runtime,
       onFirstView,
+      isOwner: true,
     });
-    act(() => result.current.chooseRole("pm"));
-    expect(onFirstView).toHaveBeenCalledWith({ selection: "p1", board: true });
-    expect(currentPreferences().tasksOnboarding).toMatchObject({ role: "pm" });
+    expect(result.current.open).toBe(true);
     expect(result.current.step).toBe("basics");
+    expect(onFirstView).toHaveBeenCalledTimes(1);
+    expect(onFirstView).toHaveBeenCalledWith({ selection: "p1", board: true });
     await flush();
+    expect(createStarterTemplate).toHaveBeenCalledTimes(1);
     expect(createStarterTemplate).toHaveBeenCalledWith(
-      expect.objectContaining({ workspaceId: "ws-1", starter: "kickoff" }),
+      expect.objectContaining({ workspaceId: "ws-1", starter: "episode" }),
     );
-    expect(result.current.starterName).toBe("Project kickoff");
+    expect(result.current.starterName).toBe("Podcast episode");
   });
 
-  it("Skip records the question as asked, with no role", async () => {
+  it("a page opened on a link keeps its place; the starter still lands", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "client_work",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const onFirstView = rs.fn();
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-2", name: "Client onboarding" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace(), {
+      runtime,
+      onFirstView,
+      holdFirstView: true,
+      isOwner: true,
+    });
+    expect(result.current.open).toBe(true);
+    expect(onFirstView).not.toHaveBeenCalled();
+    await flush();
+    expect(createStarterTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ starter: "client_onboarding" }),
+    );
+  });
+
+  it("someone who already made a task keeps their place, and their role's starter lands", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "founder",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const onFirstView = rs.fn();
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-3", name: "Monthly close" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace({ tasks: [task("t1", ME)] }), {
+      runtime,
+      onFirstView,
+      isOwner: true,
+    });
+    expect(result.current.open).toBe(false);
+    expect(onFirstView).not.toHaveBeenCalled();
+    await flush();
+    expect(createStarterTemplate).toHaveBeenCalledTimes(1);
+    expect(createStarterTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ starter: "monthly_close" }),
+    );
+  });
+
+  it("a workspace someone else owns never gets the starter", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "founder",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-4", name: "Monthly close" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace(), { runtime, isOwner: false });
+    expect(result.current.open).toBe(true);
+    await flush();
+    expect(createStarterTemplate).not.toHaveBeenCalled();
+  });
+
+  it("no role (Something else, or a joiner never asked) keeps Tasks' own defaults", async () => {
+    updatePreferences({
+      tasksOnboarding: { ...DEFAULT_PREFERENCES.tasksOnboarding, roleAt: "2026-12-01T09:00:00Z" },
+    });
     setDomainReconciledForTest("preferences", ME);
     const onFirstView = rs.fn();
     const { result } = await renderWelcome(fakeWorkspace(), { onFirstView });
-    act(() => result.current.chooseRole(null));
+    expect(result.current.open).toBe(true);
     expect(onFirstView).not.toHaveBeenCalled();
-    expect(currentPreferences().tasksOnboarding.role).toBeNull();
-    expect(currentPreferences().tasksOnboarding.roleAt).not.toBeNull();
   });
 
   it("Help → What's in Tasks reopens it at the basics", async () => {
