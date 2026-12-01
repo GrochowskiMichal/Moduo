@@ -217,7 +217,8 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 .mpill .mbase { top: 0; bottom: 0; }
 .mpill .mfill { top: 50%; bottom: 50%; opacity: 0; }
 .mpill .mmark { top: 50%; bottom: 50%; background: var(--warning); }
-.mpill .mbase { transition: opacity 240ms var(--ease-out); }
+.mpill .mmarkw { top: 50%; bottom: 50%; background: var(--foreground); opacity: 0; }
+.mpill .mbase { opacity: 0; background: color-mix(in oklab, var(--foreground) 12%, transparent); }
 .mcontent { position: absolute; right: 0; top: 50%; transform-origin: right center; opacity: 0; pointer-events: none; }
 .mcontent .rail { background: transparent; }
 .mcontent .rail::before, .mcontent .rail::after { display: none; }
@@ -284,7 +285,7 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 
   <section class="frame" id="f6" aria-labelledby="h6t">
     <h2 id="h6t">6. The mix, in motion (DI34.2 a, DI36 b)</h2>
-    <p class="lede">The island moves as <b>one shape on a spring</b>, the way the Dynamic Island does: grow, settle and open are the same continuous object, and a new instruction mid-move takes over from wherever it is, with no jumps. The stripe is a <b>rounded pill</b>, like the iPhone's home indicator, flush with the screen edge and with 4 pt of black on its other three sides. Two white glints fill it from the centre and fade before they're full; then a short amber mark, a third of the length, grows from the centre and stays. The black meets the screen edge with notch-like concave corners at every size. Press <b>Play it through</b>, or drive it yourself. <b>Slow motion</b> shows the detail; the left scene is real size, the right one is 3×.</p>
+    <p class="lede">The island moves as <b>one shape on a spring</b>, the way the Dynamic Island does: grow, settle and open are the same continuous object, and a new instruction mid-move takes over from wherever it is, with no jumps. The stripe is a <b>rounded pill</b>, like the iPhone's home indicator, flush with the screen edge and with 4 pt of black on its other three sides. Two white glints fill it from the centre and fade before they're full; then a short amber mark, a third of the length, springs out from the centre and stays. Where the black meets the screen edge its corners are concave and smaller than the outer pair, like the Mac's notch. Press <b>Play it through</b>, or drive it yourself. <b>Slow motion</b> shows the detail; the left scene is real size, the right one is 3×.</p>
     <div class="ctlrow">
       <button class="pbtn go" id="m-play" type="button">Play it through</button>
       <button class="pbtn" id="m-need" type="button">An agent needs you</button>
@@ -299,6 +300,7 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
       <button class="pbtn" type="button" data-mbg="film" aria-pressed="false">Full-screen film</button>
       <button class="pbtn" id="m-slow" type="button" aria-pressed="false">Slow motion (4×)</button>
       <button class="pbtn" id="m-bounce" type="button" aria-pressed="true">Bounce (DI36 b)</button>
+      <button class="pbtn" id="m-track" type="button" aria-pressed="true">Empty pill</button>
       <button class="pbtn" id="m-rm" type="button" aria-pressed="false">Reduce motion</button>
     </div>
     <div class="mstage mbg-doc" id="mstage">
@@ -607,72 +609,74 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
 
 /* ── Frame 6: the mix in motion ──────────────────────────────────── */
 (function () {
-  const M = { slow: 1, bounce: true, reduced: false, timers: [], insts: [] };
+  const M = { slow: 1, bounce: true, reduced: false, track: true, timers: [], insts: [] };
   const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
   const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
   const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  // A spring with velocity, so a change mid-move carries on from where it is (DI36 b: Apple's slight bounce).
+  // Springs keep their speed, so a change mid-move carries on from where it is (DI36 b: a slight bounce).
   function Spring(v) { return { v, vel: 0, to: v }; }
-  function stepSpring(s, dt) {
-    const response = 0.42, zeta = M.bounce ? 0.72 : 1;
+  function stepSpring(s, dt, response = 0.42) {
+    const zeta = M.bounce ? 0.72 : 1;
     const k = Math.pow(2 * Math.PI / response, 2), c = 4 * Math.PI * zeta / response;
     const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
     for (let i = 0; i < n; i++) { const a = -k * (s.v - s.to) - c * s.vel; s.vel += a * h; s.v += s.vel * h; }
-    if (Math.abs(s.v - s.to) < 0.001 && Math.abs(s.vel) < 0.01) { s.v = s.to; s.vel = 0; return false; }
+    if (Math.abs(s.v - s.to) < 0.0005 && Math.abs(s.vel) < 0.005) { s.v = s.to; s.vel = 0; return false; }
     return true;
   }
-  const GAP = 4; // black margin above, below and inside the pill; none on the screen side (the bezel is black anyway)
-  const SH = { // shape targets in points; the pill is always the shape minus GAP on every side
-    idle: { w: 5, h: 48, r: 2.5, sa: 0 },
-    att: { w: 8, h: 60, r: 4, sa: 1 },
-    wait: { w: 6, h: 52, r: 3, sa: 1 },
-  };
+  // Tweens for things that fade (fades never bounce).
+  function Tw(v) { return { from: v, to: v, t0: 0, dur: 0 }; }
+  function twTo(tw, to, dur) { tw.from = twVal(tw); tw.to = to; tw.t0 = P.t; tw.dur = dur; }
+  function twVal(tw) { if (tw.dur <= 0) return tw.to; return tw.from + (tw.to - tw.from) * easeInOut(clamp((P.t - tw.t0) / tw.dur)); }
+  const twBusy = tw => tw.dur > 0 && P.t - tw.t0 < tw.dur;
+
+  const GAP = 4; // black above, below and inside the pill; none on the screen side
+  const SH = { idle: { w: 5, h: 48, r: 2.5, sa: 0 }, att: { w: 8, h: 60, r: 4, sa: 1 }, wait: { w: 6, h: 52, r: 3, sa: 1 } };
+  const MARK = 0.34, MARK_LONG = 0.5;
   function make(host, S) {
-    host.innerHTML = `<div class="mwrap"><span class="mfil t"></span><span class="mfil b"></span><div class="mblob"><span class="mpill"><i class="mbase"></i><i class="mmark"></i><i class="mfill"></i></span><div class="mcontent">${`<div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}${cell({ icon: I.music, label: "Soundspace playing" })}<span class="hl"></span>${[I.tasks, I.note, I.plus, I.pin].map(i => `<span class="tool">${i}</span>`).join("")}</div>`}</div></div></div>`;
+    host.innerHTML = `<div class="mwrap"><span class="mfil t"></span><span class="mfil b"></span><div class="mblob"><span class="mpill"><i class="mbase"></i><i class="mmark"></i><i class="mmarkw"></i><i class="mfill"></i></span><div class="mcontent"><div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}${cell({ icon: I.music, label: "Soundspace playing" })}<span class="hl"></span>${[I.tasks, I.note, I.plus, I.pin].map(i => `<span class="tool">${i}</span>`).join("")}</div></div></div></div>`;
     const wrap = host.firstElementChild, blob = wrap.querySelector(".mblob"), content = blob.querySelector(".mcontent");
-    const ft = wrap.querySelector(".mfil.t"), fb = wrap.querySelector(".mfil.b");
     const railW = content.firstElementChild.offsetWidth, railH = content.firstElementChild.offsetHeight;
     const openS = Math.min(S, (host.clientHeight - 56) / railH);
     const pill = blob.querySelector(".mpill");
     pill.style.inset = `${GAP * S}px 0 ${GAP * S}px ${GAP * S}px`;
-    return { S, openS, wrap, blob, content, ft, fb, railW, railH, pill, base: pill.querySelector(".mbase"), mark: pill.querySelector(".mmark"), fill: pill.querySelector(".mfill"),
+    return { S, openS, wrap, blob, content, ft: wrap.querySelector(".mfil.t"), fb: wrap.querySelector(".mfil.b"), railW, railH, pill,
+      base: pill.querySelector(".mbase"), mark: pill.querySelector(".mmark"), markw: pill.querySelector(".mmarkw"), fill: pill.querySelector(".mfill"),
       w: Spring(5), h: Spring(48), r: Spring(2.5), sa: Spring(0), co: Spring(0) };
   }
-  // Pulses: the pill fills from its centre to both ends, holds, then fades away whole.
-  // {t0, color: "white" | "amber", stay}
-  const P = { pulses: [], t: 0, settled: false };
-  const FILL = 0.42, FADE_AT = 0.26, FADE = 0.38, PEAK = 0.9, MARK = 0.34;
-  function pulseNow() {
-    let fill = 0, alpha = 0, mark = P.settled ? MARK : 0;
-    for (const p of P.pulses) {
-      const tau = P.t - p.t0;
-      if (tau < 0) continue;
-      if (p.stay) { mark = Math.max(mark, MARK * easeOutCubic(clamp(tau / (FILL * 0.8)))); if (tau > FILL) P.settled = true; continue; }
+  // Shared light state: white glints, the faint track, the amber mark (length on a spring, whiteness on a tween).
+  const P = { t: 0, glints: [], track: null, markL: Spring(0), markW: null };
+  P.track = Tw(0); P.markW = Tw(0);
+  const FILL = 0.42, FADE_AT = 0.26, FADE = 0.38, PEAK = 0.9;
+  function glintNow() {
+    let fill = 0, alpha = 0;
+    for (const g of P.glints) {
+      const tau = P.t - g; if (tau < 0) continue;
       const a = tau > FADE_AT ? PEAK * (1 - easeInOut(clamp((tau - FADE_AT) / FADE))) : PEAK;
       if (a > 0) { fill = easeOutCubic(clamp(tau / FILL)); alpha = a; }
     }
-    return { fill, alpha, mark };
+    return { fill, alpha };
   }
   let state = "idle", last = 0, running = false;
   function target() {
     for (const inst of M.insts) {
-      if (state === "open") {
-        inst.w.to = inst.railW * inst.openS / inst.S; inst.h.to = inst.railH * inst.openS / inst.S; inst.r.to = 16; inst.sa.to = 0;
-      } else { const t = SH[state] || SH.idle; inst.w.to = t.w; inst.h.to = t.h; inst.r.to = t.r; inst.sa.to = t.sa; }
+      if (state === "open") { inst.w.to = inst.railW * inst.openS / inst.S; inst.h.to = inst.railH * inst.openS / inst.S; inst.r.to = 16; inst.sa.to = 0; }
+      else { const t = SH[state] || SH.idle; inst.w.to = t.w; inst.h.to = t.h; inst.r.to = t.r; inst.sa.to = t.sa; }
       if (state !== "open") inst.co.to = 0;
       if (M.reduced) for (const k of ["w", "h", "r"]) { inst[k].v = inst[k].to; inst[k].vel = 0; }
     }
     kick();
   }
   function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+  const vpos = f => `${(1 - clamp(f)) * 50}%`;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000) / M.slow; last = now;
     P.t += dt;
-    let busy = false;
-    const pl = pulseNow();
+    let busy = stepSpring(P.markL, dt, 0.36);
+    if (M.reduced) { P.markL.v = P.markL.to; P.markL.vel = 0; }
+    const gl = glintNow();
+    const trackA = M.track ? twVal(P.track) : 0, mw = twVal(P.markW), ml = Math.max(0, P.markL.v);
     for (const inst of M.insts) {
       for (const k of ["w", "h", "r"]) busy = stepSpring(inst[k], dt) || busy;
-      // the pill's own visibility fades (never bounces)
       const sTo = inst.sa.to, sStep = dt / (sTo > inst.sa.v ? 0.18 : 0.12);
       inst.sa.v = sTo > inst.sa.v ? Math.min(sTo, inst.sa.v + sStep) : Math.max(sTo, inst.sa.v - sStep);
       if (inst.sa.v !== sTo) busy = true;
@@ -682,50 +686,48 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
       if (inst.co.v !== cTo) busy = true;
       const S = inst.S;
       inst.blob.style.width = `${Math.max(0, inst.w.v) * S}px`; inst.blob.style.height = `${Math.max(0, inst.h.v) * S}px`;
-      const rr = Math.max(0, Math.min(inst.r.v, inst.w.v / 2, inst.h.v / 2)) * S;
-      inst.blob.style.borderRadius = `${rr}px 0 0 ${rr}px`;
-      // Concave corners where the shape meets the screen edge, like a notch, sized to the shape.
-      const fr = Math.max(3, Math.min(12, inst.w.v * 0.75)) * S;
+      const rr = Math.max(0, Math.min(inst.r.v, inst.w.v / 2, inst.h.v / 2));
+      inst.blob.style.borderRadius = `${rr * S}px 0 0 ${rr * S}px`;
+      // Corners where the shape meets the screen edge: concave and smaller than the outer pair, like the Mac's notch.
+      const fr = Math.max(1.5, rr * 0.5) * S;
       inst.ft.style.cssText = `top:${-fr}px;width:${fr}px;height:${fr}px;background:radial-gradient(circle at 0 0, transparent ${fr - 0.5}px, var(--island-black) ${fr}px)`;
       inst.fb.style.cssText = `bottom:${-fr}px;width:${fr}px;height:${fr}px;background:radial-gradient(circle at 0 100%, transparent ${fr - 0.5}px, var(--island-black) ${fr}px)`;
       const co = easeOutCubic(clamp(inst.co.v));
       inst.content.style.opacity = co;
       inst.content.style.transform = `translateY(-50%) scale(${inst.openS * (0.96 + 0.04 * co)})`;
-      // the pill: a faint track while it pulses, amber once settled; the fill grows from the centre
       inst.pill.style.opacity = clamp(inst.sa.v);
-      inst.base.style.background = "color-mix(in oklab, var(--foreground) 12%, transparent)";
-      inst.base.style.opacity = state === "att" && !P.settled ? 1 : 0;
-      const mh = (1 - pl.mark) * 50;
-      inst.mark.style.top = `${mh}%`; inst.mark.style.bottom = `${mh}%`;
-      const half = (1 - pl.fill) * 50;
-      inst.fill.style.top = `${half}%`; inst.fill.style.bottom = `${half}%`;
-      inst.fill.style.opacity = pl.alpha;
-      inst.fill.style.background = "var(--foreground)";
+      inst.base.style.opacity = trackA;
+      inst.mark.style.top = vpos(ml); inst.mark.style.bottom = vpos(ml);
+      inst.markw.style.top = vpos(ml); inst.markw.style.bottom = vpos(ml); inst.markw.style.opacity = mw;
+      inst.fill.style.top = vpos(gl.fill); inst.fill.style.bottom = vpos(gl.fill); inst.fill.style.opacity = gl.alpha;
     }
-    const pBusy = P.pulses.some(p => P.t - p.t0 < Math.max(FILL, FADE_AT + FADE) + 0.05);
-    if (busy || pBusy) requestAnimationFrame(frame); else running = false;
+    busy = busy || P.glints.some(g => P.t - g < FADE_AT + FADE + 0.05) || twBusy(P.track) || twBusy(P.markW);
+    if (busy) requestAnimationFrame(frame); else running = false;
   }
   const later = (s, fn) => M.timers.push(setTimeout(fn, s * 1000 * M.slow));
   const cap = (t, d) => { document.getElementById("mcap").innerHTML = `<div class="ct">${t}</div><div class="cd">${d}</div>`; };
   function clearAll() { M.timers.forEach(clearTimeout); M.timers = []; }
+  function clearLight() { P.glints = []; P.markL.to = 0; P.markL.v = 0; P.markL.vel = 0; twTo(P.track, 0, 0); twTo(P.markW, 0, 0); }
   function need() {
-    clearAll(); P.pulses = []; P.settled = false;
-    if (M.reduced) {
-      state = "wait"; P.settled = true; target();
-      cap("Waiting for you (Reduce motion)", "No pulses: the handle steps to 6 × 52 and the short amber mark fades in."); return;
-    }
+    clearAll(); clearLight();
+    if (M.reduced) { state = "wait"; P.markL.to = MARK; target(); cap("Waiting for you (Reduce motion)", "No pulses or bounce: the handle steps to 6 × 52 and the short amber mark fades in."); return; }
     state = "att"; target();
     const t = P.t;
-    P.pulses = [{ t0: t + 0.14, color: "white" }, { t0: t + 0.98, color: "white" }, { t0: t + 1.82, stay: true }];
-    cap("An agent needs you", "The handle grows to 8 × 60 with a slight bounce. Two white glints fill from the centre and fade before they\u2019re full; then a short amber mark grows from the centre to a third of the length and stays.");
-    later(2.55, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Settles at 6 × 52, one step bigger than at rest, with a short, still amber mark. Nothing moves."); } });
+    P.glints = [t + 0.14, t + 0.98];
+    twTo(P.track, 1, 0.2);
+    later(1.18, () => twTo(P.track, 0, 0.4)); // the empty pill leaves with the second glint
+    later(1.82, () => { P.markL.to = MARK; kick(); });
+    later(2.1, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Settles at 6 × 52, one step bigger than at rest, with a short, still amber mark. Nothing moves."); } });
+    cap("An agent needs you", "The handle grows to 8 × 60 with a slight bounce. Two white glints fill from the centre and fade before they’re full; the empty pill leaves with the second. Then a short amber mark springs out from the centre and the handle settles.");
     kick();
   }
   function brk() {
     if (state !== "wait" || M.reduced) return;
-    clearAll(); state = "att"; target(); P.pulses.push({ t0: P.t + 0.12, color: "white" });
-    cap("You switch apps", "A natural break: the handle swells and one white glint runs the length of the pill and fades, leaving the amber mark. At most once every 5 minutes.");
-    later(1.0, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Still again."); } });
+    clearAll(); state = "att"; target();
+    P.markL.to = MARK_LONG; twTo(P.markW, 1, 0.2);
+    later(0.42, () => { P.markL.to = MARK; twTo(P.markW, 0, 0.36); kick(); });
+    later(0.5, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Back to its short amber mark."); } });
+    cap("You switch apps", "A natural break: the handle swells and the amber mark stretches to half the pill and turns white, then springs back to its short amber self. At most once every 5 minutes.");
     kick();
   }
   function touch() {
@@ -736,12 +738,11 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
   function close() {
     if (state !== "open") return;
     clearAll(); for (const inst of M.insts) inst.co.to = 0;
-    P.pulses = []; P.settled = false;
-    later(0.08, () => { state = "idle"; target(); cap("Seen", "Back to the 5 × 48 handle, dark until something new needs you."); });
+    later(0.08, () => { clearLight(); state = "idle"; target(); cap("Seen", "Back to the 5 × 48 handle, dark until something new needs you."); });
     kick();
   }
-  function reset() { clearAll(); P.pulses = []; P.settled = false; state = "idle"; target(); cap("At rest", "A 5 × 48 pt handle. Nothing needs you."); }
-  function play() { reset(); later(0.6, need); later(5.4, brk); later(8.0, touch); later(11.0, close); }
+  function reset() { clearAll(); clearLight(); state = "idle"; target(); cap("At rest", "A 5 × 48 pt handle. Nothing needs you."); }
+  function play() { reset(); later(0.6, need); later(4.6, brk); later(7.0, touch); later(10.0, close); }
   function build() { M.insts = [make(document.getElementById("m1"), 1), make(document.getElementById("m3"), 3)]; target(); }
   let built = false;
   window.__m6 = () => { if (!built) { built = true; build(); } };
@@ -758,19 +759,19 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
   const tog = (id, key, on, off) => document.getElementById(id).addEventListener("click", e => {
     const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v); M[key] = v ? on : off;
   });
-  tog("m-slow", "slow", 4, 1); tog("m-bounce", "bounce", true, false); tog("m-rm", "reduced", true, false);
+  tog("m-slow", "slow", 4, 1); tog("m-bounce", "bounce", true, false); tog("m-rm", "reduced", true, false); tog("m-track", "track", true, false);
   try { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { M.reduced = true; document.getElementById("m-rm").setAttribute("aria-pressed", "true"); } } catch (e) {}
   const MS = [
     ["The shape", "One black shape, one spring for width, height and corners: response 0.42 s, damping 0.72 (a slight bounce)", "DI36 b: it lives outside Moduo's window, next to the system's own island language, so it moves like it."],
-    ["The pill", "Flush with the screen edge, 4 pt of black above, below and on its inner side, fully rounded (like the iPhone's home indicator): 4 × 52 pt while it pulses, 2 × 44 pt while it waits", "Your notes: no gap on the screen side (the bezel is black anyway), and a little smaller inside the black."],
-    ["A pulse", "The pill fills from its centre to both ends (0.42 s, ease-out) at 90% white; it starts fading at 0.26 s, before it\u2019s full, and is gone by 0.64 s; a new pulse every 0.84 s", "Your notes: quicker, and fading before the fill finishes, so it\u2019s a glint rather than a flash."],
-    ["Three pulses", "Two white glints, then a short amber mark that grows from the centre to a third of the pill\u2019s length (about 15 × 2 pt while waiting) and stays; about 2.3 s in all", "Your note: the amber is a mark, not a full bar, so it never reaches full size."],
-    ["The track", "The 12% white empty pill shows only while the glints run, then fades", "Once the mark is there, nothing else should show."],
-    ["Settling", "The handle shrinks to 6 × 52 with the bounce; the pill follows it, keeping its 4 pt margins", "Pill and shape move as one."],
-    ["At a natural break", "The handle swells and one white glint runs the length of the pill over the amber mark, then fades", "One beat, then still."],
-    ["The corners", "Concave curves where the black meets the screen edge, like the Mac\u2019s notch, sized to the shape: 0.75 × its width, from 3.75 pt on the handle to 12 pt on the open rail", "Your note: it\u2019s part of the bezel, so it joins it the way a notch does."],
-    ["Opening", "The shape keeps growing into the rail; the pill fades out (0.12 s) and the cells fade in (0.18 s, 96% to 100%) once the shape is 72% open", "Content follows the shape, never leads it; fades never bounce."],
-    ["Reduce motion", "No pulses or bounce: the handle steps to 6 × 52 and the short amber mark fades in", "Fades are allowed; movement isn't."],
+    ["The corners", "The outer pair are convex (2.5 pt on the handle, 16 pt on the open rail); the pair that meets the screen edge are concave and half that size (at least 1.5 pt)", "Your note: like the Mac's notch, the corners joined to the edge are the smaller pair."],
+    ["The pill", "Flush with the screen edge, 4 pt of black above, below and on its inner side, fully rounded: 4 × 52 pt while it pulses, 2 × 44 pt while it waits", "Like the iPhone's home indicator, sitting in the black."],
+    ["Two glints", "Each fills from the centre (0.42 s, ease-out) at 90% white, starts fading at 0.26 s and is gone by 0.64 s; 0.84 s apart", "A glint, not a flash."],
+    ["The empty pill", "12% white; fades in with the first glint and fades out with the second (0.4 s), so it's gone before the amber; switch it off to compare", "Your note: it disappeared abruptly. It may not be needed at all."],
+    ["The amber mark", "Springs out from the centre to a third of the pill (about 15 × 2 pt while waiting), 1.82 s in; the handle settles 0.28 s later", "Your notes: short, never full size, and a quicker settle."],
+    ["At a natural break", "The handle swells; the mark springs to half the pill and turns white (0.2 s), holds briefly, then springs back to a third and turns amber again (0.36 s)", "Your idea: one beat made of the mark itself, nothing new appearing."],
+    ["Colour", "Amber (the app's attention colour), on every theme and accent", "The island is black on every theme; see the accent question in the plan."],
+    ["Opening", "The shape keeps growing into the rail; the pill fades out (0.12 s) and the cells fade in (0.18 s, 96% to 100%) once the shape is 72% open", "Content follows the shape; fades never bounce."],
+    ["Reduce motion", "No glints or bounce: the handle steps to 6 × 52 and the short amber mark fades in", "Fades are allowed; movement isn't."],
   ];
   document.getElementById("mspec").innerHTML = `<tr><th>Part</th><th>Value</th><th>Why</th></tr>` + MS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 })();

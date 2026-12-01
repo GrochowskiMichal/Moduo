@@ -850,6 +850,25 @@ It reads as a quick glint rather than a flash.
 - **At a natural break:** a white glint runs the full length over the mark, then fades.
 - **Notch corners:** the black shape meets the screen edge with concave curves at every size, as the Mac's notch does. They're sized to the shape at 0.75 × its width: 3.75 pt on the handle, 4.5 pt while waiting, 6 pt while pulsing, 12 pt on the open rail.
 
+**Sixth pass** (Maciej, same day):
+- *"The faint empty pill abruptly disappears when amber appears. It should fade away with the second pulse. I don't even know if we need it at all."* Now it fades in with the first glint and out with the second (0.4 s), gone before the amber. The "Empty pill" switch on frame 6 turns it off to compare.
+- *"The corners are now incorrect… the rounded corners that are connected to the edge are smaller than the other pair. I actually much prefer the Mac ones."* Now the pair joined to the screen edge is concave and half the outer pair's radius, at least 1.5 pt. If this is still off, he'll give the Mac notch's exact dimensions.
+- *"The time between the amber stripe appearing and the edge going back to its original size should be shorter."* The handle now settles 0.28 s after the amber springs out (was 0.73 s).
+- *"The animation on switching apps looks cheap… maybe the amber stripe could get slightly longer (from 1/3 to 1/2) and turn white, then go back to its resting state."* Done:
+  - the mark springs to half the pill and turns white (0.2 s);
+  - it holds briefly, then springs back to a third and turns amber (0.36 s);
+  - the handle swells and settles with it.
+
+  The mark's length now always runs on the bouncy spring.
+
+**Mike's suggestion: amber only with the Mono accent, the user's accent otherwise.** Maciej's first thought: amber is good enough and easy to control. **Agent's view: keep amber on every theme and accent.**
+- **The themes spec already rules it out:** "Status colours never come from the accent, so meaning is unaffected." The accent is for selection and focus; "needs you" is a status.
+- **Some accents would say the wrong thing:** a red accent reads as "failed", green as "done", blue as "info". Amber means "look at this" on every theme.
+- **The island isn't themed (DI24 a):** its black is fixed so it reads as part of the screen. Its one signal shouldn't change with the app's settings either.
+- **What the accent gets:** personalization belongs to what you choose and select. If it's wanted on the island later, the place is the cells' selected state, not the alert.
+
+Not a call unless Maciej wants one. Recorded as agent's recommendation, his first instinct matching.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
