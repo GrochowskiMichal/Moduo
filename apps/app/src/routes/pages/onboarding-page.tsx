@@ -1,25 +1,42 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
+import { AuthScreen } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModuoMark } from "@/components/ui/moduo-mark";
+import { YOU_COPY } from "@/features/onboarding/copy";
+import { type You, YouStep } from "@/features/onboarding/photo-step";
+import { saveYou } from "@/features/onboarding/save-you";
 import { useAuth } from "@/providers/auth-provider";
 
 /**
- * First-run setup. Deliberately ONE screen: naming a workspace is the only
- * required action, so the former "your trial is active" interstitial became a
- * quiet footnote here rather than a step the user has to click past.
+ * O1 counts four steps (round-4's O1 frame) until AO-5 asks who it's for and
+ * the count can drop to three for just me.
+ */
+const ONBOARDING_STEPS = 4;
+
+/**
+ * First-run setup. O1 (You: name and photo, AO-4) comes first; then the
+ * workspace-name card, which AO-5 replaces with Who it's for and What you'll
+ * run. Naming a workspace stays the only required action there, so the former
+ * "your trial is active" interstitial is a quiet footnote rather than a step.
  *
  * Monochrome is applied by the `preWorkspace()` route wrapper (route-tree.tsx),
  * not here — every out-of-gate surface gets it from one place so branches can't
  * drift.
  */
 export function OnboardingPage() {
-  const { isSignedIn, loading, runtime } = useAuth();
+  const { isSignedIn, loading, runtime, userId } = useAuth();
   const navigate = useNavigate();
+  const [stage, setStage] = useState<"you" | "workspace">("you");
+  const [accountName, setAccountName] = useState<string | null>(null);
+  const [youBusy, setYouBusy] = useState(false);
+  const [youError, setYouError] = useState<string | null>(null);
+  const savingYou = useRef(false);
   const [workspaceName, setWorkspaceName] = useState("My workspace");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,11 +52,42 @@ export function OnboardingPage() {
     if (!loading && !isSignedIn) void navigate({ to: "/auth", replace: true });
   }, [isSignedIn, loading, navigate]);
 
+  // The name the account already has fills O1 until the person types.
+  useEffect(() => {
+    if (!runtime || !isSignedIn) return;
+    let live = true;
+    void runtime.auth
+      .getLocalAuthState()
+      .then(({ data }) => {
+        if (live) setAccountName(data.displayName?.trim() || null);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [runtime, isSignedIn]);
+
   // Preselect the prefilled name so the user can type straight over it.
   useEffect(() => {
-    if (loading) return;
+    if (loading || stage !== "workspace") return;
     nameRef.current?.select();
-  }, [loading]);
+  }, [loading, stage]);
+
+  const continueFromYou = async (you: You) => {
+    if (!runtime || savingYou.current) return;
+    savingYou.current = true;
+    setYouBusy(true);
+    setYouError(null);
+    const result = await saveYou(runtime, userId, you);
+    savingYou.current = false;
+    setYouBusy(false);
+    if (!result.ok) {
+      setYouError(YOU_COPY.nameNotSaved);
+      return;
+    }
+    if (result.photoFailed) toast(YOU_COPY.photoNotUploaded);
+    setStage("workspace");
+  };
 
   const finish = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -69,6 +117,22 @@ export function OnboardingPage() {
           <p className="text-sm text-muted-foreground">Loading…</p>
         </div>
       </div>
+    );
+  }
+
+  if (stage === "you") {
+    return (
+      <AuthScreen>
+        <YouStep
+          initialName={accountName}
+          step={1}
+          count={ONBOARDING_STEPS}
+          busy={youBusy}
+          error={youError}
+          onContinue={(you) => void continueFromYou(you)}
+          onNameChange={() => setYouError(null)}
+        />
+      </AuthScreen>
     );
   }
 
