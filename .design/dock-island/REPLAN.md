@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). DI36 b (the island moves on a spring with a slight bounce, a named exception to rule 53 outside Moduo's window). No calls open; the stripe's third pass awaits his look. Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** DI38 answered (Moduo Native). Specs: `specs/live-capsules.md` (web, Ready) and `specs/screen-edge.md` (Moduo Native, Draft, awaiting Mike), §5j. Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
+> - **Open now:** nothing for Maciej; DI38 to DI42 answered. Waiting on Mike (native order, jot's write path). Specs: `specs/live-capsules.md` (web, Ready) and `specs/screen-edge.md` (Moduo Native, Draft, awaiting Mike), §5j. Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -990,6 +990,19 @@ While writing the spec, the recon found that **Mike approved a native rebuild of
 - **`specs/screen-edge.md` (Moduo Native, Draft, awaiting Mike):** the screen edge and the menu-bar dock. It carries the full product behaviour, the acceptance criteria and the state model. Only the spike (SE-1) is briefed; the later blocks are briefed after it, because they depend on what the pinned GPUI kit can do. Its open questions are listed there; most are Mike's.
 
 **Superseded by DI38:** §6's Tauri items (the nspanel window, webview hover, the Tauri capability, inter-window events); the audit's spike list (H1) moves to SE-1 in Rust; DI9 (Home's widgets drawing the dock's tools), because the native edge can't use React widgets.
+
+### DI39 to DI42: the native move's product calls
+
+**Maciej, 2026-12-01: DI39, DI40 and DI41 as recommended.**
+- **DI39:** until cutover, a Mac notification from today's app may show beside the stripe.
+- **DI40:** the v1 tools are Meeting, Events, Agents, Focus (read-only until native Focus) and Pinned. Today's tasks comes with native Tasks reads; Notes and New after native capture and the editor.
+- **DI41:** "open" goes to Moduo Native when the module is there, otherwise to the web app.
+
+**DI42:** *"Try to do your best in terms of structure and available settings in the app's settings screen; I'll work on it later anyway. The better the result is today the easier it will be to work on the settings rework."*
+- **Where:** a full **Desktop** section in the App group, before Advanced.
+- **Groups:** Menu bar, Screen edge, When it speaks up, Privacy, Tools, and the shortcut. It's drawn on `round-9.html` ("Settings: Desktop") and listed in `specs/screen-edge.md`.
+- **In Moduo Native:** it ships as a small settings window holding only this section, stored per Mac, and moves into native Settings unchanged.
+- **Seam:** handed to #1 for the settings rework.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 

@@ -43,6 +43,29 @@ The edge is called **Screen edge** in Settings and Help (DI28.1); "the island" i
 
 **Tools** (DI18, DI18.1, DI18.2): Meeting, Focus, Today's tasks, Today's events, Notes, New, Agents and Pinned, picked and ordered in Settings. They live in the rail (under the cells) and in the menu-bar dock's popover.
 
+**Settings: one Desktop section** (DI42; drawn on `round-9.html`, "Settings: Desktop"). It sits in the App group, before Advanced, and holds every choice, all per Mac. Rows dim while the switch above them is off.
+- **Menu bar:** Show Moduo in the menu bar (on); Show what's live in the title (on).
+- **Screen edge:**
+  - Screen edge (off until you turn it on, DI13);
+  - Show it: only while Moduo isn't in front, or always;
+  - At rest: handle, live cells or pinned;
+  - Edge: right or left (with a note that the Dock or Stage Manager forces the other side);
+  - Display: the one you're working on, or a named display;
+  - Over full-screen apps: show, only the meeting, or hide.
+- **When it speaks up:**
+  - Meeting heads-up: while active, briefly or off, and how early (1 to 30 minutes, default 5);
+  - When an agent needs you: stripe, row or notification only;
+  - Focus: off, briefly or while active (default off);
+  - Soundspace: off or briefly (default off).
+- **Privacy:**
+  - During meetings on your calendar: hide names (default), hide the edge, or show everything;
+  - Hide from screen sharing (on, noting some tools may still show it);
+  - Quiet during Do not disturb (on, with Allow when the permission is missing).
+- **Tools:** the eight tools in the menu bar and on the edge, each with a switch, dragged to reorder.
+- **Open the screen edge:** its system-wide shortcut, set in Keyboard shortcuts (#5's registry).
+
+In Moduo Native this section ships first as a small settings window with only this section. Its choices are stored per device (`preferences.json`, native-foundation assumption 10). It moves into native Settings (spec 4) unchanged. In the web app the section is a single line pointing to Moduo Native. **Tools available in v1** (DI40): Meeting, Events, Agents, Focus (read-only until NT-41) and Pinned. Today's tasks comes with native Tasks reads; Notes and New after native capture and the editor. **"Open"** (DI41) goes to Moduo Native when the module is ported there, otherwise to the web app in your browser. **Until cutover** (DI39), a Mac notification from today's app may show beside the stripe; that's accepted.
+
 **The menu-bar dock** (DI2, on by default): Moduo's menu-bar item shows the first live thing as its title, and a click opens a popover of your tools, with the live things on top.
 
 **Placement and the system:**
@@ -98,6 +121,7 @@ The edge is called **Screen edge** in Settings and Help (DI28.1); "the island" i
 - **AC11** — The tools open their views from the rail and from the menu-bar dock, in the order picked in Settings.
 - **AC12** — The menu-bar item shows the first live thing and opens the tools popover; it's on by default.
 - **AC13** — Right-click offers Pin or Unpin, Hide until tomorrow, Move to the other edge, Settings; pinning and moving also work by dragging.
+- **AC14** — The Desktop settings hold every choice listed under Settings, with the defaults given there; each change takes effect at once and is kept per Mac.
 
 ## Tests that prove them
 
@@ -137,7 +161,7 @@ Only SE-1 is briefed. The rest are named so the order and dependencies are visib
 | SE-6 | Placement and the system | displays, Dock, full screen, mirrored, Do not disturb, private meetings, front-app hiding | AC1, AC8, AC9 | SE-4 |
 | SE-7 | Tools | the eight tools' views, in the rail | AC11 | SE-4 (and each tool's data) |
 | SE-8 | Menu-bar dock | the status item, its title, the tools popover | AC12 | SE-2, SE-7 |
-| SE-9 | Pinned, right-click, Settings | pin, move, hide, the Screen edge settings | AC13 | SE-6, native Settings (spec 4) |
+| SE-9 | Pinned, right-click, the Desktop settings | pin, move, hide; the Desktop section as its own small window | AC13, AC14 | SE-6 |
 | SE-10 | Focus actions | Pause, Resume, Done, next from the edge | AC10 (Focus) | SE-4, NT-41 |
 | SE-11 | Join and jot | Join, the meeting's view, jot into its note | AC10 (meeting) | SE-4, assumption 6 |
 
@@ -195,11 +219,10 @@ Drops on the edge (DI27.5, after the drop test); replies to agents from the edge
 
 - [ ] **Mike:** where this spec sits in the native order, and whether SE-1 can start now. It needs only NF-1.
 - [ ] **Mike:** how jot appends to a note as a person: a server function, or `yrs` in Moduo Native (assumption 6).
-- [ ] **Maciej, DI39:** until cutover, today's desktop app and web push still send Mac notifications for agents, so the stripe and a banner can show together. Accept that until cutover (recommended: only the two of you run both), or have today's app stay quiet while Moduo Native's edge is on?
-- [ ] **Maciej, DI40:** in v1, which tools ship before their modules exist in Moduo Native? Recommended:
-  - Meeting, Events, Agents and Focus (read-only until NT-41) in v1, from server reads;
+- [x] **Maciej, DI39 (answered 2026-12-01, as recommended):** until cutover, today's desktop app and web push may still send a Mac notification beside the stripe; accepted, since only the founders run both.
+- [x] **Maciej, DI40 (answered, as recommended):** which tools ship first:
+  - Meeting, Events, Agents, Focus (read-only until NT-41) and Pinned in v1, from server reads;
   - Today's tasks once native Tasks reads exist (NT-6);
-  - Pinned in v1, opening items in the web app;
   - Notes and New after native capture and the editor.
-- [ ] **Maciej, DI41:** where does "open" go (a task, a note) before that module is in Moduo Native? Recommended: Moduo Native when the module is ported, otherwise the web app in your browser.
-- [ ] **Maciej, DI42:** before native Settings exists (spec 4), where do the edge's choices live? Recommended: defaults only, plus the right-click menu (Pin, Hide, Move); the full Screen edge settings come with native Settings.
+- [x] **Maciej, DI41 (answered, as recommended):** "open" goes to Moduo Native when the module is ported there, otherwise to the web app in the browser.
+- [x] **Maciej, DI42 (answered):** *"Try to do your best in terms of structure and available settings in the app's settings screen; I'll work on it later anyway."* So a full **Desktop** section ships with the edge (Product behavior, "Settings: one Desktop section"), built so the settings rework can take it as it is.
