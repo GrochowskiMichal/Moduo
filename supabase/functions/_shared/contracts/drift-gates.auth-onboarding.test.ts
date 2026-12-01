@@ -16,7 +16,7 @@ const MIGRATIONS_DIR = resolve(
 
 describe("cross-runtime drift guards (auth and onboarding)", () => {
   it("billing_plan_state answers exactly PLAN_STATES, and the Team trial seats match (AO-S1)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201120100_ao_s1_trial_per_answer.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201151500_ao_s1_trial_per_answer.sql"), "utf8");
     const body = sql.slice(sql.indexOf("FUNCTION public.billing_plan_state"));
     const states = body.slice(body.indexOf("v_state := CASE"), body.indexOf("END;", body.indexOf("v_state := CASE")));
     const answered = [...states.matchAll(/THEN '([a-z_]+)'|ELSE '([a-z_]+)'/g)].map((m) => m[1] ?? m[2]);
