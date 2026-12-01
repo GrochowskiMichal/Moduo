@@ -207,8 +207,11 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
       return;
     }
     if (!onEmailStep) {
-      // A new code asked for from the code step: our words under the code.
+      // A new code asked for from the code step: our words under the code,
+      // and Auth's wait counts down where "Send a new code" was (as S7).
       setResendError(failure.kind === "not_invited" ? SIGN_IN_COPY.sendFailed : failure.message);
+      if (failure.kind === "too_many")
+        setLastSend({ email, resendAt: now + failure.seconds * 1000 });
       return;
     }
     switch (failure.kind) {

@@ -414,6 +414,13 @@ describe("EmailAuthPanel code step, new code refused (AO-3 validator)", () => {
     });
     expect(sends).toBe(2);
     expect(lineFor(codeField())).toBe("Too many codes asked for.");
+    // Auth's wait counts down in the button, as on S7, then it can go again.
+    const wait = screen.getByRole("button", { name: /Send a new code in/ }) as HTMLButtonElement;
+    expect(wait.textContent).toBe("Send a new code in 5:00");
+    expect(wait.disabled).toBe(true);
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+    });
     expect(screen.getByRole("button", { name: "Send a new code" })).toBe(document.activeElement);
   });
 
