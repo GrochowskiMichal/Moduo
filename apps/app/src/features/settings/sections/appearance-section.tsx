@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import { Eyebrow } from "../../../components/ui/eyebrow";
-import { useAppearance } from "../../../lib/appearance";
+import { legacyShade, useAppearance } from "../../../lib/appearance";
+import { LEGACY_SHADE_TINT } from "../../../lib/theme-model";
 import { AccentPicker } from "../appearance/accent-picker";
 import { DensityPicker } from "../appearance/density-picker";
 import { FontPicker } from "../appearance/font-picker";
@@ -25,12 +26,30 @@ function AppearanceGroup({ label, children }: { label: string; children: ReactNo
 }
 
 // One typeface drives the whole app (font picker below); hierarchy is weight/
-// size, not a display/body split. The text-size picker stays retired — density
-// remains the size axis. Synced across devices: theme/shade/accent/radius/font.
-// Per-device (localStorage): density + module navigation — tagged "This device".
+// size, not a display/body split. There is no text-size setting — density is
+// the size axis. Synced across devices: surface, Match system, tint, accent,
+// contrast, radius, font. Per-device (localStorage): density + module navigation.
+//
+// TH-4 moved the state to surface + tint; until TH-5 rebuilds these rows, the
+// old Theme and Shade pickers drive it: Dark keeps a chosen Black, a shade
+// picks the tint it now renders as.
 export function AppearanceSection() {
-  const { appearance, setTheme, setShade, setAccent, setDensity, setRadius, setFont, setTabs } =
-    useAppearance();
+  const {
+    appearance,
+    effective,
+    setAppearance,
+    setAccent,
+    setDensity,
+    setRadius,
+    setFont,
+    setTabs,
+  } = useAppearance();
+
+  const setTheme = (theme: "dark" | "light") =>
+    setAppearance({
+      surface: theme === "light" ? "light" : appearance.surface === "black" ? "black" : "dark",
+      matchSystem: false,
+    });
 
   return (
     <SettingsSectionShell
@@ -43,8 +62,11 @@ export function AppearanceSection() {
       </p>
 
       <AppearanceGroup label="Color">
-        <ThemePicker value={appearance.theme} onChange={setTheme} />
-        <ShadePicker value={appearance.shade} onChange={setShade} />
+        <ThemePicker value={effective.theme} onChange={setTheme} />
+        <ShadePicker
+          value={legacyShade(appearance)}
+          onChange={(shade) => setAppearance({ tint: LEGACY_SHADE_TINT[shade] })}
+        />
         <AccentPicker value={appearance.accent} onChange={setAccent} />
       </AppearanceGroup>
 

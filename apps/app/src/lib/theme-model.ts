@@ -6,7 +6,7 @@
 // Used by the token generator (theme-tokens.ts, run by
 // scripts/design/tokens-themes.ts → the generated region of
 // styles/tokens.css), by the tests, and later by appearance.ts for
-// Custom values (TH-4). The maths is ported from the ratified prototype
+// Custom values and the legacy shade map (TH-4). The maths is ported from the ratified prototype
 // (.design/themes/prototypes/round-2.html: surface(), accent()) and
 // .design/themes/research/ladder-check.ts.
 //
@@ -265,6 +265,22 @@ export const TINT_PRESETS: Record<TintPresetId, Tint> = {
 };
 
 export const TINT_PRESET_IDS = Object.keys(TINT_PRESETS) as TintPresetId[];
+
+/**
+ * The retired shade row → the tint it is now. The CSS legacy bridge renders a
+ * stray `data-shade` this way, and appearance.ts migrates a stored `shade`
+ * with it (spec §Moving existing accounts: Warm→Sand, Cool→Slate).
+ */
+export const LEGACY_SHADE_TINT = {
+  black: "neutral",
+  warm: "sand",
+  cool: "slate",
+  slate: "slate",
+  plum: "plum",
+  forest: "forest",
+} as const satisfies Record<string, TintPresetId>;
+
+export type LegacyShade = keyof typeof LEGACY_SHADE_TINT;
 
 /** Normalise a hue to 0–359.x. */
 export const normalizeHue = (h: number) => ((h % 360) + 360) % 360;

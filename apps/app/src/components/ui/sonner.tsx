@@ -11,11 +11,11 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useAppearance } from "@/lib/appearance";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { appearance } = useAppearance();
+  const { effective } = useAppearance();
 
   return (
     <Sonner
-      theme={appearance.theme}
+      theme={effective.theme}
       // A modal dialog sets `pointer-events: none` on the body; toasts (an
       // Undo raised from inside a dialog) must stay pressable above it.
       className="toaster group pointer-events-auto"

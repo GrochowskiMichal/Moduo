@@ -19,9 +19,13 @@ import {
 import {
   type Appearance,
   APPEARANCE_OPTIONS,
+  appearanceAttributes,
   DEFAULT_APPEARANCE,
+  effectiveAppearance,
   parseAppearance,
+  readSystemAppearance,
 } from "../../app/src/lib/appearance";
+import { LEGACY_SHADE_TINT } from "../../app/src/lib/theme-model";
 import { AuthContext, type AuthContextValue } from "../../app/src/providers/auth-provider";
 
 const mockAuth: AuthContextValue = {
@@ -163,29 +167,37 @@ const withAppProviders: Decorator = (Story, context) => {
 
 // Mirrors Settings → Appearance (src/lib/appearance.ts). Every axis a person
 // can change in the app is a toolbar menu, built from the app's own option
-// lists, so a story can be checked under any theme × shade × accent × density
-// × radius × font. (Text size was retired in 2026-06; density is the size axis.)
+// lists, so a story can be checked under any surface × tint × accent ×
+// contrast × density × radius × font. Custom tint and accent need a hue, so the
+// toolbar offers the presets. (There is no text size; density is the size axis.)
 const APPEARANCE_AXES = [
-  { key: "theme", title: "Theme", icon: "contrast" },
-  { key: "shade", title: "Shade", icon: "paintbrush" },
+  { key: "surface", title: "Surface", icon: "contrast" },
+  { key: "tint", title: "Tint", icon: "paintbrush" },
   { key: "accent", title: "Accent", icon: "circle" },
+  { key: "contrast", title: "Contrast", icon: "eye" },
   { key: "density", title: "Density", icon: "ruler" },
   { key: "radius", title: "Radius", icon: "circlehollow" },
   { key: "font", title: "Font", icon: "paragraph" },
-] as const satisfies ReadonlyArray<{ key: keyof Appearance; title: string; icon: string }>;
+] as const satisfies ReadonlyArray<{
+  key: keyof typeof APPEARANCE_OPTIONS;
+  title: string;
+  icon: string;
+}>;
 
-// One axis → its <html> attribute. A layout effect runs before paint and before
-// a story's own effects, so a story may still pin an axis itself (the widgets
-// gallery pins density); only a change to THAT global takes it over again.
-function useAppearanceAttribute(key: (typeof APPEARANCE_AXES)[number]["key"], value: string) {
+// The toolbar's axes → their <html> attributes, as the app stamps them
+// (data-surface, data-theme derived, data-tint, …). A layout effect runs before
+// paint and before a story's own effects, so a story may still pin an
+// attribute itself (the widgets gallery pins density); only a change to THAT
+// global takes it over again.
+function useAppearanceAttribute(name: string, value: string) {
   useLayoutEffect(() => {
-    document.documentElement.setAttribute(`data-${key}`, value);
-  }, [key, value]);
+    document.documentElement.setAttribute(name, value);
+  }, [name, value]);
 }
 
-// The decorator is keyed by story, so every story mounts it afresh and all six
-// attributes are re-applied: a previous story's leftovers never leak into the
-// next. Other attributes (data-tabs, data-motion) are left to the stories.
+// The decorator is keyed by story, so every story mounts it afresh and all
+// toolbar attributes are re-applied: a previous story's leftovers never leak
+// into the next. Other attributes (data-tabs, data-motion) are left to the stories.
 function AppearanceSync({
   appearance,
   children,
@@ -193,32 +205,66 @@ function AppearanceSync({
   appearance: Appearance;
   children: React.ReactNode;
 }) {
-  useAppearanceAttribute("theme", appearance.theme);
-  useAppearanceAttribute("shade", appearance.shade);
-  useAppearanceAttribute("accent", appearance.accent);
-  useAppearanceAttribute("density", appearance.density);
-  useAppearanceAttribute("radius", appearance.radius);
-  useAppearanceAttribute("font", appearance.font);
+  const a = appearanceAttributes(
+    appearance,
+    effectiveAppearance(appearance, readSystemAppearance()),
+  );
+  useAppearanceAttribute("data-surface", a["data-surface"] as string);
+  useAppearanceAttribute("data-theme", a["data-theme"] as string);
+  useAppearanceAttribute("data-tint", a["data-tint"] as string);
+  useAppearanceAttribute("data-accent", a["data-accent"] as string);
+  useAppearanceAttribute("data-contrast", a["data-contrast"] as string);
+  useAppearanceAttribute("data-density", a["data-density"] as string);
+  useAppearanceAttribute("data-radius", a["data-radius"] as string);
+  useAppearanceAttribute("data-font", a["data-font"] as string);
   return <>{children}</>;
 }
 
+// The Playwright visual specs (e2e/tests/visual) still open stories with the
+// retired `theme` and `shade` URL globals. Read them as the CSS legacy bridge
+// drew them when their baselines were taken — dark is Black, a shade is its
+// tint — so those specs keep their look until TH-7 moves them to
+// surface/tint. A spec that passes no globals gets the app's default, Dark.
+// The two globals are declared below (no toolbar) because Storybook drops
+// undeclared URL globals.
+const LEGACY_GLOBALS = {
+  theme: { description: "Retired: the visual specs' light/dark (dark = Black)" },
+  shade: { description: "Retired: the visual specs' shade (read as its tint)" },
+};
+
+function storyAppearance(globals: Record<string, unknown>): Appearance {
+  const g = { ...globals };
+  if (g.theme === "dark" || g.theme === "light")
+    g.surface = g.theme === "light" ? "light" : "black";
+  if (typeof g.shade === "string" && g.shade in LEGACY_SHADE_TINT) {
+    g.tint = LEGACY_SHADE_TINT[g.shade as keyof typeof LEGACY_SHADE_TINT];
+  }
+  return parseAppearance(g);
+}
+
 const withAppearance: Decorator = (Story, context) => (
-  <AppearanceSync key={context.id} appearance={parseAppearance(context.globals)}>
+  <AppearanceSync key={context.id} appearance={storyAppearance(context.globals)}>
     <Story />
   </AppearanceSync>
 );
 
 const preview: Preview = {
   decorators: [withAppearance, withAppProviders],
-  globalTypes: Object.fromEntries(
-    APPEARANCE_AXES.map(({ key, title, icon }) => [
+  globalTypes: Object.fromEntries([
+    ...Object.entries(LEGACY_GLOBALS),
+    ...APPEARANCE_AXES.map(({ key, title, icon }) => [
       key,
       {
         description: `Appearance → ${title.toLowerCase()}`,
-        toolbar: { title, icon, items: [...APPEARANCE_OPTIONS[key]], dynamicTitle: true },
+        toolbar: {
+          title,
+          icon,
+          items: APPEARANCE_OPTIONS[key].filter((value) => value !== "custom"),
+          dynamicTitle: true,
+        },
       },
     ]),
-  ),
+  ]),
   initialGlobals: Object.fromEntries(
     APPEARANCE_AXES.map(({ key }) => [key, DEFAULT_APPEARANCE[key]]),
   ),
