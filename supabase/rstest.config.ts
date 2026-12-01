@@ -36,6 +36,7 @@ export default defineConfig({
     "functions/feature-flags/*.test.ts",
     "functions/booking-public/*.test.ts",
     "functions/calendar-google-web/*.test.ts",
+    "functions/calendar-caldav-web/*.test.ts",
     "functions/manage-integration/*.test.ts",
     "functions/notes-public/*.test.ts",
     "functions/push-send/*.test.ts",

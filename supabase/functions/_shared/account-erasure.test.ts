@@ -380,6 +380,8 @@ function world() {
     user_integrations: [
       { id: "int-1", user_id: ME, provider: "google_calendar", account_key: "me@gmail.com" },
       { id: "int-2", user_id: ME, provider: "zoom", account_key: "" },
+      // A CalDAV password kept for live availability (booking-live-availability).
+      { id: "int-4", user_id: ME, provider: "caldav", account_key: "https://dav.example.com/|me" },
       { id: "int-3", user_id: OTHER, provider: "google_calendar", account_key: "o@gmail.com" },
     ],
     contact_private_notes: [

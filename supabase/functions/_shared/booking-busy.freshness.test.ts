@@ -11,7 +11,6 @@ import {
   CalendarRefusedError,
   calendarUse,
   checkHostCalendars,
-  googleLiveCovered,
   hostCalendarGate,
   STALE_AVAILABILITY_WINDOW_MS,
 } from "./booking-busy.ts";
@@ -145,25 +144,6 @@ describe("checkHostCalendars · the host's counted calendars", () => {
   });
 });
 
-describe("googleLiveCovered · what a primary freeBusy read vouches for", () => {
-  const primary = account({ id: "g-1", provider: "google", external_id: "google:host@example.com:host@example.com" });
-  const login = account({ id: "g-0", provider: "google", external_id: "google:Host@Example.com" });
-  const other = account({ id: "g-2", provider: "google", external_id: "google:host@example.com:team@group.calendar.google.com" });
-  const secondLogin = account({ id: "g-3", provider: "google", external_id: "google:me@other.com:me@other.com" });
-  const outlook = account({ id: "m-1", provider: "microsoft", external_id: "google:host@example.com" });
-
-  it("covers the read account's primary calendar only", () => {
-    expect([...googleLiveCovered([primary, login, other, secondLogin, outlook], "host@example.com")].sort()).toEqual([
-      "g-0",
-      "g-1",
-    ]);
-  });
-
-  it("covers nothing without a read (no token, or freeBusy failed)", () => {
-    expect(googleLiveCovered([primary, login], null).size).toBe(0);
-  });
-});
-
 describe("hostCalendarGate · the reads behind the gate", () => {
   const stalePrimary = account({
     id: "g-1",
@@ -171,24 +151,50 @@ describe("hostCalendarGate · the reads behind the gate", () => {
     external_id: "google:host@example.com:host@example.com",
     last_sync_at: minutesAgo(3000),
   });
+  const staleOutlook = account({ id: "m-1", provider: "microsoft", external_id: "outlook:host@example.com", last_sync_at: minutesAgo(3000) });
   const read = (data: unknown, error: { message: string } | null = null) => () =>
     Promise.resolve({ data, error });
   const busy = [{ start: "2030-03-05T13:00:00Z", end: "2030-03-05T14:00:00Z" }];
-  const ids = new Set(["g-1"]);
+  const ids = new Set(["g-1", "m-1"]);
 
-  it("serves a stale Google primary freeBusy read live, and returns the live blocks", async () => {
-    const google = { email: "host@example.com", read: () => Promise.resolve(busy) };
-    expect(await hostCalendarGate(read([stalePrimary]), ids, google, NOW)).toEqual(busy);
+  it("serves stale calendars a live read covered, and returns the live blocks", async () => {
+    const live = () => Promise.resolve({ covered: new Set(["g-1", "m-1"]), busy });
+    expect(await hostCalendarGate(read([stalePrimary, staleOutlook]), ids, live, NOW)).toEqual(busy);
   });
 
-  it("refuses the same calendar when freeBusy failed", async () => {
-    const google = { email: "host@example.com", read: () => Promise.resolve(null) };
-    const err = await hostCalendarGate(read([stalePrimary]), ids, google, NOW).catch((e: unknown) => e);
+  it("hands the live read the accounts it read", async () => {
+    let seen: unknown[] = [];
+    const live = (accounts: readonly CalendarAccountHealth[]) => {
+      seen = [...accounts];
+      return Promise.resolve({ covered: new Set(["g-1", "m-1"]), busy: [] });
+    };
+    await hostCalendarGate(read([stalePrimary, staleOutlook]), ids, live, NOW);
+    expect(seen).toEqual([stalePrimary, staleOutlook]);
+  });
+
+  it("refuses a stale calendar the live read didn't cover (provider down, token revoked)", async () => {
+    const live = () => Promise.resolve({ covered: new Set(["g-1"]), busy });
+    const err = await hostCalendarGate(read([stalePrimary, staleOutlook]), ids, live, NOW).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CalendarRefusedError);
+    expect((err as CalendarRefusedError).accountId).toBe("m-1");
+  });
+
+  it("falls back to a fresh mirror when the live read covered nothing", async () => {
+    const fresh = account({ id: "m-1", provider: "microsoft", external_id: "outlook:host@example.com", last_sync_at: minutesAgo(10) });
+    const live = () => Promise.resolve({ covered: new Set<string>(), busy: [] });
+    expect(await hostCalendarGate(read([fresh]), new Set(["m-1"]), live, NOW)).toEqual([]);
+  });
+
+  it("refuses a stale calendar with no live read at all", async () => {
+    const err = await hostCalendarGate(read([stalePrimary]), ids, null, NOW).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CalendarRefusedError);
   });
 
-  it("refuses it when there is no Google token", async () => {
-    const err = await hostCalendarGate(read([stalePrimary]), ids, null, NOW).catch((e: unknown) => e);
+  it("treats a live read that threw as no read: the mirror and its window decide", async () => {
+    const fresh = account({ id: "m-1", provider: "microsoft", external_id: "outlook:host@example.com", last_sync_at: minutesAgo(10) });
+    const live = () => Promise.reject(new Error("boom"));
+    expect(await hostCalendarGate(read([fresh]), new Set(["m-1"]), live, NOW)).toEqual([]);
+    const err = await hostCalendarGate(read([stalePrimary]), ids, live, NOW).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CalendarRefusedError);
   });
 

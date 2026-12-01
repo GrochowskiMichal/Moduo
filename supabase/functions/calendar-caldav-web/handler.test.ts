@@ -1,0 +1,132 @@
+// Storing a CalDAV password for live availability (booking-live-availability):
+// the signed-in host sends it once for one of their own CalDAV calendars; the
+// function checks it against the server, keeps it encrypted, never answers it
+// back, and forgets it on request. The desktop keychain copy stays as it is.
+
+import { describe, expect, it } from "@rstest/core";
+
+import { decryptToken } from "../_shared/token-cipher.ts";
+import { type CaldavWebDeps, handleCaldavWeb } from "./handler.ts";
+
+const SECRET = "test-encryption-secret-0123456789abcdef";
+const ME = "user-me";
+const DESCRIPTOR = JSON.stringify({
+  kind: "caldav",
+  serverUrl: "https://dav.example.com/",
+  username: "robin",
+  calendarUrl: "https://dav.example.com/calendars/robin/work/",
+  calendarName: "Work",
+});
+
+type Row = { user_id: string; provider: string; account_key: string; access_token_enc: string; refresh_token_enc: string | null };
+
+function world(over: Partial<CaldavWebDeps> = {}) {
+  const rows: Row[] = [];
+  const checked: string[] = [];
+  const accounts = [
+    { id: "acct-cal", owner_id: ME, provider: "caldav", sync_token: DESCRIPTOR },
+    { id: "acct-g", owner_id: ME, provider: "google", sync_token: null },
+    { id: "acct-theirs", owner_id: "someone-else", provider: "caldav", sync_token: DESCRIPTOR },
+  ];
+  const deps: CaldavWebDeps = {
+    auth: {
+      getUser: async (jwt: string) =>
+        jwt === "good" ? { data: { user: { id: ME } }, error: null } : { data: { user: null }, error: { message: "bad" } },
+    } as CaldavWebDeps["auth"],
+    encryptionSecret: SECRET,
+    accounts: async (userId) => accounts.filter((a) => a.owner_id === userId),
+    storedKeys: async (userId) => rows.filter((r) => r.user_id === userId && r.provider === "caldav").map((r) => r.account_key),
+    save: async (row) => {
+      const i = rows.findIndex((r) => r.user_id === row.user_id && r.provider === row.provider && r.account_key === row.account_key);
+      if (i >= 0) rows[i] = row;
+      else rows.push(row);
+      return { error: null };
+    },
+    remove: async (userId, key) => {
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].user_id === userId && rows[i].provider === "caldav" && rows[i].account_key === key) rows.splice(i, 1);
+      }
+      return { error: null };
+    },
+    check: async (_desc, password) => {
+      checked.push(password);
+      return password === "right" ? "ok" : "auth_failed";
+    },
+    ...over,
+  };
+  return { deps, rows, checked };
+}
+
+function post(body: unknown, auth = "good"): Request {
+  return new Request("https://fn.example/calendar-caldav-web", {
+    method: "POST",
+    headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("calendar-caldav-web", () => {
+  it("refuses a caller without a session", async () => {
+    const { deps } = world();
+    const res = await handleCaldavWeb(post({ action: "status" }, "bad"), deps);
+    expect(res.status).toBe(401);
+  });
+
+  it("checks the password against the server, then stores it encrypted for that server and username", async () => {
+    const { deps, rows, checked } = world();
+    const res = await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "right" }), deps);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(JSON.stringify(body)).not.toContain("right");
+    expect(checked).toEqual(["right"]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: ME, provider: "caldav", account_key: "https://dav.example.com/|robin" });
+    expect(rows[0].refresh_token_enc).not.toContain("right");
+    expect(await decryptToken(rows[0].refresh_token_enc!, SECRET, ME)).toBe("right");
+  });
+
+  it("stores nothing when the server refuses the password", async () => {
+    const { deps, rows } = world();
+    const res = await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "wrong" }), deps);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("caldav_auth_failed");
+    expect(rows).toHaveLength(0);
+  });
+
+  it("only takes a password for the caller's own CalDAV calendar", async () => {
+    const { deps, rows } = world();
+    for (const accountId of ["acct-theirs", "acct-g", "nope"]) {
+      const res = await handleCaldavWeb(post({ action: "store", accountId, password: "right" }), deps);
+      expect(res.status).toBe(404);
+    }
+    expect(rows).toHaveLength(0);
+  });
+
+  it("refuses an empty password", async () => {
+    const { deps } = world();
+    const res = await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "" }), deps);
+    expect(res.status).toBe(400);
+  });
+
+  it("says which of the caller's CalDAV calendars the server can read, never the password", async () => {
+    const { deps } = world();
+    await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "right" }), deps);
+    const res = await handleCaldavWeb(post({ action: "status" }), deps);
+    const body = await res.json();
+    expect(body).toEqual({ live: ["acct-cal"] });
+  });
+
+  it("forgets the stored password", async () => {
+    const { deps, rows } = world();
+    await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "right" }), deps);
+    const res = await handleCaldavWeb(post({ action: "forget", accountId: "acct-cal" }), deps);
+    expect(res.status).toBe(200);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("answers 503 when the server has no encryption secret", async () => {
+    const { deps } = world({ encryptionSecret: "" });
+    const res = await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "right" }), deps);
+    expect(res.status).toBe(503);
+  });
+});
