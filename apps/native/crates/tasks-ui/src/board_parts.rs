@@ -458,5 +458,5 @@ pub(super) fn drift_fix(i: usize, scale: f32, cx: &App) -> moduo_ui::gpui::Pixel
     let line = f32::from(text::snug_line(Token::TextBase, cx));
     let excess = (line.round() - line) * scale;
     let took = |n: usize| (excess * n as f32).floor();
-    moduo_ui::gpui::px(-(took(i + 1) - took(i)) / scale)
+    moduo_ui::gpui::px(-(took(i + 1) - took(i)) / scale) // design-literal: device pixels derived from the title token
 }
