@@ -285,7 +285,8 @@ SELECT test.ok(test.grant('E', 'C', test.pick('WP', '{"tasks": "edit"}', 'WW', '
   'at 20, a connection already in the workspace still updates there');
 SELECT test.ok(test.grant('E', 'H', test.pick('WP', '{"tasks": "view"}', 'WW', '{"tasks": "view"}'))
                  = 'ERROR Work has 20 keys and connections. Disconnect or revoke one in Settings → API keys first.'
-               AND (SELECT count(*) FROM test.rows('E', 'H')) = 1,
+               AND (SELECT count(*) FROM test.rows('E', 'H')) = 1
+               AND (test.row_in('E', 'H', 'WP')).scopes = '{"tasks": "view"}'::jsonb,
   'at 20, reaching the full workspace is refused, naming it, and changes nothing');
 SELECT test.ok(test.rpc('E', format(
                  $q$SELECT public.workspace_api_keys_connection_set_workspace(%L, %L, '{"tasks": "view"}'::jsonb)::text$q$,
@@ -295,15 +296,19 @@ SELECT test.ok(test.rpc('F', format($q$SELECT public.workspace_api_keys_disconne
                  (test.row_in('E', 'C', 'WP')).connection_id)) = '0'
                AND (SELECT count(*) FROM test.rows('E', 'C')) = 2,
   'nobody else can disconnect E''s connection');
--- A rename reaches only workspaces where E still manages keys.
+-- The name is the connection's: it follows into a workspace where E no longer manages keys.
 UPDATE public.workspace_members SET overrides = '{}' WHERE user_id = test.id('E') AND workspace_id = test.id('WW');
 SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_rename(%L, 'Claude (desk)')$q$,
                 (test.row_in('E', 'C', 'WP')).id));
-SELECT test.ok((test.row_in('E', 'C', 'WP')).name = 'Claude (desk)' AND (test.row_in('E', 'C', 'WW')).name <> 'Claude (desk)',
-  'renaming skips a workspace where E no longer manages keys');
+SELECT test.ok((SELECT bool_and(name = 'Claude (desk)') FROM test.rows('E', 'C'))
+               AND EXISTS (SELECT 1 FROM jsonb_array_elements(
+                             test.rpc('E', 'SELECT public.workspace_api_keys_my_connections()::text')::jsonb) c
+                           WHERE c ->> 'connection_id' = (test.row_in('E', 'C', 'WP')).connection_id::text
+                             AND c ->> 'name' = 'Claude (desk)'),
+  'a rename keeps one name across the connection, also where E no longer manages keys');
 UPDATE public.workspace_members SET overrides = '{"ws.api_keys": true}' WHERE user_id = test.id('E') AND workspace_id = test.id('WW');
-DELETE FROM public.workspace_api_keys WHERE workspace_id = test.id('WW') AND key_hash LIKE '%' AND name LIKE 'Key %'
-  AND created_by = test.id('O');
+DELETE FROM public.workspace_api_keys WHERE workspace_id = test.id('WW') AND name LIKE 'Key %'
+  AND created_by = test.id('O') AND key_hash IS NOT NULL;
 
 -- ── The one-workspace Approve keeps its old behaviour ─────────────────────────
 SELECT test.grant('E', 'H', test.pick('WP', '{"tasks": "view"}', 'WW', '{"tasks": "view"}'));

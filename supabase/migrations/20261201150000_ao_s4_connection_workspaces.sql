@@ -236,8 +236,20 @@ BEGIN
   v_scheme := nullif(lower(substring(btrim(v_redirect) FROM '^([a-zA-Z][a-zA-Z0-9+.-]*):')), '');
   v_app_name := public.workspace_api_keys__oauth_app_name(v_client_name, v_domain);
 
-  -- Approve clicked twice, or in two tabs: one connection.
-  PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || v_me || ':' || v_client_id, 0));
+  -- Approve clicked twice, or in two tabs: one connection. The apps whose
+  -- connections this Approve may replace are locked too, all in client-id
+  -- order, so a Settings change on one of them can't slip a row past the
+  -- replace and two Approves can't cross.
+  FOR v_lock IN
+    SELECT DISTINCT c FROM (
+      SELECT v_client_id AS c
+      UNION
+      SELECT k.oauth_client_id FROM public.workspace_api_keys k
+       WHERE k.id = ANY (coalesce(p_replace_ids, '{}')) AND k.created_by = v_me AND k.oauth_client_id IS NOT NULL
+    ) x ORDER BY c
+  LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || v_me || ':' || v_lock, 0));
+  END LOOP;
 
   PERFORM 1 FROM public.workspace_api_keys k
     WHERE k.created_by = v_me AND k.oauth_client_id = v_client_id AND k.revoked_at IS NULL
@@ -547,6 +559,12 @@ DECLARE
   k public.workspace_api_keys;
   v_name text := btrim(coalesce(p_name, ''));
 BEGIN
+  -- A connection's rows are locked after its person+app lock, as an Approve
+  -- and a Settings change take them.
+  SELECT * INTO k FROM public.workspace_api_keys WHERE workspace_api_keys.id = p_key_id;
+  IF k.oauth_client_id IS NOT NULL AND k.created_by = auth.uid() THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || k.created_by || ':' || k.oauth_client_id, 0));
+  END IF;
   SELECT * INTO k FROM public.workspace_api_keys WHERE workspace_api_keys.id = p_key_id FOR UPDATE;
   IF k.id IS NULL OR NOT public.workspace_api_keys_can_manage(k.workspace_id) THEN
     RAISE EXCEPTION 'API key not found.' USING ERRCODE = 'P0002';
@@ -561,15 +579,14 @@ BEGIN
   IF v_name = '' OR length(v_name) > 80 THEN
     RAISE EXCEPTION 'Key name must be 1–80 characters.' USING ERRCODE = '22023';
   END IF;
-  -- AO-S4: every live row of the connection where the person still manages
-  -- keys (a pasted key is its own row).
+  -- AO-S4: the name is the connection's, so every live row of it takes it,
+  -- also where the person no longer manages keys: it only labels their own
+  -- agent's work (a pasted key is its own row).
   UPDATE public.workspace_api_keys
      SET name = v_name
    WHERE (workspace_api_keys.id = k.id
           OR (k.oauth_client_id IS NOT NULL AND workspace_api_keys.connection_id = k.connection_id
-              AND workspace_api_keys.created_by = k.created_by AND workspace_api_keys.revoked_at IS NULL
-              -- As a rename of that row would require.
-              AND public.workspace_api_keys_can_manage(workspace_api_keys.workspace_id)))
+              AND workspace_api_keys.created_by = k.created_by AND workspace_api_keys.revoked_at IS NULL))
      AND workspace_api_keys.name IS DISTINCT FROM v_name;
   RETURN v_name;
 END;
@@ -591,6 +608,12 @@ DECLARE
 BEGIN
   IF p_on IS NULL THEN
     RAISE EXCEPTION 'Say whether to include private channels.' USING ERRCODE = '22023';
+  END IF;
+  -- A connection's rows are locked after its person+app lock, as an Approve
+  -- and a Settings change take them.
+  SELECT * INTO k FROM public.workspace_api_keys WHERE id = p_key_id;
+  IF k.oauth_client_id IS NOT NULL AND k.created_by IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || k.created_by || ':' || k.oauth_client_id, 0));
   END IF;
   SELECT * INTO k FROM public.workspace_api_keys WHERE id = p_key_id FOR UPDATE;
   IF k.id IS NULL OR NOT public.workspace_api_keys_can_manage(k.workspace_id) THEN
