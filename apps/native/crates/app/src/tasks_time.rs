@@ -358,6 +358,31 @@ fn tracked_label(task: &TaskRow, running: bool) -> String {
     out
 }
 
+/// The Tracked row, only when there is something to show: time tracked, a timer running, or the
+/// entries open (⋯ → Track time opens them on a task with none).
+pub fn detail_slot(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> Option<AnyElement> {
+    let host = frame.read(cx).time().clone();
+    let h = host.read(cx);
+    let shown = task.time_spent_seconds > 0
+        || h.open.as_ref().is_some_and(|(t, _)| *t == task.id)
+        || h.running.as_ref().is_some_and(|(t, _)| *t == task.id);
+    shown.then(|| detail_rows(frame, task, cx))
+}
+
+/// ⋯ → Track time: opens the task's timer and entries (no-op when already open).
+pub fn open_entries(frame: &Entity<TasksFrame>, task_id: &str, cx: &mut App) {
+    let host = frame.read(cx).time().clone();
+    if host
+        .read(cx)
+        .open
+        .as_ref()
+        .is_some_and(|(t, _)| t == task_id)
+    {
+        return;
+    }
+    host.update(cx, |h, cx| h.toggle(task_id, cx));
+}
+
 /// The detail pane's Tracked row and, open, the task's timer and entries.
 pub fn detail_rows(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> AnyElement {
     let host = frame.read(cx).time().clone();

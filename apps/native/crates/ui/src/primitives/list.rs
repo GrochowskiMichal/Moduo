@@ -623,6 +623,7 @@ pub struct PropertyRow {
     label: SharedString,
     icon: Option<IconName>,
     align: PropertyAlign,
+    narrow: bool,
     value: Vec<AnyElement>,
 }
 
@@ -632,6 +633,7 @@ impl PropertyRow {
             label: label.into(),
             icon: None,
             align: PropertyAlign::Center,
+            narrow: false,
             value: Vec::new(),
         }
     }
@@ -643,6 +645,12 @@ impl PropertyRow {
 
     pub fn align(mut self, align: PropertyAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    /// The label column at 76 px instead of 96, as React's does in a panel under 320 px.
+    pub fn narrow(mut self, narrow: bool) -> Self {
+        self.narrow = narrow;
         self
     }
 }
@@ -669,7 +677,7 @@ impl RenderOnce for PropertyRow {
                 text::font(
                     div()
                         .flex_none()
-                        .w(sp(24.))
+                        .w(if self.narrow { sp(19.) } else { sp(24.) })
                         .min_h(h)
                         .flex()
                         .items_center()

@@ -168,6 +168,14 @@ pub fn companion_leading(size: Token, t: &Resolved) -> f32 {
     }
 }
 
+/// `tabular-nums`: figures on equal advances (a handle, a count).
+pub fn tabular<E: Styled>(element: E) -> E {
+    element.font_features(gpui_kit::FontFeatures(std::sync::Arc::new(vec![(
+        "tnum".into(),
+        1,
+    )])))
+}
+
 /// `leading-snug`: dense titles (a row's, a card's).
 pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     let t = crate::theme::tokens(cx);
@@ -273,6 +281,214 @@ impl Element for Label {
                 cx,
             )
             .ok();
+        }
+    }
+}
+
+/// Text set with letter spacing (`tracking-*`), wrapping at spaces.
+///
+/// GPUI has no letter spacing, so this shapes the text once (kerning kept), moves every glyph
+/// after the first by the tracking, as Chromium does, and wraps whole words at the tracked widths.
+/// A detail title's `tracking-tight` (DetailTitle Lead, NV-11) is what keeps it on one line.
+pub struct TrackedText {
+    text: SharedString,
+    tracking: f32,
+}
+
+impl TrackedText {
+    /// `tracking` in logical px per character (negative tightens).
+    pub fn new(text: impl Into<SharedString>, tracking: f32) -> Self {
+        Self {
+            text: text.into(),
+            tracking,
+        }
+    }
+}
+
+/// One shaped glyph, at its tracked x.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct TrackedGlyph {
+    font_id: gpui_kit::FontId,
+    id: gpui_kit::GlyphId,
+    x: f32,
+    index: usize,
+    emoji: bool,
+}
+
+#[doc(hidden)]
+pub struct Tracked {
+    glyphs: Vec<TrackedGlyph>,
+    /// The tracked width of the whole text.
+    width: f32,
+    font_size: Pixels,
+    ascent: Pixels,
+    descent: Pixels,
+    line_height: Pixels,
+}
+
+fn shape_tracked(text: &SharedString, tracking: f32, window: &mut Window) -> Tracked {
+    let (line, line_height) = shape_label(text, window);
+    let mut glyphs = Vec::new();
+    for run in line.runs.iter() {
+        for g in run.glyphs.iter() {
+            glyphs.push(TrackedGlyph {
+                font_id: run.font_id,
+                id: g.id,
+                x: f32::from(g.position.x),
+                index: g.index,
+                emoji: g.is_emoji,
+            });
+        }
+    }
+    glyphs.sort_by_key(|g| g.index);
+    // Each character carries the spacing after it (CSS letter-spacing).
+    let chars: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    let before = |index: usize| chars.partition_point(|&c| c < index) as f32;
+    for g in glyphs.iter_mut() {
+        g.x += before(g.index) * tracking;
+    }
+    Tracked {
+        width: f32::from(line.width) + chars.len() as f32 * tracking,
+        glyphs,
+        font_size: line.font_size,
+        ascent: line.ascent,
+        descent: line.descent,
+        line_height,
+    }
+}
+
+/// The glyph ranges of each wrapped line: greedy, breaking after a space.
+fn wrap_tracked(t: &Tracked, text: &str, max: Option<f32>) -> Vec<(usize, usize)> {
+    let n = t.glyphs.len();
+    let Some(max) = max else {
+        return vec![(0, n)];
+    };
+    let x_at = |i: usize| if i < n { t.glyphs[i].x } else { t.width };
+    let is_space = |i: usize| text[t.glyphs[i].index..].starts_with(' ');
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < n {
+        let x0 = x_at(start);
+        let mut end = n;
+        let mut last_break = None;
+        for i in start..n {
+            if is_space(i) {
+                // The words before this space fit: a break may land here.
+                if x_at(i) - x0 <= max + 0.01 {
+                    last_break = Some(i);
+                } else {
+                    break;
+                }
+            }
+        }
+        if x_at(n) - x0 > max + 0.01 {
+            if let Some(b) = last_break {
+                end = b;
+            }
+        }
+        lines.push((start, end));
+        start = end;
+        while start < n && is_space(start) {
+            start += 1;
+        }
+    }
+    if lines.is_empty() {
+        lines.push((0, 0));
+    }
+    lines
+}
+
+impl Element for TrackedText {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<(Tracked, Vec<(usize, usize)>)>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let (text, tracking) = (self.text.clone(), self.tracking);
+        let t = shape_tracked(&text, tracking, window);
+        let scale = window.scale_factor();
+        let layout =
+            window.request_measured_layout(Style::default(), move |known, available, _, _| {
+                let max = known.width.map(f32::from).or(match available.width {
+                    gpui_kit::AvailableSpace::Definite(w) => Some(f32::from(w)),
+                    _ => None,
+                });
+                let lines = wrap_tracked(&t, &text, max);
+                let widest = lines
+                    .iter()
+                    .map(|&(s, e)| {
+                        let x0 = t.glyphs.get(s).map(|g| g.x).unwrap_or(0.);
+                        let x1 = t.glyphs.get(e).map(|g| g.x).unwrap_or(t.width);
+                        x1 - x0
+                    })
+                    .fold(0., f32::max);
+                let width = Pixels::from((widest * scale).round() / scale);
+                size(
+                    known.width.unwrap_or(width),
+                    t.line_height * lines.len() as f32,
+                )
+            });
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+        let t = shape_tracked(&self.text, self.tracking, window);
+        let lines = wrap_tracked(&t, &self.text, Some(f32::from(bounds.size.width)));
+        Some((t, lines))
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        state: &mut Self::PrepaintState,
+        window: &mut Window,
+        _cx: &mut App,
+    ) {
+        let Some((t, lines)) = state.take() else {
+            return;
+        };
+        let color = window.text_style().color;
+        let pad = (t.line_height - t.ascent - t.descent) / 2.;
+        for (row, &(s, e)) in lines.iter().enumerate() {
+            let x0 = t.glyphs.get(s).map(|g| g.x).unwrap_or(0.);
+            let baseline = bounds.origin.y + t.line_height * row as f32 + pad + t.ascent;
+            for g in &t.glyphs[s..e] {
+                let origin = gpui_kit::point(bounds.origin.x + Pixels::from(g.x - x0), baseline);
+                if g.emoji {
+                    window
+                        .paint_emoji(origin, g.font_id, g.id, t.font_size)
+                        .ok();
+                } else {
+                    window
+                        .paint_glyph(origin, g.font_id, g.id, t.font_size, color)
+                        .ok();
+                }
+            }
         }
     }
 }
