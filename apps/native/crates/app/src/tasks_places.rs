@@ -33,7 +33,7 @@ use moduo_tasks_ui::template_editor::TemplateEditor;
 use moduo_tasks_ui::templates_view::{TemplateIntent, TemplatesView};
 use moduo_tasks_ui::trash_view::{RecentlyDeletedView, TrashIntent};
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
-use moduo_ui::primitives::{Button, ButtonVariant, ModalHandle};
+use moduo_ui::primitives::ModalHandle;
 use moduo_ui::space::sp;
 
 use crate::tasks_frame::{CenterPane, RailPane, TasksFrame};
@@ -573,16 +573,16 @@ pub(crate) fn place_title(selection: &str, place: &str, snap: &Snapshot) -> Stri
 
 // ── The rail and the centre ──────────────────────────────────────────────────
 
-/// Under the rail: the saved views, Templates, Recently deleted and "Import tasks…".
-pub fn rail_extras(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> AnyElement {
-    let (places, snap, selection, list, can_edit) = {
+/// The rail's saved views, kept in step with the snapshot and the page (NV-8: the rail draws them;
+/// Templates and "Import tasks…" are in its hairline ⋯, Recently deleted in its footer).
+pub fn rail_views(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> Entity<SavedViews> {
+    let (places, snap, selection, list) = {
         let f = frame.read(cx);
         (
             f.places().clone(),
             f.snapshot(),
             f.selection(),
             f.list().clone(),
-            f.can_edit(),
         )
     };
     let prefs = {
@@ -605,37 +605,7 @@ pub fn rail_extras(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> An
                 .update(cx, |v, cx| v.set_place(selection, prefs, cx));
         }
     });
-    let saved = places.read(cx).views.clone();
-    let place_row = |id: &'static str, label: &'static str, place: &'static str| {
-        let frame = frame.downgrade();
-        Button::new(id, label)
-            .variant(ButtonVariant::Ghost)
-            .on_click(move |_, cx| {
-                frame.update(cx, |f, cx| f.pick(place, cx)).ok();
-            })
-    };
-    let mut out = div()
-        .flex()
-        .flex_col()
-        .gap(sp(1.))
-        .px(sp(2.))
-        .py(sp(2.))
-        .child(saved)
-        .child(place_row("rail-templates", "Templates", "templates"))
-        .child(place_row("rail-trash", "Recently deleted", "trash"));
-    if can_edit {
-        let p = places.downgrade();
-        out = out.child(
-            Button::new("rail-import", "Import tasks…")
-                .variant(ButtonVariant::Ghost)
-                .on_click(move |w, cx| {
-                    if let Some(p) = p.upgrade() {
-                        crate::tasks_import::open(&p, w, cx);
-                    }
-                }),
-        );
-    }
-    out.into_any_element()
+    places.read(cx).views.clone()
 }
 
 /// The centre, switched by place (NT-14), with the view's ⋯ above a List, Board or Timeline.
