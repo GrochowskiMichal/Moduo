@@ -215,6 +215,11 @@ ALTER TABLE messages ADD COLUMN classify_rule_id TEXT;
     r#"
 ALTER TABLE messages ADD COLUMN internal_date_ms INTEGER;
 "#,
+    // v4 (macro-unconfirmed-send): when a send crossed its submission boundary.
+    // Set, a failed or interrupted send is reconciled by Sent lookup, never resent.
+    r#"
+ALTER TABLE outbox ADD COLUMN submitted_at_ms INTEGER;
+"#,
 ];
 
 pub fn migrate(conn: &mut Connection) -> rusqlite::Result<u32> {
@@ -254,11 +259,14 @@ mod tests {
                VALUES ('a1', 'e1', 't1', 'Hello', 5, 'personal');",
         )
         .unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
+        let latest = MIGRATIONS.len() as u32;
+        assert_eq!(migrate(&mut conn).unwrap(), latest);
         let v: u32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(v, MIGRATIONS.len() as u32);
+        assert_eq!(v, latest);
+        // v4: the send's submission boundary.
+        assert!(columns(&conn, "outbox").contains(&"submitted_at_ms".to_string()));
         let acc = columns(&conn, "accounts");
         assert!(acc.contains(&"last_synced_ms".to_string()) && acc.contains(&"push".to_string()));
         let msg = columns(&conn, "messages");
@@ -281,7 +289,7 @@ mod tests {
             .unwrap();
         assert_eq!((subject.as_str(), stage), ("Hello", None));
         // Re-running is a no-op.
-        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
+        assert_eq!(migrate(&mut conn).unwrap(), latest);
     }
 
     #[test]
@@ -297,7 +305,7 @@ mod tests {
                VALUES ('a1', 'e1', 't1', 'Hello', 5, 'personal');",
         )
         .unwrap();
-        assert_eq!(migrate(&mut conn).unwrap(), 3);
+        assert_eq!(migrate(&mut conn).unwrap(), MIGRATIONS.len() as u32);
         assert!(columns(&conn, "messages").contains(&"internal_date_ms".to_string()));
         let (subject, arrived): (String, Option<i64>) = conn
             .query_row(

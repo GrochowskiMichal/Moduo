@@ -645,7 +645,7 @@ impl Worker {
             .map_err(|e| e.to_string())?;
         let sends = self
             .store
-            .run_due_sends(&mut send, now)
+            .run_due_sends_for(&self.account_id, &mut send, now)
             .map_err(|e| e.to_string())?;
         for d in sends
             .sent
@@ -658,7 +658,23 @@ impl Worker {
                 server_uid: None,
             });
         }
+        // An unconfirmed send changes the Outbox and its thread's row, not a draft.
+        if !sends.unconfirmed.is_empty() {
+            outbox_changed(&self.store, &self.events);
+        }
         Ok(())
+    }
+}
+
+/// The Outbox changed without a draft changing (a send turned unconfirmed, or
+/// the user resent or discarded one): every list, row and count re-reads.
+pub(crate) fn outbox_changed(store: &Store, events: &EventBus) {
+    events.emit(MailEvent::ThreadsChanged {
+        view_keys: vec![],
+        thread_ids: vec![],
+    });
+    if let Ok(counts) = store.counts() {
+        events.emit(MailEvent::Counts { counts });
     }
 }
 
