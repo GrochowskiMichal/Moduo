@@ -17,6 +17,7 @@ expires: 2027-01-31
 - In a definer read, filter rows with the canonical per-item check (`perm_can_see_entity(ws, type, id)` for registry rows, `can_access(type, id, level)` for a module's own rows), never a list of "private types". An op that copies, logs, previews or returns a row needs its own `can_access` too.
 - A `WHERE … auth.uid()` in a definer op guards only its own statement: gate follow-up writes on it (`IF NOT FOUND THEN RETURN;`) or re-check.
 - A read RPC the MCP connector calls gates on `<module>_module_permission(ws)` and `perm_actor_id()`, never `auth.uid()` alone (NULL under an API key, so it answers empty). Add a `test.as_key` case to `supabase/tests/mcp_tools.test.sql`.
+- Resolve a key's level only through `module_api_key_scope` / `module_api_key_effective_scopes`: reading `workspace_api_keys.scopes` directly skips the person's own access, the D.I. mandate and the workspace's agent policy (AO-S5: Off and View only), and a new cap goes in both.
 - An `_as` body run for an API key's creator can't call a helper that reads `auth.uid()`: give that helper a person-parameter twin (`chat__chain_root_as`).
 - A function an RLS policy calls is callable by `authenticated`: read the viewer from `auth.uid()` inside, answer only the caller's question, never take the person as an argument (`chat_emoji__readable` wraps `chat_is_workspace_member`).
 - A subquery in a policy runs under the reader's RLS ("no rows you can see"): put it in a definer helper that checks `can_access` for `perm_actor_id()` (`areas__visible`).
