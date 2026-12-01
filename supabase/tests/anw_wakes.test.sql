@@ -367,7 +367,7 @@ BEGIN
     AND has_function_privilege('authenticated', 'public.perm_can_see_entity(uuid, text, uuid)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.share_visible_ids(uuid, text)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.notes__visible_ids(uuid, uuid)', 'EXECUTE'),
-    'requests from others follow the setting; answers use shared items only: helpers are service-only, grants unchanged');
+    'requests from others follow the setting; answers use shared items only: helpers are service-only, share_visible_ids too');
 END $$;
 
 -- ── AC22: the person sets Requests from others ──────────────────────────────

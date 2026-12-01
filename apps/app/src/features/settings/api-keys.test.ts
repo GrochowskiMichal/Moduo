@@ -177,9 +177,10 @@ function keyLanes(fn: string, bodies: Map<string, string>, seen = new Set<string
     // A permission read that lets View through (`… NOT IN ('view', 'edit',
     // 'admin')`, TV-D12/D16 reads) is a View lane, not an Edit one.
     const tail = body.slice((m.index ?? 0) + m[0].length).split(/;|\bthen\b/)[0] ?? "";
-    // So is one that refuses only 'none' (`… = 'none'`, ANW-8's anw_proposal).
+    // So is one that refuses only 'none' (`… = 'none'`, ANW-8's anw_proposal;
+    // `… <> 'none'`, ANW-16's anw__event_proposal_visible).
     const viewLevel =
-      /(?:_module_permission|__require\w*)\s*\($/.test(m[0]) && /'view'|=\s*'none'/.test(tail);
+      /(?:_module_permission|__require\w*)\s*\($/.test(m[0]) && /'view'|(?:=|<>|!=)\s*'none'/.test(tail);
     lanes.add(viewLevel ? `${owner}@view` : owner);
   }
   if (/\b\w+_can_access_workspace\s*\(/.test(body)) lanes.add("no-key");
