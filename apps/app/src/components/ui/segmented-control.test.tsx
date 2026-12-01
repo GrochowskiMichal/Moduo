@@ -113,29 +113,34 @@ describe("SegmentedControl raised plate", () => {
     expect(screen.getByRole("radio", { name: "A" }).className).toContain("text-base");
   });
 
-  it("plate lighter than track on dark, on every shade", async () => {
+  it("plate lighter than track on dark, on every dark surface", async () => {
     const blocks = cssBlocks(
       await fs.readFile(path.join(process.cwd(), "src/styles/tokens.css"), "utf8"),
     );
     const palette = declarations(blocksWithSelectors(blocks, [":root"])[0]);
-    const formula = declarations(blocks.find((b) => b.prelude.startsWith(":where(:root"))!).get(
-      "--control-raised",
-    );
+    const formula = declarations(
+      blocks.find(
+        (b) => b.prelude.startsWith(":where(:root") && declarations(b).has("--state-hover"),
+      )!,
+    ).get("--control-raised");
     expect(formula).toBe("color-mix(in oklab, var(--foreground) 14%, var(--muted))");
 
     const dark = declarations(
       blocks.find(
-        (b) => b.prelude === ':root, [data-theme="dark"]' && declarations(b).has("--muted"),
+        (b) => b.prelude === ':root, [data-theme="dark"]' && declarations(b).has("--foreground"),
       )!,
     );
     const foreground = lightness(dark.get("--foreground")!, palette);
-    const shades = blocks.filter((b) =>
-      /^\[data-shade="\w+"\]:not\(\[data-theme="light"\]\)$/.test(b.prelude),
-    );
-    expect(shades).toHaveLength(6);
+    // The track (--muted) takes its lightness from the surface's well step
+    // (specs/themes.md, tokens.css §4b); a tint never changes it.
+    const darkSurfaces = blocks
+      .map(declarations)
+      .filter((d) => d.has("--s-well") && Number(d.get("--s-well")) < 0.5);
+    // :root (Dark), the legacy data-shade bridge (Black), data-surface black and dark.
+    expect(darkSurfaces).toHaveLength(4);
 
-    for (const scope of [dark, ...shades.map(declarations)]) {
-      const track = lightness(scope.get("--muted")!, palette);
+    for (const scope of darkSurfaces) {
+      const track = Number(scope.get("--s-well"));
       // color-mix in oklab interpolates L linearly between two opaque colours.
       const plate = 0.14 * foreground + 0.86 * track;
       expect(plate - track).toBeGreaterThan(0.08);

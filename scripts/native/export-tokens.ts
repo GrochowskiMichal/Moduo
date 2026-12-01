@@ -25,6 +25,8 @@ export type Condition = Record<string, AxisTest>;
 export type Expr =
   | { num: number; unit: string }
   | { oklch: [number, number, number, number] }
+  /** oklch() whose channels are expressions (var(), calc()): the theme tokens compose them. */
+  | { oklchOf: [Expr, Expr, Expr, Expr] }
   | { rgb: [number, number, number, number] }
   | { hsl: [number, number, number, number] }
   | { var: string; fallback?: Expr }
@@ -72,7 +74,19 @@ function splitTopLevel(text: string, sep: string): string[] {
 
 const ATTRIBUTE = /^\[data-([\w-]+)(?:="([^"]*)")?\]/;
 /** The appearance axes the native app knows; a typo here would make a layer that never applies. */
-const AXES = new Set(["theme", "shade", "accent", "density", "radius", "font", "motion", "label"]);
+const AXES = new Set([
+  "surface",
+  "tint",
+  "contrast",
+  "theme",
+  "shade",
+  "accent",
+  "density",
+  "radius",
+  "font",
+  "motion",
+  "label",
+]);
 
 /** A selector's specificity in attribute-class units; :where() counts nothing, as in CSS. */
 function specificityOf(selector: string): number {
@@ -253,9 +267,29 @@ function mixOf(nodes: ValueNode[], prop: string): Expr {
   return { mix: { space: name, a: l.color, pa: l.pct, b: r.color, pb: r.pct } };
 }
 
+/**
+ * oklch() as literal channels when it can be, else (a channel is var() or calc()) as expression
+ * channels the resolver evaluates per appearance. Channels stay on the CSS scale: L 0–1, C, hue
+ * in degrees; an expression channel must evaluate to a plain number.
+ */
+function oklchOf(nodes: ValueNode[], prop: string): Expr {
+  const [channels = [], alpha = []] = groups(nodes, "/");
+  if (!channels.some((n) => n.type === "function"))
+    return { oklch: colorArgs(nodes, prop, "oklch") };
+  if (channels.length !== 3) fail(prop, "oklch() takes three space-separated channels");
+  const channel = (n: ValueNode): Expr => {
+    const e = exprOf(n, prop);
+    if ("num" in e && e.unit !== "")
+      fail(prop, `oklch() channel "${valueParser.stringify(n)}" needs a plain number`);
+    return e;
+  };
+  const a: Expr = alpha.length > 0 ? channel(alpha[0]!) : { num: 1, unit: "" };
+  return { oklchOf: [channel(channels[0]!), channel(channels[1]!), channel(channels[2]!), a] };
+}
+
 /** The functions a token may use, each to its expression. Anything else fails the export. */
 const FUNCTIONS: Record<string, (nodes: ValueNode[], prop: string) => Expr> = {
-  oklch: (n, p) => ({ oklch: colorArgs(n, p, "oklch") }),
+  oklch: oklchOf,
   rgb: (n, p) => ({ rgb: colorArgs(n, p, "rgb") }),
   rgba: (n, p) => ({ rgb: colorArgs(n, p, "rgb") }),
   hsl: (n, p) => ({ hsl: colorArgs(n, p, "hsl") }),
