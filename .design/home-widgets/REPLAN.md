@@ -2,7 +2,7 @@
 
 ## Status (re-entry point)
 
-- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). H23 (a) leaves no item detail inside the expanded view, so H21 (b)'s "clicked item open inside" needs a new reading: call H26 (§8). Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
+- **Round:** round 1 answered 2026-11-29 (§6). H5 reopened the same day by Maciej's expanded-widget idea (§8, calls H20–H25). On 2026-11-30 he answered H20 (a), H21 (b) and H25 (a); on 2026-12-01, after the expanded-widget prototype (`prototypes/expanded-widgets.html`), H22 (a), H23 (a) and H24 (a). On 2026-12-01 he also answered H26 (a) and round 2 (H4 b, H7 b, H16 as proposed, H17 b, H18 by module, H19 ok). New calls H27–H29 and a proposed research pass are in §7. Round 2 sent the same day: the widget catalogue (`round-2-catalogue.md`, W01–W51, plus the audit of the 20 shipped widgets) and calls H4 and H7 (still open) and H16–H19 (§7). They await Maciej.
 - **Branch:** `t/maciej/home-widgets-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). Round 1's code citations are at `origin/develop` 00bea2e90.
 - **Files:**
   - `research/code-inventory.md`: Home today.
@@ -21,7 +21,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. Maciej answers H26 and round 2 (H4, H7, H16–H19).
+  1. Maciej answers H27–H29 and says go on the research pass (§7).
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -456,7 +456,17 @@ Expanded-widget calls answered 2026-12-01, after the prototype:
 - H24: "ok" → (a): settings live in the expanded view, with the resting tile shown live at its true size next to the controls. The ⋯ popover on the tile goes.
 - Follow-on: H23 (a) removes the item detail that H21 (b) opened into, so the row click needs a new reading. Call H26 (§8).
 
-Round 2 answers (H4, H7, H16–H19): (pending)
+Answered 2026-12-01:
+
+- H26: "a, but quick actions like checking a checkbox or marking a task as done shouldn't force the user to open, of course. I'm also wondering if the done tasks should disappear instantly - in tasks they don't." → (a), and one-step controls never expand (as H21). What a checked-off task does on Home: call H27 (§7).
+- H4: "b" → tiles never scroll; "N more" expands the widget, and the expanded view scrolls.
+- H7: "b" → names on demand: hover a dot, a brief name on switching, editable in edit mode, scoped pages take their scope's name.
+- H16: "rec ok. if we need to do research to make sure the design of this is going to be perfect, let me know. happy to go through heavy exploration, inspiration and decision passes before we commit to redesigning them. this page needs to be beautiful as potentially the main command center of each user. We also need the widgets that support the dashboard but aren't linked to any productivity content (like clock, weather) to also function as beautifiers with different watch faces and styles." → wave 1 as proposed. Agent proposes a research pass before round 3 (§7, "The research pass"). Faces for the ambient widgets: call H28.
+- H17: "b" → rename a widget and hide its title row. Per-widget colour waits for themes (#6).
+- H18: "should be organized by module primarily, I think. then also multi-module (probably with a different name) as a category and other for stuff like time and weather" → the gallery lists by module first, then a multi-module category, then one for widgets with no module. Agent's choice, revisitable: the search field and live previews at each size from (c) stay. Category names: call H29.
+- H19: "ok, but we'll probably have to go through all for a full design pass anyway." → dispositions as proposed, including the three size changes; every shipped widget gets a full design pass in round 3. H24 (a) changes one row: "Set up" on an unset widget opens its expanded settings, not ⋯.
+
+Round 2 answers (H4, H7, H16–H19): all answered above.
 
 ## 7. Round 2: open calls
 
@@ -573,6 +583,52 @@ With about 40 widgets, "Add widget" needs an order.
 See `round-2-catalogue.md` §3: what each does today, what's wrong, and what happens to it. It also lists three sizes that differ from the H11 table (Today, Focus timer, Recently linked).
 
 **Answer:** "as proposed", or name the rows to change.
+
+### H27 What a task you check off on Home does
+
+Today Home's Focus widget drops a checked-off row at once and shows an Undo toast. Tasks keeps it in place, struck through, until you change scope or reload (`features/tasks/completed.ts`, TV-U1), so its undo is one click away.
+
+- **(a) As in Tasks:** it stays in place, struck through; unticking it is the undo. It leaves when you leave Home, switch page or close the expanded view. Until then the tile doesn't refill the slot.
+- **(b) As Home today:** it leaves at once, the next row moves up, and a toast offers Undo.
+- **(c) A short stay:** struck through for about 3 seconds, then it slides out and the next row moves up.
+
+**Recommendation: (a).** One rule across Moduo, and rows never move under the pointer while you tick several in a row. Rejected (c): a timer makes the list shift while you're still using it.
+
+### H28 Faces for the ambient widgets
+
+Clock, Weather and Countdown (and later Picture, W41) don't track work; on Home they're there to make the page beautiful. Each gets several faces, like a watch: a setting in the expanded view, with the resting tile shown live (H24 a).
+
+- **(a)** Faces for Clock, Weather and Countdown in wave 1. Any new ambient widget (a date, a photo, a quote) waits for the research pass.
+- **(b)** (a), plus new ambient widgets in wave 1.
+- **(c)** One style each now; faces later.
+
+**Recommendation: (a).** Faces are designed in the research pass's direction step. Two things it has to settle: whether faces may go beyond the brand's no-effects rule (brand decision 53), and whether Clock and Weather gain a 2×2 for the larger faces (an analog dial needs a square).
+
+### H29 Gallery category names (H18)
+
+- **The multi-module category:**
+  - (a) "Across modules";
+  - (b) "Connected";
+  - (c) "Overview".
+- **The one for clock, weather and the like:**
+  - (a) "Desk";
+  - (b) "Extras";
+  - (c) "Time and place".
+
+**Recommendation: "Across modules" and "Desk".** "Connected" clashes with a widget's "not connected" state. "Time and place" doesn't fit Countdown, Focus timer or Soundspace.
+
+### The research pass (proposed, before round 3)
+
+He asked whether research is needed for Home to be beautiful. The agent's answer is yes. The 20 redrawn widgets and the 10 new ones should share one visual language, and it should be chosen deliberately before round 3's per-widget frames. Three steps:
+
+1. **Inspiration.** An annotated board of the best widget and command-centre design:
+   - Apple's iOS, macOS and watchOS faces; Android Material You; Nothing OS; Windows widgets;
+   - Things, Fantastical, Sunsama, Amie, Notion Calendar, Raycast, Linear, Arc and Notion's Home;
+   - hardware and editorial references: Braun clocks, Teenage Engineering, the type of good dashboards.
+
+   Each reference is tagged with what it does well: numbers, density, the title row, how it shows states, faces.
+2. **Directions.** Three distinct visual languages for widgets, each applied to the same Home page of about 8 widgets (Focus, Today, Hub, Waiting on, Clock, Weather, Countdown, Shortcuts) at real sizes. Ambient faces are part of each. He picks one or mixes.
+3. **Decisions.** The chosen language becomes the widget kit rules as numbered calls: the type scale for numbers, the row anatomy, the title row, the states, the faces and the motion. Round 3 then draws every widget at every size inside those rules.
 
 ## 8. Expanded widgets (Maciej's idea, 2026-11-29)
 
