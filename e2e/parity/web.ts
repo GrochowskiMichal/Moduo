@@ -70,6 +70,8 @@ export async function captureScene(
   const lookName = process.env.PARITY_LOOK || scene.look;
   const look = file.looks[lookName];
   if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${lookName}".`);
+  // A scene may bring its own window (a narrow centre, NV-9).
+  await page.setViewportSize(scene.window ?? file.window);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
   const appearance = {
@@ -166,6 +168,8 @@ async function measureRegions(page: Page): Promise<Record<string, Box>> {
       centre: box(main?.firstElementChild ?? main),
       detail: card('aside[data-side="right"]'),
       bottombar: box(document.querySelector('[data-slot="global-bottom-bar"]')?.parentElement),
+      // The view header's toolbar row (plan-view-header.tsx), the title's parent.
+      header: box(document.querySelector('[data-slot="plan-title"]')?.parentElement),
     };
     return Object.fromEntries(Object.entries(out).filter(([, b]) => b)) as Record<
       string,

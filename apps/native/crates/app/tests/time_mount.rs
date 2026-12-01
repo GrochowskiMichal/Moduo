@@ -427,6 +427,7 @@ fn report_totals_match_the_react_fixture(cx: &mut TestAppContext) {
         label(cx, h, "time-report-total").is_none(),
         "closed at first"
     );
+    click(cx, h, "view-export-btn");
     click(cx, h, "view-time-report");
     assert!(
         label(cx, h, "time-report-total").is_some(),

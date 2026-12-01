@@ -8,7 +8,7 @@
   },
   "now": "2026-10-09T13:00:00Z",
   "timezone": "Europe/Warsaw",
-  "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+  "regions": ["topbar", "rail", "centre", "detail", "bottombar", "header"],
   "looks": {
     "default": {
       "theme": "dark",
@@ -27,7 +27,7 @@
       "surface": null,
       "hover": null,
       "look": "default",
-      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "regions": ["topbar", "rail", "centre", "bottombar", "header"],
       "web": {
         "path": "/tasks?place=inbox",
         "steps": []
@@ -51,7 +51,7 @@
       "surface": null,
       "hover": null,
       "look": "default",
-      "regions": ["topbar", "rail", "centre", "detail", "bottombar"],
+      "regions": ["topbar", "rail", "centre", "detail", "bottombar", "header"],
       "web": {
         "path": "/tasks?place={project:Website}&id={task:PAR-1}",
         "steps": [
@@ -121,7 +121,7 @@
       "surface": null,
       "hover": null,
       "look": "default",
-      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "regions": ["topbar", "rail", "centre", "bottombar", "header"],
       "web": {
         "path": "/tasks?place={project:Website}",
         "steps": [
@@ -154,7 +154,7 @@
       "surface": null,
       "hover": null,
       "look": "default",
-      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "regions": ["topbar", "rail", "centre", "bottombar", "header"],
       "web": {
         "path": "/tasks?place={project:Mobile app}",
         "steps": [
@@ -792,6 +792,47 @@
           {
             "do": "open",
             "surface": "quick-add"
+          }
+        ]
+      }
+    },
+    {
+      "id": "narrow-header",
+      "title": "Website as a list in the smallest window with PAR-1 open: the centre under 576 px, Filter and Display as icons",
+      "place": "project:Website",
+      "layout": "list",
+      "task": "PAR-1",
+      "detail": true,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["centre", "detail", "header"],
+      "window": {
+        "width": 1024,
+        "height": 840
+      },
+      "web": {
+        "path": "/tasks?place={project:Website}&id={task:PAR-1}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "list"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "project": "Website"
+          },
+          {
+            "do": "layout",
+            "layout": "list"
+          },
+          {
+            "do": "select",
+            "task": "PAR-1"
           }
         ]
       }

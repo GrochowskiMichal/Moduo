@@ -300,6 +300,9 @@ export const webAnw: AnwRuntime = {
   async board(workspaceId) {
     return boardFromJson(await runRpc(db().rpc("anw_board", { p_workspace_id: workspaceId })));
   },
+  async exportData(workspaceId) {
+    return runRpc(db().rpc("anw_export", { p_workspace_id: workspaceId }));
+  },
   async isEnabled(workspaceId) {
     const data = await runRpc(db().rpc("anw_workspace_enabled", { p_workspace_id: workspaceId }));
     return data === true;

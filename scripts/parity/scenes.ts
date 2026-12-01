@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 // ./fixture, not ./seed: Playwright (NV-2) loads this under Node, and seed.ts is Bun-only.
 import { PARITY_FIXTURE, parityId } from "./fixture";
 
-export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar"] as const;
+export const REGIONS = ["topbar", "rail", "centre", "detail", "bottombar", "header"] as const;
 export type Region = (typeof REGIONS)[number];
 
 export const STEP_KINDS = [
@@ -71,6 +71,8 @@ export type Scene = {
   look: string;
   /** The regions the diff judges (NV-4). */
   regions: Region[];
+  /** A window of its own (logical px) instead of the file's, e.g. a narrow centre (NV-9). */
+  window?: { width: number; height: number };
   web: { path: string; steps: Step[] };
   native: { steps: Step[] };
 };
