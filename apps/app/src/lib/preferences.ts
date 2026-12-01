@@ -183,6 +183,12 @@ export function isNotificationEnabled(
   return type === null ? true : prefs[type];
 }
 
+/** The module tabs a person can hide from the top bar (AO-9, call 29a). Home
+ *  has no entry: it can't be hidden. A hidden module keeps its route, its ⌘
+ *  number, search, links and capture; only its tab leaves the bar. */
+export const HIDEABLE_MODULES = ["notes", "tasks", "calendar", "email", "contacts", "chat"] as const;
+export type HideableModule = (typeof HIDEABLE_MODULES)[number];
+
 /** The Tasks sidebar rows Customize sidebar can hide (REPLAN 29a; the Inbox
  *  always shows). */
 export const TASKS_SIDEBAR_HIDEABLE = ["focus", "upcoming", "mine", "all"] as const;
@@ -277,6 +283,9 @@ export interface Preferences {
   tasksOnboarding: TasksOnboardingPrefs;
   /** Folded groups and columns in each List and Board (TV-U8), following the person. */
   tasksFolds: Record<string, TasksFoldEntry>;
+  /** Module tabs this person hid from the top bar (AO-9), following them to
+   *  every device. Every tab shows at the start. */
+  hiddenModules: HideableModule[];
   /** The newest app version this person has been told about (What's new, REL-4).
    *  Only moves forward, so the "Updated to X" toast shows once per version. */
   lastSeenVersion: string | null;
@@ -296,6 +305,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   tasksInbox: { snoozed: {} },
   tasksOnboarding: { role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} },
   tasksFolds: {},
+  hiddenModules: [],
   lastSeenVersion: null,
 };
 
@@ -454,6 +464,15 @@ const tasksFoldsSchema = z
     entries.sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at));
     return Object.fromEntries(entries.slice(0, TASKS_FOLDS_KEEP));
   });
+// Known module ids only, once each; anything else (Home, a retired module) drops.
+const hiddenModulesSchema = z
+  .array(z.unknown())
+  .catch([])
+  .transform((list) => [
+    ...new Set(
+      list.filter((v): v is HideableModule => (HIDEABLE_MODULES as readonly unknown[]).includes(v)),
+    ),
+  ]);
 // Key id → on. A bad entry drops alone; at most 100 keys.
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const chatKeyRepliesSchema = z
@@ -480,6 +499,7 @@ const preferencesSchema = z.object({
   tasksInbox: tasksInboxSchema,
   tasksOnboarding: tasksOnboardingSchema,
   tasksFolds: tasksFoldsSchema,
+  hiddenModules: hiddenModulesSchema,
   lastSeenVersion: z
     .string()
     .trim()
