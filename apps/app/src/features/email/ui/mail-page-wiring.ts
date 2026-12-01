@@ -298,7 +298,10 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
   const { runtime: rt, workspaceId } = deps;
   return {
     async upsertRef(thread: MailThreadRow) {
-      const created = !deps.hasRef(thread.threadId);
+      // Made by this call only when nobody has it: not the tissue read at load, and not
+      // an earlier gesture this session (its Undo must never remove the others' links).
+      const created =
+        !deps.hasRef(thread.threadId) && !sessionRefs.has(refKey(workspaceId, thread.threadId));
       const from = thread.senders[thread.senders.length - 1] ?? null;
       const ref = await rt.email.upsertRef({
         workspaceId,

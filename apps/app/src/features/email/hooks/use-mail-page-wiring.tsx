@@ -226,7 +226,8 @@ export function useMailPageWiring(): Partial<MailPageProps> {
       createRuntimeSpinePort({
         runtime: runtime as unknown as SpineRuntime,
         workspaceId,
-        hasRef: (key) => refKeys.has(key),
+        // Unsure (not read yet, failed, past the cap): it may exist, so Undo keeps it.
+        hasRef: (key) => !tissue.complete || refKeys.has(key),
         refIdFor: readsLinks ? (key) => refIds.get(key) ?? null : undefined,
         realAccounts: readsLinks,
         contacts,
@@ -248,7 +249,7 @@ export function useMailPageWiring(): Partial<MailPageProps> {
         },
       }),
     );
-  }, [runtime, workspaceId, tissue.tissueRefs, contacts, inbox, liveTasks]);
+  }, [runtime, workspaceId, tissue.tissueRefs, tissue.complete, contacts, inbox, liveTasks]);
 
   const customTabs = useMemo(() => customTabsFromItems(items), [items]);
   const rules = useMemo(() => rulesFromItems(items), [items]);

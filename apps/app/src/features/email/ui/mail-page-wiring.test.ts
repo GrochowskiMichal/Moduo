@@ -146,6 +146,25 @@ describe("mail page wiring", () => {
     await res.undo();
     expect(log).toEqual(["ref", "note", "link note->email_thread", "-link", "-note"]);
   });
+
+  it("Undo of a second gesture keeps the ref the first one made (its links stay)", async () => {
+    const { rt, log } = fakeRuntime();
+    const spine = createMailSpineCommands(
+      createRuntimeSpinePort({
+        runtime: rt,
+        workspaceId: "w-two-gestures",
+        makeTask: (i) => i,
+        // The tissue was read before either gesture, so it doesn't know the new ref.
+        hasRef: () => false,
+        contacts: [],
+      }),
+    );
+    await spine.convert(row);
+    const res = await spine.note(row);
+    log.length = 0;
+    await res.undo();
+    expect(log).toEqual(["-link", "-note"]);
+  });
 });
 
 describe("customTabsFromItems (specs/mail-v3.md AC2)", () => {
