@@ -28,9 +28,10 @@ function world(over: Partial<CaldavWebDeps> = {}) {
   const rows: Row[] = [];
   const checked: string[] = [];
   const accounts = [
-    { id: "acct-cal", owner_id: ME, provider: "caldav", sync_token: DESCRIPTOR },
-    { id: "acct-g", owner_id: ME, provider: "google", sync_token: null },
-    { id: "acct-theirs", owner_id: "someone-else", provider: "caldav", sync_token: DESCRIPTOR },
+    { id: "acct-cal", owner_id: ME, provider: "caldav", external_id: "https://dav.example.com/calendars/robin/work/", sync_token: DESCRIPTOR },
+    { id: "acct-ics", owner_id: ME, provider: "ics", external_id: "Uppa9axJuVpogbYM", sync_token: '{"kind":"ics"}' },
+    { id: "acct-g", owner_id: ME, provider: "google", external_id: "google:me@example.com", sync_token: null },
+    { id: "acct-theirs", owner_id: "someone-else", provider: "caldav", external_id: "x", sync_token: DESCRIPTOR },
   ];
   const deps: CaldavWebDeps = {
     auth: {
@@ -39,19 +40,21 @@ function world(over: Partial<CaldavWebDeps> = {}) {
     } as CaldavWebDeps["auth"],
     encryptionSecret: SECRET,
     accounts: async (userId) => accounts.filter((a) => a.owner_id === userId),
-    storedKeys: async (userId) => rows.filter((r) => r.user_id === userId && r.provider === "caldav").map((r) => r.account_key),
+    storedKeys: async (userId, provider) =>
+      rows.filter((r) => r.user_id === userId && r.provider === provider).map((r) => r.account_key),
     save: async (row) => {
       const i = rows.findIndex((r) => r.user_id === row.user_id && r.provider === row.provider && r.account_key === row.account_key);
       if (i >= 0) rows[i] = row;
       else rows.push(row);
       return { error: null };
     },
-    remove: async (userId, key) => {
+    remove: async (userId, provider, key) => {
       for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].user_id === userId && rows[i].provider === "caldav" && rows[i].account_key === key) rows.splice(i, 1);
+        if (rows[i].user_id === userId && rows[i].provider === provider && rows[i].account_key === key) rows.splice(i, 1);
       }
       return { error: null };
     },
+    checkIcs: async (url) => (url.includes("down") ? "unreachable" : "ok"),
     check: async (_desc, password) => {
       checked.push(password);
       return password === "right" ? "ok" : "auth_failed";
@@ -132,5 +135,51 @@ describe("calendar-live-web", () => {
     const { deps } = world({ encryptionSecret: "" });
     const res = await handleCaldavWeb(post({ action: "store", accountId: "acct-cal", password: "right" }), deps);
     expect(res.status).toBe(503);
+  });
+
+  it("stores an ICS feed's address encrypted, keyed by the calendar's feed id", async () => {
+    const { deps, rows } = world();
+    const res = await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-ics", url: "webcal://example.com/team.ics" }), deps);
+    expect(res.status).toBe(200);
+    expect(JSON.stringify(await res.json())).not.toContain("example.com");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ user_id: ME, provider: "ics", account_key: "Uppa9axJuVpogbYM" });
+    expect(rows[0].refresh_token_enc).not.toContain("example.com");
+    expect(await decryptToken(rows[0].refresh_token_enc!, SECRET, ME)).toBe("https://example.com/team.ics");
+    const status = await handleCaldavWeb(post({ action: "status" }), deps);
+    expect(await status.json()).toEqual({ live: ["acct-ics"] });
+  });
+
+  it("refuses an address that isn't the one the calendar was added with", async () => {
+    const { deps, rows } = world();
+    const res = await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-ics", url: "https://example.com/other.ics" }), deps);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("ics_url_mismatch");
+    expect(rows).toHaveLength(0);
+  });
+
+  it("refuses an http address and a feed it can't read", async () => {
+    const { deps, rows } = world();
+    const insecure = await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-ics", url: "http://example.com/team.ics" }), deps);
+    expect(insecure.status).toBe(400);
+    const down = world({ checkIcs: async () => "unreachable" });
+    const res = await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-ics", url: "https://example.com/team.ics" }), down.deps);
+    expect(res.status).toBe(502);
+    expect(rows).toHaveLength(0);
+    expect(down.rows).toHaveLength(0);
+  });
+
+  it("only takes an ICS address for the caller's own ICS calendar", async () => {
+    const { deps } = world();
+    const res = await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-cal", url: "https://example.com/team.ics" }), deps);
+    expect(res.status).toBe(404);
+  });
+
+  it("forgets a stored ICS address", async () => {
+    const { deps, rows } = world();
+    await handleCaldavWeb(post({ action: "store_ics", accountId: "acct-ics", url: "https://example.com/team.ics" }), deps);
+    const res = await handleCaldavWeb(post({ action: "forget", accountId: "acct-ics" }), deps);
+    expect(res.status).toBe(200);
+    expect(rows).toHaveLength(0);
   });
 });

@@ -18,10 +18,10 @@ import {
   LIVE_READ_TIMEOUT_MS,
   liveCacheKey,
   liveRange,
-  MIRROR_ONLY_PROVIDERS,
   googleLiveSource,
   microsoftLiveSource,
   caldavLiveSource,
+  icsLiveSource,
   readLiveBusy,
 } from "./booking-live.ts";
 
@@ -118,15 +118,8 @@ describe("readLiveBusy · every counted calendar, in parallel", () => {
     expect([...live.covered]).toEqual(["g-1"]);
   });
 
-  it("leaves ICS feeds to the mirror: their address lives only on a device", async () => {
-    expect([...MIRROR_ONLY_PROVIDERS]).toEqual(["ics"]);
-    let called = false;
-    const any = source("ics", async () => {
-      called = true;
-      return { covered: ["i-1"], busy: [] };
-    });
-    const live = await readLiveBusy([acct("i-1", "ics", "feed-hash")], new Set(["i-1"]), [any], RANGE);
-    expect(called).toBe(false);
+  it("leaves a provider with no live source to the mirror", async () => {
+    const live = await readLiveBusy([acct("x-1", "exchange", "x")], new Set(["x-1"]), [], RANGE);
     expect(live.covered.size).toBe(0);
   });
 
@@ -349,5 +342,34 @@ describe("caldavLiveSource · a CalDAV calendar the host gave the server its pas
       },
     }).read([cal, noDescriptor], RANGE, new AbortController().signal);
     expect(out.covered).toEqual([]);
+  });
+});
+
+describe("icsLiveSource · an ICS feed the host gave the server its address for", () => {
+  const feed = acct("i-1", "ics", "Uppa9axJuVpogbYM");
+
+  it("reads the stored feed and covers it", async () => {
+    const out = await icsLiveSource({
+      urlFor: async (account) => (account.id === "i-1" ? "https://example.com/team.ics" : null),
+      busy: async () => [block("2030-03-05T09:00:00Z", "2030-03-05T10:00:00Z")],
+    }).read([feed], RANGE, new AbortController().signal);
+    expect(out.covered).toEqual(["i-1"]);
+    expect(out.busy).toHaveLength(1);
+  });
+
+  it("covers nothing without a stored address, or when the feed failed", async () => {
+    const none = await icsLiveSource({ urlFor: async () => null, busy: async () => [] }).read(
+      [feed],
+      RANGE,
+      new AbortController().signal,
+    );
+    expect(none.covered).toEqual([]);
+    const failed = await icsLiveSource({
+      urlFor: async () => "https://example.com/team.ics",
+      busy: async () => {
+        throw new Error("ics_fetch_failed:500");
+      },
+    }).read([feed], RANGE, new AbortController().signal);
+    expect(failed.covered).toEqual([]);
   });
 });

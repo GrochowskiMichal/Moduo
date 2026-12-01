@@ -180,6 +180,20 @@ describe("planServerMirror · CalDAV, a snapshot of the window", () => {
     expect(plan.events[0].startsAt).toBe("2030-03-06T17:00:00.000Z");
   });
 
+  it("maps an ICS feed (one resource, no calendar tag) as the desktop does", () => {
+    const plan = planServerMirror(
+      "ics",
+      { kind: "snapshot", resources: [{ ics: ics("feed-1", "20300306T090000Z", "20300306T100000Z") }] },
+      [{ externalEventId: "gone", calendarId: "", startsAt: "2030-03-07T09:00:00Z", endsAt: "2030-03-07T10:00:00Z" }],
+      null,
+      range,
+    );
+    expect(plan.events.map((e) => e.externalEventId)).toEqual(["feed-1"]);
+    expect(plan.events[0].calendarId).toBeUndefined();
+    expect(plan.deletedExternalIds).toEqual(["gone"]);
+    expect(plan.cursor).toBeUndefined();
+  });
+
   it("infers nothing when a resource didn't parse", () => {
     const mirrored = [{ externalEventId: "old", calendarId: DAV, startsAt: "2030-03-06T09:00:00Z", endsAt: "2030-03-06T10:00:00Z" }];
     const plan = planServerMirror(

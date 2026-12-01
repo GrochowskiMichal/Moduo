@@ -9,7 +9,7 @@
 -- synced a minute ago by the app (not due). AN: Outlook with no server token.
 -- AC: CalDAV with a stored password. AC2: a second CalDAV calendar on the same
 -- server. AX: CalDAV on a server with no stored password. AR: Google, revoked.
--- AD: Google, removed.
+-- AD: Google, removed. AI: an ICS feed with a stored address; AJ: one without.
 
 SELECT test.person(n) FROM unnest(ARRAY['O', 'K']) AS n;
 INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'Hale & Co');
@@ -26,13 +26,16 @@ INSERT INTO public.calendar_accounts (id, workspace_id, owner_id, provider, exte
     '{"kind":"caldav","serverUrl":"https://dav.example.com/","username":"robin","calendarUrl":"https://dav.example.com/calendars/robin/home/","calendarName":"Home"}', NULL, NULL),
   (test.id('AX'), test.id('W'), test.id('O'), 'caldav', 'https://other.example.com/c/', 'Other', 'ok', NULL,
     '{"kind":"caldav","serverUrl":"https://other.example.com/","username":"robin","calendarUrl":"https://other.example.com/c/","calendarName":"Other"}', NULL, NULL),
+  (test.id('AI'), test.id('W'), test.id('O'), 'ics', 'Uppa9axJuVpogbYM', 'Team feed', 'ok', NULL, '{"kind":"ics"}', NULL, NULL),
+  (test.id('AJ'), test.id('W'), test.id('O'), 'ics', 'noAddressStored0', 'Other feed', 'ok', NULL, '{"kind":"ics"}', NULL, NULL),
   (test.id('AR'), test.id('W'), test.id('O'), 'google', 'google:gone@example.com:gone@example.com', 'Revoked', 'reauth', NULL, NULL, NULL, NULL),
   (test.id('AD'), test.id('W'), test.id('O'), 'google', 'google:robin@example.com:old', 'Old', 'ok', NULL, NULL, NULL, now());
 
 INSERT INTO public.user_integrations (user_id, provider, account_key, access_token_enc, refresh_token_enc) VALUES
   (test.id('O')::text, 'google_calendar', 'robin@example.com', 'enc', 'enc'),
   (test.id('O')::text, 'google_calendar', 'gone@example.com', 'enc', 'enc'),
-  (test.id('O')::text, 'caldav', 'https://dav.example.com/|robin', '', 'enc');
+  (test.id('O')::text, 'caldav', 'https://dav.example.com/|robin', '', 'enc'),
+  (test.id('O')::text, 'ics', 'Uppa9axJuVpogbYM', '', 'enc');
 
 INSERT INTO public.calendar_events (id, workspace_id, owner_id, source_account_id, external_event_id, calendar_id, title, start_time, end_time) VALUES
   (test.id('E1'), test.id('W'), test.id('O'), test.id('AG'), 'stale', 'google:robin@example.com:robin@example.com', 'Stale', '2030-01-05T09:00Z', '2030-01-05T10:00Z'),
@@ -62,8 +65,8 @@ BEGIN
   INSERT INTO public.calendar_server_sync (account_id, claimed_until)
   SELECT id, now() + interval '1 hour' FROM public.calendar_accounts WHERE owner_id IS DISTINCT FROM test.id('O')
   ON CONFLICT (account_id) DO UPDATE SET claimed_until = EXCLUDED.claimed_until;
-  v := pg_temp.as_service($q$SELECT string_agg(external_id, ',' ORDER BY external_id) FROM public.calendar_sync__claim(25, 240, 240)$q$);
-  PERFORM test.ok(v = 'google:robin@example.com:robin@example.com,https://dav.example.com/calendars/robin/home/,https://dav.example.com/calendars/robin/work/',
+  v := pg_temp.as_service($q$SELECT string_agg(external_id, ',' ORDER BY external_id COLLATE "C") FROM public.calendar_sync__claim(25, 240, 240)$q$);
+  PERFORM test.ok(v = 'Uppa9axJuVpogbYM,google:robin@example.com:robin@example.com,https://dav.example.com/calendars/robin/home/,https://dav.example.com/calendars/robin/work/',
     'a claim takes the due accounts the server holds a credential for: not one the app just synced, nor one without a token, revoked or removed', v);
 
   v := pg_temp.as_service($q$SELECT count(*)::text FROM public.calendar_sync__claim(25, 240, 240)$q$);
@@ -133,6 +136,11 @@ BEGIN
   UPDATE public.calendar_accounts SET deleted_at = now() WHERE id = test.id('AC2');
   PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.user_integrations WHERE provider = 'caldav' AND user_id = test.id('O')::text),
     'removing the last calendar on that server deletes its stored password');
+
+  -- Removing an ICS calendar forgets its stored address.
+  UPDATE public.calendar_accounts SET deleted_at = now() WHERE id = test.id('AI');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.user_integrations WHERE provider = 'ics' AND user_id = test.id('O')::text),
+    'removing an ICS calendar deletes its stored address');
 
   -- Who may call.
   PERFORM test.ok(

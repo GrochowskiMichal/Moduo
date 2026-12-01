@@ -17,6 +17,8 @@ import {
   secureCaldavUrl,
 } from "./caldav.ts";
 
+const PUBLIC = async () => ["93.184.216.34"];
+
 const DESC = {
   serverUrl: "https://dav.example.com/",
   username: "robin",
@@ -138,7 +140,7 @@ describe("the CalDAV descriptor and its guards", () => {
 describe("caldavResources · a calendar-query REPORT against the server", () => {
   it("asks for the window's VEVENTs with Basic auth and tags each resource with the calendar", async () => {
     const server = fakeServer({ resources: [{ href: "/calendars/robin/work/w1.ics", ics: vcal(WEEKLY) }] });
-    const out = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch });
+    const out = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC });
     expect(server.seen).toHaveLength(1);
     expect(server.seen[0]).toMatchObject({ method: "REPORT", url: DESC.calendarUrl, depth: "1" });
     expect(server.seen[0].body).toContain('<c:time-range start="20300304T000000Z" end="20300318T000000Z"/>');
@@ -147,9 +149,17 @@ describe("caldavResources · a calendar-query REPORT against the server", () => 
     ]);
   });
 
+  it("refuses a server whose name resolves to a private address, before sending the password", async () => {
+    const server = fakeServer();
+    await expect(
+      caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: async () => ["127.0.0.1"] }),
+    ).rejects.toThrow();
+    expect(server.seen).toHaveLength(0);
+  });
+
   it("throws CaldavAuthFailed on a wrong password", async () => {
     const server = fakeServer({ password: "other" });
-    const err = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch }).catch((e: unknown) => e);
+    const err = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CaldavAuthFailed);
   });
 
@@ -160,25 +170,25 @@ describe("caldavResources · a calendar-query REPORT against the server", () => 
       const res = await server.fetch(input, init);
       return res.status === 207 ? page(input, init) : res;
     }) as typeof fetch;
-    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: wrapped })).rejects.toThrow();
-    await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: wrapped })).rejects.toThrow();
+    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: wrapped, resolve: PUBLIC })).rejects.toThrow();
+    await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: wrapped, resolve: PUBLIC })).rejects.toThrow();
   });
 
   it("throws on a server error, never an empty calendar", async () => {
     const server = fakeServer({ status: 500 });
-    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch })).rejects.toThrow();
+    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
   });
 
   it("refuses a calendar off its server's domain before sending the password", async () => {
     const server = fakeServer();
     const stray = { ...DESC, calendarUrl: "https://evil.example.net/c/" };
-    await expect(caldavResources(stray, "s3cret", RANGE, { fetch: server.fetch })).rejects.toThrow();
+    await expect(caldavResources(stray, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
     expect(server.seen).toHaveLength(0);
   });
 
   it("never follows a redirect off the server's domain with the password", async () => {
     const server = fakeServer({ redirect: "https://evil.example.net/steal" });
-    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch })).rejects.toThrow();
+    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
     expect(server.seen.filter((s) => s.url.startsWith("https://evil.example.net"))).toHaveLength(0);
   });
 });
@@ -192,7 +202,7 @@ describe("caldavBusy · the live busy read", () => {
         { href: "/calendars/robin/work/g1.ics", ics: vcal(CANCELLED) },
       ],
     });
-    const busy = await caldavBusy(DESC, "s3cret", { ...RANGE, zone: "Europe/Warsaw" }, { fetch: server.fetch });
+    const busy = await caldavBusy(DESC, "s3cret", { ...RANGE, zone: "Europe/Warsaw" }, { fetch: server.fetch, resolve: PUBLIC });
     expect(busy.map((b) => [b.start, b.end]).sort()).toEqual([
       ["2030-03-05T09:00:00.000Z", "2030-03-05T10:00:00.000Z"],
       ["2030-03-06T23:00:00.000Z", "2030-03-07T23:00:00.000Z"],
@@ -211,12 +221,12 @@ describe("caldavBusy · the live busy read", () => {
       "END:VEVENT",
     ].join("\r\n");
     const server = fakeServer({ resources: [{ href: "/f.ics", ics: vcal(floating) }] });
-    const busy = await caldavBusy(DESC, "s3cret", { ...RANGE, zone: "America/Los_Angeles" }, { fetch: server.fetch });
+    const busy = await caldavBusy(DESC, "s3cret", { ...RANGE, zone: "America/Los_Angeles" }, { fetch: server.fetch, resolve: PUBLIC });
     expect(busy).toEqual([{ start: "2030-03-05T17:00:00.000Z", end: "2030-03-05T18:00:00.000Z" }]);
   });
 
   it("throws when a resource doesn't parse: an unreadable calendar is never free", async () => {
     const server = fakeServer({ resources: [{ href: "/x.ics", ics: "<html>captive portal</html>" }] });
-    await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: server.fetch })).rejects.toThrow();
+    await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: server.fetch, resolve: PUBLIC })).rejects.toThrow();
   });
 });
