@@ -2,16 +2,18 @@
 // the date, time, place and people, the clash, and Accept y, Maybe ⇧Y, Decline ⇧N.
 // A repeating event asks "Accept which?" first. Variants: no calendar (Connect a
 // calendar), the answer failed (Retry), offline (it sends when you're back), answered
-// (Change), updated ("Was accepted" and the buttons), cancelled (Remove from calendar)
-// and past (no buttons). Answers go through the engine's RSVP (the iTIP reply).
+// (Change), updated ("Was accepted" and the buttons), cancelled (Remove from calendar,
+// once something can remove the event) and past (no buttons). One answer at a time. Answers go through the engine's RSVP (the iTIP reply).
 
 import { AlertCircle, Check, WifiOff } from "lucide-react";
-import { useImperativeHandle, useState } from "react";
+import { useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { MailInviteInfo, MailRsvp, MailRsvpScope } from "@/lib/runtime.types.mail-engine";
+import { formatTime } from "@/lib/time-format";
+import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
 import { keyText } from "./keys-platform";
@@ -45,20 +47,16 @@ function Chip({ children, hot }: { children: React.ReactNode; hot?: boolean }) {
   );
 }
 
-const clock = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
-
-function When({ info, struck }: { info: MailInviteInfo; struck: boolean }) {
+function When({ info, struck, nowMs }: { info: MailInviteInfo; struck: boolean; nowMs: number }) {
+  useTimeRegion();
   const moved = info.previousStartMs != null && info.previousStartMs !== info.startMs;
-  if (struck) return <s>{inviteWhen(info)}</s>;
-  if (!moved) return <>{inviteWhen(info)}</>;
+  if (struck) return <s>{inviteWhen(info, nowMs)}</s>;
+  if (!moved) return <>{inviteWhen(info, nowMs)}</>;
   return (
     <>
-      {inviteDay(info.startMs)},{" "}
-      <s className="text-subtle-foreground">{clock(info.previousStartMs ?? info.startMs)}</s>{" "}
-      {clock(info.startMs)} – {clock(info.endMs)}
+      {inviteDay(info.startMs, false, nowMs)},{" "}
+      <s className="text-subtle-foreground">{formatTime(info.previousStartMs ?? info.startMs)}</s>{" "}
+      {formatTime(info.startMs)} – {formatTime(info.endMs)}
     </>
   );
 }
@@ -71,7 +69,17 @@ function showsButtons(state: V4InviteState, queued: MailRsvp | null, changing: b
 }
 
 /** "Your answer couldn't be sent to Priya. Google said: try again later." with Retry. */
-function AnswerFailed({ who, why, onRetry }: { who: string; why: string; onRetry: () => void }) {
+function AnswerFailed({
+  who,
+  why,
+  sending,
+  onRetry,
+}: {
+  who: string;
+  why: string;
+  sending: boolean;
+  onRetry: () => void;
+}) {
   return (
     <V4Banner
       tone="err"
@@ -79,7 +87,7 @@ function AnswerFailed({ who, why, onRetry }: { who: string; why: string; onRetry
       className="basis-full"
       icon={<AlertCircle aria-hidden />}
       actions={
-        <Button size="sm" variant="secondary" onClick={onRetry}>
+        <Button size="sm" variant="secondary" disabled={sending} onClick={onRetry}>
           Retry
         </Button>
       }
@@ -135,10 +143,15 @@ export function V4InviteBar({
   offline: boolean;
   onAnswer: (answer: MailRsvp, scope: MailRsvpScope) => Promise<void>;
   onConnectCalendar: () => void;
-  onRemoveFromCalendar: () => void;
+  /** Absent hides "Remove from calendar" (nothing can remove the event yet, E9). */
+  onRemoveFromCalendar?: () => void;
   apiRef?: { current: V4InviteApi | null };
 }) {
+  useTimeRegion();
   const [asking, setAsking] = useState<MailRsvp | null>(null);
+  // One answer at a time (S16): the buttons wait until the last one settles.
+  const inFlight = useRef(false);
+  const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<{
     answer: MailRsvp;
     scope: MailRsvpScope;
@@ -151,23 +164,34 @@ export function V4InviteBar({
 
   const send = (answer: MailRsvp, scope: MailRsvpScope) => {
     setAsking(null);
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSending(true);
     setFailed(null);
+    const settle = () => {
+      inFlight.current = false;
+      setSending(false);
+    };
     void onAnswer(answer, scope).then(
       () => {
+        settle();
         setChanging(false);
         if (offline) setQueued(answer);
       },
-      (e: unknown) =>
+      (e: unknown) => {
+        settle();
         setFailed({
           answer,
           scope,
           why: e instanceof Error && e.message ? e.message : "Try again in a moment.",
-        }),
+        });
+      },
     );
   };
   const buttonsShown = showsButtons(state, queued, changing);
   const answer = (a: MailRsvp) => {
     if (!buttonsShown) return false;
+    if (inFlight.current) return true;
     if (info.recurrence) setAsking(a);
     else send(a, "one");
     return true;
@@ -176,7 +200,7 @@ export function V4InviteBar({
 
   const note = inviteNote(info, state, { nowMs, clash });
   const quiet = state === "cancelled" || state === "past";
-  const thisOne = `Only ${inviteDay(info.startMs, true)}`;
+  const thisOne = `Only ${inviteDay(info.startMs, true, nowMs)}`;
   const every = (info.recurrence ?? "").replace(/\s+from\s.+$/i, "") || "Every one";
 
   const right = (
@@ -185,6 +209,7 @@ export function V4InviteBar({
       state={state}
       queued={queued}
       buttonsShown={buttonsShown}
+      sending={sending}
       asking={asking}
       setAsking={setAsking}
       answer={answer}
@@ -199,6 +224,7 @@ export function V4InviteBar({
   );
 
   const d = new Date(info.startMs);
+  const month = new Intl.DateTimeFormat(undefined, { month: "short" }).format(d);
   return (
     <section
       aria-label="Invitation"
@@ -213,7 +239,7 @@ export function V4InviteBar({
         className="grid h-11 w-10 shrink-0 place-items-center rounded-md bg-state-active text-center text-2xs leading-tight text-muted-foreground"
       >
         <span>
-          {d.toLocaleDateString("en-GB", { month: "short" })}
+          {month}
           <b className="block text-md font-semibold text-foreground">{d.getDate()}</b>
         </span>
       </div>
@@ -221,7 +247,7 @@ export function V4InviteBar({
           too narrow for it beside the buttons, the buttons wrap below instead. */}
       <div className="flex-1">
         <div className="font-semibold whitespace-nowrap text-foreground">
-          <When info={info} struck={state === "cancelled"} />
+          <When info={info} struck={state === "cancelled"} nowMs={nowMs} />
         </div>
         <InviteWho info={info} note={note} clash={state === "default" && !!clash} />
       </div>
@@ -230,6 +256,7 @@ export function V4InviteBar({
         <AnswerFailed
           who={who}
           why={failed.why}
+          sending={sending}
           onRetry={() => send(failed.answer, failed.scope)}
         />
       ) : null}
@@ -242,6 +269,8 @@ type ActionsProps = {
   state: ReturnType<typeof inviteState>;
   queued: MailRsvp | null;
   buttonsShown: boolean;
+  /** An answer is on its way: the buttons wait. */
+  sending: boolean;
   asking: MailRsvp | null;
   setAsking: (a: MailRsvp | null) => void;
   answer: (a: MailRsvp) => boolean;
@@ -251,7 +280,7 @@ type ActionsProps = {
   thisOne: string;
   every: string;
   onConnectCalendar: () => void;
-  onRemoveFromCalendar: () => void;
+  onRemoveFromCalendar?: () => void;
 };
 
 /** The bar's right side: the answer buttons, or what replaces them in each variant. */
@@ -260,6 +289,7 @@ function InviteActions({
   state,
   queued,
   buttonsShown,
+  sending,
   asking,
   setAsking,
   answer,
@@ -293,7 +323,7 @@ function InviteActions({
         ) : null}
         <Popover open={asking !== null} onOpenChange={(o) => (o ? null : setAsking(null))}>
           <PopoverAnchor asChild>
-            <Button size="sm" onClick={() => answer("accept")}>
+            <Button size="sm" disabled={sending} onClick={() => answer("accept")}>
               Accept <Kbd>y</Kbd>
             </Button>
           </PopoverAnchor>
@@ -310,6 +340,7 @@ function InviteActions({
               variant="ghost"
               size="sm"
               className="justify-between"
+              disabled={sending}
               onClick={() => asking && send(asking, "one")}
             >
               {thisOne}
@@ -319,16 +350,17 @@ function InviteActions({
               variant="ghost"
               size="sm"
               className="justify-start"
+              disabled={sending}
               onClick={() => asking && send(asking, "all")}
             >
               {every}
             </Button>
           </PopoverContent>
         </Popover>
-        <Button size="sm" variant="secondary" onClick={() => answer("maybe")}>
+        <Button size="sm" variant="secondary" disabled={sending} onClick={() => answer("maybe")}>
           Maybe <Kbd>{keyText("⇧Y")}</Kbd>
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => answer("decline")}>
+        <Button size="sm" variant="secondary" disabled={sending} onClick={() => answer("decline")}>
           Decline <Kbd>{keyText("⇧N")}</Kbd>
         </Button>
       </>
@@ -357,7 +389,7 @@ function InviteActions({
       </>
     );
   }
-  if (state === "cancelled") {
+  if (state === "cancelled" && onRemoveFromCalendar) {
     return (
       <Button size="sm" variant="secondary" onClick={onRemoveFromCalendar}>
         Remove from calendar

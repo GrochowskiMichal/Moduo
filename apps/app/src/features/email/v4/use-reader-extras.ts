@@ -6,7 +6,7 @@
 // row extras do (use-row-extras.ts). Anywhere else the reader shows the engine's
 // facts and the spine's links only.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import {
@@ -49,14 +49,20 @@ export type V4PanelWorld = {
 
 export type V4ReaderWorld = {
   extras(threadId: string): V4ReaderExtras | null;
-  /** Calendar: whether a calendar that answers invites is connected, and a day's events. */
-  calendar: { connected: boolean; eventsOn(dayMs: number): V4CalendarEvent[] };
+  /** Calendar: whether a calendar that answers invites is connected, and a day's events.
+   *  `eventsKnown` false: nothing read Calendar, so no clash and no free time is claimed
+   *  (E6); the day shows the invite alone. */
+  calendar: {
+    connected: boolean;
+    eventsKnown: boolean;
+    eventsOn(dayMs: number): V4CalendarEvent[];
+  };
   panel: V4PanelWorld;
 };
 
 const REAL: V4ReaderWorld = {
   extras: () => null,
-  calendar: { connected: true, eventsOn: () => [] },
+  calendar: { connected: true, eventsKnown: false, eventsOn: () => [] },
   panel: {
     fixture: false,
     person: () => null,
@@ -101,6 +107,7 @@ async function fixtureWorld(nowMs: number, scenario: readonly string[]): Promise
     extras,
     calendar: {
       connected: !scenario.includes("inviteNoCal"),
+      eventsKnown: true,
       eventsOn: (dayMs) => events.filter((e) => sameDay(e.startMs, dayMs)),
     },
     panel: fixturePanel(nowMs, scenario, { all, people: V4_PEOPLE, contacts: v4ContactWorld }),
@@ -215,9 +222,20 @@ function fixturePanel(
   };
 }
 
-/** The reader's world: the fixture's stand-ins on the v4 fixture, else the real one. */
-export function useReaderWorld(nowMs: number, enabled: boolean): V4ReaderWorld {
-  const [world, setWorld] = useState(REAL);
+const sameDayEvents = (events: readonly V4CalendarEvent[]) => (dayMs: number) =>
+  events.filter((e) => sameDay(e.startMs, dayMs));
+
+/**
+ * The reader's world: the fixture's stand-ins on the v4 fixture, else the real one. With
+ * `events` (Calendar's events, when the page has them) an invite's day is that day's
+ * events; without, nothing is claimed about the day.
+ */
+export function useReaderWorld(
+  nowMs: number,
+  enabled: boolean,
+  events?: readonly V4CalendarEvent[],
+): V4ReaderWorld {
+  const [fixture, setWorld] = useState<V4ReaderWorld | null>(null);
   const day = new Date(nowMs).toDateString();
   useEffect(() => {
     const scenario = mailFixtureScenario();
@@ -233,5 +251,15 @@ export function useReaderWorld(nowMs: number, enabled: boolean): V4ReaderWorld {
       live = false;
     };
   }, [day, enabled]);
-  return world;
+  const real = useMemo(
+    () =>
+      events
+        ? {
+            ...REAL,
+            calendar: { connected: true, eventsKnown: true, eventsOn: sameDayEvents(events) },
+          }
+        : REAL,
+    [events],
+  );
+  return fixture ?? real;
 }

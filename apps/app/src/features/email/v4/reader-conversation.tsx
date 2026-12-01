@@ -21,13 +21,15 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MailAttachment, MailMessage } from "@/lib/runtime.types.mail-engine";
+import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
+import type { MailtoPrefill } from "../compose/mailto";
 import { AttachmentStrip } from "../reader/attachments";
 import { bodyIsPending } from "../reader/body-pending";
 import { HtmlBody, type MessageAction, Original, TextBody } from "../reader/message-card";
 import type { ReaderImagesInput } from "../reader/sanitize";
-import { clearFrameSelection, setFrameSelection } from "./frame-selection";
+import { clearFrameSelection, leaveFrameSelection, setFrameSelection } from "./frame-selection";
 import { keyAria } from "./keys-platform";
 import { BodyErrorLine, V4Banner } from "./reader-lines";
 import { messageWhen, peopleLine, toLineV4, v4StackItems } from "./reader-model";
@@ -59,6 +61,10 @@ export type V4ConversationProps = {
   apiRef?: { current: V4ConversationApi | null };
   /** A notification or newsletter: its sender's initials stay gray, as in the list. */
   automated?: boolean;
+  /** "Always" on the images bar: this sender's images load from now on (W12). */
+  onAlwaysImages?: (address: string) => void;
+  /** A mailto: link in an email opens a new email (E1); absent, the system's mail app. */
+  onMailto?: (prefill: MailtoPrefill) => void;
 };
 
 const senderName = (m: MailMessage) => m.from.name.trim() || m.from.email;
@@ -96,6 +102,7 @@ function Collapsed({
   automated: boolean;
   onOpen: () => void;
 }) {
+  useTimeRegion();
   return (
     <button
       type="button"
@@ -160,7 +167,13 @@ function Body(p: V4ConversationProps & { m: MailMessage; newest: boolean }) {
         trackerBlocking={p.trackerBlocking}
         darkSurface={p.darkSurface}
         chrome={p.proxied ? "colours" : "bar"}
-        onSelection={(text) => setFrameSelection(p.threadId, m.id, text)}
+        onAlwaysImages={p.onAlwaysImages}
+        onMailto={p.onMailto}
+        onSelection={(text, left) =>
+          left
+            ? leaveFrameSelection(p.threadId, m.id, text)
+            : setFrameSelection(p.threadId, m.id, text)
+        }
       />
     );
   return <TextBody text={m.text ?? m.snippet} quoteOffset={m.quoteOffset} />;
@@ -176,6 +189,7 @@ function Opened(
   },
 ) {
   const { m } = p;
+  useTimeRegion();
   const name = shownName(m, p.self);
   const act = p.onAction;
   return (
@@ -260,6 +274,37 @@ function Opened(
   );
 }
 
+/**
+ * The messages that were unread when this conversation opened (W6), plus any that arrive
+ * unread while it's open. Opening marks them read a moment later; they stay open (and out
+ * of the fold) until you close them or open another conversation.
+ */
+function useUnreadOnOpen(threadId: string, messages: readonly MailMessage[]): ReadonlySet<string> {
+  const [seen, setSeen] = useState<{ threadId: string; ids: Set<string>; known: Set<string> }>(
+    () => ({
+      threadId,
+      ids: new Set(messages.filter((m) => m.unread).map((m) => m.id)),
+      known: new Set(messages.map((m) => m.id)),
+    }),
+  );
+  const fresh = seen.threadId !== threadId;
+  const arrived = messages.filter((m) => !seen.known.has(m.id));
+  if (fresh || arrived.length > 0) {
+    // Derived during render (React's "storing information from previous renders").
+    const base = fresh ? { ids: new Set<string>(), known: new Set<string>() } : seen;
+    const ids = new Set(base.ids);
+    const known = new Set(base.known);
+    for (const m of fresh ? messages : arrived) {
+      known.add(m.id);
+      if (m.unread) ids.add(m.id);
+    }
+    const next = { threadId, ids, known };
+    setSeen(next);
+    return next.ids;
+  }
+  return seen.ids;
+}
+
 export function V4Conversation(p: V4ConversationProps) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [unfolded, setUnfolded] = useState(false);
@@ -277,8 +322,10 @@ export function V4Conversation(p: V4ConversationProps) {
   );
   const { threadId } = p;
   useEffect(() => () => clearFrameSelection(threadId), [threadId]);
+  const unread = useUnreadOnOpen(threadId, p.messages);
   const last = p.messages.length - 1;
-  const isOpen = (m: MailMessage, i: number) => allOpen || (open[m.id] ?? (i === last || m.unread));
+  const isOpen = (m: MailMessage, i: number) =>
+    allOpen || (open[m.id] ?? (i === last || unread.has(m.id)));
   const toggle = (id: string, to: boolean) => {
     setAllOpen(false);
     setOpen((o) => ({ ...o, [id]: to }));
@@ -291,11 +338,11 @@ export function V4Conversation(p: V4ConversationProps) {
           {people}
         </p>
       ) : null}
-      {v4StackItems(p.messages, unfolded).map((item) => {
+      {v4StackItems(p.messages, unfolded, unread).map((item) => {
         if (item.kind === "fold")
           return (
             <button
-              key="fold"
+              key={item.key}
               type="button"
               aria-keyshortcuts={keyAria("o")}
               onClick={() => setUnfolded(true)}

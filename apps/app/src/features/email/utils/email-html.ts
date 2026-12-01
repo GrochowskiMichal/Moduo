@@ -22,6 +22,42 @@ export const EMAIL_IFRAME_SELECTION_MESSAGE = "moduo:email:iframe-selection";
 /** The most of a selection the frame sends. */
 export const EMAIL_SELECTION_MAX = 600;
 
+/** postMessage `type` for a link clicked inside the frame: `{ type, nonce, href }`, the
+ *  link's raw href. The frame never follows a link itself (a sandboxed srcdoc frame can't
+ *  navigate or open a window, and the desktop's navigation guard would cancel it); the
+ *  parent checks the nonce and the scheme and opens it (reader/frame-links.ts). */
+export const EMAIL_IFRAME_LINK_MESSAGE = "moduo:email:iframe-link";
+
+/** The schemes a link in an email may keep; any other href goes (data:, javascript:,
+ *  file:, blob:, tauri:, …). */
+const LINK_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
+
+/** Attributes that make the frame navigate or submit somewhere. */
+const LINK_ATTRS = new Set(["href", "xlink:href", "action", "formaction"]);
+
+/** The scheme a browser reads from a URL (it skips control characters and spaces, so
+ *  `java\tscript:` is `javascript:`); null for a relative URL. */
+function schemeOf(value: string): string | null {
+  // eslint-disable-next-line no-control-regex -- control characters are what it drops
+  const v = value.replace(/[\u0000-\u0020\u007f]+/g, "").toLowerCase();
+  const m = /^([a-z][a-z0-9+.-]*):/.exec(v);
+  return m ? m[1]! : null;
+}
+
+/** An SVG picture's own source (`<image href="data:…">`), which the CSP's img-src rules. */
+function isPicture(node: Element, attr: Attr): boolean {
+  if (node.localName.toLowerCase() !== "image") return false;
+  const scheme = schemeOf(attr.value);
+  return scheme === "data" || scheme === "cid";
+}
+
+/** A link target an email may keep: a web, mail or phone address, or a place on the page. */
+export function isSafeLinkTarget(value: string): boolean {
+  const scheme = schemeOf(value);
+  if (scheme) return LINK_SCHEMES.has(scheme);
+  return value.trim().startsWith("#");
+}
+
 export type EmailSrcDocOptions = {
   /** Block remote (http/https) content. Default TRUE — DF-6 ratified. */
   blockRemote?: boolean;
@@ -160,6 +196,28 @@ function heightReporterJs(nonce: string): string {
     clearTimeout(wait);
     wait = setTimeout(pick, 150);
   });
+  // Leaving the frame keeps the selection for a moment (the click on Assign, or on the
+  // page before a key), then the parent lets it go; coming back offers it again.
+  window.addEventListener("blur", function () {
+    if (picked) parent.postMessage({ type: ${JSON.stringify(EMAIL_IFRAME_SELECTION_MESSAGE)}, nonce: ${JSON.stringify(nonce)}, text: picked, left: true }, "*");
+  });
+  window.addEventListener("focus", function () {
+    if (picked) parent.postMessage({ type: ${JSON.stringify(EMAIL_IFRAME_SELECTION_MESSAGE)}, nonce: ${JSON.stringify(nonce)}, text: picked }, "*");
+  });
+  // Links: never followed here. The raw href goes to the parent, which opens it.
+  function link(e) {
+    if (e.type === "auxclick" && e.button !== 1) return;
+    var t = e.target;
+    var a = t && t.closest ? t.closest("a, area") : null;
+    if (!a) return;
+    var href = a.getAttribute("href") || a.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "";
+    if (!href) return;
+    e.preventDefault();
+    if (href.charAt(0) === "#") return;
+    parent.postMessage({ type: ${JSON.stringify(EMAIL_IFRAME_LINK_MESSAGE)}, nonce: ${JSON.stringify(nonce)}, href: href }, "*");
+  }
+  document.addEventListener("click", link, true);
+  document.addEventListener("auxclick", link, true);
 })();`;
 }
 
@@ -195,8 +253,12 @@ function sanitizeOnce(doc: Document, blockRemote: boolean): number {
 
   doc.querySelectorAll("*").forEach((node) => {
     for (const attr of [...node.attributes]) {
-      if (attr.name.toLowerCase().startsWith("on")) {
-        node.removeAttribute(attr.name);
+      const name = attr.name.toLowerCase();
+      // Handlers go, and so does a link to anything but the web, mail or a phone.
+      const unsafe =
+        LINK_ATTRS.has(name) && !isSafeLinkTarget(attr.value) && !isPicture(node, attr);
+      if (name.startsWith("on") || unsafe) {
+        node.removeAttributeNode(attr);
       }
     }
   });

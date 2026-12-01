@@ -3,6 +3,7 @@
 // subject and the invite bar's sentences. Pure, so the frames' copy is pinned in tests.
 
 import type { MailInviteInfo, MailMessage } from "@/lib/runtime.types.mail-engine";
+import { formatDate, formatTime } from "@/lib/time-format";
 
 import type { MailThreadLink } from "../commands/spine";
 
@@ -10,14 +11,26 @@ import type { MailThreadLink } from "../commands/spine";
 export const V4_FOLD_AFTER = 5;
 
 export type V4StackItem =
-  { kind: "message"; message: MailMessage; index: number } | { kind: "fold"; count: number };
+  | { kind: "message"; message: MailMessage; index: number }
+  | { kind: "fold"; count: number; key: string };
 
-/** The first message, "26 earlier", then the newest three; everything once unfolded. */
-export function v4StackItems(messages: readonly MailMessage[], unfolded: boolean): V4StackItem[] {
+/**
+ * The first message, "26 earlier", then the newest three; everything once unfolded. The
+ * ones in `keep` (unread when the conversation opened, W6) never hide in the fold: it
+ * ends before the earliest of them, and everything from there shows.
+ */
+export function v4StackItems(
+  messages: readonly MailMessage[],
+  unfolded: boolean,
+  keep: ReadonlySet<string> = new Set(),
+): V4StackItem[] {
   const all = messages.map((message, index): V4StackItem => ({ kind: "message", message, index }));
   if (unfolded || messages.length <= V4_FOLD_AFTER) return all;
-  const tail = messages.length - 3;
-  return [all[0]!, { kind: "fold", count: tail - 1 }, ...all.slice(tail)];
+  const firstKept = messages.findIndex((m, i) => i > 0 && keep.has(m.id));
+  const tail = Math.min(messages.length - 3, firstKept > 0 ? firstKept : messages.length);
+  // Two or more to hide, or the fold is no shorter than the rows it hides.
+  if (tail - 1 < 2) return all;
+  return [all[0]!, { kind: "fold", count: tail - 1, key: "fold" }, ...all.slice(tail)];
 }
 
 /** "30 messages from 7 people", shown above a folded conversation. */
@@ -46,12 +59,11 @@ const startOfDay = (ms: number) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };
 
-/** "10:42" today, "14 Nov" before. */
+/** "10:42" today, "14 Nov" before, "14 Nov 2025" in another year; the clock and the
+ *  order of day and month follow Settings → Time & region (W13). */
 export function messageWhen(ms: number, nowMs: number): string {
-  const d = new Date(ms);
-  if (startOfDay(ms) === startOfDay(nowMs))
-    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (startOfDay(ms) === startOfDay(nowMs)) return formatTime(ms);
+  return formatDate(ms, new Date(nowMs));
 }
 
 /** "to you, Tomasz Nowak"; past two names "and 5 others". */
@@ -106,21 +118,21 @@ export function summaryFromLinks(links: readonly MailThreadLink[]): string | nul
   return more > 0 ? `${head}, and ${more} more` : head;
 }
 
-const clockOf = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
-};
+const weekdayOf = (ms: number, style: "long" | "short") =>
+  new Intl.DateTimeFormat(undefined, { weekday: style }).format(ms);
 
-/** "Thursday 27 Nov" (the bar) or "Thu 27 Nov" (the panel's title). */
-export function inviteDay(ms: number, short = false): string {
-  const d = new Date(ms);
-  const weekday = d.toLocaleDateString("en-GB", { weekday: short ? "short" : "long" });
-  return `${weekday} ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
+/** "Thursday 27 Nov" (the bar) or "Thu 27 Nov" (the panel's title), with the year when it
+ *  isn't this one; the order of day and month follows Time & region. */
+export function inviteDay(ms: number, short = false, nowMs = Date.now()): string {
+  return `${weekdayOf(ms, short ? "short" : "long")} ${formatDate(ms, new Date(nowMs))}`;
 }
 
-/** "Thursday 27 Nov, 14:00 – 15:00". */
-export function inviteWhen(info: Pick<MailInviteInfo, "startMs" | "endMs">): string {
-  return `${inviteDay(info.startMs)}, ${clockOf(info.startMs)} – ${clockOf(info.endMs)}`;
+/** "Thursday 27 Nov, 14:00 – 15:00" (or "2:00 PM – 3:00 PM" on a 12-hour clock). */
+export function inviteWhen(
+  info: Pick<MailInviteInfo, "startMs" | "endMs">,
+  nowMs = Date.now(),
+): string {
+  return `${inviteDay(info.startMs, false, nowMs)}, ${formatTime(info.startMs)} – ${formatTime(info.endMs)}`;
 }
 
 /** "Google Meet with Priya Raman and 3 others". */
@@ -175,10 +187,9 @@ function pastText(startMs: number, nowMs: number): string {
   if (days < 1) return "This was earlier today";
   if (days === 1) return "This was yesterday";
   const weeks = Math.round((weekOf(nowMs) - weekOf(startMs)) / (7 * 86_400_000));
-  if (weeks === 0)
-    return `This was on ${new Date(startMs).toLocaleDateString("en-GB", { weekday: "long" })}`;
+  if (weeks === 0) return `This was on ${weekdayOf(startMs, "long")}`;
   if (weeks === 1) return "This was last week";
-  return `This was on ${new Date(startMs).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  return `This was on ${formatDate(startMs, new Date(nowMs))}`;
 }
 
 const ANSWER_WORD = { ACCEPTED: "accepted", TENTATIVE: "said maybe", DECLINED: "declined" };
@@ -195,7 +206,7 @@ export function inviteNote(
   if (state === "updated")
     return movedText(organizer, info.previousStartMs ?? info.startMs, info.startMs);
   if (state === "answered" && info.myStatus) {
-    const when = info.answeredAtMs ? ` on ${inviteDay(info.answeredAtMs, true)}` : "";
+    const when = info.answeredAtMs ? ` on ${inviteDay(info.answeredAtMs, true, ctx.nowMs)}` : "";
     return `You ${ANSWER_WORD[info.myStatus]}${when}`;
   }
   if (state === "recurring") return info.recurrence ?? null;

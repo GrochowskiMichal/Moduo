@@ -4,10 +4,12 @@
 // chat and Assign MV4-10), the reader's keys (y, ⇧Y, ⇧N on an invite, ⇧C, ⇧D, @, ⌘P,
 // o) and the right panel's Today on an invite's date. Runs either way; off, it's idle.
 
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { PrintRoot } from "@/components/app/print-root";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+import { printPage } from "@/lib/print";
 import { getRuntime } from "@/lib/runtime";
 import type {
   MailAccount,
@@ -19,6 +21,7 @@ import type {
 import { useAuth } from "@/providers/auth-provider";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
+import type { MailtoPrefill } from "../compose/mailto";
 import type { ComposeKind } from "../compose/session";
 import type { MailBehavior } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
@@ -32,9 +35,10 @@ import type { MailStore } from "../store/mail-store";
 import { groupSenderFor } from "./grouped-senders";
 import { keyText } from "./keys-platform";
 import { MailReaderV4, type V4InviteDay, type V4ReaderApi } from "./mail-reader-v4";
+import { V4PrintLayout } from "./reader-print";
 import type { V4ReaderAction } from "./reader-toolbar";
 import { guestPicks, type V4GuestPick, V4ScheduleConfirm } from "./schedule-confirm";
-import { useReaderWorld } from "./use-reader-extras";
+import { useReaderWorld, type V4CalendarEvent } from "./use-reader-extras";
 
 /** What the shell hands the v4 reader: Full or Split, the list's order and the way back. */
 export type V4ReaderSlot = {
@@ -68,10 +72,6 @@ const INTENT: Partial<Record<V4ReaderAction, MailKeyId>> = {
 export function openMailDetails(store: MailStore): void {
   showMailPanel(store, "details");
 }
-
-/** "Remove from calendar" on a cancelled invite: Calendar removes its event. Calendar
- *  has no remove for an invite's event yet, so this is the named place it lands. */
-function removeFromCalendar(_threadId: string): void {}
 
 /** The settings item "Move to Personal" saves: the engine's classifier reads `address`
  *  and `section` (a tab key) from a `sender_override` (src-tauri `mail/rules.rs`). */
@@ -124,10 +124,17 @@ export type UseV4ReaderArgs = {
   canSchedule: boolean;
   /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */
   sendAgain?: (threadId: string) => void;
+  /** A mailto: link in an email opens a new email with it filled in (E1); absent, the
+   *  system's mail app opens it. */
+  openMailto?: (prefill: MailtoPrefill) => void;
+  /** Calendar's events (any range holding the invite's day): an invite's day, its clash
+   *  and its free time come from them (E6). Absent, nothing is claimed about the day. */
+  calendarEvents?: readonly V4CalendarEvent[];
 };
 
 export function useV4Reader(a: UseV4ReaderArgs) {
-  const world = useReaderWorld(a.now(), a.enabled);
+  const world = useReaderWorld(a.now(), a.enabled, a.calendarEvents);
+  const print = useV4Print(a);
   const api = useRef<V4ReaderApi | null>(null);
   const [day, setDay] = useState<V4InviteDay | null>(null);
   const onInviteDay = useCallback((d: V4InviteDay | null) => setDay(d), []);
@@ -206,7 +213,7 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       case "spam":
         return more?.spam(row);
       case "print":
-        return window.print();
+        return print.start(thread);
       case "send-again":
         return a.sendAgain?.(id);
       case "group": {
@@ -241,7 +248,9 @@ export function useV4Reader(a: UseV4ReaderArgs) {
         if (id) schedule?.(id);
         return true;
       case "email.print":
-        window.print();
+        // Only with an email open: the print layout lives beside the reader.
+        if (!id || !api.current) return false;
+        print.startById(id);
         return true;
       default:
         return false;
@@ -249,47 +258,50 @@ export function useV4Reader(a: UseV4ReaderArgs) {
   };
 
   const render = (threadId: string | null, slot: V4ReaderSlot, composer?: ReactNode) => (
-    <MailReaderV4
-      engine={a.engine}
-      threadId={threadId}
-      version={a.version}
-      behavior={a.behavior}
-      accounts={a.accounts}
-      selfAddresses={a.selfAddresses}
-      contacts={a.contacts}
-      now={a.now}
-      full={slot.full}
-      backLabel={slot.backLabel}
-      onBack={slot.onBack}
-      ids={slot.ids}
-      onGo={slot.go}
-      world={world}
-      links={links}
-      done={a.view?.kind === "unified" && a.view.role === "archive"}
-      sent={a.view?.kind === "unified" && a.view.role === "sent" && !!a.sendAgain}
-      onAction={onAction}
-      onMessageAction={(action, tid, messageId) => a.openCompose(action, tid, messageId)}
-      onOpenDetails={() => openMailDetails(store)}
-      onOpenTask={() => showMailPanel(store, "task")}
-      why={{
-        names: a.whyNames,
-        onEditRule: openMailRules,
-        onMoveToPersonal: (address) =>
-          void moveSenderToPersonal(address).then(
-            () => toast("Mail from this sender goes to Personal from now on"),
-            (e: unknown) =>
-              toast.error(e instanceof Error && e.message ? e.message : "Couldn't move it."),
-          ),
-      }}
-      onConnectCalendar={() => dispatchOpenSettings({ section: "integrations" })}
-      onRemoveFromCalendar={removeFromCalendar}
-      sendNotes={sendNotes}
-      composer={composer}
-      apiRef={api}
-      onInviteDay={onInviteDay}
-      detailsKey={keyText("⌥4", mac)}
-      toolbarAside={threadId && asking?.threadId === threadId ? confirm : null}
-    />
+    <>
+      <MailReaderV4
+        engine={a.engine}
+        threadId={threadId}
+        version={a.version}
+        behavior={a.behavior}
+        accounts={a.accounts}
+        selfAddresses={a.selfAddresses}
+        contacts={a.contacts}
+        now={a.now}
+        full={slot.full}
+        backLabel={slot.backLabel}
+        onBack={slot.onBack}
+        ids={slot.ids}
+        onGo={slot.go}
+        world={world}
+        links={links}
+        done={a.view?.kind === "unified" && a.view.role === "archive"}
+        sent={a.view?.kind === "unified" && a.view.role === "sent" && !!a.sendAgain}
+        onAction={onAction}
+        onMessageAction={(action, tid, messageId) => a.openCompose(action, tid, messageId)}
+        onOpenDetails={() => openMailDetails(store)}
+        onOpenTask={() => showMailPanel(store, "task")}
+        why={{
+          names: a.whyNames,
+          onEditRule: openMailRules,
+          onMoveToPersonal: (address) =>
+            void moveSenderToPersonal(address).then(
+              () => toast("Mail from this sender goes to Personal from now on"),
+              (e: unknown) =>
+                toast.error(e instanceof Error && e.message ? e.message : "Couldn't move it."),
+            ),
+        }}
+        onConnectCalendar={() => dispatchOpenSettings({ section: "integrations" })}
+        onMailto={a.openMailto}
+        sendNotes={sendNotes}
+        composer={composer}
+        apiRef={api}
+        onInviteDay={onInviteDay}
+        detailsKey={keyText("⌥4", mac)}
+        toolbarAside={threadId && asking?.threadId === threadId ? confirm : null}
+      />
+      {print.root}
+    </>
   );
 
   const panelDay: MailPanelDay | null =
@@ -297,11 +309,79 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       ? {
           key: day.key,
           title: day.title,
-          body: <TodayDayGrid heading={day.heading} note={dayNote(day)} events={day.events} />,
+          body: (
+            <TodayDayGrid
+              heading={day.heading}
+              note={day.eventsKnown ? dayNote(day) : undefined}
+              events={day.events}
+            />
+          ),
         }
       : null;
 
   return { render, onKey, day: panelDay, world };
+}
+
+/**
+ * Print / Save as PDF (W14): the open conversation as a print layout in the print root,
+ * printed once its frames have loaded (`printPage`: the browser's print, or the desktop's
+ * `print_page`, since WKWebView ignores `window.print()`), and taken away afterwards.
+ */
+function useV4Print(a: UseV4ReaderArgs) {
+  const [printing, setPrinting] = useState<{ thread: MailThread; ready: boolean } | null>(null);
+  const self = useMemo(
+    () => new Set(a.selfAddresses.map((x) => x.toLowerCase())),
+    [a.selfAddresses],
+  );
+  const ready = !!printing?.ready;
+  useEffect(() => {
+    if (!ready) return;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setPrinting(null);
+    };
+    window.addEventListener("afterprint", finish);
+    printPage().catch(() => {
+      toast.error("Couldn't open printing.");
+      finish();
+    });
+    // A desktop print dialog doesn't always say when it closes.
+    const fallback = window.setTimeout(finish, 120_000);
+    return () => {
+      window.clearTimeout(fallback);
+      window.removeEventListener("afterprint", finish);
+    };
+  }, [ready]);
+  const engine = a.engine;
+  const start = (thread: MailThread) => setPrinting({ thread, ready: false });
+  const startById = (threadId: string) => {
+    if (!engine) return;
+    void engine.getThread(threadId).then(
+      (thread) => (thread ? start(thread) : undefined),
+      () => toast.error("Couldn't open printing."),
+    );
+  };
+  const { behavior, contacts } = a;
+  const root = printing ? (
+    <PrintRoot label="Email, print layout">
+      <V4PrintLayout
+        key={printing.thread.row.threadId}
+        thread={printing.thread}
+        self={self}
+        images={(m) => ({
+          policy: behavior.remoteImages,
+          senderIsContact: contacts.has(m.from.email.toLowerCase()),
+          senderAllowed: !!printing.thread.imagesAllowed,
+          loadedForMessage: !!m.imagesProxied,
+        })}
+        trackerBlocking={behavior.trackerBlocking}
+        onReady={() => setPrinting((p) => (p ? { ...p, ready: true } : p))}
+      />
+    </PrintRoot>
+  ) : null;
+  return { start, startById, root };
 }
 
 /** "5 events, 1 h free" between 9:00 and 17:00 (the Today view's heading). */

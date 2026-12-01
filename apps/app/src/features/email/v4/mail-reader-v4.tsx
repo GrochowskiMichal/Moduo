@@ -16,8 +16,10 @@ import type {
   MailRsvpScope,
   MailThread,
 } from "@/lib/runtime.types.mail-engine";
+import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
+import type { MailtoPrefill } from "../compose/mailto";
 import type { MailBehavior } from "../engine/behavior";
 import { useAttachmentFiles } from "../reader/engine-reader";
 import type { ReaderSendNotes } from "../reader/mail-reader";
@@ -47,6 +49,8 @@ export type V4InviteDay = {
   key: string;
   title: string;
   heading: string;
+  /** Calendar's events for the day were read: the count and free time can be said (E6). */
+  eventsKnown: boolean;
   events: {
     id: string;
     title: string;
@@ -84,7 +88,10 @@ export type MailReaderV4Props = {
   onOpenTask?: (threadId: string) => void;
   why: { names: WhyNames; onEditRule: () => void; onMoveToPersonal?: (address: string) => void };
   onConnectCalendar: () => void;
-  onRemoveFromCalendar: (threadId: string) => void;
+  /** Absent hides "Remove from calendar" on a cancelled invite (E9). */
+  onRemoveFromCalendar?: (threadId: string) => void;
+  /** A mailto: link in an email opens a new email (E1); absent, the system's mail app. */
+  onMailto?: (prefill: MailtoPrefill) => void;
   sendNotes: ReaderSendNotes | null;
   composer?: ReactNode;
   apiRef?: { current: V4ReaderApi | null };
@@ -157,13 +164,19 @@ const overlaps = (e: { startMs: number; endMs: number }, i: { startMs: number; e
   e.startMs < i.endMs && e.endMs > i.startMs;
 
 /** The day's events with the invite drawn dashed and its clash marked. */
-function inviteDayOf(info: MailInviteInfo, events: readonly V4CalendarEvent[]): V4InviteDay {
+function inviteDayOf(
+  info: MailInviteInfo,
+  events: readonly V4CalendarEvent[],
+  eventsKnown: boolean,
+  nowMs: number,
+): V4InviteDay {
   const others = events.filter((e) => e.kind !== "invite");
   const clashTitle = others.find((e) => overlaps(e, info))?.title ?? null;
   return {
     key: `${info.uid}:${info.startMs}`,
-    title: inviteDay(info.startMs, true),
-    heading: inviteDay(info.startMs),
+    title: inviteDay(info.startMs, true, nowMs),
+    heading: inviteDay(info.startMs, false, nowMs),
+    eventsKnown,
     events: [
       ...others.map((e, i) => ({
         id: `e${i}`,
@@ -231,9 +244,15 @@ function ReaderBody(p: MailReaderV4Props) {
 /** The right panel shows Today on the invite's date while this one is open. */
 function useInviteDay(p: MailReaderV4Props, info: MailInviteInfo | null) {
   const calendar = p.world.calendar;
+  const region = useTimeRegion();
+  const known = calendar.eventsKnown;
   const day =
-    info && calendar.connected ? inviteDayOf(info, calendar.eventsOn(info.startMs)) : null;
-  const dayKey = day ? `${day.key}:${day.events.length}:${info?.myStatus ?? ""}` : null;
+    info && calendar.connected
+      ? inviteDayOf(info, known ? calendar.eventsOn(info.startMs) : [], known, p.now())
+      : null;
+  const dayKey = day
+    ? `${day.key}:${day.events.length}:${known}:${info?.myStatus ?? ""}:${region.hour12}:${region.dateOrder}`
+    : null;
   const onInviteDay = p.onInviteDay;
   const dayRef = useRef(day);
   dayRef.current = day;
@@ -245,7 +264,7 @@ function useInviteDay(p: MailReaderV4Props, info: MailInviteInfo | null) {
 
 /** The event an invite overlaps on that day, by title. */
 function clashOf(world: V4ReaderWorld, info: MailInviteInfo | null): string | null {
-  if (!info || !world.calendar.connected) return null;
+  if (!info || !world.calendar.connected || !world.calendar.eventsKnown) return null;
   const hit = world.calendar
     .eventsOn(info.startMs)
     .find((e) => e.kind !== "invite" && overlaps(e, info));
@@ -313,6 +332,10 @@ type OpenProps = {
 function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
   const { engine } = p;
   const row = thread.row;
+  // "Always" on the images bar (W12): this sender's images load now and from now on.
+  const [allowed, setAllowed] = useState(false);
+  const senderAllowed = allowed || !!thread.imagesAllowed;
+  const setImageAllow = engine?.setImageAllow?.bind(engine);
   const nowMs = p.now();
   const files = useAttachmentFiles(engine, row.threadId, thread.messages);
   const self = useMemo(
@@ -367,7 +390,7 @@ function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
             images={(m) => ({
               policy: p.behavior.remoteImages,
               senderIsContact: p.contacts.has(m.from.email.toLowerCase()),
-              senderAllowed: !!thread.imagesAllowed,
+              senderAllowed,
               loadedForMessage: !!m.imagesProxied,
             })}
             trackerBlocking={p.behavior.trackerBlocking}
@@ -376,6 +399,15 @@ function ReaderOpen({ p, thread, near, invite, convo, inviteApi }: OpenProps) {
             newsletter={newsletter}
             proxied={proxied}
             onAction={(a, id) => p.onMessageAction(a, row.threadId, id)}
+            onAlwaysImages={
+              setImageAllow
+                ? (address) => {
+                    setAllowed(true);
+                    void setImageAllow(address, true).catch(() => setAllowed(false));
+                  }
+                : undefined
+            }
+            onMailto={p.onMailto}
             onRetryBody={
               readAhead ? () => void readAhead([row.threadId]).catch(() => {}) : undefined
             }
@@ -479,6 +511,7 @@ function InviteFor({ p, thread, invite, inviteApi, offline, nowMs }: LinesProps)
   const rsvp = p.engine?.rsvp?.bind(p.engine);
   const messageId = invite.messageId;
   const threadId = thread.row.threadId;
+  const remove = p.onRemoveFromCalendar;
   const answer = async (a: MailRsvp, scope: MailRsvpScope) => {
     if (!rsvp || !messageId) throw new Error("Answers aren't available here.");
     await rsvp(threadId, messageId, a, { scope });
@@ -492,7 +525,7 @@ function InviteFor({ p, thread, invite, inviteApi, offline, nowMs }: LinesProps)
       offline={offline}
       onAnswer={answer}
       onConnectCalendar={p.onConnectCalendar}
-      onRemoveFromCalendar={() => p.onRemoveFromCalendar(threadId)}
+      onRemoveFromCalendar={remove ? () => remove(threadId) : undefined}
       apiRef={inviteApi}
     />
   );

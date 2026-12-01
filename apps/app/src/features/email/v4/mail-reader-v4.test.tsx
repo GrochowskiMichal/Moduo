@@ -1,12 +1,23 @@
 // MV4-3: Mail v4's reader on the v4 fixture world (specs/mail-v4.md §3; AC19–AC26).
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
+import type { MailInviteInfo, MailMessage } from "@/lib/runtime.types.mail-engine";
+import { applyTimeRegion, EMPTY_TIME_REGION, resetTimeRegionForTests } from "@/lib/time-region";
 
 import { showMailPanel } from "../panels/side-panel";
+import { messageNonce } from "../reader/sanitize";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
@@ -14,9 +25,22 @@ import { OPEN_FETCH_MS } from "../testing/fake-engine-reader-v4";
 import { pinPlatform } from "../testing/platform";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
+import { EMAIL_IFRAME_LINK_MESSAGE } from "../utils/email-html";
 import { resetGroupedSendersForTest } from "./grouped-senders";
-import { inviteNote, inviteState, summaryText, toLineV4, v4StackItems } from "./reader-model";
+import { V4InviteBar } from "./invite-bar";
+import { V4Conversation } from "./reader-conversation";
+import {
+  inviteDay,
+  inviteNote,
+  inviteState,
+  inviteWhen,
+  messageWhen,
+  summaryText,
+  toLineV4,
+  v4StackItems,
+} from "./reader-model";
 import { resetSearchTabsForTest } from "./saved-tabs";
+import { useReaderWorld } from "./use-reader-extras";
 import { senderToPersonal } from "./use-v4-reader";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
@@ -36,7 +60,13 @@ beforeAll(() => {
     disconnect() {}
   } as never;
 });
+/** The frames' clock and order: 24-hour, day before month (Settings → Time & region). */
+const pinRegion = (
+  hourCycle: "h12" | "h23" = "h23",
+  dateOrder: "day_month" | "month_day" = "day_month",
+) => applyTimeRegion({ ...EMPTY_TIME_REGION, hourCycle, dateOrder }, null);
 beforeEach(() => {
+  pinRegion();
   window.localStorage.clear();
   Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1440 });
   resetGroupedSendersForTest();
@@ -44,6 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  resetTimeRegionForTests();
   window.localStorage.clear();
 });
 
@@ -144,6 +175,213 @@ describe("the reader's words", () => {
     expect(inviteNote(base, "updated", { nowMs: V4_NOW_MS, clash: null })).toBe(
       "Priya moved it one hour later",
     );
+  });
+
+  it("keeps the unread out of the fold: it ends before the earliest one (W6)", () => {
+    const m = (i: number) => ({ id: `m${i}` }) as never;
+    const all = Array.from({ length: 30 }, (_, i) => m(i));
+    const shape = (keep: string[]) =>
+      v4StackItems(all, false, new Set(keep)).map((x) =>
+        x.kind === "fold" ? `fold ${x.count}` : x.message.id,
+      );
+    expect(shape(["m20"])).toEqual([
+      "m0",
+      "fold 19",
+      ...Array.from({ length: 10 }, (_, i) => `m${20 + i}`),
+    ]);
+    expect(shape(["m28"])).toEqual(["m0", "fold 26", "m27", "m28", "m29"]);
+    // Too few left to fold: everything shows.
+    expect(shape(["m2"])).toHaveLength(30);
+  });
+
+  it("says times and dates as Time & region says, with the year when it isn't this one (W13)", () => {
+    const now = new Date(2026, 10, 27, 15, 0).getTime();
+    const at = (y: number, mo: number, d: number, h: number, mi = 0) =>
+      new Date(y, mo, d, h, mi).getTime();
+    pinRegion("h23", "day_month");
+    expect(messageWhen(at(2026, 10, 27, 14, 5), now)).toBe("14:05");
+    expect(messageWhen(at(2026, 10, 14, 9), now)).toBe("14 Nov");
+    expect(messageWhen(at(2025, 10, 14, 9), now)).toBe("14 Nov 2025");
+    expect(inviteWhen({ startMs: at(2026, 10, 27, 14), endMs: at(2026, 10, 27, 15) }, now)).toMatch(
+      /27 Nov, 14:00 – 15:00$/,
+    );
+    pinRegion("h12", "month_day");
+    expect(messageWhen(at(2026, 10, 27, 14, 5), now)).toMatch(/^2:05\sPM$/);
+    expect(messageWhen(at(2025, 10, 14, 9), now)).toBe("Nov 14, 2025");
+    expect(inviteDay(at(2026, 10, 27, 14), true, now)).toMatch(/Nov 27$/);
+    expect(inviteWhen({ startMs: at(2026, 10, 27, 14), endMs: at(2026, 10, 27, 15) }, now)).toMatch(
+      /Nov 27, 2:00\sPM – 3:00\sPM$/,
+    );
+  });
+});
+
+const message = (id: string, over: Partial<MailMessage> = {}): MailMessage =>
+  ({
+    id,
+    messageId: `<${id}@x.test>`,
+    from: { name: "Dana Whitfield", email: "dana@x.test" },
+    to: [{ name: "", email: "me@x.test" }],
+    cc: [],
+    dateMs: V4_NOW_MS - 3_600_000,
+    subject: "Q1",
+    snippet: `snippet ${id}`,
+    unread: false,
+    bodyState: "full",
+    html: null,
+    text: `text of ${id}`,
+    quoteOffset: null,
+    trackerCount: 0,
+    attachments: [],
+    listUnsubscribe: null,
+    hasInvite: false,
+    ...over,
+  }) as MailMessage;
+
+describe("the v4 conversation", () => {
+  const convo = (messages: MailMessage[], extra: Record<string, unknown> = {}) => (
+    <TooltipProvider>
+      <V4Conversation
+        threadId="t1"
+        messages={messages}
+        nowMs={V4_NOW_MS}
+        self={new Set(["me@x.test"])}
+        images={() => ({
+          policy: "block",
+          senderIsContact: false,
+          senderAllowed: false,
+          loadedForMessage: false,
+        })}
+        trackerBlocking
+        offline={false}
+        darkSurface={false}
+        newsletter={false}
+        proxied={false}
+        files={{}}
+        {...extra}
+      />
+    </TooltipProvider>
+  );
+  const opened = () =>
+    [...document.querySelectorAll("article[data-message-id]")].map((a) =>
+      a.getAttribute("data-message-id"),
+    );
+
+  it("unread messages stay open after opening marks them read (W6)", () => {
+    const unread = [message("a"), message("b", { unread: true }), message("c")];
+    const { rerender } = render(convo(unread));
+    expect(opened()).toEqual(["b", "c"]);
+    // Opening marks it read a moment later: it stays open.
+    rerender(convo(unread.map((m) => ({ ...m, unread: false }))));
+    expect(opened()).toEqual(["b", "c"]);
+  });
+
+  it("an unread message in a long conversation never hides in the fold (W6)", () => {
+    const many = Array.from({ length: 12 }, (_, i) => message(`m${i}`, { unread: i === 5 }));
+    render(convo(many));
+    expect(opened()).toEqual(["m5", "m11"]);
+    expect(screen.getByRole("button", { name: /4 earlier/ })).toBeTruthy();
+  });
+
+  it("a mailto: link in an email opens a new email with it filled in (E1)", () => {
+    const html = message("h", { html: `<p><a href="mailto:bob@x.test?subject=Hi">Bob</a></p>` });
+    const mailed: unknown[] = [];
+    render(convo([html], { onMailto: (p: unknown) => mailed.push(p) }));
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            type: EMAIL_IFRAME_LINK_MESSAGE,
+            nonce: messageNonce("h"),
+            href: "mailto:bob@x.test?subject=Hi",
+          },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(mailed).toEqual([
+      { to: ["bob@x.test"], cc: [], bcc: [], subject: "Hi", body: "", inReplyTo: null },
+    ]);
+  });
+
+  it("the images bar offers Always for this sender (W12)", () => {
+    const html = message("h", {
+      html: `<p>Hi</p><img src="https://cdn.x.test/hero.png" alt="hero">`,
+    });
+    const always: string[] = [];
+    render(convo([html], { onAlwaysImages: (a: string) => always.push(a) }));
+    fireEvent.click(screen.getByRole("button", { name: "Always load images from Dana Whitfield" }));
+    expect(always).toEqual(["dana@x.test"]);
+  });
+});
+
+describe("an invite's day (E6)", () => {
+  it("claims nothing about the day when Calendar wasn't read", () => {
+    const { result } = renderHook(() => useReaderWorld(V4_NOW_MS, true));
+    expect(result.current.calendar.connected).toBe(true);
+    expect(result.current.calendar.eventsKnown).toBe(false);
+  });
+
+  it("reads the day from Calendar's events when the page has them", () => {
+    const events = [
+      { title: "Harbour Bank review", startMs: V4_NOW_MS, endMs: V4_NOW_MS + 3_600_000 },
+      { title: "Tomorrow", startMs: V4_NOW_MS + 86_400_000, endMs: V4_NOW_MS + 90_000_000 },
+    ];
+    const { result } = renderHook(() => useReaderWorld(V4_NOW_MS, true, events));
+    expect(result.current.calendar.eventsKnown).toBe(true);
+    expect(result.current.calendar.eventsOn(V4_NOW_MS).map((e) => e.title)).toEqual([
+      "Harbour Bank review",
+    ]);
+  });
+});
+
+describe("the v4 invite bar", () => {
+  const info: MailInviteInfo = {
+    uid: "u",
+    method: "REQUEST",
+    summary: "Lumen kickoff",
+    startMs: V4_NOW_MS + 86_400_000,
+    endMs: V4_NOW_MS + 86_400_000 + 3_600_000,
+    location: "Google Meet",
+    organizer: { name: "Priya Raman", email: "p@x.test" },
+    canRsvp: true,
+  } as MailInviteInfo;
+
+  it("sends one answer at a time: the buttons wait until it settles (S16)", async () => {
+    let settle: () => void = () => {};
+    const calls: string[] = [];
+    const api: { current: { answer(a: "accept" | "maybe" | "decline"): boolean } | null } = {
+      current: null,
+    };
+    render(
+      <V4InviteBar
+        info={info}
+        nowMs={V4_NOW_MS}
+        calendar
+        clash={null}
+        offline={false}
+        onAnswer={(a) => {
+          calls.push(a);
+          return new Promise<void>((r) => {
+            settle = r;
+          });
+        }}
+        onConnectCalendar={() => {}}
+        apiRef={api}
+      />,
+    );
+    const accept = screen.getByRole("button", { name: /^Accept/ });
+    fireEvent.click(accept);
+    fireEvent.click(accept);
+    act(() => {
+      api.current?.answer("decline");
+    });
+    expect(calls).toEqual(["accept"]);
+    expect((screen.getByRole("button", { name: /^Maybe/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await act(async () => settle());
+    expect(calls).toEqual(["accept"]);
   });
 });
 
@@ -394,7 +632,7 @@ describe("Mail v4's reader", () => {
     [["inviteRecurring"], "recurring", /Every Thursday from 27 Nov/],
     [["inviteAnswered"], "answered", /You accepted on Mon 24 Nov.*Accepted.*Change/],
     [["inviteUpdated"], "updated", /Priya moved it one hour later.*Was accepted/],
-    [["inviteCancelled"], "cancelled", /Priya cancelled this event.*Remove from calendar/],
+    [["inviteCancelled"], "cancelled", /Priya cancelled this event/],
     [["invitePast"], "past", /This was last week/],
   ];
   for (const [scenario, state, text] of VARIANTS) {
@@ -404,6 +642,9 @@ describe("Mail v4's reader", () => {
       expect(bar.getAttribute("data-invite-state")).toBe(state);
       expect(bar.textContent).toMatch(text);
       if (state === "past") expect(within(bar).queryByRole("button")).toBeNull();
+      // Nothing can remove the event yet: no dead button (E9).
+      if (state === "cancelled")
+        expect(within(bar).queryByRole("button", { name: "Remove from calendar" })).toBeNull();
     });
   }
 
@@ -431,6 +672,27 @@ describe("Mail v4's reader", () => {
     expect(screen.getByRole("region", { name: "Invitation" }).textContent).toContain(
       "Sends to Priya when you're back online",
     );
+  });
+
+  it("⌘P prints the conversation alone, from a print layout, then takes it away (W14)", async () => {
+    const print = rs.spyOn(window, "print").mockImplementation(() => {});
+    try {
+      await mountV4([], "v4:t4");
+      key("p", { metaKey: true });
+      await settle();
+      const root = document.querySelector<HTMLElement>("body > [data-print-root]");
+      expect(root?.querySelector("[data-print-email='v4:t4']")).toBeTruthy();
+      expect(root?.textContent).toContain("Proposal for Q1 retainer");
+      expect(root?.querySelectorAll("section[aria-label^='Message from']").length).toBe(6);
+      expect(print).toHaveBeenCalledTimes(1);
+      act(() => {
+        window.dispatchEvent(new Event("afterprint"));
+      });
+      await settle();
+      expect(document.querySelector("[data-print-root]")).toBeNull();
+    } finally {
+      print.mockRestore();
+    }
   });
 
   it("v4's reader keys stay the browser's while v4 is off", async () => {

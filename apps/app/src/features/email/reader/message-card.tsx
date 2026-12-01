@@ -6,7 +6,7 @@
 // the invite card slot and, when the ⋯ menu asks, the raw source.
 
 import { Forward, Reply, ReplyAll } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { initialsOf } from "@/lib/initials";
 import type { MailAttachment, MailMessage } from "@/lib/runtime.types.mail-engine";
 
+import type { MailtoPrefill } from "../compose/mailto";
 import {
   EMAIL_IFRAME_HEIGHT_MESSAGE,
   EMAIL_IFRAME_SELECTION_MESSAGE,
@@ -21,6 +22,7 @@ import {
 } from "../utils/email-html";
 import { AttachmentStrip } from "./attachments";
 import { bodyIsPending, BodyPending } from "./body-pending";
+import { openEmailLink, useFrameLinks } from "./frame-links";
 import { recipientsOf, shortDay, toLine } from "./reader-format";
 import { buildReaderDoc, type ReaderImagesInput } from "./sanitize";
 import { TrackerBar } from "./tracker-bar";
@@ -69,7 +71,28 @@ export type MessageCardProps = {
 
 const senderName = (m: MailMessage) => m.from.name || m.from.email;
 
-export function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) {
+/** The last height each message's frame measured on screen (W14: print sizes its copy of
+ *  the frame from it, since a frame laid out only on paper can't measure itself). */
+const measured = new Map<string, number>();
+const MAX_MEASURED = 500;
+
+export function measuredFrameHeight(messageId: string): number | null {
+  return measured.get(messageId) ?? null;
+}
+
+function remember(messageId: string, h: number) {
+  measured.delete(messageId);
+  measured.set(messageId, h);
+  if (measured.size > MAX_MEASURED) {
+    const oldest = measured.keys().next().value;
+    if (oldest !== undefined) measured.delete(oldest);
+  }
+}
+
+export function useIframeHeight(
+  ref: React.RefObject<HTMLIFrameElement | null>,
+  messageId?: string,
+) {
   const [height, setHeight] = useState<number | null>(null);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -77,24 +100,28 @@ export function useIframeHeight(ref: React.RefObject<HTMLIFrameElement | null>) 
       const data = event.data as { type?: unknown; height?: unknown } | null;
       if (!data || data.type !== EMAIL_IFRAME_HEIGHT_MESSAGE) return;
       const h = data.height;
-      if (typeof h === "number" && Number.isFinite(h) && h > 0)
-        setHeight(Math.min(Math.ceil(h) + 2, IFRAME_MAX_PX));
+      if (typeof h === "number" && Number.isFinite(h) && h > 0) {
+        const px = Math.min(Math.ceil(h) + 2, IFRAME_MAX_PX);
+        if (messageId) remember(messageId, px);
+        setHeight(px);
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [ref]);
+  }, [ref, messageId]);
   return height;
 }
 
 /**
  * The text selected inside the frame (Mail v4's excerpt and quote), taken only from this
  * frame's window and under this document's nonce, and read as a capped plain string,
- * never more. "" when the frame's document changes or the frame goes.
+ * never more. "" when the frame's document changes or the frame goes; `left` when focus
+ * left the frame with the text still selected (E14).
  */
 export function useFrameSelection(
   ref: React.RefObject<HTMLIFrameElement | null>,
   doc: { nonce: string; srcDoc: string },
-  onSelection?: (text: string) => void,
+  onSelection?: (text: string, left?: boolean) => void,
 ) {
   const report = useRef(onSelection);
   report.current = onSelection;
@@ -104,10 +131,17 @@ export function useFrameSelection(
     if (!on || !srcDoc) return;
     const onMessage = (event: MessageEvent) => {
       if (!ref.current || event.source !== ref.current.contentWindow) return;
-      const data = event.data as { type?: unknown; nonce?: unknown; text?: unknown } | null;
+      const data = event.data as {
+        type?: unknown;
+        nonce?: unknown;
+        text?: unknown;
+        left?: unknown;
+      } | null;
       if (!data || data.type !== EMAIL_IFRAME_SELECTION_MESSAGE || data.nonce !== nonce) return;
       if (typeof data.text !== "string") return;
-      report.current?.(data.text.slice(0, EMAIL_SELECTION_MAX).replace(/\s+/g, " ").trim());
+      const text = data.text.slice(0, EMAIL_SELECTION_MAX).replace(/\s+/g, " ").trim();
+      if (data.left === true) report.current?.(text, true);
+      else report.current?.(text);
     };
     window.addEventListener("message", onMessage);
     return () => {
@@ -125,27 +159,40 @@ export function HtmlBody({
   onAlwaysImages,
   chrome = "bar",
   onSelection,
+  onMailto,
 }: Required<Pick<MessageCardProps, "message" | "images" | "trackerBlocking">> &
   Pick<MessageCardProps, "darkSurface" | "onAlwaysImages"> & {
     /** "bar": today's tracker bar above the mail. "colours" (Mail v4): the reader says
      *  what was blocked itself, so only the dark-mode colours toggle shows here. */
     chrome?: "bar" | "colours";
     /** Mail v4: the text selected inside the frame ("" when none). */
-    onSelection?: (text: string) => void;
+    onSelection?: (text: string, left?: boolean) => void;
+    /** A mailto: link in the mail opens a new email here; absent, the system's mail app. */
+    onMailto?: (prefill: MailtoPrefill) => void;
   }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const height = useIframeHeight(ref);
+  const height = useIframeHeight(ref, message.id);
   const [loadOnce, setLoadOnce] = useState(false);
   const [original, setOriginal] = useState(false);
   const dark = !!darkSurface && !original;
-  const doc = buildReaderDoc(
-    message.id,
-    message.html ?? "",
-    { ...images, loadedForMessage: images.loadedForMessage || loadOnce },
-    trackerBlocking,
-    dark,
+  // Built once per message, images state and surface (W24): the caller's `images` is a
+  // fresh object every render, and sanitizing is the reader's heaviest work.
+  const { policy, senderIsContact, senderAllowed } = images;
+  const loaded = images.loadedForMessage || loadOnce;
+  const html = message.html ?? "";
+  const doc = useMemo(
+    () =>
+      buildReaderDoc(
+        message.id,
+        html,
+        { policy, senderIsContact, senderAllowed, loadedForMessage: loaded },
+        trackerBlocking,
+        dark,
+      ),
+    [message.id, html, policy, senderIsContact, senderAllowed, loaded, trackerBlocking, dark],
   );
   useFrameSelection(ref, doc, onSelection);
+  useFrameLinks(ref, doc.nonce, (link) => openEmailLink(link, onMailto));
   return (
     <div className="flex flex-col gap-2">
       {chrome === "colours" ? (

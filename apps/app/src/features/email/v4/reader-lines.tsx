@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { MailEngine, MailThread } from "@/lib/runtime.types.mail-engine";
+import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
 import { runEngineUnsubscribe, unsubscribeMessage } from "../reader/engine-reader";
@@ -271,6 +272,9 @@ export function FinishedLine({
   onDone?: () => void;
   onOpenTask?: () => void;
 }) {
+  useTimeRegion();
+  const when = messageWhen(atMs, nowMs);
+  const today = new Date(atMs).toDateString() === new Date(nowMs).toDateString();
   return (
     <V4Banner
       tone="done"
@@ -291,7 +295,7 @@ export function FinishedLine({
         </>
       }
     >
-      <b className="font-semibold">{by} finished this</b> at {messageWhen(atMs, nowMs)}: “{task}”
+      <b className="font-semibold">{by} finished this</b> {today ? "at" : "on"} {when}: “{task}”
     </V4Banner>
   );
 }
