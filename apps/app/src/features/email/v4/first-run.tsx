@@ -8,7 +8,7 @@
 // "Connect when you're online." The right panel shows Today; the bar's New opens Connect.
 
 import { AlertCircle, Mail, WifiOff } from "lucide-react";
-import { useContext, useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,11 +41,13 @@ const PROVIDERS: { id: MailConnectProvider; label: string; who: string }[] = [
   { id: "custom", label: "Other (IMAP)", who: "The server" },
 ];
 
-/** "Google didn't let Moduo sign in: “Access blocked by your organisation's admin.”" */
+/** "Google didn't let Moduo sign in: “Access blocked by your organisation's admin.”";
+ *  a cancelled or unfinished sign-in, or a bare code, says only what happened (S6). */
 export function failureLine(f: FirstRunFailure): string {
   const who = PROVIDERS.find((p) => p.id === f.provider)?.who ?? "The provider";
   const reason = f.reason.trim();
   const copy = connectErrorCopy(reason);
+  if (copy.alone) return copy.message;
   // A code Moduo knows reads in its words; anything else is the provider's, quoted.
   if (copy.message !== reason) return `${who} didn't let Moduo sign in. ${copy.message}`;
   return reason
@@ -90,6 +92,7 @@ export function V4FirstRun({
   screener,
   onPick,
   onScreener,
+  onCancel,
 }: {
   failed: FirstRunFailure | null;
   offline: boolean;
@@ -98,6 +101,8 @@ export function V4FirstRun({
   screener: boolean;
   onPick: (provider: MailConnectProvider) => void;
   onScreener: (on: boolean) => void;
+  /** Stops waiting for the browser's sign-in (a closed tab never answers). */
+  onCancel?: () => void;
 }) {
   const screenerId = useId();
   return (
@@ -142,6 +147,11 @@ export function V4FirstRun({
           );
         })}
       </div>
+      {busy && onCancel ? (
+        <Button variant="ghost" size="sm" onClick={onCancel} className="text-muted-foreground">
+          Cancel
+        </Button>
+      ) : null}
       <div className="flex max-w-120 items-start gap-2 text-left text-sm text-foreground">
         <Checkbox
           id={screenerId}
@@ -206,6 +216,8 @@ export function V4FirstRunPage({
   const start = injected ?? runtimeStart;
   const [failed, setFailed] = useState<FirstRunFailure | null>(null);
   const [busy, setBusy] = useState<MailConnectProvider | null>(null);
+  /** The sign-in being waited for; a cancelled one's answer is ignored (S6). */
+  const attempt = useRef(0);
   const screener = useMailStore((s) => s.behavior.screener, store);
   const { userId } = useAuth();
   const pick = (provider: MailConnectProvider) => {
@@ -214,18 +226,25 @@ export function V4FirstRunPage({
       onConnect?.(provider);
       return;
     }
+    const mine = ++attempt.current;
     setBusy(provider);
     setFailed(null);
     void start(provider).then(
       () => {
-        setBusy(null);
+        if (attempt.current === mine) setBusy(null);
+        // An account that came in anyway (even after Cancel) still shows.
         void readAccounts(store);
       },
       (e: unknown) => {
+        if (attempt.current !== mine) return;
         setBusy(null);
         setFailed({ provider, reason: errText(e) });
       },
     );
+  };
+  const cancel = () => {
+    attempt.current += 1;
+    setBusy(null);
   };
   const setScreener = (on: boolean) => {
     const behavior = sanitizeMailBehavior({ ...store.getState().behavior, screener: on });
@@ -241,6 +260,7 @@ export function V4FirstRunPage({
       screener={screener}
       onPick={pick}
       onScreener={setScreener}
+      onCancel={cancel}
     />
   );
 }

@@ -10,7 +10,7 @@ import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 
 import { type MailPageV4, MailViewV4, type MailViewV4Props } from "./mail-view-v4";
-import { toV4Account } from "./model";
+import { sharedDepth, toV4Account } from "./model";
 import { MailPagesV4 } from "./pages-v4";
 
 const NOV_24 = new Date(2026, 10, 24, 9).getTime();
@@ -180,7 +180,9 @@ describe("Settings → Mail, Mail v4 (#settings-mail)", () => {
   it("agents can read email bodies: off by default, per account", () => {
     const { props } = setup({ accounts: [NW, { ...HOME, agentsReadBodies: true }] });
     expect(
-      screen.getByText("Northwind Studio is off: agents see senders and subjects only"),
+      screen.getByText(
+        "Northwind Studio is off: agents see senders, subjects and the short preview Moduo keeps for emails you linked",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("Home is on: agents can read the text of its emails")).toBeTruthy();
     const sw = screen.getByRole("switch", {
@@ -209,9 +211,44 @@ describe("Settings → Mail, Mail v4 (#settings-mail)", () => {
     expect(screen.getByText("Last year")).toBeTruthy();
   });
 
+  it("Out of office links each provider once (S10)", () => {
+    const { props } = setup({ accounts: [NW, HOME, account({ id: "acc-2", provider: "gmail" })] });
+    expect(screen.getAllByRole("button", { name: "Open Gmail settings" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Open iCloud Mail" }));
+    expect(props.onOpenUrl).toHaveBeenCalledWith("https://www.icloud.com/mail/");
+  });
+
+  it("History kept with accounts that differ: no segment on, and it says a choice sets all (S10)", () => {
+    setup({
+      computer: {
+        depth: null,
+        mixed: true,
+        depths: ["threeMonths", "twelveMonths", "twoYears", "everything"],
+        bytes: 3.2 * 1024 ** 3,
+        onDepth: () => {},
+        isDefault: false,
+        onDefault: () => {},
+      },
+    });
+    expect(screen.getByText("Differs by account, a choice here sets all, 3.2 GB")).toBeTruthy();
+    const group = screen.getByRole("radiogroup", { name: "History kept" });
+    expect(within(group).queryByRole("radio", { checked: true })).toBeNull();
+  });
+
   it("on the web (no computer part) On this computer is left out", () => {
     setup({ computer: null });
     expect(screen.queryByText("On this computer")).toBeNull();
+  });
+});
+
+describe("History kept across accounts (S10)", () => {
+  it("one depth when every account keeps the same, else mixed", () => {
+    expect(sharedDepth([NW, HOME])).toEqual({ depth: "twoYears", mixed: false });
+    expect(sharedDepth([NW, { ...HOME, historyDepth: "threeMonths" }])).toEqual({
+      depth: null,
+      mixed: true,
+    });
+    expect(sharedDepth([])).toEqual({ depth: null, mixed: false });
   });
 });
 
@@ -223,7 +260,10 @@ describe("2a:settings-reconnect and 2a:settings-noacct", () => {
     expect(screen.getByText("Needs reconnecting. Google signed Moduo out on 24 Nov.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(props.onReconnect).toHaveBeenCalledWith(NW.id);
-    expect(screen.getAllByRole("button", { name: /^Manage/ })).toHaveLength(1);
+    // Manage stays: Remove from this computer is behind it (S10).
+    expect(screen.getAllByRole("button", { name: /^Manage/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Manage Northwind Studio" }));
+    expect(props.onOpen).toHaveBeenCalledWith({ kind: "manage", accountId: NW.id });
   });
 
   it("no accounts: only the line and Connect an account", () => {
@@ -232,6 +272,18 @@ describe("2a:settings-reconnect and 2a:settings-noacct", () => {
     fireEvent.click(screen.getByRole("button", { name: "Connect an account" }));
     expect(props.onConnect).toHaveBeenCalled();
     expect(screen.queryByText("Display")).toBeNull();
+  });
+
+  it("on the web, no accounts: they live in the desktop app, no Connect (S19)", () => {
+    setup({ accounts: [], computer: null, web: true });
+    expect(screen.getByText("Mail accounts live in the desktop app.")).toBeTruthy();
+    expect(screen.queryByText("No accounts on this computer")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
+  });
+
+  it("on the web with accounts: no Connect another account (S19)", () => {
+    setup({ computer: null, web: true });
+    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
   });
 
   it("says nothing about accounts before they are read", () => {

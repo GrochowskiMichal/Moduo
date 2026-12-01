@@ -96,9 +96,21 @@ const KEPT: Record<string, string> = {
   everything: "All your mail",
 };
 
-/** "Last 2 years, 3.2 GB". */
-export function historyLine(depth: string | null, bytes: number | null): string {
-  const kept = (depth && KEPT[depth]) || null;
+/** The depth every account keeps; accounts that differ are `mixed` (no one depth). */
+export function sharedDepth(accounts: readonly Pick<MailAccount, "historyDepth">[]): {
+  depth: string | null;
+  mixed: boolean;
+} {
+  const depths = new Set(accounts.map((a) => a.historyDepth ?? null));
+  if (depths.size > 1) return { depth: null, mixed: true };
+  return { depth: accounts[0]?.historyDepth ?? null, mixed: false };
+}
+
+/** "Last 2 years, 3.2 GB"; accounts that differ: "Differs by account, a choice here sets all". */
+export function historyLine(depth: string | null, bytes: number | null, mixed = false): string {
+  const kept = mixed
+    ? "Differs by account, a choice here sets all"
+    : (depth && KEPT[depth]) || null;
   const size = bytes === null ? null : formatGb(bytes);
   return [kept, size].filter(Boolean).join(", ");
 }
@@ -138,6 +150,18 @@ export function autoBccLine(
   return parts.length ? parts.join(". ") : "None";
 }
 
+/** Out of office: one link per provider the accounts use, in the accounts' order. */
+export function outOfOfficeLinks(
+  accounts: readonly Pick<MailAccount, "provider">[],
+): { label: string; url: string }[] {
+  const out = new Map<string, { label: string; url: string }>();
+  for (const a of accounts) {
+    const link = outOfOfficeLink(a.provider);
+    if (link && !out.has(link.url)) out.set(link.url, link);
+  }
+  return [...out.values()];
+}
+
 /** Out of office: where the provider keeps automatic replies. */
 export function outOfOfficeLink(
   provider: string | undefined,
@@ -157,12 +181,13 @@ export function outOfOfficeLink(
   return null;
 }
 
-/** "Northwind Studio is off: agents see senders and subjects only". */
+/** "Northwind Studio is off: agents see senders, subjects and the short preview Moduo keeps
+ *  for emails you linked" (the MCP email tools return that stored preview). */
 export function agentsLine(a: Pick<MailAccount, "displayName" | "address">, on: boolean): string {
   const name = a.displayName || a.address;
   return on
     ? `${name} is on: agents can read the text of its emails`
-    : `${name} is off: agents see senders and subjects only`;
+    : `${name} is off: agents see senders, subjects and the short preview Moduo keeps for emails you linked`;
 }
 
 /** An account's state on its page, in its own words (never "Up to date" when it isn't). */

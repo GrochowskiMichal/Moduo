@@ -3,7 +3,7 @@
 // on the web there is no engine and it renders nothing and does nothing.
 // `/email` only renders from the store.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { showAppBadgeSource } from "@/lib/notices/app-badge";
 import { getRuntime } from "@/lib/runtime";
@@ -13,7 +13,7 @@ import type { MailEngine } from "@/lib/runtime.types.mail-engine";
 import { useAuth } from "../../../providers/auth-provider";
 import { startEmailSettingsMirror } from "../settings/mirror";
 import { type MailStore, mailStore } from "../store/mail-store";
-import { readMailV4 } from "../v4/flag";
+import { onMailV4, readMailV4 } from "../v4/flag";
 import {
   mailEngineMode,
   mailFixtureMessages,
@@ -112,6 +112,7 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
           // Mail v4 only: the click opens the conversation (flag off sends as before).
           m.notifyDesktop(title, body, readMailV4() ? id : undefined),
         ),
+      v4: readMailV4,
       ...deps,
     });
     live.current = controller;
@@ -121,9 +122,11 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
     return () => controller.stop();
   }, [resolved, store]);
   const { userId } = useAuth();
+  // The flag as `?mailv4=` flips it mid-session: the modes follow it on and off (S20).
+  const v4 = useSyncExternalStore(onMailV4, readMailV4, () => false);
   // Mail v4: each account's notification mode decides what notifies and the badge (MV4-12).
   useEffect(() => {
-    if (!resolved || !userId || !readMailV4()) return;
+    if (!resolved || !userId || !v4) return;
     let stop = () => {};
     let gone = false;
     void import("../v4/notify-modes").then((m) => {
@@ -134,7 +137,7 @@ export function MailEngineProvider({ engine, store = mailStore, deps }: MailEngi
       gone = true;
       stop();
     };
-  }, [resolved, store, userId]);
+  }, [resolved, store, userId, v4]);
   // The fixture's compose port, for the page to read beside the fixture engine.
   const fixtureCompose = fixture?.compose ?? null;
   useEffect(() => {

@@ -28,6 +28,7 @@ import { useRoving } from "../shell/roving";
 import { foldTabs, sameTab } from "../ui/mail-tabs";
 import type { GroupedRow } from "../views/newsletter-groups";
 import type { MailDisplay } from "./display";
+import { isCompanyDomain } from "./grouped-senders";
 import { keyText } from "./keys-platform";
 import { MAX_SEARCH_TABS } from "./saved-tabs";
 import type { V4TabDef } from "./use-v4-tabs";
@@ -316,6 +317,15 @@ export function V4Tabs({
                 {t.unread ? <DropdownMenuShortcut>{t.unread}</DropdownMenuShortcut> : null}
               </DropdownMenuItem>
             ))}
+            {/* A folded Newsletters tab's menu stays reachable from here (S9). */}
+            {onManageSubscriptions && folded.some((t) => t.tab.kind === "newsletters") ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onManageSubscriptions}>
+                  Manage subscriptions
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
@@ -379,7 +389,8 @@ export function V4GroupHeader({
             <Layers aria-hidden />
             Ungroup {group.name}
           </DropdownMenuItem>
-          {group.domain ? null : (
+          {/* Not for gmail.com and the like: a free-mail domain is everyone (G1). */}
+          {group.domain || !isCompanyDomain(group.email) ? null : (
             <DropdownMenuItem onSelect={onGroupDomain}>
               <Globe aria-hidden />
               Group the whole domain

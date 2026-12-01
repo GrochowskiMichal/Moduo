@@ -242,3 +242,18 @@ describe("the left panel's reconnect mark (Assumption 17)", () => {
     );
   });
 });
+
+describe("on the web (S19)", () => {
+  it("no mail engine on the web: accounts live in the desktop app, and nothing offers Connect", async () => {
+    render(
+      <TooltipProvider>
+        <SignedIn>
+          <MailSectionV4 />
+        </SignedIn>
+      </TooltipProvider>,
+    );
+    await tick();
+    expect(screen.getByText("Mail accounts live in the desktop app.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Connect/ })).toBeNull();
+  });
+});

@@ -107,23 +107,45 @@ export function notifiesFor(row: MailThreadRow, mode: MailNotifyMode): boolean {
   return mode === "priority" && row.priority;
 }
 
-/** The policy for these accounts: `inboxIds` maps each account to its Inbox mailbox. */
+/** A held row (New senders) that the account's badge would otherwise count. */
+function heldCounts(row: MailThreadRow, mode: MailNotifyMode): boolean {
+  if (!row.unread || row.snoozedUntilMs !== null || mode === "none") return false;
+  if (mode === "priority") return row.priority;
+  return mode === "all" || row.tab === "personal";
+}
+
+/**
+ * The policy for these accounts: `inboxIds` maps each account to its Inbox mailbox.
+ * `held` are the conversations the Screener holds in New senders (S22): the engine's
+ * counts include them, so the badge takes them out.
+ */
 export function notifyPolicy(
   accounts: readonly Pick<MailAccount, "id">[],
   inboxIds: Readonly<Record<string, string>>,
   modes: MailNotifyModes,
+  held: readonly MailThreadRow[] = [],
 ): MailNotifyPolicy {
   return {
     badge(counts) {
       if (!counts) return 0;
       let total = 0;
-      for (const a of accounts)
-        total += countFor(counts, a.id, inboxIds[a.id], notifyModeFor(modes, a.id));
+      for (const a of accounts) {
+        const mode = notifyModeFor(modes, a.id);
+        const own = countFor(counts, a.id, inboxIds[a.id], mode);
+        const out = held.filter((r) => r.accountId === a.id && heldCounts(r, mode)).length;
+        total += Math.max(0, own - out);
+      }
       return total;
     },
     notify: (row) => notifiesFor(row, notifyModeFor(modes, row.accountId)),
   };
 }
+
+const NEW_SENDERS = { kind: "new_senders" } as const;
+/** New senders read for the badge, at most. */
+const HELD_READ = 500;
+/** A new-mail check re-reads New senders when its copy is older than this. */
+const HELD_FRESH_MS = 1000;
 
 /**
  * Keeps the controller on the person's modes: re-made when a mode or the accounts
@@ -131,7 +153,7 @@ export function notifyPolicy(
  */
 export function followNotifyModes(a: {
   userId: string;
-  engine: Pick<MailEngine, "listMailboxes">;
+  engine: Pick<MailEngine, "listMailboxes" | "listThreads">;
   store: MailStore;
   controller: Pick<MailController, "setPolicy"> | null;
 }): () => void {
@@ -139,8 +161,38 @@ export function followNotifyModes(a: {
   let stopped = false;
   let accounts = store.getState().accounts;
   const inboxIds: Record<string, string> = {};
+  /** What the Screener holds in New senders (none while it is off). */
+  let held: readonly MailThreadRow[] = [];
+  let heldAt = 0;
+  const screening = () => store.getState().behavior.screener;
+  const readHeld = async (): Promise<readonly MailThreadRow[]> => {
+    if (!screening()) return [];
+    const page = await engine
+      .listThreads({ view: NEW_SENDERS, limit: HELD_READ })
+      .catch(() => null);
+    return page?.rows ?? held;
+  };
   const apply = () => {
-    if (!stopped) controller?.setPolicy(notifyPolicy(accounts, inboxIds, readNotifyModes(userId)));
+    if (stopped || !controller) return;
+    const policy = notifyPolicy(accounts, inboxIds, readNotifyModes(userId), held);
+    controller.setPolicy({
+      badge: policy.badge,
+      // New mail the Screener holds waits in New senders, unannounced (S22).
+      notify: async (row) => {
+        if (!policy.notify(row)) return false;
+        if (!screening()) return true;
+        // One read serves a burst (its rows are checked one after another).
+        if (Date.now() - heldAt > HELD_FRESH_MS) {
+          held = await readHeld();
+          heldAt = Date.now();
+        }
+        return !held.some((h) => h.threadId === row.threadId);
+      },
+    });
+  };
+  const refreshHeld = async () => {
+    held = await readHeld();
+    apply();
   };
   const readInboxes = async () => {
     for (const acc of accounts) {
@@ -152,11 +204,23 @@ export function followNotifyModes(a: {
     apply();
   };
   // Applied once each account's Inbox is known, so the badge never reads 0 first.
-  void readInboxes();
+  void readHeld().then((rows) => {
+    held = rows;
+    return readInboxes();
+  });
+  let version = store.getState().threadsVersion;
+  let screen = screening();
   const offStore = store.subscribe(() => {
-    const next = store.getState().accounts;
-    if (next === accounts) return;
-    accounts = next;
+    const s = store.getState();
+    // Mail moved (an Allow, a Block, new mail) or the Screener flipped: re-read what it holds.
+    if (s.threadsVersion !== version || s.behavior.screener !== screen) {
+      version = s.threadsVersion;
+      screen = s.behavior.screener;
+      heldAt = 0;
+      void refreshHeld();
+    }
+    if (s.accounts === accounts) return;
+    accounts = s.accounts;
     void readInboxes();
   });
   const offModes = subscribe(apply);

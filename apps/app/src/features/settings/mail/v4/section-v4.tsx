@@ -35,7 +35,7 @@ import { ungroupFor, useGroupedSenders } from "@/features/email/v4/grouped-sende
 import { setNotifyMode, useNotifyModes } from "@/features/email/v4/notify-modes";
 import { templatesFromItems } from "@/features/email/v4/templates";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
-import { getRuntime } from "@/lib/runtime";
+import { getRuntime, isTauriRuntime } from "@/lib/runtime";
 import type { EmailRuntime, EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailAccount } from "@/lib/runtime.types.mail-engine";
 import type { MailSettingsEngine, MailStorageStats } from "@/lib/runtime.types.mail-settings";
@@ -46,7 +46,7 @@ import type { ItemActions } from "../items-groups";
 import { gbToBytes, itemsOfKind, newItemId, nextPosition } from "../model";
 import { ruleApplyPort } from "../rule-apply-port";
 import { type MailComputerV4, type MailPageV4, MailViewV4 } from "./mail-view-v4";
-import { TODAY_DEPTHS, toV4Account } from "./model";
+import { sharedDepth, TODAY_DEPTHS, toV4Account } from "./model";
 import { type AccountPageActions, MailPagesV4 } from "./pages-v4";
 
 const EMPTY: EmailSettingsItem[] = [];
@@ -231,8 +231,11 @@ function computerProps(a: {
 }): MailComputerV4 | null {
   const { settings, setDepth, accounts, stats, after } = a;
   if (!settings) return null;
+  // Accounts that keep different depths read as mixed; a choice here sets every one.
+  const { depth, mixed } = sharedDepth(accounts);
   return {
-    depth: accounts[0]?.historyDepth ?? null,
+    depth,
+    mixed,
     depths: settings.historyDepths ?? TODAY_DEPTHS,
     bytes: stats.length ? stats.reduce((n, s) => n + s.mailBytes + s.attachmentBytes, 0) : null,
     onDepth: (depth) => {
@@ -373,6 +376,8 @@ export function MailSectionV4() {
           onOpen={setPage}
           onReconnect={reconnect}
           onConnect={() => setConnect({ reconnect: null })}
+          // The web has no mail engine: accounts are connected in the desktop app.
+          web={!engine && !isTauriRuntime() && !lab()}
           onOpenUrl={(url) => {
             const open = getRuntime()?.window.openExternalUrl;
             if (open) void open(url);

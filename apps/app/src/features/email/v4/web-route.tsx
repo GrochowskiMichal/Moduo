@@ -74,6 +74,7 @@ function RuntimeWebPage(props: DeepLink) {
     refs: email.tissueRefs,
     links: threadLinks.links,
     loading: email.loading || threadLinks.loading,
+    failed: email.failed ? "refs" : threadLinks.failed ? "links" : null,
     taskFor,
     completeTask,
   };

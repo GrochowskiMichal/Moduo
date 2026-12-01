@@ -2,23 +2,35 @@
 // Search opens it in the list's header. The query is read with the v4 grammar
 // (search/v4-query.ts) and run through the engine's search, streamed when the engine
 // can; its results replace the place's rows (the shell's list source), newest first.
-// A query of file filters only lists the files themselves (call 63 a). Esc gives back
-// the place and the selection you came from (`useV4SearchBinding`).
+// A query of file filters only lists the files themselves (call 63 a), on an engine
+// that reads files without side effects; elsewhere it lists the conversations with
+// files. Esc gives back the place and the selection you came from (`useV4SearchBinding`).
 
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 
 import { setModuleSearchOn } from "@/components/app/search-events";
 import type {
   MailAttachment,
+  MailCursor,
   MailEngine,
   MailMailbox,
   MailSearchQuery,
   MailThreadRow,
+  MailView,
 } from "@/lib/runtime.types.mail-engine";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
 
 import { openMailSearch } from "../search/open";
+import { isMailQueryEmpty } from "../search/query";
 import {
   parseV4Query,
   settledText,
@@ -26,11 +38,7 @@ import {
   type V4QueryContext,
 } from "../search/v4-query";
 import { type MailSelection, pickAll } from "../shell/selection";
-import {
-  type AttachmentEntry,
-  attachmentType,
-  collectAttachments,
-} from "../views/attachments-model";
+import { type AttachmentEntry, collectAttachments } from "../views/attachments-model";
 import { formatBytes } from "../views/format";
 import { isOutboxRowId } from "./outbox-model";
 import { readRecentSearches, rememberSearch } from "./recent-searches";
@@ -38,6 +46,9 @@ import { fileKind } from "./search-model";
 
 /** The most results a search lists; past it the line says "More than 2,000". */
 export const SEARCH_LIMIT = 2000;
+/** The desktop engine hands back at most this many (`mail_engine.rs` clamps the limit):
+ *  a search that comes back with exactly this many has more (S2). */
+export const ENGINE_SEARCH_CAP = 500;
 /** Past this many results they're grouped by month, with "Narrow with a date" (A). */
 export const SEARCH_LONG_FROM = 100;
 /** Conversations a Files search opens to list their files. */
@@ -66,8 +77,14 @@ export type V4Search = {
   loaded: boolean;
   /** The search has finished. */
   done: boolean;
-  /** More than `SEARCH_LIMIT` matched. */
+  /** More matched than the list holds (`SEARCH_LIMIT`, or the engine's own cap). */
   more: boolean;
+  /** `in:snoozed` with words, narrowed from a read the engine cut short: how many it
+   *  read (the line says "3 results among the newest 500"); null otherwise. */
+  narrowedFrom: number | null;
+  /** The search failed: "Couldn't search. Try again." with Retry (S11). */
+  failed: boolean;
+  retry(): void;
   /** A Files search's files, by row (`file:<n>`); null otherwise. */
   files: readonly AttachmentEntry[] | null;
   /** "Narrow with a date" opened the field: its first date is highlighted. */
@@ -95,10 +112,11 @@ function inPlace(rows: MailThreadRow[], place: MailSearchQuery["place"]): MailTh
   return rows;
 }
 
-/** A file the query's kinds and size ask for. */
-function fileFits(a: MailAttachment, q: MailSearchQuery): boolean {
+/** A file the query's kinds (any of them: `has:pdf has:image`) and size ask for. */
+export function fileFits(a: MailAttachment, q: MailSearchQuery): boolean {
+  const kinds = q.fileKinds ?? [];
   const kind = fileKind(a);
-  if (!(q.fileKinds ?? []).every((k) => k === kind)) return false;
+  if (kinds.length > 0 && !(kind && kinds.includes(kind))) return false;
   return !q.largerThanBytes || a.size > q.largerThanBytes;
 }
 
@@ -123,7 +141,33 @@ function fileRow(e: AttachmentEntry, i: number, accountId: string): MailThreadRo
   };
 }
 
-type Found = { key: string; rows: MailThreadRow[]; done: boolean };
+type Found = {
+  key: string;
+  rows: MailThreadRow[];
+  done: boolean;
+  /** The engine stopped at its own cap: more matched than it handed back. */
+  capped?: boolean;
+  failed?: boolean;
+};
+
+/** `in:snoozed` / `in:set-aside` and nothing else: the place itself, read whole. */
+function placeOnly(query: MailSearchQuery): MailView | null {
+  if (!query.place || !isMailQueryEmpty(query)) return null;
+  if (query.fileKinds?.length || query.largerThanBytes) return null;
+  return query.place === "snoozed" ? { kind: "snoozed" } : { kind: "set_aside" };
+}
+
+/** Every row in `view` (the scoped account's), up to one past what the list holds. */
+async function readPlace(engine: MailEngine, view: MailView, scope: string | null) {
+  const rows: MailThreadRow[] = [];
+  let after: MailCursor | null = null;
+  do {
+    const page = await engine.listThreads({ view, after, limit: 200 });
+    rows.push(...page.rows.filter((r) => !scope || r.accountId === scope));
+    after = page.next;
+  } while (after && rows.length <= SEARCH_LIMIT);
+  return rows;
+}
 
 /** The engine's matches for `key`, streamed when it can, re-read when mail changes. */
 function useFound(
@@ -134,21 +178,26 @@ function useFound(
   version: number,
 ) {
   const [found, setFound] = useState<Found | null>(null);
+  const [tries, retry] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     if (!engine || !key) return;
     let live = true;
     let cancel: (() => void) | undefined;
     const input = { query, limit: SEARCH_LIMIT + 1, accountId: scope };
     const take = (rows: MailThreadRow[], done: boolean) => {
-      if (live) setFound({ key, rows: newestFirst(rows), done });
+      if (!live) return;
+      const capped = rows.length === ENGINE_SEARCH_CAP;
+      setFound({ key, rows: newestFirst(rows), done, capped });
     };
+    const fail = () => {
+      if (live) setFound({ key, rows: [], done: true, failed: true });
+    };
+    const place = placeOnly(query);
     const timer = setTimeout(() => {
-      if (engine.searchStream) cancel = engine.searchStream(input, take);
-      else
-        void engine.search(input).then(
-          (rows) => take(rows, true),
-          () => take([], true),
-        );
+      // The place's own list, not search results narrowed after a capped read (S2).
+      if (place) void readPlace(engine, place, scope).then((rows) => take(rows, true), fail);
+      else if (engine.searchStream) cancel = engine.searchStream(input, take);
+      else void engine.search(input).then((rows) => take(rows, true), fail);
     }, DEBOUNCE_MS);
     return () => {
       live = false;
@@ -157,9 +206,17 @@ function useFound(
     };
     // The key stands for the query and the scope.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, key, version]);
-  return found;
+  }, [engine, key, version, tries]);
+  return { found, retry };
 }
+
+/**
+ * The engine can read a conversation's files without side effects. The desktop
+ * engine's `getThread` starts a body download and a re-search for each (E8/S3), so a
+ * Files search there lists the conversations with files instead, until it has a
+ * quiet read; the engines that filter by file kind (the lab's) list the files.
+ */
+export const readsFilesQuietly = (engine: MailEngine | null) => !!engine?.searchFilters?.fileKinds;
 
 /** A Files search's files: the matched conversations' attachments, newest first. */
 function useFiles(
@@ -210,10 +267,12 @@ function shownResults(a: {
   active: boolean;
   parsed: V4ParsedQuery;
   files: AttachmentEntry[] | null;
+  filesOnly: boolean;
 }) {
   const current = a.found && a.found.key === a.key ? a.found : null;
-  const matched = inPlace(current?.rows ?? a.found?.rows ?? [], a.parsed.query.place);
-  const filesOnly = a.parsed.filesOnly;
+  const raw = current?.rows ?? a.found?.rows ?? [];
+  const matched = inPlace(raw, a.parsed.query.place);
+  const filesOnly = a.filesOnly;
   const accountOf = new Map(matched.map((r) => [r.threadId, r.accountId]));
   const fileRows = (a.files ?? []).map((e, i) => fileRow(e, i, accountOf.get(e.threadId) ?? ""));
   const listed = filesOnly ? fileRows : matched.slice(0, SEARCH_LIMIT);
@@ -222,7 +281,9 @@ function shownResults(a: {
     rows: a.active ? listed : [],
     loaded: !!current && filesIn,
     done: !!current?.done && filesIn,
-    more: matched.length > SEARCH_LIMIT,
+    more: raw.length > SEARCH_LIMIT || !!current?.capped,
+    narrowedFrom: current?.capped && matched.length < raw.length ? raw.length : null,
+    failed: !!current?.failed,
     files: filesOnly ? a.files : null,
   };
 }
@@ -260,16 +321,21 @@ export function useV4Search(a: {
   const run = editing ? parseV4Query(settledText(text), ctx) : parsed;
   const active = a.enabled && open && !run.empty;
   const key = active ? JSON.stringify([run.query, a.scope]) : null;
-  const found = useFound(a.engine, key, run.query, a.scope, a.version);
-  const files = useFiles(a.engine, found, active && run.filesOnly, run.query);
+  const { found, retry } = useFound(a.engine, key, run.query, a.scope, a.version);
+  const filesOnly = run.filesOnly && readsFilesQuietly(a.engine);
+  const files = useFiles(a.engine, found, active && filesOnly, run.query);
 
-  // The bar's Search reads on while Mail's search is open.
+  // The bar's Search reads on while Mail's search is open; v4 switched off mid-session
+  // hands it back off (S20).
+  const wasEnabled = useRef(a.enabled);
   useEffect(() => {
     if (a.enabled) setModuleSearchOn(open);
+    else if (wasEnabled.current) setModuleSearchOn(false);
+    wasEnabled.current = a.enabled;
   }, [a.enabled, open]);
   useEffect(() => () => setModuleSearchOn(false), []);
 
-  const shown = shownResults({ found, key, active, parsed: run, files });
+  const shown = shownResults({ found, key, active, parsed: run, files, filesOnly });
 
   return {
     // Without an engine (Mail on the web) there is nothing to search here: ⌘K answers.
@@ -282,6 +348,7 @@ export function useV4Search(a: {
     active,
     ...shown,
     narrowing,
+    retry,
     recents: () => readRecentSearches(userId),
     start: (next) => {
       setOpen(true);

@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import { type GroupedSenders, NO_GROUPED_SENDERS } from "../views/newsletter-groups";
+import { companyKindFor } from "./panel-model";
 import { readPerson, writePerson } from "./person-key";
 
 const KEY = "moduo:mail:grouped-senders";
@@ -85,10 +86,14 @@ export function ungroupFor(userId: string | null, key: string): void {
   else set(userId, { ...g, senders: g.senders.filter((s) => s !== key) });
 }
 
+/** The address's domain is a company's, not a free mail provider's (gmail.com, …),
+ *  as "Your team" reads it (call 84): only those can be grouped whole (G1). */
+export const isCompanyDomain = (email: string) => companyKindFor(email, []) !== null;
+
 /** "Group the whole domain": the sender's group widens to everyone at its domain. */
 export function groupDomainFor(userId: string | null, email: string): void {
   const domain = email.trim().toLowerCase().split("@")[1];
-  if (!domain) return;
+  if (!domain || !isCompanyDomain(email)) return;
   const g = readGroupedSenders(userId);
   set(userId, {
     senders: g.senders.filter((s) => s.split("@")[1] !== domain),

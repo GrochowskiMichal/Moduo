@@ -3,6 +3,7 @@
 
 import type { MailAccount, MailAttachment } from "@/lib/runtime.types.mail-engine";
 
+import { v4Alternatives, type V4ParsedQuery } from "../search/v4-query";
 import { attachmentType } from "../views/attachments-model";
 import { itemThread, type V4Item } from "./list-model";
 
@@ -18,6 +19,14 @@ export function longLine(n: number, more: boolean): string {
   return more ? `More than ${fmt(n)} results, newest first` : `${fmt(n)} results, newest first`;
 }
 
+/** "3 results among the newest 500": a place's rows kept from a read cut short (S2). */
+export function narrowedLine(n: number, from: number): string {
+  return `${fmt(n)} ${n === 1 ? "result" : "results"} among the newest ${fmt(from)}`;
+}
+
+/** A search that failed: "Couldn't search. Try again." with Retry (S11). */
+export const SEARCH_FAILED_LINE = "Couldn't search. Try again.";
+
 /** "Searching… 2 so far" while results stream in. */
 export function streamingLine(n: number): string {
   return n > 0 ? `Searching… ${fmt(n)} so far` : "Searching…";
@@ -27,6 +36,7 @@ const HISTORY_WORDS: Record<string, string> = {
   threeMonths: "90 days",
   sixMonths: "6 months",
   twelveMonths: "12 months",
+  twoYears: "2 years",
 };
 
 /**
@@ -95,4 +105,58 @@ export function fileKind(a: Pick<MailAttachment, "mime" | "filename">): "pdf" | 
   const type = attachmentType(a);
   if (type === "pdfs") return "pdf";
   return type === "images" || IMAGE_EXT.test(a.filename) ? "image" : null;
+}
+
+const tokensOf = (q: string) => q.trim().split(/\s+/).filter(Boolean);
+const join = (parts: readonly { text: string }[]) => parts.map((p) => p.text).join(" ");
+
+/** The query spelled the other way ("harbour crops"), from v4's alternatives, if any. */
+function respelled(text: string, alts: readonly string[]): string | null {
+  const now = tokensOf(text);
+  for (const alt of alts) {
+    const next = tokensOf(alt);
+    if (next.length !== now.length) continue;
+    const changed = next.filter((t, i) => t !== now[i]);
+    const words = next.every(
+      (t, i) => t === now[i] || (!t.includes(":") && !now[i]!.includes(":")),
+    );
+    if (changed.length > 0 && words) return alt;
+  }
+  return null;
+}
+
+/**
+ * What to try when nothing matched (D12): only moves that can find more than
+ * nothing. The other spelling, then search everywhere (without its place), without
+ * the date, without the file filter, then a word dropped. At most three.
+ */
+export function broaderSearches(text: string, parsed: V4ParsedQuery, alternatives: string[]) {
+  const { parts } = parsed;
+  const out: string[] = [];
+  const spelled = respelled(text, alternatives);
+  if (spelled) out.push(spelled);
+  const without = (kind: string) =>
+    parts.some((p) => p.kind === kind) ? join(parts.filter((p) => p.kind !== kind)) : null;
+  for (const kind of ["place", "date", "file"]) {
+    const next = without(kind);
+    if (next !== null) out.push(next);
+  }
+  const words = parts.filter((p) => p.kind === "word" && !p.text.includes(":"));
+  if (words.length >= 2) {
+    out.push(join(parts.filter((p) => p !== words[0])));
+    out.push(join(parts.filter((p) => p !== words[words.length - 1])));
+  }
+  const now = text.trim().toLowerCase();
+  return [...new Set(out.map((q) => q.trim()))]
+    .filter((q) => q && q.toLowerCase() !== now)
+    .slice(0, 3);
+}
+
+/** The broadening alternatives for `text` (reads v4's spelling pairs). */
+export function noResultsAlternatives(
+  text: string,
+  parsed: V4ParsedQuery,
+  ctx: Parameters<typeof v4Alternatives>[1],
+): string[] {
+  return broaderSearches(text, parsed, v4Alternatives(text, ctx));
 }

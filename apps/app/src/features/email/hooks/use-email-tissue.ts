@@ -13,6 +13,8 @@ export type EmailTissue = {
   /** True only when every ref was read: loaded, not failed, under the read cap. Until
    *  then nobody can tell a new ref from an old one (so an Undo never removes one). */
   complete: boolean;
+  /** The read failed: the refs are unknown, not empty (the page says it couldn't load). */
+  failed: boolean;
   tissueRefs: EmailThreadRef[];
   snoozed: EmailThreadRef[];
   followUps: EmailThreadRef[];
@@ -25,6 +27,7 @@ export function useEmailTissue(
   const [tissueRefs, setTissueRefs] = useState<EmailThreadRef[]>([]);
   const [loading, setLoading] = useState(true);
   const [complete, setComplete] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!runtime || !workspaceId) {
@@ -34,6 +37,7 @@ export function useEmailTissue(
     let active = true;
     setLoading(true);
     setComplete(false);
+    setFailed(false);
     runtime.email
       .listModule(workspaceId)
       .then((bundle) => {
@@ -43,7 +47,8 @@ export function useEmailTissue(
         setComplete(refs.length < READ_CAPS.emailRefs);
       })
       .catch(() => {
-        /* tissue is best-effort: degrades to empty */
+        // Best-effort: the refs stay empty, and `failed` says they're unknown, not none.
+        if (active) setFailed(true);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -55,5 +60,5 @@ export function useEmailTissue(
 
   const snoozed = useMemo(() => tissueRefs.filter((r) => r.isSnoozed), [tissueRefs]);
   const followUps = useMemo(() => tissueRefs.filter(isAwaitingFollowUp), [tissueRefs]);
-  return { loading, complete, tissueRefs, snoozed, followUps };
+  return { loading, complete, failed, tissueRefs, snoozed, followUps };
 }

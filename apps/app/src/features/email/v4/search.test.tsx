@@ -164,12 +164,13 @@ describe("Mail's search (flag on)", () => {
     expect((field() as HTMLInputElement).value).toBe("from:ana last month ");
   });
 
-  it("finds nothing: says so and offers three alternatives that run", async () => {
+  it("finds nothing: says so and offers broader searches that run (D12)", async () => {
     await mount();
     await search("harbor crops");
     expect(screen.getByText("No results for “harbor crops”")).toBeTruthy();
     expect(screen.getByText("Try one of these:")).toBeTruthy();
-    const alts = ["harbour crops", "crops last month", "crops has:image"];
+    // Only moves that can find more than nothing: never a date or a file filter added.
+    const alts = ["harbour crops", "crops", "harbor"];
     for (const a of alts) screen.getByRole("button", { name: a });
     expect(screen.queryByRole("button", { name: /Save as search/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "harbour crops" }));
@@ -188,9 +189,10 @@ describe("Mail's search (flag on)", () => {
   it("offline: searches what's on this computer and names the partial history", async () => {
     await mount({ extra: ["offline"] });
     await search("from:ana has:pdf last month");
+    // The lab's Northwind keeps 2 years, so it is named too (S15).
     expect(
       screen.getByText(
-        "Offline. Searching what's on this computer. Mail older than 90 days on Home isn't here yet.",
+        "Offline. Searching what's on this computer. Mail older than 2 years on Northwind Studio and 90 days on Home isn't here yet.",
       ),
     ).toBeTruthy();
     expect(rows()).toHaveLength(4);

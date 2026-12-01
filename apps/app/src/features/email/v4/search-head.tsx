@@ -208,6 +208,8 @@ export function V4SearchHead({
     else search.setText(next);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // A key the input method is still composing (Japanese, Chinese…) is its own (S21).
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") move(e.key === "ArrowDown" ? 1 : -1);
     else if (e.key === "Enter") {
       const s = active !== null ? flat[active] : undefined;

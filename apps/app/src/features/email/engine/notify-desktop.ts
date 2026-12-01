@@ -2,10 +2,12 @@
 // first load (MV4-12, spec §15): a click opens that conversation in Mail. On the
 // desktop the notification plugin reports the click (`onAction`, "tap") with the
 // notification's id; the browser (the lab on the fixture engine) uses `Notification`
-// directly and only when it is already allowed, never asking.
+// directly and only when it is already allowed, never asking. During the person's
+// Quiet hours (Settings → Time & region) nothing is shown; the badge still counts.
 
 import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
 import { isTauriRuntime } from "@/lib/runtime";
+import { getTimeRegion, isQuietNow } from "@/lib/time-region";
 
 /** Opens the conversation in Mail (`/email?thread=`), from anywhere in the app. */
 export function openMailConversation(threadId: string): void {
@@ -49,6 +51,7 @@ function notifyBrowser(title: string, body: string, threadId?: string): void {
 }
 
 export async function notifyDesktop(title: string, body: string, threadId?: string) {
+  if (isQuietNow(getTimeRegion())) return;
   if (threadId && !isTauriRuntime()) return notifyBrowser(title, body, threadId);
   try {
     const notification = await import("@tauri-apps/plugin-notification");

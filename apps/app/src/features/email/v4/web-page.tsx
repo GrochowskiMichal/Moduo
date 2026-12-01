@@ -7,7 +7,7 @@
 // Everything here is what the links already carry (the ref's subject, sender, time and
 // line, and the linked items' names): the page never asks for a mail body.
 
-import { CalendarDays, CheckSquare, FileText, Globe, Link2, User } from "lucide-react";
+import { AlertCircle, CalendarDays, CheckSquare, FileText, Globe, Link2, User } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useHideBottomBarTools } from "@/components/app/bottom-bar-mode";
@@ -32,9 +32,12 @@ import { type V4TaskState, V4TaskView } from "./panel-work";
 /** What the web page reads: refs and their links, and the linked tasks from Tasks. */
 export type WebMailSource = {
   refs: readonly EmailThreadRef[];
-  /** Each ref's linked items; undefined while unknown (then every ref shows). */
+  /** Each ref's linked items; undefined while unknown (then every ref shows). After a
+   *  failed links read, a ref missing from it wasn't read: it shows too. */
   links: Readonly<Record<string, readonly WebLinkedEntity[]>> | undefined;
   loading: boolean;
+  /** A read failed: the refs ("refs") or some of their links ("links"). */
+  failed?: "refs" | "links" | null;
   taskFor: (taskId: string) => MailTaskDetail | null;
   /** Marks a Tasks task done or not; false when Tasks doesn't have it. */
   completeTask?: (taskId: string, done: boolean) => boolean;
@@ -59,10 +62,12 @@ const msOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : Number
 /** A row shows its first three links, then "+N" for the rest (the row's name reads all). */
 export const WEB_FLAGS_SHOWN = 3;
 
-/** The linked ones, newest first (every ref while the links are unknown). */
+/** The linked ones, newest first (every ref whose links weren't read, too). */
 export function linkedRefs(source: WebMailSource): EmailThreadRef[] {
+  const links = source.links;
+  const unread = (id: string) => source.failed === "links" && !(links && id in links);
   return [...source.refs]
-    .filter((r) => !source.links || (source.links[r.id]?.length ?? 0) > 0)
+    .filter((r) => !links || unread(r.id) || (links[r.id]?.length ?? 0) > 0)
     .sort((a, b) => (msOf(b.sentAt) || 0) - (msOf(a.sentAt) || 0));
 }
 
@@ -295,7 +300,7 @@ export function MailV4Web({
           <NavRow
             label="Linked conversations"
             icon={<Link2 aria-hidden />}
-            count={source.loading ? undefined : linked.length}
+            count={source.loading || source.failed ? undefined : linked.length}
             current
             onSelect={() => list.current?.focus()}
           />
@@ -317,7 +322,16 @@ export function MailV4Web({
             Your mail lives on your computer. Here: the conversations linked to your tasks, notes
             and contacts.
           </V4SystemLine>
-          <WebBody loading={source.loading} empty={linked.length === 0}>
+          {source.failed === "links" && !source.loading ? (
+            <V4SystemLine icon={<AlertCircle aria-hidden className="size-icon-sm shrink-0" />}>
+              Couldn't load what these conversations are linked to.
+            </V4SystemLine>
+          ) : null}
+          <WebBody
+            loading={source.loading}
+            failed={source.failed === "refs"}
+            empty={linked.length === 0}
+          >
             <div
               ref={list}
               role="listbox"
@@ -377,10 +391,13 @@ export function MailV4Web({
 
 function WebBody({
   loading,
+  failed,
   empty,
   children,
 }: {
   loading: boolean;
+  /** The refs couldn't be read: unknown, so never "No linked conversations yet". */
+  failed: boolean;
   empty: boolean;
   children: ReactNode;
 }) {
@@ -388,6 +405,17 @@ function WebBody({
     return (
       <div role="status" aria-label="Loading linked conversations">
         <V4SkeletonRows n={3} density="comfortable" />
+      </div>
+    );
+  if (failed && empty)
+    return (
+      <div
+        role="alert"
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-8 text-center"
+      >
+        <p className="max-w-md text-sm text-muted-foreground">
+          Couldn't load your linked conversations. Try again in a moment.
+        </p>
       </div>
     );
   if (empty)

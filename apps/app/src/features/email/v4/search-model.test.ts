@@ -5,9 +5,12 @@ import { describe, expect, it } from "@rstest/core";
 
 import type { MailAccount, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
+import { parseV4Query, type V4QueryContext } from "../search/v4-query";
+import { V4_NOW_MS } from "../testing/v4-fixture";
 import type { V4Item } from "./list-model";
 import {
   longLine,
+  noResultsAlternatives,
   offlineSearchLine,
   resultsLine,
   streamingLine,
@@ -61,5 +64,45 @@ describe("withMonthHeads", () => {
       "September 2025 1",
       "d",
     ]);
+  });
+});
+
+describe("history words (S15)", () => {
+  it("names a 2-year history", () => {
+    expect(offlineSearchLine([account("Home", "twoYears")])).toBe(
+      "Offline. Searching what's on this computer. Mail older than 2 years on Home isn't here yet.",
+    );
+  });
+});
+
+describe("no results: only broader searches (D12)", () => {
+  const ctx: V4QueryContext = {
+    nowMs: V4_NOW_MS,
+    weekStartsOn: 1,
+    dateOrder: "day_month",
+    mailboxes: [],
+    caps: { fileKinds: true, larger: true, setAside: true },
+  };
+  const alts = (text: string) => noResultsAlternatives(text, parseV4Query(text, ctx), ctx);
+
+  it("never narrows: no date or file filter added", () => {
+    const out = alts("harbor crops");
+    expect(out).toEqual(["harbour crops", "crops", "harbor"]);
+    for (const q of out) {
+      expect(q).not.toContain("last month");
+      expect(q).not.toContain("has:");
+    }
+  });
+
+  it("drops the place, the date and the file filter", () => {
+    expect(alts("crops in:sent last month has:pdf")).toEqual([
+      "crops last month has:pdf",
+      "crops in:sent has:pdf",
+      "crops in:sent last month",
+    ]);
+  });
+
+  it("a single word with nothing to drop offers nothing", () => {
+    expect(alts("crops")).toEqual([]);
   });
 });

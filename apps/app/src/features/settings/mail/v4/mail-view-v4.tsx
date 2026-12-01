@@ -33,7 +33,7 @@ import {
   LAYOUT_ITEMS,
   namesLine,
   needsReconnect,
-  outOfOfficeLink,
+  outOfOfficeLinks,
   plural,
   reconnectLine,
   signaturesLine,
@@ -49,7 +49,10 @@ export type MailDisplayPatch = Partial<Pick<MailBehavior, "layout" | "inbox" | "
 
 /** This computer's part: absent on the web, where mail isn't on the computer. */
 export type MailComputerV4 = {
+  /** The depth every account keeps (null when they differ or it isn't known). */
   depth: string | null;
+  /** The accounts keep different depths: no segment is on, and a choice sets all. */
+  mixed?: boolean;
   /** The depths the engine keeps; the others' segments are off. */
   depths: readonly string[];
   bytes: number | null;
@@ -80,6 +83,8 @@ export type MailViewV4Props = {
   onReconnect: (accountId: string) => void;
   onConnect: () => void;
   onOpenUrl: (url: string) => void;
+  /** Mail on the web: accounts are connected in the desktop app, so no Connect here. */
+  web?: boolean;
 };
 
 const MODE_ITEMS = MAIL_NOTIFY_MODES.map((m) => ({ value: m, label: NOTIFY_MODE_LABEL[m] }));
@@ -116,11 +121,15 @@ function AccountsGroupV4(p: MailViewV4Props) {
     return (
       <PrefGroup label="Accounts">
         <div className="flex flex-col items-center gap-2 py-4">
-          <span className="text-sm text-muted-foreground">No accounts on this computer</span>
-          <Button size="sm" onClick={p.onConnect}>
-            <Plus aria-hidden />
-            Connect an account
-          </Button>
+          <span className="text-sm text-muted-foreground">
+            {p.web ? "Mail accounts live in the desktop app." : "No accounts on this computer"}
+          </span>
+          {p.web ? null : (
+            <Button size="sm" onClick={p.onConnect}>
+              <Plus aria-hidden />
+              Connect an account
+            </Button>
+          )}
         </div>
       </PrefGroup>
     );
@@ -148,26 +157,30 @@ function AccountsGroupV4(p: MailViewV4Props) {
                 )
               }
             >
-              {broken ? (
-                <Button size="sm" onClick={() => p.onReconnect(a.id)}>
-                  Reconnect
-                </Button>
-              ) : (
+              {/* A signed-out account keeps Manage: Remove from this computer is there. */}
+              <span className="flex items-center gap-2">
+                {broken ? (
+                  <Button size="sm" onClick={() => p.onReconnect(a.id)}>
+                    Reconnect
+                  </Button>
+                ) : null}
                 <Edit
                   label={`Manage ${name}`}
                   onClick={() => p.onOpen({ kind: "manage", accountId: a.id })}
                 >
                   Manage
                 </Edit>
-              )}
+              </span>
             </PrefRow>
           );
         })}
       </PrefGroup>
-      <Button size="sm" variant="outline" className="self-start" onClick={p.onConnect}>
-        <Plus aria-hidden />
-        Connect another account
-      </Button>
+      {p.web ? null : (
+        <Button size="sm" variant="outline" className="self-start" onClick={p.onConnect}>
+          <Plus aria-hidden />
+          Connect another account
+        </Button>
+      )}
     </div>
   );
 }
@@ -315,8 +328,13 @@ function ComputerGroup(p: MailViewV4Props) {
   const items = HISTORY_ITEMS.map((h) => ({ ...h, disabled: !c.depths.includes(h.value) }));
   return (
     <PrefGroup label="On this computer">
-      <PrefRow title="History kept" description={historyLine(c.depth, c.bytes)}>
-        <Segments label="History kept" value={c.depth ?? ""} items={items} onChange={c.onDepth} />
+      <PrefRow title="History kept" description={historyLine(c.depth, c.bytes, c.mixed)}>
+        <Segments
+          label="History kept"
+          value={c.mixed ? "" : (c.depth ?? "")}
+          items={items}
+          onChange={c.onDepth}
+        />
       </PrefRow>
       <PrefRow title="Default mail app" description="Open mailto: links in Moduo">
         <Switch
@@ -344,15 +362,24 @@ function ComputerGroup(p: MailViewV4Props) {
 }
 
 function OutOfOfficeGroup(p: MailViewV4Props) {
-  const link = outOfOfficeLink(p.accounts[0]?.provider);
+  const links = outOfOfficeLinks(p.accounts);
   return (
     <PrefGroup label="Out of office">
       <PrefRow title="Set it with your provider" description="Moduo doesn't send automatic replies">
-        {link ? (
-          <Button size="sm" variant="outline" onClick={() => p.onOpenUrl(link.url)}>
-            {link.label}
-            <ExternalLink aria-hidden />
-          </Button>
+        {links.length > 0 ? (
+          <span className="flex flex-wrap items-center justify-end gap-2">
+            {links.map((link) => (
+              <Button
+                key={link.url}
+                size="sm"
+                variant="outline"
+                onClick={() => p.onOpenUrl(link.url)}
+              >
+                {link.label}
+                <ExternalLink aria-hidden />
+              </Button>
+            ))}
+          </span>
         ) : null}
       </PrefRow>
     </PrefGroup>

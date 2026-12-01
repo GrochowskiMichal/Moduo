@@ -7,7 +7,8 @@
 // list as today) and Saved searches. Archived, Deleted and Spam sit in the
 // pinned footer, as Tasks' Archived and Recently deleted do, with Recently seen
 // (MV4-9) at its far end. Folders you made can be renamed and deleted from their
-// menu (folder-menu.tsx). Subscriptions opens from the Newsletters tab's menu and
+// menu (folder-menu.tsx); a saved search's menu makes it a tab, renames or deletes
+// it (frame inbox-savedb). Subscriptions opens from the Newsletters tab's menu and
 // Attachments is search's Files filter (call 63 a), so neither is a place here.
 
 import {
@@ -26,6 +27,8 @@ import {
   type LucideIcon,
   OctagonAlert,
   PanelTop,
+  PanelTopOpen,
+  Pencil,
   Reply,
   Send,
   Trash2,
@@ -36,7 +39,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { SidebarFooter, type SidebarFooterItem } from "@/components/app/sidebar-footer";
 import type { LabelColor } from "@/components/tag-colors";
 import { Button } from "@/components/ui/button";
-import { NavRow, NavRowDot, NavSectionHeader } from "@/components/ui/nav-row";
+import { type MenuKit, NavRow, NavRowDot, NavSectionHeader } from "@/components/ui/nav-row";
 import { Progress } from "@/components/ui/progress";
 import { mailViewKey } from "@/lib/runtime.types";
 import type {
@@ -45,14 +48,18 @@ import type {
   MailMailbox,
   MailView,
 } from "@/lib/runtime.types.mail-engine";
+import { undoToast } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
+import { addSavedSearch, deleteSavedSearch, renameSavedSearch } from "../hooks/use-saved-searches";
 import type { SavedSearch } from "../search/palette";
 import { useRoving } from "../shell/roving";
+import { mailStore } from "../store/mail-store";
+import { useMailStore } from "../store/use-mail-store";
 import { drafts } from "../ui/mail-rail";
-import { railAccounts, type RailViewCounts } from "../ui/rail-counts";
+import { RAIL_COUNT_READ, railAccounts, railCount, type RailViewCounts } from "../ui/rail-counts";
 import { folderLabel, type FolderOps, useFolderMenu } from "./folder-menu";
-import { useSearchTabs } from "./saved-tabs";
+import { forgetSearchTab, MAX_SEARCH_TABS, setSearchTab, useSearchTabs } from "./saved-tabs";
 
 const INBOX: MailView = { kind: "unified", role: "inbox" };
 const DRAFTS: MailView = { kind: "unified", role: "drafts" };
@@ -90,6 +97,9 @@ export type MailLeftPanelProps = {
   outboxFailed?: number;
   /** An account that needs reconnecting offers Reconnect under its row (MV4-12a). */
   onReconnect?: (accountId: string) => void;
+  /** The Inbox shows Tabs: a saved search's menu offers Make a tab (default: the
+   *  app's mail store says so). */
+  inboxTabs?: boolean;
 } & FolderOps;
 
 /**
@@ -111,10 +121,25 @@ function placeCounts(p: {
   const inbox = p.counts?.byViewKey[mailViewKey(INBOX)] ?? 0;
   const due = none ? 0 : (p.c.followupsDue ?? 0);
   const pending = syncing ? <CountSkeleton /> : undefined;
+  const n = (count: number | undefined) => (hidden ? undefined : count);
   return {
     /** Saved searches hide while loading and at first run. */
     hideSaved: p.loading || p.accounts.length === 0,
-    n: (count: number | undefined) => (hidden ? undefined : count),
+    n,
+    /** A smart place's count, read at most RAIL_COUNT_READ rows: past it, "99+" (L12). */
+    smart: (count: number | undefined, mark?: ReactNode) => {
+      const shown = n(count);
+      if (shown === undefined || shown < RAIL_COUNT_READ) return { count: shown, indicator: mark };
+      return {
+        count: undefined,
+        indicator: (
+          <>
+            {mark}
+            <ManyCount n={shown} />
+          </>
+        ),
+      };
+    },
     inbox,
     inboxLabel: hidden ? undefined : `${inbox} unread`,
     draftCount: drafts(p.counts, p.mailboxes),
@@ -151,10 +176,12 @@ export function MailLeftPanel({
   outboxFailed = 0,
   onRenameFolder,
   onDeleteFolder,
+  inboxTabs,
 }: MailLeftPanelProps) {
   const currentKey = mailViewKey(current);
   // A saved search shown as an Inbox tab carries the tab mark (MV4-2, 6 a).
   const tabbedSearches = new Set(useSearchTabs(savedSearches).map((s) => s.id));
+  const storeTabs = useMailStore((s) => s.behavior.inbox === "tabs", mailStore);
   // One Tab stop with arrows inside, as Mail's rail has been (specs/mail-improve.md §6).
   const body = useRef<HTMLDivElement>(null);
   const roving = useRoving(body, { axis: "vertical" });
@@ -168,7 +195,7 @@ export function MailLeftPanel({
     active: currentKey === mailViewKey(view),
     onSelect: () => onSelect(view),
   });
-  const { hideSaved, n, inbox, inboxLabel, draftCount, pending, followMark } = placeCounts({
+  const { hideSaved, n, smart, inbox, inboxLabel, draftCount, pending, followMark } = placeCounts({
     loading,
     accounts,
     counts,
@@ -198,8 +225,7 @@ export function MailLeftPanel({
             <NavRow
               label="New senders"
               icon={<UserPlus aria-hidden />}
-              count={n(c.newSenders)}
-              indicator={pending}
+              {...smart(c.newSenders, pending)}
               {...place({ kind: "new_senders" })}
             />
           ) : null}
@@ -207,23 +233,20 @@ export function MailLeftPanel({
             <NavRow
               label="Set aside"
               icon={<Archive aria-hidden />}
-              count={n(c.setAside)}
-              indicator={pending}
+              {...smart(c.setAside, pending)}
               {...place({ kind: "set_aside" })}
             />
           ) : null}
           <NavRow
             label="Snoozed"
             icon={<Clock aria-hidden />}
-            count={n(c.snoozed)}
-            indicator={pending}
+            {...smart(c.snoozed, pending)}
             {...place({ kind: "snoozed" })}
           />
           <NavRow
             label="Follow-ups"
             icon={<Reply aria-hidden />}
-            count={n(c.followups)}
-            indicator={followMark}
+            {...smart(c.followups, followMark)}
             {...place({ kind: "followups" })}
           />
           <NavRow
@@ -280,6 +303,7 @@ export function MailLeftPanel({
             <SavedSearches
               searches={savedSearches}
               tabbed={tabbedSearches}
+              inboxTabs={inboxTabs ?? storeTabs}
               onOpenSearch={onOpenSearch}
             />
           )}
@@ -301,7 +325,16 @@ export function MailLeftPanel({
   );
 }
 
-/** Follow-ups that came due: the amber dot, read out as "N due". */
+/** A count past what the rail reads: "99+" where the number goes (L12). */
+function ManyCount({ n }: { n: number }) {
+  return (
+    <span data-count-many className="font-sans text-xs text-muted-foreground tabular-nums">
+      <span aria-hidden>{railCount(n)}</span>
+      <span className="sr-only">, more than {RAIL_COUNT_READ - 1}</span>
+    </span>
+  );
+}
+
 /** A count still on its way: a skeleton where the number goes (§1 States). */
 function CountSkeleton() {
   // A span (not Skeleton's div): it sits inside the account row's button too.
@@ -314,6 +347,7 @@ function CountSkeleton() {
   );
 }
 
+/** Follow-ups that came due: the amber dot, read out as "N due". */
 function DueDot({ due }: { due: number }) {
   return (
     <span data-slot="rail-due-dot" className="flex items-center">
@@ -574,14 +608,52 @@ function ReconnectLine({
   );
 }
 
+/** Deletes a saved search (its tab goes with it), with Undo putting it back. */
+function deleteSearch(s: SavedSearch, tab: boolean) {
+  deleteSavedSearch(s);
+  forgetSearchTab(s.id);
+  undoToast(`Deleted the search ${s.name}`, {
+    onUndo: () => void addSavedSearch(s.query, s.position, s.name, tab),
+  });
+}
+
+/** A saved search's menu (frame inbox-savedb): Make a tab, Rename, Delete search. */
+function savedMenu(s: SavedSearch, a: { tab: boolean; inboxTabs: boolean; used: number }) {
+  const full = a.used >= MAX_SEARCH_TABS;
+  return (kit: MenuKit) => (
+    <>
+      {/* Only while the Inbox shows Tabs, and not for a search that is one already. */}
+      {a.inboxTabs && !a.tab ? (
+        <kit.Item disabled={full} onSelect={() => setSearchTab(s, true)}>
+          <PanelTopOpen aria-hidden />
+          <span className="flex-1">Make a tab</span>
+          <span className="text-2xs text-subtle-foreground">
+            {a.used} of {MAX_SEARCH_TABS} used
+          </span>
+        </kit.Item>
+      ) : null}
+      <kit.Item onSelect={kit.rename}>
+        <Pencil aria-hidden />
+        Rename
+      </kit.Item>
+      <kit.Item variant="destructive" onSelect={() => deleteSearch(s, a.tab)}>
+        <Trash2 aria-hidden />
+        Delete search
+      </kit.Item>
+    </>
+  );
+}
+
 /** Saved searches: each opens Mail's search on its query; one shown as a tab says so. */
 function SavedSearches({
   searches,
   tabbed,
+  inboxTabs,
   onOpenSearch,
 }: {
   searches: readonly SavedSearch[];
   tabbed: ReadonlySet<string>;
+  inboxTabs: boolean;
   onOpenSearch?: (query: string) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -592,22 +664,28 @@ function SavedSearches({
   return (
     <section aria-label="Saved searches" className="mt-2 flex flex-col gap-px">
       <NavSectionHeader label="Saved searches" />
-      {shown.map((s) => (
-        <NavRow
-          key={s.id}
-          label={s.name}
-          icon={<Funnel aria-hidden />}
-          onSelect={() => onOpenSearch?.(s.query)}
-          indicator={
-            tabbed.has(s.id) ? (
-              <span title="Shown as a tab" className="flex text-muted-foreground">
-                <PanelTop aria-hidden className="size-icon-sm" />
-                <span className="sr-only">, shown as a tab</span>
-              </span>
-            ) : undefined
-          }
-        />
-      ))}
+      {shown.map((s) => {
+        const tab = tabbed.has(s.id);
+        return (
+          <NavRow
+            key={s.id}
+            label={s.name}
+            icon={<Funnel aria-hidden />}
+            onSelect={() => onOpenSearch?.(s.query)}
+            menuLabel={`${s.name} options`}
+            menu={savedMenu(s, { tab, inboxTabs, used: tabbed.size })}
+            onRename={(name) => renameSavedSearch(s, name, tab)}
+            indicator={
+              tab ? (
+                <span title="Shown as a tab" className="flex text-muted-foreground">
+                  <PanelTop aria-hidden className="size-icon-sm" />
+                  <span className="sr-only">, shown as a tab</span>
+                </span>
+              ) : undefined
+            }
+          />
+        );
+      })}
       {folded ? (
         <NavRow
           label={`${searches.length - SAVED_SHOWN_FOLDED} more`}

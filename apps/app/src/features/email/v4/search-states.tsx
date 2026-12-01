@@ -4,7 +4,7 @@
 // Files search's file rows (Space previews the selected file, ↵ opens its conversation).
 // `v4SearchSlot` hands the centre its header, line and body.
 
-import { Eye, FileText, Image as ImageIcon, Search, WifiOff } from "lucide-react";
+import { AlertCircle, Eye, FileText, Image as ImageIcon, Search, WifiOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ import type { MailDensity } from "../engine/behavior";
 import { addSavedSearch } from "../hooks/use-saved-searches";
 import { AttachmentPreviewDialog } from "../reader/attachments";
 import { isSavedSearch, type SavedSearch } from "../search/palette";
-import { v4Alternatives } from "../search/v4-query";
 import { formatRowTime } from "../ui/mail-row-model";
 import type { AttachmentEntry } from "../views/attachments-model";
 import type { V4Item } from "./list-model";
@@ -26,8 +25,11 @@ import { V4SearchHead } from "./search-head";
 import {
   fileKind,
   longLine,
+  narrowedLine,
+  noResultsAlternatives,
   offlineSearchLine,
   resultsLine,
+  SEARCH_FAILED_LINE,
   streamingLine,
   withMonthHeads,
 } from "./search-model";
@@ -249,10 +251,30 @@ function fromName(a: SlotArgs): string | null {
 
 const searchIcon = <Search aria-hidden className={lineIcon} />;
 
+/** "Couldn't search. Try again." with Retry, in place of "No results" (S11). */
+export function V4SearchFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      data-search-failed
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-muted-foreground"
+    >
+      <p className="flex items-center gap-2 text-sm text-foreground">
+        <AlertCircle aria-hidden className={lineIcon} />
+        {SEARCH_FAILED_LINE}
+      </p>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 /** The line under the field: offline, streaming, files, long or the count. */
 function slotLine(a: SlotArgs): ReactNode {
   const s = a.binding.search;
   const n = s.rows.length;
+  if (s.failed) return null;
   const shown = a.scope ? a.accounts.filter((x) => x.id === a.scope) : a.accounts;
   if (shown.length > 0 && shown.every((x) => x.syncState === "offline"))
     return (
@@ -263,7 +285,8 @@ function slotLine(a: SlotArgs): ReactNode {
   if (!s.done)
     return (
       <V4SystemLine icon={searchIcon}>
-        <span aria-busy="true">{streamingLine(n)}</span>
+        {/* Only this query's rows count, never the last one's still on screen (S12). */}
+        <span aria-busy="true">{streamingLine(s.loaded ? n : 0)}</span>
       </V4SystemLine>
     );
   if (s.files)
@@ -272,7 +295,10 @@ function slotLine(a: SlotArgs): ReactNode {
         Space previews the selected file
       </V4SystemLine>
     ) : null;
-  if (n > SEARCH_LONG_FROM) return <LongLine search={s} n={n} />;
+  // A read the engine cut short never reads as exact, however few it kept (S2).
+  if (s.narrowedFrom !== null && n > 0)
+    return <V4SystemLine icon={searchIcon}>{narrowedLine(n, s.narrowedFrom)}</V4SystemLine>;
+  if (n > SEARCH_LONG_FROM || s.more) return <LongLine search={s} n={n} />;
   return n > 0 ? (
     <V4SystemLine icon={searchIcon}>{resultsLine(n, fromName(a))}</V4SystemLine>
   ) : null;
@@ -306,11 +332,12 @@ function slotBody(a: SlotArgs): ReactNode | null {
   const { binding } = a;
   const s = binding.search;
   const n = s.rows.length;
+  if (s.failed) return <V4SearchFailed onRetry={s.retry} />;
   if (s.done && n === 0)
     return (
       <V4SearchEmpty
         text={s.text}
-        alternatives={v4Alternatives(s.text, s.ctx)}
+        alternatives={noResultsAlternatives(s.text, s.parsed, s.ctx)}
         onPick={(q) => binding.open(q)}
       />
     );

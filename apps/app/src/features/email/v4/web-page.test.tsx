@@ -11,7 +11,7 @@ import type { MailEngine } from "@/lib/runtime.types.mail-engine";
 
 import { mailStore } from "../store/mail-store";
 import { v4WebWorld } from "../testing/v4-web-world";
-import { MailV4Web, type WebMailSource } from "./web-page";
+import { linkedRefs, MailV4Web, type WebMailSource } from "./web-page";
 
 const tick = () => act(async () => await new Promise((r) => setTimeout(r, 0)));
 
@@ -181,5 +181,31 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     await mount();
     expect(rows()).toHaveLength(3);
     expect(touched).toEqual([]);
+  });
+});
+
+// S7, S18: a ref whose links weren't read still shows; a failed read says it couldn't load.
+describe("Mail v4 on the web when a read fails (S7, S18)", () => {
+  it("after a failed links read, a ref whose links weren't read is kept, not hidden", () => {
+    const src = source();
+    const unread = { ...src.refs[0]!, id: "web:unread", subject: "Links not read" };
+    const links = { ...src.links, "web:plain": [] };
+    const ids = linkedRefs({ ...src, links, refs: [...src.refs, unread], failed: "links" }).map(
+      (r) => r.id,
+    );
+    expect(ids).toContain("web:unread");
+    expect(ids).not.toContain("web:plain");
+  });
+
+  it("the refs couldn't be read: says so, never 'No linked conversations yet'", async () => {
+    await mount(source({ refs: [], links: undefined, failed: "refs" }));
+    screen.getByText("Couldn't load your linked conversations. Try again in a moment.");
+    expect(screen.queryByText("No linked conversations yet")).toBeNull();
+  });
+
+  it("the links couldn't be read: every conversation shows, under a line that says so", async () => {
+    await mount(source({ links: undefined, failed: "links" }));
+    screen.getByText("Couldn't load what these conversations are linked to.");
+    expect(rows()).toHaveLength(4);
   });
 });

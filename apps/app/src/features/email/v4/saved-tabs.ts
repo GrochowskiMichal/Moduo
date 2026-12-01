@@ -3,11 +3,13 @@
 // Undo in the toast putting it back in place. Stored on the search's own Settings
 // item (`saved_search`, its open value gains `tab`), so it follows the person; a lab
 // scenario's searches are kept in memory only (never written to Settings). One
-// store for the tab strip and the left panel's tab mark.
+// store for the tab strip and the left panel's tab mark, kept for the signed-in
+// person only (S5): the next person in the same app session starts clean.
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { getRuntime } from "@/lib/runtime";
+import { useAuth } from "@/providers/auth-provider";
 
 import { type SavedSearch, savedSearchValue } from "../search/palette";
 
@@ -21,6 +23,9 @@ export const savedIdOf = (customTabId: string | null | undefined) =>
 
 /** Each saved search's tab flag as this device last set it (overrides the stored one). */
 let overrides: ReadonlyMap<string, boolean> = new Map();
+/** Whose flags (and tab Undo) these are. */
+let owner: string | null = null;
+const NO_FLAGS: ReadonlyMap<string, boolean> = new Map();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -30,6 +35,15 @@ function emit() {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+/** Makes `who` the person the flags are kept for; another person's go. */
+function claim(who: string | null) {
+  if (owner === who) return;
+  owner = who;
+  overrides = new Map();
+  tabUndo = null;
+  emit();
 }
 
 /** Sets one search's tab flag here and, for a real search, on its Settings item. */
@@ -72,18 +86,25 @@ export function undoTabRemoval(): boolean {
 
 /** Forgets this device's flags (tests). */
 export function resetSearchTabsForTest(): void {
+  owner = null;
   overrides = new Map();
   tabUndo = null;
   emit();
 }
 
+/** A deleted search's flag goes with it. */
+export function forgetSearchTab(savedId: string): void {
+  if (!overrides.has(savedId)) return;
+  overrides = new Map([...overrides].filter(([id]) => id !== savedId));
+  emit();
+}
+
 /** The saved searches shown as tabs, in the left panel's order, capped at six. */
 export function useSearchTabs(saved: readonly SavedSearch[]): SavedSearch[] {
-  const map = useSyncExternalStore(
-    subscribe,
-    () => overrides,
-    () => overrides,
-  );
+  const { userId } = useAuth();
+  const read = () => (owner === userId ? overrides : NO_FLAGS);
+  const map = useSyncExternalStore(subscribe, read, read);
+  useEffect(() => claim(userId), [userId]);
   // A search deleted elsewhere drops its flag here too.
   useEffect(() => {
     const live = new Set(saved.map((s) => s.id));
