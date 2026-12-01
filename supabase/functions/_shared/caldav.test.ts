@@ -131,6 +131,7 @@ describe("the CalDAV descriptor and its guards", () => {
     expect(calendarBoundToServer(u("https://caldav.icloud.com/"), u("https://p42-caldav.icloud.com/1/calendars/home/"))).toBe(true);
     expect(calendarBoundToServer(u("https://dav.example.com/"), u("https://evil.example.net/c/"))).toBe(false);
     expect(calendarBoundToServer(u("https://dav.example.com/"), u("https://other.example.com/c/"))).toBe(false);
+    expect(calendarBoundToServer(u("https://dav.example.com/"), u("https://dav.example.com:8443/c/"))).toBe(false);
   });
 });
 
@@ -150,6 +151,17 @@ describe("caldavResources · a calendar-query REPORT against the server", () => 
     const server = fakeServer({ password: "other" });
     const err = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(CaldavAuthFailed);
+  });
+
+  it("throws on a 200 that isn't a multistatus (a maintenance page), never an empty calendar", async () => {
+    const page = (async () => new Response("<html>back soon</html>", { status: 200 })) as unknown as typeof fetch;
+    const server = fakeServer();
+    const wrapped = (async (input: string | URL | Request, init?: RequestInit) => {
+      const res = await server.fetch(input, init);
+      return res.status === 207 ? page(input, init) : res;
+    }) as typeof fetch;
+    await expect(caldavResources(DESC, "s3cret", RANGE, { fetch: wrapped })).rejects.toThrow();
+    await expect(caldavBusy(DESC, "s3cret", { ...RANGE, zone: "UTC" }, { fetch: wrapped })).rejects.toThrow();
   });
 
   it("throws on a server error, never an empty calendar", async () => {
@@ -186,6 +198,21 @@ describe("caldavBusy · the live busy read", () => {
       ["2030-03-06T23:00:00.000Z", "2030-03-07T23:00:00.000Z"],
       ["2030-03-12T09:00:00.000Z", "2030-03-12T10:00:00.000Z"],
     ]);
+  });
+
+  it("reads a floating time (no zone) as the host's wall clock", async () => {
+    const floating = [
+      "BEGIN:VEVENT",
+      "UID:float-1",
+      "DTSTAMP:20300101T000000Z",
+      "DTSTART:20300305T090000",
+      "DTEND:20300305T100000",
+      "SUMMARY:Floating",
+      "END:VEVENT",
+    ].join("\r\n");
+    const server = fakeServer({ resources: [{ href: "/f.ics", ics: vcal(floating) }] });
+    const busy = await caldavBusy(DESC, "s3cret", { ...RANGE, zone: "America/Los_Angeles" }, { fetch: server.fetch });
+    expect(busy).toEqual([{ start: "2030-03-05T17:00:00.000Z", end: "2030-03-05T18:00:00.000Z" }]);
   });
 
   it("throws when a resource doesn't parse: an unreadable calendar is never free", async () => {

@@ -22,7 +22,7 @@ import {
   type ServerSyncDeps,
 } from "../_shared/calendar-server-sync.ts";
 import type { FeedWindow } from "../_shared/calendar-feed.ts";
-import { googleAccountFeed, listGoogleCalendars } from "../_shared/google-calendar.ts";
+import { googleAccountFeed, googleUserEmail, listGoogleCalendars } from "../_shared/google-calendar.ts";
 import { googleAccessOutcome, googleClients } from "../_shared/google-token.ts";
 import {
   type MicrosoftClient,
@@ -92,6 +92,10 @@ async function readGoogle(db: SupabaseClient, account: ClaimedAccount, window: F
     return { kind: "revoked" };
   }
   if (outcome.kind !== "ok") throw new Error("google_unavailable");
+  // A token saved before account keys may be another login's: never sync this one with it.
+  if (!row.account_key && (await googleUserEmail(outcome.accessToken))?.toLowerCase() !== ref.email) {
+    return { kind: "skipped", reason: "no_server_token" };
+  }
   const calendars = ref.calendarId ? [{ id: ref.calendarId }] : await listGoogleCalendars(outcome.accessToken);
   const answer = await googleAccountFeed({
     accessToken: outcome.accessToken,
@@ -132,11 +136,12 @@ async function readCaldav(db: SupabaseClient, account: ClaimedAccount, window: F
     const resources = await caldavResources(desc, password, window);
     return { kind: "ok", answer: { kind: "snapshot", resources } };
   } catch (err) {
-    if (!(err instanceof CaldavAuthFailed)) throw err;
+    if (!(err instanceof CaldavAuthFailed) || err.status !== 401) throw err;
     // The server's copy is wrong (the password changed): drop it, so the
-    // booking link editor asks again. The desktop's keychain copy may still
-    // work, so the account itself isn't marked reauth.
-    await db.from("user_integrations").delete().eq("id", row.id);
+    // booking link editor asks again, unless the host stored a new one since.
+    // The desktop's keychain copy may still work, so the account itself isn't
+    // marked reauth.
+    await db.from("user_integrations").delete().eq("id", row.id).eq("refresh_token_enc", row.refresh_token_enc);
     return { kind: "skipped", reason: "caldav_password_refused" };
   }
 }

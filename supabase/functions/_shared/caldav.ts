@@ -26,7 +26,8 @@ type Opts = { fetch?: typeof fetch; signal?: AbortSignal };
 
 /** The server refused the username and password (401/403): the host gives it again. */
 export class CaldavAuthFailed extends Error {
-  constructor() {
+  /** 401 says the password is wrong; a 403 may only refuse this calendar. */
+  constructor(readonly status: number) {
     super("caldav_auth_failed");
     this.name = "CaldavAuthFailed";
   }
@@ -88,8 +89,9 @@ export function secureCaldavUrl(raw: string): URL | null {
   return url;
 }
 
-/** The calendar lives on the server's own host (or iCloud's partitions of it). */
+/** The calendar lives on the server's own host and port (or iCloud's partitions of it). */
 export function calendarBoundToServer(server: URL, calendar: URL): boolean {
+  if (server.port !== calendar.port) return false;
   const s = server.hostname.toLowerCase();
   const c = calendar.hostname.toLowerCase();
   if (s === c) return true;
@@ -141,7 +143,7 @@ async function davRequest(
       url = redirectTarget(server, url, res.headers.get("location"));
       continue;
     }
-    return { status: res.status, text: await answerText(res), url };
+    return { status: res.status, text: await answerText(res, method === "REPORT"), url };
   }
   throw new Error("caldav_too_many_redirects");
 }
@@ -153,12 +155,19 @@ function redirectTarget(server: URL, from: URL, location: string | null): URL {
   return target;
 }
 
-/** A DAV answer's body; a refusal throws (CaldavAuthFailed for the password). */
-async function answerText(res: Response): Promise<string> {
-  if (res.status === 401 || res.status === 403) throw new CaldavAuthFailed();
+/**
+ * A DAV answer's body; a refusal throws (CaldavAuthFailed for the password). A
+ * REPORT must answer a 207 multistatus: a 200 maintenance or portal page would
+ * otherwise read as an empty calendar, all free, and its mirror deleted.
+ */
+async function answerText(res: Response, multistatus: boolean): Promise<string> {
+  if (res.status === 401 || res.status === 403) throw new CaldavAuthFailed(res.status);
   const text = await res.text();
   if (res.status !== 207 && (res.status < 200 || res.status >= 300)) {
     throw new Error(`caldav_report_failed:${res.status}`);
+  }
+  if (multistatus && (res.status !== 207 || !/<(?:[\w-]+:)?multistatus[\s>]/.test(text))) {
+    throw new Error(`caldav_not_multistatus:${res.status}`);
   }
   return text;
 }
@@ -253,7 +262,8 @@ export async function caldavBusy(
   opts: Opts = {},
 ): Promise<Busy[]> {
   const resources = await caldavResources(desc, password, range, opts);
-  const snapshot = mapIcsSnapshot(resources, range);
+  // A floating time (no zone) is the host's wall clock, as on their device.
+  const snapshot = mapIcsSnapshot(resources, { ...range, floatingZone: range.zone });
   if (!snapshot.complete) throw new Error("caldav_unparseable_resource");
   const out: Busy[] = [];
   for (const event of snapshot.events) {

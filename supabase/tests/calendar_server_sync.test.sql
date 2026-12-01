@@ -117,6 +117,15 @@ BEGIN
   PERFORM test.ok((SELECT status FROM public.calendar_accounts WHERE id = test.id('AC2')) = 'reauth',
     'a refused sign-in marks the account reauth');
 
+  -- Reconnecting the last calendar on a server to another username forgets the old password.
+  INSERT INTO public.user_integrations (user_id, provider, account_key, access_token_enc, refresh_token_enc)
+  VALUES (test.id('O')::text, 'caldav', 'https://other.example.com/|robin', '', 'enc');
+  UPDATE public.calendar_accounts
+     SET sync_token = '{"kind":"caldav","serverUrl":"https://other.example.com/","username":"kim","calendarUrl":"https://other.example.com/c/","calendarName":"Other"}'
+   WHERE id = test.id('AX');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.user_integrations WHERE provider = 'caldav' AND account_key = 'https://other.example.com/|robin'),
+    'a calendar moved to another username forgets the old password');
+
   -- Removing a CalDAV calendar forgets its password once no calendar uses it.
   UPDATE public.calendar_accounts SET deleted_at = now() WHERE id = test.id('AC');
   PERFORM test.ok(EXISTS (SELECT 1 FROM public.user_integrations WHERE provider = 'caldav' AND user_id = test.id('O')::text),

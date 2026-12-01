@@ -13,6 +13,7 @@ import {
   type LiveAccount,
   type LiveBusySource,
   LiveBusyCache,
+  cachedLiveRead,
   LIVE_CACHE_TTL_MS,
   LIVE_READ_TIMEOUT_MS,
   liveCacheKey,
@@ -277,6 +278,23 @@ describe("the per-host cache", () => {
     expect(cache.get("k")).toBe(value);
     now += 2;
     expect(cache.get("k")).toBeUndefined();
+  });
+
+  it("serves a page load from a warm read, but a booking always reads again", async () => {
+    const cache = new LiveBusyCache();
+    let reads = 0;
+    const read = async () => {
+      reads += 1;
+      return { covered: new Set([`read-${reads}`]), busy: [] };
+    };
+    await cachedLiveRead(cache, "k", false, read);
+    const page = await cachedLiveRead(cache, "k", false, read);
+    expect(reads).toBe(1);
+    expect([...page.covered]).toEqual(["read-1"]);
+    const booking = await cachedLiveRead(cache, "k", true, read);
+    expect(reads).toBe(2);
+    expect([...booking.covered]).toEqual(["read-2"]);
+    expect([...(await cachedLiveRead(cache, "k", false, read)).covered]).toEqual(["read-2"]);
   });
 
   it("holds a bounded number of hosts, dropping the oldest", () => {

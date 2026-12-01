@@ -117,7 +117,7 @@ export function planServerMirror(
   provider: string,
   answer: FeedAnswer | SnapshotAnswer,
   mirrored: MirroredRef[],
-  _zone: string | null,
+  zone: string | null,
   range?: FeedWindow,
 ): Omit<ServerMirrorPlan, "expectedCursor"> {
   let events: CalendarMirrorEventInput[];
@@ -127,7 +127,8 @@ export function planServerMirror(
   let cursor: string | null | undefined;
   if (isSnapshot(answer)) {
     if (!range) throw new Error("calendar_sync_no_window");
-    const snapshot = mapIcsSnapshot(answer.resources, range);
+    // A floating time is the owner's wall clock (the app reads it in the viewer's).
+    const snapshot = mapIcsSnapshot(answer.resources, { ...range, floatingZone: zone });
     events = snapshot.events;
     keep = snapshot.keep;
     scopes = snapshot.complete ? [{ calendarId: null, ...range }] : [];
@@ -148,9 +149,32 @@ export function planServerMirror(
   };
 }
 
-/** The UTC midnight nearest an instant (an all-day row's day, whatever zone wrote it). */
-function nearestUtcMidnight(ms: number): number {
-  return Math.round(ms / DAY) * DAY;
+/** The YYYY-MM-DD an instant falls on in `zone`. */
+function dayInZone(ms: number, zone: string): number | null {
+  try {
+    const ymd = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+      new Date(ms),
+    );
+    const [y, m, d] = ymd.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The UTC midnight of the day an all-day row's start names, whatever zone
+ * wrote it. With the owner's zone, the day it falls on there (zones run from
+ * UTC−12 to UTC+14, so the nearest midnight alone is wrong east of +12);
+ * without one, the nearest midnight.
+ */
+function rowDay(ms: number, zone: string | null): number {
+  const near = Math.round(ms / DAY) * DAY;
+  if (!zone) return near;
+  const day = dayInZone(ms + 1, zone);
+  // The writer's zone may differ a little from the saved one: only trust it when
+  // the offset it implies is a real zone's.
+  return day !== null && ms - day >= -14 * 3_600_000 && ms - day <= 12 * 3_600_000 ? day : near;
 }
 
 /** The day the mapper's local midnight names (the mapper uses this runtime's zone). */
@@ -182,8 +206,8 @@ export function anchorAllDay(
     const end = localDay(event.endsAt);
     const row = stored.get(event.externalEventId);
     if (row && Number.isFinite(Date.parse(row.startsAt)) && Number.isFinite(Date.parse(row.endsAt))) {
-      const startOffset = Date.parse(row.startsAt) - nearestUtcMidnight(Date.parse(row.startsAt));
-      const endOffset = Date.parse(row.endsAt) - nearestUtcMidnight(Date.parse(row.endsAt));
+      const startOffset = Date.parse(row.startsAt) - rowDay(Date.parse(row.startsAt), zone);
+      const endOffset = Date.parse(row.endsAt) - rowDay(Date.parse(row.endsAt), zone);
       return { ...event, startsAt: dayAt(start, startOffset), endsAt: dayAt(end, endOffset) };
     }
     if (!zone) return { ...event, startsAt: dayAt(start, 0), endsAt: dayAt(end, 0) };

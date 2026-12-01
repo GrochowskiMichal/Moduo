@@ -86,6 +86,26 @@ export class LiveBusyCache {
   }
 }
 
+/**
+ * The host's live read through the cache: a page load may take a read under a
+ * minute old; a booking (`fresh`) always reads again, right before it commits,
+ * and leaves its read for the next page load.
+ */
+export async function cachedLiveRead(
+  cache: LiveBusyCache,
+  key: string,
+  fresh: boolean,
+  read: () => Promise<LiveRead>,
+): Promise<LiveRead> {
+  if (!fresh) {
+    const hit = cache.get(key);
+    if (hit) return hit;
+  }
+  const value = await read();
+  cache.set(key, value);
+  return value;
+}
+
 /** A source's read, abandoned (and its requests aborted) past the timeout. */
 async function boundedRead(
   source: LiveBusySource,

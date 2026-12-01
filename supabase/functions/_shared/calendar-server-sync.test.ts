@@ -173,6 +173,13 @@ describe("planServerMirror · CalDAV, a snapshot of the window", () => {
     expect(plan.cursor).toBeUndefined();
   });
 
+  it("reads a floating time in the owner's zone, as their device does", () => {
+    const floating = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//t//EN", "BEGIN:VEVENT", "UID:f1", "DTSTAMP:20300101T000000Z",
+      "DTSTART:20300306T090000", "DTEND:20300306T100000", "SUMMARY:x", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    const plan = planServerMirror("caldav", caldavAnswer([{ ics: floating }]), [], "America/Los_Angeles", range);
+    expect(plan.events[0].startsAt).toBe("2030-03-06T17:00:00.000Z");
+  });
+
   it("infers nothing when a resource didn't parse", () => {
     const mirrored = [{ externalEventId: "old", calendarId: DAV, startsAt: "2030-03-06T09:00:00Z", endsAt: "2030-03-06T10:00:00Z" }];
     const plan = planServerMirror(
@@ -212,6 +219,15 @@ describe("anchorAllDay · an all-day event keeps the zone its mirror row was wri
     const stored = [{ externalEventId: "d1", calendarId: CAL, startsAt: "2030-03-04T23:00:00.000Z", endsAt: "2030-03-05T23:00:00.000Z" }];
     const [event] = anchorAllDay(allDay("d1", "2030-03-07", "2030-03-09"), stored, "UTC");
     expect([event.startsAt, event.endsAt]).toEqual(["2030-03-06T23:00:00.000Z", "2030-03-08T23:00:00.000Z"]);
+  });
+
+  it("keeps a day east of UTC+12 (Auckland in summer, Kiritimati) on its own day", () => {
+    const auckland = [{ externalEventId: "d1", calendarId: CAL, startsAt: "2027-01-14T11:00:00.000Z", endsAt: "2027-01-15T11:00:00.000Z" }];
+    const [nz] = anchorAllDay(allDay("d1", "2027-01-15", "2027-01-16"), auckland, "Pacific/Auckland");
+    expect([nz.startsAt, nz.endsAt]).toEqual(["2027-01-14T11:00:00.000Z", "2027-01-15T11:00:00.000Z"]);
+    const kiri = [{ externalEventId: "d1", calendarId: CAL, startsAt: "2027-01-14T10:00:00.000Z", endsAt: "2027-01-15T10:00:00.000Z" }];
+    const [k] = anchorAllDay(allDay("d1", "2027-01-16", "2027-01-17"), kiri, "Pacific/Kiritimati");
+    expect([k.startsAt, k.endsAt]).toEqual(["2027-01-15T10:00:00.000Z", "2027-01-16T10:00:00.000Z"]);
   });
 
   it("writes a new one at midnight in the owner's saved zone", () => {

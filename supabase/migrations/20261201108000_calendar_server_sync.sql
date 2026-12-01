@@ -90,7 +90,8 @@ AS $$
 DECLARE
   v_ids uuid[];
 BEGIN
-  -- Row locks only (no write to calendar_accounts): two runs never take one account.
+  -- Row locks only (no write to calendar_accounts). Two overlapping runs can
+  -- rarely take one account: the cursor check makes the second write superseded.
   SELECT array_agg(d.id) INTO v_ids FROM (
     SELECT a.id
       FROM public.calendar_accounts a
@@ -193,6 +194,7 @@ BEGIN
   UPDATE public.calendar_accounts SET
     provider_cursor = CASE WHEN p_keep_cursor THEN provider_cursor
                            WHEN length(p_cursor) <= 262144 THEN NULLIF(p_cursor, '') END,
+    -- As calendar_op_mirror_events itself does: a sync that read the provider clears a reauth.
     status = 'ok',
     last_error = NULL,
     last_sync_at = now(),
@@ -257,8 +259,9 @@ $$;
 REVOKE ALL ON FUNCTION public.calendar_sync__kick() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.calendar_sync__kick() TO service_role;
 
--- Removing a CalDAV calendar forgets the server's copy of its password once no
--- live calendar of that person uses the same server and username. The desktop
+-- Removing a CalDAV calendar (or reconnecting it to another server or username)
+-- forgets the server's copy of its password once no live calendar of that
+-- person uses the same server and username. The desktop
 -- keychain copy is the desktop's (caldav-connect.ts removes it).
 CREATE OR REPLACE FUNCTION public.calendar_accounts__forget_caldav()
 RETURNS trigger
@@ -272,11 +275,16 @@ BEGIN
   IF OLD.provider IS DISTINCT FROM 'caldav' THEN
     RETURN NULL;
   END IF;
-  IF TG_OP = 'UPDATE' AND (NEW.deleted_at IS NULL OR OLD.deleted_at IS NOT NULL) THEN
+  -- Removed, or reconnected to another server or username: the old key may go.
+  IF TG_OP = 'UPDATE' AND OLD.deleted_at IS NOT NULL THEN
     RETURN NULL;
   END IF;
   v_key := public.calendar__caldav_key(OLD.sync_token);
   IF v_key IS NULL THEN
+    RETURN NULL;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.deleted_at IS NULL
+     AND public.calendar__caldav_key(NEW.sync_token) IS NOT DISTINCT FROM v_key THEN
     RETURN NULL;
   END IF;
   IF EXISTS (
@@ -296,7 +304,7 @@ GRANT EXECUTE ON FUNCTION public.calendar_accounts__forget_caldav() TO service_r
 
 DROP TRIGGER IF EXISTS calendar_accounts_forget_caldav ON public.calendar_accounts;
 CREATE TRIGGER calendar_accounts_forget_caldav
-  AFTER UPDATE OF deleted_at OR DELETE ON public.calendar_accounts
+  AFTER UPDATE OF deleted_at, sync_token OR DELETE ON public.calendar_accounts
   FOR EACH ROW EXECUTE FUNCTION public.calendar_accounts__forget_caldav();
 
 -- cron.schedule with an existing job name replaces that job.
