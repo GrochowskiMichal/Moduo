@@ -34,7 +34,7 @@ import {
 import { PROFILE_UPDATED_EVENT } from "../../features/profile/profile-storage";
 import { dispatchOpenSettings, isSettingsSectionId } from "../../features/settings/settings-events";
 import { SettingsModal } from "../../features/settings/settings-modal";
-import { SoundspaceNowPlayingChip } from "../../features/soundspace/ui/now-playing-chip";
+import { SoundspaceLifetime } from "../../features/soundspace/ui/soundspace-lifetime";
 import { ReferencesProvider } from "../../features/spine/references/provider";
 import { requestTasksWelcome } from "../../features/tasks/welcome-request";
 import { UpdateOnLaunch } from "../../features/updater/update-on-launch";
@@ -70,16 +70,15 @@ import { visibleModuleNavItems } from "./app-chrome-constants";
 import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
-import { FocusSessionChip } from "./focus-session-chip";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { HelpMenu } from "./help-menu";
+import { LiveCapsules } from "./live-capsules";
 import { MinBuildBanner } from "./min-build-banner";
 import { NoticeDeliveries } from "./notice-deliveries";
 import { SkipLink } from "./skip-link";
 import { StatusMenu } from "./status-menu";
-import { TasksSyncStatus } from "./sync-status";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
 
@@ -573,16 +572,13 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             <UpdateOnLaunch />
             {/* "Updated to X · See what's new" once, and the What's new dialog (REL-4). */}
             <WhatsNewOnLaunch />
-            {/* The shared Tasks store for this workspace, held all session, and its
-                quiet sync state: Offline / "2 waiting to sync" (TV-D11a). */}
-            <TasksSyncStatus />
             {/* The run rules + claims for the one time engine, app-wide (TV-F6;
                 renders nothing). */}
             <FocusRunFollower />
-            {/* Global, so top bar (call 96): the running Focus timer, then Help. */}
-            {/* A playing Soundspace (Home widget), pausable from any module. */}
-            <SoundspaceNowPlayingChip />
-            <FocusSessionChip />
+            {/* The sync status, the Focus timer and a playing Soundspace are Live
+                capsules in the bottom bar's centre now (LC-1); the sound still stops
+                when the shell goes away (renders nothing). */}
+            <SoundspaceLifetime />
             <HelpMenu
               onWhatsInTasks={
                 modulePermissions.tasks === "none"
@@ -644,7 +640,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
               </Tooltip>
             )}
           </div>
-          <GlobalBottomBar />
+          <GlobalBottomBar live={(compact) => <LiveCapsules compact={compact} />} />
           <div className="flex flex-1 flex-row items-center justify-end">
             {isHomeRoute ? (
               // Home has no side panels — this slot (where the right panel toggle

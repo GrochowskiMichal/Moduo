@@ -1,0 +1,311 @@
+// Live in the bottom bar's centre (specs/live-capsules.md, LC-1; dock and
+// island DI3.6 c, DI20 a): one filled capsule per live thing, in the fixed
+// order of `features/live/live-model.ts`, each opening its own card upward
+// (DI3.7 a). While a mode holds the centre they go compact beside its row
+// (DI3.5 a) and still open their cards.
+//
+// The Offline, Focus and Soundspace capsules replace the top bar's sync
+// status, Focus timer and Soundspace chip (DI3.1). Meeting and Agents join in
+// LC-2. The row is presentational (stories and tests drive it with plain data);
+// `LiveCapsules` reads the engines. The cards (live-cards.tsx) load when one
+// first opens, so the app's first load stays small.
+
+import { CloudOff, Coffee, type LucideIcon, Pause, RefreshCw, Timer } from "lucide-react";
+import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+
+import { formatAwaySpan } from "../../features/focus/away-copy";
+import { type FocusTimerView, useFocusTimer } from "../../features/focus/timer";
+import { useFullAwayPromptShown } from "../../features/focus/ui/away-prompt";
+import {
+  type LiveCapsule,
+  liveCapsules,
+  type LiveIcon,
+  type LiveKind,
+} from "../../features/live/live-model";
+import type { FocusInput, OfflineInput, SoundspaceInput } from "../../features/live/live-words";
+import { voiceCount } from "../../features/soundspace/model";
+import { type PlaybackSnapshot, useSoundspacePlayback } from "../../features/soundspace/store";
+import { useStoreSnapshot, useWorkspaceStore } from "../../lib/sync/react";
+import { cn } from "../../lib/utils";
+import { useAuth } from "../../providers/auth-provider";
+import { useWorkspace } from "../../providers/workspace-provider";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { LiveCard, OfflineLiveCard } from "./live-card";
+
+// The Focus and Soundspace cards render only while open: their code loads
+// the first time one does, or as soon as something is live (preloaded below).
+// The Offline card is in the main bundle (live-card.tsx): it must open offline.
+// React.lazy remembers a failed load: after one (opened offline), the
+// boundary below swaps in fresh loaders so the next open tries again.
+function lazyCards() {
+  return {
+    Focus: lazy(() => import("./live-cards").then((m) => ({ default: m.FocusCardLive }))),
+    Soundspace: lazy(() => import("./live-cards").then((m) => ({ default: m.SoundspaceCardLive }))),
+  };
+}
+let cards = lazyCards();
+
+// ── The capsule ───────────────────────────────────────────────────────────────
+
+const GLYPHS: Record<Exclude<LiveIcon, "bars">, LucideIcon> = {
+  "cloud-off": CloudOff,
+  sync: RefreshCw,
+  timer: Timer,
+  cup: Coffee,
+  pause: Pause,
+};
+
+/** Soundspace's three bars, moving while a mix plays (still under reduce motion). */
+function Bars({ moving }: { moving: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex h-2.5 w-icon-sm items-end justify-center gap-px",
+        moving && "soundspace-eq",
+      )}
+    >
+      {[0, 1, 2].map((i) => (
+        <i
+          key={i}
+          className={cn("block h-full w-0.5 rounded-full bg-current", !moving && "scale-y-50")}
+        />
+      ))}
+    </span>
+  );
+}
+
+function CapsuleGlyph({ capsule }: { capsule: LiveCapsule }) {
+  const tone = capsule.tone === "warning" ? "text-warning" : "text-muted-foreground";
+  if (capsule.icon === "bars") {
+    return (
+      <span className={tone}>
+        <Bars moving={capsule.moving} />
+      </span>
+    );
+  }
+  const Glyph = GLYPHS[capsule.icon];
+  return <Glyph aria-hidden className={cn("size-icon-sm shrink-0", tone)} />;
+}
+
+type CapsuleProps = React.ComponentProps<"button"> & { capsule: LiveCapsule; compact?: boolean };
+
+/**
+ * A filled tile on the 32 px control rung (DI20 a): the secondary-button fill,
+ * one step brighter on hover or while its card is open. Compact keeps the
+ * icon and a number or clock, no words.
+ */
+export function LiveCapsuleButton({ capsule, compact = false, className, ...props }: CapsuleProps) {
+  const warning = capsule.tone === "warning";
+  return (
+    <button
+      type="button"
+      data-live={capsule.kind}
+      data-compact={compact || undefined}
+      aria-label={capsule.spoken}
+      className={cn(
+        "inline-flex h-(--ctrl-h) min-w-0 shrink-0 items-center gap-2 rounded-md bg-state-active text-sm whitespace-nowrap text-foreground",
+        "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active-hover aria-expanded:bg-state-active-hover",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        compact ? "px-2" : "px-3",
+        className,
+      )}
+      {...props}
+    >
+      <CapsuleGlyph capsule={capsule} />
+      {compact ? (
+        capsule.compact ? (
+          <span className={cn("tabular-nums", warning && "text-warning")}>{capsule.compact}</span>
+        ) : null
+      ) : (
+        <>
+          {capsule.lead ? (
+            <span className="tabular-nums text-muted-foreground">{capsule.lead}</span>
+          ) : null}
+          <span className="max-w-48 truncate">{capsule.label}</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+// ── The row ───────────────────────────────────────────────────────────────────
+
+export interface LiveItem {
+  capsule: LiveCapsule;
+  /** The card's content; mounted only while it's open. */
+  card: ReactNode;
+}
+
+/**
+ * The capsules, 6 px apart, each opening its card upward from where it sits.
+ * Nothing live renders nothing (no placeholder).
+ */
+export function LiveCapsuleRow({
+  items,
+  compact = false,
+  open,
+  onOpenChange,
+}: {
+  items: readonly LiveItem[];
+  compact?: boolean;
+  open: LiveKind | null;
+  onOpenChange: (kind: LiveKind | null) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <fieldset
+      data-slot="live"
+      aria-label="Live"
+      className="m-0 flex min-w-0 items-center gap-1.5 border-0 p-0"
+    >
+      {items.map(({ capsule, card }) => (
+        <Popover
+          key={capsule.kind}
+          open={open === capsule.kind}
+          onOpenChange={(next) => onOpenChange(next ? capsule.kind : null)}
+        >
+          <PopoverTrigger asChild>
+            <LiveCapsuleButton capsule={capsule} compact={compact} />
+          </PopoverTrigger>
+          <PopoverContent
+            side="top"
+            align="center"
+            data-live-card={capsule.kind}
+            className="w-max min-w-52 max-w-80 p-1"
+          >
+            {card}
+          </PopoverContent>
+        </Popover>
+      ))}
+    </fieldset>
+  );
+}
+
+// ── Reading the engines ───────────────────────────────────────────────────────
+
+export function focusInputOf(timer: FocusTimerView, awaySpan: string | null): FocusInput {
+  return {
+    active: timer.active,
+    elsewhere: timer.elsewhere,
+    running: timer.running,
+    timer: timer.timer,
+    phase: timer.phase,
+    longBreak: timer.longBreak,
+    bigClock: timer.bigClock,
+    phaseSeconds: timer.phaseSeconds,
+    taskId: timer.taskId,
+    taskTitle: timer.taskTitle,
+    awaySpan,
+    unsaved: timer.unsaved,
+  };
+}
+
+export function soundspaceInputOf(pb: PlaybackSnapshot): SoundspaceInput | null {
+  if (!pb.ownerId || !pb.scene || voiceCount(pb.scene) === 0) return null;
+  return { mixName: pb.scene.mixName, playing: pb.playing };
+}
+
+/** A card whose code couldn't load (offline, a chunk gone) says so in place. */
+class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    cards = lazyCards();
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <LiveCard
+        head={{
+          title: "Couldn't open this",
+          meta: "Try again when you're back online.",
+          progress: null,
+        }}
+      />
+    );
+  }
+}
+
+function LazyCard({ children }: { children: ReactNode }) {
+  return (
+    <CardBoundary>
+      <Suspense fallback={null}>{children}</Suspense>
+    </CardBoundary>
+  );
+}
+
+/**
+ * Live, read from the engines: the shared Tasks store's sync state, the Focus
+ * session (here or on another device) and the loaded Soundspace.
+ */
+export function LiveCapsules({ compact = false }: { compact?: boolean }) {
+  const { runtime, userId } = useAuth();
+  const { selectedWorkspaceId, modulePermissions } = useWorkspace();
+  const store = useWorkspaceStore(
+    runtime,
+    userId,
+    selectedWorkspaceId,
+    modulePermissions.tasks !== "none",
+  );
+  const snap = useStoreSnapshot(store);
+  const timer = useFocusTimer();
+  const awayAskedThere = useFullAwayPromptShown();
+  const pb = useSoundspacePlayback();
+  const [open, setOpen] = useState<LiveKind | null>(null);
+  const close = () => setOpen(null);
+
+  const offline: OfflineInput | null = store
+    ? { offline: snap.offline, pending: snap.pending, syncError: snap.syncError }
+    : null;
+  const away = awayAskedThere ? null : timer.away;
+  const capsules = liveCapsules({
+    offline,
+    focus: focusInputOf(timer, away ? formatAwaySpan(away.awaySeconds) : null),
+    soundspace: soundspaceInputOf(pb),
+  });
+
+  // A capsule that went while its card was open leaves no open card behind:
+  // it would pop open by itself the next time that thing goes live.
+  if (open && !capsules.some((c) => c.kind === open)) setOpen(null);
+
+  // Something is live: fetch the cards' code now, while the network is there.
+  const anyLive = capsules.length > 0;
+  useEffect(() => {
+    if (anyLive) void import("./live-cards");
+  }, [anyLive]);
+
+  const cardOf = (kind: LiveKind): ReactNode => {
+    switch (kind) {
+      case "offline":
+        return offline ? (
+          <OfflineLiveCard input={offline} onTryNow={() => void store?.reload()} />
+        ) : null;
+      case "focus":
+        return (
+          <LazyCard>
+            <cards.Focus timer={timer} store={store} snap={snap} close={close} />
+          </LazyCard>
+        );
+      case "soundspace":
+        return (
+          <LazyCard>
+            <cards.Soundspace pb={pb} />
+          </LazyCard>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <LiveCapsuleRow
+      items={capsules.map((capsule) => ({ capsule, card: cardOf(capsule.kind) }))}
+      compact={compact}
+      open={open}
+      onOpenChange={setOpen}
+    />
+  );
+}
