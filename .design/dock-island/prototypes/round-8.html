@@ -152,6 +152,24 @@ td { color: var(--muted-foreground); }
 td:first-child { color: var(--foreground); white-space: nowrap; }
 td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-space: nowrap; }
 
+/* The needs-you stripe (DI34, DI34.1) */
+.handle .stripe { position: absolute; left: 1.5px; top: 10px; width: 2px; height: 28px; border-radius: 1px; overflow: hidden; }
+.handle .stripe::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); transform: scaleY(.1); opacity: 0; }
+.handle .stripe.pulse::after { animation: stripe 1.6s var(--ease-out) infinite; }
+.handle .stripe.lit::after { transform: scaleY(1); opacity: .9; transition: opacity var(--motion-fast) var(--ease-out); }
+@keyframes stripe { 0% { transform: scaleY(.1); opacity: 1; } 100% { transform: scaleY(1.15); opacity: 0; } }
+.stripes { display: flex; flex-wrap: wrap; gap: var(--s6); }
+.stripes > div { min-width: 0; }
+.zoomwrap { transform-origin: right center; transition: transform var(--motion-fast) var(--ease-out); display: flex; align-items: center; }
+.big .zoomwrap { transform: scale(3); }
+.ctlrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); }
+.pbtn { font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
+.pbtn:hover { background: var(--state-active-hover); }
+.pbtn[aria-pressed="true"] { background: var(--state-active-hover); }
+.stcap { font-size: var(--text-sm); color: var(--muted-foreground); line-height: 1.5; margin-top: var(--s2); max-width: 300px; }
+.stcap b { color: var(--foreground); font-weight: 500; }
+.ans { font-size: var(--text-sm); line-height: 1.55; color: var(--foreground); margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--hairline); }
+@media (prefers-reduced-motion: reduce) { .handle .stripe.pulse::after { animation: none; transform: scaleY(1); opacity: .9; } }
 @media (max-width: 640px) {
   .call { grid-template-columns: minmax(0, 1fr); }
   .call .fig { justify-content: flex-start; }
@@ -162,13 +180,13 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 <div class="page">
   <header>
     <h1>Screen edge, round 8: the audit</h1>
-    <p>You asked for a deep look for anything that isn't right. The idea and the round-7 drawing hold. Most of what's wrong sits under the drawing: Focus's clock, double alerts, meeting rules, and two things macOS probably won't let us do. Six calls below, then the cells as they'd look under DI30 b, every finding with its evidence, and the rules for what happens when. Keys 1 to 4.</p>
+    <p>You asked for a deep look for anything that isn't right. The idea and the round-7 drawing hold. Most of what's wrong sits under the drawing: Focus's clock, double alerts, meeting rules, and two things macOS probably won't let us do. Six calls below, then the cells as they'd look under DI30 b, every finding with its evidence, and the rules for what happens when. Keys 1 to 5.</p>
   </header>
   <nav class="frames" id="nav" aria-label="Frames"></nav>
 
   <section class="frame" id="f1" aria-labelledby="h1t">
     <h2 id="h1t">1. Your calls</h2>
-    <p class="lede">Each has a recommendation. <b>DI32 reopens DI17</b> and <b>DI35 changes DI27.3</b>, both of which you ratified; the reason is under each. DI28.1 is recorded: it's <b>Screen edge</b> in Settings.</p>
+    <p class="lede"><b>All six answered on 1 December</b>; your answer is under each. One new call came out of DI34: frame 5. Each had a recommendation. <b>DI32 reopens DI17</b> and <b>DI35 changes DI27.3</b>, both of which you ratified; the reason is under each. DI28.1 is recorded: it's <b>Screen edge</b> in Settings.</p>
     <div class="calls" id="calls"></div>
   </section>
 
@@ -182,6 +200,13 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
     <h2 id="h3t">3. Findings</h2>
     <p class="lede">Tags say how sure each one is: <b>code</b> (read in Moduo's code), <b>Apple</b> (Apple's docs), <b>field</b> (other apps' issue trackers and forums), <b>unverified</b> (reasoned; the spike settles it). The second tag says who acts. The full text with file paths is in <b>research/audit.md</b>.</p>
     <div id="findings"></div>
+  </section>
+
+  <section class="frame" id="f5" aria-labelledby="h5t">
+    <h2 id="h5t">5. The needs-you stripe (DI34, DI34.1)</h2>
+    <p class="lede">Your idea in place of the dot: a thin stripe in the middle of the handle whose light runs from its centre to its ends. Press <b>An agent needs you</b>, then touch a handle (point at it for 300 ms, or click). Touching opens the cells, where the agent's cell carries the dot, and the stripe stops. This is my placeholder; your animation replaces it. Timings to beat: 1.6 s per pulse, ease-out.</p>
+    <div class="ctlrow"><button class="pbtn" id="needBtn" type="button">An agent needs you</button><button class="pbtn" id="resetBtn" type="button">Reset</button><button class="pbtn" id="zoomBtn" type="button" aria-pressed="false">Show at 3×</button></div>
+    <div class="stripes" id="stripes"></div>
   </section>
 
   <section class="frame" id="f4" aria-labelledby="h4t">
@@ -233,33 +258,33 @@ const CALLS = [
   { id: "DI30", t: "What does touching the edge show?", flag: "re-asked",
     why: "Your note: cells should speak for themselves, and rows popping out for a glance go against the quiet you keep choosing. Round 7 also hid your tools unless the island is pinned, which broke DI6 c. That was my mistake.",
     opts: [["a", "Every live thing at once, as rows with their words and controls."], ["b", "The rail: your live cells, then your tools (as DI6 c first described it). Pointing at a cell shows its row at once, with no second wait. Leaving folds it all back after 400 ms."]],
-    rec: "b", recWhy: "Your reason is the right one: a touch is a glance, and a glance should be the smallest thing that answers it. b also brings your tools back. It comes with the cell fixes in frame 2.", fig: railB },
+    ans: "Your answer: b.", rec: "b", recWhy: "Your reason is the right one: a touch is a glance, and a glance should be the smallest thing that answers it. b also brings your tools back. It comes with the cell fixes in frame 2.", fig: railB },
   { id: "DI31", t: "One moment, one signal: does the OS notification still fire when the island peeks?",
     why: "An agent that needs you, is ready or failed already sends an OS notification on the desktop, and a Focus block's end already chimes and notifies. As drawn, an agent needing you would show a banner at the top right and grow the island on the side.",
     opts: [["a", "The island replaces it. For each source whose peek is on (DI16), while the island is on and Moduo isn't in front, the peek is the signal and the OS notification is skipped. Sources with peeks Off keep today's notification. Moduo in front: the in-app toast, as today. The Focus chime stays."], ["b", "Both fire."], ["c", "The OS notification stays; the island only shows when touched."]],
-    rec: "a", recWhy: "The peek setting becomes the one place you choose how each thing reaches you, and the island is the quieter channel. b says everything twice; c drops the peeks you chose in DI16." },
+    ans: "Your answer: a.", rec: "a", recWhy: "The peek setting becomes the one place you choose how each thing reaches you, and the island is the quieter channel. b says everything twice; c drops the peeks you chose in DI16." },
   { id: "DI32", t: "Screen sharing", flag: "reopens DI17",
     why: "On macOS 15 and later the “don't share this window” flag reportedly no longer works with the newer capture system (contested; the spike tests Zoom, Meet, Teams and the macOS picker). DI17's fallback, hiding the island during calls, would also hide the jot field you picked for meetings (DI27.2).",
     opts: [["a", "During a meeting on your calendar, the island goes private: the meeting's own row and jot stay; other things don't grow by themselves and show what they are without names until it ends. Right-click: Hide until the meeting ends. If the window flag works, that's on top."], ["b", "Hide the island for the whole meeting; no jotting from the island."], ["c", "Trust the window flag and accept that some sharing tools show the island."]],
-    rec: "a", recWhy: "It keeps the jot, and the only names on screen are the meeting's own. Sharing one window instead of the whole screen never shows the island anyway. c could put another client's name in front of a client.", fig: privRow },
+    ans: "Your answer: a. DI17 now reads: private during calendar meetings, plus the window flag if the spike finds it works.", rec: "a", recWhy: "It keeps the jot, and the only names on screen are the meeting's own. Sharing one window instead of the whole screen never shows the island anyway. c could put another client's name in front of a client.", fig: privRow },
   { id: "DI33", t: "Over full-screen apps and presentations",
     why: "The panel is built to show over full-screen apps. Without a rule, that's a handle on the edge of a full-screen film and rows over a slide on the projector.",
     opts: [["a", "Over a full-screen app: no handle and no cells; only the meeting heads-up and its start grow, and only on your main display. On a mirrored display: never."], ["b", "Nothing at all over full-screen apps."], ["c", "Same as over any other app."]],
-    rec: "a", recWhy: "Full screen is where you lose track of time, and the meeting is the one thing worth breaking in for. Keeping peeks off the projector is what makes it safe to present." },
+    ans: "You challenged it, and you're right: a would switch the island off for most of your day. Now: on over full-screen apps by default, with a Settings choice (show, only the meeting, hide). Presenting is guarded instead: never on a mirrored display, peeks only on your front window's display, nothing grows by itself during Do not disturb, Hide until tomorrow.", rec: "a", recWhy: "Full screen is where you lose track of time, and the meeting is the one thing worth breaking in for. Keeping peeks off the projector is what makes it safe to present." },
   { id: "DI34", t: "The handle when something needs you",
     why: "With the handle at rest (DI22 b), it looks the same whether nothing is live or an agent has needed you for an hour. A Brief peek lasts seconds; miss it and it's gone.",
     opts: [["a", "While an agent needs you or failed, the handle carries a small dot, the same dot the cells use. Nothing else ever shows on the handle."], ["b", "The handle never changes."]],
-    rec: "a", recWhy: "The quietest signal that lasts: one 4 px dot, only for “needs you”, gone when you open it. With DI31 a the island is the only channel for those moments, so it shouldn't forget them.", fig: handles },
+    ans: "Your answer: a, as a pulsing stripe instead of the dot. How long it pulses is DI34.1, in frame 5.", rec: "a", recWhy: "The quietest signal that lasts: one 4 px dot, only for “needs you”, gone when you open it. With DI31 a the island is the only channel for those moments, so it shouldn't forget them.", fig: handles },
   { id: "DI35", t: "Focus on the island", flag: "changes DI27.3",
     why: "Focus has three timers: per task (your default; time so far, counting up, no end), pomodoro (work and break blocks) and off. Rounds 6 and 7 drew only a pomodoro work block, and “Time's up, Done, next” doesn't exist: a block's end starts a break, and Focus already chimes and says so.",
     opts: [["a", "The cell shows Focus's own clock: per task, the time so far with no ring; pomodoro, a ring through the block with minutes left, a cup for a break; paused, a pause glyph; off, the icon alone. The row's control is Pause or Resume. Done, next lives in Focus's open view."], ["b", "As a, plus the island grows at every pomodoro block's end with Start break or Skip."]],
-    rec: "a", recWhy: "The island must show the clock Focus shows, and Focus already marks a block's end with its chime. b adds a moment every 25 minutes.", fig: focusFig },
+    ans: "Your answer: a. DI27.3 now reads: the cell shows Focus's own clock; Done, next lives in the open view.", rec: "a", recWhy: "The island must show the clock Focus shows, and Focus already marks a block's end with its chime. b adds a moment every 25 minutes.", fig: focusFig },
 ];
 document.getElementById("calls").innerHTML = CALLS.map(c => `<article class="call"><div class="main">
   <h3><span class="id">${c.id}</span>${c.t}${c.flag ? `<span class="flag">${c.flag}</span>` : ""}</h3>
   <p class="why">${c.why}</p>
   <ul class="opts">${c.opts.map(([k, t]) => `<li class="${k === c.rec ? "rec" : ""}"><span class="k">${k})</span><span>${t}</span></li>`).join("")}</ul>
-  <p class="rec-line"><b>Recommendation: ${c.rec}.</b> ${c.recWhy}</p></div>
+  <p class="rec-line"><b>Recommendation: ${c.rec}.</b> ${c.recWhy}</p>${c.ans ? `<p class="ans">${c.ans}</p>` : ""}</div>
   ${c.fig ? `<div class="fig"><div>${c.fig}</div></div>` : "<div></div>"}</article>`).join("");
 
 /* ── Frame 2: the cell lexicon ──────────────────────────────────── */
@@ -377,8 +402,41 @@ const TM = [
 ];
 document.getElementById("tm").innerHTML = `<tr><th>What</th><th>Value</th><th>Note</th></tr>` + TM.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 
+/* ── Frame 5: the stripe ─────────────────────────────────────────── */
+const ST = [
+  { k: "a", t: "a) Pulses until you touch it", d: "Your version. It keeps pulsing for as long as the agent waits." },
+  { k: "b", t: "b) Three pulses, then lit (recommended)", d: "It catches your eye at the start, then holds still, lit, until you touch it. It pulses again only when something new needs you." },
+];
+const sst = { need: false, a: "off", b: "off", timer: null };
+function stripeCls(v) { return v === "pulse" ? "stripe pulse" : v === "lit" ? "stripe lit" : "stripe"; }
+function renderStripes() {
+  document.getElementById("stripes").innerHTML = ST.map(o => {
+    const v = sst[o.k];
+    const inner = v === "open"
+      ? `<div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}<span class="hl"></span>${tools}</div>`
+      : `<div class="handle" data-k="${o.k}" tabindex="0" role="button" aria-label="Touch the edge"><span class="${stripeCls(v)}"></span></div>`;
+    return `<div><div class="scene" style="width:300px;height:460px"><div class="zoomwrap">${inner}</div></div><div class="stcap"><b>${o.t}</b><br>${o.d}</div></div>`;
+  }).join("");
+  document.querySelectorAll("#stripes .handle").forEach(h => {
+    let t = null;
+    const touch = () => { clearTimeout(t); if (sst[h.dataset.k] === "off" && !sst.need) return; sst[h.dataset.k] = "open"; renderStripes(); };
+    h.addEventListener("mouseenter", () => { t = setTimeout(touch, 300); });
+    h.addEventListener("mouseleave", () => clearTimeout(t));
+    h.addEventListener("click", touch);
+    h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); touch(); } });
+  });
+}
+document.getElementById("needBtn").addEventListener("click", () => {
+  sst.need = true; sst.a = "pulse"; sst.b = "pulse"; clearTimeout(sst.timer);
+  sst.timer = setTimeout(() => { if (sst.b === "pulse") { sst.b = "lit"; renderStripes(); } }, 4800);
+  renderStripes();
+});
+document.getElementById("resetBtn").addEventListener("click", () => { clearTimeout(sst.timer); sst.need = false; sst.a = "off"; sst.b = "off"; renderStripes(); });
+document.getElementById("zoomBtn").addEventListener("click", e => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", on); document.getElementById("stripes").classList.toggle("big", on); });
+renderStripes();
+
 /* ── Frames ──────────────────────────────────────────────────────── */
-const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"]];
+const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"], ["f5", "5 The stripe"]];
 let cur = "f1";
 try { const v = localStorage.getItem("di8-frame"); if (v && FR.some(f => f[0] === v)) cur = v; } catch (e) {}
 document.getElementById("nav").innerHTML = FR.map(([id, t]) => `<button data-f="${id}">${t}</button>`).join("");

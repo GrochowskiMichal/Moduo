@@ -1,9 +1,10 @@
 # Dock and island: the plan
 
-> **Status (2026-12-01): round 8 sent: a whole-feature audit ([research/audit.md](./research/audit.md)) and six calls (DI30 re-asked, DI31–DI35, §5g). DI28.1 answered (Screen edge). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
+> **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). One call open: DI34.1, how long the stripe pulses (§5h). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now (round 8):** DI30, DI31, DI32, DI33, DI34, DI35 (§5g). DI32 reopens DI17; DI35 revises DI27.3. Audit page: https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–4).
+> - **Open now:** DI34.1 (§5h).
+> - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
 > - **Settled as consequences:** DI4, DI12, DI13 (§5b says why).
@@ -645,6 +646,8 @@ Your note: the cells should speak for themselves, and rows popping out for a gla
 
 **Recommendation: b** (changed from a). Your reason is the right one: a touch is a glance, and a glance should be the smallest thing that answers it. b also brings your tools back when the island is hidden. It only works if each cell reads on its own, so b comes with the cell fixes: the value at 13 px in full white, not 11 px grey; a calendar before a meeting and people once it's on; Agents per DI21; Focus per DI35. Rejected: a, the loud version, which also left tools out.
 
+**Maciej, 2026-12-01: b.** Touching the edge shows the rail (live cells, then tools); rows show at once on pointing. The cell fixes come with it (audit page, frame 2).
+
 ### DI31. One moment, one signal: does the OS notification still fire when the island peeks?
 
 Today, an agent that needs you, is ready or failed already sends an OS notification on the desktop, and a Focus block's end already chimes and notifies (audit A2). As drawn, an agent needing you would show a banner at the top right and grow the island on the side.
@@ -653,6 +656,8 @@ Today, an agent that needs you, is ready or failed already sends an OS notificat
 - **c)** The OS notification stays; the island never grows by itself, it only shows when touched.
 
 **Recommendation: a.** The peek setting becomes the one place you choose how each thing reaches you, and the island is the quieter channel: no banner over your work, nothing piling up in Notification Center. Rejected: b (twice for every moment), c (drops the peeks you chose in DI16).
+
+**Maciej, 2026-12-01: a.**
 
 ### DI32. Screen sharing (reopens DI17)
 
@@ -663,6 +668,8 @@ DI17 a hides the island from screen sharing; its fallback (c) hides the island d
 
 **Recommendation: a.** It keeps the jot, and the only names on screen are the meeting's own, which everyone in it already knows. Sharing one window instead of the whole screen never shows the island at all. Rejected: b (loses DI27.2), c (a client could see another client's name in an agent's row).
 
+**Maciej, 2026-12-01: a.** DI17 now reads: private during calendar meetings, plus the window flag if the spike finds it works.
+
 ### DI33. Over full-screen apps and presentations
 
 The panel is built to show over full-screen apps. Without a rule, that means a handle on the edge of a full-screen film and rows over a slide on the projector (audit B6).
@@ -672,6 +679,20 @@ The panel is built to show over full-screen apps. Without a rule, that means a h
 
 **Recommendation: a.** Full screen is where you lose track of time, and the meeting is the one thing worth breaking in for. Everything else waits until you leave full screen. Keeping peeks off the projector's display is what makes it safe to present. Rejected: b (you'd miss the meeting during a full-screen call or film), c (noise over the one thing you chose to fill the screen with). Detecting full screen and mirroring is a spike item.
 
+**Maciej, 2026-12-01: challenged it.** *"Why shouldn't we allow this interaction on full screen? I keep almost all apps on full screen and it would be important for me to access this edge to access Moduo's primary features and information without switching to it. This should be on by default and switchable in Settings, I think. Prove me wrong."*
+
+**Agent's answer: you're right, and a was wrong.** a was designed around a film or a slide deck, but for someone who keeps everything full screen it switches the island off most of the day, which defeats it. The arguments for a don't survive:
+- **A film:** the handle is 5 px of black at the edge, usually on a black letterbox. Nothing grows unless something is live and its peek is on.
+- **A game:** games that capture the pointer never reach the edge.
+- **The real risk is presenting:** rows growing on the screen the audience sees. Hiding in full screen was a blunt fix for it; a narrower one keeps the island:
+  - never on a mirrored display;
+  - peeks grow only on the display your front window is on (B4);
+  - nothing grows by itself while Do not disturb is on (macOS can turn that on by itself while mirroring or sharing the display; reading it is the spike's B3);
+  - right-click: Hide until tomorrow.
+- **Residual risk:** presenting on a second display that isn't mirrored, if the slides window is your front window there. A spike check with Keynote, PowerPoint and Google Slides in Chrome.
+
+**So DI33 is now:** over full-screen apps the island works as everywhere else, **on by default**. Settings: "Over full-screen apps: show (default) / only the meeting / hide". The safeguards above apply in every mode. Agent's revision of the call at Maciej's prompt; confirmed by his own words, revisitable.
+
 ### DI34. The handle when something needs you
 
 With DI22 b the handle looks the same whether nothing is live or an agent has needed you for an hour. A Brief peek lasts seconds, so a missed one stays invisible until you touch the edge (audit C1).
@@ -679,6 +700,8 @@ With DI22 b the handle looks the same whether nothing is live or an agent has ne
 - **b)** No: the handle never changes; the peek and (with DI31 b or c) the notification are the only signals.
 
 **Recommendation: a.** It's the quietest signal that lasts: one 4 px dot, only for "needs you", gone when you open it. With DI31 a the island is the only channel for those moments, so it shouldn't forget them after a few seconds. Rejected: b (a missed peek is lost).
+
+**Maciej, 2026-12-01: a, with a better mark:** *"I can imagine a pulsing stripe in the middle of the handle, quiet but noticeable at a glance… a thin stripe with a pulsing gradient animation (from the stripe's centre to its ends, repeating quietly). Touching it would open the cells, which should carry information about what needs your attention, so after touching the pulse would stop."* Adopted in place of the dot; how long it pulses is DI34.1 (§5h).
 
 ### DI35. Focus on the island (revises DI27.3)
 
@@ -693,6 +716,8 @@ Focus has three timers (audit A1): **per task** (your default; the task's time s
 - **b)** As a, plus the island grows at every pomodoro block's end with "Start break" or "Skip".
 
 **Recommendation: a.** The island must show the clock Focus shows, and Focus already marks a block's end with its chime; b would add a moment every 25 minutes, which is the opposite of quiet. Rejected: b. This changes DI27.3, which you ratified: "Done, next" moves from a peek into the open view.
+
+**Maciej, 2026-12-01: a.** DI27.3 now reads: the Focus cell shows Focus's own clock; Done, next lives in the open view.
 
 **My fixes in round 8** (agent's choices, revisitable; each one is in the audit with its reason):
 - **Touch:** pressing against the last 2 px of an outer edge, or resting on the handle, for 300 ms. Never while a mouse button is held (window tiling, text selection, scrollbars), except a file drag after the drop test.
@@ -713,6 +738,25 @@ Focus has three timers (audit A1): **per task** (your default; the task's time s
 - **VoiceOver:** labels on every cell; spoken peeks only for needs-you and a meeting start. Increase contrast adds a hairline.
 - **The state model** in the audit (§9) becomes the spec's backbone; one test per row.
 - **Flag:** the island ships behind a flag, on for you and Mike, until a week of dogfooding.
+
+## 5h. Round 9: the needs-you stripe
+
+Your DI34 idea replaces the dot. **Adopted:**
+- **The mark:** a thin stripe in the middle of the handle (2 × 28 px inside the 5 × 48 handle, the foreground colour on black). Its light runs from the stripe's centre to its ends.
+- **When it shows:** only while an agent needs you or failed.
+- **Touching it:** opens the rail, where that agent's cell carries the dot, the count and its row. Then it stops pulsing.
+- **Reduce motion:** a still stripe, never a pulse.
+
+Audit page, frame 5, plays both versions below.
+
+### DI34.1. How long does the stripe pulse?
+
+- **a)** It pulses until you touch it (your version).
+- **b)** It pulses three times (about 5 s) when something starts needing you, then stays lit, still, until you touch it. It pulses again only when something new needs you.
+
+**Recommendation: b.** A lit stripe on a black handle reads at a glance as well as a pulsing one; what the pulse adds is catching your eye at the start. Your eye's edge is built to notice motion, so a stripe that keeps pulsing for the hour an agent waits keeps tugging at you the whole time you're working. With DI33 now on over full-screen apps, that includes the edge of a full-screen film or call. b keeps your mark and your touch-to-stop, and ends the motion once it has done its job. Rejected: a (motion at the edge of your vision for as long as the thing waits). You offered to make the animation: frame 5 is my placeholder with the timings to beat (1.6 s per pulse, ease-out).
+
+**After touching** (both options): the stripe goes dark. The cell's dot carries "needs you" until you open it. If something else starts needing you later, the stripe comes back.
 
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
@@ -774,7 +818,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej answers round 8 (DI30–DI35).
+1. Maciej answers DI34.1 (and may hand over his own stripe animation).
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.

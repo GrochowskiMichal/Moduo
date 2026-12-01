@@ -141,6 +141,14 @@ The biggest process risk: seven rounds of design rest on four platform behaviour
 - **Notch apps:** they ship a "hide in full screen" setting and still get bugs for it (boring.notch#803).
 - **Missing rule:** DI33.
 
+**B6, answered 2026-12-01.** Maciej keeps almost every app full screen. Hiding the island there would switch it off most of his day. So it works over full-screen apps by default, with a Settings choice: show, only the meeting, or hide. Presenting is guarded narrowly instead:
+- never on a mirrored display;
+- peeks only on the display of your front window;
+- nothing grows by itself during Do not disturb;
+- Hide until tomorrow.
+
+The residual risk, presenting on an unmirrored second display, is a spike check.
+
 **B7. Dragging is the only way to pin, unpin and move it.** [reasoned] · agent
 - **Why it matters:** DI6 c pins by dragging inward and DI15 moves it along the edge. Both are drags on the same small black shape, with nothing to discover them by and no way to do them without a precise drag.
 - **Fix:** a right-click menu on the island: Pin or Unpin, Hide until tomorrow, Move to the other edge, Settings. Dragging stays; the menu is the way you find it and the way you can do it without a drag.
@@ -194,7 +202,7 @@ These are mine (agent's choices, revisitable). They're what makes an edge featur
 6. **Switching apps doesn't flicker it.**
    - DI6.1 a hides the island while Moduo is in front.
    - It hides at once when Moduo comes forward, and shows again 400 ms after Moduo leaves. Cmd-Tabbing past Moduo doesn't flash it.
-7. **No continuous motion at the edge.**
+7. **No continuous motion at the edge** (one exception since round 9: the needs-you stripe on the handle pulses, DI34.1).
    - Soundspace's cell is a still icon, not moving bars.
    - Rings step once a minute.
    - Your peripheral vision is built to catch motion, and the island must not use that against you.
