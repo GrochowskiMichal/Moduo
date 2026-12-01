@@ -219,8 +219,13 @@ impl Chrome {
             .as_ref()
             .and(self.tasks.as_ref())
             .map(|f| crate::tasks_places::detail_host(f, cx));
+        let bar_frame = panes.as_ref().and(self.tasks.clone());
         let shell = cx.new(|cx| {
             let shell = crate::panels::PanelsShell::new(key, layouts, window, cx);
+            let shell = match &bar_frame {
+                Some(f) => crate::tasks_bar::attach(shell, f, cx),
+                None => shell,
+            };
             let shell = match panes {
                 Some((left, center)) => shell.with_panes(left, center),
                 None => shell,

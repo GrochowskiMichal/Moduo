@@ -21,6 +21,7 @@
     "native:dev": "cd apps/native && cargo run -p moduo-app",
     "native:tokens": "bun scripts/native/export-tokens.ts",
     "native:icons": "bun scripts/native/export-icons.ts",
+    "native:fonts": "bun scripts/native/export-fonts.ts",
     "native:golden": "bun scripts/native/tokens-golden.ts",
     "native:gallery": "cd apps/native && cargo run -p moduo-gallery",
     "native:contracts": "bun scripts/native/export-contracts.ts",
@@ -96,6 +97,7 @@
     "verify:full": "turbo run typecheck typecheck:root lint:js lint:tw lint:boundaries lint:ast lint:css lint:notes lint:ratchets lint:decisions lint:rules size test test:scripts",
     "e2e": "bun run --cwd e2e e2e",
     "e2e:smoke": "bun run --cwd e2e e2e:smoke",
+    "parity": "bun scripts/parity/run.ts",
     "parity:seed": "bun scripts/parity/seed.ts",
     "perf:seed": "bun scripts/perf/seed-tasks-10k.ts",
     "perf": "bun scripts/perf/seed-tasks-10k.ts && bun run --cwd e2e perf"

@@ -492,9 +492,9 @@ DO $$
 DECLARE
   fn text;
 BEGIN
-  PERFORM test.ok(NOT has_function_privilege('anon', 'public.chat_op_agent_post(uuid, uuid, text, uuid)', 'EXECUTE')
-                  AND NOT has_function_privilege('authenticated', 'public.chat_op_agent_post(uuid, uuid, text, uuid)', 'EXECUTE')
-                  AND has_function_privilege('service_role', 'public.chat_op_agent_post(uuid, uuid, text, uuid)', 'EXECUTE'),
+  PERFORM test.ok(NOT has_function_privilege('anon', 'public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)', 'EXECUTE')
+                  AND NOT has_function_privilege('authenticated', 'public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)', 'EXECUTE')
+                  AND has_function_privilege('service_role', 'public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid)', 'EXECUTE'),
     'grants: chat_op_agent_post is the connector''s alone');
   FOREACH fn IN ARRAY ARRAY[
     'chat__touch_roster(uuid)',
