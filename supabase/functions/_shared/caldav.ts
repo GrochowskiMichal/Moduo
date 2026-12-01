@@ -1,7 +1,7 @@
 /**
  * The server's CalDAV client (booking-live-availability). A host who counts a
  * CalDAV calendar on a booking link may give the server its password once
- * (calendar-caldav-web); it is kept encrypted on user_integrations (provider
+ * (calendar-live-web); it is kept encrypted on user_integrations (provider
  * caldav, account_key caldavCredentialKey) like a Microsoft refresh token, and
  * the desktop keychain keeps its own copy. With it, booking reads the calendar
  * live (caldavBusy) and calendar-sync mirrors it (caldavResources), both
@@ -228,7 +228,7 @@ export async function caldavResources(
   return parseCalendarData(res.text, res.url).map((r) => ({ ics: r.ics, url: r.url, calendarId }));
 }
 
-/** Whether the server takes this password for the calendar (calendar-caldav-web's check before storing). */
+/** Whether the server takes this password for the calendar (calendar-live-web's check before storing). */
 export async function caldavCheck(
   desc: CaldavDescriptor,
   password: string,

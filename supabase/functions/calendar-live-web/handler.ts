@@ -1,5 +1,5 @@
 /**
- * calendar-caldav-web (booking-live-availability): a host keeps a CalDAV
+ * calendar-live-web (booking-live-availability): a host keeps a CalDAV
  * calendar live for their booking links by giving the server its password once.
  * Asked only when a link counts a CalDAV calendar (the booking link editor);
  * the desktop keychain keeps its own copy as before.
@@ -96,7 +96,7 @@ async function store(deps: CaldavWebDeps, uid: string, body: Record<string, unkn
     updated_at: (deps.now?.() ?? new Date()).toISOString(),
   });
   if (saved.error) {
-    console.error("[calendar-caldav-web] save failed:", saved.error.message);
+    console.error("[calendar-live-web] save failed:", saved.error.message);
     return json({ error: "save_failed" }, 500);
   }
   return json({ ok: true });

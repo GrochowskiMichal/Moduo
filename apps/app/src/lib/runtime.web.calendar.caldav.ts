@@ -1,5 +1,5 @@
 /**
- * CalDAV kept live for booking links through the calendar-caldav-web function
+ * CalDAV kept live for booking links through the calendar-live-web function
  * (booking-live-availability). Web and desktop share it; the desktop keychain
  * keeps its own copy of the password for the app's sync.
  */
@@ -7,7 +7,7 @@
 import type { CalendarRuntime } from "./runtime.types";
 import { supabaseClient } from "./runtime.web.client";
 
-const FUNCTION = "calendar-caldav-web";
+const FUNCTION = "calendar-live-web";
 
 /** The function's `{ error }` code from a refused call, else the error's message. */
 async function refusalCode(error: unknown): Promise<string> {

@@ -255,7 +255,7 @@ export type CalendarRuntime = {
   disconnectOutlook?(email: string): Promise<void>;
 
   /**
-   * CalDAV kept live for booking links (calendar-caldav-web, booking-live-availability):
+   * CalDAV kept live for booking links (calendar-live-web, booking-live-availability):
    * the server reads a CalDAV calendar only with a password the host gave it.
    * The ids of the caller's CalDAV calendars it can read.
    */

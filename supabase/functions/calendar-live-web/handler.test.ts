@@ -62,14 +62,14 @@ function world(over: Partial<CaldavWebDeps> = {}) {
 }
 
 function post(body: unknown, auth = GOOD): Request {
-  return new Request("https://fn.example/calendar-caldav-web", {
+  return new Request("https://fn.example/calendar-live-web", {
     method: "POST",
     headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-describe("calendar-caldav-web", () => {
+describe("calendar-live-web", () => {
   it("refuses a caller without a session", async () => {
     const { deps } = world();
     const res = await handleCaldavWeb(post({ action: "status" }, "bad"), deps);

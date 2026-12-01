@@ -57,7 +57,7 @@ Deno.serve(
     try {
       return await handleCaldavWeb(req, deps);
     } catch (err) {
-      console.error("[calendar-caldav-web] failed:", err instanceof Error ? err.message : String(err));
+      console.error("[calendar-live-web] failed:", err instanceof Error ? err.message : String(err));
       return new Response(JSON.stringify({ error: "internal" }), {
         status: 500,
         headers: { "content-type": "application/json" },
