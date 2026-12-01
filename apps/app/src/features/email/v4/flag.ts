@@ -1,9 +1,15 @@
-// Mail v4 behind an opt-in flag (specs/mail-v4.md, MV4-1): `moduo:mail:v4` = "1"
-// in this device's storage turns it on; `/email?mailv4=1` sets it and
-// `?mailv4=0` clears it. Off by default, so today's Mail is what everyone sees.
-// Read once per mount, like `moduo:mail:engine` (engine/behavior.ts).
+// Mail v4 behind the app's per-person feature flag `mail-v4` (SF-7, lib/flags.ts;
+// specs/mail-v4.md decision 2): on for whoever PostHog's flag targets. Outside
+// production a device switch also turns it on for review: `moduo:mail:v4` = "1" in
+// this device's storage, set by `/email?mailv4=1` and cleared by `?mailv4=0`.
+// Production ignores the switch and the param. Off by default, so today's Mail is
+// what everyone sees. Read once per mount, like `moduo:mail:engine`.
 
 import { useEffect, useState } from "react";
+
+import { flagOn, subscribeFlags } from "@/lib/flags";
+
+import { resolveAppEnvironment } from "../../settings/about";
 
 export const MAIL_V4_KEY = "moduo:mail:v4";
 
@@ -17,8 +23,14 @@ export function parseMailV4Param(value: unknown): MailV4Param | undefined {
   return undefined;
 }
 
-/** Whether Mail v4 is on for this device. */
+/** The device switch and `?mailv4=` count only outside production. */
+export const deviceSwitchAllowed = (environment = resolveAppEnvironment()) =>
+  environment !== "production";
+
+/** Whether Mail v4 is on: the person's flag, or (outside production) this device's switch. */
 export function readMailV4(): boolean {
+  if (flagOn("mail-v4")) return true;
+  if (!deviceSwitchAllowed()) return false;
   try {
     return window.localStorage.getItem(MAIL_V4_KEY) === "1";
   } catch {
@@ -28,7 +40,7 @@ export function readMailV4(): boolean {
 
 /** Sets ("1") or clears ("0") the flag; no param leaves it as it is. */
 export function applyMailV4Param(param: MailV4Param | undefined): void {
-  if (param === undefined) return;
+  if (param === undefined || !deviceSwitchAllowed()) return;
   try {
     if (param === "1") window.localStorage.setItem(MAIL_V4_KEY, "1");
     else window.localStorage.removeItem(MAIL_V4_KEY);
@@ -39,11 +51,15 @@ export function applyMailV4Param(param: MailV4Param | undefined): void {
   setTimeout(() => dispatchEvent(new Event(MAIL_V4_KEY)));
 }
 
-/** `useSyncExternalStore`'s subscribe: a `?mailv4=` param changed the flag. */
-export const onMailV4 = (f: () => void) => (
-  addEventListener(MAIL_V4_KEY, f),
-  () => removeEventListener(MAIL_V4_KEY, f)
-);
+/** `useSyncExternalStore`'s subscribe: the person's flag or a `?mailv4=` param changed. */
+export const onMailV4 = (f: () => void) => {
+  addEventListener(MAIL_V4_KEY, f);
+  const stop = subscribeFlags(f);
+  return () => {
+    removeEventListener(MAIL_V4_KEY, f);
+    stop();
+  };
+};
 
 /**
  * The flag for one mount of Mail: a `?mailv4=` param is applied first, then the

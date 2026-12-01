@@ -36,6 +36,7 @@ import { MailPage } from "../ui/mail-page";
 import { validateEmailSearch } from "../url-search";
 import {
   applyMailV4Param,
+  deviceSwitchAllowed,
   MAIL_V4_KEY,
   onMailV4,
   parseMailV4Param,
@@ -72,6 +73,12 @@ afterEach(() => {
 describe("the moduo:mail:v4 flag", () => {
   it("is off by default", () => {
     expect(readMailV4()).toBe(false);
+  });
+
+  it("is the person's flag in production: the device switch counts only elsewhere (SF-7)", () => {
+    expect(deviceSwitchAllowed("production")).toBe(false);
+    expect(deviceSwitchAllowed("staging")).toBe(true);
+    expect(deviceSwitchAllowed("development")).toBe(true);
   });
 
   it("?mailv4=1 sets it and ?mailv4=0 clears it", () => {
