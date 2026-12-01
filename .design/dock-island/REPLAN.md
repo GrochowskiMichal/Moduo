@@ -844,6 +844,12 @@ Page frame 6. If it still isn't right, Maciej will tune it in a Figma prototype 
 
 It reads as a quick glint rather than a flash.
 
+**Fifth pass** (Maciej, same day: *"Closer again. The orange one should get smaller (like 1/3 of its length), or maybe never get full size (which would be 2 white pulses and one short orange). It should also have rounded corners where it touches the edge of the screen (like the Mac or iPhone notch)."*). Now:
+- **The amber mark:** it never reaches full size. After the two white glints, a short amber mark grows from the centre to a third of the pill's length and stays: about 15 × 2 pt while waiting.
+- **The track:** the faint empty pill shows only while the glints run.
+- **At a natural break:** a white glint runs the full length over the mark, then fades.
+- **Notch corners:** the black shape meets the screen edge with concave curves at every size, as the Mac's notch does. They're sized to the shape at 0.75 × its width: 3.75 pt on the handle, 4.5 pt while waiting, 6 pt while pulsing, 12 pt on the open rail.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
