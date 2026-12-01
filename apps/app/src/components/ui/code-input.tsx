@@ -1,5 +1,5 @@
 import { REGEXP_ONLY_DIGITS } from "input-otp";
-import type * as React from "react";
+import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -9,15 +9,27 @@ import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "./inpu
 export const CODE_LENGTH = 6;
 
 /**
+ * A number as text: digit runs joined by single spaces or dashes ("482 913",
+ * "2026-12-01", "+48 600 700 800").
+ */
+const NUMBER_IN_TEXT = /\d+(?:[ -]\d+)*/g;
+
+/**
  * The code inside pasted text: "482913", "482 913", "482-913" or a whole
- * sentence from the email ("Your code is 482 913."). The first run of six
- * digits wins, spaces and dashes between them allowed; otherwise the digits
- * there are, up to six.
+ * sentence from the email ("Your code is 482 913."). Each number in the text
+ * is read whole, so a date or a phone number never lends its digits: the
+ * first number of exactly six digits is the code. Text with no such number
+ * keeps its digits only when it is nothing but digits, spaces and dashes (a
+ * partial code); anything else pastes nothing.
  */
 export function extractCode(text: string): string {
-  const run = /\d(?:[\s-]*\d){5}/.exec(text);
-  const digits = (run ? run[0] : text).replace(/\D/g, "");
-  return digits.slice(0, CODE_LENGTH);
+  for (const match of text.matchAll(NUMBER_IN_TEXT)) {
+    const digits = match[0].replace(/\D/g, "");
+    if (digits.length === CODE_LENGTH) return digits;
+  }
+  const trimmed = text.trim();
+  if (/^[\d\s-]+$/.test(trimmed)) return trimmed.replace(/\D/g, "").slice(0, CODE_LENGTH);
+  return "";
 }
 
 type CodeInputProps = {
@@ -56,16 +68,26 @@ export function CodeInput({
   "aria-label": ariaLabel = "Sign-in code",
   "aria-describedby": ariaDescribedBy,
 }: CodeInputProps) {
+  // The sixth digit already submits; Enter submits only a code that hasn't
+  // gone yet (after a change), so a habitual Enter never sends it twice.
+  const submitted = React.useRef<string | null>(null);
+  const complete = (code: string) => {
+    submitted.current = code;
+    onComplete?.(code);
+  };
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter" && value.length === CODE_LENGTH) {
-      event.preventDefault();
-      onComplete?.(value);
-    }
+    if (event.key !== "Enter" || !onComplete || value.length !== CODE_LENGTH) return;
+    event.preventDefault();
+    if (submitted.current !== value) complete(value);
+  };
+  const change = (next: string) => {
+    if (next !== submitted.current) submitted.current = null;
+    onChange(next);
   };
   const slot = (index: number) => (
     <InputOTPSlot
       index={index}
-      aria-invalid={invalid || undefined}
+      data-invalid={invalid || undefined}
       className={cn(dimmed && "text-muted-foreground")}
     />
   );
@@ -76,8 +98,8 @@ export function CodeInput({
       pattern={REGEXP_ONLY_DIGITS}
       pasteTransformer={extractCode}
       value={value}
-      onChange={onChange}
-      onComplete={onComplete}
+      onChange={change}
+      onComplete={complete}
       onKeyDown={onKeyDown}
       disabled={disabled}
       autoFocus={autoFocus}

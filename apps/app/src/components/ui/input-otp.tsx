@@ -59,7 +59,7 @@ function InputOTPSlot({
         "rounded-md border border-border bg-input font-mono text-xl text-foreground tabular-nums",
         "transition-[color,border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
         "data-[active=true]:border-ring/50",
-        "aria-invalid:border-destructive",
+        "data-invalid:border-destructive data-[active=true]:data-invalid:border-destructive",
         className,
       )}
       {...props}

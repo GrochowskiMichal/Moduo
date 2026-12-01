@@ -24,10 +24,13 @@ const WIDTH = {
 
 export type AuthCardWidth = keyof typeof WIDTH;
 
-/** The signed-out canvas: cards hang from the same height on every screen. */
-export function AuthScreen({ className, ...props }: React.ComponentProps<"main">) {
+/**
+ * The signed-out canvas: cards hang from the same height on every screen. A
+ * plain box; the route that mounts it owns the page's landmarks.
+ */
+export function AuthScreen({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <main
+    <div
       data-slot="auth-screen"
       className={cn(
         "flex min-h-dvh flex-col items-center bg-background px-4 pt-(--auth-card-top) pb-12",
@@ -66,6 +69,8 @@ type AuthCardHeaderProps = Omit<React.ComponentProps<"header">, "title"> & {
   /** The mark leads every signed-out card; onboarding passes a step bar as `lead` instead. */
   mark?: boolean;
   lead?: React.ReactNode;
+  /** h1 on a page of its own; h2 when the card sits over a page with its own title. */
+  level?: 1 | 2;
 };
 
 export function AuthCardHeader({
@@ -73,9 +78,11 @@ export function AuthCardHeader({
   description,
   mark = true,
   lead,
+  level = 1,
   className,
   ...props
 }: AuthCardHeaderProps) {
+  const Heading = level === 1 ? "h1" : "h2";
   return (
     <header
       data-slot="auth-card-header"
@@ -84,7 +91,7 @@ export function AuthCardHeader({
     >
       {lead ? <div className="mb-4">{lead}</div> : null}
       {mark ? <ModuoMark aria-hidden className="mb-2 size-10" /> : null}
-      <h1 className="font-display text-xl leading-tight text-foreground">{title}</h1>
+      <Heading className="font-display text-xl leading-tight text-foreground">{title}</Heading>
       {description ? <p className="text-base text-muted-foreground">{description}</p> : null}
     </header>
   );

@@ -33,9 +33,16 @@ describe("extractCode", () => {
     expect(extractCode("Your Moduo code is 482 913. It works once.")).toBe("482913");
   });
 
-  it("keeps fewer digits as they are", () => {
+  it("never takes digits from a date or a phone number before the code", () => {
+    expect(extractCode("Sent 2026-12-01. Your code is 482 913.")).toBe("482913");
+    expect(extractCode("Call +48 600 700 800, code 482-913")).toBe("482913");
+    expect(extractCode("Order 12, code 4829")).toBe("");
+  });
+
+  it("keeps a partial code, and nothing from other text", () => {
     expect(extractCode("48")).toBe("48");
-    expect(extractCode("code: 4-8")).toBe("48");
+    expect(extractCode("4-8 2")).toBe("482");
+    expect(extractCode("code: 4-8")).toBe("");
   });
 });
 
@@ -83,6 +90,23 @@ describe("paste, autofill, submit", () => {
     expect(field().value).toBe("");
   });
 
+  it("never submits the same code twice when Enter follows the sixth digit", async () => {
+    const onComplete = rs.fn();
+    render(<Harness onComplete={onComplete} />);
+    await act(async () => {
+      fireEvent.change(field(), { target: { value: "482913" } });
+    });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets Enter through to a form when nothing listens", () => {
+    render(<CodeInput value="482913" onChange={() => {}} />);
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    field().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it("submits on Enter with six digits, and not before", () => {
     const onComplete = rs.fn();
     const { rerender } = render(
@@ -99,7 +123,8 @@ describe("paste, autofill, submit", () => {
     render(<CodeInput value="" onChange={() => {}} invalid />);
     expect(field().getAttribute("aria-invalid")).toBe("true");
     for (const s of document.querySelectorAll('[data-slot="input-otp-slot"]')) {
-      expect(s.getAttribute("aria-invalid")).toBe("true");
+      expect(s.hasAttribute("data-invalid")).toBe(true);
+      expect(s.hasAttribute("aria-invalid")).toBe(false);
     }
   });
 });
