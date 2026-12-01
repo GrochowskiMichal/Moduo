@@ -684,14 +684,7 @@ impl RailPane {
                     // The rail opened the name field itself.
                     RailIntent::NewView => return,
                     RailIntent::NewTaskIn { id } => {
-                        writer.update(cx, |f, cx| f.pick(id, cx));
-                        crate::tasks_bar::to_list(
-                            &writer,
-                            Box::new(moduo_tasks_ui::keys::NewTask),
-                            w,
-                            cx,
-                        );
-                        return;
+                        return crate::tasks_bar::new_task_in(&writer, id, w, cx)
                     }
                     _ => {}
                 }

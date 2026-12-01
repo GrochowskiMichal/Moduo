@@ -26,16 +26,17 @@ pub fn attach(
 }
 
 /// Focuses the list, then hands it the action, as its key would.
-pub(crate) fn to_list(
-    frame: &Entity<TasksFrame>,
-    action: Box<dyn Action>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn to_list(frame: &Entity<TasksFrame>, action: Box<dyn Action>, window: &mut Window, cx: &mut App) {
     let list = frame.read(cx).list().clone();
     let focus = list.update(cx, |l, cx| l.focus_handle(cx));
     focus.focus(window, cx);
     window.dispatch_action(action, cx);
+}
+
+/// A project row's +: open that project and its list's new-task row.
+pub(crate) fn new_task_in(frame: &Entity<TasksFrame>, id: &str, window: &mut Window, cx: &mut App) {
+    frame.update(cx, |f, cx| f.pick(id, cx));
+    to_list(frame, Box::new(NewTask), window, cx);
 }
 
 fn run(frame: &Entity<TasksFrame>, action: BarAction, window: &mut Window, cx: &mut App) {
