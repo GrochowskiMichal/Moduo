@@ -22,6 +22,7 @@ import { type BusyBlockRow, busyBlockToEvent, type SharedCalendar } from "./cale
 import { collectTruncations, READ_CAPS } from "./paged-select";
 import { jsonObject, type RpcArgs, runRpc, untypedDb } from "./runtime.db";
 import type { CalendarRuntime } from "./runtime.types";
+import { webCalendarCaldav } from "./runtime.web.calendar.caldav";
 import { webCalendarOffers } from "./runtime.web.calendar.offers";
 import { webCalendarOutlook } from "./runtime.web.calendar.outlook";
 import { supabaseClient } from "./runtime.web.client";
@@ -846,4 +847,5 @@ export const webCalendar: CalendarRuntime = {
 
   ...webCalendarOffers,
   ...webCalendarOutlook,
+  ...webCalendarCaldav,
 };

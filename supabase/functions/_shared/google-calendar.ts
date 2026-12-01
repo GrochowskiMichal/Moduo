@@ -5,6 +5,9 @@
 
 import {
   type CalendarFeed,
+  combineFeeds,
+  type FeedAnswer,
+  readFeedCursor,
   coversWindow,
   type FeedCursorEntry,
   FeedTooLarge,
@@ -80,28 +83,44 @@ export async function exchangeGoogleCode(input: {
   };
 }
 
-export async function googleFreeBusy(
+/** Google takes at most 50 calendars a freeBusy request. */
+const FREEBUSY_BATCH = 50;
+
+/**
+ * freeBusy for several calendars of one login (booking-live.ts): per calendar
+ * id its busy blocks, or null when Google answered that calendar with an error
+ * or the request failed. Null, never []: a failed read must not vouch for it.
+ */
+export async function googleFreeBusyCalendars(
   accessToken: string,
+  ids: string[],
   timeMin: string,
   timeMax: string,
-): Promise<{ start: string; end: string }[]> {
-  const res = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${accessToken}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      timeMin,
-      timeMax,
-      items: [{ id: "primary" }],
+  signal?: AbortSignal,
+): Promise<Map<string, { start: string; end: string }[] | null>> {
+  const out = new Map<string, { start: string; end: string }[] | null>();
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += FREEBUSY_BATCH) batches.push(ids.slice(i, i + FREEBUSY_BATCH));
+  await Promise.all(
+    batches.map(async (batch) => {
+      for (const id of batch) out.set(id, null);
+      const res = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", {
+        method: "POST",
+        signal,
+        headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ timeMin, timeMax, items: batch.map((id) => ({ id })) }),
+      }).catch(() => null);
+      if (!res?.ok) return;
+      const json = (await res.json().catch(() => ({}))) as {
+        calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: unknown[] }>;
+      };
+      for (const id of batch) {
+        const cal = json.calendars?.[id];
+        if (cal && (cal.errors?.length ?? 0) === 0) out.set(id, cal.busy ?? []);
+      }
     }),
-  });
-  if (!res.ok) return [];
-  const json = (await res.json()) as {
-    calendars?: { primary?: { busy?: { start: string; end: string }[] } };
-  };
-  return json.calendars?.primary?.busy ?? [];
+  );
+  return out;
 }
 
 export async function googleUserEmail(accessToken: string): Promise<string | null> {
@@ -188,9 +207,10 @@ export async function createGoogleMeetEvent(input: {
 /** accessRole is Google's (owner · writer · reader · freeBusyReader); '' when absent. */
 export type GoogleCalendarInfo = { id: string; summary: string; primary: boolean; accessRole: string };
 
-export async function listGoogleCalendars(accessToken: string): Promise<GoogleCalendarInfo[]> {
+export async function listGoogleCalendars(accessToken: string, signal?: AbortSignal): Promise<GoogleCalendarInfo[]> {
   const res = await fetch("https://www.googleapis.com/calendar/v3/users/me/calendarList", {
     headers: { authorization: `Bearer ${accessToken}` },
+    signal,
   });
   if (!res.ok) throw new Error("google_calendars_failed");
   const json = (await res.json()) as {
@@ -439,6 +459,34 @@ async function googleChanges(
     addItem(feed, item, tag);
   }
   return feed;
+}
+
+/**
+ * Every listed calendar's change feed as one answer, for the login `email`
+ * (calendar-google-web's events action and the server sync, calendar-sync).
+ * Throws on any failed read: a partial answer would read as deletions.
+ */
+export async function googleAccountFeed(input: {
+  accessToken: string;
+  email: string;
+  calendars: { id: string }[];
+  cursor: unknown;
+  window: FeedWindow;
+}): Promise<FeedAnswer> {
+  const previous = readFeedCursor(input.cursor);
+  const feeds: { tag: string; feed: CalendarFeed }[] = [];
+  for (const cal of input.calendars) {
+    const tag = `google:${input.email}:${cal.id}`;
+    const feed = await googleCalendarFeed({
+      accessToken: input.accessToken,
+      calendarId: cal.id,
+      tag,
+      window: input.window,
+      entry: previous[tag] ?? null,
+    });
+    feeds.push({ tag, feed });
+  }
+  return combineFeeds(feeds, previous);
 }
 
 export async function insertGoogleEvent(input: {

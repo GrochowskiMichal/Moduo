@@ -26,12 +26,11 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno";
 
 import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
-import { type CalendarFeed, combineFeeds, readFeedCursor } from "../_shared/calendar-feed.ts";
 import {
   exchangeMicrosoftCode,
   listMicrosoftCalendars,
   listMicrosoftEvents,
-  microsoftCalendarFeed,
+  microsoftAccountFeed,
   MICROSOFT_AUTHORIZE_URL,
   MICROSOFT_SCOPES,
   type MicrosoftClient,
@@ -131,24 +130,11 @@ async function feedAction(input: {
   cursor: unknown;
   window: { timeMin: string; timeMax: string };
 }): Promise<Response> {
-  const previous = readFeedCursor(input.cursor);
-  const feeds: { tag: string; feed: CalendarFeed }[] = [];
   try {
-    for (const cal of await listMicrosoftCalendars(input.accessToken)) {
-      const tag = `${input.accountId}:${cal.id}`;
-      const feed = await microsoftCalendarFeed({
-        accessToken: input.accessToken,
-        calendarId: cal.id,
-        tag,
-        window: input.window,
-        entry: previous[tag] ?? null,
-      });
-      feeds.push({ tag, feed });
-    }
+    return json(await microsoftAccountFeed(input));
   } catch {
     return json({ error: "outlook_events_failed" }, 502);
   }
-  return json(combineFeeds(feeds, previous));
 }
 
 async function eventsAction(db: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {

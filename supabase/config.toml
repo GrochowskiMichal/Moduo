@@ -440,11 +440,19 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.calendar-live-web]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.calendar-google-web]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.calendar-microsoft-web]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.calendar-sync]
 verify_jwt = false
 import_map = "./functions/deno.json"
 

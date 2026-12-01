@@ -24,8 +24,9 @@
 
 import ICAL from "ical.js";
 
-import type { CalendarMirrorEventInput } from "./events";
-import type { RawProviderEvent } from "./mirror";
+import type { CalendarMirrorEventInput } from "./mirror-input.ts";
+// Extensions: the server-side sync loads this file under Deno.
+import type { RawProviderEvent } from "./mirror.ts";
 
 /** Hard caps so a pathological rule can't wedge a sync. */
 const MAX_ITERATIONS_PER_EVENT = 10_000;
@@ -116,6 +117,7 @@ export function wallTimeToInstant(
  */
 function zoneFallbackFor(
   vevent: ICAL.Component,
+  floatingZone: string | null = null,
 ): { ok: true; iana: string | null } | { ok: false } {
   for (const propName of ["dtstart", "dtend"] as const) {
     const prop = vevent.getFirstProperty(propName);
@@ -125,7 +127,8 @@ function zoneFallbackFor(
     if (isValidIanaZone(tzid)) return { ok: true, iana: tzid };
     return { ok: false };
   }
-  return { ok: true, iana: null };
+  // No TZID: a floating time, read in the given zone (else this runtime's).
+  return { ok: true, iana: floatingZone && isValidIanaZone(floatingZone) ? floatingZone : null };
 }
 
 /** ICAL.Time → ISO instant (or local-midnight ISO for date-only values). */
@@ -181,7 +184,12 @@ function isCancelled(comp: ICAL.Component): boolean {
   return typeof status === "string" && status.toUpperCase() === "CANCELLED";
 }
 
-type MapWindow = { timeMin: string; timeMax: string };
+/**
+ * The sync window, and the zone a floating time (no TZID, no Z) is read in.
+ * The app leaves it unset (the viewer's local wall time); the server sync and
+ * booking's live read pass the host's zone, since the server's runtime is UTC.
+ */
+type MapWindow = { timeMin: string; timeMax: string; floatingZone?: string | null };
 
 function overlapsWindow(startIso: string, endIso: string, win: MapWindow): boolean {
   return endIso >= win.timeMin && startIso <= win.timeMax;
@@ -226,8 +234,9 @@ function resolveTimes(
   comp: ICAL.Component,
   startDate: ICAL.Time | null,
   endDate: ICAL.Time | null,
+  floatingZone: string | null | undefined,
 ): { startIso: string; endIso: string; allDay: boolean; iana: string | null } | null {
-  const fallback = zoneFallbackFor(comp);
+  const fallback = zoneFallbackFor(comp, floatingZone ?? null);
   if (!fallback.ok) return null; // unresolvable TZID — drop, never shift
   const allDay = Boolean(startDate?.isDate);
   const startIso = startDate ? timeToIso(startDate, fallback.iana) : null;
@@ -320,7 +329,12 @@ function mapCalendarText(
         // Still in the feed: never inferred deleted, whether it left the window
         // or its times can't be read.
         keep.ids.add(master.uid);
-        const times = resolveTimes(master.component, master.startDate, master.endDate);
+        const times = resolveTimes(
+          master.component,
+          master.startDate,
+          master.endDate,
+          win.floatingZone,
+        );
         if (times) emit(master.uid, master.component, times);
         continue;
       }
@@ -348,7 +362,12 @@ function mapCalendarText(
         }
         const item = occ.item?.component ?? master.component;
         if (isCancelled(item)) continue;
-        const times = resolveTimes(item, occ.startDate ?? null, occ.endDate ?? null);
+        const times = resolveTimes(
+          item,
+          occ.startDate ?? null,
+          occ.endDate ?? null,
+          win.floatingZone,
+        );
         if (!times) {
           keep.series.add(master.uid);
           continue;
@@ -368,7 +387,7 @@ function mapCalendarText(
   // break, and for orphan overrides whose master isn't in the fetched set.
   for (const ex of exceptions) {
     if (isCancelled(ex.component) || !ex.recurrenceId) continue;
-    const times = resolveTimes(ex.component, ex.startDate, ex.endDate);
+    const times = resolveTimes(ex.component, ex.startDate, ex.endDate, win.floatingZone);
     if (times) emit(`${ex.uid}::${occurrenceKey(ex.recurrenceId)}`, ex.component, times);
   }
 
