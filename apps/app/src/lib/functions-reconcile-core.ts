@@ -284,7 +284,7 @@ export function formatReport(
       "  3. Installed by an integration: add it to KNOWN_EXTERNAL_FUNCTIONS in",
       "     src/lib/functions-reconcile-core.ts, saying who installed it.",
       "  4. Dead (check its callers and logs, and agree it with the designer):",
-      `     supabase functions delete <slug> --project-ref ${opts.projectRef}`,
+      `     supabase functions delete <slug> --remote=${opts.projectRef}`,
       "     then log the undeploy in docs/decisions.md.",
     );
   }

@@ -13,9 +13,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   keyScopeAllows,
   MCP_KEY_MODULE_LABELS,
+  mcpKeyScopeRank,
+  type McpToolAccess,
   mcpToolNeeds,
 } from "../_shared/contracts/mcp-key-scopes.ts";
-import { isMcpKeyModule, normalizeMcpKeyScope } from "../_shared/contracts/vocabularies.ts";
+import {
+  DI_MANDATE_LEVELS,
+  type DiMandateLevel,
+  type DiState,
+  isDiMandateLevel,
+  isMcpKeyModule,
+  type McpKeyModule,
+  normalizeMcpKeyScope,
+} from "../_shared/contracts/vocabularies.ts";
 import { tasksConnectorModule } from "./modules/tasks.ts";
 import { linksConnectorModule } from "./modules/links.ts";
 import { contactsConnectorModule } from "./modules/contacts.ts";
@@ -24,6 +34,7 @@ import { notesConnectorModule } from "./modules/notes.ts";
 import { emailConnectorModule } from "./modules/email.ts";
 import { chatConnectorModule } from "./modules/chat.ts";
 import { searchConnectorModule } from "./modules/search.ts";
+import { anwConnectorModule } from "./modules/anw.ts";
 
 /** A verified, live API key — the connector's caller identity. */
 export type KeyContext = {
@@ -34,7 +45,62 @@ export type KeyContext = {
   createdBy: string;
   /** module → 'none' | 'view' | 'edit', already capped by the creator's permission. */
   scopes: Record<string, string>;
+  /** The key's workspace's switched-on features (workspace_features, ANW-1); [] when the read fails. */
+  features: string[];
+  /**
+   * The D.I. this key acts as (ANW-4, anw_key_di), loaded only while ANW is on
+   * in the workspace; absent for an unbound key. `scopes` are already capped
+   * by its mandate.
+   */
+  di?: KeyDi;
 };
+
+/** A bound key's D.I. as the connector knows it. */
+export type KeyDi = {
+  id: string;
+  /** "D.I. <first name>" */
+  name: string;
+  /** The person it acts for, as named in `name`. */
+  person: string;
+  state: DiState;
+  /** PERMISSION_MODULES → watch | pencil | act */
+  mandate: Record<string, string>;
+};
+
+const MANDATE_RANK: Record<string, number> = { watch: 0, pencil: 1, act: 2 };
+
+/**
+ * The mandate level that governs a key scope module (mirrors SQL's
+ * anw__key_mandate_cap): Email is always Watch, Links the lowest level.
+ */
+export function diMandateLevel(di: KeyDi, module: string): DiMandateLevel {
+  if (module === "email") return "watch";
+  if (module === "links") {
+    const levels = Object.values(di.mandate).map((l) => MANDATE_RANK[l] ?? 0);
+    const lowest = levels.length ? Math.min(...levels) : 0;
+    return DI_MANDATE_LEVELS[lowest];
+  }
+  const level = di.mandate[module];
+  return isDiMandateLevel(level) ? level : "watch";
+}
+
+/** The most a D.I. may have in a key scope module: Act → edit, else view; none unless active. */
+export function diScopeCap(di: KeyDi, module: string): "none" | "view" | "edit" {
+  if (di.state !== "active") return "none";
+  return diMandateLevel(di, module) === "act" ? "edit" : "view";
+}
+
+/** Key scopes capped by a D.I.'s mandate (the connector's mirror of the SQL cap). */
+export function capScopesByMandate(scopes: Record<string, string>, di: KeyDi | undefined): Record<string, string> {
+  if (!di) return scopes;
+  const out: Record<string, string> = {};
+  for (const [module, value] of Object.entries(scopes)) {
+    const level = normalizeMcpKeyScope(value);
+    const cap = diScopeCap(di, module);
+    out[module] = mcpKeyScopeRank(cap) < mcpKeyScopeRank(level) ? cap : level;
+  }
+  return out;
+}
 
 export type ToolContext = {
   key: KeyContext;
@@ -76,6 +142,12 @@ export type ToolDef = {
   access: "view" | "edit";
   /** How calling it behaves, listed as the tool's annotations (MCPO-6). */
   hints: ToolHints;
+  /**
+   * Key scopes the tool needs besides its module's rule, for a module with no
+   * key scope of its own (keyAccess): anw_threads returns chat text, so it
+   * needs Chat: View as well as the ANW switch.
+   */
+  keyNeeds?: ReadonlyArray<{ module: McpKeyModule; access: McpToolAccess }>;
   handler: (args: Record<string, unknown>, ctx: ToolContext) => Promise<unknown>;
 };
 
@@ -87,7 +159,12 @@ export type ConnectorModule = {
    * For a module with no key scope of its own (search, across modules): who
    * may list and call its tools, and that rule in words for the refusal.
    */
-  keyAccess?: { allows: (key: KeyContext) => boolean; needs: string };
+  keyAccess?: {
+    allows: (key: KeyContext) => boolean;
+    needs: string;
+    /** A switch the key's access can't change (ANW-1): the whole refusal, said instead of the API-keys advice. */
+    refusal?: string;
+  };
 };
 
 export const connectorModules: ConnectorModule[] = [
@@ -99,6 +176,7 @@ export const connectorModules: ConnectorModule[] = [
   emailConnectorModule,
   chatConnectorModule,
   searchConnectorModule,
+  anwConnectorModule,
 ];
 
 const ownAccess = (module: string) => connectorModules.find((m) => m.module === module)?.keyAccess;
@@ -113,9 +191,32 @@ export function moduleScope(key: KeyContext, module: string): "none" | "view" | 
  * tool's module, plus Edit on every module the tool's RPCs also guard
  * (MCP_TOOL_NEEDS: e.g. Calendar's task-block tools move the task itself).
  */
+/**
+ * ANW-7: an active D.I. posts in the D.I. channel whatever its Chat mandate
+ * (the CTO's call, 2026-11-30). Its mandate-capped Chat: View still offers the
+ * two post tools; the database lets the post through only in the D.I.
+ * channel, within the key's scope and its person's Chat access.
+ */
+const DI_ROOM_POSTS = new Set(["chat_post", "chat_reply"]);
+function diRoomPost(key: KeyContext, module: string, tool: ToolDef): boolean {
+  return (
+    module === "chat" &&
+    DI_ROOM_POSTS.has(tool.name) &&
+    key.di?.state === "active" &&
+    key.features?.includes("anw") === true &&
+    keyScopeAllows(key.scopes, "chat", "view")
+  );
+}
+
+/** Does the key hold every scope in the tool's own keyNeeds? */
+function keyNeedsMet(key: KeyContext, tool: ToolDef): boolean {
+  return (tool.keyNeeds ?? []).every((n) => keyScopeAllows(key.scopes, n.module, n.access));
+}
+
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
   const own = ownAccess(module);
-  if (own) return own.allows(key);
+  if (own) return own.allows(key) && keyNeedsMet(key, tool);
+  if (diRoomPost(key, module, tool)) return true;
   if (!keyScopeAllows(key.scopes, module, tool.access)) return false;
   return mcpToolNeeds(tool.name).every((needed) => keyScopeAllows(key.scopes, needed, "edit"));
 }
@@ -123,11 +224,40 @@ export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boo
 /** What a tool needs, in words: "Calendar: Edit and Tasks: Edit". */
 export function toolRequirement(module: string, tool: ToolDef): string {
   const own = ownAccess(module);
-  if (own) return own.needs;
   const label = (m: string) => (isMcpKeyModule(m) ? MCP_KEY_MODULE_LABELS[m] : m);
+  if (own) {
+    const extra = (tool.keyNeeds ?? []).map((n) => `${label(n.module)}: ${n.access === "edit" ? "Edit" : "View"}`);
+    return [own.needs, ...extra].join(" and ");
+  }
   const parts = [`${label(module)}: ${tool.access === "edit" ? "Edit" : "View"}`];
   for (const needed of mcpToolNeeds(tool.name)) parts.push(`${label(needed)}: Edit`);
   return parts.join(" and ");
+}
+
+/** What a key that may not call this tool is told. */
+export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): string {
+  const own = ownAccess(module);
+  // The switch's words while it is off (or the key unknown); the API-keys
+  // advice when it is on and only the key's own scopes are short.
+  if (own?.refusal && !(key && own.allows(key))) return own.refusal;
+  // ANW-4: a D.I. held back by its mandate is told so, in its person's terms.
+  const di = key?.di;
+  if (di?.state === "active") {
+    const label = (m: string) => (isMcpKeyModule(m) ? MCP_KEY_MODULE_LABELS[m] : m);
+    const held = [
+      ...(tool.access === "edit" ? [module] : []),
+      ...mcpToolNeeds(tool.name),
+    ].find((m) => diScopeCap(di, m) !== "edit");
+    // Email and Links have no mandate of their own: say what governs them.
+    if (held === "email") return `${di.name} reads Email only: a D.I. never sends or changes email.`;
+    if (held === "links") return `${di.name} can change links and comments only with Act in every module; ask ${di.person}.`;
+    if (held) {
+      const level = diMandateLevel(di, held);
+      const name = level.charAt(0).toUpperCase() + level.slice(1);
+      return `${di.name} has ${name} for ${label(held)}; ask ${di.person}.`;
+    }
+  }
+  return `This API key can't use ${tool.name}: it needs ${toolRequirement(module, tool)}. Change the key's access in Moduo → Settings → API keys.`;
 }
 
 /** The registered tool with this name, and its module. */

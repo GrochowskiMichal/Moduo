@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -74,9 +73,16 @@ describe("route (the rules)", () => {
 
   it("classifies a huge paste quickly and names at most ten IDs", () => {
     const paste = `${"AB-".repeat(200_000)} ${Array.from({ length: 30 }, (_, i) => `HV-${i}`).join(" ")}`;
-    const started = Date.now();
-    const r = route(paste);
-    expect(Date.now() - started).toBeLessThan(500);
+    // Best of three: a cold or crowded run (other sessions share the machine)
+    // can take 30× the usual ~16 ms; a lost input cap is slow every time.
+    let fastest = Infinity;
+    let r = route(paste);
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now();
+      r = route(paste);
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    expect(fastest).toBeLessThan(500);
     expect(r.ids.length).toBeLessThanOrEqual(10);
   });
 });
@@ -129,7 +135,7 @@ describe("the hook script", () => {
   // A fake `claude` on PATH: the model is stubbed, the timing is real.
   const stubClaude = (body: string) => {
     const bin = path.join(dir, "bin");
-    spawnSync("mkdir", ["-p", bin]);
+    Bun.spawnSync(["mkdir", "-p", bin]);
     writeFileSync(path.join(bin, "claude"), `#!/bin/sh\n${body}\n`);
     chmodSync(path.join(bin, "claude"), 0o755);
     return `${bin}:${process.env.PATH}`;
@@ -137,12 +143,16 @@ describe("the hook script", () => {
 
   const run = (input: string, env: Record<string, string> = {}) => {
     const started = Date.now();
-    const result = spawnSync("bun", [SCRIPT], {
-      input,
-      encoding: "utf8",
+    const r = Bun.spawnSync(["bun", SCRIPT], {
+      stdin: Buffer.from(input),
       env: { ...process.env, MODUO_ROUTER: "", CLAUDE_PROJECT_DIR: dir, ...env },
     });
-    return { ...result, ms: Date.now() - started };
+    return {
+      status: r.exitCode,
+      stdout: r.stdout.toString(),
+      stderr: r.stderr.toString(),
+      ms: Date.now() - started,
+    };
   };
   const hookInput = (prompt: string) =>
     JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "s1", prompt });
@@ -170,6 +180,19 @@ describe("the hook script", () => {
     const r = run(input);
     expect(r.status).toBe(0);
     expect(r.stdout).toBe("");
+  });
+
+  it("logs the fast and answer lanes and adds nothing for them", () => {
+    for (const prompt of ["Rename the Notes empty-state copy", "What does the sync kernel do?"]) {
+      const r = run(hookInput(prompt));
+      expect(r.status).toBe(0);
+      expect(r.stdout).toBe("");
+    }
+    const rows = readFileSync(path.join(dir, ".claude/logs/router.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { lane: string });
+    expect(rows.slice(-2).map((x) => x.lane)).toEqual(["fast", "answer"]);
   });
 
   it("adds nothing when switched off", () => {

@@ -42,7 +42,7 @@ const A_BEAS = "88888888-8888-4888-8888-888888888888";
 const A_SHARED = "99999999-9999-4999-8999-999999999999";
 const TEAM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-type Filter = { op: "eq" | "neq" | "in" | "notnull"; column: string; value: unknown };
+type Filter = { op: "eq" | "neq" | "in" | "notnull" | "gte" | "lt"; column: string; value: unknown };
 
 function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) => unknown>) {
   const rpcCalls: Array<{ fn: string; args: Row }> = [];
@@ -84,6 +84,8 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) 
         filters.push({ op: "in", column, value });
         return query;
       },
+      gte: (column: string, value: unknown) => (filters.push({ op: "gte", column, value }), query),
+      lt: (column: string, value: unknown) => (filters.push({ op: "lt", column, value }), query),
       or: () => query,
       order: (column: string, opts?: { ascending?: boolean }) => {
         orders.push({ column, ascending: opts?.ascending !== false });
@@ -112,7 +114,10 @@ function fakeDb(tables: Record<string, Row[]>, rpcs: Record<string, (args: Row) 
               ? (f.value as unknown[]).includes(value(row, f.column))
               : f.op === "notnull"
                 ? value(row, f.column) !== null
-                : value(row, f.column) !== f.value;
+                : f.op === "neq"
+                  ? value(row, f.column) !== f.value
+                  : value(row, f.column) !== null
+                    && (String(value(row, f.column)) < String(f.value)) === (f.op === "lt");
         let all = (tables[table] ?? []).filter((row) => filters.every((f) => holds(row, f)));
         const total = all.length;
         if (orders.length) {
@@ -232,11 +237,13 @@ function setup(opts: { rpcs?: Record<string, (args: Row) => unknown>; scopes?: R
     ],
   };
   const hiddenTasks = new Set(["t-secret", "t-subhidden"]);
+  const seenIds = (type: unknown) =>
+    type === "bucket"
+      ? [INBOX, P_SHARED]
+      : tables.tasks!.map((t) => t.id as string).filter((id) => !hiddenTasks.has(id));
   const fake = fakeDb(tables, {
-    share_visible_ids: (a) =>
-      a.p_resource_type === "bucket"
-        ? [INBOX, P_SHARED]
-        : tables.tasks!.map((t) => t.id as string).filter((id) => !hiddenTasks.has(id)),
+    share_visible_ids: (a) => seenIds(a.p_resource_type),
+    perm_can_see_entity: (a) => seenIds(a.p_type).includes(a.p_id as string),
     tasks_agent_sessions: () => [{ id: "s1", agent: "Claude", state: "working", mine: true }],
     ...(opts.rpcs ?? {}),
   });
@@ -695,7 +702,7 @@ describe("writes go through the ops, checked before anything is written", () => 
       rpcs: {
         tasks_op_update_with: (a) => [task(a.p_task_id as string, 1)],
         tasks_op_create_with: (a) => ({ action: "created", task: { ...(a.p_task as Row), id: "t-new", number: 99 } }),
-        perm_can_see_entity: (a) => a.p_id === SEEN,
+        perm_can_see_entity: (a) => a.p_id === SEEN || a.p_id === "t-open",
         links_op_create: () => [{ id: "link-1" }],
       },
     });
@@ -743,7 +750,7 @@ describe("writes go through the ops, checked before anything is written", () => 
           tasks_op_update_with: (a) => [task(a.p_task_id as string, 1)],
           tasks_op_create_with: (a) => ({ action: "created", task: { ...(a.p_task as Row), id: "t-new", number: 99 } }),
           // The person can see SEEN, and ELSEWHERE's id too (it's another workspace's).
-          perm_can_see_entity: (a) => a.p_id === SEEN || a.p_id === ELSEWHERE || a.p_id === NOTE,
+          perm_can_see_entity: (a) => [SEEN, ELSEWHERE, NOTE, "t-open"].includes(a.p_id as string),
           links_op_create: () => [{ id: "link-1" }],
         },
       });
@@ -1047,7 +1054,7 @@ describe("writes go through the ops, checked before anything is written", () => 
       return from(t);
     };
     await call("tasks_update", { task_id: "MOD-1", tags_add: ["board"] }, ctx);
-    // loadWorkspace's own read (shaping the answer) plus the work list: no second hue read.
+    // The answer's own tag read (shaping it) plus the work list: no second hue read.
     const shaped = tagReads;
     tables.tags.push({ id: "tag-2", workspace_id: WS, name: "new", color: null, created_at: "2031", deleted_at: null });
     tagReads = 0;
@@ -1162,7 +1169,7 @@ describe("writes go through the ops, checked before anything is written", () => 
                 : a.p_resource_type === "contact"
                   ? [ANNA]
                   : [],
-          perm_can_see_entity: (a) => a.p_id === ACME || a.p_id === ANNA,
+          perm_can_see_entity: (a) => [INBOX, P_SHARED, ACME, ANNA].includes(a.p_id as string),
           projects_op_update: (a) => ({
             id: P_SHARED,
             name: "Launch",
@@ -1340,5 +1347,61 @@ describe("levels and scopes", () => {
     for (const name of ["tasks_today", "tasks_commit", "tasks_uncommit", "tasks_skip_today", "tasks_list_buckets"]) {
       expect(tool(name).description.startsWith("Deprecated"), name).toBe(true);
     }
+  });
+});
+
+describe("a repeat's UNTIL is stored as the person's wall clock, as the app writes it (HV-15 509-4)", () => {
+  const createdRule = (rpcCalls: Array<{ fn: string; args: Row }>) =>
+    ((rpcCalls.find((c) => c.fn === "tasks_op_create_with")?.args.p_task as Row).recurrence as Row).rrule;
+  const updatedRule = (rpcCalls: Array<{ fn: string; args: Row }>) =>
+    ((rpcCalls.find((c) => c.fn === "tasks_op_update_with")?.args.p_patch as Row).recurrence as Row).rrule;
+  const creates = { tasks_op_create_with: (a: Row) => ({ action: "created", task: task("t-new", 20, { ...(a.p_task as Row) }) }) };
+  const updates = { tasks_op_update_with: (a: Row) => [task(a.p_task_id as string, 1)] };
+
+  it("a UTC UNTIL becomes the assignee's local end of day (Los Angeles: Dec 15, not Dec 16)", async () => {
+    const { ctx, rpcCalls, tables } = setup({ rpcs: creates });
+    tables.user_preferences = [{ user_id: ME, time_zone: "America/Los_Angeles" }];
+    // Dec 15 23:59:59 in Los Angeles, as RFC 5545 writes it.
+    await call("tasks_create", { title: "x", repeat: "FREQ=DAILY;UNTIL=20261216T075959Z" }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=DAILY;UNTIL=20261215T235959Z");
+  });
+
+  it("reads the zone of the person assigned, not the key's creator", async () => {
+    const { ctx, rpcCalls, tables } = setup({ rpcs: creates });
+    tables.user_preferences = [
+      { user_id: ME, time_zone: "America/Los_Angeles" },
+      { user_id: BEA, time_zone: "Pacific/Auckland" },
+    ];
+    await call("tasks_create", { title: "x", assignee_id: BEA, repeat: { rrule: "FREQ=DAILY;UNTIL=20261215T105959Z" } }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=DAILY;UNTIL=20261215T235959Z");
+  });
+
+  it("a date alone runs through that day; a local time without Z keeps its digits; no zone is UTC", async () => {
+    const { ctx, rpcCalls, tables } = setup({ rpcs: creates });
+    tables.user_preferences = [];
+    await call("tasks_create", { title: "a", repeat: "FREQ=WEEKLY;UNTIL=20261215;BYDAY=TU" }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=WEEKLY;UNTIL=20261215T235959Z;BYDAY=TU");
+    rpcCalls.length = 0;
+    await call("tasks_create", { title: "b", repeat: "FREQ=DAILY;UNTIL=20261215T180000" }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=DAILY;UNTIL=20261215T180000Z");
+    rpcCalls.length = 0;
+    await call("tasks_create", { title: "c", repeat: "FREQ=DAILY;UNTIL=20261215T180000Z" }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=DAILY;UNTIL=20261215T180000Z");
+    rpcCalls.length = 0;
+    await call("tasks_create", { title: "d", repeat: "FREQ=WEEKLY;BYDAY=TU" }, ctx);
+    expect(createdRule(rpcCalls)).toBe("FREQ=WEEKLY;BYDAY=TU");
+  });
+
+  it("an update converts a new UNTIL in the task's zone but keeps one sent back as it was read", async () => {
+    const { ctx, rpcCalls, tables } = setup({ rpcs: updates });
+    tables.user_preferences = [{ user_id: ME, time_zone: "America/Los_Angeles" }];
+    const stored = "FREQ=DAILY;UNTIL=20261215T235959Z";
+    tables.tasks!.push(task("t-ends", 30, { recurrence: { rrule: stored } }));
+    // Read back from tasks_get and sent again (with another change): never shifted twice.
+    await call("tasks_update", { task_id: "MOD-30", repeat: { rrule: stored, mode: "after_completion" } }, ctx);
+    expect(updatedRule(rpcCalls)).toBe(stored);
+    rpcCalls.length = 0;
+    await call("tasks_update", { task_id: "MOD-30", repeat: "FREQ=DAILY;UNTIL=20261221T075959Z" }, ctx);
+    expect(updatedRule(rpcCalls)).toBe("FREQ=DAILY;UNTIL=20261220T235959Z");
   });
 });

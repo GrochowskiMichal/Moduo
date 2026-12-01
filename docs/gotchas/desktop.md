@@ -14,3 +14,8 @@ Compiled on 2026-10-27 (HV-14c, specs/harness-v3.md AC30): every entry became an
 ## Open entries
 
 None. A new trap goes here (the trap, why, what to do instead) only until it has a better home; one that bites twice becomes a hook, a lint rule or a test.
+
+## Native app (apps/native)
+
+- **Text without a role inherits GPUI's default line height, not the web's.** `moduo_ui::text::font` sets Tailwind's line height for each size (`companion_leading`); a primitive that has `leading-snug` on the web calls `text::snug`, and a container whose children are untyped text sets the body leading itself (Row). Held by the parity measurements (`crates/gallery/tests/parity.rs` against `e2e/tests/visual/native-parity.spec.ts`).
+- **A test that opens a dialog wraps its view in `moduo_ui::Root`** and clicks through `cx.update_window` (a `WindowHandle::update` leases the root view, and a click that redraws it panics).

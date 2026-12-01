@@ -1,3 +1,4 @@
+import { bridgeFrom, NeedCall } from "./connector-bridge";
 import {
   blockIdOfTask,
   type BlockTask,
@@ -165,9 +166,18 @@ describe("buildQueue", () => {
     expect(out.queue.ready.map((e) => e.id)).toEqual(["XQ-2"]);
   });
 
-  it("falls back with a notice when no key is set", async () => {
+  it("falls back with a notice when Moduo isn't read", async () => {
     const out = await buildQueue({ ...base, rpc: null });
-    expect(out.notice).toMatch(/MODUO_MCP_KEY is not set/);
+    expect(out.notice).toMatch(/run with --moduo/);
+  });
+
+  it("passes a missing connector answer up instead of falling back", async () => {
+    const b = bridgeFrom([]);
+    await expect(buildQueue({ ...base, rpc: b.rpc })).rejects.toBeInstanceOf(NeedCall);
+    expect(b.missing.map((c) => `${c.tool}:${String(c.args.category)}`).sort()).toEqual([
+      "tasks_list:backlog",
+      "tasks_list:open",
+    ]);
   });
 
   it("reads block tasks from one cross-project list per category, and the Focus note", async () => {

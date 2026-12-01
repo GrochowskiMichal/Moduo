@@ -41,6 +41,25 @@ export function resolveDesktopChannel(
 
 export const DESKTOP_CHANNEL: DesktopChannel | null = resolveDesktopChannel();
 
+export type AppEnvironment = DesktopChannel | "development" | "preview";
+
+/**
+ * Where this app runs, as analytics and feature flags name it (`environment`,
+ * docs/posthog.md): its channel, else this machine (dev server, a local desktop
+ * build) as development, else some other host (a Vercel preview) as preview.
+ */
+export function resolveAppEnvironment(
+  channel: DesktopChannel | null = DESKTOP_CHANNEL,
+  hostname: string | undefined = typeof window !== "undefined"
+    ? window.location.hostname
+    : undefined,
+): AppEnvironment {
+  if (channel) return channel;
+  const host = hostname ?? "";
+  const local = host === "localhost" || host === "127.0.0.1" || host.endsWith(".localhost");
+  return local ? "development" : "preview";
+}
+
 /** Staging builds only — drives the STAGING badge on the login page. */
 export const IS_STAGING_PORTAL = DESKTOP_CHANNEL === "staging";
 
@@ -98,4 +117,30 @@ export const ABOUT_LINKS: AboutLink[] = [
 /** "1.0.0 · build a1b2c3d" — the compact version string shown in About. */
 export function versionLabel(version: string = APP_VERSION, build: string = APP_BUILD): string {
   return `${version} · build ${build}`;
+}
+
+export type AboutVersionLine = { label: string; value: string };
+
+/**
+ * The version lines About shows (SF-5, AC13). Once OTA bundles apply, the desktop app's native
+ * shell and its UI can differ: "App" is the shell's version, "UI" the running UI's version and
+ * build. On the web, or before the shell's version is read, one "Version" line.
+ */
+export function aboutVersionLines(input: {
+  desktop: boolean;
+  shell: string | null;
+  ui: string;
+  build: string;
+}): AboutVersionLine[] {
+  const ui = versionLabel(input.ui, input.build);
+  if (!input.desktop || !input.shell) return [{ label: "Version", value: ui }];
+  return [
+    { label: "App", value: input.shell },
+    { label: "UI", value: ui },
+  ];
+}
+
+/** The version `min_build` compares (TV-D8): the running UI's, which OTA bundles update, not the shell's. */
+export function minBuildCurrentVersion(): string {
+  return APP_VERSION;
 }

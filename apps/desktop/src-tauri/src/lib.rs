@@ -16,6 +16,8 @@ use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 pub mod auth;
+/// Over-the-air UI bundles (specs/ship-fast.md, SF-3).
+pub mod bundle;
 pub mod commands;
 pub mod config;
 pub mod domain;
@@ -25,6 +27,7 @@ pub mod keychain;
 /// The rebuilt mail engine (specs/mail-rebuild.md).
 pub mod mail;
 pub mod migration_legacy;
+pub mod native_api;
 pub mod navigation;
 pub mod store_redb;
 /// Cloud-sync worker (redb ↔ Supabase). Superseded by the JS `notesV2` engine for
@@ -396,6 +399,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .manage(mail::deeplink::MailtoInbox::default())
+        // OTA UI bundles (SF-3): overriding Tauri's own `tauri` scheme keeps the
+        // `tauri://localhost` origin (and its storage); see bundle/mod.rs.
+        .manage(bundle::host::BundleHost::default())
+        .register_asynchronous_uri_scheme_protocol("tauri", bundle::host::protocol)
         .menu(build_app_menu)
         // ⌘Q (and the Apple-menu Quit) fire our custom Quit item here, NOT the predefined
         // Quit — so we can confirm before terminating. See `build_app_menu`.
@@ -428,6 +435,11 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // Off the main thread: startup reads and checks the bundle directories.
+            let bundle_app = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                bundle_app.state::<bundle::host::BundleHost>().ensure_started(&bundle_app);
+            });
             // The updater is registered here, not on the builder, because it sends this
             // install's id (for staged rollouts) and the id lives in the app data folder.
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
@@ -469,6 +481,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bundle::bundle_ack,
+            commands::bundle::bundle_check,
+            commands::bundle::bundle_apply,
             commands::auth::auth_set_cloud_session,
             commands::mail_events::mail_subscribe,
             commands::mail_compose::mail_save_draft,
@@ -522,6 +537,7 @@ pub fn run() {
             commands::mail_accounts::mail_connect_password,
             commands::mail_accounts::mail_connect_oauth,
             commands::mail_accounts::mail_disconnect,
+            commands::mail_accounts::mail_forget_signed_in_user,
             commands::mail_accounts::mail_set_history_depth,
             commands::mail_accounts::mail_sync_now,
             commands::mail_accounts::mail_set_classify_items,
@@ -555,7 +571,6 @@ pub fn run() {
             commands::calendar::calendar_google_oauth_start,
             commands::calendar::calendar_google_publish_booking_token,
             commands::calendar::calendar_outlook_oauth_start,
-            commands::calendar::calendar_google_events_sync,
             commands::calendar::calendar_outlook_events_sync,
             commands::caldav::calendar_caldav_discover,
             commands::caldav::calendar_caldav_save_credentials,
@@ -564,10 +579,6 @@ pub fn run() {
             commands::caldav::calendar_ics_save_feed,
             commands::caldav::calendar_ics_delete_feed,
             commands::caldav::calendar_ics_fetch,
-            commands::integrations::integration_connect_zoom,
-            commands::integrations::integration_connect_google_meet,
-            commands::integrations::integration_get_status,
-            commands::integrations::integration_disconnect,
             commands::system::open_external_url,
             commands::system::set_confirm_before_quit,
             commands::system::set_keep_in_menu_bar,

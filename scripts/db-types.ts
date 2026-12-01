@@ -13,9 +13,13 @@
 // sends `null` on purpose (to clear a field, or as "no value" for a defaulted
 // argument). Each `Args` member therefore gets `| null`, so the types match what
 // the database accepts and call sites keep their exact behaviour.
+//
+// Supabase CLI 3 generates the local types itself and prints them unformatted (quoted
+// keys, a row's members on one line); the hosted generator behind --remote still
+// formats. The local output goes through `bun fmt` first, in the hosted style, so the
+// step above finds the members it knows and a local regen diffs line by line.
 
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const OUT = "apps/app/src/types/supabase.ts";
 const PROD_REF = "wtoonrvuqumihpkbvwvs";
@@ -71,20 +75,52 @@ export function nullableRpcArgs(src: string): string {
   }
 }
 
+/**
+ * CLI 3's local generator leaves out the block that tells the client which PostgREST it
+ * talks to (the hosted one writes it). Keep the block the current file has.
+ */
+export function keepInternals(next: string, current: string): string {
+  if (/\b__InternalSupabase:/.test(next)) return next;
+  const block = current.match(/(?:^ *\/\/.*\n)*^ *__InternalSupabase: \{[^}]*\}\n/m)?.[0];
+  return block ? next.replace("export type Database = {\n", (open) => open + block) : next;
+}
+
+function formatted(src: string): string {
+  const fmt = Bun.spawnSync(
+    [
+      process.execPath,
+      "fmt",
+      "--stdin-filepath=supabase-types.ts",
+      "--no-semi",
+      "--print-width=80",
+    ],
+    { stdin: new TextEncoder().encode(src), stdout: "pipe", stderr: "inherit" },
+  );
+  if (fmt.exitCode !== 0) {
+    console.error("✗ bun fmt could not format the generated types.");
+    process.exit(1);
+  }
+  return fmt.stdout.toString();
+}
+
 if (import.meta.main) {
   const local = process.argv.includes("--local");
-  const source = local ? ["--local"] : ["--project-id", PROD_REF];
-  const gen = spawnSync(
-    "supabase",
-    ["gen", "types", "typescript", ...source, "--schema", "public"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+  // CLI 3 reads the local stack unless told otherwise; --remote=<ref> names the cloud project.
+  const source = local ? [] : [`--remote=${PROD_REF}`];
+  const gen = Bun.spawnSync(
+    ["supabase", "gen", "types", "typescript", ...source, "--schema", "public"],
+    {
+      stdio: ["ignore", "pipe", "inherit"],
+    },
   );
-  if (gen.status !== 0 || !gen.stdout.includes("export type Database")) {
+  const stdout = gen.stdout?.toString() ?? "";
+  if (gen.exitCode !== 0 || !stdout.includes("export type Database")) {
     console.error(
       `✗ supabase gen types failed (${local ? "is the local stack up? bun run local:up" : "run `supabase login` first"}).`,
     );
     process.exit(1);
   }
-  writeFileSync(OUT, nullableRpcArgs(gen.stdout));
+  const current = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
+  writeFileSync(OUT, nullableRpcArgs(local ? keepInternals(formatted(stdout), current) : stdout));
   console.log(`✓ ${OUT} regenerated from ${local ? "the local stack" : "prod"}.`);
 }

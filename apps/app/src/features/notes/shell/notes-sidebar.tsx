@@ -12,7 +12,7 @@
  */
 
 import { DragOverlay } from "@dnd-kit/core";
-import { Archive, FileText, Globe, Import, type LucideIcon, Search, Trash2 } from "lucide-react";
+import { Archive, FileText, Globe, Import, type LucideIcon, Trash2 } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -25,7 +25,7 @@ import {
 
 import { SidebarFooter } from "@/components/app/sidebar-footer";
 import { DragOverlaySurface, DROP_TARGET } from "@/components/ui/drag-visuals";
-import { NavRow, NavSectionHeader } from "@/components/ui/nav-row";
+import { NavSectionHeader } from "@/components/ui/nav-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +70,6 @@ export type NotesSidebarProps = {
   onUnfavorite: (id: string, opts?: { undoable?: boolean }) => void;
   onRestore: (id: string) => void;
   onPurge: (id: string) => void;
-  onImport?: () => void;
   /** Notes' own search, shown in the tree's place while open. */
   search: {
     open: boolean;
@@ -305,16 +304,8 @@ export function NotesSidebar(props: NotesSidebarProps) {
         />
       ) : (
         <>
-          <div className="px-1 pb-2">
-            <NavRow
-              label="Search"
-              icon={<Search />}
-              onSelect={() => {
-                setView(null);
-                props.search.onOpenChange(true);
-              }}
-            />
-          </div>
+          {/* No Search row here: the bottom bar's Search (and its key) opens
+              Notes' own search in the tree's place (notes-shell.tsx claims it). */}
           <div
             ref={scrollerRef}
             className="pane-scroll scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1 pb-4"
@@ -324,7 +315,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
             ) : (
               <div ref={treeRef} className="flex flex-col gap-3">
                 {sections.favorites.length > 0 ? (
-                  <Section label="Favorites" onTreeKeyDown={onTreeKeyDown}>
+                  <Section label="Favorites" lead onTreeKeyDown={onTreeKeyDown}>
                     {sections.favorites.map((note) => (
                       <TreeRow
                         key={rowKey("favorites", note.id)}
@@ -340,6 +331,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
                 ) : null}
                 <Section
                   label="Inbox"
+                  lead={sections.favorites.length === 0}
                   onTreeKeyDown={onTreeKeyDown}
                   dropSection="inbox"
                   dropActive={drag.headerHover === "inbox"}
@@ -382,7 +374,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
                         drag.headerHover === "pages" && DROP_TARGET,
                       )}
                     >
-                      Drag a note here to file it.
+                      Drag a note here to file it
                     </p>
                   ) : (
                     <TreeNodes nodes={sections.pages} section="pages" depth={0} ctx={ctx} />
@@ -403,9 +395,6 @@ export function NotesSidebar(props: NotesSidebarProps) {
           // "Deleted": three labels fit the rail only short (its view is
           // still titled Recently deleted).
           footerItem("trash", Trash2, "Deleted"),
-          ...(props.onImport
-            ? [{ icon: Import, label: "Import notes", onSelect: props.onImport, iconOnly: true }]
-            : []),
         ]}
       />
       {/* What follows the pointer. pointer-events-none is load-bearing: the
@@ -429,6 +418,7 @@ export function NotesSidebar(props: NotesSidebarProps) {
 
 function Section({
   label,
+  lead = false,
   dropSection,
   dropActive = false,
   dropWhole = false,
@@ -444,6 +434,10 @@ function Section({
   children,
 }: {
   label: string;
+  /** The panel's first row: a full --row-h tall, so its label sits on the
+   *  line the centre's title and the right panel's title share (nav-layout
+   *  call 12). Later section headers keep their short height. */
+  lead?: boolean;
   /** The keys of the one roving tab stop shared by every section's tree. */
   onTreeKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
   /** What the section is for, on hover (Inbox vs Pages isn't self-evident). */
@@ -475,7 +469,7 @@ function Section({
         indicator={dragging && dragHint ? <span className="text-xs">{dragHint}</span> : undefined}
         title={hint}
         data-drop-header={dropSection}
-        className={cn(!dropWhole && dropActive && DROP_TARGET)}
+        className={cn(lead && "h-(--row-h)", !dropWhole && dropActive && DROP_TARGET)}
       />
       {empty ? (
         children

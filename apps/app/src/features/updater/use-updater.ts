@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { IS_DESKTOP } from "../settings/about";
+import { setBundleHold } from "./bundle-holds";
 
 // Tauri updater types — only imported on desktop; guarded by IS_DESKTOP below.
 type TauriUpdate = {
@@ -41,6 +42,22 @@ export type UpdaterState =
   | { phase: "ready" } // downloaded, waiting for relaunch
   | { phase: "error"; message: string };
 
+// A UI bundle that needs a newer app (SF-5, AC10) asks the launch flow to check again, so its
+// toast offers the app update.
+const nativeCheckRequests = new Set<() => void>();
+
+/** Ask `UpdateOnLaunch` to check for a native update now. */
+export function requestNativeUpdateCheck(): void {
+  for (const listener of nativeCheckRequests) listener();
+}
+
+export function onNativeUpdateCheckRequest(listener: () => void): () => void {
+  nativeCheckRequests.add(listener);
+  return () => {
+    nativeCheckRequests.delete(listener);
+  };
+}
+
 export function useUpdater(checkOnMount = true) {
   const [state, setState] = useState<UpdaterState>({ phase: "idle" });
   const checkedRef = useRef(false);
@@ -65,6 +82,8 @@ export function useUpdater(checkOnMount = true) {
     if (state.phase !== "available") return;
     const { update } = state;
     setState({ phase: "downloading", progressPct: null });
+    // No UI bundle reload from here on: the relaunch follows (SF-5, AC12). An error clears it.
+    setBundleHold("native-update", true);
     try {
       let downloaded = 0;
       let total: number | null = null;
@@ -84,6 +103,7 @@ export function useUpdater(checkOnMount = true) {
       await update.install();
       setState({ phase: "ready" });
     } catch (err) {
+      setBundleHold("native-update", false);
       setState({ phase: "error", message: err instanceof Error ? err.message : String(err) });
     }
   }, [state]);

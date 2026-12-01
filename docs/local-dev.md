@@ -7,7 +7,7 @@ The whole loop runs on your Mac: Postgres, Auth, Storage, Realtime, Edge Functio
 | Need | Install |
 | --- | --- |
 | Docker runtime | `brew install --cask orbstack`, then open OrbStack once |
-| Supabase CLI | `brew install supabase/tap/supabase` (logged in: `supabase login`) |
+| Supabase CLI 3 or newer | `brew install supabase/tap/supabase` (logged in: `supabase login`). From CLI 2: `brew upgrade supabase/tap/supabase`; `stack.sh` refuses an older one. CI pins its version in `checks.yml` and `db-snapshot.yml`. |
 | `psql` | `brew install libpq && brew link --force libpq` |
 | Stripe CLI | runs in Docker, nothing to install; log in once: `docker run --rm -it -v "$HOME/.config/stripe:/root/.config/stripe" stripe/stripe-cli login` |
 
@@ -72,7 +72,7 @@ E2E_BASE_URL=http://127.0.0.1:8131 bun run perf   # seeds (or keeps) the fixture
 
 ## Apps signing in (OAuth server, MCPO)
 
-`supabase/config.toml` turns Supabase Auth's OAuth 2.1 server on (`[auth.oauth_server]`, consent at `/oauth/consent`, dynamic registration on), so apps like Claude sign in locally as they will on prod ([specs/mcp-oauth.md](../specs/mcp-oauth.md)). The stack picks that up on its next restart. Until then, and whenever a restart would cut off other sessions, run a second Auth with it on, against the same database:
+`supabase/config.toml` turns Supabase Auth's OAuth 2.1 server on (`[auth.oauth_server]`, consent at `/oauth/consent`, dynamic registration on), so apps like Claude sign in locally as they will on prod (specs/mcp-oauth.md). The stack picks that up on its next restart. Until then, and whenever a restart would cut off other sessions, run a second Auth with it on, against the same database:
 
 ```bash
 scripts/local/oauth-auth.sh up      # http://127.0.0.1:54399; `down` removes it

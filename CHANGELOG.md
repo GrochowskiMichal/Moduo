@@ -5,6 +5,68 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 1.9.1 · 2026-12-01
+
+### Improved
+
+- Reliability improvements.
+
+## 1.9.0 · 2026-12-01
+
+### New
+
+- The desktop app now picks up interface updates on its own, without a reinstall, and applies them when you reload or step away.
+
+### Improved
+
+- On desktop, Google Calendar events now load the same way as on the web, and a disconnected Google account asks you to reconnect.
+- Assistants connected to Moduo, such as Claude, read and update your tasks faster, especially in large workspaces.
+- Tasks and projects open faster, and changes from teammates arrive sooner, especially in large workspaces.
+- A task's blockers, reminders, work sessions, time and completions load faster, especially in large workspaces.
+
+### Fixed
+
+- If your free trial didn't start the first time you signed in, Moduo now tries again the next time you open it.
+
+### Security
+
+- Security and reliability improvements.
+
+## 1.8.4 · 2026-11-28
+
+### Improved
+
+- Reliability improvements.
+
+## 1.8.3 · 2026-11-27
+
+### Fixed
+
+- Archiving or finishing a project and moving its open tasks no longer stops halfway when one of them is still saving.
+
+### Security
+
+- Security and reliability improvements.
+
+## 1.8.2 · 2026-11-26
+
+### Improved
+
+- Notes shows the right key for a new note in the browser, and its small labels read more cleanly.
+- Late tasks say “late” beside their date in the List and on the Board. When Tasks can't load, it says so instead of showing an empty view.
+
+### Fixed
+
+- A calendar login that stopped working now shows in Settings with a Reconnect button, and reconnecting in the desktop app repairs it.
+- Signing in to a Gmail account in Mail now works in the installed desktop app.
+- A mail account whose sign-in has ended now asks you to reconnect, where it used to go quietly offline.
+
+## 1.8.1 · 2026-11-25
+
+### Improved
+
+- Reliability improvements.
+
 ## 1.8.0 · 2026-11-13
 
 ### New

@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-
-import { describe, expect, it } from "@rstest/core";
 
 // Build, CI and agent-tooling traps that used to be gotcha entries (HV-14c, AC30): each one bit
 // once, and each check is the line a careless edit would change. Text checks, like
@@ -44,6 +42,22 @@ function steps(text: string): string[] {
 }
 
 describe("workflows", () => {
+  it("pins one Supabase CLI version, on the major stack.sh asks for", () => {
+    // CLI 3 changed where an unmarked db command goes (the local stack, not the linked
+    // project) and what the prod snapshot needs (--remote, --read-only), so CI's CLI and
+    // the scripts move together.
+    const pins = workflows.flatMap(({ file, text }) =>
+      steps(text)
+        .filter((step) => /uses:\s*supabase\/setup-cli@/.test(step))
+        .map((step) => ({ file, version: step.match(/^\s+version:\s*(\S+)/m)?.[1] })),
+    );
+    expect(pins.length).toBeGreaterThan(0);
+    expect([...new Set(pins.map((pin) => pin.version))]).toHaveLength(1);
+    const minimum = read("scripts/local/stack.sh").match(/>= (\d+) \)\)/)?.[1];
+    expect(minimum).toBeDefined();
+    expect(pins[0]?.version?.split(".")[0]).toBe(minimum);
+  });
+
   it("never hides a failing command behind export", () => {
     // `export X="$(cmd)"` returns 0 when cmd fails: assign first, then export.
     const shells = [
@@ -114,14 +128,62 @@ describe("workflows", () => {
       expect(step).not.toMatch(/\bAPPLE_(ID|PASSWORD|CERTIFICATE)\s*:/);
     }
   });
+
+  it("runs the native app's gate when apps/native changes", () => {
+    // `bun run verify` covers no Rust: without this job a broken apps/native lands green
+    // (specs/native-foundation.md, NF-2).
+    const checks = code(read(`${workflowDir}/checks.yml`));
+    const jobs = checks.split(/\n(?=  [\w-]+:\n)/);
+    const job = (name: string) =>
+      jobs.find((j) => j.startsWith(`\n  ${name}:\n`) || j.startsWith(`  ${name}:\n`)) ?? "";
+
+    const paths = job("oracle-paths");
+    expect(paths).toMatch(/native: \$\{\{ steps\.paths\.outputs\.native \}\}/);
+    expect(paths).toMatch(/apps\/native\/\*[^)]*\) native=true/);
+
+    const native = job("native-check");
+    expect(native).toMatch(/if: needs\.oracle-paths\.outputs\.native == 'true'/);
+    // GitHub's Mac, never the self-hosted one: this runs on any push (ci-release.md).
+    expect(native).toMatch(/runs-on: macos-latest/);
+    expect(native).not.toMatch(/self-hosted/);
+    expect(native).toMatch(/working-directory: apps\/native/);
+    expect(native).toMatch(/rust-toolchain\.toml/);
+    for (const command of [
+      "cargo fmt --all --check",
+      "cargo clippy --locked --all-targets -- -D warnings",
+      "cargo test --locked",
+    ]) {
+      expect(native).toContain(command);
+    }
+
+    const gate = job("static-checks");
+    expect(gate).toMatch(/needs: \[[^\]]*\bnative-check\b/);
+    expect(gate).toMatch(
+      /native-check \$\{\{ needs\.oracle-paths\.outputs\.native \}\} \$\{\{ needs\.native-check\.result \}\}/,
+    );
+  });
+
+  it("keeps native:check and the CI job running the same commands", () => {
+    const script = JSON.parse(read("package.json")).scripts["native:check"] as string;
+    const native =
+      code(read(`${workflowDir}/checks.yml`))
+        .split(/\n(?=  [\w-]+:\n)/)
+        .find((j) => j.startsWith("  native-check:\n")) ?? "";
+    for (const command of script
+      .split("&&")
+      .map((c) => c.trim())
+      .filter((c) => c.startsWith("cargo"))) {
+      expect(native).toContain(command);
+    }
+  });
 });
 
 describe("Workers", () => {
   it("export only handlers from their entry module", () => {
     // wrangler refuses a main module that exports a constant ("not of type 'function or
     // ExportedHandler'") though tsc and the tests pass. Logic and constants go in another module.
-    const entries = execFileSync("git", ["ls-files", "*wrangler.jsonc"], { cwd: root })
-      .toString()
+    const entries = Bun.spawnSync(["git", ...["ls-files", "*wrangler.jsonc"]], { cwd: root })
+      .stdout.toString()
       .split("\n")
       .filter(Boolean)
       .map((config) => {
@@ -140,15 +202,19 @@ describe("Workers", () => {
 describe("workspaces", () => {
   it("lets a sparse suite pass an empty CI shard", () => {
     // CI runs every suite as --shard N/3, and rstest fails a shard that gets no files.
-    const configs = execFileSync("git", ["ls-files", "*rstest.config.ts"], { cwd: root })
-      .toString()
+    const configs = Bun.spawnSync(["git", ...["ls-files", "*rstest.config.ts"]], { cwd: root })
+      .stdout.toString()
       .split("\n")
       .filter(Boolean);
     expect(configs.length).toBeGreaterThan(0);
+    // scripts/ runs on `bun test` (no config file); it needs the same flag on the command line.
+    expect(JSON.parse(read("package.json")).scripts["test:scripts"]).toContain(
+      "--pass-with-no-tests",
+    );
     for (const config of configs) {
       const dir = path.dirname(config);
       const tests = filesUnder(dir, /\.test\.tsx?$/).length;
-      if (tests >= 3 && dir !== "scripts") continue;
+      if (tests >= 3) continue;
       expect({ config, passWithNoTests: /passWithNoTests:\s*true/.test(read(config)) }).toEqual({
         config,
         passWithNoTests: true,
@@ -212,8 +278,8 @@ describe("project skills", () => {
     // `npx skills add` symlinks into .claude/skills/ from a local .agents/ folder; committed,
     // every other clone gets dead links. A link to a committed plugin skill is fine.
     const tracked = new Set(
-      execFileSync("git", ["ls-files", "tools/claude-plugins"], { cwd: root })
-        .toString()
+      Bun.spawnSync(["git", ...["ls-files", "tools/claude-plugins"]], { cwd: root })
+        .stdout.toString()
         .split("\n")
         .map((f) => path.dirname(f)),
     );
@@ -230,11 +296,30 @@ describe("project skills", () => {
     expect(dangling).toEqual([]);
   });
 
+  it("say when to use them inside the listing's 300-character cap", () => {
+    // .claude/settings.json caps each description at skillListingMaxDescChars in the listing a
+    // session carries, so a trigger clause past the cap is never seen. Third-party copies (they
+    // carry a LICENSE) keep their upstream text.
+    const cap = JSON.parse(read(".claude/settings.json")).skillListingMaxDescChars as number;
+    expect(cap).toBe(300);
+    const blind = skills
+      .map((e) => e.name)
+      .filter((n) => !exists(`.claude/skills/${n}/LICENSE`))
+      .filter((n) => {
+        const desc = /^description: (.*)$/m.exec(read(`.claude/skills/${n}/SKILL.md`))?.[1] ?? "";
+        return !/\b(use|read it) (when|after|before|for|at|it)\b/i.test(desc.slice(0, cap));
+      });
+    expect(blind).toEqual([]);
+  });
+
   it("never take a built-in command's name", () => {
     // A built-in slash command wins over a same-named skill, so `/plan` never reached ours.
     const reserved = new Set([
       "plan",
       "review",
+      // Claude Code's own /ship (commit, push, open a PR) took the release skill's name on 2026-11-26.
+      "ship",
+      "steward",
       "simplify",
       "verify",
       "loop",
@@ -251,5 +336,27 @@ describe("project skills", () => {
       "goal",
     ]);
     expect(skills.map((e) => e.name).filter((n) => reserved.has(n))).toEqual([]);
+  });
+});
+
+describe("Bun process APIs", () => {
+  it("keeps node:child_process out of Bun-run tooling", () => {
+    // Bun scripts use Bun.spawnSync, Bun.spawn or Bun.$. Only Node-run files may import it:
+    // Playwright specs (e2e/) and plain Node .mjs scripts.
+    const nodeRun = new Set([
+      "scripts/harness-ab/srt-offline.mjs",
+      "apps/landing_awwwards/scripts/typeface-data.mjs",
+    ]);
+    const res = Bun.spawnSync(
+      ["git", "grep", "-l", "-E", "child_process", "--", "scripts", "tools", "apps/*/scripts"],
+      { cwd: root },
+    );
+    const offenders = res.stdout
+      .toString()
+      .split("\n")
+      .filter(
+        (f) => /\.(m?[jt]s)$/.test(f) && !nodeRun.has(f) && f !== "scripts/ci/config-traps.test.ts",
+      );
+    expect(offenders).toEqual([]);
   });
 });

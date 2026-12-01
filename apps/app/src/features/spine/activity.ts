@@ -35,6 +35,9 @@ export function spineActorName(
     const guest = str(entry.payload?.guest_name) ?? str(entry.payload?.guest);
     if (guest) return guest;
   }
+  // A D.I.'s change (ANW-3) reads as its name, "D.I. Mike", never as the
+  // person and never "You": its id is the D.I.'s.
+  if (isDiActor(entry)) return diActorName(entry);
   if (entry.actorId && currentUserId && entry.actorId === currentUserId) return "You";
   if (entry.actorLabel) return entry.actorLabel;
   // Every "agent" row is Moduo's own work (MOD-149 follow-up): the mark beside it is Moduo's.
@@ -58,6 +61,33 @@ export function appActorKind(entry: Pick<SpineActorFields, "actorType">): "app" 
   if (entry.actorType === "api_key") return "app";
   if (entry.actorType === "agent") return "moduo";
   return null;
+}
+
+/**
+ * Whether a D.I. made the change through a key bound to it (ANW-3, spec
+ * decision 7): its avatar is the person's round one showing "D.I."
+ * (`PersonAvatar di`) in its person's colour (`diAvatar`), and its name is the recorded
+ * label, never the person's.
+ */
+export function isDiActor(entry: Pick<SpineActorFields, "actorType">): boolean {
+  return entry.actorType === "di";
+}
+
+/**
+ * A D.I.'s round "D.I." avatar for a trail line, or null for anyone else. Its
+ * colour keys on the person it acts for (the row's `di_person_id`), as a D.I.'s
+ * chat posts and comments do; the row's `actorId` is the D.I.'s own id.
+ */
+export function diAvatar(
+  entry: SpineActorFields & { payload?: Record<string, unknown> | null },
+): { name: string; id: string | null } | null {
+  if (!isDiActor(entry)) return null;
+  return { name: diActorName(entry), id: str(entry.payload?.di_person_id) };
+}
+
+/** A D.I.'s display name: the server's label ("D.I. Mike", "D.I. Mike G."). */
+export function diActorName(entry: Pick<SpineActorFields, "actorLabel">): string {
+  return entry.actorLabel || "A D.I.";
 }
 
 function str(v: unknown): string | null {

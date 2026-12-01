@@ -2,7 +2,12 @@
 # PreToolUse: ask the human before anything that writes to a Supabase project.
 #   - Any Supabase MCP server's apply_migration / execute_sql / deploy_edge_function,
 #     whichever connector (project .mcp.json or a claude.ai connector) it comes from.
-#   - Bash: `supabase db push`, `supabase db query … --linked`, `supabase functions deploy`.
+#   - Bash: `supabase db push`, `supabase functions deploy`, and `supabase db query`,
+#     `db reset` and `migration up|down|repair` aimed at a hosted project (`--remote`,
+#     or the older `--linked`, `--project-ref`, `--db-url`). Global flags before the
+#     subcommand (`supabase --yes db push`) are matched too.
+#   - Bash: `scripts/release/db-release.ts` with any subcommand but `plan` (or none): `apply`
+#     pushes migrations and deploys functions to prod (SF-2; release.yml runs it, not a session).
 # Everything else gets no output, so the normal permission flow applies.
 #
 # The gate lives here, not in settings.json `permissions.ask`: an ask rule can't be
@@ -16,9 +21,14 @@ reason="$tool writes to a Supabase project. Confirm the target project and the c
 
 if [ "$tool" = "Bash" ]; then
   cmd=$(jq -r '.tool_input.command // ""' <<<"$input" 2>/dev/null)
-  if grep -Eq '(^|[^[:alnum:]_-])supabase[[:space:]]+(db[[:space:]]+push|functions[[:space:]]+deploy)' <<<"$cmd" ||
-    grep -Eq '(^|[^[:alnum:]_-])supabase[[:space:]]+db[[:space:]]+query([[:space:]].*)?--linked' <<<"$cmd"; then
+  # supabase, then any global flags (--yes, --workdir <dir>, --agent=no), then the subcommand.
+  sb='(^|[^[:alnum:]_-])supabase[[:space:]]+(--?[[:alnum:]][[:alnum:]-]*(=[^[:space:]]+|[[:space:]]+[^-[:space:]][^[:space:]]*)?[[:space:]]+)*'
+  if grep -Eq "${sb}(db[[:space:]]+push|functions[[:space:]]+deploy)" <<<"$cmd" ||
+    grep -Eq "${sb}(db[[:space:]]+(query|reset)|migration[[:space:]]+(up|down|repair))([[:space:]].*)?--(linked|remote|project-ref|db-url)" <<<"$cmd"; then
     reason="This supabase command writes to the linked (cloud) project. Confirm the target project and the change before it runs."
+  # Each db-release.ts in the command, with the word after it: only `plan` is read-only.
+  elif grep -oE 'db-release\.ts([[:space:]]+[^[:space:]]+)?' <<<"$cmd" | grep -Eqv '^db-release\.ts[[:space:]]+plan$'; then
+    reason="db-release.ts writes to prod Supabase (migrations, Edge Functions); only release.yml's approved supabase job should run it. Confirm before it runs."
   else
     exit 0
   fi

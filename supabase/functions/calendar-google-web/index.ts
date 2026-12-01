@@ -14,6 +14,9 @@
  * Google refusing a write (no writer access, …) answers 409 { error: Google's reason }.
  * A login whose token Google revoked is marked reauth (calendar_op__google_reauth)
  * and its account actions answer 409 { error: "google_reauth" }; a working token clears it.
+ * No stored token for the login answers 409 { error: "google_not_connected" }; a stored
+ * token that can't be used right now (a Google blip, a failed decrypt, no client to
+ * refresh it) answers 503 { error: "google_unavailable" }, an ordinary sync error.
  */
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno";
@@ -37,18 +40,22 @@ import {
 import { APP_TOKEN_REFUSAL, verifiedPerson } from "../_shared/app-token.ts";
 import { googleAccessOutcome, googleClients } from "../_shared/google-token.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
-import { recordGoogleAccess, type StatusCalendar, statusCalendars } from "./accounts.ts";
+import { withAppCors } from "../_shared/cors.ts";
+import {
+  accountAccess,
+  type AccountAccess,
+  recordGoogleAccess,
+  type RowAccess,
+  type StatusCalendar,
+  statusCalendars,
+} from "./accounts.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SECRET = getDefaultSecretKey();
 const ENC = Deno.env.get("MODUO_TOKEN_ENCRYPTION_SECRET") ?? "";
 const GOOGLE_CLIENTS = googleClients((name) => Deno.env.get(name));
 
-const CORS: Record<string, string> = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const CORS = { methods: "POST, OPTIONS", headers: "authorization, x-client-info, apikey, content-type" };
 
 type TokenRow = {
   id: string;
@@ -61,7 +68,7 @@ type TokenRow = {
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS, "content-type": "application/json; charset=utf-8" },
+    headers: { "content-type": "application/json; charset=utf-8" },
   });
 }
 
@@ -121,21 +128,17 @@ function readPatch(value: unknown): GoogleEventPatch | null {
   return patch as GoogleEventPatch;
 }
 
-/** The row's token and login; "revoked" (marked reauth) when Google revoked it; null when unavailable. */
-async function accessForRow(
-  db: SupabaseClient,
-  userId: string,
-  row: TokenRow,
-): Promise<{ accessToken: string; email: string } | "revoked" | null> {
+/** The row's token and login; "revoked" (marked reauth) when Google revoked it; else "unavailable". */
+async function accessForRow(db: SupabaseClient, userId: string, row: TokenRow): Promise<RowAccess> {
   const outcome = await googleAccessOutcome({ db, encSecret: ENC, clients: GOOGLE_CLIENTS }, userId, row);
   if (outcome.kind === "revoked") {
     await recordGoogleAccess(db, userId, row.account_key, outcome);
     return "revoked";
   }
-  if (outcome.kind !== "ok") return null;
+  if (outcome.kind !== "ok") return "unavailable";
   const access = outcome.accessToken;
   const email = (await googleUserEmail(access))?.toLowerCase() ?? row.account_key;
-  if (!email) return null;
+  if (!email) return "unavailable";
   if (row.account_key !== email) {
     await db.from("user_integrations").update({ account_key: email }).eq("id", row.id);
   }
@@ -152,25 +155,9 @@ async function tokensForUser(db: SupabaseClient, userId: string): Promise<TokenR
   return (res.data ?? []) as TokenRow[];
 }
 
-async function accessForEmail(
-  db: SupabaseClient,
-  userId: string,
-  email: string,
-): Promise<string | "revoked" | null> {
+async function accessForEmail(db: SupabaseClient, userId: string, email: string): Promise<AccountAccess> {
   const rows = await tokensForUser(db, userId);
-  const wanted = email.toLowerCase();
-  for (const row of rows) {
-    const access = await accessForRow(db, userId, row);
-    if (access === "revoked") {
-      if (row.account_key === wanted) return "revoked";
-    } else if (access && access.email === wanted) return access.accessToken;
-  }
-  // A token saved before account_key existed: one row, email still blank until refresh.
-  if (rows.length === 1 && !rows[0].account_key) {
-    const access = await accessForRow(db, userId, rows[0]);
-    if (access && access !== "revoked") return access.accessToken;
-  }
-  return null;
+  return accountAccess(rows, email, (row) => accessForRow(db, userId, row));
 }
 
 /** What every action after the account check works with. */
@@ -192,7 +179,7 @@ async function statusAction(db: SupabaseClient, userId: string): Promise<Respons
       if (row.account_key) reauth.push(row.account_key);
       continue;
     }
-    if (!access) continue;
+    if (access === "unavailable") continue;
     let listed: Awaited<ReturnType<typeof listGoogleCalendars>> = [];
     try {
       listed = await listGoogleCalendars(access.accessToken);
@@ -373,8 +360,24 @@ async function writeAction(
   return json({ event: { ...saved, calendarId: `google:${email}:${target}` } });
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+async function disconnectAction(
+  db: SupabaseClient,
+  userId: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!email) return json({ error: "bad_account" }, 400);
+  const removed = await db
+    .from("user_integrations")
+    .delete()
+    .eq("user_id", userId)
+    .eq("provider", "google_calendar")
+    .eq("account_key", email);
+  if (removed.error) return json({ error: "disconnect_failed" }, 500);
+  return json({ ok: true });
+}
+
+Deno.serve(withAppCors(CORS, async (req: Request) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
   if (!ENC) return json({ error: "google_not_configured" }, 503);
 
@@ -394,18 +397,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "status") return statusAction(db, userId);
 
-  if (action === "disconnect") {
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    if (!email) return json({ error: "bad_account" }, 400);
-    const removed = await db
-      .from("user_integrations")
-      .delete()
-      .eq("user_id", userId)
-      .eq("provider", "google_calendar")
-      .eq("account_key", email);
-    if (removed.error) return json({ error: "disconnect_failed" }, 500);
-    return json({ ok: true });
-  }
+  if (action === "disconnect") return disconnectAction(db, userId, body);
 
   const externalAccountId = typeof body.externalAccountId === "string" ? body.externalAccountId : "";
   if (!externalAccountId.startsWith("google:")) return json({ error: "bad_account" }, 400);
@@ -414,14 +406,15 @@ Deno.serve(async (req: Request) => {
   const email = (colon < 0 ? rest : rest.slice(0, colon)).toLowerCase();
   const calendarId = colon < 0 ? null : rest.slice(colon + 1);
   if (!email) return json({ error: "bad_account" }, 400);
-  const accessToken = await accessForEmail(db, userId, email);
-  if (accessToken === "revoked") return json({ error: "google_reauth" }, 409);
-  if (!accessToken) return json({ error: "google_not_connected" }, 409);
+  const access = await accessForEmail(db, userId, email);
+  if (access.kind === "revoked") return json({ error: "google_reauth" }, 409);
+  if (access.kind === "unavailable") return json({ error: "google_unavailable" }, 503);
+  if (access.kind === "not_connected") return json({ error: "google_not_connected" }, 409);
 
-  const ctx: AccountCtx = { body, accessToken, email, calendarId };
+  const ctx: AccountCtx = { body, accessToken: access.accessToken, email, calendarId };
   if (action === "events") return eventsAction(ctx);
   if (action === "push") return pushAction(ctx);
   if (action === "get") return getAction(ctx);
   if (action === "update" || action === "delete") return writeAction(action, ctx);
   return json({ error: "unknown_action" }, 400);
-});
+}));

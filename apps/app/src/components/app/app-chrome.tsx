@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
+import { useFlags, useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -62,7 +63,6 @@ import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/icon-button";
-import { ModuoMark } from "../ui/moduo-mark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
@@ -142,6 +142,8 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   useUploadQueueBoot(userId ?? null, runtime);
   const { loading, modulePermissions, selectedWorkspaceId, workspaces, selectWorkspace, members } =
     useWorkspace();
+  // SF-7: flag values for this person and workspace (lib/flags.ts).
+  useFlagsSync(userId ?? null, selectedWorkspaceId ?? null);
   // What a deep link to another workspace needs, without re-adding the listener.
   const workspaceNav = useRef({ selectedWorkspaceId, workspaces, selectWorkspace });
   useLayoutEffect(() => {
@@ -328,16 +330,17 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   }, [navigate, runtime]);
 
   const chatTabShows = chatBadge.shows;
+  const flags = useFlags();
   const modulesNavItems = useMemo(
     () =>
-      visibleModuleNavItems(modulePermissions).filter(
+      visibleModuleNavItems(modulePermissions, flags.on).filter(
         (tab) => tab.module !== "chat" || chatTabShows,
       ),
-    [modulePermissions, chatTabShows],
+    [modulePermissions, flags.on, chatTabShows],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
-  useUnknownRouteRedirect(navHrefs);
+  useUnknownRouteRedirect(navHrefs, flags.ready);
 
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
@@ -528,8 +531,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             gridTemplateColumns: "1fr auto 1fr",
           }}
         >
+          {/* The workspace leads the bar; the Moduo mark stays on sign-in, the
+              app icon and the favicon (decisions/brand.md, 2026-11-26). */}
           <div className="flex flex-row items-center justify-start gap-1">
-            <ModuoMark className="h-8 w-8 shrink-0 text-foreground" />
             <WorkspaceSwitcher
               onOpenSettings={() => dispatchOpenSettings({ section: "workspace" })}
             />

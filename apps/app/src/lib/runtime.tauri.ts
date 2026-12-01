@@ -4,7 +4,7 @@
  * Cloud-first composition (improvement-plan Session 2): auth, workspaces and
  * tasks reuse the Supabase-backed web runtime — the exact same code path as
  * the web app. Everything else (notes, email, time-tracking, calendar OAuth,
- * integrations, graph) stays on Tauri `invoke()` to the Rust core; those
+ * graph) stays on Tauri `invoke()` to the Rust core; those
  * modules have no Supabase path yet.
  *
  * The future free/offline "lite" version re-introduces a local-first runtime
@@ -15,17 +15,21 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import { parseSyncDescriptor } from "../features/calendar/sync";
+import { createDesktopGoogleEvents } from "./runtime.tauri.calendar-google";
 import { createTauriMailAccounts } from "./runtime.tauri.mail-accounts";
 import { createTauriMailCompose } from "./runtime.tauri.mail-compose";
 import { createTauriMailEngine } from "./runtime.tauri.mail-engine";
 import { createTauriMailSettings } from "./runtime.tauri.mail-settings";
-import type {
-  IntegrationStatusItem,
-  ModuoRuntime,
-  RuntimeCapabilities,
-  RuntimeSession,
-} from "./runtime.types";
+import type { ModuoRuntime, RuntimeCapabilities, RuntimeSession } from "./runtime.types";
 import { webRuntime } from "./runtime.web";
+
+// EB-2: Google reads go through calendar-google-web; the keychain only publishes.
+const desktopGoogleEvents = createDesktopGoogleEvents({
+  // The web runtime's Google read is calendar-google-web's events action.
+  fetchEvents: (input) =>
+    webRuntime.calendar.fetchExternalEvents({ provider: "google", ...input, syncToken: null }),
+  publish: (loginId) => invoke("calendar_google_publish_booking_token", { accountId: loginId }),
+});
 
 // ── Cloud session → Rust core ─────────────────────────────────────────────────
 // Invoke-backed modules attribute writes via the Rust-side session. Mirror the
@@ -187,21 +191,6 @@ export const tauriRuntime: ModuoRuntime = {
     linkThread: webRuntime.email.linkThread,
   },
 
-  integrations: {
-    async getStatus() {
-      return invoke<IntegrationStatusItem[]>("integration_get_status");
-    },
-    async connectZoom() {
-      return invoke<IntegrationStatusItem>("integration_connect_zoom");
-    },
-    async connectGoogleMeet() {
-      return invoke<IntegrationStatusItem>("integration_connect_google_meet");
-    },
-    async disconnect(provider: string) {
-      return invoke<void>("integration_disconnect", { provider });
-    },
-  },
-
   calendar: {
     // Cloud-first Wave-2 surface: Supabase-direct, same code path as web
     // (calendar_op_* RPCs + the entities registry).
@@ -262,9 +251,10 @@ export const tauriRuntime: ModuoRuntime = {
         });
         return events ?? [];
       }
-      const command =
-        provider === "microsoft" ? "calendar_outlook_events_sync" : "calendar_google_events_sync";
-      const events = await invoke<Record<string, unknown>[]>(command, {
+      if (provider === "google") {
+        return desktopGoogleEvents({ externalAccountId, timeMin, timeMax });
+      }
+      const events = await invoke<Record<string, unknown>[]>("calendar_outlook_events_sync", {
         accountId: externalAccountId,
         timeMin,
         timeMax,
@@ -287,6 +277,9 @@ export const tauriRuntime: ModuoRuntime = {
   // Cloud-first: Focus runs (TV-F6) are Supabase-direct on both surfaces.
   focus: webRuntime.focus,
 
+  // Cloud-first: ANW's switch is Supabase-direct on both surfaces.
+  anw: webRuntime.anw,
+
   // Cloud-first: Contacts is Supabase-direct on both surfaces (contacts_op_* /
   // companies_op_* RPCs + the entities registry). Same code path as web.
   contacts: webRuntime.contacts,
@@ -302,6 +295,7 @@ export const tauriRuntime: ModuoRuntime = {
   // Habits — Supabase-direct (preference-class), identical on both platforms,
   // so the desktop delegates wholesale (DB-7).
   habits: webRuntime.habits,
+  flags: webRuntime.flags,
 
   // Attachments — Supabase-direct on both platforms (AT-1).
   attachments: webRuntime.attachments,

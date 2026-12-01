@@ -1,64 +1,63 @@
 # Release runbook
 
-How a change gets from `develop` to prod. **`/ship` is the only way to release** (since REL-3, 2026-10-19): it prepares the release, asks one question and does the rest; this file is what it runs and what to do by hand when something breaks. Why it works this way: [decisions/workflow.md](./decisions/workflow.md) (2026-10-19, 2026-10-17, 2026-10-14). Traps: [gotchas/supabase.md](./gotchas/supabase.md), [gotchas/build-ci.md](./gotchas/build-ci.md).
+How a change gets from `develop` to prod. **`/release` is the only way to release** (since REL-3, 2026-10-19): it prepares the release, asks one question and does the rest; this file is what it runs and what to do by hand when something breaks. Why it works this way: [decisions/workflow.md](./decisions/workflow.md) (2026-10-19, 2026-10-17, 2026-10-14). Traps: [gotchas/supabase.md](./gotchas/supabase.md), [gotchas/build-ci.md](./gotchas/build-ci.md).
 
-Every prod database or function action asks a human first (`guard-prod-db.sh`). Every release tag and prod workflow run needs `/ship`'s approval (`guard-release.sh`).
+Every prod database or function write waits for a person: a session's is asked first (`guard-prod-db.sh`), and a release's waits for a founder to approve the `supabase-production` environment (§2). Every release tag and prod workflow run needs `/release`'s approval (`guard-release.sh`).
 
-## 1. Releasing: `/ship`
+## 1. Releasing: `/release`
 
-Blocks land on the personal branch with a release note (`.changes/`, written by `/s3`), then sync to `develop` in batches. When `develop` has something worth shipping, either founder runs **`/ship`** in Claude ([.claude/skills/ship/SKILL.md](../.claude/skills/ship/SKILL.md)):
+Blocks land on the personal branch with a release note (`.changes/`, written by `/s3`), then sync to `develop` in batches. When `develop` has something worth shipping, either founder runs **`/release`** in Claude ([.claude/skills/release/SKILL.md](../.claude/skills/release/SKILL.md)):
 
 1. **Preflight** (read-only): no other release PR open and no release running; the notes since the last `vX.Y.Z` tag (`changes.ts status` and the leak check `lint:notes`); a release PR merged without its tag (it offers to tag it) and the next version (any `new` note → minor, else patch); the risk label (**Higher** when the release touches migrations, RLS/policies, auth, billing, account deletion, `moduo-mcp`, the updater or signing; else **Normal**); whether desktop will build (§5).
-2. **Manual prerequisites:** `git diff --name-only <last tag>..origin/develop -- supabase/migrations supabase/functions`. Anything listed stops `/ship` until you confirm it's applied to prod by §2–3. `/ship` never applies it.
+2. **Database and functions:** `bun scripts/release/db-release.ts plan --base <web> --head origin/develop`, where `<web>` is the commit production web serves (the release run plans from it too). Anything listed means the release run will pause at its `supabase` job until Mike or Maciej approves the `supabase-production` environment, which then applies and deploys it (§2–3). `/release` lists it in the summary, says who must approve, and never applies anything itself.
 3. **One question:** ship it yourself now, or hand it to the other founder (Mike `GrochowskiMichal` ↔ Maciej `En5hi`). Higher risk recommends the hand-off; nothing is forced.
 4. **Either way** it opens the PR **Release X.Y.Z** (`release/vX.Y.Z → develop`): `changes.ts prepare` bumps `VERSION`, adds the release to `release-notes/releases.json`, rewrites `CHANGELOG.md` and removes the consumed notes. The PR body is the release summary and the record of the release.
    - **Ship now:** it waits for the PR's checks (failing → it stops, no tag), merges with a merge commit, writes the one-time marker `.claude/release-approved/X.Y.Z` (gitignored), pushes the annotated tag `vX.Y.Z` on the merge commit, watches `release.yml` (§4) and reports what's live (§6).
-   - **Hand off:** the PR stays open, assigned to the other founder. `/ship vX.Y.Z` (from either of you) finishes it.
-5. **Nothing user-facing** since the last tag: `/ship` asks whether to ship a patch with "Reliability improvements." or not ship.
+   - **Hand off:** the PR stays open, assigned to the other founder. `/release vX.Y.Z` (from either of you) finishes it.
+5. **Nothing user-facing** since the last tag: `/release` asks whether to ship a patch with "Reliability improvements." or not ship.
 
 **Risky releases ship small.** Anything Higher-risk ships on its own, not bundled into a large release, and a fix a real user is blocked by goes out the same day.
 
-**By hand** (only if `/ship` can't run): a person runs the same steps in a terminal; `guard-release.sh` only sees Claude's commands, so nothing blocks a person. An agent never writes the marker itself: only `/ship` does, after the person answers "Ship now" (or "Ship Release X.Y.Z now?" on a resume). The marker works once, for 60 minutes.
+**By hand** (only if `/release` can't run): a person runs the same steps in a terminal; `guard-release.sh` only sees Claude's commands, so nothing blocks a person. An agent never writes the marker itself: only `/release` does, after the person answers "Ship now" (or "Ship Release X.Y.Z now?" on a resume). The marker works once, for 60 minutes.
 
 ## 2. Database migrations
 
-Prod's migration history does not match the repo folder (files renamed after applying, some applied in the SQL editor), so **never `supabase db push` from the repo folder**, and don't use MCP `apply_migration` (it stamps the apply time, not the file version).
+**A release applies them** (since SF-2, 2026-11-30). When the diff since the commit production web serves (`app.moduo.app/config.json`, else the previous `vX.Y.Z` tag) adds a migration or changes a function, `release.yml`'s `supabase` job runs after `resolve` and before `web`, `mcp` and `desktop`. It runs in the GitHub environment **`supabase-production`**, so the run pauses until Mike or Maciej approves it (Actions → the release run → **Review deployments**). That approval is the person's OK for the prod write (rule 11): read the job's plan in the run summary first. A release with neither skips the job without asking, and the rest of the release goes on.
 
-Before either path:
+What the job does (`scripts/release/db-release.ts apply`, every step against prod with `--remote=<ref>`):
 
-- Test on the local stack (`bun run local:reset`).
+1. **Check:** reads `supabase_migrations.schema_migrations` read-only and compares it with `supabase/migrations/` (`checkDrift`, from SF-1's `migration-history.ts`). A version prod has and the repo doesn't fails the job, naming it. Every repo file prod lacks is **pending**, whether or not this release added it.
+2. **Dry run** from a scratch copy of `supabase/` (the repo's migrations and `templates/`, and `config.toml` with `[db.migrations] enabled = true` in the copy only): `db push --include-all --skip-vault --dry-run` must list exactly the pending files, in version order. Anything else fails the job, naming each file.
+3. **Re-check:** reads the history again; any change since step 1 (someone applied something meanwhile) fails the job, naming the versions.
+4. **Push:** `db push --remote=<ref> --include-all --skip-vault --yes` from the scratch copy. Nothing is pushed when nothing is pending.
+5. **Verify:** every pending version is now in the history under its file's name, and nothing else changed.
+6. **Functions** (§3).
+
+Steps 1–3 fail before anything is written. A failure after the push (verify, a function) leaves what was applied in place: read the job log, fix forward with a new release, or finish by hand below. `web`, `mcp` and `desktop` run only when the job succeeded or was skipped; a rejected approval stops the release there.
+
+**One-time setup (a person, in GitHub settings), in this order:** create the environment `supabase-production` with deployment tags `v*` only and required reviewers Mike and Maciej, *then* add its secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_URL`. A release that names a missing environment makes GitHub create it with no rules, so the job's first step refuses unless the environment requires a reviewer and has a custom deployment policy. Make the token a scoped one, for the prod project only, with what CLI 3.4.0 lists for these commands: `database_read`, `database_write`, `edge_functions_read`, `edge_functions_write`, `projects_read`, `database_pooling_config_read` (a personal access token reaches every project on the account). `SUPABASE_DB_URL` is the project's **session pooler** URL (Dashboard → Connect → Session pooler, port 5432, `postgres.<ref>` as the user, with the database password): the push needs it because the direct connection is IPv6 only and GitHub's runners are IPv4 only (v1.9.0 failed on that). The script refuses a direct or transaction-mode (6543) URL and never logs the password. Reads and function deploys still go through the token's API. Without either secret the job fails before writing.
+
+**Writing a migration** (still yours, before it lands):
+
+- Test on the local stack (apply it on top with `psql … -1 -f <file>`, rule 13).
 - **Check prod's real function bodies first.** A migration that `CREATE OR REPLACE`s a function must start from prod's `pg_get_functiondef`, not from this branch's newest file, or it silently drops another branch's change. Restate grants by name.
-- Stamp files in the order they will be applied.
+- Stamp the file newer than every file on `develop`: the push applies pending files in version order.
 
-**Many files (a big release): a scratch-folder push.**
+**By hand** (a hotfix that can't wait for a release, or finishing a failed job): prod's history matches the repo since SF-1, so the scratch folder is the repo's `supabase/` copied with `[db.migrations] enabled = true` in its `config.toml` (`supabase/templates/` too: the auth email templates are config paths, and without the flag the push silently says "up to date"). Check first with `bun scripts/release/migration-history.ts check --prod <rows.json>`, then `supabase db push --remote --include-all --skip-vault --dry-run` from it (only your files), then the same without `--dry-run`. Always `--skip-vault`: without it the CLI writes `config.toml`'s Vault secrets to prod. Never MCP `apply_migration`: it stamps the apply time, not the file version. A session is asked first (`guard-prod-db.sh`), and the default answer is No.
 
-1. Make a scratch folder with `supabase/migrations/` holding only the release files, plus one empty placeholder file per version prod already has.
-2. Dry run: `supabase db push --include-all --skip-vault --dry-run`. It must list only the release files.
-3. Push: `supabase db push --include-all --skip-vault`. Always `--skip-vault`: without it the CLI writes `config.toml`'s Vault secrets to prod.
+**`--remote` is what makes it prod.** Supabase CLI 3 sends `db push`, `db query`, `db dump` and `migration list` to this Mac's local stack unless the command says `--remote` (the linked project) or `--remote=<ref>`. A run with no terminal, such as an agent's, fails unless it passes `--yes`: add it only after the person has confirmed (rule 11).
 
-The scratch folder also needs `supabase/templates/` copied next to it (the auth email templates are config paths) and `[db.migrations] enabled = true` in its copy of `config.toml` only, or the push silently says "up to date". Another session may apply a migration to prod between your snapshot and your push: re-read prod's history count and newest version right before pushing, and grep your release files for every function the newcomer redefines.
-
-**One or two files: a direct query, in one transaction.**
-
-```sql
-BEGIN;
--- the migration file's contents
-INSERT INTO supabase_migrations.schema_migrations (version, name, statements)
-VALUES ('<version>', '<name>', ARRAY[]::text[]);
-COMMIT;
-```
-
-Run it with `supabase db query --linked -f <file>`, so the history row carries the file's version.
-
-**After either path, verify:** `schema_migrations` has the new versions; catalog checks for what the migration adds (`pg_proc` signatures and argument counts, `pg_constraint`, `pg_policies`, grants via `has_function_privilege`); and the release's own read-only checks of the data it converts.
+**After a hand-applied migration, verify:** `schema_migrations` has the new versions under the files' names; catalog checks for what the migration adds (`pg_proc` signatures and argument counts, `pg_constraint`, `pg_policies`, grants via `has_function_privilege`); and the release's own read-only checks of the data it converts.
 
 ## 3. Edge Functions
 
-Deploy each changed function with `supabase functions deploy <name>`, in dependency order (a function a migration queues work for goes first; see the Chat v2 record). A function that imports `zod` needs `--import-map supabase/functions/deno.json` (the hosted bundler fails without it), and one that does its own auth (a JWT check inside, a webhook signature, `moduo_sk_` keys, a public token) keeps `--no-verify-jwt`.
+The release's `supabase` job deploys them after the migrations (§2): every function whose files changed since the commit production web serves (the same base as §2), every function that imports `_shared/` when `_shared/` changed, and all of them when `supabase/functions/deno.json` or `deno.lock` changed (test files don't count). A deleted function is not deployed, and stays live on prod until someone deletes it there. **`moduo-mcp` goes first**, and `mcp.moduo.app`'s Worker (the `mcp` job) deploys only after the whole job succeeded: that job refuses while the function still names only its Supabase URL in discovery. The first failing deploy stops the job, naming the function.
 
-`moduo-mcp` goes out **before** the release that deploys `mcp.moduo.app`'s Worker: the release's `mcp` job refuses to deploy while the function still names only its Supabase URL in discovery (re-run the job once the function is out).
+Each deploy is `supabase functions deploy <name> --remote=<ref> --use-api --yes` plus the flags its `[functions.<name>]` block in `supabase/config.toml` pins (`verify_jwt = false` → `--no-verify-jwt`, the import map). A function without a block there fails the job: add one (every function does its own auth, so `verify_jwt = false`, and `import_map = "./functions/deno.json"`, which the hosted bundler needs for `zod`).
 
-A **shared function such as `moduo-mcp` deploys from a merge of `maciej` + `mike`** (every branch that has deployed it), or one person's tools disappear. When a migration and a function depend on each other, follow the order the block's record names (NR-8: `moduo-mcp` before or with the web release).
+The job deploys functions after migrations. A function a migration needs first (one it queues work for) ships in its own earlier release, or by hand before the approval.
+
+**By hand** (a hotfix): `supabase functions deploy <name> --use-api` from the repo root, from a commit already on `develop`; `config.toml` supplies the flags. A release deploys from `develop`, so a function deployed from anything newer (a personal branch, a `maciej` + `mike` merge) is rolled back by the next release that touches it or `_shared/`.
 
 ## 4. Web
 
@@ -78,22 +77,23 @@ Every PR that touches the app or the landing also gets a preview URL comment on 
 
 **To ship: a release tag** (since REL-2, 2026-10-19). A release is one commit on `develop` whose `VERSION` and `release-notes/releases.json` already name the new version (the release PR). Pushing its tag `vX.Y.Z` starts **release** (`release.yml`), which ships that commit everywhere:
 
-1. `resolve` refuses the tag unless its commit is on `develop`, `checks` passed on a push of it (it waits up to 40 minutes for a run still going), `VERSION` equals the tag without the `v` and `releases.json` has that version. Every failing reason is listed in the run summary.
-2. `web` rebuilds the commit with the production version (`VERSION`, no `-rc`), ships the app as a **canary** and then the landing (`_deploy-web.yml`), keeps the previous 3 builds' files and smoke-tests both hosts. A canary that rolls back fails `web`, so the landing, desktop and the notes don't ship.
-3. `desktop` builds and publishes the production desktop app from the tag's commit (§5), but only when `apps/app`, `apps/desktop`, `packages`, `supabase/functions/_shared`, `assets`, `bun.lock`, `package.json`, `tsconfig.base.json` or `.bun-version` changed since the tag of the version production desktop runs now (`updates.moduo.app/desktop/production/latest.json`). Otherwise the summary says "Desktop: skipped" and why. With no tag for that version (the first tag release), it always builds.
-4. `notes` creates the GitHub release `vX.Y.Z` on **GrochowskiMichal/moduo-releases** with that version's notes from `releases.json`.
+1. `resolve` refuses the tag unless its commit is on `develop`, `checks` passed on a push of it (it waits up to 40 minutes for a run still going) or, when the merge changed nothing (its tree is the release PR head's), on that PR's head, `VERSION` equals the tag without the `v` and `releases.json` has that version. Every failing reason is listed in the run summary.
+2. `supabase` applies the pending migrations and deploys the changed functions, after a founder approves the `supabase-production` environment (§2–3). Skipped, with no approval asked, when the release changes neither; `web`, `mcp` and `desktop` wait for it either way.
+3. `web` rebuilds the commit with the production version (`VERSION`, no `-rc`), ships the app as a **canary** and then the landing (`_deploy-web.yml`), keeps the previous 3 builds' files and smoke-tests both hosts. A canary that rolls back fails `web`, so the landing, desktop and the notes don't ship.
+4. `desktop` builds the production desktop app from the tag's commit (§5) alongside `web` and publishes it only after both `web` jobs succeeded (a Mac that never starts is cancelled only once web is done), but only when `apps/app`, `apps/desktop`, `packages`, `supabase/functions/_shared`, `assets`, `bun.lock`, `package.json`, `tsconfig.base.json` or `.bun-version` changed since the tag of the version production desktop runs now (`updates.moduo.app/desktop/production/latest.json`). Otherwise the summary says "Desktop: skipped" and why. With no tag for that version (the first tag release), it always builds.
+5. `notes` creates the GitHub release `vX.Y.Z` on **GrochowskiMichal/moduo-releases** with that version's notes from `releases.json`.
 
-`/ship` (§1) makes the release PR, merges it and pushes the tag. Releases run one at a time (`release-production`); GitHub keeps only one waiting, so a third tag cancels the waiting one, and `/ship` refuses to start while a release runs.
+`/release` (§1) makes the release PR, merges it and pushes the tag. Releases run one at a time (`release-production`); GitHub keeps only one waiting, so a third tag cancels the waiting one, and `/release` refuses to start while a release runs.
 
-**Re-runs:** a failed job → **Re-run failed jobs** on the release run. To redeploy web from a tag (after a rollback, or one target alone), run **deploy-prod** (owner only) with `tag` and `target`; it runs the same check and the same deploy. From Claude, `gh workflow run` of deploy-prod or Desktop Release (production) is blocked unless `/ship` approved that version; a person can run them from the Actions tab or a terminal. There are no mirror branches (REL-6 retired `prod-app`, `staging-app`, `prod-landing`, `staging-landing` and `main`): what's live is the newest `vX.Y.Z` tag that `release.yml` finished.
+**Re-runs:** a failed job → **Re-run failed jobs** on the release run. To redeploy web from a tag (after a rollback, or one target alone), run **deploy-prod** (owner only) with `tag` and `target`; it runs the same check and the same deploy, but not the `supabase` job. Never run it for a tag whose `supabase` job didn't succeed or skip: web would run ahead of prod's database, and the next release plans from the commit web then serves, so that tag's functions would never be deployed. From Claude, `gh workflow run` of deploy-prod or Desktop Release (production) is blocked unless `/release` approved that version; a person can run them from the Actions tab or a terminal. There are no mirror branches (REL-6 retired `prod-app`, `staging-app`, `prod-landing`, `staging-landing` and `main`): what's live is the newest `vX.Y.Z` tag that `release.yml` finished.
 
 **The canary** (HV-28, `scripts/release/canary.ts`). The app Worker is not deployed in one go: the job uploads the build as a version (`wrangler versions upload`), then
 
 1. **0%:** once a request with the `Cloudflare-Workers-Version-Overrides` header is answered by the new version (a fresh deployment can take a few seconds to honour it; the canary waits up to a minute), the full hosting smoke test runs against the new version alone, through that header. No visitor sees it. A failure ends here.
-2. **10% for 15 minutes:** every 30 s a probe round (the shell, a deep link, `/config.json` naming the build) hits the new version; every minute the Workers analytics compare its error rate with the old version's. A **spike** is two failed probe rounds in a row, or an error rate over max(2%, 2× the old version's) on at least 20 requests.
+2. **10% for the soak** (repo variable `CANARY_SOAK_MINUTES`: 3 in lean mode, set it to 15 before the first external alpha): every 30 s a probe round (the shell, a deep link, `/config.json` naming the build) hits the new version; every minute the Workers analytics compare its error rate with the old version's. A **spike** is two failed probe rounds in a row, or an error rate over max(2%, 2× the old version's) on at least 20 requests.
 3. **100%**, or on a spike the old version back at 100% (rollback by version id) and a red job. The run summary shows each stage, the soak's numbers and any rollback reason.
 
-It refuses to start while the Worker is split (a previous rollout half-done), and it never touches a deployment someone else made meanwhile. A cancelled job puts the old version back (the "Undo an unfinished canary" step). The release takes about 20 minutes longer.
+It refuses to start while the Worker is split (a previous rollout half-done), and it never touches a deployment someone else made meanwhile. A cancelled job puts the old version back (the "Undo an unfinished canary" step). The soak adds its length to the release.
 
 **Version affinity (one-time zone setup, required for the 10% stage).** During a split, a page from one build must not fetch its hashed chunks from the other, which doesn't have them. Cloudflare keeps a visitor on one version when the request carries `Cloudflare-Workers-Version-Key`. Set it once on the moduo.app zone: Rules → Transform Rules → **Modify Request Header** → name "Workers version affinity", expression `(http.host in {"app.moduo.app" "app.staging.moduo.app" "moduo.app"})`, **Set dynamic** `Cloudflare-Workers-Version-Key` = `ip.src`. (moduo.app is in the list because the landing forwards `/book` and `/static` to the app Worker.) The canary checks for affinity after moving to 10% (40 requests from one client must all name one build). A failed request during that check doesn't count as "no affinity"; only two different builds do. **Without it, it promotes straight to 100% with a warning** (an annotation on the run and a line in the summary), which is a plain deploy with a 0% smoke in front: the release still ships, without the soak.
 
@@ -111,7 +111,32 @@ It refuses to start while the Worker is split (a previous rollout half-done), an
 
 ## 5. Desktop
 
-The desktop app bundles its own copy of the UI at build time, so a web change reaches desktop users only when a desktop build ships. The release run builds it whenever something it bundles changed (§4).
+The desktop app has two layers: the native shell and the UI. The shell is built, signed and installed through the updater with a restart. The UI is a signed OTA bundle (SF-3 to SF-5, `specs/ship-fast.md`) the running app downloads and swaps in, with no reinstall.
+
+**A UI change (OTA bundle).**
+- Every release, once `web` (the canary) succeeds, runs job `bundle` (`_publish-bundle.yml`). It builds the desktop-target UI, signs it with `MODUO_OTA_KEY_PRODUCTION` (`desktop-signing`), checks it against the public key in `apps/desktop/src-tauri/src/bundle/keys.rs`, and publishes it to R2 under `desktop/production/bundles/<build>/`. The pointer `bundle.json` is written last and only moves forward.
+- Staging does the same after each staging deploy (`app-staging.yml`).
+- `<build>` is the commit's time. A native build of the same commit carries the same number, so it isn't offered its own bundle.
+- Installed apps check 8 s after launch and hourly. They download and verify the bundle, then apply it on Reload (the toast), when the window is hidden, or at the next launch. They never apply while a compose, chat draft, OAuth sign-in or native update is in progress.
+- A bundle whose UI doesn't start (no ack in 30 s, or two launches) reverts on that install and is never used there again.
+
+**Pulling a bad bundle.**
+- Run `desktop-rollout.yml` with kind `bundle`, the channel and `revoke: <build>`. Leave `paused` off, because a paused channel never tells installs to clear.
+- The server stops offering that build. Installs running it go back to the previous good bundle, or the UI built into the app, at their next check.
+- Kind `bundle` also sets the bundle rollout share and pause, separate from the native ones.
+- The current bundle: `curl -s https://updates.moduo.app/desktop/production/bundle/darwin/aarch64?build=0\&native_api=99` answers the published build while the channel isn't paused and its rollout is 100% (with no install id, a partial rollout may answer 204; staging: `/desktop/staging/`).
+
+**When the native app builds.**
+- The release builds it (`scripts/release/desktop-needed.ts`, SF-6) only when one of these holds:
+  - a shell file changed since the tag production desktop runs (`SHELL_PATHS`: `apps/desktop`, `supabase/functions/_shared`, the lockfile and toolchain files, `_desktop-release.yml` and the CI scripts it runs from the tag; not `apps/app`, `packages` or `assets`);
+  - `NATIVE_API` differs from that tag's;
+  - that tag is a week old, so the website `.dmg` a new install starts from carries a recent UI.
+- A UI-only release builds no native app.
+- Bump `NATIVE_API` (`apps/desktop/src-tauri/src/native_api.rs`, then `bun scripts/ci/native-api.ts --write`) whenever the commands, capabilities or plugins change; CI fails otherwise. A bundle needing a higher level than an install's shell isn't applied there, and the server answers `native_update_required`.
+
+**Signing keys.**
+- `bun scripts/release/ota-keygen.ts --out ~/.moduo-ota-keys` writes a new key pair per channel outside the repo. It prints only the public halves and the `gh secret set` commands.
+- A shell trusts one key per channel. A rotation ships a native build with the new public key in `keys.rs`, then swaps the secret in `desktop-signing`. Installs that haven't taken that native update get no bundles until they do.
 
 - **The build** (`_desktop-release.yml`, channel production, from the tag): the signed Mac universal `.dmg` (the website download), per-arch Mac updater bundles (`darwin-aarch64`, `darwin-x86_64`; REL-5) and the Windows NSIS installer, published with `latest.json` for the in-app updater through the update server (R2 `moduo-releases`). The manifest's notes are that version's entry in `releases.json`, as Markdown (`changes.ts notes`); the update toast shows its two highlights. Staging's manifest carries the pending `.changes` notes as "Coming next".
 - **Desktop Release (production)** (`desktop-release-prod.yml`, manual, owner only) builds a tag again: a release whose desktop job failed, or one that skipped desktop. It takes `tag` and runs the same check as the release.
@@ -150,7 +175,7 @@ An installed desktop app takes an update when the manifest it fetches offers a h
 - `RELEASES_REPO_TOKEN` is read in two places: `_desktop-release.yml`'s `publish-github` job (environment chosen by channel; it runs only until the channel's bridge is frozen, so today it is always skipped) and `release.yml`'s `notes` job (`releases-production`). A fine-grained PAT can't be narrower than one repository, so the staging copy could still write `prod-latest`; that is acceptable because only the founders can push `develop` and `mike`. A separate token (or a separate releases repo) for staging closes it fully.
 - **Desktop Release (production)** dispatched from a branch can't use `releases-production`. That's fine while the production bridge is frozen (its `publish-github` is skipped); if a bridge ever has to be re-issued, start it from the tag (*Use workflow from* → Tags → `vX.Y.Z`, a tag cut after MOD-552: an older tag's workflow reads the token in `publish`, where it is empty once the repo secret is gone).
 - **Builds made after their channel's bridge no longer list GitHub as an endpoint** (MOD-552). The frozen manifest never offered them anything newer, so the third endpoint was only a route around the update server's rollout and kill switch. Builds still list it while their channel has no frozen bridge (the build may become it).
-- **The tag is the gate.** `releases-production`, `desktop-signing` and `cloudflare-deploy` all trust any `v*` tag, and a tag push runs the tagged commit's own workflow file. A tag ruleset on `v*` (create and update limited to the founders, no deletion, no force-update) keeps that to `/ship`.
+- **The tag is the gate.** `releases-production`, `desktop-signing` and `cloudflare-deploy` all trust any `v*` tag, and a tag push runs the tagged commit's own workflow file. A tag ruleset on `v*` (create and update limited to the founders, no deletion, no force-update) keeps that to `/release`.
 
 **Signing keys: one per channel.** Today staging and production share one minisign keypair (public key id `A61FF79D41AB1E26`, `TAURI_SIGNING_PRIVATE_KEY` in `desktop-signing`), so every staging rc is a validly signed update for production installs, and a rewritten manifest could hand one to them. The change:
 

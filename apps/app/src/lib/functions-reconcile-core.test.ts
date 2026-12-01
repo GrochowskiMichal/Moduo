@@ -259,7 +259,7 @@ describe("formatReport", () => {
     expect(report).toContain("FAIL: 1 deployed function is not on the allowlist");
     expect(report).toContain("after a git fetch:");
     expect(report).toContain("git log --all --oneline -- supabase/functions/<slug>/");
-    expect(report).toContain("supabase functions delete <slug> --project-ref wtoonrvuqumihpkbvwvs");
+    expect(report).toContain("supabase functions delete <slug> --remote=wtoonrvuqumihpkbvwvs");
     expect(report).toContain("It never deploys or deletes anything.");
     expect(report).not.toContain("OK:");
   });

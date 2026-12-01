@@ -14,13 +14,19 @@ SET LOCAL lock_timeout = '5s';
 
 -- Ids the arguments are filled from.
 CREATE TABLE test.mx_ids (name text PRIMARY KEY, id uuid NOT NULL);
+-- ANW (agent-native workspace) is on in W and the owner has a D.I. there, so the probe reaches the
+-- anw_* functions behind anw__guard instead of listing them as unreached.
+INSERT INTO public.workspace_features (workspace_id, feature, note)
+VALUES (test.id('W'), 'anw', 'rls probe') ON CONFLICT DO NOTHING;
+SELECT test.as_op('owner', format($q$SELECT public.anw_op_di_create(%L, '{}'::jsonb)$q$, test.id('W')));
 SELECT test.as_op('owner', format($q$SELECT public.comments_op_add(%L, 'task', %L, 'Comment HV16-SECRET')$q$,
   test.id('W'), test.id('T')));
 INSERT INTO test.mx_ids (name, id)
 SELECT n, test.id(n) FROM unnest(ARRAY['W', 'T', 'P', 'N', 'C', 'CH', 'MSG', 'S', 'FR', 'K', 'owner', 'viewer', 'outsider']) AS n
 UNION ALL SELECT 'MEMBERSHIP', id FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('viewer')
 UNION ALL SELECT 'ROLE', role_id FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('admin')
-UNION ALL SELECT 'COMMENT', id FROM public.comments WHERE entity_id = test.id('T');
+UNION ALL SELECT 'COMMENT', id FROM public.comments WHERE entity_id = test.id('T')
+UNION ALL SELECT 'DI', id FROM public.delegated_identities WHERE workspace_id = test.id('W') AND principal_id = test.id('owner');
 
 -- The private rows, as one hash: what nobody but the owner and the people
 -- they shared with may change.
@@ -39,6 +45,9 @@ CREATE FUNCTION test.mx_print() RETURNS text LANGUAGE sql AS $$
     (SELECT string_agg(s::text, ',' ORDER BY s.id) FROM public.agent_sessions s WHERE s.task_id = test.id('T')),
     (SELECT string_agg(f::text, ',' ORDER BY f.id) FROM public.focus_runs f WHERE f.id = test.id('FR')),
     (SELECT string_agg(k::text, ',' ORDER BY k.id) FROM public.workspace_api_keys k WHERE k.workspace_id = test.id('W')),
+    -- The owner's D.I. (anyone may create their own; nobody else may change the owner's).
+    (SELECT string_agg(d::text, ',' ORDER BY d.id) FROM public.delegated_identities d
+      WHERE d.id IN (SELECT id FROM test.mx_ids WHERE name = 'DI')),
     (SELECT string_agg(m::text, ',' ORDER BY m.user_id) FROM public.workspace_members m WHERE m.workspace_id = test.id('W')),
     (SELECT string_agg(r::text, ',' ORDER BY r.id) FROM public.workspace_roles r WHERE r.workspace_id = test.id('W')),
     -- Not task_number_last: anyone who adds a task moves the handle counter.
@@ -79,6 +88,7 @@ BEGIN
       WHEN v_n = 'member_id' THEN 'MEMBERSHIP'
       WHEN v_n IN ('role_id', 'reassign_to') THEN 'ROLE'
       WHEN v_n = 'key_id' THEN 'K'
+      WHEN v_n = 'di_id' THEN 'DI'
       WHEN v_n = 'run_id' THEN 'FR'
       WHEN v_n = 'session_id' THEN 'S'
       WHEN v_n = 'comment_id' THEN 'COMMENT'
@@ -111,6 +121,9 @@ BEGIN
       WHEN v_n = 'origin' THEN 'manual'
       WHEN v_n IN ('body', 'title', 'name', 'note', 'topic', 'markdown', 'label') THEN 'HV16 probe'
       ELSE 'hv16' END);
+  ELSIF p_type = 'jsonb'::regtype AND v_n = 'mandate' THEN
+    -- A D.I.'s mandate takes module levels only (anw__mandate_merge).
+    RETURN quote_literal('{"notes": "watch"}') || '::jsonb';
   ELSIF p_type = 'jsonb'::regtype OR p_type = 'json'::regtype THEN
     RETURN quote_literal(json_build_object(coalesce(p_field, 'title'), 'HV16 probe')::text) || '::' || p_type::text;
   ELSIF p_type = 'boolean'::regtype THEN
@@ -121,6 +134,9 @@ BEGIN
     RETURN '(now() + interval ''1 day'')::' || p_type::text;
   ELSIF p_type = 'date'::regtype THEN
     RETURN '(current_date + 1)';
+  ELSIF p_type = 'text[]'::regtype AND p_fn = 'anw_capsule' AND v_n = 'types' THEN
+    -- NULL serves every type; an empty list would serve none.
+    RETURN 'NULL::text[]';
   ELSIF p_type = 'text[]'::regtype THEN
     RETURN '''{}''::text[]';
   END IF;

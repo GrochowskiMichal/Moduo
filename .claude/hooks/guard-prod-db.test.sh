@@ -34,9 +34,32 @@ expect ask Bash 'bunx supabase db push --include-all' '' 'db push through bunx a
 expect ask Bash 'supabase functions deploy moduo-mcp' '' 'functions deploy asks'
 expect ask Bash 'supabase db query --linked "select 1"' '' 'db query --linked asks'
 expect ask Bash 'supabase db query -f x.sql --linked' '' 'db query … --linked asks'
+expect ask Bash 'supabase db query --remote "select 1"' '' 'db query --remote asks'
+expect ask Bash 'supabase db query --read-only -f x.sql --remote=abcdefghijklmnopqrst' '' 'db query … --remote=<ref> asks'
+expect ask Bash 'supabase db query --project-ref abcdefghijklmnopqrst "select 1"' '' 'db query --project-ref asks'
+expect ask Bash 'supabase db query --db-url postgresql://u@db.abc.supabase.co/postgres "select 1"' '' 'db query --db-url asks'
+# Global flags may sit before the subcommand; CLI 3 needs --yes for an unattended hosted write.
+expect ask Bash 'supabase --yes db push --remote' '' 'db push after --yes asks'
+expect ask Bash 'supabase --workdir /tmp/scratch db push --remote --include-all' '' 'db push after --workdir <dir> asks'
+expect ask Bash 'supabase --yes db query --remote -f x.sql' '' 'db query after --yes asks'
+expect ask Bash 'supabase --agent=no --yes functions deploy moduo-mcp' '' 'functions deploy after global flags asks'
+expect ask Bash 'supabase migration up --remote' '' 'migration up --remote asks'
+expect ask Bash 'supabase migration down --remote --yes' '' 'migration down --remote asks'
+expect ask Bash 'supabase migration repair 20261129000000 --status applied --remote' '' 'migration repair --remote asks'
+expect ask Bash 'supabase db reset --remote' '' 'db reset --remote asks'
+expect none Bash 'supabase migration up' '' 'local migration up is not gated'
+expect none Bash 'supabase --workdir /tmp/eval status -o json' '' 'status after a global flag is not gated'
 expect none Bash 'supabase db push' 1 'opt-in lifts the ask for db push'
 # Never "allow": a compound command must still go through the normal rules.
 expect none Bash 'supabase db push && rm -rf /tmp/x' 1 'opt-in never auto-allows a compound command'
+
+# Bash: release.yml's apply step (SF-2) pushes migrations and deploys functions; only `plan` reads.
+expect ask Bash 'bun scripts/release/db-release.ts apply --base v1.9.0 --head abc1234' '' 'db-release apply asks'
+expect ask Bash 'GITHUB_ACTIONS=true bun scripts/release/db-release.ts apply' '' 'db-release apply with a faked CI asks'
+expect ask Bash 'bun scripts/release/db-release.ts' '' 'db-release with no subcommand asks'
+expect ask Bash 'bun scripts/release/db-release.ts plan --base v1 --head x && bun scripts/release/db-release.ts apply' '' 'plan then apply asks'
+expect none Bash 'bun scripts/release/db-release.ts plan --base v1.9.0 --head abc1234' '' 'db-release plan is not gated'
+expect none Bash 'bun test scripts/release/db-release.test.ts' '' 'its tests are not gated'
 
 # Bash: everything else is left to the normal flow.
 expect none Bash 'supabase db query "select 1"' '' 'local db query is not gated'

@@ -6,6 +6,9 @@ name: app-staging
 # "staging", scripts/hosting/retain-static.sh), so a tab opened before the deploy keeps loading
 # its chunks (AC8). A smoke test runs against the live Worker afterwards.
 #
+# After the deploy, `bundle` builds, signs and publishes the staging desktop UI bundle of the same
+# commit (_publish-bundle.yml, SF-4), so installed staging apps get it without a native build.
+#
 # Staging is https://app.staging.moduo.app (a custom domain in apps/app/wrangler.jsonc); the smoke
 # test runs there. Production gets a commit from here through a release tag (release.yml). Roll back from the
 # Cloudflare dashboard or `wrangler rollback --env staging`.
@@ -102,3 +105,15 @@ jobs:
           set -e
           tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/smoke.md"
           exit $code
+
+  bundle:
+    needs: deploy
+    uses: ./.github/workflows/_publish-bundle.yml
+    # inherit is required for the called jobs to see their environment's secrets.
+    secrets: inherit
+    with:
+      channel: staging
+      ref: ${{ github.event.workflow_run.head_sha }}
+      web_origin: "https://app.staging.moduo.app"
+      staging_portal: true
+      desktop_channel: ""
