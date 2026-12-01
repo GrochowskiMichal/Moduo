@@ -101,7 +101,7 @@ section.frame.on { display: block; }
 .cell.dim .ring .pg { stroke: var(--muted-foreground); }
 .cell.warn .ci, .cell.warn .cv { color: var(--warning); }
 .badge { position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: var(--radius-full); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--island-black); }
-.badge.need { width: 6px; height: 6px; top: 1px; right: 1px; background: var(--primary); }
+.badge.need { width: 6px; height: 6px; top: 1px; right: 1px; background: var(--warning); }
 .badge.fail { background: var(--danger); color: var(--island-black); }
 .badge.ok { background: var(--primary); color: var(--island-black); }
 .badge svg { width: 8px; height: 8px; stroke-width: 3.2; }
@@ -152,24 +152,56 @@ td { color: var(--muted-foreground); }
 td:first-child { color: var(--foreground); white-space: nowrap; }
 td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-space: nowrap; }
 
-/* The needs-you stripe (DI34, DI34.1) */
-.handle .stripe { position: absolute; left: 1.5px; top: 10px; width: 2px; height: 28px; border-radius: 1px; overflow: hidden; }
-.handle .stripe::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); transform: scaleY(.1); opacity: 0; }
-.handle .stripe.pulse::after { animation: stripe 1.6s var(--ease-out) infinite; }
-.handle .stripe.lit::after { transform: scaleY(1); opacity: .9; transition: opacity var(--motion-fast) var(--ease-out); }
-@keyframes stripe { 0% { transform: scaleY(.1); opacity: 1; } 100% { transform: scaleY(1.15); opacity: 0; } }
-.stripes { display: flex; flex-wrap: wrap; gap: var(--s6); }
-.stripes > div { min-width: 0; }
-.zoomwrap { transform-origin: right center; transition: transform var(--motion-fast) var(--ease-out); display: flex; align-items: center; }
-.big .zoomwrap { transform: scale(3); }
-.ctlrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); }
+/* The needs-you stripe lab (DI34, DI34.2). Sizes are points on the Mac (1 pt = 2 px on Retina). */
+.lab-bgs, .ctlrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
 .pbtn { font-size: var(--text-sm); color: var(--foreground); background: var(--state-active); border: 0; height: var(--ctrl-h-sm); padding: 0 var(--s3); border-radius: var(--radius-md); cursor: pointer; }
 .pbtn:hover { background: var(--state-active-hover); }
-.pbtn[aria-pressed="true"] { background: var(--state-active-hover); }
-.stcap { font-size: var(--text-sm); color: var(--muted-foreground); line-height: 1.5; margin-top: var(--s2); max-width: 300px; }
-.stcap b { color: var(--foreground); font-weight: 500; }
+.pbtn[aria-pressed="true"] { background: var(--state-active-hover); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--hairline); }
+.pbtn.go { background: var(--primary); color: var(--primary-foreground); }
+.labgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s4); }
+.labcard { min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.labcard.rec .lscene { box-shadow: 0 0 0 2px var(--primary); }
+.lscene { position: relative; height: 300px; border-radius: var(--radius-md); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; background: var(--other-app); }
+.lscene::before { content: ""; position: absolute; left: 14px; right: 40px; top: 18px; bottom: 18px; background: repeating-linear-gradient(to bottom, var(--other-ink) 0 8px, transparent 8px 20px); border-radius: var(--radius-sm); }
+.bg-dark .lscene { background: oklch(0.2 0 0); }
+.bg-dark .lscene::before { background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 10%, transparent) 0 8px, transparent 8px 20px); }
+.bg-film .lscene { background: #000; }
+.bg-film .lscene::before { left: 0; right: 0; top: 70px; bottom: 70px; border-radius: 0; background: linear-gradient(135deg, oklch(0.42 0.05 230), oklch(0.3 0.06 30)); }
+.lzoom { position: relative; z-index: 1; display: flex; align-items: center; transform-origin: right center; transition: transform var(--motion-fast) var(--ease-out); }
+.big3 .lzoom { transform: scale(3); }
+.lcap h4 { margin: 0; font-size: var(--text-sm); font-weight: 500; }
+.lcap p { margin: var(--s1) 0 0; font-size: var(--text-xs); color: var(--muted-foreground); line-height: 1.5; }
+.lphase { font-size: var(--text-2xs); color: var(--subtle-foreground); font-variant-numeric: tabular-nums; }
+
+/* Handle: idle 5 x 48, attention 8 x 60, waiting 6 x 52 */
+.sh { position: relative; width: 5px; height: 48px; background: var(--island-black); border-radius: 3px 0 0 3px; transition: width 280ms var(--ease-out), height 280ms var(--ease-out); cursor: pointer; }
+.sh.att { width: 8px; height: 60px; border-radius: 4px 0 0 4px; }
+.sh.wait { width: 6px; height: 52px; }
+.sh:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sl { position: absolute; left: 50%; top: 50%; width: 2px; height: 28px; transform: translate(-50%, -50%); border-radius: 1px; transition: height 280ms var(--ease-out), opacity 180ms var(--ease-out); }
+.sh.att .sl { height: 40px; }
+.sh.wait .sl { height: 28px; }
+/* the light (white, born at the centre, runs to the ends) */
+.sl::before { content: ""; position: absolute; inset: 0; border-radius: 1px; background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); transform: scaleY(.15); opacity: 0; }
+.sl.p1::before { animation: lightout 1400ms var(--ease-out) 1; }
+.sl.p3::before { animation: lightout 1400ms var(--ease-out) 3; }
+.sl.pinf::before { animation: lightout 1400ms var(--ease-out) infinite; }
+@keyframes lightout { 0% { transform: scaleY(.15); opacity: 1; } 64% { transform: scaleY(1.05); opacity: 0; } 100% { transform: scaleY(1.05); opacity: 0; } }
+/* the mark (amber, still, soft ends; no glow) */
+.sl::after { content: ""; position: absolute; inset: 0; border-radius: 1px; background: linear-gradient(to bottom, transparent, var(--warning) 22%, var(--warning) 78%, transparent); opacity: 0; transition: opacity 400ms var(--ease-out); }
+.sl.mark::after { opacity: 1; }
+.sl.white::after { background: linear-gradient(to bottom, transparent, var(--foreground) 50%, transparent); }
+.sl.short { height: 14px !important; }
+/* the bold variant: one segment per thing, a slow sweep */
+.segs { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 4px; }
+.segs i { display: block; width: 2px; height: 12px; border-radius: 1px; background: var(--warning); position: relative; overflow: hidden; }
+.segs.sweep i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, var(--foreground), transparent); transform: translateY(-100%); animation: sweep 6s linear infinite; }
+.segs.sweep i:nth-child(2)::after { animation-delay: .25s; }
+@keyframes sweep { 0% { transform: translateY(-100%); } 8% { transform: translateY(100%); } 100% { transform: translateY(100%); } }
+.reduced .sl::before, .reduced .segs i::after { animation: none !important; opacity: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .sl::before, .segs i::after { animation: none !important; opacity: 0 !important; } }
+.spec td:first-child { white-space: normal; }
 .ans { font-size: var(--text-sm); line-height: 1.55; color: var(--foreground); margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--hairline); }
-@media (prefers-reduced-motion: reduce) { .handle .stripe.pulse::after { animation: none; transform: scaleY(1); opacity: .9; } }
 @media (max-width: 640px) {
   .call { grid-template-columns: minmax(0, 1fr); }
   .call .fig { justify-content: flex-start; }
@@ -203,10 +235,25 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
   </section>
 
   <section class="frame" id="f5" aria-labelledby="h5t">
-    <h2 id="h5t">5. The needs-you stripe (DI34, DI34.1)</h2>
-    <p class="lede">Your idea in place of the dot: a thin stripe in the middle of the handle whose light runs from its centre to its ends. Press <b>An agent needs you</b>, then touch a handle (point at it for 300 ms, or click). Touching opens the cells, where the agent's cell carries the dot, and the stripe stops. This is my placeholder; your animation replaces it. Timings to beat: 1.6 s per pulse, ease-out.</p>
-    <div class="ctlrow"><button class="pbtn" id="needBtn" type="button">An agent needs you</button><button class="pbtn" id="resetBtn" type="button">Reset</button><button class="pbtn" id="zoomBtn" type="button" aria-pressed="false">Show at 3×</button></div>
-    <div class="stripes" id="stripes"></div>
+    <h2 id="h5t">5. The needs-you stripe (DI34.2)</h2>
+    <p class="lede">Four takes on your stripe, side by side: <b>the mix I recommend</b>, what Apple would likely do, what a bold startup would do, and your first version. Press <b>An agent needs you</b> and watch them for ten seconds, then press <b>You switch apps</b> to see what each does at a natural break. Touch a handle (point at it for 300 ms, or click) to open the cells; click the cells to close them. Try each background: the stripe has to work over a white document, a dark app and a full-screen film.</p>
+    <div class="ctlrow">
+      <button class="pbtn go" id="lab-need" type="button">An agent needs you</button>
+      <button class="pbtn" id="lab-break" type="button">You switch apps</button>
+      <button class="pbtn" id="lab-reset" type="button">Reset</button>
+    </div>
+    <div class="ctlrow">
+      <button class="pbtn" type="button" data-bg="doc" aria-pressed="true">Light app</button>
+      <button class="pbtn" type="button" data-bg="dark" aria-pressed="false">Dark app</button>
+      <button class="pbtn" type="button" data-bg="film" aria-pressed="false">Full-screen film</button>
+      <button class="pbtn" id="lab-zoom" type="button" aria-pressed="false">Show at 3×</button>
+      <button class="pbtn" id="lab-rm" type="button" aria-pressed="false">Reduce motion</button>
+    </div>
+    <div class="labgrid" id="lab"></div>
+
+    <h2 style="margin-top: var(--s8)">The mix, property by property</h2>
+    <p class="lede">Sizes are points on the Mac (on a Retina screen each point is two pixels). Timings are starting values for the spike.</p>
+    <div class="tw"><table class="spec" id="stspec"></table></div>
   </section>
 
   <section class="frame" id="f4" aria-labelledby="h4t">
@@ -402,38 +449,107 @@ const TM = [
 ];
 document.getElementById("tm").innerHTML = `<tr><th>What</th><th>Value</th><th>Note</th></tr>` + TM.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 
-/* ── Frame 5: the stripe ─────────────────────────────────────────── */
-const ST = [
-  { k: "a", t: "a) Pulses until you touch it", d: "Your version. It keeps pulsing for as long as the agent waits." },
-  { k: "b", t: "b) Three pulses, then lit (recommended)", d: "It catches your eye at the start, then holds still, lit, until you touch it. It pulses again only when something new needs you." },
+/* ── Frame 5: the stripe lab ─────────────────────────────────────── */
+const VAR = [
+  { k: "mix", rec: true, t: "The mix (recommended)", d: "Three white pulses from the centre out, the handle a little bigger while they run. The last pulse leaves amber behind: a still mark on a handle one step bigger than idle. At a natural break (you switch apps, wake the Mac, come back after a while) it pulses once more, at most every 5 minutes." },
+  { k: "apple", t: "What Apple would likely do", d: "No light show: the handle swells once and settles, and a short amber mark fades in, like the Mac's microphone dot. The calmest, and the easiest to miss if you weren't looking." },
+  { k: "bold", t: "What a bold startup would do", d: "One amber segment per thing that needs you, and a sweep of light through them every 6 seconds for as long as they wait. Distinctive and informative, but it never stops moving." },
+  { k: "first", t: "Your first version", d: "White pulses until you touch it, no colour. Noticed every time, at the cost of moving at the edge of your eye for as long as the agent waits." },
 ];
-const sst = { need: false, a: "off", b: "off", timer: null };
-function stripeCls(v) { return v === "pulse" ? "stripe pulse" : v === "lit" ? "stripe lit" : "stripe"; }
-function renderStripes() {
-  document.getElementById("stripes").innerHTML = ST.map(o => {
-    const v = sst[o.k];
-    const inner = v === "open"
-      ? `<div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}<span class="hl"></span>${tools}</div>`
-      : `<div class="handle" data-k="${o.k}" tabindex="0" role="button" aria-label="Touch the edge"><span class="${stripeCls(v)}"></span></div>`;
-    return `<div><div class="scene" style="width:300px;height:460px"><div class="zoomwrap">${inner}</div></div><div class="stcap"><b>${o.t}</b><br>${o.d}</div></div>`;
-  }).join("");
-  document.querySelectorAll("#stripes .handle").forEach(h => {
+const LAB = { bg: "doc", reduced: false, need: false, st: {}, timers: [] };
+function labLater(ms, fn) { LAB.timers.push(setTimeout(fn, ms)); }
+function labRail() {
+  return `<div class="rail" data-close="1" title="Click to close">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}<span class="hl"></span>${tools}</div>`;
+}
+function handleHTML(v) {
+  const s = LAB.st[v.k] || { phase: "idle" };
+  if (s.phase === "open") return labRail();
+  const hcls = s.size || "";
+  if (v.k === "bold" && (s.phase === "wait")) return `<div class="sh att" tabindex="0" role="button" aria-label="Touch the edge" data-k="${v.k}"><span class="segs ${LAB.reduced ? "" : "sweep"}"><i></i><i></i></span></div>`;
+  return `<div class="sh ${hcls}" tabindex="0" role="button" aria-label="Touch the edge" data-k="${v.k}"><span class="sl ${s.sl || ""}"></span></div>`;
+}
+function phaseText(k) {
+  const s = LAB.st[k] || { phase: "idle" };
+  return { idle: "Nothing needs you", pulse: "Catching your eye", wait: "Waiting for you", open: "Cells open: the agent's cell has the dot", seen: "Seen: the stripe is gone" }[s.phase] || "";
+}
+function renderLab() {
+  const g = document.getElementById("lab");
+  g.className = `labgrid bg-${LAB.bg}${LAB.zoom ? " big3" : ""}${LAB.reduced ? " reduced" : ""}`;
+  g.innerHTML = VAR.map(v => `<div class="labcard ${v.rec ? "rec" : ""}"><div class="lscene"><div class="lzoom">${handleHTML(v)}</div></div><div class="lphase" id="ph-${v.k}">${phaseText(v.k)}</div><div class="lcap"><h4>${v.t}</h4><p>${v.d}</p></div></div>`).join("");
+  g.querySelectorAll(".sh").forEach(h => {
     let t = null;
-    const touch = () => { clearTimeout(t); if (sst[h.dataset.k] === "off" && !sst.need) return; sst[h.dataset.k] = "open"; renderStripes(); };
+    const touch = () => { clearTimeout(t); const s = LAB.st[h.dataset.k]; if (!s || s.phase === "idle" || s.phase === "seen") return; LAB.st[h.dataset.k] = { phase: "open" }; renderLab(); };
     h.addEventListener("mouseenter", () => { t = setTimeout(touch, 300); });
     h.addEventListener("mouseleave", () => clearTimeout(t));
     h.addEventListener("click", touch);
     h.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); touch(); } });
   });
+  g.querySelectorAll(".rail[data-close]").forEach(r => r.addEventListener("click", () => {
+    const k = r.closest(".labcard").querySelector(".lphase").id.slice(3);
+    LAB.st[k] = { phase: "seen" }; renderLab();
+  }));
 }
-document.getElementById("needBtn").addEventListener("click", () => {
-  sst.need = true; sst.a = "pulse"; sst.b = "pulse"; clearTimeout(sst.timer);
-  sst.timer = setTimeout(() => { if (sst.b === "pulse") { sst.b = "lit"; renderStripes(); } }, 4800);
-  renderStripes();
-});
-document.getElementById("resetBtn").addEventListener("click", () => { clearTimeout(sst.timer); sst.need = false; sst.a = "off"; sst.b = "off"; renderStripes(); });
-document.getElementById("zoomBtn").addEventListener("click", e => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", on); document.getElementById("stripes").classList.toggle("big", on); });
-renderStripes();
+function setSt(k, s) { LAB.st[k] = s; renderLab(); }
+function labNeed() {
+  LAB.timers.forEach(clearTimeout); LAB.timers = []; LAB.need = true;
+  const rm = LAB.reduced;
+  // The mix: 3 pulses (4.2 s) in a bigger handle; amber arrives during the third; settle.
+  if (rm) setSt("mix", { phase: "wait", size: "wait", sl: "mark" });
+  else {
+    setSt("mix", { phase: "pulse", size: "att", sl: "p3" });
+    labLater(2900, () => { if (LAB.st.mix.phase === "pulse") setSt("mix", { phase: "pulse", size: "att", sl: "p3 mark" }); });
+    labLater(4200, () => { if (LAB.st.mix.phase === "pulse") setSt("mix", { phase: "wait", size: "wait", sl: "mark" }); });
+  }
+  // Apple: one swell, a short amber mark.
+  if (rm) LAB.st.apple = { phase: "wait", size: "wait", sl: "mark short" };
+  else {
+    LAB.st.apple = { phase: "pulse", size: "att", sl: "mark short" };
+    labLater(700, () => { if (LAB.st.apple.phase === "pulse") setSt("apple", { phase: "wait", size: "wait", sl: "mark short" }); });
+  }
+  LAB.st.bold = { phase: "wait" };
+  LAB.st.first = rm ? { phase: "wait", sl: "mark white" } : { phase: "pulse", sl: "pinf" };
+  renderLab();
+}
+function labBreak() {
+  const m = LAB.st.mix;
+  if (m && m.phase === "wait" && !LAB.reduced) {
+    setSt("mix", { phase: "wait", size: "att", sl: "mark" });
+    requestAnimationFrame(() => setSt("mix", { phase: "wait", size: "att", sl: "mark p1" }));
+    labLater(1400, () => { if (LAB.st.mix.phase === "wait") setSt("mix", { phase: "wait", size: "wait", sl: "mark" }); });
+  }
+  const a = LAB.st.apple;
+  if (a && a.phase === "wait" && !LAB.reduced) {
+    setSt("apple", { phase: "wait", size: "att", sl: "mark short" });
+    labLater(700, () => { if (LAB.st.apple.phase === "wait") setSt("apple", { phase: "wait", size: "wait", sl: "mark short" }); });
+  }
+}
+document.getElementById("lab-need").addEventListener("click", labNeed);
+document.getElementById("lab-break").addEventListener("click", labBreak);
+document.getElementById("lab-reset").addEventListener("click", () => { LAB.timers.forEach(clearTimeout); LAB.timers = []; LAB.st = {}; renderLab(); });
+document.querySelectorAll("[data-bg]").forEach(b => b.addEventListener("click", () => {
+  LAB.bg = b.dataset.bg; document.querySelectorAll("[data-bg]").forEach(x => x.setAttribute("aria-pressed", x === b)); renderLab();
+}));
+document.getElementById("lab-zoom").addEventListener("click", e => { LAB.zoom = !LAB.zoom; e.currentTarget.setAttribute("aria-pressed", LAB.zoom); renderLab(); });
+document.getElementById("lab-rm").addEventListener("click", e => { LAB.reduced = !LAB.reduced; e.currentTarget.setAttribute("aria-pressed", LAB.reduced); renderLab(); });
+renderLab();
+const STSPEC = [
+  ["Handle at rest", "5 × 48, black, 2.5 corner on the inner side", "Unchanged. Thin enough to forget, big enough to find."],
+  ["Handle while it pulses", "8 × 60, grows and shrinks on 280 ms ease-out", "Your idea: room for the light, and the shape itself says something changed."],
+  ["Handle while it waits", "6 × 52", "One step bigger than at rest, so the shape still says it without colour (colour-blind people, grayscale, a glance)."],
+  ["Stripe while it pulses", "2 × 40, 3 pt of black either side", "Long enough for the light to travel, thin enough to stay a line."],
+  ["Stripe while it waits", "2 × 28, ends soft over 6 pt", "A mark, not a glow (brand rule 53 bans glow)."],
+  ["The light", "White, born at the centre, runs to both ends and fades: 900 ms ease-out, then 500 ms dark", "Motion is what catches the eye; white is the most visible light on black."],
+  ["How many pulses", "Three (4.2 s), only when something starts needing you", "Enough to catch a glance, then it stops tugging (DI34.1)."],
+  ["The hand-off", "Amber fades in during the third pulse, so the last pulse leaves the colour behind", "The pulse turns into the mark: one gesture, not two effects."],
+  ["Colour while it waits", "Amber, the app's attention colour (`--warning`), still", "Your worry: a white mark is easy to ignore. Colour stays noticeable without moving. Status colours never come from your accent (themes spec), so it means the same on every theme."],
+  ["At a natural break", "One pulse when you switch apps, wake or unlock the Mac, or come back after 2 minutes away; at most once every 5 minutes", "Interruptions cost least between tasks (Iqbal and Bailey's research on breakpoints), so it speaks when you're between things, never on a timer."],
+  ["Touching it", "The stripe fades over 180 ms as the handle grows into the rail; the agent's cell carries the dot", "The light hands over to the cell that explains it."],
+  ["After you've seen it", "Dark until something new needs you", "Seen is seen (B1); the cell's dot stays until you open the agent."],
+  ["Do not disturb", "No pulses; the still mark stays", "A still mark interrupts nothing."],
+  ["Reduce motion", "No pulses: the handle steps to 6 × 52 and the amber fades in", "Fades are allowed under Reduce motion; movement isn't."],
+  ["Sound", "None", "The island has no sound in v1."],
+];
+document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</th><th>Why</th></tr>` + STSPEC.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 
 /* ── Frames ──────────────────────────────────────────────────────── */
 const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"], ["f5", "5 The stripe"]];

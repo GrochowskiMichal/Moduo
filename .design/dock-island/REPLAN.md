@@ -1,9 +1,9 @@
 # Dock and island: the plan
 
-> **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). One call open: DI34.1, how long the stripe pulses (§5h). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
+> **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). One call open: DI34.2, the stripe's design (§5h, playable on the page's frame 5). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** DI34.1 (§5h).
+> - **Open now:** DI34.2, the stripe's design (§5h; it replaces DI34.1, which Maciej answered with a design brief instead).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -758,6 +758,45 @@ Audit page, frame 5, plays both versions below.
 
 **After touching** (both options): the stripe goes dark. The cell's dot carries "needs you" until you open it. If something else starts needing you later, the stripe comes back.
 
+### The stripe, designed (DI34.2)
+
+**Maciej, 2026-12-01**, instead of answering DI34.1: *"What would be the perfect version of this stripe? … Maybe pulsing 3 times as white and then becoming orange or slightly changing colour, so it's not moving and distracting you, but when you look at it it's easy to notice that it needs your attention? I'm afraid that a lit gradient would be too easy to ignore if you didn't notice the pulse. I want to try and imagine what Apple would do here, and what a one-of-a-kind startup could come up with, and look for the middle ground. What should be the default size of the edge, the size of the stripe, the look of it, and details of the animation? Should the edge get very slightly bigger when it's pulsing … then reduce its size back to normal for its static part after 3 pulses?"*
+
+Four takes, playable side by side over a light app, a dark app and a full-screen film (page, frame 5):
+- **What Apple would likely do:** no light show. The handle swells once and settles, and a short amber mark fades in, like the Mac's microphone dot. The calmest, and the easiest to miss.
+- **What a bold startup would do:** one amber segment per thing that needs you, swept by light every 6 s for as long as they wait. Informative and distinctive, but it never stops moving.
+- **Your first version:** white pulses until touched.
+- **The mix (recommended):**
+
+| Property | Value | Why |
+| --- | --- | --- |
+| Handle at rest | 5 × 48 pt, unchanged | Thin enough to forget, big enough to find. |
+| Handle while it pulses | 8 × 60 pt, grows and shrinks on 280 ms ease-out | Your idea: room for the light, and the shape says something changed. |
+| Handle while it waits | 6 × 52 pt, one step bigger than at rest (not back to normal) | The shape keeps saying it without colour: colour-blind people, grayscale, a glance. |
+| Stripe | 2 × 40 pt while pulsing (3 pt of black either side); 2 × 28 pt while waiting, ends soft over 6 pt | A line, not a glow (brand rule 53 bans glow). |
+| The light | White, born at the centre, runs to both ends and fades: 900 ms ease-out, then 500 ms dark; three times (4.2 s) | Motion catches the eye; white is the most visible light on black. |
+| The hand-off | Amber fades in during the third pulse, so the last pulse leaves the colour behind | One gesture, not two effects. |
+| Colour while waiting | Amber, still: the app's attention colour (`--warning`), not your accent | Your point: a white mark is easy to ignore; colour stays noticeable without moving. Status colours never come from the accent (themes spec), so it means the same on every theme. No new token. |
+| At a natural break | One pulse when you switch apps, wake or unlock the Mac, or come back after 2 min away; at most once every 5 min; never on a timer | Interruptions cost least between tasks (Iqbal and Bailey's work on breakpoints). This is the part nobody else does: it speaks when you're between things. |
+| Touching it | The stripe fades over 180 ms as the handle grows into the rail; the agent's cell carries an amber dot | The light hands over to the cell that explains it. |
+| After you've seen it | Dark until something new needs you | Seen is seen (audit B1); the cell's dot stays until you open the agent. |
+| Do not disturb | No pulses; the still mark stays | A still mark interrupts nothing. |
+| Reduce motion | No pulses: the handle steps to 6 × 52 and the amber fades in | Fades are allowed under Reduce motion; movement isn't. |
+| Sound | None | No sound in v1. |
+
+Agent's choice that comes with it: every "needs you" dot on the island (cells included) is amber, so amber means "needs you" everywhere on the edge. The Mac's own microphone dot is also orange, but it sits in the menu bar and is a dot, so the two shouldn't be confused; the spike checks that on a real screen.
+
+### DI34.2. Which stripe? (replaces DI34.1)
+
+- **a)** The mix above.
+- **b)** Apple's: one swell, a short amber mark, no pulses.
+- **c)** The bold one: a segment per thing, a sweep every 6 s while they wait.
+- **d)** Your first version: white pulses until touched.
+
+**Recommendation: a.** It keeps both of your instincts: white pulses to catch the eye, then a colour change so it stops moving but still stands out. It adds the one thing the others lack: a single pulse at the moments you're most likely to look up, so a missed start isn't lost and nothing moves while you work. Rejected: b (easy to miss if you weren't looking, your worry), c (never stops moving), d (moves for as long as the agent waits).
+
+**Brand rule 53 note.** The rule is "things arrive, they don't perform", and DI7 a keeps it for the island. A pulse performs. Choosing a, c or d makes the stripe a named exception to rule 53, the only one besides the logo's reveal. Choosing a ratifies that exception, limited to the needs-you stripe.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -818,7 +857,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej answers DI34.1 (and may hand over his own stripe animation).
+1. Maciej answers DI34.2 (and may hand over his own stripe animation, which replaces the placeholder at the same timings).
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.
