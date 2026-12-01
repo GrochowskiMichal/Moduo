@@ -314,10 +314,10 @@ export const webWorkspace: WorkspaceRuntime = {
     // permission error (42501) on di_id fails loudly, since dropping the column
     // would show bound keys as acting as their person.
     // AO-S4's connection_id first: Disconnect ends the whole connection with it.
-    // Without the column (42703, or 42501 before its grant) a row disconnects alone.
+    // Without the column (42703) a row disconnects alone. Its grant comes in the
+    // same migration, so a 42501 here is di_id's and fails loudly below.
     let { data, error } = await list(`${full}, di_id, connection_id`);
-    if (error?.code === "42703" || error?.code === "42501")
-      ({ data, error } = await list(`${full}, di_id`));
+    if (error?.code === "42703") ({ data, error } = await list(`${full}, di_id`));
     if (error?.code === "42501") throw new DbError(error);
     if (error?.code === "42703") ({ data, error } = await list(full));
     // 42703 = a newer column isn't on this backend yet (expires_at:
