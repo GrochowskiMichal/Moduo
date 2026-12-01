@@ -6,7 +6,7 @@
 // virtualised row keeps its height.
 
 import { afterEach, describe, expect, it } from "@rstest/core";
-import { cleanup, fireEvent, render, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
@@ -88,11 +88,15 @@ const card = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-slot="approval-message"]');
 
 describe("ApprovalMessage (ANW-9)", () => {
-  it("before and after, outcome states, no buttons", () => {
-    // Pending: the item, the reason, before → after per field, one hint.
+  it("before and after, outcome states, no buttons", async () => {
+    // Pending: the item, the reason, before → after per field, one hint. The
+    // card's code loads on first use (`./lazy.tsx`), so the first row waits for it.
     const { container, unmount } = row(proposal("pending"));
-    const el = card(container);
-    expect(el).not.toBeNull();
+    const el = await waitFor(() => {
+      const found = card(container);
+      expect(found).not.toBeNull();
+      return found;
+    });
     const c = within(el!);
     expect(c.getByText(/D\.I\. Mike proposes a change to "Launch plan"/)).toBeTruthy();
     expect(c.getByText("The launch moved a week")).toBeTruthy();
