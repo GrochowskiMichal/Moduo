@@ -55,15 +55,20 @@ function useInvitePreview(
 ): InvitePreview | null {
   const key = token && side ? `${side}:${token}` : null;
   const [read, setRead] = useState<{ key: string; preview: InvitePreview } | null>(null);
+  // Read once per key: a new runtime object after sign-in must not re-read an
+  // invite the code has just used (it would answer `used`).
+  const answered = useRef<string | null>(null);
   useEffect(() => {
-    if (!key || !token) return;
+    if (!key || !token || answered.current === key) return;
     let live = true;
     // No runtime (a broken setup) or a read that throws: I1 or I3 without the card, never the mark for good.
     const asked = runtime
       ? runtime.workspace.previewInvite(token).catch(() => INVITE_PREVIEW_UNAVAILABLE)
       : Promise.resolve(INVITE_PREVIEW_UNAVAILABLE);
     void asked.then((preview) => {
-      if (live) setRead({ key, preview });
+      if (!live) return;
+      answered.current = key;
+      setRead({ key, preview });
     });
     return () => {
       live = false;
@@ -275,7 +280,8 @@ export function JoinPage() {
   // page moves (I2 holds "Checking" meanwhile).
   const [signInHere, setSignInHere] = useState(false);
   if (!loading && !isSignedIn && !signInHere) setSignInHere(true);
-  const side = loading ? null : signInHere ? "out" : "in";
+  // The sign-in card wins over a session check that starts again mid-code.
+  const side = signInHere ? "out" : loading ? null : "in";
   const preview = useInvitePreview(runtime, token, side);
 
   const ways: Ways = {

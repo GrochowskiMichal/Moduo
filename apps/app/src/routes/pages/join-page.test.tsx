@@ -192,6 +192,25 @@ describe("JoinPage signed-out invite is one page (AO-7 AC8)", () => {
     expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
   });
 
+  it("keeps the code card through a session check and a new runtime, without reading again", async () => {
+    const { runtime, calls } = fakeRuntime(() => VALID);
+    const view = renderJoin(authValue(runtime, false));
+    await screen.findByRole("heading", { name: "Join Northwind Studio" });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    });
+
+    view.rerenderWith({ ...authValue(runtime, true), loading: true });
+    await flush();
+    expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();
+    // The provider keeps one runtime; were it to change, the page still doesn't read the used invite again.
+    view.rerenderWith(authValue({ ...runtime } as ModuoRuntime, true));
+    await flush();
+    expect(calls.previews).toEqual([TOKEN]);
+    expect(screen.queryByRole("heading", { name: "This invite has been used" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+  });
+
   it("an invite that can't be read: I1 without the context card, never a blank", async () => {
     for (const state of ["unavailable", "not_found", "rate_limited"] as const) {
       const { runtime } = fakeRuntime(() => ({ state }));
