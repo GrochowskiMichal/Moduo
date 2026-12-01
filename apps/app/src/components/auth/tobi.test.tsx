@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { WaitlistBumpResult } from "@/features/auth/waitlist-bump";
 
 import { OnListStep } from "./tobi";
-import { rememberTobiBump, wasBumpedHere } from "./tobi-memory";
+import { rememberTobiBump, TOBI_MEMORY_KEY, wasBumpedHere } from "./tobi-memory";
 
 const ADDRESS = "tom@becker.studio";
 const MOVED = "Tobi moved you up 10 places on the waitlist.";
@@ -86,13 +86,16 @@ describe("Tobi (AO-8 AC15)", () => {
     expect(first.calls).toEqual([ADDRESS]);
     // Not disabled while asking (focus stays put), only marked busy.
     expect((primary as HTMLButtonElement).disabled).toBe(false);
-    expect(primary?.getAttribute("aria-busy")).toBe("true");
+    // The wait shows in the first button pressed, as S5's Join shows it.
+    expect(secondary?.getAttribute("aria-busy")).toBe("true");
+    expect(primary?.getAttribute("aria-busy")).toBeNull();
+    expect(primary?.getAttribute("aria-disabled")).toBe("true");
 
     await act(async () => first.answer("first"));
     // S6c: the line takes the buttons' place, at the control height, and takes focus.
     expect(screen.queryAllByRole("button", { name: "Good boy" })).toHaveLength(0);
     const line = screen.getByText(MOVED);
-    expect(line.className).toContain("h-(--auth-ctrl-h)");
+    expect(line.className).toContain("min-h-(--auth-ctrl-h)");
     expect(line.querySelector("svg")).not.toBeNull();
     expect(document.activeElement).toBe(line);
     expect(await wasBumpedHere(ADDRESS)).toBe(true);
@@ -103,7 +106,7 @@ describe("Tobi (AO-8 AC15)", () => {
     await renderS6(later.bump);
     await openDog();
     const again = screen.getByText(ALREADY);
-    expect(again.className).toContain("h-(--auth-ctrl-h)");
+    expect(again.className).toContain("min-h-(--auth-ctrl-h)");
     expect(again.querySelector("svg")).toBeNull();
     expect(screen.queryAllByRole("button", { name: "Good boy" })).toHaveLength(0);
     expect(later.calls).toHaveLength(0);
@@ -111,6 +114,18 @@ describe("Tobi (AO-8 AC15)", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "This is Tobi" }).closest("header"),
     );
+  });
+
+  it("opened before the device's memory answers, S6b still lands on S6d without asking", async () => {
+    await rememberTobiBump(ADDRESS);
+    const early = deferredBump();
+    render(<OnListStep address={ADDRESS} headingRef={null} bump={early.bump} />);
+    // No settle first: the dog opens while the digest is still being read.
+    fireEvent.click(screen.getByRole("button", { name: "Look at Mike's dog" }));
+    await act(async () => {});
+    expect(screen.getByText(ALREADY)).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: "Good boy" })).toHaveLength(0);
+    expect(early.calls).toHaveLength(0);
   });
 
   it("an address already moved from another device gets S6d after the press", async () => {
@@ -153,7 +168,7 @@ describe("Tobi (AO-8 AC15)", () => {
 
   it("keeps a digest of the address on the device, never the address", async () => {
     await rememberTobiBump(" Tom@Becker.studio ");
-    const raw = window.localStorage.getItem("moduo:auth:tobi-bumped") ?? "";
+    const raw = window.localStorage.getItem(TOBI_MEMORY_KEY) ?? "";
     expect(raw).not.toContain("becker");
     expect(JSON.parse(raw)).toHaveLength(1);
     expect(await wasBumpedHere(ADDRESS)).toBe(true);
@@ -161,7 +176,7 @@ describe("Tobi (AO-8 AC15)", () => {
   });
 
   it("broken storage means not bumped here, and never throws", async () => {
-    window.localStorage.setItem("moduo:auth:tobi-bumped", "{not json");
+    window.localStorage.setItem(TOBI_MEMORY_KEY, "{not json");
     expect(await wasBumpedHere(ADDRESS)).toBe(false);
     await rememberTobiBump(ADDRESS);
     expect(await wasBumpedHere(ADDRESS)).toBe(true);

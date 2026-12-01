@@ -6,7 +6,7 @@
 // device shouldn't hold a readable list of waitlisted emails. Storage can be
 // missing or full; every path fails quiet and means "not here".
 
-const KEY = "moduo:auth:tobi-bumped";
+export const TOBI_MEMORY_KEY = "moduo:auth:tobi-bumped";
 /** A few addresses at most; the oldest drops off. */
 const KEEP = 20;
 
@@ -32,7 +32,7 @@ async function digest(email: string): Promise<string | null> {
 
 function read(): string[] {
   try {
-    const raw = storage()?.getItem(KEY);
+    const raw = storage()?.getItem(TOBI_MEMORY_KEY);
     const list: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(list) ? list.filter((v): v is string => typeof v === "string") : [];
   } catch {
@@ -50,7 +50,7 @@ export async function rememberTobiBump(email: string): Promise<void> {
   if (!id) return;
   const next = [...read().filter((v) => v !== id), id].slice(-KEEP);
   try {
-    storage()?.setItem(KEY, JSON.stringify(next));
+    storage()?.setItem(TOBI_MEMORY_KEY, JSON.stringify(next));
   } catch {
     // Full or blocked storage: S6d then shows after the next press instead.
   }

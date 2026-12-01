@@ -5,6 +5,7 @@ import type { WaitlistBumpResult } from "@/features/auth/waitlist-bump";
 
 import { AuthScreen } from "./auth-card";
 import { OnListStep } from "./tobi";
+import { TOBI_MEMORY_KEY } from "./tobi-memory";
 
 // S6 and Tobi's S6b–S6d of .design/auth-onboarding/prototypes/round-4.html.
 // The bump answers from a stub, so nothing reaches the waitlist. Each story
@@ -18,7 +19,7 @@ const meta: Meta<Args> = {
   args: { answer: "first", address: "tom@becker.studio" },
   argTypes: { answer: { control: "inline-radio", options: ["first", "already", "failed"] } },
   beforeEach: () => {
-    window.localStorage.removeItem("moduo:auth:tobi-bumped");
+    window.localStorage.removeItem(TOBI_MEMORY_KEY);
   },
   render: ({ answer, address }) => (
     <AuthScreen>
