@@ -132,7 +132,7 @@ function RoleStep({ onChoose }: { onChoose: (role: TasksRole | null) => void }) 
               type="button"
               data-role={role}
               onClick={() => onChoose(role)}
-              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-border px-3 py-2 text-left transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="flex w-full flex-col items-start gap-0.5 rounded-md border border-border px-3 py-2 text-left transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="font-sans text-sm text-foreground">{ROLE_DEFAULTS[role].label}</span>
               <span className="font-sans text-xs text-muted-foreground">

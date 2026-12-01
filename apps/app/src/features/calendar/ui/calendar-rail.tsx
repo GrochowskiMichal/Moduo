@@ -544,7 +544,7 @@ const MINI_MONTH = {
   week: "mt-1 grid w-full grid-cols-7 gap-0.5",
   day: "relative min-w-0 p-0 text-center",
   day_button:
-    "mx-auto inline-flex aspect-square w-full max-w-8 items-center justify-center rounded-md text-sm font-normal text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+    "mx-auto inline-flex aspect-square w-full max-w-8 items-center justify-center rounded-md text-sm font-normal text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 };
 
 /**

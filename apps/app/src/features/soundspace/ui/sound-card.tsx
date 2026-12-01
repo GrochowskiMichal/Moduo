@@ -92,7 +92,7 @@ function Tile({
       className={cn(
         "flex h-13 flex-1 flex-col items-center justify-center gap-1 rounded-md text-2xs outline-none",
         "transition-[background-color,color,transform] duration-(--motion-fast) ease-(--ease-out) active:scale-95",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         pressed
           ? "bg-foreground text-background hover:bg-foreground/90"
           : "bg-state-hover text-muted-foreground hover:bg-state-active hover:text-foreground",

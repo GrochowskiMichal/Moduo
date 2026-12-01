@@ -326,7 +326,7 @@ export function resolveSurface(
 export type AccentPresetId =
   "mono" | "blue" | "violet" | "pink" | "red" | "amber" | "green" | "teal";
 
-/** Accent hues (REPLAN 9a); Mono has none. Tokens for these ship in TH-2. */
+/** Accent hues (REPLAN 9a); Mono has none. Custom takes any hue on the same model. */
 export const ACCENT_PRESETS: Record<AccentPresetId, number | null> = {
   mono: null,
   blue: 245,
@@ -338,13 +338,25 @@ export const ACCENT_PRESETS: Record<AccentPresetId, number | null> = {
   teal: 200,
 };
 
+/** The accent row in order (spec §Accents); Custom follows it. */
+export const ACCENT_PRESET_IDS = Object.keys(ACCENT_PRESETS) as AccentPresetId[];
+
 export interface ResolvedAccent {
+  /** The button fill, the focus ring and the selection tint (`--primary`, `--ring`). */
   fill: Oklch;
+  /** Button text on the fill (`--primary-foreground`). */
   on: Oklch;
+  /** `--primary-hover`: a step towards the text colour. */
+  hover: Oklch;
+  /** `--primary-active`: a step away from it. */
+  active: Oklch;
 }
 
 const ON_DARK: Oklch = { l: 0.1, c: 0, h: 0 };
 const ON_LIGHT: Oklch = { l: 0.985, c: 0, h: 0 };
+
+/** The accent chroma cap (REPLAN, "capped at 0.20"). */
+export const ACCENT_CHROMA_CAP = 0.2;
 
 /** The accent lightness for a hue: 0.70 on dark, lifted towards 0.80 around yellow; 0.53 on Light. */
 export function accentLightness(mode: ThemeMode, hue: number): number {
@@ -354,20 +366,106 @@ export function accentLightness(mode: ThemeMode, hue: number): number {
   return 0.7 + 0.1 * Math.exp(-x * x);
 }
 
-/** An accent's fill (as vivid as sRGB allows at its lightness, capped at 0.20) and its text colour. */
-export function resolveAccent(mode: ThemeMode, hue: number | null): ResolvedAccent {
-  if (hue === null) {
-    return mode === "dark"
-      ? { fill: { l: 0.95, c: 0, h: 0 }, on: ON_DARK }
-      : { fill: { l: 0.18, c: 0, h: 0 }, on: ON_LIGHT };
+/**
+ * The accent's chroma: as vivid as sRGB shows at its lightness, capped at 0.20,
+ * floored to the 4 decimals tokens.css carries so the token stays in gamut.
+ */
+function accentChroma(l: number, h: number): number {
+  return Math.floor(Math.min(ACCENT_CHROMA_CAP, maxChroma(l, h)) * 1e4) / 1e4;
+}
+
+/**
+ * Hover and pressed steps, per surface type. Hover moves towards the text
+ * colour and pressed away from it, as the hand-made tokens did on dark
+ * (+0.05 / −0.06); on Light the direction flips. Chroma is scaled by one
+ * factor per step and surface type — the most every hue allows at the moved
+ * lightness — so a Custom accent's hover, composed in CSS from its root
+ * properties, stays in gamut without a search (agent's choice, TH-2: only the
+ * native app reads these two; the web app uses the state layer).
+ */
+export const ACCENT_STEPS = {
+  dark: { hover: 0.05, active: -0.06 },
+  light: { hover: -0.05, active: 0.06 },
+} as const satisfies Record<ThemeMode, { hover: number; active: number }>;
+
+function stepChromaFactor(mode: ThemeMode, dl: number): number {
+  let k = 1;
+  for (let h = 0; h < 360; h += 0.25) {
+    const l = accentLightness(mode, h);
+    const c = accentChroma(l, h);
+    if (c > 0) k = Math.min(k, maxChroma(l + dl, h) / c);
   }
-  const h = normalizeHue(hue);
-  const l = accentLightness(mode, h);
-  const fill: Oklch = { l, c: Math.min(0.2, maxChroma(l, h)), h };
+  return Math.floor(k * 1000) / 1000;
+}
+
+/** The chroma factor of each step (computed once from the model). */
+export const ACCENT_STEP_CHROMA: Record<ThemeMode, { hover: number; active: number }> = {
+  dark: {
+    hover: stepChromaFactor("dark", ACCENT_STEPS.dark.hover),
+    active: stepChromaFactor("dark", ACCENT_STEPS.dark.active),
+  },
+  light: {
+    hover: stepChromaFactor("light", ACCENT_STEPS.light.hover),
+    active: stepChromaFactor("light", ACCENT_STEPS.light.active),
+  },
+};
+
+/** An accent's fill, button text, hover and pressed colours for a surface type. */
+export function resolveAccent(mode: ThemeMode, hue: number | null): ResolvedAccent {
+  const fill: Oklch =
+    hue === null
+      ? { l: mode === "dark" ? 0.95 : 0.18, c: 0, h: 0 }
+      : (() => {
+          const h = normalizeHue(hue);
+          const l = accentLightness(mode, h);
+          return { l, c: accentChroma(l, h), h };
+        })();
   const fillRgb = oklchToRgb(fill);
   const darkText = contrastRatio(oklchToRgb(ON_DARK), fillRgb);
   const whiteText = contrastRatio(oklchToRgb(ON_LIGHT), fillRgb);
-  return { fill, on: darkText >= whiteText ? ON_DARK : ON_LIGHT };
+  const step = (kind: "hover" | "active"): Oklch => ({
+    l: fill.l + ACCENT_STEPS[mode][kind],
+    c: fill.c * ACCENT_STEP_CHROMA[mode][kind],
+    h: fill.h,
+  });
+  return {
+    fill,
+    on: darkText >= whiteText ? ON_DARK : ON_LIGHT,
+    hover: step("hover"),
+    active: step("active"),
+  };
+}
+
+/** The root properties a Custom accent sets (spec §Assumptions); presets set the same four. */
+export const ACCENT_ROOT_PROPERTIES = [
+  "--accent-h",
+  "--accent-c",
+  "--accent-l",
+  "--accent-on",
+] as const;
+
+export type AccentRootProperty = (typeof ACCENT_ROOT_PROPERTIES)[number];
+
+/**
+ * The four root properties for an accent hue on a surface type, as tokens.css
+ * reads them: `--primary`, `--ring`, the hover and pressed steps and the button
+ * text are composed from these. TH-4's `applyAppearance` sets them on `<html>`
+ * for `data-accent="custom"` (CSS can't search the sRGB gamut), and must set
+ * them again when the surface type flips (dark ↔ Light), since lightness and
+ * chroma depend on it. The preset blocks in tokens.css carry exactly these
+ * values for their hues.
+ */
+export function accentProperties(
+  mode: ThemeMode,
+  hue: number | null,
+): Record<AccentRootProperty, string> {
+  const { fill, on } = resolveAccent(mode, hue);
+  return {
+    "--accent-h": num(fill.h),
+    "--accent-c": num(fill.c),
+    "--accent-l": num(fill.l),
+    "--accent-on": num(on.l),
+  };
 }
 
 // ─── Readability (AC6) ──────────────────────────────────────────────────────
@@ -392,10 +490,9 @@ export interface Readability {
   /** Button text on the accent fill. */
   button: number;
   /**
-   * The focus ring's colour (the accent at full strength) against the panel.
-   * The primitives draw it at 50% today (`ring-ring/50`), which measures
-   * 2.1–3.3:1 as drawn, on the old panels as on the new; AC6's 3:1 holds for
-   * the drawn ring once TH-2 draws it at full strength (Maciej's call, 2026-11-29).
+   * The focus ring (the accent at full strength, as every component draws it
+   * since TH-2: Maciej's call, 2026-11-29; components/focus-ring.test.ts
+   * keeps a faded ring out) against the panel.
    */
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
@@ -549,6 +646,40 @@ const role = (l: string, chroma: string) =>
 const withContrast = (base: string, high: string) =>
   `calc(var(${base}) + var(--contrast-high) * (var(${high}) - var(${base})))`;
 
+/** An accent's four root properties as a CSS block. */
+function accentBlock(id: AccentPresetId, mode: ThemeMode): string {
+  const sel = (a: string) => `[data-accent="${a}"]`;
+  const selectorList =
+    mode === "dark"
+      ? id === "mono"
+        ? [":root", sel(id)]
+        : [sel(id)]
+      : [
+          ...(id === "mono" ? ['[data-theme="light"]'] : []),
+          `[data-theme="light"]${sel(id)}`,
+          `[data-theme="light"] ${sel(id)}`,
+        ];
+  const props = accentProperties(mode, ACCENT_PRESETS[id]);
+  return `${selectorList.join(",\n")} {\n${Object.entries(props)
+    .map(([k, v]) => `  ${k}: ${v};`)
+    .join("\n")}\n}`;
+}
+
+function accentStepBlock(mode: ThemeMode, selectorList: string[]): string {
+  const step = ACCENT_STEPS[mode];
+  const chroma = ACCENT_STEP_CHROMA[mode];
+  return [
+    `${selectorList.join(",\n")} {`,
+    `  --accent-hover-l: ${num(step.hover)};`,
+    `  --accent-hover-c: ${num(chroma.hover)};`,
+    `  --accent-active-l: ${num(step.active)};`,
+    `  --accent-active-c: ${num(chroma.active)};`,
+    `}`,
+  ].join("\n");
+}
+
+const accentColor = (l: string, c: string) => `oklch(${l} ${c} var(--accent-h))`;
+
 /** Every attribute that opens an appearance scope (the composed tokens and §5b re-resolve on it). */
 export const APPEARANCE_SCOPE_ATTRIBUTES = [
   "data-surface",
@@ -575,8 +706,8 @@ export const HIGH_HAIRLINE_SELECTORS = [
 ];
 
 /**
- * The generated region of tokens.css: surface ladders, tint presets, contrast
- * and the composed semantic tokens.
+ * The generated region of tokens.css: surface ladders, tint presets, contrast,
+ * accent presets and the composed semantic and accent tokens.
  *
  * Order carries the legacy bridge: every block here has the same specificity,
  * so a later one wins. The legacy `data-shade` / `data-theme` forms come first
@@ -642,6 +773,23 @@ export function themeTokensCss(): string {
 [data-contrast="high"] {
   --contrast-high: 1;
 }`,
+    `/* Accents (TH-2): a hue; lightness comes from the surface type and chroma
+   is the most the screen shows there (capped at 0.20). Each preset sets four
+   root properties (--accent-h, --accent-c, --accent-l, --accent-on, the
+   button text's lightness) for dark surfaces and again for Light, whose
+   blocks carry two attributes so they win over the dark ones. Mono is
+   near-white on dark and near-black on Light, and is the default with nothing
+   set. data-accent="custom" has no block: it reads the four properties set
+   inline on its element (appearance.ts sets them on <html>, TH-4); the Mono
+   wrapper of the pre-workspace screens re-declares all four, so a custom
+   accent never reaches them. */`,
+    ...ACCENT_PRESET_IDS.map((id) => accentBlock(id, "dark")),
+    ...ACCENT_PRESET_IDS.map((id) => accentBlock(id, "light")),
+    `/* Hover and pressed steps per surface type: lightness moves towards the
+   text colour on hover and away from it when pressed; chroma scales by the
+   factor every hue allows there, so a Custom accent's steps stay in gamut. */`,
+    accentStepBlock("dark", [":root", '[data-theme="dark"]']),
+    accentStepBlock("light", ['[data-theme="light"]']),
     `/* The composed surface tokens, re-declared on every appearance scope (like
    §5b) so a scoped preview (a swatch with its own data-surface or data-tint)
    re-resolves against its own steps. Zero specificity: nothing else in this
@@ -656,6 +804,17 @@ ${COMPOSED_SCOPE} {
   --secondary: ${role("var(--s-fill)", num(f.fill))};
   --border: ${role(withContrast("--s-line", "--s-line-high"), num(f.line))};
   --muted-foreground: ${role(withContrast("--s-muted", "--s-muted-high"), num(f.muted))};
+}`,
+    `/* The composed accent tokens, on the same scopes, so a scoped accent (the
+   Mono wrapper of the pre-workspace screens, an accent swatch) re-resolves
+   against its own root properties. The web app reads --primary-hover and
+   --primary-active nowhere (the state layer does hover); the native app does. */
+${COMPOSED_SCOPE} {
+  --primary: ${accentColor("var(--accent-l)", "var(--accent-c)")};
+  --primary-hover: ${accentColor("calc(var(--accent-l) + var(--accent-hover-l))", "calc(var(--accent-c) * var(--accent-hover-c))")};
+  --primary-active: ${accentColor("calc(var(--accent-l) + var(--accent-active-l))", "calc(var(--accent-c) * var(--accent-active-c))")};
+  --primary-foreground: oklch(var(--accent-on) 0 0);
+  --ring: ${accentColor("var(--accent-l)", "var(--accent-c)")};
 }`,
     GENERATED_END,
   ];

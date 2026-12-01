@@ -467,7 +467,7 @@ export function PeoplePicker({
                 // Before the field's blur closes the list.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => add(p.userId)}
-                className="flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-sm outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left text-sm outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <PersonAvatar name={p.name} id={p.userId} src={p.avatarUrl} size="icon" />
                 <span className="min-w-0 truncate">

@@ -282,7 +282,7 @@ function ImagePreview({
       aria-label={`Open ${file.fileName}`}
       title={file.fileName}
       onClick={onOpen}
-      className="block max-w-full overflow-hidden rounded-md bg-muted ring-1 ring-hairline outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="block max-w-full overflow-hidden rounded-md bg-muted ring-1 ring-hairline outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {url ? (
         <img
@@ -313,7 +313,7 @@ function PdfCard({ file, onOpen }: { file: ChatFile; onOpen: () => void }) {
       aria-label={`Open ${file.fileName}`}
       title={file.fileName}
       onClick={onOpen}
-      className="flex h-feed-media-h w-feed-media max-w-full flex-col overflow-hidden rounded-md bg-muted text-left ring-1 ring-hairline outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex h-feed-media-h w-feed-media max-w-full flex-col overflow-hidden rounded-md bg-muted text-left ring-1 ring-hairline outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground">
         <FileText aria-hidden className="size-icon-lg" />
@@ -345,7 +345,7 @@ function FileChip({ file, onOpen }: { file: ChatFile; onOpen: () => void }) {
       aria-label={`Open ${file.fileName}`}
       title={file.fileName}
       onClick={onOpen}
-      className="flex h-12 w-feed-media max-w-full items-center gap-3 rounded-md px-3 text-left ring-1 ring-hairline ring-inset outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="flex h-12 w-feed-media max-w-full items-center gap-3 rounded-md px-3 text-left ring-1 ring-hairline ring-inset outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-sm bg-state-active text-muted-foreground">
         <Icon className="size-icon-sm" aria-hidden />

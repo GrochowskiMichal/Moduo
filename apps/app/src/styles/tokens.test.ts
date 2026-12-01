@@ -251,7 +251,11 @@ describe("tokens.css state layer (DS-1)", () => {
     const mono = blocks.filter((b) => selectors(b).some((s) => s.endsWith('[data-accent="mono"]')));
     expect(mono.map((b) => selectors(b))).toEqual([
       [":root", '[data-accent="mono"]'],
-      ['[data-theme="light"]', '[data-theme="light"][data-accent="mono"]', '[data-theme="light"] [data-accent="mono"]'],
+      [
+        '[data-theme="light"]',
+        '[data-theme="light"][data-accent="mono"]',
+        '[data-theme="light"] [data-accent="mono"]',
+      ],
     ]);
     for (const block of mono) {
       expect([...declarations(block).keys()]).toEqual([...ACCENT_ROOT_PROPERTIES]);
@@ -259,7 +263,10 @@ describe("tokens.css state layer (DS-1)", () => {
     const composed = onlyBlock(blocks, SCOPES, "--primary");
     expect([...declarations(composed).keys()]).toEqual(ACCENT_TOKENS);
     for (const token of ACCENT_TOKENS) {
-      expect({ token, composed: /var\(--accent-h\)\)$/.test(declarations(composed).get(token) ?? "") }).toEqual({
+      expect({
+        token,
+        composed: /var\(--accent-h\)\)$/.test(declarations(composed).get(token) ?? ""),
+      }).toEqual({
         token,
         composed: token === "--primary-foreground" ? false : true,
       });

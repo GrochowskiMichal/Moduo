@@ -7,12 +7,13 @@ import path from "node:path";
 // can't drift.
 import { describe, expect, it } from "@rstest/core";
 
+import { cssBlocks, declarations, selectors } from "../styles/css-blocks";
 import {
   AC6,
-  accentLightness,
   ACCENT_PRESET_IDS,
   ACCENT_PRESETS,
   ACCENT_ROOT_PROPERTIES,
+  accentLightness,
   accentProperties,
   contrastRatio,
   DARK_SURFACES,
@@ -37,7 +38,6 @@ import {
   tintChroma,
   type TintRole,
 } from "./theme-model";
-import { cssBlocks, declarations, selectors } from "../styles/css-blocks";
 
 const NEUTRAL = TINT_PRESETS.neutral;
 
@@ -321,7 +321,11 @@ describe("theme model (TH-1)", () => {
         const got = golden.tokens[appearance]?.[token]?.color;
         const rgb = oklchToRgb(color);
         const off = got ? Math.max(...rgb.map((c, i) => Math.abs(c - got[i]))) * 255 : Infinity;
-        expect({ appearance, token, within: off <= 1 }).toEqual({ appearance, token, within: true });
+        expect({ appearance, token, within: off <= 1 }).toEqual({
+          appearance,
+          token,
+          within: true,
+        });
       }
     }
     for (const [appearance, surfaceId, tint, contrast] of cases) {
@@ -416,7 +420,12 @@ describe("accent model (TH-2)", () => {
   });
 
   it("a Custom accent is four root properties that compose to the model's colour", () => {
-    expect(ACCENT_ROOT_PROPERTIES).toEqual(["--accent-h", "--accent-c", "--accent-l", "--accent-on"]);
+    expect(ACCENT_ROOT_PROPERTIES).toEqual([
+      "--accent-h",
+      "--accent-c",
+      "--accent-l",
+      "--accent-on",
+    ]);
     for (const mode of ["dark", "light"] as const) {
       for (const h of [null, ...hues]) {
         const props = accentProperties(mode, h);
