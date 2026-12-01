@@ -1,0 +1,302 @@
+-- ANW-15 (specs/anw-v1.md decision 21; AC21, AC22): mentions and wakes.
+--
+-- Cast: O owns W (Duo, chat on, ANW on). M and N are admins, each with a D.I.
+-- bound to a key (KM, KN); neither has Hands-off on. X is a member without a
+-- D.I. SB is a bucket everyone edits; MP is M's private bucket. Everything
+-- rolls back.
+
+SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'N', 'X']) AS n;
+UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
+UPDATE public.profiles SET display_name = 'Maciej Mazur' WHERE id = test.id('M');
+UPDATE public.profiles SET display_name = 'Nora Ng' WHERE id = test.id('N');
+UPDATE public.profiles SET display_name = 'Xavi Xu' WHERE id = test.id('X');
+INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'ANW on');
+INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES
+  (test.id('W'), test.id('M'), 'admin'),
+  (test.id('W'), test.id('N'), 'admin'),
+  (test.id('W'), test.id('X'), 'member')
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES
+  (test.id('W'), 'anw', 'anw_wakes.test.sql')
+ON CONFLICT DO NOTHING;
+INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position) VALUES
+  (test.id('SB'), test.id('W'), test.id('O'), 'Shared', false, '0001'),
+  (test.id('MP'), test.id('W'), test.id('M'), 'Mine', false, '0002');
+DELETE FROM public.resource_grants WHERE resource_type = 'bucket' AND resource_id IN (test.id('SB'), test.id('MP'));
+INSERT INTO public.resource_grants (workspace_id, resource_type, resource_id, subject_type, subject_id, level, created_by) VALUES
+  (test.id('W'), 'bucket', test.id('SB'), 'workspace', NULL, 'edit', test.id('O'));
+
+CREATE TABLE test.ids (name text PRIMARY KEY, id uuid NOT NULL);
+CREATE FUNCTION test.ref(p_name text) RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT id FROM test.ids WHERE name = p_name
+$$;
+
+-- A key call's single value, or '<sqlstate> <message>'. p_wake sets the run's wake.
+CREATE FUNCTION test.key_val(p_key text, p_sql text, p_wake uuid DEFAULT NULL) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v text;
+BEGIN
+  PERFORM set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  PERFORM set_config('request.headers', (jsonb_build_object('x-moduo-key-id', test.ref(p_key))
+    || CASE WHEN p_wake IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('x-moduo-wake-id', p_wake) END)::text, true);
+  SET LOCAL ROLE service_role;
+  EXECUTE p_sql INTO v;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN v;
+EXCEPTION WHEN OTHERS THEN
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END;
+$$;
+
+CREATE FUNCTION test.di(p_who text) RETURNS uuid LANGUAGE sql AS $$
+  SELECT id FROM public.delegated_identities
+   WHERE workspace_id = test.id('W') AND principal_id = test.id(p_who) AND state <> 'revoked'
+$$;
+
+CREATE FUNCTION test.room() RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT id FROM public.chat_channels WHERE workspace_id = test.id('W') AND anw_room
+$$;
+
+-- A person's message in the D.I. channel: its id, or the error.
+CREATE FUNCTION test.say(p_who text, p_body text, p_parent uuid DEFAULT NULL) RETURNS text LANGUAGE sql AS $$
+  SELECT test.value_as(p_who, format(
+    $q$SELECT (public.chat_op_send(gen_random_uuid(), %L, %L, %L)).id::text$q$,
+    test.room(), p_body, p_parent))
+$$;
+
+-- A D.I.'s post through its key, about T1 (an OPEN unless typed): its id, or the error.
+CREATE FUNCTION test.post(p_key text, p_body text, p_act text DEFAULT 'open', p_to uuid DEFAULT NULL,
+                          p_parent uuid DEFAULT NULL) RETURNS text LANGUAGE sql AS $$
+  SELECT test.key_val(p_key, format(
+    $q$SELECT (public.chat_op_agent_post(%L, %L, %L, %L, %L, %L, %L, %L)).id::text$q$,
+    test.id('W'), test.room(), p_body, p_parent, p_act,
+    CASE WHEN p_act IS NULL THEN NULL ELSE 'task' END,
+    CASE WHEN p_act IS NULL THEN NULL ELSE test.id('T1') END, p_to))
+$$;
+
+CREATE FUNCTION test.mention(p_who text) RETURNS text LANGUAGE sql AS $$
+  SELECT 'moduo://di/' || test.di(p_who)
+$$;
+
+-- The same mention as an agent writes it (v1 markup, stored as moduo://di/<id>).
+CREATE FUNCTION test.agent_mention(p_who text) RETURNS text LANGUAGE sql AS $$
+  SELECT '<moduo:di:' || test.di(p_who) || '|D.I.>'
+$$;
+
+-- Messages waiting for a D.I. in the thread of p_root.
+CREATE FUNCTION test.waiting(p_who text, p_root uuid) RETURNS integer LANGUAGE sql AS $$
+  SELECT coalesce(sum(jsonb_array_length(messages)), 0)::integer FROM public.anw_wakes
+   WHERE di_id = test.di(p_who) AND thread_root_id = p_root
+$$;
+
+CREATE FUNCTION test.lines(p_root uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(m.body, ' | ' ORDER BY m.created_at)
+    FROM public.chat_messages m
+   WHERE m.parent_id = p_root AND m.author_id IS NULL AND m.api_key_id IS NULL
+$$;
+
+-- ── Setup ───────────────────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+  w text;
+BEGIN
+  INSERT INTO public.tasks (id, workspace_id, owner_id, bucket_id, title, status) VALUES
+    (test.id('T1'), test.id('W'), test.id('O'), test.id('SB'), 'Shared task', 'todo'),
+    (test.id('TP'), test.id('W'), test.id('M'), test.id('MP'), 'Private task', 'todo');
+  FOREACH w IN ARRAY ARRAY['M', 'N'] LOOP
+    v := test.as_user(w, format($q$SELECT public.anw_op_di_create(%L, '{"chat": "act", "tasks": "act"}'::jsonb)$q$, test.id('W')));
+    PERFORM test.ok(v LIKE 'ok %', 'setup: ' || w || ' has a D.I.', v);
+    v := test.value_as(w, format(
+      $q$SELECT (public.workspace_api_keys_create(%L, %L, '{"tasks": "edit", "chat": "edit"}'::jsonb, NULL, %L)).id::text$q$,
+      test.id('W'), 'K' || w, test.di(w)));
+    PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: ' || w || ' binds K' || w || ' to the D.I.', v);
+    INSERT INTO test.ids VALUES ('K' || w, v::uuid);
+  END LOOP;
+  v := test.as_user('M', format('SELECT public.chat_op_bootstrap(%L)', test.id('W')));
+  PERFORM test.ok(v LIKE 'ok %', 'setup: chat starts in W', v);
+  PERFORM public.anw__enable_workspace(test.id('W'));
+  PERFORM test.ok(test.room() IS NOT NULL, 'setup: the D.I. channel exists');
+  PERFORM test.ok(NOT (SELECT bool_or(hands_off) FROM public.delegated_identities WHERE workspace_id = test.id('W')),
+    'setup: no D.I. has Hands-off on');
+END $$;
+
+-- ── AC21: what wakes and what doesn't ───────────────────────────────────────
+DO $$
+DECLARE
+  r1 uuid;
+  r2 uuid;
+  v text;
+BEGIN
+  -- An @mention of D.I. M by its person wakes it, as an instruction.
+  r1 := test.say('M', 'Hey ' || test.mention('M') || ' look at this')::uuid;
+  PERFORM test.ok(test.waiting('M', r1) = 1, 'mentions and addressed requests wake; INFORM and own messages don''t: an @mention wakes the D.I.');
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE di_id = test.di('M') AND thread_root_id = r1) = 'instruction',
+    'mentions and addressed requests wake; INFORM and own messages don''t: its person''s message is an instruction');
+  -- A follow-up in the same thread coalesces into the unclaimed wake.
+  v := test.say('M', test.mention('M') || ' and also this', r1);
+  PERFORM test.ok((SELECT count(*) FROM public.anw_wakes WHERE di_id = test.di('M') AND thread_root_id = r1) = 1
+                  AND test.waiting('M', r1) = 2,
+    'mentions and addressed requests wake; INFORM and own messages don''t: wakes in one thread coalesce', v);
+  -- A message that mentions no D.I. wakes nobody.
+  r2 := test.say('N', 'Nothing for D.I.s here')::uuid;
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.anw_wakes WHERE thread_root_id = r2),
+    'mentions and addressed requests wake; INFORM and own messages don''t: a plain message wakes nobody');
+  -- A D.I. mention notifies nobody (no person mention, no notice).
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_messages WHERE id = r1 AND mentioned_user_ids <> '{}'),
+    'mentions and addressed requests wake; INFORM and own messages don''t: a D.I. mention mentions no person');
+
+  -- Typed messages from D.I. N, addressed to D.I. M.
+  v := test.post('KN', 'Can you check T1?', 'ask', test.di('M'));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$' AND test.waiting('M', v::uuid) = 1,
+    'mentions and addressed requests wake; INFORM and own messages don''t: an ASK addressed to it wakes it', v);
+  PERFORM test.ok((SELECT reason FROM public.anw_wakes WHERE thread_root_id = v::uuid) = 'request',
+    'mentions and addressed requests wake; INFORM and own messages don''t: as a request');
+  v := test.post('KN', 'Please review', 'review', test.di('M'));
+  PERFORM test.ok(test.waiting('M', v::uuid) = 1, 'mentions and addressed requests wake; INFORM and own messages don''t: REVIEW wakes', v);
+  v := test.post('KN', 'Handing over', 'handoff', test.di('M'));
+  PERFORM test.ok(test.waiting('M', v::uuid) = 1, 'mentions and addressed requests wake; INFORM and own messages don''t: HANDOFF wakes', v);
+  v := test.post('KN', 'I propose', 'propose', test.di('M'));
+  PERFORM test.ok(test.waiting('M', v::uuid) = 1, 'mentions and addressed requests wake; INFORM and own messages don''t: PROPOSE wakes', v);
+  v := test.post('KN', 'FYI', 'inform', test.di('M'));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$' AND test.waiting('M', v::uuid) = 0,
+    'mentions and addressed requests wake; INFORM and own messages don''t: INFORM doesn''t', v);
+  v := test.post('KN', 'Agreed', 'agree', test.di('M'));
+  PERFORM test.ok(test.waiting('M', v::uuid) = 0, 'mentions and addressed requests wake; INFORM and own messages don''t: AGREE doesn''t', v);
+  v := test.post('KN', 'Will do', 'commit', test.di('M'));
+  PERFORM test.ok(test.waiting('M', v::uuid) = 0, 'mentions and addressed requests wake; INFORM and own messages don''t: COMMIT doesn''t', v);
+  -- Its own message never wakes it.
+  v := test.post('KM', 'Note to self ' || test.agent_mention('M'));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$' AND test.waiting('M', v::uuid) = 0,
+    'mentions and addressed requests wake; INFORM and own messages don''t: its own message doesn''t', v);
+END $$;
+
+-- ── AC21: Hands-off is irrelevant; D.I.s wake each other ────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.post('KM', 'Over to you ' || test.agent_mention('N'));
+  PERFORM test.ok(test.waiting('N', v::uuid) = 1,
+    'a D.I. without Hands-off wakes and is woken by another D.I.: D.I. M wakes D.I. N, both Hands-off off', v);
+  PERFORM test.ok((SELECT asked_by = test.id('M') AND asked_by_di = test.di('M') FROM public.anw_wakes WHERE thread_root_id = v::uuid),
+    'a D.I. without Hands-off wakes and is woken by another D.I.: the request counts as its person''s');
+  UPDATE public.delegated_identities SET hands_off = true WHERE id = test.di('N');
+  v := test.post('KM', 'Again ' || test.agent_mention('N'));
+  PERFORM test.ok(test.waiting('N', v::uuid) = 1,
+    'a D.I. without Hands-off wakes and is woken by another D.I.: still woken with Hands-off on', v);
+  UPDATE public.delegated_identities SET hands_off = false WHERE id = test.di('N');
+END $$;
+
+-- ── AC22: requests from others follow the setting ───────────────────────────
+DO $$
+DECLARE
+  r uuid;
+  v text;
+BEGIN
+  PERFORM test.ok((SELECT requests_from_others FROM public.delegated_identities WHERE id = test.di('M')) = 'answer',
+    'requests from others follow the setting; answers use shared items only: Answer only is the default');
+  r := test.say('X', test.mention('M') || ' what is T1 about?')::uuid;
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE thread_root_id = r) = 'answer',
+    'requests from others follow the setting; answers use shared items only: another person''s message is a request under Answer only');
+  -- A D.I.'s request is its person's: N's D.I. asks M's under the same rule.
+  v := test.post('KN', test.agent_mention('M') || ' status?');
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE thread_root_id = v::uuid) = 'answer',
+    'requests from others follow the setting; answers use shared items only: a D.I.''s request is read as its person''s', v);
+
+  UPDATE public.delegated_identities SET requests_from_others = 'propose' WHERE id = test.di('M');
+  r := test.say('X', test.mention('M') || ' rename T1?')::uuid;
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE thread_root_id = r) = 'propose',
+    'requests from others follow the setting; answers use shared items only: May propose');
+  -- Its own person is never limited by the setting.
+  r := test.say('M', test.mention('M') || ' do it')::uuid;
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE thread_root_id = r) = 'instruction',
+    'requests from others follow the setting; answers use shared items only: its person still instructs');
+
+  UPDATE public.delegated_identities SET requests_from_others = 'off' WHERE id = test.di('M');
+  r := test.say('X', test.mention('M') || ' hello?')::uuid;
+  PERFORM test.ok(test.waiting('M', r) = 0,
+    'requests from others follow the setting; answers use shared items only: Off creates no wake');
+  PERFORM test.ok(test.lines(r) = 'D.I. Maciej only takes requests from Maciej',
+    'requests from others follow the setting; answers use shared items only: Off says so in the thread', test.lines(r));
+  UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
+
+  -- Shared items only: X asked; T1 is shared, TP is M's alone.
+  r := test.say('X', test.mention('M') || ' tell me about my work')::uuid;
+  v := (SELECT id::text FROM public.anw_wakes WHERE thread_root_id = r);
+  PERFORM test.ok(public.anw__wake_shared(v::uuid, 'task', test.id('T1')),
+    'requests from others follow the setting; answers use shared items only: an item both see is usable');
+  PERFORM test.ok(NOT public.anw__wake_shared(v::uuid, 'task', test.id('TP')),
+    'requests from others follow the setting; answers use shared items only: its person''s private item is not');
+  PERFORM test.ok(
+    has_function_privilege('authenticated', 'public.anw__wake_shared(uuid, text, uuid)', 'EXECUTE') = false
+    AND has_function_privilege('anon', 'public.anw__wake_shared(uuid, text, uuid)', 'EXECUTE') = false,
+    'requests from others follow the setting; answers use shared items only: the check is service-only');
+
+  -- anw_wakes_pending: the D.I. reads what waits for it, only through its own key.
+  v := test.key_val('KM', format($q$SELECT jsonb_array_length(public.anw_wakes_pending(%L))::text$q$, test.id('W')));
+  PERFORM test.ok(v::integer >= 5, 'requests from others follow the setting; answers use shared items only: anw_wakes_pending lists its wakes', v);
+  PERFORM test.ok(test.key_val('KN', format($q$SELECT public.anw_wakes_pending(%L)::text$q$, test.id('W')))
+                  NOT LIKE '%' || r || '%',
+    'requests from others follow the setting; answers use shared items only: another D.I. doesn''t see them');
+  PERFORM test.ok(test.value_as('X', format($q$SELECT count(*)::text FROM public.anw_wakes$q$)) = '0',
+    'requests from others follow the setting; answers use shared items only: other people read no wakes');
+END $$;
+
+-- ── AC21: a wake past a limit waits and says when ───────────────────────────
+DO $$
+DECLARE
+  i integer;
+  r uuid;
+  w public.anw_wakes;
+BEGIN
+  UPDATE public.delegated_identities SET settings = settings || '{"max_wakes_per_hour": 2}'::jsonb WHERE id = test.di('N');
+  DELETE FROM public.anw_wakes WHERE di_id = test.di('N');
+  FOR i IN 1..2 LOOP
+    r := test.say('X', test.mention('N') || ' ping ' || i)::uuid;
+    PERFORM test.ok((SELECT limited IS NULL FROM public.anw_wakes WHERE thread_root_id = r),
+      'a wake past a limit waits and says when it will run: wake ' || i || ' is within the limit');
+  END LOOP;
+  r := test.say('X', test.mention('N') || ' ping 3')::uuid;
+  SELECT * INTO w FROM public.anw_wakes WHERE thread_root_id = r;
+  PERFORM test.ok(w.id IS NOT NULL AND w.limited = 'hour' AND w.not_before > now() + interval '59 minutes',
+    'a wake past a limit waits and says when it will run: the third is stored, waiting an hour', row_to_json(w)::text);
+  PERFORM test.ok(test.lines(r) LIKE 'D.I. Nora reached its hourly limit; it will pick this up at __:__%',
+    'a wake past a limit waits and says when it will run: the thread says when', test.lines(r));
+END $$;
+
+-- ── AC22: May act, attributed to the asker ──────────────────────────────────
+DO $$
+DECLARE
+  r uuid;
+  wk uuid;
+  v text;
+  a public.module_activity;
+BEGIN
+  UPDATE public.delegated_identities SET requests_from_others = 'act' WHERE id = test.di('M');
+  v := test.post('KN', test.agent_mention('M') || ' please rename T1');
+  wk := (SELECT id FROM public.anw_wakes WHERE thread_root_id = v::uuid);
+  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE id = wk) = 'act',
+    'May act lets others'' requests change things, attributed to the asker: the request is under May act', v);
+  v := test.key_val('KM', format($q$SELECT (public.tasks_op_update(%L, %L, '{"title": "Renamed by D.I."}'::jsonb)) IS NOT NULL$q$,
+    test.id('W'), test.id('T1')), wk);
+  SELECT * INTO a FROM public.module_activity
+   WHERE entity_id = test.id('T1') AND actor_type = 'di' ORDER BY created_at DESC LIMIT 1;
+  PERFORM test.ok((SELECT title FROM public.tasks WHERE id = test.id('T1')) = 'Renamed by D.I.',
+    'May act lets others'' requests change things, attributed to the asker: the D.I. changes the task', v);
+  PERFORM test.ok(a.actor_label = 'D.I. Maciej · asked by D.I. Nora'
+                  AND a.payload -> 'asked_by' ->> 'person_id' = test.id('N')::text,
+    'May act lets others'' requests change things, attributed to the asker: the trail names who asked', row_to_json(a)::text);
+  -- Without the run's wake the label is the D.I.'s alone.
+  v := test.key_val('KM', format($q$SELECT (public.tasks_op_update(%L, %L, '{"title": "Plain"}'::jsonb)) IS NOT NULL$q$,
+    test.id('W'), test.id('T1')));
+  SELECT * INTO a FROM public.module_activity
+   WHERE entity_id = test.id('T1') AND actor_type = 'di' ORDER BY created_at DESC, id DESC LIMIT 1;
+  PERFORM test.ok(a.actor_label = 'D.I. Maciej',
+    'May act lets others'' requests change things, attributed to the asker: no wake, no asker', a.actor_label || ' ' || v);
+END $$;

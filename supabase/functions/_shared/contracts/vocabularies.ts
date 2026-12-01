@@ -1285,6 +1285,26 @@ export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
   return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
 }
 
+/**
+ * Why a D.I. was woken (`anw_wakes.reason`, specs/anw-v1.md decision 21,
+ * 20261201100000): an @mention of it, a typed request addressed to it,
+ * feedback on its proposal, an answer to its question, or (ANW-19) its own
+ * schedule and daily summary.
+ */
+export const ANW_WAKE_REASONS = ["mention", "request", "feedback", "schedule", "summary", "answer"] as const;
+export type AnwWakeReason = (typeof ANW_WAKE_REASONS)[number];
+export const anwWakeReasonSchema = z.enum(ANW_WAKE_REASONS);
+export function parseAnwWakeReason(input: unknown): SafeParseResult<AnwWakeReason> {
+  return parseOrError(anwWakeReasonSchema, input);
+}
+/** Lax read: an unknown reason reads as a request. */
+export function normalizeAnwWakeReason(input: unknown): AnwWakeReason {
+  return isAnwWakeReason(input) ? input : "request";
+}
+export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
+  return typeof value === "string" && (ANW_WAKE_REASONS as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes
