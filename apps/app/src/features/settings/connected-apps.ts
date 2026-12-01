@@ -202,7 +202,8 @@ export const AGENTS_PAUSE_NOTE =
   "Turning agents off pauses every connection here. They come back when you allow agents again.";
 
 export function connectedByLine(name: string | null): string {
-  return `Connected by ${name?.trim() || "a former member"}`;
+  // The list holds current members only: no name is a blank display name.
+  return `Connected by ${name?.trim() || "a member"}`;
 }
 
 /** The toast after an owner changes the policy. */

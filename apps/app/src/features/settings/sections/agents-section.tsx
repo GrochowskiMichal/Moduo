@@ -12,10 +12,11 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { RadioGroup, RadioGroupTile } from "../../../components/ui/radio-group";
+import { useReturnFocus } from "../../../hooks/use-return-focus";
 import type { WorkspaceAgentConnection } from "../../../lib/runtime";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
-import { keyScopeCaps, scopesPayload } from "../api-keys";
+import { grantsAnyAccess, keyScopeCaps, scopesPayload } from "../api-keys";
 import {
   AGENT_POLICY_TILES,
   AGENTS_PAUSE_NOTE,
@@ -129,8 +130,10 @@ function AgentsCard() {
   const levelOptions = (conn: WorkspaceAgentConnection): LevelOption[] => {
     const current = connectionLevel(conn.scopes);
     const mine = conn.connectedBy.id === userId;
-    // Someone else's connection is only lowered; Edit under View only is refused.
-    const editOff = policy === "view_only" || (!mine && current !== "edit");
+    // Someone else's connection is only lowered. Edit needs agents allowed: under
+    // View only it's refused, and under Off my caps are nothing, so it would
+    // store nothing and On would bring nothing back.
+    const editOff = policy !== "allowed" || (!mine && current !== "edit");
     return [
       { value: "edit", disabled: editOff },
       { value: "view", disabled: current === "none" },
@@ -142,6 +145,11 @@ function AgentsCard() {
     const mine = conn.connectedBy.id === userId;
     const next =
       mine && level === "edit" ? levelScopes("edit", myCaps) : lowerScopes(conn.scopes, level);
+    // Never store a connection down to nothing: that's Remove, and it wouldn't come back.
+    if (!grantsAnyAccess(next)) {
+      toast.error("It would reach nothing here. Remove it instead.");
+      return;
+    }
     setBusyKey(conn.keyId);
     try {
       const stored = await runtime.workspace.setApiKeyScopes(conn.keyId, scopesPayload(next));
@@ -150,6 +158,8 @@ function AgentsCard() {
         (prev) => prev?.map((c) => (c.keyId === conn.keyId ? { ...c, scopes: stored } : c)) ?? prev,
       );
       toast.success(`Access updated for ${conn.name}.`);
+      // What it can do now (`effective`) is the server's to say: read it again.
+      void load();
     } catch (err) {
       if (live.current) {
         toast.error(err instanceof Error ? err.message : "Couldn't change its access.");
@@ -163,7 +173,24 @@ function AgentsCard() {
     if (!access || busyKey) return;
     setBusyKey(conn.keyId);
     try {
-      await access.removeWorkspaceConnection(workspaceId, conn.keyId);
+      if (conn.connectedBy.id === userId) {
+        // My own: through my connection's call, which also withdraws my sign-in
+        // for the app when this was its last workspace (AO-S4).
+        const own = (await access.myConnections())?.find(
+          (c) => c.connectionId === conn.connectionId,
+        );
+        if (own) {
+          await access.removeConnectionWorkspace({
+            connectionId: conn.connectionId,
+            workspaceId,
+            clientId: own.clientId,
+          });
+        } else {
+          await access.removeWorkspaceConnection(workspaceId, conn.keyId);
+        }
+      } else {
+        await access.removeWorkspaceConnection(workspaceId, conn.keyId);
+      }
       if (!live.current) return;
       setConnections((prev) => prev?.filter((c) => c.keyId !== conn.keyId) ?? prev);
       toast.success(`${conn.name} can't use ${workspaceName} now.`);
@@ -174,6 +201,7 @@ function AgentsCard() {
     }
   };
 
+  const returnFocus = useReturnFocus(removeTarget !== null);
   const removeCopy = removeTarget
     ? removeFromWorkspaceCopy(removeTarget.name, removeTarget.connectedBy.name, workspaceName)
     : null;
@@ -207,7 +235,8 @@ function AgentsCard() {
           value={policy ?? ""}
           onValueChange={(next) => void changePolicy(next as AgentPolicy)}
           className="grid grid-cols-3 auto-rows-fr gap-2"
-          disabled={policy === null || policyBusy}
+          // No list means a server without agent policies yet: nothing to set.
+          disabled={policy === null || policyBusy || connections === null}
         >
           {AGENT_POLICY_TILES.map((tile) => (
             <RadioGroupTile
@@ -234,7 +263,7 @@ function AgentsCard() {
       <p className="text-xs text-subtle-foreground">{AGENTS_PAUSE_NOTE}</p>
 
       <Dialog open={removeTarget !== null} onOpenChange={(open) => !open && setRemoveTarget(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm" onCloseAutoFocus={returnFocus}>
           <DialogHeader>
             <DialogTitle>{removeCopy?.title}</DialogTitle>
             <DialogDescription>{removeCopy?.body}</DialogDescription>
@@ -313,17 +342,18 @@ function ConnectedNow({
                 </span>
               </span>
               <AgentLevelMenu
-                value={connectionLevel(conn.scopes)}
+                // What it can do now: View only and Off show through (AO-S5's effective).
+                value={connectionLevel(conn.effective)}
                 options={levelOptions(conn)}
                 onChange={(level) => onLevel(conn, level)}
-                label={`${conn.name}'s level, connected by ${conn.connectedBy.name ?? "a former member"}`}
+                label={`${conn.name}'s level, connected by ${conn.connectedBy.name ?? "a member"}`}
                 disabled={!canChangeLevels || busyKey === conn.keyId}
               />
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                aria-label={`Remove ${conn.name}, connected by ${conn.connectedBy.name ?? "a former member"}`}
+                aria-label={`Remove ${conn.name}, connected by ${conn.connectedBy.name ?? "a member"}`}
                 onClick={() => onRemove(conn)}
                 disabled={busyKey === conn.keyId}
               >

@@ -465,6 +465,8 @@ export function ApiKeysSection() {
   const [revokeTarget, setRevokeTarget] = useState<WorkspaceApiKey | null>(null);
   // null = unknown (still checking, or the check failed): say nothing.
   const [chatEnabled, setChatEnabled] = useState<boolean | null>(null);
+  // Bumped when the list below changes a connection, so Connected apps reads again.
+  const [appsVersion, setAppsVersion] = useState(0);
 
   // A workspace switch can resolve the old list after the new one — only the
   // latest request may land.
@@ -696,7 +698,11 @@ export function ApiKeysSection() {
       else await runtime.workspace.revokeApiKey(key.id);
       setKeys((prev) => prev?.filter((k) => k.id !== key.id) ?? prev);
       setEditingId((current) => (current === key.id ? null : current));
-      if (app) toast.success(`${key.name} is disconnected.`);
+      if (app) {
+        toast.success(`${key.name} is disconnected.`);
+        // Connected apps above lists it too (mine ends everywhere): read it again.
+        setAppsVersion((n) => n + 1);
+      }
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -739,7 +745,7 @@ export function ApiKeysSection() {
       description="Connect your AI and agents to this workspace over MCP."
     >
       {/* AO-12: mine in every workspace, so it shows whatever my role is here. */}
-      <ConnectedApps />
+      <ConnectedApps refreshToken={appsVersion} onChanged={() => void refresh()} />
       {!selectedWorkspace ? (
         <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
           No workspace selected.

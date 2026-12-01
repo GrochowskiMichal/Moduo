@@ -43,6 +43,7 @@ const mocks = rs.hoisted(() => {
         ws("w-becker", "Becker Studio", "owner"),
         ws("w-north", "Northwind Studio", "editor", ["ws.api_keys", "tasks.edit", "notes.view"]),
         ws("w-acme", "Acme Client Hub", "owner"),
+        ws("w-guest", "Guest Room", "viewer", ["tasks.view"]),
       ],
     },
     toast: { success: rs.fn(), error: rs.fn() },
@@ -271,6 +272,56 @@ describe("add a workspace", () => {
     }) as HTMLButtonElement;
     expect(level.disabled).toBe(true);
     expect(screen.getByText(/Connect it again from the app/)).toBeTruthy();
+  });
+
+  it("Custom under View only keeps the Edit levels it holds for when agents are allowed", async () => {
+    mocks.agentAccess.workspacePolicies.mockResolvedValue({ "w-becker": "view_only" });
+    mocks.agentAccess.myConnections.mockResolvedValue([
+      claude([
+        ["w-tom", "Tom's workspace", ALL("edit")],
+        ["w-becker", "Becker Studio", ALL("edit")],
+      ]),
+    ]);
+    await renderIt();
+    openMenu(screen.getByRole("button", { name: "Claude's level in Becker Studio: Can view" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Custom" }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.agentAccess.setConnectionWorkspace).toHaveBeenCalledTimes(1));
+    expect(mocks.agentAccess.setConnectionWorkspace.mock.calls[0][0].scopes).toEqual(ALL("edit"));
+  });
+
+  it("private channels switch only where I manage keys", async () => {
+    mocks.agentAccess.myConnections.mockResolvedValue([
+      claude([["w-guest", "Guest Room", { ...ALL("none"), chat: "view" }]]),
+    ]);
+    await renderIt();
+    const toggle = screen.getByRole("switch", { name: "Include private channels I'm in" });
+    expect((toggle as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Your role doesn't include API keys here")).toBeTruthy();
+  });
+
+  it("reads again when the key list below says a connection changed", async () => {
+    mocks.agentAccess.myConnections.mockResolvedValue([
+      claude([["w-tom", "Tom's workspace", ALL("edit")]]),
+    ]);
+    const onChanged = rs.fn();
+    const view = render(
+      <TooltipProvider>
+        <ConnectedApps refreshToken={0} onChanged={onChanged} />
+      </TooltipProvider>,
+    );
+    await screen.findByRole("listitem", { name: "Claude" });
+    view.rerender(
+      <TooltipProvider>
+        <ConnectedApps refreshToken={1} onChanged={onChanged} />
+      </TooltipProvider>,
+    );
+    await waitFor(() => expect(mocks.agentAccess.myConnections).toHaveBeenCalledTimes(2));
+    // And it tells the list after a change of its own.
+    openMenu(screen.getByRole("button", { name: "Claude's level in Tom's workspace: Can edit" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Can view" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
   });
 
   it("says so on a server without connections by workspace", async () => {

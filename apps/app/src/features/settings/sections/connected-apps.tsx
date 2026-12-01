@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { Eyebrow } from "../../../components/ui/eyebrow";
+import { useReturnFocus } from "../../../hooks/use-return-focus";
 import type { MyConnection, MyConnectionWorkspace } from "../../../lib/runtime";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
@@ -52,7 +53,15 @@ import {
  * past what I can do in that workspace or what its owner allows (AO-S5);
  * the server checks both again.
  */
-export function ConnectedApps() {
+export function ConnectedApps({
+  refreshToken = 0,
+  onChanged,
+}: {
+  /** Bumped by the key list below when it ends a connection, so this reads again. */
+  refreshToken?: number;
+  /** Told after every change here, so the key list below can read again. */
+  onChanged?: () => void;
+} = {}) {
   const { runtime } = useAuth();
   const { workspaces } = useWorkspace();
   const access = runtime?.agentAccess;
@@ -77,21 +86,25 @@ export function ConnectedApps() {
   const byId = useMemo(() => new Map(workspaces.map((ws) => [ws.id, ws])), [workspaces]);
   const workspaceKey = workspaces.map((ws) => ws.id).join(",");
 
+  // Only the latest read may land: a slow one never overwrites a newer answer.
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
     if (!access) return;
+    const seq = ++loadSeq.current;
     try {
       const list = await access.myConnections();
-      if (!live.current) return;
+      if (!live.current || seq !== loadSeq.current) return;
       setConnections(list);
       setLoadFailed(false);
     } catch {
-      if (live.current) setLoadFailed(true);
+      if (live.current && seq === loadSeq.current) setLoadFailed(true);
     }
   }, [access]);
 
+  // refreshToken is listed on purpose: a bump is the reason to read again.
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshToken]);
 
   // Each of my workspaces' policy, for K5's lines and the levels it allows.
   useEffect(() => {
@@ -122,6 +135,7 @@ export function ConnectedApps() {
     setBusy(tag);
     try {
       await work();
+      onChanged?.();
     } catch (err) {
       if (live.current) toast.error(err instanceof Error ? err.message : failure);
     } finally {
@@ -158,7 +172,9 @@ export function ConnectedApps() {
       setEditing({
         connectionId: conn.connectionId,
         workspaceId: ws.workspaceId,
-        draft: clampScopes(toKeyScopes(ws.scopes), caps),
+        // From my own access, not the owner's cap: Save replaces the whole map, so
+        // a View only workspace keeps the Edit levels it holds for when it's allowed.
+        draft: clampScopes(toKeyScopes(ws.scopes), keyScopeCaps(actorOf(ws.workspaceId))),
       });
       return;
     }
@@ -211,17 +227,14 @@ export function ConnectedApps() {
     run(
       `${conn.connectionId}:private`,
       async () => {
-        const first = conn.workspaces[0];
-        if (!runtime || !first) return;
-        // A connection's private-channel setting is the connection's (AO-S4): any of its rows sets it.
-        const next = await runtime.workspace.setApiKeyPrivateChat(first.keyId, on);
+        // The connection's setting (AO-S4), set through a row in a workspace
+        // where I manage keys: the call refuses the others.
+        const row = conn.workspaces.find((w) => canManageIn(w.workspaceId));
+        if (!runtime || !row) return;
+        await runtime.workspace.setApiKeyPrivateChat(row.keyId, on);
         if (!live.current) return;
-        setConnections(
-          (prev) =>
-            prev?.map((c) =>
-              c.connectionId === conn.connectionId ? { ...c, includePrivateChat: next } : c,
-            ) ?? prev,
-        );
+        // On reaches only the workspaces where I manage keys: read what each holds.
+        await load();
       },
       "Couldn't change it.",
     );
@@ -241,6 +254,7 @@ export function ConnectedApps() {
   const levelOf = (ws: MyConnectionWorkspace) =>
     levelWithin(ws.scopes, keyScopeCaps(actorOf(ws.workspaceId)), policyOf(ws.workspaceId));
   const env: CardEnv = { byId, policyOf, capsOf, canManageIn, levelOf, busy };
+  const returnFocus = useReturnFocus(disconnectTarget !== null);
   const disconnectCopy = disconnectAllCopy(disconnectTarget?.name ?? "");
 
   return (
@@ -309,7 +323,7 @@ export function ConnectedApps() {
         open={disconnectTarget !== null}
         onOpenChange={(open) => !open && setDisconnectTarget(null)}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm" onCloseAutoFocus={returnFocus}>
           <DialogHeader>
             <DialogTitle>{disconnectCopy.title}</DialogTitle>
             <DialogDescription>{disconnectCopy.body}</DialogDescription>

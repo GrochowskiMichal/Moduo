@@ -19,6 +19,8 @@ type Row = Record<string, unknown>;
 
 const MISSING_RPC = "PGRST202";
 const MISSING_COLUMN = "42703";
+const CONNECTIONS_MISSING = "Connections by workspace aren't available on this server yet.";
+const POLICY_MISSING = "Agent settings for a workspace aren't available on this server yet.";
 
 /** Withdrawing a grant waits at most this long: a slow Auth never keeps an ended row on screen. */
 export const GRANT_WITHDRAW_CAP_MS = 4_000;
@@ -96,12 +98,11 @@ export function createAgentAccess(
 ): AgentAccessRuntime {
   const db = untypedDb(client);
 
-  async function rpc(fn: string, args: Row): Promise<unknown> {
+  /** `missing` is what to say when this server doesn't have the call yet. */
+  async function rpc(fn: string, args: Row, missing = CONNECTIONS_MISSING): Promise<unknown> {
     const { data, error } = await db.rpc(fn, args);
     if (error) {
-      if (error.code === MISSING_RPC) {
-        throw new Error("Connections by workspace aren't available on this server yet.");
-      }
+      if (error.code === MISSING_RPC) throw new Error(missing);
       throw new DbError(error);
     }
     return data;
@@ -110,8 +111,9 @@ export function createAgentAccess(
   /** Best effort, capped: the rows are what the connector checks, so access ended already. */
   async function withdrawGrant(clientId: string | null) {
     if (!clientId) return;
-    const grant = deps
-      .revokeGrant(clientId)
+    // Through a promise, so even a call that throws at once stays best effort.
+    const grant = Promise.resolve()
+      .then(() => deps.revokeGrant(clientId))
       .catch((err: unknown) => console.warn("[agent-access] revokeGrant", err));
     await Promise.race([
       grant,
@@ -188,10 +190,11 @@ export function createAgentAccess(
     },
 
     async setWorkspacePolicy(workspaceId, policy) {
-      const row = (await rpc("workspace_agent_policy_set", {
-        p_workspace_id: workspaceId,
-        p_policy: policy,
-      })) as Row | null;
+      const row = (await rpc(
+        "workspace_agent_policy_set",
+        { p_workspace_id: workspaceId, p_policy: policy },
+        POLICY_MISSING,
+      )) as Row | null;
       return normalizeAgentPolicy(row?.agent_policy ?? policy);
     },
 
@@ -209,10 +212,11 @@ export function createAgentAccess(
     },
 
     async removeWorkspaceConnection(workspaceId, keyId) {
-      const row = (await rpc("workspace_agent_connection_remove", {
-        p_workspace_id: workspaceId,
-        p_key_id: keyId,
-      })) as Row | null;
+      const row = (await rpc(
+        "workspace_agent_connection_remove",
+        { p_workspace_id: workspaceId, p_key_id: keyId },
+        POLICY_MISSING,
+      )) as Row | null;
       // Not the owner's grant to withdraw: the person may still use the app elsewhere.
       return { remaining: count(row?.remaining) };
     },

@@ -317,7 +317,12 @@ function AddingWorkspace({
       <WorkspaceRow
         name={ws?.name ?? "A workspace"}
         ws={ws}
-        line={policyLine(env.policyOf(adding.workspaceId))}
+        line={
+          policyLine(env.policyOf(adding.workspaceId)) ??
+          (grantsAnyAccess(env.capsOf(adding.workspaceId))
+            ? null
+            : "You don't have access to any module here")
+        }
       >
         <AgentLevelMenu
           value={adding.level}
@@ -519,7 +524,10 @@ export function ConnectionCard({
       {readsChat || conn.includePrivateChat ? (
         <PrivateChannels
           on={conn.includePrivateChat}
-          disabled={anyBusy || expired}
+          // Set through a workspace where I manage keys; none means I can't.
+          disabled={
+            anyBusy || expired || !conn.workspaces.some((w) => env.canManageIn(w.workspaceId))
+          }
           onChange={onPrivateChat}
         />
       ) : null}

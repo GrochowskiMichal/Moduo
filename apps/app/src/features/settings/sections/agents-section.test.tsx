@@ -191,6 +191,68 @@ describe("owner controls", () => {
     );
   });
 
+  it("lowers someone else's Edit connection to Can view", async () => {
+    mocks.agentAccess.workspaceConnections.mockResolvedValue([
+      TOM,
+      conn("k-anna", ["u-anna", "Anna Kowal"], ALL("edit")),
+    ]);
+    mocks.workspace.setApiKeyScopes.mockResolvedValue(ALL("view"));
+    await renderIt();
+    openMenu(
+      screen.getByRole("button", { name: "Claude's level, connected by Anna Kowal: Can edit" }),
+    );
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Can view" }));
+    await waitFor(() =>
+      expect(mocks.workspace.setApiKeyScopes).toHaveBeenCalledWith("k-anna", ALL("view")),
+    );
+    // What it can do now is read again from the server.
+    await waitFor(() => expect(mocks.agentAccess.workspaceConnections).toHaveBeenCalledTimes(2));
+  });
+
+  it("under Off, Can edit is closed even on my own connection, so nothing is wiped", async () => {
+    mocks.agentAccess.workspacePolicies.mockResolvedValue({ w1: "off" });
+    mocks.agentAccess.workspaceConnections.mockResolvedValue([
+      { ...conn("k-tom", ["u-tom", "Tom Becker"], ALL("view")), effective: ALL("none") },
+    ]);
+    await renderIt();
+    // Paused: it shows what it can do now.
+    const level = screen.getByRole("button", {
+      name: "Claude's level, connected by Tom Becker: No access",
+    });
+    openMenu(level);
+    const edit = await screen.findByRole("menuitemradio", { name: "Can edit" });
+    expect(edit.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(edit);
+    await settle();
+    expect(mocks.workspace.setApiKeyScopes).not.toHaveBeenCalled();
+  });
+
+  it("removing my own connection goes through my connection, so a last one drops the sign-in", async () => {
+    mocks.agentAccess.myConnections.mockResolvedValue([
+      { connectionId: "c-k-tom", clientId: "app-1", workspaces: [] },
+    ]);
+    mocks.agentAccess.removeConnectionWorkspace.mockResolvedValue({ remaining: 0 });
+    await renderIt();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Claude, connected by Tom Becker" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() =>
+      expect(mocks.agentAccess.removeConnectionWorkspace).toHaveBeenCalledWith({
+        connectionId: "c-k-tom",
+        workspaceId: "w1",
+        clientId: "app-1",
+      }),
+    );
+    expect(mocks.agentAccess.removeWorkspaceConnection).not.toHaveBeenCalled();
+  });
+
+  it("on a server without agent settings, the tiles stay closed and it says so", async () => {
+    mocks.agentAccess.workspaceConnections.mockResolvedValue(null);
+    render(<AgentsSection />);
+    expect(await screen.findByText(/isn't available on this server yet/)).toBeTruthy();
+    expect((tile("Off") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("admins see it; editors don't, and nothing is read for them", async () => {
     mocks.ws.current = {
       ...mocks.ws.current,
