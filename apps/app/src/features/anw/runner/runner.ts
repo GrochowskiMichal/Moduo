@@ -32,16 +32,34 @@ export type RunnerPorts = {
 
 const PHRASES: Record<string, string> = {
   tasks_list: "Reading tasks",
+  tasks_today: "Reading tasks",
   tasks_get: "Reading a task",
   tasks_search: "Searching tasks",
+  tasks_create: "Writing a task",
+  tasks_update: "Updating a task",
+  tasks_set_status: "Updating a task",
   notes_get: "Reading a note",
+  notes_list: "Reading notes",
   notes_search: "Searching notes",
   notes_create: "Writing a note",
   notes_update: "Writing a note",
-  chat_thread: "Reading the thread",
+  notes_append: "Writing a note",
+  chat_read: "Reading the thread",
+  chat_search: "Searching chat",
   chat_reply: "Writing an answer",
-  calendar_events: "Reading the calendar",
+  chat_post: "Writing an answer",
+  calendar_list_events: "Reading the calendar",
+  calendar_day: "Reading the calendar",
+  contacts_get: "Reading a contact",
+  contacts_search: "Searching contacts",
 };
+
+/** Moduo tools that only read; any other tool is a write. */
+const READS =
+  /_(get|list|search|read|day|today|activity|history|queue|probe|who_sees|addressed_to_me|list_[a-z_]+|time_report|drift)$/;
+
+/** Answering in chat itself: the run's final text isn't posted again. */
+export const REPLY_TOOLS = new Set(["mcp__moduo__chat_reply", "mcp__moduo__chat_post"]);
 
 /** A Moduo tool's progress phrase ("Reading NT-34" when the input names a ref); null for anything else. */
 export function progressPhrase(tool: string, input: Record<string, unknown> = {}): string | null {
@@ -50,9 +68,7 @@ export function progressPhrase(tool: string, input: Record<string, unknown> = {}
   const ref =
     typeof input.ref === "string" && /^[A-Z]{1,6}-\d{1,7}$/.test(input.ref) ? input.ref : null;
   if (ref && name.endsWith("_get")) return `Reading ${ref}`;
-  return (
-    PHRASES[name] ?? (name.includes("create") || name.includes("update") ? "Writing" : "Reading")
-  );
+  return PHRASES[name] ?? (READS.test(name) ? "Reading" : "Writing");
 }
 
 export type StreamEvent =
@@ -82,7 +98,7 @@ function toolEvent(j: Record<string, unknown>): StreamEvent | null {
     kind: "tool",
     tool: name,
     phrase: progressPhrase(name, (use.input ?? {}) as Record<string, unknown>),
-    repliedInChat: name === "mcp__moduo__chat_reply",
+    repliedInChat: REPLY_TOOLS.has(name),
   };
 }
 
@@ -150,7 +166,11 @@ export function createRun(ports: RunnerPorts, claim: WakeClaim) {
       }
       if (ev.kind === "result") result = ev;
     },
-    async exit(code: number | null, timedOut: boolean): Promise<string> {
+    async exit(
+      code: number | null,
+      timedOut: boolean,
+      stderr: string | null = null,
+    ): Promise<string> {
       if (timedOut)
         return ports.finish(
           claim.runId,
@@ -165,7 +185,7 @@ export function createRun(ports: RunnerPorts, claim: WakeClaim) {
         claim.runId,
         "failed",
         null,
-        result?.error ?? `Claude Code exited (${code ?? "killed"})`,
+        result?.error ?? stderr ?? `Claude Code exited (${code ?? "killed"})`,
       );
     },
   };
@@ -278,28 +298,38 @@ export function startRunnerLoop(d: RunnerLoopDeps): () => void {
     }
   }
 
-  const beat = () => {
+  /** Online first, then claim: a claim ends runs on devices that went quiet. */
+  const beat = async () => {
     if (disposed) return;
-    d.server.heartbeat(d.diId, d.device).catch(report);
-    void drain();
+    try {
+      await d.server.heartbeat(d.diId, d.device);
+    } catch (e) {
+      report(e);
+      return;
+    }
+    await drain();
   };
 
   const stopLines = d.desktop.onLine((runId, line) => then(runId, (run) => run.line(line)));
-  const stopExits = d.desktop.onExit((runId, code, timedOut) => {
+  const stopExits = d.desktop.onExit((runId, code, timedOut, error) => {
     then(runId, async (run) => {
-      await run.exit(code, timedOut);
+      await run.exit(code, timedOut, error);
       runs.delete(runId);
       void drain();
     });
   });
   const stopWatch = d.server.watch(d.diId, (change: RunnerChange) => {
-    if (change.kind === "wake") void drain();
+    if (change.kind === "wake") void beat();
     else if (change.state !== "running" && runs.has(change.runId)) {
       d.desktop.stop(change.runId).catch(report);
     }
   });
-  const stopBeat = d.every(HEARTBEAT_EVERY_MS, beat);
-  beat();
+  const stopBeat = d.every(HEARTBEAT_EVERY_MS, () => void beat());
+  // Runs this device left running (a quit, a crash, a reload) end first.
+  void d.server
+    .heartbeat(d.diId, d.device)
+    .then(() => d.server.reset(d.diId, d.device))
+    .then(() => drain(), report);
 
   return () => {
     disposed = true;

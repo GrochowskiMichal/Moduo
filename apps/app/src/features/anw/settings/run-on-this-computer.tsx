@@ -118,7 +118,7 @@ export function RunOnThisComputer({
       </div>
       <p className="text-xs text-muted-foreground">
         Uses your own Claude Code sign-in, which Moduo never reads. A session can use only Moduo
-        within {di.name}'s mandate and stops after 20 minutes.
+        within {di.name}'s mandate and stops at its time limit (20 minutes unless set otherwise).
         {version ? ` Claude Code ${version}.` : ""}
       </p>
       {missing ? (

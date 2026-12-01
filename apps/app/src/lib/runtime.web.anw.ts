@@ -451,6 +451,12 @@ export const webAnw: AnwRuntime = {
       );
       return typeof data === "string" ? data : state;
     },
+    async reset(diId, device) {
+      const data = await runRpc(
+        db().rpc("anw_op_runner_reset", { p_di_id: diId, p_device: device }),
+      );
+      return typeof data === "number" ? data : 0;
+    },
     async heartbeat(diId, device) {
       await runRpc(db().rpc("anw_runner_heartbeat", { p_di_id: diId, p_device: device }));
     },

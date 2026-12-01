@@ -173,6 +173,8 @@ export type AnwRunnerRuntime = {
     reply: string | null,
     error: string | null,
   ): Promise<string>;
+  /** The app started here: runs this device left running end as failed. */
+  reset(diId: string, device: string): Promise<number>;
   /** "This computer is online for the D.I." (anw_runner_heartbeat, every 30 s). */
   heartbeat(diId: string, device: string): Promise<void>;
   /** Realtime on the D.I.'s wakes and runs; every (re)join reports a wake. Returns the stop. */
@@ -209,7 +211,9 @@ export type DiRunnerPort = {
   stop(runId: string): Promise<boolean>;
   /** Stream lines and exits of every run; each returns its stop. */
   onLine(cb: (runId: string, line: string) => void): () => void;
-  onExit(cb: (runId: string, code: number | null, timedOut: boolean) => void): () => void;
+  onExit(
+    cb: (runId: string, code: number | null, timedOut: boolean, error: string | null) => void,
+  ): () => void;
 };
 
 /** ANW's port (specs/anw-v1.md decision 3). */

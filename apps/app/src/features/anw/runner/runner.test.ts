@@ -122,6 +122,21 @@ describe("runner", () => {
     expect(stopped.calls).toContain("stop r1");
   });
 
+  it("a failed exit says why from Claude Code's own words; chat_post counts as a reply", async () => {
+    const p = ports([CLAIM, CLAIM]);
+    const a = (await claimAndStart(p, "d1", "Mac"))!.run;
+    expect(await a.exit(1, false, "Not logged in · Please run /login")).toBe("failed");
+    expect(p.calls).toContain("finish failed null Not logged in · Please run /login");
+    const b = (await claimAndStart(p, "d1", "Mac"))!.run;
+    await b.line(tool("mcp__moduo__chat_post", { body: "hi" }));
+    await b.line(JSON.stringify({ type: "result", subtype: "success", result: "hi" }));
+    await b.exit(0, false);
+    expect(p.calls).toContain("finish done null null");
+    expect(progressPhrase("mcp__moduo__chat_read")).toBe("Reading the thread");
+    expect(progressPhrase("mcp__moduo__tasks_assign")).toBe("Writing");
+    expect(progressPhrase("mcp__moduo__calendar_list_events")).toBe("Reading the calendar");
+  });
+
   it("a start that fails says why", async () => {
     const p = ports([CLAIM], { startFails: true });
     expect(await claimAndStart(p, "d1", "Mac")).toBeNull();
@@ -150,7 +165,12 @@ describe("runner loop", () => {
     const calls: string[] = [];
     const ticks: (() => void)[] = [];
     let line: (runId: string, l: string) => void = () => {};
-    let exit: (runId: string, code: number | null, timedOut: boolean) => void = () => {};
+    let exit: (
+      runId: string,
+      code: number | null,
+      timedOut: boolean,
+      error: string | null,
+    ) => void = () => {};
     let change: (c: RunnerChange) => void = () => {};
     const starts: DiRunStart[] = [];
     const server: AnwRunnerRuntime = {
@@ -163,6 +183,10 @@ describe("runner loop", () => {
       finish: async (r, state, reply, error) => {
         calls.push(`finish ${r} ${state} ${reply} ${error}`);
         return state;
+      },
+      reset: async (di, dev) => {
+        calls.push(`reset ${di} ${dev}`);
+        return 0;
       },
       heartbeat: async (di, dev) => {
         calls.push(`heartbeat ${di} ${dev}`);
@@ -209,7 +233,7 @@ describe("runner loop", () => {
       settle,
       tick: () => ticks.forEach((t) => t()),
       line: (r: string, l: string) => line(r, l),
-      exit: (r: string, c: number | null) => exit(r, c, false),
+      exit: (r: string, c: number | null) => exit(r, c, false, null),
       change: (c: RunnerChange) => change(c),
     };
   }
@@ -219,7 +243,11 @@ describe("runner loop", () => {
     const l = loop([CLAIM, null, other, null]);
     await l.settle();
     expect(HEARTBEAT_EVERY_MS).toBe(30_000);
-    expect(l.calls).toEqual(expect.arrayContaining(["every 30000", "heartbeat d1 Mac"]));
+    expect(l.calls).toEqual(
+      expect.arrayContaining(["every 30000", "heartbeat d1 Mac", "reset d1 Mac"]),
+    );
+    // Online first, then this device's leftovers end, then the first claim.
+    expect(l.calls.indexOf("heartbeat d1 Mac")).toBeLessThan(l.calls.indexOf("reset d1 Mac"));
     // The first claim started the person's own request with the project folder.
     expect(l.starts.map((s) => [s.runId, s.useProjectFolder])).toEqual([["r1", true]]);
 

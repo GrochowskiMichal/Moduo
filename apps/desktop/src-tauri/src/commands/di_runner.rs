@@ -19,7 +19,8 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::collections::VecDeque;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Runtime, State};
@@ -31,10 +32,51 @@ const MAX_PROMPT: usize = 20_000;
 const MAX_TIMEOUT_MINUTES: u32 = 120;
 const MIN_TIMEOUT_MINUTES: u32 = 1;
 
+/// A live run: its process and the temp config holding the runner key.
+struct RunHandle {
+    child: Arc<Mutex<Child>>,
+    config: PathBuf,
+}
+
 /// Live runs by run id.
 #[derive(Default)]
 pub struct DiRunnerState {
-    runs: Arc<Mutex<HashMap<String, Arc<Mutex<Child>>>>>,
+    runs: Arc<Mutex<HashMap<String, RunHandle>>>,
+}
+
+impl DiRunnerState {
+    /// The app is quitting: every run's process is killed and its config
+    /// (with the runner key) deleted. The server ends the runs on the next
+    /// start (`anw_op_runner_reset`) or when the heartbeat stops.
+    pub fn kill_all(&self) {
+        let Ok(mut runs) = self.runs.lock() else { return };
+        for (_, run) in runs.drain() {
+            if let Ok(mut c) = run.child.lock() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            let _ = std::fs::remove_file(&run.config);
+        }
+    }
+}
+
+/// Waits for the process, killing it at the deadline. Wall-clock time, so a
+/// Mac asleep past the deadline still counts. Returns (exit code, timed out).
+pub fn supervise(child: &Arc<Mutex<Child>>, deadline: SystemTime) -> (Option<i32>, bool) {
+    loop {
+        let status = child.lock().ok().and_then(|mut c| c.try_wait().ok().flatten());
+        if let Some(s) = status {
+            return (s.code(), false);
+        }
+        if SystemTime::now() >= deadline {
+            if let Ok(mut c) = child.lock() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            return (None, true);
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,6 +109,8 @@ pub struct ExitPayload {
     pub code: Option<i32>,
     pub timed_out: bool,
     pub killed: bool,
+    /// The last lines Claude Code wrote to stderr, when it failed.
+    pub error: Option<String>,
 }
 
 fn is_uuid(s: &str) -> bool {
@@ -420,7 +464,7 @@ pub fn di_runner_start<R: Runtime>(
     cmd.args(build_args(&req, &config_path, folder.as_deref()))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     if let Some(dir) = &folder {
         cmd.current_dir(dir);
     } else {
@@ -434,8 +478,26 @@ pub fn di_runner_start<R: Runtime>(
         }
     };
     let stdout = child.stdout.take().ok_or("No output from Claude Code.")?;
+    let stderr = child.stderr.take();
     let child = Arc::new(Mutex::new(child));
-    state.runs.lock().map_err(|e| e.to_string())?.insert(req.run_id.clone(), child.clone());
+    state.runs.lock().map_err(|e| e.to_string())?.insert(
+        req.run_id.clone(),
+        RunHandle { child: child.clone(), config: config_path.clone() },
+    );
+    // The last few stderr lines, kept to say why a run failed.
+    let tail: Arc<Mutex<VecDeque<String>>> = Arc::default();
+    let tail_in = tail.clone();
+    let err_reader = std::thread::spawn(move || {
+        let Some(err) = stderr else { return };
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            if let Ok(mut t) = tail_in.lock() {
+                t.push_back(line.chars().take(200).collect());
+                if t.len() > 3 {
+                    t.pop_front();
+                }
+            }
+        }
+    });
 
     let run_id = req.run_id.clone();
     let reader_app = app.clone();
@@ -450,28 +512,19 @@ pub fn di_runner_start<R: Runtime>(
 
     let runs = state.runs.clone();
     let run_id = req.run_id.clone();
-    let deadline = Instant::now() + Duration::from_secs(u64::from(req.timeout_minutes) * 60);
+    let deadline = SystemTime::now() + Duration::from_secs(u64::from(req.timeout_minutes) * 60);
     std::thread::spawn(move || {
-        let mut timed_out = false;
-        let code = loop {
-            let status = child.lock().ok().and_then(|mut c| c.try_wait().ok().flatten());
-            if let Some(s) = status {
-                break s.code();
-            }
-            if Instant::now() >= deadline {
-                timed_out = true;
-                if let Ok(mut c) = child.lock() {
-                    let _ = c.kill();
-                    let _ = c.wait();
-                }
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        };
+        let (code, timed_out) = supervise(&child, deadline);
         let _ = reader.join();
+        let _ = err_reader.join();
         let _ = std::fs::remove_file(&config_path);
         let killed = runs.lock().map(|mut m| m.remove(&run_id).is_none()).unwrap_or(false);
-        let _ = app.emit(EXIT_EVENT, ExitPayload { run_id, code, timed_out, killed });
+        let error = (code != Some(0))
+            .then(|| tail.lock().ok().map(|t| t.iter().cloned().collect::<Vec<_>>().join(" ")))
+            .flatten()
+            .map(|e| e.trim().chars().take(300).collect::<String>())
+            .filter(|e| !e.is_empty());
+        let _ = app.emit(EXIT_EVENT, ExitPayload { run_id, code, timed_out, killed, error });
     });
     Ok(())
 }
@@ -482,10 +535,10 @@ pub fn di_runner_stop(state: State<'_, DiRunnerState>, run_id: String) -> Result
     if !is_uuid(&run_id) {
         return Err("The run id must be a UUID.".into());
     }
-    let child = state.runs.lock().map_err(|e| e.to_string())?.remove(&run_id);
-    match child {
-        Some(c) => {
-            if let Ok(mut c) = c.lock() {
+    let run = state.runs.lock().map_err(|e| e.to_string())?.remove(&run_id);
+    match run {
+        Some(run) => {
+            if let Ok(mut c) = run.child.lock() {
                 let _ = c.kill();
             }
             Ok(true)
@@ -682,6 +735,21 @@ mod tests {
         assert!(validate(&r).is_ok());
         r.timeout_minutes = MAX_TIMEOUT_MINUTES;
         assert!(validate(&r).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_kills_the_process_at_the_deadline() {
+        let slow = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let slow = Arc::new(Mutex::new(slow));
+        let started = std::time::Instant::now();
+        let (code, timed_out) = supervise(&slow, SystemTime::now() + Duration::from_millis(300));
+        assert!(timed_out && code.is_none());
+        assert!(started.elapsed() < Duration::from_secs(5), "killed at the deadline");
+        assert!(slow.lock().unwrap().try_wait().unwrap().is_some(), "the process is gone");
+
+        let quick = Arc::new(Mutex::new(Command::new("/usr/bin/true").spawn().unwrap()));
+        assert_eq!(supervise(&quick, SystemTime::now() + Duration::from_secs(30)), (Some(0), false));
     }
 
     #[test]

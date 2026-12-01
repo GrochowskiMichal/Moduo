@@ -50,6 +50,9 @@ BEGIN
   PERFORM test.ok(v LIKE 'ok %', 'setup: chat starts in W', v);
   PERFORM public.anw__enable_workspace(test.id('W'));
   PERFORM test.ok(test.room() IS NOT NULL, 'setup: the D.I. channel exists');
+  -- The runner's devices are online (stale runs on silent devices expire).
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Mac'));
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Laptop'));
 END $$;
 
 -- ── a wake claims once, starts or resumes, streams progress ────────────────
@@ -134,6 +137,7 @@ BEGIN
     'presence: one heartbeat, anw_runner_heartbeat');
   -- One transaction: age the thread so far past chat's send limit window.
   UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
   -- Pausing stops the running run and closes its wake; the runner's next
   -- progress answers false, and finishing posts nothing.
   r2 := test.say('M', 'moduo://di/' || test.di('M') || ' third thread')::uuid;
@@ -162,6 +166,87 @@ BEGIN
     'rls: someone else reads none of the D.I.''s runs');
 END $$;
 
+-- ── The project folder: the whole thread decides, and resume never crosses ──
+DO $$
+DECLARE
+  t uuid;
+  c jsonb;
+  v text;
+BEGIN
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  v := test.as_op('M', format('SELECT public.anw_op_di_resume(%L)', test.di('M')));
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'test' WHERE di_id = test.di('M') AND done_at IS NULL;
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Mac'));
+
+  -- The person's own thread: the folder, and a session that used it.
+  t := test.say('M', 'moduo://di/' || test.di('M') || ' read my repo')::uuid;
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok((c ->> 'from_principal')::boolean
+                  AND (SELECT used_project_folder FROM public.anw_runs WHERE id = (c ->> 'run_id')::uuid),
+    'folder: the person''s own thread gets it, and the run records it', c::text);
+  v := test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)', c ->> 'run_id', 'sess-folder'));
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'Read it.'));
+
+  -- The person follows up: the folder session resumes.
+  v := test.say('M', 'moduo://di/' || test.di('M') || ' and the tests?', t);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok((c ->> 'from_principal')::boolean AND c ->> 'resume_session_id' = 'sess-folder',
+    'folder: the person''s follow-up resumes the folder session', c::text);
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'Fine.'));
+
+  -- Someone else asks in that thread: no folder, and a new session.
+  v := test.as_op('M', format('SELECT public.anw_op_di_set_requests(%L, %L)', test.di('M'), 'act'));
+  v := test.say('N', 'moduo://di/' || test.di('M') || ' what does the repo say?', t);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(c IS NOT NULL AND NOT (c ->> 'from_principal')::boolean AND c ->> 'resume_session_id' IS NULL,
+    'folder: someone else''s follow-up after a folder run starts a new session without it', coalesce(c::text, 'null'));
+  v := test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)', c ->> 'run_id', 'sess-plain'));
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'Answered.'));
+
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  -- Now the person asks again in the same thread: someone else wrote in it,
+  -- so never the folder (and it resumes only the session without one).
+  v := test.say('M', 'moduo://di/' || test.di('M') || ' now fix it', t);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(NOT (c ->> 'from_principal')::boolean AND c ->> 'resume_session_id' = 'sess-plain',
+    'folder: a thread with someone else''s message never gets it', c::text);
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'Ok.'));
+
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  -- A plain reply (no mention) from someone else is enough to close the folder.
+  t := test.say('M', 'moduo://di/' || test.di('M') || ' a new topic')::uuid;
+  c := test.claim('M')::jsonb;
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'Ok.'));
+  v := test.say('N', 'just a comment', t);
+  v := test.say('M', 'moduo://di/' || test.di('M') || ' go on', t);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(NOT (c ->> 'from_principal')::boolean AND c ->> 'resume_session_id' IS NULL,
+    'folder: an unaddressed reply from someone else closes it too', c::text);
+
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
+  -- A run on a device that went quiet expires, and its thread takes wakes again.
+  UPDATE public.anw_runner_presence SET last_seen_at = now() - interval '5 minutes'
+   WHERE di_id = test.di('M') AND device = 'Mac';
+  v := test.say('M', 'moduo://di/' || test.di('M') || ' still there?', t);
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Laptop'));
+  c := test.claim('M', 'Laptop')::jsonb;
+  PERFORM test.ok(c IS NOT NULL AND (c ->> 'thread_root_id')::uuid = t,
+    'expire: a run on a silent device ends and the thread is claimed again', coalesce(c::text, 'null'));
+  -- The app restarting on a device ends what it left running there.
+  v := test.value_as('M', format('SELECT public.anw_op_runner_reset(%L, %L)', test.di('M'), 'Laptop'));
+  PERFORM test.ok(v = '1' AND (SELECT state = 'failed' FROM public.anw_runs WHERE id = (c ->> 'run_id')::uuid),
+    'reset: a restart ends this device''s running runs', v);
+  v := test.value_as('N', format('SELECT public.anw_op_runner_reset(%L, %L)', test.di('M'), 'Laptop'));
+  PERFORM test.ok(v LIKE 'ERROR%isn''t yours%', 'reset: only the D.I.''s person', v);
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Mac'));
+  v := test.as_op('M', format('SELECT public.anw_op_di_set_requests(%L, %L)', test.di('M'), 'answer'));
+  v := test.as_op('M', format('SELECT public.anw_op_di_pause(%L)', test.di('M')));
+END $$;
+
 -- ── Requests from others get no project folder; revoke and the switch stop runs ──
 DO $$
 DECLARE
@@ -171,6 +256,7 @@ DECLARE
 BEGIN
   -- One transaction: age the thread so far past chat's send limit window.
   UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  UPDATE public.anw_wakes SET created_at = created_at - interval '2 hours' WHERE di_id = test.di('M');
   v := test.as_op('M', format('SELECT public.anw_op_di_resume(%L)', test.di('M')));
   -- Clear what's left from above so the next claim is this thread's.
   UPDATE public.anw_wakes SET done_at = now(), outcome = 'test' WHERE di_id = test.di('M') AND done_at IS NULL;

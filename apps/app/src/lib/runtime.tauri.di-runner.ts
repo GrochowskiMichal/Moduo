@@ -49,10 +49,10 @@ export function createTauriDiRunner(call: Invoke = invoke, on: Listen = tauriLis
         cb(p.runId, p.line),
       ),
     onExit: (cb) =>
-      subscribe<{ runId: string; code: number | null; timedOut: boolean }>(
+      subscribe<{ runId: string; code: number | null; timedOut: boolean; error?: string | null }>(
         on,
         "di-runner://exit",
-        (p) => cb(p.runId, p.code, p.timedOut),
+        (p) => cb(p.runId, p.code, p.timedOut, p.error ?? null),
       ),
   };
 }

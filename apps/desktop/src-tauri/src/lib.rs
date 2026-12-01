@@ -625,6 +625,10 @@ pub fn run() {
                     if let Some(host) = app.try_state::<mail::host::MailHost>() {
                         host.stop();
                     }
+                    // ANW-16: no Claude Code run outlives the app, nor its runner key on disk.
+                    if let Some(runner) = app.try_state::<commands::di_runner::DiRunnerState>() {
+                        runner.kill_all();
+                    }
                 }
                 // The Dock icon brings a hidden window back (TV-D12).
                 #[cfg(target_os = "macos")]

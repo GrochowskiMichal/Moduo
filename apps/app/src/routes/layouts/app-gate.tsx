@@ -1,11 +1,14 @@
 import { Navigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { AppChrome } from "../../components/app/app-chrome";
-import { DesktopRunner } from "../../features/anw/runner/desktop-runner";
 import { ensureTrial, extendTrialIfEligible } from "../../features/billing/checkout";
+import { isTauriRuntime } from "../../lib/runtime";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace, WorkspaceProvider } from "../../providers/workspace-provider";
+
+// ANW-16: the desktop runner, desktop only and out of the first load.
+const DesktopRunner = lazy(() => import("../../features/anw/runner/desktop-runner"));
 
 function WorkspaceGate() {
   const { loading, workspaces } = useWorkspace();
@@ -15,7 +18,11 @@ function WorkspaceGate() {
 
   return (
     <>
-      <DesktopRunner />
+      {isTauriRuntime() ? (
+        <Suspense fallback={null}>
+          <DesktopRunner />
+        </Suspense>
+      ) : null}
       <AppChrome profileInitial="M" />
     </>
   );
