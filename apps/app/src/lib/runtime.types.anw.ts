@@ -60,6 +60,26 @@ export type AnwProposal = {
   changes: { field: string; before: unknown; after: unknown }[];
 };
 
+/**
+ * A D.I.'s pending proposed new or moved event on the reader's own calendar
+ * (ANW-10, AC15, `anw_calendar_proposals`): drawn as a dashed block at the
+ * times it would have, which opens its message in the D.I. channel.
+ */
+export type CalendarProposal = {
+  id: string;
+  /** "D.I. <first name>". */
+  diName: string;
+  kind: "create" | "move";
+  /** The event (the series, for one occurrence); null for a new one. */
+  eventId: string | null;
+  title: string;
+  startMs: number;
+  endMs: number;
+  allDay: boolean;
+  messageId: string;
+  channelId: string;
+};
+
 /** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
 export type ItemLease = {
   entityType: AnwLeaseEntityType;
@@ -108,7 +128,13 @@ export type AnwRuntime = {
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
   /** The item's pending proposals, newest first; empty when none or hidden (ANW-9). */
-  itemProposals(workspaceId: string, entityType: "task", entityId: string): Promise<ItemProposal[]>;
+  itemProposals(
+    workspaceId: string,
+    entityType: "task" | "event",
+    entityId: string,
+  ): Promise<ItemProposal[]>;
+  /** The caller's pending proposed new and moved events, by start (ANW-10); empty when off. */
+  calendarProposals(workspaceId: string): Promise<CalendarProposal[]>;
   /** One proposal, for a reader who can see its item; throws for missing and hidden alike. */
   getProposal(workspaceId: string, proposalId: string): Promise<AnwProposal>;
   /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */

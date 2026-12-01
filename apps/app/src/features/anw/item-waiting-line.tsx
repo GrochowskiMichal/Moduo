@@ -1,6 +1,6 @@
 /**
  * The item's line to its approval message (ANW-9; specs/anw-v1.md AC12): a
- * task with a pending proposal shows "D.I. <name> proposes a change", which
+ * task or event (ANW-10) with a pending proposal shows "D.I. <name> proposes a change", which
  * opens the message in the D.I. channel through chat's deep link. Under it,
  * for a reader who can see the item, the proposal's real before → after
  * (`anw_proposal` answers only them): the chat card can't show it when the
@@ -45,7 +45,7 @@ export function ItemWaitingLine({
   className,
 }: {
   workspaceId: string;
-  entityType: "task";
+  entityType: "task" | "event";
   entityId: string;
   runtime: Reader;
   /** The live signal (`useProposalWatch`); without it the line reads once. */

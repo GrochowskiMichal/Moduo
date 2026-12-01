@@ -93,7 +93,9 @@ describe("proposal blocks", () => {
     render(wrap(true, <Page />));
 
     // Two blocks on this day (the next week's isn't here), dashed, with title and D.I.
-    await waitFor(() => expect(document.querySelectorAll("[data-slot='proposal-block']")).toHaveLength(2));
+    await waitFor(() =>
+      expect(document.querySelectorAll("[data-slot='proposal-block']")).toHaveLength(2),
+    );
     const block = screen.getByRole("button", { name: /Design review/ });
     expect(block.className).toContain("border-dashed");
     expect(block.textContent).toContain("D.I. Mike");

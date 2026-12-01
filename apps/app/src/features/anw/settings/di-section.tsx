@@ -86,7 +86,12 @@ type ViewProps = {
   runtime: {
     anw: Omit<
       AnwRuntime,
-      "itemProposals" | "getProposal" | "itemLease" | "watchLease" | "getQuestion"
+      | "itemProposals"
+      | "calendarProposals"
+      | "getProposal"
+      | "itemLease"
+      | "watchLease"
+      | "getQuestion"
     >;
   } | null;
   workspaceId: string | null;
