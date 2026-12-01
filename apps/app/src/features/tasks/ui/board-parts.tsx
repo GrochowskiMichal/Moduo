@@ -198,7 +198,7 @@ export function FoldedColumn({
             "flex w-8 shrink-0 flex-col items-center gap-1.5 self-start rounded-md py-2",
             "ring-1 ring-hairline ring-inset text-muted-foreground",
             "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-            "hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           )}
         >
           <span className="flex items-center">{lead}</span>

@@ -273,7 +273,7 @@ export function CompletedLine({
           e.stopPropagation();
           onToggle();
         }}
-        className="rounded-sm tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="rounded-sm tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {label} · {shown ? "Hide" : "Show"}
       </button>

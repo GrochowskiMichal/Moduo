@@ -544,7 +544,7 @@ function TitleField({
         detailTitleVariants({ size }),
         size === "page" && "font-semibold leading-snug tracking-tight",
         "min-w-0 flex-1 resize-none overflow-hidden rounded-md bg-transparent outline-none",
-        "focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:ring-2 focus-visible:ring-ring",
         isClosedTask(task) && "text-muted-foreground",
       )}
     />
@@ -689,7 +689,7 @@ function DetailEmptyState({
               <button
                 type="button"
                 onClick={() => onRequestCapture()}
-                className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 capture
               </button>{" "}

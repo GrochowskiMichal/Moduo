@@ -213,7 +213,7 @@ function ToLine({ message, self }: { message: MailMessage; self: ReadonlySet<str
       <span aria-hidden>·</span>
       <button
         type="button"
-        className="min-h-6 shrink-0 rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="min-h-6 shrink-0 rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={addresses}
         onClick={() => setAddresses((a) => !a)}
       >

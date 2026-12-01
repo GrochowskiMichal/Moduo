@@ -30,7 +30,7 @@ export function SoundspaceNowPlayingChip() {
           onClick={() => (playing ? pauseSoundspace() : playSoundspace(ownerId, scene))}
           className={cn(
             "group/np flex h-(--ctrl-h-sm) items-center gap-2 rounded-md px-2 text-xs outline-none motion-view",
-            "transition-colors duration-(--motion-fade) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+            "transition-colors duration-(--motion-fade) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
             playing ? "text-foreground" : "text-muted-foreground",
           )}
         >

@@ -1,5 +1,5 @@
 // Writes apps/native/crates/tokens/tests/golden.json: what Chromium computes for every token in
-// six appearances, so the Rust resolver can be checked against the browser (specs/native-foundation.md,
+// nine appearances, so the Rust resolver can be checked against the browser (specs/native-foundation.md,
 // NF-4). Run it again after a tokens.css change: `bun scripts/native/tokens-golden.ts`.
 //
 // Each token is read through registered custom properties, which make Chromium compute a typed
@@ -32,6 +32,13 @@ export const APPEARANCES: { name: string; attrs: Record<string, string> }[] = [
   { name: "dark-dense-sharp", attrs: { ...DEFAULTS, density: "dense", radius: "sharp" } },
   { name: "light-violet", attrs: { ...DEFAULTS, theme: "light", accent: "violet" } },
   { name: "dark-reduced-motion", attrs: { ...DEFAULTS, motion: "reduced" } },
+  // The theme model (specs/themes.md, TH-1): the Dark surface, a tinted Black, High contrast.
+  { name: "surface-dark", attrs: { ...DEFAULTS, surface: "dark" } },
+  { name: "surface-black-sand", attrs: { ...DEFAULTS, surface: "black", tint: "sand" } },
+  {
+    name: "surface-dark-teal-high",
+    attrs: { ...DEFAULTS, surface: "dark", tint: "teal", contrast: "high" },
+  },
 ];
 
 /**
