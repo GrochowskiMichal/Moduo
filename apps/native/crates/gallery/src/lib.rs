@@ -14,6 +14,7 @@ mod nav_page;
 mod panels_page;
 mod people_page;
 mod static_page;
+mod tasks_page;
 pub mod text_sheet;
 mod toasts_page;
 mod tokens_page;
@@ -55,6 +56,7 @@ pub fn pages() -> Vec<Box<dyn Page>> {
         Box::new(toasts_page::ToastsPage),
         Box::new(modals_page::ModalsPage),
         Box::new(toolbar_page::ToolbarPage::default()),
+        Box::new(tasks_page::TasksPage),
         Box::new(text_sheet::TextSheetPage),
     ]
 }

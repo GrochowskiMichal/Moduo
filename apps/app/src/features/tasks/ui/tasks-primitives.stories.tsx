@@ -26,6 +26,8 @@ const ANNA = {
   name: "Anna Kowalska",
   fullName: "Anna Kowalska",
   avatarUrl: null,
+  isMe: false,
+  canTakeTasks: true,
 };
 
 /** The breadcrumb crumb's classes (`task-detail-header.tsx`, `crumb`). */
