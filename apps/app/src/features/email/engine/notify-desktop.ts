@@ -6,8 +6,9 @@
 // Quiet hours (Settings → Time & region) nothing is shown; the badge still counts.
 
 import { ENTITY_OPEN_EVENT } from "@/lib/entity-open";
+import { isQuietNow } from "@/lib/quiet-hours";
 import { isTauriRuntime } from "@/lib/runtime";
-import { getTimeRegion, isQuietNow } from "@/lib/time-region";
+import { getTimeRegion } from "@/lib/time-region";
 
 /** Opens the conversation in Mail (`/email?thread=`), from anywhere in the app. */
 export function openMailConversation(threadId: string): void {

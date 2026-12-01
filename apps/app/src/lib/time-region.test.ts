@@ -16,6 +16,7 @@ import { dateCommandDay } from "../features/spine/grammar";
 import { relativeDayLabel } from "../features/spine/snippet-format";
 import { daysLeftInWeek } from "../features/tasks/day-buckets";
 import { engineZone } from "../features/tasks/recurrence-engine";
+import { isQuietNow } from "./quiet-hours";
 import { formatDate, formatFullDate, formatTime, formatWeekdayDate } from "./time-format";
 import {
   applyTimeRegion,
@@ -23,7 +24,6 @@ import {
   EMPTY_TIME_REGION,
   getResolvedTimeRegion,
   getTimeRegion,
-  isQuietNow,
   onTravelPrompt,
   resetTimeRegionForTests,
   resolveTimeRegion,
