@@ -103,8 +103,56 @@ BEGIN
   v := test.value_as('M', format('SELECT coalesce(public.anw_op_run_line(%L, %L)::text, ''none'')', run1, 'Mac'));
   PERFORM test.ok(v = 'none', 'line: gone once the run ends', v);
 
+  -- The terminal holds the thread: a follow-up waits while it's open.
+  PERFORM test.say('M', 'And moduo://di/' || test.di('M') || ' one more thing', r1);
+  PERFORM test.ok((SELECT terminal_open FROM public.anw_runs WHERE id = run1), 'hold: the terminal is open');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.anw_wakes WHERE di_id = test.di('M') AND thread_root_id = r1
+                            AND claimed_at IS NULL AND done_at IS NULL), 'hold: the follow-up woke the D.I.');
+  v := coalesce(test.claim('M'), 'none');
+  PERFORM test.ok(v = 'none', 'hold: no headless run on the thread while its terminal is open', v);
+  v := test.value_as('N', format('SELECT public.anw_op_run_terminal_closed(%L, %L)::text', run1, 'Mac'));
+  PERFORM test.ok(v LIKE 'ERROR%isn''t there%', 'hold: nobody else ends it', v);
+  v := test.value_as('M', format('SELECT public.anw_op_run_terminal_closed(%L, %L)::text', run1, 'Laptop'));
+  PERFORM test.ok((SELECT terminal_open FROM public.anw_runs WHERE id = run1), 'hold: another computer doesn''t end it', v);
+  v := test.value_as('M', format('SELECT public.anw_op_run_terminal_closed(%L, %L)::text', run1, 'Mac'));
+  PERFORM test.ok(NOT (SELECT terminal_open FROM public.anw_runs WHERE id = run1), 'hold: closing the terminal ends it', v);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(c ->> 'resume_session_id' = 'sess-17',
+    'hold: then the follow-up resumes the taken-over session', c::text);
+
   PERFORM test.ok(NOT has_function_privilege('anon', 'public.anw_op_run_take_over(uuid, text)', 'EXECUTE')
                   AND has_function_privilege('authenticated', 'public.anw_op_run_take_over(uuid, text)', 'EXECUTE')
-                  AND NOT has_function_privilege('anon', 'public.anw_op_run_line(uuid, text)', 'EXECUTE'),
+                  AND NOT has_function_privilege('anon', 'public.anw_op_run_line(uuid, text)', 'EXECUTE')
+                  AND NOT has_function_privilege('anon', 'public.anw_op_run_terminal_closed(uuid, text)', 'EXECUTE')
+                  AND NOT has_function_privilege('authenticated', 'public.anw__run_held(public.anw_runs)', 'EXECUTE')
+                  AND has_function_privilege('service_role', 'public.anw__run_held(public.anw_runs)', 'EXECUTE'),
     'grants: signed-in only');
+END $$;
+
+-- ── A restart of the app, or a silent computer, ends the hold ───────────────
+DO $$
+DECLARE
+  r2 uuid;
+  c jsonb;
+  run2 uuid;
+  v text;
+BEGIN
+  r2 := test.say('M', 'Hi moduo://di/' || test.di('M') || ' second thread')::uuid;
+  c := test.claim('M')::jsonb;
+  run2 := (c ->> 'run_id')::uuid;
+  PERFORM test.ok(run2 IS NOT NULL, 'restart: a second run', c::text);
+  PERFORM test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)::text', run2, 'sess-18'));
+  PERFORM test.value_as('M', format('SELECT public.anw_op_run_take_over(%L, %L)::text', run2, 'Mac'));
+  PERFORM test.say('M', 'Then moduo://di/' || test.di('M') || ' also', r2);
+  PERFORM test.ok(coalesce(test.claim('M'), 'none') = 'none', 'restart: held while the terminal is open');
+  -- The computer goes quiet: the hold lapses.
+  UPDATE public.anw_runner_presence SET last_seen_at = now() - interval '3 minutes'
+   WHERE di_id = test.di('M') AND device = 'Mac';
+  PERFORM test.ok(NOT public.anw__run_held((SELECT r FROM public.anw_runs r WHERE id = run2)),
+    'silence: a quiet computer holds nothing');
+  PERFORM test.as_op('M', format('SELECT public.anw_runner_heartbeat(%L, %L)', test.di('M'), 'Mac'));
+  v := test.value_as('M', format('SELECT public.anw_op_runner_reset(%L, %L)::text', test.di('M'), 'Mac'));
+  PERFORM test.ok(NOT (SELECT terminal_open FROM public.anw_runs WHERE id = run2), 'restart: the app starting ends the hold', v);
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(c ->> 'resume_session_id' = 'sess-18', 'restart: the follow-up runs', c::text);
 END $$;

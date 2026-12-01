@@ -214,8 +214,10 @@ export default defineConfig({
     prefetch: {
       type: "async-chunks",
       // Except posthog-js: analytics code is fetched only once someone opts in
-      // (src/lib/analytics.ts names that chunk). The first pattern is Rsbuild's default.
-      exclude: [/\.(?:webmanifest|pdf|txt)$/i, /(?:^|\/)posthog\./, /\.woff2?$/],
+      // (src/lib/analytics.ts names that chunk). And xterm.js: only the desktop's
+      // Watch panel uses it (features/anw/runner/watch-panel.tsx names that chunk).
+      // The first pattern is Rsbuild's default.
+      exclude: [/\.(?:webmanifest|pdf|txt)$/i, /(?:^|\/)posthog\./, /(?:^|\/)xterm\./, /\.woff2?$/],
     },
   },
 });

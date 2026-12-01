@@ -34,6 +34,13 @@ export default function DesktopRunner() {
   const [mine, setMine] = useState<DelegatedIdentity[]>([]);
   const [tick, setTick] = useState(0);
 
+  // Take over's terminals that a reload of this window left open end now
+  // (anw_op_runner_reset releases their threads when the loops start).
+  const terminal = runtime?.diTerminal ?? null;
+  useEffect(() => {
+    terminal?.closeAll().catch(() => {});
+  }, [terminal]);
+
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), REREAD_MS);
     return () => window.clearInterval(id);

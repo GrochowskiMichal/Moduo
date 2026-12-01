@@ -5,7 +5,6 @@
 
 import { progressPhrase } from "./runner";
 
-const ESC = "\x1b";
 const DIM = "\x1b[2m";
 const BOLD = "\x1b[1m";
 const RED = "\x1b[31m";
@@ -20,16 +19,31 @@ function parse(line: string): Record<string, unknown> | null {
   }
 }
 
-/** Terminal line breaks; no control bytes from the stream itself. */
+/**
+ * Drops every control character the stream could carry into the terminal:
+ * C0 (but newline and tab), DEL and C1 (0x9b alone starts a CSI sequence).
+ */
+export function stripControls(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const c = ch.charCodeAt(0);
+    const control = (c < 0x20 && c !== 0x0a && c !== 0x09) || (c >= 0x7f && c <= 0x9f);
+    if (!control) out += ch;
+  }
+  return out;
+}
+
+/** Stream text, safe for the terminal, with terminal line breaks. */
 function clean(text: string): string {
-  return text.replaceAll(ESC, "").replace(/\r?\n/g, "\r\n").trimEnd();
+  return stripControls(text).replaceAll("\n", "\r\n").trimEnd();
 }
 
 function toolLine(name: string, input: Record<string, unknown>): string {
   const phrase = progressPhrase(name, input);
-  if (phrase) return `${DIM}→ ${phrase}${OFF}`;
-  const detail = JSON.stringify(input);
-  return `${DIM}→ ${name}${detail && detail !== "{}" ? ` ${detail.slice(0, 120)}` : ""}${OFF}`;
+  if (phrase) return `${DIM}→ ${clean(phrase)}${OFF}`;
+  const raw = JSON.stringify(input);
+  const detail = raw && raw !== "{}" ? ` ${clean(raw.slice(0, 120))}` : "";
+  return `${DIM}→ ${clean(name)}${detail}${OFF}`;
 }
 
 /** An assistant message: its words and each tool it calls. */

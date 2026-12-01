@@ -15,6 +15,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useReturnFocus } from "@/hooks/use-return-focus";
 
 import { runStore, useLocalRun } from "./run-store";
 import type { WatchPorts } from "./run-watch";
@@ -28,7 +29,7 @@ const OFF = "\x1b[0m";
 
 /** xterm.js, fetched only when a panel opens. */
 const loadXterm: CreateTerminal = (host) =>
-  import("./xterm-terminal").then((m) => m.createXterm(host));
+  import(/* webpackChunkName: "xterm" */ "./xterm-terminal").then((m) => m.createXterm(host));
 
 function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -68,6 +69,10 @@ export default function WatchPanel({
   const ptyOpen = useRef(false);
   const unmounted = useRef(false);
   const subs = useRef<(() => void)[]>([]);
+  /** Set once taken over, until the thread is released again. */
+  const held = useRef<string | null>(null);
+  const device = useRef("");
+  const returnFocus = useReturnFocus(true);
 
   const go = (next: Mode) => {
     modeRef.current = next;
@@ -100,7 +105,7 @@ export default function WatchPanel({
 
   // Watch: every line not yet drawn, from the run's start.
   useEffect(() => {
-    if (!view || (mode !== "watch" && mode !== "taking")) return;
+    if (!view || mode !== "watch") return;
     const cur = runStore.get(runId);
     if (!cur) return;
     if (written.current < cur.base) {
@@ -136,7 +141,7 @@ export default function WatchPanel({
     return () => ro.disconnect();
   }, [host, view, ports, runId]);
 
-  // Closing the panel kills the taken-over session.
+  // Closing the panel kills the taken-over session and frees its thread.
   useEffect(() => {
     unmounted.current = false;
     return () => {
@@ -147,8 +152,21 @@ export default function WatchPanel({
         ptyOpen.current = false;
         ports.terminal.close(runId).catch(() => {});
       }
+      if (held.current) {
+        held.current = null;
+        ports.terminalClosed(runId, device.current).catch(() => {});
+      }
     };
   }, [ports, runId]);
+
+  function release() {
+    for (const s of subs.current) s();
+    subs.current = [];
+    if (held.current) {
+      held.current = null;
+      ports.terminalClosed(runId, device.current).catch(() => {});
+    }
+  }
 
   async function takeOver() {
     const cur = runStore.get(runId);
@@ -156,12 +174,20 @@ export default function WatchPanel({
     busy.current = true;
     setError(null);
     go("taking");
-    let taken = false;
+    device.current = cur.device;
     try {
+      // This computer can open the session before the run is given up.
+      await ports.preflight(cur.diId, cur.claudePath);
+      if (unmounted.current) return;
       const grant = await ports.takeOver(runId, cur.device);
-      taken = true;
+      held.current = runId;
+      if (unmounted.current) {
+        release();
+        return;
+      }
       // The runner also stops it when it sees the run taken over; a second stop is harmless.
       await ports.stopRun(runId).catch(() => {});
+      if (unmounted.current) return;
       view.clear();
       subs.current.push(
         ports.terminal.onData((id, bytes) => {
@@ -170,6 +196,7 @@ export default function WatchPanel({
         ports.terminal.onExit((id) => {
           if (id !== runId) return;
           ptyOpen.current = false;
+          release();
           view.write(`\r\n${DIM}● Session ended${OFF}\r\n`);
           go("ended");
         }),
@@ -187,15 +214,13 @@ export default function WatchPanel({
         cols,
         rows,
       });
-      if (unmounted.current) {
-        ptyOpen.current = false;
-        ports.terminal.close(runId).catch(() => {});
-        return;
-      }
+      if (unmounted.current) return;
       if (modeRef.current === "taking") go("interactive");
       view.focus();
     } catch (e) {
       ptyOpen.current = false;
+      const taken = held.current !== null;
+      release();
       if (unmounted.current) return;
       setError(errorText(e));
       go(taken ? "ended" : "watch");
@@ -218,9 +243,15 @@ export default function WatchPanel({
         onClick={stop}
         onContextMenu={stop}
         onKeyDown={stop}
+        onCloseAutoFocus={returnFocus}
         onEscapeKeyDown={(e) => {
-          // Esc belongs to Claude Code once the session is yours.
-          if (modeRef.current === "interactive") e.preventDefault();
+          // Esc belongs to Claude Code once the session is yours, and a
+          // take-over isn't left halfway.
+          if (modeRef.current !== "watch") e.preventDefault();
+        }}
+        onInteractOutside={(e) => {
+          // A stray click outside doesn't end the session.
+          if (modeRef.current !== "watch") e.preventDefault();
         }}
       >
         <SheetHeader className="pr-12">

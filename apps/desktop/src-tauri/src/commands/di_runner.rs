@@ -122,8 +122,11 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-fn is_session_id(s: &str) -> bool {
-    (1..=100).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+/// Starts with a letter or digit, so it can never be read as a `claude` flag.
+pub(crate) fn is_session_id(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+        && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
 /// Where `claude` is when no path was set: PATH first, then the usual install

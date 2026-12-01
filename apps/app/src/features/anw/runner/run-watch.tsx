@@ -13,9 +13,13 @@ const WatchPanel = lazy(() => import("./watch-panel"));
 
 /** What the panel calls; the runtime's by default. */
 export type WatchPorts = {
+  /** Throws when this computer can't open the session (no key, no Claude Code). */
+  preflight(diId: string, claudePath: string | null): Promise<void>;
   takeOver(runId: string, device: string): Promise<RunTakeOver>;
   /** Stops the headless run on this computer. */
   stopRun(runId: string): Promise<unknown>;
+  /** The terminal closed: the thread takes wakes again. */
+  terminalClosed(runId: string, device: string): Promise<void>;
   terminal: DiTerminalPort;
 };
 
@@ -26,8 +30,15 @@ function runtimePorts(): WatchPorts | null {
   const terminal = rt?.diTerminal;
   if (!server || !desktop || !terminal) return null;
   return {
+    preflight: async (diId, claudePath) => {
+      if (!(await desktop.hasKey(diId))) {
+        throw new Error("This computer has no runner key for the D.I.");
+      }
+      await desktop.check(claudePath);
+    },
     takeOver: (runId, device) => server.takeOver(runId, device),
     stopRun: (runId) => desktop.stop(runId),
+    terminalClosed: (runId, device) => server.terminalClosed(runId, device),
     terminal,
   };
 }

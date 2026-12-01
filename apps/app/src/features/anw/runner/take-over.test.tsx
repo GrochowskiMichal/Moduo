@@ -80,6 +80,7 @@ function fakePorts() {
       calls.push(`close ${runId}`);
       return true;
     },
+    closeAll: async () => 0,
     onData: (cb) => {
       data = cb;
       return () => {};
@@ -90,6 +91,12 @@ function fakePorts() {
     },
   };
   const ports: WatchPorts = {
+    preflight: async () => {
+      calls.push("preflight");
+    },
+    terminalClosed: async (runId, device) => {
+      calls.push(`released ${runId} ${device}`);
+    },
     takeOver: async (runId, device) => {
       calls.push(`takeOver ${runId} ${device}`);
       return {
@@ -130,6 +137,7 @@ async function runHere() {
       takeOver: async () => {
         throw new Error("not here");
       },
+      terminalClosed: async () => {},
     },
     desktop: {
       start: async () => {},
@@ -181,8 +189,14 @@ describe("Watch and take over (AC25)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     await waitFor(() => expect(f.calls).toContain("open"));
-    // The op first, then the headless run stops, then the pty opens.
-    expect(f.calls.slice(0, 3)).toEqual([`takeOver ${RUN} ${DEVICE}`, `stop ${RUN}`, "open"]);
+    // A check that this computer can open it, then the op, then the headless
+    // run stops, then the pty opens.
+    expect(f.calls.slice(0, 4)).toEqual([
+      "preflight",
+      `takeOver ${RUN} ${DEVICE}`,
+      `stop ${RUN}`,
+      "open",
+    ]);
     expect(f.opened[0]).toEqual({
       runId: RUN,
       diId: CLAIM.diId,
@@ -200,9 +214,10 @@ describe("Watch and take over (AC25)", () => {
     term.t.input?.("hi\r");
     expect(f.calls).toContain(`write ${RUN} hi\r`);
 
-    // Closing the panel kills the session.
+    // Closing the panel kills the session and frees the thread.
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(f.calls).toContain(`close ${RUN}`));
+    expect(f.calls).toContain(`released ${RUN} ${DEVICE}`);
     expect(term.t.disposed).toBe(true);
     run.stopLines();
   });
@@ -223,6 +238,38 @@ describe("Watch and take over (AC25)", () => {
     expect(f.calls).not.toContain("open");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(f.calls).not.toContain(`close ${RUN}`);
+    expect(f.calls.some((c) => c.startsWith("released"))).toBe(false);
+  });
+
+  it("a computer that can't open the session never gives up the run", async () => {
+    await runHere();
+    const f = fakePorts();
+    f.ports.preflight = async () => {
+      throw new Error("This computer has no runner key for the D.I.");
+    };
+    const term = fakeTerminal();
+    render(<RunWatchLine messageId="msg-progress" ports={f.ports} createTerminal={term.create} />);
+    fireEvent.click(await screen.findByRole("button", { name: /watch/i }));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await screen.findByText("This computer has no runner key for the D.I.");
+    expect(f.calls.some((c) => c.startsWith("takeOver"))).toBe(false);
+    // Still watching: Take over is offered again.
+    screen.getByRole("button", { name: "Take over" });
+  });
+
+  it("the session ending frees the thread at once", async () => {
+    await runHere();
+    const f = fakePorts();
+    const term = fakeTerminal();
+    render(<RunWatchLine messageId="msg-progress" ports={f.ports} createTerminal={term.create} />);
+    fireEvent.click(await screen.findByRole("button", { name: /watch/i }));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    await waitFor(() => expect(f.calls).toContain("open"));
+    act(() => f.ptyExit());
+    await screen.findByText("The session has ended.");
+    expect(f.calls).toContain(`released ${RUN} ${DEVICE}`);
   });
 
   it("the store keeps a run from its start; an ended run offers no Watch", () => {

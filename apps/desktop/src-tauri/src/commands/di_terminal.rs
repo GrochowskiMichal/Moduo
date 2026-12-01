@@ -59,16 +59,36 @@ pub struct DiTerminalState {
     terms: Arc<Mutex<HashMap<String, ()>>>,
 }
 
-impl DiTerminalState {
-    /// The app quitting kills every taken-over session.
-    pub fn kill_all(&self) {
-        #[cfg(unix)]
-        if let Ok(mut m) = self.terms.lock() {
-            for (_, mut t) in m.drain() {
-                let _ = t.child.kill();
-                let _ = std::fs::remove_file(&t.config);
+#[cfg(unix)]
+impl Term {
+    /// Kills the session's whole process group (it leads one: `setsid`), so
+    /// nothing it started keeps the terminal open, and removes its config.
+    fn kill(&mut self) {
+        if let Ok(pid) = libc::pid_t::try_from(self.child.id()) {
+            // SAFETY: signals the process group this session leads.
+            unsafe {
+                libc::killpg(pid, libc::SIGKILL);
             }
         }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_file(&self.config);
+    }
+}
+
+impl DiTerminalState {
+    /// The app quitting, or the webview starting again, kills every
+    /// taken-over session. Returns how many there were.
+    pub fn kill_all(&self) -> usize {
+        #[cfg(unix)]
+        if let Ok(mut m) = self.terms.lock() {
+            let n = m.len();
+            for (_, mut t) in m.drain() {
+                t.kill();
+            }
+            return n;
+        }
+        0
     }
 }
 
@@ -115,16 +135,10 @@ pub fn validate(req: &TerminalRequest) -> Result<(), String> {
     if !uuid(&req.run_id) || !uuid(&req.di_id) || !uuid(&req.wake_id) {
         return Err("The run, D.I. and wake ids must be UUIDs.".into());
     }
-    let ok = !req.session_id.is_empty()
-        && req.session_id.len() <= 100
-        && req
-            .session_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if !ok {
+    if !super::di_runner::is_session_id(&req.session_id) {
         return Err("That isn't a session id.".into());
     }
-    Ok(())
+    super::di_runner::validate_claude_path(req.claude_path.as_deref()).map(|_| ())
 }
 
 #[cfg(unix)]
@@ -151,9 +165,6 @@ pub fn di_terminal_open<R: Runtime>(
 ) -> Result<(), String> {
     use base64::Engine;
     use std::io::Read;
-    use std::os::fd::{AsRawFd, FromRawFd};
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
 
     use super::di_runner;
 
@@ -166,6 +177,7 @@ pub fn di_terminal_open<R: Runtime>(
     {
         return Err("That session is already open.".into());
     }
+    let bin = di_runner::validate_claude_path(req.claude_path.as_deref())?;
     let key = crate::keychain::get_secret_strict(
         di_runner::KEYCHAIN_SERVICE,
         &di_runner::keychain_account(&req.di_id),
@@ -188,72 +200,38 @@ pub fn di_terminal_open<R: Runtime>(
         &di_runner::mcp_config(&mcp_url, &key, &req.wake_id).to_string(),
     )
     .map_err(|e| format!("Couldn't write the connector config: {e}"))?;
-
-    let (cols, rows) = clamp_size(req.cols, req.rows);
-    let mut master_fd: libc::c_int = -1;
-    let mut slave_fd: libc::c_int = -1;
-    let mut ws = libc::winsize {
-        ws_row: rows,
-        ws_col: cols,
-        ws_xpixel: 0,
-        ws_ypixel: 0,
-    };
-    // SAFETY: openpty writes two fds into valid pointers; the winsize is read only.
-    let rc = unsafe {
-        libc::openpty(
-            &mut master_fd,
-            &mut slave_fd,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            &mut ws,
-        )
-    };
-    if rc != 0 {
-        let _ = std::fs::remove_file(&config);
-        return Err("Couldn't open a terminal.".into());
-    }
-    // SAFETY: openpty returned these fds and nothing else owns them.
-    let master = unsafe { std::fs::File::from_raw_fd(master_fd) };
-    let slave = unsafe { std::fs::File::from_raw_fd(slave_fd) };
-
-    let bin = di_runner::validate_claude_path(req.claude_path.as_deref())?;
-    let mut cmd = Command::new(bin);
-    cmd.args(take_over_args(&req.session_id, &config, folder.as_deref()))
-        .env("TERM", "xterm-256color")
-        .stdin(Stdio::from(slave.try_clone().map_err(|e| e.to_string())?))
-        .stdout(Stdio::from(slave.try_clone().map_err(|e| e.to_string())?))
-        .stderr(Stdio::from(slave));
-    cmd.current_dir(folder.clone().unwrap_or_else(std::env::temp_dir));
-    // SAFETY: only async-signal-safe calls between fork and exec.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(std::io::Error::last_os_error());
-            }
-            libc::ioctl(0, libc::TIOCSCTTY as _, 0);
-            Ok(())
-        });
-    }
-    let child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(_) => {
+    // From here every failure removes the config (it holds the runner key).
+    let started = spawn_in_pty(&bin, &req, &config, folder);
+    let (master, child) = match started {
+        Ok(s) => s,
+        Err(e) => {
             let _ = std::fs::remove_file(&config);
-            return Err("Claude Code isn't installed on this computer.".into());
+            return Err(e);
         }
     };
-    drop(cmd);
-
-    let mut reader = master.try_clone().map_err(|e| e.to_string())?;
-    let master_raw = master.as_raw_fd();
-    state.terms.lock().map_err(|e| e.to_string())?.insert(
-        req.run_id.clone(),
-        Term {
-            master,
-            child,
-            config: config.clone(),
-        },
-    );
-    let _ = master_raw;
+    let mut reader = match master.try_clone() {
+        Ok(r) => r,
+        Err(e) => {
+            let mut t = Term {
+                master,
+                child,
+                config,
+            };
+            t.kill();
+            return Err(e.to_string());
+        }
+    };
+    {
+        let mut terms = state.terms.lock().map_err(|e| e.to_string())?;
+        terms.insert(
+            req.run_id.clone(),
+            Term {
+                master,
+                child,
+                config: config.clone(),
+            },
+        );
+    }
 
     let terms = state.terms.clone();
     let run_id = req.run_id.clone();
@@ -284,6 +262,88 @@ pub fn di_terminal_open<R: Runtime>(
         let _ = app.emit(EXIT_EVENT, ExitPayload { run_id, code });
     });
     Ok(())
+}
+
+/// Marks a descriptor close-on-exec, so no other process the app starts
+/// inherits the terminal.
+#[cfg(unix)]
+fn cloexec(fd: libc::c_int) -> Result<(), String> {
+    // SAFETY: F_GETFD / F_SETFD on a descriptor this function's caller owns.
+    let ok = unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFD);
+        flags != -1 && libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) != -1
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err("Couldn't open a terminal.".into())
+    }
+}
+
+/// Opens a pty and starts `claude --resume` on it, in its own session and
+/// process group; returns the pty's master side and the child.
+#[cfg(unix)]
+fn spawn_in_pty(
+    bin: &std::path::Path,
+    req: &TerminalRequest,
+    config: &std::path::Path,
+    folder: Option<std::path::PathBuf>,
+) -> Result<(std::fs::File, std::process::Child), String> {
+    use std::os::fd::FromRawFd;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let (cols, rows) = clamp_size(req.cols, req.rows);
+    let mut master_fd: libc::c_int = -1;
+    let mut slave_fd: libc::c_int = -1;
+    let mut ws = libc::winsize {
+        ws_row: rows,
+        ws_col: cols,
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    // SAFETY: openpty writes two fds into valid pointers; the winsize is read only.
+    let rc = unsafe {
+        libc::openpty(
+            &mut master_fd,
+            &mut slave_fd,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut ws,
+        )
+    };
+    if rc != 0 {
+        return Err("Couldn't open a terminal.".into());
+    }
+    // SAFETY: openpty returned these fds and nothing else owns them.
+    let master = unsafe { std::fs::File::from_raw_fd(master_fd) };
+    let slave = unsafe { std::fs::File::from_raw_fd(slave_fd) };
+    cloexec(master_fd)?;
+    cloexec(slave_fd)?;
+
+    let stdin = slave.try_clone().map_err(|e| e.to_string())?;
+    let stdout = slave.try_clone().map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(bin);
+    cmd.args(take_over_args(&req.session_id, config, folder.as_deref()))
+        .env("TERM", "xterm-256color")
+        .stdin(Stdio::from(stdin))
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(slave));
+    cmd.current_dir(folder.unwrap_or_else(std::env::temp_dir));
+    // SAFETY: only async-signal-safe calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            libc::ioctl(0, libc::TIOCSCTTY as _, 0);
+            Ok(())
+        });
+    }
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Couldn't start Claude Code: {e}"))?;
+    Ok((master, child))
 }
 
 #[cfg(not(unix))]
@@ -358,9 +418,7 @@ pub fn di_terminal_close(
             .remove(&run_id);
         Ok(match t {
             Some(mut t) => {
-                let _ = t.child.kill();
-                let _ = t.child.wait();
-                let _ = std::fs::remove_file(&t.config);
+                t.kill();
                 true
             }
             None => false,
@@ -371,6 +429,12 @@ pub fn di_terminal_close(
         let _ = (state, run_id);
         Ok(false)
     }
+}
+
+/// The webview started (again): sessions a reload left open are killed.
+#[tauri::command]
+pub fn di_terminal_close_all(state: State<'_, DiTerminalState>) -> usize {
+    state.kill_all()
 }
 
 #[cfg(test)]
@@ -418,6 +482,12 @@ mod tests {
         let mut r = req();
         r.session_id = "x; rm -rf /".into();
         assert!(validate(&r).is_err());
+        // Never a flag: `--resume` takes an optional value.
+        for flag in ["--dangerously-skip-permissions", "-p", "_x"] {
+            let mut r = req();
+            r.session_id = flag.into();
+            assert!(validate(&r).is_err(), "{flag}");
+        }
         let mut r = req();
         r.run_id = "nope".into();
         assert!(validate(&r).is_err());
@@ -442,6 +512,12 @@ mod tests {
         assert_eq!(rc, 0);
         let mut master = unsafe { std::fs::File::from_raw_fd(m) };
         let mut slave = unsafe { std::fs::File::from_raw_fd(s) };
+        cloexec(m).unwrap();
+        // SAFETY: reading the flags of an fd this test owns.
+        assert_ne!(
+            unsafe { libc::fcntl(m, libc::F_GETFD) } & libc::FD_CLOEXEC,
+            0
+        );
         master.write_all(b"hi\n").unwrap();
         let mut buf = [0u8; 16];
         let n = slave.read(&mut buf).unwrap();

@@ -190,6 +190,11 @@ export type AnwRunnerRuntime = {
    * device, an ended run, or a session that hasn't started.
    */
   takeOver(runId: string, device: string): Promise<RunTakeOver>;
+  /**
+   * The taken-over session's terminal closed (ANW-17, `anw_op_run_terminal_closed`):
+   * its thread takes wakes again.
+   */
+  terminalClosed(runId: string, device: string): Promise<void>;
 };
 
 /** What Take over hands the terminal (ANW-17). */
@@ -216,6 +221,8 @@ export type DiTerminalPort = {
   resize(runId: string, cols: number, rows: number): Promise<void>;
   /** Kills the session; false when it wasn't open. */
   close(runId: string): Promise<boolean>;
+  /** Kills every session (a reload left them open); how many there were. */
+  closeAll(): Promise<number>;
   /** The pty's bytes and its end, for every session; each returns its stop. */
   onData(cb: (runId: string, data: Uint8Array) => void): () => void;
   onExit(cb: (runId: string, code: number | null) => void): () => void;

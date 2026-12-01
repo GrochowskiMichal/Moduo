@@ -498,6 +498,7 @@ pub fn run() {
             commands::di_terminal::di_terminal_write,
             commands::di_terminal::di_terminal_resize,
             commands::di_terminal::di_terminal_close,
+            commands::di_terminal::di_terminal_close_all,
             commands::bundle::bundle_check,
             commands::bundle::bundle_apply,
             commands::auth::auth_set_cloud_session,

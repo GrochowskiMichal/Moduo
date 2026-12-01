@@ -464,6 +464,9 @@ export const webAnw: AnwRuntime = {
       const data = await runRpc(db().rpc("anw_op_run_line", { p_run_id: runId, p_device: device }));
       return typeof data === "string" ? data : null;
     },
+    async terminalClosed(runId, device) {
+      await runRpc(db().rpc("anw_op_run_terminal_closed", { p_run_id: runId, p_device: device }));
+    },
     async takeOver(runId, device) {
       const data = (await runRpc(
         db().rpc("anw_op_run_take_over", { p_run_id: runId, p_device: device }),

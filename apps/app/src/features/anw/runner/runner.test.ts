@@ -196,6 +196,7 @@ describe("runner loop", () => {
         return () => calls.push("unwatch");
       },
       runLine: async () => null,
+      terminalClosed: async () => {},
       takeOver: async () => {
         throw new Error("not in these tests");
       },

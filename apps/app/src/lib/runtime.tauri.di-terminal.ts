@@ -27,6 +27,7 @@ export function createTauriDiTerminal(
     write: (runId, data) => call<void>("di_terminal_write", { runId, data }),
     resize: (runId, cols, rows) => call<void>("di_terminal_resize", { runId, cols, rows }),
     close: (runId) => call<boolean>("di_terminal_close", { runId }),
+    closeAll: () => call<number>("di_terminal_close_all"),
     onData: (cb) =>
       subscribe<{ runId: string; data: string }>(on, "di-terminal://data", (p) =>
         cb(p.runId, fromBase64(p.data)),
