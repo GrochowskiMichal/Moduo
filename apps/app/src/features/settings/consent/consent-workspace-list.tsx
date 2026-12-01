@@ -11,6 +11,7 @@ import { ChevronDown } from "lucide-react";
 import { useId } from "react";
 
 import { Checkbox } from "../../../components/ui/checkbox";
+import { fieldShellVariants } from "../../../components/ui/field-shell";
 import { SegmentedControl } from "../../../components/ui/segmented-control";
 import {
   Select,
@@ -88,7 +89,8 @@ export function ConsentWorkspaceList({
               data-locked={locked || undefined}
               className={cn(
                 "flex h-12 items-center gap-2.5 pr-2 pl-3 text-base",
-                locked ? "text-muted-foreground" : "text-foreground",
+                // K1: a row the app won't reach reads quiet, ticked ones full.
+                locked || !row.ticked ? "text-muted-foreground" : "text-foreground",
               )}
             >
               <Checkbox
@@ -113,7 +115,13 @@ export function ConsentWorkspaceList({
                 </span>
               </span>
               {locked ? null : kind === "view_only" ? (
-                <span className="shrink-0 px-2 text-sm text-muted-foreground">
+                // K5: the level, fixed, in the select's own shell without its chevron.
+                <span
+                  className={cn(
+                    fieldShellVariants({ variant: "filled" }),
+                    "flex h-(--ctrl-h-sm) w-fit min-w-0 shrink-0 items-center px-3 whitespace-nowrap text-muted-foreground",
+                  )}
+                >
                   {LEVEL_LABELS.view}
                 </span>
               ) : (
