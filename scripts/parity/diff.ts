@@ -69,21 +69,22 @@ export type Budget = {
 };
 
 /**
- * The engine noise floor, measured by `bun run parity --calibrate` (2026-11-30): the gallery's
- * text sheet (every type role) drawn by the native app (CoreText/Metal) and by Chromium (Skia)
- * at the same places, with the same Geist files, differs after antialias detection by this much.
+ * The engine noise floor, measured by `bun run parity --calibrate` (re-measured 2026-12-01, NV-5,
+ * once both apps drew the same @fontsource Geist files): the gallery's text sheet (every type
+ * role) drawn by the native app (CoreText/Metal) and by Chromium (Skia) at the same places
+ * differs after antialias detection by this much.
  */
-export const NOISE = { ratio: 0.0044, tile: 0.0388, run: 13 };
+export const NOISE = { ratio: 0.0026, tile: 0.0342, run: 12.5 };
 
 /**
- * The budget: the floor plus a margin. A 1 px shift of a 24 px control leaves 24 px edge lines
- * (over `run`) and fills 4.7% of the 32 px window around it; glyph noise draws lines of at most
- * 13 px, fills at most 3.9% of a window and 0.44% of a text-dense block.
+ * The budget: the floor plus a margin of about 1.5×. A 1 px shift of a 24 px control leaves
+ * 24 px edge lines (over `run`) and fills 4.7% of the 32 px window around it; glyph noise draws
+ * lines of at most 12.5 px, fills at most 3.4% of a window and 0.26% of a text-dense block.
  */
 export const BUDGET: Budget = {
   threshold: 0.1,
-  ratio: 0.01,
-  tile: 0.06,
+  ratio: 0.004,
+  tile: 0.05,
   window: 32,
   stride: 8,
   run: 18,
