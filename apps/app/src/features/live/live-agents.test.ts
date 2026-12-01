@@ -58,10 +58,7 @@ describe("liveAgents (AC2, DI21 a)", () => {
 
     // Grouped Needs you, Failed, Ready, Working; one row per session.
     expect(live.groups.map((g) => g.state)).toEqual(["needs_you", "failed", "ready", "working"]);
-    expect(live.groups[0].rows.map((r) => r.taskTitle)).toEqual([
-      "Ship the brief",
-      "Write tests",
-    ]);
+    expect(live.groups[0].rows.map((r) => r.taskTitle)).toEqual(["Ship the brief", "Write tests"]);
     expect(live.groups[0].rows[1]).toMatchObject({
       taskId: "t-open",
       agent: "Claude",

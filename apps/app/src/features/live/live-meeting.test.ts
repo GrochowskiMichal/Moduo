@@ -105,8 +105,32 @@ describe("liveMeeting (AC3, DI8, audit A3)", () => {
     for (const e of never) expect(title([e], now)).toBeNull();
 
     // Solo with a meeting link counts: a stored link, or one in the place or the notes.
-    expect(title([ev({ from: at(10, 0), to: at(10, 30), attendees: [], conferenceUrl: "https://meet.google.com/abc-defg-hij" })], now)).toBe("Standup");
-    expect(title([ev({ from: at(10, 0), to: at(10, 30), attendees: [], description: "Join https://zoom.us/j/123" })], now)).toBe("Standup");
+    expect(
+      title(
+        [
+          ev({
+            from: at(10, 0),
+            to: at(10, 30),
+            attendees: [],
+            conferenceUrl: "https://meet.google.com/abc-defg-hij",
+          }),
+        ],
+        now,
+      ),
+    ).toBe("Standup");
+    expect(
+      title(
+        [
+          ev({
+            from: at(10, 0),
+            to: at(10, 30),
+            attendees: [],
+            description: "Join https://zoom.us/j/123",
+          }),
+        ],
+        now,
+      ),
+    ).toBe("Standup");
 
     // Further ahead than 10 minutes: not yet; exactly 10: yes.
     expect(title([ev({ from: at(10, 3), to: at(10, 30) })], now)).toBeNull();
@@ -236,9 +260,7 @@ describe("the Meeting capsule's words (AC2, AC3)", () => {
     expect(meetingCapsule({ ...meeting, nowMs: at(10, 30) })).toBeNull();
 
     // An untitled one still reads.
-    expect(meetingCapsule({ ...meeting, title: "  ", nowMs: at(9, 52) })?.label).toBe(
-      "A meeting",
-    );
+    expect(meetingCapsule({ ...meeting, title: "  ", nowMs: at(9, 52) })?.label).toBe("A meeting");
 
     // The card: the title, then when.
     expect(meetingCard({ ...meeting, nowMs: at(9, 52) }, clock)).toEqual({

@@ -206,9 +206,7 @@ describe("Agents words (AC2, DI21 a)", () => {
       dot: false,
       spoken: "Agents, 4 working",
     });
-    expect(agentsCapsule({ needsYou: 0, failed: 2, ready: 0, working: 0 })?.label).toBe(
-      "2 failed",
-    );
+    expect(agentsCapsule({ needsYou: 0, failed: 2, ready: 0, working: 0 })?.label).toBe("2 failed");
     // None reporting: no capsule.
     expect(agentsCapsule({ needsYou: 0, failed: 0, ready: 0, working: 0 })).toBeNull();
     expect(JSON.stringify(agentsCapsule(all))).not.toContain("·");
