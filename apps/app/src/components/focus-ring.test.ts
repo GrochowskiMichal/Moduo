@@ -21,12 +21,12 @@ async function sourceFiles(dir: string): Promise<string[]> {
 }
 
 describe("focus ring (TH-2)", () => {
-  it("draws the ring at full strength: no ring-ring/<opacity> anywhere", async () => {
+  it("draws the ring at full strength: no ring-ring/<opacity> anywhere, in any form", async () => {
     const hits: string[] = [];
     for (const file of await sourceFiles("src")) {
       const lines = (await fs.readFile(path.join(ROOT, file), "utf8")).split("\n");
       lines.forEach((line, i) => {
-        if (/\bring-ring\/\d/.test(line)) hits.push(`${file}:${i + 1}`);
+        if (/\bring-ring\//.test(line)) hits.push(`${file}:${i + 1}`);
       });
     }
     expect(hits).toEqual([]);

@@ -388,7 +388,14 @@ export const ACCENT_STEPS = {
   light: { hover: -0.05, active: 0.06 },
 } as const satisfies Record<ThemeMode, { hover: number; active: number }>;
 
-function stepChromaFactor(mode: ThemeMode, dl: number): number {
+/**
+ * The chroma factor a step allows: the lowest, over every hue (0.25° apart),
+ * of the gamut's room at the moved lightness over the accent's chroma, floored
+ * to 3 decimals. theme-model.test.ts recomputes ACCENT_STEP_CHROMA with this,
+ * so the constants below can't drift; they are written out so importing the
+ * model (TH-4's pre-paint) doesn't pay for the search.
+ */
+export function stepChromaFactor(mode: ThemeMode, dl: number): number {
   let k = 1;
   for (let h = 0; h < 360; h += 0.25) {
     const l = accentLightness(mode, h);
@@ -398,16 +405,10 @@ function stepChromaFactor(mode: ThemeMode, dl: number): number {
   return Math.floor(k * 1000) / 1000;
 }
 
-/** The chroma factor of each step (computed once from the model). */
+/** The chroma factor of each step: `stepChromaFactor(mode, ACCENT_STEPS[mode][step])`. */
 export const ACCENT_STEP_CHROMA: Record<ThemeMode, { hover: number; active: number }> = {
-  dark: {
-    hover: stepChromaFactor("dark", ACCENT_STEPS.dark.hover),
-    active: stepChromaFactor("dark", ACCENT_STEPS.dark.active),
-  },
-  light: {
-    hover: stepChromaFactor("light", ACCENT_STEPS.light.hover),
-    active: stepChromaFactor("light", ACCENT_STEPS.light.active),
-  },
+  dark: { hover: 0.775, active: 0.914 },
+  light: { hover: 0.906, active: 1 },
 };
 
 /** An accent's fill, button text, hover and pressed colours for a surface type. */
@@ -452,7 +453,11 @@ export type AccentRootProperty = (typeof ACCENT_ROOT_PROPERTIES)[number];
  * text are composed from these. TH-4's `applyAppearance` sets them on `<html>`
  * for `data-accent="custom"` (CSS can't search the sRGB gamut), and must set
  * them again when the surface type flips (dark ↔ Light), since lightness and
- * chroma depend on it. The preset blocks in tokens.css carry exactly these
+ * chroma depend on it, and must REMOVE them when leaving Custom: inline
+ * properties on <html> outrank every preset block. A preview that shows
+ * another surface type than its page (TH-5 swatches) sets these four inline
+ * too: the Light preset blocks' descendant forms also reach a dark scope
+ * nested in a Light page. The preset blocks in tokens.css carry exactly these
  * values for their hues.
  */
 export function accentProperties(

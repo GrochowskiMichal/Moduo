@@ -91,11 +91,11 @@
   --teal-hover:  oklch(0.77 0.13 200);
   --teal-active: oklch(0.66 0.13 200);
 
-  /* The email palette mirrors these (supabase/functions/_shared/email). */
+  /* Mono greys. Not the accent either (§4b); the email palette mirrors
+     --mono-base (supabase/functions/_shared/email/palette.ts). */
   --mono-base:   oklch(0.95 0 0);
   --mono-hover:  oklch(1.00 0 0);
   --mono-active: oklch(0.88 0 0);
-
 
   /* Status colors — fixed, not user-customizable.
      Distinct from accents so a green accent never reads as success. */

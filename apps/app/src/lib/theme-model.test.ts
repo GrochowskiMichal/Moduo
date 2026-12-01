@@ -13,6 +13,8 @@ import {
   ACCENT_PRESET_IDS,
   ACCENT_PRESETS,
   ACCENT_ROOT_PROPERTIES,
+  ACCENT_STEP_CHROMA,
+  ACCENT_STEPS,
   accentLightness,
   accentProperties,
   contrastRatio,
@@ -26,6 +28,7 @@ import {
   resolveAccent,
   resolveSurface,
   roleChroma,
+  stepChromaFactor,
   SURFACES,
   sweep,
   themeTokensCss,
@@ -416,6 +419,16 @@ describe("accent model (TH-2)", () => {
           active: true,
         });
       }
+    }
+  });
+
+  it("the hover and pressed chroma factors are the ones the model's search finds", () => {
+    for (const mode of ["dark", "light"] as const) {
+      expect({
+        mode,
+        hover: stepChromaFactor(mode, ACCENT_STEPS[mode].hover),
+        active: stepChromaFactor(mode, ACCENT_STEPS[mode].active),
+      }).toEqual({ mode, ...ACCENT_STEP_CHROMA[mode] });
     }
   });
 
