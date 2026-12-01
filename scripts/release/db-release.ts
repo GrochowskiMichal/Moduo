@@ -18,10 +18,12 @@
 //   bun scripts/release/db-release.ts plan --base <ref> --head <ref>    read-only, no Supabase
 //   bun scripts/release/db-release.ts apply --base <ref> --head <ref>   GitHub Actions only
 //
-// `apply` needs SUPABASE_ACCESS_TOKEN (it must be able to write the database and deploy functions)
-// and the Supabase CLI 3 on PATH. Every prod call names the project with --remote=<ref>: CLI 3
-// sends an unmarked db command to the local stack, and with an explicit ref it mints a temporary
-// login role for the push (SUPABASE_DB_PASSWORD is ignored). Exit 0: done. 1: failed (the message names each mismatch). 2: usage.
+// `apply` needs SUPABASE_ACCESS_TOKEN (it reads history and deploys functions through the API) and
+// SUPABASE_DB_URL, the project's session pooler URL (port 5432), and the Supabase CLI 3 on PATH.
+// Reads and deploys name the project with --remote=<ref> (CLI 3 sends an unmarked db command to
+// the local stack). The push goes through the pooler: the direct connection is IPv6 only and
+// GitHub's runners are IPv4 only (v1.9.0 failed on it). The URL's password is never logged.
+// Exit 0: done. 1: failed (the message names each mismatch). 2: usage.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -231,6 +233,34 @@ export function redactRowValues(text: string): string {
     .join("\n");
 }
 
+/** `text` with the password of any Postgres URL in it replaced: Actions logs here are public. */
+export function redactDbPassword(text: string): string {
+  return text.replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)[^@\s]+@/g, "$1***@");
+}
+
+/**
+ * Why `url` can't carry the push, or undefined when it can: it must be `ref`'s session pooler
+ * (IPv4, port 5432; transaction mode can't run migrations), with a password. Never echoes `url`.
+ */
+export function poolerUrlProblem(url: string, ref: string): string | undefined {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return "SUPABASE_DB_URL is not a URL";
+  }
+  if (u.protocol !== "postgresql:" && u.protocol !== "postgres:")
+    return "SUPABASE_DB_URL must be a postgresql:// URL";
+  if (!u.hostname.endsWith(".pooler.supabase.com"))
+    return "SUPABASE_DB_URL must be the session pooler (…pooler.supabase.com): the direct connection is IPv6 only";
+  if (u.port !== "5432")
+    return "SUPABASE_DB_URL must use the session pooler's port 5432 (transaction mode, 6543, can't run migrations)";
+  if (decodeURIComponent(u.username) !== `postgres.${ref}`)
+    return `SUPABASE_DB_URL must sign in as postgres.${ref} (this project)`;
+  if (!u.password) return "SUPABASE_DB_URL has no password";
+  return undefined;
+}
+
 /** How `now` differs from `was`, one line per version recorded, renamed or missing. */
 function historyChanges(was: ProdRow[], now: ProdRow[]): string[] {
   if (fingerprint(was) === fingerprint(now)) return [];
@@ -272,6 +302,8 @@ export type ReleaseInput = {
   /** supabase/config.toml, for the deploy flags. */
   configToml: string;
   ref: string;
+  /** The session pooler URL the push goes through; without it the push names `ref`. */
+  dbUrl?: string;
   /** The folder prepareScratch filled; db push runs with it as --workdir. */
   scratch: string;
   /** The repo root; every other call runs from it. */
@@ -288,11 +320,11 @@ export async function runRelease(
 ): Promise<{ applied: string[]; deployed: string[] }> {
   const remote = `--remote=${o.ref}`;
   const run = async (args: string[]) => {
-    o.log(`→ supabase ${args.join(" ")}`);
+    o.log(redactDbPassword(`→ supabase ${args.join(" ")}`));
     const r = await o.cli(args, { cwd: o.root });
     if (r.code !== 0)
       throw new Error(
-        `supabase ${args.slice(0, 2).join(" ")} failed (exit ${r.code}): ${redactRowValues((r.stderr || r.stdout).trim())}`,
+        `supabase ${args.slice(0, 2).join(" ")} failed (exit ${r.code}): ${redactDbPassword(redactRowValues((r.stderr || r.stdout).trim()))}`,
       );
     return r;
   };
@@ -301,7 +333,8 @@ export async function runRelease(
       (await run(["db", "query", remote, "--read-only", "--output-format", "json", HISTORY_SQL]))
         .stdout,
     );
-  const push = ["db", "push", remote, "--include-all", "--skip-vault", "--workdir", o.scratch];
+  const pushTarget = o.dbUrl ? `--remote=${o.dbUrl}` : remote;
+  const push = ["db", "push", pushTarget, "--include-all", "--skip-vault", "--workdir", o.scratch];
   // Every function is pinned before anything is written.
   const deploys = o.functions.map((name) => ({
     name,
@@ -404,6 +437,11 @@ const realCli: Cli = async (args, opts) => {
 
 async function apply(base: string, head: string): Promise<void> {
   if (!process.env.SUPABASE_ACCESS_TOKEN) throw new Error("SUPABASE_ACCESS_TOKEN is not set");
+  const dbUrl = process.env.SUPABASE_DB_URL ?? "";
+  const problem = dbUrl
+    ? poolerUrlProblem(dbUrl, PROD_REF)
+    : "SUPABASE_DB_URL is not set (the session pooler URL, in supabase-production)";
+  if (problem) throw new Error(problem);
   const plan = planRelease(base, head);
   const repo = fs
     .readdirSync(path.join(ROOT, "supabase/migrations"))
@@ -417,6 +455,7 @@ async function apply(base: string, head: string): Promise<void> {
       repo,
       configToml: fs.readFileSync(path.join(ROOT, "supabase/config.toml"), "utf8"),
       ref: PROD_REF,
+      dbUrl,
       scratch,
       root: ROOT,
       functions: plan.functions,

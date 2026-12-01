@@ -157,10 +157,12 @@ jobs:
           version: 3.4.0
 
       - name: Apply migrations and deploy functions
-        # The token, here alone: with --remote=<ref> the CLI mints a temporary login role for the
-        # push and ignores SUPABASE_DB_PASSWORD, so no database password is stored.
+        # Both secrets, here alone. The token reads history and deploys functions through the API.
+        # The push goes through SUPABASE_DB_URL, the session pooler (IPv4, port 5432): the direct
+        # connection is IPv6 only and GitHub's runners are IPv4 only, which failed v1.9.0.
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           BASE: ${{ needs.resolve.outputs.base }}
           SHA: ${{ needs.resolve.outputs.sha }}
         run: bun scripts/release/db-release.ts apply --base "$BASE" --head "$SHA"
