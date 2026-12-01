@@ -19,8 +19,8 @@
  * GOOGLE_CALENDAR_WEB_CLIENT_ID / GOOGLE_CALENDAR_WEB_CLIENT_SECRET are the
  * Web application OAuth client (the Desktop client cannot register this
  * function's URL as a redirect). MODUO_TOKEN_ENCRYPTION_SECRET matches the
- * desktop uploader and signs `state`. Refresh of a desktop-issued token stays
- * on the desktop client inside booking-public.
+ * desktop uploader and signs `state`. A desktop-issued token is refreshed on
+ * the server too (`_shared/google-token.ts` `refreshAny`).
  */
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno";

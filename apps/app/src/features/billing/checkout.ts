@@ -62,15 +62,21 @@ export async function extendTrialIfEligible(accessToken: string | null): Promise
   }
 }
 
-/** First sign-in starts the no-card Pro trial. Idempotent server-side; founders are skipped. */
-export async function ensureTrial(accessToken: string | null): Promise<void> {
-  if (!accessToken) return;
+/**
+ * First sign-in starts the no-card Pro trial. Idempotent server-side; founders are skipped.
+ * Returns whether the server took the request (any 2xx, `started: false` included).
+ */
+export async function ensureTrial(accessToken: string | null): Promise<boolean> {
+  if (!accessToken) return false;
+  let ok = false;
   try {
-    await fetch(`${SUPABASE_URL}/functions/v1/start-trial`, {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/start-trial`, {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+    ok = res.ok;
   } catch (err) {
     console.warn("[billing] start-trial failed (non-fatal):", err);
   }
+  return ok;
 }

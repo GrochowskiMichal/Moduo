@@ -17,6 +17,13 @@ export const CHAT_MESSAGE_COLUMN_LIST = [
   "author_label",
   // CV-21: the key a post went through (its creator is author_id).
   "api_key_id",
+  // ANW-3: the D.I. a post went through a bound key as (its name is author_label).
+  "di_id",
+  // ANW-7: a D.I.'s typed message (its tag), the item its thread is about and the D.I. it addresses.
+  "di_act",
+  "topic_type",
+  "topic_id",
+  "addressed_di",
   "body",
   "mentioned_user_ids",
   "mentioned_team_ids",

@@ -141,7 +141,7 @@ describe("tasks_skip_occurrence computes in the zone of the person it repeats fo
           { user_id: BEA, time_zone: "Pacific/Auckland" },
         ],
       },
-      { share_visible_ids: () => [TASK] },
+      { share_visible_ids: () => [TASK], perm_can_see_entity: () => true },
     );
     // Dec 15, 10:00 in Auckland.
     rs.useFakeTimers();
@@ -169,7 +169,7 @@ describe("tasks_skip_occurrence computes in the zone of the person it repeats fo
     };
     const { ctx, rpcCalls } = fakeCtx(
       { tasks: [task], user_preferences: [{ user_id: ME, time_zone: "America/Los_Angeles" }] },
-      { share_visible_ids: () => [TASK], tasks_op_skip_occurrence: () => [task] },
+      { share_visible_ids: () => [TASK], perm_can_see_entity: () => true, tasks_op_skip_occurrence: () => [task] },
     );
     rs.useFakeTimers();
     rs.setSystemTime(new Date("2026-12-15T03:00:00Z"));

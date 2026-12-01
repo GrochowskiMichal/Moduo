@@ -1,4 +1,5 @@
 import { Apple, MonitorDown, RefreshCw } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
@@ -11,18 +12,68 @@ import {
   ABOUT_RUNTIME_LINE,
   ABOUT_STORAGE_LINE,
   ABOUT_TAGLINE,
+  aboutVersionLines,
+  APP_BUILD,
+  APP_VERSION,
   DESKTOP_CHANNEL,
   desktopDownloads,
   IS_DESKTOP,
-  versionLabel,
 } from "../about";
 import { SettingsSectionShell } from "./section-shell";
+
+/** The native shell's version on desktop (it can trail the UI's once bundles apply); else null. */
+function useShellVersion(): string | null {
+  const [shell, setShell] = useState<string | null>(null);
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+    let cancelled = false;
+    void import("@tauri-apps/api/app")
+      .then(({ getVersion }) => getVersion())
+      .then((version) => {
+        if (!cancelled) setShell(version);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return shell;
+}
+
+/** About's version labels: fixed chrome, written out so the small-caps check can read them. */
+function VersionLabel({ label, className }: { label: string; className?: string }) {
+  if (label === "App") {
+    return (
+      <Eyebrow as="dt" className={className}>
+        App
+      </Eyebrow>
+    );
+  }
+  if (label === "UI") {
+    return (
+      <Eyebrow as="dt" className={className}>
+        UI
+      </Eyebrow>
+    );
+  }
+  return (
+    <Eyebrow as="dt" className={className}>
+      Version
+    </Eyebrow>
+  );
+}
 
 export function AboutSection() {
   const { runtime } = useAuth();
   // checkOnMount=false: auto-check happens at app launch via the top-level
   // mount in app-chrome; here the user explicitly presses "Check for updates".
   const { state: updaterState, check, downloadAndInstall, relaunch } = useUpdater(false);
+  const versionLines = aboutVersionLines({
+    desktop: IS_DESKTOP,
+    shell: useShellVersion(),
+    ui: APP_VERSION,
+    build: APP_BUILD,
+  });
 
   const openExternal = (href: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
     // Desktop must hand off to the system browser (a webview target=_blank
@@ -41,8 +92,12 @@ export function AboutSection() {
 
         <dl className="mt-5 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
-            <Eyebrow as="dt">Version</Eyebrow>
-            <dd className="mt-1 text-foreground">{versionLabel()}</dd>
+            {versionLines.map((line, index) => (
+              <Fragment key={line.label}>
+                <VersionLabel label={line.label} className={index > 0 ? "mt-3" : undefined} />
+                <dd className="mt-1 text-foreground">{line.value}</dd>
+              </Fragment>
+            ))}
 
             {IS_DESKTOP ? (
               <>

@@ -29,6 +29,11 @@ export type WorkspaceApiKey = {
   oauthClientDomain: string | null;
   /** That address's scheme ("https", or an app's own); null for a key or a connection made before it was stored. */
   oauthClientScheme: string | null;
+  /**
+   * ANW-3: the D.I. the key acts as ("Acts as D.I. Mike"); null when it acts
+   * as its creator, or on a backend without the column yet.
+   */
+  diId?: string | null;
 };
 
 /**
@@ -177,6 +182,8 @@ export type WorkspaceRuntime = {
     scopes: Record<string, string>;
     /** Days until the key expires; omitted or null = never. */
     expiresInDays?: number | null;
+    /** ANW-3: bind it to my D.I.; sent as `p_di_id` only when set. */
+    diId?: string | null;
   }): Promise<WorkspaceApiKey & { secret: string }>;
   /**
    * Change a live key's per-module scopes without rotating its secret;
@@ -214,6 +221,8 @@ export type WorkspaceRuntime = {
     includePrivateChat: boolean;
     /** The person's other connections to the same app to end with this approve. */
     replaceIds?: string[];
+    /** ANW-3: bind the connection to my D.I.; sent as `p_di_id` only when set. */
+    diId?: string | null;
   }): Promise<{ id: string; created: boolean; movedFrom: string | null; replaced: string[] }>;
   /** Supabase's approve; resolves to the URL that returns to the app with its code. */
   approveOAuthRequest(authorizationId: string): Promise<string>;

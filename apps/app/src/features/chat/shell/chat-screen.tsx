@@ -19,6 +19,7 @@ import { type PanelItem, RightPanel, usePanelStack } from "@/components/app/righ
 import { onSearchRequest } from "@/components/app/search-events";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useAnw } from "@/features/anw/use-anw";
 import { dragHasFiles, filesFromDataTransfer } from "@/features/attachments/files";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "@/features/layout/panel-events";
 import { dispatchOpenSettings } from "@/features/settings/settings-events";
@@ -99,6 +100,7 @@ import { MadeFromScope, useMadeFrom } from "../stream/made-from";
 import { MessageStream, type MessageStreamHandle } from "../stream/message-stream";
 import { authorName, viaKey } from "../stream/rows";
 import { readThroughHidden, wrappedReplyIds } from "../timeline";
+import { hideAnwRoom } from "./anw-room";
 import { BrowseChannels } from "./browse-channels";
 import { ChatSidebar, useCollapsedSections } from "./chat-sidebar";
 import { composerLine, newestPost } from "./composer-state";
@@ -232,7 +234,10 @@ export function ChatScreen({
 }: ChatScreenProps) {
   const selfId = userId ?? "";
   const store = useChatStore(runtime, userId, workspaceId);
-  const snap = useChatSnapshot(store);
+  const rawSnap = useChatSnapshot(store);
+  // ANW-7: the D.I. channel is hidden while ANW is off.
+  const anwOn = useAnw().enabled;
+  const snap = useMemo(() => hideAnwRoom(rawSnap, anwOn), [rawSnap, anwOn]);
   const ready = snap.status === "ready";
   const presence = useChatPresence(workspaceId, userId, ready);
   const typingStore = useMemo(

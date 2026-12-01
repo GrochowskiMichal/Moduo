@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { type ChainEntry, excerptOf } from "../chains";
 import type { ChatMessage, ChatPerson } from "../model";
-import { firstName } from "../stream/rows";
+import { authorName, firstName, viaDi } from "../stream/rows";
 
 type Common = {
   selfId: string;
@@ -40,7 +40,10 @@ export function ReplyChainsView({
   }
   const row = (e: ChainEntry) => {
     const root = e.root;
-    const author = firstName(root.authorId, selfId, personOf);
+    // A D.I.'s chain (ANW-3) reads as the D.I., never the person.
+    const author = viaDi(root)
+      ? authorName(root, undefined)
+      : firstName(root.authorId, selfId, personOf);
     const person = root.authorId ? personOf(root.authorId) : undefined;
     const settled = root.settledId ? rowById(root.settledId) : undefined;
     return (
@@ -60,6 +63,7 @@ export function ReplyChainsView({
             id={root.authorId ?? undefined}
             src={person?.avatarUrl}
             size="sm"
+            di={viaDi(root)}
             className="mt-px"
           />
           <span className="min-w-0">

@@ -539,6 +539,9 @@ export function CalendarRail({
  * clipping the first and last columns.
  */
 const MINI_MONTH = {
+  // The rail's first row: a full --row-h tall, so the month name sits on the
+  // line the centre's title shares (nav-layout call 12).
+  month_caption: "relative flex h-(--row-h) items-center justify-center",
   weekdays: "grid grid-cols-7 gap-0.5",
   weekday: "min-w-0 text-2xs font-normal text-muted-foreground",
   week: "mt-1 grid w-full grid-cols-7 gap-0.5",
