@@ -434,3 +434,35 @@ BEGIN
   PERFORM test.ok(v LIKE '42501 %', 'export: an outsider is refused', v);
 END;
 $$;
+
+-- Erasure keeps the trail without their name; the export never carries a trigger's path or token.
+SELECT test.person(n) FROM unnest(ARRAY['F', 'G']) AS n;
+INSERT INTO public.workspace_members (workspace_id, user_id, role)
+SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['F', 'G']) AS n
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+DO $$
+DECLARE
+  v_f uuid := test.di_holdings('F');
+  v_g uuid := test.di_holdings('G');
+  v text;
+BEGIN
+  INSERT INTO public.module_activity (id, workspace_id, module, entity_type, entity_id, op, actor_type, actor_id, actor_label, payload) VALUES
+    (test.id('AF1'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'di', v_f, 'D.I. F',
+     jsonb_build_object('di_person_id', test.id('F'))),
+    (test.id('AF2'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'user', test.id('O'), 'O',
+     jsonb_build_object('di_person_id', test.id('F'), 'proposed_by_label', 'D.I. F', 'proposal_id', test.id('PF'))),
+    (test.id('AF3'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'di', v_g, 'D.I. G · asked by F',
+     jsonb_build_object('di_person_id', test.id('G'), 'asked_by', jsonb_build_object('person_id', test.id('F'), 'label', 'F')));
+  PERFORM public.account_erase_workspace_data(test.id('F'), false);
+  v := (SELECT string_agg(coalesce(actor_label, '-') || '|' || (payload ? 'di_person_id')::text || '|'
+                          || (payload ? 'proposed_by_label')::text || '|' || (payload ? 'asked_by')::text, ' ' ORDER BY id::text = test.id('AF1')::text DESC, id::text = test.id('AF2')::text DESC)
+          FROM public.module_activity WHERE id IN (test.id('AF1'), test.id('AF2'), test.id('AF3')));
+  PERFORM test.ok(v = '-|false|false|false O|false|false|false D.I. G|true|false|false',
+    'AC20: erasure keeps the D.I. trail without their name, as actor, proposer or asker', v);
+
+  v := test.call('G', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok((v::jsonb #>> '{delegated_identities,0,cloud_trigger,host}') = 'api.anthropic.com'
+              AND position('ciphertext' IN v) = 0 AND position('/v1/x' IN v) = 0,
+    'export: a saved cloud trigger shows its host only, never its path or token', v);
+END;
+$$;

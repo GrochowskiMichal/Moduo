@@ -204,10 +204,30 @@ $n$  DELETE FROM public.search_recents x WHERE x.user_id = p_user;
          asked_by_di = CASE WHEN x.asked_by_di = ANY (v_anw_dis) THEN NULL ELSE x.asked_by_di END,
          messages = coalesce((SELECT jsonb_agg(CASE WHEN m ->> 'asked_by' = p_user::text
                                                       OR m ->> 'asked_by_di' = ANY (v_anw_dis::text[])
-                                                    THEN m - 'asked_by' - 'asked_by_di' ELSE m END ORDER BY ord)
+                                                    THEN m || '{"asked_by": null, "asked_by_di": null}'::jsonb
+                                                    ELSE m END ORDER BY ord)
                                 FROM jsonb_array_elements(x.messages) WITH ORDINALITY AS e(m, ord)), '[]'::jsonb)
-   WHERE (x.asked_by = p_user OR x.asked_by_di = ANY (v_anw_dis)) AND NOT (x.di_id = ANY (v_anw_dis));
+   WHERE (x.asked_by = p_user OR x.asked_by_di = ANY (v_anw_dis)
+          OR x.messages @> jsonb_build_array(jsonb_build_object('asked_by', p_user)))
+     AND NOT (x.di_id = ANY (v_anw_dis));
   DELETE FROM public.delegated_identities x WHERE x.id = ANY (v_anw_dis);
+  -- ANW-14: the trail keeps what their D.I.s did, without their name: a D.I.'s
+  -- rows lose "D.I. <name>" and the person id, an approval of its proposal
+  -- loses the proposer's label, and a run they asked for loses "asked by".
+  UPDATE public.module_activity a
+     SET actor_label = CASE
+           WHEN a.actor_type = 'di' AND a.actor_id = ANY (v_anw_dis) THEN NULL
+           WHEN a.payload -> 'asked_by' ->> 'person_id' = p_user::text
+             THEN nullif(split_part(a.actor_label, ' · asked by ', 1), '')
+           ELSE a.actor_label END,
+         payload = CASE WHEN a.payload ->> 'di_person_id' = p_user::text
+                        THEN a.payload - 'di_person_id' - 'proposed_by_label' ELSE a.payload END
+                   - CASE WHEN a.payload -> 'asked_by' ->> 'person_id' = p_user::text
+                          THEN 'asked_by' ELSE '' END
+   WHERE a.workspace_id <> ALL (v_owned)
+     AND ((a.actor_type = 'di' AND a.actor_id = ANY (v_anw_dis))
+          OR a.payload ->> 'di_person_id' = p_user::text
+          OR a.payload -> 'asked_by' ->> 'person_id' = p_user::text);
 $n$);
 
 REVOKE ALL ON FUNCTION public.account_erase_workspace_data(uuid, boolean) FROM PUBLIC, anon, authenticated;
