@@ -12,11 +12,7 @@ const scene = (id: string) => file.scenes.find((s) => s.id === id);
 
 describe("list parity", () => {
   it("each list scene judges the centre", () => {
-    for (const id of [
-      "inbox-list",
-      "project-list-grouped",
-      "my-tasks-folded",
-    ]) {
+    for (const id of ["inbox-list", "project-list-grouped", "my-tasks-folded"]) {
       expect(scene(id)?.layout).toBe("list");
       expect(scene(id)?.regions).toContain("centre");
     }

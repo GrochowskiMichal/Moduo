@@ -21,7 +21,9 @@ impl TaskList {
         }
         match self.place.as_str() {
             "all" => GroupBy::Bucket,
-            "inbox" | "mine" | "today" | "upcoming" => GroupBy::None,
+            // My tasks groups by status (`tasksDisplayDefaults`).
+            "mine" => GroupBy::Status,
+            "inbox" | "today" | "upcoming" => GroupBy::None,
             p if self.snapshot.sections.iter().any(|s| s.project_id == p) => GroupBy::Section,
             _ => GroupBy::None,
         }
@@ -64,6 +66,14 @@ impl TaskList {
             expanded: &self.expanded,
             open_backlogs: &self.open_backlogs,
             cursor: self.cursor.as_deref(),
+            // A project grouped by section (its default, sections or not) ends with "+ Add section".
+            add_section: self.can_edit
+                && moduo_tasks_core::display::is_project_scope(&self.place)
+                && (by == GroupBy::Section
+                    || (by == GroupBy::None
+                        && self.group_by.is_none()
+                        && !self.displays.contains_key(&self.place))),
+            completed: (self.hidden_done, self.done_shown),
         });
         self.items = Rc::new(items);
     }
@@ -75,16 +85,20 @@ impl TaskList {
             .any(|i| matches!(i, Item::Header { key: k, folded: true, .. } if k.as_ref() == key));
         let next = !folded;
         self.folds.insert(key.clone(), next);
-        if !next {
-            // Opening a group the cursor held open stays open; folding it lets the cursor go.
-        } else if self
-            .cursor
-            .as_deref()
-            .is_some_and(|c| self.group_of(c).as_deref() == Some(key.as_str()))
-        {
-            self.report(None, window, cx);
-        }
+        let lets_go = next
+            && self
+                .cursor
+                .as_deref()
+                .is_some_and(|c| self.group_of(c).as_deref() == Some(key.as_str()));
         self.relayout();
+        if lets_go {
+            // Folding the cursor's group hands the cursor to the first row still shown.
+            let first = self
+                .order()
+                .into_iter()
+                .find(|id| self.group_of(id).as_deref() != Some(key.as_str()));
+            self.report(first, window, cx);
+        }
         if let Some(f) = self.on_fold.clone() {
             window.defer(cx, move |w, cx| f(key, next, w, cx));
         }

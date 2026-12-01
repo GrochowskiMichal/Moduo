@@ -395,6 +395,8 @@ pub fn play(
             view,
         } => {
             let snap = frame.read(cx).snapshot();
+            // The web scene loads its place's URL fresh: no selection carried in from the start.
+            frame.update(cx, |f, cx| f.select(None, cx));
             if let Some(place) = place {
                 frame.update(cx, |f, cx| f.pick(place, cx));
             } else if let Some(name) = project {
@@ -415,6 +417,12 @@ pub fn play(
                 crate::tasks_places::open_view(&frame.downgrade(), &format!("view:{id}"), cx);
             } else {
                 return Err("a place step names a place, a project or a view".into());
+            }
+            // A fresh load lands on the first row.
+            let list = frame.read(cx).list().clone();
+            if list.read(cx).cursor().is_none() {
+                let first = list.read(cx).order().into_iter().next();
+                frame.update(cx, |f, cx| f.select(first, cx));
             }
             Ok(true)
         }

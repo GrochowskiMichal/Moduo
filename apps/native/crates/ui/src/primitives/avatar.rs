@@ -233,6 +233,9 @@ impl PersonAvatar {
 impl RenderOnce for PersonAvatar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let px = self.size.px(cx);
+        // `--radius-full` is 9999px; GPUI draws a radius past half the box square, and clips no
+        // child to a rounded parent, so the fill takes the clamped radius too.
+        let radius = theme::px(cx, Token::AvatarRadius).min(px / 2.);
         let base = div()
             .id(ElementId::Name(self.id.clone()))
             .test_support()
@@ -240,7 +243,7 @@ impl RenderOnce for PersonAvatar {
             .flex_none()
             .size(px)
             .overflow_hidden()
-            .rounded(theme::px(cx, Token::AvatarRadius));
+            .rounded(radius);
         let Some(name) = self.name else {
             return base
                 .border_1()
@@ -262,6 +265,7 @@ impl RenderOnce for PersonAvatar {
                 .flex()
                 .items_center()
                 .justify_center()
+                .rounded(radius)
                 .bg(label_fill(hue, cx))
                 .text_color(theme::color(cx, Token::Foreground)),
             Family::Sans,

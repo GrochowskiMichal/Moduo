@@ -168,6 +168,33 @@ pub fn companion_leading(size: Token, t: &Resolved) -> f32 {
     }
 }
 
+/// One `ch` (the advance of "0") of a face at a size token, as CSS measures it: the List's sized
+/// columns are so many `ch` wide.
+pub fn ch_px(window: &mut Window, family: Family, size: Token, cx: &App) -> f32 {
+    let t = crate::theme::tokens(cx);
+    let token = match family {
+        Family::Sans => Token::FontBody,
+        Family::Display => Token::FontDisplay,
+        Family::Mono => Token::FontMono,
+    };
+    let stack = t.fonts(token).unwrap_or_default();
+    let bundled = crate::fonts::FAMILIES;
+    let face = stack
+        .iter()
+        .find(|f| bundled.contains(f))
+        .unwrap_or(&bundled[0])
+        .to_string();
+    let px_size = gpui_kit::px(t.px(size).unwrap_or_default());
+    let mut style = window.text_style();
+    style.font_family = face.into();
+    style.font_size = px_size.into();
+    let run = style.to_run(1);
+    let line = window
+        .text_system()
+        .shape_line(SharedString::from("0"), px_size, &[run], None);
+    f32::from(line.width)
+}
+
 /// `tabular-nums`: figures on equal advances (a handle, a count).
 pub fn tabular<E: Styled>(element: E) -> E {
     element.font_features(gpui_kit::FontFeatures(std::sync::Arc::new(vec![(
@@ -192,11 +219,30 @@ pub fn snug<E: Styled>(element: E, cx: &App) -> E {
 /// header's Filter and Display words, NV-9). It never wraps or truncates: use a plain string for text that may.
 pub struct Label {
     text: SharedString,
+    truncate: bool,
+    exact: bool,
 }
 
 impl Label {
     pub fn new(text: impl Into<SharedString>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            truncate: false,
+            exact: false,
+        }
+    }
+
+    /// Lays out at the shaped width itself, unsnapped: a run of short marks (a row's counts) whose
+    /// rounding would add up across them.
+    pub fn exact(mut self) -> Self {
+        self.exact = true;
+        self
+    }
+
+    /// Gives way when its line is short of room, ending in "…" (a row's title, `truncate`).
+    pub fn truncate(mut self) -> Self {
+        self.truncate = true;
+        self
     }
 }
 
@@ -236,10 +282,22 @@ impl Element for Label {
         // The layout rounds a measured leaf up to a device pixel; Chromium's snapping lands nearer
         // the exact width, so hand it the nearest device pixel (the ink overhangs a fraction at most).
         let scale = window.scale_factor();
-        let width = Pixels::from((f32::from(line.width) * scale).round() / scale);
+        let width = if self.exact {
+            line.width
+        } else {
+            Pixels::from((f32::from(line.width) * scale).round() / scale)
+        };
         let size = size(width, line_height);
         let style = Style {
-            flex_shrink: 0.,
+            flex_shrink: if self.truncate { 1. } else { 0. },
+            min_size: gpui_kit::Size {
+                width: if self.truncate {
+                    gpui_kit::px(0.).into() // design-literal: min-w-0, so it gives way
+                } else {
+                    gpui_kit::Length::Auto
+                },
+                height: gpui_kit::Length::Auto,
+            },
             ..Style::default()
         };
         let _ = cx;
@@ -253,12 +311,32 @@ impl Element for Label {
         &mut self,
         _id: Option<&GlobalElementId>,
         _inspector_id: Option<&InspectorElementId>,
-        _bounds: Bounds<Pixels>,
+        bounds: Bounds<Pixels>,
         _request_layout: &mut Self::RequestLayoutState,
         window: &mut Window,
         _cx: &mut App,
     ) -> Self::PrepaintState {
-        Some(shape_label(&self.text, window))
+        let (line, line_height) = shape_label(&self.text, window);
+        // A device pixel of slack: the layout had the width rounded to one.
+        let slack = gpui_kit::px(0.5); // design-literal: the layout width was rounded to a pixel
+        if !self.truncate || line.width <= bounds.size.width + slack {
+            return Some((line, line_height));
+        }
+        let style = window.text_style();
+        let font_size = style.font_size.to_pixels(window.rem_size());
+        let runs = [style.to_run(self.text.len())];
+        let mut wrapper = window.text_system().line_wrapper(style.font(), font_size);
+        let (text, runs) = wrapper.truncate_line(
+            self.text.clone(),
+            bounds.size.width,
+            "…",
+            &runs,
+            gpui_kit::TruncateFrom::End,
+        );
+        let line = window
+            .text_system()
+            .shape_line(text, font_size, &runs, None);
+        Some((line, line_height))
     }
 
     fn paint(
