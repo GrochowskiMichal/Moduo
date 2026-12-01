@@ -11,13 +11,13 @@
  *                                     (default: neutral; custom reads --tint-h/--tint-c)
  *   data-contrast=standard|high       (default: standard)
  *   data-theme=dark|light             (kept, derived from the surface; legacy bridge)
- *   data-shade=black|warm|cool|slate|plum|forest   (legacy: renders as Black + a tint until TH-4)
+ *   data-shade=black|warm|cool|slate|plum|forest   (legacy bridge: Black + a tint; the page no longer sets it)
  *   data-accent=mono|blue|violet|pink|red|amber|green|teal|custom   (default: mono;
  *                                     custom reads --accent-h/-c/-l/-on)
  *   data-density=comfortable|compact|dense   (default: comfortable)
  *   data-radius=sharp|soft|round      (default: soft)
  *   data-font=geist|inter|pilat|cal|fraunces|serif|mono   (default: geist)
- *   (data-text-size retired 2026-06-13 — density is the size axis.)
+ *   There is no text-size attribute (deleted in TH-4): density is the size axis.
  *
  * Imported via src/global.css. The @theme block at the bottom maps these tokens
  * to Tailwind utilities. See DESIGN_RULES.md for the relational rules.
@@ -259,7 +259,7 @@
   --s-panel-tint: 1;
 }
 
-/* Legacy bridge until TH-4 stamps data-surface: a dark page or wrapper that still carries data-shade / data-theme renders as Black. */
+/* Legacy bridge: since TH-4 the page carries data-surface, which wins below; a wrapper that carries only data-shade / data-theme (the old shade swatches) renders as Black. */
 [data-shade],
 [data-theme="dark"] {
   --s-bg: 0;
@@ -341,9 +341,9 @@
 }
 
 /* Tints: a hue and a chroma. Neutral is the default. The legacy data-shade
-   values map onto their preset until TH-4 migrates them. data-tint="custom"
+   values (stored ones migrate in appearance.ts, TH-4) map onto their preset. data-tint="custom"
    has no block: it reads --tint-h and --tint-c set inline on its element
-   (appearance.ts sets them on <html>, TH-4). */
+   (appearance.ts sets them on <html>). */
 
 :root,
 [data-shade="black"] {
@@ -435,7 +435,7 @@
    blocks carry two attributes so they win over the dark ones. Mono is
    near-white on dark and near-black on Light, and is the default with nothing
    set. data-accent="custom" has no block: it reads the four properties set
-   inline on its element (appearance.ts sets them on <html>, TH-4); the Mono
+   inline on its element (appearance.ts sets them on <html>); the Mono
    wrapper of the pre-workspace screens re-declares all four, so a custom
    accent never reaches them. */
 
@@ -992,10 +992,9 @@
   --font-body:    var(--font-ui);
   --font-mono:    var(--font-body-mono); /* always mono — for code, not user-customizable */
 
-  /* Type scale — base case (data-text-size="normal").
-     Sizes use rem so the user's OS text-size pref still applies.
-     The body-tier ladder across text-size settings is 13 / 14 / 16 base —
-     small ≈ Linear UI text, normal ≈ Notion chrome, large stays generous. */
+  /* Type scale — the one scale (density is the size axis; zoom scales the
+     desktop app, TH-6). Sizes use rem so the user's OS text-size pref still
+     applies. */
   --text-3xs:  0.5625rem; /* 9 — two-letter initials on an icon-rung avatar only */
   --text-2xs:  0.6875rem; /* 11 — eyebrow / section labels */
   --text-xs:   0.75rem;   /* 12 — labels, captions   */
@@ -1035,10 +1034,6 @@
 [data-font="fraunces"] { --font-ui: var(--font-display-fraunces); }
 [data-font="serif"]    { --font-ui: var(--font-body-serif); }
 [data-font="mono"]     { --font-ui: var(--font-body-mono); }
-
-/* Text-size picker retired (2026-06-13): one type scale (the values in :root
-   above). Density is the size axis. The [data-text-size] variant selectors are
-   intentionally removed so any persisted pick is inert. */
 
 /* ============================================================================
  * 10. Layout — content widths, sidebar widths, breakpoints

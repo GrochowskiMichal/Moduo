@@ -10,6 +10,7 @@ import {
   ACCENT_STEPS,
   type AccentPresetId,
   accentProperties,
+  LEGACY_SHADE_TINT,
   num,
   type SurfaceId,
   SURFACES,
@@ -49,16 +50,6 @@ function tintBlock(id: TintPresetId, selectors: string[]): string {
   const t = TINT_PRESETS[id];
   return `${selectors.join(",\n")} {\n  --tint-h: ${num(t.hue)};\n  --tint-c: ${num(tintChroma(t))};\n}`;
 }
-
-/** Legacy `data-shade` values (until TH-4 migrates them) → the tint they now render as. */
-export const LEGACY_SHADE_TINT: Record<string, TintPresetId> = {
-  black: "neutral",
-  warm: "sand",
-  cool: "slate",
-  slate: "slate",
-  plum: "plum",
-  forest: "forest",
-};
 
 const role = (l: string, chroma: string) =>
   `oklch(${l} calc(var(--tint-c) * var(--s-tint) * ${chroma}) var(--tint-h))`;
@@ -159,7 +150,7 @@ export function themeTokensCss(): string {
     surfaceBlock(
       "black",
       ["[data-shade]", '[data-theme="dark"]'],
-      "Legacy bridge until TH-4 stamps data-surface: a dark page or wrapper that still carries data-shade / data-theme renders as Black.",
+      "Legacy bridge: since TH-4 the page carries data-surface, which wins below; a wrapper that carries only data-shade / data-theme (the old shade swatches) renders as Black.",
     ),
     surfaceBlock(
       "light",
@@ -174,9 +165,9 @@ export function themeTokensCss(): string {
       "Light: canvas #f3f3f3, white panels and menus, borders #e3e3e3; a tint shows at about a third of its dark strength, never on panels and menus.",
     ),
     `/* Tints: a hue and a chroma. Neutral is the default. The legacy data-shade
-   values map onto their preset until TH-4 migrates them. data-tint="custom"
+   values (stored ones migrate in appearance.ts, TH-4) map onto their preset. data-tint="custom"
    has no block: it reads --tint-h and --tint-c set inline on its element
-   (appearance.ts sets them on <html>, TH-4). */`,
+   (appearance.ts sets them on <html>). */`,
     tintBlock("neutral", [":root", ...legacyShades("neutral")]),
     ...TINT_PRESET_IDS.filter((id) => id !== "neutral" && legacyShades(id).length > 0).map((id) =>
       tintBlock(id, legacyShades(id)),
@@ -199,7 +190,7 @@ export function themeTokensCss(): string {
    blocks carry two attributes so they win over the dark ones. Mono is
    near-white on dark and near-black on Light, and is the default with nothing
    set. data-accent="custom" has no block: it reads the four properties set
-   inline on its element (appearance.ts sets them on <html>, TH-4); the Mono
+   inline on its element (appearance.ts sets them on <html>); the Mono
    wrapper of the pre-workspace screens re-declares all four, so a custom
    accent never reaches them. */`,
     ...ACCENT_PRESET_IDS.map((id) => accentBlock(id, "dark")),

@@ -70,8 +70,11 @@ export async function captureScene(
   if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${scene.look}".`);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
+  // The native app still renders the legacy look (theme + shade "black" =
+  // Black), so pin web to the same surface rather than its new Dark default.
   const appearance = {
-    theme: look.theme,
+    surface: look.theme === "light" ? "light" : "black",
+    tint: "neutral",
     density: look.density,
     radius: RADIUS[look.radius] ?? look.radius,
   };

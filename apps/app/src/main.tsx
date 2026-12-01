@@ -7,7 +7,7 @@ import { RootErrorBoundary } from "./components/app/root-error-boundary";
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { APP_BUILD, IS_DESKTOP } from "./features/settings/about";
-import { applyAppearance, readLocalAppearance } from "./lib/appearance";
+import { startAppearance } from "./lib/appearance";
 import { installChunkReload } from "./lib/chunk-reload";
 import { useConfirmBeforeQuit } from "./lib/confirm-before-quit";
 import { useKeepInMenuBar } from "./lib/keep-in-menu-bar";
@@ -19,8 +19,9 @@ import "./global.css";
 
 // Pre-paint: synchronously apply the cached appearance + motion override to <html>
 // before React mounts. Prevents a flash of default theme / full motion on launch.
+// startAppearance also follows the system (Match system, contrast "system").
 // The cloud-synced values are reconciled later inside useAppearance/usePreferences.
-applyAppearance(readLocalAppearance());
+startAppearance();
 applyMotion(readLocalPreferences().motion);
 
 // A chunk the host no longer serves (a tab older than the last 3 deploys) reloads once.
