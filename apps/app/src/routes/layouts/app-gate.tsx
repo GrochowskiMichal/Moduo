@@ -49,11 +49,15 @@ function useBillingBootstrap() {
       // storage unavailable — the server call is idempotent, so just ask again
     }
     if (!checked) {
-      void ensureTrial(accessToken).then(() => {
-        try {
-          window.localStorage.setItem(key, "1");
-        } catch {
-          // ignore
+      void ensureTrial(accessToken).then((settled) => {
+        // Not settled: the call failed, or the person owns no workspace yet (a
+        // joiner, AO-S1). Ask again on a later load.
+        if (settled) {
+          try {
+            window.localStorage.setItem(key, "1");
+          } catch {
+            // ignore
+          }
         }
         refreshSoon();
       });

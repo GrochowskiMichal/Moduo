@@ -1,0 +1,302 @@
+-- AO-S1 · Trial per answer (specs/auth-onboarding.md; REPLAN calls 25a,
+-- 26a, 27b, 33a; Mike OK'd them 2026-11-29).
+--
+--   * Team trial seats (33a): an automatic Team trial lets the workspace grow
+--     to 10 people. Its seat count starts at 3 and gains one per invite, up
+--     to 10 (billing_plan_state reports it). A paid Team keeps its paid seats.
+--   * Members read only after a team plan ends (27b): when the owner once had
+--     a Duo or Team subscription (trial or paid) and is now below Duo (Free or
+--     Pro), every member except the owner gets view permissions only, through
+--     perm_members_resolve, so every check that reads workspace_members.perms
+--     (perm_user_has, perm_enforce_write, perm_ceiling_rank, the app's gates)
+--     follows. A change of the owner's plan re-resolves their members, both
+--     ways. Workspaces whose owner never had Duo or Team are unchanged.
+--   * billing_plan_state(workspace) is the read onboarding needs for its last
+--     line and the invite step: trial available / trialing / trial used /
+--     paying / founder, the plan, the trial's end, and for a workspace the
+--     seats used, the seat limit, a Team trial's seat count and whether the
+--     caller reads only. Its states are PLAN_STATES in @contracts (no column,
+--     so no CHECK; drift-gates.test.ts checks the list below).
+--   * Joiners (26a) are start-trial's: it starts nothing for a person who owns
+--     no live workspace.
+--
+-- Builds on workspace_seat_cap from 20261022100000_plan_helpers_caller_scope
+-- and perm_members_resolve from 20261024133000_member_overrides_grant_checks;
+-- refuses to run on an older body.
+-- Verified on the local stack by supabase/tests/trial_per_answer.test.sql.
+
+DO $do$
+BEGIN
+  IF position('plan__caller_may_ask_about' IN (
+       SELECT prosrc FROM pg_proc WHERE oid = 'public.workspace_seat_cap(uuid)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'AO-S1 expects workspace_seat_cap from 20261022100000_plan_helpers_caller_scope.';
+  END IF;
+  IF position('MOD-573' IN (
+       SELECT prosrc FROM pg_proc WHERE oid = 'public.perm_members_resolve()'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'AO-S1 expects perm_members_resolve from 20261024133000_member_overrides_grant_checks.';
+  END IF;
+END
+$do$;
+
+-- 1. The Stripe mirror, per person: matched the way recompute_entitlement
+--    matches (subscription metadata, the profile's customer, customer metadata).
+CREATE OR REPLACE FUNCTION public.plan__subscriptions_of(p_user uuid)
+RETURNS TABLE (o_status text, o_tier text, o_source text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, stripe AS $$
+  SELECT s.status,
+         coalesce(pr.metadata->>'plan_tier', 'free'),
+         s.metadata->>'source'
+    FROM stripe.subscriptions s
+    LEFT JOIN stripe.prices pr
+      ON pr.id = coalesce(s.items->'data'->0->'price'->>'id', s.items->'data'->0->'plan'->>'id')
+   WHERE s.metadata->>'supabase_user_id' = p_user::text
+      OR s.customer IN (SELECT p.stripe_customer_id FROM public.profiles p WHERE p.id = p_user)
+      OR s.customer IN (SELECT c.id FROM stripe.customers c WHERE c.metadata->>'supabase_user_id' = p_user::text)
+$$;
+
+-- 2. Members read only (27b): the owner had Duo or Team and is below Duo now.
+CREATE OR REPLACE FUNCTION public.plan__members_read_only(p_workspace_id uuid)
+RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.workspaces w
+      JOIN public.profiles p ON p.id = w.owner_id
+     WHERE w.id = p_workspace_id
+       AND public.plan_tier_rank(coalesce(p.plan_tier::text, 'free')) < public.plan_tier_rank('duo')
+       AND EXISTS (SELECT 1 FROM public.plan__subscriptions_of(w.owner_id) s
+                    WHERE s.o_tier IN ('duo', 'team')))
+$$;
+
+REVOKE ALL ON FUNCTION public.plan__subscriptions_of(uuid), public.plan__members_read_only(uuid)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.plan__subscriptions_of(uuid), public.plan__members_read_only(uuid)
+  TO service_role;
+
+-- 3. perm_members_resolve: the body from 20261024133000, with the read-only
+--    rule above folded into the role's read_only.
+CREATE OR REPLACE FUNCTION public.perm_members_resolve()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  r public.workspace_roles;
+  v_is_owner boolean;
+  v_role_changed boolean;
+  v_added text[];
+BEGIN
+  -- Ownership comes only from workspaces.owner_id — never from the role text
+  -- (a written 'owner' must not mint an unremovable super-admin).
+  v_is_owner := EXISTS (
+    SELECT 1 FROM public.workspaces w WHERE w.id = NEW.workspace_id AND w.owner_id = NEW.user_id);
+
+  IF TG_OP = 'INSERT' THEN
+    v_role_changed := NEW.role_id IS NOT NULL;
+  ELSE
+    v_role_changed := NEW.role_id IS DISTINCT FROM OLD.role_id;
+  END IF;
+
+  -- A tier text written without a role id (legacy clients, transfer ownership,
+  -- invite acceptance from an old row) picks the matching system role.
+  IF NEW.role_id IS NULL OR (NOT v_role_changed AND TG_OP = 'UPDATE' AND NEW.role IS DISTINCT FROM OLD.role) THEN
+    NEW.role_id := public.perm_system_role_id(NEW.workspace_id, NEW.role);
+  END IF;
+
+  SELECT * INTO r FROM public.workspace_roles WHERE id = NEW.role_id;
+  IF r.id IS NULL OR r.workspace_id <> NEW.workspace_id THEN
+    RAISE EXCEPTION 'That role doesn''t belong to this workspace.';
+  END IF;
+
+  IF jsonb_typeof(coalesce(NEW.overrides, '{}'::jsonb)) <> 'object' THEN
+    NEW.overrides := '{}'::jsonb;
+  END IF;
+
+  IF v_is_owner THEN
+    NEW.role := 'owner';
+  ELSE
+    NEW.role := public.perm_role_tier(r);
+  END IF;
+  -- AO-S1 (call 27b): after a Duo or Team plan ends unpaid, everyone but the
+  -- owner reads only, until the owner picks Duo, Team or founders.
+  NEW.perms := public.perm_resolve(
+    r.permissions,
+    r.read_only OR (NOT v_is_owner AND public.plan__members_read_only(NEW.workspace_id)),
+    NEW.overrides);
+  -- Keep the legacy lanes truthful for clients that still read them (desktop
+  -- builds ≤ 1.0.9 gate their nav on these two columns).
+  NEW.permissions_notes := CASE
+    WHEN NEW.perms && ARRAY['notes.create','notes.edit','notes.delete'] THEN 'write'
+    WHEN 'notes.view' = ANY (NEW.perms) THEN 'read' ELSE 'none' END;
+  NEW.permissions_tasks := CASE
+    WHEN NEW.perms && ARRAY['tasks.create','tasks.edit','tasks.delete'] THEN 'write'
+    WHEN 'tasks.view' = ANY (NEW.perms) THEN 'read' ELSE 'none' END;
+  IF v_is_owner THEN
+    NEW.permissions_notes := 'write';
+    NEW.permissions_tasks := 'write';
+  END IF;
+
+  -- A direct insert of SOMEONE ELSE's row (the legacy insert policy) can't hand
+  -- out more than the inserter holds. Definer ops insert the caller's own row
+  -- (accept invite, ownership hand-off) and pass through.
+  IF TG_OP = 'INSERT' AND NOT v_is_owner AND auth.uid() IS NOT NULL AND auth.uid() <> NEW.user_id
+     AND (NOT public.perm_can_grant(NEW.workspace_id, auth.uid(), NEW.perms)
+          OR (NOT public.perm_is_owner(NEW.workspace_id, auth.uid())
+              AND NEW.perms && ARRAY['ws.manage_members', 'ws.manage_roles'])) THEN
+    RAISE EXCEPTION 'You can''t give someone permissions you don''t have.' USING ERRCODE = '42501';
+  END IF;
+  -- MOD-573: a change that adds permissions to a member (a role edit or
+  -- deletion switching on stored exceptions, a reassignment) is held to the
+  -- same rules for whoever makes it. The outgoing owner's own demotion in a
+  -- transfer is the owner's act and passes.
+  IF TG_OP = 'UPDATE' AND NOT v_is_owner AND auth.uid() IS NOT NULL
+     AND OLD.role IS DISTINCT FROM 'owner'
+     AND NOT public.perm_is_owner(NEW.workspace_id, auth.uid()) THEN
+    v_added := ARRAY(SELECT k FROM unnest(NEW.perms) k
+                     WHERE NOT k = ANY (coalesce(OLD.perms, '{}'::text[])));
+    IF cardinality(v_added) > 0
+       AND (NOT public.perm_can_grant(NEW.workspace_id, auth.uid(), v_added)
+            OR v_added && ARRAY['ws.manage_members', 'ws.manage_roles']) THEN
+      RAISE EXCEPTION 'Only the owner can do this: it would give someone permissions you can''t give.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+
+REVOKE EXECUTE ON FUNCTION public.perm_members_resolve() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.perm_members_resolve() TO service_role;
+
+-- 4. Re-resolve the owner's members when the owner's plan changes, both ways.
+--    Fired by recompute_entitlement's write (the Stripe sync trigger). It must
+--    never fail that write: a failure is a warning, and the plan still changes.
+CREATE OR REPLACE FUNCTION public.profiles__plan_reresolve_members()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  BEGIN
+    UPDATE public.workspace_members m
+       SET role_id = m.role_id
+      FROM public.workspaces w
+     WHERE w.id = m.workspace_id
+       AND w.owner_id = NEW.id
+       AND m.user_id <> NEW.id;
+  EXCEPTION WHEN others THEN
+    RAISE WARNING 'profiles__plan_reresolve_members failed for %: %', NEW.id, sqlerrm;
+  END;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.profiles__plan_reresolve_members() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.profiles__plan_reresolve_members() TO service_role;
+
+DROP TRIGGER IF EXISTS profiles_plan_reresolve_members ON public.profiles;
+CREATE TRIGGER profiles_plan_reresolve_members
+  AFTER UPDATE OF plan_tier ON public.profiles
+  FOR EACH ROW WHEN (OLD.plan_tier IS DISTINCT FROM NEW.plan_tier)
+  EXECUTE FUNCTION public.profiles__plan_reresolve_members();
+
+-- 5. Seat cap: an automatic Team trial (start-trial's, source auto_trial) lets
+--    the workspace reach 10 (TEAM_TRIAL_SEATS.max). Otherwise unchanged.
+CREATE OR REPLACE FUNCTION public.workspace_seat_cap(p_owner uuid)
+ RETURNS integer
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'stripe'
+AS $function$
+  SELECT CASE public.plan__tier_of(p_owner)
+    WHEN 'founder' THEN 1000000
+    WHEN 'team' THEN COALESCE(
+      (SELECT CASE WHEN s.status = 'trialing' AND s.metadata->>'source' = 'auto_trial'
+                   THEN GREATEST((s.items->'data'->0->>'quantity')::int, 10)
+                   ELSE GREATEST((s.items->'data'->0->>'quantity')::int, 3) END
+         FROM public.profiles p JOIN stripe.subscriptions s ON s.id = p.stripe_subscription_id
+        WHERE p.id = p_owner), 3)
+    WHEN 'duo' THEN 2
+    ELSE 1
+  END
+  WHERE public.plan__caller_may_ask_about(p_owner)
+$function$;
+REVOKE ALL ON FUNCTION public.workspace_seat_cap(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.workspace_seat_cap(uuid) TO authenticated, service_role;
+
+-- 6. The plan state onboarding reads (PLAN_STATES in @contracts).
+CREATE OR REPLACE FUNCTION public.billing_plan_state(p_workspace_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, stripe AS $$
+DECLARE
+  v_me uuid := auth.uid();
+  v_tier text;
+  v_status text;
+  v_end timestamptz;
+  v_state text;
+  v_owner uuid;
+  v_owner_tier text;
+  v_used int;
+  v_cap int;
+  v_team_trial boolean := false;
+  v_ws jsonb;
+BEGIN
+  IF v_me IS NULL THEN
+    RAISE EXCEPTION 'not authenticated' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT coalesce(p.plan_tier::text, 'free'), p.subscription_status, p.current_period_end
+    INTO v_tier, v_status, v_end
+    FROM public.profiles p WHERE p.id = v_me;
+
+  v_state := CASE
+    WHEN v_tier = 'founder' THEN 'founder'
+    WHEN v_status = 'trialing' THEN 'trialing'
+    WHEN v_status IN ('active', 'past_due') THEN 'paying'
+    WHEN v_status = 'canceled' OR EXISTS (SELECT 1 FROM public.plan__subscriptions_of(v_me)) THEN 'trial_used'
+    ELSE 'trial_available'
+  END;
+
+  IF p_workspace_id IS NOT NULL THEN
+    SELECT w.owner_id INTO v_owner
+      FROM public.workspaces w
+     WHERE w.id = p_workspace_id AND w.deleted_at IS NULL
+       AND (w.owner_id = v_me OR EXISTS (SELECT 1 FROM public.workspace_members m
+                                          WHERE m.workspace_id = w.id AND m.user_id = v_me));
+    IF v_owner IS NOT NULL THEN
+      v_owner_tier := public.plan__tier_of(v_owner);
+      v_used := public.workspace_seats_used(p_workspace_id);
+      v_cap := public.workspace_seat_cap(v_owner);
+      IF v_owner_tier = 'team' THEN
+        v_team_trial := EXISTS (
+          SELECT 1 FROM public.profiles p JOIN stripe.subscriptions s ON s.id = p.stripe_subscription_id
+           WHERE p.id = v_owner AND s.status = 'trialing' AND s.metadata->>'source' = 'auto_trial');
+      END IF;
+      v_ws := jsonb_build_object(
+        'owner_plan', v_owner_tier,
+        'seats_used', v_used,
+        -- Founders have no limit.
+        'seat_limit', CASE WHEN v_owner_tier = 'founder' THEN NULL ELSE v_cap END,
+        -- A Team trial's seats: 3, then one per invite, up to 10 (33a).
+        'trial_seats', CASE WHEN v_team_trial THEN GREATEST(3, LEAST(10, v_used)) END,
+        'read_only', v_owner <> v_me AND public.plan__members_read_only(p_workspace_id));
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'state', v_state,
+    'plan', v_tier,
+    'trial_ends_at', CASE WHEN v_state = 'trialing' THEN v_end END,
+    'workspace', v_ws);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.billing_plan_state(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.billing_plan_state(uuid) TO authenticated, service_role;
+
+-- 7. Existing members of workspaces that read only from now on (an owner whose
+--    Duo or Team already ended) are re-resolved once.
+UPDATE public.workspace_members m
+   SET role_id = m.role_id
+  FROM public.workspaces w
+ WHERE w.id = m.workspace_id
+   AND m.user_id <> w.owner_id
+   AND public.plan__members_read_only(w.id);

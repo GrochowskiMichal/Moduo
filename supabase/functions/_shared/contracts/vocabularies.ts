@@ -826,6 +826,64 @@ export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
 export const waitlistStatusSchema = z.enum(WAITLIST_STATUSES);
 
 // ---------------------------------------------------------------------------
+// Trial per answer (AO-S1, specs/auth-onboarding.md; REPLAN calls 25a, 33a).
+// None of these is stored in a column, so there is no CHECK to mirror:
+//   - MADE_FOR_ANSWERS is onboarding's "Who's it for" answer. The app keeps it
+//     in synced preferences (tasks_onboarding.madeFor, AO-5) and sends it to
+//     `start-trial`, which reads it only to pick the trial's plan.
+//   - PLAN_STATES is what `billing_plan_state()` and `start-trial` answer. The
+//     SQL lists the same values (drift-gates.test.ts checks the migration).
+// ---------------------------------------------------------------------------
+
+/** "Who's it for": just me, two of us, a team. */
+export const MADE_FOR_ANSWERS = ["solo", "duo", "team"] as const;
+export type MadeFor = (typeof MADE_FOR_ANSWERS)[number];
+export const madeForSchema = z.enum(MADE_FOR_ANSWERS);
+export function isMadeFor(value: unknown): value is MadeFor {
+  return typeof value === "string" && (MADE_FOR_ANSWERS as readonly string[]).includes(value);
+}
+/** Lax read: an answer this build doesn't know reads as no answer (null). */
+export function normalizeMadeFor(input: unknown): MadeFor | null {
+  return isMadeFor(input) ? input : null;
+}
+
+/** The plan a no-card trial starts on, per answer (call 25a). */
+export const TRIAL_PLAN_FOR: Readonly<Record<MadeFor, "pro" | "duo" | "team">> = {
+  solo: "pro",
+  duo: "duo",
+  team: "team",
+};
+
+/**
+ * A Team trial starts at 3 seats and gains one per invite, up to 10 (call 33a).
+ * The SQL seat cap (`workspace_seat_cap`) and seat count (`billing_plan_state`)
+ * use the same numbers.
+ */
+export const TEAM_TRIAL_SEATS = { start: 3, max: 10 } as const;
+
+/**
+ * Where a person stands for onboarding's last line (call 15a):
+ *   trial_available — never had a subscription; finishing onboarding starts one.
+ *   trialing        — on a trial now (the plan says which).
+ *   trial_used      — had a trial or plan before and has none now: Free.
+ *   paying          — a paid plan, including past due during retries.
+ *   founder         — the founders' plan; no line.
+ */
+export const PLAN_STATES = ["trial_available", "trialing", "trial_used", "paying", "founder"] as const;
+export type PlanState = (typeof PLAN_STATES)[number];
+export const planStateSchema = z.enum(PLAN_STATES);
+export function isPlanState(value: unknown): value is PlanState {
+  return typeof value === "string" && (PLAN_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why `start-trial` started nothing: a founder; no workspace of their own yet
+ * (a joiner, call 26a); or a trial or plan before (one trial per person, ever).
+ */
+export const START_TRIAL_SKIP_REASONS = ["founder", "no_workspace", "already_had_subscription"] as const;
+export type StartTrialSkipReason = (typeof START_TRIAL_SKIP_REASONS)[number];
+
+// ---------------------------------------------------------------------------
 // Transactional email — every kind of email Moduo sends (specs/transactional-
 // email.md T11). Defined in full up front so the TX blocks don't collide on
 // this file; the email_outbox CHECK is in 20261008160000_email_outbox.sql (TX-2),
