@@ -9,8 +9,9 @@
 --     Pro), every member except the owner gets view permissions only, through
 --     perm_members_resolve, so every check that reads workspace_members.perms
 --     (perm_user_has, perm_enforce_write, perm_ceiling_rank, the app's gates)
---     follows. A change of the owner's plan re-resolves their members, both
---     ways. Workspaces whose owner never had Duo or Team are unchanged.
+--     follows, and the email lane (module_member_permission) gives view. A
+--     change of the owner's plan, or of the owner, re-resolves the members,
+--     both ways. Workspaces whose owner never had Duo or Team are unchanged.
 --   * billing_plan_state(workspace) is the read onboarding needs for its last
 --     line and the invite step: trial available / trialing / trial used /
 --     paying / founder, the plan, the trial's end, and for a workspace the
@@ -34,6 +35,10 @@ BEGIN
   IF position('MOD-573' IN (
        SELECT prosrc FROM pg_proc WHERE oid = 'public.perm_members_resolve()'::regprocedure)) = 0 THEN
     RAISE EXCEPTION 'AO-S1 expects perm_members_resolve from 20261024133000_member_overrides_grant_checks.';
+  END IF;
+  IF position('permissions_email' IN (
+       SELECT prosrc FROM pg_proc WHERE oid = 'public.module_member_permission(uuid,uuid,text)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'AO-S1 expects module_member_permission from 20261006200000_perm1_roles_overrides.';
   END IF;
 END
 $do$;
@@ -150,7 +155,10 @@ BEGIN
   -- deletion switching on stored exceptions, a reassignment) is held to the
   -- same rules for whoever makes it. The outgoing owner's own demotion in a
   -- transfer is the owner's act and passes.
+  -- AO-S1: a plan re-resolve (plan__reresolve_members) only re-derives the
+  -- permissions a member's own role and exceptions already give.
   IF TG_OP = 'UPDATE' AND NOT v_is_owner AND auth.uid() IS NOT NULL
+     AND coalesce(current_setting('plan.reresolve', true), '') <> '1'
      AND OLD.role IS DISTINCT FROM 'owner'
      AND NOT public.perm_is_owner(NEW.workspace_id, auth.uid()) THEN
     v_added := ARRAY(SELECT k FROM unnest(NEW.perms) k
@@ -170,23 +178,49 @@ $function$;
 REVOKE EXECUTE ON FUNCTION public.perm_members_resolve() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.perm_members_resolve() TO service_role;
 
--- 4. Re-resolve the owner's members when the owner's plan changes, both ways.
---    Fired by recompute_entitlement's write (the Stripe sync trigger). It must
---    never fail that write: a failure is a warning, and the plan still changes.
+-- 4. Re-resolve a workspace's members (everyone but its owner and p_skip)
+--    when what decides 27b changes: the owner's plan, or the owner. It only
+--    re-derives each member's permissions from their own role and exceptions,
+--    so perm_members_resolve's grant check (MOD-573) stands aside for it.
+CREATE OR REPLACE FUNCTION public.plan__reresolve_members(p_workspace_id uuid, p_skip uuid)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_prev text := coalesce(current_setting('plan.reresolve', true), '');
+BEGIN
+  PERFORM set_config('plan.reresolve', '1', true);
+  UPDATE public.workspace_members m
+     SET role_id = m.role_id
+    FROM public.workspaces w
+   WHERE w.id = p_workspace_id
+     AND m.workspace_id = w.id
+     AND m.user_id <> w.owner_id
+     AND m.user_id IS DISTINCT FROM p_skip;
+  PERFORM set_config('plan.reresolve', v_prev, true);
+EXCEPTION WHEN others THEN
+  PERFORM set_config('plan.reresolve', v_prev, true);
+  RAISE;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.plan__reresolve_members(uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.plan__reresolve_members(uuid, uuid) TO service_role;
+
+-- 4a. The owner's plan changed (recompute_entitlement's write, from the Stripe
+--     sync trigger). It must never fail that write: a failure is a warning,
+--     and the plan still changes.
 CREATE OR REPLACE FUNCTION public.profiles__plan_reresolve_members()
 RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_ws uuid;
 BEGIN
-  BEGIN
-    UPDATE public.workspace_members m
-       SET role_id = m.role_id
-      FROM public.workspaces w
-     WHERE w.id = m.workspace_id
-       AND w.owner_id = NEW.id
-       AND m.user_id <> NEW.id;
-  EXCEPTION WHEN others THEN
-    RAISE WARNING 'profiles__plan_reresolve_members failed for %: %', NEW.id, sqlerrm;
-  END;
+  FOR v_ws IN SELECT w.id FROM public.workspaces w WHERE w.owner_id = NEW.id LOOP
+    BEGIN
+      PERFORM public.plan__reresolve_members(v_ws, NULL);
+    EXCEPTION WHEN others THEN
+      RAISE WARNING 'profiles__plan_reresolve_members failed for workspace %: %', v_ws, sqlerrm;
+    END;
+  END LOOP;
   RETURN NULL;
 END;
 $$;
@@ -198,6 +232,25 @@ CREATE TRIGGER profiles_plan_reresolve_members
   AFTER UPDATE OF plan_tier ON public.profiles
   FOR EACH ROW WHEN (OLD.plan_tier IS DISTINCT FROM NEW.plan_tier)
   EXECUTE FUNCTION public.profiles__plan_reresolve_members();
+
+-- 4b. The workspace changed owner (workspace_op_transfer_ownership): the new
+--     owner's plan decides now. The outgoing owner's row is the transfer's own.
+CREATE OR REPLACE FUNCTION public.workspaces__owner_reresolve_members()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM public.plan__reresolve_members(NEW.id, OLD.owner_id);
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.workspaces__owner_reresolve_members() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.workspaces__owner_reresolve_members() TO service_role;
+
+DROP TRIGGER IF EXISTS workspaces_owner_reresolve_members ON public.workspaces;
+CREATE TRIGGER workspaces_owner_reresolve_members
+  AFTER UPDATE OF owner_id ON public.workspaces
+  FOR EACH ROW WHEN (OLD.owner_id IS DISTINCT FROM NEW.owner_id)
+  EXECUTE FUNCTION public.workspaces__owner_reresolve_members();
 
 -- 5. Seat cap: an automatic Team trial (start-trial's, source auto_trial) lets
 --    the workspace reach 10 (TEAM_TRIAL_SEATS.max). Otherwise unchanged.
@@ -292,11 +345,60 @@ $$;
 REVOKE ALL ON FUNCTION public.billing_plan_state(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.billing_plan_state(uuid) TO authenticated, service_role;
 
+-- 6a. The email lane reads the member's role and email setting, not perms:
+--     a member who reads only gets view there too. module_member_permission's
+--     body from 20261006200000_perm1_roles_overrides, one line added.
+CREATE OR REPLACE FUNCTION public.module_member_permission(p_workspace_id uuid, p_user_id uuid, p_lane text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  m public.workspace_members;
+  v_mods text[];
+BEGIN
+  IF p_user_id IS NULL THEN RETURN 'none'; END IF;
+  IF public.perm_is_owner(p_workspace_id, p_user_id) THEN RETURN 'admin'; END IF;
+  SELECT * INTO m FROM public.workspace_members
+   WHERE workspace_id = p_workspace_id AND user_id = p_user_id LIMIT 1;
+  IF m.id IS NULL THEN RETURN 'none'; END IF;
+
+  IF p_lane = 'email' THEN
+    IF m.role = 'viewer' THEN RETURN 'view'; END IF;
+    -- AO-S1 (27b): after a Duo or Team plan ends, members read only.
+    IF public.plan__members_read_only(p_workspace_id) THEN
+      RETURN CASE WHEN lower(coalesce(m.permissions_email, 'edit')) = 'none' THEN 'none' ELSE 'view' END;
+    END IF;
+    RETURN CASE lower(coalesce(m.permissions_email, 'edit'))
+      WHEN 'none' THEN 'none' WHEN 'read' THEN 'view' WHEN 'view' THEN 'view' ELSE 'edit' END;
+  END IF;
+
+  v_mods := CASE WHEN p_lane = 'spine' THEN ARRAY['notes','tasks','calendar','contacts','chat']
+                 ELSE ARRAY[p_lane] END;
+  IF EXISTS (SELECT 1 FROM unnest(m.perms) k
+             WHERE split_part(k, '.', 1) = ANY (v_mods)
+               AND split_part(k, '.', 2) IN ('create', 'edit', 'delete')) THEN
+    RETURN 'edit';
+  END IF;
+  IF EXISTS (SELECT 1 FROM unnest(m.perms) k
+             WHERE split_part(k, '.', 1) = ANY (v_mods) AND split_part(k, '.', 2) = 'view') THEN
+    RETURN 'view';
+  END IF;
+  RETURN 'none';
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.module_member_permission(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.module_member_permission(uuid, uuid, text) TO service_role;
+
 -- 7. Existing members of workspaces that read only from now on (an owner whose
 --    Duo or Team already ended) are re-resolved once.
-UPDATE public.workspace_members m
-   SET role_id = m.role_id
-  FROM public.workspaces w
- WHERE w.id = m.workspace_id
-   AND m.user_id <> w.owner_id
-   AND public.plan__members_read_only(w.id);
+DO $do$
+DECLARE
+  v_ws uuid;
+BEGIN
+  FOR v_ws IN SELECT w.id FROM public.workspaces w WHERE public.plan__members_read_only(w.id) LOOP
+    PERFORM public.plan__reresolve_members(v_ws, NULL);
+  END LOOP;
+END
+$do$;

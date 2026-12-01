@@ -4,12 +4,8 @@
  * (switch a trial in place, open the portal, or open Checkout); this just carries it out.
  */
 
-import {
-  isPlanState,
-  type MadeFor,
-  type PlanState,
-  type StartTrialSkipReason,
-} from "@contracts/vocabularies";
+import type { StartTrialAnswer } from "@contracts/http-bodies";
+import { isPlanState, type MadeFor } from "@contracts/vocabularies";
 
 import { SUPABASE_URL } from "../../lib/runtime.web.client";
 import type { BillingInterval, PaidPlan } from "./plans";
@@ -69,14 +65,7 @@ export async function extendTrialIfEligible(accessToken: string | null): Promise
   }
 }
 
-export interface TrialAnswer {
-  started: boolean;
-  state: PlanState;
-  /** A plan tier: the trial's on a start, otherwise the person's plan now. */
-  plan: string;
-  trial_ends_at: string | null;
-  reason?: StartTrialSkipReason;
-}
+export type TrialAnswer = StartTrialAnswer;
 
 /**
  * Starts the no-card 14-day trial on the plan who it's for picks (AO-S1):

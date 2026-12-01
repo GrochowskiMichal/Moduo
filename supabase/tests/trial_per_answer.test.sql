@@ -8,7 +8,7 @@
 -- X is an outsider. Plans come from rows in the Stripe mirror, through the
 -- real sync trigger and recompute_entitlement.
 
-SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'P', 'K', 'L', 'X']) AS n;
+SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'P', 'K', 'L', 'X', 'T']) AS n;
 INSERT INTO public.workspaces (id, owner_id, name) VALUES
   (test.id('W'), test.id('O'), 'Northwind Studio'),
   (test.id('WK'), test.id('K'), 'Kept Free');
@@ -161,7 +161,35 @@ BEGIN
   s := test.state('X', NULL);
   PERFORM test.ok(s->>'state' = 'trial_available', 'the read works without a workspace', s::text);
   r := test.try(NULL, 'SELECT public.billing_plan_state(NULL)');
-  PERFORM test.ok(r LIKE '42501%' OR r LIKE '42883%', 'signed out, the read is refused', r);
+  PERFORM test.ok(r = '42501 not authenticated', 'signed out, the read is refused', r);
+
+  -- The owner changes: the new owner's plan decides. O's plans end, so W's
+  -- members read only, in the email lane too; then O hands W to T, who pays
+  -- for Team, and the members write again (re-resolved under O's own call).
+  PERFORM test.set_status('sub_db_test_o_duo', 'canceled');
+  PERFORM test.set_status('sub_db_test_o_pro', 'canceled');
+  PERFORM test.ok((SELECT plan_tier::text FROM public.profiles WHERE id = test.id('O')) = 'free', 'O''s plans end');
+  PERFORM test.ok(public.module_member_permission(test.id('W'), test.id('M'), 'email') = 'view',
+    'a member who reads only gets view in the email lane');
+  PERFORM test.ok(public.module_member_permission(test.id('WK'), test.id('L'), 'email') = 'edit',
+    'the email lane is unchanged elsewhere');
+  PERFORM test.sub('sub_db_test_t_team', 'T', 'team', 'active', NULL, 5);
+  INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES (test.id('W'), test.id('T'), 'member');
+  r := test.as_user('O', format('SELECT public.workspace_op_transfer_ownership(%L)',
+    (SELECT id FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('T'))));
+  PERFORM test.ok(r = 'ok 1', 'O hands the workspace to T', r);
+  PERFORM test.ok((SELECT 'contacts.create' = ANY (perms) FROM public.workspace_members
+                    WHERE workspace_id = test.id('W') AND user_id = test.id('M')),
+    'members write again under the new owner''s Team plan');
+  PERFORM test.ok(public.module_member_permission(test.id('W'), test.id('M'), 'email') = 'edit',
+    'and the email lane gives edit again');
+  PERFORM test.ok((SELECT 'contacts.create' = ANY (perms) FROM public.workspace_members
+                    WHERE workspace_id = test.id('W') AND user_id = test.id('O')),
+    'the outgoing owner, now an admin, writes too');
+  PERFORM test.set_status('sub_db_test_t_team', 'canceled');
+  PERFORM test.ok((SELECT NOT ('contacts.create' = ANY (perms)) FROM public.workspace_members
+                    WHERE workspace_id = test.id('W') AND user_id = test.id('O')),
+    'when T''s Team ends, the outgoing owner reads only like any member');
 
   -- Founders: no limit and their own state.
   UPDATE public.profiles SET plan_tier = 'founder' WHERE id = test.id('K');
@@ -183,7 +211,16 @@ BEGIN
               AND has_function_privilege('service_role', 'public.plan__subscriptions_of(uuid)', 'EXECUTE'),
     'plan__subscriptions_of is server-only');
   PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.profiles__plan_reresolve_members()', 'EXECUTE')
-              AND NOT has_function_privilege('anon', 'public.profiles__plan_reresolve_members()', 'EXECUTE'),
-    'the re-resolve trigger function is server-only');
+              AND NOT has_function_privilege('anon', 'public.profiles__plan_reresolve_members()', 'EXECUTE')
+              AND NOT has_function_privilege('authenticated', 'public.workspaces__owner_reresolve_members()', 'EXECUTE')
+              AND NOT has_function_privilege('authenticated', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE')
+              AND NOT has_function_privilege('anon', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE')
+              AND has_function_privilege('service_role', 'public.plan__reresolve_members(uuid, uuid)', 'EXECUTE'),
+    'the re-resolve functions are server-only');
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.module_member_permission(uuid, uuid, text)', 'EXECUTE')
+              AND NOT has_function_privilege('anon', 'public.module_member_permission(uuid, uuid, text)', 'EXECUTE'),
+    'module_member_permission keeps its server-only grants');
+  PERFORM test.ok(coalesce(current_setting('plan.reresolve', true), '') = '',
+    'the re-resolve flag is cleared after every re-resolve');
 END;
 $$;

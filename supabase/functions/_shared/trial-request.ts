@@ -11,11 +11,9 @@
  *   the Stripe mirror (and so `billing_plan_state`) lags by a few seconds.
  */
 
-import { startTrialBodySchema } from "./contracts/http-bodies.ts";
+import { type StartTrialAnswer, startTrialBodySchema } from "./contracts/http-bodies.ts";
 import {
   type MadeFor,
-  type PlanState,
-  type StartTrialSkipReason,
   TEAM_TRIAL_SEATS,
   TRIAL_PLAN_FOR,
 } from "./contracts/vocabularies.ts";
@@ -49,19 +47,27 @@ export function trialMetadata(userId: string, req: TrialRequest): Record<string,
   return { supabase_user_id: userId, source: "auto_trial", made_for: req.madeFor };
 }
 
-/** One trial per person and plan answer; a retry with the same answer is the same request. */
-export function trialIdempotencyKey(userId: string, req: TrialRequest): string {
-  return `start-trial-${userId}-${req.plan}`;
+/**
+ * One key per person, whatever the answer: two calls in flight together (the
+ * app's first-sign-in call and onboarding's) collapse into one subscription,
+ * and the loser gets an idempotency error instead of a second trial.
+ */
+export function trialIdempotencyKey(userId: string): string {
+  return `start-trial-${userId}`;
 }
 
-export interface TrialAnswer {
-  started: boolean;
-  state: PlanState;
-  plan: string;
-  trial_ends_at: string | null;
-  reason?: StartTrialSkipReason;
-  subscriptionId?: string;
+/** Stripe refused the create because the key was used (same person, another answer) or is in flight. */
+export function isIdempotencyConflict(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { type?: unknown; rawType?: unknown; code?: unknown };
+  return (
+    e.type === "StripeIdempotencyError" ||
+    e.rawType === "idempotency_error" ||
+    e.code === "idempotency_key_in_use"
+  );
 }
+
+export type TrialAnswer = StartTrialAnswer;
 
 const LIVE = new Set(["active", "trialing", "past_due"]);
 

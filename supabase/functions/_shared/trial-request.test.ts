@@ -4,6 +4,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import { MADE_FOR_ANSWERS, TEAM_TRIAL_SEATS } from "./contracts/vocabularies.ts";
 import {
+  isIdempotencyConflict,
   stateFromProfile,
   stateFromSubscriptions,
   trialIdempotencyKey,
@@ -52,12 +53,18 @@ describe("trial metadata and idempotency", () => {
     expect(trialMetadata("u1", req)).toEqual({ supabase_user_id: "u1", source: "auto_trial", made_for: "team" });
   });
 
-  it("keys a retry of the same answer to the same request, and a different answer apart", () => {
-    const team = trialRequest({ madeFor: "team" });
-    const solo = trialRequest({ madeFor: "solo" });
-    if (!team || !solo) throw new Error("expected requests");
-    expect(trialIdempotencyKey("u1", team)).toBe(trialIdempotencyKey("u1", team));
-    expect(trialIdempotencyKey("u1", team)).not.toBe(trialIdempotencyKey("u1", solo));
+  it("keys every call of one person alike, so two answers in flight start one trial", () => {
+    expect(trialIdempotencyKey("u1")).toBe("start-trial-u1");
+    expect(trialIdempotencyKey("u1")).not.toBe(trialIdempotencyKey("u2"));
+  });
+
+  it("recognises Stripe's idempotency refusals and nothing else", () => {
+    expect(isIdempotencyConflict({ type: "StripeIdempotencyError" })).toBe(true);
+    expect(isIdempotencyConflict({ rawType: "idempotency_error" })).toBe(true);
+    expect(isIdempotencyConflict({ code: "idempotency_key_in_use" })).toBe(true);
+    expect(isIdempotencyConflict({ type: "StripeCardError" })).toBe(false);
+    expect(isIdempotencyConflict(new Error("boom"))).toBe(false);
+    expect(isIdempotencyConflict(null)).toBe(false);
   });
 });
 

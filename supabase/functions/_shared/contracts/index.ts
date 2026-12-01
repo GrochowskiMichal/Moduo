@@ -49,6 +49,7 @@ export {
   manageIntegrationBodySchema,
   notesPublicTokenSchema,
   startTrialBodySchema,
+  type StartTrialAnswer,
   waitlistJoinBodySchema,
   workspaceInviteWebhookBodySchema,
 } from "./http-bodies.ts";
