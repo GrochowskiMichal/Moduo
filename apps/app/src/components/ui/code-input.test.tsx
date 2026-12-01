@@ -10,8 +10,14 @@ import { CodeInput, extractCode } from "./code-input";
 
 afterEach(() => cleanup());
 
-function Harness({ onComplete }: { onComplete: (code: string) => void }) {
-  const [value, setValue] = useState("");
+function Harness({
+  onComplete,
+  start = "",
+}: {
+  onComplete: (code: string) => void;
+  start?: string;
+}) {
+  const [value, setValue] = useState(start);
   return <CodeInput value={value} onChange={setValue} onComplete={onComplete} />;
 }
 
@@ -70,6 +76,46 @@ describe("paste, autofill, submit", () => {
     expect(onComplete).toHaveBeenCalledWith("482913");
     const slots = [...document.querySelectorAll('[data-slot="input-otp-slot"]')];
     expect(slots.map((s) => s.textContent).join("")).toBe("482913");
+  });
+
+  it("replaces digits already typed when a whole code is pasted", async () => {
+    const onComplete = rs.fn();
+    render(<Harness onComplete={onComplete} start="48" />);
+    const input = field();
+    input.focus();
+    input.setSelectionRange(2, 2);
+    await act(async () => {
+      paste(input, "482 913");
+    });
+    expect(input.value).toBe("482913");
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith("482913");
+  });
+
+  it("replaces an expired code with a pasted new one and checks it", async () => {
+    const onComplete = rs.fn();
+    render(<Harness onComplete={onComplete} start="111111" />);
+    const input = field();
+    input.focus();
+    await act(async () => {
+      paste(input, "482-913");
+    });
+    expect(input.value).toBe("482913");
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith("482913");
+  });
+
+  it("lets Enter retry once the caller re-enables the field after a check", async () => {
+    const onComplete = rs.fn();
+    const props = { value: "482913", onChange: () => {}, onComplete };
+    const { rerender } = render(<CodeInput {...props} />);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    rerender(<CodeInput {...props} disabled />);
+    rerender(<CodeInput {...props} />);
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(onComplete).toHaveBeenCalledTimes(2);
   });
 
   it("fills all six when the browser fills the field (autofill)", async () => {

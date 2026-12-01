@@ -69,9 +69,17 @@ export function CodeInput({
   "aria-describedby": ariaDescribedBy,
 }: CodeInputProps) {
   // The sixth digit already submits; Enter submits only a code that hasn't
-  // gone yet (after a change), so a habitual Enter never sends it twice.
+  // gone yet, so a habitual Enter never sends it twice. A code counts as gone
+  // until the value changes or the caller re-enables the field after a check
+  // (disabled → enabled), so Enter can retry a check that failed to send.
   const submitted = React.useRef<string | null>(null);
+  const wasDisabled = React.useRef(disabled);
+  React.useEffect(() => {
+    if (wasDisabled.current && !disabled) submitted.current = null;
+    wasDisabled.current = disabled;
+  }, [disabled]);
   const complete = (code: string) => {
+    if (submitted.current === code) return;
     submitted.current = code;
     onComplete?.(code);
   };
@@ -83,6 +91,15 @@ export function CodeInput({
   const change = (next: string) => {
     if (next !== submitted.current) submitted.current = null;
     onChange(next);
+  };
+  // input-otp inserts a paste at the caret and cuts to six digits, so "48" +
+  // "482 913" would read 484829. A pasted whole code replaces the field
+  // instead (this runs after the library's own paste handling).
+  const onPaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const code = extractCode(event.clipboardData.getData("text/plain"));
+    if (code.length !== CODE_LENGTH) return;
+    change(code);
+    complete(code);
   };
   const slot = (index: number) => (
     <InputOTPSlot
@@ -101,6 +118,8 @@ export function CodeInput({
       onChange={change}
       onComplete={complete}
       onKeyDown={onKeyDown}
+      onPaste={onPaste}
+      pushPasswordManagerStrategy="none"
       disabled={disabled}
       autoFocus={autoFocus}
       autoComplete="one-time-code"
@@ -110,13 +129,13 @@ export function CodeInput({
       aria-invalid={invalid || undefined}
       containerClassName={className}
     >
-      <InputOTPGroup>
+      <InputOTPGroup aria-hidden>
         {slot(0)}
         {slot(1)}
         {slot(2)}
       </InputOTPGroup>
-      <InputOTPSeparator />
-      <InputOTPGroup>
+      <InputOTPSeparator aria-hidden role="presentation" />
+      <InputOTPGroup aria-hidden>
         {slot(3)}
         {slot(4)}
         {slot(5)}

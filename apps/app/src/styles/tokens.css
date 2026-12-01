@@ -881,8 +881,9 @@
 
 :root,
 [data-radius] {
-  /* On the sharp theme these go below zero: a negative radius is invalid once
-     substituted, so the corner computes to 0, square like the card. */
+  /* On the sharp theme --radius-xl is a unitless 0, so the calc subtracts a
+     length from a number: invalid once substituted, and the corner computes to
+     0, square like the card. (A real negative length would clamp to 0 too.) */
   --radius-media:    calc(var(--radius-xl) - var(--inset-media));
   --radius-ctx-tile: calc(var(--radius-xl) - var(--pad-ctx));
 }
