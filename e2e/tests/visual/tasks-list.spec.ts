@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
  * Tasks List rows — visual regression (TV-U1: U1-1, U1-2, U1-3, U1-5). The row
  * anatomy (fixed columns, quiet counts, the priority glyph, done rows, the
  * list's one "N completed · Show" line, "N older completed · Show" in "7 days", MOD-148)
- * under every density and radius, every dark shade, and a spread of accents.
+ * under every density and radius, every surface, the tints on Dark, and a spread of accents.
  *
  * Baselines are captured by a human, never by an agent (DESIGN_SYSTEM §5):
  *   bun run storybook
@@ -32,7 +32,8 @@ const STORIES = [
 ];
 const DENSITIES = ["comfortable", "compact", "dense"] as const;
 const RADII = ["sharp", "soft", "round"] as const;
-const SHADES = ["black", "warm", "cool", "slate", "plum", "forest"] as const;
+const SURFACES = ["black", "dark", "light"] as const;
+const TINTS = ["sand", "rust", "olive", "forest", "teal", "slate", "indigo", "plum"] as const;
 const ACCENTS = ["pink", "violet", "blue", "green", "amber", "red", "teal", "mono"] as const;
 
 async function snap(
@@ -51,7 +52,7 @@ async function snap(
 test.describe("tasks list — visual snapshots", () => {
   for (const story of STORIES) {
     test(`tasks-list-${story}`, async ({ page }) => {
-      await snap(page, story, "theme:dark", `tasks-list-${story}`);
+      await snap(page, story, "surface:dark", `tasks-list-${story}`);
     });
   }
   // Both presets at every density (AC11.2): the heights are Density's.
@@ -60,7 +61,7 @@ test.describe("tasks list — visual snapshots", () => {
       await snap(
         page,
         "detailed-rows",
-        `theme:dark;density:${density}`,
+        `surface:dark;density:${density}`,
         `tasks-list-detailed-${density}`,
       );
     });
@@ -71,15 +72,20 @@ test.describe("tasks list — visual snapshots", () => {
         await snap(
           page,
           "all-by-bucket",
-          `theme:dark;density:${density};radius:${radius}`,
+          `surface:dark;density:${density};radius:${radius}`,
           `tasks-list-${density}-${radius}`,
         );
       });
     }
   }
-  for (const shade of SHADES) {
-    test(`tasks-list-shade-${shade}`, async ({ page }) => {
-      await snap(page, "single-bucket", `theme:dark;shade:${shade}`, `tasks-list-shade-${shade}`);
+  for (const surface of SURFACES) {
+    test(`tasks-list-surface-${surface}`, async ({ page }) => {
+      await snap(page, "single-bucket", `surface:${surface}`, `tasks-list-surface-${surface}`);
+    });
+  }
+  for (const tint of TINTS) {
+    test(`tasks-list-tint-${tint}`, async ({ page }) => {
+      await snap(page, "single-bucket", `surface:dark;tint:${tint}`, `tasks-list-tint-${tint}`);
     });
   }
   for (const accent of ACCENTS) {
@@ -87,7 +93,7 @@ test.describe("tasks list — visual snapshots", () => {
       await snap(
         page,
         "single-bucket",
-        `theme:dark;accent:${accent}`,
+        `surface:dark;accent:${accent}`,
         `tasks-list-accent-${accent}`,
       );
     });
