@@ -694,7 +694,7 @@ describe("writes go through the ops, checked before anything is written", () => 
     ]);
   });
 
-  it("a description's references resolve for the key: a handle to its uuid, an unreachable item to its words, and links are made (call #15)", async () => {
+  it("a description's references resolve for the key: a handle to its uuid, an unreachable item to its words; the write links them on the server (call #15)", async () => {
     const SEEN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const SECRET = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
     const { ctx, rpcCalls, tables } = setup({
@@ -716,24 +716,14 @@ describe("writes go through the ops, checked before anything is written", () => 
       `See [task](moduo://task/${SEEN}) and Board secret, x and [Oct 17](moduo://date/2026-10-17).`,
     );
     expect(patch.description).not.toContain("Fix login");
-    const links = rpcCalls.filter((c) => c.fn === "links_op_create").map((c) => c.args);
-    expect(links).toEqual([
-      expect.objectContaining({
-        p_source_type: "task",
-        p_source_id: "t-open",
-        p_target_type: "task",
-        p_target_id: SEEN,
-        p_relation_kind: "mentions",
-        p_origin: "mention",
-      }),
-    ]);
-    // tasks_create links from the new task the same way.
+    // The connector writes no link: the description write links what it
+    // references (spine__sync_refs) and unlinks what goes.
+    expect(rpcCalls.some((c) => c.fn === "links_op_create")).toBe(false);
+    // tasks_create stores the new task's references the same way.
     await call("tasks_create", { title: "New", description: `Re [it](moduo://task/MOD-50)` }, ctx);
     const created = rpcCalls.find((c) => c.fn === "tasks_op_create_with")?.args.p_task as Row;
     expect(created.description).toBe(`Re [task](moduo://task/${SEEN})`);
-    expect(rpcCalls.filter((c) => c.fn === "links_op_create").at(-1)?.args).toEqual(
-      expect.objectContaining({ p_source_id: "t-new", p_target_id: SEEN }),
-    );
+    expect(rpcCalls.some((c) => c.fn === "links_op_create")).toBe(false);
   });
 
   describe("a description's references through the connector: only what the key reaches is stored as one or linked", () => {
@@ -761,6 +751,8 @@ describe("writes go through the ops, checked before anything is written", () => 
         const patch = made.rpcCalls.filter((c) => c.fn === "tasks_op_update_with").at(-1)?.args.p_patch as Row;
         return patch.description as string;
       };
+      // The connector itself links nothing any more (the server links what a
+      // stored description references): every check below expects no link.
       const linked = () =>
         made.rpcCalls.filter((c) => c.fn === "links_op_create").map((c) => `${c.args.p_target_type}:${c.args.p_target_id}`);
       return { ...made, write, linked };
@@ -807,7 +799,7 @@ describe("writes go through the ops, checked before anything is written", () => 
       );
       expect(stored).toBe(`a b c d e f g [task](moduo://task/${SEEN})`);
       expect(shownReferences(stored)).toEqual([`task:${SEEN}`]);
-      expect(linked()).toEqual([`task:${SEEN}`]);
+      expect(linked()).toEqual([]);
     });
 
     it("a key without Links at Edit stores the references it reaches and makes no link", async () => {
@@ -824,7 +816,7 @@ describe("writes go through the ops, checked before anything is written", () => 
       expect(await write(inline)).toBe(
         `Run \`[task](moduo://task/${SEEN})\` and see [task](moduo://task/${SEEN})`,
       );
-      expect(linked()).toEqual([`task:${SEEN}`]);
+      expect(linked()).toEqual([]);
       const { write: writeFenced, linked: linkedFenced } = described();
       expect(await writeFenced(`\`\`\`\n[it](moduo://task/MOD-50)\n\`\`\``)).toBe(
         `\`\`\`\n[task](moduo://task/${SEEN})\n\`\`\``,
@@ -841,7 +833,7 @@ describe("writes go through the ops, checked before anything is written", () => 
       ]) {
         const { write: writeNot, linked: linkedNot } = described();
         expect(await writeNot(notCode), notCode).toContain(`[task](moduo://task/${SEEN})`);
-        expect(linkedNot(), notCode).toEqual([`task:${SEEN}`]);
+        expect(linkedNot(), notCode).toEqual([]);
       }
     });
 
