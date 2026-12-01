@@ -261,6 +261,7 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 
   <section class="frame" id="f5" aria-labelledby="h5t">
     <h2 id="h5t">5. The needs-you stripe (DI34.2)</h2>
+    <p class="lede"><b>History:</b> the four first takes, kept as the record. The chosen version, refined seven times since, is frame 6; sizes and timings here are out of date.</p>
     <p class="lede">Four takes on your stripe, side by side: <b>the mix I recommend</b>, what Apple would likely do, what a bold startup would do, and your first version. Press <b>An agent needs you</b> and watch them for ten seconds, then press <b>You switch apps</b> to see what each does at a natural break. Touch a handle (point at it for 300 ms, or click) to open the cells; click the cells to close them. Try each background: the stripe has to work over a white document, a dark app and a full-screen film.</p>
     <div class="ctlrow">
       <button class="pbtn go" id="lab-need" type="button">An agent needs you</button>
@@ -627,11 +628,12 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
   function twVal(tw) { if (tw.dur <= 0) return tw.to; return tw.from + (tw.to - tw.from) * easeInOut(clamp((P.t - tw.t0) / tw.dur)); }
   const twBusy = tw => tw.dur > 0 && P.t - tw.t0 < tw.dur;
 
-  // Black around the pill (above, below, inner side; none on the screen side). While it waits, the black hugs the amber mark.
+  // Black around the pill (above, below, inner side; none on the screen side).
+  // Waiting is exactly the resting handle; the amber mark inside is the only difference.
   const SH = {
-    idle: { w: 5, h: 48, r: 2.5, sa: 0, g: 4 },
+    idle: { w: 5, h: 48, r: 2.5, sa: 0, g: 3 },
     att: { w: 8, h: 60, r: 4, sa: 1, g: 4 },
-    wait: { w: 4, h: 19, r: 2, sa: 1, g: 2 },
+    wait: { w: 5, h: 48, r: 2.5, sa: 1, g: 3 },
   };
   const MARK = 15, MARK_LONG = 22; // the amber mark's length in points (a third, then half, of the pulsing pill)
   function make(host, S) {
@@ -715,13 +717,13 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
     clearAll();
     // From a waiting mark (another agent needs you), the mark springs back into the centre instead of vanishing.
     if (state === "wait" || state === "att") { P.glints = []; P.markL.to = 0; twTo(P.markW, 0, 0.1); } else clearLight();
-    if (M.reduced) { state = "wait"; P.markL.to = MARK; target(); cap("Waiting for you (Reduce motion)", "No pulses or bounce: the black steps to 4 × 19 around the short amber mark, which fades in."); return; }
+    if (M.reduced) { state = "wait"; P.markL.to = MARK; target(); cap("Waiting for you (Reduce motion)", "No pulses or bounce: the handle keeps its resting size and the short amber mark fades in."); return; }
     state = "att"; target();
     const t = P.t;
     P.glints = [t + 0.14, t + 0.98];
     later(1.82, () => { P.markL.to = MARK; kick(); });
-    later(1.86, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "The black shrinks to hug the amber mark: 4 × 19 pt around a 15 pt mark. Nothing moves."); } });
-    cap("An agent needs you", "The handle grows to 8 × 60 with a slight bounce. Two white glints fill from the centre and fade before they’re full. Then a short amber mark springs out from the centre and the black settles around it.");
+    later(1.86, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Back to exactly the resting handle, 5 × 48, with a 2 × 15 pt amber mark inside. Nothing moves."); } });
+    cap("An agent needs you", "The handle grows to 8 × 60 with a slight bounce. Two white glints fill from the centre and fade before they’re full. Then a short amber mark springs out from the centre and the handle settles back to its resting size.");
     kick();
   }
   function brk() {
@@ -778,13 +780,13 @@ document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</t
     ["The pill", "Flush with the screen edge, fully rounded. While it pulses: 4 × 52 pt, with 4 pt of black above, below and on its inner side (an 8 × 60 shape)", "Like the iPhone's home indicator, sitting in the black."],
     ["Two glints", "Each fills from the centre (0.42 s, ease-out) at 90% white, starts fading at 0.26 s and is gone by 0.64 s; 0.84 s apart", "A glint, not a flash."],
     ["No empty pill", "Nothing shows between glints", "Your note: simpler without it."],
-    ["The amber mark", "Springs out from the centre to 15 pt, a third of the pulsing pill, 1.82 s in, while the black settles around it in the same motion: 4 × 19 pt, with 2 pt of black above, below and inside a 2 × 15 pt mark", "Your notes: the mark keeps its size, the black around it shrinks."],
-    ["At a natural break", "The black swells to 8 × 60; the mark springs to 22 pt (half the pill) and turns white (0.2 s), then springs back to 15 pt and amber (0.36 s) as the black settles around it again", "Your idea: one beat made of the mark itself, nothing new appearing."],
+    ["The amber mark", "Springs out from the centre to 15 pt, a third of the pulsing pill, 1.82 s in, while the handle settles back to exactly its resting 5 × 48 in the same motion; the 2 × 15 pt mark sits 3 pt in from the black's inner side, flush with the screen edge", "Your note: something that needs you is never a smaller target than something that doesn't; the amber is the only difference."],
+    ["At a natural break", "The black swells to 8 × 60; the mark springs to 22 pt (half the pill) and turns white (0.2 s), then springs back to 15 pt and amber (0.36 s) as the handle settles back to 5 × 48", "Your idea: one beat made of the mark itself, nothing new appearing."],
     ["Another one needs you", "Press An agent needs you again while it waits: the mark springs back into the centre and the full sequence runs again from where the shape is", "Something new deserves the full catch; nothing jumps."],
     ["Answered elsewhere", "The mark springs back into the centre and the black returns to the 5 × 48 handle; no glint", "If you dealt with it in Moduo or on another device, the edge just lets go."],
     ["Colour", "Amber (the app's attention colour), on every theme and accent", "The island is black on every theme; see the accent question in the plan."],
     ["Opening", "The shape keeps growing into the rail; the pill fades out (0.12 s) and the cells fade in (0.18 s, 96% to 100%) once the shape is 72% open", "Content follows the shape; fades never bounce."],
-    ["Reduce motion", "No glints or bounce: the black steps to 4 × 19 and the amber mark fades in", "Fades are allowed; movement isn't."],
+    ["Reduce motion", "No glints or bounce: the handle keeps its resting size and the amber mark fades in", "Fades are allowed; movement isn't."],
   ];
   document.getElementById("mspec").innerHTML = `<tr><th>Part</th><th>Value</th><th>Why</th></tr>` + MS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 })();

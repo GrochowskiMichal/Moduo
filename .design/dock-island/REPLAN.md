@@ -879,7 +879,14 @@ Not a call unless Maciej wants one. Recorded as agent's recommendation, his firs
   - another agent needing you while one waits: the mark springs back into the centre and the whole sequence runs again;
   - answered elsewhere: the mark springs back in and the black returns to the 5 × 48 handle, with no glint.
 
-**Agent's rating: 8.5 / 10, ready to freeze as the design.** Maciej: *"I like it now… we could be done with this animation."*
+**Superseded the same day.** Maciej: *"I don't understand why the amber one is now smaller than a resting one. It should be the exact same size, with the only difference being the amber stripe inside. Having something that needs you a smaller target than something that doesn't makes no sense to me."* Now:
+- **Waiting is exactly the resting handle:** 5 × 48 pt with the same corners. The 2 × 15 pt amber mark sits inside, 3 pt from the black's inner side and flush with the screen edge.
+- **No size cue in either direction.** Both the 6 × 52 and the 4 × 19 versions are rejected.
+- **The swell only carries the motion:** it grows to 8 × 60 for the glints and the app-switch beat, then returns to 5 × 48.
+
+The rating and "frozen" below were withdrawn. The stripe is re-checked as part of round 9.
+
+~~Agent's rating: 8.5 / 10, ready to freeze as the design.~~ Maciej: *"I like it now… we could be done with this animation."*
 
 What works:
 - **One meaning.** Amber means "needs you" on every theme.
