@@ -8,7 +8,20 @@
  *   (specs/transactional-email.md S1). `workspace_op_accept_invite` refuses
  *   any other signed-in address with `invite_email_mismatch`, and its hint is
  *   the invited address masked (t•••@becker.studio).
+ * - The preview (AO-S2): before accepting, signed in or not, the join page
+ *   reads the invite's workspace, inviter, role and state through the
+ *   `workspace-invite-preview` Edge Function (`runtime.workspace.previewInvite`).
  */
+
+import {
+  INVITE_PREVIEW_STATES,
+  type InvitePreviewState,
+  isSystemRoleKey,
+} from "@contracts/vocabularies";
+
+import type { InviteNames, InvitePreview } from "../../lib/runtime.types.workspace";
+
+export type { InvitePreview } from "../../lib/runtime.types.workspace";
 
 export const PENDING_JOIN_KEY = "moduo:pending_join";
 
@@ -78,4 +91,46 @@ export class InviteEmailMismatchError extends Error {
 /** True for the accept function's refusal of another address. */
 export function isInviteEmailMismatch(message: string): boolean {
   return /\binvite_email_mismatch\b/.test(message);
+}
+
+export const INVITE_PREVIEW_UNAVAILABLE: InvitePreview = { state: "unavailable" };
+
+function text(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** The parts only a valid invite carries; null when one is missing. */
+function validInvite(r: Record<string, unknown>, names: InviteNames): InvitePreview | null {
+  const email = text(r.email);
+  const roleName = text(r.role_name);
+  if (!email || !roleName) return null;
+  const roleKey = isSystemRoleKey(r.role_key) ? r.role_key : null;
+  return { state: "valid", ...names, email, roleName, roleKey };
+}
+
+/** The hint only another address carries; null when it isn't a masked address. */
+function otherAddress(r: Record<string, unknown>, names: InviteNames): InvitePreview | null {
+  const hint = text(r.email_hint);
+  return hint && MASKED_EMAIL.test(hint)
+    ? { state: "other_address", ...names, maskedEmail: hint }
+    : null;
+}
+
+function isPreviewState(value: unknown): value is InvitePreviewState {
+  return typeof value === "string" && (INVITE_PREVIEW_STATES as readonly string[]).includes(value);
+}
+
+/** The Edge Function's answer as an InvitePreview; anything malformed is `unavailable`. */
+export function parseInvitePreview(raw: unknown): InvitePreview {
+  if (!raw || typeof raw !== "object") return INVITE_PREVIEW_UNAVAILABLE;
+  const r = raw as Record<string, unknown>;
+  const state = r.state;
+  if (!isPreviewState(state)) return INVITE_PREVIEW_UNAVAILABLE;
+  if (state === "not_found" || state === "rate_limited") return { state };
+  const workspaceName = text(r.workspace_name);
+  if (!workspaceName) return INVITE_PREVIEW_UNAVAILABLE;
+  const names: InviteNames = { workspaceName, inviterName: text(r.inviter_name) };
+  if (state === "used" || state === "expired") return { state, ...names };
+  const parsed = state === "other_address" ? otherAddress(r, names) : validInvite(r, names);
+  return parsed ?? INVITE_PREVIEW_UNAVAILABLE;
 }

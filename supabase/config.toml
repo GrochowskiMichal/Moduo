@@ -488,6 +488,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.workspace-invite-preview]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [auth.email.template.magic_link]
 subject = "Your Moduo code (local)"
 content_path = "./supabase/templates/magic_link.html"
