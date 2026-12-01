@@ -55,6 +55,7 @@ impl DiRunnerState {
                 let _ = c.kill();
                 let _ = c.wait();
             }
+            // Path-safe: `run.config` is from `new_config_path`.
             let _ = std::fs::remove_file(&run.config);
         }
     }
@@ -113,7 +114,7 @@ pub struct ExitPayload {
     pub error: Option<String>,
 }
 
-fn is_uuid(s: &str) -> bool {
+pub(crate) fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
         && b.iter().enumerate().all(|(i, c)| match i {
@@ -122,37 +123,75 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-/// Starts with a letter or digit, so it can never be read as a `claude` flag.
+/// Starts with a letter or digit, so it can never be read as a `claude` flag;
+/// only letters, digits, `-` and `_`, so never a path separator, `.` or `..`.
 pub(crate) fn is_session_id(s: &str) -> bool {
     (1..=100).contains(&s.len())
         && s.as_bytes()[0].is_ascii_alphanumeric()
         && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
+/// The file name Claude Code's program has (the path the person or PATH names;
+/// its symlink target may be a versioned file, as the native installer's is).
+#[cfg(not(windows))]
+const CLAUDE_NAME: &str = "claude";
+#[cfg(windows)]
+const CLAUDE_NAME: &str = "claude.exe";
+
+const BAD_CLAUDE_PATH: &str = "Claude Code's path must be an absolute path to the claude program.";
+
+/// A `claude` program this app may run: the path is absolute and named
+/// `claude`, and what it resolves to (canonicalized, symlinks followed) is an
+/// existing regular file with an execute bit. Returns the canonical path, which
+/// is what runs, so no relative name or PATH lookup ever picks the program.
+pub(crate) fn check_claude_binary(path: &Path) -> Result<PathBuf, String> {
+    let named = path.file_name().and_then(|n| n.to_str()) == Some(CLAUDE_NAME);
+    if !path.is_absolute() || !named {
+        return Err(BAD_CLAUDE_PATH.into());
+    }
+    let real = path.canonicalize().map_err(|_| BAD_CLAUDE_PATH.to_string())?;
+    let meta = std::fs::metadata(&real).map_err(|_| BAD_CLAUDE_PATH.to_string())?;
+    if !real.is_absolute() || !meta.is_file() {
+        return Err(BAD_CLAUDE_PATH.into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o111 == 0 {
+            return Err(BAD_CLAUDE_PATH.into());
+        }
+    }
+    Ok(real)
+}
+
 /// Where `claude` is when no path was set: PATH first, then the usual install
-/// folders (an app opened from Finder doesn't get the shell's PATH).
+/// folders (an app opened from Finder doesn't get the shell's PATH). Every
+/// candidate passes `check_claude_binary`; the result is its canonical path.
 pub fn find_claude(path_env: Option<&std::ffi::OsStr>, home: Option<&str>) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = path_env.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
     dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     if let Some(h) = home.filter(|h| Path::new(h).is_absolute()) {
         dirs.extend([".local/bin", ".npm-global/bin", ".bun/bin"].map(|d| Path::new(h).join(d)));
     }
-    dirs.into_iter().map(|d| d.join("claude")).find(|p| p.is_absolute() && p.is_file())
+    dirs.into_iter().find_map(|d| check_claude_binary(&d.join(CLAUDE_NAME)).ok())
 }
 
-/// A path the person set for `claude`: absolute, existing, named `claude`.
-pub(crate) fn validate_claude_path(p: Option<&str>) -> Result<PathBuf, String> {
+/// A path the person set for `claude` (Settings; the webview sends it): None
+/// when unset, else it must pass `check_claude_binary`.
+pub(crate) fn validate_claude_path(p: Option<&str>) -> Result<Option<PathBuf>, String> {
     match p.map(str::trim).filter(|s| !s.is_empty()) {
-        None => Ok(find_claude(std::env::var_os("PATH").as_deref(), std::env::var("HOME").ok().as_deref())
-            .unwrap_or_else(|| PathBuf::from("claude"))),
-        Some(s) => {
-            let path = PathBuf::from(s);
-            let named = path.file_name().and_then(|n| n.to_str()).map(|n| n == "claude" || n == "claude.exe");
-            if !path.is_absolute() || named != Some(true) || !path.is_file() {
-                return Err("Claude Code's path must be an absolute path to the claude program.".into());
-            }
-            Ok(path)
-        }
+        None => Ok(None),
+        Some(s) => check_claude_binary(Path::new(s)).map(Some),
+    }
+}
+
+/// The program to run: the person's path when set (checked), else the one
+/// found on this computer (checked the same way). Never a bare `claude`.
+pub(crate) fn resolve_claude(p: Option<&str>) -> Result<PathBuf, String> {
+    match validate_claude_path(p)? {
+        Some(path) => Ok(path),
+        None => find_claude(std::env::var_os("PATH").as_deref(), std::env::var("HOME").ok().as_deref())
+            .ok_or_else(|| "Claude Code isn't installed on this computer.".to_string()),
     }
 }
 
@@ -181,20 +220,36 @@ pub fn mcp_url_for(supabase_url: &str, debug: bool) -> Result<String, String> {
     }
 }
 
-/// A project folder the session may read: absolute, existing, and with no
-/// character that would break the permission rule it goes into.
-pub fn validate_folder(dir: &str) -> Result<PathBuf, String> {
-    let p = Path::new(dir);
-    let safe = !dir.is_empty()
+/// No character that would break the permission rule a folder goes into.
+fn rule_safe(dir: &str) -> bool {
+    !dir.is_empty()
         && dir.len() <= 1000
-        && !dir.chars().any(|c| c.is_whitespace() || c.is_control() || "(),*?[]{}\"\\'".contains(c));
-    if !safe {
-        return Err("Choose a folder whose path has no spaces, commas, brackets or quotes.".into());
+        && !dir.chars().any(|c| c.is_whitespace() || c.is_control() || "(),*?[]{}\"\\'".contains(c))
+}
+
+/// A project folder the session may read: absolute, an existing directory
+/// once canonicalized (symlinks and `..` resolved), not the whole disk, and
+/// with no character that would break the permission rule it goes into.
+/// Returns the canonical path. Folders only ever come from the native dialog
+/// (`di_runner_pick_folder`) and the store it writes, never the webview.
+pub fn validate_folder(dir: &str) -> Result<PathBuf, String> {
+    let chars = || "Choose a folder whose path has no spaces, commas, brackets or quotes.".to_string();
+    let missing = || "The project folder must be an existing folder (not the whole disk).".to_string();
+    if !rule_safe(dir) {
+        return Err(chars());
     }
-    if !p.is_absolute() || !p.is_dir() || p.parent().is_none() {
-        return Err("The project folder must be an existing folder (not the whole disk).".into());
+    let p = Path::new(dir);
+    if !p.is_absolute() {
+        return Err(missing());
     }
-    Ok(p.to_path_buf())
+    let real = p.canonicalize().map_err(|_| missing())?;
+    if !real.is_dir() || real.parent().is_none() {
+        return Err(missing());
+    }
+    if !rule_safe(&real.to_string_lossy()) {
+        return Err(chars());
+    }
+    Ok(real)
 }
 
 /// Validates every input of a start (`.claude/rules/desktop-rust.md`).
@@ -214,6 +269,45 @@ pub fn validate(req: &StartRequest) -> Result<(), String> {
         return Err("The timeout must be 1 to 120 minutes.".into());
     }
     validate_claude_path(req.claude_path.as_deref()).map(|_| ())
+}
+
+/// The app's own temp folder for connector configs: `moduo-di-runner` in this
+/// user's temp dir, a real folder (never a symlink) only this user can open.
+pub(crate) fn runner_temp_dir() -> Result<PathBuf, String> {
+    let dir = std::env::temp_dir().join("moduo-di-runner");
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    match b.create(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(format!("Couldn't make the connector config folder: {e}")),
+    }
+    let meta = std::fs::symlink_metadata(&dir).map_err(|e| e.to_string())?;
+    if !meta.file_type().is_dir() {
+        return Err("The connector config folder isn't a folder.".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        // SAFETY: geteuid has no preconditions.
+        if meta.uid() != unsafe { libc::geteuid() } {
+            return Err("The connector config folder belongs to someone else.".into());
+        }
+        if meta.mode() & 0o077 != 0 {
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(dir)
+}
+
+/// A fresh connector config path: inside `runner_temp_dir`, with a name made
+/// here (a random UUID), so nothing the webview sends names the file.
+pub(crate) fn new_config_path() -> Result<PathBuf, String> {
+    Ok(runner_temp_dir()?.join(format!("mcp-{}.json", uuid::Uuid::new_v4())))
 }
 
 /// The MCP config: only Moduo's connector, with the runner key and the wake.
@@ -278,6 +372,9 @@ pub(crate) fn write_private(path: &Path, contents: &str) -> std::io::Result<()> 
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
+    // Path-safe: callers pass only `new_config_path` (app temp folder, a
+    // Rust-made name) or the store's sibling in the app data folder.
+    // create_new refuses an existing file or symlink.
     let mut f = opts.open(path)?;
     f.write_all(contents.as_bytes())
 }
@@ -301,6 +398,8 @@ pub fn read_folders(path: &Path) -> Result<HashMap<String, String>, String> {
 }
 
 pub fn write_folders(path: &Path, folders: &HashMap<String, String>) -> Result<(), String> {
+    // Path-safe: `path` is `folders_path` (the app data folder plus a fixed
+    // name); no webview value is part of it, nor of the sibling temp file.
     let tmp = path.with_extension("json.tmp");
     let _ = std::fs::remove_file(&tmp);
     let body = serde_json::to_string(folders).map_err(|e| e.to_string())?;
@@ -420,7 +519,7 @@ pub async fn di_runner_device() -> Result<String, String> {
 /// `claude --version`: Claude Code is installed (sign-in shows on the first run).
 #[tauri::command]
 pub async fn di_runner_check(claude_path: Option<String>) -> Result<String, String> {
-    let bin = validate_claude_path(claude_path.as_deref())?;
+    let bin = resolve_claude(claude_path.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         let out = Command::new(bin)
             .arg("--version")
@@ -457,12 +556,14 @@ pub fn di_runner_start<R: Runtime>(
     } else {
         None
     };
-    let config_path = std::env::temp_dir().join(format!("moduo-di-{}.json", req.run_id));
-    let _ = std::fs::remove_file(&config_path);
+    let bin = resolve_claude(req.claude_path.as_deref())?;
+    // Path-safe: `new_config_path` names the file here; the run id isn't in it.
+    let config_path = new_config_path()?;
     write_private(&config_path, &mcp_config(&mcp_url, &key, &req.wake_id).to_string())
         .map_err(|e| format!("Couldn't write the connector config: {e}"))?;
 
-    let bin = validate_claude_path(req.claude_path.as_deref())?;
+    // `bin` passed `check_claude_binary`: absolute, canonical, an executable
+    // file reached through a path named `claude`.
     let mut cmd = Command::new(bin);
     cmd.args(build_args(&req, &config_path, folder.as_deref()))
         .stdin(Stdio::null())
@@ -476,6 +577,7 @@ pub fn di_runner_start<R: Runtime>(
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(_) => {
+            // Path-safe: `config_path` is from `new_config_path`.
             let _ = std::fs::remove_file(&config_path);
             return Err("Claude Code isn't installed on this computer.".into());
         }
@@ -520,6 +622,7 @@ pub fn di_runner_start<R: Runtime>(
         let (code, timed_out) = supervise(&child, deadline);
         let _ = reader.join();
         let _ = err_reader.join();
+        // Path-safe: `config_path` is from `new_config_path`.
         let _ = std::fs::remove_file(&config_path);
         let killed = runs.lock().map(|mut m| m.remove(&run_id).is_none()).unwrap_or(false);
         let error = (code != Some(0))
@@ -676,20 +779,125 @@ mod tests {
         assert!(!start.contains("url") && !start.contains("dir"), "{start}");
     }
 
+    /// An executable file (mode 755) at `path`.
+    fn exe(path: &Path) {
+        std::fs::write(path, "").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     #[test]
     fn claude_is_found_on_path_or_in_the_usual_folders() {
         let dir = safe_dir().join("bin");
         std::fs::create_dir_all(&dir).unwrap();
-        let bin = dir.join("claude");
-        std::fs::write(&bin, "").unwrap();
+        let bin = dir.join(CLAUDE_NAME);
+        exe(&bin);
         assert_eq!(find_claude(Some(dir.as_os_str()), None), Some(bin.clone()));
         let home = safe_dir().join("home");
         std::fs::create_dir_all(home.join(".local/bin")).unwrap();
-        std::fs::write(home.join(".local/bin/claude"), "").unwrap();
+        exe(&home.join(".local/bin").join(CLAUDE_NAME));
         let found = find_claude(Some(std::ffi::OsStr::new("/nonexistent")), home.to_str());
         // A machine with Homebrew's claude finds that first; otherwise the home install.
         assert!(found.is_some());
         assert!(find_claude(None, Some("relative")).is_none_or(|p| p.is_absolute()));
+    }
+
+    #[test]
+    fn claude_path_must_be_an_absolute_executable_file_named_claude() {
+        let root = safe_dir().join("claude-check");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("versions")).unwrap();
+        let good = root.join(CLAUDE_NAME);
+        exe(&good);
+        assert_eq!(check_claude_binary(&good), Ok(good.clone()));
+        assert_eq!(validate_claude_path(Some(good.to_str().unwrap())), Ok(Some(good.clone())));
+        assert_eq!(validate_claude_path(Some("  ")), Ok(None), "unset means detect");
+        // The native installer's link: named claude, its target a versioned file. What runs is the target.
+        #[cfg(unix)]
+        {
+            let target = root.join("versions/2.1.0");
+            exe(&target);
+            let link_dir = root.join("link");
+            std::fs::create_dir_all(&link_dir).unwrap();
+            std::os::unix::fs::symlink(&target, link_dir.join("claude")).unwrap();
+            assert_eq!(check_claude_binary(&link_dir.join("claude")), Ok(target.clone()));
+            // A symlink named otherwise is refused even when its target is fine.
+            std::os::unix::fs::symlink(&good, root.join("sh")).unwrap();
+            assert!(check_claude_binary(&root.join("sh")).is_err());
+        }
+        // Not executable, a folder, missing, relative, or another name: all refused.
+        let plain = root.join("plain");
+        std::fs::create_dir_all(&plain).unwrap();
+        std::fs::write(plain.join(CLAUDE_NAME), "").unwrap();
+        #[cfg(unix)]
+        assert!(check_claude_binary(&plain.join(CLAUDE_NAME)).is_err(), "no execute bit");
+        let folder = root.join("folder");
+        std::fs::create_dir_all(folder.join(CLAUDE_NAME)).unwrap();
+        assert!(check_claude_binary(&folder.join(CLAUDE_NAME)).is_err(), "a folder");
+        let traversal = format!("{}/versions/../{CLAUDE_NAME}", root.display());
+        assert_eq!(check_claude_binary(Path::new(&traversal)), Ok(good.clone()), "canonicalized");
+        for bad in ["claude", "./claude", "bin/claude", "/bin/sh", "/no/such/dir/claude", "/usr/bin/env", ""] {
+            assert!(validate_claude_path(Some(bad)).map(|p| p.is_some()) != Ok(true), "{bad} should be refused");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn project_folder_is_canonical_and_a_directory() {
+        let root = safe_dir().join("folder-check");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("proj")).unwrap();
+        let real = root.join("proj");
+        let dotted = format!("{}/proj/../proj", root.display());
+        assert_eq!(validate_folder(&dotted), Ok(real.clone()), "`..` is resolved");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&real, root.join("alias")).unwrap();
+            assert_eq!(validate_folder(&root.join("alias").to_string_lossy()), Ok(real.clone()), "symlinks resolved");
+        }
+        std::fs::write(root.join("file"), "").unwrap();
+        assert!(validate_folder(&root.join("file").to_string_lossy()).is_err(), "a file isn't a folder");
+        assert!(validate_folder("proj").is_err(), "relative");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn connector_configs_live_in_the_apps_temp_folder_with_rust_made_names() {
+        let a = new_config_path().unwrap();
+        let b = new_config_path().unwrap();
+        let dir = runner_temp_dir().unwrap();
+        assert_ne!(a, b, "a fresh name each time");
+        for p in [&a, &b] {
+            assert_eq!(p.parent(), Some(dir.as_path()));
+            let name = p.file_name().unwrap().to_str().unwrap();
+            let id = name.strip_prefix("mcp-").and_then(|n| n.strip_suffix(".json")).unwrap();
+            assert!(is_uuid(id), "{name}");
+            assert!(!name.contains(RUN), "the run id isn't in the name");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let meta = std::fs::symlink_metadata(&dir).unwrap();
+            assert!(meta.file_type().is_dir());
+            assert_eq!(meta.permissions().mode() & 0o077, 0, "only this user");
+        }
+        write_private(&a, "{}").unwrap();
+        assert!(write_private(&a, "{}").is_err(), "never writes over an existing file");
+        std::fs::remove_file(&a).unwrap();
+    }
+
+    #[test]
+    fn ids_used_in_paths_or_arguments_have_no_separators_or_dots() {
+        for bad in ["../x", "..", ".", "a/b", "a\\b", "-x", "_x", "a.b", ""] {
+            assert!(!is_session_id(bad), "{bad} should be refused");
+        }
+        assert!(is_session_id("0b6f7a2e-1111-4222-8333-944455556666"));
+        for bad in ["../../../../../../../../../../tmp/x", "11111111-2222-4333-8444-55555555555/", "11111111-2222-4333-8444-5555555555.."] {
+            assert!(!is_uuid(bad), "{bad} should be refused");
+        }
     }
 
     #[test]
@@ -770,8 +978,7 @@ mod tests {
 
     #[test]
     fn temp_config_is_private_to_the_user() {
-        let path = std::env::temp_dir().join(format!("moduo-di-test-{}.json", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let path = new_config_path().unwrap();
         write_private(&path, "{}").unwrap();
         #[cfg(unix)]
         {
