@@ -50,7 +50,7 @@ import { jsonRpcRequestSchema } from "../_shared/contracts/rows.ts";
 import { listingJsonSchema, parseToolArgs } from "../_shared/contracts/mcp-tool-args.ts";
 import { parseOrError } from "../_shared/contracts/errors.ts";
 import { apiKeyExpired } from "../_shared/api-key-expiry.ts";
-import { type AgentPolicy, normalizeAgentPolicy } from "../_shared/contracts/vocabularies.ts";
+import { agentPolicyOf, agentsOff } from "./agent-policy.ts";
 import {
   capScopesByMandate,
   connectorModules,
@@ -230,10 +230,7 @@ async function liveKey(data: KeyRow, admin: SupabaseClient, workspaceName?: stri
   // PERM-0: a key acts as its creator. A key with no recorded creator can't be
   // scoped to anyone's private data, so it is refused outright.
   if (!data.created_by) return null;
-  // AO-S5: the workspace's agent policy. Off pauses the key (403, in the
-  // owner's terms: signing in again wouldn't help); View only rides on the
-  // context. A failed read leaves it to the database, which caps every call by
-  // the policy (module_api_key_scope) whatever the connector knows.
+  // AO-S5: Off pauses the key (403); View only rides on the context.
   const policy = await agentPolicyOf(admin, data.workspace_id);
   if (policy === "off") throw new KeyRefused(agentsOff(workspaceName));
   // Effective scopes = key scopes capped by the creator's current permission
@@ -267,24 +264,6 @@ async function liveKey(data: KeyRow, admin: SupabaseClient, workspaceName?: stri
     ...(di ? { di } : {}),
     ...(policy ? { agentPolicy: policy } : {}),
   };
-}
-
-/**
- * A workspace's agent policy (AO-S5); undefined when it can't be read (no
- * answer, or no value: the column is NOT NULL, so that is a read that didn't
- * carry it). A value outside the vocabulary reads as Off.
- */
-async function agentPolicyOf(admin: SupabaseClient, workspaceId: string): Promise<AgentPolicy | undefined> {
-  const { data, error } = await admin.from("workspaces").select("agent_policy").eq("id", workspaceId).maybeSingle();
-  const raw = error || !data ? null : (data as { agent_policy?: unknown }).agent_policy;
-  return raw === undefined || raw === null ? undefined : normalizeAgentPolicy(raw);
-}
-
-/** The refusal while a workspace's owner has turned agents off (K6: paused, not removed). */
-export function agentsOff(workspaceName?: string): string {
-  return workspaceName
-    ? `The owner has turned agents off in "${workspaceName}", so this connection is paused there. It works again when they allow agents.`
-    : "The owner has turned agents off in this workspace, so this key is paused. It works again when they allow agents.";
 }
 
 /**
