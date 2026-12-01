@@ -43,8 +43,10 @@ fn each_type_role_resolves_family_size_weight_and_leading_from_tokens() {
 }
 
 #[test]
-fn the_bundled_faces_cover_polish() {
-    for (name, bytes) in fonts::FACES {
+fn the_bundled_geist_faces_cover_polish() {
+    // Geist Mono is the web app's latin file only; its Polish letters come from a second file
+    // GPUI can't chain (`fonts.rs`).
+    for (name, bytes) in fonts::FACES.iter().filter(|(n, _)| !n.starts_with("GeistMono")) {
         let face = ttf_parser::Face::parse(bytes, 0).unwrap_or_else(|_| panic!("{name} parses"));
         for ch in "Zażółć gęślą jaźń ZAŻÓŁĆ GĘŚLĄ JAŹŃ".chars() {
             assert!(

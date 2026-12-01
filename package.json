@@ -21,6 +21,7 @@
     "native:dev": "cd apps/native && cargo run -p moduo-app",
     "native:tokens": "bun scripts/native/export-tokens.ts",
     "native:icons": "bun scripts/native/export-icons.ts",
+    "native:fonts": "bun scripts/native/export-fonts.ts",
     "native:golden": "bun scripts/native/tokens-golden.ts",
     "native:gallery": "cd apps/native && cargo run -p moduo-gallery",
     "native:contracts": "bun scripts/native/export-contracts.ts",
