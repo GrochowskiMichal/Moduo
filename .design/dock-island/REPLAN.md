@@ -1,9 +1,9 @@
 # Dock and island: the plan
 
-> **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). One call open: DI34.2, the stripe's design (§5h, playable on the page's frame 5). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
+> **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). One call open: DI36, how the island moves (§5h). Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** DI34.2, the stripe's design (§5h; it replaces DI34.1, which Maciej answered with a design brief instead).
+> - **Open now:** DI36, how the island moves (§5h). DI34.2 answered: a, the mix, redone in motion (page frame 6).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -797,6 +797,28 @@ Agent's choice that comes with it: every "needs you" dot on the island (cells in
 
 **Brand rule 53 note.** The rule is "things arrive, they don't perform", and DI7 a keeps it for the island. A pulse performs. Choosing a, c or d makes the stripe a named exception to rule 53, the only one besides the logo's reveal. Choosing a ratifies that exception, limited to the needs-you stripe.
 
+**Maciej, 2026-12-01: a, the mix**, with two asks: *"The animation has to be smooth and inspired by how the Dynamic Island moves and resizes… the current version jumps weirdly"* and *"make sure that the gradient and stripe animation are the best you can do, this one looked a bit cheap."* That ratifies the stripe as the one named exception to brand rule 53 (with the logo's reveal).
+
+**Redone** (page frame 6, "In motion"; real size and 3×, slow motion, three backgrounds):
+- **Why it jumped:** each state replaced the element instead of moving it. Now the island is one black shape whose width, height and corners run on one spring with velocity. Growing, settling and opening are one continuous object, and a change mid-move carries on from where it is, as the Dynamic Island does.
+- **Why it looked cheap:** it was a gradient being stretched. Now the stripe is light drawn per pixel:
+  - it ignites at the centre with an 80 ms flash;
+  - it splits into two soft Gaussian beads that run to the ends in 1.1 s, spreading from 1.8 to 5.4 pt as they go, and fade;
+  - the stripe is a faint fibre the light adds onto, and the hottest point burns toward white;
+  - the three pulses get softer, like a heartbeat settling;
+  - the third turns warm, and amber pools behind its beads from the centre out, so the last pulse becomes the mark;
+  - the stripe is rounded across its width and tapers over 6 pt at each end.
+- **Opening:** the same shape keeps growing into the rail. The cells fade in (180 ms, 96 % to 100 % scale) once the shape is 72 % open, and fade out first (100 ms) when it closes.
+
+### DI36. How does the island move?
+
+The stripe's new motion is a spring. It's worth one rule for the whole island (rows, open views, the handle), so everything on the edge moves the same way.
+- **a)** One spring with **no bounce** (response 0.42 s, critically damped) for every change of the island's shape. Content inside keeps R6's fades (180 ms in, 100 ms out). This replaces R6's fixed 280 ms ease-out curve for the shape only.
+- **b)** The same spring with **Apple's slight bounce** (damping 0.72); toggle it on frame 6. That would be a second exception to rule 53.
+- **c)** Keep R6 as it is: a fixed 280 ms ease-out, which can't continue smoothly when it's interrupted.
+
+**Recommendation: a.** It moves like the Dynamic Island in the part that matters, one continuous object that never restarts, and keeps rule 53's "no bounce". Its visible motion finishes in about 300 ms, about R6's length, and only the invisible tail is longer. Rejected: b (an overshoot on something you glance at all day), c (what made the stripe jump).
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -857,7 +879,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej answers DI34.2 (and may hand over his own stripe animation, which replaces the placeholder at the same timings).
+1. Maciej answers DI36.
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.

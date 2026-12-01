@@ -201,6 +201,27 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 .reduced .sl::before, .reduced .segs i::after { animation: none !important; opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { .sl::before, .segs i::after { animation: none !important; opacity: 0 !important; } }
 .spec td:first-child { white-space: normal; }
+/* Frame 6: the mix in motion. One black shape driven by springs; the stripe is light drawn per pixel. */
+.mstage { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s4); }
+.mscene { position: relative; height: 460px; border-radius: var(--radius-md); overflow: hidden; display: flex; justify-content: flex-end; align-items: center; background: var(--other-app); }
+.mscene::before { content: ""; position: absolute; left: 14px; right: 36px; top: 18px; bottom: 18px; background: repeating-linear-gradient(to bottom, var(--other-ink) 0 8px, transparent 8px 20px); border-radius: var(--radius-sm); }
+.mbg-dark .mscene { background: oklch(0.2 0 0); }
+.mbg-dark .mscene::before { background: repeating-linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 10%, transparent) 0 8px, transparent 8px 20px); }
+.mbg-film .mscene { background: #000; }
+.mbg-film .mscene::before { left: 0; right: 0; top: 90px; bottom: 90px; border-radius: 0; background: linear-gradient(135deg, oklch(0.42 0.05 230), oklch(0.3 0.06 30)); }
+.mwrap { position: relative; z-index: 1; }
+.mblob { position: relative; background: var(--island-black); overflow: hidden; width: 5px; height: 48px; }
+.mfil { position: absolute; right: 0; pointer-events: none; }
+.mcanvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.mcontent { position: absolute; right: 0; top: 50%; transform-origin: right center; opacity: 0; pointer-events: none; }
+.mcontent .rail { background: transparent; }
+.mcontent .rail::before, .mcontent .rail::after { display: none; }
+.mcap { min-height: 44px; margin-top: var(--s3); }
+.mcap .ct { font-size: var(--text-sm); font-weight: 500; }
+.mcap .cd { font-size: var(--text-sm); color: var(--muted-foreground); line-height: 1.5; margin-top: 2px; }
+.mlabel { font-size: var(--text-2xs); color: var(--subtle-foreground); margin-top: var(--s1); text-align: center; }
+@media (max-width: 640px) { .mstage { grid-template-columns: minmax(0, 1fr); } }
+
 .ans { font-size: var(--text-sm); line-height: 1.55; color: var(--foreground); margin: var(--s2) 0 0; padding-top: var(--s2); border-top: 1px solid var(--hairline); }
 @media (max-width: 640px) {
   .call { grid-template-columns: minmax(0, 1fr); }
@@ -212,7 +233,7 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
 <div class="page">
   <header>
     <h1>Screen edge, round 8: the audit</h1>
-    <p>You asked for a deep look for anything that isn't right. The idea and the round-7 drawing hold. Most of what's wrong sits under the drawing: Focus's clock, double alerts, meeting rules, and two things macOS probably won't let us do. Six calls below, then the cells as they'd look under DI30 b, every finding with its evidence, and the rules for what happens when. Keys 1 to 5.</p>
+    <p>You asked for a deep look for anything that isn't right. The idea and the round-7 drawing hold. Most of what's wrong sits under the drawing: Focus's clock, double alerts, meeting rules, and two things macOS probably won't let us do. Six calls below, then the cells as they'd look under DI30 b, every finding with its evidence, and the rules for what happens when. Keys 1 to 6.</p>
   </header>
   <nav class="frames" id="nav" aria-label="Frames"></nav>
 
@@ -254,6 +275,34 @@ td.num { font-variant-numeric: tabular-nums; color: var(--foreground); white-spa
     <h2 style="margin-top: var(--s8)">The mix, property by property</h2>
     <p class="lede">Sizes are points on the Mac (on a Retina screen each point is two pixels). Timings are starting values for the spike.</p>
     <div class="tw"><table class="spec" id="stspec"></table></div>
+  </section>
+
+  <section class="frame" id="f6" aria-labelledby="h6t">
+    <h2 id="h6t">6. The mix, in motion (DI34.2 a, DI36)</h2>
+    <p class="lede">The island moves as <b>one shape on a spring</b>, the way the Dynamic Island does: grow, settle and open are the same continuous object, and a new instruction mid-move takes over from wherever it is, with no jumps. The stripe is <b>light, drawn per pixel</b>: it ignites at the centre, splits into two soft beads that run to the ends and fade, and on the third pulse it turns warm and leaves amber pooled behind it. Press <b>Play it through</b>, or drive it yourself. <b>Slow motion</b> shows the detail; the left scene is real size, the right one is 3×.</p>
+    <div class="ctlrow">
+      <button class="pbtn go" id="m-play" type="button">Play it through</button>
+      <button class="pbtn" id="m-need" type="button">An agent needs you</button>
+      <button class="pbtn" id="m-break" type="button">You switch apps</button>
+      <button class="pbtn" id="m-touch" type="button">Touch the edge</button>
+      <button class="pbtn" id="m-close" type="button">Close</button>
+      <button class="pbtn" id="m-reset" type="button">Reset</button>
+    </div>
+    <div class="ctlrow">
+      <button class="pbtn" type="button" data-mbg="doc" aria-pressed="true">Light app</button>
+      <button class="pbtn" type="button" data-mbg="dark" aria-pressed="false">Dark app</button>
+      <button class="pbtn" type="button" data-mbg="film" aria-pressed="false">Full-screen film</button>
+      <button class="pbtn" id="m-slow" type="button" aria-pressed="false">Slow motion (4×)</button>
+      <button class="pbtn" id="m-bounce" type="button" aria-pressed="false">Apple's slight bounce</button>
+      <button class="pbtn" id="m-rm" type="button" aria-pressed="false">Reduce motion</button>
+    </div>
+    <div class="mstage mbg-doc" id="mstage">
+      <div><div class="mscene" id="m1"></div><div class="mlabel">Real size</div></div>
+      <div><div class="mscene" id="m3"></div><div class="mlabel">3× (opened cells shrink to fit)</div></div>
+    </div>
+    <div class="mcap" id="mcap"><div class="ct">At rest</div><div class="cd">A 5 × 48 pt handle. Nothing needs you.</div></div>
+    <h2 style="margin-top: var(--s6)">The motion, in numbers</h2>
+    <div class="tw"><table class="spec" id="mspec"></table></div>
   </section>
 
   <section class="frame" id="f4" aria-labelledby="h4t">
@@ -551,8 +600,229 @@ const STSPEC = [
 ];
 document.getElementById("stspec").innerHTML = `<tr><th>Property</th><th>Value</th><th>Why</th></tr>` + STSPEC.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
 
+/* ── Frame 6: the mix in motion ──────────────────────────────────── */
+(function () {
+  const M = { slow: 1, bounce: false, reduced: false, timers: [], insts: [] };
+  // Colours, read from the tokens so the light matches the app exactly.
+  function rgbOf(css) {
+    const c = document.createElement("canvas"); c.width = c.height = 1;
+    const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillStyle = css; x.fillRect(0, 0, 1, 1);
+    const d = x.getImageData(0, 0, 1, 1).data; return [d[0] / 255, d[1] / 255, d[2] / 255];
+  }
+  const warnCss = getComputedStyle(document.documentElement).getPropertyValue("--warning").trim() || "oklch(0.82 0.15 75)";
+  const AMBER = rgbOf(warnCss);
+  const LIGHT = [0.96, 0.98, 1.0]; // white with a hint of cool, like LED light
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+  const easeOutQuart = t => 1 - Math.pow(1 - t, 4);
+
+  // A spring with velocity, so a new target mid-move continues smoothly (interruptible, like the island).
+  function Spring(v) { return { v, vel: 0, to: v }; }
+  function stepSpring(s, dt) {
+    const response = 0.42, zeta = M.bounce ? 0.72 : 1;
+    const k = Math.pow(2 * Math.PI / response, 2), c = 4 * Math.PI * zeta / response;
+    const n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n;
+    for (let i = 0; i < n; i++) { const a = -k * (s.v - s.to) - c * s.vel; s.vel += a * h; s.v += s.vel * h; }
+    if (Math.abs(s.v - s.to) < 0.001 && Math.abs(s.vel) < 0.01) { s.v = s.to; s.vel = 0; return false; }
+    return true;
+  }
+  const SH = { // shape targets in points
+    idle: { w: 5, h: 48, r: 2.5, L: 34, sa: 0 },
+    att: { w: 8, h: 60, r: 4, L: 40, sa: 1 },
+    wait: { w: 6, h: 52, r: 3, L: 28, sa: 1 },
+  };
+  const LMAX = 44;
+  function make(host, S) {
+    host.innerHTML = `<div class="mwrap"><span class="mfil t"></span><span class="mfil b"></span><div class="mblob"><canvas class="mcanvas"></canvas><div class="mcontent">${`<div class="rail">${cell({ icon: I.timer, value: "42m", label: "Focus, 42 minutes so far" })}${cell({ icon: I.bot, value: "1", badge: "need", label: "One agent needs you" })}${cell({ icon: I.music, label: "Soundspace playing" })}<span class="hl"></span>${[I.tasks, I.note, I.plus, I.pin].map(i => `<span class="tool">${i}</span>`).join("")}</div>`}</div></div></div>`;
+    const wrap = host.firstElementChild, blob = wrap.querySelector(".mblob"), cv = blob.querySelector("canvas"), content = blob.querySelector(".mcontent");
+    const ft = wrap.querySelector(".mfil.t"), fb = wrap.querySelector(".mfil.b");
+    const f = 12 * S;
+    ft.style.cssText = `top:${-f}px;width:${f}px;height:${f}px;background:radial-gradient(circle at 0 0, transparent ${f - 0.5}px, var(--island-black) ${f}px)`;
+    fb.style.cssText = `bottom:${-f}px;width:${f}px;height:${f}px;background:radial-gradient(circle at 0 100%, transparent ${f - 0.5}px, var(--island-black) ${f}px)`;
+    content.style.transform = `translateY(-50%) scale(${S})`;
+    const railW = content.firstElementChild.offsetWidth, railH = content.firstElementChild.offsetHeight;
+    const openS = Math.min(S, (host.clientHeight - 56) / railH);
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(2, Math.round(4 * S * dpr)), ch = Math.round(LMAX * S * dpr);
+    cv.width = cw; cv.height = ch; cv.style.width = `${cw / dpr}px`; cv.style.height = `${ch / dpr}px`;
+    const inst = { S, openS, wrap, blob, cv, ctx: cv.getContext("2d"), content, ft, fb, railW, railH, dpr,
+      w: Spring(5), h: Spring(48), r: Spring(2.5), L: Spring(34), sa: Spring(0), co: Spring(0) };
+    inst.img = inst.ctx.createImageData(cw, ch);
+    return inst;
+  }
+  // The light: pulses {t0 (s), amp, warm}; amber pooling.
+  const L = { pulses: [], amber: 0, amberFrom: null, t: 0 };
+  function lightAt(yPt, Lh) {
+    let I = 0, warmMix = 0;
+    for (const p of L.pulses) {
+      const tau = L.t - p.t0, T = 1.1;
+      if (tau < 0 || tau > T + 0.2) continue;
+      const u = clamp(tau / T);
+      const d = easeOutQuart(u) * (Lh + 3);
+      const sig = 1.8 + 3.6 * u;
+      const a = p.amp * Math.pow(1 - u, 1.5) * (1 - Math.exp(-tau / 0.035));
+      const g = Math.exp(-((yPt - d) ** 2) / (2 * sig * sig)) + Math.exp(-((yPt + d) ** 2) / (2 * sig * sig));
+      const flash = p.amp * 0.9 * Math.exp(-tau / 0.08) * Math.exp(-(yPt * yPt) / (2 * 2.2 * 2.2));
+      const v = a * g + flash;
+      I += v; if (p.warm) warmMix = Math.max(warmMix, u);
+    }
+    return [I, warmMix];
+  }
+  function amberRadius() {
+    if (L.amber >= 1) return 999;
+    if (L.amberFrom == null) return -1;
+    const tau = L.t - L.amberFrom; if (tau < 0) return -1;
+    return easeOutQuart(clamp(tau / 1.1)) * 26;
+  }
+  function draw(inst) {
+    const { ctx, img, cv, S, dpr } = inst;
+    const W = cv.width, H = cv.height, data = img.data;
+    const len = inst.L.v, Lh = len / 2, sa = clamp(inst.sa.v);
+    const ar = amberRadius();
+    for (let py = 0; py < H; py++) {
+      const yPt = (py + 0.5) / (S * dpr) - LMAX / 2;
+      const ay = Math.abs(yPt);
+      const taper = ay > Lh ? 0 : smooth(0, Math.min(6, Lh), Lh - ay);
+      let r = 0, g = 0, b = 0, a = 0;
+      if (taper > 0 && sa > 0) {
+        // the fibre the light runs through
+        const pool = ar < 0 ? 0 : ar >= 999 ? 1 : smooth(ar + 2, ar - 2, ay);
+        const track = mix3([1, 1, 1], AMBER, pool), ta = lerp(0.16, 1, pool);
+        const [I, warm] = lightAt(yPt, Lh);
+        const lc = mix3(LIGHT, mix3(AMBER, [1, 1, 1], 0.35), warm);
+        r = track[0] * ta + lc[0] * I; g = track[1] * ta + lc[1] * I; b = track[2] * ta + lc[2] * I;
+        a = clamp(ta + I);
+        const mx = Math.max(r, g, b);
+        if (mx > 1) { const w = clamp((mx - 1) * 0.6); r = lerp(r / mx, 1, w); g = lerp(g / mx, 1, w); b = lerp(b / mx, 1, w); }
+        else if (a > 0) { r /= a; g /= a; b /= a; }
+        a *= taper * sa;
+      }
+      for (let px = 0; px < W; px++) {
+        const xc = ((px + 0.5) / W) * 2 - 1;
+        const hx = 1 - 0.45 * Math.pow(Math.abs(xc), 3);
+        const i = (py * W + px) * 4;
+        data[i] = clamp(r) * 255; data[i + 1] = clamp(g) * 255; data[i + 2] = clamp(b) * 255; data[i + 3] = clamp(a * hx) * 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  let state = "idle", last = 0, running = false;
+  function target() {
+    for (const inst of M.insts) {
+      if (state === "open") {
+        inst.w.to = inst.railW * inst.openS / inst.S; inst.h.to = inst.railH * inst.openS / inst.S; inst.r.to = 16; inst.sa.to = 0; inst.L.to = 28;
+      } else { const t = SH[state] || SH.idle; inst.w.to = t.w; inst.h.to = t.h; inst.r.to = t.r; inst.L.to = t.L; inst.sa.to = t.sa; }
+      if (state !== "open") inst.co.to = 0;
+      if (M.reduced) for (const k of ["w", "h", "r", "L", "sa"]) { inst[k].v = inst[k].to; inst[k].vel = 0; }
+    }
+    kick();
+  }
+  function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000) / M.slow; last = now;
+    L.t += dt;
+    let busy = false;
+    for (const inst of M.insts) {
+      for (const k of ["w", "h", "r", "L", "sa"]) busy = stepSpring(inst[k], dt) || busy;
+      if (state === "open" && inst.w.v > inst.w.to * 0.72) inst.co.to = 1;
+      // content: quick fade with a small scale, on its own faster curve
+      const cTo = inst.co.to, step = dt / (cTo > inst.co.v ? 0.18 : 0.1);
+      inst.co.v = cTo > inst.co.v ? Math.min(cTo, inst.co.v + step) : Math.max(cTo, inst.co.v - step);
+      if (inst.co.v !== cTo) busy = true;
+      const S = inst.S;
+      inst.blob.style.width = `${inst.w.v * S}px`; inst.blob.style.height = `${inst.h.v * S}px`;
+      const rr = Math.max(0, Math.min(inst.r.v, inst.w.v / 2, inst.h.v / 2)) * S;
+      inst.blob.style.borderRadius = `${rr}px 0 0 ${rr}px`;
+      const fo = clamp((inst.w.v - 9) / 14);
+      inst.ft.style.opacity = fo; inst.fb.style.opacity = fo;
+      const co = easeOutQuart(clamp(inst.co.v));
+      inst.content.style.opacity = co;
+      inst.content.style.transform = `translateY(-50%) scale(${inst.openS * (0.96 + 0.04 * co)})`;
+      draw(inst);
+    }
+    const lightBusy = L.pulses.some(p => L.t - p.t0 < 1.35) || (L.amberFrom != null && L.amber < 1);
+    if (L.amberFrom != null && L.t - L.amberFrom > 1.1) L.amber = 1;
+    if (busy || lightBusy) requestAnimationFrame(frame); else running = false;
+  }
+  const later = (s, fn) => M.timers.push(setTimeout(fn, s * 1000 * M.slow));
+  const cap = (t, d) => { document.getElementById("mcap").innerHTML = `<div class="ct">${t}</div><div class="cd">${d}</div>`; };
+  function clearAll() { M.timers.forEach(clearTimeout); M.timers = []; }
+  function need() {
+    clearAll(); L.pulses = []; L.amber = 0; L.amberFrom = null;
+    if (M.reduced) { state = "wait"; L.amber = 1; target(); cap("Waiting for you (Reduce motion)", "No pulses: the handle steps to 6 × 52 and the amber fades in."); return; }
+    state = "att"; target();
+    const t = L.t;
+    L.pulses = [{ t0: t + 0.12, amp: 1.7 }, { t0: t + 1.62, amp: 1.45 }, { t0: t + 3.12, amp: 1.3, warm: true }];
+    L.amberFrom = t + 3.12;
+    cap("An agent needs you", "The handle grows to 8 × 60 on the spring. Three pulses of light, each one softer; the third turns warm and leaves amber behind it.");
+    later(4.3, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Settles at 6 × 52, one step bigger than at rest, with a still amber mark. Nothing moves."); } });
+    kick();
+  }
+  function brk() {
+    if (state !== "wait") return;
+    if (M.reduced) return;
+    clearAll(); state = "att"; target(); L.pulses.push({ t0: L.t + 0.1, amp: 1.4 });
+    cap("You switch apps", "A natural break: the handle swells and one pulse runs through the amber, then it settles again. At most once every 5 minutes.");
+    later(1.35, () => { if (state === "att") { state = "wait"; target(); cap("Waiting for you", "Still again."); } });
+    kick();
+  }
+  function touch() {
+    if (state === "idle") return;
+    clearAll(); state = "open"; target();
+    cap("You touch the edge", "The same shape keeps growing into the rail; the stripe fades out as the cells fade in. The agent's cell carries the amber dot.");
+  }
+  function close() {
+    if (state !== "open") return;
+    clearAll(); for (const inst of M.insts) inst.co.to = 0;
+    L.pulses = []; L.amber = 0; L.amberFrom = null;
+    later(0.08, () => { state = "idle"; target(); cap("Seen", "Back to the 5 × 48 handle, dark until something new needs you."); });
+    kick();
+  }
+  function reset() { clearAll(); L.pulses = []; L.amber = 0; L.amberFrom = null; state = "idle"; target(); cap("At rest", "A 5 × 48 pt handle. Nothing needs you."); }
+  function play() {
+    reset();
+    later(0.6, need);
+    later(7.2, brk);
+    later(10.2, touch);
+    later(13.2, close);
+  }
+  function build() { M.insts = [make(document.getElementById("m1"), 1), make(document.getElementById("m3"), 3)]; target(); }
+  let built = false;
+  window.__m6 = () => { if (!built) { built = true; build(); } };
+  document.getElementById("m-play").addEventListener("click", play);
+  document.getElementById("m-need").addEventListener("click", need);
+  document.getElementById("m-break").addEventListener("click", brk);
+  document.getElementById("m-touch").addEventListener("click", touch);
+  document.getElementById("m-close").addEventListener("click", close);
+  document.getElementById("m-reset").addEventListener("click", reset);
+  document.querySelectorAll("[data-mbg]").forEach(b => b.addEventListener("click", () => {
+    document.getElementById("mstage").className = `mstage mbg-${b.dataset.mbg}`;
+    document.querySelectorAll("[data-mbg]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  }));
+  const tog = (id, key, on, off) => document.getElementById(id).addEventListener("click", e => {
+    const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v); M[key] = v ? on : off;
+  });
+  tog("m-slow", "slow", 4, 1); tog("m-bounce", "bounce", true, false); tog("m-rm", "reduced", true, false);
+  try { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { M.reduced = true; document.getElementById("m-rm").setAttribute("aria-pressed", "true"); } } catch (e) {}
+  const MS = [
+    ["The shape", "One black shape, one spring for width, height and corners (response 0.42 s, no bounce)", "Like the Dynamic Island: grow, settle and open are one object, and a change mid-move carries on from where it is, with its speed, instead of restarting."],
+    ["Bounce", "None by default; the Apple toggle shows damping 0.72", "Brand rule 53 and DI7 a say no bounce. Apple's island overshoots slightly; it's on the page so you can judge (DI36)."],
+    ["The light", "Ignites at the centre (80 ms flash), splits into two soft beads that run to the ends in 1.1 s and fade, then 0.4 s dark", "Light that travels and spreads reads as light; a scaled gradient reads as a shape."],
+    ["The beads", "Gaussian falloff, 1.8 pt wide at birth, 5.4 pt by the ends; intensity falls with the run", "Spreading as it travels is what real light and motion blur do."],
+    ["Three pulses", "Each softer than the last (1.7, 1.45, 1.3 times full white at the core)", "A heartbeat settling, not an alarm repeating."],
+    ["The hand-off", "The third pulse is warm, and amber pools behind its beads from the centre out", "The last pulse turns into the mark."],
+    ["The fibre", "The stripe itself glows faintly white (16%) while pulsing, then amber; where light passes it adds, and the hottest point burns toward white", "Additive light on a fibre is what makes it look lit rather than painted."],
+    ["The stripe's shape", "2 pt wide, rounded across its width, ends tapering over 6 pt", "A rod of light, not a flat bar."],
+    ["Opening", "The shape keeps growing into the rail; the cells fade in over 180 ms with a 96% to 100% scale once the shape is 72% open; closing fades them in 100 ms first", "Content follows the shape, never leads it."],
+    ["Slow motion", "Everything, springs included, at a quarter speed", "So you can judge the detail."],
+  ];
+  document.getElementById("mspec").innerHTML = `<tr><th>Part</th><th>Value</th><th>Why</th></tr>` + MS.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("");
+})();
+
 /* ── Frames ──────────────────────────────────────────────────────── */
-const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"], ["f5", "5 The stripe"]];
+const FR = [["f1", "1 Calls"], ["f2", "2 Cells"], ["f3", "3 Findings"], ["f4", "4 What happens when"], ["f5", "5 The stripe"], ["f6", "6 In motion"]];
 let cur = "f1";
 try { const v = localStorage.getItem("di8-frame"); if (v && FR.some(f => f[0] === v)) cur = v; } catch (e) {}
 document.getElementById("nav").innerHTML = FR.map(([id, t]) => `<button data-f="${id}">${t}</button>`).join("");
@@ -561,6 +831,7 @@ function show(id) {
   document.querySelectorAll("section.frame").forEach(s => s.classList.toggle("on", s.id === id));
   document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.f === id));
   try { localStorage.setItem("di8-frame", id); } catch (e) {}
+  if (id === "f6" && window.__m6) window.__m6();
 }
 document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.f)));
 document.addEventListener("keydown", e => { const n = parseInt(e.key, 10); if (n >= 1 && n <= FR.length) show(FR[n - 1][0]); });
