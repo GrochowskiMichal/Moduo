@@ -89,6 +89,7 @@ import {
   WAITLIST_STATUSES,
   SLOT_OFFER_STATUSES,
   WORKSPACE_FEATURES,
+  AGENT_POLICIES,
   DI_MANDATE_LEVELS,
   DI_REQUEST_POLICIES,
   DI_STATES,
@@ -157,6 +158,15 @@ describe("cross-runtime drift guards", () => {
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     expect([...WORKSPACE_FEATURES]).toEqual(["anw"]);
     expect(sql).toContain(`feature IN (${inList(WORKSPACE_FEATURES)})`);
+  });
+
+  it("AGENT_POLICIES matches workspaces.agent_policy's CHECK and the setter (AO-S5)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201160000_ao_s5_agent_policy.sql"), "utf8");
+    const inList = AGENT_POLICIES.map((v) => `'${v}'`).join(",");
+    expect([...AGENT_POLICIES]).toEqual(["allowed", "view_only", "off"]);
+    expect(sql).toContain(`CHECK (agent_policy IN (${inList}))`);
+    expect(sql).toContain(`p_policy NOT IN (${inList})`);
+    expect(sql).toContain("agent_policy text NOT NULL DEFAULT 'allowed'");
   });
 
   it("D.I. vocabularies match their CHECKs (ANW-2)", () => {
