@@ -46,7 +46,6 @@ use moduo_contracts::model::ProjectStatus;
 use moduo_tasks_core::folds::FoldChoices;
 use moduo_tasks_core::grouping::TaskGroup;
 use moduo_tasks_core::GroupBy;
-use moduo_ui::primitives::GroupHeader;
 use moduo_ui::space::sp;
 
 #[path = "list_actions.rs"]
@@ -78,10 +77,15 @@ mod groups;
 #[path = "list_header.rs"]
 mod header;
 pub use header::{view_switch, OnLayout};
+#[path = "list_lines.rs"]
+mod lines;
+#[path = "list_people.rs"]
+mod people;
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]
 mod select_impl;
+pub use people::{OnAddSection, INBOX_NOTE};
 
 pub use drag_impl::{Drag, OnDrop, Rects};
 
@@ -125,6 +129,9 @@ pub struct TaskList {
     /// ⏎ on the cursor's row: open its full page (NT-49).
     on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
+    header_more: Option<AnyView>,
+    search_open: bool,
+    open_total: usize,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
@@ -174,6 +181,14 @@ pub struct TaskList {
     menu_target: MenuTarget,
     /// ⇧F: "Focus on this" (NT-57).
     on_focus_on: Option<OnCursorId>,
+    /// The workspace's people by user id (NV-10), Display's completed tasks shown here, how many
+    /// it hides, the date column's widest label in characters, and "+ Add section"'s owner.
+    people: HashMap<String, String>,
+    done_shown: bool,
+    hidden_done: usize,
+    date_chars: usize,
+    on_add_section: Option<OnAddSection>,
+    hovered: Option<String>,
 }
 
 /// Which picker a key opened on the cursor's row.
@@ -212,6 +227,9 @@ impl TaskList {
             on_cursor: None,
             on_open: None,
             accessory: None,
+            header_more: None,
+            search_open: false,
+            open_total: 0,
             on_intent: None,
             on_edit: None,
             picker: None,
@@ -246,6 +264,12 @@ impl TaskList {
             on_toggle_queue: None,
             menu_target: Rc::default(),
             on_focus_on: None,
+            people: HashMap::new(),
+            done_shown: false,
+            hidden_done: 0,
+            date_chars: 0,
+            on_add_section: None,
+            hovered: None,
         };
         list.rebuild();
         list
@@ -268,6 +292,7 @@ impl TaskList {
             return;
         }
         self.place = place.into();
+        self.done_shown = false;
         self.rebuild();
         cx.notify();
     }
@@ -321,6 +346,7 @@ impl TaskList {
         if !can_edit {
             self.editing = None;
         }
+        self.rebuild();
         cx.notify();
     }
 
@@ -378,8 +404,17 @@ impl TaskList {
         }
         self.cursor = id;
         self.scroll_seq += 1;
-        // A folded group, a Backlog line or a parent holding the cursor opens for it.
-        self.relayout();
+        // A Won't do or completed task the cursor lands on stays in view (rows are rebuilt for it);
+        // a folded group, a Backlog line or a parent holding the cursor opens for it.
+        if self
+            .cursor
+            .as_ref()
+            .is_some_and(|c| !self.kept.contains_key(c))
+        {
+            self.rebuild();
+        } else {
+            self.relayout();
+        }
         cx.notify();
     }
 
@@ -619,39 +654,19 @@ impl Render for TaskList {
             let decor = Rc::new(std::cell::RefCell::new(self.drag_decor()));
             let pinned = self.drag_pinned();
             let scroll_by = self.drag.as_ref().map(|d| d.scroll);
+            let lines_ctx = self.lines_ctx(cx);
+            let row_ctx = self.row_ctx(window, cx);
             VirtualStack::new("task-list", items.len(), move |i, _, _, cx| {
-                let (f, depth) = match &items[i] {
-                    Item::Header {
-                        key,
-                        label,
-                        count,
-                        folded,
-                    } => {
-                        let (key, this) = (key.to_string(), this.clone());
-                        let measured = TaskList::measure(&rects, format!("h:{key}").into());
-                        return div()
-                            .relative()
-                            .child(
-                                GroupHeader::new(format!("group-{key}"), label.clone())
-                                    .count(count.to_string())
-                                    .collapsed(*folded)
-                                    .on_toggle(move |w, cx| {
-                                        let key = key.clone();
-                                        this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
-                                    }),
-                            )
-                            .child(measured)
-                            .into_any_element();
-                    }
-                    Item::Backlog { key, count, shown } => {
-                        let (key, this) = (key.to_string(), this.clone());
-                        let id = key.clone();
-                        return states::backlog_line(&id, *count, *shown, cx, move |_, cx| {
-                            let key = key.clone();
-                            this.update(cx, |l, cx| l.toggle_backlog(key, cx)).ok();
-                        });
-                    }
-                    Item::Task { facts, depth, .. } => (facts, *depth),
+                if let Some(line) = lines::line(&items[i], &lines_ctx, cx) {
+                    return line;
+                }
+                let (f, depth, parent) = match &items[i] {
+                    Item::Task {
+                        facts,
+                        depth,
+                        parent,
+                    } => (facts, *depth, *parent),
+                    _ => return div().into_any_element(),
                 };
                 built.set(built.get() + 1);
                 let id_key = f.id.clone();
@@ -660,7 +675,17 @@ impl Render for TaskList {
                     return task_row_editing(f, field.clone(), selected, cx);
                 }
                 let (id, this) = (f.id.to_string(), this.clone());
-                let row = task_row(f, &columns, cx)
+                // A late row's fixes (`LateFixes`): Move · Won't do · Break down, while selected.
+                let fixes = late.get(f.id.as_ref()).filter(|_| selected).map(|task| {
+                    crate::row_extras::late_fixes(
+                        &f.id,
+                        task.clone(),
+                        clock.clone(),
+                        on_edit.clone(),
+                        cx,
+                    )
+                });
+                let row = task_row(f, &columns, &row_ctx, parent, fixes, cx)
                     .selected(selected)
                     .on_click({
                         let (id, this) = (id.clone(), this.clone());
@@ -689,25 +714,21 @@ impl Render for TaskList {
                     ),
                     None => row,
                 };
-                // A late row's Move (`LateFixes`): Today or Tomorrow, while selected.
-                let row = match late.get(&id).filter(|_| selected) {
-                    Some(task) => crate::row_extras::with_move(
-                        row,
-                        &id,
-                        task.clone(),
-                        clock.clone(),
-                        on_edit.clone(),
-                    ),
-                    None => row,
-                };
                 let measured = TaskList::measure(&rects, id_key.clone());
                 let mark = decor.borrow_mut().remove(id_key.as_ref());
                 // A subtask sits one step in, under its parent.
                 let presser = this_press.clone();
                 let pressed = id_key.to_string();
                 let target = menu_target.clone();
+                let hoverer = this_press.clone();
+                let hover_id = id_key.to_string();
                 div()
+                    .id(SharedString::from(format!("row-hover-{id_key}")))
                     .relative()
+                    .on_hover(move |over, _, cx| {
+                        let id = hover_id.clone();
+                        hoverer.update(cx, |l, cx| l.hover_row(id, *over, cx)).ok();
+                    })
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |e, w, cx| {
                         let id = pressed.clone();
                         presser.update(cx, |l, cx| l.press_row(id, e, w, cx)).ok();
@@ -724,6 +745,7 @@ impl Render for TaskList {
             .key(move |i| keys[i].key())
             .estimate(move |i| match heights[i] {
                 Item::Task { .. } => row_h,
+                Item::End { .. } => sp(1.),
                 _ => row_h_sm,
             })
             .sticky(sticky)
@@ -750,7 +772,8 @@ impl Render for TaskList {
             .children(self.drag_overlay())
             .children(self.drag_capture(window, cx))
             .children(self.inbox_triage(cx))
-            .child(self.view_header(cx))
+            .child(self.view_header(window, cx))
+            .children(self.note(cx))
             .children(self.bulk_menu(cx))
             .children(self.capture.as_ref().map(|(field, _, _)| {
                 let me = cx.entity().downgrade();
@@ -770,7 +793,7 @@ impl Render for TaskList {
                 )
             }))
             .children(states::truncation_strip(&self.snapshot.truncated, cx))
-            .child(div().flex_1().min_h_0().child(list_menu(
+            .child(div().flex_1().min_h_0().pt(sp(1.)).child(list_menu(
                 body,
                 &self.menu_target,
                 cx.entity().downgrade(),

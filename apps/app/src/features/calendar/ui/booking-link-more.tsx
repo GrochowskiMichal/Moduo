@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { FOCUS_BUSY_ID, type GuestQuestion, newQuestionId, TASKS_BUSY_ID } from "../booking/model";
 import type { CalendarAccountModel } from "../events";
+import { CaldavLivePrompt } from "./booking-link-caldav";
 import type { LinkDraft } from "./booking-link-dialog";
 import { ChipLine, MoreRow, OptionChip } from "./booking-link-parts";
 
@@ -449,6 +450,7 @@ function ConflictFields({
           {calendar.label}
         </label>
       ))}
+      <CaldavLivePrompt accounts={accounts} busyIds={draft.busyCalendarIds} />
     </>
   );
 }

@@ -66,8 +66,12 @@ export async function captureScene(
   scene: Scene,
   opts: { suffix?: string } = {},
 ): Promise<string> {
-  const look = file.looks[scene.look];
-  if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${scene.look}".`);
+  // `bun run parity --sweep` plays every scene in each look of the list (PARITY_LOOK).
+  const lookName = process.env.PARITY_LOOK || scene.look;
+  const look = file.looks[lookName];
+  if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${lookName}".`);
+  // A scene may bring its own window (a narrow centre, NV-9).
+  await page.setViewportSize(scene.window ?? file.window);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
   const appearance = {
@@ -79,6 +83,12 @@ export async function captureScene(
   await page.addInitScript(
     (key) => window.localStorage.setItem(key, "denied"),
     `moduo:consent:${session.user.id}`,
+  );
+  // Notes makes its welcome note on a first visit (a flag per browser): the parity person has
+  // had it, so /notes shows the same empty module every run (the seed wipes a stray note).
+  await page.addInitScript(
+    (key) => window.localStorage.setItem(key, "done"),
+    `moduo:notes:welcome-seeded:v1:${PARITY_WORKSPACE_ID}`,
   );
   await page.addInitScript((a) => {
     const merge = (key: string, value: Record<string, unknown>) => {
@@ -118,8 +128,57 @@ export async function captureScene(
   mkdirSync(path.dirname(out), { recursive: true });
   rmSync(failedTreePath(scene.id), { force: true });
   await page.screenshot({ path: out, animations: "disabled", caret: "hide", scale: "device" });
+  writeFileSync(regionsPath(out), JSON.stringify(await measureRegions(page), null, 2));
   return out;
 }
+
+/** Where a picture's region boxes go: beside it, `<scene>.regions.json`. */
+export function regionsPath(png: string): string {
+  return png.replace(/\.png$/, ".regions.json");
+}
+
+/**
+ * The scene's regions as the web app lays them out (logical px), for the diff (NV-4): the top
+ * bar, the left panel (rail), the centre, the right panel (detail) and the bottom bar. A region
+ * the page doesn't show is left out.
+ */
+async function measureRegions(page: Page): Promise<Record<string, Box>> {
+  return page.evaluate(() => {
+    const box = (el: Element | null | undefined) => {
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0
+        ? { x: r.x, y: r.y, width: r.width, height: r.height }
+        : null;
+    };
+    // A panel's card is its wrapper's first child (the wrapper adds the gutter).
+    const card = (sel: string) => {
+      const el = document.querySelector(sel);
+      return box(el?.firstElementChild ?? el);
+    };
+    const mains = Array.from(document.querySelectorAll("main"));
+    const main = mains.sort(
+      (a, b) =>
+        b.getBoundingClientRect().width * b.getBoundingClientRect().height -
+        a.getBoundingClientRect().width * a.getBoundingClientRect().height,
+    )[0];
+    const out: Record<string, { x: number; y: number; width: number; height: number } | null> = {
+      topbar: box(document.querySelector('nav[aria-label="Workspace navigation"]')),
+      rail: card('aside[data-side="left"]'),
+      centre: box(main?.firstElementChild ?? main),
+      detail: card('aside[data-side="right"]'),
+      bottombar: box(document.querySelector('[data-slot="global-bottom-bar"]')?.parentElement),
+      // The view header's toolbar row (plan-view-header.tsx), the title's parent.
+      header: box(document.querySelector('[data-slot="plan-title"]')?.parentElement),
+    };
+    return Object.fromEntries(Object.entries(out).filter(([, b]) => b)) as Record<
+      string,
+      { x: number; y: number; width: number; height: number }
+    >;
+  });
+}
+
+type Box = { x: number; y: number; width: number; height: number };
 
 /** Waits until the page is at rest: no skeleton or busy region, fonts in, network quiet. */
 async function settle(page: Page): Promise<void> {

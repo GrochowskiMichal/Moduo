@@ -164,6 +164,7 @@ impl TasksFrame {
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
         let time = crate::tasks_time::mount_time(cx.weak_entity(), cx);
         crate::tasks_open::wire(&list, cx);
+        crate::tasks_people::wire(&list, &project, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
@@ -481,6 +482,7 @@ impl TasksFrame {
             access_token: conn.auth.session().map(|s| s.access_token),
         };
         let mut rx = engine.open(&self.user, workspace, conn.client.clone(), live);
+        crate::tasks_people::load(self.list.clone(), workspace.into(), self.user.clone(), cx);
         let (user, ws) = (self.user.clone(), workspace.to_string());
         let retry_engine = engine.clone();
         cx.set_global(SyncRetry(Arc::new(move || {
@@ -675,6 +677,19 @@ impl RailPane {
                 {
                     return;
                 }
+                match &intent {
+                    RailIntent::Import => {
+                        let places = writer.read(cx).places().clone();
+                        crate::tasks_import::open(&places, w, cx);
+                        return;
+                    }
+                    // The rail opened the name field itself.
+                    RailIntent::NewView => return,
+                    RailIntent::NewTaskIn { id } => {
+                        return crate::tasks_bar::new_task_in(&writer, id, w, cx)
+                    }
+                    _ => {}
+                }
                 if let RailIntent::ReorderProject { order, .. } = &intent {
                     // Each person's own order (MOD-38), in their synced preferences.
                     let ws = writer.read(cx).workspace.clone();
@@ -700,19 +715,19 @@ impl Render for RailPane {
             &crate::prefs_domain::SyncedPrefs::value(cx),
             &self.frame.read(cx).workspace,
         );
+        let saved = crate::tasks_places::rail_views(&self.frame, cx);
         self.view.update(cx, |v, cx| {
             v.set_order(order, cx);
             v.set_snapshot(snap, cx);
             v.set_selection(&place, cx);
             v.set_can_edit(can_edit, cx);
+            v.set_saved_views(Some(saved), cx);
         });
-        let extras = crate::tasks_places::rail_extras(&self.frame, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(self.view.clone()))
-            .child(extras)
     }
 }
 

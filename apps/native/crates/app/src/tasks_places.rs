@@ -32,10 +32,8 @@ use moduo_tasks_ui::saved_views::{SavedViews, ViewIntent};
 use moduo_tasks_ui::template_editor::TemplateEditor;
 use moduo_tasks_ui::templates_view::{TemplateIntent, TemplatesView};
 use moduo_tasks_ui::trash_view::{RecentlyDeletedView, TrashIntent};
-use moduo_ui::gpui::{
-    div, prelude::*, AnyElement, AnyView, App, Context, Entity, Task, WeakEntity, Window,
-};
-use moduo_ui::primitives::{Button, ButtonVariant, ModalHandle};
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
+use moduo_ui::primitives::ModalHandle;
 use moduo_ui::space::sp;
 
 use crate::tasks_frame::{CenterPane, RailPane, TasksFrame};
@@ -351,6 +349,9 @@ pub fn send(places: &WeakEntity<Places>, intent: PlaceIntent, window: &mut Windo
         PlaceIntent::Trash(i) => run_trash(&p, i, cx),
         PlaceIntent::Import(i) => crate::tasks_import::run(&p, i, window, cx),
         PlaceIntent::Export(ExportIntent::Csv { file_name, csv }) => save_csv(file_name, csv, cx),
+        PlaceIntent::Export(ExportIntent::TimeReport(project)) => {
+            crate::tasks_time::open_project_report(&frame, &project, window, cx)
+        }
         PlaceIntent::Export(ExportIntent::SaveAsView) => {
             let views = p.read(cx).views.clone();
             views.update(cx, |v, cx| v.start_naming(window, cx));
@@ -572,16 +573,16 @@ pub(crate) fn place_title(selection: &str, place: &str, snap: &Snapshot) -> Stri
 
 // ── The rail and the centre ──────────────────────────────────────────────────
 
-/// Under the rail: the saved views, Templates, Recently deleted and "Import tasks…".
-pub fn rail_extras(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> AnyElement {
-    let (places, snap, selection, list, can_edit) = {
+/// The rail's saved views, kept in step with the snapshot and the page (NV-8: the rail draws them;
+/// Templates and "Import tasks…" are in its hairline ⋯, Recently deleted in its footer).
+pub fn rail_views(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> Entity<SavedViews> {
+    let (places, snap, selection, list) = {
         let f = frame.read(cx);
         (
             f.places().clone(),
             f.snapshot(),
             f.selection(),
             f.list().clone(),
-            f.can_edit(),
         )
     };
     let prefs = {
@@ -604,37 +605,7 @@ pub fn rail_extras(frame: &Entity<TasksFrame>, cx: &mut Context<RailPane>) -> An
                 .update(cx, |v, cx| v.set_place(selection, prefs, cx));
         }
     });
-    let saved = places.read(cx).views.clone();
-    let place_row = |id: &'static str, label: &'static str, place: &'static str| {
-        let frame = frame.downgrade();
-        Button::new(id, label)
-            .variant(ButtonVariant::Ghost)
-            .on_click(move |_, cx| {
-                frame.update(cx, |f, cx| f.pick(place, cx)).ok();
-            })
-    };
-    let mut out = div()
-        .flex()
-        .flex_col()
-        .gap(sp(1.))
-        .px(sp(2.))
-        .py(sp(2.))
-        .child(saved)
-        .child(place_row("rail-templates", "Templates", "templates"))
-        .child(place_row("rail-trash", "Recently deleted", "trash"));
-    if can_edit {
-        let p = places.downgrade();
-        out = out.child(
-            Button::new("rail-import", "Import tasks…")
-                .variant(ButtonVariant::Ghost)
-                .on_click(move |w, cx| {
-                    if let Some(p) = p.upgrade() {
-                        crate::tasks_import::open(&p, w, cx);
-                    }
-                }),
-        );
-    }
-    out.into_any_element()
+    places.read(cx).views.clone()
 }
 
 /// The centre, switched by place (NT-14), with the view's ⋯ above a List, Board or Timeline.
@@ -677,6 +648,8 @@ pub fn center(
                         p.export_title = title.clone();
                         p.export.update(cx, |m, cx| m.set_title(title, cx));
                     }
+                    let project = crate::tasks_time::report_project(&frame.downgrade(), &place, cx);
+                    p.export.update(cx, |m, cx| m.set_time_report(project, cx));
                 });
                 let export = places.read(cx).export.clone();
                 let other = match crate::tasks_board::sync_board(frame, cx) {
@@ -684,29 +657,25 @@ pub fn center(
                     None => crate::tasks_timeline::sync_timeline(frame, cx)
                         .map(|t| t.into_any_element()),
                 };
-                let mut bar = div()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .gap(sp(1.))
-                    .px(sp(2.))
-                    .py(sp(1.));
-                // Board and Timeline bring no List header: the switch stays in reach above them (NT-53).
-                if other.is_some() {
-                    let layout = list.read(cx).display().layout;
-                    let l = list.clone();
-                    let on: moduo_tasks_ui::list::OnLayout = Rc::new(move |layout, w, cx| {
-                        l.update(cx, |list, cx| list.set_layout(layout, w, cx));
-                    });
-                    bar = bar.child(moduo_tasks_ui::list::view_switch(layout, on, cx));
-                }
+                // One view header for every layout (plan-view-header.tsx): the List draws it, and
+                // the same one goes over the Board and the Timeline. The ⋯ sits after Display.
+                list.update(cx, |l, _| l.set_header_more(Some(export.into())));
+                let header = other
+                    .is_some()
+                    .then(|| list.update(cx, |l, cx| l.view_header(window, cx)));
                 let view = other.unwrap_or_else(|| list.into_any_element());
-                let report = crate::tasks_time::report_button(frame, &place, cx);
+                // React's centre padding: the text column starts --panel-inset in from the panel's
+                // edge, and the title line --panel-title-top under it (--panel-pad plus half of
+                // what a --row-h row has over the 28 px header line).
+                let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+                    + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
-                    .child(bar.children(report).child(export))
+                    .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
+                    .pt(title_top)
+                    .children(header)
                     .child(div().flex_1().min_h_0().child(view))
                     .into_any_element()
             }
@@ -725,60 +694,5 @@ pub fn center(
     .into_any_element()
 }
 
-// ── The detail header ────────────────────────────────────────────────────────
-
-/// The right pane: "Save as template…" over the open task's detail.
-pub struct DetailHost {
-    frame: Entity<TasksFrame>,
-}
-
-impl DetailHost {
-    pub fn new(frame: Entity<TasksFrame>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&frame, |_, _, cx| cx.notify()).detach();
-        Self { frame }
-    }
-}
-
-impl Render for DetailHost {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let f = self.frame.read(cx);
-        let detail = f.detail().clone();
-        let places = f.places().downgrade();
-        let task = f
-            .cursor()
-            .and_then(|id| f.snapshot().tasks.iter().find(|t| t.id == id).cloned());
-        // The full page shows the details in the centre; the pane leaves them out (NT-55).
-        if f.opener().page().is_some() {
-            return div().size_full();
-        }
-        let agent = crate::tasks_open::agent_panel(f, cx);
-        let can_edit = f.can_edit();
-        let mut root = div().size_full().flex().flex_col();
-        let time = match (&task, can_edit) {
-            (Some(t), true) => Some(crate::tasks_time::detail_rows(&self.frame, t, cx)),
-            _ => None,
-        };
-        if let (Some(t), true) = (task, can_edit) {
-            root = root.child(
-                div().flex().justify_end().px(sp(2.)).py(sp(1.)).child(
-                    Button::new("detail-save-template", "Save as template…")
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(move |w, cx| {
-                            if let Some(p) = places.upgrade() {
-                                crate::tasks_templates::open_save_as(&p, &t.id, &t.title, w, cx);
-                            }
-                        }),
-                ),
-            );
-        }
-        root.children(time)
-            .children(agent)
-            .child(div().flex_1().min_h_0().child(detail))
-    }
-}
-
-/// The right pane's view for the shell.
-pub fn detail_host(frame: &Entity<TasksFrame>, cx: &mut App) -> AnyView {
-    let frame = frame.clone();
-    cx.new(|cx| DetailHost::new(frame, cx)).into()
-}
+// The right pane's host moved to `tasks_detail_host.rs` (NV-11).
+pub use crate::tasks_detail_host::{detail_host, DetailHost};

@@ -29,9 +29,39 @@ impl TaskList {
         if self.place == "inbox" {
             shown = self.without_snoozed(shown);
         }
+        // Won't do sits in its own place; the cursor's stays in view (`use-plan-scope` `live`).
+        shown.retain(|t| {
+            t.status != moduo_contracts::vocab::TaskStatus::Archived
+                || self.cursor.as_deref() == Some(t.id.as_str())
+        });
+        if self.place == "mine" && !self.displays.contains_key("mine") {
+            let waits = |id: &str| s.waiting.iter().any(|w| w.task_id == id);
+            super::people::order_my_tasks(&mut shown, &waits);
+        }
         let upcoming = self.place == "upcoming";
         if upcoming {
             shown = self.upcoming_rows(&data);
+        }
+        // The count after the title: the place's open tasks and their open subtasks.
+        let scope: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
+        self.open_total = shown
+            .iter()
+            .chain(data.live_tasks.iter().filter(|t| {
+                t.parent_id
+                    .as_deref()
+                    .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
+            }))
+            .filter(|t| moduo_tasks_core::is_open_task(t))
+            .count();
+        // My tasks counts every open task assigned to you, subtasks too (`openCount(myTasksScope)`).
+        if self.place == "mine" {
+            let me = super::user_of(&s);
+            self.open_total = data
+                .live_tasks
+                .iter()
+                .filter(|t| me.is_some() && t.assignee_id.as_deref() == me)
+                .filter(|t| moduo_tasks_core::is_open_task(t))
+                .count();
         }
         // Filters and search narrow the place's rows; a server search adds what the copy lacks.
         if !self.filters.is_empty() || !self.query.trim().is_empty() {
@@ -58,6 +88,42 @@ impl TaskList {
         } else {
             self.hidden_by_filters = 0;
         }
+        // Display → Completed (Hidden by default) keeps done tasks out of the groups, behind the
+        // list's one end line; the cursor's, and a parent with open subtasks, stay (MOD-148).
+        let mode = self
+            .displays
+            .get(&self.place)
+            .map(|d| d.completed)
+            .unwrap_or(moduo_tasks_core::display::CompletedMode::Hidden);
+        let open_parents: HashSet<&str> = data
+            .live_tasks
+            .iter()
+            .filter(|t| moduo_tasks_core::is_open_task(t))
+            .filter_map(|t| t.parent_id.as_deref())
+            .collect();
+        let week_ago = self.clock.now.timestamp().as_second() - 7 * 86_400;
+        let hides = |t: &Task| {
+            use moduo_tasks_core::display::CompletedMode;
+            t.status != moduo_contracts::vocab::TaskStatus::Done
+                || mode == CompletedMode::All
+                || self.cursor.as_deref() == Some(t.id.as_str())
+                || open_parents.contains(t.id.as_str())
+                || (mode == CompletedMode::Week
+                    && t.completed_at
+                        .as_deref()
+                        .or(Some(t.updated_at.as_str()))
+                        .and_then(|s| s.parse::<jiff::Timestamp>().ok())
+                        .is_some_and(|at| at.as_second() >= week_ago))
+        };
+        let before = shown.len();
+        if !self.done_shown {
+            shown.retain(|t| hides(t));
+        }
+        self.hidden_done = if self.done_shown {
+            shown.iter().filter(|t| !hides(t)).count()
+        } else {
+            before - shown.len()
+        };
         // A chosen sort orders the rows before they group (Manual keeps their position order).
         if let Some(d) = self.displays.get(&self.place) {
             if d.order != moduo_tasks_core::order::TaskOrder::Manual {
@@ -98,6 +164,25 @@ impl TaskList {
         for a in s.agent_sessions.iter() {
             agents.entry(a.task_id.as_str()).or_default().push(a);
         }
+        let tags_of = |id: &str| -> Vec<String> {
+            s.tag_links
+                .iter()
+                .filter(|l| l.entity_type == "task" && l.entity_id == id)
+                .filter_map(|l| {
+                    s.tags
+                        .iter()
+                        .find(|t| t.id == l.tag_id && t.deleted_at.is_none())
+                })
+                .map(|t| t.name.clone())
+                .collect()
+        };
+        let inbox_id = data.inbox.as_ref().as_ref().map(|b| b.id.clone());
+        // The project shows where the scope doesn't imply it (`showBucket`): across projects.
+        // Grouped by project, the header already says it (`showBucketPill`).
+        let spans = matches!(self.place.as_str(), "all" | "mine" | "upcoming" | "today")
+            && self.effective_group_by() != moduo_tasks_core::GroupBy::Bucket;
+        let me = super::user_of(&s).map(str::to_string);
+        let people = &self.people;
         let mut kept = HashMap::with_capacity(shown.len() + subtasks.len());
         for task in shown.iter().chain(subtasks.iter()) {
             let section = task
@@ -105,11 +190,18 @@ impl TaskList {
                 .clone()
                 .flatten()
                 .and_then(|id| sections.get(id.as_str()).map(|n| n.to_string()));
+            let is_inbox = inbox_id.as_deref() == Some(task.bucket_id.as_str());
             let input = FactsInput {
                 task_key: None,
-                project: projects
-                    .get(task.bucket_id.as_str())
-                    .map(|p| crate::words::project_label(p, section.as_deref())),
+                project: if !spans {
+                    None
+                } else if is_inbox {
+                    Some("Inbox".to_string())
+                } else {
+                    projects
+                        .get(task.bucket_id.as_str())
+                        .map(|p| crate::words::project_label(p, section.as_deref()))
+                },
                 status_name: task
                     .status_id
                     .as_ref()
@@ -127,6 +219,24 @@ impl TaskList {
                         moduo_tasks_core::agent_mark::agent_who(a, Some(&s.user_id), |_| None)
                     })
                 }),
+                tags: tags_of(&task.id),
+                waiting: s.waiting.iter().any(|w| w.task_id == task.id),
+                queued: data.queued_task_ids.contains(&task.id),
+                source: (self.place == "inbox")
+                    .then(|| {
+                        moduo_tasks_core::inbox::inbox_source_label(
+                            task,
+                            me.as_deref(),
+                            &|id| people.get(id).and_then(|n| super::people::first_name(n)),
+                            None,
+                        )
+                    })
+                    .flatten(),
+                assignee: task
+                    .assignee_id
+                    .as_ref()
+                    .map(|id| (id.clone(), people.get(id).cloned().unwrap_or_default())),
+                inbox: is_inbox,
             };
             let facts = match self.kept.remove(&task.id) {
                 Some(k) if k.task == *task && k.input == input => k.facts,
@@ -205,8 +315,9 @@ impl TaskList {
                 .collect(),
             rows: RowPreset::Standard,
             detailed_columns: None,
-            show_assignee: s.team_members.len() > 1,
-            can_edit: false,
+            // Solo workspaces have nobody to tell apart; My tasks is every row mine (D4-4).
+            show_assignee: self.people.len() > 1 && self.place != "mine",
+            can_edit: self.can_edit,
             is_queued: Box::new(move |id| queued.contains(id)),
             is_claimed: Box::new(move |id| claims.get(id).is_some_and(|c| !c.is_empty())),
             task_key: None,
@@ -214,6 +325,13 @@ impl TaskList {
             has_when: None,
         };
         self.columns = row_columns(&shown, &ctx);
+        self.date_chars = self
+            .kept
+            .values()
+            .filter_map(|k| k.facts.date.as_ref())
+            .map(|d| d.label.chars().count())
+            .max()
+            .unwrap_or(0);
     }
 
     /// Upcoming's rows (NT-36): your dated work and unassigned work, in Upcoming's order.

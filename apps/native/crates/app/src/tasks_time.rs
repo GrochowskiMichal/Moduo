@@ -358,6 +358,31 @@ fn tracked_label(task: &TaskRow, running: bool) -> String {
     out
 }
 
+/// The Tracked row, only when there is something to show: time tracked, a timer running, or the
+/// entries open (⋯ → Track time opens them on a task with none).
+pub fn detail_slot(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> Option<AnyElement> {
+    let host = frame.read(cx).time().clone();
+    let h = host.read(cx);
+    let shown = task.time_spent_seconds > 0
+        || h.open.as_ref().is_some_and(|(t, _)| *t == task.id)
+        || h.running.as_ref().is_some_and(|(t, _)| *t == task.id);
+    shown.then(|| detail_rows(frame, task, cx))
+}
+
+/// ⋯ → Track time: opens the task's timer and entries (no-op when already open).
+pub fn open_entries(frame: &Entity<TasksFrame>, task_id: &str, cx: &mut App) {
+    let host = frame.read(cx).time().clone();
+    if host
+        .read(cx)
+        .open
+        .as_ref()
+        .is_some_and(|(t, _)| t == task_id)
+    {
+        return;
+    }
+    host.update(cx, |h, cx| h.toggle(task_id, cx));
+}
+
 /// The detail pane's Tracked row and, open, the task's timer and entries.
 pub fn detail_rows(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> AnyElement {
     let host = frame.read(cx).time().clone();
@@ -399,16 +424,24 @@ fn project_of(place: &str, snap: &Snapshot) -> Option<String> {
         .map(|b| b.name.clone())
 }
 
-/// The view header's "Time report", on a project's place.
-pub fn report_button(frame: &Entity<TasksFrame>, place: &str, cx: &App) -> Option<AnyElement> {
-    let name = project_of(place, &frame.read(cx).snapshot())?;
-    let (frame, place) = (frame.downgrade(), place.to_string());
-    Some(
-        Button::new("view-time-report", "Time report")
-            .variant(ButtonVariant::Ghost)
-            .on_click(move |w, cx| open_report(&frame, &place, &name, w, cx))
-            .into_any_element(),
-    )
+/// The project a place shows (its id), when the place is one: the ⋯ offers its Time report.
+pub fn report_project(frame: &WeakEntity<TasksFrame>, place: &str, cx: &App) -> Option<String> {
+    let f = frame.upgrade()?;
+    project_of(place, &f.read(cx).snapshot()).map(|_| place.to_string())
+}
+
+/// Open the project's Time report (the ⋯'s "Time report").
+pub fn open_project_report(
+    frame: &WeakEntity<TasksFrame>,
+    project_id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    let Some(name) = project_of(project_id, &f.read(cx).snapshot()) else {
+        return;
+    };
+    open_report(frame, project_id, &name, window, cx);
 }
 
 /// The project's time report, this month (React's default), read on open.

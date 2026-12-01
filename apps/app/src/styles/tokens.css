@@ -653,6 +653,10 @@
      accent the tint alone sits close to --state-active, so it ships on. */
   --state-selected-edge: var(--state-selected-ring);
   --hairline:            color-mix(in oklab, var(--foreground) 10%, transparent);
+  /* A D.I.'s proposed change, not yet applied (ANW-9, R10): the approval
+     message's dashed edge. Stronger than a hairline so the card reads as
+     "pencil" next to plain messages. Utility: border-pencil. */
+  --border-pencil:       color-mix(in oklab, var(--foreground) 24%, transparent);
   /* A tag's dot chip (dogfood MOD-97, option C): a quiet neutral pill that
      never changes with the tag's hue; the 6 px dot carries the colour. A rest
      surface, not a state, so it sits between hover (5%) and active (9%) and
@@ -1280,6 +1284,7 @@
   --ring-color-state-selected:  var(--state-selected-ring);
   --ring-color-state-selected-edge: var(--state-selected-edge);
   --color-hairline:             var(--hairline);
+  --color-pencil:               var(--border-pencil);
   --color-control-raised:       var(--control-raised);
   --color-tag-chip-surface:     var(--tag-chip-surface);
   /* The Timeline (TV-TL1): bg-timeline-band, border-timeline-outline, … */

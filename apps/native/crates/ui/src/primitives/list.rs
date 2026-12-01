@@ -74,8 +74,11 @@ pub struct Row {
     done: bool,
     drop_target: bool,
     dragging: bool,
+    before: Option<AnyElement>,
+    quiet_title: bool,
     lead: Option<AnyElement>,
     title: SharedString,
+    inline: Vec<AnyElement>,
     meta: Option<AnyElement>,
     columns: Vec<AnyElement>,
     actions: Option<AnyElement>,
@@ -91,8 +94,11 @@ impl Row {
             done: false,
             drop_target: false,
             dragging: false,
+            before: None,
+            quiet_title: false,
             lead: None,
             title: SharedString::default(),
+            inline: Vec::new(),
             meta: None,
             columns: Vec::new(),
             actions: None,
@@ -124,6 +130,24 @@ impl Row {
         self
     }
 
+    /// A slot before the lead (a subtask chevron's gutter); it never fades.
+    pub fn before(mut self, el: impl IntoElement) -> Self {
+        self.before = Some(el.into_any_element());
+        self
+    }
+
+    /// A held title (blocked): muted, as `text-muted-foreground`.
+    pub fn quiet_title(mut self, v: bool) -> Self {
+        self.quiet_title = v;
+        self
+    }
+
+    /// Quiet words right after the title (a source, a project); they fade with it.
+    pub fn inline(mut self, el: impl IntoElement) -> Self {
+        self.inline.push(el.into_any_element());
+        self
+    }
+
     /// The leading control (a checkbox, a status icon), on the icon rung; it never fades.
     pub fn lead(mut self, el: impl IntoElement) -> Self {
         self.lead = Some(el.into_any_element());
@@ -135,7 +159,7 @@ impl Row {
         self
     }
 
-    /// The quiet counts after the title; they never shrink.
+    /// The quiet counts, pinned to the title cell's end beside the columns; they never shrink.
     pub fn meta(mut self, el: impl IntoElement) -> Self {
         self.meta = Some(el.into_any_element());
         self
@@ -197,10 +221,12 @@ impl RenderOnce for Row {
             .py(sp(0.5))
             .pl(sp(2.))
             .pr(sp(2.5))
+            // `border border-transparent`: the row keeps a hairline's room, so content sits 1px in.
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
             .rounded(theme::px(cx, Token::RadiusMd))
             .text_color(theme::color(cx, Token::Foreground))
             .when_some(surface.fill, |el, f| el.bg(f))
-            .when_some(surface.ring, |el, r| el.shadow(vec![r]))
             .hover(move |s| s.bg(hover))
             .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY))
             .when(
@@ -217,6 +243,7 @@ impl RenderOnce for Row {
                     })
                 },
             )
+            .children(self.before)
             .children(self.lead.map(|lead| {
                 div()
                     .flex_none()
@@ -233,6 +260,9 @@ impl RenderOnce for Row {
                 .min_w_0()
                 .truncate()
                 .opacity(fade)
+                .when(self.quiet_title && !self.done, |el| {
+                    el.text_color(theme::color(cx, Token::MutedForeground))
+                })
                 .when(self.done, |el| {
                     el.line_through()
                         .text_decoration_color(theme::color(cx, Token::SubtleForeground))
@@ -242,10 +272,13 @@ impl RenderOnce for Row {
             Token::FontWeightRegular,
             cx,
         );
-        let title = text::snug(title, cx).child(self.title);
+        // Laid out at its exact width (GPUI rounds a text line up to a pixel, which would push the
+        // words after it), giving way with "…" when short of room.
+        let title = text::snug(title, cx).child(text::Label::new(self.title).truncate());
         let meta = div()
             .id(name(&self.id, "meta"))
             .test_support()
+            .ml_auto()
             .flex_none()
             .flex()
             .items_center()
@@ -256,7 +289,6 @@ impl RenderOnce for Row {
             div()
                 .id(name(&self.id, "columns"))
                 .test_support()
-                .ml_auto()
                 .flex_none()
                 .flex()
                 .items_center()
@@ -281,7 +313,34 @@ impl RenderOnce for Row {
                 .group_hover(group.clone(), |s| s.opacity(1.))
                 .child(a)
         });
-        el.child(title).child(meta).child(columns).children(actions)
+        // The title cell is the one flexible track: title, its quiet words, then the counts at its end.
+        let cell = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(sp(2.5))
+            .child(title)
+            .children(
+                self.inline
+                    .into_iter()
+                    .map(|i| div().flex_none().opacity(fade).child(i)),
+            )
+            .child(meta);
+        // `ring-1 ring-inset` sits inside the transparent border, a pixel in from the row's edge.
+        let ring = surface.ring.map(|r| {
+            let radius = theme::px(cx, Token::RadiusMd) - gpui_kit::px(1.); // design-literal: the ring sits inside the 1px border
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius)
+                .border_1()
+                .border_color(r.color)
+        });
+        el.child(cell)
+            .child(columns)
+            .children(actions)
+            .children(ring)
     }
 }
 
@@ -623,6 +682,7 @@ pub struct PropertyRow {
     label: SharedString,
     icon: Option<IconName>,
     align: PropertyAlign,
+    narrow: bool,
     value: Vec<AnyElement>,
 }
 
@@ -632,6 +692,7 @@ impl PropertyRow {
             label: label.into(),
             icon: None,
             align: PropertyAlign::Center,
+            narrow: false,
             value: Vec::new(),
         }
     }
@@ -643,6 +704,12 @@ impl PropertyRow {
 
     pub fn align(mut self, align: PropertyAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    /// The label column at 76 px instead of 96, as React's does in a panel under 320 px.
+    pub fn narrow(mut self, narrow: bool) -> Self {
+        self.narrow = narrow;
         self
     }
 }
@@ -669,7 +736,7 @@ impl RenderOnce for PropertyRow {
                 text::font(
                     div()
                         .flex_none()
-                        .w(sp(24.))
+                        .w(if self.narrow { sp(19.) } else { sp(24.) })
                         .min_h(h)
                         .flex()
                         .items_center()

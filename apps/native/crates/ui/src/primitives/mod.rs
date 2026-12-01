@@ -3,6 +3,7 @@
 
 mod avatar;
 mod badge;
+mod breadcrumb;
 mod button;
 mod calendar;
 mod checkbox;
@@ -38,8 +39,11 @@ mod roving;
 mod segmented;
 mod select;
 mod separator;
+mod sidebar_footer;
 mod skeleton;
 mod switch;
+mod tag_chip;
+mod task_glyphs;
 mod text_field;
 mod toast;
 mod toolbar;
@@ -58,6 +62,7 @@ pub use avatar::{
     AvatarHue, AvatarSize, PersonAvatar, Presence, PresenceBadge, TeamMark,
 };
 pub use badge::{Badge, BadgeVariant};
+pub use breadcrumb::{Breadcrumb, Crumb};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use calendar::{device_today, Calendar, CalendarState};
 pub use checkbox::Checkbox;
@@ -102,13 +107,20 @@ pub use roving::{Roving, Step};
 pub use segmented::{SegmentedControl, SegmentedSize};
 pub use select::{Select, SelectSize};
 pub use separator::Separator;
+pub use sidebar_footer::{SidebarFooter, SidebarFooterItem};
 pub use skeleton::Skeleton;
 pub use switch::{Switch, SwitchSize};
+pub use tag_chip::{TagAddButton, TagChip, TagChipList, TagChipSize, TagDot, TagFace};
+pub use task_glyphs::{
+    AssigneeAvatar, AssigneeSize, EnergyIcon, PriorityIcon, StatusGlyph, StatusIcon,
+};
 pub use text_field::{edit, FieldSize, FieldVariant, TextField, TextFieldEvent};
 pub use toast::{
     toast, undo_toast, Toast, ToastId, ToastKind, ToastLayer, ToastState, TOAST_DURATION,
     UNDO_TOAST_DURATION,
 };
-pub use toolbar::{Toolbar, ToolbarGap, ToolbarGroup, ToolbarPrimary, ToolbarSpacer};
+pub use toolbar::{
+    Toolbar, ToolbarGap, ToolbarGroup, ToolbarPrimary, ToolbarSeparator, ToolbarSpacer,
+};
 pub use tooltip::{tooltip, TooltipView, TOOLTIP_DELAY};
 pub use virtual_stack::{Place, VirtualStack, VirtualStackState, VIRTUALIZE_FROM};
