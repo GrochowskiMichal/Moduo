@@ -529,6 +529,28 @@ pub fn di_runner_start<R: Runtime>(
     Ok(())
 }
 
+/// The D.I.'s runner key from the keychain (ANW-17 Take over uses it too).
+pub fn runner_key(di_id: &str) -> Result<String, String> {
+    crate::keychain::get_secret_strict(KEYCHAIN_SERVICE, &keychain_account(di_id))
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "This computer has no runner key for the D.I.".to_string())
+}
+
+/// The project folder picked for the D.I. on this computer (ANW-17).
+pub fn di_folder<R: Runtime>(app: &AppHandle<R>, di_id: &str) -> Result<Option<PathBuf>, String> {
+    stored_folder(&folders_path(app)?, di_id)
+}
+
+/// A private temp file for a connector config (ANW-17).
+pub fn write_private_config(path: &Path, contents: &str) -> std::io::Result<()> {
+    write_private(path, contents)
+}
+
+/// The validated `claude` binary (ANW-17).
+pub fn claude_bin(p: Option<&str>) -> Result<PathBuf, String> {
+    validate_claude_path(p)
+}
+
 /// Kills a running session (a `stop`, a pause or the switch going off).
 #[tauri::command]
 pub fn di_runner_stop(state: State<'_, DiRunnerState>, run_id: String) -> Result<bool, String> {
