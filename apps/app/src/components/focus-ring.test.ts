@@ -7,6 +7,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 
 import { describe, expect, it } from "@rstest/core";
+import { compile } from "tailwindcss";
 
 const ROOT = process.cwd();
 
@@ -30,5 +31,31 @@ describe("focus ring (TH-2)", () => {
       });
     }
     expect(hits).toEqual([]);
+  });
+
+  it("gives every filled control an inner gap, so the full ring shows against its own fill", async () => {
+    // Option A (Maciej's call via the themes session, 2026-12-01): the full
+    // outer ring plus a 2px gap in the panel colour inside a filled control.
+    const filled: Record<string, number> = {
+      "src/components/ui/button.tsx": 2, // default, destructive
+      "src/components/ui/badge.tsx": 2, // default, destructive
+      "src/components/ui/checkbox.tsx": 1, // checked
+      "src/components/ui/switch.tsx": 1, // checked
+      "src/components/ui/complete-toggle.tsx": 1, // done
+      "src/components/ui/calendar.tsx": 1, // selected day
+    };
+    for (const [file, count] of Object.entries(filled)) {
+      const source = await fs.readFile(path.join(ROOT, file), "utf8");
+      const gaps = source.match(
+        /focus-visible:inset-ring-2 [\w:[\]=&>-]*focus-visible:inset-ring-card/g,
+      );
+      expect({ file, gaps: gaps?.length ?? 0 }).toEqual({ file, gaps: count });
+    }
+    // The utility exists and paints the panel colour.
+    const tokens = await fs.readFile(path.join(ROOT, "src/styles/tokens.css"), "utf8");
+    const css = (await compile(`@tailwind utilities;\n${tokens}`, { base: ROOT })).build([
+      "inset-ring-card",
+    ]);
+    expect(css).toMatch(/\.inset-ring-card \{\s*--tw-inset-ring-color: var\(--card\);/);
   });
 });

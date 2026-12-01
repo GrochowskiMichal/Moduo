@@ -40,7 +40,7 @@ function CompleteToggle({
         "transition-[color,background-color,border-color] duration-(--motion-fade) ease-(--ease-out)",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         done
-          ? "border-primary bg-primary text-primary-foreground"
+          ? "border-primary bg-primary text-primary-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-card"
           : "border-muted-foreground/50 hover:border-foreground",
         disabled && "opacity-50",
         className,

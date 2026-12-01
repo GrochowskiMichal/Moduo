@@ -285,7 +285,7 @@ Use Tailwind utilities that map to semantic tokens. Common lookups:
 | Shell panel radius | `rounded-xl` (`FeaturePanelsShell`) |
 | Panel edge → a fill · → the text column · centre top | `--panel-pad` (8) · `--panel-inset` (16) · `--panel-title-top` (12 / 10 / 8), fixed across densities |
 | Panel ↔ panel · window edge → a panel | `--panel-gap` (8, the resize handle's width) · the shell's `px-4` (16) |
-| Focus | controls: `focus-visible:ring-2 ring-ring` (full strength, TH-2; `focus-ring.test.ts`) · fields: `focus-visible:border-ring/50` (`field-shell.ts`) · never `ring-offset-*` |
+| Focus | controls: `focus-visible:ring-2 ring-ring` (full strength, TH-2; `focus-ring.test.ts`); filled controls add `focus-visible:inset-ring-2 inset-ring-card`, an inner gap · fields: `focus-visible:border-ring/50` (`field-shell.ts`) · never `ring-offset-*` |
 | App font | `font-sans` (body) · `font-display` (structure/labels) |
 
 ## Accessibility

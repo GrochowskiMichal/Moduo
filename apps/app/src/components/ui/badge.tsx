@@ -16,9 +16,11 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
+        default:
+          "bg-primary text-primary-foreground [a&]:hover:bg-primary/90 focus-visible:inset-ring-2 focus-visible:inset-ring-card",
         secondary: "bg-state-active text-foreground [a&]:hover:bg-state-active-hover",
-        destructive: "bg-destructive text-destructive-foreground [a&]:hover:bg-destructive/90",
+        destructive:
+          "bg-destructive text-destructive-foreground [a&]:hover:bg-destructive/90 focus-visible:inset-ring-2 focus-visible:inset-ring-card",
         outline: "border-hairline text-foreground [a&]:hover:bg-state-hover",
         success: "bg-success text-success-foreground",
         warning: "bg-warning text-warning-foreground",
