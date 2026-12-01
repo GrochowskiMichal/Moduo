@@ -111,6 +111,39 @@ pub async fn read_reactions(
         .collect()
 }
 
+/// A task's ready files, oldest first (`listAttachments`); none when unreadable.
+pub async fn read_attachments(
+    client: Client,
+    workspace: String,
+    task_id: String,
+) -> Vec<moduo_tasks_ui::detail_attachments::Attachment> {
+    let rows: Vec<Value> = client
+        .from("attachments")
+        .select("id,file_name,mime,size_bytes,preview_path")
+        .eq("workspace_id", &workspace)
+        .eq("entity_type", "task")
+        .eq("entity_id", &task_id)
+        .eq("status", "ready")
+        .is_null("deleted_at")
+        .order("created_at", Order::Asc)
+        .order("id", Order::Asc)
+        .limit(500)
+        .fetch()
+        .await
+        .unwrap_or_default();
+    rows.iter()
+        .filter_map(|r| {
+            Some(moduo_tasks_ui::detail_attachments::Attachment {
+                id: s(r, "id")?,
+                file_name: s(r, "file_name").unwrap_or_default(),
+                mime: s(r, "mime").unwrap_or_default(),
+                size_bytes: r.get("size_bytes").and_then(Value::as_i64).unwrap_or(0),
+                preview: s(r, "preview_path").is_some(),
+            })
+        })
+        .collect()
+}
+
 /// Read a task's thread and hand it to the pane.
 pub fn load_feed(
     frame: &moduo_ui::gpui::WeakEntity<crate::tasks_frame::TasksFrame>,
@@ -131,15 +164,21 @@ pub fn load_feed(
         cx,
         read_history(conn.client.clone(), ws.clone(), task_id.clone()),
     );
+    let files = crate::runtime::spawn_io(
+        cx,
+        read_attachments(conn.client.clone(), ws.clone(), task_id.clone()),
+    );
     let task = crate::runtime::spawn_io(cx, read_thread(conn.client, ws, task_id));
     cx.spawn(async move |cx| {
         let (data, reactions) = task.await;
         let cycles = history.await;
+        let files = files.await;
         cx.update(|cx| {
             detail.update(cx, |d, cx| {
                 d.set_feed(&id, data, cx);
                 d.set_reactions(&id, reactions, cx);
                 d.set_history(&id, cycles, cx);
+                d.set_attachments(&id, files, cx);
             })
         });
     })

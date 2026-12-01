@@ -561,6 +561,8 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
     let now = std::env::var("MODUO_NOW").unwrap_or_else(|_| file.now.clone());
     let zone = std::env::var("MODUO_TZ").unwrap_or_else(|_| file.timezone.clone());
     freeze_clock(frozen_now(&now, &zone)?);
+    // The web capture's locale (`parityUse`: "en-US"): the device clock reads as its.
+    moduo_ui::region::pin_device_locale("en-US");
     // `bun run parity --sweep` captures every scene in each look of the list (MODUO_LOOK).
     let look_name = std::env::var("MODUO_LOOK")
         .ok()

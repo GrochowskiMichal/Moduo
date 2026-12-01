@@ -29,6 +29,9 @@ export const SOURCE_DIRS = [
   "apps/app/src/features/tasks",
   // The task feed's comment box and cards (NV-12).
   "apps/app/src/features/spine/ui/comments-panel.tsx",
+  // The detail pane's attachment strip and its file-type icons (NV-12).
+  "apps/app/src/features/attachments/ui/attachment-strip.tsx",
+  "apps/app/src/features/attachments/files.ts",
 ];
 
 const root = join(import.meta.dir, "../..");

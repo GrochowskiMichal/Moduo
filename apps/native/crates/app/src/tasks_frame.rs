@@ -120,6 +120,8 @@ pub struct TasksFrame {
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
     fold_key: String,
     _prefs: Option<moduo_ui::gpui::Subscription>,
+    /// The person's time region arrived or changed: the views' clocks read on it (NV-12).
+    _region: moduo_ui::gpui::Subscription,
     _feed: Option<Task<()>>,
     /// The List's rows when the cursor was last settled, and the place and load state then.
     settled_rows: Vec<String>,
@@ -326,6 +328,10 @@ impl TasksFrame {
             displays: displays_store(data_dir),
             fold_key: String::new(),
             // A newer copy from another device (or the first read after sign-in): folds read again.
+            _region: cx.observe_global::<moduo_ui::region::TimeRegion>(|f, cx| {
+                f.list.update(cx, |l, cx| l.set_clock(clock(), cx));
+                f.detail.update(cx, |d, cx| d.set_clock(clock(), cx));
+            }),
             _prefs: cx
                 .try_global::<crate::prefs_domain::SyncedPrefs>()
                 .is_some()
