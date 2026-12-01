@@ -9,7 +9,7 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
 - **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 7 since 2026-12-01 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** every call answered (1–40, by 2026-12-01). Spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** every call answered (1–40, by 2026-12-01). Spec written: `specs/auth-onboarding.md` (AO-1…AO-12 client, AO-S1…AO-S5 Mike's server work). Ready now: AO-1, AO-2, AO-3, AO-4, AO-9, AO-10. Then queue import (needs the `moduo` connector, which returned 401 on 2026-12-01). Mike OK'd calls 25–27 and 33 on 2026-11-29 (AO-S1); AO-S2 to AO-S5 await his confirmation.
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
