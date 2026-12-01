@@ -70,7 +70,7 @@ impl Calendar {
 
 /// Today on this device.
 pub fn device_today() -> Date {
-    jiff::ZonedDateTime::now().date()
+    crate::clock::now().date()
 }
 
 fn step(d: Date, key: &str, week_start: u8) -> Option<Date> {

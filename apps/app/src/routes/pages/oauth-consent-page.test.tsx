@@ -160,3 +160,87 @@ describe("where the consent screen says the sign-in returns (MOD-576)", () => {
     expect(screen.getByText("Moduo hasn't checked this app.")).toBeTruthy();
   });
 });
+
+describe("binding the connection to my D.I. (ANW-3)", () => {
+  const di = (over: Record<string, unknown> = {}) => ({
+    id: "di-1",
+    workspaceId: "w1",
+    principalId: "u-me",
+    name: "D.I. Mike",
+    mandate: {},
+    state: "active",
+    requestsFromOthers: "ask",
+    handsOff: false,
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+    revokedAt: null,
+    ...over,
+  });
+  const anw = { isEnabled: rs.fn(), listDis: rs.fn() };
+  const runtime = mocks.auth.runtime as Record<string, unknown>;
+
+  beforeEach(() => {
+    runtime.anw = anw;
+    anw.isEnabled.mockResolvedValue(true);
+    anw.listDis.mockResolvedValue([di()]);
+    mocks.workspace.readOAuthRequest.mockResolvedValue(request([]));
+  });
+  afterEach(() => {
+    delete runtime.anw;
+  });
+
+  it("binds the connection to my D.I. by default", async () => {
+    const user = userEvent.setup();
+    render(<OAuthConsentPage />);
+    const asDi = await screen.findByRole("radio", { name: "D.I. Mike" });
+    expect(asDi.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Me" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(/attributed to “D.I. Mike”/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Approve/ }));
+    await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+    expect(mocks.workspace.connectOAuthApp.mock.calls[0][0].diId).toBe("di-1");
+    expect(anw.isEnabled).toHaveBeenCalledWith("w1");
+  });
+
+  it("acts as me when I choose Me: no binding is sent", async () => {
+    const user = userEvent.setup();
+    render(<OAuthConsentPage />);
+    await user.click(await screen.findByRole("radio", { name: "Me" }));
+    expect(screen.getByText(/“you · via Claude”/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Approve/ }));
+    await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+    expect("diId" in mocks.workspace.connectOAuthApp.mock.calls[0][0]).toBe(false);
+  });
+
+  it("offers no choice with ANW off, a paused D.I. or only someone else's", async () => {
+    for (const setup of [
+      () => anw.isEnabled.mockResolvedValue(false),
+      () => anw.listDis.mockResolvedValue([di({ state: "paused" })]),
+      () => anw.listDis.mockResolvedValue([di({ principalId: "u-other", name: "D.I. Anna" })]),
+    ]) {
+      anw.isEnabled.mockResolvedValue(true);
+      anw.listDis.mockResolvedValue([di()]);
+      setup();
+      const user = userEvent.setup();
+      render(<OAuthConsentPage />);
+      await screen.findByRole("button", { name: /Approve/ });
+      await waitFor(() => expect(anw.isEnabled).toHaveBeenCalled());
+      expect(screen.queryByRole("radio", { name: /D\.I\./ })).toBeNull();
+      await user.click(screen.getByRole("button", { name: /Approve/ }));
+      await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+      expect("diId" in mocks.workspace.connectOAuthApp.mock.calls[0][0]).toBe(false);
+      cleanup();
+      rs.clearAllMocks();
+      mocks.workspace.readOAuthRequest.mockResolvedValue(request([]));
+      mocks.workspace.connectOAuthApp.mockResolvedValue({
+        id: "conn-new",
+        created: true,
+        movedFrom: null,
+        replaced: [],
+      });
+      mocks.workspace.list.mockResolvedValue([
+        { id: "w1", name: "Studio", owner_id: "u-me", workspace_members: [] },
+      ]);
+    }
+  });
+});

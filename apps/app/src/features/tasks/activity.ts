@@ -3,6 +3,7 @@
 // walls — no alarm, no judgment, newest first in the detail panel.
 
 import { formatDate } from "../../lib/time-format";
+import { diActorName, isDiActor } from "../spine/activity";
 import { formatScheduled, PRIORITY_LABELS, STATUS_LABELS } from "./helpers";
 import type { ActivityEntry, PriorityLevel, TaskStatus } from "./model";
 
@@ -11,6 +12,8 @@ export function activityActorName(
   entry: Pick<ActivityEntry, "actorType" | "actorId" | "actorLabel">,
   currentUserId: string | null,
 ): string {
+  // A D.I.'s change (ANW-3) reads "D.I. Mike", never "You": its id is the D.I.'s.
+  if (isDiActor(entry)) return diActorName(entry);
   if (entry.actorId && currentUserId && entry.actorId === currentUserId) return "You";
   if (entry.actorLabel) return entry.actorLabel;
   // Every "agent" row is Moduo's own work (MOD-149 follow-up): the mark beside it is Moduo's.

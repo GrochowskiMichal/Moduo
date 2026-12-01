@@ -497,6 +497,7 @@ export const commentRowSchema = z.object({
   // Absent before 20261008123000; normalizeContentAuthorKind reads that as "user".
   author_kind: optStr,
   author_label: optStr,
+  di_id: optStr,
   created_at: z.string(),
   updated_at: z.string(),
   deleted_at: optStr,

@@ -415,12 +415,14 @@ function NoteComment({
           }
           footer={reactions.chips}
           author={
-            comment.authorKind === "api_key" || !comment.createdBy
+            (comment.authorKind === "api_key" && !comment.diId) || !comment.createdBy
               ? null
               : people.personOf(comment.createdBy)
           }
-          // An app's comment shows the plug mark, not the "?" (MOD-149).
-          app={comment.authorKind === "api_key"}
+          // An app's comment shows the plug mark, not the "?" (MOD-149); a
+          // D.I.'s the person's round avatar showing "D.I." (ANW-3).
+          app={comment.authorKind === "api_key" && !comment.diId}
+          di={!!comment.diId}
           authorName={commentAuthorName(comment, currentUserId, people.nameOf)}
           time={relativeTime(comment.createdAt)}
           timeTitle={new Date(comment.createdAt).toLocaleString()}

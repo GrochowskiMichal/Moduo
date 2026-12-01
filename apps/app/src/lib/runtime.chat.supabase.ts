@@ -954,6 +954,7 @@ function mapMessageRef(r: Row): ChatMessageRef {
     authorId: str(r.author_id),
     authorKind: str(r.author_kind),
     authorLabel: str(r.author_label),
+    diId: str(r.di_id),
     createdAt: String(r.created_at),
     editedAt: str(r.edited_at),
     deleted: r.deleted === true,

@@ -424,6 +424,10 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.auth-email-hook]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.booking-google-connect]
 verify_jwt = false
 import_map = "./functions/deno.json"
@@ -456,7 +460,15 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.email-worker]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.extend-trial]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.feature-flags]
 verify_jwt = false
 import_map = "./functions/deno.json"
 
@@ -476,7 +488,15 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.purge-deleted]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.push-send]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.resend-webhook]
 verify_jwt = false
 import_map = "./functions/deno.json"
 

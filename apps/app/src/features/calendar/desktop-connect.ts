@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { ModuoRuntime } from "../../lib/runtime.types";
+import { withBundleHold } from "../updater/bundle-holds";
 import { loginRows } from "./accounts";
 import type { CalendarAccountModel } from "./events";
 import { loadGoogleStatus } from "./google-web";
@@ -48,7 +49,8 @@ export async function connectCalendarOnDesktop(input: {
   accounts: CalendarAccountModel[];
 }): Promise<void> {
   const { runtime, workspaceId, provider, command, accounts } = input;
-  const result = await invoke<OAuthResult>(command);
+  // The sign-in waits on the browser: no UI bundle reload meanwhile (SF-5, AC12).
+  const result = await withBundleHold("oauth", () => invoke<OAuthResult>(command));
   // A login already added on the web (its id lowercased) keeps its rows, or
   // every event would show twice; it syncs through the web sign-in. Calendars
   // picked under the login are its rows too: no extra login row beside them.
