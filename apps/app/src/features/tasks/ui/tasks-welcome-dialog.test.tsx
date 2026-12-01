@@ -180,7 +180,12 @@ async function tasksHost(
 
 async function renderWelcome(
   ws: FakeWorkspace,
-  opts: { isOwner?: boolean; runtime?: unknown; onFirstView?: () => void } = {},
+  opts: {
+    isOwner?: boolean;
+    runtime?: unknown;
+    onFirstView?: () => void;
+    holdFirstView?: boolean;
+  } = {},
 ) {
   const host = await tasksHost(ws);
   const view = renderHook(
@@ -190,6 +195,7 @@ async function renderWelcome(
         workspaceId: WS,
         isOwner: opts.isOwner ?? false,
         onFirstView: opts.onFirstView ?? (() => undefined),
+        holdFirstView: opts.holdFirstView,
       }),
     { wrapper: host.Wrapper },
   );
@@ -358,6 +364,7 @@ describe("useTasksWelcome", () => {
     const { result } = await renderWelcome(fakeWorkspace({ buckets: [bucket("p1")] }), {
       runtime,
       onFirstView,
+      isOwner: true,
     });
     expect(result.current.open).toBe(true);
     expect(result.current.step).toBe("basics");
@@ -369,6 +376,87 @@ describe("useTasksWelcome", () => {
       expect.objectContaining({ workspaceId: "ws-1", starter: "episode" }),
     );
     expect(result.current.starterName).toBe("Podcast episode");
+  });
+
+  it("a page opened on a link keeps its place; the starter still lands", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "client_work",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const onFirstView = rs.fn();
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-2", name: "Client onboarding" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace(), {
+      runtime,
+      onFirstView,
+      holdFirstView: true,
+      isOwner: true,
+    });
+    expect(result.current.open).toBe(true);
+    expect(onFirstView).not.toHaveBeenCalled();
+    await flush();
+    expect(createStarterTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ starter: "client_onboarding" }),
+    );
+  });
+
+  it("someone who already made a task keeps their place, and their role's starter lands", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "founder",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const onFirstView = rs.fn();
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-3", name: "Monthly close" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace({ tasks: [task("t1", ME)] }), {
+      runtime,
+      onFirstView,
+      isOwner: true,
+    });
+    expect(result.current.open).toBe(false);
+    expect(onFirstView).not.toHaveBeenCalled();
+    await flush();
+    expect(createStarterTemplate).toHaveBeenCalledTimes(1);
+    expect(createStarterTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ starter: "monthly_close" }),
+    );
+  });
+
+  it("a workspace someone else owns never gets the starter", async () => {
+    updatePreferences({
+      tasksOnboarding: {
+        ...DEFAULT_PREFERENCES.tasksOnboarding,
+        role: "founder",
+        roleAt: "2026-12-01T09:00:00Z",
+      },
+    });
+    setDomainReconciledForTest("preferences", ME);
+    const createStarterTemplate = rs.fn(() =>
+      Promise.resolve({ id: "tpl-4", name: "Monthly close" }),
+    );
+    const runtime = {
+      tasks: { createStarterTemplate, listTemplates: rs.fn(() => Promise.resolve([])) },
+    };
+    const { result } = await renderWelcome(fakeWorkspace(), { runtime, isOwner: false });
+    expect(result.current.open).toBe(true);
+    await flush();
+    expect(createStarterTemplate).not.toHaveBeenCalled();
   });
 
   it("no role (Something else, or a joiner never asked) keeps Tasks' own defaults", async () => {

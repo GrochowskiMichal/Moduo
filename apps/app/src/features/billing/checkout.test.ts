@@ -89,4 +89,11 @@ describe("ensureTrial (the first-sign-in latch)", () => {
     answer({ error: "boom" }, 500);
     expect(await ensureTrial("token")).toBe(false);
   });
+
+  it("sends who it's for when onboarding asked, so a retry keeps that plan (AO-5)", async () => {
+    answer({ started: true, state: "trialing", plan: "team", trial_ends_at: null });
+    expect(await ensureTrial("token", "team")).toBe(true);
+    const init = fetchMock.mock.calls.at(-1)?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({ madeFor: "team" });
+  });
 });

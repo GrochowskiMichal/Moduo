@@ -60,11 +60,14 @@ export function RunStep({ madeFor, step, count, last, trialLine, busy = false, o
             disabled={busy}
             className="grid-cols-2 auto-rows-fr gap-2"
           >
-            {TASKS_ROLES.map((r) => (
+            {TASKS_ROLES.map((r, i) => (
               <RadioGroupTile
                 key={r}
+                // The step opens on its question: focus alone picks nothing.
+                autoFocus={i === 0}
                 value={r}
                 data-role={r}
+                selected={role === r}
                 title={ROLE_TILES[r][madeFor].title}
                 line={ROLE_TILES[r][madeFor].line}
               />

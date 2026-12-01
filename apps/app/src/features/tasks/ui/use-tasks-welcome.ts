@@ -64,6 +64,7 @@ export function useTasksWelcome({
   workspaceId,
   isOwner,
   onFirstView,
+  holdFirstView = false,
 }: {
   runtime: ModuoRuntime | null;
   workspaceId: string;
@@ -71,6 +72,8 @@ export function useTasksWelcome({
   isOwner: boolean;
   /** Open a role's first view: a sidebar place, as its Board when `board`. */
   onFirstView: (view: { selection: string; board: boolean }) => void;
+  /** The page opened on a link (a task or a place): the role never moves it. */
+  holdFirstView?: boolean;
 }): TasksWelcome {
   const userId = useTasksUserId();
   const { createTask } = useTaskCommands();
@@ -86,31 +89,35 @@ export function useTasksWelcome({
   const [starterName, setStarterName] = useState<string | null>(null);
 
   // Async steps read the module as it is by then, not as it was.
-  const latestRef = useRef({ buckets, canEdit });
+  const latestRef = useRef({ buckets, canEdit, isOwner });
   const firstViewRef = useRef(onFirstView);
   const workspaceRef = useRef(workspaceId);
   useEffect(() => {
-    latestRef.current = { buckets, canEdit };
+    latestRef.current = { buckets, canEdit, isOwner };
     firstViewRef.current = onFirstView;
     workspaceRef.current = workspaceId;
   });
 
-  // The role answered in onboarding (O3): its first view and its starter
-  // template, once, when the welcome opens by itself. Read through a ref so
-  // the decision effect never re-runs for it.
+  // The role answered in onboarding (O3): its starter template, and its
+  // first view unless `move` is off, once, when the welcome first decides.
+  // Read through a ref so the decision effect never re-runs for it.
   const applyRole = useCallback(
-    (role: TasksRole | null) => {
+    (role: TasksRole | null, move: boolean) => {
       if (!role) return;
       const a = latestRef.current;
-      firstViewRef.current(
-        firstViewFor(
-          role,
-          a.buckets.map((b) => b.id),
-        ),
-      );
+      if (move) {
+        firstViewRef.current(
+          firstViewFor(
+            role,
+            a.buckets.map((b) => b.id),
+          ),
+        );
+      }
       const starter = ROLE_DEFAULTS[role].starter;
       const create = runtime?.tasks.createStarterTemplate;
-      if (!starter || !a.canEdit || !create) return;
+      // Only into a workspace the person owns: never into a shared one they
+      // joined, where nobody asked for it.
+      if (!starter || !a.canEdit || !a.isOwner || !create) return;
       void create({ workspaceId, id: crypto.randomUUID(), starter }).then(
         (template) => {
           setStarterName(template.name);
@@ -123,8 +130,10 @@ export function useTasksWelcome({
     [runtime, workspaceId],
   );
   const applyRoleRef = useRef(applyRole);
+  const holdFirstViewRef = useRef(holdFirstView);
   useEffect(() => {
     applyRoleRef.current = applyRole;
+    holdFirstViewRef.current = holdFirstView;
   });
 
   const tasksReady = reachedServer && restLoaded;
@@ -149,11 +158,19 @@ export function useTasksWelcome({
     // Shown once, so "seen" the moment it shows (a reload mid-way doesn't
     // bring it back; the ⋯ and Help reopen it).
     patchOnboarding({ welcomeSeenAt: new Date().toISOString() });
-    if (decision === "skip-experienced") return;
+    const role = currentPreferences().tasksOnboarding.role;
+    // Someone who already made a task (captured from Home, say) keeps the
+    // place they're on, but their role's starter still lands.
+    if (decision === "skip-experienced") {
+      applyRoleRef.current(role, false);
+      return;
+    }
     setStep("basics");
     setOpen(true);
     setFirstShow(true);
-    applyRoleRef.current(currentPreferences().tasksOnboarding.role);
+    // A first open already lands on the role's place (`resolveEntryPlace`);
+    // this adds its Board, unless a link chose the place.
+    applyRoleRef.current(role, !holdFirstViewRef.current);
   }, [userId, prefsReady, tasksReady, welcomeSeen, hasOwnTasks]);
 
   // The three teaching tasks, into the owner's Inbox of an empty workspace,

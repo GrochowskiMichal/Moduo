@@ -70,11 +70,14 @@ export function WhoStep({ personName, busy = false, error, onContinue, onChange 
             disabled={busy}
             className="grid-cols-3 auto-rows-fr gap-2"
           >
-            {MADE_FOR_ANSWERS.map((answer) => (
+            {MADE_FOR_ANSWERS.map((answer, i) => (
               <RadioGroupTile
                 key={answer}
+                // The step opens on its question: focus alone picks nothing.
+                autoFocus={i === 0}
                 value={answer}
                 data-made-for={answer}
+                selected={madeFor === answer}
                 title={MADE_FOR_TILES[answer].title}
                 line={MADE_FOR_TILES[answer].line}
               />
@@ -89,6 +92,10 @@ export function WhoStep({ personName, busy = false, error, onContinue, onChange 
               autoComplete="off"
               value={name}
               disabled={busy}
+              // The filled-in name is typed over, not added to.
+              onFocus={(event) => {
+                if (!typed.current) event.currentTarget.select();
+              }}
               onChange={(event) => {
                 typed.current = true;
                 setName(event.target.value);

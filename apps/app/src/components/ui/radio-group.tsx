@@ -4,6 +4,8 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+import { SELECTED_OPTION } from "./selection";
+
 function RadioGroup({
   className,
   ...props
@@ -47,27 +49,32 @@ function RadioGroupItem({
 /**
  * A choice drawn as a tile: a title and a line under it, the whole tile the
  * radio (onboarding's O2 and O3, round-4). Tiles in one grid share a height
- * whether or not a line wraps: give the group `auto-rows-fr`.
+ * whether or not a line wraps: give the group `auto-rows-fr`. `selected` is
+ * the group's value matching this tile; it draws SELECTED_OPTION (R5).
  */
 function RadioGroupTile({
   title,
   line,
+  selected = false,
   className,
   ...props
 }: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Item>, "title" | "children"> & {
   title: React.ReactNode;
   line?: React.ReactNode;
+  selected?: boolean;
 }) {
   return (
     <RadioGroupPrimitive.Item
       data-slot="radio-group-tile"
       className={cn(
         "flex h-full min-w-0 flex-col items-start justify-start gap-0.5 rounded-md border border-border bg-input px-3 py-2.5 text-left font-sans outline-none",
-        "transition-[border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
+        "transition-[background-color,border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
         // The keyboard's mark is an outline: arrow keys check the tile they
-        // focus, and the checked tile's inset ring would hide a focus ring.
-        "hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50",
-        "data-[state=checked]:border-foreground/40 data-[state=checked]:ring-1 data-[state=checked]:ring-inset data-[state=checked]:ring-foreground/40",
+        // focus, and the selected tile's inset ring would hide a focus ring.
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring/50",
+        selected
+          ? cn(SELECTED_OPTION, "hover:bg-state-selected-hover")
+          : "hover:border-foreground/30",
         "disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}

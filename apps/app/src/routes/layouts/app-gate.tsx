@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { AppChrome } from "../../components/app/app-chrome";
 import { ensureTrial, extendTrialIfEligible } from "../../features/billing/checkout";
+import { currentPreferences } from "../../lib/preferences";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace, WorkspaceProvider } from "../../providers/workspace-provider";
 
@@ -49,7 +50,10 @@ function useBillingBootstrap() {
       // storage unavailable — the server call is idempotent, so just ask again
     }
     if (!checked) {
-      void ensureTrial(accessToken).then((settled) => {
+      // Onboarding's answer (AO-5) rides along: if its own call failed, this
+      // one still starts the plan it picked rather than Pro.
+      const madeFor = currentPreferences().tasksOnboarding.madeFor ?? undefined;
+      void ensureTrial(accessToken, madeFor).then((settled) => {
         // Not settled: the call failed, or the person owns no workspace yet (a
         // joiner, AO-S1). Ask again on a later load.
         if (settled) {

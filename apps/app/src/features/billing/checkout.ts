@@ -108,7 +108,11 @@ export async function startTrial(
  * workspace yet (a joiner, call 26a) is asked again on a later load, after
  * they may have made their own.
  */
-export async function ensureTrial(accessToken: string | null): Promise<boolean> {
-  const answer = await startTrial(accessToken);
+export async function ensureTrial(
+  accessToken: string | null,
+  /** Who it's for, when onboarding asked (AO-5): a retry keeps the plan it picked. */
+  madeFor?: MadeFor,
+): Promise<boolean> {
+  const answer = await startTrial(accessToken, madeFor);
   return answer !== null && answer.reason !== "no_workspace";
 }

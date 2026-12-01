@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { useState } from "react";
 
 import { Label } from "./label";
-import { RadioGroup, RadioGroupItem } from "./radio-group";
+import { RadioGroup, RadioGroupItem, RadioGroupTile } from "./radio-group";
 
 const meta: Meta<typeof RadioGroup> = {
   title: "Components/ui/radio-group",
@@ -49,3 +50,37 @@ export const Disabled: Story = {
     </RadioGroup>
   ),
 };
+
+const TILES = [
+  { value: "solo", title: "Just me", line: "For yourself" },
+  { value: "duo", title: "Two of us", line: "You and one more" },
+  { value: "team", title: "A team", line: "Three or more" },
+];
+
+function TileGroup({ disabled = false }: { disabled?: boolean }) {
+  const [value, setValue] = useState("team");
+  return (
+    <RadioGroup
+      aria-label="Who's it for?"
+      value={value}
+      onValueChange={setValue}
+      disabled={disabled}
+      className="w-96 grid-cols-3 auto-rows-fr gap-2"
+    >
+      {TILES.map((t) => (
+        <RadioGroupTile
+          key={t.value}
+          value={t.value}
+          title={t.title}
+          line={t.line}
+          selected={value === t.value}
+        />
+      ))}
+    </RadioGroup>
+  );
+}
+
+/** Onboarding's tiles (O2): one height whatever wraps, the selected one tinted. */
+export const Tiles: Story = { render: () => <TileGroup /> };
+
+export const TilesDisabled: Story = { render: () => <TileGroup disabled /> };

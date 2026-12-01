@@ -14,6 +14,8 @@ const h = rs.hoisted(() => {
     navigate: [] as Array<{ to: string }>,
     trialCalls: [] as Array<{ token: string | null; madeFor: string | undefined }>,
     trialAnswer: null as unknown,
+    /** When set, start-trial answers only once this settles (a slow server). */
+    trialGate: null as Promise<void> | null,
     workspaces: [] as Array<{ id: string; name: string }>,
     created: [] as string[],
     createFails: 0,
@@ -59,6 +61,7 @@ rs.mock("@/features/onboarding/save-you", () => ({
 rs.mock("@/features/billing/checkout", () => ({
   startTrial: async (token: string | null, madeFor?: string) => {
     h.trialCalls.push({ token, madeFor });
+    if (h.trialGate) await h.trialGate;
     return h.trialAnswer;
   },
 }));
@@ -92,6 +95,7 @@ beforeEach(() => {
   h.workspaces = [];
   h.created = [];
   h.createFails = 0;
+  h.trialGate = null;
 });
 afterEach(cleanup);
 
@@ -130,6 +134,8 @@ describe("steps follow the answers", () => {
     expect(
       (screen.getByRole("textbox", { name: "Workspace name" }) as HTMLInputElement).value,
     ).toBe("Tom's workspace");
+    // O2 opens on its first tile, with nothing picked.
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: /^Just me/ }));
     fireEvent.click(screen.getByRole("radio", { name: /^Just me/ }));
     expect(screen.getByText("Step 2 of 3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -199,7 +205,9 @@ describe("steps follow the answers", () => {
     await throughYou();
     await throughWho("Just me");
     const somethingElse = screen.getByRole("button", { name: "Something else" });
-    // A link under the button, never the focused control.
+    // The step opens on its first tile, unpicked; the link under the button is never focused.
+    expect(document.activeElement).toBe(screen.getByRole("radio", { name: /^Client work/ }));
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("false");
     expect(document.activeElement).not.toBe(somethingElse);
     fireEvent.click(somethingElse);
     expect(currentPreferences().tasksOnboarding.role).toBeNull();
@@ -220,6 +228,48 @@ describe("steps follow the answers", () => {
     expect(h.created).toEqual(["Tom's workspace"]);
     expect(h.trialCalls).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "What will you run in Moduo?" })).toBeTruthy();
+  });
+
+  it("a double Continue on O2 makes one workspace and asks for one trial", async () => {
+    await throughYou();
+    fireEvent.click(screen.getByRole("radio", { name: /^Just me/ }));
+    const go = screen.getByRole("button", { name: "Continue" });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    fireEvent.submit(go.closest("form") as HTMLFormElement);
+    await flush();
+    expect(h.created).toEqual(["Tom's workspace"]);
+    expect(h.trialCalls).toHaveLength(1);
+  });
+
+  it("a slow trial answer doesn't hold O2 past 3 s, and lands on the last step", async () => {
+    let answerNow = () => {};
+    h.trialGate = new Promise((resolve) => {
+      answerNow = resolve;
+    });
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    await throughYou();
+    rs.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("radio", { name: /^A team/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await act(async () => {
+        await rs.advanceTimersByTimeAsync(2900);
+      });
+      expect(screen.getByRole("heading", { name: "Who's it for?" })).toBeTruthy();
+      await act(async () => {
+        await rs.advanceTimersByTimeAsync(200);
+      });
+    } finally {
+      rs.useRealTimers();
+    }
+    expect(screen.getByRole("heading", { name: "What will you run in Moduo?" })).toBeTruthy();
+    expect(document.querySelector('[data-slot="trial-line"]')).toBeNull();
+    await act(async () => {
+      answerNow();
+    });
+    await flush();
+    expect(screen.getByText("You're on Team for 14 days. No card needed.")).toBeTruthy();
   });
 
   it("a workspace that already exists isn't made again", async () => {
