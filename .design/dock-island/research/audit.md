@@ -250,6 +250,8 @@ These are mine (agent's choices, revisitable). They're what makes an edge featur
 
 ## H. Process and durability
 
+> **2026-12-01:** the edge moved to Moduo Native (DI38). H1's spike list now lives in `specs/screen-edge.md` SE-1, rewritten for GPUI; the Tauri-specific findings (I1, I2's webview timers, §6's nspanel) are history.
+
 **H1. Spike before spec.** The design depends on four untested behaviours:
 1. A panel that shows over every app and full-screen Spaces without taking focus.
 2. Hover without focus.

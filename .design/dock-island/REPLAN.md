@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). DI36 b (the island moves on a spring with a slight bounce, a named exception to rule 53 outside Moduo's window). No calls open; the stripe's third pass awaits his look. Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** nothing; DI37 answered (stripe by default; Row or Notification only in Settings; touch opens the agents row while the mark is lit). Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
+> - **Open now:** DI38 answered (Moduo Native). Specs: `specs/live-capsules.md` (web, Ready) and `specs/screen-edge.md` (Moduo Native, Draft, awaiting Mike), §5j. Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -974,6 +974,23 @@ Two refinements, agent's choices:
 
 Drawn in round 9 (the "When an agent needs you" switch; the 11:15 step).
 
+## 5j. Where it's built (DI38) and the specs
+
+While writing the spec, the recon found that **Mike approved a native rebuild of the desktop app on 2026-11-28**: Moduo Native, GPUI, `apps/native`, `specs/native-foundation.md`. §6's plan (a Tauri webview panel with `tauri-nspanel`) predates noticing it. My miss.
+
+### DI38. Where is the screen edge built?
+
+- **a)** In Moduo Native. It's built once; it reads meetings, Focus runs and agents from the server; it's drawn as one vector shape. Until cutover it exists only while Moduo Native runs, with its own sign-in.
+- **b)** In today's desktop app. Sooner for anyone on it, but thrown away at cutover.
+
+**Recommendation: a.** **Maciej, 2026-12-01: a.** Decision entry: `docs/decisions/desktop-release.md` (2026-12-01).
+
+**What it splits into:**
+- **`specs/live-capsules.md` (web, Ready):** the in-app Live capsules (DI3, DI5, DI8, DI20, DI21), the top-bar swap (DI3.1 to DI3.3) and toasts (DI19). The web app and today's desktop app share it.
+- **`specs/screen-edge.md` (Moduo Native, Draft, awaiting Mike):** the screen edge and the menu-bar dock. It carries the full product behaviour, the acceptance criteria and the state model. Only the spike (SE-1) is briefed; the later blocks are briefed after it, because they depend on what the pinned GPUI kit can do. Its open questions are listed there; most are Mike's.
+
+**Superseded by DI38:** §6's Tauri items (the nspanel window, webview hover, the Tauri capability, inter-window events); the audit's spike list (H1) moves to SE-1 in Rust; DI9 (Home's widgets drawing the dock's tools), because the native edge can't use React widgets.
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -1034,7 +1051,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej reviews round 9 (the whole edge).
+1. Web: build `specs/live-capsules.md` (LC-1 first). Native: Mike slots `specs/screen-edge.md` into the native order and answers its open questions; SE-1 (the spike) runs first.
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.

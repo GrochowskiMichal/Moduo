@@ -119,6 +119,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-01 · The screen edge and the menu-bar dock are built in Moduo Native (GPUI), not in the Tauri app.
 - 2026-11-28 · A native macOS app on GPUI lives in `apps/native`, beside the Tauri app, and replaces it module by module.
 - 2026-11-02 · The Calendar sign-in clients are baked into desktop release builds.
 - 2026-10-20 · The desktop shell is trimmed: 33 dead commands gone, `opt-level = "s"`, the window starts hidden, macOS 14 is the floor, and IMAP/SMTP stay on native-tls for now.
