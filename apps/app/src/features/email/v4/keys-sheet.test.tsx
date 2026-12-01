@@ -108,6 +108,13 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
     ).toEqual([["⌘Z"]]);
   });
 
+  it("lists Undo once, both its keys on the one row (D5)", () => {
+    const undo = mailKeyGroups("moduo", true)
+      .find((g) => g.title === "App")
+      ?.rows.filter((r) => r.label === "Undo");
+    expect(undo?.map((r) => r.keys)).toEqual([["z", "⌘Z"]]);
+  });
+
   it("reads Ctrl, Alt and Shift on Windows, under a preset too", () => {
     expect(rowKeys("moduo", "Set aside", false)).toEqual(["Shift+S"]);
     expect(rowKeys("moduo", "Contact, Today, Task, Details, Note", false)).toEqual(["Alt+1–Alt+5"]);

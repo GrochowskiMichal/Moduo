@@ -44,6 +44,12 @@ export type V4List = {
   unfold(section: V4Section): void;
   /** Leaves the opened group and folds sections back (a tab or place change). */
   reset(): void;
+  /** What a key or the bar acts on: a folded grouped sender's row stands for all its
+   *  conversations (as its hover actions do); inside an opened group, each is itself. */
+  expand(ids: readonly string[]): string[];
+  /** Cards: a Done inside one card steps within that card's rows (they refill its three),
+   *  never into the next card; null elsewhere or when the card empties. */
+  within(removed: readonly string[]): string[] | null;
 };
 
 export function useV4List(args: {
@@ -114,5 +120,36 @@ export function useV4List(args: {
       setGroupKey(null);
       setOpen((s) => (s.size > 0 ? new Set() : s));
     },
+    expand: (list) => (group ? [...list] : expandLeads(list, groups)),
+    within: (removed) => (group ? null : cardOrder(cards, removed)),
   };
+}
+
+/** Each folded group's lead (its newest) to every conversation in it. */
+export function expandLeads(
+  list: readonly string[],
+  groups: ReadonlyMap<string, GroupedRow>,
+): string[] {
+  if (groups.size === 0) return [...list];
+  const byLead = new Map<string, GroupedRow>();
+  for (const g of groups.values()) if (g.rows[0]) byLead.set(g.rows[0].threadId, g);
+  const out = new Set<string>();
+  for (const id of list) {
+    const g = byLead.get(id);
+    if (g) for (const r of g.rows) out.add(r.threadId);
+    else out.add(id);
+  }
+  return [...out];
+}
+
+/** The card every removed row is in, as the order j/k walks it, while rows stay in it. */
+export function cardOrder(
+  cards: readonly V4Card[] | null,
+  removed: readonly string[],
+): string[] | null {
+  if (!cards || removed.length === 0) return null;
+  const card = cards.find((c) => removed.every((id) => c.ids.includes(id)));
+  if (!card) return null;
+  const gone = new Set(removed);
+  return card.ids.some((id) => !gone.has(id)) ? card.order : null;
 }

@@ -353,6 +353,40 @@ describe("the end of an account's Archive (AC60)", () => {
   });
 });
 
+describe("Mail v4 final pass: places (L13, L15)", () => {
+  it("an empty Archive still says what isn't on this computer, under its empty line (L15)", async () => {
+    const { engine } = await mount();
+    const archived = (
+      await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })
+    ).rows.filter((r) => r.accountId === "acc-northwind");
+    await engine.applyOp({ kind: "undone", threadIds: archived.map((r) => r.threadId) });
+    await settle();
+    await scopeNorthwind();
+    fireEvent.click(within(footer()).getByRole("button", { name: "Archived" }));
+    await settle(20);
+    expect(list().querySelector("[data-place-empty='archive']")).toBeTruthy();
+    const end = list().querySelector<HTMLElement>("[data-archive-history='acc-northwind']");
+    expect(end?.textContent).toContain("Mail before Sep 2023 isn't on this computer");
+  });
+
+  it("an account that can't load never blanks Recently seen's empty line (L13)", async () => {
+    await mount(["error"]);
+    fireEvent.click(within(footer()).getByRole("button", { name: "Recently seen" }));
+    await settle(20);
+    expect(list().querySelector("[data-place-empty='recent']")).toBeTruthy();
+  });
+
+  it("an account that can't load never blanks another account's empty place (L13)", async () => {
+    await mount(["error"]);
+    fireEvent.click(within(places()).getByRole("button", { name: /^Home/ }));
+    await settle();
+    fireEvent.click(within(footer()).getByRole("button", { name: "Spam" }));
+    await settle(20);
+    expect(list().querySelector("[data-place-empty='spam']")?.textContent).toContain("No spam");
+    expect(screen.queryByText(/Northwind Studio's mail couldn't load/)).toBeNull();
+  });
+});
+
 describe("Move and folders (AC59)", () => {
   it("m filters the folders as you type and offers a new one", async () => {
     const { engine } = await mount();
@@ -381,6 +415,34 @@ describe("Move and folders (AC59)", () => {
     const inv = boxes.find((b) => b.path === "inv");
     expect(inv?.total).toBe(1);
     expect(row("v4:t5")).toBeNull();
+  });
+
+  it("deleting the folder you're in goes to the account's Archive, where its mail went (G5)", async () => {
+    const { engine } = await mount();
+    await engine.applyOp({
+      kind: "move",
+      threadIds: ["v4:t5"],
+      args: { mailboxId: "acc-northwind:folder:invoices" },
+    });
+    await settle();
+    fireEvent.click(
+      within(places()).getByRole("button", { name: "Show folders for Northwind Studio" }),
+    );
+    await settle();
+    fireEvent.click(within(places()).getByRole("button", { name: /^Invoices( \d+)?$/ }));
+    await settle(20);
+    within(list()).getByRole("heading", { name: "Invoices" });
+    const more = within(places()).getByRole("button", { name: "Invoices options" });
+    fireEvent.keyDown(more, { key: "Enter" });
+    await settle();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete folder…" }));
+    await settle();
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete folder" }),
+    );
+    await settle(30);
+    within(list()).getByRole("heading", { name: "Archive" });
+    expect(row("v4:t5")).toBeTruthy();
   });
 
   it("a folder renames in place and deletes after asking, its mail going to Archive", async () => {

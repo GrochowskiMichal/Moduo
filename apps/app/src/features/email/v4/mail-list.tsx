@@ -87,6 +87,35 @@ function useCursorInView(ref: React.RefObject<HTMLElement | null>, cursor: strin
   }, [ref, cursor]);
 }
 
+/** How close to the bottom (px) Sections and Cards read their next page. */
+const NEAR_END_PX = 600;
+
+/**
+ * Sections and Cards read the next page when scrolled near their end, or when what's
+ * listed doesn't fill the card (L3). Once per item count: a load that changes nothing on
+ * screen (rows going into a folded section) never chains into the next one.
+ */
+function useNearEndOnScroll(
+  ref: React.RefObject<HTMLElement | null>,
+  count: number,
+  onNearEnd: (() => void) | undefined,
+) {
+  const asked = useRef(-1);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onNearEnd) return;
+    const check = () => {
+      if (asked.current === count) return;
+      if (el.scrollTop + el.clientHeight < el.scrollHeight - NEAR_END_PX) return;
+      asked.current = count;
+      onNearEnd();
+    };
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    return () => el.removeEventListener("scroll", check);
+  }, [ref, count, onNearEnd]);
+}
+
 /** A month's header in search's long results: its name and how many (no Done all). */
 const MONTH_HEAD_PX = 30;
 function MonthHead({ label, count }: { label: string; count: number }) {
@@ -219,15 +248,22 @@ export function V4SectionsList({
   onDoneAll,
   onUnfold,
   top,
+  onNearEnd,
+  bottom,
 }: {
   items: readonly V4Item[];
   ctx: V4RowContext;
   onDoneAll: (ids: string[]) => void;
   onUnfold: (section: V4Section) => void;
   top?: ReactNode;
+  /** Near the end: the next page of the Inbox (L3). */
+  onNearEnd?: () => void;
+  /** Under the sections, as under the rows (the couldn't-load note, rows arriving). */
+  bottom?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useCursorInView(scrollRef, ctx.cursor);
+  useNearEndOnScroll(scrollRef, items.length, onNearEnd);
   return (
     <div
       ref={scrollRef}
@@ -286,6 +322,7 @@ export function V4SectionsList({
           </section>
         );
       })}
+      {bottom}
     </div>
   );
 }
@@ -326,15 +363,26 @@ export function V4CardsList({
   onDoneAll,
   onShowAll,
   top,
+  onNearEnd,
+  bottom,
 }: {
   cards: readonly V4Card[];
   ctx: V4RowContext;
   onDoneAll: (ids: string[]) => void;
   onShowAll: (section: V4Section) => void;
   top?: ReactNode;
+  /** Near the end: the next page of the Inbox (L3). */
+  onNearEnd?: () => void;
+  /** Under the cards (the couldn't-load note, rows arriving). */
+  bottom?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useCursorInView(scrollRef, ctx.cursor);
+  useNearEndOnScroll(
+    scrollRef,
+    cards.reduce((n, c) => n + c.items.length, 0),
+    onNearEnd,
+  );
   return (
     <div
       ref={scrollRef}
@@ -386,6 +434,7 @@ export function V4CardsList({
           );
         })}
       </div>
+      {bottom}
     </div>
   );
 }

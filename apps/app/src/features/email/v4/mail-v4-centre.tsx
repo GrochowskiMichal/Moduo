@@ -98,13 +98,36 @@ function ListBody(p: MailV4CentreProps) {
     <p className="px-(--panel-pad) py-3 text-sm text-subtle-foreground">{p.note}</p>
   ) : null;
   const arriving = p.body.arriving ? <V4SkeletonRows n={4} density={p.ctx.density} /> : null;
+  // Every layout pages on and ends the same way (L3).
+  const bottom =
+    note || arriving || p.footer ? (
+      <>
+        {note}
+        {arriving}
+        {p.footer}
+      </>
+    ) : null;
   if (p.layout === "cards" && p.cards && !p.group)
     return (
-      <V4CardsList cards={p.cards} ctx={p.ctx} onDoneAll={p.onDoneAll} onShowAll={p.onUnfold} />
+      <V4CardsList
+        cards={p.cards}
+        ctx={p.ctx}
+        onDoneAll={p.onDoneAll}
+        onShowAll={p.onUnfold}
+        onNearEnd={p.onNearEnd}
+        bottom={bottom}
+      />
     );
   if (p.layout === "sections" && !p.group)
     return (
-      <V4SectionsList items={p.items} ctx={p.ctx} onDoneAll={p.onDoneAll} onUnfold={p.onUnfold} />
+      <V4SectionsList
+        items={p.items}
+        ctx={p.ctx}
+        onDoneAll={p.onDoneAll}
+        onUnfold={p.onUnfold}
+        onNearEnd={p.onNearEnd}
+        bottom={bottom}
+      />
     );
   return (
     <V4RowsList
@@ -112,15 +135,7 @@ function ListBody(p: MailV4CentreProps) {
       ctx={p.ctx}
       label={p.group ? p.group.row.name : p.title}
       onNearEnd={p.onNearEnd}
-      bottom={
-        note || arriving || p.footer ? (
-          <>
-            {note}
-            {arriving}
-            {p.footer}
-          </>
-        ) : null
-      }
+      bottom={bottom}
     />
   );
 }

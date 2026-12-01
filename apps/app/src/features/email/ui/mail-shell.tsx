@@ -3,20 +3,14 @@
 // registry (AC42); every removal auto-advances (AC14); multi-select acts as
 // one undoable action (AC13); failures sit in the failed-actions bar (AC12).
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { LABEL_COLORS, type LabelColor } from "@/components/tag-colors";
 import { isMacPlatform, useChordPending } from "@/lib/hotkeys/use-app-hotkeys";
 import { getRuntime } from "@/lib/runtime";
 import { mailViewKey } from "@/lib/runtime.types";
-import type {
-  MailAsideOp,
-  MailOpInput,
-  MailTab,
-  MailThreadRow,
-  MailView,
-} from "@/lib/runtime.types.mail-engine";
+import type { MailOpInput, MailTab, MailView } from "@/lib/runtime.types.mail-engine";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import { createBulkCommands, type ZeroAge } from "../commands/bulk";
@@ -26,7 +20,7 @@ import { useSavedSearches } from "../hooks/use-saved-searches";
 import { mailKeyHint, type MailKeyId, V4_ONLY_KEYS } from "../keys";
 import { panelForKey, showMailPanel, toggleMailPanel } from "../panels/side-panel";
 import { cyclePane, focusIn } from "../shell/panes";
-import { useReadOnOpen } from "../shell/read-on-open";
+import { flagged, useReadOnOpen } from "../shell/read-on-open";
 import {
   advanceAfterRemoval,
   allThreadIds,
@@ -36,7 +30,7 @@ import {
   targets,
   togglePick,
 } from "../shell/selection";
-import type { LinkedKindsRead } from "../shell/use-linked-kinds";
+import type { MailActKind, MailActOptions, MailShellProps } from "../shell/shell-props";
 import { useListGroups } from "../shell/use-list-groups";
 import { type MailStore, mailStore, type MailUndoEntry } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
@@ -46,10 +40,7 @@ import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
-import type { V4AsideSlot } from "../v4/use-v4-aside";
-import type { V4OutboxState } from "../v4/use-v4-outbox";
 import { useV4Recent, v4PlaceRows } from "../v4/use-v4-places";
-import type { V4ReaderSlot } from "../v4/use-v4-reader";
 import {
   isStillRowId,
   searchRowsOr,
@@ -74,12 +65,7 @@ import {
   useAccountMailboxes,
   viewFolderName,
 } from "./mail-shell-parts";
-import {
-  type MailConnectProvider,
-  mailListState,
-  MailListStateView,
-  MailNextTabs,
-} from "./mail-states";
+import { mailListState, MailListStateView, MailNextTabs } from "./mail-states";
 import { cycleTab, MailTabs, sameTab } from "./mail-tabs";
 import { decideNewSender, NewSendersPanel } from "./new-senders-panel";
 import { useRailViewCounts } from "./rail-counts";
@@ -88,9 +74,6 @@ import { MailSystemLines } from "./system-lines";
 import { MailThreadList } from "./thread-list";
 import { useFailedAccounts } from "./use-failed-accounts";
 import { useMailShellKeys } from "./use-mail-shell-keys";
-
-/** What the shell's `act` applies: an op, or Mail v4's Set aside and back (MV4-6). */
-export type MailActKind = MailOpInput["kind"] | MailAsideOp;
 
 /** Ops that take a thread out of the current list (auto-advance after them). */
 const REMOVES = new Set<MailActKind>([
@@ -120,111 +103,21 @@ const BULK_INTENTS: Record<Exclude<MailBulkAction, "done" | "delete">, MailKeyId
 };
 
 export { MAIL_TRIAGE_TOAST } from "./mail-shell-parts";
+export type {
+  MailActKind,
+  MailActOptions,
+  MailShellApi,
+  MailShellProps,
+} from "../shell/shell-props";
+
+/** v4 places whose rows aren't the engine's list: ⌘A picks only what they show. */
+const SHOWN_ONLY = new Set<MailView["kind"]>(["outbox", "recent", "set_aside"]);
 
 /** Set aside is a place in Mail v4 on an engine that has the verb (MV4-6). */
 const asidePlace = (v4: boolean, engine: { setAside?: unknown } | null) => v4 && !!engine?.setAside;
 
 /** Today's list knows two densities: v4's Dense reads as Compact there. */
 const oneLineDensity = (d: MailDensity) => (d === "dense" ? "compact" : d);
-
-/** `quiet`: no result toast (Send & Done: the undo-send toast speaks for it).
- *  `teach`: the key a pointer action could have used, said in the toast. */
-export type MailActOptions = { quiet?: boolean; teach?: string };
-
-/** What the page drives from outside the shell: pickers that finish an action
- * (snooze, move) go through `act` so they auto-advance like Done (AC14). */
-export type MailShellApi = {
-  /** Applies an op as one undoable action; answers with its undo entry (null if refused). */
-  act(
-    kind: MailActKind,
-    threadIds: string[],
-    args?: MailOpInput["args"],
-    opts?: MailActOptions,
-  ): Promise<MailUndoEntry | null>;
-  /** Undoes that entry and selects and opens the first thread it restored. */
-  undo(entry: MailUndoEntry): Promise<void>;
-  /** The loaded row for a thread, when it is in the current window. */
-  row(threadId: string): MailThreadRow | null;
-  /** Selects and opens a thread. */
-  open(threadId: string): void;
-  /** Mail v4: opens Mail's search (on `query`, run at once). */
-  search(query?: string): void;
-};
-
-export type MailShellProps = {
-  store?: MailStore;
-  now?: () => number;
-  density?: MailDensity;
-  previewLines?: 1 | 2;
-  /** Shortcut hints after a click (X21, on by default). */
-  showHints?: boolean;
-  screenerOn?: boolean;
-  customTabs?: readonly { id: string; label: string }[];
-  /** The reader slot; with `listEmpty` it shows `empty` (inbox zero's next tabs) or
-   *  stays blank (spec §4, specs/mail-improve.md AC22). */
-  renderReader?: (
-    threadId: string | null,
-    ctx: { listEmpty: boolean; empty: ReactNode; v4?: V4ReaderSlot },
-  ) => ReactNode;
-  /** Runs before the undo key undoes triage: true when it undid something (a send). */
-  onUndoFirst?: () => boolean;
-  /** Actions beside "N selected" (multi-select), e.g. Labels. */
-  renderSelectionActions?: (threadIds: string[]) => ReactNode;
-  /** Connect an account; the first-run card names the provider it picked. */
-  onConnect?: (provider?: MailConnectProvider) => void;
-  /** Reconnect: the connect dialog in reconnect mode for that account (AC5). */
-  onReconnect?: (accountId: string) => void;
-  /** Retry now: Sync now for that account (AC5). */
-  onRetryAccount?: (accountId: string) => void;
-  /** A place the page renders itself instead of the thread list (the Outbox); null = the list. */
-  renderPlace?: (view: MailView) => ReactNode | null;
-  /** Above the list for a place (failed sends at the top of Drafts). */
-  renderListTop?: (view: MailView) => ReactNode;
-  /** Keys handed to sibling surfaces (snooze picker, move, compose, spine). */
-  onIntent?: (intent: MailKeyId, threadIds: string[]) => void;
-  initialView?: MailView;
-  /** Opens with this thread selected (the `?thread=` deep link). */
-  initialThreadId?: string | null;
-  /** Filled with the shell's imperative API (see `MailShellApi`). */
-  apiRef?: { current: MailShellApi | null };
-  /** Shows Subscriptions in the rail; the page renders it in the reader slot. */
-  onOpenSubscriptions?: () => void;
-  subscriptionsActive?: boolean;
-  /** Shows Attachments in the rail; the page renders it in the reader slot. */
-  onOpenAttachments?: () => void;
-  attachmentsActive?: boolean;
-  /** The rail's Sync button: Sync now across accounts. */
-  onSyncNow?: () => void;
-  /** The rail's settings button; defaults to Settings → Mail. */
-  onOpenSettings?: () => void;
-  /** Called when a rail folder is picked (the page leaves Subscriptions). */
-  onViewChange?: (view: MailView) => void;
-  /** The open thread changed (the page's Today panel acts on it). */
-  onCursorChange?: (threadId: string | null) => void;
-  /** The row flags' batched spine read (`MailSpinePort.linkedKindsFor`, decision 7). */
-  linkedKindsFor?: LinkedKindsRead;
-  /** Threads with a draft whose send failed: their rows say "Not sent". */
-  notSentThreadIds?: ReadonlySet<string>;
-  /**
-   * Mail v4's frame (MV4-1, `moduo:mail:v4`): the shared shell's three cards, the
-   * left panel in the left one, the list and reader in the centre and `right` in
-   * the right one; no hint line. Off, the shell is today's.
-   */
-  v4?: boolean;
-  /** v4: the right card's body (the side panel's views); shown while `panel` is set. */
-  right?: ReactNode;
-  /** v4: the reader slot holds something that isn't a conversation (a new email,
-   *  Subscriptions, Attachments): in Full it takes the list's place. */
-  readerTaken?: boolean;
-  /** Mail v4: Esc after the selection closes the composer (keeping the draft); true if it did. */
-  closeComposer?: () => boolean;
-  /** v4: leaves Subscriptions or Attachments (Esc, the back button). */
-  onCloseReaderSlot?: () => void;
-  /** v4: the Outbox (MV4-7), read from the compose port: its rows and the place's count. */
-  v4Outbox?: V4OutboxState | null;
-  /** v4: Set aside's reply boxes (MV4-6), from the page while its page shows. */
-  aside?: V4AsideSlot | null;
-};
 
 export function MailShell({
   store = mailStore,
@@ -393,11 +286,15 @@ export function MailShell({
     v4List.reset();
     setFullOpen(false);
   };
-  /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. */
+  /** ⌘A (AC20): the loaded rows at once, then every id in the tab from the engine. v4's
+   *  own lists (an opened group, the Outbox, Recently seen, a search tab) pick only the
+   *  rows shown: the engine's walk would pick conversations behind them. */
   const selectAll = () => {
     if (found.selectAll()) return;
-    setSel((s) => pickAll(ids, s));
-    if (!engine) return;
+    setSel((s) => pickAll(v4List.expand(ids), s));
+    const own =
+      !!v4List.group || SHOWN_ONLY.has(view.kind) || !!(listTab && v4Tabs.rowsFor(listTab));
+    if (!engine || (v4 && own)) return;
     const my = ++selectAllSeq.current;
     void allThreadIds(engine, { view, tab: listTab, accountId: scoped }).then(
       (all) => {
@@ -408,9 +305,9 @@ export function MailShell({
   };
 
   // Latest list, selection and place for stable callbacks.
-  const live = useRef({ ids, sel, view, tab: listTab });
+  const live = useRef({ ids, sel, view, tab: listTab, within: v4List.within });
   useEffect(() => {
-    live.current = { ids, sel, view, tab: listTab };
+    live.current = { ids, sel, view, tab: listTab, within: v4List.within };
   });
   // The toast's Undo outlives the render that made it: it calls the latest undo.
   const undoRef = useRef<(entry?: MailUndoEntry) => Promise<void>>(async () => {});
@@ -436,14 +333,13 @@ export function MailShell({
 
   /** The list's move before the engine answers: advance past removed threads, or drop the picks. */
   const moveFirst = useCallback((kind: MailActKind, threadIds: string[]) => {
-    const { ids: list, sel: s } = live.current;
+    const { ids: list, sel: s, within } = live.current;
     if (!REMOVES.has(kind)) {
       setSel((cur) => ({ ...cur, picked: [] }));
       return 0;
     }
-    setSel(
-      advanceAfterRemoval(list, { ...s, cursor: s.cursor ?? threadIds[0] ?? null }, threadIds),
-    );
+    const cursor = s.cursor ?? threadIds[0] ?? null;
+    setSel(advanceAfterRemoval(within(threadIds) ?? list, { ...s, cursor }, threadIds));
     const cleared = kind === "done" || kind === "delete" ? threadIds.length : 0;
     if (cleared) setCleared((n) => n + cleared);
     return cleared;
@@ -533,7 +429,8 @@ export function MailShell({
   }, [found.readerId, onCursorChange]);
 
   // Opening a thread reads it: the dot goes at once, the engine hears in a batch (AC8).
-  const readNow = useReadOnOpen(engine, opened, rows);
+  const read = useReadOnOpen(engine, opened, rows);
+  const readNow = read.readNow;
 
   /** A click's toast names the key that does it (X21 hints, now in the toast). */
   const keyFor = useCallback(
@@ -564,15 +461,21 @@ export function MailShell({
     [act, keyFor, onIntent],
   );
 
-  const cur = () => found.targets(targets(live.current.sel));
+  // A folded grouped sender's row stands for all its conversations (v4), unless one is open.
+  const cur = () => {
+    const t = targets(live.current.sel);
+    return found.targets(fullOpen ? t : v4List.expand(t));
+  };
   const toggleKind = (
     on: MailOpInput["kind"],
     off: MailOpInput["kind"],
     flag: "unread" | "pinned",
   ) => {
     const t = cur();
-    const first = rows.find((r) => r.threadId === t[0]);
-    actKey(first?.[flag] ? off : on, t);
+    const kind = flagged(rows, t[0], flag, readNow) ? off : on;
+    // Opened just now: the read waiting to go would undo this `u`.
+    if (kind === "mark_unread") read.forget(t);
+    actKey(kind, t);
   };
   const intent = (id: MailKeyId, t: string[]) => {
     if (t.length === 0 && id !== "email.compose") return false;
@@ -629,6 +532,7 @@ export function MailShell({
     fullOpen,
     setFullOpen,
     readNow,
+    forgetRead: read.forget,
     self: groups.self,
     act,
     keyFor,

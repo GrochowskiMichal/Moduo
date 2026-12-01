@@ -261,11 +261,12 @@ describe("Mail v4's list", () => {
     expect(rowOf("v4:t1")!.querySelector('[data-avatar][data-picked="true"]')).toBeTruthy();
     expect(mode?.lead).toBe("2 selected");
     expect(mode?.actions.map((a) => `${a.label} ${a.keyHint}`)).toEqual([
-      "Done E",
-      "Snooze S",
+      // Lowercase, as the keys sheet and the reader's toolbar write them (D2).
+      "Done e",
+      "Snooze s",
       "Set aside ⇧S",
-      "Make tasks T",
-      "Move M",
+      "Make tasks t",
+      "Move m",
     ]);
     expect(mode?.end?.map((a) => `${a.label} ${a.keyHint}`)).toEqual(["Clear Esc"]);
     screen.getByText("2 conversations from 2 people");

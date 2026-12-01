@@ -120,8 +120,8 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
   {
     title: "App",
     rows: [
-      { label: "Undo", ids: ["email.undo"], nth: 0 },
-      { label: "Undo", ids: ["email.undo"], nth: 1 },
+      // One row, both keys: "z ⌘Z" (D5).
+      { label: "Undo", ids: ["email.undo"], all: true },
       { label: "These keys", ids: ["email.legend"] },
       { label: "Print", ids: ["email.print"] },
     ],

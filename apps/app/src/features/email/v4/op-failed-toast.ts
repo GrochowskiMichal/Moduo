@@ -18,11 +18,20 @@ import { failProvider } from "./send-failed-banner";
 /** Mail's failed-action toasts share one id: the latest replaces the last. */
 export const MAIL_OP_FAILED_TOAST = "mail-op-failed";
 
+/** What couldn't happen, `{n}` standing for "3 conversations" (else it follows the verb). */
 const VERB: Partial<Record<MailOpKind, string>> = {
+  done: "mark {n} done",
+  undone: "move {n} back to the Inbox",
+  delete: "delete",
+  restore: "restore",
+  snooze: "snooze",
+  unsnooze: "unsnooze",
+  spam: "mark {n} as spam",
+  not_spam: "mark {n} as not spam",
   pin: "pin",
   unpin: "unpin",
-  mark_read: "mark as read",
-  mark_unread: "mark as unread",
+  mark_read: "mark {n} as read",
+  mark_unread: "mark {n} as unread",
   mute: "mute",
   unmute: "unmute",
   label_add: "label",
@@ -37,11 +46,12 @@ export function opFailedText(ops: readonly MailOpRecord[], provider: string): st
   const verb = (only && VERB[only]) ?? "move";
   const n = new Set(ops.flatMap((o) => o.threadIds)).size;
   const what = `${n} conversation${n === 1 ? "" : "s"}`;
+  const action = verb.includes("{n}") ? verb.replace("{n}", what) : `${verb} ${what}`;
   const raw = ops[ops.length - 1]?.lastError?.trim().replace(/\.$/, "") ?? "";
   const quiet = !raw || /answer|time ?out|timed out|unreachable|network/i.test(raw);
   return quiet
-    ? `Couldn't ${verb} ${what}. ${provider} didn't answer.`
-    : `Couldn't ${verb} ${what}. ${provider} said: ${raw}.`;
+    ? `Couldn't ${action}. ${provider} didn't answer.`
+    : `Couldn't ${action}. ${provider} said: ${raw}.`;
 }
 
 /** Mail v4's toasts: one at a time, above the bar's centre, clear of the panel toggles

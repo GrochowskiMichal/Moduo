@@ -11,16 +11,24 @@ export type MailSelection = {
 
 export const EMPTY_SELECTION: MailSelection = { cursor: null, picked: [], anchor: null };
 
-/** j/k: move the cursor by `delta`, clamped to the list. */
+/**
+ * j/k: move the cursor by `delta`, clamped to the list. `lastIndex` is where the cursor's
+ * row sat before it left the list on its own (a sync, another window): j then takes the
+ * row that moved into its place and k the one above, never the top of the list.
+ */
 export function moveCursor(
   ids: readonly string[],
   sel: MailSelection,
   delta: number,
+  lastIndex: number | null = null,
 ): MailSelection {
   if (ids.length === 0) return sel;
   const i = sel.cursor ? ids.indexOf(sel.cursor) : -1;
-  const next =
-    i < 0 ? (delta > 0 ? 0 : ids.length - 1) : Math.min(ids.length - 1, Math.max(0, i + delta));
+  const clamp = (n: number) => Math.min(ids.length - 1, Math.max(0, n));
+  let next: number;
+  if (i >= 0) next = clamp(i + delta);
+  else if (sel.cursor && lastIndex !== null) next = clamp(delta > 0 ? lastIndex : lastIndex - 1);
+  else next = delta > 0 ? 0 : ids.length - 1;
   return { ...sel, cursor: ids[next] ?? null };
 }
 
@@ -28,6 +36,26 @@ export function moveCursor(
 export function togglePick(sel: MailSelection, id: string | null = sel.cursor): MailSelection {
   if (!id) return sel;
   const picked = sel.picked.includes(id) ? sel.picked.filter((p) => p !== id) : [...sel.picked, id];
+  return { ...sel, picked, anchor: id };
+}
+
+/**
+ * `x` on a row that stands for several conversations (a folded grouped sender): all of
+ * them go in, or all come out once every one is picked. `id` (the row) is the anchor.
+ */
+export function togglePicks(
+  sel: MailSelection,
+  id: string | null,
+  members: readonly string[],
+): MailSelection {
+  if (!id) return sel;
+  const all = members.length > 0 ? members : [id];
+  if (all.length === 1) return togglePick(sel, all[0]!);
+  const on = all.every((m) => sel.picked.includes(m));
+  const gone = new Set(all);
+  const picked = on
+    ? sel.picked.filter((p) => !gone.has(p))
+    : [...new Set([...sel.picked, ...all])];
   return { ...sel, picked, anchor: id };
 }
 

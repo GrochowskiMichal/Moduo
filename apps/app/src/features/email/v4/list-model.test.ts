@@ -8,7 +8,9 @@ import { foldGroupedSenders } from "../views/newsletter-groups";
 import {
   buildCards,
   buildSectionItems,
+  sectionFirst,
   sectionOf,
+  sectionStep,
   v4Flags,
   v4NavigableIds,
   v4SpokenName,
@@ -197,6 +199,49 @@ describe("Sections and Cards (AC12)", () => {
     expect(people!.total).toBe(7);
     expect(people!.ids).toHaveLength(7);
     expect(v4NavigableIds(people!.items)).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("[ ] and g p/n/v outside Tabs (L7)", () => {
+  const none = { senders: [], domains: [] };
+  const rows = [
+    row("1"),
+    row("2"),
+    row("3", { tab: "notifications" }),
+    row("4", { tab: "notifications" }),
+    row("5", { tab: "newsletters" }),
+  ];
+
+  it("] and [ go to the next and previous section's first row, round the end", () => {
+    const items = buildSectionItems(rows, none, { seen: new Set(), open: new Set() });
+    expect(sectionStep(items, "2", 1)).toBe("3");
+    expect(sectionStep(items, "4", 1)).toBe("5");
+    expect(sectionStep(items, "5", 1)).toBe("1");
+    expect(sectionStep(items, "1", -1)).toBe("5");
+    expect(sectionStep(items, null, 1)).toBe("1");
+  });
+
+  it("works on Cards' rows too, and finds a section by name", () => {
+    const items = buildCards(rows, none, new Set()).flatMap((c) => c.items);
+    expect(sectionStep(items, "1", 1)).toBe("3");
+    expect(sectionFirst(items, "newsletters")).toBe("5");
+    expect(sectionFirst(buildCards([row("1")], none, new Set())[0]!.items, "newsletters")).toBe(
+      null,
+    );
+  });
+
+  it("a plain list has no sections", () => {
+    expect(sectionStep([{ kind: "row", key: "1", row: row("1"), section: null }], "1", 1)).toBe(
+      null,
+    );
+  });
+});
+
+describe("a card's own order (L16)", () => {
+  it("lists every row j/k would walk in the card, not only the three shown", () => {
+    const rows = Array.from({ length: 5 }, (_, i) => row(String(i + 1)));
+    const [people] = buildCards(rows, { senders: [], domains: [] }, new Set());
+    expect(people!.order).toEqual(["1", "2", "3", "4", "5"]);
   });
 });
 

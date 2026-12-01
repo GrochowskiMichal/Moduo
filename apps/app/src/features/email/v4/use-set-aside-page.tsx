@@ -22,13 +22,22 @@ import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import type { MailDensity } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
-import { EMPTY_SELECTION, type MailSelection, moveCursor } from "../shell/selection";
+import { overlayOpen } from "../shell/overlay";
+import { EMPTY_SELECTION, type MailSelection } from "../shell/selection";
 import { keyText } from "./keys-platform";
 import { V4SetAsidePage } from "./set-aside-page";
 import type { V4AsideSlot } from "./use-v4-aside";
 
 type Act = (kind: "done" | "delete" | "unset_aside", ids: string[]) => Promise<unknown>;
 type OnIntent = ((intent: MailKeyId, threadIds: string[]) => void) | undefined;
+
+/** Skip (j) and k go round the cards: after the last, the first (G4). */
+export function nextCard(ids: readonly string[], cursor: string | null, delta: 1 | -1) {
+  if (ids.length === 0) return null;
+  const i = cursor ? ids.indexOf(cursor) : -1;
+  if (i < 0) return ids[delta > 0 ? 0 : ids.length - 1]!;
+  return ids[(((i + delta) % ids.length) + ids.length) % ids.length]!;
+}
 
 /** The shell's cursor when it is one of the cards. */
 const cardAt = (ids: readonly string[], cursor: string | null) =>
@@ -58,14 +67,14 @@ function asideMode(o: {
         run: o.sendNext,
         primary: true,
       },
-      { id: "skip", label: "Skip", keyHint: keyText("J", o.mac), run: o.skip },
+      { id: "skip", label: "Skip", keyHint: keyText("j", o.mac), run: o.skip },
       {
         id: "done",
         label: "Done",
-        keyHint: keyText("E", o.mac),
+        keyHint: keyText("e", o.mac),
         run: () => void o.act("done", one),
       },
-      { id: "snooze", label: "Snooze", keyHint: keyText("S", o.mac), run: intent("email.snooze") },
+      { id: "snooze", label: "Snooze", keyHint: keyText("s", o.mac), run: intent("email.snooze") },
     ],
     more: [
       {
@@ -77,10 +86,10 @@ function asideMode(o: {
       {
         id: "task",
         label: "Make a task",
-        keyHint: keyText("T", o.mac),
+        keyHint: keyText("t", o.mac),
         run: intent("email.convert"),
       },
-      { id: "move", label: "Move", keyHint: keyText("M", o.mac), run: intent("email.move") },
+      { id: "move", label: "Move", keyHint: keyText("m", o.mac), run: intent("email.move") },
       {
         id: "delete",
         label: "Delete",
@@ -139,6 +148,8 @@ export function useSetAsidePage(a: {
   /** Esc and Enter on the page (false: not handled here). */
   escape(): false | undefined;
   open(): false | undefined;
+  /** j/k on the page: round the cards (false off the page). */
+  step(delta: 1 | -1): false | undefined;
 } {
   const on = a.enabled && !!a.slot;
   // Only set-aside rows: the shell's window keeps the last place's rows while it reads.
@@ -192,7 +203,8 @@ export function useSetAsidePage(a: {
     if (!modeOn) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key !== "Enter" || e.shiftKey) return;
-      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      // Never behind an open dialog, menu or sheet (the keys sheet over a card, L1).
+      if (e.defaultPrevented || isTypingTarget(e.target) || overlayOpen()) return;
       e.preventDefault();
       live.current.sendNext();
     };
@@ -212,7 +224,7 @@ export function useSetAsidePage(a: {
             act: (kind, one) => live.current.act(kind, one),
             onIntent: (id, one) => live.current.onIntent?.(id, one),
             sendNext: () => live.current.sendNext(),
-            skip: () => setSel((s) => moveCursor(live.current.ids, s, 1)),
+            skip: () => setSel((s) => ({ ...s, cursor: nextCard(live.current.ids, s.cursor, 1) })),
             leave: () => setSel(EMPTY_SELECTION),
           })
         : null,
@@ -253,6 +265,11 @@ export function useSetAsidePage(a: {
       if (!on || !cursor) return false;
       setBoxFor(cursor);
       slot?.focusBox();
+      return undefined;
+    },
+    step: (delta) => {
+      if (!on || ids.length === 0) return false;
+      setSel((s) => ({ ...s, cursor: nextCard(ids, cardAt(ids, s.cursor), delta) }));
       return undefined;
     },
   };

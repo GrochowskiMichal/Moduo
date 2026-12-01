@@ -10,12 +10,14 @@ import {
   type SetStateAction,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
 import { RightPanel } from "@/components/app/right-panel";
 import type { LabelColor } from "@/components/tag-colors";
 import { isMacPlatform } from "@/lib/hotkeys/use-app-hotkeys";
+import { mailViewKey } from "@/lib/runtime.types";
 import type {
   MailAccount,
   MailAsideOp,
@@ -31,14 +33,14 @@ import { useAuth } from "@/providers/auth-provider";
 
 import { dispatchOpenSettings } from "../../settings/settings-events";
 import type { MailKeyId } from "../keys";
-import { MAIL_V4_PANEL_ORDER, showMailPanel, toggleMailPanel } from "../panels/side-panel";
+import { MAIL_V4_PANEL_ORDER, showMailPanel } from "../panels/side-panel";
 import type { SavedSearch } from "../search/palette";
-import { EMPTY_SELECTION, type MailSelection, pickRange, togglePick } from "../shell/selection";
+import { EMPTY_SELECTION, type MailSelection, pickRange, togglePicks } from "../shell/selection";
 import type { ThreadWindow } from "../shell/use-thread-window";
 import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { formatRowTime, upcoming, upcomingDay } from "../ui/mail-row-model";
-import { MAIL_TRIAGE_TOAST, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
+import { MAIL_TRIAGE_TOAST, scopedInboxView, SMART_VIEW_NAMES } from "../ui/mail-shell-parts";
 import type { MailConnectProvider, mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
@@ -46,8 +48,9 @@ import { dragActions } from "./drag-actions";
 import { useV4Drag } from "./drag-state";
 import { V4FirstRunPage } from "./first-run";
 import { groupDomainFor, ungroupFor } from "./grouped-senders";
+import { centreKeys } from "./keys-centre";
 import { keyText } from "./keys-platform";
-import { type MailRowExtras, sectionOf, type V4Item } from "./list-model";
+import type { MailRowExtras } from "./list-model";
 import { V4CouldntLoad, V4FirstSync, V4Offline } from "./mail-list-states";
 import type { MailV4CentreProps, V4CentreBody } from "./mail-v4-centre";
 import { emailV4PanelViews } from "./panel-views-v4";
@@ -61,6 +64,7 @@ import {
 } from "./places-model";
 import { forgetTabUndo, rememberTabUndo, setSearchTab } from "./saved-tabs";
 import { v4SearchSlot } from "./search-states";
+import { sectionUnread, withCardUnread, withSectionUnread } from "./section-counts";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { requestSendAgain } from "./send-again";
 import { useCompanies, useRowExtras } from "./use-row-extras";
@@ -120,6 +124,8 @@ export type MailV4CentreArgs = {
   fullOpen: boolean;
   setFullOpen: (open: boolean) => void;
   readNow: ReadonlySet<string>;
+  /** Drops opened-just-now reads still waiting to go (`u` right after opening). */
+  forgetRead?: (ids: readonly string[]) => void;
   self: ReadonlySet<string>;
   act: Act;
   keyFor: (id: MailKeyId) => string | undefined;
@@ -256,7 +262,7 @@ function firstSyncLine(syncing: readonly MailAccount[]): ReactNode {
 
 /** The lines under the header: couldn't load, offline, the first sync. */
 function headLines(a: MailV4CentreArgs): ReactNode {
-  const shown = a.scope ? a.accounts.filter((x) => x.id === a.scope) : a.accounts;
+  const shown = shownAccounts(a);
   const out = failLines(a, shown);
   if (shown.length > 0 && shown.every((x) => x.syncState === "offline"))
     out.push(<V4Offline key="offline" text={offlineText(shown, a.outboxCount + a.pendingOps)} />);
@@ -267,7 +273,10 @@ function headLines(a: MailV4CentreArgs): ReactNode {
 
 /** "6 conversations from Northwind Studio aren't shown until it loads." */
 function unavailableNote(a: MailV4CentreArgs): string | null {
-  const parts = a.win.unavailable.filter((u) => u.count > 0);
+  const shown = shownAccounts(a);
+  const parts = a.win.unavailable.filter(
+    (u) => u.count > 0 && shown.some((x) => x.id === u.accountId),
+  );
   if (parts.length === 0) return null;
   const name = (id: string) => a.accountNames[id] ?? "one account";
   return parts
@@ -278,10 +287,14 @@ function unavailableNote(a: MailV4CentreArgs): string | null {
     .join(" ");
 }
 
-/** A failed read is never "clear" (REPLAN §5.8): the line says so above no rows. */
+/** A failed read is never "clear" (REPLAN §5.8): the line says so above no rows. Only the
+ *  accounts this place shows count: one failing account never blanks another's folder. */
 function readFailed(a: MailV4CentreArgs): boolean {
-  if (a.win.error || a.win.unavailable.length > 0) return true;
-  return a.accounts.some((x) => x.syncState === "error");
+  if (!readsAccounts(a)) return false;
+  if (a.win.error) return true;
+  const shown = shownAccounts(a);
+  if (a.win.unavailable.some((u) => shown.some((x) => x.id === u.accountId))) return true;
+  return shown.some((x) => x.syncState === "error");
 }
 
 /** What a clear tab names: the tab in Tabs, else the Inbox. */
@@ -302,16 +315,26 @@ function body(
   a: MailV4CentreArgs,
   clear: ReturnType<typeof useClearNext>,
   place: V4PlaceKey | null,
+  footer: ReactNode,
 ): V4CentreBody {
-  const syncing = a.accounts.some((x) => x.syncState === "first_sync");
+  const syncing = readsAccounts(a) && shownAccounts(a).some((x) => x.syncState === "first_sync");
   if (a.rows.length > 0) return { kind: "rows", arriving: syncing };
   if (a.loading || syncing) return { kind: "loading" };
   if (readFailed(a)) return { kind: "rows" };
   const st = a.state;
   if (st.kind === "rows" || st.kind === "first_sync") return { kind: "rows" };
   // Each place has its own empty line (2a:places-empty, MV4-9).
+  // An empty Archive still says what isn't on this computer yet (L15).
   if (place && st.kind !== "no_accounts")
-    return { kind: "other", node: <V4PlaceEmpty place={place} /> };
+    return {
+      kind: "other",
+      node: (
+        <div className="flex w-full flex-col">
+          <V4PlaceEmpty place={place} />
+          {footer}
+        </div>
+      ),
+    };
   if (st.kind === "no_accounts" || !a.tabbed) return { kind: "other", node: a.otherState(st) };
   const tabbed = a.display.inbox === "tabs";
   const facts = {
@@ -328,14 +351,10 @@ function centreBody(
   a: MailV4CentreArgs,
   clear: ReturnType<typeof useClearNext>,
   place: V4PlaceKey | null,
+  footer: ReactNode,
 ): V4CentreBody {
-  return firstRunBody(a) ?? body(a, clear, place);
+  return firstRunBody(a) ?? body(a, clear, place, footer);
 }
-
-/** The right card floats over the reader (a window under 1200 px, opened by its toggle). */
-const rightOverlayShown = () =>
-  typeof document !== "undefined" &&
-  !!document.querySelector('aside[data-side="right"][data-rail-mode="overlay"]');
 
 /** The list's name: Inbox, a smart place by its name (the Outbox, Snoozed: never
  *  "this view"), else the folder's. */
@@ -344,8 +363,12 @@ function placeTitle(a: MailV4CentreArgs): string {
   return SMART_VIEW_NAMES[a.view.kind] ?? a.folderName;
 }
 
-/** The accounts an Archive shows: the scoped one, the folder's, else all of them. */
-function archiveAccounts(a: MailV4CentreArgs): readonly MailAccount[] {
+/** The Outbox (the compose port's sends) and Recently seen (this computer's list) aren't an
+ *  account's read: a failing or syncing account never blanks their empty line. */
+const readsAccounts = (a: MailV4CentreArgs) => a.view.kind !== "outbox" && a.view.kind !== "recent";
+
+/** The accounts a place shows: the scoped one, the folder's, else all of them. */
+function shownAccounts(a: MailV4CentreArgs): readonly MailAccount[] {
   const view = a.view;
   if (view.kind === "mailbox") {
     const owner = Object.values(a.mailboxes ?? {})
@@ -358,12 +381,12 @@ function archiveAccounts(a: MailV4CentreArgs): readonly MailAccount[] {
 
 /** The end of an account's Archive (AC60), once the list has no more to read. */
 function archiveFooter(a: MailV4CentreArgs, place: V4PlaceKey | null, nowMs: number): ReactNode {
-  if (place !== "archive" || a.win.hasMore || a.rows.length === 0) return null;
+  if (place !== "archive" || a.win.hasMore) return null;
   const engine = a.engine;
   const load = engine?.backfill;
   return (
     <V4ArchiveHistory
-      accounts={archiveAccounts(a)}
+      accounts={shownAccounts(a)}
       nowMs={nowMs}
       onLoadMore={load ? (id) => void load.call(engine, id).catch(() => {}) : undefined}
     />
@@ -406,7 +429,13 @@ function selectionVerbs(a: MailV4CentreArgs, targets: () => string[]) {
     setAside: setAside ? () => setAside(targets()) : undefined,
     tasks: () => a.onIntent?.("email.convert", targets()),
     move: () => a.onIntent?.("email.move", targets()),
-    unread: () => void a.act(firstPicked()?.unread ? "mark_read" : "mark_unread", targets()),
+    unread: () => {
+      const first = firstPicked();
+      // Opened just now reads as read; its waiting read would undo the unread (L18).
+      const on = !!first?.unread && !a.readNow.has(first.threadId);
+      if (!on) a.forgetRead?.(targets());
+      void a.act(on ? "mark_read" : "mark_unread", targets());
+    },
     pin: () => void a.act(firstPicked()?.pinned ? "unpin" : "pin", targets()),
     remove: () => void a.act("delete", targets()),
     spam: () => void a.act("spam", targets()),
@@ -447,6 +476,41 @@ export function mixedAccounts(rows: readonly MailThreadRow[]): boolean {
   return rows.some((r) => r.accountId !== first);
 }
 
+/** Full with an email open: the list isn't drawn, so j/k near its end read the next page
+ *  (L8). Once per length: repeat asks would each widen the window by another page. */
+function useLoadNearCursor(a: MailV4CentreArgs, full: boolean) {
+  const asked = useRef(-1);
+  const { ids } = a.list;
+  const at = a.sel.cursor ? ids.indexOf(a.sel.cursor) : -1;
+  const hidden = a.enabled && full && a.fullOpen;
+  const { loadMore } = a.win;
+  useEffect(() => {
+    // The list on screen pages itself; the next time it hides, ask afresh (another tab
+    // or place starts at 200 rows too).
+    if (!hidden) asked.current = -1;
+    if (!hidden || at < 0 || at < ids.length - NEAR_END_ROWS) return;
+    if (asked.current === ids.length) return;
+    asked.current = ids.length;
+    loadMore();
+  }, [hidden, at, ids.length, loadMore]);
+}
+
+/** Within this many rows of the loaded end, the next page is read. */
+const NEAR_END_ROWS = 20;
+
+/** Sections' and Cards' unread numbers from the engine's counts (L3), null elsewhere. */
+function useSectionUnread(a: MailV4CentreArgs) {
+  const counts = useMailStore((s) => s.counts, a.store);
+  const inbox = a.enabled && a.tabbed && a.display.inbox !== "tabs" && a.display.inbox !== "simple";
+  const boxes = (a.mailboxes ?? {}) as Record<string, MailMailbox[]>;
+  const view = scopedInboxView(boxes, a.scope) ?? INBOX;
+  const key = mailViewKey(view);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (inbox ? sectionUnread(counts, view) : null), [inbox, counts, key]);
+}
+
+const INBOX: MailView = { kind: "unified", role: "inbox" };
+
 export function useMailV4Centre(a: MailV4CentreArgs) {
   const nowMs = a.now();
   const fixtureExtras = useRowExtras(nowMs, a.enabled);
@@ -474,8 +538,20 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   // Outbox emails and files aren't conversations: x and ⌘A never pick them (MV4-7, MV4-8).
   const picks = a.sel.picked.filter((id) => !isStillRowId(id));
   const picked = new Set(picks);
-  const targets = () =>
-    a.sel.picked.length > 0 ? [...a.sel.picked] : a.sel.cursor ? [a.sel.cursor] : [];
+  // A folded grouped sender's row stands for all its conversations, as its hover does (L6);
+  // in Full with one of them open, the open one is what's acted on.
+  const targets = () => {
+    const t = a.sel.picked.length > 0 ? [...a.sel.picked] : a.sel.cursor ? [a.sel.cursor] : [];
+    return a.fullOpen ? t : a.list.expand(t);
+  };
+  /** Leaves an opened group, the cursor back on its row in the list (L9). */
+  const leaveGroup = () => {
+    const lead = a.list.group?.rows[0]?.threadId;
+    a.list.openGroup(null);
+    if (lead) a.setSel((s) => ({ ...s, cursor: lead }));
+  };
+  useLoadNearCursor(a, full);
+  const unread = useSectionUnread(a);
 
   // Full: an emptied list or a cleared cursor closes the open email.
   useEffect(() => {
@@ -517,6 +593,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   const agents = useV4Agents({ enabled: a.enabled, engine: a.engine, nowMs, inbox: inboxShown(a) });
 
   const title = centreTitle(a, place);
+  const footer = archiveFooter(a, place, nowMs);
   const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {
@@ -537,8 +614,8 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           }
         : null,
     layout: a.list.layout,
-    items: a.list.items,
-    cards: a.list.cards,
+    items: withSectionUnread(a.list.items, unread),
+    cards: withCardUnread(a.list.cards, unread),
     ctx: {
       cursor: a.sel.cursor,
       picked,
@@ -551,7 +628,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       readNow: a.readNow,
       actions: {
         open,
-        togglePick: (id) => a.setSel((s) => togglePick(s, id)),
+        togglePick: (id) => a.setSel((s) => togglePicks(s, id, a.list.expand([id]))),
         pickRange: (id) => a.setSel((s) => pickRange(a.list.ids, s, id)),
         done: (ids) => void a.act("done", ids, undefined, { teach: a.keyFor("email.archive") }),
         snooze: (ids) => a.onIntent?.("email.snooze", ids),
@@ -571,7 +648,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
             a.v4Tabs.all.find(
               (t) => t.tab.kind === a.tab.kind && t.tab.customTabId === a.tab.customTabId,
             )?.label ?? title,
-          onBack: () => a.list.openGroup(null),
+          onBack: leaveGroup,
           onUngroup: () => {
             ungroupFor(userId, openedGroup.key);
             a.list.openGroup(null);
@@ -583,7 +660,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
           onOpenSettings: () => dispatchOpenSettings({ section: "mail" }),
         }
       : null,
-    body: centreBody(a, clear, place),
+    body: centreBody(a, clear, place, footer),
     lines: (
       <>
         {headLines(a)}
@@ -591,7 +668,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
         <V4PlaceLine place={place} />
       </>
     ),
-    footer: archiveFooter(a, place, nowMs),
+    footer,
     note: unavailableNote(a),
     readerOpen: a.fullOpen || a.readerTaken,
     backLabel: title,
@@ -666,78 +743,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       a.right
     );
 
-  /** The v4 keys the shell's handlers ask first (none while v4 is off). */
-  const keys = !a.enabled
-    ? {}
-    : {
-        /** Today's newsletter folds are off in v4 (`open` handles grouped senders). */
-        expandAt: (): false => false,
-        /** Enter: in Full the email opens in place of the list; a grouped sender opens its list. */
-        open: (): false | undefined => {
-          if (a.view.kind === "set_aside") return aside.open();
-          const g = a.list.groupAt(a.sel.cursor);
-          if (g && !a.list.group) {
-            open(g.rows[0]!.threadId);
-            return undefined;
-          }
-          if (!full || !a.sel.cursor) return false;
-          a.setFullOpen(true);
-          return undefined;
-        },
-        /** Esc after the picks: the open email, then an opened group, then Subscriptions. */
-        escape: (event?: KeyboardEvent): false | undefined => {
-          // A menu or sheet took this Esc first (Radix marks it handled): nothing else closes.
-          if (event?.defaultPrevented) return undefined;
-          // Set aside: Esc leaves the mode (the selected card), keeping its reply.
-          if (!a.readerTaken && a.view.kind === "set_aside") return aside.escape();
-          // Only a composer on screen: Full with the list showing hides the reader's reply.
-          const readerShown = !full || a.fullOpen || a.readerTaken;
-          if (readerShown && a.closeComposer?.()) return undefined;
-          // Then the panel shown over the reader in a narrow window (§16's Esc order).
-          if (rightOverlayShown() && a.store.getState().panel !== null) {
-            toggleMailPanel(a.store);
-            return undefined;
-          }
-          if (full && a.fullOpen) {
-            a.setFullOpen(false);
-            return undefined;
-          }
-          // Then Mail's search: the place and selection you came from come back (MV4-8).
-          if (a.search?.search.open) {
-            a.search.close();
-            return undefined;
-          }
-          if (a.readerTaken && a.onCloseReaderSlot) {
-            a.onCloseReaderSlot();
-            return undefined;
-          }
-          if (a.list.group) {
-            a.list.openGroup(null);
-            return undefined;
-          }
-          return false;
-        },
-        /** `/`: Mail's own search, its field ready to type in (MV4-8). */
-        search: (): false | undefined => {
-          if (!a.search) return false;
-          a.search.open();
-          return undefined;
-        },
-        /** ⇧E: "Done all" in the opened group or the cursor's section; else Not done. */
-        doneAll: (): false | undefined => {
-          const ids = a.list.group
-            ? a.list.group.rows.map((r) => r.threadId)
-            : (() => {
-                const head: V4Item | null = sectionOf(a.list.items, a.sel.cursor);
-                return head?.kind === "head"
-                  ? head.ids
-                  : a.list.cards?.find((c) => c.ids.includes(a.sel.cursor ?? ""))?.ids;
-              })();
-          if (!ids || ids.length === 0) return false;
-          void a.act("done", ids);
-          return undefined;
-        },
-      };
+  const keys = centreKeys(a, { full, open, leaveGroup, aside });
 
   return { centre, right, keys };
 }

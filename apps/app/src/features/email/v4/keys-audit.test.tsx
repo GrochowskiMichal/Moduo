@@ -341,7 +341,7 @@ describe("Mail's hints under a preset", () => {
       press(k);
       await settle();
     }
-    expect(capsOf("mail:selection")).toMatchObject({ Done: "E", Snooze: "H", Move: "V" });
+    expect(capsOf("mail:selection")).toMatchObject({ Done: "e", Snooze: "h", Move: "v" });
   });
 
   it("Set aside's row names Spark's keys (Skip →)", async () => {
@@ -352,6 +352,6 @@ describe("Mail's hints under a preset", () => {
     await settle();
     fireEvent.click(document.querySelector("[data-aside-card]")!);
     await settle();
-    expect(capsOf("mail:set-aside")).toMatchObject({ Skip: "→", Done: "E", Snooze: "S" });
+    expect(capsOf("mail:set-aside")).toMatchObject({ Skip: "→", Done: "e", Snooze: "s" });
   });
 });

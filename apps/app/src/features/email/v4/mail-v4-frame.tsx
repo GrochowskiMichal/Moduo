@@ -5,11 +5,11 @@
 // behaviour applies (no Mail-only icon strip): below 1200 px the right card
 // hides and the bar's toggle shows it over the reader (call 46 a, MV4-2a).
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { toast } from "sonner";
 
 import { FeaturePanelsShell } from "@/components/app/feature-panels-shell";
-import type { MailEngine } from "@/lib/runtime.types.mail-engine";
+import type { MailEngine, MailView } from "@/lib/runtime.types.mail-engine";
 
 import type { createMailCommands } from "../commands/triage";
 import type { MailStore } from "../store/mail-store";
@@ -53,6 +53,44 @@ export function backfillHandlers(
   };
 }
 
+/**
+ * Deleting the folder you're in (G5): once it's gone from the account's folders, the list
+ * goes to that account's Archive, where its mail went (call 108); never on a delete that
+ * failed (the folder stays) or before the folders have loaded.
+ */
+function useLeaveDeletedFolder(places: MailLeftPanelProps): MailLeftPanelProps {
+  const deleting = useRef<{ mailboxId: string; accountId: string } | null>(null);
+  const { current, mailboxes, onSelect, onDeleteFolder } = places;
+  useEffect(() => {
+    const d = deleting.current;
+    if (!d) return;
+    if (current.kind !== "mailbox" || current.mailboxId !== d.mailboxId) {
+      deleting.current = null;
+      return;
+    }
+    const boxes = mailboxes[d.accountId];
+    if (!boxes || boxes.some((b) => b.id === d.mailboxId)) return;
+    deleting.current = null;
+    const archive = boxes.find((b) => b.role === "archive");
+    const to: MailView = archive
+      ? { kind: "mailbox", mailboxId: archive.id }
+      : { kind: "unified", role: "archive" };
+    onSelect(to);
+  }, [current, mailboxes, onSelect]);
+  if (!onDeleteFolder) return places;
+  return {
+    ...places,
+    onDeleteFolder: (mailboxId) => {
+      const box = Object.values(mailboxes)
+        .flat()
+        .find((b) => b.id === mailboxId);
+      const here = current.kind === "mailbox" && current.mailboxId === mailboxId;
+      deleting.current = here && box ? { mailboxId, accountId: box.accountId } : null;
+      onDeleteFolder(mailboxId);
+    },
+  };
+}
+
 export function MailV4Frame({
   store,
   places,
@@ -67,13 +105,14 @@ export function MailV4Frame({
   children: ReactNode;
 }) {
   const panelOpen = useMailStore((s) => s.panel !== null, store);
+  const left = useLeaveDeletedFolder(places);
   return (
     <FeaturePanelsShell
       feature="email"
       flushCenter
       rightOverlayBelow={MAIL_RIGHT_OVERLAY_BELOW}
       hideRight={!panelOpen || right == null}
-      left={<MailLeftPanel {...places} />}
+      left={<MailLeftPanel {...left} />}
       center={<div className="flex h-full min-h-0 w-full min-w-0">{children}</div>}
       right={right}
     />

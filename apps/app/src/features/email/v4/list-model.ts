@@ -295,6 +295,8 @@ export type V4Card = {
   ids: string[];
   /** The rows shown: the top three, or all once "Show all" was pressed. */
   items: V4Item[];
+  /** Every row j/k would walk in the card, shown or not: a Done steps within it. */
+  order: string[];
 };
 
 /** Cards: People, Notifications, Newsletters, each with its top three (Dense too). */
@@ -314,6 +316,7 @@ export function buildCards(
       total: mine.length,
       ids: ids(mine),
       items: open.has(section) ? items : items.slice(0, 3),
+      order: v4NavigableIds(items),
     });
   }
   return out;
@@ -345,4 +348,38 @@ export function sectionOf(items: readonly V4Item[], cursor: string | null): V4It
     else if (itemThread(it) === cursor) return head;
   }
   return null;
+}
+
+/** Each section's first row, in list order (a folded "Seen today" has none). */
+function sectionStarts(items: readonly V4Item[]): { section: V4Section; first: string }[] {
+  const out: { section: V4Section; first: string }[] = [];
+  for (const it of items) {
+    if (it.kind !== "row" && it.kind !== "group") continue;
+    const id = itemThread(it);
+    if (!id || !it.section || out.some((s) => s.section === it.section)) continue;
+    out.push({ section: it.section, first: id });
+  }
+  return out;
+}
+
+/** `[` / `]` in Sections and Cards: the next or previous section's first row, round the
+ *  end as the tabs go; null when the list has no sections. */
+export function sectionStep(
+  items: readonly V4Item[],
+  cursor: string | null,
+  delta: 1 | -1,
+): string | null {
+  const starts = sectionStarts(items);
+  if (starts.length === 0) return null;
+  const at = items.find((it) => itemThread(it) === cursor);
+  const here = at && (at.kind === "row" || at.kind === "group") ? at.section : null;
+  const i = starts.findIndex((s) => s.section === here);
+  const from = i < 0 ? (delta > 0 ? -1 : 0) : i;
+  const n = starts.length;
+  return starts[(((from + delta) % n) + n) % n]!.first;
+}
+
+/** `g p` `g n` `g v` in Sections and Cards: that section's first row, null without one. */
+export function sectionFirst(items: readonly V4Item[], section: V4Section): string | null {
+  return sectionStarts(items).find((s) => s.section === section)?.first ?? null;
 }

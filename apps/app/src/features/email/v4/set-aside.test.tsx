@@ -228,6 +228,43 @@ describe("Set aside (MV4-6)", () => {
     expect(drafts.map((d) => d.threadId)).toEqual(["v4:a1"]);
   });
 
+  it("Skip (j) on the last card goes round to the first (G4)", async () => {
+    await mount();
+    await openSetAside();
+    for (let i = 0; i < 3; i++) {
+      press("j");
+      await settle(20);
+    }
+    expect(modeRow()!.textContent).toContain("3 of 3");
+    press("j");
+    await settle(20);
+    expect(modeRow()!.textContent).toContain("1 of 3");
+    // The bar's Skip goes round too.
+    press("k");
+    await settle(20);
+    expect(modeRow()!.textContent).toContain("3 of 3");
+    fireEvent.click(within(modeRow()!).getByRole("button", { name: /Skip/ }));
+    await settle(20);
+    expect(modeRow()!.textContent).toContain("1 of 3");
+  });
+
+  it("x, ⇧J, ⇧K and ⌘A pick nothing on the page: e stays on the selected card (L11)", async () => {
+    const { engine } = await mount();
+    await openSetAside();
+    press("j");
+    await settle(20);
+    press("x");
+    press("J", { shiftKey: true });
+    press("K", { shiftKey: true });
+    press("a", { metaKey: true });
+    await settle(20);
+    expect(document.querySelector('[data-mode="mail:selection"]')).toBeNull();
+    expect(modeRow()!.textContent).toContain("1 of 3");
+    press("e");
+    await settle(20);
+    expect(await ids(engine, "set_aside")).toEqual(["v4:a2", "v4:a3"]);
+  });
+
   it("a card's failed send shows on it with Retry, and keeps it after a visit (AC41)", async () => {
     const { compose } = await mount({ extra: ["asideFailed"] });
     await openSetAside();
