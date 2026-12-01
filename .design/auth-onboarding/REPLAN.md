@@ -615,3 +615,13 @@ Read from the artifact's `notes` store. 36 screens marked Right and 4 Close (S7,
 
 **Found and fixed:** a focused empty field showed its example text in white, like typed text (S1, S3, S4, S9, O4). It's grey now, with the caret before it.
 
+## 15. Spec (2026-12-01)
+
+`specs/auth-onboarding.md`: twelve client blocks (AO-1 to AO-12) and five server blocks for Mike (AO-S1 to AO-S5). Ready now: AO-1, AO-2, AO-3, AO-4, AO-5, AO-9, AO-10.
+
+**41 · How long an agent connection lasts, and private channels** (added 2026-12-01). Today's consent screen also asks two things the drawn K screens don't show: how long the connection lasts (default 90 days, then the app signs in again) and whether it reads private channels you're in (default off; direct messages are never readable).
+- (a) Keep them off the consent screen. Allow uses the defaults, and both can be changed per connection in Settings → Connected apps.
+- (b) A quiet "More options" line under the workspaces on K1–K3 opens both, with the defaults set.
+- (c) Show both on the consent screen every time, as today.
+- **Recommend (b).** You said control over what agents see matters: private channels are exactly that, so the choice belongs at the moment of consent, but most people keep the defaults and shouldn't have to read them every time.
+

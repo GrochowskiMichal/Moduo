@@ -176,6 +176,7 @@ One 440 px card. A step bar counts the steps: 4 for two or a team, 3 for just me
 - **AC21** — K6: owners (and admins) set Allowed, View only or Off; Off pauses every connection in that workspace and On brings them back; View only caps them; the list shows each connection, who connected it and Remove.
 - **AC22** — Signed-out screens render on Dark, or the surface this device last used, and change to Light without component changes once TH-3 ships.
 - **AC23** — Every new string matches round-4's copy table; no "please", "just", "simply", "successfully" or "·" in UI copy.
+- **AC24** — In Settings → Connected apps a person can add one of their workspaces to an existing connection, or remove one, each with its level (K3's "add them in Settings").
 
 ## Tests that prove them
 
@@ -201,6 +202,7 @@ One 440 px card. A step bar counts the steps: 4 for two or a team, 3 for just me
 | `apps/app/src/features/settings/oauth-consent.test.ts` · "multi-workspace choices" | AC18, AC19 | Default ticks the origin workspace at Can edit; All lists today's workspaces; levels cap at the person's access; View only fixes Can view; Off disables. |
 | `supabase/tests` pgTAP · "one grant, several workspaces" (AO-S4) | AC20 | Approving with two workspaces creates one connection with two scoped rows; the connector's lookup returns "not connected" for a third. |
 | `supabase/tests` pgTAP · "agent policy" (AO-S5) | AC21 | Off blocks every connector call in that workspace and On restores it; View only refuses writes; only owners and admins can change it. |
+| `apps/app/src/features/settings/sections/connected-apps.test.tsx` · "add a workspace" | AC24 | Adding a workspace to Claude's connection asks for its level and calls the update; removing one drops only that workspace. |
 | `apps/app/src/features/settings/sections/agents-section.test.tsx` · "owner controls" | AC21 | The tiles change the policy; the list shows connections with who connected them; Remove revokes one. |
 | `apps/app/src/features/onboarding/copy.test.ts` · "no banned words" (new) | AC23 | Every string in the auth, onboarding, join and consent copy modules is free of please, just, simply, successfully and "·". |
 
@@ -212,40 +214,43 @@ All are agent's choices unless noted; the product calls are Maciej's (REPLAN cal
 - **The code field: add `input-otp` through shadcn's `InputOTP`** as `components/ui/code-input.tsx`. One real input with `autocomplete="one-time-code"`, `inputmode="numeric"`, `pattern="\d{6}"` and `maxlength=6`, drawn as slots. Rejected: hand-rolling it (paste, selection, autofill and IME edge cases are what the library exists for). It's MIT, small, and the pattern shadcn uses.
 - **The mail button:** the web picks by the address's domain from a fixed table. The Mac app adds a Tauri command, `default_mail_app`, that reads the `mailto:` handler's name and opens it (`.claude/rules/desktop-rust.md`). Rejected: `mailto:` on the web, which opens a blank message.
 - **Profile photo:** the crop runs in the browser and exports a 512 × 512 JPEG, uploaded with the existing `uploadProfileAvatar` (`features/branding/upload-image.ts:45`, bucket `avatars`, 4 MB cap holds after the crop). The picker accepts JPG, PNG, WebP, GIF and HEIC up to 10 MB before cropping; HEIC works where the webview decodes it (Safari and the Mac app). No server change. Rejected: uploading the original.
-- **Onboarding answers:** who it's for (`solo | duo | team`) and the role go in synced preferences (call 28 notes). `TASKS_ROLES` gains `personal` and drops `pm`, with old `pm` normalized to `founder`, in `@contracts` vocabularies. No migration for these. The trial plan comes from the answer through `start-trial` (AO-S1).
+- **Onboarding answers:** who it's for (`solo | duo | team`, new key `madeFor`) joins the role in the existing synced `tasks_onboarding` domain (`TasksOnboardingPrefs`, `apps/app/src/lib/preferences.ts:221`). `TASKS_ROLES` (`vocabularies.ts:1604`) gains `personal` and drops `pm`, with old `pm` normalized to `founder`. It's JSON only with no Postgres CHECK (its comment at `vocabularies.ts:1596`), so no migration. Tasks' welcome stops asking the role (call 12a) and reads it. The trial plan comes from the answer through `start-trial` (AO-S1).
+- **Waitlist from the app:** `waitlist-join` was built for the landing page (Origin allowlist at `supabase/functions/waitlist-join/index.ts:33`, honeypot and time-on-page). AO-2 adds the app's origins (app.moduo.app, the Tauri origin, local dev) and sends its fields. Deploying the function asks first (AGENTS.md rule 11).
 - **Invite rows:** the client splits pasted text on commas, spaces and new lines and checks each address. Sending reuses today's invite call per address; no shareable link exists or is added (Mike, 2026-12-01).
 - **Waitlist:** Tobi is a state of `/auth`, not a route (AGENTS.md rule 7). The photo ships as WebP and JPEG at 1× and 2×, from `.design/auth-onboarding/assets/tobi-card.jpg`.
-- **Hidden tabs:** a synced preference `hiddenModules: ModuleId[]` (no migration); the top bar and the ⌘ keys read it. Rejected: a per-workspace setting (call 29 is per person).
-- **First-visit modals:** generalize Tasks' welcome (`features/tasks/ui/use-tasks-welcome.ts`) into `features/first-visit/`, a registry of module, highlights and flag. Flags live in synced preferences. Tasks moves onto it.
+- **Hidden tabs:** `hiddenModules: ModuleId[]` in the synced `preferences` domain (opaque jsonb, `apps/app/src/lib/preferences.ts:12`; no migration). Not the appearance `tabs` field, which is per-device; the top bar and the ⌘ keys read it. Rejected: a per-workspace setting (call 29 is per person).
+- **First-visit modals:** generalize Tasks' welcome (`features/tasks/ui/use-tasks-welcome.ts`) into `features/first-visit/`, a registry of module, highlights and flag. Flags live in the synced `preferences` domain (`firstVisit: Record<ModuleId, string>`), and Tasks' existing `welcomeSeenAt` maps onto its entry. Tasks moves onto it.
 - **Agent connection (needs AO-S4 and AO-S5):**
   - The consent page keeps MCPO-4's reading path and holds Auth's redirect until Allow (`docs/decisions/mcp.md:15`).
-  - Today's expiry and private-chat choices aren't on the drawn screens, so the consent screen uses the current defaults. Both stay editable per connection in Settings → Connected apps. Agent's choice, deferred: confirmed for building, may be reconsidered · rejected: adding fields to the ratified K screens.
+  - Today's consent screen also asks how long the connection lasts (default 90 days) and whether it reads private channels (default off). The drawn K screens don't show them: call 41 decides (REPLAN §15).
   - Replacing a duplicate connection (MCPO-5) stays as a line under the workspaces when the app already has one.
 - **Agent policy vocabulary** `allowed | view_only | off` lives once in `@contracts` with a matching CHECK (AGENTS.md rule 4). It's a column on `workspaces` from AO-S5's migration, default `allowed`.
 - **Placement of K6** is a section in workspace settings today. Settings v2 (#1) may move it.
 
 ## Execution blocks
 
-Client blocks end with `bun run verify`, the validator, and before/after screenshots against the round-4 frames they build. AO-S blocks are Mike's: he confirms or reshapes them before they're claimed.
+Client blocks end with `bun run verify`, the validator, and before/after screenshots against the round-4 frames they build. AO-S blocks are Mike's: he confirms or reshapes them before they're claimed. After `queue:import`, set AO-S1 to AO-S5 to Backlog and assign them to Mike in Moduo, so `bun run queue next` never hands one to a build session.
+
+Interim states while server blocks are pending: after AO-4 and AO-5, Two of us and A team end on O3 like Just me (no invite step) until AO-6; the trial line shows the plan the server actually started.
 
 | # | Block | Delivers | Covers ACs | Depends on |
 | --- | --- | --- | --- | --- |
 | 1 | **AO-1** Card and code primitives | `AuthCard`, `ContextCard`, `CardMedia`, `--inset-media`; `CodeInput` on `input-otp`; Storybook for both | AC1, AC5 | — |
-| 2 | **AO-2** Sign-in screens | S0–S5, S7–S9 on the card; notices as context cards; S5 waitlist join; S7 countdown in the button; copy | AC2, AC3, AC4, AC22, AC23 | AO-1 |
+| 2 | **AO-2** Sign-in screens | S0–S9 on the card except Tobi; notices as context cards; S5 waitlist join and S6 (the dog link waits for AO-8); `waitlist-join` accepts the app's origins; S7 countdown in the button; copy | AC2, AC3, AC4, AC22, AC23 | AO-1 |
 | 3 | **AO-3** Code step | C1–C6, C1b on `CodeInput`; mail button (web table, Tauri `default_mail_app`) | AC5, AC6, AC7 | AO-1 |
 | 4 | **AO-4** You, with photo | O1, O1b, O1c; step bar; name saved, photo upload on Continue | AC10 | AO-1 |
-| 5 | **AO-5** Who it's for and What you'll run | O2, O3, O5; answers in synced prefs; `TASKS_ROLES` change; workspace creation; trial line from the plan read | AC11, AC12 | AO-4, AO-S1 |
-| 6 | **AO-6** Invite step | O4, O4b, O6; rows, paste, count, seats line | AC13, AC14 | AO-5 |
-| 7 | **AO-7** Invite path | I1–I6 on the card; one-page code; joiner onboarding | AC8, AC9 | AO-3, AO-4, AO-S2 |
-| 8 | **AO-8** Tobi | S6, S6b–S6d with the photo and the bump | AC15 | AO-2, AO-S3 |
+| 5 | **AO-5** Who it's for and What you'll run | O2, O3, O5; answers in synced prefs; `TASKS_ROLES` change; workspace creation; trial line from the plan the server reports (Pro until AO-S1 lands) | AC11, AC12 | AO-4 |
+| 6 | **AO-6** Invite step | O4, O4b, O6; rows, paste, count, seats line | AC13, AC14 | AO-5, AO-S1 |
+| 7 | **AO-7** Invite path | I1–I6 on the card; one-page code; joiner onboarding | AC8, AC9 | AO-3, AO-5, AO-S2 |
+| 8 | **AO-8** Tobi | The "Look at Mike's dog" link and S6b–S6d with the photo and the bump | AC15 | AO-2, AO-S3 |
 | 9 | **AO-9** Hide a tab | T1: tab menu, Undo toast, Settings list, Show in top bar | AC16 | — |
 | 10 | **AO-10** First-visit modal frame | M1 registry and modal; Tasks moved onto it; Calendar still | AC17 | AO-1 |
-| 11 | **AO-11** Agent consent | K1–K5 on the card; multi-workspace choices; held redirect | AC18, AC19, AC20 | AO-1, AO-S4, AO-S5 |
-| 12 | **AO-12** Owner's agent controls | K6 section; Connected apps by workspace | AC21 | AO-S5 |
+| 11 | **AO-11** Agent consent | K1–K5 on the card; multi-workspace choices; held redirect; expiry and private channels per call 41 | AC18, AC19, AC20 | AO-1, AO-S4, AO-S5 |
+| 12 | **AO-12** Owner's agent controls | K6 section; Connected apps by workspace, with adding a workspace to a connection | AC21, AC24 | AO-S4, AO-S5 |
 | 13 | **AO-S1** Trial per answer (Mike) | `start-trial` takes plan and seats; joiners skip; lapsed members read-only; Team seats grow per invite to 10 | AC12, AC14 | — |
 | 14 | **AO-S2** Invite preview read (Mike) | Read of an invite's workspace, inviter, role and state before accepting | AC8, AC9 | — |
 | 15 | **AO-S3** Waitlist bump (Mike) | One-time move up 10 places per address | AC15 | — |
-| 16 | **AO-S4** One grant, several workspaces (Mike) | Connection across workspaces with levels per workspace; connector workspace choice; "not connected" answer | AC20 | — |
+| 16 | **AO-S4** One grant, several workspaces (Mike) | Connection across workspaces with levels per workspace; adding or removing a workspace later; connector workspace choice; "not connected" answer | AC20, AC24 | — |
 | 17 | **AO-S5** Agent policy (Mike) | `workspaces.agent_policy` + CHECK; enforced on every connector call; owner list and revoke | AC19, AC21 | — |
 
 ## Block briefs
@@ -270,7 +275,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 
 ### AO-2 · Sign-in screens
 
-- **Goal:** `/auth` rebuilt on the card: S0–S5, S7–S9 with notices in context cards and the waitlist join.
+- **Goal:** `/auth` rebuilt on the card: S0–S9 except Tobi, with notices in context cards and the waitlist join from the app. S6 ships without the dog link until AO-8.
 - **Acceptance criteria:**
   - AC2: S1's copy and states S0–S9 as drawn; notices in a context card; the main card doesn't move.
   - AC3: an uninvited address gets S5; "Join the waitlist" adds it in one click and shows S6.
@@ -282,12 +287,12 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
   - `apps/app/src/components/auth/email-auth-panel.tsx:50`, with its countdown at `:124`.
   - `apps/app/src/components/auth/otp-send-error.ts` (refusal mapping).
   - `apps/app/src/routes/pages/auth-page.tsx`.
-  - `supabase/functions/waitlist-join`; frames S0–S9.
+  - `supabase/functions/waitlist-join/index.ts:33` (add the app's origins; send its honeypot and time fields; deploy asks first); frames S0–S9.
 - **Decisions that apply:** REPLAN calls 3a, 4a, 5b, 10a, 32c; S7 countdown (REPLAN §13).
 - **Traps:**
   - Announce the wait once (`aria-live` polite on start), not every second.
   - `preWorkspace()` scoping for pre-workspace routes (`tokens.test.ts`).
-- **Not in this block:** the code step (AO-3), Tobi (AO-8).
+- **Not in this block:** the code step (AO-3), the dog link and S6b–S6d (AO-8).
 
 ### AO-3 · Code step
 
@@ -322,7 +327,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
   - Never upload before Continue.
   - Hand HEIC that can't be decoded to the not-a-photo line, not an exception.
   - Flash nothing on the crop when zooming.
-- **Not in this block:** steps 2–4.
+- **Not in this block:** steps 2–4. Until AO-5 lands, O1 is followed by today's workspace-name card, unchanged.
 
 ### AO-5 · Who it's for and What you'll run
 
@@ -333,7 +338,9 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 - **Tests:** `features/onboarding/onboarding-flow.test.tsx` · "steps follow the answers", "trial line".
 - **Start here:**
   - `onboarding-page.tsx`.
-  - `supabase/functions/_shared/contracts/vocabularies.ts` (`TASKS_ROLES`).
+  - `apps/app/src/lib/preferences.ts:221` (`TasksOnboardingPrefs`; add `madeFor`).
+  - `vocabularies.ts:1604` (`TASKS_ROLES`), `features/tasks/onboarding.ts` (`ROLE_DEFAULTS`, add `personal`).
+  - `features/tasks/ui/tasks-welcome-dialog.tsx:129` (stops asking the role).
   - `drift-gates.test.ts:539` (starter templates).
   - `supabase/functions/start-trial`; REPLAN call 34 table; frames O2, O3, O5.
 - **Decisions that apply:** calls 11, 15a, 24a, 25a, 28a, 34a; Assumptions "Onboarding answers".
@@ -341,7 +348,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
   - `pm` answers normalize to `founder`.
   - Never start a trial for a joiner.
   - The tile height must match whether or not a line wraps.
-- **Not in this block:** the invite step (AO-6); Home's layout (#8 reads the answers).
+- **Not in this block:** the invite step (AO-6); until it lands, Two of us and A team end on O3. Home's layout (#8 reads the answers).
 
 ### AO-6 · Invite step
 
@@ -372,7 +379,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 
 ### AO-8 · Tobi
 
-- **Goal:** S6 and S6b–S6d with his photo and the one-time bump.
+- **Goal:** S6's "Look at Mike's dog" link and S6b–S6d with his photo and the one-time bump.
 - **Acceptance criteria:** AC15: "Look at Mike's dog" opens S6b; Good boy moves the address up 10 places once; S6c then, S6d on later visits.
 - **Tests:** `components/auth/tobi.test.tsx` · "one bump per address".
 - **Start here:**
@@ -387,7 +394,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 - **Goal:** T1's tab menu, hidden tabs per person, and the Settings list.
 - **Acceptance criteria:** AC16: right-click a tab → Hide tab hides it with an Undo toast; Edit tabs opens the list in Settings; Home can't be hidden; a hidden module offers "Show in top bar".
 - **Tests:** `components/app/app-chrome.test.tsx` · "hide a tab".
-- **Start here:** `apps/app/src/components/app/app-chrome.tsx` and `app-chrome-constants.ts`; frame T1.
+- **Start here:** `apps/app/src/components/app/app-chrome.tsx` and `app-chrome-constants.ts`; `apps/app/src/lib/preferences.ts:12` (synced `preferences` domain; add `hiddenModules`); frame T1.
 - **Decisions that apply:** call 29a; Assumptions "Hidden tabs".
 - **Traps:**
   - The top bar is shared with #7 (nav): touch only the tab menu.
@@ -399,7 +406,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 - **Goal:** one first-visit modal for every module, with Tasks moved onto it and Calendar's content as a still.
 - **Acceptance criteria:** AC17: once per person per module, only when opened on purpose; Skip or Esc ends it for good; Help → "Show me around" reopens it.
 - **Tests:** `features/first-visit/first-visit.test.ts` · "opens once, on purpose".
-- **Start here:** `features/tasks/ui/use-tasks-welcome.ts`, `tasks-welcome-dialog`; `components/app/help-menu.tsx`; frame M1.
+- **Start here:** `features/tasks/ui/use-tasks-welcome.ts`, `tasks-welcome-dialog`; `components/app/help-menu.tsx`; `apps/app/src/lib/preferences.ts:12` (add `firstVisit`) and `:221` (`welcomeSeenAt` maps onto Tasks' entry); frame M1.
 - **Decisions that apply:** calls 18, 31a.
 - **Traps:**
   - Arrival from a link, search, notification or capture must not open it.
@@ -413,6 +420,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
   - AC18: All or Pick workspaces; a level per workspace (Can view, Can edit, Custom, No access) with Custom per module, capped at the person's access; the origin workspace opens ticked at Can edit; All covers today's workspaces and says so.
   - AC19: View only fixes Can view; Off disables; each has its line.
   - AC20: one Allow, one connection across the ticked workspaces; the redirect is held until Allow.
+  - Expiry and private channels follow call 41's answer (REPLAN §15).
 - **Tests:** `features/settings/oauth-consent.test.ts` · "multi-workspace choices".
 - **Start here:**
   - `routes/pages/oauth-consent-page.tsx`.
@@ -427,13 +435,15 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 
 ### AO-12 · Owner's agent controls
 
-- **Goal:** K6 in workspace settings, and Connected apps listed by workspace.
-- **Acceptance criteria:** AC21: owners and admins set Allowed, View only or Off; Off pauses and On restores; View only caps; the list shows each connection, who connected it and Remove.
-- **Tests:** `features/settings/sections/agents-section.test.tsx` · "owner controls".
+- **Goal:** K6 in workspace settings, and Connected apps listed by workspace, where a person adds or removes a workspace on a connection.
+- **Acceptance criteria:**
+  - AC21: owners and admins set Allowed, View only or Off; Off pauses and On restores; View only caps; the list shows each connection, who connected it and Remove.
+  - AC24: in Connected apps a person adds one of their workspaces to an existing connection, or removes one, each with its level.
+- **Tests:** `features/settings/sections/agents-section.test.tsx` · "owner controls"; `connected-apps.test.tsx` · "add a workspace".
 - **Start here:** `features/settings/sections/workspace-section.tsx`, `api-keys-section.tsx`; frame K6.
 - **Decisions that apply:** call 39a and its agent's choices (REPLAN §12).
 - **Traps:** placement is a seam with Settings v2 (#1).
-- **Not in this block:** server enforcement (AO-S5).
+- **Not in this block:** server enforcement (AO-S5) and the grant update itself (AO-S4).
 
 ### AO-S1 · Trial per answer (Mike)
 
@@ -465,8 +475,9 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 
 - **Goal:**
   - One OAuth approval creates one connection covering several workspaces, each with its own module levels capped at the person's access there.
+  - A person can add or remove a workspace on an existing connection later.
   - The connector reaches the right workspace, by a workspace argument or a switch tool, and answers "not connected to this workspace" for any other.
-- **Acceptance criteria:** AC20.
+- **Acceptance criteria:** AC20, AC24.
 - **Start here:**
   - `docs/decisions/mcp.md:17` (a connection is a key row; one live per person and app).
   - `workspace_api_keys_connect_oauth`; `supabase/functions/moduo-mcp`.
@@ -500,7 +511,7 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
 
 - [x] **Scope, Product behavior, Edge cases, Acceptance criteria** are filled and unambiguous.
 - [x] **Every acceptance criterion has at least one test** with its plain-English note.
-- [x] **Open questions is empty** for the client blocks. The AO-S blocks wait on Mike's confirmation (below).
+- [x] **Open questions is empty** for the blocks marked ready. Call 41 holds AO-11; the AO-S blocks wait on Mike's confirmation (below).
 - [x] **Data model is named and Supabase-first:**
   - Onboarding answers and hidden tabs go in synced preferences (no migration).
   - Photos use the existing `avatars` bucket.
@@ -518,8 +529,9 @@ Client blocks end with `bun run verify`, the validator, and before/after screens
   - Claude connecting with two workspaces;
   - an owner switching agents Off.
 
-**Ready to execute:** AO-1, AO-2, AO-3, AO-4, AO-9, AO-10. The rest wait for their AO-S dependency.
+**Ready to execute:** AO-1, AO-2, AO-3, AO-4, AO-5, AO-9, AO-10. AO-6, AO-7, AO-8, AO-11 and AO-12 wait for their AO-S dependency; AO-11 also waits for call 41.
 
 ## Open questions
 
-- [ ] AO-S2, AO-S3, AO-S4, AO-S5 need Mike's confirmation of approach (server side, his area). Nothing waits on Maciej.
+- [ ] Call 41 (Maciej): expiry and private channels on the consent screen (REPLAN §15). Holds AO-11 only.
+- [ ] AO-S2, AO-S3, AO-S4, AO-S5 need Mike's confirmation of approach (server side, his area).
