@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). DI36 b (the island moves on a spring with a slight bounce, a named exception to rule 53 outside Moduo's window). No calls open; the stripe's third pass awaits his look. Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** DI37 (§5i). Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
+> - **Open now:** nothing; DI37 answered (stripe by default; Row or Notification only in Settings; touch opens the agents row while the mark is lit). Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -950,6 +950,30 @@ Taken as written, one moment gets a row and then the glints. With agents' peek O
 
 **Recommendation: a.** The stripe is the quiet catch you designed; a row first and glints after says the same thing twice, and the words are one touch away. **This reopens DI16's default for agents and DI31's wording.**
 
+**Maciej, 2026-12-01: a by default, with a choice:** *"Stripe only by default, but can be changed to full row or notification only in Settings. If agents need us and only the stripe is displayed, we should automatically open the agents row on touch. Makes sense or does it break something?"*
+
+So:
+- **Settings, "When an agent needs you":**
+  - **Stripe** (default): the glints and the mark; no Mac notification.
+  - **Row:** a brief row with the agent's words, which folds into the mark.
+  - **Notification only:** the Mac notification, and the edge stays quiet.
+
+  This replaces DI16's Off / Briefly / While active for agents, and DI31 now reads "the island owns a moment when it peeks or lights the stripe".
+- **Touching while the mark is lit opens the agents row by itself,** beside its cell, as if you had pointed at it. The stripe goes dark (seen), and the cell keeps its amber dot until you open the agent.
+
+**Agent's check: it breaks nothing.**
+- **It's the one exception to DI30 b's quiet touch.** It happens only when the stripe has asked for your attention, so the touch answers the question the edge itself raised.
+- **It's one-shot.** The next touch is normal, because the mark went dark when you saw it.
+- **It's the same in Row mode,** after the row folds into the mark.
+- **Pointing at another cell still switches rows at once** (DI26), and leaving folds everything.
+- **#5's "open the island" key should behave the same way:** open with the agents row out while the mark is lit.
+
+Two refinements, agent's choices:
+- **No handle, no stripe.** With "Show live cells at rest" or Pinned there's no handle, so there's no stripe. The amber dot on the always-visible agents cell is the mark, with no glints, since the cell is already in view.
+- **Notification only** never lights the edge, so there's nothing to auto-open.
+
+Drawn in round 9 (the "When an agent needs you" switch; the 11:15 step).
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -1010,7 +1034,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej reviews round 9 (the whole edge) and answers DI37.
+1. Maciej reviews round 9 (the whole edge).
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.

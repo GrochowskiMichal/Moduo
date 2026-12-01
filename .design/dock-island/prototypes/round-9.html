@@ -168,7 +168,7 @@ td:first-child { color: var(--foreground); }
   <div class="ctlrow">
     <span class="ctl"><span class="label">Live</span><span class="seg" id="c-live"></span></span>
     <span class="ctl"><span class="label">At rest</span><span class="seg" id="c-rest"></span></span>
-    <span class="ctl"><span class="label">Agent moment</span><span class="seg" id="c-agent"></span></span>
+    <span class="ctl"><span class="label">When an agent needs you</span><span class="seg" id="c-agent"></span></span>
   </div>
   <div class="ctlrow">
     <button class="pbtn" type="button" id="t-meet">Meeting heads-up</button>
@@ -193,9 +193,10 @@ td:first-child { color: var(--foreground); }
     </div>
   </div>
 
-  <h2>One call</h2>
+  <h2>DI37, answered</h2>
   <div class="call">
-    <h3>DI37. When an agent starts needing you, what shows?</h3>
+    <h3>DI37. When an agent starts needing you, what shows? Answered: the stripe by default, your choice in Settings</h3>
+    <p><b>Your answer:</b> stripe only by default; Settings can change it to the full row or to the Mac notification only. And while only the stripe has spoken, touching the edge opens the agents row by itself. That's drawn now: try "An agent needs you", then touch the edge. The question as it was asked:</p>
     <p>Three answers meet here. DI16 gives agents a brief peek by default; DI34.2 has the stripe's glints catch your eye when something starts needing you; DI31 a skips the Mac notification only for sources whose peek is on. Taken as written, one moment gets a row <b>and then</b> the glints. Switch <b>Agent moment</b> above to compare.</p>
     <ul>
       <li><b>a) Stripe only.</b> Agents' peek is Off by default; the glints and the amber mark are the island's signal, and the island owning the moment skips the Mac notification (DI31 reworded: a peek <b>or the stripe</b>). Turn agents' peek to Briefly in Settings and the row comes back, folding into the mark.</li>
@@ -497,13 +498,18 @@ function meetingHeadsUp() {
 function agentNeeds() {
   clearTimers(); V.agents = "need"; if (!S.live.includes("agents")) S.live = [...S.live, "agents"];
   Object.assign(S, { touched: false, ptr: null, open: null });
+  if (CFG.agent === "n") {
+    S.auto = null; stripeOff(); update();
+    cap("An agent needs you (notification only)", "The Mac shows its own notification (not drawn here); the edge stays as it is. Touch it and the agents cell has its amber dot.");
+    return;
+  }
   if (CFG.agent === "b") {
     Object.assign(S, { auto: "agents", autoSeen: false, entered: false, guardUntil: performance.now() + 400 }); update();
-    cap("An agent needs you (as ratified)", "A brief row with the agent's words (DI16 Briefly), then it folds into the handle and the glints run (DI34.2).");
+    cap("An agent needs you (Row, in Settings)", "A brief row with the agent's words, then it folds into the handle and the glints run.");
     later(4, () => { if (S.auto === "agents") { S.auto = null; update(); later(0.35, stripeNeed); } });
   } else {
     S.auto = null; update(); stripeNeed();
-    cap("An agent needs you (stripe only)", "Two white glints, then a short amber mark; the handle swells for the glints and settles back to exactly its resting size. The words are one touch away, in the agents cell.");
+    cap("An agent needs you (Stripe, the default)", "Two white glints, then a short amber mark; the handle swells for the glints and settles back to exactly its resting size. The Mac notification is skipped. Touch the edge and the agents row is already out.");
   }
 }
 function switchApps() { stripeBeat(); cap("You switch apps", "A natural break: the mark stretches to half the pill and turns white, then springs back to its short amber self (at most once every 5 minutes)."); }
@@ -518,7 +524,12 @@ let touchT = null, leaveT = null;
 function islandEnter() {
   clearTimeout(leaveT);
   if (S.auto) S.entered = true;
-  if (!S.touched && !S.open && !S.auto && CFG.rest !== "pinned") { clearTimeout(touchT); touchT = setTimeout(() => { S.touched = true; if (S.stripe === "wait") stripeOff(); update(); cap("You touched the edge", "The rail: your live cells, then your tools (DI30 b). Point at a cell to see its row at once."); }, 300 * CFG.slow); }
+  if (!S.touched && !S.open && !S.auto && CFG.rest !== "pinned") { clearTimeout(touchT); touchT = setTimeout(() => {
+      const lit = S.stripe !== "none" && S.live.includes("agents");
+      S.touched = true; if (lit) { S.ptr = "agents"; stripeOff(); }
+      update();
+      cap("You touched the edge", lit ? "The mark was lit, so the agents row is already out beside its cell: the one thing the stripe was pointing at. The stripe goes dark; the cell keeps its dot until you open it." : "The rail: your live cells, then your tools (DI30 b). Point at a cell to see its row at once.");
+    }, 300 * CFG.slow); }
 }
 function islandLeave() {
   clearTimeout(touchT); clearTimeout(leaveT);
@@ -572,10 +583,9 @@ const DAY = [
   { t: "10:30", n: "It ends", d: "Back to the handle.", s: { live: [] } },
   { t: "10:40", n: "Focus and music, you touch", d: "Focus's clock counts up (per task, DI35), Soundspace is a still note.", s: { live: ["focus", "music"], touched: true } },
   { t: "10:41", n: "You point at Focus", d: "Write the Q4 brief, 42 min so far, Pause.", s: { live: ["focus", "music"], touched: true, ptr: "focus" } },
-  { t: "11:10", n: "An agent needs you", d: "Depends on DI37: switch Agent moment above.", run: () => { S.live = ["focus", "music"]; Object.assign(S, { touched: false, ptr: null, open: null, auto: null }); update(); later(0.3, agentNeeds); } },
+  { t: "11:10", n: "An agent needs you", d: "The stripe (DI37 a); switch When an agent needs you above for Row or Notification only.", run: () => { S.live = ["focus", "music"]; Object.assign(S, { touched: false, ptr: null, open: null, auto: null }); update(); later(0.3, agentNeeds); } },
   { t: "11:12", n: "You switch apps", d: "The beat: the mark stretches, turns white and springs back.", run: () => { V.agents = "need"; S.live = ["focus", "agents", "music"]; Object.assign(S, { touched: false, ptr: null, open: null, auto: null, stripe: "wait" }); P.swell = false; P.markL.to = 15; snap(P.markL); update(); later(0.5, switchApps); } },
-  { t: "11:15", n: "You touch the edge", d: "Focus, Agents (1, the amber dot), Soundspace, then tools. The stripe has done its job and goes dark.", s: { live: ["focus", "agents", "music"], touched: true }, v: { agents: "need" } },
-  { t: "11:15", n: "You point at Agents", d: "Claude needs you, Fix booking reminders, Open.", s: { live: ["focus", "agents", "music"], touched: true, ptr: "agents" }, v: { agents: "need" } },
+  { t: "11:15", n: "You touch the edge", d: "The mark was lit, so the agents row is already out: Claude needs you, Fix booking reminders, Open. The stripe goes dark; the cell keeps its amber dot.", s: { live: ["focus", "agents", "music"], touched: true, ptr: "agents" }, v: { agents: "need" } },
   { t: "11:16", n: "You click it", d: "Every agent, the one that needs you first.", s: { live: ["focus", "agents", "music"], touched: true, open: "agents" }, v: { agents: "need" } },
   { t: "11:20", n: "Pinned", d: "Drag it inward: the cells and your tools stay out.", s: { live: ["focus", "agents", "music"] }, v: { agents: "work" }, rest: "pinned" },
 ];
@@ -622,7 +632,7 @@ function setRest(v, fromDay) {
 const PRESETS = { one: ["meet"], three: ["focus", "agents", "music"], five: ["offline", "meet", "focus", "agents", "music"], none: [] };
 seg("c-live", [["none", "None"], ["one", "One"], ["three", "Three"], ["five", "Five"]], "three", v => { stopPlay(); clearTimers(); V.meet = "now"; S.live = PRESETS[v]; Object.assign(S, { ptr: null, open: null, auto: null }); update(); cap("Live", `${PRESETS[v].length || "Nothing"} live. Touch the edge to see the rail.`); });
 seg("c-rest", [["handle", "Handle"], ["cells", "Cells (Settings)"], ["pinned", "Pinned"]], "handle", v => { stopPlay(); setRest(v); cap("At rest", v === "handle" ? "A handle; live things show when they peek or when you touch (DI22 b)." : v === "cells" ? "Show live cells at rest, the Settings option: the cells stay out, your tools come with a touch." : "Pinned: the cells and your tools stay out."); });
-seg("c-agent", [["a", "a) Stripe only"], ["b", "b) As ratified"]], "a", v => { CFG.agent = v; });
+seg("c-agent", [["a", "Stripe (default)"], ["b", "Row"], ["n", "Notification only"]], "a", v => { CFG.agent = v; });
 seg("c-bg", [["doc", "Light app"], ["dark", "Dark app"], ["film", "Full-screen film"]], "doc", v => { CFG.bg = v; const w = document.getElementById("wrap"); w.className = `stagewrap bg-${v}${CFG.zoom ? " zoomed" : ""}`; });
 document.getElementById("t-meet").addEventListener("click", () => { stopPlay(); meetingHeadsUp(); });
 document.getElementById("t-agent").addEventListener("click", () => { stopPlay(); agentNeeds(); });
