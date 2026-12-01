@@ -1,4 +1,5 @@
-// The Help menu in the desktop app (tasks-v3 call 96): Tauri opens only web
+// Help (in your menu since dock and island DI3.2, LC-3) and the top bar's
+// Report a bug in the desktop app (tasks-v3 call 96): Tauri opens only web
 // links, so Contact support and Report a bug copy to the clipboard instead of
 // opening a mail app.
 
@@ -24,9 +25,23 @@ rs.mock("@tanstack/react-router", () => ({
   useRouterState: ({ select }: { select: (s: unknown) => unknown }) =>
     select({ location: { pathname: "/calendar" } }),
 }));
+// Your menu's status rows read these; Help doesn't.
+rs.mock("@/lib/statuses/live", () => ({}));
+rs.mock("@/lib/statuses/store", () => ({
+  usePeopleNow: () => ({ people: new Map(), loaded: true }),
+  refreshPeopleNow: () => {},
+}));
+rs.mock("@/lib/statuses/api", () => ({
+  listSavedStatuses: async () => [],
+  clearMyStatus: async () => {},
+  forgetStatus: async () => {},
+  saveStatus: async () => {},
+  setMyStatus: async () => {},
+}));
 
 import { TooltipProvider } from "../ui/tooltip";
-import { HelpMenu } from "./help-menu";
+import { ReportBugButton } from "./help-menu";
+import { StatusMenu } from "./status-menu";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -64,19 +79,34 @@ afterEach(() => {
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
-async function choose(item: string) {
+function renderBar() {
   render(
     <TooltipProvider>
-      <HelpMenu />
+      <ReportBugButton />
+      <StatusMenu userId="u1" workspaceId="w1" profileInitial="A" onOpenSettings={() => {}} />
     </TooltipProvider>,
   );
+}
+
+/** Your menu, then Help, then the item. */
+async function choose(item: string) {
+  renderBar();
+  fireEvent.click(document.querySelector('[data-slot="status-menu-trigger"]') as HTMLElement);
+  await settle();
   fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
   await settle();
   fireEvent.click(screen.getByRole("menuitem", { name: new RegExp(item) }));
   await settle();
 }
 
-describe("HelpMenu on desktop", () => {
+/** The top bar's Report a bug. */
+async function reportBug() {
+  renderBar();
+  fireEvent.click(screen.getByRole("button", { name: "Report a bug" }));
+  await settle();
+}
+
+describe("Help and Report a bug on desktop", () => {
   it("copies the support address instead of opening a mail app", async () => {
     await choose("Contact support");
     expect(h.copied).toEqual(["support@moduo.app"]);
@@ -85,7 +115,7 @@ describe("HelpMenu on desktop", () => {
   });
 
   it("copies the bug report, with the version and page, and says where to send it", async () => {
-    await choose("Report a bug");
+    await reportBug();
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "Sync stalled" },
     });
@@ -106,7 +136,7 @@ describe("HelpMenu on desktop", () => {
 
   it("keeps the form open with the draft when copying fails", async () => {
     h.clipboardFails = true;
-    await choose("Report a bug");
+    await reportBug();
     fireEvent.change(screen.getByLabelText("What happened?"), {
       target: { value: "Sync stalled" },
     });
