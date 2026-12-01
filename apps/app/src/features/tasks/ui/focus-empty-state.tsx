@@ -85,7 +85,7 @@ export function FocusEmptyState({
     >
       <div className="flex flex-col gap-1">
         <p className="font-display text-lg text-foreground">
-          Line up what you’ll do next, then press Start.
+          Line up what you’ll do next, then press Start
         </p>
         {/* First use (call 66, TV-U17 builds on this): what Focus is, in one line. */}
         <p className="font-sans text-sm text-muted-foreground">{FOCUS_WHAT_IT_IS}</p>
@@ -115,7 +115,7 @@ export function FocusEmptyState({
                   type="button"
                   onClick={() => onSelectTask(row.task.id)}
                   aria-current={selected ? "true" : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1 truncate font-sans text-sm text-foreground">
                     {row.task.title || "Untitled"}

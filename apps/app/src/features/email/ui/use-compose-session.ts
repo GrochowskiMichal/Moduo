@@ -2,12 +2,13 @@
 // provider's (the fixture's), then the runtime's (desktop). Sends that mark the
 // conversation Done go through the shell, so the list advances like `e`.
 
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { getRuntime } from "@/lib/runtime";
 import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
 
-import { type ComposeDeps, createComposeSession } from "../compose/session";
+import { useBundleHold } from "../../updater/bundle-holds";
+import { type ComposeDeps, type ComposeSession, createComposeSession } from "../compose/session";
 import type { MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import type { MailShellApi } from "./mail-shell";
@@ -54,5 +55,18 @@ export function useComposeSession(
     [port, store, shell, engine, sent, scheduled],
   );
   const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
+  useComposeHold(session);
   return { port, session, deps };
+}
+
+const noComposeSession = () => () => {};
+
+/** No UI bundle reload while a compose is open (SF-5, AC12). Mail v4's popped-out
+ *  draft is a second session: it holds too (`use-v4-page-composer.tsx`). */
+export function useComposeHold(session: ComposeSession | null) {
+  const composing = useSyncExternalStore(
+    session?.subscribe ?? noComposeSession,
+    () => session?.active != null,
+  );
+  useBundleHold("compose", composing);
 }

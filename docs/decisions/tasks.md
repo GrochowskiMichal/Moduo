@@ -2,6 +2,43 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+## 2026-11-30 · Agent-native workspace: Delegated Identities act under their own name, and in ANW workspaces they may ask and propose (ANW, Mike's engineer-mode call)
+
+status: current · supersedes: 2026-10-10 "Tasks v3 re-plan — agents, switching, onboarding"
+
+- **A D.I. is a record, not a member.** Each person in an ANW workspace may have one Delegated Identity (`delegated_identities`), always named "D.I. <first name>", with a mandate per module: Watch, Pencil or Act (Act-and-tell waits for v2). A key or Claude connection bound to it is attributed `actor_type = 'di'`, label "D.I. Mike", with the person's standard round avatar showing "D.I." instead of initials; `perm_actor_id()` still answers the person, so permissions are unchanged and the D.I. never exceeds its person. Unbound keys keep "Mike · via KeyName".
+- **Partly supersedes call 52 ("Moduo shows agent status, not conversation") in ANW workspaces only.** A D.I. may ask its person (or any member) anything and propose changes; both wait in the workspace's "D.I." chat channel and are answered only by Reply on the message: approve/yes/ok/tak or reject/no/nie as the first word decides a proposal, anything else is feedback. Outside ANW workspaces call 52 holds as written: these features don't exist there. Why (Mike): agents already do much of the team's work, and a person in the loop needs a place to answer and approve that the agents can read back.
+- **D.I.s run on each person's own Claude subscription.** The Moduo desktop app launches the person's installed Claude Code headless when their D.I. is @mentioned or addressed, and a Claude Code routine can stand in while their computer is off; no model API is used. **Hands-off mode is in v1** behind one toggle per D.I.: a self-wake every 15 minutes (settable) only when something changed, a playbook note, D.I.s waking each other, a daily summary, with limits that are all editable in Settings (wakes per hour, sessions per day, turns per thread, timeout, cloud budget, lease length), plus "stop" and Pause all. External effects always stay proposals.
+- **Requests between people's D.I.s.** A D.I.'s *Requests from others* is Answer only (default), May propose, May act (opt-in: others can make it change things, recorded "D.I. Maciej · asked by D.I. Mike") or Off. Its own person steers it in chat with "@D.I. Mike pause / resume / stop".
+- **Leases, proposals, questions, the Board widget and capsules** follow `specs/anw-v1.md`.
+
+## 2026-11-26 · A polish pass on Tasks: late in words everywhere, nothing at 0, a failed load claims nothing
+
+status: current
+
+An audit of the rendered module (the `/unslop` pass, local stack, default look) found no styling slop and a short list of rough edges. No migration, no token or kit change.
+
+- **A passed due date says "· late" wherever a row or card shows it** → `row-layout.ts` (`rowDate`, `dueLabel`; `row-layout.test.ts`)
+  - Who: Mike, 2026-11-26; for Maciej to confirm.
+  - Decision: the List's date column, Detailed's Due cell and a Board card read "Nov 24 · late" for an open task whose due day has passed, the words Upcoming already uses (U15-2). Still the muted date colour: call 23 holds (a word, never a colour).
+  - Why: outside Upcoming a date three days gone looked the same as one three days ahead.
+  - Rejected: the primary text colour on late dates. It was the pass's first proposal and Mike approved it, but it reverses call 23 ("muted, never red"), so it waits for Maciej.
+- **A count of 0 isn't drawn** → `plan-view-header.tsx` (the title's count), `task-detail-collections.tsx` (Subtasks, Waiting on, Blocked by, Linked), `board-parts.tsx` (a column's and a lane's header)
+  - Who: Mike, 2026-11-26; for Maciej to confirm.
+  - Decision: "Inbox", "Subtasks", "In progress", never "Inbox 0", "Subtasks 0", "In progress 0". A folded Board column keeps its number, which is all it shows.
+  - Why: the kit's `MetaCount` and the rail's `NavRow` already say nothing at 0; three zeros sat on every task's details (the 2026-10-20 audit).
+- **A failed load says "Couldn’t load tasks" and shows no empty state under it** → `ui/plan/plan-body.tsx`
+  - Who: agent, 2026-11-26.
+  - Decision: the banner drops the server's message (kept as its hover title, for a bug report), and while the error stands a view with no rows draws nothing instead of "No projects yet" or "Inbox is clear".
+  - Why: both were untrue on a failed read; the raw message was the driver's words.
+- **In a project's Timeline with no sections, tasks sit a level in** → `timeline-rows.ts` (`buildTimelineRows`; `timeline-rows.test.ts`)
+  - Who: agent, 2026-11-26.
+  - Decision: sections and people stay headers at the project's own level; with neither, the tasks start on the project name's line, as they do under a project in All. Before, they started 16 px left of their own project.
+- **One key, one keycap, said once** → `inbox-view.tsx`, `task-detail-panel.tsx` (`DetailEmptyState`), `view-empty-states.tsx`, `task-view-states.tsx`, `focus-empty-state.tsx`, `task-feed.tsx`
+  - Who: Mike, 2026-11-26; the strings are Maciej's to change.
+  - Decision: the empty Inbox carries its capture key on the button ("Capture a task ⌘⇧K") and loses the line that said it again; "Select a task" puts ↑ ↓ ⏎ and C in keycaps on two lines; a letter key is a capital in a keycap (C, as Q and ⇧F already were); Focus's headline has no full stop; the comment box's placeholder is "Leave a comment…" (the longer one wrapped to two lines in a 280 px panel; the @ button stays beside it).
+- **Considered and left as they are:** the rail's 1 px row gap (every module's rail uses it), the Board's fixed column width that puts a third column off a 1440 px window (default o: the board never reflows), "due Today" inside Upcoming's days (U15-2), "No comments yet." with its full stop (MOD-157, shared with Notes), a property value wrapping to a second line (calls 41, 89), and "Drop tasks here" at the title level (call 38, the kit's `EmptyState`).
+
 ## 2026-10-20 · The plan view is a controller and a layout (PV-B3)
 
 status: current
@@ -3317,7 +3354,7 @@ status: current
 
 ### 2026-10-10 · Tasks v3 re-plan — agents, switching, onboarding (9, 34–36, 51, 52, 58, 79)
 
-status: current
+status: current · by: 2026-11-30 "Agent-native workspace: Delegated Identities act"
 
 - **9 · Templates, the minimal version** → TV-D15
   - Who: Maciej, 2026-10-10 (re-asked "prove that this solves problems").

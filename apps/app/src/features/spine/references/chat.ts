@@ -70,6 +70,15 @@ export function rememberMessageConversation(
 // ── message ─────────────────────────────────────────────────────────────────
 
 function authorOf(row: ChatMessageRef, personOf: ResolveContext["personOf"]): ReferencePerson {
+  // A D.I.'s post (ANW-3): its name alone, the round "D.I." avatar in its person's colour.
+  if (row.diId) {
+    return {
+      name: row.authorLabel?.trim() || "A D.I.",
+      id: row.authorId,
+      avatarUrl: null,
+      di: true,
+    };
+  }
   if (row.authorKind === "agent" || (!row.authorId && row.authorLabel)) {
     return { name: row.authorLabel?.trim() || "Agent", id: null, avatarUrl: null };
   }

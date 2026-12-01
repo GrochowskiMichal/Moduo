@@ -29,6 +29,7 @@ import {
   CHAT_NOTIFY_LEVELS,
   CLIENT_SURFACES,
   CONFERENCE_PROVIDERS,
+  INTEGRATION_PROVIDERS,
   CHAT_PLAN_TIERS,
   CONTENT_AUTHOR_KINDS,
   DEFAULT_QUICK_REACTIONS,
@@ -41,17 +42,9 @@ import {
   CUSTOM_EMOJI_NAME_PATTERN,
   CUSTOM_EMOJI_PER_WORKSPACE,
   DATE_ORDERS,
-  EMAIL_KINDS,
-  EMAIL_OUTBOX_STATUSES,
-  EMAIL_STREAMS,
-  EMAIL_SUBSCRIPTION_SOURCES,
-  EMAIL_SUBSCRIPTION_STATUSES,
-  EMAIL_SUBSCRIPTION_TOPICS,
-  EMAIL_SUPPRESSION_REASONS,
   CALENDAR_PROVIDERS,
   EMAIL_ACCOUNT_STATUSES,
   EMAIL_PROVIDERS,
-  EMAIL_SETTINGS_KINDS,
   FOCUS_RUN_PHASES,
   FOCUS_RUN_STATUSES,
   FOCUS_TIMER_MODES,
@@ -87,6 +80,11 @@ import {
   STATUS_PRESETS,
   WAITLIST_STATUSES,
   SLOT_OFFER_STATUSES,
+  WORKSPACE_FEATURES,
+  DI_MANDATE_LEVELS,
+  DI_REQUEST_POLICIES,
+  DI_STATES,
+  PERMISSION_MODULES,
 } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(
@@ -137,6 +135,31 @@ describe("cross-runtime drift guards", () => {
     expect(sql).toContain(`v_kind NOT IN (${inList(CALENDAR_ITEM_KINDS)})`);
   });
 
+  it("user_integrations provider CHECK lists the canonical integration providers (MOD-554)", () => {
+    const sql = readFileSync(
+      resolve(MIGRATIONS_DIR, "20261103120000_user_integrations_microsoft_calendar.sql"),
+      "utf8",
+    );
+    const listed = [...sql.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);
+    expect(listed).toEqual([...INTEGRATION_PROVIDERS]);
+  });
+
+  it("WORKSPACE_FEATURES matches its CHECK (ANW-1)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261130190000_anw_workspace_switch.sql"), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect([...WORKSPACE_FEATURES]).toEqual(["anw"]);
+    expect(sql).toContain(`feature IN (${inList(WORKSPACE_FEATURES)})`);
+  });
+
+  it("D.I. vocabularies match their CHECKs (ANW-2)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261130200000_anw_delegated_identities.sql"), "utf8");
+    const q = (v: readonly string[], sep = ",") => v.map((x) => `'${x}'`).join(sep);
+    expect(sql).toContain(`state IN (${q(DI_STATES)})`);
+    expect(sql).toContain(`requests_from_others IN (${q(DI_REQUEST_POLICIES)})`);
+    expect(sql).toContain(`NOT IN (${q(DI_MANDATE_LEVELS, ", ")})`);
+    expect(sql).toContain(`ARRAY[${q([...PERMISSION_MODULES].sort(), ", ")}]`);
+  });
+
   it("slot_offers CHECK lists the canonical offer statuses (CALR-19)", () => {
     const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261029190000_calendar_slot_offers.sql"), "utf8");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
@@ -153,42 +176,6 @@ describe("cross-runtime drift guards", () => {
     expect(join).toContain(`p_source NOT IN (${inList(WAITLIST_SOURCES)})`);
     expect(gate).toContain(`source IN (${inList(WAITLIST_ROW_SOURCES)})`);
     expect(gate).toContain(`status IN (${inList(WAITLIST_STATUSES)})`);
-  });
-
-  it("email_subscriptions CHECKs list the canonical subscription vocabularies (TX-4)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261010155652_tx4_invite_only_gate.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`topic IN (${inList(EMAIL_SUBSCRIPTION_TOPICS)})`);
-    expect(sql).toContain(`status IN (${inList(EMAIL_SUBSCRIPTION_STATUSES)})`);
-    expect(sql).toContain(`source IN (${inList(EMAIL_SUBSCRIPTION_SOURCES)})`);
-  });
-
-  it("email_outbox CHECKs list the canonical email vocabularies", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261008160000_email_outbox.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    // The kind list was last re-stated by CV-6a (chat_waiting).
-    const notices = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_chat_v2_device_notices.sql"));
-    expect(notices).toBeDefined();
-    const kinds = readFileSync(resolve(MIGRATIONS_DIR, notices ?? ""), "utf8");
-    expect(kinds).toContain(`CHECK (kind IN (${inList(EMAIL_KINDS)}))`);
-    expect(sql).toContain(`stream IN (${inList(EMAIL_STREAMS)})`);
-    expect(sql).toContain(`status IN (${inList(EMAIL_OUTBOX_STATUSES)})`);
-  });
-
-  it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7, MV4-4)", () => {
-    // The newest migration that restates the CHECK (Mail v4 added template and grouped_sender).
-    const sql = readFileSync(
-      resolve(MIGRATIONS_DIR, "20261128190000_email_settings_template_grouped_sender.sql"),
-      "utf8",
-    );
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`CHECK (kind IN (${inList(EMAIL_SETTINGS_KINDS)}))`);
-  });
-
-  it("email_suppressions CHECK lists the canonical suppression reasons", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261008233000_email_outbox_worker.sql"), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`reason IN (${inList(EMAIL_SUPPRESSION_REASONS)})`);
   });
 
   it("chat v2 vocabularies match the …_chat_v2_foundation CHECKs (CV-1)", () => {

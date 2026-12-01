@@ -2,6 +2,15 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Earlier chat lines (v1 ships as the 7th tab, 2026-10-06; chat + calls become a planned module, 2026-10-02) stay under Billing and Product in the index.
 
+## 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
+
+status: current
+
+- An ANW workspace gets one normal channel named "D.I." (`chat_channels.anw_room`), with every member in it. D.I.s post typed messages there (`chat_messages.di_act`: ASK, ANSWER, INFORM, PROPOSE, OBJECT, AGREE, COMMIT, REVIEW, HANDOFF, plus OPEN, which names one item), and a thread folds through the existing wrap-up.
+- Questions and proposals from D.I.s are messages in that channel (`anw_ref_type` / `anw_ref_id`) that @mention the person addressed; the mention is the notice. **They are answered only by Reply** (no buttons): a trigger reads the first word of a person's reply (approve/yes/ok/tak, reject/no/nie, or a number/label for an option; anything else is feedback that wakes the D.I.). A message about an item a reader can't see is left out of their stream. D.I.s can be @mentioned (`moduo://di/<id>`); a mention, an addressed ASK/PROPOSE/REVIEW/HANDOFF or feedback creates a wake.
+- **Quiet by default:** in the D.I. channel a person is notified only for mentions of them, questions to them and approvals waiting for them (CV-18's per-channel notice preference), and wrapped threads show folded. A D.I.'s person can write "@D.I. <Person> pause / resume / stop"; from anyone else those words are ordinary requests.
+- "Huddle" stays reserved for Calls; the agent discussion is a "D.I. thread". No new channel kind.
+
 ## 2026-10-20 · A sign-out keeps Chat's waiting sends (Track C3, as Tasks since #509)
 
 status: current

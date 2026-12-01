@@ -63,6 +63,7 @@ import {
   type RecurrencePreset,
 } from "../parse/recurrence";
 import {
+  defaultEndDay,
   defaultSpec,
   type RepeatFrequency,
   type RepeatSpec,
@@ -291,7 +292,7 @@ function SessionRow({
         disabled={!canEdit}
         onClick={onMove}
         aria-label={`Move the session at ${formatDayTime(session.startsAt)}`}
-        className="hit-min min-w-0 rounded-sm text-left break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="hit-min min-w-0 rounded-sm text-left break-words focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {formatDayTime(session.startsAt)}
       </button>
@@ -1022,7 +1023,7 @@ export function RepeatHistory({ task }: { task: Task }) {
           className={cn(
             "inline-flex min-h-(--ctrl-h-sm) items-center gap-1.5 rounded-md px-1.5 font-sans text-sm text-muted-foreground",
             "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-state-active",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-state-active",
           )}
         >
           <History className="size-icon-sm shrink-0" aria-hidden />
@@ -1089,7 +1090,7 @@ function RepeatOption({
       className={cn(
         "flex min-h-(--ctrl-h-sm) items-center gap-2 rounded-md px-2 text-left font-sans text-sm",
         "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected && "bg-state-selected",
       )}
     >
@@ -1272,10 +1273,7 @@ function CustomRepeat({
             set({
               end:
                 v === "until"
-                  ? {
-                      kind: "until",
-                      day: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10),
-                    }
+                  ? { kind: "until", day: defaultEndDay() }
                   : v === "count"
                     ? { kind: "count", count: 10 }
                     : { kind: "never" },

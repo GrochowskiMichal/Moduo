@@ -41,7 +41,7 @@ export function CaptureSourceChip({
         type="button"
         data-capture-offer
         onClick={() => setOn(true)}
-        className="inline-flex h-(--ctrl-h-xs) max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-dashed border-muted-foreground px-2 text-xs text-muted-foreground hover:border-solid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="inline-flex h-(--ctrl-h-xs) max-w-64 min-w-0 items-center gap-1.5 rounded-md border border-dashed border-muted-foreground px-2 text-xs text-muted-foreground hover:border-solid hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <Link2 aria-hidden className="size-icon-xs shrink-0" />
         <span className="truncate">Link to: {source.label}</span>
@@ -65,7 +65,7 @@ export function CaptureSourceChip({
           titleApi.current?.focus();
         }
       }}
-      className="max-w-64 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="max-w-64 focus-visible:ring-2 focus-visible:ring-ring"
     >
       From: {source.label}
     </Chip>

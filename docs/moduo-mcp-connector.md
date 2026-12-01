@@ -49,7 +49,7 @@ This is a living spec. When a decision changes, update this file first, then cod
 ## Connecting by sign-in (OAuth)
 
 How an app such as Claude connects with only the URL
-([specs/mcp-oauth.md](../specs/mcp-oauth.md), decisions in
+(specs/mcp-oauth.md, decisions in
 [decisions/mcp.md](decisions/mcp.md)):
 
 1. The app calls the connector with no credentials and gets 401 with
@@ -362,6 +362,7 @@ under [`modules/`](../supabase/functions/moduo-mcp/modules/).
 | Contacts (`contacts.ts`) | `contacts_list`, `contacts_get`, `contacts_search` | `contacts_create`, `contacts_update`, `contacts_set_status`, `contacts_link`, `contacts_unlink`, `contacts_delete`, `contacts_import` |
 | Email (`email.ts`, tissue threads, metadata only) | `email_list`, `email_get`, `email_search` | `email_snooze`, `email_unsnooze`, `email_follow_up`, `email_clear_follow_up`, `email_link`, `email_remove` |
 | Links (`links.ts`) | `links_search_entities`, `links_list`, `comments_list` | `links_suggest` (Edit: suggestions exist to be accepted), `links_create`, `links_set_kind`, `links_delete`, `comments_add` |
+| ANW (`anw.ts`; listed only where ANW is on, no scope of its own) | `anw_capsule` (ANW-13: an item's linked context, ranked, access-filtered, within a token budget; a key gets only its modules' types) | — |
 | Search (`search.ts`, GS-7) | `search`: listed for any key with View on a module it searches (no scope of its own) | — |
 
 `comments_list` (MOD-94) reads an item's comments, newest last; it needs View

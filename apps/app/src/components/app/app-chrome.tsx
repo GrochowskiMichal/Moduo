@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
+import { useFlags, useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -25,7 +26,6 @@ import {
   dispatchDashboardToggleEdit,
 } from "../../features/dashboard/edit-mode-events";
 import { PageDots } from "../../features/dashboard/ui/page-dots";
-import { MailEngineProvider } from "../../features/email/engine/mail-engine-provider";
 import { EmailDueWebSweep } from "../../features/email/hooks/use-email-due-web-sweep";
 import { useMailBadge } from "../../features/email/store/use-mail-store";
 import { FocusRunFollower } from "../../features/focus/focus-run-follower";
@@ -71,7 +71,6 @@ import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/icon-button";
-import { ModuoMark } from "../ui/moduo-mark";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
@@ -95,6 +94,12 @@ import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
 /** Windows draws its window buttons at the top bar's right end (specs/mail-v4.md AC67);
  *  loaded only there, so the first load stays as it was. */
 const TopBarWindowButtons = lazy(() => import("./window-buttons"));
+// Renders nothing and starts mail in the background, so it loads after the first screen.
+const MailEngineProvider = lazy(() =>
+  import("../../features/email/engine/mail-engine-provider").then((m) => ({
+    default: m.MailEngineProvider,
+  })),
+);
 const windowButtons = drawsWindowButtons();
 
 type ModuleTabProps = {
@@ -119,7 +124,7 @@ function ModuleTab({ item, active, index, onClick, badgeCount = 0 }: ModuleTabPr
         aria-current={active ? "page" : undefined}
         aria-label={ariaLabel}
         onClick={onClick}
-        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
+        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
       >
         <span className="relative flex">
           <Icon name={item.iconName} size={14} />
@@ -156,6 +161,8 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   useUploadQueueBoot(userId ?? null, runtime);
   const { loading, modulePermissions, selectedWorkspaceId, workspaces, selectWorkspace, members } =
     useWorkspace();
+  // SF-7: flag values for this person and workspace (lib/flags.ts).
+  useFlagsSync(userId ?? null, selectedWorkspaceId ?? null);
   // What a deep link to another workspace needs, without re-adding the listener.
   const workspaceNav = useRef({ selectedWorkspaceId, workspaces, selectWorkspace });
   useLayoutEffect(() => {
@@ -342,16 +349,17 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   }, [navigate, runtime]);
 
   const chatTabShows = chatBadge.shows;
+  const flags = useFlags();
   const modulesNavItems = useMemo(
     () =>
-      visibleModuleNavItems(modulePermissions).filter(
+      visibleModuleNavItems(modulePermissions, flags.on).filter(
         (tab) => tab.module !== "chat" || chatTabShows,
       ),
-    [modulePermissions, chatTabShows],
+    [modulePermissions, flags.on, chatTabShows],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
-  useUnknownRouteRedirect(navHrefs);
+  useUnknownRouteRedirect(navHrefs, flags.ready);
 
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
@@ -542,8 +550,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             gridTemplateColumns: "1fr auto 1fr",
           }}
         >
+          {/* The workspace leads the bar; the Moduo mark stays on sign-in, the
+              app icon and the favicon (decisions/brand.md, 2026-11-26). */}
           <div className="flex flex-row items-center justify-start gap-1">
-            <ModuoMark className="h-8 w-8 shrink-0 text-foreground" />
             <WorkspaceSwitcher
               onOpenSettings={() => dispatchOpenSettings({ section: "workspace" })}
             />
@@ -579,7 +588,9 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             {/* DF-21f — web-only email follow-up-due sweep (renders nothing). */}
             <EmailDueWebSweep />
             {/* MR-8 — the desktop mail engine, app-wide (renders nothing). */}
-            <MailEngineProvider />
+            <Suspense fallback={null}>
+              <MailEngineProvider />
+            </Suspense>
             <UpdateOnLaunch />
             {/* "Updated to X · See what's new" once, and the What's new dialog (REL-4). */}
             <WhatsNewOnLaunch />
@@ -647,7 +658,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : (
               <Tooltip>
                 <TooltipTrigger
-                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={toggleLeftPanel}
                   aria-label={currentPanels.left ? "Collapse left panel" : "Expand left panel"}
                 >
@@ -691,7 +702,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : !isSettingsRoute ? (
               <Tooltip>
                 <TooltipTrigger
-                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={toggleRightPanel}
                   aria-label={currentPanels.right ? "Collapse right panel" : "Expand right panel"}
                 >

@@ -13,7 +13,7 @@ export type PlanView = TaskLayout;
 
 /** The page-owned toolbar pieces every view shows the same way (TV-U2). */
 export type PlanHeaderControls = {
-  /** Open tasks in the scope, after the title. */
+  /** Open tasks in the scope, after the title; nothing at 0. */
   count?: number;
   /** Search (`/`). */
   search?: ReactNode;
@@ -91,7 +91,7 @@ export function PlanViewHeader({
                   <button
                     type="button"
                     onClick={project.onOpenDetails}
-                    className="block max-w-full truncate rounded-md px-1 text-left outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="block max-w-full truncate rounded-md px-1 text-left outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {title}
                   </button>
@@ -102,7 +102,7 @@ export function PlanViewHeader({
           ) : (
             <h1 className="truncate font-display text-lg text-foreground">{title}</h1>
           )}
-          {count !== undefined ? (
+          {count ? (
             <span className="shrink-0 font-sans text-sm tabular-nums text-muted-foreground">
               {count}
             </span>
@@ -171,7 +171,7 @@ export function SortedOrderLine({
       <button
         type="button"
         onClick={onManualOrder}
-        className="rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {BACK_TO_MANUAL_ORDER}
       </button>

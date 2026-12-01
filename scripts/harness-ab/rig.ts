@@ -9,7 +9,6 @@
 //   bun run ab check-tasks --set core [--tasks a,b] [--base <rev>]   (no model: the oracle fails at base, passes at fix)
 //   bun run ab report <results.jsonl>
 
-import { spawnSync } from "node:child_process";
 import {
   appendFileSync,
   cpSync,
@@ -34,6 +33,8 @@ import {
   loadArm,
   loadSet,
   missingPlugins,
+  overlayProblems,
+  OVERLAYS_DIR,
   plan,
   plannedRow,
   type PlannedRun,
@@ -72,17 +73,17 @@ function sh(
   args: string[],
   opts: { cwd?: string; env?: NodeJS.ProcessEnv; timeout?: number } = {},
 ): Sh {
-  const r = spawnSync(cmd, args, {
-    cwd: opts.cwd,
-    env: opts.env,
-    encoding: "utf8",
-    maxBuffer: 256 * 1024 * 1024,
-    timeout: opts.timeout,
-  });
+  let r: ReturnType<typeof Bun.spawnSync>;
+  try {
+    r = Bun.spawnSync([cmd, ...args], { cwd: opts.cwd, env: opts.env, timeout: opts.timeout });
+  } catch (error) {
+    return { status: null, stdout: "", stderr: String(error) };
+  }
   return {
-    status: r.status,
-    stdout: r.stdout ?? "",
-    stderr: (r.stderr ?? "") + (r.error ? String(r.error) : ""),
+    status: r.exitCode,
+    stdout: r.stdout?.toString() ?? "",
+    stderr:
+      (r.stderr?.toString() ?? "") + (r.exitedDueToTimeout ? "Error: spawnSync ETIMEDOUT" : ""),
   };
 }
 
@@ -99,7 +100,13 @@ const timed = <T>(fn: () => T): [T, number] => {
 };
 
 /** A clone of the local repository at `sha`, with its remote removed: nothing to push to. */
-function makeWorkspace(sha: string, dir: string, fixtures?: string, hide: string[] = []) {
+function makeWorkspace(
+  sha: string,
+  dir: string,
+  fixtures?: string,
+  hide: string[] = [],
+  overlay: Record<string, string> = {},
+) {
   git(SOURCE, "cat-file", "-e", `${sha}^{commit}`);
   git(tmpdir(), "clone", "--quiet", "--shared", "--no-checkout", SOURCE, dir);
   git(dir, "remote", "remove", "origin");
@@ -108,6 +115,11 @@ function makeWorkspace(sha: string, dir: string, fixtures?: string, hide: string
   git(dir, "config", "user.email", "harness-ab@localhost");
   if (fixtures) cpSync(fixtures, dir, { recursive: true });
   for (const p of hide) rmSync(path.join(dir, p), { recursive: true, force: true });
+  // An arm's overlay goes on last, so it is part of the tree the agent starts from.
+  for (const [dest, src] of Object.entries(overlay)) {
+    mkdirSync(path.dirname(path.join(dir, dest)), { recursive: true });
+    cpSync(path.join(OVERLAYS_DIR, src), path.join(dir, dest));
+  }
   git(dir, "add", "--all");
   if (sh("git", ["diff", "--cached", "--quiet"], { cwd: dir }).status !== 0)
     git(dir, "commit", "--quiet", "--no-verify", "-m", "harness-ab fixtures");
@@ -270,7 +282,9 @@ function execute(
   try {
     const fixtures = run.task.fixtures ? path.join(opts.setDir, run.task.fixtures) : undefined;
     const [setup, setupMs] = timed(() => {
-      const w = makeWorkspace(run.task.base, ws, fixtures, run.task.hide);
+      const bad = overlayProblems(run.arm);
+      if (bad.length) throw new Error(bad.join("; "));
+      const w = makeWorkspace(run.task.base, ws, fixtures, run.task.hide, run.arm.overlay);
       const p = writeProfiles(run, ws, dir);
       const exit = install(run.task, ws, p.checkProfile, dir);
       if (exit !== 0)

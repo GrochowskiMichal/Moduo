@@ -13,7 +13,7 @@ You only look at production and post one digest. Never apply a migration, deploy
    - All clear: that one line and nothing else.
    - Needs a look: one bullet per failing check or red run, saying what failed in plain words, the detail from the facts, and the run link. Group runs of the same workflow. If the app's build doesn't match the latest release tag, say so first. Don't guess at causes you can't see in the facts.
    - Never paste anything that looks like a key, token or email address.
-4. `bun run --silent routine post prod-watch /tmp/digest.md`.
+4. `bun run --silent routine post prod-watch /tmp/digest.md --moduo /tmp/moduo-post.json`. If it exits 3, it printed the Moduo connector calls it still needs: make each with the moduo connector's tool of that name, record each answer with the `connector-bridge.ts record` line it prints, and run the same command again until it exits 0.
 
 ## Report (your last message)
 

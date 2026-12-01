@@ -90,7 +90,7 @@ export function PermissionMatrix({
 }
 
 const cellBase =
-  "grid size-7 place-items-center rounded-md border transition-colors duration-[var(--motion-fade)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+  "grid size-7 place-items-center rounded-md border transition-colors duration-[var(--motion-fade)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** A role cell: on/off, optionally disabled with a reason. */
 export function RoleCell({

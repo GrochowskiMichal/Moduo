@@ -46,6 +46,7 @@ import {
   useState,
 } from "react";
 
+import { moduleHiddenByFlag } from "@/components/app/app-chrome-constants";
 import { FEED_COMPOSER_FILLED } from "@/components/ui/feed";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MentionMenuPlugin } from "@/features/spine/editor/mention-menu-plugin";
@@ -53,11 +54,13 @@ import type { MentionCandidate } from "@/features/spine/mention";
 import { ReferenceViewOverrideProvider } from "@/features/spine/references/mention-view";
 import { $createReferenceNode } from "@/features/spine/references/reference-node";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
+import { useFlags } from "@/hooks/use-flag";
 import { CAPTURE_TYPES } from "@/lib/capture-registry";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
 
 import { publicConfig } from "../../../lib/public-config";
+import { acquireBundleHold } from "../../updater/bundle-holds";
 import { ComposerFileChips } from "../files/composer-chips";
 import type { ComposerFilesApi } from "../files/composer-files";
 import { hasSendableFiles } from "../files/model";
@@ -318,11 +321,18 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   // Who may create what (their module's Edit), as the capture decides.
   const modulePermissions = useContext(WorkspaceContext)?.modulePermissions;
+  // …and not a module hidden behind a flag that is off (SF-8).
+  const flags = useFlags();
   const canCreate = useCallback(
     (command: CreateCommand) =>
       !!modulePermissions &&
-      CAPTURE_TYPES.some((t) => t.type === command && t.canWrite(modulePermissions)),
-    [modulePermissions],
+      CAPTURE_TYPES.some(
+        (t) =>
+          t.type === command &&
+          t.canWrite(modulePermissions) &&
+          !moduleHiddenByFlag(t.module, flags.on),
+      ),
+    [modulePermissions, flags.on],
   );
 
   // Seeded once per mount (a conversation switch remounts it with its draft).
@@ -337,6 +347,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
   // ── drafts and typing ───────────────────────────────────────────────────
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDraft = useRef<string | null>(null);
+  // This composer's reload hold while a draft save is pending (SF-5, AC12).
+  const releaseDraftHold = useRef<(() => void) | null>(null);
   const live = useRef({ onDraftChange, onTyping });
   live.current = { onDraftChange, onTyping };
   const flushDraft = useCallback(() => {
@@ -344,6 +356,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     draftTimer.current = null;
     if (pendingDraft.current !== null) live.current.onDraftChange?.(pendingDraft.current);
     pendingDraft.current = null;
+    // Saved (or sent, or unmounted): this composer no longer holds a UI bundle reload (SF-5).
+    releaseDraftHold.current?.();
+    releaseDraftHold.current = null;
   }, []);
   useEffect(() => flushDraft, [flushDraft]);
 
@@ -358,6 +373,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
       pendingDraft.current = state.empty ? "" : state.stored;
       if (draftTimer.current) clearTimeout(draftTimer.current);
       draftTimer.current = setTimeout(flushDraft, 400);
+      releaseDraftHold.current ??= acquireBundleHold("chat-draft");
       live.current.onTyping?.(!state.empty);
     },
     [mode, flushDraft],

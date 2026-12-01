@@ -230,6 +230,12 @@ type PersonAvatarProps = Omit<React.ComponentProps<typeof AvatarPrimitive.Root>,
    *  loads, and stay when it fails (Radix mounts the img only once loaded). */
   src?: string | null;
   size?: PersonSize;
+  /**
+   * The person's D.I. acting (ANW-3, spec decision 7): the same round avatar
+   * in the same colour, "D.I." instead of the initials and never the photo.
+   * No new shape and no new colour (brand 40a): the name beside it says who.
+   */
+  di?: boolean;
 };
 
 /**
@@ -246,6 +252,7 @@ function PersonAvatar({
   id,
   src,
   size = "icon",
+  di = false,
   className,
   "aria-hidden": ariaHidden = true,
   ...props
@@ -261,17 +268,18 @@ function PersonAvatar({
       />
     );
   }
-  const initials = initialsOf(name);
+  const initials = di ? "D.I." : initialsOf(name);
   return (
     <Avatar
       size={size}
       // Someone the app can't name (a former member) is "?" on gray.
-      data-label={initials === "?" ? "gray" : avatarHue(id || name)}
+      data-label={!di && initials === "?" ? "gray" : avatarHue(id || name)}
+      data-di={di ? "" : undefined}
       aria-hidden={ariaHidden}
       className={className}
       {...props}
     >
-      {src ? <AvatarImage src={src} alt="" /> : null}
+      {src && !di ? <AvatarImage src={src} alt="" /> : null}
       <AvatarFallback className={personFill({ size })}>{initials}</AvatarFallback>
     </Avatar>
   );

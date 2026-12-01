@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use url::Url;
 
 use super::oauth_flow::{
     refresh_access_token, run_oauth_authorization_code_flow, should_refresh, OAuthRefreshError,
@@ -122,21 +121,6 @@ fn save_calendar_tokens_to_keychain(
     .map_err(|e| format!("calendar_keychain_save_failed:{e}"))
 }
 
-fn load_calendar_tokens_from_keychain(
-    service: &str,
-    provider: &str,
-    user_id: &str,
-    account_id: &str,
-) -> Option<OAuthTokenResponse> {
-    let raw = crate::keychain::get_secret(
-        service,
-        &calendar_keychain_account(provider, user_id, account_id),
-    )
-    .ok()
-    .flatten()?;
-    serde_json::from_str::<OAuthTokenResponse>(&raw).ok()
-}
-
 fn load_stored_calendar_tokens(
     service: &str,
     provider: &str,
@@ -238,20 +222,6 @@ async fn calendar_access_token(
             }
         }
     }
-}
-
-fn google_calendar_events_url(calendar_id: &str) -> Result<Url, String> {
-    let mut url = Url::parse("https://www.googleapis.com/calendar/v3/calendars/")
-        .map_err(|e| format!("google_url_parse_failed:{e}"))?;
-    {
-        let mut segs = url
-            .path_segments_mut()
-            .map_err(|_| "google_url_invalid_base".to_string())?;
-        segs.pop_if_empty();
-        segs.push(calendar_id);
-        segs.push("events");
-    }
-    Ok(url)
 }
 
 #[tauri::command]
@@ -472,96 +442,6 @@ pub async fn calendar_outlook_oauth_start(
 }
 
 #[tauri::command]
-pub async fn calendar_google_events_sync(
-    state: State<'_, AppState>,
-    account_id: String,
-    time_min: String,
-    time_max: String,
-) -> Result<Vec<serde_json::Value>, String> {
-    let access_token = calendar_access_token(&state, "google", &account_id).await?;
-    let client = reqwest::Client::new();
-
-    // Fetch the account's calendarList so we iterate every calendar.
-    let calendars_resp = client
-        .get("https://www.googleapis.com/calendar/v3/users/me/calendarList")
-        .bearer_auth(&access_token)
-        .send()
-        .await
-        .map_err(|e| format!("google_calendars_request_failed:{e}"))?;
-    if !calendars_resp.status().is_success() {
-        let body = calendars_resp.text().await.unwrap_or_default();
-        return Err(format!("google_calendars_failed:{body}"));
-    }
-    let calendar_list = calendars_resp
-        .json::<GoogleCalendarListResponse>()
-        .await
-        .map_err(|e| format!("google_calendars_parse_failed:{e}"))?;
-
-    // account_id has the form `google:{email}`, and the OAuth flow attributes
-    // calendars as `google:{email}:{calendarId}` — reuse account_id as the prefix
-    // so the TS mapper's calendarId matches exactly.
-    let mut results: Vec<serde_json::Value> = Vec::new();
-
-    for cal in calendar_list.items.unwrap_or_default() {
-        let Some(cal_id) = cal.id.filter(|v| !v.trim().is_empty()) else {
-            continue;
-        };
-        let source_id = format!("{account_id}:{cal_id}");
-
-        let mut page_token: Option<String> = None;
-        loop {
-            let url = google_calendar_events_url(&cal_id)?;
-            let mut req = client.get(url).bearer_auth(&access_token).query(&[
-                ("timeMin", time_min.as_str()),
-                ("timeMax", time_max.as_str()),
-                ("singleEvents", "true"),
-                ("orderBy", "startTime"),
-                ("maxResults", "2500"),
-                ("showDeleted", "false"),
-            ]);
-            if let Some(ref token) = page_token {
-                req = req.query(&[("pageToken", token.as_str())]);
-            }
-            let resp = req
-                .send()
-                .await
-                .map_err(|e| format!("google_events_request_failed:{e}"))?;
-            if !resp.status().is_success() {
-                let body = resp.text().await.unwrap_or_default();
-                return Err(format!("google_events_failed:{body}"));
-            }
-            let payload = resp
-                .json::<serde_json::Value>()
-                .await
-                .map_err(|e| format!("google_events_parse_failed:{e}"))?;
-
-            if let Some(items) = payload.get("items").and_then(|v| v.as_array()) {
-                for item in items {
-                    let mut event = item.clone();
-                    if let Some(obj) = event.as_object_mut() {
-                        obj.insert(
-                            "calendarId".to_string(),
-                            serde_json::Value::String(source_id.clone()),
-                        );
-                    }
-                    results.push(event);
-                }
-            }
-
-            page_token = payload
-                .get("nextPageToken")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string());
-            if page_token.is_none() {
-                break;
-            }
-        }
-    }
-
-    Ok(results)
-}
-
-#[tauri::command]
 pub async fn calendar_outlook_events_sync(
     state: State<'_, AppState>,
     account_id: String,
@@ -679,11 +559,13 @@ pub async fn calendar_google_publish_booking_token(
     state: State<'_, AppState>,
     account_id: String,
 ) -> Result<(), String> {
-    let user_id = current_user_id(&state);
-    if user_id == "local" {
-        return Err("sign_in_required".to_string());
-    }
-    let stored = load_calendar_tokens_from_keychain(
+    let (user_id, access_jwt) = crate::commands::manage_integration::signed_in(&state)
+        .map_err(|_| "sign_in_required".to_string())?;
+    // A fresh access token: manage-integration asks Google for the login's
+    // email with it (the row's account_key), and booking-public uses it until
+    // `expires_at`. calendar_access_token refreshes and saves back when needed.
+    let access_token = calendar_access_token(&state, "google", &account_id).await?;
+    let stored = load_stored_calendar_tokens(
         &state.config.keychain_service,
         "google",
         &user_id,
@@ -691,29 +573,21 @@ pub async fn calendar_google_publish_booking_token(
     )
     .ok_or_else(|| "google_calendar_not_connected".to_string())?;
     let refresh = stored
+        .tokens
         .refresh_token
         .clone()
         .filter(|token| !token.is_empty())
         .ok_or_else(|| "google_calendar_needs_reconnect".to_string())?;
-    let enc_secret = state
-        .config
-        .token_encryption_secret
-        .as_deref()
-        .ok_or_else(|| "missing_token_enc_secret:set MODUO_TOKEN_ENCRYPTION_SECRET".to_string())?;
-    let expires_at = stored
-        .expires_in
-        .map(|secs| chrono::Utc::now().timestamp() + secs);
-    crate::commands::integrations::upsert_integration_in_supabase(
+    let expires_at = stored.expires_at;
+    crate::commands::manage_integration::upsert_integration_in_supabase(
         &state.config.supabase_url,
-        enc_secret,
-        &user_id,
+        &access_jwt,
         "google_calendar",
-        &crate::commands::integrations::IntegrationTokens {
-            access_token: stored.access_token,
+        &crate::commands::manage_integration::IntegrationTokens {
+            access_token,
             refresh_token: Some(refresh),
             expires_at,
         },
-        enc_secret,
     )
     .await
 }

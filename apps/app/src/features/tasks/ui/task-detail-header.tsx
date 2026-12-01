@@ -65,7 +65,7 @@ import { WorkspaceContext } from "../../workspaces/workspace-context";
 import { branchName } from "../detail-properties";
 import { duplicateFields } from "../duplicate";
 import { isUnfinished } from "../helpers";
-import { importedFromLine } from "../importers/plan";
+import { importedFromLine } from "../importers/sources";
 import { type Bucket, PRIVATE_PROJECT_LABEL, type Task } from "../model";
 import { alsoInLabel, claimLabel } from "../queue";
 import { bucketDotColor } from "../sidebar";
@@ -96,7 +96,7 @@ type Props = {
 const NO_CLAIMS: readonly string[] = [];
 
 const crumb =
-  "flex min-h-(--ctrl-h-sm) min-w-0 shrink items-center gap-1.5 rounded-md px-1.5 py-0.5 font-sans text-xs text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-state-active aria-expanded:text-foreground disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
+  "flex min-h-(--ctrl-h-sm) min-w-0 shrink items-center gap-1.5 rounded-md px-1.5 py-0.5 font-sans text-xs text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-state-active aria-expanded:text-foreground disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
 
 export function TaskDetailHeader({
   task,

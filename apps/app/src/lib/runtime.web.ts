@@ -10,12 +10,14 @@
 
 import { webChatRuntime } from "./runtime.chat.web";
 import { webFocusRuntime } from "./runtime.focus.web";
-import type { IntegrationStatusItem, ModuoRuntime, RuntimeCapabilities } from "./runtime.types";
+import type { ModuoRuntime, RuntimeCapabilities } from "./runtime.types";
+import { webAnw } from "./runtime.web.anw";
 import { webAttachments } from "./runtime.web.attachments";
 import { webAuth } from "./runtime.web.auth";
 import { webCalendar } from "./runtime.web.calendar";
 import { webContacts } from "./runtime.web.contacts";
 import { webEmail } from "./runtime.web.email";
+import { webFlags } from "./runtime.web.flags";
 import { webHabits } from "./runtime.web.habits";
 import { webNotes } from "./runtime.web.notes";
 import { webPreferences } from "./runtime.web.preferences";
@@ -46,6 +48,7 @@ export const webRuntime: ModuoRuntime = {
   // Chat (specs/chat.md) and focus runs (TV-F6) keep their own files.
   chat: webChatRuntime,
   focus: webFocusRuntime,
+  anw: webAnw,
 
   auth: webAuth,
   workspace: webWorkspace,
@@ -77,6 +80,7 @@ export const webRuntime: ModuoRuntime = {
   ...webPreferences,
   attachments: webAttachments,
   habits: webHabits,
+  ...webFlags,
   window: {
     async toggleFullscreen() {
       if (document.fullscreenElement) {
@@ -93,20 +97,6 @@ export const webRuntime: ModuoRuntime = {
   },
   timetracking: webTimetracking,
   email: webEmail,
-  integrations: {
-    async getStatus(): Promise<IntegrationStatusItem[]> {
-      return [];
-    },
-    async connectZoom(): Promise<IntegrationStatusItem> {
-      throw new Error(desktopOnly().message);
-    },
-    async connectGoogleMeet(): Promise<IntegrationStatusItem> {
-      throw new Error(desktopOnly().message);
-    },
-    async disconnect(): Promise<void> {
-      throw new Error(desktopOnly().message);
-    },
-  },
   calendar: webCalendar,
   tasks: webTasks,
   spine: webSpine,

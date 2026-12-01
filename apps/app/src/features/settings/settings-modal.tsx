@@ -15,6 +15,7 @@ import {
   TerminalSquare,
   Timer,
   User,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ import { Eyebrow } from "../../components/ui/eyebrow";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { useShortcut } from "../../lib/shortcuts";
 import { cn } from "../../lib/utils";
+import { useAnw } from "../anw/use-anw";
 import { readMailV4 } from "../email/v4/flag";
 import { type LazySection, lazySection, SettingsSectionView } from "./section-loader";
 import { AccountSection } from "./sections/account-section";
@@ -64,6 +66,7 @@ const ApiKeysSection = lazySection(() =>
 const AppearanceSection = lazySection(() =>
   import("./sections/appearance-section").then((m) => m.AppearanceSection),
 );
+const DiSection = lazySection(() => import("../anw/settings/di-section").then((m) => m.DiSection));
 const BillingSection = lazySection(() =>
   import("./sections/billing-section").then((m) => m.BillingSection),
 );
@@ -108,6 +111,7 @@ const SECTIONS: SectionEntry[] = [
   { id: "storage", label: "Storage", icon: HardDrive, Component: StorageSection },
   { id: "integrations", label: "Integrations", icon: Plug, Component: IntegrationsSection },
   { id: "apikeys", label: "API keys", icon: KeyRound, Component: ApiKeysSection },
+  { id: "di", label: "Delegated identity", icon: UserRound, Component: DiSection },
   {
     id: "preferences",
     label: "Preferences",
@@ -158,7 +162,7 @@ function useScrollToSub(
 }
 
 /** Keyboard is Mail v4's (MV4-12b): with the flag off the section isn't there (AC72). */
-const shown = (id: SettingsSectionId) => id !== "keyboard" || readMailV4();
+const mailShown = (id: SettingsSectionId) => id !== "keyboard" || readMailV4();
 
 export function SettingsModal() {
   const [open, setOpen] = useState(false);
@@ -171,7 +175,7 @@ export function SettingsModal() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const applyDetail = (detail: SettingsOpenDetail) => {
-      if (detail.section && isSettingsSectionId(detail.section) && shown(detail.section)) {
+      if (detail.section && isSettingsSectionId(detail.section) && mailShown(detail.section)) {
         setSection(detail.section);
       }
       setSub(detail.sub ?? null);
@@ -209,6 +213,11 @@ export function SettingsModal() {
   // panel." No backdrop blur anywhere (tasks-v3 call 81).
   const isAppearance = section === "appearance";
 
+  // ANW's section exists only while ANW is on for the workspace (ANW-1's switch).
+  const { enabled: anwEnabled } = useAnw();
+  const shown = (id: SettingsSectionId) => mailShown(id) && (id !== "di" || anwEnabled);
+  const current = shown(section) ? section : "appearance";
+
   const handleOpenChange = (next: boolean) => {
     // A user dismissal must also disarm the deep-link sticky buffer, or a
     // modal remount inside the TTL would re-open what was explicitly closed.
@@ -232,7 +241,7 @@ export function SettingsModal() {
         </DialogDescription>
 
         <Tabs
-          value={section}
+          value={current}
           onValueChange={(value) => setSection(value as SettingsSectionId)}
           orientation="vertical"
           className="contents"
@@ -244,7 +253,7 @@ export function SettingsModal() {
             <div className="flex items-center justify-between px-2 pt-1">
               <Eyebrow>Settings</Eyebrow>
               <DialogClose
-                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="grid h-7 w-7 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close settings"
               >
                 <X className="size-4" />
@@ -281,7 +290,7 @@ export function SettingsModal() {
           <div className="pane-scroll h-full min-h-0 overflow-y-auto px-2 py-4">
             {SECTIONS.map(({ id, Component }) => (
               <TabsContent key={id} value={id} className="data-[state=inactive]:hidden">
-                {id === section ? <SettingsSectionView section={Component} /> : null}
+                {id === current ? <SettingsSectionView section={Component} /> : null}
               </TabsContent>
             ))}
           </div>

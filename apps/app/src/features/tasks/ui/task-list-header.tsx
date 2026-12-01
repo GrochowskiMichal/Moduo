@@ -73,7 +73,7 @@ export function TaskListHeader({
           "flex shrink-0 items-center gap-1 rounded-sm px-1",
           !opts.inset && "-mx-1",
           "transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           active && "text-muted-foreground",
         )}
       >

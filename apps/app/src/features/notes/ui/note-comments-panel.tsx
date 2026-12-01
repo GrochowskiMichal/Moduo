@@ -168,7 +168,7 @@ export function NoteCommentsPanel({
             type="button"
             disabled={kind !== "open"}
             onClick={() => focusThread(g.anchorId)}
-            className="flex min-w-0 flex-1 border-l-2 border-(--comment-mark-line) pl-2 text-left text-xs text-muted-foreground enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex min-w-0 flex-1 border-l-2 border-(--comment-mark-line) pl-2 text-left text-xs text-muted-foreground enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={kind === "open" ? "Show in the note" : undefined}
           >
             <span className="line-clamp-2">
@@ -415,12 +415,14 @@ function NoteComment({
           }
           footer={reactions.chips}
           author={
-            comment.authorKind === "api_key" || !comment.createdBy
+            (comment.authorKind === "api_key" && !comment.diId) || !comment.createdBy
               ? null
               : people.personOf(comment.createdBy)
           }
-          // An app's comment shows the plug mark, not the "?" (MOD-149).
-          app={comment.authorKind === "api_key"}
+          // An app's comment shows the plug mark, not the "?" (MOD-149); a
+          // D.I.'s the person's round avatar showing "D.I." (ANW-3).
+          app={comment.authorKind === "api_key" && !comment.diId}
+          di={!!comment.diId}
           authorName={commentAuthorName(comment, currentUserId, people.nameOf)}
           time={relativeTime(comment.createdAt)}
           timeTitle={new Date(comment.createdAt).toLocaleString()}
@@ -430,7 +432,7 @@ function NoteComment({
             <button
               type="button"
               onClick={() => onScrollToQuote(parsed.quote!)}
-              className="mb-1.5 flex w-full gap-1.5 border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="mb-1.5 flex w-full gap-1.5 border-l-2 border-border pl-2 text-left text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title="Jump to the quoted text"
             >
               <QuoteIcon className="mt-0.5 size-3 shrink-0" aria-hidden />

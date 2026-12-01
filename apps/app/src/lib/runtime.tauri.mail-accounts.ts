@@ -6,6 +6,7 @@
 import { normalizeEmailProvider } from "@contracts/vocabularies";
 import { invoke } from "@tauri-apps/api/core";
 
+import { withBundleHold } from "./bundle-holds";
 import type { EmailRuntime, EmailSettingsItem } from "./runtime.types.email";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -44,6 +45,9 @@ export type MailAccountsPort = Pick<
   setClassifyItems(
     items: Pick<EmailSettingsItem, "id" | "kind" | "position" | "value">[],
   ): Promise<void>;
+  /** MOD-555: the deleted account's mail leaves this Mac (engine, store folder,
+   *  keychain secrets). The engine erases the session's person, never a named one. */
+  forgetOnThisDevice(): Promise<void>;
 };
 
 export function createTauriMailAccounts(call: Invoke = invoke): MailAccountsPort {
@@ -55,9 +59,12 @@ export function createTauriMailAccounts(call: Invoke = invoke): MailAccountsPort
     },
     startGoogleOAuth: async (input) => {
       const { workspaceId: _w, provider, ...rest } = (input ?? {}) as Record<string, unknown>;
-      const row = await call<EngineRow>("mail_connect_oauth", {
-        input: { provider: provider ?? "gmail", ...rest },
-      });
+      // The sign-in waits on the browser: no UI bundle reload meanwhile (SF-5, AC12).
+      const row = await withBundleHold("oauth", () =>
+        call<EngineRow>("mail_connect_oauth", {
+          input: { provider: provider ?? "gmail", ...rest },
+        }),
+      );
       return toSavedAccount(row);
     },
     disconnect: (accountId, opts) =>
@@ -67,5 +74,8 @@ export function createTauriMailAccounts(call: Invoke = invoke): MailAccountsPort
     syncNow: (input) => call("mail_sync_now", { accountId: input?.accountId ?? null }),
     searchServer: (input) => call("mail_search_server", { input }),
     setClassifyItems: (items) => call("mail_set_classify_items", { items }),
+    forgetOnThisDevice: async () => {
+      await call<number>("mail_forget_signed_in_user");
+    },
   };
 }

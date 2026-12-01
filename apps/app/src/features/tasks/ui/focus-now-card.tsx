@@ -54,7 +54,7 @@ export const TIMER_LABELS: Record<FocusTimerMode, string> = {
 // ── the pills (one number per job, 62) ──────────────────────────────────────
 
 export const FOCUS_PILL =
-  "inline-flex h-(--ctrl-h-sm) shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 font-sans text-xs tabular-nums text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+  "inline-flex h-(--ctrl-h-sm) shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 font-sans text-xs tabular-nums text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /** The Per task pill on the Now card: "⏸ 18:02 of ~45m", "▶ Paused · 18:02". */
 function TaskPill({
@@ -398,7 +398,7 @@ export function FoldedDescription({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="hit-min mt-1 rounded-sm font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="hit-min mt-1 rounded-sm font-sans text-xs text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {expanded ? "Show less" : "Show more"}
         </button>
@@ -542,7 +542,7 @@ function SubtaskChecklist({
                 aria-label={`${st.title || "Untitled"}: open its details`}
                 aria-current={open ? "true" : undefined}
                 className={cn(
-                  "flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 )}
               >
                 <span

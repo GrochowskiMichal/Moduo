@@ -410,7 +410,7 @@ function PlanTaskRow({
       }}
       className={cn(
         "group flex cursor-grab items-center gap-2 rounded-md px-1.5 hover:bg-accent/60",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         selected && "bg-state-active",
         lifted && "ring-1 ring-primary/60",
         isDragging && "opacity-40",
@@ -437,7 +437,7 @@ function PlanTaskRow({
             ) : findTime ? (
               <button
                 type="button"
-                className="hit-min rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="hit-min rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();

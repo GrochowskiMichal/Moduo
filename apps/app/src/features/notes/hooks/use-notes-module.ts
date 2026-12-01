@@ -13,6 +13,7 @@ import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { undoToast } from "../../../lib/undo-toast";
 import { endPosition } from "../../tasks/helpers";
 import type { Draft } from "../draft-note";
+import { NOTES_IMPORTED_EVENT } from "../import";
 import type { Note, NoteFavorite } from "../model";
 import { repairNote, repairUnmaterializedNotes } from "../repair";
 import { NotesSyncEngineV2, type NotesSyncStatusV2 } from "../sync/engine-v2";
@@ -129,6 +130,10 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
     }
   }, [ready, runtime, userId, workspaceId, withFavorites]);
   refreshRef.current = () => void load();
+  useEffect(() => {
+    window.addEventListener(NOTES_IMPORTED_EVENT, fireRefresh);
+    return () => window.removeEventListener(NOTES_IMPORTED_EVENT, fireRefresh);
+  }, [fireRefresh]);
 
   // ── background refresh ─────────────────────────────────────────────────────
   // There is no live feed for the note list (the live channel carries only the
@@ -286,7 +291,7 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
     const id = crypto.randomUUID();
     const ws = workspaceId;
     void runtime!.notesV2
-      .create({ workspaceId: ws, id, title: WELCOME_TITLE, icon: "👋", position: endPosition([]) })
+      .create({ workspaceId: ws, id, title: WELCOME_TITLE, icon: null, position: endPosition([]) })
       .then(() => repairNote(runtime!, ws, id, WELCOME_MARKDOWN, { storeBodies: true }))
       .then(async (outcome) => {
         if (outcome === "seeded") return load();
@@ -461,9 +466,17 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
   const duplicateNote = useCallback(
     async (noteId: string): Promise<string | null> => {
       // Needs the server copy (doc_state + update tail) — connectivity required.
-      if (!runtime || !canEdit || !workspaceId) return null;
+      if (!canEdit) return null;
+      if (!runtime || !engine || !workspaceId) {
+        toast.error("Couldn't duplicate the note.");
+        return null;
+      }
       try {
-        const copy = await runtime.notesV2.duplicate({ workspaceId, sourceNoteId: noteId });
+        // After what this device still holds for the source (a queued rename,
+        // unpushed edits): the copy is of the note as the person sees it (645-1).
+        const copy = await engine.runAfterQueued(noteId, () =>
+          runtime.notesV2.duplicate({ workspaceId, sourceNoteId: noteId }),
+        );
         setNotes((prev) => [...prev, copy]);
         return copy.id;
       } catch (e) {
@@ -471,7 +484,7 @@ export function useNotesModule(runtime: ModuoRuntime | null, params: Params) {
         return null;
       }
     },
-    [runtime, canEdit, workspaceId, load],
+    [runtime, engine, canEdit, workspaceId],
   );
 
   const archiveNote = useCallback(

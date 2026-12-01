@@ -138,7 +138,7 @@ export function FromLine(props: {
           {props.onOpenSettings ? (
             <button
               type="button"
-              className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
               onClick={props.onOpenSettings}
             >
               Aliases and signatures…

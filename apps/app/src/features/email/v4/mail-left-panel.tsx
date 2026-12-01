@@ -289,7 +289,6 @@ export function MailLeftPanel({
           the icon alone, so Archived and Deleted keep their words. */}
       <SidebarFooter
         label="Archived, deleted, spam and recently seen"
-        crowded
         items={[
           footer(Archive, "Archived", ARCHIVE),
           footer(Trash2, "Deleted", TRASH),
@@ -367,7 +366,7 @@ function AccountPlace({
           "relative flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-md pr-1.5 pl-2",
           "font-display text-base font-medium select-none",
           "transition-[color,background-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
-          "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring/50",
+          "has-[[data-slot=nav-row-main]:focus-visible]:ring-2 has-[[data-slot=nav-row-main]:focus-visible]:ring-ring",
           scoped
             ? "bg-state-active text-foreground"
             : "text-muted-foreground hover:bg-state-hover hover:text-foreground",
@@ -378,7 +377,7 @@ function AccountPlace({
           aria-expanded={open}
           aria-label={`${open ? "Hide" : "Show"} folders for ${label}`}
           onClick={() => setOpen((o) => !o)}
-          className="hit-min flex w-icon shrink-0 items-center justify-center self-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="hit-min flex w-icon shrink-0 items-center justify-center self-stretch rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight
             aria-hidden
@@ -566,7 +565,7 @@ function ReconnectLine({
         <button
           type="button"
           onClick={() => onReconnect(a.id)}
-          className="hit-min shrink-0 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="hit-min shrink-0 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Reconnect
         </button>

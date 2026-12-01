@@ -127,7 +127,7 @@ function Card(p: {
         "scroll-my-4 rounded-lg border bg-card outline-none",
         selected
           ? "border-foreground ring-1 ring-foreground"
-          : "border-border focus-visible:ring-2 focus-visible:ring-ring/50",
+          : "border-border focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
       <div className="flex items-center gap-3 px-3.5 pt-3 pb-1">

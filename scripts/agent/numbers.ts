@@ -9,24 +9,31 @@
  *   erosion         ratchet baseline drift, knowledge-file growth, ledger churn, and AI-review
  *                   threads left unresolved on merged Tier 2 PRs into develop
  *   usage           Entire token usage per block (sessions, API calls, tokens), plus skill calls
+ *   context         what a session carried at its first call, first edit and peak (token counts
+ *                   from this machine's Claude Code transcripts; scripts/agent/context-stats.ts)
  *
- * Only numbers, PR numbers and the (already public) PR titles go into the note: no transcript,
- * prompt or branch without a PR is ever read into it, and `assertPublishable` refuses a body that
+ * Only numbers, PR numbers and the (already public) PR titles go into the note: no transcript
+ * text, prompt or branch without a PR is ever read into it, and `assertPublishable` refuses a body that
  * looks like it carries a secret. Entire is read only (`git cat-file` on the checkpoint refs'
  * metadata.json blobs); nothing here pushes or deletes `refs/entire/*`.
  *
  * CLI (one non-interactive command, for the HV-22 Monday routine):
- *   bun run numbers                     last full week (Mon–Sun, UTC): print it and write the note
+ *   bun run numbers                     last full week (Mon–Sun, UTC): print the note, write nothing
  *   bun run numbers -- --week 2026-10-19   the week starting that Monday
- *   bun run numbers -- --dry-run        print the note, write nothing
- *   bun run numbers -- --json           print the computed numbers as JSON, write nothing
+ *   bun run numbers -- --save <file>    also save the note to a file
+ *   bun run numbers -- --json           print the computed numbers as JSON
+ *   bun run numbers -- --write <file> --moduo <calls>   write a saved note to Moduo through the
+ *                                       session's moduo connector (connector-bridge.ts; exit 3 lists
+ *                                       the calls still needed); computes nothing, so it re-runs fast
  *
- * Env: MODUO_MCP_KEY (the agent's own Moduo key; required unless --dry-run/--json),
- * MODUO_MCP_URL (default https://mcp.moduo.app). `gh` must be signed in.
+ * `gh` must be signed in.
  * Run with bun (extensionless imports, like wt.ts).
  */
 
+import { readFileSync, writeFileSync } from "node:fs";
+
 import { isDocsOnly } from "../ci/tier";
+import { type ContextSummary, type SessionContext, summarize } from "./context-stats";
 import { blockIdFromTitle, type Rpc } from "./moduo-sync";
 
 const DAY = 86_400_000;
@@ -91,6 +98,8 @@ export interface Facts {
   reviewThreads: Record<number, number>;
   /** null when this machine has no Entire checkpoints (a cloud routine). */
   sessions: Session[] | null;
+  /** This machine's Claude Code sessions of the repository; absent or empty where there are none. */
+  context?: SessionContext[];
 }
 
 export interface Window {
@@ -447,6 +456,8 @@ export interface Numbers {
     unresolvedReview: { prs: number; threads: number };
   };
   usage: { blocks: Usage[]; skills: Record<string, number> } | null;
+  /** Medians of what the week's sessions carried; null when this machine ran none. */
+  context: ContextSummary | null;
 }
 
 function tierMix(prs: readonly Pr[]): Record<string, number> {
@@ -486,6 +497,7 @@ export function compute(f: Facts): Numbers {
     usage: f.sessions
       ? { blocks: usageByBlock(f.sessions, f.prs, w), skills: skillCalls(f.sessions, w) }
       : null,
+    context: summarize(f.context ?? [], w.start, w.end),
   };
 }
 
@@ -571,6 +583,17 @@ function usageTable(n: Numbers): string[] {
   ];
 }
 
+function contextLines(n: Numbers): string[] {
+  const c = n.context;
+  if (!c) return [];
+  return [
+    "",
+    "### Session context (this machine's Claude Code sessions)",
+    "",
+    `${c.sessions} sessions, medians: ${tokens(c.entrance)} tokens at the first model call · ${tokens(c.atFirstEdit)} at the first edit, after ${c.callsToFirstEdit} calls · ${tokens(c.peak)} at the peak.`,
+  ];
+}
+
 const DEFINITIONS = [
   "",
   "### How these are counted",
@@ -580,6 +603,7 @@ const DEFINITIONS = [
   "- **Follow-up fix**: a PR whose title leads with Fix (or whose branch is a fix branch) that changed code (not docs, lockfiles or bookkeeping) a task PR had changed in the 7 days before it. A heuristic: the pairs are listed so a person can judge them.",
   "- **Escapes**: `benchmarks/escapes/*/escape.json` added this week. **Ratchet drift**: entries of `scripts/ci/ratchets.baseline.json` added or raised (erosion) vs lowered or removed. **Knowledge files**: `docs/decisions*`, `docs/gotchas*` and `.claude/rules/` on mike.",
   "- **Usage**: token counts from the Entire checkpoint metadata on the machine that ran this (other people's sessions aren't in it), grouped by the PR of the session's branch. Written by `bun run numbers` (scripts/agent/numbers.ts).",
+  "- **Session context**: the input tokens (fresh, cache writes and cache reads) of a session's first model call, of the call that made its first edit, and of its largest call; subagents left out. The budget is 45k at the first call (docs/agents/tooling.md §Context budget).",
 ];
 
 export function renderNote(n: Numbers): string {
@@ -603,6 +627,7 @@ export function renderNote(n: Numbers): string {
     ...prList("Reverts", rv),
     ...prList("New escapes", es),
     ...usageTable(n),
+    ...contextLines(n),
     ...DEFINITIONS,
     "",
   ].join("\n");
@@ -695,9 +720,39 @@ export async function writeNote(
 
 // ── CLI ──────────────────────────────────────────────────────────────────
 
+function flagValue(argv: string[], name: string): string | undefined {
+  const at = argv.indexOf(name);
+  if (at < 0) return undefined;
+  const value = argv[at + 1];
+  if (!value || value.startsWith("--")) throw new Error(`${name} needs a file path`);
+  return value;
+}
+
+/** Writes a saved note (`# <title>` on its first line, then the markdown) through the connector. */
+async function writeSaved(argv: string[], saved: string): Promise<void> {
+  const { bridgeFile, exitIfMissing, moduoFile, NeedCall } = await import("./connector-bridge");
+  const file = moduoFile(argv);
+  if (!file)
+    throw new Error(
+      "pass --moduo <file> to write through the moduo connector; nothing was written.",
+    );
+  const [first = "", ...rest] = readFileSync(saved, "utf8").split("\n");
+  const title = first.replace(/^#\s*/, "").trim();
+  const markdown = rest.join("\n").trim();
+  if (!title || !markdown) throw new Error(`${saved} isn't a saved note (# title, then the body)`);
+  const bridge = bridgeFile(file);
+  const done = await writeNote(bridge.rpc, title, markdown).catch((err: unknown) => {
+    if (err instanceof NeedCall) return null;
+    throw err;
+  });
+  exitIfMissing(file, bridge);
+  if (done) console.log(`numbers: note ${done.action} in Moduo: "${title}" (${done.id})`);
+}
+
 async function main(argv: string[]): Promise<void> {
-  const weekAt = argv.indexOf("--week");
-  const w = weekWindow(new Date(), weekAt >= 0 ? argv[weekAt + 1] : undefined);
+  const saved = flagValue(argv, "--write");
+  if (saved) return writeSaved(argv, saved);
+  const w = weekWindow(new Date(), flagValue(argv, "--week"));
   // Loaded here, so the tests import the pure half without the I/O half.
   const { gatherFacts } = await import("./numbers-sources");
   const n = compute(gatherFacts(w));
@@ -705,18 +760,12 @@ async function main(argv: string[]): Promise<void> {
     console.log(JSON.stringify(n, null, 2));
     return;
   }
-  const title = noteTitle(n);
   const markdown = renderNote(n);
   assertPublishable(markdown);
-  console.log(`# ${title}\n\n${markdown}`);
-  if (argv.includes("--dry-run")) return;
-  const key = process.env.MODUO_MCP_KEY ?? "";
-  if (!key)
-    throw new Error("MODUO_MCP_KEY is not set (the agent's own Moduo key); nothing was written.");
-  const { connectorRpc } = await import("./moduo-sync");
-  const rpc = connectorRpc(process.env.MODUO_MCP_URL || "https://mcp.moduo.app", key);
-  const done = await writeNote(rpc, title, markdown);
-  console.log(`numbers: note ${done.action} in Moduo: "${title}" (${done.id})`);
+  const note = `# ${noteTitle(n)}\n\n${markdown}`;
+  console.log(note);
+  const out = flagValue(argv, "--save");
+  if (out) writeFileSync(out, `${note}\n`);
 }
 
 if (import.meta.main) {

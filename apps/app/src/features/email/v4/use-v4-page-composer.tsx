@@ -19,6 +19,7 @@ import {
   createComposeSession,
 } from "../compose/session";
 import type { MailSnippet } from "../compose/snippets";
+import { useComposeHold } from "../ui/use-compose-session";
 import type { BookingLink } from "./composer-editor";
 import { useOpenFailedDraft } from "./failed-draft";
 import type { V4AsideHandle } from "./mail-composer-v4";
@@ -76,6 +77,8 @@ const NONE: never[] = [];
 export function useV4PageComposer(a: UseV4PageComposerArgs) {
   const { session, engine, accounts, aliases, deps } = a;
   const popSession = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
+  // A popped-out draft holds a UI bundle reload too (SF-5), on its own token.
+  useComposeHold(popSession);
   const v4 = useV4Composer({
     enabled: a.enabled,
     session,

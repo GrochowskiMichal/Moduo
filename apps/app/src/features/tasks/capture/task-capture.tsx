@@ -1878,7 +1878,7 @@ function TemplatePickPanel({
               <button
                 type="button"
                 onClick={() => onPick(c)}
-                className="flex h-(--row-h) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left font-sans text-base text-foreground outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="flex h-(--row-h) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left font-sans text-base text-foreground outline-none hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <LayoutTemplate
                   className="size-icon-sm shrink-0 text-muted-foreground"

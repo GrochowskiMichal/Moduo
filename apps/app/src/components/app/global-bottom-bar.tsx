@@ -40,7 +40,7 @@ function BarButton({
   return (
     <Tooltip>
       <TooltipTrigger
-        className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-state-active aria-pressed:text-foreground"
+        className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-state-active aria-pressed:text-foreground"
         onClick={onClick}
         aria-pressed={on || undefined}
         aria-label={hint ? `${label} (${hint})` : label}
