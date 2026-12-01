@@ -89,15 +89,7 @@ describe("hide a tab", () => {
   it("shows every tab at the start", () => {
     expect(sanitizePreferences({}).hiddenModules).toEqual([]);
     renderTabs();
-    expect(tabNames()).toEqual([
-      "Home",
-      "Notes",
-      "Tasks",
-      "Calendar",
-      "Email",
-      "Contacts",
-      "Chat",
-    ]);
+    expect(tabNames()).toEqual(["Home", "Notes", "Tasks", "Calendar", "Email", "Contacts", "Chat"]);
   });
 
   it("offers Open in new window, Hide tab and Edit tabs on a module's tab", async () => {
@@ -144,9 +136,9 @@ describe("hide a tab", () => {
     expect(screen.queryByRole("menuitem", { name: "Hide tab" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Edit tabs" })).toBeTruthy();
     // Nor through the preference: Home has no id to store.
-    expect(sanitizePreferences({ hiddenModules: ["home", "notes", "notes", 3] }).hiddenModules).toEqual(
-      ["notes"],
-    );
+    expect(
+      sanitizePreferences({ hiddenModules: ["home", "notes", "notes", 3] }).hiddenModules,
+    ).toEqual(["notes"]);
   });
 
   it("Edit tabs opens the list in Settings", async () => {
@@ -199,7 +191,9 @@ describe("hide a tab", () => {
     fireEvent.click(screen.getByRole("switch", { name: "Show Calendar in the top bar" }));
     expect(currentPreferences().hiddenModules).toEqual(["calendar"]);
     expect(
-      screen.getByRole("switch", { name: "Show Calendar in the top bar" }).getAttribute("aria-checked"),
+      screen
+        .getByRole("switch", { name: "Show Calendar in the top bar" })
+        .getAttribute("aria-checked"),
     ).toBe("false");
 
     fireEvent.click(screen.getByRole("switch", { name: "Show Calendar in the top bar" }));

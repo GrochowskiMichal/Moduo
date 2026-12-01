@@ -3,7 +3,11 @@
 // ("Edit tabs") opens here.
 
 import { visibleModuleNavItems } from "../../../components/app/app-chrome-constants";
-import { hideableModuleOf, TOP_BAR_SETTINGS_SUB } from "../../../components/app/module-tabs";
+import {
+  hideableModuleOf,
+  showModuleTab,
+  TOP_BAR_SETTINGS_SUB,
+} from "../../../components/app/module-tabs";
 import { Switch } from "../../../components/ui/switch";
 import { updatePreferences, usePreferencesValue } from "../../../lib/preferences";
 import { useWorkspace } from "../../../providers/workspace-provider";
@@ -36,11 +40,9 @@ export function TopBarGroup() {
                 checked={shown}
                 aria-label={`Show ${item.label} in the top bar`}
                 onCheckedChange={(next) =>
-                  updatePreferences({
-                    hiddenModules: next
-                      ? hiddenModules.filter((m) => m !== id)
-                      : [...hiddenModules, id],
-                  })
+                  next
+                    ? showModuleTab(id)
+                    : updatePreferences({ hiddenModules: [...hiddenModules, id] })
                 }
               />
             </PrefRow>

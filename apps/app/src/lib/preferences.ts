@@ -186,7 +186,14 @@ export function isNotificationEnabled(
 /** The module tabs a person can hide from the top bar (AO-9, call 29a). Home
  *  has no entry: it can't be hidden. A hidden module keeps its route, its ⌘
  *  number, search, links and capture; only its tab leaves the bar. */
-export const HIDEABLE_MODULES = ["notes", "tasks", "calendar", "email", "contacts", "chat"] as const;
+export const HIDEABLE_MODULES = [
+  "notes",
+  "tasks",
+  "calendar",
+  "email",
+  "contacts",
+  "chat",
+] as const;
 export type HideableModule = (typeof HIDEABLE_MODULES)[number];
 
 /** The Tasks sidebar rows Customize sidebar can hide (REPLAN 29a; the Inbox

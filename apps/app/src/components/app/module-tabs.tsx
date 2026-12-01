@@ -8,6 +8,7 @@
 
 import { AppWindow, Eye, EyeOff, Pencil } from "lucide-react";
 import { type ComponentProps, type Ref, useRef } from "react";
+import { toast } from "sonner";
 
 import { dispatchOpenSettings } from "../../features/settings/settings-events";
 import {
@@ -39,6 +40,8 @@ export function hideableModuleOf(item: ModuleNavItem): HideableModule | null {
   return id && (HIDEABLE_MODULES as readonly string[]).includes(id) ? (id as HideableModule) : null;
 }
 
+const hideToastId = (id: HideableModule) => `hide-tab-${id}`;
+
 /** Hide a module's tab, with the one Undo toast (call 29a's copy). */
 export function hideModuleTab(item: ModuleNavItem): void {
   const id = hideableModuleOf(item);
@@ -46,15 +49,16 @@ export function hideModuleTab(item: ModuleNavItem): void {
   const hidden = currentPreferences().hiddenModules;
   if (!hidden.includes(id)) updatePreferences({ hiddenModules: [...hidden, id] });
   undoToast(`${item.label} is hidden. Open it from search or any link.`, {
-    id: `hide-tab-${id}`,
+    id: hideToastId(id),
     onUndo: () => showModuleTab(id),
   });
 }
 
-/** Put a hidden module's tab back in the top bar. */
+/** Put a hidden module's tab back in the top bar; its "is hidden" toast goes too. */
 export function showModuleTab(id: HideableModule): void {
   const hidden = currentPreferences().hiddenModules;
   if (hidden.includes(id)) updatePreferences({ hiddenModules: hidden.filter((m) => m !== id) });
+  toast.dismiss(hideToastId(id));
 }
 
 /** The desktop app has one window; a browser opens another tab of the app. */
@@ -63,7 +67,8 @@ function canOpenNewWindow(): boolean {
 }
 
 function openInNewWindow(href: string): void {
-  window.open(new URL(href, window.location.origin).href, "_blank", "noopener");
+  // A path: the browser resolves it against the app it's in.
+  window.open(href, "_blank", "noopener");
 }
 
 function isActive(item: ModuleNavItem, pathname: string): boolean {
