@@ -7,12 +7,16 @@
 // bar (components/app/live-capsules.tsx) reads the engines, turns what they say
 // into these plain inputs, and renders what `liveCapsules` returns.
 //
-// LC-1 ships Offline, Focus and Soundspace; Meeting and Agents (LC-2) fill
-// their slots in the same order.
+// LC-1 ships Offline, Focus and Soundspace; LC-2 adds Meeting (the rule is
+// live-meeting.ts) and Agents (live-agents.ts) in their slots.
 
 import {
+  agentsCapsule,
+  type AgentsInput,
   focusCapsule,
   type FocusInput,
+  meetingCapsule,
+  type MeetingInput,
   offlineCapsule,
   type OfflineInput,
   soundspaceCapsule,
@@ -25,7 +29,17 @@ export const LIVE_ORDER = ["offline", "meeting", "focus", "agents", "soundspace"
 export type LiveKind = (typeof LIVE_ORDER)[number];
 
 /** The glyph a capsule leads with. */
-export type LiveIcon = "cloud-off" | "sync" | "timer" | "cup" | "pause" | "bars";
+export type LiveIcon =
+  | "cloud-off"
+  | "sync"
+  | "timer"
+  | "cup"
+  | "pause"
+  | "bars"
+  // A meeting before it starts, then once it's on (round 8, frame 2).
+  | "calendar"
+  | "people"
+  | "bot";
 
 /** One capsule: what it says at rest, compact, and to a screen reader. */
 export interface LiveCapsule {
@@ -39,6 +53,10 @@ export interface LiveCapsule {
   lead: string | null;
   /** The words (a task, a mix, "Offline"); truncates first on a narrow bar. */
   label: string;
+  /** After the words, never truncated: a meeting's "in 8 min" (titles truncate, times never). */
+  trail?: string | null;
+  /** The amber dot: an agent needs you (DI21 a). */
+  dot?: boolean;
   /** What compact form keeps besides the icon (DI3.5 a): a number or a clock. */
   compact: string | null;
   /** The whole thing in words, for the button's accessible name. */
@@ -48,7 +66,9 @@ export interface LiveCapsule {
 /** What each kind reads from its engine; null when it isn't live. */
 export interface LiveInputs {
   offline?: OfflineInput | null;
+  meeting?: MeetingInput | null;
   focus?: FocusInput | null;
+  agents?: AgentsInput | null;
   soundspace?: SoundspaceInput | null;
 }
 
@@ -56,7 +76,9 @@ export interface LiveInputs {
 export function liveCapsules(inputs: LiveInputs): LiveCapsule[] {
   const byKind: Partial<Record<LiveKind, LiveCapsule | null>> = {
     offline: inputs.offline ? offlineCapsule(inputs.offline) : null,
+    meeting: inputs.meeting ? meetingCapsule(inputs.meeting) : null,
     focus: inputs.focus ? focusCapsule(inputs.focus) : null,
+    agents: inputs.agents ? agentsCapsule(inputs.agents) : null,
     soundspace: inputs.soundspace ? soundspaceCapsule(inputs.soundspace) : null,
   };
   return LIVE_ORDER.map((kind) => byKind[kind]).filter((c): c is LiveCapsule => !!c);

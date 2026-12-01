@@ -5,26 +5,47 @@
 // (DI3.5 a) and still open their cards.
 //
 // The Offline, Focus and Soundspace capsules replace the top bar's sync
-// status, Focus timer and Soundspace chip (DI3.1). Meeting and Agents join in
-// LC-2. The row is presentational (stories and tests drive it with plain data);
-// `LiveCapsules` reads the engines. The cards (live-cards.tsx) load when one
-// first opens, so the app's first load stays small.
+// status, Focus timer and Soundspace chip (DI3.1); LC-2 adds the next meeting
+// (the rule is features/live/live-meeting.ts) and your agents. The row is
+// presentational (stories and tests drive it with plain data); `LiveCapsules`
+// reads the engines. The cards (live-cards.tsx) load when one first opens, so
+// the app's first load stays small.
 
-import { CloudOff, Coffee, type LucideIcon, Pause, RefreshCw, Timer } from "lucide-react";
-import { Component, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import {
+  Bot,
+  Calendar,
+  CloudOff,
+  Coffee,
+  type LucideIcon,
+  Pause,
+  RefreshCw,
+  Timer,
+  Users,
+} from "lucide-react";
+import { Component, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 
 import { formatAwaySpan } from "../../features/focus/away-copy";
 import { type FocusTimerView, useFocusTimer } from "../../features/focus/timer";
 import { useFullAwayPromptShown } from "../../features/focus/ui/away-prompt";
+import { useAgentsSeen } from "../../features/live/agents-seen";
+import { type LiveAgentRow, liveAgents, quietedByOpening } from "../../features/live/live-agents";
+import type { LiveMeetingNow } from "../../features/live/live-meeting";
 import {
   type LiveCapsule,
   liveCapsules,
   type LiveIcon,
   type LiveKind,
 } from "../../features/live/live-model";
-import type { FocusInput, OfflineInput, SoundspaceInput } from "../../features/live/live-words";
+import type {
+  FocusInput,
+  MeetingInput,
+  OfflineInput,
+  SoundspaceInput,
+} from "../../features/live/live-words";
+import { useLiveMeeting } from "../../features/live/use-live-meeting";
 import { voiceCount } from "../../features/soundspace/model";
 import { type PlaybackSnapshot, useSoundspacePlayback } from "../../features/soundspace/store";
+import { ENTITY_OPEN_EVENT } from "../../lib/entity-open";
 import { useStoreSnapshot, useWorkspaceStore } from "../../lib/sync/react";
 import { cn } from "../../lib/utils";
 import { useAuth } from "../../providers/auth-provider";
@@ -39,7 +60,9 @@ import { LiveCard, OfflineLiveCard } from "./live-card";
 // boundary below swaps in fresh loaders so the next open tries again.
 function lazyCards() {
   return {
+    Meeting: lazy(() => import("./live-cards").then((m) => ({ default: m.MeetingCardLive }))),
     Focus: lazy(() => import("./live-cards").then((m) => ({ default: m.FocusCardLive }))),
+    Agents: lazy(() => import("./live-cards").then((m) => ({ default: m.AgentsLiveCard }))),
     Soundspace: lazy(() => import("./live-cards").then((m) => ({ default: m.SoundspaceCardLive }))),
   };
 }
@@ -53,6 +76,9 @@ const GLYPHS: Record<Exclude<LiveIcon, "bars">, LucideIcon> = {
   timer: Timer,
   cup: Coffee,
   pause: Pause,
+  calendar: Calendar,
+  people: Users,
+  bot: Bot,
 };
 
 /** Soundspace's three bars, moving while a mix plays (still under reduce motion). */
@@ -113,6 +139,13 @@ export function LiveCapsuleButton({ capsule, compact = false, className, ...prop
       {...props}
     >
       <CapsuleGlyph capsule={capsule} />
+      {capsule.dot ? (
+        <span
+          aria-hidden
+          data-slot="live-dot"
+          className="size-1.5 shrink-0 rounded-full bg-warning"
+        />
+      ) : null}
       {compact ? (
         capsule.compact ? (
           <span className={cn("tabular-nums", warning && "text-warning")}>{capsule.compact}</span>
@@ -122,7 +155,15 @@ export function LiveCapsuleButton({ capsule, compact = false, className, ...prop
           {capsule.lead ? (
             <span className="tabular-nums text-muted-foreground">{capsule.lead}</span>
           ) : null}
-          <span className="max-w-48 truncate">{capsule.label}</span>
+          {capsule.trail ? (
+            // The title truncates; the time after it never does.
+            <span className="flex min-w-0 items-baseline gap-1">
+              <span className="max-w-48 truncate">{capsule.label}</span>
+              <span className="shrink-0 tabular-nums text-muted-foreground">{capsule.trail}</span>
+            </span>
+          ) : (
+            <span className="max-w-48 truncate">{capsule.label}</span>
+          )}
         </>
       )}
     </button>
@@ -206,6 +247,19 @@ export function soundspaceInputOf(pb: PlaybackSnapshot): SoundspaceInput | null 
   return { mixName: pb.scene.mixName, playing: pb.playing };
 }
 
+function sameOccurrence(a: LiveMeetingNow, b: LiveMeetingNow | null): boolean {
+  return !!b && a.event.id === b.event.id && a.startMs === b.startMs;
+}
+
+export function meetingInputOf(m: LiveMeetingNow): MeetingInput {
+  return { title: m.event.title, startMs: m.startMs, endMs: m.endMs, nowMs: m.nowMs };
+}
+
+/** Open a task, note or event the way every linked row does (lib/entity-open.ts). */
+export function openEntity(type: "task" | "note" | "event", id: string): void {
+  window.dispatchEvent(new CustomEvent(ENTITY_OPEN_EVENT, { detail: { type, id } }));
+}
+
 /** A card whose code couldn't load (offline, a chunk gone) says so in place. */
 class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -238,24 +292,56 @@ function LazyCard({ children }: { children: ReactNode }) {
 }
 
 /**
- * Live, read from the engines: the shared Tasks store's sync state, the Focus
- * session (here or on another device) and the loaded Soundspace.
+ * Live, read from the engines: the shared Tasks store's sync state and your
+ * agents' sessions, the next meeting on your calendar, the Focus session
+ * (here or on another device) and the loaded Soundspace.
  */
 export function LiveCapsules({ compact = false }: { compact?: boolean }) {
   const { runtime, userId } = useAuth();
   const { selectedWorkspaceId, modulePermissions } = useWorkspace();
-  const store = useWorkspaceStore(
-    runtime,
-    userId,
-    selectedWorkspaceId,
-    modulePermissions.tasks !== "none",
-  );
+  const tasksAccess = modulePermissions.tasks !== "none";
+  const store = useWorkspaceStore(runtime, userId, selectedWorkspaceId, tasksAccess);
   const snap = useStoreSnapshot(store);
   const timer = useFocusTimer();
   const awayAskedThere = useFullAwayPromptShown();
   const pb = useSoundspacePlayback();
+  const meetingNow = useLiveMeeting({
+    runtime,
+    workspaceId: selectedWorkspaceId,
+    me: userId,
+    enabled: modulePermissions.calendar !== "none",
+  });
+  const [seen, markSeen] = useAgentsSeen(userId);
   const [open, setOpen] = useState<LiveKind | null>(null);
   const close = () => setOpen(null);
+
+  // A meeting that ends while its card is open keeps its capsule and card
+  // until the card closes (Edge cases).
+  // Back to back, an open card keeps the meeting it opened on.
+  const [heldMeeting, setHeldMeeting] = useState<LiveMeetingNow | null>(null);
+  const cardOpen = open === "meeting" && !!heldMeeting;
+  if (
+    meetingNow &&
+    meetingNow !== heldMeeting &&
+    (!cardOpen || sameOccurrence(meetingNow, heldMeeting))
+  ) {
+    setHeldMeeting(meetingNow);
+  }
+  const meeting = cardOpen ? heldMeeting : meetingNow;
+
+  const tasks = snap.bundle.tasks;
+  const taskById = useMemo(
+    () => new Map(tasks.filter((t) => !t.deletedAt).map((t) => [t.id, t])),
+    [tasks],
+  );
+  const agents =
+    store && tasksAccess
+      ? liveAgents(snap.agentSessions ?? [], {
+          me: userId,
+          taskOf: (id) => taskById.get(id),
+          seen,
+        })
+      : null;
 
   const offline: OfflineInput | null = store
     ? { offline: snap.offline, pending: snap.pending, syncError: snap.syncError }
@@ -263,9 +349,18 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
   const away = awayAskedThere ? null : timer.away;
   const capsules = liveCapsules({
     offline,
+    meeting: meeting ? meetingInputOf(meeting) : null,
     focus: focusInputOf(timer, away ? formatAwaySpan(away.awaySeconds) : null),
+    agents: agents?.counts ?? null,
     soundspace: soundspaceInputOf(pb),
   });
+
+  // A row opens its task in the right panel; Ready and Failed quiet once opened.
+  const openAgent = (row: LiveAgentRow) => {
+    close();
+    if (quietedByOpening(row.state)) markSeen(row.seenKey);
+    openEntity("task", row.taskId);
+  };
 
   // A capsule that went while its card was open leaves no open card behind:
   // it would pop open by itself the next time that thing goes live.
@@ -283,12 +378,24 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
         return offline ? (
           <OfflineLiveCard input={offline} onTryNow={() => void store?.reload()} />
         ) : null;
+      case "meeting":
+        return meeting ? (
+          <LazyCard>
+            <cards.Meeting meeting={meeting} close={close} />
+          </LazyCard>
+        ) : null;
       case "focus":
         return (
           <LazyCard>
             <cards.Focus timer={timer} store={store} snap={snap} close={close} />
           </LazyCard>
         );
+      case "agents":
+        return agents ? (
+          <LazyCard>
+            <cards.Agents agents={agents} onOpen={openAgent} />
+          </LazyCard>
+        ) : null;
       case "soundspace":
         return (
           <LazyCard>
