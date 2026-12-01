@@ -4,14 +4,17 @@
 --   * Team trial seats (33a): an automatic Team trial lets the workspace grow
 --     to 10 people. Its seat count starts at 3 and gains one per invite, up
 --     to 10 (billing_plan_state reports it). A paid Team keeps its paid seats.
---   * Members read only after a team plan ends (27b): when the owner once had
---     a Duo or Team subscription (trial or paid) and is now below Duo (Free or
---     Pro), every member except the owner gets view permissions only, through
---     perm_members_resolve, so every check that reads workspace_members.perms
---     (perm_user_has, perm_enforce_write, perm_ceiling_rank, the app's gates)
---     follows, and the email lane (module_member_permission) gives view. A
---     change of the owner's plan, or of the owner, re-resolves the members,
---     both ways. Workspaces whose owner never had Duo or Team are unchanged.
+--   * Members read only after a team plan ends (27b): profiles.team_plan_since
+--     records when a person's plan first reached Duo or Team (trial or paid;
+--     it never clears). When the owner has it and is now below Duo (Free or
+--     Pro), every member except the owner reads as a viewer: view permissions
+--     only and the role text 'viewer', through perm_members_resolve. So every
+--     check that reads workspace_members.perms or .role follows (perm_user_has,
+--     perm_enforce_write, perm_ceiling_rank, the ops, the app's gates), and the
+--     email lane (module_member_permission) gives view. The member's own role
+--     (role_id) is kept. A change of the owner's plan, or of the owner,
+--     re-resolves the members, both ways. Workspaces whose owner never had Duo
+--     or Team are unchanged.
 --   * billing_plan_state(workspace) is the read onboarding needs for its last
 --     line and the invite step: trial available / trialing / trial used /
 --     paying / founder, the plan, the trial's end, and for a workspace the
@@ -43,8 +46,37 @@ BEGIN
 END
 $do$;
 
+-- 0. When a person's plan first reached Duo or Team. Stamped from plan_tier
+--    (written only by recompute_entitlement), so a plan switched in place on
+--    the same subscription still counts. Server-only: clients have no column
+--    grant for it.
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS team_plan_since timestamptz;
+COMMENT ON COLUMN public.profiles.team_plan_since IS
+  'AO-S1: when this person''s plan first reached Duo or Team. Never cleared. Members of their workspaces read only while they are below Duo (call 27b).';
+
+CREATE OR REPLACE FUNCTION public.profiles__stamp_team_plan()
+RETURNS trigger
+LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.team_plan_since IS NOT NULL THEN
+    NEW.team_plan_since := OLD.team_plan_since;
+  ELSIF NEW.team_plan_since IS NULL AND NEW.plan_tier::text IN ('duo', 'team') THEN
+    NEW.team_plan_since := now();
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.profiles__stamp_team_plan() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.profiles__stamp_team_plan() TO service_role;
+
+DROP TRIGGER IF EXISTS profiles_stamp_team_plan ON public.profiles;
+CREATE TRIGGER profiles_stamp_team_plan
+  BEFORE INSERT OR UPDATE OF plan_tier, team_plan_since ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.profiles__stamp_team_plan();
+
 -- 1. The Stripe mirror, per person: matched the way recompute_entitlement
 --    matches (subscription metadata, the profile's customer, customer metadata).
+--    Only subscriptions that ever gave a plan (not an unfinished checkout).
 CREATE OR REPLACE FUNCTION public.plan__subscriptions_of(p_user uuid)
 RETURNS TABLE (o_status text, o_tier text, o_source text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, stripe AS $$
@@ -54,12 +86,14 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, stripe AS $$
     FROM stripe.subscriptions s
     LEFT JOIN stripe.prices pr
       ON pr.id = coalesce(s.items->'data'->0->'price'->>'id', s.items->'data'->0->'plan'->>'id')
-   WHERE s.metadata->>'supabase_user_id' = p_user::text
-      OR s.customer IN (SELECT p.stripe_customer_id FROM public.profiles p WHERE p.id = p_user)
-      OR s.customer IN (SELECT c.id FROM stripe.customers c WHERE c.metadata->>'supabase_user_id' = p_user::text)
+   WHERE s.status IN ('active', 'trialing', 'past_due', 'canceled', 'unpaid', 'paused')
+     AND (   s.metadata->>'supabase_user_id' = p_user::text
+          OR s.customer IN (SELECT p.stripe_customer_id FROM public.profiles p WHERE p.id = p_user)
+          OR s.customer IN (SELECT c.id FROM stripe.customers c WHERE c.metadata->>'supabase_user_id' = p_user::text))
 $$;
 
 -- 2. Members read only (27b): the owner had Duo or Team and is below Duo now.
+--    (Defined after plan__subscriptions_of, which the backfill below reads.)
 CREATE OR REPLACE FUNCTION public.plan__members_read_only(p_workspace_id uuid)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -69,9 +103,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
       JOIN public.profiles p ON p.id = w.owner_id
      WHERE w.id = p_workspace_id
        AND public.plan_tier_rank(coalesce(p.plan_tier::text, 'free')) < public.plan_tier_rank('duo')
-       AND EXISTS (SELECT 1 FROM public.plan__subscriptions_of(w.owner_id) s
-                    WHERE s.o_tier IN ('duo', 'team')))
+       AND p.team_plan_since IS NOT NULL)
 $$;
+
+-- Existing people whose plan is, or was, Duo or Team (as far as the mirror
+-- still shows it).
+UPDATE public.profiles p
+   SET team_plan_since = now()
+ WHERE p.team_plan_since IS NULL
+   AND (p.plan_tier::text IN ('duo', 'team')
+        OR EXISTS (SELECT 1 FROM public.plan__subscriptions_of(p.id) s WHERE s.o_tier IN ('duo', 'team')));
 
 REVOKE ALL ON FUNCTION public.plan__subscriptions_of(uuid), public.plan__members_read_only(uuid)
   FROM PUBLIC, anon, authenticated;
@@ -91,6 +132,7 @@ DECLARE
   v_is_owner boolean;
   v_role_changed boolean;
   v_added text[];
+  v_lapsed boolean;
 BEGIN
   -- Ownership comes only from workspaces.owner_id — never from the role text
   -- (a written 'owner' must not mint an unremovable super-admin).
@@ -118,17 +160,18 @@ BEGIN
     NEW.overrides := '{}'::jsonb;
   END IF;
 
+  -- AO-S1 (call 27b): after a Duo or Team plan ends unpaid, everyone but the
+  -- owner reads as a viewer until the owner picks Duo, Team or founders. The
+  -- role itself (role_id) is kept and comes back then.
+  v_lapsed := NOT v_is_owner AND public.plan__members_read_only(NEW.workspace_id);
   IF v_is_owner THEN
     NEW.role := 'owner';
+  ELSIF v_lapsed THEN
+    NEW.role := 'viewer';
   ELSE
     NEW.role := public.perm_role_tier(r);
   END IF;
-  -- AO-S1 (call 27b): after a Duo or Team plan ends unpaid, everyone but the
-  -- owner reads only, until the owner picks Duo, Team or founders.
-  NEW.perms := public.perm_resolve(
-    r.permissions,
-    r.read_only OR (NOT v_is_owner AND public.plan__members_read_only(NEW.workspace_id)),
-    NEW.overrides);
+  NEW.perms := public.perm_resolve(r.permissions, r.read_only OR v_lapsed, NEW.overrides);
   -- Keep the legacy lanes truthful for clients that still read them (desktop
   -- builds ≤ 1.0.9 gate their nav on these two columns).
   NEW.permissions_notes := CASE
@@ -365,11 +408,12 @@ BEGIN
   IF m.id IS NULL THEN RETURN 'none'; END IF;
 
   IF p_lane = 'email' THEN
-    IF m.role = 'viewer' THEN RETURN 'view'; END IF;
-    -- AO-S1 (27b): after a Duo or Team plan ends, members read only.
+    -- AO-S1 (27b): after a Duo or Team plan ends, members read only (their
+    -- role reads 'viewer' then, so this comes first: no more than they had).
     IF public.plan__members_read_only(p_workspace_id) THEN
       RETURN CASE WHEN lower(coalesce(m.permissions_email, 'edit')) = 'none' THEN 'none' ELSE 'view' END;
     END IF;
+    IF m.role = 'viewer' THEN RETURN 'view'; END IF;
     RETURN CASE lower(coalesce(m.permissions_email, 'edit'))
       WHEN 'none' THEN 'none' WHEN 'read' THEN 'view' WHEN 'view' THEN 'view' ELSE 'edit' END;
   END IF;

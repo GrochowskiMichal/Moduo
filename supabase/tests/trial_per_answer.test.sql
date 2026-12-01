@@ -8,13 +8,19 @@
 -- X is an outsider. Plans come from rows in the Stripe mirror, through the
 -- real sync trigger and recompute_entitlement.
 
-SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'P', 'K', 'L', 'X', 'T']) AS n;
+SELECT test.person(n) FROM unnest(ARRAY['O', 'M', 'P', 'K', 'L', 'X', 'T', 'S', 'N', 'I', 'J', 'Y', 'A']) AS n;
 INSERT INTO public.workspaces (id, owner_id, name) VALUES
   (test.id('W'), test.id('O'), 'Northwind Studio'),
-  (test.id('WK'), test.id('K'), 'Kept Free');
+  (test.id('WK'), test.id('K'), 'Kept Free'),
+  (test.id('WS'), test.id('S'), 'Switched in place'),
+  (test.id('WI'), test.id('I'), 'Unfinished checkout'),
+  (test.id('WY'), test.id('Y'), 'Paid Team');
 INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES
   (test.id('W'), test.id('M'), 'member'),
-  (test.id('WK'), test.id('L'), 'member')
+  (test.id('WK'), test.id('L'), 'member'),
+  (test.id('W'), test.id('A'), 'admin'),
+  (test.id('WS'), test.id('N'), 'member'),
+  (test.id('WI'), test.id('J'), 'member')
 ON CONFLICT (workspace_id, user_id) DO NOTHING;
 INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by) VALUES
   (test.id('KM'), test.id('W'), 'M agent', 'mdo_ao_s1', md5('db-test-ao-s1'), '{"contacts": "edit"}'::jsonb, test.id('M'));
@@ -43,6 +49,15 @@ $$;
 CREATE FUNCTION test.set_status(p_id text, p_status text) RETURNS void LANGUAGE sql AS $$
   UPDATE stripe.subscriptions SET _raw_data = jsonb_set(_raw_data, '{status}', to_jsonb(p_status))
    WHERE id = p_id
+$$;
+CREATE FUNCTION test.set_price(p_id text, p_tier text) RETURNS void LANGUAGE sql AS $$
+  UPDATE stripe.subscriptions
+     SET _raw_data = jsonb_set(_raw_data, '{items,data,0,price,id}', to_jsonb('price_db_test_' || p_tier))
+   WHERE id = p_id
+$$;
+CREATE FUNCTION test.writes(p_ws text, p_who text) RETURNS boolean LANGUAGE sql AS $$
+  SELECT 'contacts.create' = ANY (perms) FROM public.workspace_members
+   WHERE workspace_id = test.id(p_ws) AND user_id = test.id(p_who)
 $$;
 CREATE FUNCTION test.invite(p_email text) RETURNS text LANGUAGE sql AS $$
   SELECT test.as_user('O', format($q$INSERT INTO public.workspace_invites (workspace_id, created_by, email, role)
@@ -85,9 +100,9 @@ BEGIN
   r := test.invite('db-test-q@example.com');
   PERFORM test.ok(r = 'ok 1', 'and a fourth', r);
   s := test.state('M', 'W');
-  PERFORM test.ok((s->'workspace'->>'seats_used')::int = 4 AND (s->'workspace'->>'trial_seats')::int = 4,
-    'the fourth person''s invite adds a seat', s::text);
-  FOR i IN 1..6 LOOP
+  PERFORM test.ok((s->'workspace'->>'seats_used')::int = 5 AND (s->'workspace'->>'trial_seats')::int = 5,
+    'each invite past 3 people adds a seat (O, M, A and two invites)', s::text);
+  FOR i IN 1..5 LOOP
     r := test.invite('db-test-more' || i || '@example.com');
   END LOOP;
   s := test.state('O', 'W');
@@ -96,7 +111,7 @@ BEGIN
   r := test.invite('db-test-eleventh@example.com');
   PERFORM test.ok(r LIKE '42501%', 'an 11th invite is refused', r);
   -- Free up one seat for the late joiner below to stay within 10.
-  DELETE FROM public.workspace_invites WHERE workspace_id = test.id('W') AND email = 'db-test-more6@example.com';
+  DELETE FROM public.workspace_invites WHERE workspace_id = test.id('W') AND email = 'db-test-more5@example.com';
 
   -- A paid Team keeps its paid seats (unchanged): the trial's 10 is only for start-trial's trial.
   PERFORM test.ok(public.workspace_seat_cap(test.id('O')) = 10, 'server code reads the trial''s cap');
@@ -111,6 +126,11 @@ BEGIN
     'and the member still reads');
   r := test.add_contact('M', 'After the trial');
   PERFORM test.ok(r = 'P0001 You don''t have edit access to Contacts in this workspace.', 'a member can''t add a contact after the trial', r);
+  PERFORM test.ok((SELECT m.role = 'viewer' AND r.system_key = 'admin'
+                      FROM public.workspace_members m JOIN public.workspace_roles r ON r.id = m.role_id
+                     WHERE m.workspace_id = test.id('W') AND m.user_id = test.id('A')),
+    'an admin reads as a viewer after the trial, and keeps the admin role underneath');
+  PERFORM test.ok(NOT test.writes('W', 'A'), 'and has view permissions only');
   r := test.as_user('O', format($q$SELECT public.contacts_op_create(%L, 'Owner after the trial')$q$, test.id('W')));
   PERFORM test.ok(r = 'ok 1', 'the owner still writes', r);
   r := test.as_key('KM', format($q$SELECT public.contacts_op_create(%L, 'Agent')$q$, test.id('W')));
@@ -146,6 +166,10 @@ BEGIN
   PERFORM test.ok(r = 'ok 1', 'the member writes again', r);
   PERFORM test.ok((SELECT 'contacts.create' = ANY (perms) FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('P')),
     'and so does the late joiner');
+  PERFORM test.ok((SELECT role FROM public.workspace_members
+                     WHERE workspace_id = test.id('W') AND user_id = test.id('A')) = 'admin'
+                AND test.writes('W', 'A'),
+    'the admin is an admin again on Duo');
   s := test.state('O', 'W');
   PERFORM test.ok(s->>'state' = 'paying' AND s->>'plan' = 'duo', 'a paid Duo reads as paying', s::text);
 
@@ -190,6 +214,40 @@ BEGIN
   PERFORM test.ok((SELECT NOT ('contacts.create' = ANY (perms)) FROM public.workspace_members
                     WHERE workspace_id = test.id('W') AND user_id = test.id('O')),
     'when T''s Team ends, the outgoing owner reads only like any member');
+
+  -- A Team trial switched to Pro in place (create-checkout-session updates the
+  -- subscription's price): the Team still counts once it was on Team.
+  PERFORM test.sub('sub_db_test_s_trial', 'S', 'team', 'trialing', 'auto_trial', 3);
+  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.profiles WHERE id = test.id('S')),
+    'reaching Team stamps team_plan_since');
+  PERFORM test.ok(test.writes('WS', 'N'), 'a member writes during the Team trial');
+  PERFORM test.set_price('sub_db_test_s_trial', 'pro');
+  PERFORM test.ok((SELECT plan_tier::text FROM public.profiles WHERE id = test.id('S')) = 'pro',
+    'the trial is switched to Pro in place');
+  PERFORM test.ok(NOT test.writes('WS', 'N'), 'members read only once the plan is below Duo');
+  PERFORM test.set_status('sub_db_test_s_trial', 'canceled');
+  PERFORM test.ok(NOT test.writes('WS', 'N'), 'and still after the switched trial ends');
+  r := test.as_op('S', format($q$UPDATE public.profiles SET team_plan_since = NULL WHERE id = %L$q$, test.id('S')));
+  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.profiles WHERE id = test.id('S')),
+    'team_plan_since never clears', r);
+  r := test.as_user('S', format($q$UPDATE public.profiles SET team_plan_since = NULL WHERE id = %L$q$, test.id('S')));
+  PERFORM test.ok(r NOT LIKE 'ok 1', 'a person can''t write team_plan_since', r);
+
+  -- A checkout that never finished doesn't count as Duo or Team, or as a used trial.
+  PERFORM test.sub('sub_db_test_i_incomplete', 'I', 'team', 'incomplete_expired', NULL, 3);
+  PERFORM test.ok(test.writes('WI', 'J'), 'an unfinished Team checkout doesn''t make members read only');
+  s := test.state('I', 'WI');
+  PERFORM test.ok((s->'workspace'->>'read_only')::boolean = false, 'nor tells them they read only', s::text);
+  PERFORM test.ok(s->>'state' = 'trial_used',
+    'it does use the one trial per person, as start-trial counts it', s::text);
+
+  -- A paid Team keeps its paid seats; so does a checkout trial (not start-trial's).
+  PERFORM test.sub('sub_db_test_y_team', 'Y', 'team', 'active', NULL, 5);
+  PERFORM test.ok(public.workspace_seat_cap(test.id('Y')) = 5, 'a paid Team with 5 seats caps at 5');
+  PERFORM test.set_status('sub_db_test_y_team', 'trialing');
+  PERFORM test.ok(public.workspace_seat_cap(test.id('Y')) = 5, 'a checkout Team trial keeps its 5 seats');
+  s := test.state('Y', 'WY');
+  PERFORM test.ok(s->'workspace'->'trial_seats' = 'null'::jsonb, 'and has no start-trial seat count', s::text);
 
   -- Founders: no limit and their own state.
   UPDATE public.profiles SET plan_tier = 'founder' WHERE id = test.id('K');

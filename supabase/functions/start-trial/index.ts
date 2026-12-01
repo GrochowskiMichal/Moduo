@@ -35,9 +35,9 @@ import { APP_TOKEN_REFUSAL } from "../_shared/app-token.ts";
 import { withAppCors } from "../_shared/cors.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 import {
+  answerBeforeStripe,
   isIdempotencyConflict,
   type ListedSubscription,
-  stateFromProfile,
   stateFromSubscriptions,
   type TrialAnswer,
   trialIdempotencyKey,
@@ -139,12 +139,8 @@ Deno.serve(withAppCors(BILLING_CORS, async (req: Request) => {
       .select("plan_tier, subscription_status, current_period_end")
       .eq("id", user.id)
       .single<Profile>();
-    if (me?.plan_tier === "founder") {
-      return json({ started: false, reason: "founder", ...stateFromProfile(me) } satisfies TrialAnswer);
-    }
-    if (!(await ownsWorkspace(supabase, user.id))) {
-      return json({ started: false, reason: "no_workspace", ...stateFromProfile(me) } satisfies TrialAnswer);
-    }
+    const early = answerBeforeStripe(me, await ownsWorkspace(supabase, user.id));
+    if (early) return json(early);
 
     const customerId = await getOrCreateCustomer(stripe, supabase, user);
     const existing = await listSubscriptions(customerId);

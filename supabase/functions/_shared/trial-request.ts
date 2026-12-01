@@ -88,6 +88,20 @@ export function stateFromProfile(profile: {
   return { state: "trial_available", plan: "free", trial_ends_at: null };
 }
 
+/**
+ * The answer before Stripe is asked, or null to go on: a founder starts
+ * nothing, and neither does a person who owns no live workspace (a joiner,
+ * call 26a: their trial starts with a workspace of their own).
+ */
+export function answerBeforeStripe(
+  profile: Parameters<typeof stateFromProfile>[0],
+  ownsWorkspace: boolean,
+): TrialAnswer | null {
+  if (profile?.plan_tier === "founder") return { started: false, reason: "founder", ...stateFromProfile(profile) };
+  if (!ownsWorkspace) return { started: false, reason: "no_workspace", ...stateFromProfile(profile) };
+  return null;
+}
+
 /** A subscription as start-trial reads it from Stripe's list. */
 export interface ListedSubscription {
   status: string;

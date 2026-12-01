@@ -4,6 +4,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import { MADE_FOR_ANSWERS, TEAM_TRIAL_SEATS } from "./contracts/vocabularies.ts";
 import {
+  answerBeforeStripe,
   isIdempotencyConflict,
   stateFromProfile,
   stateFromSubscriptions,
@@ -108,5 +109,30 @@ describe("stateFromSubscriptions (one trial per person, ever)", () => {
       state: "paying",
       plan: "team",
     });
+  });
+});
+
+describe("answerBeforeStripe (who starts nothing)", () => {
+  const fresh = { plan_tier: "free", subscription_status: "inactive", current_period_end: null };
+
+  it("a joiner with no workspace of their own starts nothing (call 26a)", () => {
+    expect(answerBeforeStripe(fresh, false)).toEqual({
+      started: false,
+      reason: "no_workspace",
+      state: "trial_available",
+      plan: "free",
+      trial_ends_at: null,
+    });
+  });
+
+  it("a founder starts nothing, with or without a workspace", () => {
+    const founder = { plan_tier: "founder", subscription_status: "active", current_period_end: null };
+    expect(answerBeforeStripe(founder, true)).toMatchObject({ started: false, reason: "founder", state: "founder" });
+    expect(answerBeforeStripe(founder, false)).toMatchObject({ reason: "founder" });
+  });
+
+  it("a person who owns a workspace goes on to Stripe", () => {
+    expect(answerBeforeStripe(fresh, true)).toBeNull();
+    expect(answerBeforeStripe(null, true)).toBeNull();
   });
 });
