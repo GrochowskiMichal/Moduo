@@ -384,12 +384,16 @@ function ConsentForm({
         ]);
         return { id, di: myActiveDi(dis, userId ?? null), chatOff: chat === false };
       }),
-    ).then((found) => {
-      if (!live) return;
-      setMyDis(Object.fromEntries(found.filter((f) => f.di).map((f) => [f.id, f.di!])));
-      setChatOff(found.filter((f) => f.chatOff).map((f) => f.id));
-      setReadsDone(true);
-    });
+    )
+      .then((found) => {
+        if (!live) return;
+        setMyDis(Object.fromEntries(found.filter((f) => f.di).map((f) => [f.id, f.di!])));
+        setChatOff(found.filter((f) => f.chatOff).map((f) => f.id));
+      })
+      .catch((err: unknown) => console.warn("[oauth-consent] workspace reads", err))
+      .finally(() => {
+        if (live) setReadsDone(true);
+      });
     return () => {
       live = false;
     };

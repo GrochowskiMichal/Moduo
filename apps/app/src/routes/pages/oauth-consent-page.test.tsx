@@ -605,6 +605,22 @@ describe("binding the connection to my D.I. (ANW-3)", () => {
     expect(sent().includePrivateChat).toBe(true);
   });
 
+  it("keeps Allow off until my D.I. is read, so an early click can't unbind", async () => {
+    let answer: (dis: unknown[]) => void = () => {};
+    anw.listDis.mockReturnValue(new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    render(<OAuthConsentPage />);
+    expect((await allow()).hasAttribute("disabled")).toBe(true);
+    answer([di()]);
+    await screen.findByRole("radio", { name: "D.I. Mike" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Allow" }).hasAttribute("disabled")).toBe(false),
+    );
+    await user.click(screen.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+    expect(sent().workspaces[0].diId).toBe("di-1");
+  });
+
   it("acts as me when I choose Me: no binding is sent", async () => {
     const user = userEvent.setup();
     render(<OAuthConsentPage />);
