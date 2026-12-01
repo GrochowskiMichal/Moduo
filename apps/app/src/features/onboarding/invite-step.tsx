@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import {
   AuthCard,
@@ -8,18 +8,21 @@ import {
 } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useMoreBelowRef } from "@/components/ui/menu-scroll";
 
 import { alreadyInLine, INVITE_COPY, inviteDescription, seatsLine, sendInvitesLabel } from "./copy";
 import type { InviteRoom } from "./flow";
 import {
+  addressKey,
   checkRows,
   editRow,
   filledRows,
   type InviteRow,
-  newRow,
   pasteRows,
+  sendableCount,
   splitPaste,
   tidyRows,
+  withEmptyRow,
 } from "./invite-rows";
 import { StepBar } from "./step-bar";
 
@@ -64,17 +67,21 @@ export function InviteStep({
   onSend,
   onLater,
 }: Props) {
-  const [rows, setRows] = useState<InviteRow[]>(() => [newRow()]);
+  // No room at all (a plan of one): no row, only the seats line and Later.
+  const [rows, setRows] = useState<InviteRow[]>(() => withEmptyRow([], room.free));
+  // Invites that went from this step take seats: the room shrinks by them.
+  const [sentCount, setSentCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const inputs = useRef(new Map<string, HTMLInputElement>());
-  const list = useRef<HTMLDivElement>(null);
-  const [moreBelow, setMoreBelow] = useState(false);
+  // The list fades at its foot while more rows wait below (the menus' mask).
+  const list = useMoreBelowRef<HTMLDivElement>();
   const titleId = useId();
 
-  const free = room.free;
+  const free = room.free === null ? null : Math.max(0, room.free - sentCount);
   const filled = filledRows(rows);
+  const sendable = sendableCount(rows, known);
   const full = free !== null && filled.length >= free;
   const alreadyIn = alreadyInLine(workspaceName);
 
@@ -84,17 +91,6 @@ export function InviteStep({
     inputs.current.get(focusId)?.focus();
     setFocusId(null);
   }, [focusId]);
-
-  // The list fades at its foot while more rows wait below (the menus' mask).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when the rows change
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (!box) return;
-    const measure = () => setMoreBelow(box.scrollTop + box.clientHeight < box.scrollHeight - 1);
-    measure();
-    box.addEventListener("scroll", measure, { passive: true });
-    return () => box.removeEventListener("scroll", measure);
-  }, [rows]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -109,16 +105,23 @@ export function InviteStep({
     if (checked.toSend.length === 0) return;
     sending.current = true;
     setBusy(true);
-    const results = await onSend(checked.toSend);
-    sending.current = false;
-    setBusy(false);
+    let results: SendResults = {};
+    try {
+      results = await onSend(checked.toSend);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+    const went = checked.toSend.filter((row) => results[row.id] === null).length;
+    const roomNow = free === null ? null : Math.max(0, free - went);
+    setSentCount((count) => count + went);
     // Sent rows leave the list; a refused one keeps its address and the reason.
     const kept = checked.rows
       .filter((row) => results[row.id] === undefined || results[row.id] !== null)
       .map((row) =>
         results[row.id] === undefined ? row : { ...row, error: results[row.id] ?? null },
       );
-    const next = tidyRows(kept, free);
+    const next = tidyRows(kept, roomNow);
     setRows(next);
     const refused = next.find((row) => row.error && row.error !== alreadyIn);
     if (refused) setFocusId(refused.id);
@@ -137,7 +140,6 @@ export function InviteStep({
           <div
             ref={list}
             data-slot="invite-rows"
-            data-more-below={moreBelow || undefined}
             className="-m-(--invite-rows-pad) flex max-h-(--invite-rows-max-h) flex-col gap-3 overflow-y-auto p-(--invite-rows-pad) no-scrollbar"
           >
             {rows.map((row, i) => {
@@ -170,6 +172,11 @@ export function InviteStep({
                     }
                     onBlur={() => {
                       if (empty && !isLast) setRows((now) => tidyRows(now, free));
+                      // An address already in says so as soon as it's left, not only on Send.
+                      else if (!empty && known.has(addressKey(row.value)))
+                        setRows((now) =>
+                          now.map((r) => (r.id === row.id ? { ...r, error: alreadyIn } : r)),
+                        );
                     }}
                     onPaste={(event) => {
                       const addresses = splitPaste(event.clipboardData.getData("text"));
@@ -201,12 +208,8 @@ export function InviteStep({
               {seatsLine(room.limit, room.teamTrial)}
             </p>
           ) : null}
-          <Button
-            type="submit"
-            disabled={filled.length === 0 || busy}
-            aria-busy={busy || undefined}
-          >
-            {sendInvitesLabel(filled.length)}
+          <Button type="submit" disabled={sendable === 0 || busy} aria-busy={busy || undefined}>
+            {sendInvitesLabel(sendable)}
           </Button>
         </AuthCardBody>
       </form>

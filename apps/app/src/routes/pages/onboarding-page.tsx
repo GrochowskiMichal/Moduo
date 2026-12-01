@@ -45,10 +45,35 @@ type OwnWorkspace = { id: string; name: string };
 function ownWorkspace(rows: unknown[], userId: string | null): OwnWorkspace | null {
   for (const row of rows as Array<{ id?: unknown; name?: unknown; owner_id?: unknown }>) {
     if (typeof row?.id !== "string" || typeof row.name !== "string") continue;
-    if (row.owner_id === undefined || row.owner_id === userId)
-      return { id: row.id, name: row.name };
+    if (row.owner_id === userId) return { id: row.id, name: row.name };
   }
   return null;
+}
+
+/**
+ * O3 is the last step for just me (O5), and for a person with no workspace
+ * of their own to invite to.
+ */
+function runEnds(madeFor: MadeFor, workspace: OwnWorkspace | null): boolean {
+  return runIsLast(madeFor) || !workspace;
+}
+
+/** Addresses with an invite pending in the workspace; none when the read fails. */
+async function pendingInvites(
+  runtime: { workspace: { listInvites(workspaceId: string): Promise<unknown[]> } },
+  workspaceId: string,
+): Promise<string[]> {
+  try {
+    const rows = (await runtime.workspace.listInvites(workspaceId)) as Array<{
+      email?: unknown;
+      status?: unknown;
+    }>;
+    return rows
+      .filter((row) => row.status === "pending" && typeof row.email === "string")
+      .map((row) => (row.email as string).trim().toLowerCase());
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -92,6 +117,9 @@ export function OnboardingPage() {
   const [workspace, setWorkspace] = useState<OwnWorkspace | null>(null);
   const [room, setRoom] = useState<InviteRoom>({ free: null, limit: null, teamTrial: false });
   const [plan, setPlan] = useState<PlanStateAnswer | null>(null);
+  // Addresses already in the workspace: the person's own, and invites pending
+  // from an earlier visit (a reload reuses the workspace).
+  const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Latch, not the `busy` closure: a double-fire would race workspace.list() and
@@ -204,10 +232,20 @@ export function OnboardingPage() {
     const answer = trialAsked.current
       ? await Promise.race([trialAsked.current, wait(TRIAL_WAIT_MS).then(() => trial)])
       : trial;
-    const read = runtime ? await readPlanState(runtime, workspace.id) : null;
+    // Bounded like the trial: a hung read still opens Invite, with the server's seat check.
+    const [read, pending] = runtime
+      ? await Promise.all([
+          Promise.race([
+            readPlanState(runtime, workspace.id),
+            wait(TRIAL_WAIT_MS).then(() => null),
+          ]),
+          pendingInvites(runtime, workspace.id),
+        ])
+      : [null, []];
     if (!live.current) return;
     setPlan(read);
-    setRoom(inviteRoom(read));
+    setRoom(inviteRoom(read, answer));
+    setKnown(new Set([...(userEmail ? [userEmail.trim().toLowerCase()] : []), ...pending]));
     setStage(inviteStep(madeFor, answer, read) === "needs-plan" ? "needs-plan" : "invite");
     setBusy(false);
     submitting.current = false;
@@ -282,7 +320,7 @@ export function OnboardingPage() {
           step={4}
           count={stepCount(madeFor)}
           room={room}
-          known={new Set(userEmail ? [userEmail.trim().toLowerCase()] : [])}
+          known={known}
           trialLine={trialLine(trial ?? planAsTrial(plan))}
           onSend={send}
           onLater={done}
@@ -305,13 +343,13 @@ export function OnboardingPage() {
     );
   }
 
-  const last = runIsLast(madeFor);
+  const last = runEnds(madeFor, workspace);
   return (
     <AuthScreen>
       <RunStep
         madeFor={madeFor}
         step={3}
-        count={stepCount(madeFor)}
+        count={last ? 3 : stepCount(madeFor)}
         last={last}
         trialLine={last ? trialLine(trial) : null}
         busy={busy}

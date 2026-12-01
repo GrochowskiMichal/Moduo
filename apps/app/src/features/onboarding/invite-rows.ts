@@ -35,7 +35,7 @@ export function filledRows(rows: InviteRow[]): InviteRow[] {
 /**
  * The addresses in a pasted text. Commas, semicolons, spaces and line breaks
  * separate them; a list copied from mail ("Anna <anna@x.com>") keeps only the
- * parts with an @. Null when the paste is one value, so it types as usual.
+ * parts with an @. Null when the paste is one plain value, so it types as usual.
  */
 export function splitPaste(text: string): string[] | null {
   const parts = text
@@ -45,7 +45,10 @@ export function splitPaste(text: string): string[] | null {
   const addresses = parts.some((part) => part.includes("@"))
     ? parts.filter((part) => part.includes("@"))
     : parts;
-  return addresses.length > 1 ? addresses : null;
+  if (addresses.length > 1) return addresses;
+  // "Anna <anna@x.com>" pastes as the address alone.
+  const only = addresses[0];
+  return only && only !== text.trim() && only.includes("@") ? [only] : null;
 }
 
 /**
@@ -114,6 +117,16 @@ export function pasteRows(
     free === null ? Infinity : Math.max(0, free - filledRows([...head, ...after]).length);
   const added = fresh.slice(0, room).map((address) => newRow(address));
   return withEmptyRow([...head, ...added, ...after], free);
+}
+
+/** How many rows a Send would send: filled, not already in, each address once. */
+export function sendableCount(rows: InviteRow[], known: ReadonlySet<string>): number {
+  const keys = new Set(
+    filledRows(rows)
+      .map((row) => addressKey(row.value))
+      .filter((key) => !known.has(key)),
+  );
+  return keys.size;
 }
 
 /**

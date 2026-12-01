@@ -15,7 +15,7 @@ const SERVER_LINES = [/^You've sent \d+ invites today\./];
 /** A refused insert's line: the seats (RLS is the seat cap here), a bad address, or try again. */
 export function refusalLine(err: unknown, seatsFull: string | null): string {
   const message = err instanceof Error ? err.message : String(err ?? "");
-  if (/row-level security/i.test(message)) return seatsFull ?? INVITE_COPY.notSent;
+  if (/row-level security/i.test(message)) return seatsFull ?? INVITE_COPY.noSeats;
   if (/^Enter an email address/.test(message)) return INVITE_COPY.invalid;
   if (SERVER_LINES.some((line) => line.test(message))) return message;
   return INVITE_COPY.notSent;

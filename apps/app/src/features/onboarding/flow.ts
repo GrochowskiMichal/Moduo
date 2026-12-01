@@ -18,8 +18,7 @@ const DAY_MS = 86_400_000;
  * O6 when the trial is used: four.
  */
 export function stepCount(madeFor: MadeFor | null): number {
-  if (!madeFor || madeFor !== "solo") return 4;
-  return 3;
+  return madeFor === "solo" ? 3 : 4;
 }
 
 /** What you'll run is the last step (O5's "Start using Moduo") when the bar counts three. */
@@ -68,9 +67,22 @@ export type InviteRoom = {
   teamTrial: boolean;
 };
 
-export function inviteRoom(plan: PlanStateAnswer | null): InviteRoom {
+const UNKNOWN_ROOM: InviteRoom = { free: null, limit: null, teamTrial: false };
+
+/**
+ * The room the plan read gives. When start-trial says a trial is running on
+ * another plan than the read's owner plan, the read is behind (the trial
+ * reaches the profile through the Stripe sync a moment later): the room is
+ * unknown, and the server's seat check decides.
+ */
+export function inviteRoom(
+  plan: PlanStateAnswer | null,
+  trial: TrialAnswer | null = null,
+): InviteRoom {
   const seats = plan?.workspace;
-  if (!seats || seats.seat_limit === null) return { free: null, limit: null, teamTrial: false };
+  if (!seats || seats.seat_limit === null) return UNKNOWN_ROOM;
+  const trialRunning = trial !== null && (trial.started || trial.state === "trialing");
+  if (trialRunning && trial.plan !== seats.owner_plan) return UNKNOWN_ROOM;
   return {
     free: Math.max(0, seats.seat_limit - seats.seats_used),
     limit: seats.seat_limit,

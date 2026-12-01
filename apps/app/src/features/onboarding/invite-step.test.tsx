@@ -123,9 +123,9 @@ describe("rows grow, paste splits, count", () => {
     expect(screen.getByRole("button", { name: "Send 7 invites" })).toBeTruthy();
   });
 
-  it("a paste of one address types as usual", () => {
+  it("a paste of one address types as usual; a named one keeps the address", () => {
     expect(splitPaste("anna@becker.studio")).toBeNull();
-    expect(splitPaste("Anna Nowak <anna@becker.studio>")).toBeNull();
+    expect(splitPaste("Anna Nowak <anna@becker.studio>")).toEqual(["anna@becker.studio"]);
     expect(splitPaste('"Anna" <anna@x.co>, Marek <marek@x.co>')).toEqual([
       "anna@x.co",
       "marek@x.co",
@@ -166,7 +166,8 @@ describe("rows grow, paste splits, count", () => {
     const { sent } = setup();
     paste(0, "anna@becker.studio marek@becker.studio");
     type(2, "ANNA@becker.studio");
-    fireEvent.click(screen.getByRole("button", { name: "Send 3 invites" }));
+    // The count is of addresses, so the repeat doesn't add one.
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 invites" }));
     await flush();
     expect(sent).toEqual([["anna@becker.studio", "marek@becker.studio"]]);
   });
@@ -188,8 +189,10 @@ describe("the spec's edge cases", () => {
   it("an address already in the workspace says so and isn't sent; the rest go", async () => {
     const { sent } = setup();
     type(0, "tom@becker.studio");
+    fireEvent.blur(rows()[0]);
+    expect(screen.getByText("Already in Becker Studio")).toBeTruthy();
     type(1, "anna@becker.studio");
-    fireEvent.click(screen.getByRole("button", { name: "Send 2 invites" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
     await flush();
     expect(sent).toEqual([["anna@becker.studio"]]);
     expect(screen.getByText("Already in Becker Studio")).toBeTruthy();
@@ -288,5 +291,76 @@ describe("the server's seats and refusals", () => {
     expect(refusalLine(new Error("fetch failed"), seats)).toBe(
       "We couldn't send this invite. Try again.",
     );
+  });
+});
+
+describe("seats from the review", () => {
+  it("no room at all: no row, the seats line, Send off, Later", () => {
+    setup({ room: { free: 0, limit: 1, teamTrial: false } });
+    expect(screen.queryAllByRole("textbox", { name: "Email address" })).toHaveLength(0);
+    expect(screen.getByText("Your plan covers 1 person")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Send invites" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Later" })).toBeTruthy();
+  });
+
+  it("invites that went take seats: the room shrinks after a partial send", async () => {
+    // 3 free seats; 2 go, 1 is refused, so 1 seat is left: the refused row fills it.
+    setup({
+      room: { free: 3, limit: 10, teamTrial: true },
+      onSend: async (sending) =>
+        Object.fromEntries(
+          sending.map((row) => [
+            row.id,
+            row.value.startsWith("c@") ? "We couldn't send this invite. Try again." : null,
+          ]),
+        ),
+    });
+    paste(0, "a@x.co b@x.co c@x.co");
+    fireEvent.click(screen.getByRole("button", { name: "Send 3 invites" }));
+    await flush();
+    expect(values()).toEqual(["c@x.co"]);
+    expect(screen.getByText("The trial covers 10 people")).toBeTruthy();
+  });
+
+  it("the count leaves out an address already in, and Send is off when that's all", () => {
+    setup();
+    type(0, "tom@becker.studio");
+    expect(
+      (screen.getByRole("button", { name: "Send invites" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    type(1, "anna@becker.studio");
+    type(2, "marek@becker.studio");
+    expect(screen.getByRole("button", { name: "Send 2 invites" })).toBeTruthy();
+  });
+
+  it("a seat refusal with no known limit says the seats are full, not try again", () => {
+    expect(refusalLine(new Error("new row violates row-level security policy"), null)).toBe(
+      "There are no seats left on this plan.",
+    );
+  });
+
+  it("a trial the plan read hasn't caught up with leaves the room unknown", () => {
+    const read = parsePlanState({
+      state: "trialing",
+      plan: "free",
+      trial_ends_at: null,
+      workspace: {
+        owner_plan: "free",
+        seats_used: 1,
+        seat_limit: 1,
+        trial_seats: null,
+        read_only: false,
+      },
+    });
+    const started = {
+      started: true,
+      state: "trialing" as const,
+      plan: "team",
+      trial_ends_at: null,
+    };
+    expect(inviteRoom(read, started)).toEqual({ free: null, limit: null, teamTrial: false });
+    expect(inviteRoom(read, null)).toEqual({ free: 0, limit: 1, teamTrial: false });
   });
 });

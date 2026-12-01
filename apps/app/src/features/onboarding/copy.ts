@@ -140,6 +140,8 @@ export const INVITE_COPY = {
   invalid: "Check this address",
   /** Agent's choice: the rows' accessible name. */
   rowLabel: "Email address",
+  /** Agent's choice: the server's seat check refused it and the limit isn't known. */
+  noSeats: "There are no seats left on this plan.",
   /** Agent's choice: the server refused this one; the row stays to try again. */
   notSent: "We couldn't send this invite. Try again.",
 } as const;

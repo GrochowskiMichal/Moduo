@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { TrialAnswer } from "../billing/checkout";
 
 const h = rs.hoisted(() => {
+  const ME = "00000000-0000-4000-8000-0000000000a5";
   const state = {
     navigate: [] as Array<{ to: string }>,
     trialCalls: [] as Array<{ token: string | null; madeFor: string | undefined }>,
@@ -22,7 +23,8 @@ const h = rs.hoisted(() => {
     inviteFails: new Set<string>(),
     /** When set, start-trial answers only once this settles (a slow server). */
     trialGate: null as Promise<void> | null,
-    workspaces: [] as Array<{ id: string; name: string }>,
+    workspaces: [] as Array<{ id: string; name: string; owner_id?: string }>,
+    pendingInvites: [] as Array<{ email: string; status: string }>,
     created: [] as string[],
     createFails: 0,
     auth: null as unknown,
@@ -39,9 +41,10 @@ const h = rs.hoisted(() => {
           throw new Error("insert failed");
         }
         state.created.push(name);
-        state.workspaces.push({ id: `ws-${state.created.length}`, name });
+        state.workspaces.push({ id: `ws-${state.created.length}`, name, owner_id: ME });
         return state.workspaces.at(-1);
       },
+      listInvites: async () => state.pendingInvites,
       issueInvite: async (workspaceId: string, email: string, role: string) => {
         if (state.inviteFails.has(email)) throw new Error("insert failed");
         state.invites.push({ workspaceId, email, role });
@@ -55,7 +58,7 @@ const h = rs.hoisted(() => {
     loading: false,
     runtime,
     userEmail: "tom@becker.studio",
-    userId: "00000000-0000-4000-8000-0000000000a5",
+    userId: ME,
   };
   return state;
 });
@@ -90,6 +93,8 @@ import { OnboardingPage } from "@/routes/pages/onboarding-page";
 
 import { stepCount, trialLine } from "./flow";
 
+const ME_ID = "00000000-0000-4000-8000-0000000000a5";
+
 const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 function answer(over: Partial<TrialAnswer>): TrialAnswer {
@@ -119,6 +124,7 @@ beforeEach(() => {
   h.planReads = [];
   h.invites = [];
   h.inviteFails = new Set();
+  h.pendingInvites = [];
 });
 afterEach(cleanup);
 
@@ -544,10 +550,100 @@ describe("Invite on the page (AC13)", () => {
     fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
       target: { value: "Tom@Becker.studio" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
-    await flush();
+    fireEvent.blur(screen.getAllByRole("textbox", { name: "Email address" })[0]);
     expect(screen.getByText("Already in Becker Studio")).toBeTruthy();
+    const send = screen.getByRole("button", { name: "Send invites" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.submit(send.closest("form") as HTMLFormElement);
+    await flush();
     expect(h.invites).toEqual([]);
     expect(h.navigate).toEqual([]);
+  });
+});
+
+describe("AO-6 review cases", () => {
+  it("a team trial the plan read hasn't caught up with leaves the room to the server", async () => {
+    // start-trial says Team started; the read still sees a Free owner with one seat.
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = {
+      ...seats({ owner_plan: "free", seat_limit: 1, trial_seats: null }),
+      state: "trialing",
+    };
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    expect(screen.getAllByRole("textbox", { name: "Email address" })).toHaveLength(1);
+    expect(document.querySelector('[data-slot="seats-line"]')).toBeNull();
+  });
+
+  it("a slow start-trial that answers trial_used after O2's wait still leads to O6", async () => {
+    let answerNow = () => {};
+    h.trialGate = new Promise((resolve) => {
+      answerNow = resolve;
+    });
+    h.trialAnswer = answer({ state: "trial_used", reason: "already_had_subscription" });
+    await throughYou();
+    rs.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("radio", { name: /^A team/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      await act(async () => {
+        await rs.advanceTimersByTimeAsync(3100);
+      });
+    } finally {
+      rs.useRealTimers();
+    }
+    expect(screen.getByRole("heading", { name: "What will you run in Moduo?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^A software team/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await act(async () => {
+      answerNow();
+    });
+    await flush();
+    expect(screen.getByRole("heading", { name: "Inviting needs Duo or Team" })).toBeTruthy();
+  });
+
+  it("with no workspace of their own, a team ends on O3 as its last step", async () => {
+    h.workspaces = [{ id: "ws-other", name: "Someone else's", owner_id: "someone-else" }];
+    await throughYou();
+    await throughWho("A team");
+    expect(screen.getByText("Step 3 of 3")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^A software team/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Start using Moduo" }));
+    await flush();
+    expect(h.navigate).toEqual([{ to: "/", replace: true }]);
+    expect(h.planReads).toEqual([]);
+  });
+
+  it("an address with an invite pending from an earlier visit isn't sent again", async () => {
+    h.workspaces = [{ id: "ws-0", name: "Becker Studio", owner_id: ME_ID }];
+    h.pendingInvites = [{ email: "anna@becker.studio", status: "pending" }];
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = seats();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
+      target: { value: "anna@becker.studio" },
+    });
+    const send = screen.getByRole("button", { name: "Send invites" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    expect(h.invites).toEqual([]);
+  });
+
+  it("a double Send sends each address once", async () => {
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = seats();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
+      target: { value: "anna@becker.studio" },
+    });
+    const send = screen.getByRole("button", { name: "Send invites" });
+    fireEvent.submit(send.closest("form") as HTMLFormElement);
+    fireEvent.submit(send.closest("form") as HTMLFormElement);
+    await flush();
+    expect(h.invites.map((invite) => invite.email)).toEqual(["anna@becker.studio"]);
   });
 });
