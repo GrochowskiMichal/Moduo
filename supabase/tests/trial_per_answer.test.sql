@@ -228,11 +228,21 @@ BEGIN
     PERFORM test.ok(NOT test.writes('W', 'M'), 'and without it they read only again');
   END IF;
 
+  -- The workspace keeps its history across a hand-off: T (whose Team ended)
+  -- hands W to P, who never had a plan, and the members still read only.
+  r := test.as_user('T', format('SELECT public.workspace_op_transfer_ownership(%L)',
+    (SELECT id FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('P'))));
+  PERFORM test.ok(r = 'ok 1', 'T hands W to P', r);
+  PERFORM test.ok(NOT test.writes('W', 'M') AND NOT test.writes('W', 'T'),
+    'members still read only under an owner who never had a plan');
+
   -- A Team trial switched to Pro in place (create-checkout-session updates the
   -- subscription's price): the Team still counts once it was on Team.
   PERFORM test.sub('sub_db_test_s_trial', 'S', 'team', 'trialing', 'auto_trial', 3);
-  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.profiles WHERE id = test.id('S')),
-    'reaching Team stamps team_plan_since');
+  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.workspaces WHERE id = test.id('WS')),
+    'reaching Team stamps the workspace''s team_plan_since');
+  PERFORM test.ok((SELECT team_plan_since IS NULL FROM public.workspaces WHERE id = test.id('WK')),
+    'a workspace whose owner never had Duo or Team has none');
   PERFORM test.ok(test.writes('WS', 'N'), 'a member writes during the Team trial');
   PERFORM test.set_price('sub_db_test_s_trial', 'pro');
   PERFORM test.ok((SELECT plan_tier::text FROM public.profiles WHERE id = test.id('S')) = 'pro',
@@ -240,11 +250,12 @@ BEGIN
   PERFORM test.ok(NOT test.writes('WS', 'N'), 'members read only once the plan is below Duo');
   PERFORM test.set_status('sub_db_test_s_trial', 'canceled');
   PERFORM test.ok(NOT test.writes('WS', 'N'), 'and still after the switched trial ends');
-  r := test.as_op('S', format($q$UPDATE public.profiles SET team_plan_since = NULL WHERE id = %L$q$, test.id('S')));
-  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.profiles WHERE id = test.id('S')),
-    'team_plan_since never clears', r);
-  r := test.as_user('S', format($q$UPDATE public.profiles SET team_plan_since = NULL WHERE id = %L$q$, test.id('S')));
-  PERFORM test.ok(r NOT LIKE 'ok 1', 'a person can''t write team_plan_since', r);
+  r := test.as_user('S', format($q$UPDATE public.workspaces SET team_plan_since = NULL WHERE id = %L$q$, test.id('WS')));
+  PERFORM test.ok((SELECT team_plan_since IS NOT NULL FROM public.workspaces WHERE id = test.id('WS')),
+    'the owner can''t clear team_plan_since', r);
+  r := test.as_user('K', format($q$UPDATE public.workspaces SET team_plan_since = now(), name = 'Kept Free' WHERE id = %L$q$, test.id('WK')));
+  PERFORM test.ok((SELECT team_plan_since IS NULL FROM public.workspaces WHERE id = test.id('WK')),
+    'nor set one: a client''s value is ignored', r);
 
   -- A checkout that never finished doesn't count as Duo or Team, or as a used trial.
   PERFORM test.sub('sub_db_test_i_incomplete', 'I', 'team', 'incomplete_expired', NULL, 3);
@@ -267,6 +278,14 @@ BEGIN
   s := test.state('K', 'WK');
   PERFORM test.ok(s->>'state' = 'founder' AND s->'workspace'->'seat_limit' = 'null'::jsonb,
     'a founder reads as founder with no seat limit', s::text);
+
+  -- And the reverse: K's workspace (K is a founder now), which never had Duo or Team, handed to
+  -- T (whose own Team ended, and who owns nothing now) doesn't lock its members.
+  INSERT INTO public.workspace_members (workspace_id, user_id, role) VALUES (test.id('WK'), test.id('T'), 'member');
+  r := test.as_user('K', format('SELECT public.workspace_op_transfer_ownership(%L)',
+    (SELECT id FROM public.workspace_members WHERE workspace_id = test.id('WK') AND user_id = test.id('T'))));
+  PERFORM test.ok(r = 'ok 1', 'K hands WK to T', r);
+  PERFORM test.ok(test.writes('WK', 'L'), 'a workspace that never had Duo or Team stays writable for its members');
 
   -- Grants.
   PERFORM test.ok(has_function_privilege('authenticated', 'public.billing_plan_state(uuid)', 'EXECUTE'),

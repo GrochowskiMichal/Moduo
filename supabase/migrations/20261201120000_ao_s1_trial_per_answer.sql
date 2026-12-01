@@ -4,10 +4,10 @@
 --   * Team trial seats (33a): an automatic Team trial lets the workspace grow
 --     to 10 people. Its seat count starts at 3 and gains one per invite, up
 --     to 10 (billing_plan_state reports it). A paid Team keeps its paid seats.
---   * Members read only after a team plan ends (27b): profiles.team_plan_since
---     records when a person's plan first reached Duo or Team (trial or paid;
---     it never clears). When the owner has it and is now below Duo (Free or
---     Pro), every member except the owner reads as a viewer: view permissions
+--   * Members read only after a team plan ends (27b): workspaces.team_plan_since
+--     records when the workspace first had Duo or Team through its owner's
+--     plan (trial or paid; it never clears). While it has one and its owner is
+--     below Duo (Free or Pro), every member except the owner reads as a viewer: view permissions
 --     only and the role text 'viewer', through perm_members_resolve. So every
 --     check that reads workspace_members.perms or .role follows (perm_user_has,
 --     perm_enforce_write, perm_ceiling_rank, the ops, the app's gates), and the
@@ -46,33 +46,41 @@ BEGIN
 END
 $do$;
 
--- 0. When a person's plan first reached Duo or Team. Stamped from plan_tier
+-- 0. When a workspace first had a Duo or Team plan: its owner was on Duo or
+--    Team (trial or paid) while owning it. Kept on the workspace, so a hand-off
+--    to someone else doesn't change it, and stamped from the owner's plan_tier
 --    (written only by recompute_entitlement), so a plan switched in place on
---    the same subscription still counts. Server-only: clients have no column
---    grant for it.
-ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS team_plan_since timestamptz;
-COMMENT ON COLUMN public.profiles.team_plan_since IS
-  'AO-S1: when this person''s plan first reached Duo or Team. Never cleared. Members of their workspaces read only while they are below Duo (call 27b).';
+--    the same subscription still counts. The trigger owns the column: it never
+--    clears, and a client's write to it is ignored. Server code stamps a value
+--    of its own (the backfill below) under the transaction-local flag
+--    plan.stamp.
+ALTER TABLE public.workspaces ADD COLUMN IF NOT EXISTS team_plan_since timestamptz;
+COMMENT ON COLUMN public.workspaces.team_plan_since IS
+  'AO-S1: when this workspace first had a Duo or Team plan (its owner''s). Never cleared; rows backfilled by 20261201120000 carry that migration''s date. Members other than the owner read only while the owner is below Duo (call 27b).';
 
-CREATE OR REPLACE FUNCTION public.profiles__stamp_team_plan()
+CREATE OR REPLACE FUNCTION public.workspaces__stamp_team_plan()
 RETURNS trigger
-LANGUAGE plpgsql SET search_path = public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.team_plan_since IS NOT NULL THEN
     NEW.team_plan_since := OLD.team_plan_since;
-  ELSIF NEW.team_plan_since IS NULL AND NEW.plan_tier::text IN ('duo', 'team') THEN
+  ELSIF coalesce(current_setting('plan.stamp', true), '') = '1' THEN
+    NULL;  -- server code's own value
+  ELSIF public.plan__tier_of(NEW.owner_id) IN ('duo', 'team') THEN
     NEW.team_plan_since := now();
+  ELSE
+    NEW.team_plan_since := NULL;
   END IF;
   RETURN NEW;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.profiles__stamp_team_plan() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.profiles__stamp_team_plan() TO service_role;
+REVOKE ALL ON FUNCTION public.workspaces__stamp_team_plan() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.workspaces__stamp_team_plan() TO service_role;
 
-DROP TRIGGER IF EXISTS profiles_stamp_team_plan ON public.profiles;
-CREATE TRIGGER profiles_stamp_team_plan
-  BEFORE INSERT OR UPDATE OF plan_tier, team_plan_since ON public.profiles
-  FOR EACH ROW EXECUTE FUNCTION public.profiles__stamp_team_plan();
+DROP TRIGGER IF EXISTS workspaces_stamp_team_plan ON public.workspaces;
+CREATE TRIGGER workspaces_stamp_team_plan
+  BEFORE INSERT OR UPDATE ON public.workspaces
+  FOR EACH ROW EXECUTE FUNCTION public.workspaces__stamp_team_plan();
 
 -- 1. The Stripe mirror, per person: matched the way recompute_entitlement
 --    matches (subscription metadata, the profile's customer, customer metadata).
@@ -92,7 +100,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, stripe AS $$
           OR s.customer IN (SELECT c.id FROM stripe.customers c WHERE c.metadata->>'supabase_user_id' = p_user::text))
 $$;
 
--- 2. Members read only (27b): the owner had Duo or Team and is below Duo now.
+-- 2. Members read only (27b): the workspace had Duo or Team and its owner is
+--    below Duo now.
 --    (Defined after plan__subscriptions_of, which the backfill below reads.)
 CREATE OR REPLACE FUNCTION public.plan__members_read_only(p_workspace_id uuid)
 RETURNS boolean
@@ -102,7 +111,7 @@ DECLARE
   v_grant text;
 BEGIN
   SELECT public.plan_tier_rank(coalesce(p.plan_tier::text, 'free')) < public.plan_tier_rank('duo')
-         AND p.team_plan_since IS NOT NULL
+         AND w.team_plan_since IS NOT NULL
     INTO v_lapsed
     FROM public.workspaces w
     JOIN public.profiles p ON p.id = w.owner_id
@@ -124,13 +133,19 @@ BEGIN
 END;
 $$;
 
--- Existing people whose plan is, or was, Duo or Team (as far as the mirror
--- still shows it).
-UPDATE public.profiles p
-   SET team_plan_since = now()
- WHERE p.team_plan_since IS NULL
-   AND (p.plan_tier::text IN ('duo', 'team')
-        OR EXISTS (SELECT 1 FROM public.plan__subscriptions_of(p.id) s WHERE s.o_tier IN ('duo', 'team')));
+-- Existing workspaces whose owner is, or was, on Duo or Team (as far as the
+-- Stripe mirror still shows it).
+DO $do$
+BEGIN
+  PERFORM set_config('plan.stamp', '1', true);
+  UPDATE public.workspaces w
+     SET team_plan_since = now()
+   WHERE w.team_plan_since IS NULL
+     AND (public.plan__tier_of(w.owner_id) IN ('duo', 'team')
+          OR EXISTS (SELECT 1 FROM public.plan__subscriptions_of(w.owner_id) s WHERE s.o_tier IN ('duo', 'team')));
+  PERFORM set_config('plan.stamp', '', true);
+END
+$do$;
 
 REVOKE ALL ON FUNCTION public.plan__subscriptions_of(uuid), public.plan__members_read_only(uuid)
   FROM PUBLIC, anon, authenticated;
@@ -277,6 +292,11 @@ DECLARE
 BEGIN
   FOR v_ws IN SELECT w.id FROM public.workspaces w WHERE w.owner_id = NEW.id LOOP
     BEGIN
+      -- Reaching Duo or Team stamps the workspace (workspaces__stamp_team_plan).
+      IF NEW.plan_tier::text IN ('duo', 'team') THEN
+        UPDATE public.workspaces SET team_plan_since = team_plan_since
+         WHERE id = v_ws AND team_plan_since IS NULL;
+      END IF;
       PERFORM public.plan__reresolve_members(v_ws, NULL);
     EXCEPTION WHEN others THEN
       RAISE WARNING 'profiles__plan_reresolve_members failed for workspace %: %', v_ws, sqlerrm;
