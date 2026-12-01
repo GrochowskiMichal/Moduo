@@ -78,6 +78,10 @@ export function CodeInput({
     if (wasDisabled.current && !disabled) submitted.current = null;
     wasDisabled.current = disabled;
   }, [disabled]);
+  // The caller clearing the field (a wrong code) lets the same code go again.
+  React.useEffect(() => {
+    if (value !== submitted.current) submitted.current = null;
+  }, [value]);
   const complete = (code: string) => {
     if (submitted.current === code) return;
     submitted.current = code;

@@ -118,6 +118,36 @@ describe("paste, autofill, submit", () => {
     expect(onComplete).toHaveBeenCalledTimes(2);
   });
 
+  it("checks the same pasted code again after the caller cleared the field", async () => {
+    const onComplete = rs.fn();
+    function Clearing() {
+      const [value, setValue] = useState("");
+      return (
+        <CodeInput
+          value={value}
+          onChange={setValue}
+          onComplete={(code) => {
+            onComplete(code);
+            // The check answers later and the wrong code clears the slots.
+            setTimeout(() => setValue(""), 0);
+          }}
+        />
+      );
+    }
+    render(<Clearing />);
+    const input = field();
+    input.focus();
+    await act(async () => {
+      paste(input, "482913");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(input.value).toBe("");
+    await act(async () => {
+      paste(input, "482913");
+    });
+    expect(onComplete).toHaveBeenCalledTimes(2);
+  });
+
   it("fills all six when the browser fills the field (autofill)", async () => {
     const onComplete = rs.fn();
     render(<Harness onComplete={onComplete} />);
