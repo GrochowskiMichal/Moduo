@@ -9,9 +9,9 @@ import { formatDate, formatStamp, formatWhen } from "../../lib/time-format";
 import { DEFAULT_KEY_EXPIRY, DEFAULT_KEY_SCOPES, type KeyActor, toKeyScopes } from "./api-keys";
 import {
   allowBlocker,
+  connectedLine,
   type ConsentChoice,
   type ConsentRowWorkspace,
-  connectedLine,
   coversLine,
   customCeilings,
   freedWorkspaceIds,
@@ -23,6 +23,7 @@ import {
   OFF_LINE,
   PICK_ONE_MESSAGE,
   reachedFor,
+  type ReachedWorkspace,
   reachesChat,
   readAgentPolicy,
   rowLine,
@@ -166,7 +167,6 @@ describe("consent model: defaults and caps", () => {
       }).expiry,
     ).toBe(DEFAULT_KEY_EXPIRY);
   });
-
 });
 
 describe("consent model: deny after Auth approved by itself", () => {
@@ -221,7 +221,8 @@ describe("duplicate connections (MCPO-5 follow-up)", () => {
     expect(otherConnectionLine(never, () => null, now)).toBe(
       `Connected ${formatDate(never.createdAt, now)}. Never used. In another workspace.`,
     );
-    for (const o of [stale, live, never]) expect(otherConnectionLine(o, nameOf, now)).not.toContain("·");
+    for (const o of [stale, live, never])
+      expect(otherConnectionLine(o, nameOf, now)).not.toContain("·");
   });
 
   it("sends only ticked ids that are still on offer", () => {
@@ -266,8 +267,16 @@ describe("multi-workspace choices (AO-11)", () => {
     diFor: () => null,
     ...over,
   });
-  const edit = toKeyScopes(Object.fromEntries(["tasks", "notes", "calendar", "email", "contacts", "chat", "links"].map((m) => [m, "edit"])));
-  const view = toKeyScopes(Object.fromEntries(["tasks", "notes", "calendar", "email", "contacts", "chat", "links"].map((m) => [m, "view"])));
+  const edit = toKeyScopes(
+    Object.fromEntries(
+      ["tasks", "notes", "calendar", "email", "contacts", "chat", "links"].map((m) => [m, "edit"]),
+    ),
+  );
+  const view = toKeyScopes(
+    Object.fromEntries(
+      ["tasks", "notes", "calendar", "email", "contacts", "chat", "links"].map((m) => [m, "view"]),
+    ),
+  );
 
   it("reads the owner's policy, Allowed where the database has no column yet", () => {
     expect(readAgentPolicy(undefined)).toBe("allowed");
@@ -278,7 +287,11 @@ describe("multi-workspace choices (AO-11)", () => {
 
   it("ticks only the workspace the person came from, at Can edit (37a)", () => {
     const rows = initialRows(all, [], "w2");
-    expect(Object.entries(rows).filter(([, r]) => r.ticked).map(([id]) => id)).toEqual(["w2"]);
+    expect(
+      Object.entries(rows)
+        .filter(([, r]) => r.ticked)
+        .map(([id]) => id),
+    ).toEqual(["w2"]);
     expect(rows.w2.level).toBe("edit");
     // Came from somewhere agents can't be ticked: the first that allows them.
     expect(Object.entries(initialRows(all, [], "w5")).find(([, r]) => r.ticked)?.[0]).toBe("w1");
@@ -361,13 +374,17 @@ describe("multi-workspace choices (AO-11)", () => {
   });
 
   it("restates an Off or View only workspace the app reaches, so it stays paused, not ended (AO-S5)", () => {
-    const reached = [
+    const reached: ReachedWorkspace[] = [
       { workspaceId: "w4", scopes: { tasks: "edit", notes: "edit" }, diId: null },
       { workspaceId: "w5", scopes: { tasks: "edit" }, diId: "di-old" },
       { workspaceId: "w6", scopes: { tasks: "edit" }, diId: null },
     ];
     const rows = initialRows(all, reached, "w2");
-    const entries = grantEntries(all, reached, choice({ rows, diFor: (id) => (id === "w5" ? "di-5" : null) }));
+    const entries = grantEntries(
+      all,
+      reached,
+      choice({ rows, diFor: (id) => (id === "w5" ? "di-5" : null) }),
+    );
     const byId = Object.fromEntries(entries.map((e) => [e.workspaceId, e]));
     // View only, ticked from the reconnect: its stored levels, not the Can view it shows.
     expect(byId.w4).toMatchObject({ restated: false, scopes: { tasks: "edit", notes: "edit" } });
@@ -381,7 +398,9 @@ describe("multi-workspace choices (AO-11)", () => {
 
   it("caps a restated workspace at the person's access now, and leaves out one that grants nothing", () => {
     const offNorth = { ...north, policy: "off" as const };
-    const reached = [{ workspaceId: "w3", scopes: { tasks: "edit", calendar: "edit" }, diId: null }];
+    const reached = [
+      { workspaceId: "w3", scopes: { tasks: "edit", calendar: "edit" }, diId: null },
+    ];
     const [entry] = grantEntries([offNorth], reached, choice({ rows: {} }));
     expect(entry.scopes).toMatchObject({ tasks: "view", calendar: "none" });
     const nothing = [{ workspaceId: "w3", scopes: { calendar: "edit" }, diId: null }];
@@ -389,7 +408,7 @@ describe("multi-workspace choices (AO-11)", () => {
   });
 
   it("takes over what a replaced connection reached, at the most it held, and frees its places", () => {
-    const others = [
+    const others: Array<{ id: string; workspaceIds: string[]; workspaces: ReachedWorkspace[] }> = [
       {
         id: "o1",
         workspaceIds: ["w1", "w5"],

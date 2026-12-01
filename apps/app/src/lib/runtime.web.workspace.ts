@@ -17,7 +17,11 @@ import { getAuthedUser } from "./runtime.web.shared";
  *  stale data (`refreshPlanTier` and friends run well past this). */
 const PROFILE_TTL_MS = 5_000;
 
-type ConnectionWorkspace = { workspaceId: string; scopes: Record<string, string>; diId: string | null };
+type ConnectionWorkspace = {
+  workspaceId: string;
+  scopes: Record<string, string>;
+  diId: string | null;
+};
 
 /** A connection's per-workspace rows as the consent screen reads them. */
 function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
@@ -32,28 +36,64 @@ function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
 
 /**
  * The person's own connections' levels per workspace, by connection id
- * (AO-S4's workspace_api_keys_my_connections). Empty when the read fails or
- * the database doesn't have it yet.
+ * (AO-S4's workspace_api_keys_my_connections). Throws when the read fails.
  */
 async function readConnectionLevels(): Promise<Map<string, ConnectionWorkspace[]>> {
   const rpc = supabaseClient.rpc as unknown as (
     fn: string,
-  ) => PromiseLike<{ data: unknown; error: unknown }>;
+  ) => PromiseLike<{ data: unknown; error: any }>;
+  const data = await runRpc(rpc("workspace_api_keys_my_connections"));
+  return new Map(
+    (Array.isArray(data) ? (data as Record<string, any>[]) : [])
+      .filter((c) => c && typeof c.connection_id === "string")
+      .map((c) => [
+        c.connection_id as string,
+        connectionWorkspaces(Array.isArray(c.workspaces) ? c.workspaces : []),
+      ]),
+  );
+}
+
+/** Best effort, and said so: without the levels the others still show. */
+async function readConnectionLevelsOrNone(): Promise<Map<string, ConnectionWorkspace[]>> {
   try {
-    const { data, error } = await rpc("workspace_api_keys_my_connections");
-    if (error || !Array.isArray(data)) return new Map();
-    return new Map(
-      (data as Record<string, any>[])
-        .filter((c) => c && typeof c.connection_id === "string")
-        .map((c) => [
-          c.connection_id as string,
-          connectionWorkspaces(Array.isArray(c.workspaces) ? c.workspaces : []),
-        ]),
-    );
+    return await readConnectionLevels();
   } catch (err) {
     console.warn("[oauth-consent] connection levels", err);
     return new Map();
   }
+}
+
+/** The app's own live connection, as the consent screen reads it. */
+function mapConsentConnection(conn: Record<string, any>) {
+  return {
+    id: conn.id,
+    connectionId: typeof conn.connection_id === "string" ? conn.connection_id : null,
+    workspaceId: conn.workspace_id,
+    name: conn.name,
+    scopes: (conn.scopes ?? {}) as Record<string, string>,
+    expiresAt: conn.expires_at ?? null,
+    includePrivateChat: conn.include_private_chat === true,
+    // Before AO-S4 a connection is its one row.
+    workspaces: connectionWorkspaces(Array.isArray(conn.workspaces) ? conn.workspaces : [conn]),
+  };
+}
+
+/** One of the person's other connections to the app, with its levels where they were read. */
+function mapOtherConnection(o: Record<string, any>, levels: Map<string, ConnectionWorkspace[]>) {
+  const connectionId: string | null = typeof o.connection_id === "string" ? o.connection_id : null;
+  return {
+    id: o.id as string,
+    connectionId,
+    workspaceId: o.workspace_id as string,
+    workspaceIds: Array.isArray(o.workspace_ids)
+      ? o.workspace_ids.filter((id: unknown): id is string => typeof id === "string")
+      : [o.workspace_id as string],
+    workspaces: (connectionId ? levels.get(connectionId) : undefined) ?? [],
+    name: typeof o.name === "string" ? o.name : "",
+    createdAt: String(o.created_at ?? ""),
+    lastUsedAt: typeof o.last_used_at === "string" ? o.last_used_at : null,
+    recentlyUsed: o.recently_used === true,
+  };
 }
 
 export const webWorkspace: WorkspaceRuntime = {
@@ -524,7 +564,7 @@ export const webWorkspace: WorkspaceRuntime = {
     // AO-11: what each other connection holds per workspace, so replacing it
     // can restate a workspace where agents are paused. Best effort: without
     // it, replacing ends the connection there, which only ever gives less.
-    const levels = others.length > 0 ? await readConnectionLevels() : new Map();
+    const levels = others.length > 0 ? await readConnectionLevelsOrNone() : new Map();
     return {
       authorizationId,
       clientId: String(row.client_id ?? ""),
@@ -535,40 +575,11 @@ export const webWorkspace: WorkspaceRuntime = {
         details && "redirect_uri" in details && typeof details.redirect_uri === "string"
           ? details.redirect_uri
           : heldRedirect,
-      connection: conn
-        ? {
-            id: conn.id,
-            connectionId: typeof conn.connection_id === "string" ? conn.connection_id : null,
-            workspaceId: conn.workspace_id,
-            name: conn.name,
-            scopes: (conn.scopes ?? {}) as Record<string, string>,
-            expiresAt: conn.expires_at ?? null,
-            includePrivateChat: conn.include_private_chat === true,
-            // Before AO-S4 a connection is its one row.
-            workspaces: Array.isArray(conn.workspaces)
-              ? connectionWorkspaces(conn.workspaces)
-              : connectionWorkspaces([conn]),
-          }
-        : null,
+      connection: conn ? mapConsentConnection(conn) : null,
       fullWorkspaceIds: Array.isArray(row.full_workspace_ids)
         ? row.full_workspace_ids.filter((id: unknown): id is string => typeof id === "string")
         : [],
-      others: others.map((o: any) => {
-        const connectionId = typeof o.connection_id === "string" ? o.connection_id : null;
-        return {
-          id: o.id,
-          connectionId,
-          workspaceId: o.workspace_id,
-          workspaceIds: Array.isArray(o.workspace_ids)
-            ? o.workspace_ids.filter((id: unknown): id is string => typeof id === "string")
-            : [o.workspace_id],
-          workspaces: (connectionId ? levels.get(connectionId) : undefined) ?? [],
-          name: typeof o.name === "string" ? o.name : "",
-          createdAt: String(o.created_at ?? ""),
-          lastUsedAt: typeof o.last_used_at === "string" ? o.last_used_at : null,
-          recentlyUsed: o.recently_used === true,
-        };
-      }),
+      others: others.map((o: Record<string, any>) => mapOtherConnection(o, levels)),
       heldRedirect,
     };
   },
@@ -599,7 +610,8 @@ export const webWorkspace: WorkspaceRuntime = {
       }),
     );
     const row = (Array.isArray(data) ? data[0] : data) as Record<string, any> | null;
-    if (!row || typeof row.connection_id !== "string") throw new Error("Connecting returned nothing.");
+    if (!row || typeof row.connection_id !== "string")
+      throw new Error("Connecting returned nothing.");
     const list = (value: unknown) => (Array.isArray(value) ? (value as Record<string, any>[]) : []);
     return {
       connectionId: row.connection_id,

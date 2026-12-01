@@ -233,11 +233,14 @@ export function otherConnectionLine(
     : other.lastUsedAt
       ? `Last used ${formatWhen(other.lastUsedAt, now)}.`
       : "Never used.";
-  const ids = other.workspaceIds && other.workspaceIds.length > 0 ? other.workspaceIds : [other.workspaceId];
+  const ids =
+    other.workspaceIds && other.workspaceIds.length > 0 ? other.workspaceIds : [other.workspaceId];
   const names = ids.map((id) => nameOf(id) ?? "another workspace");
   const where = [...new Set(names)];
   const list =
-    where.length <= 1 ? where[0] : `${where.slice(0, -1).join(", ")} and ${where[where.length - 1]}`;
+    where.length <= 1
+      ? where[0]
+      : `${where.slice(0, -1).join(", ")} and ${where[where.length - 1]}`;
   return `Connected ${formatDate(other.createdAt, now)}. ${used} In ${list}.`;
 }
 

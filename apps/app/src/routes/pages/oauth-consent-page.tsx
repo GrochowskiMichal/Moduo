@@ -42,18 +42,12 @@ import { Switch } from "../../components/ui/switch";
 import { ActsAsField } from "../../features/anw/acts-as-field";
 import { type ActsAs, myActiveDi, readWorkspaceDis } from "../../features/anw/my-di";
 import { expiryDays, scopesPayload } from "../../features/settings/api-keys";
-import { goTo } from "../../features/settings/consent/go-to";
-import {
-  AllWorkspacesLevel,
-  ConsentWorkspaceList,
-  MoreOptions,
-} from "../../features/settings/consent/consent-workspace-list";
 import {
   allowBlocker,
+  connectedLine,
   type ConsentMode,
   type ConsentRowState,
   type ConsentRowWorkspace,
-  connectedLine,
   coversLine,
   freedWorkspaceIds,
   grantEntries,
@@ -64,6 +58,12 @@ import {
   readAgentPolicy,
   usableNames,
 } from "../../features/settings/consent-workspaces";
+import {
+  AllWorkspacesLevel,
+  ConsentWorkspaceList,
+  MoreOptions,
+} from "../../features/settings/consent/consent-workspace-list";
+import { goTo } from "../../features/settings/consent/go-to";
 import {
   agreedDomain,
   appDisplayName,
@@ -233,10 +233,7 @@ export function OAuthConsentPage() {
                   description={<span role="status">{connectedLine(phase.names)}</span>}
                 />
                 <AuthCardBody>
-                  <Button
-                    variant="outline"
-                    onClick={() => goTo(SETTINGS_URL)}
-                  >
+                  <Button variant="outline" onClick={() => goTo(SETTINGS_URL)}>
                     Manage in Settings
                   </Button>
                 </AuthCardBody>
@@ -569,10 +566,7 @@ function ConsentForm({
                       <Label htmlFor={`${replaceId}-${i}`} className="text-sm text-foreground">
                         {replaceLabel(appName)}
                       </Label>
-                      <span
-                        id={`${replaceId}-${i}-hint`}
-                        className="text-xs text-muted-foreground"
-                      >
+                      <span id={`${replaceId}-${i}-hint`} className="text-xs text-muted-foreground">
                         {otherConnectionLine(other, nameOf)}
                       </span>
                     </div>
@@ -595,8 +589,8 @@ function ConsentForm({
                       Include private channels I&apos;m in
                     </Label>
                     <span id={`${privateId}-hint`} className="text-xs text-muted-foreground">
-                      Off: it reads public channels only. Direct messages stay out of reach of
-                      every app.
+                      Off: it reads public channels only. Direct messages stay out of reach of every
+                      app.
                     </span>
                   </div>
                   <Switch

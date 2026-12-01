@@ -206,9 +206,7 @@ function CustomModules({
                 disabled: RANK[level] > RANK[max],
               }))}
               value={value[module]}
-              onValueChange={(next) =>
-                onChange({ ...value, [module]: next as McpKeyScope })
-              }
+              onValueChange={(next) => onChange({ ...value, [module]: next as McpKeyScope })}
               disabled={disabled}
             />
           </div>

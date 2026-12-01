@@ -230,31 +230,42 @@ export function grantEntries(
   reached: readonly ReachedWorkspace[],
   choice: ConsentChoice,
 ): GrantEntry[] {
-  const entries: GrantEntry[] = [];
-  const reachedOf = (id: string) => reached.find((r) => r.workspaceId === id) ?? null;
-  for (const ws of workspaces) {
-    const kind = rowKind(ws);
-    const was = reachedOf(ws.id);
-    const restate = was ? clampScopes(toKeyScopes(was.scopes), keyScopeCaps(ws.actor)) : null;
-    if (kind === "off") {
-      if (restate && grantsAnyAccess(restate)) {
-        entries.push({ workspaceId: ws.id, scopes: restate, diId: choice.diFor(ws.id), restated: true });
-      }
-      continue;
-    }
-    if (kind === "no_keys") continue;
-    const row = choice.rows[ws.id];
-    const included = choice.mode === "all" ? true : (row?.ticked ?? false);
-    if (!included) continue;
-    const scopes =
-      kind === "view_only" && restate && grantsAnyAccess(restate)
-        ? restate
-        : choice.mode === "all"
-          ? levelScopes(ws, choice.allLevel, toKeyScopes({}))
-          : levelScopes(ws, row?.level ?? "edit", row?.custom ?? toKeyScopes({}));
-    entries.push({ workspaceId: ws.id, scopes, diId: choice.diFor(ws.id), restated: false });
-  }
-  return entries;
+  return workspaces
+    .map((ws) => grantEntry(ws, reached.find((r) => r.workspaceId === ws.id) ?? null, choice))
+    .filter((entry): entry is GrantEntry => entry !== null);
+}
+
+/** One workspace's entry, or null when Allow leaves it out (which ends it there). */
+function grantEntry(
+  ws: ConsentRowWorkspace,
+  was: ReachedWorkspace | null,
+  choice: ConsentChoice,
+): GrantEntry | null {
+  const kind = rowKind(ws);
+  if (kind === "no_keys") return null;
+  const restate = restatedScopes(ws, was);
+  const entry = (scopes: McpKeyScopes, restated: boolean): GrantEntry => ({
+    workspaceId: ws.id,
+    scopes,
+    diId: choice.diFor(ws.id),
+    restated,
+  });
+  if (kind === "off") return restate ? entry(restate, true) : null;
+  const row = choice.rows[ws.id];
+  if (choice.mode === "pick" && !row?.ticked) return null;
+  if (kind === "view_only" && restate) return entry(restate, false);
+  const level = choice.mode === "all" ? choice.allLevel : (row?.level ?? "edit");
+  return entry(levelScopes(ws, level, row?.custom ?? toKeyScopes({})), false);
+}
+
+/** What a reached workspace holds now, capped at the person's access; null when it grants nothing. */
+function restatedScopes(
+  ws: ConsentRowWorkspace,
+  was: ReachedWorkspace | null,
+): McpKeyScopes | null {
+  if (!was) return null;
+  const scopes = clampScopes(toKeyScopes(was.scopes), keyScopeCaps(ws.actor));
+  return grantsAnyAccess(scopes) ? scopes : null;
 }
 
 /** The names of the workspaces the app can use (the chosen entries, not the paused ones). */
@@ -288,7 +299,8 @@ export function connectedLine(names: readonly string[]): string {
 
 export const PICK_ONE_MESSAGE = "Pick at least one workspace.";
 export const NONE_ALLOW_MESSAGE = "No workspace here allows agents. Ask an owner.";
-export const NO_KEYS_MESSAGE = "Your role doesn't include API keys in any of your workspaces. Ask an owner.";
+export const NO_KEYS_MESSAGE =
+  "Your role doesn't include API keys in any of your workspaces. Ask an owner.";
 
 /**
  * Why Allow is off, or null when it can go. At the 20 cap a workspace blocks
@@ -334,7 +346,11 @@ export function reachesChat(entries: readonly GrantEntry[]): boolean {
 /** What the returning app reaches, as `reachedFor` needs it. */
 type ReachSource = {
   connection: { workspaces: readonly ReachedWorkspace[] } | null;
-  others: ReadonlyArray<{ id: string; workspaceIds: readonly string[]; workspaces: readonly ReachedWorkspace[] }>;
+  others: ReadonlyArray<{
+    id: string;
+    workspaceIds: readonly string[];
+    workspaces: readonly ReachedWorkspace[];
+  }>;
 };
 
 const RANK: Record<McpKeyScope, number> = { none: 0, view: 1, edit: 2 };

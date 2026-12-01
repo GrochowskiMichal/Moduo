@@ -134,9 +134,9 @@ describe("multi-workspace choices (AC18)", () => {
     expect(screen.getByText("Asked from claude.ai")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Choose what Claude can use" })).toBeTruthy();
     expect(screen.getByText("me@example.com")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Pick workspaces" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(
+      screen.getByRole("radio", { name: "Pick workspaces" }).getAttribute("aria-checked"),
+    ).toBe("true");
     expect((await workspaceBox("Tom's workspace")).getAttribute("aria-checked")).toBe("true");
     expect((await workspaceBox("Becker Studio")).getAttribute("aria-checked")).toBe("false");
     expect((await workspaceBox("Northwind Studio")).getAttribute("aria-checked")).toBe("false");
@@ -210,8 +210,14 @@ describe("multi-workspace choices (AC18)", () => {
     await user.click(await allow());
     await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
     expect(sent().workspaces).toEqual([
-      expect.objectContaining({ workspaceId: "w1", scopes: expect.objectContaining({ tasks: "view", notes: "edit" }) }),
-      expect.objectContaining({ workspaceId: "w3", scopes: expect.objectContaining({ tasks: "view", notes: "none" }) }),
+      expect.objectContaining({
+        workspaceId: "w1",
+        scopes: expect.objectContaining({ tasks: "view", notes: "edit" }),
+      }),
+      expect.objectContaining({
+        workspaceId: "w3",
+        scopes: expect.objectContaining({ tasks: "view", notes: "none" }),
+      }),
     ]);
     // A connection that never expired starts at Never.
     expect(sent().expiresInDays).toBeNull();
@@ -286,7 +292,9 @@ describe("owners' limits (AC19, K5)", () => {
     ]);
     expect(sent().workspaces[1].scopes).toMatchObject({ tasks: "edit", notes: "view" });
     // K4 names only where it can work now.
-    expect(await screen.findByText("It can use Becker Studio. You can close this window.")).toBeTruthy();
+    expect(
+      await screen.findByText("It can use Becker Studio. You can close this window."),
+    ).toBeTruthy();
   });
 
   it("reads a database without the policy column as Allowed", async () => {
@@ -348,7 +356,9 @@ describe("one Allow, one connection; the redirect waits for it (AC20)", () => {
     render(<OAuthConsentPage />);
     await user.click(await allow());
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toBe("The owner has turned agents off in Studio.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The owner has turned agents off in Studio.",
+    );
     expect(mocks.goTo).not.toHaveBeenCalled();
     expect(mocks.workspace.approveOAuthRequest).not.toHaveBeenCalled();
   });
@@ -373,7 +383,9 @@ describe("More options (call 41b)", () => {
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("group", { name: "Expires after" })).toBeNull();
     await user.click(more);
-    expect(screen.getByRole("radio", { name: "90 days" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "90 days" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     const privateChannels = screen.getByRole("switch", { name: "Include private channels I'm in" });
     expect(privateChannels.getAttribute("aria-checked")).toBe("false");
     await user.click(screen.getByRole("radio", { name: "30 days" }));
@@ -389,7 +401,9 @@ describe("Change: signing in as someone else", () => {
     const user = userEvent.setup();
     render(<OAuthConsentPage />);
     await user.click(await screen.findByRole("button", { name: "Change" }));
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/auth", replace: true }));
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: "/auth", replace: true }),
+    );
     expect(mocks.auth.signOut).toHaveBeenCalledTimes(1);
   });
 });
