@@ -1,6 +1,6 @@
 # Spec: Live capsules and the bar swap
 
-> Status: **Ready** · Owner: maciej · Related: `.design/dock-island/REPLAN.md` (calls DI3 to DI21, DI35), prototypes `.design/dock-island/prototypes/round-3.html` (bars) and `round-5.html` (capsules and cards, frames 1 to 4), `specs/screen-edge.md` (the desktop half, Moduo Native)
+> Status: **Built** (2026-12-01: LC-1 #1099, LC-2 #1105, LC-3 #1103, LC-4 #1101, all merged into `maciej`; open questions in each PR) · Owner: maciej · Related: `.design/dock-island/REPLAN.md` (calls DI3 to DI21, DI35), prototypes `.design/dock-island/prototypes/round-3.html` (bars) and `round-5.html` (capsules and cards, frames 1 to 4), `specs/screen-edge.md` (the desktop half, Moduo Native)
 
 ## Scope
 
