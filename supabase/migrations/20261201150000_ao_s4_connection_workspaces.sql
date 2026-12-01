@@ -605,7 +605,10 @@ BEGIN
      SET include_private_chat = p_on
    WHERE (id = k.id
           OR (k.oauth_client_id IS NOT NULL AND k.created_by = auth.uid()
-              AND connection_id = k.connection_id AND created_by = k.created_by AND revoked_at IS NULL))
+              AND connection_id = k.connection_id AND created_by = k.created_by AND revoked_at IS NULL
+              -- Off reaches every workspace; on only where the person still
+              -- manages keys, as a call on that row would require.
+              AND (NOT p_on OR public.workspace_api_keys_can_manage(workspace_id))))
      AND include_private_chat IS DISTINCT FROM p_on;
   RETURN p_on;
 END;

@@ -203,6 +203,15 @@ SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_rename(%L, 'Clau
                 (test.row_in('E', 'C', 'WW')).id));
 SELECT test.ok((SELECT bool_and(name = 'Claude (laptop)') FROM test.rows('E', 'C')),
   'renaming one row renames the connection');
+-- Switching them on reaches only workspaces where E still manages keys.
+UPDATE public.workspace_members SET overrides = '{}' WHERE user_id = test.id('E') AND workspace_id = test.id('WW');
+SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_set_private_chat(%L, true)::text$q$,
+                (test.row_in('E', 'C', 'WP')).id));
+SELECT test.ok((test.row_in('E', 'C', 'WP')).include_private_chat AND NOT (test.row_in('E', 'C', 'WW')).include_private_chat,
+  'switching private channels on skips a workspace where E no longer manages keys');
+UPDATE public.workspace_members SET overrides = '{"ws.api_keys": true}' WHERE user_id = test.id('E') AND workspace_id = test.id('WW');
+SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_set_private_chat(%L, false)::text$q$,
+                (test.row_in('E', 'C', 'WP')).id));
 
 -- What Settings reads.
 SELECT test.ok((SELECT jsonb_array_length(v::jsonb) = 1

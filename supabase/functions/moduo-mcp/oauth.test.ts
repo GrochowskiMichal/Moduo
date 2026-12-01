@@ -28,6 +28,18 @@ const DESKTOP = "55555555-5555-4555-8555-666666666666";
 const CHATGPT = "55555555-5555-4555-8555-777777777777";
 const GONE = "55555555-5555-4555-8555-888888888888";
 const LEFT = "55555555-5555-4555-8555-999999999999";
+// AO-S4: Robin's Claude reaches Personal and Work; Robin is also in Third.
+const PERSONAL = "11111111-1111-4111-8111-333333333333";
+const WORK = "11111111-1111-4111-8111-444444444444";
+const THIRD = "11111111-1111-4111-8111-555555555555";
+const ROBIN = "22222222-2222-4222-8222-444444444444";
+const NAMES: Record<string, string> = {
+  [WS]: "Moduo Labs",
+  [OTHER_WS]: "Elsewhere",
+  [PERSONAL]: "Personal",
+  [WORK]: "Work",
+  [THIRD]: "Third",
+};
 
 /** Connection rows (workspace_api_keys with oauth_client_id). */
 const connections: Row[] = [
@@ -36,8 +48,16 @@ const connections: Row[] = [
   conn("conn-expired", ALEX, CHATGPT, { expires_at: "2026-10-01T00:00:00.000Z" }),
   conn("conn-other-ws", ALEX, LEFT, { workspace_id: OTHER_WS }),
   conn("conn-sam", SAM, CLAUDE, { scopes: { tasks: "edit" } }),
+  conn("conn-personal", ROBIN, CLAUDE, { workspace_id: PERSONAL, scopes: { tasks: "edit" } }),
+  conn("conn-work", ROBIN, CLAUDE, { workspace_id: WORK, scopes: { tasks: "view", notes: "view" } }),
 ];
-const members = new Set([`${WS}:${ALEX}`, `${WS}:${SAM}`]);
+const members = new Set([
+  `${WS}:${ALEX}`,
+  `${WS}:${SAM}`,
+  `${PERSONAL}:${ROBIN}`,
+  `${WORK}:${ROBIN}`,
+  `${THIRD}:${ROBIN}`,
+]);
 
 function conn(id: string, person: string, client: string, extra: Row = {}): Row {
   return {
@@ -71,18 +91,17 @@ async function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   if (rest === "rpc/module_api_key_effective_scopes") {
     const body = JSON.parse(await req.text()) as { p_key_id: string };
     data = connections.find((c) => c.id === body.p_key_id)?.scopes ?? {};
-  } else if (rest === "workspace_api_keys" && req.method === "GET") {
-    data = connections.filter(
-      (c) =>
-        q("created_by") === `eq.${c.created_by}` &&
-        q("oauth_client_id") === `eq.${c.oauth_client_id}` &&
-        (q("revoked_at") !== "is.null" || c.revoked_at === null),
-    );
-  } else if (rest === "workspace_members") {
-    const key = `${q("workspace_id")?.slice(3)}:${q("user_id")?.slice(3)}`;
-    data = members.has(key) ? [{ user_id: q("user_id")?.slice(3) }] : [];
+  } else if (rest === "rpc/workspace_api_keys__app_connection") {
+    // As the SQL lookup: the person's live, unexpired rows for the app, in
+    // workspaces they are still a member of.
+    const body = JSON.parse(await req.text()) as { p_person: string; p_client_id: string };
+    data = connections
+      .filter((c) => c.created_by === body.p_person && c.oauth_client_id === body.p_client_id)
+      .filter((c) => c.revoked_at === null && (c.expires_at === null || Date.parse(String(c.expires_at)) > Date.now()))
+      .filter((c) => members.has(`${c.workspace_id}:${c.created_by}`))
+      .map((c) => ({ ...c, workspace_name: NAMES[String(c.workspace_id)] }));
   } else if (rest === "workspaces") {
-    data = [{ name: "Moduo Labs" }];
+    data = [{ name: NAMES[String(q("id")?.slice(3))] ?? "Moduo Labs" }];
   }
   if (Array.isArray(data) && req.headers.get("accept")?.includes("vnd.pgrst.object")) {
     if (data.length !== 1) return Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
@@ -234,9 +253,10 @@ describe("token maps to its connection", () => {
     expect(names).toContain("tasks_list");
     expect(names).not.toContain("tasks_create");
     expect(names.some((n) => n.startsWith("notes_"))).toBe(false);
-    expect(calls[0].path).toContain(`created_by=eq.${ALEX}`);
-    expect(calls[0].path).toContain(`oauth_client_id=eq.${CLAUDE}`);
-    expect(calls[0].path).toContain("revoked_at=is.null");
+    expect(calls[0].path).toBe("/rest/v1/rpc/workspace_api_keys__app_connection");
+    // One workspace: the tools list exactly as before, with no workspace argument.
+    const list = res.body.result.tools.find((t: { name: string }) => t.name === "tasks_list");
+    expect(list.inputSchema.properties.workspace).toBeUndefined();
   });
 
   it("runs a tool with the connection's key header, so the trail reads via the app", async () => {
@@ -281,6 +301,105 @@ describe("token maps to its connection", () => {
       expect(calls.filter((c) => c.client !== "admin")).toEqual([]);
     });
   }
+});
+
+describe("one connection, several workspaces (AO-S4)", () => {
+  const call = (name: string, args: Row) => ({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } });
+  const keyed = () => new Set(calls.filter((c) => c.client !== "admin").map((c) => c.client));
+  const robin = () => appToken(ROBIN, CLAUDE);
+
+  it("lists every tool some workspace allows, each naming its workspace", async () => {
+    const res = await post(listTools, `Bearer ${await robin()}`);
+    expect(res.status).toBe(200);
+    const tools: Array<{ name: string; inputSchema: any }> = res.body.result.tools;
+    const names = tools.map((t) => t.name);
+    // Edit on Tasks in Personal, View on Notes in Work.
+    expect(names).toContain("tasks_create");
+    expect(names).toContain("notes_list");
+    for (const tool of tools) {
+      expect(tool.inputSchema.required[0]).toBe("workspace");
+      expect(tool.inputSchema.properties.workspace.type).toBe("string");
+    }
+    expect(tools[0].inputSchema.properties.workspace.description).toContain('"Personal" and "Work"');
+  });
+
+  it("names both workspaces and their access in the instructions", async () => {
+    const res = await post(
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } },
+      `Bearer ${await robin()}`,
+    );
+    const instructions: string = res.body.result.instructions;
+    expect(instructions).toContain(`"Personal" (id ${PERSONAL}; access: tasks=edit`);
+    expect(instructions).toContain(`"Work" (id ${WORK}; access: tasks=view`);
+    expect(instructions).toContain("Settings → Connected apps");
+  });
+
+  it("runs a call with the named workspace's key, by name or by id", async () => {
+    let res = await post(call("tasks_list", { workspace: "work" }), `Bearer ${await robin()}`);
+    expect(res.body.result.isError).toBeUndefined();
+    expect(keyed()).toEqual(new Set(["conn-work"]));
+    res = await post(call("tasks_list", { workspace: PERSONAL }), `Bearer ${await robin()}`);
+    expect(res.body.result.isError).toBeUndefined();
+    expect(keyed()).toEqual(new Set(["conn-personal"]));
+  });
+
+  it("asks which workspace when a call names none", async () => {
+    const res = await post(call("tasks_list", {}), `Bearer ${await robin()}`);
+    expect(res.body.result.isError).toBe(true);
+    expect(res.body.result.content[0].text).toBe(
+      'This connection reaches more than one Moduo workspace: "Personal" and "Work". Name one in the workspace argument.',
+    );
+    expect(keyed()).toEqual(new Set());
+  });
+
+  it("checks a tool against the named workspace's access", async () => {
+    const res = await post(call("tasks_create", { workspace: "Work", title: "x" }), `Bearer ${await robin()}`);
+    expect(res.body.result.isError).toBe(true);
+    expect(res.body.result.content[0].text).toContain("can't use tasks_create: it needs Tasks: Edit");
+    expect(keyed()).toEqual(new Set());
+  });
+
+  const outside: Array<[string, string]> = [
+    ["a workspace Robin is in but didn't connect", "Third"],
+    ["the same, by id", THIRD],
+    ["a workspace that doesn't exist", "11111111-1111-4111-8111-999999999999"],
+    ["someone else's workspace", "Moduo Labs"],
+  ];
+  for (const [label, workspace] of outside) {
+    it(`answers "not connected" for ${label}, touching nothing`, async () => {
+      const res = await post(call("tasks_list", { workspace }), `Bearer ${await robin()}`);
+      expect(res.status).toBe(200);
+      expect(res.body.result.isError).toBe(true);
+      expect(res.body.result.content[0].text).toBe(
+        'Not connected to this workspace. This connection reaches "Personal" and "Work"; to add another, its person opens Moduo → Settings → Connected apps.',
+      );
+      expect(keyed()).toEqual(new Set());
+    });
+  }
+
+  it("answers a one-workspace connection the same for another workspace, and runs its own", async () => {
+    let res = await post(call("tasks_list", { workspace: "Elsewhere" }), `Bearer ${await appToken(ALEX, CLAUDE)}`);
+    expect(res.body.result.content[0].text).toBe(
+      'Not connected to this workspace. This connection reaches "Moduo Labs"; to add another, its person opens Moduo → Settings → Connected apps.',
+    );
+    expect(keyed()).toEqual(new Set());
+    res = await post(call("tasks_list", { workspace: "Moduo Labs" }), `Bearer ${await appToken(ALEX, CLAUDE)}`);
+    expect(res.body.result.isError).toBeUndefined();
+    expect(keyed()).toEqual(new Set(["conn-live"]));
+  });
+
+  it("drops a workspace the person has left, and keeps the rest", async () => {
+    members.delete(`${WORK}:${ROBIN}`);
+    try {
+      const res = await post(listTools, `Bearer ${await robin()}`);
+      const tools: Array<{ name: string; inputSchema: any }> = res.body.result.tools;
+      // One workspace left: no workspace argument, and Work's Notes are gone.
+      expect(tools.map((t) => t.name)).not.toContain("notes_list");
+      expect(tools[0].inputSchema.properties.workspace).toBeUndefined();
+    } finally {
+      members.add(`${WORK}:${ROBIN}`);
+    }
+  });
 });
 
 describe("two addresses: the Supabase URL and mcp.moduo.app", () => {
