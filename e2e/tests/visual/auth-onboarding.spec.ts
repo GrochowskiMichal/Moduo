@@ -20,6 +20,7 @@ type Frame = {
 };
 
 const PANEL = "components-auth-email-auth-panel";
+const JOIN = "features-workspaces-join-steps";
 
 // AO-2: S0–S9 (S6b–S6d come with AO-8).
 const FRAMES: Frame[] = [
@@ -43,6 +44,14 @@ const FRAMES: Frame[] = [
   { name: "C4-wrong-code", id: `${PANEL}--c-4-wrong-code`, ready: /That code isn't right/ },
   { name: "C5-expired", id: `${PANEL}--c-5-expired`, ready: /This code has expired/ },
   { name: "C6-new-code-sent", id: `${PANEL}--c-6-new-code-sent`, ready: /We sent a new code/ },
+  // AO-7: I1–I6.
+  { name: "I1-signed-out", id: `${JOIN}--i-1-signed-out`, ready: /Join Northwind Studio/ },
+  { name: "I1-invite-not-read", id: `${JOIN}--i-1-unread`, ready: /Join Moduo/ },
+  { name: "I2-code", id: `${JOIN}--i-2-code`, ready: /Check your email/ },
+  { name: "I3-join", id: `${JOIN}--i-3-join`, ready: /Join Northwind Studio\?/ },
+  { name: "I4-another-address", id: `${JOIN}--i-4-other-address`, ready: /another address/ },
+  { name: "I5-expired", id: `${JOIN}--i-5-expired`, ready: /has expired/ },
+  { name: "I6-used", id: `${JOIN}--i-6-used`, ready: /has been used/ },
 ];
 
 test.describe("auth and onboarding — visual snapshots", () => {
