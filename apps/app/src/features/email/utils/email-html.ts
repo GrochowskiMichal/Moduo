@@ -212,8 +212,9 @@ function heightReporterJs(nonce: string): string {
     if (!a) return;
     var href = a.getAttribute("href") || a.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "";
     if (!href) return;
-    e.preventDefault();
+    // A place on the same page (a newsletter's contents) scrolls inside the frame.
     if (href.charAt(0) === "#") return;
+    e.preventDefault();
     parent.postMessage({ type: ${JSON.stringify(EMAIL_IFRAME_LINK_MESSAGE)}, nonce: ${JSON.stringify(nonce)}, href: href }, "*");
   }
   document.addEventListener("click", link, true);

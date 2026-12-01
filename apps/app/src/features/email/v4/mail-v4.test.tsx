@@ -117,6 +117,14 @@ describe("the moduo:mail:v4 flag", () => {
     expect(validateEmailSearch({ mailv4: "maybe" })).toEqual({});
   });
 
+  it("useMailV4 follows the flag when it arrives after Mail opened", async () => {
+    const { result } = renderHook(() => useMailV4());
+    expect(result.current).toBe(false);
+    window.localStorage.setItem(MAIL_V4_KEY, "1");
+    await act(async () => dispatchEvent(new Event(MAIL_V4_KEY)));
+    expect(result.current).toBe(true);
+  });
+
   it("useMailV4 applies ?mailv4=1 before it reads, once per mount", () => {
     const { result } = renderHook(() => useMailV4("1"));
     expect(result.current).toBe(true);

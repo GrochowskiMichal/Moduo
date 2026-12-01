@@ -78,7 +78,8 @@ describe("the frame's links (E1)", () => {
     const { posts, on } = runFrameScript();
     const hash = clickOn("#top");
     on.click?.(hash.event);
-    expect(hash.prevented()).toBe(true);
+    // A newsletter's contents scroll inside the frame.
+    expect(hash.prevented()).toBe(false);
     on.auxclick?.(clickOn("https://example.com", { type: "auxclick", button: 2 }).event);
     on.click?.({ type: "click", target: { closest: () => null }, preventDefault: () => {} });
     expect(posts.filter((p) => p.type === EMAIL_IFRAME_LINK_MESSAGE)).toEqual([]);

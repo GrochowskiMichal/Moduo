@@ -432,9 +432,10 @@ export function createComposeSession(deps: ComposeDeps) {
      * won't save that draft id again until it's opened anew (W3).
      */
     async taken(draftId: string) {
+      // Let the saves already queued land first, so the Outbox sends the last keystrokes.
+      await saving;
       gone.add(draftId);
       discarding.delete(draftId);
-      await saving;
       if (active && (active.draftId === draftId || ids.get(active.key) === draftId)) {
         active = null;
         emit();

@@ -46,4 +46,11 @@ describe("bookingPublicOrigin in the desktop app (tauri://localhost)", () => {
     );
     expect(bookingPublicOrigin(desktop, "http://127.0.0.1:8081/")).toBe("http://127.0.0.1:8081");
   });
+  test("Windows serves the app from http://tauri.localhost: same rule", () => {
+    const windows = { hostname: "tauri.localhost", origin: "http://tauri.localhost" };
+    expect(bookingPublicOrigin(windows, "https://app.staging.moduo.app")).toBe(
+      "https://staging.moduo.app",
+    );
+    expect(bookingPublicOrigin(windows, "")).toBe("https://moduo.app");
+  });
 });

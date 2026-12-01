@@ -3,9 +3,9 @@
 // production a device switch also turns it on for review: `moduo:mail:v4` = "1" in
 // this device's storage, set by `/email?mailv4=1` and cleared by `?mailv4=0`.
 // Production ignores the switch and the param. Off by default, so today's Mail is
-// what everyone sees. Read once per mount, like `moduo:mail:engine`.
+// what everyone sees. Mail follows it live (the flag can arrive after Mail opens).
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { flagOn, subscribeFlags } from "@/lib/flags";
 
@@ -63,17 +63,14 @@ export const onMailV4 = (f: () => void) => {
 
 /**
  * The flag for one mount of Mail: a `?mailv4=` param is applied first, then the
- * stored value is read once. A param that arrives while mounted applies too.
+ * flag is followed live. A param that arrives while mounted applies too.
  */
 export function useMailV4(param?: MailV4Param): boolean {
-  const [on, setOn] = useState(() => {
-    applyMailV4Param(param);
-    return readMailV4();
-  });
+  // The param applies before the first read, so `?mailv4=1` opens v4 straight away.
+  useState(() => applyMailV4Param(param));
   useEffect(() => {
-    if (param === undefined) return;
-    applyMailV4Param(param);
-    setOn(readMailV4());
+    if (param !== undefined) applyMailV4Param(param);
   }, [param]);
-  return on;
+  // Live: the person's flag can land after Mail opened (a first visit, a cleared cache).
+  return useSyncExternalStore(onMailV4, readMailV4, () => false);
 }

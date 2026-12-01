@@ -333,7 +333,11 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
       sessionRefs.set(refKey(workspaceId, thread.threadId), ref.id);
       return { id: ref.id, created };
     },
-    removeRef: (refId) => rt.email.removeRef({ workspaceId, refId }),
+    async removeRef(refId) {
+      await rt.email.removeRef({ workspaceId, refId });
+      // Gone again: the next gesture on this email makes (and may undo) a new one.
+      for (const [key, id] of sessionRefs) if (id === refId) sessionRefs.delete(key);
+    },
     async createTask(input) {
       const task = deps.makeTask({ ...input, dueDate: input.dueDate ?? null });
       return rt.tasks.upsertTask(task as never);

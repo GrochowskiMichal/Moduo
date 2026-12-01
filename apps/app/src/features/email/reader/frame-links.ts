@@ -39,6 +39,9 @@ export function openEmailLink(link: EmailLink, onMailto?: (prefill: MailtoPrefil
   if (link.kind === "mail" && onMailto) return onMailto(link.prefill);
   const win = getRuntime()?.window;
   if (!win) return void window.open(link.url, "_blank", "noopener,noreferrer");
+  // The desktop opens only web addresses outside the app; with no composer in reach a
+  // mail link copies its address instead.
+  if (link.kind === "mail") return void copyAddress(link.prefill);
   void win.openExternalUrl(link.url).catch(() => toast.error("Couldn't open this link."));
 }
 
@@ -61,4 +64,13 @@ export function useFrameLinks(
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [ref, nonce]);
+}
+
+function copyAddress(prefill: MailtoPrefill) {
+  const address = prefill.to.join(", ");
+  if (!address) return;
+  void navigator.clipboard
+    ?.writeText(address)
+    .then(() => toast(`Copied ${address}`))
+    .catch(() => toast.error("Couldn't open this link."));
 }

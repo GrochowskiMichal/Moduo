@@ -147,6 +147,23 @@ describe("mail page wiring", () => {
     expect(log).toEqual(["ref", "note", "link note->email_thread", "-link", "-note"]);
   });
 
+  it("a gesture after an undone one makes its own ref again, and its Undo removes it", async () => {
+    const { rt, log } = fakeRuntime();
+    const spine = createMailSpineCommands(
+      createRuntimeSpinePort({
+        runtime: rt,
+        workspaceId: "w-redo",
+        makeTask: (i) => i,
+        hasRef: () => false,
+        contacts: [],
+      }),
+    );
+    await (await spine.note(row)).undo();
+    log.length = 0;
+    await (await spine.note(row)).undo();
+    expect(log).toEqual(["ref", "note", "link note->email_thread", "-link", "-note", "-ref"]);
+  });
+
   it("Undo of a second gesture keeps the ref the first one made (its links stay)", async () => {
     const { rt, log } = fakeRuntime();
     const spine = createMailSpineCommands(

@@ -164,7 +164,7 @@ describe("a draft the Outbox took (W3)", () => {
     expect(saves).toHaveBeenCalledTimes(1);
   });
 
-  it("a save queued as the Outbox takes it doesn't land, and a popped-out copy closes too", async () => {
+  it("a save queued as the Outbox takes it lands first (the send has the last keystrokes), and a popped-out copy closes", async () => {
     const { port, session } = setup();
     const popped = createComposeSession({
       port,
@@ -178,8 +178,11 @@ describe("a draft the Outbox took (W3)", () => {
     void popped.update({ bodyHtml: "<p>typed as it went</p>" });
     await Promise.all([session.taken(id), popped.taken(id)]);
     expect(popped.active).toBeNull();
-    expect(saves).not.toHaveBeenCalled();
-    expect((await port.getDraft(id))?.doc.html).toBe("<p>x</p>");
+    expect(saves).toHaveBeenCalledTimes(1);
+    expect((await port.getDraft(id))?.doc.html).toBe("<p>typed as it went</p>");
+    // After it's taken, nothing saves it again.
+    await popped.update({ bodyHtml: "<p>late</p>" }).catch(() => {});
+    expect(saves).toHaveBeenCalledTimes(1);
   });
 
   it("Undo after a send reopens it and its edits save again", async () => {
