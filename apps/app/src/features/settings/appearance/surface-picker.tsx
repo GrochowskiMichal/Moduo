@@ -84,11 +84,19 @@ export function SurfacePicker({ appearance, effective, onPick, onMatchSystem }: 
               htmlFor={id}
               className={
                 checked
-                  ? "flex cursor-pointer items-center gap-3 rounded-md border border-foreground/30 bg-accent px-3 py-2 transition-colors duration-(--motion-fade) ease-(--ease-out)"
-                  : "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-card px-3 py-2 transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-accent/60"
+                  ? "flex cursor-pointer items-center gap-3 rounded-md border border-foreground/30 bg-state-selected px-3 py-2 transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-selected-hover"
+                  : "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-card px-3 py-2 transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover"
               }
             >
-              <RadioGroupItem id={id} value={value} />
+              <RadioGroupItem
+                id={id}
+                value={value}
+                // Radix fires no change for the checked item; with Match system on,
+                // picking the surface already shown still pins it (spec §Edge cases).
+                onClick={() => {
+                  if (appearance.matchSystem && checked) onPick(value);
+                }}
+              />
               <SurfaceSwatch appearance={appearance} effective={effective} surface={value} />
               <span className="text-sm text-foreground">{label}</span>
             </label>

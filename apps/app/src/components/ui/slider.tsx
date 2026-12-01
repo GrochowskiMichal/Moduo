@@ -14,6 +14,7 @@ function Slider({
   size = "default",
   track = "default",
   thumbLabel,
+  thumbValueText,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & {
   size?: "sm" | "default";
@@ -21,6 +22,8 @@ function Slider({
   track?: "default" | "hue";
   /** Accessible name of the value, e.g. "Rainfall volume". */
   thumbLabel: string;
+  /** What a screen reader announces instead of the raw number, e.g. "75%". */
+  thumbValueText?: string;
 }) {
   return (
     <SliderPrimitive.Root
@@ -50,6 +53,7 @@ function Slider({
       <SliderPrimitive.Thumb
         data-slot="slider-thumb"
         aria-label={thumbLabel}
+        aria-valuetext={thumbValueText}
         className={cn(
           "block rounded-full bg-foreground shadow-sm outline-none",
           // On the hue circle a ring in the panel colour keeps the thumb apart from every hue.

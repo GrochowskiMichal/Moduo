@@ -1,7 +1,7 @@
 // TH-5 · Settings → Appearance (specs/themes.md §Where the settings live,
 // AC2, AC4, AC5, AC7, AC10, AC11).
 
-import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
+import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { TooltipProvider } from "../../../components/ui/tooltip";
@@ -10,7 +10,9 @@ import {
   resetAppearanceForTest,
   useAppearance,
 } from "../../../lib/appearance";
+import { accentProperties } from "../../../lib/theme-model";
 import { resetZoomForTest, zoomIn } from "../../../lib/zoom";
+import { COMMIT_PAUSE_MS } from "../appearance/slider-line";
 import { AppearanceSection } from "./appearance-section";
 
 /** The rows, by their titles, in document order. */
@@ -134,18 +136,18 @@ describe("AppearanceSection", () => {
 
   it("Custom reveals its sliders and starts from the preset it replaces", () => {
     renderSection();
-    expect(screen.queryByRole("slider", { name: "Amount" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Tint amount" })).toBeNull();
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tint" })).getByText("Sand"));
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tint" })).getByText("Custom"));
-    expect(screen.getAllByRole("slider", { name: "Hue" })).toHaveLength(1);
-    expect(screen.getByRole("slider", { name: "Amount" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Tint hue" })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Tint amount" })).toBeTruthy();
     expect(readLocalAppearance()).toMatchObject({ tint: "custom", tintHue: 70, tintAmount: 0.6 });
     expect(document.documentElement.style.getPropertyValue("--tint-h")).toBe("70");
 
     const accents = screen.getByRole("radiogroup", { name: "Accent" });
     fireEvent.click(within(accents).getByRole("radio", { name: "Violet" }));
     fireEvent.click(within(accents).getByRole("radio", { name: "Custom" }));
-    expect(screen.getAllByRole("slider", { name: "Hue" })).toHaveLength(2);
+    expect(screen.getByRole("slider", { name: "Accent hue" })).toBeTruthy();
     expect(readLocalAppearance()).toMatchObject({ accent: "custom", accentHue: 295 });
   });
 
@@ -157,6 +159,50 @@ describe("AppearanceSection", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Black" }));
     expect(readLocalAppearance()).toMatchObject({ surface: "black", matchSystem: false });
     expect(document.documentElement.getAttribute("data-surface")).toBe("black");
+  });
+
+  it("picking the surface already shown also turns Match system off", () => {
+    stubSystem({ dark: true });
+    renderSection();
+    fireEvent.click(screen.getByRole("switch", { name: "Match system" }));
+    expect(screen.getByRole("radio", { name: "Dark" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(readLocalAppearance()).toMatchObject({ surface: "dark", matchSystem: false });
+  });
+
+  it("a slider re-tints live and pushes once after a pause in key steps", () => {
+    rs.useFakeTimers();
+    try {
+      renderSection();
+      fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tint" })).getByText("Custom"));
+      localStorage.removeItem("moduo.appearance.sync");
+      const amount = screen.getByRole("slider", { name: "Tint amount" });
+      const before = document.documentElement.style.getPropertyValue("--tint-c");
+      fireEvent.keyDown(amount, { key: "ArrowRight" });
+      fireEvent.keyDown(amount, { key: "ArrowRight" });
+      // Applied at once, stored, not yet pushed.
+      expect(document.documentElement.style.getPropertyValue("--tint-c")).not.toBe(before);
+      expect(readLocalAppearance().tintAmount).toBeCloseTo(0.32);
+      expect(localStorage.getItem("moduo.appearance.sync")).toBeNull();
+      act(() => {
+        rs.advanceTimersByTime(COMMIT_PAUSE_MS);
+      });
+      expect(localStorage.getItem("moduo.appearance.sync")).not.toBeNull();
+      expect(amount.getAttribute("aria-valuetext")).toBe("53%");
+    } finally {
+      rs.useRealTimers();
+    }
+  });
+
+  it("the tint row is one tab stop and arrows pick the next swatch", () => {
+    renderSection();
+    const tints = within(screen.getByRole("radiogroup", { name: "Tint" })).getAllByRole("radio");
+    expect(tints.filter((t) => t.tabIndex === 0).map((t) => t.textContent)).toEqual(["Neutral"]);
+    fireEvent.keyDown(tints[0] as HTMLElement, { key: "ArrowRight" });
+    expect(readLocalAppearance().tint).toBe("sand");
+    fireEvent.keyDown(tints[1] as HTMLElement, { key: "ArrowLeft" });
+    fireEvent.keyDown(tints[0] as HTMLElement, { key: "ArrowLeft" });
+    expect(readLocalAppearance().tint).toBe("custom");
   });
 
   it("the surface swatch shows the effective surface when the system flips", () => {
@@ -180,7 +226,9 @@ describe("AppearanceSection", () => {
     const swatch = document.querySelector<HTMLElement>('[data-surface="black"]');
     expect(swatch?.getAttribute("data-theme")).toBe("dark");
     // The accent is set inline so Light's descendant accent blocks can't reach it.
-    expect(swatch?.style.getPropertyValue("--accent-l")).not.toBe("");
+    expect(swatch?.style.getPropertyValue("--accent-l")).toBe(
+      accentProperties("dark", null)["--accent-l"],
+    );
   });
 
   it("every reader shares one appearance (the toaster follows a Settings pick)", () => {

@@ -10,6 +10,7 @@ import { TINT_AMOUNT_CAP, TINT_PRESETS } from "../../../lib/theme-model";
 import { cn } from "../../../lib/utils";
 import { AppearancePickerRow } from "./picker-row";
 import { SliderLine } from "./slider-line";
+import { onSwatchKeyDown, swatchTabIndex } from "./swatch-keys";
 import { customSwatchStyle } from "./swatch-scope";
 
 const LABEL: Record<TintChoice, string> = {
@@ -56,6 +57,11 @@ export function TintPicker({ appearance, effective, onChange, onPreview }: Props
         role="radiogroup"
         aria-label="Tint"
         className="grid grid-cols-5 gap-x-2 gap-y-3 sm:grid-cols-10"
+        onKeyDown={(event) =>
+          onSwatchKeyDown(event, APPEARANCE_OPTIONS.tint, appearance.tint, (tint) =>
+            onChange(pickPatch(appearance, tint)),
+          )
+        }
       >
         {APPEARANCE_OPTIONS.tint.map((tint) => {
           const checked = tint === appearance.tint;
@@ -66,6 +72,7 @@ export function TintPicker({ appearance, effective, onChange, onPreview }: Props
               type="button"
               role="radio"
               aria-checked={checked}
+              tabIndex={swatchTabIndex(checked)}
               onClick={() => onChange(pickPatch(appearance, tint))}
               className="group flex flex-col items-center gap-1.5 rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -105,6 +112,7 @@ export function TintPicker({ appearance, effective, onChange, onPreview }: Props
         <div className="flex flex-col gap-2">
           <SliderLine
             label="Hue"
+            thumbLabel="Tint hue"
             track="hue"
             min={0}
             max={359}
@@ -115,11 +123,13 @@ export function TintPicker({ appearance, effective, onChange, onPreview }: Props
           />
           <SliderLine
             label="Amount"
+            thumbLabel="Tint amount"
             min={0}
             max={TINT_AMOUNT_CAP}
             step={0.01}
             value={appearance.tintAmount}
             output={`${Math.round((appearance.tintAmount / TINT_AMOUNT_CAP) * 100)}%`}
+            valueText={(amount) => `${Math.round((amount / TINT_AMOUNT_CAP) * 100)}%`}
             onPreview={(tintAmount) => onPreview({ tintAmount })}
             onCommit={(tintAmount) => onChange({ tintAmount })}
           />
