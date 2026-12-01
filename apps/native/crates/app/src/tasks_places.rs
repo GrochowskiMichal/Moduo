@@ -32,9 +32,7 @@ use moduo_tasks_ui::saved_views::{SavedViews, ViewIntent};
 use moduo_tasks_ui::template_editor::TemplateEditor;
 use moduo_tasks_ui::templates_view::{TemplateIntent, TemplatesView};
 use moduo_tasks_ui::trash_view::{RecentlyDeletedView, TrashIntent};
-use moduo_ui::gpui::{
-    div, prelude::*, AnyElement, AnyView, App, Context, Entity, Task, WeakEntity, Window,
-};
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
 use moduo_ui::primitives::{Button, ButtonVariant, ModalHandle};
 use moduo_ui::space::sp;
 
@@ -725,60 +723,5 @@ pub fn center(
     .into_any_element()
 }
 
-// ── The detail header ────────────────────────────────────────────────────────
-
-/// The right pane: "Save as template…" over the open task's detail.
-pub struct DetailHost {
-    frame: Entity<TasksFrame>,
-}
-
-impl DetailHost {
-    pub fn new(frame: Entity<TasksFrame>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&frame, |_, _, cx| cx.notify()).detach();
-        Self { frame }
-    }
-}
-
-impl Render for DetailHost {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let f = self.frame.read(cx);
-        let detail = f.detail().clone();
-        let places = f.places().downgrade();
-        let task = f
-            .cursor()
-            .and_then(|id| f.snapshot().tasks.iter().find(|t| t.id == id).cloned());
-        // The full page shows the details in the centre; the pane leaves them out (NT-55).
-        if f.opener().page().is_some() {
-            return div().size_full();
-        }
-        let agent = crate::tasks_open::agent_panel(f, cx);
-        let can_edit = f.can_edit();
-        let mut root = div().size_full().flex().flex_col();
-        let time = match (&task, can_edit) {
-            (Some(t), true) => Some(crate::tasks_time::detail_rows(&self.frame, t, cx)),
-            _ => None,
-        };
-        if let (Some(t), true) = (task, can_edit) {
-            root = root.child(
-                div().flex().justify_end().px(sp(2.)).py(sp(1.)).child(
-                    Button::new("detail-save-template", "Save as template…")
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(move |w, cx| {
-                            if let Some(p) = places.upgrade() {
-                                crate::tasks_templates::open_save_as(&p, &t.id, &t.title, w, cx);
-                            }
-                        }),
-                ),
-            );
-        }
-        root.children(time)
-            .children(agent)
-            .child(div().flex_1().min_h_0().child(detail))
-    }
-}
-
-/// The right pane's view for the shell.
-pub fn detail_host(frame: &Entity<TasksFrame>, cx: &mut App) -> AnyView {
-    let frame = frame.clone();
-    cx.new(|cx| DetailHost::new(frame, cx)).into()
-}
+// The right pane's host moved to `tasks_detail_host.rs` (NV-11).
+pub use crate::tasks_detail_host::{detail_host, DetailHost};

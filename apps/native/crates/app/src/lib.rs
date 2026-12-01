@@ -19,6 +19,7 @@ pub mod sync_status;
 pub mod tasks_board;
 pub mod tasks_confirms;
 pub mod tasks_data;
+pub mod tasks_detail_host;
 pub mod tasks_engine;
 pub mod tasks_feed;
 pub mod tasks_focus;
