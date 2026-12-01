@@ -47,7 +47,8 @@ export function hideModuleTab(item: ModuleNavItem): void {
   const id = hideableModuleOf(item);
   if (!id) return;
   const hidden = currentPreferences().hiddenModules;
-  if (!hidden.includes(id)) updatePreferences({ hiddenModules: [...hidden, id] });
+  if (hidden.includes(id)) return;
+  updatePreferences({ hiddenModules: [...hidden, id] });
   undoToast(`${item.label} is hidden. Open it from search or any link.`, {
     id: hideToastId(id),
     onUndo: () => showModuleTab(id),
@@ -124,7 +125,7 @@ function ModuleTab({ item, active, index, onClick, badgeCount = 0, ref, ...rest 
   );
 }
 
-type MenuAction = "hide" | "edit" | null;
+type MenuAction = "hide" | "edit";
 
 type ModuleTabsProps = {
   /** The tabs this person may see (permissions, Chat's gate), in order. */
@@ -153,7 +154,7 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
   const runPending = (event: Event) => {
     const next = pending.current;
     pending.current = null;
-    if (!next?.action) return;
+    if (!next) return;
     event.preventDefault();
     if (next.action === "edit") {
       dispatchOpenSettings({ section: "preferences", sub: TOP_BAR_SETTINGS_SUB });
@@ -161,11 +162,24 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
     }
     hideModuleTab(next.item);
     // Its tab is gone: focus stays in the row, on the tab that took its place.
+    focusTabAt(next.at);
+  };
+
+  const focusTabAt = (at: number) => {
     requestAnimationFrame(() => {
       const tabs = rowRef.current?.querySelectorAll<HTMLElement>('[data-slot="module-tab"]');
       if (!tabs || tabs.length === 0) return;
-      tabs[Math.min(next.at, tabs.length - 1)]?.focus();
+      tabs[Math.min(at, tabs.length - 1)]?.focus();
     });
+  };
+
+  const showCurrent = (id: HideableModule) => {
+    showModuleTab(id);
+    // The button goes; focus lands on the tab that came back.
+    const at = items
+      .filter((item) => !isHidden(item) || hideableModuleOf(item) === id)
+      .findIndex((item) => hideableModuleOf(item) === id);
+    focusTabAt(Math.max(at, 0));
   };
 
   const visible = items
@@ -176,9 +190,6 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
     <div ref={rowRef} className="flex flex-row items-center justify-center gap-1">
       {visible.map(({ item, index }, at) => {
         const hideable = hideableModuleOf(item) !== null;
-        const choose = (action: MenuAction) => () => {
-          pending.current = { action, item, at };
-        };
         return (
           <ContextMenu key={item.href}>
             <ContextMenuTrigger asChild>
@@ -201,12 +212,20 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
                 </>
               ) : null}
               {hideable ? (
-                <ContextMenuItem onSelect={choose("hide")}>
+                <ContextMenuItem
+                  onSelect={() => {
+                    pending.current = { action: "hide", item, at };
+                  }}
+                >
                   <EyeOff aria-hidden />
                   Hide tab
                 </ContextMenuItem>
               ) : null}
-              <ContextMenuItem onSelect={choose("edit")}>
+              <ContextMenuItem
+                onSelect={() => {
+                  pending.current = { action: "edit", item, at };
+                }}
+              >
                 <Pencil aria-hidden />
                 Edit tabs
               </ContextMenuItem>
@@ -219,13 +238,13 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
           <TooltipTrigger
             data-slot="show-in-top-bar"
             aria-label="Show in top bar"
-            onClick={() => showModuleTab(currentHidden)}
+            onClick={() => showCurrent(currentHidden)}
             className="flex h-8 flex-row items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
-            <Eye aria-hidden className="size-3.5" />
+            <Eye aria-hidden size={14} />
             <span data-slot="module-tab-label">Show in top bar</span>
           </TooltipTrigger>
-          <TooltipContent>{current?.label} is hidden from the top bar</TooltipContent>
+          <TooltipContent>Show {current?.label} in the top bar</TooltipContent>
         </Tooltip>
       ) : null}
     </div>

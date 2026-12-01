@@ -291,7 +291,10 @@ export interface Preferences {
   /** Folded groups and columns in each List and Board (TV-U8), following the person. */
   tasksFolds: Record<string, TasksFoldEntry>;
   /** Module tabs this person hid from the top bar (AO-9), following them to
-   *  every device. Every tab shows at the start. */
+   *  every device. Every tab shows at the start. Like every plain toggle here
+   *  it syncs last-write-wins with the whole blob: a device that hasn't read
+   *  the cloud since the hide can bring the tab back with its next unrelated
+   *  write (only onboarding, folds and lastSeenVersion merge forward). */
   hiddenModules: HideableModule[];
   /** The newest app version this person has been told about (What's new, REL-4).
    *  Only moves forward, so the "Updated to X" toast shows once per version. */

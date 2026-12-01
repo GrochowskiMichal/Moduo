@@ -26,7 +26,7 @@ export function TopBarGroup() {
       >
         {items.map((item) => {
           const id = hideableModuleOf(item);
-          if (!id) {
+          if (item.href === "/" || !id) {
             return (
               <PrefRow key={item.href} title={item.label} description="Home always shows.">
                 <Switch checked disabled aria-label={`Show ${item.label} in the top bar`} />

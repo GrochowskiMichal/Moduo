@@ -48,25 +48,17 @@ import {
 } from "../../lib/entity-open";
 import { useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
-import {
-  formatShortcut,
-  type ShortcutId,
-  SHORTCUTS,
-  useGlobalShortcuts,
-  useShortcut,
-} from "../../lib/shortcuts";
+import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { NotificationCenter } from "../notification-center";
 import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
-import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
 import { visibleModuleNavItems } from "./app-chrome-constants";
-import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
 import { FocusSessionChip } from "./focus-session-chip";

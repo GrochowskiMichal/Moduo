@@ -32,7 +32,7 @@ import {
 import { currentPreferences, sanitizePreferences, updatePreferences } from "../../lib/preferences";
 import { TooltipProvider } from "../ui/tooltip";
 import { baseModulesNavItems } from "./app-chrome-constants";
-import { ModuleTabs, TOP_BAR_SETTINGS_SUB } from "./module-tabs";
+import { hideableModuleOf, ModuleTabs, TOP_BAR_SETTINGS_SUB } from "./module-tabs";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -175,6 +175,15 @@ describe("hide a tab", () => {
     expect(tabNames()).toContain("Contacts");
     expect(currentPreferences().hiddenModules).toEqual([]);
     expect(screen.queryByRole("button", { name: "Show in top bar" })).toBeNull();
+  });
+
+  it("can hide every tab but Home", () => {
+    for (const item of baseModulesNavItems) {
+      expect([item.label, hideableModuleOf(item) !== null]).toEqual([
+        item.label,
+        item.href !== "/",
+      ]);
+    }
   });
 
   it("offers nothing on a module that shows", () => {
