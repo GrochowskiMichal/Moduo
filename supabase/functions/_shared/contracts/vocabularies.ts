@@ -1324,6 +1324,25 @@ export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
 }
 
 /**
+ * A runner run's state (`anw_runs.state`, specs/anw-v1.md decision 24, ANW-16):
+ * running, then done, failed, stopped (a `stop` command, a pause or a revoke)
+ * or taken over in the terminal panel (ANW-17).
+ */
+export const ANW_RUN_STATES = ["running", "done", "failed", "stopped", "taken_over"] as const;
+export type AnwRunState = (typeof ANW_RUN_STATES)[number];
+export function isAnwRunState(value: unknown): value is AnwRunState {
+  return typeof value === "string" && (ANW_RUN_STATES as readonly string[]).includes(value);
+}
+/** Lax read: an unknown state reads as failed. */
+export function normalizeAnwRunState(input: unknown): AnwRunState {
+  return isAnwRunState(input) ? input : "failed";
+}
+
+/** Where a run ran (`anw_runs.source`): this person's desktop runner or the cloud fallback (ANW-18). */
+export const ANW_RUN_SOURCES = ["desktop", "cloud"] as const;
+export type AnwRunSource = (typeof ANW_RUN_SOURCES)[number];
+
+/**
  * The rule each message in a wake came under (`anw_wakes.messages[].policy`,
  * ANW-15): its person's instruction, or someone else's request under the D.I.'s
  * Requests from others (DI_REQUEST_POLICIES without "off": Off wakes nothing).

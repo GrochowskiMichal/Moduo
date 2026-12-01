@@ -18,6 +18,8 @@ import {
   ANW_TOPIC_TYPES,
   ANW_WAKE_LIMITS,
   ANW_WAKE_POLICIES,
+  ANW_RUN_SOURCES,
+  ANW_RUN_STATES,
   ANW_WAKE_REASONS,
   DI_REQUEST_POLICIES,
 } from "./vocabularies.ts";
@@ -82,5 +84,12 @@ describe("ANW drift guards", () => {
     expect([...requests]).toEqual(DI_REQUEST_POLICIES.filter((p) => p !== "off"));
     expect(sql).toContain("v_policy := 'instruction'");
     expect(sql).toContain(`e ->> 'policy' IN (${q(requests)})`);
+  });
+
+  it("run vocabularies match their CHECKs (ANW-16)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201200000_anw_runner.sql"), "utf8");
+    const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
+    expect(sql).toContain(`state IN (${q(ANW_RUN_STATES)})`);
+    expect(sql).toContain(`source IN (${q(ANW_RUN_SOURCES)})`);
   });
 });
