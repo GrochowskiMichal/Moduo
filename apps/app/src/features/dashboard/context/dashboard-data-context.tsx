@@ -376,7 +376,7 @@ export function DashboardDataProvider({
   const habits = useSource<HabitRow[]>("habits", has("habits"), userId, workspaceId, [], (rt, ws) =>
     rt.habits.list(ws),
   );
-  // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
+  // ANW-12: the Board's groups, read only while ANW is on and a Board is placed.
   const anwOn = useContext(WorkspaceContext)?.anwEnabled ?? false;
   const anwBoard = useSource(
     "anw-board",
@@ -387,6 +387,7 @@ export function DashboardDataProvider({
     (rt, ws) => rt.anw.board(ws),
   );
 
+  // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
   const value = useMemo<DashboardData>(

@@ -128,7 +128,7 @@ BEGIN
                'di_name', public.anw__di_name(d.principal_id, d.workspace_id),
                'entity_type', p.entity_type,
                'entity_id', p.entity_id,
-               'title', CASE WHEN p.entity_id IS NULL THEN p.args ->> 'p_title'
+               'title', CASE WHEN p.entity_id IS NULL THEN p.args #>> '{p_task,title}'
                              ELSE public.anw__item_title(p.entity_type, p.entity_id) END,
                'message_id', p.message_id,
                'channel_id', m.channel_id,

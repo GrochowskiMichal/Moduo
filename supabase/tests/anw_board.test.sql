@@ -114,7 +114,46 @@ BEGIN
     AND j -> 'leases' -> 0 ->> 'di_name' = 'D.I. Mike',
     'X sees only the lease on the item they can see', j::text);
 
-  -- A deleted message drops its row; an answered question leaves.
+  -- A deleted message drops its row.
+  UPDATE public.chat_messages SET deleted_at = now() WHERE id = mp;
+  j := test.board('MB');
+  PERFORM test.ok(jsonb_array_length(j -> 'approvals') = 1
+    AND j -> 'approvals' -> 0 ->> 'entity_id' = test.id('TS')::text,
+    'an approval whose message is deleted leaves the board', j::text);
+
+  -- A proposed new task carries its title from the proposal.
+  INSERT INTO public.anw_proposals (workspace_id, di_id, op_name, args, entity_type, entity_id, bucket_id, message_id) VALUES
+    (test.id('WB'), dm, 'tasks_op_create_with', '{"p_task": {"title": "Brand new"}}'::jsonb, 'task', NULL, test.id('SBB'), ms);
+  j := test.board('MB');
+  PERFORM test.ok(j -> 'approvals' @> '[{"title": "Brand new", "entity_id": null}]'::jsonb,
+    'a new-task approval carries the proposed title', j::text);
+
+  -- Runner presence (ANW-16's table, stood in here): available now within 2 minutes.
+  -- ANW-16 may already have the table on this stack (rows roll back); else stand it in.
+  IF to_regclass('public.anw_runner_presence') IS NULL THEN
+    CREATE TABLE public.anw_runner_presence (di_id uuid, device text, last_seen_at timestamptz);
+  END IF;
+  EXECUTE 'INSERT INTO public.anw_runner_presence (di_id, device, last_seen_at) VALUES ($1, ''board-test'', now())'
+    USING dm;
+  j := test.board('MB');
+  PERFORM test.ok((j -> 'dis' -> 0 ->> 'available_now')::boolean,
+    'a D.I. with a runner seen in the last 2 minutes is available now', j::text);
+  EXECUTE 'UPDATE public.anw_runner_presence SET last_seen_at = now() - interval ''3 minutes'' WHERE di_id = $1'
+    USING dm;
+  j := test.board('MB');
+  PERFORM test.ok(NOT (j -> 'dis' -> 0 ->> 'available_now')::boolean,
+    'a runner silent for 3 minutes is not', j::text);
+
+  -- A D.I. whose person left the workspace is not at work; an outsider is refused.
+  v := test.as_user('PB', format($q$SELECT public.anw_op_di_resume(%L)$q$, dp));
+  DELETE FROM public.workspace_members WHERE workspace_id = test.id('WB') AND user_id = test.id('PB');
+  j := test.board('MB');
+  PERFORM test.ok(jsonb_array_length(j -> 'dis') = 1 AND j -> 'dis' -> 0 ->> 'id' = dm::text,
+    'a departed person''s D.I. is not listed', j::text);
+  v := test.board('PB')::text;
+  PERFORM test.ok(v NOT LIKE '{%', 'a non-member is refused', v);
+
+  -- An answered question leaves.
   UPDATE public.anw_questions SET state = 'cancelled' WHERE message_id = mq;
   j := test.board('XB');
   PERFORM test.ok(jsonb_array_length(j -> 'questions') = 0, 'a closed question leaves the board', j::text);
