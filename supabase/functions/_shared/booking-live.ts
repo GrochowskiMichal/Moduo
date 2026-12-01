@@ -12,6 +12,8 @@
  * freeBusy, Graph calendarView, a CalDAV REPORT and an ICS feed.
  */
 
+import { safeErrorCode } from "./safe-fetch.ts";
+
 export type Busy = { start: string; end: string };
 
 /** A host calendar account as the live read sees it (calendar_accounts columns). */
@@ -121,7 +123,8 @@ async function boundedRead(
   });
   try {
     const read = source.read(accounts, range, controller.signal).catch((err: unknown) => {
-      console.warn("[booking-live] live read failed:", source.provider, err instanceof Error ? err.message : err);
+      // A code only: a feed's address must never reach the logs.
+      console.warn("[booking-live] live read failed:", source.provider, safeErrorCode(err, "read_failed"));
       return null;
     });
     const out = await Promise.race([read, timeout]);

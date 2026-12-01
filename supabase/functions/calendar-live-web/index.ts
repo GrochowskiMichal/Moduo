@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2?target=deno
 
 import { caldavCheck } from "../_shared/caldav.ts";
 import { icsCheck } from "../_shared/ics-feed.ts";
+import { safeErrorCode } from "../_shared/safe-fetch.ts";
 import { withAppCors } from "../_shared/cors.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 import { type CaldavWebDeps, handleCaldavWeb, type LiveAccountRow } from "./handler.ts";
@@ -59,7 +60,7 @@ Deno.serve(
     try {
       return await handleCaldavWeb(req, deps);
     } catch (err) {
-      console.error("[calendar-live-web] failed:", err instanceof Error ? err.message : String(err));
+      console.error("[calendar-live-web] failed:", safeErrorCode(err, "internal"));
       return new Response(JSON.stringify({ error: "internal" }), {
         status: 500,
         headers: { "content-type": "application/json" },

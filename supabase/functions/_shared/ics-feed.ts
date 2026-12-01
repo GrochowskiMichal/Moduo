@@ -13,7 +13,7 @@
  */
 
 import { icsBusyBlocks, type Busy } from "./caldav.ts";
-import { type Resolver, safeFetch } from "./safe-fetch.ts";
+import { type Resolver, ResponseTooLarge, safeFetch, UnsafeDestination } from "./safe-fetch.ts";
 
 type Opts = { fetch?: typeof fetch; resolve?: Resolver; signal?: AbortSignal };
 
@@ -53,7 +53,14 @@ export async function icsFeedKey(normalizedUrl: string): Promise<string> {
 
 /** The whole feed as one resource (`[{ ics }]`, as the desktop hands it to the mapper). Throws on any refusal. */
 export async function icsResources(url: string, opts: Opts = {}): Promise<{ ics: string }[]> {
-  const res = await safeFetch(url, { method: "GET", signal: opts.signal }, { fetch: opts.fetch, resolve: opts.resolve });
+  // Only fixed codes: the address is the feed's secret and must never reach a log or a row.
+  const res = await safeFetch(url, { method: "GET", signal: opts.signal }, { fetch: opts.fetch, resolve: opts.resolve }).catch(
+    (err: unknown) => {
+      if (err instanceof UnsafeDestination) throw new Error("ics_unsafe_destination");
+      if (err instanceof ResponseTooLarge) throw new Error("ics_too_large");
+      throw new Error("ics_unreachable");
+    },
+  );
   if (res.status < 200 || res.status >= 300) throw new Error(`ics_fetch_failed:${res.status}`);
   return [{ ics: res.text }];
 }

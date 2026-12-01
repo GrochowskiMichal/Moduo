@@ -31,6 +31,7 @@ import { mapIcsSnapshot } from "../../../apps/app/src/features/calendar/ics-mirr
 import type { CalendarMirrorEventInput } from "../../../apps/app/src/features/calendar/mirror-input.ts";
 import { zonedTimeToUtc } from "../../../apps/app/src/features/calendar/booking/slots.ts";
 import type { FeedAnswer, FeedWindow } from "./calendar-feed.ts";
+import { safeErrorCode } from "./safe-fetch.ts";
 
 export const SERVER_SYNC = {
   /** pg_cron's schedule (20261201107000_calendar_server_sync.sql). */
@@ -221,8 +222,9 @@ export function anchorAllDay(
 
 export type SyncOutcome = "synced" | "superseded" | "gone" | "reauth" | "skipped" | "failed";
 
+/** Only a fixed code is logged or stored: a provider error's message may hold a feed's address. */
 function message(err: unknown): string {
-  return (err instanceof Error ? err.message : String(err)).slice(0, 500);
+  return safeErrorCode(err, "sync_failed").slice(0, 200);
 }
 
 /** Sync one claimed account. Never throws: a failure is recorded on the account. */

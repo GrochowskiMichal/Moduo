@@ -17,7 +17,7 @@
 
 import { mapIcsSnapshot } from "../../../apps/app/src/features/calendar/ics-mirror.ts";
 import { zonedTimeToUtc } from "../../../apps/app/src/features/calendar/booking/slots.ts";
-import { type Resolver, type SafeResponse, safeFetch } from "./safe-fetch.ts";
+import { type Resolver, ResponseTooLarge, type SafeResponse, safeFetch, UnsafeDestination } from "./safe-fetch.ts";
 
 export type CaldavDescriptor = { serverUrl: string; username: string; calendarUrl: string };
 export type Busy = { start: string; end: string };
@@ -148,8 +148,12 @@ async function davRequest(
       allowHop: (url) => secureCaldavUrl(url.href) !== null && calendarBoundToServer(server, url),
     },
   ).catch((err: unknown) => {
+    // Only fixed codes: a transport error's message names the URL, and never the password's header.
+    if (err instanceof UnsafeDestination) throw new Error("caldav_unsafe_destination");
+    if (err instanceof ResponseTooLarge) throw new Error("caldav_too_large");
     if (err instanceof Error && err.message === "redirect_refused") throw new Error("caldav_redirect_refused");
-    throw err;
+    if (err instanceof Error && err.message === "too_many_redirects") throw new Error("caldav_too_many_redirects");
+    throw new Error("caldav_unreachable");
   });
   return { status: res.status, text: answerText(res, method === "REPORT"), url: res.url };
 }

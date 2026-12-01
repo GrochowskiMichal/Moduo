@@ -359,7 +359,7 @@ describe("syncServerAccount · one account", () => {
       },
     });
     expect(await syncServerAccount(deps, claimed())).toBe("failed");
-    expect(finished).toEqual([{ id: "acct-1", kind: "error", error: "mirror refused" }]);
+    expect(finished).toEqual([{ id: "acct-1", kind: "error", error: "sync_failed" }]);
   });
 });
 

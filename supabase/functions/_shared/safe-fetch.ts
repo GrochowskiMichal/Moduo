@@ -40,6 +40,17 @@ export type SafeFetchOptions = {
   allowHop?: (url: URL) => boolean;
 };
 
+/**
+ * An error's message when it is a fixed code (`ics_fetch_failed:404`), else
+ * `fallback`. What gets logged or stored about a person-supplied URL is only
+ * ever a code: a transport error's message can carry the URL (an ICS feed's
+ * address is its secret) or a header.
+ */
+export function safeErrorCode(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : "";
+  return /^[a-z0-9_]+(:[a-z0-9_.-]+)*$/.test(message) ? message : fallback;
+}
+
 export type SafeResponse = { status: number; headers: Headers; text: string; url: URL };
 
 const MAX_REDIRECTS = 3;
@@ -137,7 +148,7 @@ export async function checkDestination(url: URL, resolve: Resolver): Promise<voi
     if (isPrivateAddress(host)) throw new UnsafeDestination("private_address");
     return;
   }
-  const addresses = await resolve(host);
+  const addresses = await resolve(host).catch(() => [] as string[]);
   if (addresses.length === 0) throw new UnsafeDestination("unresolved");
   if (addresses.some(isPrivateAddress)) throw new UnsafeDestination("private_address");
 }
@@ -170,7 +181,12 @@ async function readCapped(res: Response, maxBytes: number): Promise<string> {
 
 function nextHop(from: URL, location: string | null, opts: SafeFetchOptions): URL {
   if (!location) throw new Error("redirect_without_location");
-  const target = new URL(location, from);
+  let target: URL;
+  try {
+    target = new URL(location, from);
+  } catch {
+    throw new Error("bad_redirect");
+  }
   if (opts.allowHop && !opts.allowHop(target)) throw new Error("redirect_refused");
   return target;
 }
@@ -185,13 +201,27 @@ export async function safeFetch(
   const resolve = opts.resolve ?? denoResolve;
   const timeout = AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS);
   const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-  let url = new URL(input);
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    throw new Error("bad_url");
+  }
   let request = { method: init.method ?? "GET", body: init.body };
   for (let hop = 0; ; hop++) {
     await checkDestination(url, resolve);
-    const res = await doFetch(url.href, { ...request, headers: init.headers, redirect: "manual", signal });
+    // A transport error's message names the URL: only a fixed code leaves here.
+    const res = await doFetch(url.href, { ...request, headers: init.headers, redirect: "manual", signal }).catch(
+      () => {
+        throw new Error(signal.aborted ? "fetch_timeout" : "fetch_failed");
+      },
+    );
     if (!isRedirect(res.status)) {
-      return { status: res.status, headers: res.headers, text: await readCapped(res, opts.maxBytes ?? MAX_BYTES), url };
+      const text = await readCapped(res, opts.maxBytes ?? MAX_BYTES).catch((err: unknown) => {
+        if (err instanceof ResponseTooLarge) throw err;
+        throw new Error(signal.aborted ? "fetch_timeout" : "fetch_failed");
+      });
+      return { status: res.status, headers: res.headers, text, url };
     }
     await res.body?.cancel().catch(() => {});
     if (hop >= (opts.maxRedirects ?? MAX_REDIRECTS)) throw new Error("too_many_redirects");

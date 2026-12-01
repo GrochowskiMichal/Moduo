@@ -32,6 +32,7 @@ import {
   outlookAccountEmail,
 } from "../_shared/microsoft-calendar.ts";
 import { secretMatches } from "../_shared/purge-deleted.ts";
+import { safeErrorCode } from "../_shared/safe-fetch.ts";
 import { getDefaultSecretKey } from "../_shared/secret-keys.ts";
 import { decryptToken } from "../_shared/token-cipher.ts";
 import { recordGoogleAccess } from "../calendar-google-web/accounts.ts";
@@ -50,6 +51,17 @@ const MIRROR_PAGES = 50;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
+/**
+ * A database refusal as a fixed code; its message (never a credential: the
+ * functions it calls take none) goes to the log only. Nothing here logs or
+ * stores a feed's address, a password or an Authorization header: provider
+ * failures reach calendar_server_sync only as codes (safeErrorCode).
+ */
+function dbFailure(code: string, detail: string): Error {
+  console.error(`[calendar-sync] ${code}:`, detail);
+  return new Error(code);
+}
+
 type TokenRow = {
   id: string;
   account_key: string | null;
@@ -64,7 +76,7 @@ async function tokenRow(db: SupabaseClient, userId: string, provider: string, ke
     .select("id, account_key, refresh_token_enc, access_token_enc, token_expiry")
     .eq("user_id", userId)
     .eq("provider", provider);
-  if (res.error) throw new Error(`tokens: ${res.error.message}`);
+  if (res.error) throw dbFailure("tokens_read_failed", res.error.message);
   const rows = (res.data ?? []) as TokenRow[];
   // Google and Outlook keys are emails (any case); CalDAV and ICS keys are exact.
   const exact = provider === "caldav" || provider === "ics";
@@ -167,7 +179,7 @@ function deps(db: SupabaseClient): ServerSyncDeps & { claim(limit: number): Prom
         p_lease_seconds: SERVER_SYNC.leaseSeconds,
         p_min_age_seconds: SERVER_SYNC.minAgeSeconds,
       });
-      if (res.error) throw new Error(`claim: ${res.error.message}`);
+      if (res.error) throw dbFailure("claim_failed", res.error.message);
       return (res.data ?? []) as ClaimedAccount[];
     },
     read(account, window) {
@@ -196,7 +208,7 @@ function deps(db: SupabaseClient): ServerSyncDeps & { claim(limit: number): Prom
           .gte("end_time", since)
           .order("id")
           .range(from, from + MIRROR_PAGE - 1);
-        if (res.error) throw new Error(`mirror: ${res.error.message}`);
+        if (res.error) throw dbFailure("mirror_read_failed", res.error.message);
         const rows = (res.data ?? []) as Record<string, string | null>[];
         for (const row of rows) {
           out.push({
@@ -222,9 +234,9 @@ function deps(db: SupabaseClient): ServerSyncDeps & { claim(limit: number): Prom
         p_removals: plan.unloaded,
         p_keep_cursor: plan.cursor === undefined,
       });
-      if (res.error) throw new Error(`write: ${res.error.message}`);
+      if (res.error) throw dbFailure("write_failed", res.error.message);
       const out = res.data as string;
-      if (out !== "written" && out !== "superseded" && out !== "gone") throw new Error(`write: ${out}`);
+      if (out !== "written" && out !== "superseded" && out !== "gone") throw new Error("write_unexpected_answer");
       return out;
     },
     async finish(account, outcome) {
@@ -251,7 +263,7 @@ Deno.serve(async (req: Request) => {
     console.log(JSON.stringify({ calendar_sync: summary }));
     return json(summary);
   } catch (err) {
-    console.error("[calendar-sync] run failed:", err instanceof Error ? err.message : String(err));
+    console.error("[calendar-sync] run failed:", safeErrorCode(err, "run_failed"));
     return json({ error: "run_failed" }, 500);
   }
 });
