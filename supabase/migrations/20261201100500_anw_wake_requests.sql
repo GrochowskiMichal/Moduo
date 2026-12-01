@@ -1,27 +1,34 @@
 -- ANW-15 (specs/anw-v1.md decision 21; AC22), after 20261201100000_anw_wakes.sql:
--- requests from others, in three places.
+-- requests from others.
 --
--- * Shared items only. A D.I.'s run carries its wake's id (the connector sends
---   x-moduo-wake-id for a D.I. key; anw__run_wake reads it). While that wake
---   holds a message from someone other than the D.I.'s person, the per-item
---   reads every connector read goes through answer only for items each asker
---   can see too: perm_can_see_entity (item reads, anw_capsule, anw_threads,
---   search_all, links_suggest), share_visible_ids (the list reads) and
---   notes__visible_ids (the notes reads and search). Each is redefined from its
---   latest body (20261023120000, 20261006250000, 20261028230000) with that one
---   narrowing; nothing changes for a signed-in person or a run without a wake.
+-- * Shared items only. A D.I.'s key call belongs to a run's wakes
+--   (anw__run_wakes: the x-moduo-wake-id header the connector passes on, else
+--   the D.I.'s claimed, unfinished wakes). While those hold a message from
+--   someone other than its person, every read the connector goes through
+--   answers only for items each such asker can see too:
+--     perm_can_see_entity (item reads, anw_capsule, anw_threads, search_all,
+--       links_suggest), share_visible_ids (list reads), notes__visible_ids
+--       (notes reads and search), calendar_events_visible (calendar reads),
+--       chat__key_channel_ids and chat__key_reads_channel (chat reads);
+--     mail is its person's alone: the connector refuses mail tools in such a
+--       run (anw_run_narrowed).
+--   Each is redefined from its latest body with that one narrowing; nothing
+--   changes for a signed-in person or a key with no such run.
+-- * Below May act such a run changes nothing itself: module_api_key_scope
+--   caps every module but Chat at View (it still replies, asks and proposes).
 -- * chat__activity mirrors module_activity_log's "asked by" (supabase-sql.md:
 --   change one, change the other), from its latest body (20261201040000).
--- * anw_op_di_set_requests: the person sets their D.I.'s Requests from others.
 -- * chat__notice_ref names a D.I. mention ("@D.I. <Name>") in notices and
 --   excerpts, from its latest body (20261017107000).
+-- * anw_op_di_set_requests: the person sets their D.I.'s Requests from others.
 
 -- Refuse on a database without the bodies this builds on.
 DO $do$
 BEGIN
   IF to_regclass('public.anw_wakes') IS NULL
-     OR to_regprocedure('public.anw__run_wake()') IS NULL
-     OR to_regprocedure('public.anw__wake_askers_see(uuid, text, uuid)') IS NULL
+     OR to_regprocedure('public.anw__run_askers()') IS NULL
+     OR to_regprocedure('public.anw__run_policy()') IS NULL
+     OR to_regprocedure('public.anw__askers_see(uuid, uuid[], text, uuid)') IS NULL
      OR to_regprocedure('public.anw__wake_asked_by(uuid)') IS NULL THEN
     RAISE EXCEPTION '20261201100000_anw_wakes.sql is missing: apply it first.';
   END IF;
@@ -31,6 +38,10 @@ BEGIN
        WHERE oid = 'public.share_visible_ids(uuid, text)'::regprocedure)) = 0
      OR position('granted AS' IN (SELECT prosrc FROM pg_proc
        WHERE oid = 'public.notes__visible_ids(uuid, uuid)'::regprocedure)) = 0
+     OR position('calendar__viewer' IN (SELECT prosrc FROM pg_proc
+       WHERE oid = 'public.calendar_events_visible(uuid, timestamptz, timestamptz, uuid)'::regprocedure)) = 0
+     OR position('anw__key_mandate_cap' IN (SELECT prosrc FROM pg_proc
+       WHERE oid = 'public.module_api_key_scope(uuid, text, text)'::regprocedure)) = 0
      OR position('chat_channel' IN (SELECT prosrc FROM pg_proc
        WHERE oid = 'public.chat__notice_ref(uuid, text, uuid, uuid)'::regprocedure)) = 0
      OR position('anw__di_actor' IN (SELECT prosrc FROM pg_proc
@@ -46,13 +57,15 @@ CREATE OR REPLACE FUNCTION public.perm_can_see_entity(p_workspace_id uuid, p_typ
 RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_wake uuid;
+  v_askers uuid[];
 BEGIN
   -- ANW-15 (AC22): a D.I.'s run for someone else's request sees only what
-  -- every asker sees too. NULL at once for a signed-in person.
-  v_wake := public.anw__run_wake();
-  IF v_wake IS NOT NULL AND NOT public.anw__wake_askers_see(v_wake, p_type, p_id) THEN
-    RETURN false;
+  -- every asker sees too. A signed-in person skips this at once.
+  IF auth.uid() IS NULL THEN
+    v_askers := public.anw__run_askers();
+    IF cardinality(v_askers) > 0 AND NOT public.anw__askers_see(p_workspace_id, v_askers, p_type, p_id) THEN
+      RETURN false;
+    END IF;
   END IF;
   IF p_type = 'note' THEN RETURN public.can_access('note', p_id, 'view');
   ELSIF p_type IN ('task', 'task_project') THEN RETURN public.can_access('task', p_id, 'view');
@@ -105,7 +118,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   v_user uuid := public.perm_actor_id();
   v_ids uuid[];
-  v_wake uuid;
+  v_askers uuid[];
 BEGIN
   IF p_resource_type = 'note' THEN
     v_ids := coalesce((SELECT array_agg(id) FROM public.notes n
@@ -133,10 +146,13 @@ BEGIN
     RETURN '{}';
   END IF;
   -- ANW-15 (AC22): a D.I.'s run for someone else's request lists only what
-  -- every asker sees too.
-  v_wake := public.anw__run_wake();
-  IF v_wake IS NOT NULL THEN
-    v_ids := ARRAY(SELECT x FROM unnest(v_ids) AS x WHERE public.anw__wake_askers_see(v_wake, p_resource_type, x));
+  -- every asker sees too (the askers read once, not per item).
+  IF auth.uid() IS NULL THEN
+    v_askers := public.anw__run_askers();
+    IF cardinality(v_askers) > 0 THEN
+      v_ids := ARRAY(SELECT x FROM unnest(v_ids) AS x
+                      WHERE public.anw__askers_see(p_workspace_id, v_askers, p_resource_type, x));
+    END IF;
   END IF;
   RETURN v_ids;
 END;
@@ -151,7 +167,6 @@ CREATE OR REPLACE FUNCTION public.notes__visible_ids(p_workspace_id uuid, p_acto
 AS $$
 DECLARE
   v_ids uuid[];
-  v_wake uuid;
   v_asker uuid;
   v_theirs uuid[];
 BEGIN
@@ -191,22 +206,148 @@ BEGIN
     SELECT array_agg(t.id) FROM tree t WHERE t.rank >= 2
   ), '{}');
   -- ANW-15 (AC22): for the caller itself, a D.I.'s run for someone else's
-  -- request keeps only the notes every asker sees too (the askers' own lists
-  -- are for another person, so they don't narrow again).
-  IF p_actor = public.perm_actor_id() THEN
-    v_wake := public.anw__run_wake();
-    IF v_wake IS NOT NULL THEN
-      FOREACH v_asker IN ARRAY public.anw__wake_askers(v_wake) LOOP
-        v_theirs := public.notes__visible_ids(p_workspace_id, v_asker);
-        v_ids := ARRAY(SELECT x FROM unnest(v_ids) AS x WHERE x = ANY (v_theirs));
-      END LOOP;
-    END IF;
+  -- request keeps only the notes every asker sees too (an asker's own list is
+  -- for another person, so it doesn't narrow again).
+  IF auth.uid() IS NULL AND p_actor = public.perm_actor_id() THEN
+    FOREACH v_asker IN ARRAY public.anw__run_askers() LOOP
+      v_theirs := public.notes__visible_ids(p_workspace_id, v_asker);
+      v_ids := ARRAY(SELECT x FROM unnest(v_ids) AS x WHERE x = ANY (v_theirs));
+    END LOOP;
   END IF;
   RETURN v_ids;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.notes__visible_ids(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.notes__visible_ids(uuid, uuid) TO service_role;
+
+-- From 20261029170000_calendar_preview_teammates.sql.
+CREATE OR REPLACE FUNCTION public.calendar_events_visible(p_workspace_id uuid, p_from timestamptz, p_to timestamptz, p_as uuid)
+RETURNS SETOF public.calendar_events LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT v.* FROM public.calendar__events_visible_for(public.calendar__viewer(p_workspace_id, p_as), p_workspace_id, p_from, p_to) v
+  CROSS JOIN (SELECT CASE WHEN auth.uid() IS NULL THEN public.anw__run_askers() ELSE '{}'::uuid[] END AS askers) r
+  WHERE (p_as IS NULL OR (v.owner_id = public.perm_actor_id() AND EXISTS (
+    SELECT 1 FROM public.calendars c WHERE c.id = v.calendar_ref AND c.owner_id = public.perm_actor_id())))
+    -- ANW-15 (AC22): a D.I.'s run for someone else's request lists only the
+    -- events every asker may view.
+    AND (cardinality(r.askers) = 0 OR public.anw__askers_see(p_workspace_id, r.askers, 'event', v.id))
+$$;
+REVOKE ALL ON FUNCTION public.calendar_events_visible(uuid, timestamptz, timestamptz, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.calendar_events_visible(uuid, timestamptz, timestamptz, uuid) TO authenticated, service_role;
+
+-- From 20261017123000_chat_v2_agents.sql: the conversations a key reads.
+CREATE OR REPLACE FUNCTION public.chat__key_channel_ids(p_workspace_id uuid, p_creator uuid, p_private_ok boolean)
+  RETURNS SETOF uuid
+  LANGUAGE sql
+  STABLE
+  SET search_path = ''
+AS $$
+  SELECT r.id
+    FROM public.chat__readable_channel_ids(p_workspace_id, p_creator) AS r(id)
+    JOIN public.chat_channels c ON c.id = r.id
+   CROSS JOIN (SELECT public.anw__run_askers() AS askers) a
+   WHERE c.kind = 'channel' AND (NOT c.is_private OR coalesce(p_private_ok, false))
+     -- ANW-15 (AC22): a D.I.'s run for someone else's request reads only the
+     -- conversations every asker reads too.
+     AND NOT EXISTS (SELECT 1 FROM unnest(a.askers) AS u(id)
+                      WHERE NOT coalesce(public.chat__can_read_channel_as(r.id, u.id), false))
+$$;
+REVOKE ALL ON FUNCTION public.chat__key_channel_ids(uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat__key_channel_ids(uuid, uuid, boolean) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.chat__key_reads_channel(p_channel_id uuid, p_creator uuid, p_private_ok boolean)
+  RETURNS boolean
+  LANGUAGE sql
+  STABLE
+  SET search_path = ''
+AS $$
+  SELECT p_creator IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.chat_channels c
+     WHERE c.id = p_channel_id AND c.kind = 'channel' AND c.deleted_at IS NULL
+       AND (NOT c.is_private OR coalesce(p_private_ok, false)))
+    AND public.chat__can_read_channel_as(p_channel_id, p_creator)
+    -- ANW-15 (AC22): a D.I.'s run for someone else's request reads only the
+    -- conversations every asker reads too.
+    AND NOT EXISTS (SELECT 1 FROM unnest(public.anw__run_askers()) AS u(id)
+                     WHERE NOT coalesce(public.chat__can_read_channel_as(p_channel_id, u.id), false))
+$$;
+REVOKE ALL ON FUNCTION public.chat__key_reads_channel(uuid, uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat__key_reads_channel(uuid, uuid, boolean) TO service_role;
+
+-- Whether this key call is a D.I.'s run for someone else's request: the
+-- connector refuses mail tools then (mail is its person's alone).
+CREATE OR REPLACE FUNCTION public.anw_run_narrowed(p_workspace_id uuid)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  PERFORM public.anw__guard(p_workspace_id);
+  RETURN cardinality(public.anw__run_askers()) > 0;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw_run_narrowed(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw_run_narrowed(uuid) TO service_role;
+
+-- ── Below May act, a run for others changes nothing itself (AC22) ──────────
+
+-- From 20261201010000_anw_mandate.sql.
+CREATE OR REPLACE FUNCTION public.module_api_key_scope(p_workspace_id uuid, p_scope_key text, p_lane text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE SECURITY DEFINER
+SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_key_scope text;
+  v_creator   uuid;
+  v_di_id     uuid;
+  v_member    text;
+  v_level     text;
+  v_cap       text;
+BEGIN
+  SELECT CASE lower(coalesce(k.scopes ->> p_scope_key, 'none'))
+           WHEN 'edit' THEN 'edit'
+           WHEN 'view' THEN 'view'
+           ELSE 'none'
+         END,
+         k.created_by,
+         k.di_id
+    INTO v_key_scope, v_creator, v_di_id
+    FROM public.workspace_api_keys k
+   WHERE k.id = public.module_api_key_id()
+     AND k.workspace_id = p_workspace_id
+     AND k.revoked_at IS NULL
+     AND (k.expires_at IS NULL OR k.expires_at > now());
+
+  IF v_key_scope IS NULL OR v_creator IS NULL THEN
+    RETURN 'none';
+  END IF;
+
+  v_member := public.module_member_permission(p_workspace_id, v_creator, p_lane);
+  IF public.perm_rank(v_member) < public.perm_rank(v_key_scope) THEN
+    v_level := CASE WHEN v_member = 'view' THEN 'view' ELSE 'none' END;
+  ELSE
+    v_level := v_key_scope;
+  END IF;
+  -- ANW-4: the D.I.'s mandate is the third cap.
+  v_cap := public.anw__key_mandate_cap(v_di_id, p_workspace_id, p_scope_key);
+  IF public.perm_rank(v_cap) < public.perm_rank(v_level) THEN
+    v_level := v_cap;
+  END IF;
+  -- ANW-15 (AC22): a run for someone else's request under Answer only or May
+  -- propose changes nothing itself; it still talks (chat) and proposes (a
+  -- proposal needs View). May act keeps the mandate's level.
+  IF v_di_id IS NOT NULL AND v_level = 'edit' AND p_scope_key <> 'chat'
+     AND public.anw__run_policy() IN ('answer', 'propose') THEN
+    RETURN 'view';
+  END IF;
+  RETURN v_level;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.module_api_key_scope(uuid, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.module_api_key_scope(uuid, text, text) TO service_role;
 
 -- ── chat__activity mirrors module_activity_log's "asked by" ────────────────
 

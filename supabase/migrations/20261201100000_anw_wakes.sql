@@ -16,9 +16,10 @@
 --   server line says when it will run.
 -- * anw_wakes_pending (connector tool): what is waiting for the calling D.I.
 -- * anw__wake_shared: an answer draws only on items both the asker and the
---   person can see. A run's key calls carry the wake (anw__run_wake), and the
---   per-item reads the connector goes through narrow to the askers' view too
---   (20261201100500).
+--   person can see. A run's key calls carry the wake (anw__run_wakes: the
+--   header, else the D.I.'s claimed wakes), the per-item reads the connector
+--   goes through narrow to the askers' view, and below May act the run writes
+--   nothing but chat (20261201100500).
 -- * Account erasure clears the person's id from every wake (no foreign keys).
 -- * May act: a run's key calls carry `x-moduo-wake-id`; module_activity_log
 --   (from 20261201050000's body) labels the row "D.I. <Person> · asked by
@@ -126,6 +127,8 @@ DECLARE
   v_max integer;
   v_count integer;
   v_free timestamptz;
+  v_line text;
+  v_tz text;
 BEGIN
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = NEW.di_id;
   IF v_di.id IS NULL OR v_di.state <> 'active' OR v_di.workspace_id <> NEW.workspace_id THEN
@@ -143,6 +146,10 @@ BEGIN
   -- A D.I. is never woken by its own message.
   IF NEW.asked_by_di IS NOT NULL AND NEW.asked_by_di = NEW.di_id THEN
     RETURN NULL;
+  END IF;
+  -- Its own schedule and summary (ANW-19) are its person's: instructions.
+  IF NEW.reason IN ('schedule', 'summary') AND NEW.asked_by IS NULL AND NEW.asked_by_di IS NULL THEN
+    NEW.asked_by := v_di.principal_id;
   END IF;
   -- An asker whose account is gone (an erasure's own cascade) is no one.
   IF NEW.asked_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = NEW.asked_by) THEN
@@ -164,8 +171,13 @@ BEGIN
   IF v_policy = 'off' THEN
     v_name := coalesce(nullif(split_part(btrim(
                 (SELECT display_name FROM public.profiles WHERE id = v_di.principal_id)), ' ', 1), ''), 'its person');
-    PERFORM public.anw__thread_line(NEW.thread_root_id,
-      public.anw__di_name(v_di.principal_id, v_di.workspace_id) || ' only takes requests from ' || v_name);
+    v_line := public.anw__di_name(v_di.principal_id, v_di.workspace_id) || ' only takes requests from ' || v_name;
+    -- Once per thread: a busy thread doesn't repeat it.
+    IF NOT EXISTS (SELECT 1 FROM public.chat_messages m
+                    WHERE m.parent_id = NEW.thread_root_id AND m.author_id IS NULL
+                      AND m.api_key_id IS NULL AND m.body = v_line) THEN
+      PERFORM public.anw__thread_line(NEW.thread_root_id, v_line);
+    END IF;
     RETURN NULL;
   END IF;
 
@@ -199,10 +211,16 @@ BEGIN
   IF v_count >= v_max THEN
     NEW.not_before := greatest(v_free, now());
     NEW.limited := 'hour';
+    -- In its person's time zone when they set one (Time & region), else UTC.
+    v_tz := (SELECT p.time_zone FROM public.user_preferences p WHERE p.user_id = v_di.principal_id);
+    IF v_tz IS NULL OR NOT EXISTS (SELECT 1 FROM pg_timezone_names z WHERE z.name = v_tz) THEN
+      v_tz := NULL;
+    END IF;
     PERFORM public.anw__thread_line(NEW.thread_root_id,
       public.anw__di_name(v_di.principal_id, v_di.workspace_id)
       || ' reached its hourly limit; it will pick this up at '
-      || to_char(NEW.not_before AT TIME ZONE 'UTC', 'HH24:MI') || ' UTC');
+      || to_char(NEW.not_before AT TIME ZONE coalesce(v_tz, 'UTC'), 'HH24:MI')
+      || CASE WHEN v_tz IS NULL THEN ' UTC' ELSE '' END);
   END IF;
   RETURN NEW;
 END;
@@ -234,8 +252,9 @@ BEGIN
     SELECT t.di, min(t.reason) FROM (
       -- An @mention of a D.I. of this workspace.
       SELECT d.id AS di, 'mention' AS reason
-        FROM (SELECT DISTINCT lower((regexp_matches(coalesce(NEW.body, ''),
-                'moduo://di/([0-9a-fA-F-]{36})', 'g'))[1])::uuid AS id) m
+        -- chat's own reference reader: never inside code, only well-formed ids.
+        FROM (SELECT DISTINCT b.ref_id AS id FROM public.chat__body_refs(NEW.body) b
+               WHERE b.ref_type = 'di') m
         JOIN public.delegated_identities d ON d.id = m.id AND d.workspace_id = NEW.workspace_id
       UNION ALL
       -- A typed ASK, PROPOSE, REVIEW or HANDOFF addressed to it.
@@ -245,6 +264,10 @@ BEGIN
     WHERE t.di IS DISTINCT FROM NEW.di_id
     GROUP BY t.di
   LOOP
+    -- Only where the D.I.'s person can read: a mention in a conversation
+    -- they're not in wakes nothing and says nothing there.
+    CONTINUE WHEN NOT coalesce(public.chat__can_read_channel_as(NEW.channel_id,
+      (SELECT d.principal_id FROM public.delegated_identities d WHERE d.id = v_di)), false);
     BEGIN
       INSERT INTO public.anw_wakes (workspace_id, di_id, reason, thread_root_id, message_id)
       VALUES (NEW.workspace_id, v_di, v_reason, v_root, NEW.id);
@@ -361,9 +384,7 @@ DECLARE
   v_ws uuid;
 BEGIN
   SELECT w.workspace_id INTO v_ws FROM public.anw_wakes w WHERE w.id = p_wake_id;
-  RETURN NOT EXISTS (
-    SELECT 1 FROM unnest(public.anw__wake_askers(p_wake_id)) AS a(asker)
-     WHERE NOT public.anw__person_sees(v_ws, a.asker, p_type, p_id));
+  RETURN public.anw__askers_see(v_ws, public.anw__wake_askers(p_wake_id), p_type, p_id);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__wake_askers_see(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
@@ -396,14 +417,13 @@ $$;
 REVOKE ALL ON FUNCTION public.anw__wake_shared(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__wake_shared(uuid, text, uuid) TO service_role;
 
--- The run's wake (header x-moduo-wake-id, sent by the connector for a D.I.
--- key) when it belongs to the calling key's D.I. and holds a message from
--- someone other than its person; NULL otherwise, and always for a signed-in
--- person. The per-item reads the connector goes through (perm_can_see_entity,
--- share_visible_ids, notes__visible_ids: 20261201100500) narrow to what those
--- askers see too.
-CREATE OR REPLACE FUNCTION public.anw__run_wake()
-  RETURNS uuid
+-- The wakes a D.I.'s key call is working on: the one its run names (header
+-- x-moduo-wake-id, sent by the connector for a D.I. key) when it is this D.I.'s;
+-- otherwise every wake of this D.I. that a runner has claimed and not finished
+-- (ANW-16 and ANW-18 claim), so a run that names none is narrowed anyway.
+-- Empty for a signed-in person and for any key not bound to a D.I.
+CREATE OR REPLACE FUNCTION public.anw__run_wakes()
+  RETURNS uuid[]
   LANGUAGE plpgsql
   STABLE
   SECURITY DEFINER
@@ -415,26 +435,85 @@ DECLARE
   v_wake uuid;
 BEGIN
   IF auth.uid() IS NOT NULL THEN
-    RETURN NULL;
-  END IF;
-  v_raw := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb ->> 'x-moduo-wake-id';
-  IF v_raw IS NULL OR v_raw !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    RETURN NULL;
+    RETURN '{}'::uuid[];
   END IF;
   v_di := public.perm_di_id();
   IF v_di IS NULL THEN
-    RETURN NULL;
+    RETURN '{}'::uuid[];
   END IF;
-  SELECT w.id INTO v_wake
-    FROM public.anw_wakes w
-   WHERE w.id = v_raw::uuid AND w.di_id = v_di
-     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.messages) e
-                  WHERE coalesce(e ->> 'policy', '') <> 'instruction');
-  RETURN v_wake;
+  v_raw := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb ->> 'x-moduo-wake-id';
+  IF v_raw ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    SELECT w.id INTO v_wake FROM public.anw_wakes w WHERE w.id = v_raw::uuid AND w.di_id = v_di;
+    IF v_wake IS NOT NULL THEN
+      RETURN ARRAY[v_wake];
+    END IF;
+  END IF;
+  RETURN coalesce((SELECT array_agg(w.id) FROM public.anw_wakes w
+                    WHERE w.di_id = v_di AND w.claimed_at IS NOT NULL AND w.done_at IS NULL), '{}'::uuid[]);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.anw__run_wake() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.anw__run_wake() TO service_role;
+REVOKE ALL ON FUNCTION public.anw__run_wakes() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__run_wakes() TO service_role;
+
+-- Everyone other than the D.I.'s person who asked in the run's wakes. The
+-- per-item reads the connector goes through (perm_can_see_entity,
+-- share_visible_ids, notes__visible_ids, calendar_events_visible, chat's
+-- key reads: 20261201100500) answer only for items each of them sees too.
+CREATE OR REPLACE FUNCTION public.anw__run_askers()
+  RETURNS uuid[]
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  RETURN coalesce((SELECT array_agg(DISTINCT a)
+                     FROM unnest(public.anw__run_wakes()) AS w(id)
+                    CROSS JOIN LATERAL unnest(public.anw__wake_askers(w.id)) AS a), '{}'::uuid[]);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__run_askers() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__run_askers() TO service_role;
+
+-- The weakest Requests-from-others rule among the run's messages from others
+-- (answer < propose < act), NULL when there are none. Below act, the run's
+-- key writes nothing but chat (module_api_key_scope, 20261201100500).
+CREATE OR REPLACE FUNCTION public.anw__run_policy()
+  RETURNS text
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  RETURN (SELECT e ->> 'policy'
+            FROM unnest(public.anw__run_wakes()) AS r(id)
+            JOIN public.anw_wakes w ON w.id = r.id
+           CROSS JOIN LATERAL jsonb_array_elements(w.messages) e
+           WHERE e ->> 'policy' IN ('answer', 'propose', 'act')
+           ORDER BY CASE e ->> 'policy' WHEN 'answer' THEN 0 WHEN 'propose' THEN 1 ELSE 2 END
+           LIMIT 1);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__run_policy() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__run_policy() TO service_role;
+
+-- Whether every one of p_askers may view the item (true when there is none).
+CREATE OR REPLACE FUNCTION public.anw__askers_see(p_workspace_id uuid, p_askers uuid[], p_type text, p_id uuid)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  RETURN NOT EXISTS (
+    SELECT 1 FROM unnest(coalesce(p_askers, '{}'::uuid[])) AS a(asker)
+     WHERE NOT public.anw__person_sees(p_workspace_id, a.asker, p_type, p_id));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__askers_see(uuid, uuid[], text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__askers_see(uuid, uuid[], text, uuid) TO service_role;
 
 -- ── anw_wakes_pending: what waits for the calling D.I. ─────────────────────
 

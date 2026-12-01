@@ -158,3 +158,41 @@ describe("x-moduo-wake-id (ANW-15, AC22)", () => {
     expect(seen).toEqual([{ keyId: "key-1", wakeId: undefined }]);
   });
 });
+
+describe("mail in a run for someone else's request (ANW-15, AC22)", () => {
+  function narrowedDb(narrowed: boolean) {
+    const calls: string[] = [];
+    const db = {
+      rpc: (fn: string) => {
+        calls.push(fn);
+        return Promise.resolve({ data: fn === "anw_run_narrowed" ? narrowed : null, error: null });
+      },
+      from: (table: string) => {
+        calls.push(`from ${table}`);
+        throw new Error("mail must not be read");
+      },
+    } as never;
+    return { db, calls };
+  }
+
+  it("a D.I.'s mail tools refuse while its run answers someone else, before reading mail", async () => {
+    const { db, calls } = narrowedDb(true);
+    await expect(callThroughSdk("email_list", {}, { key: key(true), db })).rejects.toThrow(
+      "D.I. Mike doesn't read Mike's mail for someone else's request.",
+    );
+    expect(calls).toEqual(["anw_run_narrowed"]);
+  });
+
+  it("outside such a run, and for an unbound key, mail reads as before", async () => {
+    const bound = narrowedDb(false);
+    await expect(callThroughSdk("email_list", {}, { key: key(true), db: bound.db })).rejects.toThrow(
+      "mail must not be read",
+    );
+    expect(bound.calls).toEqual(["anw_run_narrowed", "from email_refs"]);
+    const unbound = narrowedDb(true);
+    await expect(callThroughSdk("email_list", {}, { key: key(false), db: unbound.db })).rejects.toThrow(
+      "mail must not be read",
+    );
+    expect(unbound.calls).toEqual(["from email_refs"]);
+  });
+});

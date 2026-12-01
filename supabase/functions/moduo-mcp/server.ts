@@ -339,6 +339,15 @@ export function buildServer(key: KeyContext, deps: ConnectorDeps, workspaceName:
         // under the service-role key this client carries).
         const db = deps.keyClient(key.id, key.wakeId);
         try {
+          // ANW-15 (AC22): mail is the D.I.'s person's alone, so a run answering
+          // someone else's request reads none (anw_run_narrowed says which).
+          if (key.di && findTool(tool.name)?.module === "email") {
+            const { data, error } = await db.rpc("anw_run_narrowed", { p_workspace_id: key.workspaceId });
+            if (error) throw new Error(error.message);
+            if (data === true) {
+              return textResult(`${key.di.name} doesn't read ${key.di.person}'s mail for someone else's request.`, true);
+            }
+          }
           const result = await tool.handler(parsedArgs.data, { key, db });
           const text = JSON.stringify(result, null, 2);
           // The same value as the text, read back from it, so the two never differ.

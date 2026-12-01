@@ -381,7 +381,12 @@ describe("cross-module needs: the connector, the SQL and the key card agree", ()
       "plan__caller_may_ask_about",
       // ANW-15: `IF auth.uid() IS NOT NULL THEN RETURN NULL`: a signed-in person is
       // never a D.I.'s run; it stamps nothing.
-      "anw__run_wake",
+      "anw__run_wakes",
+      // ANW-15: `IF auth.uid() IS NULL` guards the narrowing to a D.I. run's
+      // askers (anw__run_askers); a person skips it. They stamp nothing.
+      "perm_can_see_entity",
+      "share_visible_ids",
+      "notes__visible_ids",
     ]);
     const bodies = latestSqlFunctionBodies();
     const roots = new Set<string>();

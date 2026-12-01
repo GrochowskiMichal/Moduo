@@ -1305,6 +1305,40 @@ export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
   return typeof value === "string" && (ANW_WAKE_REASONS as readonly string[]).includes(value);
 }
 
+/**
+ * The rule each message in a wake came under (`anw_wakes.messages[].policy`,
+ * ANW-15): its person's instruction, or someone else's request under the D.I.'s
+ * Requests from others (DI_REQUEST_POLICIES without "off": Off wakes nothing).
+ */
+export const ANW_WAKE_POLICIES = ["instruction", "answer", "propose", "act"] as const;
+export type AnwWakePolicy = (typeof ANW_WAKE_POLICIES)[number];
+export const anwWakePolicySchema = z.enum(ANW_WAKE_POLICIES);
+export function parseAnwWakePolicy(input: unknown): SafeParseResult<AnwWakePolicy> {
+  return parseOrError(anwWakePolicySchema, input);
+}
+/** Lax read: an unknown rule reads as the narrowest, Answer only. */
+export function normalizeAnwWakePolicy(input: unknown): AnwWakePolicy {
+  return isAnwWakePolicy(input) ? input : "answer";
+}
+export function isAnwWakePolicy(value: unknown): value is AnwWakePolicy {
+  return typeof value === "string" && (ANW_WAKE_POLICIES as readonly string[]).includes(value);
+}
+
+/** Which limit holds a wake back (`anw_wakes.limited`, ANW-15): the hourly one. */
+export const ANW_WAKE_LIMITS = ["hour"] as const;
+export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
+export const anwWakeLimitSchema = z.enum(ANW_WAKE_LIMITS);
+export function parseAnwWakeLimit(input: unknown): SafeParseResult<AnwWakeLimit> {
+  return parseOrError(anwWakeLimitSchema, input);
+}
+/** Lax read: an unknown limit reads as the hourly one. */
+export function normalizeAnwWakeLimit(input: unknown): AnwWakeLimit {
+  return isAnwWakeLimit(input) ? input : "hour";
+}
+export function isAnwWakeLimit(value: unknown): value is AnwWakeLimit {
+  return typeof value === "string" && (ANW_WAKE_LIMITS as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // Subscription status — Stripe-OWNED vocabulary (bounded, documented set).
 // Kept as a known set + strict schema for write paths; display code passes
