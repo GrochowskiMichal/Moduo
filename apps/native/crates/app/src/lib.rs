@@ -37,6 +37,7 @@ pub mod tasks_templates;
 pub mod tasks_time;
 pub mod tasks_timeline;
 pub mod tasks_welcome;
+pub mod time_region;
 pub mod window;
 pub mod workspaces;
 

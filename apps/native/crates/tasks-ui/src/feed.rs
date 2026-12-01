@@ -30,6 +30,7 @@ use moduo_ui::theme;
 
 use crate::rich_text::{self, CommentPiece};
 use crate::words::{format_feed_time, Clock};
+use moduo_ui::primitives::inline_text::{Inline, InlineText};
 
 /// A task's trail and comments, as read.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -96,41 +97,24 @@ fn comment_body(id: &str, body: &str, s: &Snapshot, cx: &App) -> AnyElement {
             .child(body.to_string())
             .into_any_element();
     }
-    let mut row = rich_text::flow();
-    for p in pieces {
-        row = match p {
-            CommentPiece::Text(t) => {
-                // Line breaks as written (`whitespace-pre-wrap`).
-                let mut first = true;
-                let mut r = row;
-                for line in t.split('\n') {
-                    if !first {
-                        r = r.child(div().w_full());
-                    }
-                    first = false;
-                    r = rich_text::words(r, line, |d| d);
-                }
-                r
-            }
+    // Words and chips wrap as one run, where the browser wraps an inline chip.
+    let run: Vec<Inline> = pieces
+        .into_iter()
+        .map(|p| match p {
+            CommentPiece::Text(t) => Inline::text(t),
             CommentPiece::Ref { kind, id } => {
                 let title = (kind == "task")
                     .then(|| s.tasks.iter().find(|t| t.id == id))
                     .flatten()
                     .map(|t| t.title.clone());
                 match title {
-                    Some(title) => row.child(rich_text::reference_chip(
-                        Icon::new(IconName::Circle)
-                            .size(IconSize::Xs)
-                            .color(theme::color(cx, Token::MutedForeground))
-                            .into_any_element(),
-                        title,
-                        cx,
-                    )),
-                    None => row.child(rich_text::private_chip(cx)),
+                    Some(title) => Inline::chip(IconName::Circle, title),
+                    None => Inline::quiet_chip(IconName::Lock, "Private item"),
                 }
             }
-        };
-    }
+        })
+        .collect();
+    let row = InlineText::new(run, cx);
     labelled(format!("comment-{id}"), body.to_string())
         .child(row)
         .into_any_element()

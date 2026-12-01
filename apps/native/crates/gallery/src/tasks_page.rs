@@ -148,6 +148,30 @@ impl Page for TasksPage {
             .child(block("Priority and energy", levels, cx))
             .child(block("Assignee", people, cx))
             .child(block("Toolbar separator", toolbar, cx))
+            .child(block(
+                "Inline text with chips",
+                div().w(moduo_ui::space::sp(60.)).child(
+                    moduo_ui::primitives::inline_text::InlineText::new(
+                        vec![
+                            moduo_ui::primitives::inline_text::Inline::text(
+                                "Sales want the plan in the middle, see ",
+                            ),
+                            moduo_ui::primitives::inline_text::Inline::chip(
+                                moduo_ui::icon::IconName::Circle,
+                                "Draft three layout options",
+                            ),
+                            moduo_ui::primitives::inline_text::Inline::text(" and "),
+                            moduo_ui::primitives::inline_text::Inline::quiet_chip(
+                                moduo_ui::icon::IconName::Lock,
+                                "Private item",
+                            ),
+                            moduo_ui::primitives::inline_text::Inline::text(") before Monday?"),
+                        ],
+                        cx,
+                    ),
+                ),
+                cx,
+            ))
             .into_any_element()
     }
 }

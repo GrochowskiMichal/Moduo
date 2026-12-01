@@ -77,6 +77,8 @@ pub struct TaskDetail {
     feed_comments_only: bool,
     /// The open task's comment reactions (NV-12).
     reactions: Vec<crate::feed::Reaction>,
+    /// The open task's files (NV-12), read with its thread.
+    attachments: Option<(String, Vec<crate::detail_attachments::Attachment>)>,
     /// "Add subtask" pressed: its line shows (`SubtasksSection`'s `adding`).
     subtask_adding: bool,
     /// The workspace's people (id → name): comment authors and subtask faces.
@@ -116,6 +118,7 @@ impl TaskDetail {
             // React opens the feed on Comments (`task-feed.tsx`).
             feed_comments_only: true,
             reactions: Vec::new(),
+            attachments: None,
             subtask_adding: false,
             people: Default::default(),
             composer: None,
@@ -137,7 +140,9 @@ impl TaskDetail {
         }
         // A comment of this task changed (a post, an edit, a delete, live): read its thread again.
         if let Some(id) = self.task_id.clone() {
-            if self.snapshot.comment_counts.get(&id) != snapshot.comment_counts.get(&id) {
+            if self.snapshot.comment_counts.get(&id) != snapshot.comment_counts.get(&id)
+                || self.snapshot.attachment_counts.get(&id) != snapshot.attachment_counts.get(&id)
+            {
                 self.request_feed(id, crate::feed::FeedReason::Changed, cx);
             }
         }
@@ -164,10 +169,28 @@ impl TaskDetail {
             self.feed_opened.clear();
             self.editing_comment = None;
             self.reactions.clear();
+            self.attachments = None;
             self.subtask_adding = false;
             if let Some(id) = self.task_id.clone() {
                 self.request_feed(id, crate::feed::FeedReason::Opened, cx);
             }
+            cx.notify();
+        }
+    }
+
+    /// A task's files (`attachments`), oldest first; kept only for the open task.
+    pub fn set_attachments(
+        &mut self,
+        task_id: &str,
+        files: Vec<crate::detail_attachments::Attachment>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.task_id.as_deref() != Some(task_id) {
+            return;
+        }
+        let next = Some((task_id.to_string(), files));
+        if next != self.attachments {
+            self.attachments = next;
             cx.notify();
         }
     }
@@ -508,16 +531,16 @@ impl TaskDetail {
             .flex_col()
             .gap(sp(4.))
             .px(sp(1.))
+            // The scroller's own top (`pt-2.5`): the crumbs sit above it, pinned.
+            .pt(sp(1.875))
             .pb(sp(4.))
             .overflow_y_scroll()
             .child(
-                div().flex().flex_col().gap(sp(2.)).child(crumbs).child(
-                    div().flex().items_start().gap(sp(3.)).child(toggle).child(
-                        labelled("detail-title", title.clone())
-                            .flex_1()
-                            .min_w_0()
-                            .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
-                    ),
+                div().flex().items_start().gap(sp(3.)).child(toggle).child(
+                    labelled("detail-title", title.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
                 ),
             )
             .children(done_line)
@@ -562,6 +585,12 @@ impl TaskDetail {
                         }
                     }),
             )
+            // The files, 16 px under the description (`attachments`, `task-detail-panel.tsx`).
+            .children(self.attachments.as_ref().and_then(|(id, files)| {
+                (id == &t.id)
+                    .then(|| crate::detail_attachments::strip(files, editable, cx))
+                    .flatten()
+            }))
             .child(props)
             // Subtasks, then Waiting, Blocked by, Blocks and Linked (`task-detail-panel.tsx`).
             .child(
@@ -615,6 +644,8 @@ impl TaskDetail {
                     .flex()
                     .flex_col()
                     .px(sp(1.))
+                    // The crumb line, pinned above the scroller (`TaskDetailHeader`).
+                    .child(div().flex_none().child(crumbs))
                     .child(body),
             )
             // The comment box, pinned under the scrolling body (MOD-129), the same inset.

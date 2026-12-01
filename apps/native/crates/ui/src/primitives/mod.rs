@@ -20,6 +20,7 @@ mod feed;
 pub mod filter;
 mod filter_bar;
 mod icon_button;
+pub mod inline_text;
 mod kbd;
 mod label;
 mod list;
