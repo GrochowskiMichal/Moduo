@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). DI36 b (the island moves on a spring with a slight bounce, a named exception to rule 53 outside Moduo's window). No calls open; the stripe's third pass awaits his look. Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** nothing. The needs-you stripe is frozen (seventh pass, page frame 6, values table there); back to the rest of the edge. DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
+> - **Open now:** DI37 (§5i). Round 9 redraws the whole edge: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe. The stripe's waiting handle is now exactly the resting size (his correction). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -904,6 +904,52 @@ What keeps it from 10, all settled on a real Mac, not in a browser:
 
 The spike tunes the numbers, not the design. **Frozen: the values table on page frame 6 is the spec's source for the stripe.**
 
+## 5i. Round 9: the whole edge, redrawn
+
+Prototype: https://claude.ai/artifact/679r2ag8AnyyqXBr5WvESe ([`prototypes/round-9.html`](./prototypes/round-9.html)). It has a playable day (← and →), and you can use it yourself: press against the right edge or rest on the handle, point at cells, click rows, Esc to close.
+
+Maciej, 2026-12-01: *"With that in mind, redraw. This time it should be perfect."* Everything on the edge now runs on the round-8 rules:
+- **One black shape.** The rail, its rows and its open views are persistent pieces placed by one spring engine (DI36 b). Growing from the handle into the rail, pointing from row to row, a row growing into its view, and folding back are all continuous and interruptible. Nothing is ever swapped. When something starts or ends, the cells glide to their new places.
+- **Notch corners everywhere.** Where the black meets the screen edge, the corners are concave and half the outer ones:
+  - 1.5 on the handle;
+  - 8 on the rail and where a row joins it.
+
+  **This changes an approved look:** the rail's edge curves were 12 pt in rounds 6 and 7; under the notch rule they are 8. A row or view within 14 pt of the rail's end meets it flush, and that corner of the rail goes square, so the shape stays one piece.
+- **The handle:** 5 × 48 at rest and while waiting; the amber mark is the only difference (his correction).
+- **Touch (DI30 b):** shows the live cells, then the tools. Rows show at once on pointing and switch at once, and everything folds 400 ms after you leave.
+- **"Show live cells at rest" (DI22's Settings option):** cells stay out and tools come with a touch.
+- **Pinned:** both stay out.
+- **The cells** are round 8's: 13 pt values; a calendar before a meeting and people during it; Focus counting up (DI35 a); Agents by DI21 with the amber dot.
+- **Rows** are round 7's (52 tall, a title, one line, one control; only Join is filled). **Open views** are round 7's with the DI35 changes.
+
+**Checked in Chrome at real speed** (not the preview pane, which slows timers):
+- every step of the day;
+- touching by hover, pointing between rows, leaving and folding;
+- opening, Esc mid-move;
+- a meeting heads-up seen and folded;
+- both agent moments and the app-switch beat;
+- light, dark and full-screen film backgrounds;
+- no console errors.
+
+Fixed on the way:
+- rows measured before the typeface loaded, which truncated titles;
+- a hairline seam between the rail and a row.
+
+**Not verified:** Reduce motion in the round-9 engine, any screen other than this Mac's Retina display, and anything native (the spike).
+
+### DI37. When an agent starts needing you, what shows?
+
+Three ratified answers meet here:
+- DI16 gives agents a brief peek by default.
+- DI34.2's glints catch your eye when something starts needing you.
+- DI31 a skips the Mac notification only for sources whose peek is on.
+
+Taken as written, one moment gets a row and then the glints. With agents' peek Off, it gets the stripe plus a Mac notification. The page's "Agent moment" switch shows both.
+- **a)** **Stripe only.** Agents' peek is Off by default. The glints and the amber mark are the island's signal, and because the island owns the moment, the Mac notification is skipped. That rewords DI31 to "a peek or the stripe". Turn agents' peek to Briefly and the row comes back, folding into the mark.
+- **b)** **As ratified:** a brief row with the agent's words, then it folds into the handle and the glints run.
+
+**Recommendation: a.** The stripe is the quiet catch you designed; a row first and glints after says the same thing twice, and the words are one touch away. **This reopens DI16's default for agents and DI31's wording.**
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -964,7 +1010,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Back to the rest of the screen edge: Maciej picks what to iterate on next.
+1. Maciej reviews round 9 (the whole edge) and answers DI37.
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.
