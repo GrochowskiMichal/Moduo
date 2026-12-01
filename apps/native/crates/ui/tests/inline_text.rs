@@ -56,7 +56,7 @@ fn a_chip_wraps_inline_and_whole(cx: &mut TestAppContext) {
     });
     assert_eq!(fits, vec!["aaa [x y])", "bbb"]);
     // One pixel short: the chip and the ")" it touches go down together, the chip unbroken.
-    assert_eq!(short, vec!["aaa", "[x y]) bbb"]);
+    assert_eq!(short, vec!["aaa", "[x y])", "bbb"]);
 }
 
 #[gpui::test]
