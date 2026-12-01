@@ -20,6 +20,8 @@ type PanelTask = {
   dueDate: string | null;
   bucketId: string;
   description: string;
+  /** null: unassigned; "" on a task not saved yet: its creator (you). */
+  assigneeId?: string | null;
 };
 
 const OPEN = (status: string) => status !== "done" && status !== "archived";
@@ -94,6 +96,8 @@ export function taskDetailFrom(
     projects: readonly { id: string; name: string; isSystem?: boolean }[];
     statuses: readonly { id: string; name: string }[];
     nowMs: number;
+    /** Names the assignee: you, or a teammate by their workspace name. */
+    people?: { selfId: string | null; nameOf: (userId: string) => string | null };
   },
 ): MailTaskDetail {
   const status =
@@ -109,7 +113,19 @@ export function taskDetailFrom(
     project: input.projects.find((p) => p.id === task.bucketId)?.name ?? null,
     notes: task.description.trim(),
     done: taskCategoryOf(task) === "done",
+    assignee: assigneeOf(task.assigneeId, input.people),
   };
+}
+
+/** The Task view's assignee: you (a task not saved yet is its creator's, so yours), a
+ *  teammate by name, or null when unassigned or unknown. */
+function assigneeOf(
+  id: string | null | undefined,
+  people: { selfId: string | null; nameOf: (userId: string) => string | null } | undefined,
+): MailTaskDetail["assignee"] {
+  if (id === undefined || id === null || !people) return null;
+  if (id === "" || id === people.selfId) return { name: "You", you: true };
+  return { name: people.nameOf(id) ?? "Teammate", you: false };
 }
 
 /** Today's open tasks by their due date (dueOn since TV-D9; dueDate is an instant). */

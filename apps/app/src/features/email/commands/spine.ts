@@ -67,7 +67,23 @@ export type MailSpinePort = {
   linksFor?(threadId: string): Promise<MailThreadLink[]>;
   /** Mail v4's Assign (@, AC49): gives the task made to a teammate (Tasks' assign op). */
   assignTask?(taskId: string, assigneeId: string): Promise<void>;
+  /** Your own addresses (accounts and aliases), so the email's person is never you. */
+  selfAddresses?(): readonly string[];
 };
+
+/** The email's other person: the newest sender who isn't you, else the newest sender. */
+export function otherSender(
+  thread: Pick<MailThreadRow, "senders">,
+  self: readonly string[] = [],
+): MailThreadRow["senders"][number] | null {
+  const mine = new Set(self.map((a) => a.trim().toLowerCase()));
+  const senders = thread.senders ?? [];
+  return (
+    [...senders].reverse().find((s) => !mine.has(s.email.trim().toLowerCase())) ??
+    senders[senders.length - 1] ??
+    null
+  );
+}
 
 /** One link of a thread, as the reader's chip row shows it (specs/mail-v3.md §8). */
 export type MailThreadLink = {
@@ -108,7 +124,6 @@ function emptyPlan(): SpinePlan {
   };
 }
 
-const lastSender = (t: MailThreadRow) => t.senders[t.senders.length - 1] ?? null;
 const subjectOf = (t: MailThreadRow) => t.subject || "(no subject)";
 
 /** Fired on `window` after a gesture links or unlinks a thread, so the row flags
@@ -123,6 +138,8 @@ function announceLinksChanged() {
 const ASSIGN_UNDO = { strict: true };
 
 export function createMailSpineCommands(port: MailSpinePort) {
+  /** The email's person: the newest sender who isn't you (you replied last, it's them). */
+  const lastSender = (t: MailThreadRow) => otherSender(t, port.selfAddresses?.() ?? []);
   async function teardown(plan: SpinePlan) {
     // Reverse order, each step best-effort so one failure never strands the rest.
     const safe = (p: Promise<unknown> | undefined) => p?.catch(() => {});
@@ -350,14 +367,15 @@ export function createMailSpineCommands(port: MailSpinePort) {
       return run(async (plan) => {
         const threadRef = await ref(plan, thread);
         const title = from?.title.trim() || cleanTaskTitle(thread.subject);
-        const where = from?.location ? `Location: ${from.location}\n\n` : "";
+        // The email's words reach the guests' calendars as words: escaped as Assign's are.
+        const where = from?.location ? `Location: ${descriptionWords(from.location)}\n\n` : "";
         const event = await port.createEvent({
           title,
           description:
             where +
             buildConvertDescription({
-              snippet: opts.withText === false ? "" : thread.snippet,
-              subject: thread.subject,
+              snippet: opts.withText === false ? "" : descriptionWords(thread.snippet),
+              subject: descriptionWords(thread.subject),
               refId: threadRef.id,
             }),
           startMs: at.startMs,

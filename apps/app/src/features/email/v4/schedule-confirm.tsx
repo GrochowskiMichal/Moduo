@@ -1,19 +1,43 @@
 // Schedule (⇧C) asks first (specs/mail-v4.md §9, AC48; a proposed call): the event's
 // guests get Calendar's invitation the moment it's created (Google emails them at once),
-// so nothing is created until you see who is invited. The newest message's people are
-// checked; anyone else on the conversation is listed unchecked, addresses outside your
-// accounts' domains are marked, and past ten the rest fold into "+N more". Create and
-// invite (↵) or Create without guests; Esc leaves it.
+// so nothing is created until you see who is invited and when. The time starts at the
+// next half hour for 30 minutes and you can change the day, the time and the length.
+// The newest message's people are checked; anyone else on the conversation is listed
+// unchecked, addresses outside your accounts' domains are marked, and past ten the rest
+// fold into "+N more". Create and invite (↵) or Create without guests; Esc leaves it.
 
+import { CalendarDays } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateField } from "@/components/ui/date-field";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { MailThread } from "@/lib/runtime.types.mail-engine";
 
+import { nextEventSlot } from "../ui/mail-page-wiring";
 import { isOwnDomain } from "./panel-model";
+
+/** The event's time, as Calendar's create takes it. */
+export type V4EventAt = { startMs: number; endMs: number };
+
+/** The lengths offered, in minutes, and how they read. */
+export const EVENT_LENGTHS: readonly { minutes: number; label: string }[] = [
+  { minutes: 15, label: "15 min" },
+  { minutes: 30, label: "30 min" },
+  { minutes: 45, label: "45 min" },
+  { minutes: 60, label: "1 hour" },
+  { minutes: 90, label: "1.5 hours" },
+  { minutes: 120, label: "2 hours" },
+];
 
 export type V4Guest = { email: string; name?: string };
 export type V4GuestPick = V4Guest & { outside: boolean; checked: boolean };
@@ -53,16 +77,25 @@ export function V4ScheduleConfirm({
   picks,
   onCreate,
   onClose,
+  nowMs,
 }: {
   subject: string;
   picks: readonly V4GuestPick[];
-  /** The checked guests (none for Create without guests). */
-  onCreate: (guests: V4GuestPick[]) => void;
+  /** The checked guests (none for Create without guests) and the time you picked. */
+  onCreate: (guests: V4GuestPick[], at: V4EventAt) => void;
   onClose: () => void;
+  /** The clock the default time counts from (the next half hour). */
+  nowMs?: number;
 }) {
   const [checked, setChecked] = useState(
     () => new Set(picks.filter((p) => p.checked).map((p) => p.email)),
   );
+  const [start, setStart] = useState(() => new Date(nextEventSlot(nowMs ?? Date.now()).startMs));
+  const [minutes, setMinutes] = useState(30);
+  const at = (): V4EventAt => ({
+    startMs: start.getTime(),
+    endMs: start.getTime() + minutes * 60_000,
+  });
   const shown = picks.slice(0, GUESTS_SHOWN);
   const rest = picks.slice(GUESTS_SHOWN);
   const restOn = rest.length > 0 && rest.every((p) => checked.has(p.email));
@@ -75,7 +108,11 @@ export function V4ScheduleConfirm({
       }
       return next;
     });
-  const create = () => onCreate(picks.filter((p) => checked.has(p.email)));
+  const create = () =>
+    onCreate(
+      picks.filter((p) => checked.has(p.email)),
+      at(),
+    );
   return (
     <Popover open onOpenChange={(open) => (open ? null : onClose())}>
       <PopoverAnchor className="absolute bottom-0 left-(--panel-pad) h-0 w-0" />
@@ -84,7 +121,12 @@ export function V4ScheduleConfirm({
         className="flex w-80 flex-col gap-3 p-3"
         aria-label="Schedule"
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.target instanceof HTMLButtonElement) return;
+          if (e.key !== "Enter" || e.defaultPrevented) return;
+          const t = e.target;
+          // Enter in a field (the time) or in the date or length picker's own layer
+          // (portalled outside this box) is theirs, never Create and invite.
+          if (t instanceof HTMLButtonElement || t instanceof HTMLInputElement) return;
+          if (!(t instanceof Node) || !e.currentTarget.contains(t)) return;
           e.preventDefault();
           create();
         }}
@@ -94,6 +136,29 @@ export function V4ScheduleConfirm({
           <p className="text-xs text-muted-foreground">
             The people you check get Calendar's invitation when it's made.
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <DateField
+            value={start}
+            onChange={(d) => d && setStart(d)}
+            withTime
+            variant="outline"
+            aria-label="Starts"
+            icon={<CalendarDays aria-hidden className="size-icon-sm" />}
+            className="min-w-0 flex-1 justify-start"
+          />
+          <Select value={String(minutes)} onValueChange={(v) => setMinutes(Number(v))}>
+            <SelectTrigger aria-label="Length" className="w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {EVENT_LENGTHS.map((l) => (
+                <SelectItem key={l.minutes} value={String(l.minutes)}>
+                  {l.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {picks.length ? (
           <ul aria-label="Guests" className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
@@ -130,7 +195,7 @@ export function V4ScheduleConfirm({
             Create and invite
             <Kbd>↵</Kbd>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => onCreate([])}>
+          <Button size="sm" variant="ghost" onClick={() => onCreate([], at())}>
             Create without guests
           </Button>
         </div>

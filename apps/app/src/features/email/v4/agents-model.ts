@@ -112,6 +112,37 @@ export function undoAllText(undone: number, of: number, who: string, since: stri
   return `Undid ${undone} of ${of}. Your own moves stay.`;
 }
 
+/** Undo all's counts, things and drafts apart, as the line counts them. */
+export type AgentUndoCount = { things: number; drafts: number };
+
+export function agentUndoCount(actions: readonly MailAgentAction[]): AgentUndoCount {
+  const drafts = actions.filter((x) => x.kind === "draft").length;
+  return { things: actions.length - drafts, drafts };
+}
+
+/**
+ * Undo all's toast with things and drafts counted apart: "Undid everything …" only when
+ * both all went; "Undid 2 of 3 things and 1 draft." when part of it did.
+ */
+export function undoAllWords(
+  undone: AgentUndoCount,
+  of: AgentUndoCount,
+  who: string,
+  since: string,
+): string {
+  const all = undone.things + undone.drafts;
+  const total = of.things + of.drafts;
+  // One kind only: the plain count reads true.
+  if (of.drafts === 0 || of.things === 0 || all === 0 || all === total)
+    return undoAllText(all, total, who, since);
+  const things = `${undone.things} of ${of.things} thing${of.things === 1 ? "" : "s"}`;
+  const drafts =
+    undone.drafts === of.drafts
+      ? `${of.drafts === 1 ? "the" : `all ${of.drafts}`} draft${of.drafts === 1 ? "" : "s"}`
+      : `${undone.drafts} of ${of.drafts} draft${of.drafts === 1 ? "" : "s"}`;
+  return `Undid ${things} and ${drafts}. Your own moves stay.`;
+}
+
 /** "Agents can read email bodies" (per account, off by default): only `true` allows it. */
 export function agentsCanReadBodies(account: Pick<MailAccount, "agentsReadBodies">): boolean {
   return account.agentsReadBodies === true;

@@ -4,8 +4,12 @@
 
 import { useSyncExternalStore } from "react";
 
+import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
+
 export type V4Drag = {
   ids: readonly string[];
+  /** The dragged rows the list had (the targets follow their sender, not the open email's). */
+  rows?: readonly MailThreadRow[];
   /** "Spring campaign: hero photos… and 1 more". */
   label: string;
   /** Where the preview follows the pointer (client px); null before the first move. */
@@ -18,8 +22,12 @@ const emit = () => {
   for (const l of listeners) l();
 };
 
-export function startV4Drag(ids: readonly string[], label: string): void {
-  drag = { ids, label, at: null };
+export function startV4Drag(
+  ids: readonly string[],
+  label: string,
+  rows?: readonly MailThreadRow[],
+): void {
+  drag = { ids, label, at: null, ...(rows ? { rows } : {}) };
   emit();
 }
 

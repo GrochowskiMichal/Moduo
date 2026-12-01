@@ -28,6 +28,9 @@ const TOP_WORK = 5;
 
 export type V4ContactState =
   | { kind: "none" }
+  /** The email is open but has no one else to show (a draft to no one, a row it can't
+   *  read, mail only you wrote whose recipients the row doesn't carry). */
+  | { kind: "nobody" }
   | { kind: "loading" }
   | { kind: "error"; name: string }
   | { kind: "person"; person: V4PanelPerson; mail: readonly MailThreadRow[] };
@@ -327,6 +330,15 @@ export function V4ContactView({
       <PanelBody view="contact">
         <p className="pt-10 text-center text-xs text-muted-foreground">
           Open an email to see who it's from.
+        </p>
+      </PanelBody>
+    );
+  }
+  if (state.kind === "nobody") {
+    return (
+      <PanelBody view="contact">
+        <p className="pt-10 text-center text-xs text-muted-foreground">
+          No one else to show for this email.
         </p>
       </PanelBody>
     );

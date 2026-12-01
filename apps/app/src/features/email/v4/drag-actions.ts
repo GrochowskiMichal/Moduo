@@ -25,7 +25,7 @@ export function dragActions(rows: readonly MailThreadRow[], picked: readonly str
       const byId = new Map(rows.map((r) => [r.threadId, r]));
       const dragged = ids.flatMap((id) => byId.get(id) ?? []);
       fillDragData(e, ids);
-      startV4Drag(ids, emailsLabel(dragged));
+      startV4Drag(ids, emailsLabel(dragged), dragged);
     },
     dragEnd: endV4Drag,
   };

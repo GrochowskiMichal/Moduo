@@ -197,6 +197,9 @@ export type MailPageProps = {
   todayTasks?: readonly TodayTask[];
   /** Today's calendar events, shown in the Today panel beside the tasks. */
   todayEvents?: readonly TodayEvent[];
+  /** Calendar's timed events around now, for an invite's day in the v4 reader (E6);
+   *  absent: unknown, so the reader claims no clash and no free time. */
+  readerEvents?: readonly { title: string; startMs: number; endMs: number }[];
   /** The `l` target picker (the spine's registry search). */
   renderLinkPicker?: (args: MailLinkPickerArgs) => ReactNode;
   aliases?: MailAlias[];
@@ -277,6 +280,7 @@ export function MailPage({
   spine = null,
   todayTasks = [],
   todayEvents = [],
+  readerEvents,
   renderLinkPicker,
   aliases,
   snippets,
@@ -721,9 +725,12 @@ export function MailPage({
     openCompose: (kind, threadId, messageId) =>
       void openCompose(kind, threadId, undefined, undefined, messageId),
     act: (kind, ids) => void shell.current?.act(kind, ids),
-    schedule: (id, guests, withText) => createEvent(id, undefined, guests, withText),
+    schedule: (id, guests, withText, at) => createEvent(id, at, guests, withText),
     canSchedule: !!spine,
     sendAgain: (id) => void v4c.sendAgain(id),
+    calendarEvents: readerEvents,
+    // A mailto: link in an email starts a new email (E1).
+    openMailto: (prefill) => void openCompose("new", null, undefined, prefill),
   });
 
   const sidePanel: MailSidePanelProps = {

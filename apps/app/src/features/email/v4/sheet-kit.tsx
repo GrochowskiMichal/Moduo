@@ -90,17 +90,20 @@ export function V4Excerpt({ text }: { text: string }) {
   );
 }
 
-/** "Couldn't post to #kestrel. Your message is kept." with Retry. */
-export function V4SheetFailed({ text, onRetry }: { text: string; onRetry: () => void }) {
+/** "Couldn't post to #kestrel. Your message is kept." with Retry (none for a refusal
+ *  that trying again won't change). */
+export function V4SheetFailed({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
     <V4ComposerBanner
       tone="warn"
       role="alert"
       icon={<AlertTriangle aria-hidden className="size-icon-sm shrink-0" />}
       actions={
-        <Button variant="secondary" size="sm" onClick={onRetry}>
-          Retry
-        </Button>
+        onRetry ? (
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        ) : null
       }
     >
       {text}

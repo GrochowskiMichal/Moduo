@@ -177,7 +177,8 @@ export function factsFromLinks(
   const of = (type: string) => links.filter((l) => l.entity.type === type);
   const label = (l: MailThreadLink | undefined, fallback: string) => l?.entity.label ?? fallback;
   const t = of("task")[0];
-  const project = of("project")[0];
+  // `l` links a project as Tasks' `bucket`; the registry calls it `project`.
+  const project = of("project")[0] ?? of("bucket")[0];
   const event = of("calendar_event")[0];
   const note = of("note")[0];
   return {
@@ -202,11 +203,31 @@ function taskFromTasks(link: MailThreadLink, detail: MailTaskDetail | null): V4P
     status: detail?.status ?? null,
     due: detail?.due ?? null,
     dueShort: detail?.due ?? null,
-    assignee: null,
+    assignee: detail?.assignee ?? null,
     project: detail?.project ?? null,
     newReplyAtMs: null,
     offline: false,
   };
+}
+
+/**
+ * A write the server refused because you may not make it here (no edit access to the
+ * module, a row-level security refusal), not because the module didn't answer. Read
+ * from the words, not Postgres' 42501 alone: Tasks' assign op also raises 42501 about
+ * the teammate ("Viewers can't be assigned tasks."), which isn't about you.
+ */
+export function isPermissionRefusal(err: unknown): boolean {
+  const e = err as { message?: unknown } | null;
+  const m = (typeof err === "string" ? err : typeof e?.message === "string" ? e.message : "")
+    .toLowerCase()
+    .replace(/’/g, "'");
+  return (
+    m.includes("edit access") ||
+    m.includes("row-level security") ||
+    m.includes("permission denied") ||
+    m.includes("don't have access") ||
+    m.includes("do not have access")
+  );
 }
 
 /** "Ana: “Could we see two more crops…?”": the newest message's first sentence, by

@@ -57,8 +57,11 @@ export function V4NoteView({
   editor,
   onOpenInNotes,
   noteKey,
+  takeFocus = false,
 }: {
   note: V4PanelNote | null;
+  /** Only right after `n` made this note: moving through the list never lands in it. */
+  takeFocus?: boolean;
   /** Notes' editor on this note; false without a workspace (a test, signed out). */
   editor: boolean;
   onOpenInNotes?: (noteId: string) => void;
@@ -95,6 +98,7 @@ export function V4NoteView({
             noteId={note.noteId}
             title={note.title}
             titleLine={note.titleLine}
+            takeFocus={takeFocus}
             belowTitle={<LinkedLine place={note.place} />}
             fallback={<StaticNote note={note} />}
           />

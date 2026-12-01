@@ -15,11 +15,12 @@ import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { undoToast } from "@/lib/undo-toast";
 import { useAuth } from "@/providers/auth-provider";
 
+import { canBeAssignee } from "../../sharing/rules";
+import type { WorkspaceMember } from "../../workspaces/types";
 import { WorkspaceContext } from "../../workspaces/workspace-context";
 import type { MailSpineCommands, MailThreadLink } from "../commands/spine";
 import { mailFixtureScenario } from "../engine/behavior";
 import type { MailKeyId } from "../keys";
-import { showMailPanel } from "../panels/side-panel";
 import { bumpThreadLinks } from "../reader/thread-links";
 import type { MailStore } from "../store/mail-store";
 import { V4AssignSheet } from "./assign-sheet";
@@ -68,24 +69,41 @@ export type UseV4WorkArgs = {
   person: V4PanelPerson | null;
 };
 
-/** The workspace's people you can give a task to (everyone active but you). */
-function useTeammates(): V4Teammate[] {
+/** The workspace's people: everyone active but you. For Assign (`assignable`), only those
+ *  who can work in Tasks (a viewer can't be an assignee); a member whose permissions
+ *  haven't loaded yet is kept, and Tasks' assign op checks again. Discuss in chat offers
+ *  everyone. */
+export function teammatesFrom(
+  members: readonly Pick<
+    WorkspaceMember,
+    "userId" | "displayName" | "isActive" | "removedAt" | "perms"
+  >[],
+  userId: string | null,
+  assignable = true,
+): V4Teammate[] {
+  return members
+    .filter((m) => m.isActive && !m.removedAt && m.userId !== userId)
+    .filter((m) => !assignable || !m.perms?.length || canBeAssignee(m.perms))
+    .map((m) => ({ id: m.userId, name: m.displayName?.trim() || "Teammate" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function useTeammates(): { assignable: V4Teammate[]; people: V4Teammate[] } {
   const ws = useContext(WorkspaceContext);
   const { userId } = useAuth();
   const members = ws?.members;
   return useMemo(
-    () =>
-      (members ?? [])
-        .filter((m) => m.isActive && !m.removedAt && m.userId !== userId)
-        .map((m) => ({ id: m.userId, name: m.displayName?.trim() || "Teammate" }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
+    () => ({
+      assignable: teammatesFrom(members ?? [], userId),
+      people: teammatesFrom(members ?? [], userId, false),
+    }),
     [members, userId],
   );
 }
 
 /** The backend: the fixture's stand-in in the lab, else Tasks, Chat and the spine. */
 function useWorkPort(a: UseV4WorkArgs): V4WorkPort | null {
-  const teammates = useTeammates();
+  const { assignable: teammates, people } = useTeammates();
   const ws = useContext(WorkspaceContext);
   const workspaceId = ws?.selectedWorkspaceId ?? null;
   const [fixture, setFixture] = useState<V4WorkPort | null>(null);
@@ -104,9 +122,15 @@ function useWorkPort(a: UseV4WorkArgs): V4WorkPort | null {
   const real = useMemo(
     () =>
       spine
-        ? createRuntimeWork({ spine, chat: getRuntime()?.chat ?? null, workspaceId, teammates })
+        ? createRuntimeWork({
+            spine,
+            chat: getRuntime()?.chat ?? null,
+            workspaceId,
+            teammates,
+            people,
+          })
         : null,
-    [spine, workspaceId, teammates],
+    [spine, workspaceId, teammates, people],
   );
   if (!a.enabled) return null;
   return a.fixture ? fixture : real;
@@ -119,36 +143,88 @@ function whenOf(ms: number, nowMs: number): string {
     : dayLabel(ms, nowMs);
 }
 
-/** The drag's pointer and its end, while rows are dragged; a closed panel opens for it. */
-function useDragWatch(store: MailStore, dragging: boolean) {
+/** A native drag suppresses mouse and pointer events; one this long after the last
+ *  dragover means the drag is over (its row went away mid-drag, so no dragend came). */
+const DRAG_QUIET_MS = 250;
+
+/**
+ * The drag's pointer and its end, while rows are dragged; a closed panel opens for it,
+ * without becoming the view the panel remembers (nor counting as a view you picked).
+ * The drag ends on a drop or dragend, and also on what still arrives when the dragged
+ * row unmounted mid-drag: a pointer release or move, the window losing focus, or Esc.
+ */
+export function useDragWatch(store: MailStore, dragging: boolean) {
   const opened = useRef(false);
   useEffect(() => {
     if (!dragging) return;
     if (store.getState().panel === null) {
       opened.current = true;
-      showMailPanel(store, "details");
+      store.setState({ panel: "details" });
     }
-    const move = (e: DragEvent) => moveV4Drag(e.clientX, e.clientY);
+    let lastOver = 0;
+    const move = (e: DragEvent) => {
+      lastOver = Date.now();
+      moveV4Drag(e.clientX, e.clientY);
+    };
     // After the target's own drop handler, so it still reads the ids.
     const end = () => setTimeout(endV4Drag, 0);
+    const pointer = () => {
+      if (lastOver > 0 && Date.now() - lastOver > DRAG_QUIET_MS) end();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") end();
+    };
     window.addEventListener("dragover", move);
     window.addEventListener("drop", end);
     window.addEventListener("dragend", end);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointermove", pointer);
+    window.addEventListener("blur", end);
+    window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("dragover", move);
       window.removeEventListener("drop", end);
       window.removeEventListener("dragend", end);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointermove", pointer);
+      window.removeEventListener("blur", end);
+      window.removeEventListener("keydown", key);
       if (opened.current) {
         opened.current = false;
-        store.setState({ panel: null });
+        if (store.getState().panel === "details") store.setState({ panel: null });
       }
     };
   }, [dragging, store]);
 }
 
+/** The dragged email's own links, when it isn't the open one (its targets are its own). */
+function useDraggedLinks(
+  spine: MailSpineCommands | null,
+  threadId: string | null,
+): readonly MailThreadLink[] {
+  const [got, setGot] = useState<{ threadId: string; links: readonly MailThreadLink[] } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!spine || !threadId) return;
+    let live = true;
+    void spine.linksFor(threadId).then(
+      (links) => live && setGot({ threadId, links }),
+      () => live && setGot({ threadId, links: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [spine, threadId]);
+  return got && got.threadId === threadId ? got.links : NO_LINKS;
+}
+
+const NO_LINKS: readonly MailThreadLink[] = [];
+
 export function useV4Work(a: UseV4WorkArgs) {
   const port = useWorkPort(a);
   const { userId } = useAuth();
+  const workspaceId = useContext(WorkspaceContext)?.selectedWorkspaceId ?? null;
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const drag = useV4Drag();
   useDragWatch(a.store, a.enabled && drag !== null);
@@ -209,12 +285,21 @@ export function useV4Work(a: UseV4WorkArgs) {
   const person = a.person;
   // The panel's email when it is among the dragged rows, else the one grabbed.
   const dragFor = drag && a.threadId && drag.ids.includes(a.threadId) ? a.threadId : drag?.ids[0];
+  const followsOpen = !!dragFor && dragFor === a.threadId;
+  const draggedLinks = useDraggedLinks(spine, drag && !followsOpen ? (dragFor ?? null) : null);
+  // The open email's person (their contact, their open task) only when the dragged email
+  // is from them too.
+  const dragRow = drag?.rows?.find((r) => r.threadId === dragFor) ?? null;
+  const dragSender = dragRow ? senderOfRow(dragRow, a.selfAddresses) : null;
+  const samePerson =
+    followsOpen ||
+    (!!person && !!dragSender && dragSender.email.toLowerCase() === person.email.toLowerCase());
   const targets =
     (dragFor ? port?.dropTargets?.(dragFor) : null) ??
     dropTargetsFrom({
-      links: a.linked,
-      contact: person?.contactId ? { id: person.contactId, name: person.name } : null,
-      openTask: person?.openWork[0] ?? null,
+      links: followsOpen ? a.linked : draggedLinks,
+      contact: samePerson && person?.contactId ? { id: person.contactId, name: person.name } : null,
+      openTask: samePerson ? (person?.openWork[0] ?? null) : null,
       channels,
     });
 
@@ -227,9 +312,15 @@ export function useV4Work(a: UseV4WorkArgs) {
     const run = () =>
       void rowsOf(ids).then(async (rows) => {
         try {
-          const { undo, failed } = await port.link(rows, target);
+          const res = await port.link(rows, target);
+          const { undo, failed } = res;
+          const linked = res.linked ?? rows.length - failed;
           bumpThreadLinks();
-          undoToast(linkedToast(rows.length - failed, target.label, failed), {
+          // Every email already linked there: nothing new, so nothing to undo.
+          if (linked === 0 && failed === 0)
+            return void toast("Already linked", { id: "mail-linked" });
+          if (linked === 0) throw new Error("nothing linked");
+          undoToast(linkedToast(linked, target.label, failed), {
             id: "mail-linked",
             onUndo: () => void undo().then(bumpThreadLinks, () => {}),
           });
@@ -275,7 +366,7 @@ export function useV4Work(a: UseV4WorkArgs) {
           const undo = await port.assign(sheet.row, input);
           const id = sheet.row.threadId;
           const name = firstName(input.to.name);
-          markAssigned(userId, id, name);
+          markAssigned(userId, id, name, workspaceId);
           bumpThreadLinks();
           close();
           // You made the task, so you can take it back (Tasks keeps it in your sight).
@@ -283,7 +374,7 @@ export function useV4Work(a: UseV4WorkArgs) {
             id: "mail-assigned",
             onUndo: () =>
               void undo().then(
-                () => (unmarkAssigned(id), bumpThreadLinks()),
+                () => (unmarkAssigned(id, userId, workspaceId), bumpThreadLinks()),
                 () => toast.error("Couldn't take it back.", { id: "mail-assigned" }),
               ),
           });

@@ -2,8 +2,8 @@
 // 2a:sheets-postfail): the channel or person, the email's card with the excerpt you
 // picked (or how to pick one), who sees what, your message, and Cancel or Post ⌘↵.
 // Nothing posts without Post; a failed post keeps your message and offers Retry, under
-// the same message id so a retry can't post twice. A drop on a channel opens this
-// sheet on that channel (61 a).
+// the same message id so a retry can't post twice (a new one when you switch the place).
+// A drop on a channel opens this sheet on that channel (61 a).
 
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
@@ -43,7 +43,17 @@ export function V4DiscussSheet(props: {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [failedAt, setFailedAt] = useState<string | null>(null);
-  const [messageId] = useState(() => crypto.randomUUID());
+  // One id per place: a Retry to the same place can't post twice, and a Retry after you
+  // switched the place is a new message there (going back reuses that place's id).
+  const [ids] = useState(() => new Map<string, string>());
+  const messageIdFor = (place: string) => {
+    let id = ids.get(place);
+    if (!id) {
+      id = crypto.randomUUID();
+      ids.set(place, id);
+    }
+    return id;
+  };
   const to = props.places.find((p) => p.id === placeId) ?? null;
   const channels = props.places.filter((p) => p.kind === "channel");
   const people = props.places.filter((p) => p.kind === "person");
@@ -52,7 +62,7 @@ export function V4DiscussSheet(props: {
     setBusy(true);
     setFailedAt(null);
     props
-      .onPost({ to, message, excerpt: props.excerpt, messageId })
+      .onPost({ to, message, excerpt: props.excerpt, messageId: messageIdFor(to.id) })
       .catch(() => setFailedAt(to.name))
       .finally(() => setBusy(false));
   };

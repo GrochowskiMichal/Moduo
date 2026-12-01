@@ -159,4 +159,45 @@ describe("the real Discuss in chat and drop", () => {
       "Linked 2 emails to Hero photos. Couldn't link 1 more.",
     );
   });
+
+  it("P19: a drop on a target the email already links to counts nothing as linked", async () => {
+    const log: string[] = [];
+    const spine = createMailSpineCommands({
+      upsertRef: async (t) => ({ id: `ref-${t.threadId}`, created: false }),
+      removeRef: async () => {},
+      createTask: async () => ({ id: "t" }),
+      deleteTask: async () => {},
+      createNote: async () => ({ id: "n" }),
+      deleteNote: async () => {},
+      createEvent: async () => ({ id: "e" }),
+      deleteEvent: async () => {},
+      // "a" is linked to Hero photos already.
+      isLinked: async (x) => x.id === "ref-a",
+      createLink: async (i) => (log.push(`link ${i.source.id}`), { id: "l1" }),
+      deleteLink: async () => {},
+      resolveContactId: () => null,
+    });
+    const work = createRuntimeWork({ spine, chat: null, workspaceId: "ws", teammates: [] });
+    expect(await work.link([row("a")], HERO)).toMatchObject({ linked: 0, failed: 0 });
+    expect(await work.link([row("a"), row("b")], HERO)).toMatchObject({ linked: 1, failed: 0 });
+    expect(log).toEqual(["link ref-b"]);
+  });
+
+  it("P12: Discuss offers everyone a direct message, Assign only who can work in Tasks", async () => {
+    const work = createRuntimeWork({
+      spine: spineWith([]),
+      chat: chatWith([]),
+      workspaceId: "ws",
+      teammates: [{ id: "tom", name: "Tomasz" }],
+      people: [
+        { id: "tom", name: "Tomasz" },
+        { id: "vic", name: "Viv the viewer" },
+      ],
+    });
+    expect((await work.teammates()).map((t) => t.id)).toEqual(["tom"]);
+    expect((await work.places()).filter((p) => p.kind === "person").map((p) => p.id)).toEqual([
+      "tom",
+      "vic",
+    ]);
+  });
 });

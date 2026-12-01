@@ -16,7 +16,14 @@ import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-
 import { fakeAgentsOf } from "../testing/fake-engine-agents";
 import { V4_NOW_MS } from "../testing/v4-fixture";
 import { MailPage } from "../ui/mail-page";
-import { agentLineText, agentsCanReadBodies, agentWhen, undoAllText } from "./agents-model";
+import {
+  agentLineText,
+  agentsCanReadBodies,
+  agentUndoCount,
+  agentWhen,
+  undoAllText,
+  undoAllWords,
+} from "./agents-model";
 import { resetGroupedSendersForTest } from "./grouped-senders";
 import { resetSearchTabsForTest } from "./saved-tabs";
 import { agentHistory } from "./use-agent-history";
@@ -321,5 +328,34 @@ describe("the agents' words", () => {
     expect(agentsCanReadBodies({})).toBe(false);
     expect(agentsCanReadBodies({ agentsReadBodies: false })).toBe(false);
     expect(agentsCanReadBodies({ agentsReadBodies: true })).toBe(true);
+  });
+});
+
+describe("Mail v4 final pass: Undo all counts things and drafts apart (P14)", () => {
+  it("never says everything when a draft stayed, nor counts a draft as a thing", () => {
+    const of = { things: 2, drafts: 1 };
+    expect(undoAllWords({ things: 2, drafts: 0 }, of, "Claude", "9:00")).toBe(
+      "Undid 2 of 2 things and 0 of 1 draft. Your own moves stay.",
+    );
+    expect(undoAllWords({ things: 0, drafts: 1 }, of, "Claude", "9:00")).toBe(
+      "Undid 0 of 2 things and the draft. Your own moves stay.",
+    );
+    expect(undoAllWords({ things: 2, drafts: 1 }, of, "Claude", "9:00")).toBe(
+      "Undid everything Claude did since 9:00",
+    );
+    expect(undoAllWords({ things: 0, drafts: 0 }, of, "Claude", "9:00")).toBe(
+      "Nothing to undo. Your own moves stay.",
+    );
+    // One kind only reads as before.
+    expect(undoAllWords({ things: 0, drafts: 1 }, { things: 0, drafts: 2 }, "Claude", "9:00")).toBe(
+      "Undid 1 of 2. Your own moves stay.",
+    );
+    expect(
+      agentUndoCount([
+        { kind: "draft" },
+        { kind: "done" },
+        { kind: "snooze" },
+      ] as unknown as Parameters<typeof agentUndoCount>[0]),
+    ).toEqual({ things: 2, drafts: 1 });
   });
 });

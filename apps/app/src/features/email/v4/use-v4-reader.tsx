@@ -120,6 +120,8 @@ export type UseV4ReaderArgs = {
     threadId: string,
     guests: { email: string; name?: string }[],
     withText: boolean,
+    /** The time picked in the sheet (P3); absent: the next half hour. */
+    at?: { startMs: number; endMs: number },
   ) => void;
   canSchedule: boolean;
   /** "Send again" (#sent): a copy of the email you sent opens as a new draft. */
@@ -171,14 +173,16 @@ export function useV4Reader(a: UseV4ReaderArgs) {
       key={asking.threadId}
       subject={asking.subject}
       picks={asking.picks}
+      nowMs={a.now()}
       onClose={() => setAsking(null)}
-      onCreate={(guests) => {
+      onCreate={(guests, at) => {
         setAsking(null);
         const outside = guests.some((g) => g.outside);
         a.schedule(
           asking.threadId,
           guests.map(({ email, name }) => (name ? { email, name } : { email })),
           !outside,
+          at,
         );
       }}
     />

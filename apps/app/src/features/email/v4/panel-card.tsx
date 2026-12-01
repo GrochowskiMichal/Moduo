@@ -7,7 +7,15 @@
 // Note on Notes' own editor.
 
 import { ArrowLeft, PanelRightClose, WifiOff } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 
 import { RightPanel } from "@/components/app/right-panel";
@@ -17,6 +25,7 @@ import type { MailAccount, MailEngine, MailThreadRow } from "@/lib/runtime.types
 import { undoToast } from "@/lib/undo-toast";
 import { useAuth } from "@/providers/auth-provider";
 
+import { WorkspaceContext } from "../../workspaces/workspace-context";
 import type { MailSpineCommands } from "../commands/spine";
 import { cleanTaskTitle } from "../convert";
 import type { MailKeyId } from "../keys";
@@ -46,6 +55,7 @@ import {
   dayNote,
   excerptOf,
   factsFromLinks,
+  isPermissionRefusal,
   NO_FACTS,
   noteBodyFor,
   personFromContacts,
@@ -65,6 +75,9 @@ import { useV4Work } from "./use-v4-work";
 const NO_MAIL: MailWithPerson = { rows: [], messages: [] };
 const TASK_FAILED = "Task couldn't be created. Tasks didn't answer.";
 const NOTE_FAILED = "Note couldn't be made. Notes didn't answer.";
+/** A refusal is about you, not the other module (Tasks and Notes answered: no). */
+const TASK_REFUSED = "You can't add tasks in this workspace.";
+const NOTE_REFUSED = "You can't add notes in this workspace.";
 
 type Read<T> = { state: "idle" | "loading" | "ready" | "error"; value: T | null };
 const IDLE: Read<never> = { state: "idle", value: null };
@@ -134,25 +147,28 @@ function useRow(
       gone = true;
     };
   }, [threadId, version, engine]);
-  return got && got.threadId === threadId ? got.row : null;
+  // Read (a row, or none for an email it can't read) versus not read yet.
+  return got && got.threadId === threadId ? got : null;
 }
 
 /** The email's other person: the newest sender who isn't you; on mail only you wrote
- *  (Sent, #sent-late), the person it went to. */
-function senderOf(row: MailThreadRow | null, self: readonly string[]) {
+ *  (Sent, #sent-late), the person it went to. Never you: a draft to no one has none. */
+export function senderOf(row: MailThreadRow | null, self: readonly string[]) {
   if (!row) return null;
   const mine = new Set(self.map((a) => a.toLowerCase()));
-  const other = (p: Sender) => !mine.has(p.email.toLowerCase());
+  const other = (p: Sender) => !!p.email && !mine.has(p.email.toLowerCase());
   const senders = row.senders ?? [];
-  return [...senders].reverse().find(other) ?? row.to?.find(other) ?? senders.at(-1) ?? null;
+  return [...senders].reverse().find(other) ?? row.to?.find(other) ?? null;
 }
 
 type Sender = { name: string; email: string };
 
-type ContactInputs = {
+export type ContactInputs = {
   threadId: string | null;
   sender: Sender | null;
   row: MailThreadRow | null;
+  /** The row was read (it may be null: an email it can't read). */
+  rowRead: boolean;
   world: V4ReaderWorld;
   who: Read<MailWho | null>;
   detail: Read<Parameters<typeof personFromContacts>[2]>;
@@ -169,10 +185,11 @@ function personFor(x: ContactInputs & { sender: Sender }): V4PanelPerson | "load
   return personFromContacts(x.sender, x.who.value, x.detail.value, x.self);
 }
 
-function contactState(x: ContactInputs): V4ContactState {
+export function contactState(x: ContactInputs): V4ContactState {
   if (!x.threadId) return { kind: "none" };
   const sender = x.sender;
-  if (!sender) return { kind: "loading" };
+  // Read and no one else on it: a quiet line, not a skeleton that never resolves.
+  if (!sender) return x.rowRead ? { kind: "nobody" } : { kind: "loading" };
   const lab = x.world.panel.contactState;
   const person = lab ?? personFor({ ...x, sender });
   if (person === "loading") return { kind: "loading" };
@@ -183,7 +200,12 @@ function contactState(x: ContactInputs): V4ContactState {
 }
 
 /** Contact's reads: Contacts by address (re-read as Contacts changes), and the mail. */
-function usePanelContact(a: UseV4PanelArgs, row: MailThreadRow | null, sender: Sender | null) {
+function usePanelContact(
+  a: UseV4PanelArgs,
+  row: MailThreadRow | null,
+  rowRead: boolean,
+  sender: Sender | null,
+) {
   const [again, setAgain] = useState(0);
   const address = sender?.email.toLowerCase() ?? null;
   const realKey = a.enabled && address && !a.world.panel.fixture ? address : null;
@@ -201,6 +223,7 @@ function usePanelContact(a: UseV4PanelArgs, row: MailThreadRow | null, sender: S
     threadId: a.base.threadId,
     sender,
     row,
+    rowRead,
     world: a.world,
     who,
     detail,
@@ -266,18 +289,28 @@ function usePanelTask(a: UseV4PanelArgs, facts: V4PanelFacts, row: MailThreadRow
           },
         }
       : { kind: "no-task" };
+  // A teammate's task is theirs to tick: the check shows its state but doesn't change it.
+  const theirs = !!task?.assignee && !task.assignee.you;
   const complete = () => {
-    if (!task || !threadId) return;
+    if (!task || !threadId || theirs) return;
     const next = !task.done;
-    const real = !task.id.startsWith("fixture:");
-    if (real && !a.completeTask?.(task.id, next)) return;
-    setPending((m) => ({ ...m, [task.id]: next }));
-    if (next && alsoDone) a.done(threadId);
+    const id = task.id;
+    const markEmail = next && alsoDone;
+    setPending((m) => ({ ...m, [id]: next }));
+    // The email goes Done only once Tasks took the change; a refusal clears the check.
+    const settle = (ok: boolean) => {
+      if (!ok) return setPending(({ [id]: _asked, ...rest }) => rest);
+      if (markEmail) a.done(threadId);
+    };
+    if (id.startsWith("fixture:")) return settle(true);
+    const asked = a.completeTask ? a.completeTask(id, next) : false;
+    if (typeof asked === "boolean") settle(asked);
+    else void asked.then(settle, () => settle(false));
   };
   const setAlsoDone = (on: boolean) => {
     if (task) setAlso((m) => ({ ...m, [task.id]: on }));
   };
-  return { task, state, alsoDone, setAlsoDone, complete };
+  return { task, state, alsoDone, setAlsoDone, complete: theirs ? undefined : complete };
 }
 
 const clockOf = (ms: number) => {
@@ -285,31 +318,62 @@ const clockOf = (ms: number) => {
   return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-/** `t` and `n` in v4: the task made opens in Task, the note made in Note. */
-function usePanelGestures(a: UseV4PanelArgs) {
+/** `t` and `n` in v4: the task made opens in Task, the note made in Note. `t` on an
+ *  email that already has a task opens that task instead of making a second one. */
+function usePanelGestures(
+  a: UseV4PanelArgs,
+  /** The open email's task, as the panel knows it (links, or the lab's facts). */
+  openHasTask: boolean,
+  workspaceId: string | null,
+) {
   const { store, base, spine, world } = a;
   const [notes, setNotes] = useState<Record<string, V4PanelNote>>({});
+  // The note `n` just made takes the keyboard once: not again as you move through the list.
+  const [focus, setFocus] = useState<{ threadId: string; noteId: string } | null>(null);
   const backTo = useRef<MailPanelView>("contact");
   // The email on screen when an answer lands: the panel follows only that one.
   const open = useRef(base.threadId);
+  const hasTask = useRef(openHasTask);
   useLayoutEffect(() => {
     open.current = base.threadId;
+    hasTask.current = openHasTask;
   });
+  // Another email opened: the note no longer takes the keyboard when you come back.
+  const [seen, setSeen] = useState(base.threadId);
+  if (seen !== base.threadId) {
+    setSeen(base.threadId);
+    if (focus) setFocus(null);
+  }
+  // One `t` at a time per email, so a quick second press can't make a second task.
+  const making = useRef(new Set<string>());
   const show = (id: string, view: MailPanelView) => {
     if (open.current === id) showMailPanel(store, view);
   };
+  const noteKey = (id: string) => `${workspaceId ?? ""}:${id}`;
+
+  /** A task already linked to the email (the open one's facts, else its links). */
+  const taskThere = async (id: string): Promise<boolean> => {
+    if (id === open.current && hasTask.current) return true;
+    const links = await (spine ? spine.linksFor(id).catch(() => []) : Promise.resolve([]));
+    return links.some((l) => l.entity.type === "task");
+  };
 
   const makeTask = (id: string) => {
-    const fail = () =>
-      toast.error(TASK_FAILED, {
-        id: "mail-task",
-        action: { label: "Retry", onClick: () => makeTask(id) },
-      });
+    const fail = (err?: unknown) =>
+      isPermissionRefusal(err)
+        ? toast.error(TASK_REFUSED, { id: "mail-task" })
+        : toast.error(TASK_FAILED, {
+            id: "mail-task",
+            action: { label: "Retry", onClick: () => makeTask(id) },
+          });
     if (world.panel.taskFails) return fail();
-    if (!spine) return;
-    void base.rowOf(id).then(async (r) => {
-      if (!r) return;
+    if (!spine || making.current.has(id)) return;
+    making.current.add(id);
+    void (async () => {
       try {
+        if (await taskThere(id)) return show(id, "task");
+        const r = await base.rowOf(id);
+        if (!r) return;
         const res = await spine.convert(r);
         bumpThreadLinks();
         show(id, "task");
@@ -317,18 +381,21 @@ function usePanelGestures(a: UseV4PanelArgs) {
           id: "mail-task",
           onUndo: () => void res.undo().then(bumpThreadLinks, () => {}),
         });
-      } catch {
-        fail();
+      } catch (err) {
+        fail(err);
+      } finally {
+        making.current.delete(id);
       }
-    });
+    })();
   };
 
-  const forget = (id: string) => setNotes(({ [id]: _gone, ...rest }) => rest);
+  const forget = (key: string) => setNotes(({ [key]: _gone, ...rest }) => rest);
 
   const makeNote = (id: string) => {
     if (!spine) return;
     const quote = readerExcerpt(id);
     const retry = () => makeNote(id);
+    const key = noteKey(id);
     void base.rowOf(id).then(async (r) => {
       if (!r) return;
       try {
@@ -340,7 +407,7 @@ function usePanelGestures(a: UseV4PanelArgs) {
         if (shown && shown !== "note") backTo.current = shown;
         setNotes((m) => ({
           ...m,
-          [id]: {
+          [key]: {
             threadId: id,
             noteId,
             title: cleanTaskTitle(r.subject),
@@ -349,16 +416,18 @@ function usePanelGestures(a: UseV4PanelArgs) {
             titleLine: !quote,
           },
         }));
+        if (open.current === id) setFocus({ threadId: id, noteId });
         show(id, "note");
         undoToast("Note made", {
           onUndo: () =>
             void res.undo().then(
-              () => (bumpThreadLinks(), forget(id)),
+              () => (bumpThreadLinks(), forget(key)),
               () => {},
             ),
         });
-      } catch {
-        toast.error(NOTE_FAILED, { action: { label: "Retry", onClick: retry } });
+      } catch (err) {
+        if (isPermissionRefusal(err)) toast.error(NOTE_REFUSED);
+        else toast.error(NOTE_FAILED, { action: { label: "Retry", onClick: retry } });
       }
     });
   };
@@ -377,7 +446,9 @@ function usePanelGestures(a: UseV4PanelArgs) {
     }
     return false;
   };
-  return { onKey, notes, backTo };
+  /** The note `n` made for this email, kept per workspace. */
+  const madeFor = (threadId: string | null) => (threadId ? notes[noteKey(threadId)] : undefined);
+  return { onKey, madeFor, focus, backTo };
 }
 
 export type UseV4PanelArgs = {
@@ -400,8 +471,9 @@ export type UseV4PanelArgs = {
   done: (threadId: string) => void;
   /** Hands a key on to the page (Link to… l). */
   onIntent: (intent: MailKeyId, threadIds: string[]) => void;
-  /** Marks a Tasks task done or not; false when Tasks doesn't have it. */
-  completeTask?: (taskId: string, done: boolean) => boolean;
+  /** Marks a Tasks task done or not; false (now or once it settles) when Tasks didn't
+   *  take the change (it doesn't have the task, or refused the write). */
+  completeTask?: (taskId: string, done: boolean) => boolean | Promise<boolean>;
   /** The reader's ⋯ actions (Block, for an automated sender). */
   more?: ReaderMoreActions | null;
   /** Unsubscribe from a sender (the Subscriptions page's). */
@@ -425,12 +497,11 @@ function todayOf(a: UseV4PanelArgs, nowMs: number) {
 /** The note the Note view shows: the one `n` made here, else the one linked to the email. */
 function noteFor(
   threadId: string | null,
-  made: Record<string, V4PanelNote>,
+  made: V4PanelNote | undefined,
   facts: V4PanelFacts,
 ): V4PanelNote | null {
   if (!threadId) return null;
-  const mine = made[threadId];
-  if (mine) return mine;
+  if (made) return made;
   const linked = facts.note;
   if (!linked?.id) return null;
   return {
@@ -459,6 +530,8 @@ type ViewsCtx = {
   onKey: (intent: MailKeyId, threadIds: string[]) => boolean;
   /** The signed-in person (grouped senders are kept per person). */
   userId: string | null;
+  /** The note `n` just made for this email: its editor takes the keyboard. */
+  focusNote: { threadId: string; noteId: string } | null;
 };
 
 const openStandIn = (what: string) => () => toast(`The lab's ${what} isn't in Moduo.`);
@@ -566,11 +639,13 @@ function detailsView(c: ViewsCtx) {
 
 function noteView(c: ViewsCtx) {
   const open = c.a.base.onOpenItem;
+  const focus = c.focusNote;
   return (
     <V4NoteView
       note={c.note}
       editor={!!c.a.spine}
       noteKey="n"
+      takeFocus={!!focus && focus.threadId === c.threadId && focus.noteId === c.note?.noteId}
       onOpenInNotes={open ? (id) => open("note", id) : undefined}
     />
   );
@@ -622,9 +697,10 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const day = useInviteDay(store, enabled ? a.day : null);
   const panel = useMailStore((s) => s.panel, store);
   const accounts = useMailStore((s) => s.accounts, store);
-  const row = useRow(enabled ? threadId : null, base.rowOf, a.version, a.engine);
+  const rowRead = useRow(enabled ? threadId : null, base.rowOf, a.version, a.engine);
+  const row = rowRead?.row ?? null;
   const sender = senderOf(row, base.selfAddresses);
-  const contact = usePanelContact(a, row, sender);
+  const contact = usePanelContact(a, row, !!rowRead, sender);
   const linked = useThreadLinks(base.links, enabled ? threadId : null);
   const fixtureFacts = threadId && world.panel.fixture ? world.panel.facts(threadId) : null;
   const { userId } = useAuth();
@@ -634,7 +710,8 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const facts = history ? { ...known, history } : known;
   const task = usePanelTask(a, facts, row);
   const privateNote = usePrivateNote(a.engine, threadId, enabled);
-  const gestures = usePanelGestures(a);
+  const workspaceId = useContext(WorkspaceContext)?.selectedWorkspaceId ?? null;
+  const gestures = usePanelGestures(a, !!facts.task, workspaceId);
   const work = usePanelWork(a, row, linked, contact.state);
   const onKey = (intent: MailKeyId, ids: string[]) =>
     gestures.onKey(intent, ids) || work.onKey(intent, ids);
@@ -650,10 +727,11 @@ export function useV4Panel(a: UseV4PanelArgs) {
     task,
     facts,
     privateNote,
-    note: noteFor(threadId, gestures.notes, facts),
+    note: noteFor(threadId, gestures.madeFor(threadId), facts),
     day,
     onKey: gestures.onKey,
     userId,
+    focusNote: gestures.focus,
   };
   const views: Record<string, () => ReactNode> = {
     contact: () => contactView(ctx),

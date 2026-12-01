@@ -16,8 +16,9 @@ import {
   agentLineText,
   agentNames,
   agentSinceMs,
+  agentUndoCount,
   agentWhen,
-  undoAllText,
+  undoAllWords,
 } from "./agents-model";
 
 type Review = { who: string; since: string; rows: V4AgentReviewRow[] };
@@ -107,11 +108,9 @@ export function useV4Agents(a: {
     busy.current = false;
     if (!undone) return;
     settle(ids, undone);
-    // Counted as the line counts: things, with drafts beside them.
-    const things = (xs: readonly MailAgentAction[]) =>
-      xs.filter((x) => x.kind !== "draft").length || xs.length;
+    // Counted as the line counts: things, with drafts apart beside them.
     const done = list.filter((x) => undone.includes(x.id));
-    toast(undoAllText(things(done), things(list), words.who, words.since), {
+    toast(undoAllWords(agentUndoCount(done), agentUndoCount(list), words.who, words.since), {
       className: KEYED_TOAST,
     });
     await markSeen(shown);

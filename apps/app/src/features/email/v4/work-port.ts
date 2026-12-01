@@ -48,7 +48,13 @@ export type V4PostInput = {
   senders: readonly string[];
 };
 
-export type V4LinkResult = { undo: () => Promise<void>; failed: number };
+export type V4LinkResult = {
+  undo: () => Promise<void>;
+  failed: number;
+  /** How many emails this drop newly linked (one already linked there isn't counted);
+   *  absent, every email that didn't fail. */
+  linked?: number;
+};
 
 export type V4WorkPort = {
   teammates(): Promise<V4Teammate[]>;
@@ -194,7 +200,10 @@ export function createRuntimeWork(d: {
   spine: MailSpineCommands;
   chat: ChatRuntime | null;
   workspaceId: string | null;
+  /** Who Assign offers (people who can work in Tasks). */
   teammates: readonly V4Teammate[];
+  /** Who Discuss in chat offers a direct message to (everyone); absent, the teammates. */
+  people?: readonly V4Teammate[];
 }): V4WorkPort {
   const { spine, chat, workspaceId } = d;
   let channels: Promise<ChatChannel[]> | null = null;
@@ -212,7 +221,7 @@ export function createRuntimeWork(d: {
       const named = list
         .filter((c) => c.kind === "channel" && !c.archivedAt && c.name)
         .map((c): V4ChatPlace => ({ id: c.id, name: `#${c.name}`, kind: "channel" }));
-      const people = d.teammates.map((t): V4ChatPlace => ({
+      const people = (d.people ?? d.teammates).map((t): V4ChatPlace => ({
         id: t.id,
         name: t.name,
         kind: "person",
@@ -262,6 +271,7 @@ export function createRuntimeWork(d: {
       return {
         undo: async () => void (await Promise.all(done.map((x) => x.undo()))),
         failed: tries.length - done.length,
+        linked: done.filter((x) => x.plan.linkIds.length > 0).length,
       };
     },
     captureRef: (row) => spine.refFor(row),

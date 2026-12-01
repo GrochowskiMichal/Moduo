@@ -1,17 +1,19 @@
 // The row flags the mail engine can't give (a task and its due day, an assignee,
 // an agent's draft, a new reply, an invite's time, a grouped sender's summary),
-// by thread id. Tasks, Calendar and the agents' queue will feed them; until then
-// the `v4` fixture world stands in (`testing/v4-fixture.ts`, loaded on demand so
-// the fixture stays out of the main bundle). Anywhere else the rows show the
-// engine's own facts only.
+// by thread id. On the real backend the email's task and its assignee come from the
+// spine's links and Tasks (`row-links.ts`); the rest will come from Calendar and the
+// agents' queue. In the lab the `v4` fixture world stands in (`testing/v4-fixture.ts`,
+// loaded on demand so the fixture stays out of the main bundle).
 
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/providers/auth-provider";
 
+import { WorkspaceContext } from "../../workspaces/workspace-context";
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import { useAssignedMarks } from "./assigned-marks";
 import type { MailRowExtras } from "./list-model";
+import { useLinkedRowExtras } from "./row-links";
 
 const NONE: Readonly<Record<string, MailRowExtras>> = {};
 
@@ -47,8 +49,22 @@ export function withAssigned(
   return out;
 }
 
-/** The extras for the rows on screen, by thread id (empty outside the v4 fixture, but
- *  for the rows you assigned this session). */
+/** The link flags under the fixture's or this session's: an email's own task and
+ *  assignee from the spine and Tasks fill in what the others don't say. */
+export function withLinked(
+  extras: Readonly<Record<string, MailRowExtras>>,
+  linked: Readonly<Record<string, MailRowExtras>>,
+): Readonly<Record<string, MailRowExtras>> {
+  const ids = Object.keys(linked);
+  if (ids.length === 0) return extras;
+  const out = { ...extras };
+  for (const id of ids) out[id] = { ...linked[id], ...out[id] };
+  return out;
+}
+
+/** The extras for the rows on screen, by thread id: the v4 fixture's in the lab; else
+ *  each email's open task (its due day) and a teammate's name from the spine's links and
+ *  Tasks, and the rows you assigned this session. */
 export function useRowExtras(
   nowMs: number,
   enabled = true,
@@ -69,8 +85,10 @@ export function useRowExtras(
       live = false;
     };
   }, [day, enabled]);
-  const marks = useAssignedMarks(useAuth().userId);
-  return useMemo(() => withAssigned(extras, marks), [extras, marks]);
+  const workspaceId = useContext(WorkspaceContext)?.selectedWorkspaceId ?? null;
+  const marks = useAssignedMarks(useAuth().userId, workspaceId);
+  const linked = useLinkedRowExtras(enabled, workspaceId);
+  return useMemo(() => withAssigned(withLinked(extras, linked), marks), [extras, linked, marks]);
 }
 
 /** People's companies (Contacts' stand-in in the v4 fixture), by lower-case address. */

@@ -40,9 +40,12 @@ export default function V4NoteEditorPane({
   titleLine,
   belowTitle,
   fallback,
+  takeFocus = false,
 }: {
   noteId: string;
   title: string;
+  /** Take the keyboard: only for the note `n` just made (else e, j and # type into it). */
+  takeFocus?: boolean;
   /** Made with no body, so its document has no title line: the editor writes one. A note
    *  made with a quote (seeded with its title line) or linked earlier gets none, since a
    *  write before the pull lands would race the sync. */
@@ -81,7 +84,7 @@ export default function V4NoteEditorPane({
         void runtime.notesV2.rename({ workspaceId, noteId, title: t }).catch(() => {});
       }}
       bridge={BRIDGE}
-      autoFocus
+      autoFocus={takeFocus}
       compact
       belowTitle={belowTitle}
     />

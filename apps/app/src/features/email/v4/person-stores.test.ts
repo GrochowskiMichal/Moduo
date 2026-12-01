@@ -135,3 +135,15 @@ describe("Assigned to marks are per person", () => {
     resetAssignedMarksForTest();
   });
 });
+
+describe("Assigned to marks are per workspace (P18)", () => {
+  it("the same thread id in another workspace says nothing", () => {
+    resetAssignedMarksForTest();
+    const here = renderHook(() => useAssignedMarks("u-ana", "ws-1"));
+    const there = renderHook(() => useAssignedMarks("u-ana", "ws-2"));
+    act(() => markAssigned("u-ana", "t1", "Tomasz", "ws-1"));
+    expect(here.result.current).toEqual({ t1: "Tomasz" });
+    expect(there.result.current).toEqual({});
+    resetAssignedMarksForTest();
+  });
+});

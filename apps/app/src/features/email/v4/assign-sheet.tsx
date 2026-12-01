@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { firstName } from "./panel-model";
+import { firstName, isPermissionRefusal } from "./panel-model";
 import { V4Excerpt, V4Sheet, V4SheetFailed } from "./sheet-kit";
 import type { V4AssignInput, V4Teammate } from "./work-port";
 
@@ -51,18 +51,36 @@ export function V4AssignSheet(props: {
   const [due, setDue] = useState<Date | null>(props.today);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"refused" | "failed" | null>(null);
   const to = props.teammates.find((t) => t.id === who) ?? null;
   const name = to ? firstName(to.name) : "Your teammate";
   const submit = () => {
     if (!to) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     props
       .onAssign({ to, note, excerpt: props.excerpt, dueDate: due ? dayKey(due) : null })
-      .catch(() => setFailed(true))
+      .catch((err: unknown) => setFailed(isPermissionRefusal(err) ? "refused" : "failed"))
       .finally(() => setBusy(false));
   };
+  if (props.teammates.length === 0) {
+    return (
+      <V4Sheet
+        data="assign"
+        title="Assign to a teammate"
+        description="Give a teammate a task with your note and the excerpt you picked."
+        action="Assign"
+        canSubmit={false}
+        busy={false}
+        onSubmit={() => {}}
+        onClose={props.onClose}
+      >
+        <p data-assign-empty className="text-sm text-muted-foreground">
+          No teammates in this workspace yet.
+        </p>
+      </V4Sheet>
+    );
+  }
   return (
     <V4Sheet
       data="assign"
@@ -119,7 +137,9 @@ export function V4AssignSheet(props: {
           {assignLine(to, props.sender)}
         </p>
       ) : null}
-      {failed ? (
+      {failed === "refused" ? (
+        <V4SheetFailed text="You can't add tasks in this workspace." />
+      ) : failed ? (
         <V4SheetFailed text={`Couldn't assign to ${name}. Your note is kept.`} onRetry={submit} />
       ) : null}
     </V4Sheet>

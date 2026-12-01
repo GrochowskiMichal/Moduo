@@ -9,13 +9,20 @@ import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 import type { MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
 import { describeRule } from "../../settings/mail/model";
-import type { MailLinkedKind, MailSpinePort, MailThreadLink, SpineEntity } from "../commands/spine";
+import {
+  type MailLinkedKind,
+  type MailSpinePort,
+  type MailThreadLink,
+  otherSender,
+  type SpineEntity,
+} from "../commands/spine";
 import type { MailAlias } from "../compose/aliases";
 import type { MailSnippet } from "../compose/snippets";
 import { resolveContactIdByAddress } from "../convert";
 import { shortDay } from "../reader/reader-format";
 import type { MailWho } from "../reader/who-card";
 import { buildRefUpsertArgs } from "../refs";
+import { publishLinkedTasks } from "../v4/row-links";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -193,6 +200,8 @@ export type RuntimeSpineDeps = {
   /** Whether the thread's account is a real account row; the fixture engine's ids
    *  (`acc-gmail`) are not, so its refs are stored without one. */
   realAccounts?: boolean;
+  /** Your own addresses (accounts and aliases): the ref names the other person. */
+  selfAddresses?: () => readonly string[];
 };
 
 /** One `entity_links` row as the spine runtime returns it (the fields the port reads). */
@@ -224,6 +233,7 @@ async function readLinkedKinds(
   const pairs = threadIds
     .map((id) => [id, refIdFor(id)] as const)
     .filter((p): p is readonly [string, string] => Boolean(p[1]));
+  const taskIds: Record<string, string[]> = {};
   const answers = await Promise.all(
     pairs.map(async ([threadId, refId]) => {
       const links = await rt.spine.listLinks({
@@ -234,12 +244,16 @@ async function readLinkedKinds(
       const kinds = new Set<MailLinkedKind>();
       for (const l of links) {
         const own = l.sourceType === "email_thread" && l.sourceId === refId;
-        const kind = LINKED_KIND[own ? l.targetType : l.sourceType];
+        const type = own ? l.targetType : l.sourceType;
+        const kind = LINKED_KIND[type];
         if (kind) kinds.add(kind);
+        if (type === "task") (taskIds[threadId] ??= []).push(own ? l.targetId : l.sourceId);
       }
       return [threadId, [...kinds]] as [string, MailLinkedKind[]];
     }),
   );
+  // Mail v4's rows name the task ("Task due Fri") from the same read.
+  publishLinkedTasks(workspaceId, threadIds, taskIds);
   return Object.fromEntries(answers.filter(([, kinds]) => kinds.length > 0));
 }
 
@@ -302,7 +316,8 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
       // an earlier gesture this session (its Undo must never remove the others' links).
       const created =
         !deps.hasRef(thread.threadId) && !sessionRefs.has(refKey(workspaceId, thread.threadId));
-      const from = thread.senders[thread.senders.length - 1] ?? null;
+      // The other person, even when you replied last.
+      const from = otherSender(thread, deps.selfAddresses?.() ?? []);
       const ref = await rt.email.upsertRef({
         workspaceId,
         ...buildRefUpsertArgs({
@@ -395,10 +410,14 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
     },
     deleteLink: async (linkId) => void (await rt.spine.deleteLink({ workspaceId, linkId })),
     resolveContactId: (address) => resolveContactIdByAddress(address, [...deps.contacts]),
+    ...(deps.selfAddresses ? { selfAddresses: deps.selfAddresses } : {}),
     markDone: deps.markDone,
     async linkedKindsFor(threadIds) {
-      if (!deps.refIdFor || threadIds.length === 0) return {};
-      return readLinkedKinds(rt, workspaceId, threadIds, deps.refIdFor);
+      const tissueRef = deps.refIdFor;
+      if (!tissueRef || threadIds.length === 0) return {};
+      // A ref made this session (`t` on a new email) isn't in the tissue read yet.
+      const refOf = (key: string) => sessionRefs.get(refKey(workspaceId, key)) ?? tissueRef(key);
+      return readLinkedKinds(rt, workspaceId, threadIds, refOf);
     },
     async linksFor(threadId) {
       const refId =
