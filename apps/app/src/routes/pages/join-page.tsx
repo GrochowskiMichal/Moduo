@@ -233,7 +233,7 @@ function SignedInInvite({
       <JoinStep
         context={context}
         workspaceName={names?.workspaceName ?? null}
-        role={valid ? (valid.roleKey ?? valid.roleName) : null}
+        roleName={valid ? (valid.roleKey ?? valid.roleName) : null}
         address={address}
         joining={joining}
         failed={joinFailed}

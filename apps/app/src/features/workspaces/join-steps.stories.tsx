@@ -94,7 +94,7 @@ export const I3Join: Story = {
       <JoinStep
         context={context}
         workspaceName={NAMES.workspaceName}
-        role="member"
+        roleName="member"
         address="tom@becker.studio"
         joining={false}
         failed={false}

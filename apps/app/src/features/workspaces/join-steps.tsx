@@ -57,7 +57,7 @@ export type JoinStepProps = {
   /** Null when the invite couldn't be read: "Join this workspace?". */
   workspaceName: string | null;
   /** The role it gives ("member", or a custom role's name); null when unknown. */
-  role: string | null;
+  roleName: string | null;
   address: string;
   joining: boolean;
   /** Join was refused for a reason the screens don't name. */
@@ -70,7 +70,7 @@ export type JoinStepProps = {
 export function JoinStep({
   context,
   workspaceName,
-  role,
+  roleName,
   address,
   joining,
   failed,
@@ -84,7 +84,7 @@ export function JoinStep({
           title={workspaceName ? JOIN_COPY.joinTitle(workspaceName) : JOIN_COPY.joinUnknownTitle}
           description={
             <>
-              {role ? JOIN_COPY.joinAsLead(role) : JOIN_COPY.signedInAsLead}
+              {roleName ? JOIN_COPY.joinAsLead(roleName) : JOIN_COPY.signedInAsLead}
               <Address>{address}</Address>
               {JOIN_COPY.joinAsTail}
             </>
