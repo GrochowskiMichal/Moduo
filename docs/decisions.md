@@ -78,6 +78,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
+- 2026-12-01 · An invite is previewed before accepting, signed in or not, through the `workspace-invite-preview` Edge Function over a server-only SQL read (AO-S2; agent's choice in Mike's area, which Mike agreed to have built).
 - 2026-11-27 · The signed-in Edge Functions answer only Moduo's own origins; public ones keep `*` (MOD-75, Mike's engineer-mode call).
 - 2026-11-27 · `manage-integration` takes only a desktop Google Calendar token and has no disconnect; the desktop has no Zoom/Meet sign-in (EB-1, Mike's engineer-mode call).
 - 2026-11-22 · Stored OAuth tokens are written only for the signed-in person, and the token encryption secret stays on the server; a CalDAV password goes only to its server's own domain (MOD-554, MOD-551, Mike's engineer-mode call). *(partly superseded)*
@@ -556,6 +557,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
 - 2026-10-23 · Product UI quality is measured by a lab and scored by blind critics: `/product-lab`, `/product-jury`, `/product-studio`

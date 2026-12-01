@@ -1,5 +1,30 @@
 /** The runtime port's workspace (implemented in runtime.web.workspace.ts). */
 
+import type { SystemRoleKey } from "@contracts/vocabularies";
+
+/** Who sent the invite and where it leads; the context card's two lines. */
+export type InviteNames = { workspaceName: string; inviterName: string | null };
+
+/**
+ * An invite as the join page may show it before accepting (AO-S2). `expired`
+ * covers withdrawn too (Moduo doesn't say which). `unavailable` is the app's
+ * own: the read failed or answered something unexpected, and the page shows
+ * I1 without the context card, never a blank (AO-7). Parsed by
+ * `parseInvitePreview` (features/workspaces/invite-join.ts).
+ */
+export type InvitePreview =
+  | (InviteNames & {
+      state: "valid";
+      /** The invited address, for I1's filled-in field. */
+      email: string;
+      roleName: string;
+      /** The system role, or null for a custom one (then `roleName` names it). */
+      roleKey: SystemRoleKey | null;
+    })
+  | (InviteNames & { state: "other_address"; maskedEmail: string })
+  | (InviteNames & { state: "used" | "expired" })
+  | { state: "not_found" | "rate_limited" | "unavailable" };
+
 /**
  * A workspace-scoped API key for the Moduo MCP connector
  * (docs/moduo-mcp-connector.md). The secret is returned exactly once from
@@ -116,6 +141,11 @@ export type WorkspaceRuntime = {
     },
   ): Promise<any>;
   joinInvite(token: string): Promise<any>;
+  /**
+   * An invite's workspace, inviter, role and state before accepting, signed in
+   * or not (AO-S2). Never throws: a failed read is `{ state: "unavailable" }`.
+   */
+  previewInvite(token: string): Promise<InvitePreview>;
   listMembers(workspaceId: string): Promise<any[]>;
   listInvites(workspaceId: string): Promise<any[]>;
   updateInvite(
