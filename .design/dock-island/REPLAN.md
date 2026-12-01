@@ -3,7 +3,7 @@
 > **Status (2026-12-01): round 8 answered (DI30 b, DI31 a, DI32 a, DI33 revised to on over full-screen apps by default, DI34 a as a pulsing stripe, DI35 a). DI34.2 a (the stripe, redone with spring motion and real light, page frame 6). DI36 b (the island moves on a spring with a slight bounce, a named exception to rule 53 outside Moduo's window). No calls open; the stripe's third pass awaits his look. Nothing is built; the audit recommends the desktop spike before the spec (§8). Pushed on `t/maciej/dock-island-plan`.**
 >
 > - **Round 7 answered** (2026-12-01): DI28.1 a ("Screen edge"); DI30 still open, leaning b (re-asked in §5g with a new recommendation).
-> - **Open now:** nothing; the stripe's third pass waits for Maciej's look (page frame 6). DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
+> - **Open now:** nothing. The needs-you stripe is frozen (seventh pass, page frame 6, values table there); back to the rest of the edge. DI34.2 a, DI36 b (the island bounces; exception to rule 53 for the desktop island only).
 > - **Round 8 answered** (2026-12-01): DI30 b, DI31 a, DI32 a (reopens DI17), DI33 (Maciej challenged it; now on over full-screen apps by default, with a Settings choice), DI34 a (as a pulsing stripe, not a dot), DI35 a (revises DI27.3); §5g. Page (round 8 and the stripe): https://claude.ai/artifact/M1idruj9B8NJFxdDEpyZCJ ([`prototypes/round-8.html`](./prototypes/round-8.html), keys 1–5).
 >
 > - **Answered:** DI1 (a + b), DI2 (menu bar on by default, side dock opt-in), DI3.1–DI3.7 (live capsules in the bottom bar, one each; top bar New, Search, Report a bug, bell, you; Help in your menu; the tool dock is desktop-only). DI3.3 (Quick capture) is handed to #5. Answers sit under each call.
@@ -869,6 +869,34 @@ It reads as a quick glint rather than a flash.
 
 Not a call unless Maciej wants one. Recorded as agent's recommendation, his first instinct matching.
 
+**Maciej, 2026-12-01: keep amber.**
+
+**Seventh pass, the stripe's final candidate** (his notes: *"You removed the pulse and not the faint background of it. Also, the black area is too large with the amber stripe. Keeping it simpler is probably better, so you can remove the faint pill completely… the stripe should stay the same size, but the padding should get smaller (making the black edge surface smaller)."*):
+- **The glints are back.** The sixth pass had lost their colour, a bug.
+- **The faint empty pill is gone.**
+- **While it waits, the black hugs the mark:** a 4 × 19 pt shape around a 2 × 15 pt amber mark, with 2 pt of black above, below and inside, flush with the screen edge. It settles in the same motion as the mark springing out.
+- **Two states that were missing:**
+  - another agent needing you while one waits: the mark springs back into the centre and the whole sequence runs again;
+  - answered elsewhere: the mark springs back in and the black returns to the 5 × 48 handle, with no glint.
+
+**Agent's rating: 8.5 / 10, ready to freeze as the design.** Maciej: *"I like it now… we could be done with this animation."*
+
+What works:
+- **One meaning.** Amber means "needs you" on every theme.
+- **It only moves twice:** when something starts needing you, and at a natural break. Otherwise it's still.
+- **Every change is one continuous object** on the spring, including interruptions.
+- **The beat at a natural break is the mark itself,** so nothing new appears.
+- **Reduce motion has a complete version.**
+- **The resting state is the smallest the edge has ever been:** a black nub around an amber line.
+
+What keeps it from 10, all settled on a real Mac, not in a browser:
+1. **Legibility on a big screen.** Whether a 2 × 15 pt amber line is noticeable at a glance on a 27-inch display, next to the Mac's own orange microphone dot.
+2. **The bounce in a native panel.** An overshooting resize means the panel window has to be sized for the overshoot, or ignore clicks on transparent pixels (§6 spike item 3). It also has to be checked at 120 Hz.
+3. **The convex-to-concave corners at 1.5 pt** may vanish on a non-Retina display; fine if they do.
+4. **The jump from the pulsing shape (8 × 60) to the resting nub (4 × 19).** It reads as collapsing into the mark in the browser. Watch in dogfooding that it doesn't feel like pumping.
+
+The spike tunes the numbers, not the design. **Frozen: the values table on page frame 6 is the spec's source for the stripe.**
+
 ## 6. Technical decisions I'm taking (agent's choices, for Mike)
 
 Each: decision · why · rejected. Confirmed for building only after the calls land.
@@ -929,7 +957,7 @@ Feasibility details and the spike list are in research/field.md; the audit's evi
 
 ## 8. What happens next
 
-1. Maciej reviews the stripe's third pass (page frame 6); if it's still off, he tunes it in Figma and hands over the values.
+1. Back to the rest of the screen edge: Maciej picks what to iterate on next.
 2. **Recommended (audit H1):** the desktop spike runs before the spec, on Maciej's Mac, and settles the platform behaviours listed in §6 (round 8). Mike's call whether it can wait; if not, the spec carries a written fallback for each.
 3. Spec (`specs/dock-island.md` from the template), every UI section citing a round-5 or round-6 frame, with blocks: the bar swap (top bar New, Search, Report a bug; Help into your menu), Live capsules and their cards, toast placement (DI19 a), the desktop spike (panel windows over full-screen apps, hover without focus, resizing in step with an animation, drops), the menu-bar dock, the island (handle, rows, peeks, open views, pinned tools, the Settings option for cells), then its Moduo-only moments (DI27 1–4; 5 after the drop test). The audit's state model (research/audit.md §9) is the spec's backbone.
 4. Build after the spec is Ready.
