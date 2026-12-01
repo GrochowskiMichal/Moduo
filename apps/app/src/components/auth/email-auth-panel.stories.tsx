@@ -16,10 +16,15 @@ import { EmailAuthPanel } from "./email-auth-panel";
 
 type SendOtpAnswer = () => Promise<{ data: Record<string, never>; error: OtpSendError | null }>;
 
-function runtimeFor(answer: SendOtpAnswer): ModuoRuntime {
+type VerifyAnswer = () => Promise<{
+  data: { user: null; session: null };
+  error: OtpSendError | null;
+}>;
+
+function runtimeFor(answer: SendOtpAnswer, verify: VerifyAnswer): ModuoRuntime {
   return {
     capabilities: { hasLocalMnemonic: false },
-    auth: { sendOtp: answer },
+    auth: { sendOtp: answer, verifyOtp: verify },
   } as unknown as ModuoRuntime;
 }
 
@@ -29,27 +34,51 @@ const refused =
   (error: OtpSendError): SendOtpAnswer =>
   async () => ({ data: {}, error });
 
-function WithRuntime({ answer, children }: { answer: SendOtpAnswer; children: React.ReactNode }) {
+// The code step's answers (C3–C5). Auth says a wrong code and an old one the
+// same way; the screen tells them apart by the code's age (C5 here uses
+// Auth's attempt limit, which a story can reach without waiting 10 minutes).
+const checking: VerifyAnswer = () => new Promise(() => {});
+const verifyRefused =
+  (error: OtpSendError): VerifyAnswer =>
+  async () => ({ data: { user: null, session: null }, error });
+const wrongCode = verifyRefused({
+  message: "Token has expired or is invalid",
+  code: "otp_expired",
+  status: 403,
+});
+
+function WithRuntime({
+  answer,
+  verify,
+  children,
+}: {
+  answer: SendOtpAnswer;
+  verify: VerifyAnswer;
+  children: React.ReactNode;
+}) {
   const auth = useContext(AuthContext);
   return (
     <AuthContext.Provider
-      value={{ ...auth, isSignedIn: false, loading: false, runtime: runtimeFor(answer) }}
+      value={{ ...auth, isSignedIn: false, loading: false, runtime: runtimeFor(answer, verify) }}
     >
       {children}
     </AuthContext.Provider>
   );
 }
 
-type Args = React.ComponentProps<typeof EmailAuthPanel> & { answer: SendOtpAnswer };
+type Args = React.ComponentProps<typeof EmailAuthPanel> & {
+  answer: SendOtpAnswer;
+  verify: VerifyAnswer;
+};
 
 const meta: Meta<Args> = {
   title: "Components/auth/email-auth-panel",
   component: EmailAuthPanel,
   parameters: { layout: "fullscreen" },
-  args: { answer: sent, notice: null },
-  argTypes: { answer: { table: { disable: true } } },
-  render: ({ answer, ...args }) => (
-    <WithRuntime answer={answer}>
+  args: { answer: sent, verify: wrongCode, notice: null },
+  argTypes: { answer: { table: { disable: true } }, verify: { table: { disable: true } } },
+  render: ({ answer, verify, ...args }) => (
+    <WithRuntime answer={answer} verify={verify}>
       <AuthScreen>
         <EmailAuthPanel {...args} />
       </AuthScreen>
@@ -213,3 +242,106 @@ export const S8SendFailed: Story = {
 
 /** S9: S1 on Light, for a device that last used Light. */
 export const S9Light: Story = { name: "S9 Light", globals: { theme: "light" } };
+
+// ---- The code, C1–C6 (AO-3) ------------------------------------------------
+// C1b (Safari's "From Mail" bubble) is Safari's own UI and C2's "Open Spark"
+// needs the Mac app's shell, so neither is drawn here; both are checked live.
+
+async function enterCode(canvasElement: HTMLElement, code: string) {
+  const canvas = within(canvasElement);
+  const field = await canvas.findByLabelText("Sign-in code");
+  fireEvent.change(field, { target: { value: code } });
+  return canvas;
+}
+
+/** Auth's per-address wait, one second long: the countdown runs out at once. */
+const sentASecondAgo = refused({
+  message: "For security purposes, you can only request this after 1 seconds.",
+  status: 429,
+});
+
+/** C1: waiting for the code, web, with Open Gmail for a Gmail address. */
+export const C1WaitingWeb: Story = {
+  name: "C1 Waiting for the code",
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement, "tom@gmail.com");
+    await expect(await canvas.findByRole("button", { name: "Open Gmail" })).toBeEnabled();
+  },
+};
+
+/** C2: after the countdown, "Send a new code" is a link (a custom domain: no web button). */
+export const C2NewCodeLink: Story = {
+  name: "C2 Send a new code",
+  args: { answer: sentASecondAgo },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await expect(
+      await canvas.findByRole("button", { name: "Send a new code" }, { timeout: 3000 }),
+    ).toBeEnabled();
+  },
+};
+
+/** C3: checking, inline; the rest of the card dims in place. */
+export const C3Checking: Story = {
+  name: "C3 Checking",
+  args: { verify: checking },
+  play: async ({ canvasElement }) => {
+    await askForCode(canvasElement, "tom@gmail.com");
+    const canvas = await enterCode(canvasElement, "482913");
+    await expect(await canvas.findByText("Checking")).toBeVisible();
+  },
+};
+
+/** C4: a wrong code clears the slots. */
+export const C4WrongCode: Story = {
+  name: "C4 Wrong code",
+  play: async ({ canvasElement }) => {
+    await askForCode(canvasElement, "tom@gmail.com");
+    const canvas = await enterCode(canvasElement, "111111");
+    await expect(await canvas.findByText(/That code isn't right/)).toBeVisible();
+  },
+};
+
+/** C5: expired; the code stays dimmed and the one action is a new code. */
+export const C5Expired: Story = {
+  name: "C5 Expired",
+  args: {
+    answer: sentASecondAgo,
+    verify: verifyRefused({
+      message: "Request rate limit reached",
+      code: "over_request_rate_limit",
+      status: 429,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await askForCode(canvasElement);
+    const canvas = await enterCode(canvasElement, "482913");
+    await expect(await canvas.findByText("This code has expired.")).toBeVisible();
+    await expect(
+      await canvas.findByRole("button", { name: "Send a new code" }, { timeout: 3000 }),
+    ).toBeEnabled();
+  },
+};
+
+/** C6: a new code went out; the line names the address and kills the old code. */
+export const C6NewCodeSent: Story = {
+  name: "C6 New code sent",
+  args: {
+    // The first ask meets a one-second wait; "Send a new code" seconds later goes out.
+    answer: (() => {
+      let last = 0;
+      return async () => {
+        const fresh = Date.now() - last > 5000;
+        last = Date.now();
+        return fresh ? sentASecondAgo() : { data: {}, error: null };
+      };
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement, "tom@gmail.com");
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Send a new code" }, { timeout: 3000 }),
+    );
+    await expect(await canvas.findByText(/We sent a new code to/)).toBeVisible();
+  },
+};

@@ -38,6 +38,29 @@ export const SIGN_IN_COPY = {
   onListTail: " when there's a spot for you.",
   /** S0, for screen readers: the mark alone is on screen. */
   checking: "Checking your session",
+  /** C1–C6, the code (AO-3) */
+  codeTitle: "Check your email",
+  codeSentLead: "We sent a code to ",
+  codeSentTail: ".",
+  /** C6 */
+  newCodeSentLead: "We sent a new code to ",
+  newCodeSentTail: ". The earlier one no longer works.",
+  change: "Change",
+  codeLabel: "Sign-in code",
+  codeHelp: "It works once, for 10 minutes.",
+  resendIn: (countdown: string) => `Send a new code in ${countdown}`,
+  resend: "Send a new code",
+  /** C3 */
+  codeChecking: "Checking",
+  /** C4 */
+  codeWrong: "That code isn't right. Check the newest email from Moduo.",
+  /** C5 */
+  codeExpired: "This code has expired.",
+  /**
+   * The check itself failed (network, Auth down): not drawn. Agent's choice
+   * (AO-3), worded like S8; the code stays and Enter tries again.
+   */
+  codeCheckFailed: "We couldn't check your code. Try again in a minute.",
 } as const;
 
 /** The notices that sit in a context card above the sign-in card (call 10a). */

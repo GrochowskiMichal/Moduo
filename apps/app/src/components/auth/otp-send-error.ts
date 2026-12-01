@@ -99,3 +99,34 @@ export function spokenDuration(seconds: number): string {
   if (m && s) return `${part(m, "minute")} ${part(s, "second")}`;
   return m ? part(m, "minute") : part(s, "second");
 }
+
+/** Why a code was refused (AO-3): C4, C5, or the check itself failed. */
+export type OtpVerifyFailure = "wrong" | "expired" | "failed";
+
+/**
+ * What the code step shows when Auth refuses a code. Auth answers a wrong code
+ * and an expired one alike (403 `otp_expired`, "Token has expired or is
+ * invalid"), so the code's age decides: past OTP_VALID_MINUTES it's C5, before
+ * it C4. Auth's attempt limit (429) is C5 too: the one action is a new code.
+ * Anything else (the network, Auth down) keeps the code for another try.
+ * Auth's own words never reach the screen.
+ */
+export function describeOtpVerifyError(
+  error: OtpSendError,
+  sentAt: number | null,
+  now: number = Date.now(),
+): OtpVerifyFailure {
+  const message = error.message ?? "";
+  const code = error.code ?? "";
+  if (error.status === 429 || /rate.?limit/i.test(code) || /rate limit/i.test(message)) {
+    return "expired";
+  }
+  const refused =
+    code === "otp_expired" ||
+    error.status === 401 ||
+    error.status === 403 ||
+    /expired or is invalid|invalid (otp|token)/i.test(message);
+  if (!refused) return "failed";
+  const aged = sentAt !== null && now - sentAt >= OTP_VALID_MINUTES * 60_000;
+  return aged ? "expired" : "wrong";
+}

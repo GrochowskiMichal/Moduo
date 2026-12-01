@@ -36,6 +36,13 @@ const FRAMES: Frame[] = [
   { name: "S7-too-many-codes", id: `${PANEL}--s-7-too-many-codes`, ready: /Try again in/ },
   { name: "S8-send-failed", id: `${PANEL}--s-8-send-failed`, ready: /^Try again$/ },
   { name: "S9-light", id: `${PANEL}--s-9-light`, globals: "theme:light" },
+  // AO-3: C1–C6 (C1b is Safari's own bubble and C2's "Open Spark" needs the Mac app).
+  { name: "C1-waiting", id: `${PANEL}--c-1-waiting-web`, ready: /Open Gmail/ },
+  { name: "C2-new-code-link", id: `${PANEL}--c-2-new-code-link`, ready: /^Send a new code$/ },
+  { name: "C3-checking", id: `${PANEL}--c-3-checking`, ready: /^Checking$/ },
+  { name: "C4-wrong-code", id: `${PANEL}--c-4-wrong-code`, ready: /That code isn't right/ },
+  { name: "C5-expired", id: `${PANEL}--c-5-expired`, ready: /This code has expired/ },
+  { name: "C6-new-code-sent", id: `${PANEL}--c-6-new-code-sent`, ready: /We sent a new code/ },
 ];
 
 test.describe("auth and onboarding — visual snapshots", () => {
@@ -51,8 +58,12 @@ test.describe("auth and onboarding — visual snapshots", () => {
       await page.waitForTimeout(300);
       await expect(page).toHaveScreenshot(`${frame.name}.png`, {
         animations: "disabled",
-        // S7's countdown ticks and S2's wait mark moves: mask both.
-        mask: [page.getByRole("button", { name: /Try again in/ }), page.locator("canvas")],
+        // S7's and the code step's countdowns tick and the wait mark moves: mask them.
+        mask: [
+          page.getByRole("button", { name: /Try again in/ }),
+          page.getByText(/Send a new code in/),
+          page.locator("canvas"),
+        ],
       });
     });
   }
