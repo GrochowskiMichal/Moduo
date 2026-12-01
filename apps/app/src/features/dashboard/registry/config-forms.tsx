@@ -56,7 +56,7 @@ function ClockConfig({ widget, updateConfig }: ConfigFormProps) {
                 "rounded-md border px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 on
                   ? "border-primary bg-primary/10 text-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
+                  : "border-border text-muted-foreground hover:bg-state-hover hover:text-foreground",
               )}
             >
               {p.label}

@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  * completed · Show" in "7 days"), the folded Backlog
  * button (53b), a project's own statuses (53a), sections, lanes (85) and the
  * Detailed card with its description preview (AC4.2, AC7.4, AC11.6), under
- * every density × radius, every dark shade and every accent.
+ * every density × radius, every surface, the tints on Dark and every accent.
  *
  * Baselines are captured by a human, never by an agent (DESIGN_SYSTEM §5):
  *   bun run storybook
@@ -25,7 +25,8 @@ const STORIES = [
 ];
 const DENSITIES = ["comfortable", "compact", "dense"] as const;
 const RADII = ["sharp", "soft", "round"] as const;
-const SHADES = ["black", "warm", "cool", "slate", "plum", "forest"] as const;
+const SURFACES = ["black", "dark", "light"] as const;
+const TINTS = ["sand", "rust", "olive", "forest", "teal", "slate", "indigo", "plum"] as const;
 const ACCENTS = ["pink", "violet", "blue", "green", "amber", "red", "teal", "mono"] as const;
 
 async function snap(
@@ -46,7 +47,7 @@ async function snap(
 test.describe("tasks board — visual snapshots", () => {
   for (const story of STORIES) {
     test(`tasks-board-${story}`, async ({ page }) => {
-      await snap(page, story, "theme:dark", `tasks-board-${story}`);
+      await snap(page, story, "surface:dark", `tasks-board-${story}`);
     });
   }
   for (const density of DENSITIES) {
@@ -55,20 +56,30 @@ test.describe("tasks board — visual snapshots", () => {
         await snap(
           page,
           "by-status",
-          `theme:dark;density:${density};radius:${radius}`,
+          `surface:dark;density:${density};radius:${radius}`,
           `tasks-board-${density}-${radius}`,
         );
       });
     }
   }
-  for (const shade of SHADES) {
-    test(`tasks-board-shade-${shade}`, async ({ page }) => {
-      await snap(page, "by-status", `theme:dark;shade:${shade}`, `tasks-board-shade-${shade}`);
+  for (const surface of SURFACES) {
+    test(`tasks-board-surface-${surface}`, async ({ page }) => {
+      await snap(page, "by-status", `surface:${surface}`, `tasks-board-surface-${surface}`);
+    });
+  }
+  for (const tint of TINTS) {
+    test(`tasks-board-tint-${tint}`, async ({ page }) => {
+      await snap(page, "by-status", `surface:dark;tint:${tint}`, `tasks-board-tint-${tint}`);
     });
   }
   for (const accent of ACCENTS) {
     test(`tasks-board-accent-${accent}`, async ({ page }) => {
-      await snap(page, "by-status", `theme:dark;accent:${accent}`, `tasks-board-accent-${accent}`);
+      await snap(
+        page,
+        "by-status",
+        `surface:dark;accent:${accent}`,
+        `tasks-board-accent-${accent}`,
+      );
     });
   }
 });

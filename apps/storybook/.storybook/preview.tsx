@@ -25,7 +25,6 @@ import {
   parseAppearance,
   readSystemAppearance,
 } from "../../app/src/lib/appearance";
-import { LEGACY_SHADE_TINT } from "../../app/src/lib/theme-model";
 import { AuthContext, type AuthContextValue } from "../../app/src/providers/auth-provider";
 
 const mockAuth: AuthContextValue = {
@@ -220,26 +219,21 @@ function AppearanceSync({
   return <>{children}</>;
 }
 
-// The Playwright visual specs (e2e/tests/visual) still open stories with the
-// retired `theme` and `shade` URL globals. Read them as the CSS legacy bridge
-// drew them when their baselines were taken — dark is Black, a shade is its
-// tint — so those specs keep their look until TH-7 moves them to
-// surface/tint. A spec that passes no globals gets the app's default, Dark.
-// The two globals are declared below (no toolbar) because Storybook drops
-// undeclared URL globals.
-const LEGACY_GLOBALS = {
-  theme: { description: "Retired: the visual specs' light/dark (dark = Black)" },
-  shade: { description: "Retired: the visual specs' shade (read as its tint)" },
+// A story's look comes from the toolbar's globals (the visual specs pass the
+// same ones in the URL: `globals=surface:light;tint:plum`). A story with no
+// globals gets the app's default, Dark.
+//
+// One retired global stays as an alias: `theme: "light"` reads as the Light
+// surface, because open auth-onboarding work (the S9 Light story and its
+// visual spec) still passes it. `theme: "dark"` and `shade` are ignored (TH-7
+// moved every spec on maciej to surface/tint). Declared without a toolbar so
+// Storybook keeps it from the URL; drop it once nothing passes it.
+const RETIRED_GLOBALS = {
+  theme: { description: "Retired alias: theme light = the Light surface" },
 };
 
 function storyAppearance(globals: Record<string, unknown>): Appearance {
-  const g = { ...globals };
-  if (g.theme === "dark" || g.theme === "light")
-    g.surface = g.theme === "light" ? "light" : "black";
-  if (typeof g.shade === "string" && g.shade in LEGACY_SHADE_TINT) {
-    g.tint = LEGACY_SHADE_TINT[g.shade as keyof typeof LEGACY_SHADE_TINT];
-  }
-  return parseAppearance(g);
+  return parseAppearance(globals.theme === "light" ? { ...globals, surface: "light" } : globals);
 }
 
 const withAppearance: Decorator = (Story, context) => (
@@ -251,7 +245,7 @@ const withAppearance: Decorator = (Story, context) => (
 const preview: Preview = {
   decorators: [withAppearance, withAppProviders],
   globalTypes: Object.fromEntries([
-    ...Object.entries(LEGACY_GLOBALS),
+    ...Object.entries(RETIRED_GLOBALS),
     ...APPEARANCE_AXES.map(({ key, title, icon }) => [
       key,
       {

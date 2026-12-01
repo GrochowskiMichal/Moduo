@@ -103,7 +103,7 @@ All accounts open in Dark after the update (REPLAN 5a). An account on today's Li
 | `apps/app/src/styles/tokens.test.ts` · existing "keeps preWorkspace()'s scoped accent a data-accent wrapper", extended to a custom accent on `<html>` | AC13 | Pre-workspace routes stay inside the Mono wrapper, and a custom accent set on the page root doesn't leak into them. |
 | `apps/app/src/lib/appearance.test.ts` · "pre-paint stamps the stored surface" (new file) | AC12 | The synchronous pre-paint sets `data-surface` before React mounts. |
 | Manual (desktop) · launch on Light and on Black | AC12 | No flash of the wrong surface at launch. |
-| Playwright `tests/visual/themes.spec.ts` · screenshot each anchor page on Black, Dark, Light | AC14 | Home, Tasks, Notes, Calendar, Email, Contacts, Chat and Settings captured per surface; reviewed against the round-2 frames. |
+| Playwright `e2e/themes/anchor-pages.spec.ts` (project `themes`, local stack) · screenshot each anchor page on Black, Dark, Light at Standard and High | AC14 | Home, Tasks, Notes, Calendar, Email, Contacts, Chat and Settings captured per surface and contrast from a seeded workspace; fails on text under 3:1 or a hard-coded surface; reviewed against the round-2 frames (grid: `.design/themes/screenshots/th-7-grid-*.jpg`). |
 
 ## Assumptions & technical decisions
 
