@@ -23,6 +23,7 @@ export function AgentLevelMenu({
   onChange,
   label,
   disabled = false,
+  shown,
 }: {
   value: AgentLevel;
   options: readonly LevelOption[];
@@ -30,17 +31,15 @@ export function AgentLevelMenu({
   /** The control's accessible name ("Claude's level in Becker Studio"). */
   label: string;
   disabled?: boolean;
+  /** What the control reads when it differs from the level it changes (K6 shows what a connection can do now). */
+  shown?: AgentLevel;
 }) {
+  const text = LEVEL_LABELS[shown ?? value];
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`${label}: ${LEVEL_LABELS[value]}`}
-        >
-          {LEVEL_LABELS[value]}
+        <Button type="button" variant="outline" size="sm" aria-label={`${label}: ${text}`}>
+          {text}
           <ChevronDown aria-hidden className="size-icon-sm text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>

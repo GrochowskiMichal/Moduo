@@ -227,6 +227,23 @@ describe("owner controls", () => {
     expect(mocks.workspace.setApiKeyScopes).not.toHaveBeenCalled();
   });
 
+  it("under View only an owner still lowers someone's stored Edit", async () => {
+    mocks.agentAccess.workspacePolicies.mockResolvedValue({ w1: "view_only" });
+    mocks.agentAccess.workspaceConnections.mockResolvedValue([
+      { ...conn("k-anna", ["u-anna", "Anna Kowal"], ALL("edit")), effective: ALL("view") },
+    ]);
+    mocks.workspace.setApiKeyScopes.mockResolvedValue(ALL("view"));
+    await renderIt();
+    // It reads what it can do now, and lowers what it holds.
+    openMenu(
+      screen.getByRole("button", { name: "Claude's level, connected by Anna Kowal: Can view" }),
+    );
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Can view" }));
+    await waitFor(() =>
+      expect(mocks.workspace.setApiKeyScopes).toHaveBeenCalledWith("k-anna", ALL("view")),
+    );
+  });
+
   it("removing my own connection goes through my connection, so a last one drops the sign-in", async () => {
     mocks.agentAccess.myConnections.mockResolvedValue([
       { connectionId: "c-k-tom", clientId: "app-1", workspaces: [] },

@@ -16,7 +16,7 @@ import { useReturnFocus } from "../../../hooks/use-return-focus";
 import type { WorkspaceAgentConnection } from "../../../lib/runtime";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
-import { grantsAnyAccess, keyScopeCaps, scopesPayload } from "../api-keys";
+import { grantsAnyAccess, keyScopeCaps, sameScopes, scopesPayload, toKeyScopes } from "../api-keys";
 import {
   AGENT_POLICY_TILES,
   AGENTS_PAUSE_NOTE,
@@ -145,6 +145,8 @@ function AgentsCard() {
     const mine = conn.connectedBy.id === userId;
     const next =
       mine && level === "edit" ? levelScopes("edit", myCaps) : lowerScopes(conn.scopes, level);
+    // Nothing changes: no call, no toast.
+    if (sameScopes(next, toKeyScopes(conn.scopes))) return;
     // Never store a connection down to nothing: that's Remove, and it wouldn't come back.
     if (!grantsAnyAccess(next)) {
       toast.error("It would reach nothing here. Remove it instead.");
@@ -342,8 +344,9 @@ function ConnectedNow({
                 </span>
               </span>
               <AgentLevelMenu
-                // What it can do now: View only and Off show through (AO-S5's effective).
-                value={connectionLevel(conn.effective)}
+                // Changes the stored level; reads what it can do now (View only and Off show through).
+                value={connectionLevel(conn.scopes)}
+                shown={connectionLevel(conn.effective)}
                 options={levelOptions(conn)}
                 onChange={(level) => onLevel(conn, level)}
                 label={`${conn.name}'s level, connected by ${conn.connectedBy.name ?? "a member"}`}

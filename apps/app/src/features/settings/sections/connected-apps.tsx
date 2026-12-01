@@ -129,13 +129,14 @@ export function ConnectedApps({
   };
 
   /** Run one change at a time; a second click while one runs does nothing. */
-  const run = async (tag: string, work: () => Promise<void>, failure: string) => {
+  /** `work` answers false when it changed nothing (so the key list isn't told). */
+  const run = async (tag: string, work: () => Promise<boolean | void>, failure: string) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(tag);
     try {
-      await work();
-      onChanged?.();
+      const changed = await work();
+      if (changed !== false && live.current) onChanged?.();
     } catch (err) {
       if (live.current) toast.error(err instanceof Error ? err.message : failure);
     } finally {
@@ -148,7 +149,7 @@ export function ConnectedApps({
     run(
       `${conn.connectionId}:${workspaceId}`,
       async () => {
-        if (!access) return;
+        if (!access) return false;
         await access.setConnectionWorkspace({
           connectionId: conn.connectionId,
           workspaceId,
@@ -196,7 +197,7 @@ export function ConnectedApps({
     void run(
       `${conn.connectionId}:${ws.workspaceId}`,
       async () => {
-        if (!access) return;
+        if (!access) return false;
         const { remaining } = await access.removeConnectionWorkspace({
           connectionId: conn.connectionId,
           workspaceId: ws.workspaceId,
@@ -214,7 +215,7 @@ export function ConnectedApps({
     run(
       conn.connectionId,
       async () => {
-        if (!access) return;
+        if (!access) return false;
         await access.disconnect({ connectionId: conn.connectionId, clientId: conn.clientId });
         if (!live.current) return;
         setConnections((prev) => prev?.filter((c) => c.connectionId !== conn.connectionId) ?? prev);
@@ -230,9 +231,13 @@ export function ConnectedApps({
         // The connection's setting (AO-S4), set through a row in a workspace
         // where I manage keys: the call refuses the others.
         const row = conn.workspaces.find((w) => canManageIn(w.workspaceId));
-        if (!runtime || !row) return;
+        if (!runtime || !row) return false;
         await runtime.workspace.setApiKeyPrivateChat(row.keyId, on);
         if (!live.current) return;
+        if (on && conn.workspaces.some((w) => !canManageIn(w.workspaceId))) {
+          // On reaches only my key-managing workspaces, and the switch reads "every one".
+          toast.success(`${conn.name} reads private channels only where you manage keys.`);
+        }
         // On reaches only the workspaces where I manage keys: read what each holds.
         await load();
       },
