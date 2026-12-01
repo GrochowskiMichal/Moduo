@@ -1,5 +1,6 @@
 import type {
   AnwLeaseEntityType,
+  AnwProposalState,
   AnwQuestionState,
   AnwTopicType,
   DiMandateLevel,
@@ -26,6 +27,37 @@ export type DelegatedIdentity = {
   createdAt: string;
   updatedAt: string;
   revokedAt: string | null;
+};
+
+/**
+ * A pending proposal on one item (ANW-9, `anw_item_proposals`): the item's
+ * line opens its message in the D.I. channel.
+ */
+export type ItemProposal = {
+  id: string;
+  diId: string;
+  /** "D.I. <first name>". */
+  diName: string;
+  messageId: string;
+  channelId: string;
+  createdAt: string;
+};
+
+/**
+ * One proposal as its reader may see it (ANW-9, `anw_proposal`: only for
+ * whoever can see its item): the item's line shows before → after from it.
+ */
+export type AnwProposal = {
+  id: string;
+  opName: string;
+  entityType: string;
+  /** Null for a proposed new task. */
+  entityId: string | null;
+  state: AnwProposalState;
+  /** Why nothing was applied (stale, cancelled, failed), in the server's words. */
+  error: string | null;
+  /** Each changed field, its value then and the proposed one (raw: ids, ISO dates). */
+  changes: { field: string; before: unknown; after: unknown }[];
 };
 
 /** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
@@ -75,6 +107,10 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** The item's pending proposals, newest first; empty when none or hidden (ANW-9). */
+  itemProposals(workspaceId: string, entityType: "task", entityId: string): Promise<ItemProposal[]>;
+  /** One proposal, for a reader who can see its item; throws for missing and hidden alike. */
+  getProposal(workspaceId: string, proposalId: string): Promise<AnwProposal>;
   /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */
   itemLease(
     workspaceId: string,

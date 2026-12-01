@@ -5,6 +5,7 @@
 import {
   isChatChannelKind,
   normalizeAnwMessageType,
+  normalizeAnwProposalState,
   normalizeAnwRefType,
   normalizeAnwTopicType,
   normalizeChatCatchupReason,
@@ -159,6 +160,7 @@ export function mapMessage(raw: unknown): ChatMessage | null {
     addressedDi: str(r.addressed_di),
     anwRefType: normalizeAnwRefType(r.anw_ref_type),
     anwRefId: str(r.anw_ref_id),
+    anwState: r.anw_state == null ? null : normalizeAnwProposalState(r.anw_state),
     body: str(r.body) ?? "",
     mentionedUserIds: strArr(r.mentioned_user_ids),
     mentionedTeamIds: strArr(r.mentioned_team_ids),

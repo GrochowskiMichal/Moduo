@@ -82,8 +82,13 @@ export function DiSection() {
 }
 
 type ViewProps = {
-  /** The D.I. half of the port; the lease reads (ANW-6) and questions aren't needed here. */
-  runtime: { anw: Omit<AnwRuntime, "itemLease" | "watchLease" | "getQuestion"> } | null;
+  /** The D.I. record's calls only: item reads (ANW-6 leases, ANW-9 proposals) and questions aren't this section's. */
+  runtime: {
+    anw: Omit<
+      AnwRuntime,
+      "itemProposals" | "getProposal" | "itemLease" | "watchLease" | "getQuestion"
+    >;
+  } | null;
   workspaceId: string | null;
   userId: string | null;
   members: readonly Pick<WorkspaceMember, "userId" | "displayName">[];
