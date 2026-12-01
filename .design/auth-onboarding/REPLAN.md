@@ -4,12 +4,12 @@ Mini-project #3 of the hub "Moduo mini-projects". Read-only planning until Macie
 
 ## Status (re-entry point)
 
-- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–39 answered the same day (§12). His round-4 notes came in 2026-12-01: 36 screens Right, 4 Close; all fixed in version 6 (§13), with Tobi's real photo. Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
+- **Round:** every call (1–35) answered by 2026-11-30. Round 4 sent 2026-11-30 (same artifact URL, notes kept): one card system for every screen, the preview panel dropped from first run, inset photos and clips, and the agent connection redrawn for several workspaces. Calls 36–39 answered the same day (§12). His round-4 notes came in 2026-12-01: 36 screens Right, 4 Close; all fixed in version 6 (§13), with Tobi's real photo. Version 7 the same day adds the profile-photo steps, the code filled from Mail, drops "Copy link", and asks call 40 (§14). Round 3 v2 sent the same day: real mark, real shell bars and icons, real widget content, Tobi screens S6b–S6d, and a notes box under every screen that saves to the artifact's store (`notes/<screen ID>`). Read his notes with ArtifactData `list` on collection `notes`.
 - **Artifact (round 1):** current screens + direction frames: https://claude.ai/artifact/LU4BudsCeTpVDnfU9TTUtm ("Moduo Sign-in Round 1"; screenshots live only there, not in the repo).
 - **Artifact (round 2):** card vs no card on Dark, the reordered first run, plans and trials for every starting state, roles, tab hiding, Getting started and first-visit modals: https://claude.ai/artifact/Jm3CQLZ4NEyNtiDBgtC8s8
-- **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 6 since 2026-12-01 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
+- **Artifact (rounds 3 and 4):** https://claude.ai/artifact/9n8gKNaWX1Si94i8TJAMLq, version 7 since 2026-12-01 (sources: `prototypes/round-3.html`, `prototypes/round-4.html`). Notes are kept across versions.
 - **Branch:** `t/maciej/auth-onboarding-plan`, cut from `origin/maciej` (e566e71ef), with `origin/maciej` merged in on 2026-11-29 (maciej had caught up with develop by then). The auth code didn't change in that range.
-- **Next:** his look at the version-6 fixes (§13) → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
+- **Next:** call 40 and his look at version 7 (§14) → spec (`specs/auth-onboarding.md`) with blocks → queue. Calls 25–27 and 33 need Mike (Pricing v2: trial per answer, joiners' trials, members after a lapsed trial, Team trial seats).
 - **Seams:** #4 auth-emails-live (code length, expiry words, code-box look, link targets, TX-4 timing), #6 themes (signed-out look), #8 home widgets (first Home), #5 command bar (shortcut teaching), #1 Settings and #7 nav (module defaults). Listed in §6.
 
 ## 1. What exists today
@@ -508,7 +508,7 @@ How many places is still open:
 - **The mark is on every signed-out card**, including the code and invite screens. Agent's choice · why: the card's top stays put between steps · rejected: the mark on S1 only.
 - **The code row fills the card's content width.** In round 3 it spilled about 10 px past the right edge. Found and fixed.
 - **Tiles in a group share one height,** whether or not their second line wraps. In O2 every tile now has a second line.
-- **Two-button rows are secondary then primary** (Copy link / Send invites, Not now / Join, Good boy / Good boy, Cancel / Allow).
+- **Two-button rows are secondary then primary** (Not now / Join, Good boy / Good boy, Cancel / Allow).
 - **Onboarding counts steps with a bar** at the top of the card instead of dots.
 - **Home (H1, T1).** The widgets fill the top half in two even rows. Free cells show only in edit mode, so the dashed outlines are gone.
 - **Checked by measurement.** A script measured every card on the page: equal insets on both sides, nothing spilling, photo corners concentric, tiles one height. All 38 screens passed.
@@ -581,4 +581,35 @@ Read from the artifact's `notes` store. 36 screens marked Right and 4 Close (S7,
 **T1 · "Can we add icons and shorten the hide label?"** The menu now has an icon per item: Open in new window, **Hide tab**, Edit tabs. The menu text is 14 px, like the rest of the type scale.
 
 **H1 · "Not sure about this one, but let's roll with it until I figure out something better."** Kept as drawn. It belongs to #8 (home widgets), which may replace it.
+
+## 14. Version 7 (2026-12-01)
+
+**His notes on version 6:** S7, C5, I2, I3, O4 and T1 now Right. O4b Close:
+- "Mike's saying that we can't (or won't) generate a single link to join, and they're always targeted to a specific user. This means that 'copy link' doesn't make sense here. Check other screens for errors like that."
+- Fixed: O4 and O4b have one button, Send invites. Every invite is for one address.
+- Checked every other screen and the copy table for a shared or generic join link. None left. I1–I6 already treat the invite as sent to one address, and I4 covers opening it while signed in as someone else.
+
+**His questions:**
+- **"What happens if someone clicks to add the profile pic?"** Drawn as O1b and O1c:
+  - The photo button opens the Mac's own file picker. Dropping a photo on the card does the same.
+  - O1b: the card shows the photo under a circle. Drag to move it, zoom with the slider, then Cancel or Use photo.
+  - O1c: the circle shows the photo. Clicking it opens Change photo and Remove photo.
+  - A file that isn't a photo, or is over 10 MB, keeps O1, with "That file isn't a photo. Use a JPG, PNG or HEIC up to 10 MB." under the field.
+  - Agent's choices (confirmed for building, may be reconsidered):
+    - The photo uploads only on Continue, so a photo picked and then removed is never stored · rejected: uploading on pick.
+    - The crop stays inside the card · rejected: a separate dialog over the card, a second layer for one step.
+- **"Can we make the code input compatible with Apple's prefill?"** Yes. Drawn as C1b.
+  - Safari offers a code from Apple Mail under the first box; on an iPhone it appears above the keyboard. One click fills all six boxes and checks the code (C3).
+  - How: the six boxes are one real field marked as a one-time code (`autocomplete="one-time-code"`, numeric keyboard, six digits), laid over the boxes. This is the pattern shadcn's InputOTP uses. Today's single field is already marked this way, so this keeps what works.
+  - Paste fills all six too, with or without a space or dash.
+  - Not confirmed yet inside the Mac app's window (WKWebView); checked in the build. Paste works there either way.
+  - Seam with #4 (auth-emails-live): Safari finds the code more reliably when the email states it plainly, ideally in the subject ("482913 is your Moduo code").
+- **"In what situation would someone see O6?"** Rarely. It needs someone whose 14-day trial is already used, back with no workspace (§9's "Trial already used" row): they left or deleted every workspace, or were removed from all of them, and then picked "Two of us" or "A team". A second workspace made from the switcher today doesn't go through onboarding, so it never shows O6. If the switcher later reuses this flow, O6 would become common.
+
+**40 · Keep O6?** (added 2026-12-01)
+- (a) Keep it. Someone whose trial is used and who picks Two of us or A team sees "Inviting needs Duo or Team" as the last step, with See plans or Continue on my own.
+- (b) Drop it. For them the Invite step is skipped, and the last step says "You're on Free." They see the plans when they first try to invite from the app.
+- **Recommend (b).** It's a rare case, onboarding stays free of a sales step, and the person learns about plans at the moment it matters.
+
+**Found and fixed:** a focused empty field showed its example text in white, like typed text (S1, S3, S4, S9, O4). It's grey now, with the caret before it.
 
