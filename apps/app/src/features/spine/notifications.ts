@@ -108,6 +108,34 @@ export function groupNotifications(items: NotificationItem[]): NotificationGroup
   );
 }
 
+/**
+ * What "Mark all read" acknowledges: the newest spine row the bell showed, as
+ * the server stamped it (microseconds kept, so that row itself is covered).
+ * A row that arrives after the bell rendered stays unread. Null: nothing shown.
+ */
+export function notificationsSeenThrough(items: readonly NotificationItem[]): string | null {
+  let best: string | null = null;
+  let bestMs = Number.NEGATIVE_INFINITY;
+  for (const item of items) {
+    if (item.source !== "spine") continue;
+    const ms = Date.parse(item.createdAt);
+    if (Number.isNaN(ms)) continue;
+    // Same millisecond: the longer fraction is the later microsecond stamp.
+    if (
+      ms > bestMs ||
+      (ms === bestMs && best !== null && fractionOf(item.createdAt) > fractionOf(best))
+    ) {
+      best = item.createdAt;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+function fractionOf(stamp: string): string {
+  return (/\.(\d+)/.exec(stamp)?.[1] ?? "").padEnd(6, "0");
+}
+
 /** Total unread across a feed (the bell badge). */
 export function unreadCount(items: NotificationItem[]): number {
   return items.reduce((n, item) => (item.readAt ? n : n + 1), 0);
