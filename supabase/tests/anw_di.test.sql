@@ -270,3 +270,205 @@ BEGIN
   PERFORM test.ok(v = 'D.I. Mike', 'a former member''s D.I. isn''t listed', v);
 END;
 $$;
+
+-- ── ANW-14 (AC6, AC20): revocation, leaving and erasure ─────────────────────
+-- Cast: A, B, C and E are members of W, each with a D.I. that holds one of
+-- everything: a bound key, a live lease, a pending proposal, an open question,
+-- an unclaimed wake, a runner heartbeat and a cloud trigger.
+
+SELECT test.person(n) FROM unnest(ARRAY['A', 'B', 'C', 'E']) AS n;
+INSERT INTO public.workspace_members (workspace_id, user_id, role)
+SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['A', 'B', 'C', 'E']) AS n
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+
+-- Everything a D.I. can hold, for person p (names suffixed with p).
+CREATE FUNCTION test.di_holdings(p text) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_di uuid;
+BEGIN
+  PERFORM test.call(p, format('SELECT public.anw_op_di_create(%L)::text', test.id('W')));
+  v_di := (test.di(p)).id;
+  INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by, di_id)
+  VALUES (test.id('K' || p), test.id('W'), p || ' agent', 'mdo_k' || lower(p), md5('db-test-anw14-' || p),
+          '{"tasks": "edit"}'::jsonb, test.id(p), v_di);
+  INSERT INTO public.anw_leases (workspace_id, entity_type, entity_id, di_id, expires_at)
+  VALUES (test.id('W'), 'task', test.id('L' || p), v_di, now() + interval '15 minutes');
+  INSERT INTO public.anw_proposals (id, workspace_id, di_id, op_name, args, entity_type, bucket_id)
+  VALUES (test.id('P' || p), test.id('W'), v_di, 'tasks_op_create_with', '{"p_title": "x"}'::jsonb, 'task', test.id('PB' || p));
+  INSERT INTO public.anw_questions (id, workspace_id, di_id, asked_by, addressed_to, question)
+  VALUES (test.id('Q' || p), test.id('W'), v_di, test.id(p), test.id('O'), 'Which one?');
+  INSERT INTO public.anw_wakes (id, workspace_id, di_id, reason, messages)
+  VALUES (test.id('WK' || p), test.id('W'), v_di, 'mention', '[]'::jsonb);
+  INSERT INTO public.anw_runner_presence (di_id, device) VALUES (v_di, 'laptop');
+  INSERT INTO public.anw_cloud_triggers (di_id, url, token_ciphertext)
+  VALUES (v_di, 'https://api.anthropic.com/v1/x', 'ciphertext');
+  RETURN v_di;
+END;
+$$;
+
+-- What is still live of a D.I.'s holdings, as one comparable line.
+CREATE FUNCTION test.live(p_di uuid, p text) RETURNS text LANGUAGE sql AS $$
+  SELECT concat_ws(' ',
+    'key=' || (SELECT CASE WHEN revoked_at IS NULL THEN 'live' ELSE 'revoked' END FROM public.workspace_api_keys WHERE id = test.id('K' || p)),
+    'leases=' || (SELECT count(*) FROM public.anw_leases WHERE di_id = p_di AND released_at IS NULL),
+    'proposal=' || (SELECT state FROM public.anw_proposals WHERE id = test.id('P' || p)),
+    'question=' || (SELECT state FROM public.anw_questions WHERE id = test.id('Q' || p)),
+    'wakes=' || (SELECT count(*) FROM public.anw_wakes WHERE di_id = p_di AND done_at IS NULL),
+    'presence=' || (SELECT count(*) FROM public.anw_runner_presence WHERE di_id = p_di),
+    'cloud=' || (SELECT count(*) FROM public.anw_cloud_triggers WHERE di_id = p_di))
+$$;
+
+-- revoking cascades to keys, leases, proposals, questions, wakes and the cloud trigger
+DO $$
+DECLARE
+  v_a uuid := test.di_holdings('A');
+  v_b uuid := test.di_holdings('B');
+  v text;
+BEGIN
+  PERFORM test.ok(test.live(v_a, 'A') = 'key=live leases=1 proposal=pending question=open wakes=1 presence=1 cloud=1',
+    'AC6: the fixture holds one of everything', test.live(v_a, 'A'));
+
+  -- Pausing stops the keys (mandate cap none) and the runner and cloud, and keeps everything for the resume.
+  PERFORM test.call('A', format('SELECT public.anw_op_di_pause(%L)::text', v_a));
+  PERFORM test.ok(public.anw__key_mandate_cap(v_a, test.id('W'), 'tasks') = 'none',
+    'AC6: a paused D.I.''s keys stop', public.anw__key_mandate_cap(v_a, test.id('W'), 'tasks'));
+  v := test.call('A', format('SELECT public.anw_runner_heartbeat(%L, %L)::text', v_a, 'laptop'));
+  PERFORM test.ok(v LIKE '42501 %', 'AC6: a paused D.I.''s runner is refused', v);
+  PERFORM test.ok(NOT public.anw__cloud_claim(v_a, ARRAY[test.id('WKA')]), 'AC6: a paused D.I. gets no cloud run');
+  PERFORM test.ok(test.live(v_a, 'A') = 'key=live leases=1 proposal=pending question=open wakes=1 presence=1 cloud=1',
+    'AC6: pausing keeps the key, leases, proposal, question, wake and trigger', test.live(v_a, 'A'));
+  PERFORM test.call('A', format('SELECT public.anw_op_di_resume(%L)::text', v_a));
+  PERFORM test.ok(public.anw__key_mandate_cap(v_a, test.id('W'), 'tasks') = 'view',
+    'AC6: resuming lifts the stop', public.anw__key_mandate_cap(v_a, test.id('W'), 'tasks'));
+
+  -- Revoking stops and cleans up everything at once.
+  v := test.call('A', format('SELECT public.anw_op_di_revoke(%L) ->> ''state''', v_a));
+  PERFORM test.ok(v = 'revoked', 'AC6: A revokes their D.I.', v);
+  PERFORM test.ok(test.live(v_a, 'A') = 'key=revoked leases=0 proposal=cancelled question=cancelled wakes=0 presence=0 cloud=0',
+    'AC6: revoking cascades to keys, leases, proposals, questions, wakes and the cloud trigger', test.live(v_a, 'A'));
+  PERFORM test.ok((SELECT outcome FROM public.anw_wakes WHERE id = test.id('WKA')) = 'revoked',
+    'AC6: a revoked D.I.''s wake ends as revoked');
+  PERFORM test.ok(test.live(v_b, 'B') = 'key=live leases=1 proposal=pending question=open wakes=1 presence=1 cloud=1',
+    'AC6: another person''s D.I. keeps everything', test.live(v_b, 'B'));
+
+  -- The runner hears the state change (Realtime on delegated_identities).
+  PERFORM test.ok(EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime'
+                            AND schemaname = 'public' AND tablename = 'delegated_identities'),
+    'AC6: delegated_identities is on Realtime, so the runner stops on pause and revoke');
+
+  -- Clients can't call the cascade.
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.anw__di_stop(uuid)', 'EXECUTE')
+              AND NOT has_function_privilege('anon', 'public.anw__di_stop(uuid)', 'EXECUTE')
+              AND has_function_privilege('service_role', 'public.anw__di_stop(uuid)', 'EXECUTE'),
+    'AC6: the cascade is internal');
+END;
+$$;
+
+-- member removal and account erasure revoke and erase the D.I.
+DO $$
+DECLARE
+  v_b uuid := (test.di('B')).id;
+  v_c uuid := test.di_holdings('C');
+  v_e uuid := test.di_holdings('E');
+  v_wake uuid;
+  v jsonb;
+BEGIN
+  -- Removing a member revokes their D.I. with the whole cascade.
+  DELETE FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('B');
+  PERFORM test.ok((SELECT state FROM public.delegated_identities WHERE id = v_b) = 'revoked',
+    'AC20: removing a member revokes their D.I.');
+  PERFORM test.ok(test.live(v_b, 'B') = 'key=revoked leases=0 proposal=cancelled question=cancelled wakes=0 presence=0 cloud=0',
+    'AC20: member removal runs the revoke cascade', test.live(v_b, 'B'));
+
+  -- A wake of E's D.I. that C asked for: erasing C forgets who asked.
+  INSERT INTO public.anw_wakes (workspace_id, di_id, reason, messages, asked_by, asked_by_di)
+  VALUES (test.id('W'), v_e, 'request', '[]'::jsonb, test.id('C'), v_c) RETURNING id INTO v_wake;
+
+  -- Account erasure (PRIV-2b's SQL step): the preview counts, the run removes.
+  v := public.account_erase_workspace_data(test.id('C'), true);
+  PERFORM test.ok((v ->> 'anw_dis_deleted')::int = 1 AND (v ->> 'anw_proposals_deleted')::int = 1
+              AND (v ->> 'anw_questions_deleted')::int = 1 AND (v ->> 'anw_wakes_deleted')::int = 1
+              AND (v ->> 'anw_leases_deleted')::int = 1 AND (v ->> 'anw_cloud_triggers_deleted')::int = 1,
+    'AC20: the erasure preview counts the D.I. and what it holds', v::text);
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.delegated_identities WHERE id = v_c), 'AC20: a preview changes nothing');
+  PERFORM public.account_erase_workspace_data(test.id('C'), false);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.delegated_identities WHERE principal_id = test.id('C'))
+              AND NOT EXISTS (SELECT 1 FROM public.anw_proposals WHERE di_id = v_c)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_questions WHERE di_id = v_c)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_leases WHERE di_id = v_c)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_wakes WHERE di_id = v_c)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_runner_presence WHERE di_id = v_c)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_cloud_triggers WHERE di_id = v_c),
+    'AC20: erasure removes the D.I., its proposals, questions, leases, wakes, runs and cloud trigger');
+  PERFORM test.ok((SELECT asked_by IS NULL AND asked_by_di IS NULL FROM public.anw_wakes WHERE id = v_wake),
+    'AC20: erasure forgets them as the asker of another D.I.''s wake');
+  PERFORM test.ok(test.live(v_e, 'E') = 'key=live leases=1 proposal=pending question=open wakes=2 presence=1 cloud=1',
+    'AC20: erasure is scoped to the person: E''s D.I. keeps everything', test.live(v_e, 'E'));
+
+  -- Deleting the account itself (the auth cascade) takes the D.I. and its rows with it.
+  DELETE FROM auth.users WHERE id = test.id('E');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.delegated_identities WHERE id = v_e)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_proposals WHERE di_id = v_e)
+              AND NOT EXISTS (SELECT 1 FROM public.anw_cloud_triggers WHERE di_id = v_e),
+    'AC20: deleting an account removes their D.I. and what it holds');
+END;
+$$;
+
+-- The export: a person's own D.I.s and what they hold, never a cloud token.
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.call('O', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok(v::jsonb -> 'delegated_identities' = '[]'::jsonb, 'export: O has no D.I., so none', v);
+  v := test.call('A', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok(jsonb_array_length(v::jsonb -> 'delegated_identities') = 1
+              AND (v::jsonb #>> '{delegated_identities,0,state}') = 'revoked'
+              AND jsonb_array_length(v::jsonb #> '{delegated_identities,0,proposals}') = 1
+              AND jsonb_array_length(v::jsonb #> '{delegated_identities,0,questions}') = 1
+              AND jsonb_array_length(v::jsonb #> '{delegated_identities,0,leases}') = 1
+              AND jsonb_array_length(v::jsonb #> '{delegated_identities,0,wakes}') = 1
+              AND position('ciphertext' IN v) = 0,
+    'export: A gets their own D.I. with its proposals, questions, leases and wakes, never the trigger token', v);
+  v := test.call('X', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok(v LIKE '42501 %', 'export: an outsider is refused', v);
+  -- A person's own data exports whether or not ANW is on.
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
+  v := test.call('A', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok(jsonb_array_length(v::jsonb -> 'delegated_identities') = 1,
+    'export: with ANW off, A still gets their own D.I.', v);
+  INSERT INTO public.workspace_features (workspace_id, feature) VALUES (test.id('W'), 'anw');
+END;
+$$;
+
+-- Erasure keeps the trail without their name; the export never carries a trigger's path or token.
+SELECT test.person(n) FROM unnest(ARRAY['F', 'G']) AS n;
+INSERT INTO public.workspace_members (workspace_id, user_id, role)
+SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['F', 'G']) AS n
+ON CONFLICT (workspace_id, user_id) DO NOTHING;
+DO $$
+DECLARE
+  v_f uuid := test.di_holdings('F');
+  v_g uuid := test.di_holdings('G');
+  v text;
+BEGIN
+  INSERT INTO public.module_activity (id, workspace_id, module, entity_type, entity_id, op, actor_type, actor_id, actor_label, payload) VALUES
+    (test.id('AF1'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'di', v_f, 'D.I. F',
+     jsonb_build_object('di_person_id', test.id('F'))),
+    (test.id('AF2'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'user', test.id('O'), 'O',
+     jsonb_build_object('di_person_id', test.id('F'), 'proposed_by_label', 'D.I. F', 'proposal_id', test.id('PF'))),
+    (test.id('AF3'), test.id('W'), 'tasks', 'task', test.id('T1'), 'update', 'di', v_g, 'D.I. G · asked by F',
+     jsonb_build_object('di_person_id', test.id('G'), 'asked_by', jsonb_build_object('person_id', test.id('F'), 'label', 'F')));
+  PERFORM public.account_erase_workspace_data(test.id('F'), false);
+  v := (SELECT string_agg(coalesce(actor_label, '-') || '|' || (payload ? 'di_person_id')::text || '|'
+                          || (payload ? 'proposed_by_label')::text || '|' || (payload ? 'asked_by')::text, ' ' ORDER BY id::text = test.id('AF1')::text DESC, id::text = test.id('AF2')::text DESC)
+          FROM public.module_activity WHERE id IN (test.id('AF1'), test.id('AF2'), test.id('AF3')));
+  PERFORM test.ok(v = '-|false|false|false O|false|false|false D.I. G|true|false|false',
+    'AC20: erasure keeps the D.I. trail without their name, as actor, proposer or asker', v);
+
+  v := test.call('G', format('SELECT public.anw_export(%L)::text', test.id('W')));
+  PERFORM test.ok((v::jsonb #>> '{delegated_identities,0,cloud_trigger,host}') = 'api.anthropic.com'
+              AND position('ciphertext' IN v) = 0 AND position('/v1/x' IN v) = 0,
+    'export: a saved cloud trigger shows its host only, never its path or token', v);
+END;
+$$;
