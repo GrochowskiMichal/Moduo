@@ -332,3 +332,36 @@ BEGIN
       WHERE id = (SELECT message_id FROM public.anw_proposals WHERE id = p)) LIKE '%Fourth, renamed%',
     'the D.I.''s person can''t rewrite a proposal''s message', v);
 END $$;
+
+-- ── Room gates: a D.I. proposes only where its person may post ─────────────
+-- (anw-room-post-gates) the proposal's message goes through the same gates as
+-- chat_op_agent_post: removal and an archived room.
+DO $$
+DECLARE
+  v text;
+  n_before integer;
+  args jsonb := jsonb_build_object('p_task_id', test.id('T5'), 'p_patch', jsonb_build_object('title', 'Gated'));
+  pfx constant text := 'room gates: ';
+BEGIN
+  SELECT count(*) INTO n_before FROM public.anw_proposals WHERE workspace_id = test.id('W');
+  UPDATE public.chat_members SET left_at = now(), removed_at = now(), removed_by = test.id('O')
+   WHERE channel_id = test.room() AND user_id = test.id('M');
+  v := test.propose('tasks_op_update_with', args, 'x');
+  PERFORM test.ok(v = '42501 You were removed from this conversation.',
+    pfx || 'a D.I. whose person was removed from the D.I. channel can''t propose', v);
+  UPDATE public.chat_members SET left_at = NULL, removed_at = NULL, removed_by = NULL
+   WHERE channel_id = test.room() AND user_id = test.id('M');
+
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.chat_channels SET archived_at = now() WHERE id = test.room();
+  PERFORM set_config('session_replication_role', 'origin', true);
+  v := test.propose('tasks_op_update_with', args, 'x');
+  PERFORM test.ok(v LIKE 'P0002 %' OR v = '42501 This channel is archived.',
+    pfx || 'an archived D.I. channel refuses a proposal', v);
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.chat_channels SET archived_at = NULL WHERE id = test.room();
+  PERFORM set_config('session_replication_role', 'origin', true);
+
+  PERFORM test.ok((SELECT count(*) FROM public.anw_proposals WHERE workspace_id = test.id('W')) = n_before,
+    pfx || 'a refused proposal stores nothing');
+END $$;
