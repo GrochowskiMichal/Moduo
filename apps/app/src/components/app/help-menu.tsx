@@ -1,9 +1,9 @@
 // The top bar's Help button (tasks-v3 call 96), between the Focus timer and the
-// bell: Docs, Keyboard shortcuts, What’s in Tasks (TV-U17), Contact support and
+// bell: Docs, Keyboard shortcuts, Show me around (AO-10), Contact support and
 // Report a bug. Help is global, so it lives in the top bar (principle 48b), and
 // it stays for the alpha and beta. The shortcuts dialog keeps its own `?` key.
 
-import { BookOpen, Bug, CircleQuestionMark, Keyboard, LifeBuoy, ListChecks } from "lucide-react";
+import { BookOpen, Bug, CircleQuestionMark, Compass, Keyboard, LifeBuoy } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -26,10 +26,11 @@ import { DOCS_URL, mailtoUrl, SUPPORT_EMAIL } from "./help-links";
 const helpShortcut = SHORTCUTS.find((s) => s.id === "help");
 
 export function HelpMenu({
-  onWhatsInTasks,
+  onShowMeAround,
 }: {
-  /** "What's in Tasks": reopens Tasks' welcome (TV-U17). Absent without Tasks access. */
-  onWhatsInTasks?: () => void;
+  /** "Show me around": reopens the open module's first-visit modal (AO-10).
+   *  Absent where the module has none (Home, a module not rebuilt yet). */
+  onShowMeAround?: () => void;
 }) {
   const { runtime } = useAuth();
   const [bugReportOpen, setBugReportOpen] = useState(false);
@@ -99,14 +100,14 @@ export function HelpMenu({
               <DropdownMenuShortcut>{formatShortcut(helpShortcut)}</DropdownMenuShortcut>
             ) : null}
           </DropdownMenuItem>
-          {onWhatsInTasks ? (
+          {onShowMeAround ? (
             <DropdownMenuItem
               onSelect={() => {
-                afterClose.current = onWhatsInTasks;
+                afterClose.current = onShowMeAround;
               }}
             >
-              <ListChecks aria-hidden />
-              What’s in Tasks
+              <Compass aria-hidden />
+              Show me around
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />

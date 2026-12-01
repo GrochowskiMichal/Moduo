@@ -449,7 +449,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-13 · TV-D16 Agents and MCP v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U12 Multi-select and the bottom-bar mode pattern — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D14 Time entries, the time report, Time & region — the agent's choices (deferred to by Maciej)
-- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej)
+- 2026-10-13 · TV-U17 Onboarding and welcome (tasks-v3 block 34) — the agent's choices (deferred to by Maciej) *(partly superseded)*
 - 2026-10-13 · TV-U11 Board v3 — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-U15 Upcoming, Inbox, My tasks, All (tasks-v3 block 20) — the agent's choices (deferred to by Maciej)
 - 2026-10-13 · TV-D13 follow-up: who changes a team
@@ -556,6 +556,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · Every module's first visit is one modal frame, opened only from its tab or ⌘ number, once per person; Tasks' welcome moved onto it and Calendar ships a still
 - 2026-12-01 · A person can hide module tabs from the top bar: right-click a tab, Undo in the toast, a Top bar list in Settings → Preferences; a hidden module keeps its route and ⌘ number
 - 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks

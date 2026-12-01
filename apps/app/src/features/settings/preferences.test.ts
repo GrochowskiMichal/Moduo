@@ -61,6 +61,7 @@ describe("DEFAULT_PREFERENCES", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      firstVisit: {},
       lastSeenVersion: null,
     });
   });
@@ -123,6 +124,7 @@ describe("sanitizePreferences", () => {
       },
       tasksFolds: {},
       hiddenModules: [],
+      firstVisit: {},
       lastSeenVersion: null,
     });
   });

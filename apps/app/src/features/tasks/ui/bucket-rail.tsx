@@ -185,7 +185,7 @@ type Props = {
     onSaveAsTemplate: (bucket: Bucket) => void;
     onNewFromTemplate: () => void;
   };
-  /** The hairline's ⋯ → "What's in Tasks" reopens Tasks' welcome (TV-U17). */
+  /** The hairline's ⋯ → "Show me around" reopens Tasks' first-visit modal (TV-U17, AO-10). */
   onOpenWelcome?: () => void;
   /** The hairline's ⋯ → "Import tasks…" (TV-U18). */
   onImport?: () => void;
@@ -879,7 +879,7 @@ function SidebarHairline({
               <DropdownMenuSeparator />
               {/* Opens a dialog: wait for the menu to close (gotchas/ui.md). */}
               <DropdownMenuItem onSelect={afterClose(onOpenWelcome)}>
-                What’s in Tasks
+                Show me around
               </DropdownMenuItem>
             </>
           ) : null}

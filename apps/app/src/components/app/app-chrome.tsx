@@ -19,6 +19,13 @@ import { PageDots } from "../../features/dashboard/ui/page-dots";
 import { MailEngineProvider } from "../../features/email/engine/mail-engine-provider";
 import { EmailDueWebSweep } from "../../features/email/hooks/use-email-due-web-sweep";
 import { useMailBadge } from "../../features/email/store/use-mail-store";
+import {
+  dropOpenIntentUnless,
+  moduleForPath,
+  noteOpenedOnPurposeAt,
+  requestShowMeAround,
+} from "../../features/first-visit/first-visit";
+import { firstVisitEntry } from "../../features/first-visit/registry";
 import { FocusRunFollower } from "../../features/focus/focus-run-follower";
 import { useFocusTimeSaver } from "../../features/focus/use-focus-time-saver";
 import {
@@ -35,7 +42,6 @@ import { dispatchOpenSettings, isSettingsSectionId } from "../../features/settin
 import { SettingsModal } from "../../features/settings/settings-modal";
 import { SoundspaceNowPlayingChip } from "../../features/soundspace/ui/now-playing-chip";
 import { ReferencesProvider } from "../../features/spine/references/provider";
-import { requestTasksWelcome } from "../../features/tasks/welcome-request";
 import { UpdateOnLaunch } from "../../features/updater/update-on-launch";
 import { WhatsNewOnLaunch } from "../../features/whats-new/whats-new-on-launch";
 import {
@@ -293,13 +299,29 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // visible tabs (6 after Mindmap was hidden in DF-4) — keep it in sync with
   // baseModulesNavItems + SHORTCUTS so no tab loses its ⌘N and no shortcut
   // points past the list.
+  // A tab or ⌘ number is an on-purpose open: the module may show its
+  // first-visit modal (AO-10, call 31a). Links, search and capture navigate
+  // without noting it.
+  const openModuleOnPurpose = useCallback(
+    (href: string) => {
+      noteOpenedOnPurposeAt(href);
+      void navigate({ to: href });
+    },
+    [navigate],
+  );
+  // An on-purpose open lapses once the address shows another module.
+  const pathModule = moduleForPath(pathname);
+  useEffect(() => {
+    dropOpenIntentUnless(pathModule);
+  }, [pathModule]);
+
   const navigateToIndex = useCallback(
     (index: number) => {
       const item = modulesNavItems[index];
       if (!item) return;
-      void navigate({ to: item.href });
+      openModuleOnPurpose(item.href);
     },
-    [modulesNavItems, navigate],
+    [modulesNavItems, openModuleOnPurpose],
   );
   useShortcut(
     "module-1",
@@ -487,7 +509,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
           <ModuleTabs
             items={modulesNavItems}
             pathname={pathname}
-            onNavigate={(href) => void navigate({ to: href })}
+            onNavigate={openModuleOnPurpose}
             badgeFor={(tab) =>
               tab.module === "email"
                 ? mailBadge.live
@@ -519,14 +541,11 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             <SoundspaceNowPlayingChip />
             <FocusSessionChip />
             <HelpMenu
-              onWhatsInTasks={
-                modulePermissions.tasks === "none"
-                  ? undefined
-                  : () => {
-                      // Tasks' welcome (TV-U17), on /tasks or once it opens.
-                      requestTasksWelcome();
-                      if (pathname !== "/tasks") void navigate({ to: "/tasks" });
-                    }
+              onShowMeAround={
+                // The open module's first-visit modal, where it has one (AO-10).
+                pathModule && firstVisitEntry(pathModule)
+                  ? () => requestShowMeAround(pathModule)
+                  : undefined
               }
             />
             <NotificationCenter />

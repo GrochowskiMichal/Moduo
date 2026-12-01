@@ -118,7 +118,11 @@ describe("card, context card and media inset use the tokens", () => {
     expect(decl.get("--radius-media")).toBe("calc(var(--radius-xl) - var(--inset-media))");
     expect(decl.get("--radius-ctx-tile")).toBe("calc(var(--radius-xl) - var(--pad-ctx))");
     const globalCss = await fs.readFile(path.join(process.cwd(), "src/global.css"), "utf8");
-    const [card] = blocksWithSelectors(cssBlocks(globalCss), ['[data-slot="auth-card"]']);
+    // The first-visit modal (AO-10) shares the rule.
+    const [card] = blocksWithSelectors(cssBlocks(globalCss), [
+      '[data-slot="auth-card"]',
+      '[data-slot="first-visit"]',
+    ]);
     expect(declarations(card).get("--ctrl-h")).toBe("var(--auth-ctrl-h)");
   });
 });

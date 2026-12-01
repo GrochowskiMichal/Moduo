@@ -114,32 +114,9 @@ export function firstViewFor(
   return project ? { selection: project, board: true } : { selection: "all", board: false };
 }
 
-/** What the welcome's automatic open needs to know. */
-export type WelcomeGate = {
-  /** The person's synced preferences have been read this session. */
-  prefsReady: boolean;
-  /** The task copy has reached the server this session (an empty device copy proves nothing). */
-  tasksReady: boolean;
-  welcomeSeen: boolean;
-  /** The person already made tasks in this workspace: they know Tasks. */
-  hasOwnTasks: boolean;
-};
-
-export type WelcomeDecision = "wait" | "show" | "skip-experienced" | "none";
-
-/**
- * Whether Tasks' welcome opens by itself (REPLAN 34: once per person, no
- * forced steps). It waits for the person's preferences and the server's
- * tasks, so a new device never flashes it and an empty copy isn't mistaken
- * for a new person. Someone who already made tasks here is marked as having
- * seen it, quietly ("stay out of the way for experienced people").
- */
-export function welcomeDecision(gate: WelcomeGate): WelcomeDecision {
-  if (!gate.prefsReady) return "wait";
-  if (gate.welcomeSeen) return "none";
-  if (!gate.tasksReady) return "wait";
-  return gate.hasOwnTasks ? "skip-experienced" : "show";
-}
+// When Tasks' welcome opens by itself is the first-visit rule now (AO-10):
+// features/first-visit/first-visit.ts firstVisitDecision, with Tasks' own
+// facts (its tasks read from the server, tasks of your own).
 
 /**
  * The three teaching tasks (REPLAN 34) for whoever creates the workspace:

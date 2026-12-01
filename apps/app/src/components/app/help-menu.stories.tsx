@@ -16,13 +16,13 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * The top bar's Help button. Its menu: Docs · Keyboard shortcuts (?) ·
- * What's in Tasks (with Tasks access, TV-U17) · Contact support · Report a
+ * Show me around (in a module with a first-visit modal, AO-10) · Contact support · Report a
  * bug. The shortcuts dialog is mounted beside it, as in the app chrome.
  */
 export const Default: Story = {
   render: () => (
     <div className="flex justify-end p-4">
-      <HelpMenu onWhatsInTasks={() => undefined} />
+      <HelpMenu onShowMeAround={() => undefined} />
       <GlobalShortcutsDialog />
     </div>
   ),
