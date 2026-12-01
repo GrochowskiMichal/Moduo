@@ -48,25 +48,17 @@ import {
 } from "../../lib/entity-open";
 import { useAppHotkeys } from "../../lib/hotkeys";
 import { initialsOf } from "../../lib/initials";
-import {
-  formatShortcut,
-  type ShortcutId,
-  SHORTCUTS,
-  useGlobalShortcuts,
-  useShortcut,
-} from "../../lib/shortcuts";
+import { useGlobalShortcuts, useShortcut } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
 import { NotificationCenter } from "../notification-center";
 import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
-import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { WorkspaceSwitcher } from "../workspace-switcher";
 import { AnalyticsConsentPrompt } from "./analytics-consent-prompt";
 import { visibleModuleNavItems } from "./app-chrome-constants";
-import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
 import { FocusSessionChip } from "./focus-session-chip";
@@ -75,56 +67,13 @@ import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
 import { HelpMenu } from "./help-menu";
 import { MinBuildBanner } from "./min-build-banner";
+import { ModuleTabs } from "./module-tabs";
 import { NoticeDeliveries } from "./notice-deliveries";
 import { SkipLink } from "./skip-link";
 import { StatusMenu } from "./status-menu";
 import { TasksSyncStatus } from "./sync-status";
 import { TimeRegionPrompt } from "./time-region-prompt";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
-
-type ModuleTabProps = {
-  item: ModuleNavItem;
-  active: boolean;
-  index: number;
-  onClick: () => void;
-  /** Unread count for a badged tab (Email, AC3). 0 = no dot. */
-  badgeCount?: number;
-};
-
-function ModuleTab({ item, active, index, onClick, badgeCount = 0 }: ModuleTabProps) {
-  const shortcutId = `module-${index + 1}` as ShortcutId;
-  const shortcut = SHORTCUTS.find((s) => s.id === shortcutId);
-  const hint = shortcut ? formatShortcut(shortcut) : "";
-  const ariaLabel = hint ? `${item.label} (${hint})` : item.label;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        data-slot="module-tab"
-        data-active={active}
-        aria-current={active ? "page" : undefined}
-        aria-label={ariaLabel}
-        onClick={onClick}
-        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
-      >
-        <span className="relative flex">
-          <Icon name={item.iconName} size={14} />
-          {badgeCount > 0 ? (
-            <span className="absolute -right-1 -top-1 size-1.5 rounded-full bg-primary" aria-hidden>
-              <span className="sr-only">{badgeCount} unread</span>
-            </span>
-          ) : null}
-        </span>
-        <span data-slot="module-tab-label" className="text-sm">
-          {item.label}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>
-        <span>{item.label}</span>
-        {hint ? <kbd className="ml-2 font-mono text-xs text-muted-foreground">{hint}</kbd> : null}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function AppChrome({ profileInitial }: { profileInitial: string }) {
   // Focus time saves from any page (TV-P0): the engine's sink lives here.
@@ -535,30 +484,20 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             />
           </div>
 
-          <div className="flex flex-row items-center justify-center gap-1">
-            {modulesNavItems.map((tab, index) => {
-              const active =
-                pathname === tab.href || (tab.href !== "/" && pathname.startsWith(tab.href));
-              return (
-                <ModuleTab
-                  key={tab.href}
-                  item={tab}
-                  active={active}
-                  index={index}
-                  onClick={() => void navigate({ to: tab.href })}
-                  badgeCount={
-                    tab.module === "email"
-                      ? mailBadge.live
-                        ? mailBadge.count
-                        : emailUnread
-                      : tab.module === "chat"
-                        ? chatBadge.count
-                        : 0
-                  }
-                />
-              );
-            })}
-          </div>
+          <ModuleTabs
+            items={modulesNavItems}
+            pathname={pathname}
+            onNavigate={(href) => void navigate({ to: href })}
+            badgeFor={(tab) =>
+              tab.module === "email"
+                ? mailBadge.live
+                  ? mailBadge.count
+                  : emailUnread
+                : tab.module === "chat"
+                  ? chatBadge.count
+                  : 0
+            }
+          />
 
           {/* A container, so the Focus timer can shorten itself when this side is narrow. */}
           <div className="@container flex flex-row items-center justify-end gap-1">
