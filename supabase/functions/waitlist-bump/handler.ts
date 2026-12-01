@@ -68,6 +68,12 @@ export async function handleWaitlistBump(req: Request, deps: WaitlistBumpDeps): 
     return json({ error: "method_not_allowed" }, 405, cors);
   }
 
+  // Refuse a declared oversize body before reading it; the check after the read
+  // still catches a chunked one.
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+    return json({ error: "too_large" }, 413, cors);
+  }
+
   try {
     const raw = await req.text();
     if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {

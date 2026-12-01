@@ -101,12 +101,14 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_count integer;
+  v_attempts integer;
+  v_bumps integer;
 BEGIN
   DELETE FROM public.waitlist_bump_attempts WHERE created_at < now() - interval '2 days';
+  GET DIAGNOSTICS v_attempts = ROW_COUNT;
   DELETE FROM public.waitlist_bumps WHERE created_at < now() - interval '12 months';
-  GET DIAGNOSTICS v_count = ROW_COUNT;
-  RETURN v_count;
+  GET DIAGNOSTICS v_bumps = ROW_COUNT;
+  RETURN v_attempts + v_bumps;
 END;
 $$;
 

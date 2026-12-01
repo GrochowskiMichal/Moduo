@@ -116,6 +116,15 @@ describe("waitlist-bump (AO-S3)", () => {
     }
   });
 
+  it("refuses a declared oversize body before reading it", async () => {
+    const { calls, deps: d } = deps();
+    const req = post({ email: "tom@becker.studio" }, { "content-length": String(MAX_BODY_BYTES + 1) });
+    const res = await handleWaitlistBump(req, d);
+    expect(res.status).toBe(413);
+    expect(req.bodyUsed).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
   it("maps the database's answers: rate_limited → 429, invalid input → 400, anything else → 500", async () => {
     const limited = await handleWaitlistBump(
       post({ email: "tom@becker.studio" }),
