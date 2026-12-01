@@ -43,6 +43,7 @@ INSERT INTO test.mx_unreached (fn) VALUES
   ('calendar_op_event_restore'),
   ('calendar_op_event_update'),
   ('calendar_op_mirror_events'),
+  ('calendar_op_mirror_removals'),
   ('calendar_op_offer_create'),
   ('calendar_op_offer_release'),
   ('calendar_who_sees'),
