@@ -137,7 +137,7 @@
      layer derived from these surfaces live in §5b, so they re-resolve inside
      scoped data-accent / data-surface / data-tint / data-theme wrappers. */
 
-  /* Status — same on both themes for now; light may dial down. */
+  /* Status. Light re-declares these darker (§4), so they read as text there. */
   --success: var(--status-success);
   --warning: var(--status-warning);
   --danger:  var(--status-danger);
@@ -175,28 +175,42 @@
 }
 
 /* ============================================================================
- * 4. Theme — light (structural support; values are placeholder until
- *    light mode is fully designed in a later phase)
+ * 4. Theme — light (specs/themes.md, TH-3)
  * ==========================================================================*/
 
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Surfaces come from the Light ladder in §4b (a stub with today's values:
-     neutral-50 canvas, white panels and menus, neutral-100 wells and fills,
-     neutral-200 borders, and neutral-600 secondary text, which clears 4.5:1
-     for the secondary and tertiary levels on white). */
-  --foreground:           var(--neutral-950);
-  --card-foreground:      var(--neutral-950);
-  --popover-foreground:   var(--neutral-950);
-  --accent-foreground:    var(--neutral-950);
-  --secondary-foreground: var(--neutral-950);
+  /* Surfaces come from the Light ladder in §4b (#f3f3f3 canvas, white panels
+     and menus). Text sits at oklch 0.18, the model's SURFACES.light.fg. */
+  --foreground:           var(--neutral-850);
+  --card-foreground:      var(--neutral-850);
+  --popover-foreground:   var(--neutral-850);
+  --accent-foreground:    var(--neutral-850);
+  --secondary-foreground: var(--neutral-850);
 
-  --destructive:           var(--status-danger);
+  /* Status on Light: the dark values read at 1.8–3.5:1 on white, so each is
+     re-declared darker, at the hue's most vivid chroma there. Each keeps 4.5:1
+     as text on the canvas, wells and panels, on its own 10% wash, and as a
+     fill under white text (tokens.test.ts measures them against the model's
+     Light surfaces). Re-declared here, not on the raw --status-* scale, so a
+     light wrapper inside a dark page (print) resolves them too. */
+  --success: oklch(0.49 0.15 145);
+  --warning: oklch(0.51 0.10 75);
+  --danger:  oklch(0.52 0.21 25);
+  --info:    oklch(0.50 0.10 230);
+  --link:    var(--info);
+  --code-keyword: var(--info);
+  --code-string:  var(--success);
+  --code-number:  var(--warning);
+
+  --destructive:           var(--danger);
   --destructive-foreground: oklch(0.97 0 0);
 
+  /* Every status fill takes white text on Light (the darker amber included). */
   --success-foreground: oklch(0.97 0 0);
-  --warning-foreground: oklch(0.15 0 0);
+  --warning-foreground: oklch(0.97 0 0);
+  /* Presence is a dot, not text: 3:1 on the canvas and panels. */
   --presence-reachable: oklch(0.6 0.15 145);
   --danger-foreground:  oklch(0.97 0 0);
   --info-foreground:    oklch(0.97 0 0);
@@ -242,6 +256,7 @@
   --s-muted-high: 0.8;
   --s-tint: 1;
   --s-bg-tint: 0.77;
+  --s-panel-tint: 1;
 }
 
 /* Legacy bridge until TH-4 stamps data-surface: a dark page or wrapper that still carries data-shade / data-theme renders as Black. */
@@ -258,21 +273,23 @@
   --s-muted-high: 0.8;
   --s-tint: 1;
   --s-bg-tint: 0;
+  --s-panel-tint: 1;
 }
 
 /* Legacy bridge: a light page or wrapper renders as Light. */
 [data-theme="light"] {
-  --s-bg: 0.985;
+  --s-bg: 0.965;
   --s-card: 1;
   --s-pop: 1;
-  --s-well: 0.965;
-  --s-fill: 0.965;
-  --s-line: 0.92;
-  --s-line-high: 0.83;
+  --s-well: 0.975;
+  --s-fill: 0.915;
+  --s-line: 0.915;
+  --s-line-high: 0.825;
   --s-muted: 0.45;
   --s-muted-high: 0.4;
-  --s-tint: 0;
+  --s-tint: 0.35;
   --s-bg-tint: 0.77;
+  --s-panel-tint: 0;
 }
 
 /* Black: pure canvas, panels #0e0e0e. */
@@ -288,6 +305,7 @@
   --s-muted-high: 0.8;
   --s-tint: 1;
   --s-bg-tint: 0;
+  --s-panel-tint: 1;
 }
 
 /* Dark: canvas #0b0b0b, panels #161616. */
@@ -303,21 +321,23 @@
   --s-muted-high: 0.8;
   --s-tint: 1;
   --s-bg-tint: 0.77;
+  --s-panel-tint: 1;
 }
 
-/* Light: a stub holding today's light values until TH-3; it takes no tint yet. */
+/* Light: canvas #f3f3f3, white panels and menus, borders #e3e3e3; a tint shows at about a third of its dark strength, never on panels and menus. */
 [data-surface="light"] {
-  --s-bg: 0.985;
+  --s-bg: 0.965;
   --s-card: 1;
   --s-pop: 1;
-  --s-well: 0.965;
-  --s-fill: 0.965;
-  --s-line: 0.92;
-  --s-line-high: 0.83;
+  --s-well: 0.975;
+  --s-fill: 0.915;
+  --s-line: 0.915;
+  --s-line-high: 0.825;
   --s-muted: 0.45;
   --s-muted-high: 0.4;
-  --s-tint: 0;
+  --s-tint: 0.35;
   --s-bg-tint: 0.77;
+  --s-panel-tint: 0;
 }
 
 /* Tints: a hue and a chroma. Neutral is the default. The legacy data-shade
@@ -566,8 +586,8 @@
    file sets these; the blocks above set only raw steps. */
 :where(:root, [data-surface], [data-tint], [data-contrast], [data-theme], [data-shade], [data-accent]) {
   --background: oklch(var(--s-bg) calc(var(--tint-c) * var(--s-tint) * var(--s-bg-tint)) var(--tint-h));
-  --card: oklch(var(--s-card) calc(var(--tint-c) * var(--s-tint) * 1) var(--tint-h));
-  --popover: oklch(var(--s-pop) calc(var(--tint-c) * var(--s-tint) * 1) var(--tint-h));
+  --card: oklch(var(--s-card) calc(var(--tint-c) * var(--s-tint) * var(--s-panel-tint) * 1) var(--tint-h));
+  --popover: oklch(var(--s-pop) calc(var(--tint-c) * var(--s-tint) * var(--s-panel-tint) * 1) var(--tint-h));
   --muted: oklch(var(--s-well) calc(var(--tint-c) * var(--s-tint) * 1.05) var(--tint-h));
   --input: oklch(var(--s-well) calc(var(--tint-c) * var(--s-tint) * 1.05) var(--tint-h));
   --accent: oklch(var(--s-fill) calc(var(--tint-c) * var(--s-tint) * 1.2) var(--tint-h));
@@ -702,7 +722,11 @@
    descendant forms cover a scoped wrapper inside a light document, which the
    block above would otherwise reset to the dark formula. The tag chip's
    surface steps down a point: near-black at 7% reads heavier on white than
-   near-white does on black. */
+   near-white does on black. "Selected" is 18% on Light (spec §Surfaces), so it
+   never reads as hover; hovering a selected item steps up to 24%, the
+   smallest whole step that stays as far from it as dark's 13 → 18 does.
+   Literal percentages: the native token export can't read a var() inside
+   color-mix(). */
 [data-theme="light"],
 [data-theme="light"] [data-surface],
 [data-theme="light"] [data-tint],
@@ -711,6 +735,8 @@
 [data-theme="light"] [data-accent] {
   --control-raised: var(--card);
   --tag-chip-surface: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --state-selected: color-mix(in oklab, var(--primary) 18%, transparent);
+  --state-selected-hover: color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
 /* High contrast (specs/themes.md): hairlines go from 10% to 16%. Like the light
@@ -881,6 +907,11 @@
   --mail-row-bg-selected: color-mix(in oklab, var(--primary) 13%, var(--background));
   /* "N actions didn't sync", expanded: five lines, then it scrolls. */
   --failed-list-max: calc(var(--mail-row-compact) * 5);
+}
+
+/* A selected mail row on Light takes the 18% selection, like §5b. */
+[data-theme="light"] {
+  --mail-row-bg-selected: color-mix(in oklab, var(--primary) 18%, var(--background));
 }
 
 /* Dialog scrims (specs/mail-improve.md §5): strong enough that the content behind

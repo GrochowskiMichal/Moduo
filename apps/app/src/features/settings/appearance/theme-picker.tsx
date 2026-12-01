@@ -40,10 +40,7 @@ export function ThemePicker({ value, onChange }: Props) {
   };
 
   return (
-    <AppearancePickerRow
-      title="Theme"
-      description="Surface colors and contrast. Light mode is structurally supported; visual polish is in progress."
-    >
+    <AppearancePickerRow title="Theme" description="Surface colors and contrast.">
       <RadioGroup
         value={value}
         onValueChange={handleChange}
