@@ -12,4 +12,5 @@ Things that have bitten us, grouped by area. **Before working in an area, read i
 - **[Email engine and import](gotchas/email.md)** (compiled, HV-14c) · a map, by trap, of the comments in the Rust engine, the app and the email kit, plus `.claude/rules/email.md`
 - **[Calendar mirror, booking links, CalDAV](gotchas/calendar.md)** (compiled, HV-14c) · a map, by trap, of the comments in the mirror, CalDAV and the booking functions, plus `.claude/rules/calendar.md`
 - **[Lexical, notes, Notion import](gotchas/notes.md)** (compiled, HV-14b) · a map: the traps are now `lint:ast` rules and path rules (`.claude/rules/notes-editor.md`, `notes-data.md`) that load with the files they cover
+- **[Design system, themes and the anchor pages](gotchas/design-system.md)** (TH-7, 2026-12-01) · 6 open entries, 2 fixed, 4 testing traps: what the themes visual pass (`e2e/themes/`) fixed and logged on Black, Dark and Light
 - **[Spine, MCP contract, contacts and tasks data](gotchas/spine.md)** (compiled, HV-14a) · a map: the traps are now comments at the trap in spine, contacts, tasks and `moduo-mcp`, and the Supabase path rules
