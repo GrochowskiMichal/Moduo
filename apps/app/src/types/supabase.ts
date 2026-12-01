@@ -10537,6 +10537,7 @@ export type Database = {
         Args: { n: Database["public"]["Tables"]["notes"]["Row"] | null }
         Returns: number
       }
+      email_build_updates_set: { Args: { p_on: boolean | null }; Returns: boolean }
       email_cancel: { Args: { p_dedupe_key_prefix: string | null }; Returns: number }
       email_enqueue: {
         Args: {
@@ -10970,6 +10971,21 @@ export type Database = {
       }
       email_outbox__run_stop: { Args: { p_token: string | null }; Returns: undefined }
       email_outbox__tick: { Args: never; Returns: number }
+      email_prefs: {
+        Args: never
+        Returns: {
+          bookings: boolean
+          build_updates: boolean
+          trial_billing: boolean
+        }[]
+      }
+      email_prefs_set: {
+        Args: { p_bookings?: boolean | null; p_trial_billing?: boolean | null }
+        Returns: {
+          bookings: boolean
+          trial_billing: boolean
+        }[]
+      }
       email_suppression__add: {
         Args: {
           p_email: string | null
