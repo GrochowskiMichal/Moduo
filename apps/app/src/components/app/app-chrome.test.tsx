@@ -97,7 +97,7 @@ describe("first visit: a tab is an on-purpose open (AO-10, AC17)", () => {
     expect(navigate).toHaveBeenCalledWith("/calendar");
   });
 
-  it("Home's tab notes nothing, and nothing but a tab does", () => {
+  it("Home's tab notes nothing", () => {
     renderTabs("/calendar");
     fireEvent.click(tab("Home"));
     for (const module of ["notes", "tasks", "calendar", "email", "contacts", "chat"] as const) {

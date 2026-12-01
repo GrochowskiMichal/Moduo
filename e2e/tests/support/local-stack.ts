@@ -176,6 +176,7 @@ export async function markWelcomeSeen(userId: string): Promise<void> {
   const prefs = row?.preferences ?? {};
   const onboarding = (prefs.tasksOnboarding ?? {}) as Record<string, unknown>;
   // Every module's first-visit modal too (AO-10), so a tab click opens the module.
+  // `welcomeSeenAt` stands for Tasks' stamp, so Calendar's is the one to check.
   const firstVisit = (prefs.firstVisit ?? {}) as Record<string, unknown>;
   if (typeof onboarding.welcomeSeenAt === "string" && typeof firstVisit.calendar === "string") {
     return;
