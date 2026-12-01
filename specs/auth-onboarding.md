@@ -394,7 +394,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - **Photo:** `apps/app/public/auth/tobi@{1x,2x}.{webp,jpg}` from `assets/tobi-card.jpg`, in a `<picture>` 280 px high (`h-70`), preloaded while S6 is up.
   - **The press:** either Good boy asks once (a ref guard; the buttons are `aria-disabled`, not disabled, so focus stays), and the pressed one shows the wait orb as S5's Join does. The answer's line keeps the buttons' height (`min-h-(--auth-ctrl-h)`) and takes focus.
   - **Later visits:** a SHA-256 digest of the address (never the address) is kept in `localStorage` (`moduo:auth:tobi-bumped`, last 20) after "first" or "already". S6b opens on S6d with no call; on another device S6d shows after the press. Agent's choice · why: a signed-out device shouldn't hold readable waitlist emails · rejected: storing the address.
-  - **A failed ask:** both buttons stay and read "Try again" (agent's choice, no frame; open for Maciej in the AO-8 report).
+  - **A failed ask:** both buttons stay and read "Try again", with no failure line (Maciej, 2026-12-01: keeps the card at one height; rejected: a line under the buttons in the S5 style).
 - **Tests:** `components/auth/tobi.test.tsx` · "one bump per address" and 6 more; `email-auth-panel.test.tsx` · the S6 link opens S6b in the panel; stories `Components/auth/tobi`.
 
 ### AO-9 · Hide a tab
