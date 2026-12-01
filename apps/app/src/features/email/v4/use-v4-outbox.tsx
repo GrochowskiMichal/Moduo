@@ -26,6 +26,7 @@ import {
   buildOutbox,
   isOutboxRowId,
   outboxExtras,
+  outboxNote,
   outboxPlace,
   outboxRow,
   quitDue,
@@ -43,6 +44,9 @@ export type V4OutboxState = {
   rows: MailThreadRow[];
   extras: Readonly<Record<string, MailRowExtras>>;
   loaded: boolean;
+  /** The place's one note above its rows ("Sends while Moduo is open on this computer")
+   *  while it holds a scheduled email, instead of on every row (D11). */
+  note?: string | null;
 };
 
 const EMPTY: V4OutboxState = {
@@ -50,6 +54,7 @@ const EMPTY: V4OutboxState = {
   rows: [],
   extras: {},
   loaded: false,
+  note: null,
 };
 
 /** The outbox, its drafts and the failed drafts, read in one go. */
@@ -87,6 +92,8 @@ export type UseV4OutboxArgs = {
   enabled: boolean;
   port: MailComposeEngine | null;
   session: ComposeSession | null;
+  /** The popped-out draft's session: an action that takes its draft closes it too (W3). */
+  popSession?: ComposeSession | null;
   /** Changes when the engine's outbox or threads changed. */
   refreshKey: string;
   now: () => number;
@@ -151,6 +158,7 @@ export function useV4Outbox(a: UseV4OutboxArgs) {
         entries.map((e) => [e.id, outboxExtras(e, nowMs, off.has(e.accountId))]),
       ),
       loaded: true,
+      note: outboxNote(entries),
     };
     // `nowMs` moves every render; the words change only with the minute.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -236,11 +244,20 @@ function toName(e: V4OutboxEntry): string {
 function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
   const port = a.port;
 
+  /** A compose still holding this draft (a failed reply reopened under its conversation,
+   *  or popped out) closes without saving, so it can't send or save it again (W3). */
+  const release = async (draftId: string | null | undefined) => {
+    if (!draftId) return;
+    await Promise.all([a.session?.taken(draftId), a.popSession?.taken(draftId)]);
+  };
+
   /** The draft back out of the outbox (or a failed one cleared), ready to queue again. */
   const takeBack = async (e: V4OutboxEntry): Promise<string | null> => {
     if (!port) return null;
+    await release(e.draftId);
     if (e.outboxId) {
       const { draftId } = await port.undoSend(e.outboxId);
+      await release(draftId);
       return draftId;
     }
     const d = e.draft;
@@ -272,33 +289,77 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
     a.showSent(
       handle,
       { undo, edit: undo },
-      { kind: "new", to, threadId: e.draft?.threadId ?? null, markedDone: false, followUpMs: null },
+      {
+        kind: "new",
+        to,
+        threadId: e.draft?.threadId ?? null,
+        markedDone: false,
+        followUpMs: null,
+        // Offline, the toast says it waits in the Outbox (W16).
+        accountId: e.accountId,
+      },
     );
+  };
+
+  /**
+   * Taken back but not queued again (W11): it goes back as it was (a scheduled email to
+   * its time, a failed one with its reason), else it opens as the draft it now is. The
+   * toast says which.
+   */
+  const putBack = async (e: V4OutboxEntry, draftId: string, what: string) => {
+    if (!port) return;
+    try {
+      if (e.kind === "scheduled" && e.atMs !== null && port.scheduleSend) {
+        await port.scheduleSend({ draftId, sendAtMs: e.atMs });
+        toast.error(`${what} It's still in the Outbox.`);
+        return;
+      }
+      if (!e.outboxId && e.draft) {
+        await port.saveDraft({
+          draftId,
+          accountId: e.draft.accountId,
+          threadId: e.draft.threadId,
+          doc: e.draft.doc,
+        });
+        // Back in the Outbox only if the engine kept its reason; else it's a draft now.
+        const back = await port.getDraft(draftId);
+        if (back?.doc.lastError) {
+          toast.error(`${what} It's still in the Outbox.`);
+          return;
+        }
+      }
+    } catch {
+      // Falls through: it's a draft now, and opens as one.
+    }
+    const draft = await port.getDraft(draftId).catch(() => null);
+    toast.error(`${what} It's in Drafts.`);
+    if (draft) a.openDraft(draft);
   };
 
   const sendNow = async (e: V4OutboxEntry) => {
     if (!port) return;
+    let draftId: string | null = null;
     try {
-      const draftId = await takeBack(e);
+      draftId = await takeBack(e);
       if (draftId) await queue(e, draftId);
-      else {
-        toast("It's already on its way.");
-        refresh();
-      }
+      else toast("It's already on its way.");
     } catch (err) {
-      toast.error(errText(err, "Couldn't send it. It's still in the Outbox."));
-      refresh();
+      if (draftId) await putBack(e, draftId, "Couldn't send it.");
+      else toast.error(errText(err, "Couldn't send it. It's still in the Outbox."));
     }
+    refresh();
   };
 
   const changeTime = async (e: V4OutboxEntry, atMs: number) => {
     if (!port?.scheduleSend) return;
+    let draftId: string | null = null;
     try {
-      const draftId = await takeBack(e);
+      draftId = await takeBack(e);
       if (draftId) await port.scheduleSend({ draftId, sendAtMs: atMs });
       else toast("It's already on its way.");
     } catch (err) {
-      toast.error(errText(err, "Couldn't change the time."));
+      if (draftId) await putBack(e, draftId, "Couldn't change the time.");
+      else toast.error(errText(err, "Couldn't change the time."));
     }
     refresh();
   };
@@ -306,6 +367,7 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
   const edit = async (e: V4OutboxEntry) => {
     if (!port) return;
     const draftId = e.outboxId ? await takeBack(e) : e.draftId;
+    await release(draftId);
     const draft = draftId ? await port.getDraft(draftId) : null;
     refresh();
     if (draft) a.openDraft(draft);
@@ -320,6 +382,7 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
     const d = e.draft;
     if (!port || !d) return;
     try {
+      await release(d.id);
       await port.saveDraft({
         draftId: d.id,
         accountId: d.accountId,

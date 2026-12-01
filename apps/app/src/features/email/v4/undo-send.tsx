@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 
 import { Progress } from "@/components/ui/progress";
-import { undoToast } from "@/lib/undo-toast";
+import { UNDO_TOAST_MS, undoToast } from "@/lib/undo-toast";
 
 import { KEYED_TOAST } from "../ui/mail-toast";
 
@@ -73,4 +73,22 @@ export function showV4UndoSendToast(opts: {
       undoKey: opts.undoKey,
     },
   );
+}
+
+/** Offline the send waits in the Outbox, so there's no countdown (W16). */
+export const V4_OFFLINE_SEND_TEXT = "In Outbox. Sends when you're back online.";
+
+/** The offline send's toast: where it went, with Undo (the engine takes a waiting send
+ *  back while it waits). Returns the toast id and until when the undo key answers it. */
+export function showV4OfflineSendToast(opts: {
+  now: () => number;
+  undoKey: string;
+  onUndo: () => void;
+}): { id: string | number; untilMs: number } {
+  const id = undoToast(V4_OFFLINE_SEND_TEXT, {
+    className: KEYED_TOAST,
+    onUndo: opts.onUndo,
+    undoKey: opts.undoKey,
+  });
+  return { id, untilMs: opts.now() + UNDO_TOAST_MS };
 }

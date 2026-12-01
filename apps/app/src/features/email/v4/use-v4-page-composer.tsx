@@ -11,6 +11,7 @@ import type { MailAccount, MailEngine } from "@/lib/runtime.types.mail-engine";
 import { plainToHtml } from "../compose";
 import { personEntry } from "../compose/address-list";
 import { type MailAlias, openWithAlias } from "../compose/aliases";
+import { FILES_LEFT_OUT, originalFiles } from "../compose/quote";
 import type { Person, RecipientGroup, SuggestPeople } from "../compose/recipient-field";
 import {
   type ComposeDeps,
@@ -130,6 +131,7 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
       fromName: account.displayName || null,
       to: sent.to.map(personEntry).join(", "),
       cc: sent.cc.map(personEntry).join(", "),
+      // The engine keeps no Bcc on a sent message (MailMessage has none): it can't be copied.
       bcc: "",
       subject: sent.subject || thread.row.subject,
       bodyHtml: sent.html ?? plainToHtml(sent.text ?? ""),
@@ -137,13 +139,23 @@ export function useV4PageComposer(a: UseV4PageComposerArgs) {
       references: [],
       attachments: [],
       fromInbox: false,
+      // Its files can't be staged again yet (no port re-stages a message's attachment).
+      ...(originalFiles(sent) > 0 ? { notice: FILES_LEFT_OUT } : {}),
     };
-    await session.open(openWithAlias(spec, aliases ?? [], [sent.from.email]));
+    await session.open(openWithAlias(spec, aliases ?? [], [sent.from.email], { atEnd: true }));
   };
 
   // A Sent row's Send again chip runs this same action (MV4-9).
   useSendAgainHandler(a.enabled, (id) => void sendAgain(id));
 
   const composer: Slot = a.enabled ? v4 : a.legacy;
-  return { composer, aside: v4.aside, popped: v4.popped, close: v4.close, sendAgain };
+  return {
+    composer,
+    aside: v4.aside,
+    popped: v4.popped,
+    close: v4.close,
+    sendAgain,
+    /** The popped-out draft's session: Outbox actions close it too when they take its draft. */
+    popSession,
+  };
 }

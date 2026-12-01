@@ -14,11 +14,13 @@ import {
   type LexicalEditor,
 } from "lexical";
 
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
 import type { EmailSettingsItem } from "@/lib/runtime.types.email";
 
-import { createComposeSession } from "../compose/session";
+import { replyQuote } from "../compose/quote";
+import { createComposeSession, toDraftDoc } from "../compose/session";
 import { createMailStore } from "../store/mail-store";
 import { createFakeCompose } from "../testing/fake-compose";
 import { createFakeMailEngine, type MailFixtureScenario } from "../testing/fake-engine";
@@ -127,6 +129,8 @@ type MountOpts = {
   uploadStall?: boolean;
   /** A new email instead of the reply to Ana. */
   fresh?: boolean;
+  quote?: ReturnType<typeof replyQuote>;
+  notice?: string;
 };
 
 async function mountComposer(o: MountOpts = {}) {
@@ -159,6 +163,8 @@ async function mountComposer(o: MountOpts = {}) {
     fromInbox: !o.fresh,
     addressedTo: ["maciej@northwind.studio"],
     lastError: o.lastError ?? null,
+    ...(o.quote ? { quote: o.quote } : {}),
+    ...(o.notice ? { notice: o.notice } : {}),
   });
   const onPopOut = rstest.fn();
   render(
@@ -182,6 +188,7 @@ async function mountComposer(o: MountOpts = {}) {
         onPopOut={o.mode === "popped" ? undefined : onPopOut}
         onPutBack={o.mode === "popped" ? rstest.fn() : undefined}
       />
+      <Toaster />
     </TooltipProvider>,
   );
   await settle();
@@ -201,6 +208,58 @@ describe("the composer (AC27–AC35)", () => {
     const reply = await mountComposer();
     expect(screen.queryByText("added by this account")).toBeNull();
     expect(reply.session.active?.bcc).toBe("");
+  });
+
+  it("the quoted original sits folded under the signature and goes out after it (W2, W8)", async () => {
+    const quote = replyQuote({
+      id: "m1",
+      messageId: "<m1@x>",
+      from: { name: "Ana Ruiz", email: "ana@fjordline.example" },
+      to: [],
+      cc: [],
+      dateMs: V4_NOW_MS - 3_600_000,
+      subject: "Spring",
+      snippet: "",
+      html: null,
+      text: "When do the photos land?",
+      attachments: [],
+    } as never);
+    const { session } = await mountComposer({ quote });
+    const composer = screen.getByRole("region", { name: "Reply" });
+    const toggle = within(composer).getByRole("button", { name: /Quoted text/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(composer).queryByText(/When do the photos land/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(within(composer).getByText(/When do the photos land/)).toBeTruthy();
+    await typeLine("Friday.");
+    const doc = toDraftDoc(session.active!);
+    const at = (x: string) => doc.html!.indexOf(x);
+    expect(at("Friday.")).toBeLessThan(at("data-moduo-signature"));
+    expect(at("data-moduo-signature")).toBeLessThan(at("data-moduo-quote"));
+    expect(doc.text).toMatch(
+      /^Friday\.\n\nMaciej\nNorthwind Studio\n\nOn .+ wrote:\n> When do the photos land\?$/,
+    );
+  });
+
+  it("a note under the body says what a forward or a copy can't bring", async () => {
+    await mountComposer({ notice: "Attachments from the original aren't included." });
+    expect(screen.getByText("Attachments from the original aren't included.")).toBeTruthy();
+  });
+
+  it("Discard draft closes it with Undo, which brings it back (W23)", async () => {
+    const { session, port } = await mountComposer();
+    await typeLine("Keep this.");
+    await session.flush();
+    const id = session.active!.draftId!;
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    await settle();
+    expect(session.active).toBeNull();
+    expect(screen.getByText("Draft discarded")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await settle();
+    expect(session.active?.draftId).toBe(id);
+    expect(session.active?.bodyHtml).toContain("Keep this.");
+    expect(await port.getDraft(id)).not.toBeNull();
   });
 
   it("draws From, To and the Send row", async () => {
@@ -384,6 +443,30 @@ describe("on the page", () => {
     expect(composer!.querySelector("[data-composer-send-row]")!.className).toContain("sticky");
   });
 
+  it("r again resumes the conversation's reply instead of starting another (W4)", async () => {
+    const { compose } = await mountV4();
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle();
+    fireEvent.keyDown(document.body, { key: "r" });
+    await settle(20);
+    await typeLine("First go.");
+    // r while it's open keeps the one reply.
+    fireEvent.keyDown(document.body, { key: "r" });
+    await settle(20);
+    expect(document.querySelectorAll('[data-composer-v4="inline"]')).toHaveLength(1);
+    // Closed (kept in Drafts), r opens that draft again.
+    fireEvent.keyDown(document.querySelector('[data-composer-v4="inline"]')!, { key: "Escape" });
+    await settle(20);
+    expect(document.querySelector('[data-composer-v4="inline"]')).toBeNull();
+    fireEvent.keyDown(document.body, { key: "r" });
+    await settle(20);
+    const body = document.querySelector('[data-composer-v4="inline"] [data-composer-body]');
+    expect(body?.textContent).toContain("First go.");
+    fireEvent.keyDown(document.querySelector('[data-composer-v4="inline"]')!, { key: "Escape" });
+    await settle(20);
+    expect((await compose.listDrafts()).filter((d) => d.threadId === "v4:t1")).toHaveLength(1);
+  });
+
   it("c opens a new email in the centre titled New email with Back (AC31)", async () => {
     await mountV4();
     fireEvent.keyDown(document.body, { key: "c" });
@@ -526,6 +609,8 @@ describe("the body's offers and parts (AC28, AC29, AC30)", () => {
 
   it("a pasted image goes inline, staged as an inline part (AC28)", async () => {
     URL.createObjectURL ??= () => "blob:test";
+    // Only where inline parts send (the fixture here; today's engine can't, E5).
+    window.localStorage.setItem("moduo:mail:engine", "fixture");
     const { session } = await mountComposer();
     await typeLine("Crop:");
     const file = new File([new Uint8Array(64)], "crop.png", { type: "image/png" });
@@ -539,6 +624,25 @@ describe("the body's offers and parts (AC28, AC29, AC30)", () => {
     expect(document.querySelector("[data-mail-image]")).toBeTruthy();
     // An inline image isn't a file tile.
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  });
+
+  it("on today's engine a pasted image goes as an ordinary attachment, never a broken inline one (E5)", async () => {
+    URL.createObjectURL ??= () => "blob:test";
+    const { session } = await mountComposer();
+    await typeLine("Crop:");
+    const file = new File([new Uint8Array(64)], "crop.png", { type: "image/png" });
+    await act(async () => {
+      bodyEditor().dispatchCommand(DRAG_DROP_PASTE, [file]);
+    });
+    await settle(20);
+    const att = session.active?.attachments.find((a) => a.filename === "crop.png");
+    expect(att).toBeTruthy();
+    expect(att?.contentId).toBeUndefined();
+    expect(session.active?.bodyHtml).not.toContain("cid:");
+    expect(document.querySelector("[data-mail-image]")).toBeNull();
+    expect(
+      within(screen.getByRole("list", { name: "Attachments" })).getByText("crop.png"),
+    ).toBeTruthy();
   });
 
   it("Tab and ⇧Tab walk a template's blanks (AC29)", async () => {

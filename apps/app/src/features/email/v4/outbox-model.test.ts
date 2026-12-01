@@ -13,12 +13,14 @@ import {
   lateNote,
   lateShort,
   outboxExtras,
+  outboxNote,
   outboxPlace,
   outboxRecipients,
   outboxWho,
   quitDue,
   quitItem,
   quitLine,
+  quitListLabel,
   sendsText,
   sharedLinkDoc,
   type V4OutboxEntry,
@@ -81,6 +83,15 @@ describe("Send later's picker (#send-later, AC36)", () => {
     expect(c[2]!.when).toBe(`${formatDate(at(6, 9), new Date(NOW))}, ${formatTime(at(6, 9))}`);
   });
 
+  it("just after midnight offers this morning 9:00, not the day after's (W20)", () => {
+    const early = new Date(2025, 10, 26, 0, 30).getTime();
+    const c = sendLaterChoices(early);
+    expect(c.map((x) => x.label)).toEqual(["This morning", "This evening", "Tomorrow", "Monday"]);
+    expect(c[0]!.atMs).toBe(at(1, 9));
+    expect(c[0]!.when).toBe(formatTime(at(1, 9)));
+    expect(c[2]!.atMs).toBe(at(2, 9));
+  });
+
   it("states the condition in the spec's words", () => {
     expect(SEND_LATER_CONDITION).toBe(
       "Sends while Moduo is open on this computer. If it's closed or asleep then, it sends when Moduo next opens and says it was late.",
@@ -129,13 +140,19 @@ describe("the Outbox's rows (#outbox, AC36)", () => {
     expect(x).toMatchObject({
       who: "To Ana Ruiz",
       when: `${wd(at(6, 9))} ${formatTime(at(6, 9))}`,
-      snippet: "Sends while Moduo is open on this computer",
+      snippet: "Hi Ana,",
       still: true,
     });
     expect(outboxExtras(entries[1]!, NOW, false).when).toBe(`Tomorrow ${formatTime(at(1, 9))}`);
-    // The row's flag says when it sends.
-    const flags = v4Flags({ senders: [], hasAttachments: false } as never, x, NOW);
-    expect(flags[0]).toEqual({ id: "sends", text: sendsText(at(6, 9), NOW), warn: false });
+  });
+
+  it("says the time once per row and the condition once above them (D11)", () => {
+    const x = outboxExtras(entries[0]!, NOW, false);
+    // No chip repeating the date slot's moment.
+    expect(x.outbox).toBeUndefined();
+    expect(v4Flags({ senders: [], hasAttachments: false } as never, x, NOW)).toEqual([]);
+    expect(outboxNote(entries)).toBe("Sends while Moduo is open on this computer");
+    expect(outboxNote([])).toBeNull();
   });
 
   it("the place shows while it holds mail and hides when empty", () => {
@@ -233,6 +250,35 @@ describe("quitting with mail due (#quit, AC38)", () => {
     expect(quitItem(due[0]!)).toBe(
       "Re: Invoice 2026-114 for the Fjordline shoot, to Marco Bellini",
     );
+  });
+
+  it("asks about mail still in the undo window or waiting offline (W21)", () => {
+    const waiting = buildOutbox(
+      [
+        item("o3", "d3", { state: "pending", notBeforeMs: NOW - 60_000, scheduledForMs: null }),
+        item("o4", "d4", { state: "pending", notBeforeMs: NOW + 5_000, scheduledForMs: null }),
+      ],
+      new Map([
+        ["d3", draft("d3")],
+        ["d4", draft("d4")],
+      ]),
+      [],
+      NOW,
+    );
+    expect(waiting.map((e) => e.kind).sort()).toEqual(["sending", "waiting"]);
+    const due = quitDue([...waiting, ...tomorrow], NOW);
+    // The unsent ones first, then the scheduled one.
+    expect(due).toHaveLength(3);
+    expect(due.slice(0, 2).every((e) => e.kind !== "scheduled")).toBe(true);
+    expect(due.at(-1)!.kind).toBe("scheduled");
+    expect(quitLine(due, NOW)).toBe(
+      `2 emails haven't sent yet, and 1 is scheduled for ${formatTime(at(1, 9))} tomorrow. They send when you next open Moduo.`,
+    );
+    expect(quitLine(quitDue(waiting.slice(0, 1), NOW), NOW)).toBe(
+      "1 email hasn't sent yet. It sends when you next open Moduo.",
+    );
+    expect(quitListLabel(due)).toBe("Emails not sent yet");
+    expect(quitListLabel(quitDue(tomorrow, NOW))).toBe("Scheduled emails");
   });
 
   it("doesn't ask when nothing is due within 24 hours", () => {

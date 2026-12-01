@@ -40,13 +40,28 @@ function at(base: Date, addDays: number, hour: number): number {
 
 export type SendLaterChoice = { id: string; label: string; when: string; atMs: number };
 
-/** Tonight 18:00 (while it's still ahead), tomorrow 9:00 and the next Monday 9:00. */
+/** Before this hour, 9:00 today is still "this morning" (W20: just after midnight,
+ *  "Tomorrow 9:00" would mean the day after). */
+const EARLY_HOUR = 5;
+
+/** This morning 9:00 (after midnight, before 5:00), tonight 18:00 (while it's still
+ *  ahead), tomorrow 9:00 and the next Monday 9:00. */
 export function sendLaterChoices(nowMs: number): SendLaterChoice[] {
   const now = new Date(nowMs);
   const out: SendLaterChoice[] = [];
+  const early = now.getHours() < EARLY_HOUR;
+  if (early) {
+    const morning = at(now, 0, 9);
+    out.push({ id: "morning", label: "This morning", when: clock(morning), atMs: morning });
+  }
   const tonight = at(now, 0, 18);
   if (tonight - nowMs > 30 * 60_000)
-    out.push({ id: "tonight", label: "Tonight", when: clock(tonight), atMs: tonight });
+    out.push({
+      id: "tonight",
+      label: early ? "This evening" : "Tonight",
+      when: clock(tonight),
+      atMs: tonight,
+    });
   const tomorrow = at(now, 1, 9);
   out.push({
     id: "tomorrow",

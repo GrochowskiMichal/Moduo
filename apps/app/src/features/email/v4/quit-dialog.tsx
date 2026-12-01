@@ -18,7 +18,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 
-import { quitItem, quitLine, quitMeta, quitTo, type V4OutboxEntry } from "./outbox-model";
+import {
+  quitItem,
+  quitLine,
+  quitListLabel,
+  quitMeta,
+  quitTo,
+  type V4OutboxEntry,
+} from "./outbox-model";
 
 export function V4QuitDialog(props: {
   open: boolean;
@@ -44,7 +51,7 @@ export function V4QuitDialog(props: {
             {quitLine(props.due, props.nowMs)}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul aria-label="Scheduled emails" className="flex min-w-0 flex-col gap-1">
+        <ul aria-label={quitListLabel(props.due)} className="flex min-w-0 flex-col gap-1">
           {props.due.map((e) => (
             <li
               key={e.id}

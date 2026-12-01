@@ -8,7 +8,7 @@
 // Lexical editor (composer-editor.tsx), the signature sits under it.
 
 import type { MailProvider } from "@contracts/mail";
-import { Expand, ImageIcon, Paperclip, Trash2, X } from "lucide-react";
+import { ChevronRight, Expand, ImageIcon, Paperclip, Trash2, X } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Progress } from "@/components/ui/progress";
 import type { MailComposeEngine } from "@/lib/runtime.types.mail-compose";
+import { undoToast } from "@/lib/undo-toast";
 import { cn } from "@/lib/utils";
 
 import { addressEmail, htmlToPlainText } from "../compose";
@@ -31,6 +32,7 @@ import { splitEntries } from "../compose/address-list";
 import type { MailAlias } from "../compose/aliases";
 import { fileSize } from "../compose/composer-parts";
 import type { FromAccount } from "../compose/from-line";
+import type { ComposeQuote } from "../compose/quote";
 import {
   type Person,
   RecipientField,
@@ -40,6 +42,7 @@ import {
 import type { ComposeSession, ComposeState } from "../compose/session";
 import { checkSendSize, type SendLimit } from "../compose/size-limit";
 import { type MailSnippet, snippetRecipient } from "../compose/snippets";
+import { KEYED_TOAST } from "../ui/mail-toast";
 import { type BookingLink, ComposerEditor, type ComposerEditorApi } from "./composer-editor";
 import {
   type Upload,
@@ -504,8 +507,43 @@ function SendRow(
       <IconButton
         label="Discard draft"
         icon={Trash2}
-        onClick={() => void p.session.close({ keepDraft: false })}
+        onClick={() => void discardWithUndo(p.session)}
       />
+    </div>
+  );
+}
+
+/** Discard draft closes it at once, with Undo; the draft is deleted once the toast goes (W23). */
+export async function discardWithUndo(session: ComposeSession) {
+  const d = await session.discard();
+  if (!d) return;
+  undoToast("Draft discarded", {
+    onUndo: () => void d.restore(),
+    onCommit: () => void d.commit(),
+    className: KEYED_TOAST,
+  });
+}
+
+/** The original under a reply or a forward, folded: it goes after the signature (W2). */
+function QuoteToggle({ quote }: { quote: ComposeQuote }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3" data-composer-quote={quote.kind}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-expanded={open}
+        className="-ml-2 gap-1 px-2 text-muted-foreground"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <ChevronRight aria-hidden className={cn(open && "rotate-90")} />
+        {quote.kind === "forward" ? "Forwarded message" : "Quoted text"}
+      </Button>
+      {open ? (
+        <p className="mt-1 border-l border-border pl-3 text-sm whitespace-pre-line text-muted-foreground">
+          {quote.text}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -564,6 +602,13 @@ function ComposerV4Body(p: BodyProps) {
   useEffect(() => {
     if (inline) section.current?.scrollIntoView({ block: "start" });
   }, [inline]);
+  // r again on a conversation whose reply is open: back into it (W4).
+  const focusSeq = state.focusSeq ?? 0;
+  useEffect(() => {
+    if (!focusSeq) return;
+    section.current?.scrollIntoView({ block: "start" });
+    editor.current?.focus();
+  }, [focusSeq]);
 
   const sigText = htmlToPlainText(aliasNow?.signatureHtml ?? "");
   // Set aside's box: Send & next sends only what was written (never a blank reply).
@@ -663,6 +708,7 @@ function ComposerV4Body(p: BodyProps) {
         {sigText ? (
           <p className="mt-3 text-sm whitespace-pre-line text-muted-foreground">{sigText}</p>
         ) : null}
+        {state.quote ? <QuoteToggle quote={state.quote} /> : null}
       </div>
       <FileTiles
         files={state.attachments.filter((a) => !a.contentId)}
@@ -675,6 +721,9 @@ function ComposerV4Body(p: BodyProps) {
         }}
         onDismiss={files.dismiss}
       />
+      {state.notice ? (
+        <p className="px-3.5 pb-2 text-xs text-muted-foreground">{state.notice}</p>
+      ) : null}
       {sending.error ? (
         <p role="alert" className="px-3.5 pb-2 text-sm text-destructive">
           {sending.error}

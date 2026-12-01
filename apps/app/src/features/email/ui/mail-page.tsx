@@ -27,9 +27,12 @@ import type {
   SpineResult,
 } from "../commands/spine";
 import { createMailCommands } from "../commands/triage";
+import { forwardSubject, replySubject } from "../compose";
 import { personEntry } from "../compose/address-list";
 import { type MailAlias, openWithAlias } from "../compose/aliases";
+import { draftForThread } from "../compose/drafts";
 import { applyMailtoPrefill, drainMailto, type MailtoPrefill } from "../compose/mailto";
+import { FILES_LEFT_OUT, forwardQuote, originalFiles, replyQuote } from "../compose/quote";
 import { type ComposeKind, type ComposeOpenSpec } from "../compose/session";
 import type { MailSnippet } from "../compose/snippets";
 import type { MailKeyId } from "../keys";
@@ -92,15 +95,34 @@ const COMPOSE_INTENTS: Partial<Record<MailKeyId, ComposeKind>> = {
 
 type Person = { name: string; email: string };
 
-function replyRecipients(kind: ComposeKind, last: MailMessage | null, self: string) {
-  if (!last || kind === "new" || kind === "forward") return { to: "", cc: "" };
-  if (kind === "reply") return { to: personEntry(last.from), cc: "" };
-  const others = (p: Person) => p.email.toLowerCase() !== self.toLowerCase();
-  return {
-    to: personEntry(last.from),
-    cc: [...last.to, ...last.cc].filter(others).map(personEntry).join(", "),
-  };
+/**
+ * Who a reply goes to (W5): the message's sender, or, when that's you, the people you
+ * wrote to; reply all adds everyone else on it, minus every address you own.
+ */
+function replyRecipients(kind: ComposeKind, target: MailMessage | null, self: ReadonlySet<string>) {
+  if (!target || kind === "new" || kind === "forward") return { to: "", cc: "" };
+  const mine = (p: Person) => self.has(p.email.toLowerCase());
+  const fromMe = mine(target.from);
+  const to = fromMe ? target.to.filter((p) => !mine(p)) : [target.from];
+  const toSet = new Set(to.map((p) => p.email.toLowerCase()));
+  const toLine = (fromMe && to.length === 0 ? [target.from] : to).map(personEntry).join(", ");
+  if (kind === "reply") return { to: toLine, cc: "" };
+  const seen = new Set<string>();
+  const cc = [...(fromMe ? [] : target.to), ...target.cc].filter((p) => {
+    const e = p.email.toLowerCase();
+    if (mine(p) || toSet.has(e) || seen.has(e)) return false;
+    seen.add(e);
+    return true;
+  });
+  return { to: toLine, cc: cc.map(personEntry).join(", ") };
 }
+
+export type ComposeSpecOpts = {
+  /** Every address you own (each account and alias), for who a reply goes to (W5). */
+  self?: readonly string[];
+  /** Mail v4: the original rides along as the quote or the forwarded block (W2). */
+  quote?: boolean;
+};
 
 /** What a reply, reply-all, forward or new message opens with. */
 export function composeSpec(
@@ -109,26 +131,48 @@ export function composeSpec(
   account: MailAccount,
   /** A message's own reply / forward (the reader's per-message actions); else the newest. */
   messageId?: string,
+  opts: ComposeSpecOpts = {},
 ): ComposeOpenSpec {
   // `c` with a thread open starts a fresh message from that account, not a reply.
   if (kind === "new") thread = null;
+  const self = new Set([account.address, ...(opts.self ?? [])].map((a) => a.toLowerCase()));
   const picked = messageId ? thread?.messages.find((m) => m.id === messageId) : undefined;
   const last = picked ?? thread?.messages.at(-1) ?? null;
+  // r goes to the newest message that isn't yours (else the newest, to whom you wrote).
+  const target =
+    picked ??
+    [...(thread?.messages ?? [])].reverse().find((m) => !self.has(m.from.email.toLowerCase())) ??
+    last;
   const threaded = kind !== "forward" && last !== null;
+  const subject = thread
+    ? kind === "forward"
+      ? forwardSubject(thread.row.subject)
+      : replySubject(thread.row.subject)
+    : "";
+  const quoted = opts.quote && last && kind !== "new";
+  const quote = quoted
+    ? kind === "forward"
+      ? forwardQuote(last, thread?.row.subject ?? "")
+      : replyQuote(target ?? last)
+    : null;
   return {
     kind,
     accountId: account.id,
     threadId: threaded ? (thread?.row.threadId ?? null) : null,
     fromAddr: account.address,
     fromName: account.displayName || null,
-    ...replyRecipients(kind, last, account.address),
+    ...replyRecipients(kind, target, self),
     bcc: "",
-    subject: thread ? `${kind === "forward" ? "Fwd" : "Re"}: ${thread.row.subject}` : "",
+    subject,
     bodyHtml: "",
     inReplyTo: threaded ? last.messageId : null,
+    // MailMessage has no References header yet (engine lane): the parent's id alone.
     references: threaded ? [last.messageId] : [],
     attachments: [],
     fromInbox: thread !== null,
+    ...(quote ? { quote } : {}),
+    // A forward can't carry the original's files yet (no port re-stages them).
+    ...(quoted && kind === "forward" && originalFiles(last) > 0 ? { notice: FILES_LEFT_OUT } : {}),
   };
 }
 
@@ -279,7 +323,13 @@ export function MailPage({
   }, [initialThreadId, onConsumeThreadDeepLink]);
 
   const names = useRef<(email: string) => string | null>(() => null);
-  const undoSend = useUndoSendToast({ now, nameFor: (email) => names.current(email), v4 });
+  const undoSend = useUndoSendToast({
+    now,
+    nameFor: (email) => names.current(email),
+    v4,
+    // Offline, a send waits in the Outbox: the toast says so instead of counting down (W16).
+    offline: (accountId) => accounts.find((a) => a.id === accountId)?.syncState === "offline",
+  });
   // v4's Send later says when it goes, with Undo (MV4-7).
   const scheduled = useV4ScheduledToast(v4, now, undoSend.track);
   const { port, session, deps } = useComposeSession(
@@ -341,10 +391,16 @@ export function MailPage({
     if (draft.threadId) shell.current?.open(draft.threadId);
     void session?.open(draftOpenSpec(draft));
   };
+  /** A draft an Outbox action takes: a compose still holding it closes unsaved (W3). */
+  const takeDraft = async (draftId: string | null | undefined) => {
+    if (!draftId) return;
+    await Promise.all([session?.taken(draftId), v4c.popSession?.taken(draftId)]);
+  };
   /** Sends a failed draft again, optionally without one file (AC19). */
   const resend = async (draft: MailDraftRow, without?: string) => {
     if (!port) return;
     try {
+      await takeDraft(draft.id);
       const attachments = without
         ? draft.doc.attachments.filter((a) => a.filename !== without)
         : draft.doc.attachments;
@@ -366,6 +422,7 @@ export function MailPage({
   const editOutbox = async (outboxId: string) => {
     if (!port) return;
     const { draftId } = await port.undoSend(outboxId);
+    await takeDraft(draftId);
     const draft = draftId ? await port.getDraft(draftId) : null;
     if (draft) openDraft(draft);
   };
@@ -374,6 +431,7 @@ export function MailPage({
     enabled: v4,
     port,
     session,
+    popSession: v4c.popSession,
     refreshKey: placeKey,
     now,
     accounts,
@@ -399,11 +457,39 @@ export function MailPage({
     // The alias the original was addressed to (else the default), its signature inserted.
     const orig = thread?.messages.find((m) => m.id === messageId) ?? thread?.messages.at(-1);
     const addressed = orig ? [...orig.to, ...orig.cc].map((p) => p.email) : [];
+    const self = [...accounts.map((a) => a.address), ...(aliases ?? []).map((a) => a.address)];
     return openWithAlias(
-      { ...composeSpec(kind, thread, account, messageId), addressedTo: addressed },
+      {
+        ...composeSpec(kind, thread, account, messageId, { self, quote: v4 }),
+        addressedTo: addressed,
+      },
       aliases ?? [],
       addressed,
+      { atEnd: v4 },
     );
+  };
+  /**
+   * r / a on a conversation whose reply is open puts the caret back in it; one with a
+   * saved reply draft opens that draft. Answers whether it did (W4). A forward is new.
+   */
+  const resumeReply = async (kind: ComposeKind, threadId: string | null) => {
+    if (!v4 || !session || !threadId || (kind !== "reply" && kind !== "reply-all")) return false;
+    const open = session.active;
+    if (open && open.threadId === threadId && open.kind !== "forward") {
+      shell.current?.open(threadId);
+      session.focus();
+      return true;
+    }
+    // Popped out, it waits in its own window.
+    if (v4c.popSession?.active?.threadId === threadId) return true;
+    if (!port) return false;
+    const drafts = await port.listDrafts().catch(() => [] as MailDraftRow[]);
+    // A reply just discarded (its Undo still showing) stays discarded.
+    const live = drafts.filter((d) => !session.isDiscarding(d.id));
+    const draft = draftForThread(live, threadId);
+    if (!draft) return false;
+    openDraft(draft);
+    return true;
   };
   const openCompose = async (
     kind: ComposeKind,
@@ -414,6 +500,7 @@ export function MailPage({
   ) => {
     // v4's first run: New (the bar's, c, ⌘N) opens Connect (§11, A).
     if (v4 && firstRun(store)) return setConnect({ reconnect: null });
+    if (!prefill && !to && (await resumeReply(kind, threadId))) return;
     const spec = session ? await specFor(kind, threadId, messageId) : null;
     if (!session || !spec) return;
     // v4: a reply opens under its conversation, opened in place in Full (r from the list).
@@ -490,7 +577,13 @@ export function MailPage({
 
   const openMove = async (threadIds: string[]) => {
     if (!engine || threadIds.length === 0) return;
-    const row = await rowOf(threadIds[0]!);
+    const rows = await Promise.all(threadIds.map((id) => rowOf(id)));
+    // Folders are an account's own: a pick across accounts has no one list to move into.
+    if (new Set(rows.flatMap((r) => (r ? [r.accountId] : []))).size > 1) {
+      toast("Move works one account at a time.");
+      return;
+    }
+    const row = rows[0];
     const accountId = row?.accountId ?? accounts[0]?.id;
     if (!accountId) return;
     const boxes = await engine.listMailboxes(accountId);
@@ -576,16 +669,28 @@ export function MailPage({
 
   const openSubscriptions = async () => {
     if (!engine) return;
-    const read = (role: "all" | "inbox") =>
+    const read = (role: "all" | "inbox" | "archive") =>
       engine.listThreads({
         view: { kind: "unified", role },
         tab: { kind: "newsletters" },
         limit: 500,
       });
-    // v4 counts what you opened across all your mail (MV4-9); the Inbox if that can't be read.
-    const page = await (v4 ? read("all").catch(() => read("inbox")) : read("inbox"));
+    // v4 counts what you opened across all your mail (MV4-9): All Mail where the account
+    // has one (Gmail), the Inbox and Archive everywhere, merged by conversation (E7).
+    const reads = await Promise.allSettled(
+      v4 ? [read("all"), read("inbox"), read("archive")] : [read("inbox")],
+    );
+    const pages = reads.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    if (pages.length === 0) {
+      toast.error("Couldn't read your subscriptions. Try again.");
+      return;
+    }
+    const byId = new Map<string, MailThreadRow>();
+    for (const page of pages)
+      for (const r of page.rows) if (!byId.has(r.threadId)) byId.set(r.threadId, r);
+    const rows = [...byId.values()].sort((a, b) => b.lastDateMs - a.lastDateMs).slice(0, 500);
     setFiles(false);
-    setSubs(page.rows);
+    setSubs(rows);
   };
 
   const subsUnsub = useSubscriptionUnsubscribe(engine);

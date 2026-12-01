@@ -116,8 +116,10 @@ describe("the Outbox place (AC4, AC36)", () => {
     await openOutbox();
     const [ana, marco] = rows();
     expect(ana?.textContent).toContain("To Ana Ruiz");
-    expect(ana?.querySelector("[data-flag='sends']")?.textContent).toContain(formatTime(at(6, 9)));
-    expect(ana?.textContent).toContain("Sends while Moduo is open on this computer");
+    // The time once, in the date slot; the condition isn't repeated on each row (D11).
+    expect(ana?.textContent).toContain(formatTime(at(6, 9)));
+    expect(ana?.querySelector("[data-flag='sends']")).toBeNull();
+    expect(ana?.textContent).not.toContain("Sends while Moduo is open on this computer");
     expect(marco?.textContent).toContain("To Marco Bellini");
     expect(marco?.textContent).toContain(`Tomorrow ${formatTime(at(1, 9))}`);
     // Not conversations: no hover triage on them.
@@ -291,6 +293,84 @@ describe("a scheduled send that failed (2a:outbox-failed, AC33)", () => {
     expect((await compose.listOutbox()).some((o) => o.subject.startsWith("Re: Invoice"))).toBe(
       true,
     );
+  });
+});
+
+describe("an Outbox action on a reply that's open (W3)", () => {
+  it("Retry now closes the reopened reply, so it isn't sent twice or saved back to Drafts", async () => {
+    const { compose } = await mount(["sendFailed"]);
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle(20);
+    // The failed reply reopened under its conversation (call 80).
+    expect(document.querySelector('[data-composer-v4="inline"]')).toBeTruthy();
+    await openOutbox();
+    fireEvent.click(rows().find((r) => r.textContent?.includes("Ana"))!);
+    await settle();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: /^Retry/ }));
+    await settle(20);
+    expect(await compose.listOutbox()).toHaveLength(1);
+    // Back on the conversation: no reply open, nothing put back in Drafts.
+    fireEvent.click(within(places()).getByText("Inbox"));
+    await settle();
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle(20);
+    expect(document.querySelector('[data-composer-v4="inline"]')).toBeNull();
+    press("Escape");
+    await settle(20);
+    expect((await compose.listDrafts()).filter((d) => d.threadId === "v4:t1")).toEqual([]);
+    expect(await compose.listOutbox()).toHaveLength(1);
+  });
+});
+
+describe("Send now that fails after taking it back (W11)", () => {
+  it("puts a scheduled email back at its time, and the toast says it's still there", async () => {
+    const { compose } = await mount(["outbox"], true, async (c) => {
+      c.queueSend = async () => {
+        throw new Error("engine busy");
+      };
+    });
+    await openOutbox();
+    fireEvent.click(rows()[0]!);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+    await settle(20);
+    const ana = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(ana?.state).toBe("scheduled");
+    expect(ana?.scheduledForMs).toBe(at(6, 9));
+    expect(screen.getByText("Couldn't send it. It's still in the Outbox.")).toBeTruthy();
+  });
+});
+
+describe("Retry now that fails after clearing a failed send (W11)", () => {
+  it("says it's in Drafts and opens it when the engine didn't keep it in the Outbox", async () => {
+    const { compose } = await mount(["outboxFailed"], true, async (c) => {
+      c.queueSend = async () => {
+        throw new Error("engine busy");
+      };
+    });
+    await openOutbox();
+    fireEvent.click(rows().find((r) => r.textContent?.includes("Marco"))!);
+    await settle();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry now" }));
+    await settle(20);
+    expect(screen.getByText("Couldn't send it. It's in Drafts.")).toBeTruthy();
+    expect(screen.queryByText("Couldn't send it. It's still in the Outbox.")).toBeNull();
+    expect((await compose.listDrafts()).some((d) => d.doc.subject.startsWith("Re: Invoice"))).toBe(
+      true,
+    );
+  });
+});
+
+describe("Send now offline (W16)", () => {
+  it("says it waits in the Outbox instead of counting down", async () => {
+    await mount(["outbox", "offline"]);
+    await openOutbox();
+    fireEvent.click(rows().find((r) => r.textContent?.includes("Ana"))!);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+    await settle(20);
+    expect(screen.getByText("In Outbox. Sends when you're back online.")).toBeTruthy();
+    expect(screen.queryByText(/^Sending to/)).toBeNull();
   });
 });
 

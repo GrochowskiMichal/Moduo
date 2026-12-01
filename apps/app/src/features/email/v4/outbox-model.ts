@@ -176,15 +176,24 @@ export function outboxRecipients(e: Pick<V4OutboxEntry, "to" | "cc">): string {
 
 export const SENDS_WHILE_OPEN = "Sends while Moduo is open on this computer";
 
-/** What the row and the reader say, by kind. */
-export function outboxFacts(e: V4OutboxEntry, nowMs: number, offline: boolean) {
+/** The Outbox's one note above its rows while it holds a scheduled email (D11): the
+ *  rows say only when, never the condition again on each. */
+export function outboxNote(entries: readonly V4OutboxEntry[]): string | null {
+  return entries.some((e) => e.kind === "scheduled") ? SENDS_WHILE_OPEN : null;
+}
+
+type OutboxChip = { text: string; tone: "warn" | null };
+
+/** What the row and the reader say, by kind. A scheduled row says its time once, in the
+ *  date slot (D11): no chip repeating it, and the condition sits in `outboxNote`. */
+export function outboxFacts(
+  e: V4OutboxEntry,
+  nowMs: number,
+  offline: boolean,
+): { slot: string; chip: OutboxChip | null; snippet: string } {
   const at = e.atMs;
   if (e.kind === "scheduled" && at !== null)
-    return {
-      slot: outboxSlot(at, nowMs),
-      chip: { text: sendsText(at, nowMs), tone: null },
-      snippet: SENDS_WHILE_OPEN,
-    };
+    return { slot: outboxSlot(at, nowMs), chip: null, snippet: firstLine(e.text) };
   if (e.kind === "failed")
     return {
       slot: at !== null ? outboxSlot(at, nowMs) : outboxSlot(e.sortMs, nowMs),
@@ -192,7 +201,7 @@ export function outboxFacts(e: V4OutboxEntry, nowMs: number, offline: boolean) {
         text: at !== null ? `Couldn't send at ${formatTime(at)}` : "Couldn't send",
         tone: "warn" as const,
       },
-      snippet: at !== null ? SENDS_WHILE_OPEN : firstLine(e.text),
+      snippet: firstLine(e.text),
     };
   if (e.kind === "waiting")
     return {
@@ -247,7 +256,7 @@ export function outboxExtras(e: V4OutboxEntry, nowMs: number, offline: boolean):
     who: outboxWho(e),
     when: f.slot,
     snippet: f.snippet,
-    outbox: f.chip,
+    ...(f.chip ? { outbox: f.chip } : {}),
     still: true,
   };
 }
@@ -343,11 +352,17 @@ export function lateNote(late: MailSentLate): string {
 
 const DAY_MS = 86_400_000;
 
-/** The scheduled emails due in the next 24 hours, soonest first: quitting asks about them. */
+/** Not gone yet: in the undo window, sending, or waiting for a connection (W21). */
+const unsent = (e: V4OutboxEntry) => e.kind === "sending" || e.kind === "waiting";
+
+/** What quitting asks about: the emails not gone yet (the undo window, waiting offline),
+ *  then the scheduled ones due in the next 24 hours, soonest first. */
 export function quitDue(entries: readonly V4OutboxEntry[], nowMs: number): V4OutboxEntry[] {
-  return entries
+  const waiting = entries.filter(unsent);
+  const scheduled = entries
     .filter((e) => e.kind === "scheduled" && e.atMs !== null && e.atMs <= nowMs + DAY_MS)
     .sort((a, b) => (a.atMs ?? 0) - (b.atMs ?? 0));
+  return [...waiting, ...scheduled];
 }
 
 /** "9:00 tomorrow", "18:00 today". */
@@ -357,14 +372,31 @@ function dueWhen(atMs: number, nowMs: number): string {
   return `${formatTime(atMs)} ${day}`;
 }
 
-/** "1 email is scheduled for 9:00 tomorrow. It sends when you next open Moduo." */
+/** "1 email is scheduled for 9:00 tomorrow. It sends when you next open Moduo.", or
+ *  "1 email hasn't sent yet. …" for one still in the undo window or waiting offline. */
 export function quitLine(due: readonly V4OutboxEntry[], nowMs: number): string {
-  const first = due[0]?.atMs;
-  if (first == null) return "";
-  if (due.length === 1)
-    return `1 email is scheduled for ${dueWhen(first, nowMs)}. It sends when you next open Moduo.`;
-  return `${due.length} emails are scheduled, the first for ${dueWhen(first, nowMs)}. They send when you next open Moduo.`;
+  const n = due.filter(unsent).length;
+  const scheduled = due.filter((e) => !unsent(e));
+  const first = scheduled[0]?.atMs ?? null;
+  const tail =
+    due.length === 1 ? "It sends when you next open Moduo." : "They send when you next open Moduo.";
+  if (n > 0) {
+    const head = n === 1 ? "1 email hasn't sent yet" : `${n} emails haven't sent yet`;
+    if (first === null) return `${head}. ${tail}`;
+    const more =
+      scheduled.length === 1
+        ? `1 is scheduled for ${dueWhen(first, nowMs)}`
+        : `${scheduled.length} are scheduled, the first for ${dueWhen(first, nowMs)}`;
+    return `${head}, and ${more}. ${tail}`;
+  }
+  if (first === null) return "";
+  if (due.length === 1) return `1 email is scheduled for ${dueWhen(first, nowMs)}. ${tail}`;
+  return `${due.length} emails are scheduled, the first for ${dueWhen(first, nowMs)}. ${tail}`;
 }
+
+/** The quit question's list: "Scheduled emails", or "Emails not sent yet" with any unsent. */
+export const quitListLabel = (due: readonly V4OutboxEntry[]) =>
+  due.some(unsent) ? "Emails not sent yet" : "Scheduled emails";
 
 /** A due email in the question: "Re: Invoice 2026-114 for the Fjordline shoot, to Marco Bellini". */
 export function quitItem(e: V4OutboxEntry): string {

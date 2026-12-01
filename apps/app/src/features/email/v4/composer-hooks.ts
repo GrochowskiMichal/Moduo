@@ -13,6 +13,7 @@ import type { RecipientGroup } from "../compose/recipient-field";
 import type { ComposeGroup } from "../compose/session";
 import { checkSendSize } from "../compose/size-limit";
 import { snippetRecipient } from "../compose/snippets";
+import { mailEngineMode } from "../engine/behavior";
 import {
   type BookingLink,
   caretRect,
@@ -30,6 +31,16 @@ export type Upload = {
   /** Staging failed: the tile stays, saying so, until it's removed. */
   failed?: boolean;
 };
+
+/**
+ * Whether a pasted or dropped image can sit in the body (a `cid:` part). Today's
+ * engine sends no inline parts (E5), so only a port that says it can, or the fixture,
+ * puts one in the body; elsewhere the image goes as an ordinary attachment.
+ */
+export function inlineImagesSupported(port: BodyProps["port"]): boolean {
+  const says = (port as { inlineImages?: boolean } | null)?.inlineImages;
+  return says ?? mailEngineMode() === "fixture";
+}
 
 /** Files and inline images: staged through the port (with progress where it can). */
 export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | null }) {
@@ -50,7 +61,8 @@ export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | nu
     const owner = session.active?.key;
     for (const file of files) {
       const key = crypto.randomUUID();
-      const filename = file.name || (inline ? "pasted-image.png" : "file");
+      const image = inline || file.type.startsWith("image/");
+      const filename = file.name || (image ? "pasted-image.png" : "file");
       // Inline images count as uploads too, so Send waits for them.
       setUploads((list) => [...list, { key, filename, size: file.size, loaded: 0 }]);
       const id = await stage(file, key).catch(() => null);
@@ -94,8 +106,10 @@ export function useFiles(p: BodyProps, editor: { current: ComposerEditorApi | nu
     uploads,
     dismiss: (key: string) => setUploads((list) => list.filter((u) => u.key !== key)),
     onFiles: (images: File[], others: File[]) => {
-      void add(images, true);
-      void add(others, false);
+      if (inlineImagesSupported(port)) {
+        void add(images, true);
+        void add(others, false);
+      } else void add([...images, ...others], false);
     },
     pick: port ? () => void pick() : undefined,
   };
@@ -117,7 +131,11 @@ export function useBody(p: BodyProps, alias: MailAlias | null) {
     a?.signatureHtml.trim() ? htmlToPlainText(a.signatureHtml) : "";
   const compose = (html: string, text: string, a: MailAlias | null) => {
     const sig = sigText(a);
-    return { bodyHtml: swapSignature(html, a), bodyText: sig ? `${text}\n\n${sig}` : text };
+    // The signature closes what you wrote, after any quote you made (W8).
+    return {
+      bodyHtml: swapSignature(html, a, { atEnd: true }),
+      bodyText: sig ? `${text}\n\n${sig}` : text,
+    };
   };
   const onChange = (c: ComposerBodyChange) => {
     latest.current = { html: c.html, text: c.text };
