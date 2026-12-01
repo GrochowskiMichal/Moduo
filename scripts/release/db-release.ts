@@ -235,7 +235,9 @@ export function redactRowValues(text: string): string {
 
 /** `text` with the password of any Postgres URL in it replaced: Actions logs here are public. */
 export function redactDbPassword(text: string): string {
-  return text.replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)[^@\s]+@/g, "$1***@");
+  // Up to the last @ before the host: a password may hold a raw @ or :, and URL parsers (and the
+  // CLI) split at the last one. Stopping at the first would print the rest of the password.
+  return text.replace(/(postgres(?:ql)?:\/\/[^:/@\s]+:)\S*@/gi, "$1***@");
 }
 
 /**
@@ -251,13 +253,20 @@ export function poolerUrlProblem(url: string, ref: string): string | undefined {
   }
   if (u.protocol !== "postgresql:" && u.protocol !== "postgres:")
     return "SUPABASE_DB_URL must be a postgresql:// URL";
-  if (!u.hostname.endsWith(".pooler.supabase.com"))
+  if (!u.hostname.toLowerCase().endsWith(".pooler.supabase.com"))
     return "SUPABASE_DB_URL must be the session pooler (…pooler.supabase.com): the direct connection is IPv6 only";
+  if (!u.port) return "SUPABASE_DB_URL must name the session pooler's port, :5432";
   if (u.port !== "5432")
     return "SUPABASE_DB_URL must use the session pooler's port 5432 (transaction mode, 6543, can't run migrations)";
   if (decodeURIComponent(u.username) !== `postgres.${ref}`)
     return `SUPABASE_DB_URL must sign in as postgres.${ref} (this project)`;
   if (!u.password) return "SUPABASE_DB_URL has no password";
+  if (/^\[.*\]$/.test(decodeURIComponent(u.password)))
+    return "SUPABASE_DB_URL still has the dashboard's [YOUR-PASSWORD] placeholder: put the database password there";
+  if (u.pathname !== "/postgres") return "SUPABASE_DB_URL must name the postgres database";
+  const sslmode = u.searchParams.get("sslmode");
+  if (sslmode && !["require", "verify-ca", "verify-full"].includes(sslmode))
+    return `SUPABASE_DB_URL's sslmode=${sslmode} allows plaintext: use require, or leave it out (the job sets PGSSLMODE=require)`;
   return undefined;
 }
 
@@ -442,6 +451,10 @@ async function apply(base: string, head: string): Promise<void> {
     ? poolerUrlProblem(dbUrl, PROD_REF)
     : "SUPABASE_DB_URL is not set (the session pooler URL, in supabase-production)";
   if (problem) throw new Error(problem);
+  // Mask the password itself, raw and decoded, so GitHub hides it in anything the CLI prints too.
+  const secret = new URL(dbUrl).password;
+  for (const value of new Set([secret, decodeURIComponent(secret)]))
+    console.log(`::add-mask::${value}`);
   const plan = planRelease(base, head);
   const repo = fs
     .readdirSync(path.join(ROOT, "supabase/migrations"))

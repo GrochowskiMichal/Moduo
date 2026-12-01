@@ -163,6 +163,8 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          # TLS or nothing: the CLI otherwise falls back to plaintext when TLS fails.
+          PGSSLMODE: require
           BASE: ${{ needs.resolve.outputs.base }}
           SHA: ${{ needs.resolve.outputs.sha }}
         run: bun scripts/release/db-release.ts apply --base "$BASE" --head "$SHA"

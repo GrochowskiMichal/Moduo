@@ -18,6 +18,7 @@ import {
   poolerUrlProblem,
   prepareScratch,
   PROD_REF,
+  redactDbPassword,
   redactRowValues,
   runRelease,
 } from "./db-release.ts";
@@ -700,6 +701,23 @@ describe("pushes through the session pooler (IPv4)", () => {
   });
 });
 
+describe("redactDbPassword", () => {
+  it("hides a password that holds a raw @ or :, up to the host's @ (validator, #1076)", () => {
+    const secret = ["pa", "ss:wd@more"].join("@");
+    const line = redactDbPassword(
+      `→ supabase db push --remote=${dbUrlFor("postgres.x", secret, POOLER_HOST)}`,
+    );
+    expect(line).not.toContain("ss:wd");
+    expect(line).not.toContain("more");
+    expect(line).toContain(`@${POOLER_HOST}`);
+  });
+
+  it("hides the password whatever the scheme's case", () => {
+    const line = redactDbPassword(dbUrlFor("postgres.x", FAKE_SECRET, POOLER_HOST).toUpperCase());
+    expect(line).not.toContain(FAKE_SECRET.toUpperCase());
+  });
+});
+
 describe("poolerUrlProblem", () => {
   const ok = dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST);
 
@@ -726,6 +744,34 @@ describe("poolerUrlProblem", () => {
     ).toMatch(new RegExp(PROD_REF));
     expect(poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, "", POOLER_HOST), PROD_REF)).toMatch(
       /password/,
+    );
+  });
+
+  it("refuses the dashboard's [YOUR-PASSWORD] placeholder", () => {
+    expect(
+      poolerUrlProblem(dbUrlFor(`postgres.${PROD_REF}`, "[YOUR-PASSWORD]", POOLER_HOST), PROD_REF),
+    ).toMatch(/placeholder|password/i);
+  });
+
+  it("refuses a URL that turns TLS off or lets it fall back to plaintext", () => {
+    for (const mode of ["disable", "allow", "prefer"])
+      expect(poolerUrlProblem(`${ok}?sslmode=${mode}`, PROD_REF)).toMatch(/sslmode|TLS/);
+    expect(poolerUrlProblem(`${ok}?sslmode=require`, PROD_REF)).toBeUndefined();
+  });
+
+  it("accepts an upper-case host, and names the port when the URL has none", () => {
+    expect(
+      poolerUrlProblem(
+        dbUrlFor(`postgres.${PROD_REF}`, FAKE_SECRET, POOLER_HOST.toUpperCase()),
+        PROD_REF,
+      ),
+    ).toBeUndefined();
+    expect(poolerUrlProblem(ok.replace(":5432/", "/"), PROD_REF)).toMatch(/5432/);
+  });
+
+  it("refuses another database than postgres", () => {
+    expect(poolerUrlProblem(ok.replace(":5432/postgres", ":5432/other"), PROD_REF)).toMatch(
+      /postgres/,
     );
   });
 
