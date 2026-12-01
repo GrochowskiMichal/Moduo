@@ -1,5 +1,5 @@
 //! The resolver against Chromium: `golden.json` is what the browser computes for every token in
-//! six appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
+//! nine appearances (`bun scripts/native/tokens-golden.ts` writes it). A colour must match within
 //! 1/255 per channel; a length, a time and a number must match exactly (to rounding).
 
 use std::collections::BTreeSet;
@@ -72,7 +72,7 @@ fn chrome_shadow(text: &str) -> ([f32; 4], [f32; 4]) {
 }
 
 #[test]
-fn resolved_tokens_match_the_browser_for_six_appearances() {
+fn resolved_tokens_match_the_browser_for_every_appearance() {
     let golden: Json = serde_json::from_str(GOLDEN).unwrap();
     let tokens = Tokens::load();
     let mut failures = Vec::new();

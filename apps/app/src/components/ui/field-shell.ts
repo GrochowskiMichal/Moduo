@@ -44,7 +44,7 @@ export const fieldShellVariants = cva(
           "hover:border-hairline hover:bg-state-hover",
           "focus-visible:border-ring/50 focus-visible:bg-state-hover",
         ),
-        bare: "border-0 bg-transparent shadow-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        bare: "border-0 bg-transparent shadow-none focus-visible:ring-2 focus-visible:ring-ring",
       },
     },
     defaultVariants: {

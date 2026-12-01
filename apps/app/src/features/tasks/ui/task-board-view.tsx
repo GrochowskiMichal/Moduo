@@ -1441,7 +1441,7 @@ function LaneCell({
         <button
           type="button"
           onClick={onMore}
-          className="self-start rounded-sm px-1 font-sans text-xs text-muted-foreground tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="self-start rounded-sm px-1 font-sans text-xs text-muted-foreground tabular-nums transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {moreShown ? "Show fewer" : `+ ${rest} more`}
         </button>

@@ -24,7 +24,7 @@ export function ReleaseHistory({ releases = RELEASES }: { releases?: Release[] }
               <button
                 type="button"
                 onClick={() => openWhatsNew({ version: release.version })}
-                className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm min-h-(--row-h) transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-state-hover active:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm min-h-(--row-h) transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-state-hover active:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="font-medium text-foreground tabular-nums">{release.version}</span>
                 <span className="shrink-0 text-subtle-foreground tabular-nums">
