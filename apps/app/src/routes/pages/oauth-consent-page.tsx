@@ -52,10 +52,10 @@ import {
   freedWorkspaceIds,
   grantEntries,
   initialRows,
-  isTickable,
   reachedFor,
   reachesChat,
   readAgentPolicy,
+  rowKind,
   usableNames,
 } from "../../features/settings/consent-workspaces";
 import {
@@ -371,7 +371,8 @@ function ConsentForm({
   useEffect(() => {
     if (!runtime) return;
     let live = true;
-    const ids = workspaces.filter(isTickable).map((ws) => ws.id);
+    // Off too: a paused workspace Allow restates keeps acting as my D.I. there.
+    const ids = workspaces.filter((ws) => rowKind(ws) !== "no_keys").map((ws) => ws.id);
     void Promise.all(
       ids.map(async (id) => {
         const [dis, chat] = await Promise.all([
@@ -428,7 +429,8 @@ function ConsentForm({
           diId: e.diId,
         })),
         expiresInDays: expiryDays(expiry),
-        includePrivateChat: chatReached && includePrivateChat,
+        // Connection-wide: a paused workspace that reads Chat keeps the setting too.
+        includePrivateChat: reachesChat(entries, { restated: true }) && includePrivateChat,
         replaceIds: replacing,
       });
       // A returning app was approved on Auth's side when the page read it;

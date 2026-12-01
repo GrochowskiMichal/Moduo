@@ -229,7 +229,7 @@ export function otherConnectionLine(
   now: Date = new Date(),
 ): string {
   const used = other.recentlyUsed
-    ? "Last used just now."
+    ? "Last used a moment ago."
     : other.lastUsedAt
       ? `Last used ${formatWhen(other.lastUsedAt, now)}.`
       : "Never used.";

@@ -216,7 +216,7 @@ describe("duplicate connections (MCPO-5 follow-up)", () => {
       `Connected ${formatDate(stale.createdAt, now)}. Last used ${formatWhen(stale.lastUsedAt, now)}. In Elsewhere.`,
     );
     expect(otherConnectionLine({ ...live, workspaceIds: ["w3", "w2"] }, nameOf, now)).toBe(
-      `Connected ${formatDate(live.createdAt, now)}. Last used just now. In Mine and Elsewhere.`,
+      `Connected ${formatDate(live.createdAt, now)}. Last used a moment ago. In Mine and Elsewhere.`,
     );
     expect(otherConnectionLine(never, () => null, now)).toBe(
       `Connected ${formatDate(never.createdAt, now)}. Never used. In another workspace.`,
@@ -468,5 +468,10 @@ describe("multi-workspace choices (AO-11)", () => {
     const rows = initialRows(all, [], "w2");
     rows.w2 = { ...rows.w2, level: "custom", custom: { ...toKeyScopes({}), tasks: "edit" } };
     expect(reachesChat(grantEntries(all, [], choice({ rows })))).toBe(false);
+    // A paused workspace that reads Chat counts for what Allow sends, not for the question.
+    const paused = [{ workspaceId: "w5", scopes: { chat: "view" }, diId: null }];
+    const entries = grantEntries(all, paused, choice({ rows }));
+    expect(reachesChat(entries)).toBe(false);
+    expect(reachesChat(entries, { restated: true })).toBe(true);
   });
 });

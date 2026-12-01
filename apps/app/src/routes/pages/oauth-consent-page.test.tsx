@@ -418,7 +418,7 @@ describe("replacing duplicate connections on the consent screen", () => {
     expect(boxes).toHaveLength(2);
     expect(boxes[0].getAttribute("aria-checked")).toBe("false");
     expect(boxes[1].getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText(/Last used just now\./)).toBeTruthy();
+    expect(screen.getByText(/Last used a moment ago\./)).toBeTruthy();
     expect(screen.getAllByText(/^Connected .*In Studio\.$/)).toHaveLength(2);
   });
 
@@ -544,6 +544,36 @@ describe("binding the connection to my D.I. (ANW-3)", () => {
     await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
     expect(sent().workspaces[0].diId).toBe("di-1");
     expect(anw.isEnabled).toHaveBeenCalledWith("w1");
+  });
+
+  it("keeps a paused workspace acting as my D.I. when Allow restates it", async () => {
+    mocks.workspace.list.mockResolvedValue(owned(["w1", "Studio"], ["w4", "Paused", "off"]));
+    mocks.workspace.readOAuthRequest.mockResolvedValue(
+      request([], {
+        connection: {
+          id: "row-1",
+          connectionId: "conn-1",
+          workspaceId: "w1",
+          name: "Claude",
+          scopes: { tasks: "edit" },
+          expiresAt: null,
+          includePrivateChat: true,
+          workspaces: [
+            { workspaceId: "w1", scopes: { tasks: "edit" }, diId: "di-1" },
+            { workspaceId: "w4", scopes: { tasks: "edit", chat: "view" }, diId: "di-1" },
+          ],
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<OAuthConsentPage />);
+    await screen.findByRole("radio", { name: "D.I. Mike" });
+    await waitFor(() => expect(anw.isEnabled).toHaveBeenCalledWith("w4"));
+    await user.click(await allow());
+    await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+    expect(sent().workspaces.map((w: { diId: string | null }) => w.diId)).toEqual(["di-1", "di-1"]);
+    // Only the paused workspace reads Chat: its private-channels setting stays.
+    expect(sent().includePrivateChat).toBe(true);
   });
 
   it("acts as me when I choose Me: no binding is sent", async () => {

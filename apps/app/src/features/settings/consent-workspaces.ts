@@ -338,9 +338,15 @@ export function allowBlocker(input: {
   return null;
 }
 
-/** Whether any entry lets the app read Chat: only then does the private-channels choice matter. */
-export function reachesChat(entries: readonly GrantEntry[]): boolean {
-  return entries.some((e) => !e.restated && e.scopes.chat !== "none");
+/**
+ * Whether a chosen entry lets the app read Chat: only then does the screen ask
+ * about private channels. With `restated`, paused ones count too (what Allow sends).
+ */
+export function reachesChat(
+  entries: readonly GrantEntry[],
+  include: { restated?: boolean } = {},
+): boolean {
+  return entries.some((e) => (include.restated || !e.restated) && e.scopes.chat !== "none");
 }
 
 /** What the returning app reaches, as `reachedFor` needs it. */
