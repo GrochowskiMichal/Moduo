@@ -9,6 +9,8 @@
   - `research/platforms-and-competitors.md`: WidgetKit, Android, Things, Todoist, Fantastical, Notion, Linear, Sunsama, Akiflow, Amie, Raycast, Itsycal and Windows, with sources.
   - Prototype: `prototypes/round-1-sizes.html`, published at https://claude.ai/artifact/SQNYrU9nURcuSYKbwbsSuy (keys 1–4 window, V variant, N native outlines).
   - Prototype: `prototypes/expanded-widgets.html`, published at https://claude.ai/artifact/DmvPiQRNg4yBPaCT8VWsm6: the grow animation, H21 (b) clicks, H22's three box options, H23 (b) for Focus, Waiting on, Northwind and Clock, and H24's two options with the resting-tile preview.
+  - `research/visual-language.md`: the research pass's inspiration notes (step 1, 2026-12-01). It says which references were seen and which come from prior knowledge; the axes a direction chooses; and the rules every direction keeps.
+  - Prototype: `prototypes/visual-directions.html`, published at https://claude.ai/artifact/JsZX7Qwz9hiSLXhAyL2Gmx (step 2). Three directions (Instrument, Paper, Glance) on one true-size Home, plus stress tests and faces. Switches for Dark, Black and Light surfaces, hidden title rows, monochrome, and "beyond today's rules" for faces.
   - `round-2-catalogue.md`: 51 widget ideas (W01–W51) and the audit of the 20 shipped widgets. Built into `prototypes/round-2-catalogue.html` (published at https://claude.ai/artifact/HwZUjTsKAkfvC65SB7dPuL), which shows the wave-1 sketches, the catalogue with filters, the H7 page-name demo, the H4 scrolling demo and the audit.
 - **What this plan owns** in the Moduo mini-projects hub:
   - widget renderers;
@@ -21,7 +23,7 @@
   - #6 owns theme tokens;
   - #3 onboarding seeds the first page.
 - **Next:**
-  1. The research pass (§7): inspiration, three directions, then the widget kit decisions.
+  1. Maciej answers H30–H34 from the directions prototype (§7, "Research pass: calls"). Then step 3: the widget kit rules as calls.
   2. Round 3: every widget at every size it supports, as prototype frames: wave 1, the H11 rows and the 20 shipped widgets redrawn. Each comes with its states (empty, loading, stale, error, read-only, offline), the title row, config and the gallery.
   3. The spec.
 - **The history this builds on:**
@@ -636,6 +638,44 @@ He asked whether research is needed for Home to be beautiful. The agent's answer
    Each reference is tagged with what it does well: numbers, density, the title row, how it shows states, faces.
 2. **Directions.** Three distinct visual languages for widgets, each applied to the same Home page of about 8 widgets (Focus, Today, Hub, Waiting on, Clock, Weather, Countdown, Shortcuts) at real sizes. Ambient faces are part of each. He picks one or mixes.
 3. **Decisions.** The chosen language becomes the widget kit rules as numbered calls: the type scale for numbers, the row anatomy, the title row, the states, the faces and the motion. Round 3 then draws every widget at every size inside those rules.
+
+### Research pass: calls (sent 2026-12-01)
+
+Step 1 is `research/visual-language.md`. Step 2 is `prototypes/visual-directions.html`: the same eight widgets and the same data, drawn three ways.
+- **Instrument:** structure carries hierarchy. Hairline frames, tiny labels, ledger rows, tabular columns.
+- **Paper:** words carry hierarchy. Soft borderless cards, sentence-case titles, two-line rows.
+- **Glance:** numbers carry hierarchy. No card, no title row, one huge light number per widget.
+
+All three keep today's rules: one font, the accent only on its R5 uses, no blur or glow, tokens only. Anything beyond those rules is behind the faces-only "beyond today's rules" switch.
+
+**H33 ★ Which direction.** Pick one, or mix by naming the axis you want from each.
+**Recommendation:** Paper as the base, with Instrument's ledger rows for dense lists (Focus at 4×2, Inbox, Team) and Glance's numbers for the ambient faces.
+- Paper is the calmest at Home's scale.
+- Glance loses the grid without a surface once eight widgets sit side by side.
+
+**H30 Faces may use their own numerals.**
+- (a) Geist only (R9).
+- (b) Faces may also use families the font picker already bundles (Fraunces, Geist Mono), as a face setting. Content never does.
+
+**Recommendation: (b).**
+
+**H31 Faces may move continuously.**
+- (a) Faces change once a minute (decision 53).
+- (b) A sweeping second hand as a face setting, off by default, never under reduced motion.
+
+**Recommendation: (b), off by default.**
+
+**H32 Colour in ambient faces.**
+- (a) Greys only, with the accent on "now".
+- (b) A quiet day, dusk and night hue on sky faces only, dropped in monochrome.
+
+**Recommendation: (b).** The hue carries meaning: the light outside.
+
+**H34 Clock gains 2×2** (settles the H28 question).
+- (a) Yes: dial, stacked numerals, four zones.
+- (b) It stays 1×1 and 2×1.
+
+**Recommendation: (a).** Weather's faces fit 2×1, so it stays 1×1 and 2×1.
 
 ## 8. Expanded widgets (Maciej's idea, 2026-11-29)
 
