@@ -70,7 +70,7 @@ describe("parity scenes", () => {
   });
 
   it("every scene names its regions", () => {
-    expect([...REGIONS]).toEqual(["topbar", "rail", "centre", "detail", "bottombar"]);
+    expect([...REGIONS]).toEqual(["topbar", "rail", "centre", "detail", "bottombar", "header"]);
     expect(file.regions).toEqual([...REGIONS]);
     for (const scene of file.scenes) {
       expect(scene.regions.length).toBeGreaterThan(0);

@@ -329,6 +329,8 @@ fn save_as_template_from_the_detail_header(cx: &mut TestAppContext) {
     pick(cx, h, &frame, "p1");
     frame.update(cx, |f, cx| f.select(Some("t1".into()), cx));
     act(cx, h, |_, _| {});
+    // NV-11: it lives in the title row's ⋯, as in React.
+    click(cx, h, "detail-more");
     click(cx, h, "detail-save-template");
     assert!(shown(cx, h, "template-save"), "the dialog opens");
     click(cx, h, "template-save");

@@ -402,6 +402,7 @@ pub fn run() {
         // OTA UI bundles (SF-3): overriding Tauri's own `tauri` scheme keeps the
         // `tauri://localhost` origin (and its storage); see bundle/mod.rs.
         .manage(bundle::host::BundleHost::default())
+        .manage(commands::di_runner::DiRunnerState::default())
         .register_asynchronous_uri_scheme_protocol("tauri", bundle::host::protocol)
         .menu(build_app_menu)
         // ⌘Q (and the Apple-menu Quit) fire our custom Quit item here, NOT the predefined
@@ -482,6 +483,16 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::bundle::bundle_ack,
+            commands::di_runner::di_runner_check,
+            commands::di_runner::di_runner_device,
+            commands::di_runner::di_runner_set_key,
+            commands::di_runner::di_runner_has_key,
+            commands::di_runner::di_runner_forget_key,
+            commands::di_runner::di_runner_start,
+            commands::di_runner::di_runner_stop,
+            commands::di_runner::di_runner_pick_folder,
+            commands::di_runner::di_runner_folder,
+            commands::di_runner::di_runner_clear_folder,
             commands::bundle::bundle_check,
             commands::bundle::bundle_apply,
             commands::auth::auth_set_cloud_session,
@@ -496,6 +507,8 @@ pub fn run() {
             commands::mail_compose::mail_queue_send,
             commands::mail_compose::mail_undo_send,
             commands::mail_compose::mail_list_outbox,
+            commands::mail_compose::mail_resend_unconfirmed,
+            commands::mail_compose::mail_discard_unconfirmed,
             commands::mail_compose::mail_size_limit,
             commands::mail_compose::mail_correspondents,
             commands::mail_compose::mail_storage_stats,
@@ -572,6 +585,7 @@ pub fn run() {
             commands::calendar::calendar_google_publish_booking_token,
             commands::calendar::calendar_outlook_oauth_start,
             commands::calendar::calendar_outlook_events_sync,
+            commands::calendar::calendar_outlook_changes_sync,
             commands::caldav::calendar_caldav_discover,
             commands::caldav::calendar_caldav_save_credentials,
             commands::caldav::calendar_caldav_delete_credentials,
@@ -610,6 +624,10 @@ pub fn run() {
                 tauri::RunEvent::Exit => {
                     if let Some(host) = app.try_state::<mail::host::MailHost>() {
                         host.stop();
+                    }
+                    // ANW-16: no Claude Code run outlives the app, nor its runner key on disk.
+                    if let Some(runner) = app.try_state::<commands::di_runner::DiRunnerState>() {
+                        runner.kill_all();
                     }
                 }
                 // The Dock icon brings a hidden window back (TV-D12).

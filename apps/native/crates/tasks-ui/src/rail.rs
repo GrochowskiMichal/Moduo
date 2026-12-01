@@ -106,7 +106,8 @@ impl RailModel {
     }
 }
 
-fn hue(color: LabelColor) -> AvatarHue {
+/// A stored label colour as the hue the primitives draw.
+pub(crate) fn label_hue(color: LabelColor) -> AvatarHue {
     match color {
         LabelColor::Blue => AvatarHue::Blue,
         LabelColor::Green => AvatarHue::Green,
@@ -186,7 +187,7 @@ fn project_row(p: &RailProject, selection: &str, level: u8, on_pick: &OnPick) ->
     let pick = on_pick.clone();
     let id = p.id.clone();
     let mut row = NavRow::new(SharedString::from(format!("rail-{}", p.id)), p.name.clone())
-        .icon(NavRowDot::new(hue(p.color)))
+        .icon(NavRowDot::new(label_hue(p.color)))
         .current(selection == p.id)
         .level(level)
         .on_select(move |w, cx| pick(&id, w, cx));

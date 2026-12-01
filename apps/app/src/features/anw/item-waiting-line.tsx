@@ -36,25 +36,15 @@ export function openProposalMessage(p: Pick<ItemProposal, "channelId" | "message
 
 type Read = { key: string; list: ItemProposal[]; detail: AnwProposal | null };
 
-export function ItemWaitingLine({
-  workspaceId,
-  entityType,
-  entityId,
-  runtime,
-  watch,
-  className,
-}: {
-  workspaceId: string;
-  entityType: "task" | "event";
-  entityId: string;
-  runtime: Reader;
-  /** The live signal (`useProposalWatch`); without it the line reads once. */
-  watch?: ProposalWatch;
-  className?: string;
-}) {
-  const { enabled } = useAnw();
-  const members = useContext(WorkspaceContext)?.members;
-  const anw = runtime?.anw;
+/** Reads the item's waiting proposals (and the first one's detail), tagged with the item. */
+function useItemProposals(
+  enabled: boolean,
+  anw: NonNullable<Reader>["anw"],
+  workspaceId: string,
+  entityType: "task" | "event",
+  entityId: string,
+  watch: ProposalWatch | undefined,
+): Read | null {
   // Tagged with the item it was read for, so another item never shows it.
   const [read, setRead] = useState<Read | null>(null);
   const key = `${workspaceId}:${entityType}:${entityId}`;
@@ -91,16 +81,19 @@ export function ItemWaitingLine({
     };
   }, [enabled, anw, workspaceId, entityType, entityId, key, watch]);
 
-  if (!enabled || !read || read.key !== key) return null;
-  const first = read.list[0];
-  if (!first) return null;
-  const more = read.list.length - 1;
-  const detail = read.detail?.id === first.id ? read.detail : null;
-  const nameOf = (id: string) => {
-    const m = members?.find((x) => x.userId === id);
-    return m ? m.displayName?.trim() || "Member" : null;
-  };
-  const line = (
+  return enabled && read?.key === key ? read : null;
+}
+
+function WaitingButton({
+  first,
+  more,
+  className,
+}: {
+  first: ItemProposal;
+  more: number;
+  className?: string;
+}) {
+  return (
     <button
       type="button"
       data-slot="item-waiting-line"
@@ -108,7 +101,7 @@ export function ItemWaitingLine({
       className={cn(
         "flex min-w-0 items-center gap-1.5 self-start rounded-sm text-sm text-muted-foreground",
         "hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        detail ? undefined : className,
+        className,
       )}
     >
       <MessageSquareDashed className="size-icon-xs shrink-0" aria-hidden />
@@ -119,12 +112,30 @@ export function ItemWaitingLine({
       <span className="shrink-0 text-subtle-foreground">· Open</span>
     </button>
   );
-  // A delete changes no field: say what it does (decision 14 keeps it out of the message).
-  const deletes = detail?.opName.endsWith("_delete") ?? false;
-  if (!detail || (detail.changes.length === 0 && !deletes && !detail.reason)) return line;
+}
+
+/** What a delete does (decision 14 keeps it out of the message): it changes no field. */
+function deleteLabel(opName: string, entityType: "task" | "event"): string {
+  if (opName.includes("occurrence")) return "Deletes this occurrence";
+  return `Deletes this ${entityType === "event" ? "event" : "task"}`;
+}
+
+function WaitingDetail({
+  detail,
+  deletes,
+  entityType,
+}: {
+  detail: AnwProposal;
+  deletes: boolean;
+  entityType: "task" | "event";
+}) {
+  const members = useContext(WorkspaceContext)?.members;
+  const nameOf = (id: string) => {
+    const m = members?.find((x) => x.userId === id);
+    return m ? m.displayName?.trim() || "Member" : null;
+  };
   return (
-    <div data-slot="item-waiting" className={cn("flex min-w-0 flex-col gap-1", className)}>
-      {line}
+    <>
       {detail.reason ? (
         <p className="pl-5 text-xs break-words text-muted-foreground">
           <span className="text-subtle-foreground">Why: </span>
@@ -132,11 +143,7 @@ export function ItemWaitingLine({
         </p>
       ) : null}
       {deletes ? (
-        <p className="pl-5 text-xs text-foreground">
-          {detail.opName.includes("occurrence")
-            ? "Deletes this occurrence"
-            : `Deletes this ${entityType === "event" ? "event" : "task"}`}
-        </p>
+        <p className="pl-5 text-xs text-foreground">{deleteLabel(detail.opName, entityType)}</p>
       ) : null}
       <ProposalChanges
         className="pl-5 text-xs"
@@ -146,6 +153,43 @@ export function ItemWaitingLine({
           hasBefore: detail.entityId !== null,
         }))}
       />
+    </>
+  );
+}
+
+function hasDetailToShow(detail: AnwProposal, deletes: boolean): boolean {
+  return detail.changes.length > 0 || deletes || Boolean(detail.reason);
+}
+
+export function ItemWaitingLine({
+  workspaceId,
+  entityType,
+  entityId,
+  runtime,
+  watch,
+  className,
+}: {
+  workspaceId: string;
+  entityType: "task" | "event";
+  entityId: string;
+  runtime: Reader;
+  /** The live signal (`useProposalWatch`); without it the line reads once. */
+  watch?: ProposalWatch;
+  className?: string;
+}) {
+  const { enabled } = useAnw();
+  const read = useItemProposals(enabled, runtime?.anw, workspaceId, entityType, entityId, watch);
+  const first = read?.list[0];
+  if (!read || !first) return null;
+  const more = read.list.length - 1;
+  const detail = read.detail?.id === first.id ? read.detail : null;
+  const deletes = detail?.opName.endsWith("_delete") ?? false;
+  if (!detail || !hasDetailToShow(detail, deletes))
+    return <WaitingButton first={first} more={more} className={className} />;
+  return (
+    <div data-slot="item-waiting" className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <WaitingButton first={first} more={more} />
+      <WaitingDetail detail={detail} deletes={deletes} entityType={entityType} />
     </div>
   );
 }

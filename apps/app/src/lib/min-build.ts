@@ -101,8 +101,14 @@ export function useMinBuild(): MinBuildState {
  * this file hasn't classified.
  */
 export const READ_RPCS: ReadonlySet<string> = new Set([
+  // ANW-12: the Board widget's groups (Home).
+  "anw_board",
+  // ANW-18: a D.I.'s cloud fallback status (Settings → Delegated identity).
+  "anw_cloud_trigger_status",
   // ANW-2: the workspace's D.I.s (Settings → Delegated identity).
   "anw_dis",
+  // ANW-14: your own D.I.s and what they hold (Settings → Export).
+  "anw_export",
   // ANW-9: an item's pending proposals and one proposal's before → after (the task panel's line).
   "anw_item_proposals",
   "anw_calendar_proposals",

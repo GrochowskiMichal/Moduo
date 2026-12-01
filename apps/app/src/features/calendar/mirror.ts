@@ -10,8 +10,9 @@
 // east of UTC. We resolve it to LOCAL midnight so the grid's local-day math
 // lands it on the right column.
 
-import type { CalendarAttendee, CalendarMirrorEventInput } from "./events";
-import { googleConferenceUrl, graphConferenceUrl } from "./meeting-link";
+// Extensions and no app aliases: the server-side sync loads this file under Deno.
+import { googleConferenceUrl, graphConferenceUrl } from "./meeting-link.ts";
+import type { CalendarAttendee, CalendarMirrorEventInput } from "./mirror-input.ts";
 
 /** Loosely-typed provider JSON — we read only the fields we normalize. */
 export type RawProviderEvent = Record<string, unknown>;
@@ -295,15 +296,111 @@ export function mapProviderEvents(
   return out;
 }
 
+// ── what a sync may tombstone (macro-calendar-change-feed) ─────────────────────
+// After Macro's Google sync: a deletion is either one the provider reports (a
+// change feed's `removed`: Google status=cancelled, Graph @removed read back as
+// gone) or one inferred from absence, and only a full snapshot may infer one, only
+// inside the range it enumerated. A sync once diffed every loaded event (−12/+24
+// months) against a −30/+120-day fetch, so an event outside the fetch or one the
+// mapper couldn't read was tombstoned, and calendar_events_booking_follow read a
+// tombstoned future booking as a host cancel and emailed its guests.
+/** Where absence may be read as deletion; `calendarId` null = the whole account. */
+export type SnapshotScope = {
+  calendarId: string | null;
+  seriesId?: string;
+  timeMin: string;
+  timeMax: string;
+};
+
+/** What a deletion diff never touches: ids still at the provider, and repeats not read whole. */
+export type MirrorKeep = { ids: Set<string>; series: Set<string> };
+
+/** A mirrored event, as much as the diff reads. */
+export type MirroredRef = {
+  externalEventId: string | null;
+  calendarId: string;
+  startsAt: string;
+  endsAt: string;
+  externalSeriesId?: string | null;
+};
+
+function overlaps(event: MirroredRef, scope: SnapshotScope): boolean {
+  const start = Date.parse(event.startsAt);
+  const end = Date.parse(event.endsAt);
+  // Times it can't read: never inferred gone.
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+  return start < Date.parse(scope.timeMax) && Math.max(end, start + 1) > Date.parse(scope.timeMin);
+}
+
+function inScope(event: MirroredRef, scope: SnapshotScope): boolean {
+  if (scope.calendarId !== null && event.calendarId !== scope.calendarId) return false;
+  if (scope.seriesId !== undefined && event.externalSeriesId !== scope.seriesId) return false;
+  return overlaps(event, scope);
+}
+
+function kept(id: string, keep: MirrorKeep): boolean {
+  if (keep.ids.has(id)) return true;
+  const sep = id.indexOf("::");
+  return sep > 0 && keep.series.has(id.slice(0, sep));
+}
+
 /**
- * The external ids that were mirrored before but the provider no longer returns
- * (a full-sync diff) — the op tombstones these. Cancelled events already carry
- * status='cancelled' via the mapper, so this is only for vanished events.
+ * The external ids to tombstone: what the provider says is gone (a repeat's id
+ * takes its mirrored instances with it), plus mirrored events inside a snapshot
+ * scope that the snapshot didn't carry and `keep` doesn't hold. An id the
+ * answer still carries is never tombstoned (an event moved between calendars).
  */
-export function deletedExternalIds(
-  previouslyMirrored: string[],
-  stillPresent: Iterable<string>,
-): string[] {
-  const present = new Set(stillPresent);
-  return previouslyMirrored.filter((id) => !present.has(id));
+export function deletedExternalIds(input: {
+  mirrored: MirroredRef[];
+  present: CalendarMirrorEventInput[];
+  /** Gone at the provider, per calendar (Google reuses an id across a login's calendars). */
+  removed: { calendarId: string; id: string }[];
+  scopes: SnapshotScope[];
+  keep: MirrorKeep;
+}): string[] {
+  const present = new Set(input.present.map((e) => e.externalEventId));
+  const removed = new Set(input.removed.map((r) => JSON.stringify([r.calendarId, r.id])));
+  const isRemoved = (calendarId: string, id: string | null | undefined) =>
+    Boolean(id) && removed.has(JSON.stringify([calendarId, id]));
+  const out = new Set<string>();
+  for (const event of input.mirrored) {
+    const id = event.externalEventId;
+    if (!id || present.has(id)) continue;
+    if (isRemoved(event.calendarId, id) || isRemoved(event.calendarId, event.externalSeriesId)) {
+      out.add(id);
+      continue;
+    }
+    if (kept(id, input.keep)) continue;
+    if (input.scopes.some((scope) => inScope(event, scope))) out.add(id);
+  }
+  return [...out];
+}
+
+/**
+ * The removals the loaded list doesn't hold (past its window or cap): the cursor
+ * moves past them, so they go to calendar_op_mirror_removals, which matches each
+ * on its own calendar (the external id, or the repeat's instances).
+ */
+export function unloadedRemovals(input: {
+  mirrored: MirroredRef[];
+  present: CalendarMirrorEventInput[];
+  removed: { calendarId: string; id: string }[];
+}): { calendarId: string; id: string }[] {
+  const loaded = new Set(input.mirrored.flatMap((e) => [e.externalEventId, e.externalSeriesId]));
+  const present = new Set(input.present.map((e) => e.externalEventId));
+  return input.removed.filter((r) => !loaded.has(r.id) && !present.has(r.id));
+}
+
+/** The ids of provider events the mapper couldn't read: never inferred gone. */
+export function unreadableIds(
+  raws: RawProviderEvent[],
+  mapped: CalendarMirrorEventInput[],
+): Set<string> {
+  const read = new Set(mapped.map((e) => e.externalEventId));
+  const out = new Set<string>();
+  for (const raw of raws) {
+    const id = str(raw.id);
+    if (id && !read.has(id)) out.add(id);
+  }
+  return out;
 }

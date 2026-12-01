@@ -2,6 +2,8 @@ pub mod auth;
 pub mod bundle;
 pub mod caldav;
 pub mod calendar;
+pub mod calendar_feed;
+pub mod di_runner;
 pub mod local_store;
 pub mod mail_accounts;
 pub mod mail_compose;

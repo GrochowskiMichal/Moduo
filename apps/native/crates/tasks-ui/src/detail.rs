@@ -17,6 +17,7 @@ use std::sync::Arc;
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatusCategory};
 use moduo_tasks_core::estimate_of;
+use moduo_tasks_core::statuses::StatusTarget;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::findable;
@@ -25,21 +26,13 @@ use moduo_ui::gpui::{
 };
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
-    DetailTitle, DropdownMenu, EmptyState, MenuModel, PropertyRow, TextField,
+    CompleteToggle, DetailTitle, DetailTitleSize, DropdownMenu, EmptyState, MenuModel, TextField,
 };
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
-use crate::date_pickers::{
-    add_session_menu, due_menu, due_time_menu, estimate_menu, is_paused, reminder_label,
-    reminder_menu, schedule_menu, session_menu,
-};
 use crate::edit::{OnEdit, TaskEdit};
-use crate::pickers::{
-    assignee_menu, energy_menu, priority_menu, project_menu, section_menu, shown_status,
-    status_menu, tag_menu, team_menu,
-};
-use crate::words::{due_label, format_short_date, Clock};
+use crate::words::{format_short_date, Clock};
 
 /// The optional rows, in panel order, and their names.
 pub const OPTIONAL_PROPERTIES: [(&str, &str); 6] = [
@@ -58,6 +51,9 @@ pub type OnFeedRequest = Rc<dyn Fn(String, crate::feed::FeedReason, &mut App)>;
 mod extras;
 #[path = "detail_fields.rs"]
 mod fields;
+#[path = "detail_props.rs"]
+mod props;
+pub use props::TimeSlot;
 
 pub struct TaskDetail {
     snapshot: Arc<Snapshot>,
@@ -88,6 +84,12 @@ pub struct TaskDetail {
     /// With no task open: the project panel (NT-35).
     project_view: Option<moduo_ui::gpui::AnyView>,
     extras: extras::Extras,
+    /// NV-11: the title row's asks, the workspace's task key, the host's Tracked row and the
+    /// quiet line's measured width (0 unmeasured, infinite once "+N" is pressed).
+    on_header: Option<crate::detail_header::OnHeader>,
+    task_key: Option<String>,
+    time_slot: Option<props::TimeSlot>,
+    add_line_w: Rc<std::cell::Cell<f32>>,
 }
 
 impl TaskDetail {
@@ -112,6 +114,10 @@ impl TaskDetail {
             selection: Vec::new(),
             project_view: None,
             extras: Default::default(),
+            on_header: None,
+            task_key: None,
+            time_slot: None,
+            add_line_w: Rc::default(),
         }
     }
 
@@ -143,6 +149,7 @@ impl TaskDetail {
         if id != self.task_id {
             self.task_id = id;
             self.desc_expanded = false;
+            self.add_line_w.set(0.0);
             self.desc_editing = None;
             self.feed_opened.clear();
             self.editing_comment = None;
@@ -239,11 +246,51 @@ fn energy_word(e: EnergyLevel) -> &'static str {
     }
 }
 
-fn value_text(id: &str, label: String, shown: String, cx: &App) -> AnyElement {
-    labelled(id.to_string(), label)
-        .text_color(theme::color(cx, Token::Foreground))
-        .child(shown)
-        .into_any_element()
+/// A property's value (`PropertyValue`): a quiet control pulled out by its own padding, so its
+/// text sits on the value column; its icon in the 14 px slot, muted; a missing value muted too.
+fn value_text(
+    id: &str,
+    label: String,
+    lead: Option<AnyElement>,
+    shown: String,
+    cx: &App,
+) -> AnyElement {
+    let empty = matches!(
+        shown.as_str(),
+        "Add time" | "No date" | "None" | "Add reminder" | "Team" | "Unassigned"
+    );
+    let hover = theme::color(cx, Token::StateHover);
+    moduo_ui::text::font(
+        findable(
+            div()
+                .id(SharedString::from(id.to_string()))
+                .aria_label(SharedString::from(label)),
+        ),
+        moduo_ui::text::Family::Sans,
+        Token::TextBase,
+        Token::FontWeightRegular,
+        cx,
+    )
+    .flex()
+    .items_center()
+    .gap(sp(2.))
+    .min_h(theme::px(cx, Token::CtrlHSm))
+    .ml(-sp(1.5))
+    .px(sp(1.5))
+    .py(sp(0.5))
+    .rounded(theme::px(cx, Token::RadiusMd))
+    .hover(move |s| s.bg(hover))
+    .text_color(theme::color(
+        cx,
+        if empty {
+            Token::MutedForeground
+        } else {
+            Token::Foreground
+        },
+    ))
+    .children(lead)
+    .child(shown)
+    .into_any_element()
 }
 
 /// A value that opens its menu when the person may edit, a plain value otherwise.
@@ -255,7 +302,7 @@ fn picker(
     model: impl Fn() -> MenuModel + 'static,
     cx: &App,
 ) -> AnyElement {
-    let value = value_text(id, label, shown, cx);
+    let value = value_text(id, label, None, shown, cx);
     if !editable {
         return value;
     }
@@ -344,7 +391,7 @@ impl TaskDetail {
     fn panel(&mut self, t: &Task, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let on = self.edits(cx);
         let editable = self.can_edit;
-        let (mut repeat, relations) = (
+        let (repeat, relations) = (
             Some(self.repeat_value(t, editable, cx)),
             self.relations_section(t, cx),
         );
@@ -362,376 +409,8 @@ impl TaskDetail {
             })
         };
         let tag_field = self.tag_field.as_ref().map(|(f, _)| f.clone());
-        let snap = self.snapshot.clone();
-        let task = t.clone();
-        let menu = |f: fn(&Task, &Snapshot, &OnEdit) -> MenuModel| {
-            let (t, s, on) = (task.clone(), snap.clone(), on.clone());
-            move || f(&t, &s, &on)
-        };
-        let clock = self.clock.clone();
-        let dmenu = |f: fn(&Task, &Clock, &OnEdit) -> MenuModel| {
-            let (t, c, on) = (task.clone(), clock.clone(), on.clone());
-            move || f(&t, &c, &on)
-        };
+        let (crumbs, props) = self.top_parts(t, &on, editable, repeat, tag_field, cx);
         let s = &self.snapshot;
-        let bucket = s
-            .buckets
-            .iter()
-            .chain(s.archived_buckets.iter())
-            .find(|b| b.id == t.bucket_id);
-        let project = bucket.map_or_else(
-            || "Private project".to_string(),
-            |b| {
-                if b.is_system {
-                    "Inbox".to_string()
-                } else {
-                    b.name.clone()
-                }
-            },
-        );
-        let has_sections = s.sections.iter().any(|x| x.project_id == t.bucket_id);
-        let section = t
-            .section_id
-            .clone()
-            .flatten()
-            .and_then(|id| {
-                s.sections
-                    .iter()
-                    .find(|x| x.id == id)
-                    .map(|x| x.name.clone())
-            })
-            .unwrap_or_else(|| "No section".into());
-        let muted = theme::color(cx, Token::MutedForeground);
-        let mut crumbs = div()
-            .flex()
-            .items_center()
-            .gap(sp(1.))
-            .text_color(muted)
-            .child(picker(
-                "detail-project",
-                format!("Project: {project}"),
-                project.clone(),
-                editable,
-                menu(project_menu),
-                cx,
-            ));
-        if has_sections {
-            crumbs = crumbs.child("›").child(picker(
-                "detail-section",
-                format!("Section: {section}"),
-                section,
-                editable,
-                menu(section_menu),
-                cx,
-            ));
-        }
-        if let Some(parent) = t
-            .parent_id
-            .as_deref()
-            .and_then(|p| s.tasks.iter().find(|x| x.id == p))
-        {
-            let title = if parent.title.is_empty() {
-                "Untitled".to_string()
-            } else {
-                parent.title.clone()
-            };
-            crumbs = crumbs
-                .child("›")
-                .child(labelled("detail-parent", format!("Parent: {title}")).child(title));
-        }
-
-        let (_, status_name) = shown_status(t, s);
-        let assignee = match t.assignee_id.as_deref() {
-            None => "Unassigned".to_string(),
-            Some(a) if a == s.user_id => "You".to_string(),
-            Some(_) => "A member".to_string(),
-        };
-        let mut rows: Vec<AnyElement> = vec![
-            PropertyRow::new("Status")
-                .child(picker(
-                    "detail-status",
-                    format!("Status: {status_name}"),
-                    status_name.clone(),
-                    editable,
-                    menu(status_menu),
-                    cx,
-                ))
-                .into_any_element(),
-            PropertyRow::new("Assignee")
-                .child(picker(
-                    "detail-assignee",
-                    format!("Assignee: {assignee}"),
-                    assignee.clone(),
-                    editable,
-                    menu(assignee_menu),
-                    cx,
-                ))
-                .children((!s.teams.is_empty()).then(|| {
-                    let team =
-                        t.team_id.clone().flatten().and_then(|id| {
-                            s.teams.iter().find(|x| x.id == id).map(|x| x.name.clone())
-                        });
-                    let label = team
-                        .as_ref()
-                        .map_or("Route to a team".to_string(), |n| format!("Team: {n}"));
-                    picker(
-                        "detail-team",
-                        label,
-                        team.unwrap_or_else(|| "Team".into()),
-                        editable,
-                        menu(team_menu),
-                        cx,
-                    )
-                }))
-                .into_any_element(),
-            PropertyRow::new("Priority")
-                .child(picker(
-                    "detail-priority",
-                    format!("Priority: {}", level_word(t.priority)),
-                    if t.priority.is_some() {
-                        level_word(t.priority).to_string()
-                    } else {
-                        "None".into()
-                    },
-                    editable,
-                    menu(|t, _, on| priority_menu(t, on)),
-                    cx,
-                ))
-                .into_any_element(),
-            {
-                let due = due_label(t, &self.clock);
-                let time = t.due_time.clone();
-                PropertyRow::new("Due")
-                    .child(picker(
-                        "detail-due",
-                        format!("Due: {}", due.clone().unwrap_or_else(|| "none".into())),
-                        due.clone().unwrap_or_else(|| "No date".into()),
-                        editable,
-                        dmenu(due_menu),
-                        cx,
-                    ))
-                    .child({
-                        picker(
-                            "detail-due-time",
-                            format!(
-                                "Due time: {}",
-                                time.clone().unwrap_or_else(|| "none".into())
-                            ),
-                            time.clone().unwrap_or_else(|| "Add time".into()),
-                            editable,
-                            dmenu(due_time_menu),
-                            cx,
-                        )
-                    })
-                    .into_any_element()
-            },
-        ];
-        let set = set_properties(t, s);
-        let sessions: Vec<_> = s
-            .sessions
-            .iter()
-            .filter(|x| x.task_id == t.id)
-            .cloned()
-            .collect();
-        if let Some(e) = t.energy_level {
-            rows.push(
-                PropertyRow::new("Energy")
-                    .child(picker(
-                        "detail-energy",
-                        format!("Energy: {}", energy_word(e)),
-                        energy_word(e).into(),
-                        editable,
-                        menu(|t, _, on| energy_menu(t, on)),
-                        cx,
-                    ))
-                    .into_any_element(),
-            );
-        }
-        if set.contains(&"scheduled") {
-            let when = t
-                .scheduled_at
-                .as_deref()
-                .map(|at| format_short_date(at, &self.clock));
-            rows.push(
-                PropertyRow::new("Scheduled")
-                    .child(picker(
-                        "detail-scheduled",
-                        format!("Scheduled: {}", when.clone().unwrap_or_default()),
-                        when.unwrap_or_default(),
-                        editable,
-                        dmenu(schedule_menu),
-                        cx,
-                    ))
-                    .children(sessions.iter().map(|ss| {
-                        let when = format_short_date(&ss.starts_at, &self.clock);
-                        let value =
-                            labelled(format!("session-{}", ss.id), format!("Session: {when}"))
-                                .text_color(theme::color(cx, Token::Foreground))
-                                .child(when);
-                        if !editable {
-                            return value.into_any_element();
-                        }
-                        let (ss2, on, ck) = (ss.clone(), on.clone(), self.clock.clone());
-                        DropdownMenu::new(format!("session-{}-menu", ss.id), value, move |_, _| {
-                            session_menu(&ss2, &ck, &on)
-                        })
-                        .into_any_element()
-                    }))
-                    .children(editable.then(|| {
-                        let open = dmenu(add_session_menu);
-                        DropdownMenu::new(
-                            "add-session-menu",
-                            labelled("add-session", "Add session")
-                                .text_color(muted)
-                                .child("+ Session"),
-                            move |_, _| open(),
-                        )
-                        .into_any_element()
-                    }))
-                    .into_any_element(),
-            );
-        }
-        if set.contains(&"estimate") {
-            let shown = moduo_tasks_core::estimate_of(t)
-                .map(|m| format!("~{}", crate::words::format_duration(m)))
-                .unwrap_or_else(|| "Tracked".into());
-            rows.push(
-                PropertyRow::new("Estimate")
-                    .child(picker(
-                        "detail-estimate",
-                        format!("Estimate: {shown}"),
-                        shown,
-                        editable,
-                        dmenu(estimate_menu),
-                        cx,
-                    ))
-                    .into_any_element(),
-            );
-        }
-        if set.contains(&"reminder") {
-            let mine: Vec<_> = s
-                .reminders
-                .iter()
-                .filter(|r| r.task_id == t.id && r.user_id == s.user_id)
-                .cloned()
-                .collect();
-            let first = mine.first().map(|r| {
-                format!(
-                    "{}{}",
-                    reminder_label(r, &self.clock),
-                    if is_paused(r) { " · paused" } else { "" }
-                )
-            });
-            let (tt, cc, on2, mine2) = (t.clone(), self.clock.clone(), on.clone(), mine.clone());
-            rows.push(
-                PropertyRow::new("Reminder")
-                    .child(picker(
-                        "detail-reminder",
-                        format!(
-                            "Reminder: {}",
-                            first.clone().unwrap_or_else(|| "add one".into())
-                        ),
-                        first.unwrap_or_else(|| "Add reminder".into()),
-                        // Anyone who can see the task keeps their own reminders (D10-10).
-                        true,
-                        move || reminder_menu(&tt, &mine2, &cc, &on2),
-                        cx,
-                    ))
-                    .into_any_element(),
-            );
-        }
-        {
-            if let (true, Some(r)) = (set.contains(&"repeat"), repeat.take()) {
-                rows.push(PropertyRow::new("Repeat").child(r).into_any_element());
-            }
-        }
-        let tags: Vec<String> = s
-            .tag_links
-            .iter()
-            .filter(|l| l.entity_type == "task" && l.entity_id == t.id)
-            .filter_map(|l| {
-                s.tags
-                    .iter()
-                    .find(|tg| tg.id == l.tag_id)
-                    .map(|tg| tg.name.clone())
-            })
-            .collect();
-        let tags_label = if tags.is_empty() {
-            "Tags: none".to_string()
-        } else {
-            format!("Tags: {}", tags.join(", "))
-        };
-        rows.push(
-            PropertyRow::new("Tags")
-                .child(picker(
-                    "detail-tags",
-                    tags_label,
-                    if tags.is_empty() {
-                        "Add tag".into()
-                    } else {
-                        tags.join(" · ")
-                    },
-                    editable,
-                    menu(tag_menu),
-                    cx,
-                ))
-                .children(tag_field.map(|f| {
-                    div()
-                        .w_full()
-                        .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
-                            cx.stop_propagation()
-                        })
-                        .child(f)
-                }))
-                .into_any_element(),
-        );
-        let quiet: Vec<&str> = OPTIONAL_PROPERTIES
-            .iter()
-            .filter(|(k, _)| !set.contains(k))
-            .map(|(_, n)| *n)
-            .collect();
-        let add_line = (!quiet.is_empty()).then(|| {
-            // Picking a name opens its editor (the row shows once set).
-            let mut line = labelled(
-                "detail-add-property",
-                format!("Add property: {}", quiet.join(" · ")),
-            )
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(sp(1.))
-            .text_color(muted)
-            .child("+");
-            for (n, name) in quiet.iter().enumerate() {
-                if n > 0 {
-                    line = line.child("·");
-                }
-                let open: Option<Box<dyn Fn() -> MenuModel>> = match *name {
-                    "Energy" => Some(Box::new(menu(|t, _, on| energy_menu(t, on)))),
-                    "Scheduled" => Some(Box::new(dmenu(schedule_menu))),
-                    "Estimate" => Some(Box::new(dmenu(estimate_menu))),
-                    "Reminder" => {
-                        let (tt, cc, on2) = (task.clone(), clock.clone(), on.clone());
-                        Some(Box::new(move || reminder_menu(&tt, &[], &cc, &on2)))
-                    }
-                    _ => None,
-                };
-                let key = name.to_lowercase().replace(' ', "-");
-                // A reminder is your own: anyone who can see the task may set one.
-                let allowed = editable || *name == "Reminder";
-                line = match open.filter(|_| allowed) {
-                    Some(open) => line.child(DropdownMenu::new(
-                        format!("add-{key}-menu"),
-                        labelled(format!("add-{key}"), format!("Add {name}"))
-                            .child(name.to_string()),
-                        move |_, _| open(),
-                    )),
-                    None => line.child(name.to_string()),
-                };
-            }
-            line
-        });
-
         let category = t.category();
         let done_line = (category == TaskStatusCategory::Done).then(|| {
             let when = t
@@ -758,51 +437,95 @@ impl TaskDetail {
         } else {
             t.title.clone()
         };
-        findable(div().id("detail-panel"))
-            .size_full()
+        let queued = self
+            .snapshot
+            .queue
+            .iter()
+            .any(|q| q.task_id == t.id && q.user_id == self.snapshot.user_id);
+        let header = crate::detail_header::title_row(&t.id, queued, editable, &self.on_header, cx);
+        let done = category == TaskStatusCategory::Done;
+        let toggle = {
+            let (on, id) = (on.clone(), t.id.clone());
+            let target = if done {
+                TaskStatusCategory::Todo
+            } else {
+                TaskStatusCategory::Done
+            };
+            div().flex_none().mt(sp(2.5)).ml(sp(1.)).child(
+                CompleteToggle::new("detail-complete", done)
+                    .disabled(!editable)
+                    .on_toggle(move |w, cx| {
+                        on(
+                            TaskEdit::Status {
+                                id: id.clone(),
+                                target: StatusTarget::Category(target),
+                            },
+                            w,
+                            cx,
+                        )
+                    }),
+            )
+        };
+        let body = findable(div().id("detail-panel"))
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap(sp(3.))
+            .gap(sp(4.))
             .px(sp(1.))
             .overflow_y_scroll()
-            .child(crumbs)
-            .child(labelled("detail-title", title.clone()).child(DetailTitle::new(title)))
+            .child(
+                div().flex().flex_col().gap(sp(2.)).child(crumbs).child(
+                    div().flex().items_start().gap(sp(3.)).child(toggle).child(
+                        labelled("detail-title", title.clone())
+                            .flex_1()
+                            .min_w_0()
+                            .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
+                    ),
+                ),
+            )
             .children(done_line)
             .children(wontdo_line)
-            .child(div().flex().flex_col().gap(sp(0.5)).children(rows))
-            .children(add_line)
-            .child(match self.desc_editing.as_ref() {
-                Some((field, _, _)) => div()
-                    .w_full()
-                    // A press in the box stays the box's (the pane's own press would blur it).
-                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
-                        cx.stop_propagation()
-                    })
-                    .child(field.clone())
-                    .into_any_element(),
-                None => {
-                    let me = cx.entity().downgrade();
-                    let me2 = me.clone();
-                    crate::detail_description::description_view(
-                        t,
-                        &self.snapshot,
-                        self.desc_expanded,
-                        move |_, cx| {
-                            me.update(cx, |d, cx| {
-                                d.desc_expanded = !d.desc_expanded;
-                                cx.notify();
+            // The text starts under the title's (`task-detail-panel.tsx` :300): past the toggle,
+            // less the description's own inset, and close under the title.
+            .child(
+                div()
+                    .pl(sp(4.))
+                    .mt(-sp(3.))
+                    .child(match self.desc_editing.as_ref() {
+                        Some((field, _, _)) => div()
+                            .w_full()
+                            // A press in the box stays the box's (the pane's own press would blur it).
+                            .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation()
                             })
-                            .ok();
-                        },
-                        editable.then(|| -> crate::detail_description::OnPress {
-                            Box::new(move |w, cx| {
-                                me2.update(cx, |d, cx| d.start_description(w, cx)).ok();
-                            })
-                        }),
-                        cx,
-                    )
-                }
-            })
+                            .child(field.clone())
+                            .into_any_element(),
+                        None => {
+                            let me = cx.entity().downgrade();
+                            let me2 = me.clone();
+                            crate::detail_description::description_view(
+                                t,
+                                &self.snapshot,
+                                self.desc_expanded,
+                                move |_, cx| {
+                                    me.update(cx, |d, cx| {
+                                        d.desc_expanded = !d.desc_expanded;
+                                        cx.notify();
+                                    })
+                                    .ok();
+                                },
+                                editable.then(|| -> crate::detail_description::OnPress {
+                                    Box::new(move |w, cx| {
+                                        me2.update(cx, |d, cx| d.start_description(w, cx)).ok();
+                                    })
+                                }),
+                                cx,
+                            )
+                        }
+                    }),
+            )
+            .child(props)
             .child(crate::feed::feed_view(
                 t,
                 &self.snapshot.user_id,
@@ -832,7 +555,15 @@ impl TaskDetail {
                 subtask_field,
                 cx,
             ))
-            .child(relations)
+            .child(relations);
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap(sp(2.))
+            .child(header)
+            // The panel body's 4 px (`right-panel.tsx`), then the view's own 4.
+            .child(div().flex_1().min_h_0().px(sp(1.)).child(body))
             .into_any_element()
     }
 }

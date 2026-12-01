@@ -1538,82 +1538,96 @@ export class ChatStore {
   private onLive = (event: ChatLiveEvent): void => {
     if (!this.running) return;
     switch (event.type) {
-      case "message": {
-        const row = event.row;
-        const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
-        const changed = this.landRow(row);
-        const counted = isNew && this.countArrival(row);
-        if (changed || counted) this.notify();
-        for (const fn of this.messageListeners) fn(row);
-        return;
-      }
-      case "message-gone": {
-        // Only the id arrives; the device may hold it though memory doesn't.
-        const shown = this.where.has(event.id);
-        this.forgetIds([event.id]);
-        if (shown) this.notify();
-        return;
-      }
+      case "message":
+        return this.liveMessage(event.row, event.insert);
+      case "message-gone":
+        return this.liveMessageGone(event.id);
       case "channel":
         this.channels.set(event.channel.id, event.channel);
-        this.metaDirty = true;
-        this.schedulePersist();
-        this.notify();
-        return;
+        return this.metaChanged();
       case "channel-gone":
         this.forgetConversations([event.id]);
         this.channels.delete(event.id);
         this.notify();
         return;
-      case "member": {
-        const before = this.mine.get(event.member.channelId);
-        // The delete's access stamp on your own row, after this copy forgot the
-        // channel: skipped once (a later restore's stamp, from anywhere, still lands).
-        if (!before && this.deletedHere.delete(event.member.channelId)) return;
-        this.mine.set(event.member.channelId, event.member);
-        this.metaDirty = true;
-        this.schedulePersist();
-        this.notify();
-        // Added somewhere new: the sidebar learns the conversation; who may read what changed.
-        if (!before) {
-          if (!this.channels.has(event.member.channelId))
-            void this.readSidebar().then(() => this.notify());
-          void this.checkAccess();
-        }
-        // Your mark moved (another tab or device): the server recounts.
-        if (before && before.lastReadId !== event.member.lastReadId) this.countsSoon();
-        // The conversation's readers changed (deleted, restored): check access.
-        if (before && (event.member.accessAt ?? null) !== (before.accessAt ?? null))
-          void this.checkAccess();
-        return;
-      }
+      case "member":
+        return this.liveMember(event.member);
       case "member-left":
-        this.mine.delete(event.channelId);
-        this.unread.delete(event.channelId);
-        this.metaDirty = true;
-        this.schedulePersist();
-        this.notify();
-        void this.checkAccess();
-        return;
+        return this.liveMemberLeft(event.channelId);
       case "catchup":
-        // Your rows moved (a message wrote one, Done closed one): the counts
-        // are re-read once a burst settles (CV-6b), and Catch up's list
-        // (`catchup/catchup-store.ts`, CV-11) hears it.
-        this.countsSoon();
-        for (const fn of this.catchupListeners) fn();
-        return;
+        return this.liveCatchup();
       case "joined":
-        for (const fn of this.messageListeners) fn(null);
-        if (this.joinTimer) clearTimeout(this.joinTimer);
-        this.joinTimer = setTimeout(() => {
-          this.joinTimer = null;
-          void this.sync("rejoin");
-        }, this.timing.joinDebounceMs);
-        return;
+        return this.liveJoined();
       case "lost":
         return;
     }
   };
+
+  /** Membership or channel metadata moved: persist it and redraw. */
+  private metaChanged(): void {
+    this.metaDirty = true;
+    this.schedulePersist();
+    this.notify();
+  }
+
+  /** A message row arrived: land it, count it, and tell the message listeners (ANW-9). */
+  private liveMessage(row: ChatMessage, insert: boolean): void {
+    const isNew = insert && !this.where.has(row.id) && !this.outbox.has(row.id);
+    const changed = this.landRow(row);
+    const counted = isNew && this.countArrival(row);
+    if (changed || counted) this.notify();
+    for (const fn of this.messageListeners) fn(row);
+  }
+
+  private liveMessageGone(id: string): void {
+    // Only the id arrives; the device may hold it though memory doesn't.
+    const shown = this.where.has(id);
+    this.forgetIds([id]);
+    if (shown) this.notify();
+  }
+
+  private liveMember(member: ChatMember): void {
+    const before = this.mine.get(member.channelId);
+    // The delete's access stamp on your own row, after this copy forgot the
+    // channel: skipped once (a later restore's stamp, from anywhere, still lands).
+    if (!before && this.deletedHere.delete(member.channelId)) return;
+    this.mine.set(member.channelId, member);
+    this.metaChanged();
+    // Added somewhere new: the sidebar learns the conversation; who may read what changed.
+    if (!before) {
+      if (!this.channels.has(member.channelId)) void this.readSidebar().then(() => this.notify());
+      void this.checkAccess();
+      return;
+    }
+    // Your mark moved (another tab or device): the server recounts.
+    if (before.lastReadId !== member.lastReadId) this.countsSoon();
+    // The conversation's readers changed (deleted, restored): check access.
+    if ((member.accessAt ?? null) !== (before.accessAt ?? null)) void this.checkAccess();
+  }
+
+  private liveMemberLeft(channelId: string): void {
+    this.mine.delete(channelId);
+    this.unread.delete(channelId);
+    this.metaChanged();
+    void this.checkAccess();
+  }
+
+  private liveCatchup(): void {
+    // Your rows moved (a message wrote one, Done closed one): the counts
+    // are re-read once a burst settles (CV-6b), and Catch up's list
+    // (`catchup/catchup-store.ts`, CV-11) hears it.
+    this.countsSoon();
+    for (const fn of this.catchupListeners) fn();
+  }
+
+  private liveJoined(): void {
+    for (const fn of this.messageListeners) fn(null);
+    if (this.joinTimer) clearTimeout(this.joinTimer);
+    this.joinTimer = setTimeout(() => {
+      this.joinTimer = null;
+      void this.sync("rejoin");
+    }, this.timing.joinDebounceMs);
+  }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */
   private ownWriting(row: ChatMessage): boolean {

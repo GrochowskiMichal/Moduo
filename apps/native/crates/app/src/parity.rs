@@ -62,7 +62,16 @@ pub struct Scene {
     pub id: String,
     #[serde(default = "default_look")]
     pub look: String,
+    /// A window of its own (logical px), e.g. a narrow centre (NV-9).
+    #[serde(default)]
+    pub window: Option<SceneWindow>,
     pub native: NativeRecipe,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct SceneWindow {
+    pub width: f32,
+    pub height: f32,
 }
 
 fn default_look() -> String {
@@ -265,6 +274,12 @@ impl Capture {
                 if self.phase == Phase::Store {
                     // No pointer over the window unless the scene hovers something.
                     self.park(window, cx);
+                    if let Some(s) = self.scene.window {
+                        window.resize(moduo_ui::gpui::size(
+                            moduo_ui::gpui::px(s.width),
+                            moduo_ui::gpui::px(s.height),
+                        ));
+                    }
                 }
                 self.phase = Phase::Steps;
                 let Some(step) = self.scene.native.steps.get(self.next).cloned() else {
@@ -359,7 +374,6 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
         "display-menu" => ("display-menu-trigger".into(), false),
         "new-project" => ("rail-new-project".into(), false),
         "templates" => ("templates-new-project".into(), false),
-        "time-report" => ("view-time-report".into(), false),
         other => return Err(format!("no native recipe for the surface {other:?}")),
     })
 }
@@ -439,6 +453,11 @@ pub fn play(
                 "full-page" => {
                     let id = id.ok_or("full-page needs a task")?;
                     crate::tasks_open::open_page(frame, id, window, cx);
+                    Ok(true)
+                }
+                "time-report" => {
+                    let place = frame.read(cx).place();
+                    crate::tasks_time::open_project_report(&frame.downgrade(), &place, window, cx);
                     Ok(true)
                 }
                 "quick-add" => {
