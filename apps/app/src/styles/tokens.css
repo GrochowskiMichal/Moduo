@@ -12,7 +12,8 @@
  *   data-contrast=standard|high       (default: standard)
  *   data-theme=dark|light             (kept, derived from the surface; legacy bridge)
  *   data-shade=black|warm|cool|slate|plum|forest   (legacy: renders as Black + a tint until TH-4)
- *   data-accent=mono|pink|violet|blue|green|amber|red|teal   (default: mono)
+ *   data-accent=mono|blue|violet|pink|red|amber|green|teal|custom   (default: mono;
+ *                                     custom reads --accent-h/-c/-l/-on)
  *   data-density=comfortable|compact|dense   (default: comfortable)
  *   data-radius=sharp|soft|round      (default: soft)
  *   data-font=geist|inter|pilat|cal|fraunces|serif|mono   (default: geist)
@@ -57,9 +58,10 @@
   --neutral-950: oklch(0.10  0 0);
   --neutral-975: oklch(0.07  0 0);
 
-  /* Accent scales — chroma fixed at ~0.20, lightness ~0.68
-     so every accent reads consistently against dark surfaces.
-     Each accent has -base / -hover / -active variants.       */
+  /* Hue scales — chroma ~0.20, lightness ~0.68 — for labels, tags and
+     other fixed colours (-base / -hover / -active). Not the user's accent:
+     since TH-2 the accent (--primary, --ring) comes from the theme model
+     in §4b, with its own values per surface type.            */
 
   --pink-base:   oklch(0.71 0.20 350);
   --pink-hover:  oklch(0.76 0.20 350);
@@ -89,6 +91,8 @@
   --teal-hover:  oklch(0.77 0.13 200);
   --teal-active: oklch(0.66 0.13 200);
 
+  /* Mono greys. Not the accent either (§4b); the email palette mirrors
+     --mono-base (supabase/functions/_shared/email/palette.ts). */
   --mono-base:   oklch(0.95 0 0);
   --mono-hover:  oklch(1.00 0 0);
   --mono-active: oklch(0.88 0 0);
@@ -123,16 +127,11 @@
   --destructive:           var(--status-danger);
   --destructive-foreground: oklch(0.15 0 0);
 
-  /* Primary = the user-selected accent. Default = MONO (white).
-     The app is monochrome black+gray+white out of the box; a hue is an opt-in
-     choice in Settings → Appearance → Accent. Never default to a hue here.
-     Kept value-identical to [data-accent="mono"] below so the pre-hydration
-     paint (before appearance.ts stamps data-accent) matches the resolved one. */
-  --primary:              var(--mono-base);
-  --primary-hover:        var(--mono-hover);
-  --primary-active:       var(--mono-active);
-  --primary-foreground:   oklch(0.10 0 0);      /* dark text on accent */
-  --ring:                 var(--mono-base);
+  /* Primary = the user-selected accent, composed from the accent model in §4b
+     (TH-2): --primary, --primary-hover, --primary-active, --primary-foreground
+     and --ring. Default = MONO (near-white here, near-black on Light): the app
+     is monochrome out of the box; a hue is an opt-in choice in Settings →
+     Appearance → Accent. Never default to a hue. */
 
   /* The selection recipe (--selected-bg / --selected-border) and the state
      layer derived from these surfaces live in §5b, so they re-resolve inside
@@ -195,9 +194,6 @@
 
   --destructive:           var(--status-danger);
   --destructive-foreground: oklch(0.97 0 0);
-
-  /* Accent stays the same hue/chroma; foreground inverts. */
-  --primary-foreground:   oklch(0.97 0 0);
 
   --success-foreground: oklch(0.97 0 0);
   --warning-foreground: oklch(0.15 0 0);
@@ -412,6 +408,158 @@
   --contrast-high: 1;
 }
 
+/* Accents (TH-2): a hue; lightness comes from the surface type and chroma
+   is the most the screen shows there (capped at 0.20). Each preset sets four
+   root properties (--accent-h, --accent-c, --accent-l, --accent-on, the
+   button text's lightness) for dark surfaces and again for Light, whose
+   blocks carry two attributes so they win over the dark ones. Mono is
+   near-white on dark and near-black on Light, and is the default with nothing
+   set. data-accent="custom" has no block: it reads the four properties set
+   inline on its element (appearance.ts sets them on <html>, TH-4); the Mono
+   wrapper of the pre-workspace screens re-declares all four, so a custom
+   accent never reaches them. */
+
+:root,
+[data-accent="mono"] {
+  --accent-h: 0;
+  --accent-c: 0;
+  --accent-l: 0.95;
+  --accent-on: 0.1;
+}
+
+[data-accent="blue"] {
+  --accent-h: 245;
+  --accent-c: 0.1687;
+  --accent-l: 0.7;
+  --accent-on: 0.1;
+}
+
+[data-accent="violet"] {
+  --accent-h: 295;
+  --accent-c: 0.1767;
+  --accent-l: 0.7;
+  --accent-on: 0.1;
+}
+
+[data-accent="pink"] {
+  --accent-h: 350;
+  --accent-c: 0.2;
+  --accent-l: 0.7;
+  --accent-on: 0.1;
+}
+
+[data-accent="red"] {
+  --accent-h: 25;
+  --accent-c: 0.1882;
+  --accent-l: 0.7032;
+  --accent-on: 0.1;
+}
+
+[data-accent="amber"] {
+  --accent-h: 75;
+  --accent-c: 0.1654;
+  --accent-l: 0.7832;
+  --accent-on: 0.1;
+}
+
+[data-accent="green"] {
+  --accent-h: 150;
+  --accent-c: 0.1945;
+  --accent-l: 0.7053;
+  --accent-on: 0.1;
+}
+
+[data-accent="teal"] {
+  --accent-h: 200;
+  --accent-c: 0.1191;
+  --accent-l: 0.7;
+  --accent-on: 0.1;
+}
+
+[data-theme="light"],
+[data-theme="light"][data-accent="mono"],
+[data-theme="light"] [data-accent="mono"] {
+  --accent-h: 0;
+  --accent-c: 0;
+  --accent-l: 0.18;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="blue"],
+[data-theme="light"] [data-accent="blue"] {
+  --accent-h: 245;
+  --accent-c: 0.1339;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="violet"],
+[data-theme="light"] [data-accent="violet"] {
+  --accent-h: 295;
+  --accent-c: 0.2;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="pink"],
+[data-theme="light"] [data-accent="pink"] {
+  --accent-h: 350;
+  --accent-c: 0.2;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="red"],
+[data-theme="light"] [data-accent="red"] {
+  --accent-h: 25;
+  --accent-c: 0.2;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="amber"],
+[data-theme="light"] [data-accent="amber"] {
+  --accent-h: 75;
+  --accent-c: 0.1123;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="green"],
+[data-theme="light"] [data-accent="green"] {
+  --accent-h: 150;
+  --accent-c: 0.1464;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+[data-theme="light"][data-accent="teal"],
+[data-theme="light"] [data-accent="teal"] {
+  --accent-h: 200;
+  --accent-c: 0.0904;
+  --accent-l: 0.53;
+  --accent-on: 0.985;
+}
+
+/* Hover and pressed steps per surface type: lightness moves towards the
+   text colour on hover and away from it when pressed; chroma scales by the
+   factor every hue allows there, so a Custom accent's steps stay in gamut. */
+
+:root,
+[data-theme="dark"] {
+  --accent-hover-l: 0.05;
+  --accent-hover-c: 0.775;
+  --accent-active-l: -0.06;
+  --accent-active-c: 0.914;
+}
+
+[data-theme="light"] {
+  --accent-hover-l: -0.05;
+  --accent-hover-c: 0.906;
+  --accent-active-l: 0.06;
+  --accent-active-c: 1;
+}
+
 /* The composed surface tokens, re-declared on every appearance scope (like
    §5b) so a scoped preview (a swatch with its own data-surface or data-tint)
    re-resolves against its own steps. Zero specificity: nothing else in this
@@ -428,89 +576,26 @@
   --muted-foreground: oklch(calc(var(--s-muted) + var(--contrast-high) * (var(--s-muted-high) - var(--s-muted))) calc(var(--tint-c) * var(--s-tint) * 1.3) var(--tint-h));
 }
 
+/* The composed accent tokens, on the same scopes, so a scoped accent (the
+   Mono wrapper of the pre-workspace screens, an accent swatch) re-resolves
+   against its own root properties. The web app reads --primary-hover and
+   --primary-active nowhere (the state layer does hover); the native app does. */
+:where(:root, [data-surface], [data-tint], [data-contrast], [data-theme], [data-shade], [data-accent]) {
+  --primary: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --primary-hover: oklch(calc(var(--accent-l) + var(--accent-hover-l)) calc(var(--accent-c) * var(--accent-hover-c)) var(--accent-h));
+  --primary-active: oklch(calc(var(--accent-l) + var(--accent-active-l)) calc(var(--accent-c) * var(--accent-active-c)) var(--accent-h));
+  --primary-foreground: oklch(var(--accent-on) 0 0);
+  --ring: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+}
+
 /* @generated tokens:themes — end */
 
 /* ============================================================================
- * 5. Accent variants — user-selectable. Only --primary* and --ring change.
+ * 5. Accent variants — generated in §4b from the theme model (TH-2): each
+ *    preset sets --accent-h/-c/-l/-on per surface type, and --primary*,
+ *    --ring compose from them. data-accent="custom" reads the four properties
+ *    set inline on <html>. Edit lib/theme-model.ts, then bun run tokens:themes.
  * ==========================================================================*/
-
-[data-accent="pink"] {
-  --primary: var(--pink-base);
-  --primary-hover: var(--pink-hover);
-  --primary-active: var(--pink-active);
-  --ring: var(--pink-base);
-}
-
-[data-accent="violet"] {
-  --primary: var(--violet-base);
-  --primary-hover: var(--violet-hover);
-  --primary-active: var(--violet-active);
-  --ring: var(--violet-base);
-}
-
-[data-accent="blue"] {
-  --primary: var(--blue-base);
-  --primary-hover: var(--blue-hover);
-  --primary-active: var(--blue-active);
-  --ring: var(--blue-base);
-}
-
-[data-accent="green"] {
-  --primary: var(--green-base);
-  --primary-hover: var(--green-hover);
-  --primary-active: var(--green-active);
-  --ring: var(--green-base);
-}
-
-[data-accent="amber"] {
-  --primary: var(--amber-base);
-  --primary-hover: var(--amber-hover);
-  --primary-active: var(--amber-active);
-  --ring: var(--amber-base);
-}
-
-[data-accent="red"] {
-  --primary: var(--red-base);
-  --primary-hover: var(--red-hover);
-  --primary-active: var(--red-active);
-  --ring: var(--red-base);
-}
-
-[data-accent="teal"] {
-  --primary: var(--teal-base);
-  --primary-hover: var(--teal-hover);
-  --primary-active: var(--teal-active);
-  --ring: var(--teal-base);
-}
-
-[data-accent="mono"] {
-  --primary: var(--mono-base);
-  --primary-hover: var(--mono-hover);
-  --primary-active: var(--mono-active);
-  --ring: var(--mono-base);
-  --primary-foreground: oklch(0.10 0 0);
-}
-
-/* Mono INVERTS on light: the accent is "maximum contrast against the surface",
-   which is near-white on a dark canvas and near-black on a light one. Without
-   this, light + mono paints a 0.95 button on a 1.0 card (~1.16:1) — a primary
-   action that reads as floating text with no button.
-   TWO selectors, both (0,2,0) so they beat the plain [data-accent="mono"] (0,1,0)
-   regardless of source order:
-     1. both attributes on <html> — the normal case;
-     2. a SCOPED mono wrapper inside a light document (preWorkspace() in
-        route-tree.tsx). The wrapper carries only data-accent, so without the
-        descendant form its own (0,1,0) rule would win — it sits closer to the
-        element than <html> — and re-break the button it was meant to fix.
-   Hue accents are unaffected — they stay legible on both themes. */
-[data-theme="light"][data-accent="mono"],
-[data-theme="light"] [data-accent="mono"] {
-  --primary: var(--neutral-950);
-  --primary-hover: var(--neutral-900);
-  --primary-active: var(--neutral-800);
-  --ring: var(--neutral-950);
-  --primary-foreground: oklch(0.97 0 0);
-}
 
 /* ============================================================================
  * 5b. State layer — hover / active / selected, hairline, raised plate,

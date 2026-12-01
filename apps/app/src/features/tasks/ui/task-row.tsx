@@ -485,7 +485,7 @@ function TaskRowView({
                   e.stopPropagation();
                   onRequestCommand(task.id, "status");
                 }}
-                className="-mx-1 rounded-sm px-1 text-left transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="-mx-1 rounded-sm px-1 text-left transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {facts.statusName}
               </button>

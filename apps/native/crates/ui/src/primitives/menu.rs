@@ -175,6 +175,10 @@ impl MenuModel {
 
 type Build = Rc<dyn Fn(&mut Window, &mut App) -> MenuModel>;
 
+#[path = "context_menu.rs"]
+mod context;
+pub use context::{context_menu, ContextMenu};
+
 #[derive(Clone, Copy)]
 enum Place {
     Below(Bounds<Pixels>),
@@ -955,60 +959,6 @@ impl RenderOnce for DropdownMenu {
     }
 }
 
-/// A menu at the pointer, opened by a right press on its area.
-#[derive(IntoElement)]
-pub struct ContextMenu {
-    id: SharedString,
-    area: AnyElement,
-    build: Build,
-    grow: bool,
-}
-
-impl ContextMenu {
-    pub fn new(
-        id: impl Into<SharedString>,
-        area: impl IntoElement,
-        model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
-    ) -> Self {
-        Self {
-            id: id.into(),
-            area: area.into_any_element(),
-            build: Rc::new(model),
-            grow: true,
-        }
-    }
-
-    /// Off: the area keeps its own size instead of filling the space (a row in a list).
-    pub fn grow(mut self, grow: bool) -> Self {
-        self.grow = grow;
-        self
-    }
-}
-
-impl RenderOnce for ContextMenu {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let el_id = ElementId::Name(format!("{}-context", self.id).into());
-        let state = use_state(&el_id, window, cx);
-        let opener = state.clone();
-        let wrapper = div()
-            .id(el_id)
-            .relative()
-            .flex()
-            .flex_col()
-            .when(self.grow, |el| el.flex_1())
-            .child(self.area)
-            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-                cx.stop_propagation();
-                open(&opener, Place::At(e.position), window, cx);
-            });
-        if !state.read(cx).open {
-            return wrapper;
-        }
-        let menu = root(&self.id, &state, &self.build, window, cx);
-        wrapper.child(menu)
-    }
-}
-
 /// A dropdown from a trigger (the web app's `DropdownMenu`).
 pub fn dropdown(
     id: impl Into<SharedString>,
@@ -1016,15 +966,6 @@ pub fn dropdown(
     model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
 ) -> DropdownMenu {
     DropdownMenu::new(id, trigger, model)
-}
-
-/// A context menu over an area (the web app's `ContextMenu`).
-pub fn context_menu(
-    id: impl Into<SharedString>,
-    area: impl IntoElement,
-    model: impl Fn(&mut Window, &mut App) -> MenuModel + 'static,
-) -> ContextMenu {
-    ContextMenu::new(id, area, model)
 }
 
 /// Floating surfaces draw above the modal layer (`--z-dropdown` over `--z-dialog`).

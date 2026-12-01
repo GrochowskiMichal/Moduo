@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-01",
+      "highlights": [
+        "Reliability improvements."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Reliability improvements."
+        }
+      ]
+    },
+    {
+      "version": "1.9.0",
+      "date": "2026-12-01",
+      "highlights": [
+        "The desktop app now picks up interface updates on its own, without a reinstall, and applies them when you reload or step away."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "The desktop app now picks up interface updates on its own, without a reinstall, and applies them when you reload or step away."
+        },
+        {
+          "type": "improved",
+          "text": "On desktop, Google Calendar events now load the same way as on the web, and a disconnected Google account asks you to reconnect."
+        },
+        {
+          "type": "improved",
+          "text": "Assistants connected to Moduo, such as Claude, read and update your tasks faster, especially in large workspaces."
+        },
+        {
+          "type": "improved",
+          "text": "Tasks and projects open faster, and changes from teammates arrive sooner, especially in large workspaces."
+        },
+        {
+          "type": "improved",
+          "text": "A task's blockers, reminders, work sessions, time and completions load faster, especially in large workspaces."
+        },
+        {
+          "type": "fixed",
+          "text": "If your free trial didn't start the first time you signed in, Moduo now tries again the next time you open it."
+        },
+        {
+          "type": "security",
+          "text": "Security and reliability improvements."
+        }
+      ]
+    },
+    {
       "version": "1.8.4",
       "date": "2026-11-28",
       "highlights": [

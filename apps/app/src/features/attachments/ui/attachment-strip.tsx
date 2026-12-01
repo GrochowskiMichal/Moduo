@@ -59,7 +59,7 @@ export type AttachmentStripProps = {
 };
 
 const TILE =
-  "relative shrink-0 overflow-hidden rounded-md ring-1 ring-inset ring-hairline outline-none transition-[box-shadow,opacity] duration-(--motion-fade) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring/50";
+  "relative shrink-0 overflow-hidden rounded-md ring-1 ring-inset ring-hairline outline-none transition-[box-shadow,opacity] duration-(--motion-fade) ease-(--ease-out) focus-visible:ring-2 focus-visible:ring-ring";
 
 export function AttachmentStrip({
   records,
@@ -226,7 +226,7 @@ function Caption({ copy, onAction }: { copy: ProblemCopy; onAction: (a: ProblemA
             <button
               type="button"
               onClick={() => onAction(a)}
-              className="rounded-sm font-display text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="rounded-sm font-display text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {ACTION_LABELS[a]}
             </button>
@@ -238,7 +238,7 @@ function Caption({ copy, onAction }: { copy: ProblemCopy; onAction: (a: ProblemA
           type="button"
           aria-label="Dismiss"
           onClick={() => onAction("dismiss")}
-          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="size-icon-xs" aria-hidden />
         </button>

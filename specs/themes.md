@@ -144,6 +144,7 @@ Blocks run in this order; each ends with `bun run verify`, the validator and bef
 - Settings v2's final layout (mini-project #1).
 - Mobile and tablet layouts.
 - Removing Pilat from the font picker (logged under Found in REPLAN).
+- An e-ink "Paper" mode (REPLAN call 15): parked until after launch and proper market research. The simulation and design stay in `.design/themes/prototypes/eink.html`.
 
 ---
 

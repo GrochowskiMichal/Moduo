@@ -2,17 +2,20 @@
 
 ## Status (re-entry point)
 
-- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). Nothing built.
+- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). TH-1 merged into maciej (PR #984, 8f49f9470, 2026-11-30).
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
 - **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
 - **Also decided:** 13 follow-up = eight tints (Maciej, "Eight tints, write spec").
-- **Open:** nothing.
+- **Parked:** call 15, an e-ink "Paper" mode, until after launch and market research ([eink.html](./prototypes/eink.html), https://claude.ai/artifact/8TDs3ny1YhspnM3sL77ZUC). **Open:** nothing.
+- **Building:** TH-2…TH-7 run as nested sessions from the themes session (Maciej, 2026-12-01: "go through all tasks in nested sessions and finish this"). Order: TH-2, then TH-3 and TH-4 side by side, TH-6, TH-5, TH-7. Focus ring drawn at full strength in TH-2 (Maciej, in the TH-1 session).
 - **Prototypes:** round 2 = [round-2.html](./prototypes/round-2.html), artifact https://claude.ai/artifact/BTo4BKNiJo1va213nMGkvf (Compare Black, Black/Dark/Light, preset + custom tint and accent with live checks). Round 1 = [round-1.html](./prototypes/round-1.html), https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx.
 - **Evidence:** [research/measurements.md](./research/measurements.md), §2 and §4b below.
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
 - **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
 - **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** /s2 TH-1.
+- **TH-2 focus on filled controls (2026-12-01):** the full outer ring plus a 2px inner gap in the panel colour on filled controls (primary and destructive buttons and badges, a checked checkbox or switch, the done toggle, the selected calendar day); option A of [th-2-focus-options.png](./screenshots/th-2-focus-options.png). Agent's choice, deferred to Maciej: it keeps his full-strength ring and makes it visible on filled controls; rejected B (grows controls 4px, breaks the no ring-offset rule) and C (focus invisible on primary buttons). Confirmed for building, revisitable.
+- **Needs Maciej (from TH-2):** bare text fields (mail Subject and body, the inline task title, the rename fields) now show the full-strength ring while typing, since a click counts as keyboard focus there; left as built. The fields' focus edge stays `border-ring/50` (1.98–4.71:1 against the well, under AC6's 3:1 for some accents); left as built.
+- **Next:** TH-3 and TH-4 (TH-2 in PR #1087).
 
 ## 1. Where themes stand today (audit)
 
@@ -279,6 +282,31 @@ From call 8: no text-size setting; zoom covers it. In a browser that's the brows
 **Recommendation: a.** People who don't know the keys can still find it, and it shows when zoom is why the app looks "too big".
 
 **Answer (Maciej, 2026-11-29):** "14a" → ⌘+ ⌘− ⌘0 on desktop plus a Zoom row in Appearance.
+
+### 15. An e-ink mode ("Paper")? (asked 2026-11-30)
+
+Maciej: "verify it and either drop it forever or add it", hidden at first is fine.
+
+**Who it's for.** Moduo is desktop-only, so the realistic user has an e-ink monitor on a Mac (Boox Mira Pro, Dasung Paperlike; 25", 16 greys, about US$1,900) or runs the web app on a large Boox tablet. Readwise Reader is the one well-known app with an "E Ink mode"; Notion, Linear and Slack have none.
+
+**Can we detect it?** No. An e-ink monitor reports itself as an ordinary display, so `@media (update: slow)` and `(monochrome)` don't fire. It has to be a manual switch.
+
+**What the simulation shows** ([eink.html](./prototypes/eink.html), artifact https://claude.ai/artifact/8TDs3ny1YhspnM3sL77ZUC: greyscale, then 16 grey levels; an approximation, since real panels aren't linear):
+- **Light** comes closest but loses two things: panels and canvas become the same grey (#f3f3f3 and white land in one level), and hover disappears (0 steps).
+- **Black and Dark** keep hover by one grey step, but Black's panels merge with its canvas. Dark interfaces also ghost more on e-ink.
+- **Paper** (white everywhere, black text, 45% borders, no hover fills, a 2px outline for selection, no shadows or scrim, mono accent) keeps every state. Borders are 10 steps from the panel, secondary text is 9.7:1 and the button is 21:1.
+
+**Cost.**
+- **Build:** small. Paper is Light plus about 20 lines of state-layer overrides on the TH-1 model, plus "force Reduced motion" (the `data-motion` setting already zeroes every motion token). One block after TH-7, with the AC6 sweep extended to cover it.
+- **Ongoing:** two things Paper can't fix alone. Colour-only meaning (project dots, tag colours, calendar event colours, status colours) turns into grey on grey. That's already an accessibility gap for colour-blind people (WCAG 1.4.1), so fixing it isn't extra work for Paper. And 33 spinners or pulses would make the panel flash; Reduced motion stops transitions but not every spinner.
+
+- a) **Add it, hidden:** build "Paper" as one small block (TH-8) after TH-7, as a contrast level that only applies on Light. It stays out of the picker at first and is reachable only from a link (agent's choice, revisitable). We go back to it once the colour-only cues are fixed.
+- b) **Drop it for good.** Record it as a non-goal so it isn't re-proposed.
+- c) **Add it, visible:** as a third Contrast option ("Standard, High, E-ink") in TH-5.
+
+**Recommendation: a.** It costs one small block, the model already supports it, and most of the maintenance overlaps with accessibility work we owe anyway. Keeping it hidden avoids promising e-ink support while the colour-coded parts (Calendar especially) still lean on colour.
+
+**Answer (Maciej, 2026-11-30):** first "15a, add it hidden", then "let's leave it out for now. I'll do proper market research in the future and it's going to be easier to add once the app is live" → **parked until after launch.** Not in the spec. If it comes back: Paper as a per-device mode on the Light ladder, entered by a link, per the simulation.
 
 ## 5. Agent's choices (technical; recorded, not asked)
 

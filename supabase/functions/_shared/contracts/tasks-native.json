@@ -122,7 +122,8 @@
     "activity_actor_types": [
       "user",
       "agent",
-      "api_key"
+      "api_key",
+      "di"
     ],
     "relation_kinds": [
       "references",
@@ -174,6 +175,29 @@
       "pending",
       "ready",
       "failed"
+    ],
+    "label_colors": [
+      "blue",
+      "green",
+      "amber",
+      "red",
+      "violet",
+      "teal",
+      "pink",
+      "gray"
+    ],
+    "template_kinds": [
+      "task",
+      "project"
+    ],
+    "import_entity_types": [
+      "task",
+      "bucket",
+      "section"
+    ],
+    "import_row_actions": [
+      "created",
+      "updated"
     ]
   },
   "lax": {
@@ -187,7 +211,8 @@
     "agent_session_states": "working",
     "task_waiting_kinds": "text",
     "access_change_resources": "workspace",
-    "relation_kinds": "references"
+    "relation_kinds": "references",
+    "label_colors": "gray"
   },
   "rows": {
     "task": {
@@ -2106,7 +2131,8 @@
             "enum": [
               "user",
               "agent",
-              "api_key"
+              "api_key",
+              "di"
             ]
           },
           "actor_id": {
@@ -2201,6 +2227,12 @@
               "null"
             ]
           },
+          "di_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "type": "string"
           },
@@ -2285,6 +2317,7 @@
         "created_by": "x",
         "author_kind": "x",
         "author_label": "x",
+        "di_id": "x",
         "created_at": "x",
         "updated_at": "x",
         "deleted_at": "x",

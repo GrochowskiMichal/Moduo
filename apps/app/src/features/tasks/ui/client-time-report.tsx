@@ -20,7 +20,7 @@ import { bucketDotColor } from "../sidebar";
 import { TimeReportSheet } from "./time-report-sheet";
 
 const ROW =
-  "flex min-h-(--ctrl-h-sm) w-full items-center gap-2 rounded-md px-2 text-left font-sans text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:bg-transparent";
+  "flex min-h-(--ctrl-h-sm) w-full items-center gap-2 rounded-md px-2 text-left font-sans text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent";
 
 export function ClientTimeReport({
   workspaceId,

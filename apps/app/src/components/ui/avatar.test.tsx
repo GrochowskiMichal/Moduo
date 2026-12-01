@@ -71,6 +71,19 @@ describe("PersonAvatar and TeamMark", () => {
     expect(fallback.className).not.toContain("group-data-[size=icon]/avatar:text-2xs");
   });
 
+  it("a D.I. is the person's round avatar in their colour, showing D.I., never the photo (ANW-3)", () => {
+    const { container } = render(
+      <PersonAvatar name="D.I. Mike" id="u-mike" src="data:image/png;base64,AA==" di />,
+    );
+    const root = container.querySelector("[data-slot=avatar]") as HTMLElement;
+    expect(root.hasAttribute("data-di")).toBe(true);
+    expect(root.getAttribute("data-label")).toBe(avatarHue("u-mike"));
+    expect(root.className).toContain("rounded-avatar");
+    expect(root.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toBe("D.I.");
+  });
+
   it("someone the app can't name is a gray ?, not the unassigned ring", () => {
     const { container } = render(<PersonAvatar name="?" />);
     const root = container.querySelector("[data-slot=avatar]") as HTMLElement;

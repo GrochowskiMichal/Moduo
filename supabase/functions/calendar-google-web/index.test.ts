@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { listGoogleCalendars } from "../_shared/google-calendar.ts";
 import { type GoogleTokenDb, googleAccessOutcome } from "../_shared/google-token.ts";
 import { encryptToken } from "../_shared/token-cipher.ts";
-import { recordGoogleAccess, statusCalendars } from "./accounts.ts";
+import { accountAccess, recordGoogleAccess, statusCalendars } from "./accounts.ts";
 
 const SECRET = "test-encryption-secret";
 const USER = "00000000-0000-0000-0000-0000000000aa";
@@ -254,5 +254,82 @@ describe("the status action's calendars carry Google's access role", () => {
         readOnly: false,
       },
     ]);
+  });
+});
+
+// EB-2 validator MAJOR: "not connected" means no row or no token. A row whose
+// token can't be used right now (a Google blip on refresh, a failed decrypt, no
+// client able to refresh it) answers 503 google_unavailable, which the desktop
+// reads as a quiet sync error, never as Reconnect.
+describe("an account's access: not connected only without a token", () => {
+  type Row = { account_key: string; refresh_token_enc: string | null };
+  const ROBIN = "robin.hale@gmail.com";
+  const row = (account_key: string, refresh_token_enc: string | null = "enc"): Row => ({
+    account_key,
+    refresh_token_enc,
+  });
+  const answering =
+    (answers: Map<Row, Awaited<ReturnType<Parameters<typeof accountAccess<Row>>[2]>>>) =>
+    async (r: Row) =>
+      answers.get(r) ?? "unavailable";
+
+  it("no row is not connected", async () => {
+    expect(await accountAccess<Row>([], ROBIN, answering(new Map()))).toEqual({ kind: "not_connected" });
+  });
+
+  it("a row for another login only is not connected", async () => {
+    const other = row("kai@example.com");
+    const answers = new Map([[other, { accessToken: "a", email: "kai@example.com" }]]);
+    expect(await accountAccess([other], ROBIN, answering(answers))).toEqual({ kind: "not_connected" });
+  });
+
+  it("a row without a refresh token is not connected", async () => {
+    expect(await accountAccess([row(ROBIN, null)], ROBIN, answering(new Map()))).toEqual({
+      kind: "not_connected",
+    });
+  });
+
+  it("a row whose token can't be used right now is unavailable, not not-connected", async () => {
+    // googleAccessOutcome's "unavailable": a refresh blip, a failed decrypt, no client.
+    expect(await accountAccess([row(ROBIN)], ROBIN, answering(new Map()))).toEqual({
+      kind: "unavailable",
+    });
+    expect(await accountAccess([row("Robin.Hale@Gmail.com")], ROBIN, answering(new Map()))).toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  it("a legacy row without a login whose token can't be used is unavailable", async () => {
+    expect(await accountAccess([row("")], ROBIN, answering(new Map()))).toEqual({ kind: "unavailable" });
+  });
+
+  it("a revoked login is revoked (Reconnect)", async () => {
+    const mine = row(ROBIN);
+    expect(await accountAccess([mine], ROBIN, answering(new Map([[mine, "revoked" as const]])))).toEqual({
+      kind: "revoked",
+    });
+  });
+
+  it("a working token is ok, and an unusable other login does not hide it", async () => {
+    const other = row("kai@example.com");
+    const mine = row(ROBIN);
+    const answers = new Map<Row, { accessToken: string; email: string } | "unavailable">([
+      [mine, { accessToken: "tok", email: ROBIN }],
+    ]);
+    expect(await accountAccess([other, mine], ROBIN, answering(answers))).toEqual({
+      kind: "ok",
+      accessToken: "tok",
+    });
+  });
+
+  it("a legacy row without a login reads with its working token, asked once", async () => {
+    const legacy = row("");
+    const calls: Row[] = [];
+    const access = await accountAccess([legacy], ROBIN, async (r) => {
+      calls.push(r);
+      return { accessToken: "tok", email: "" };
+    });
+    expect(access).toEqual({ kind: "ok", accessToken: "tok" });
+    expect(calls).toHaveLength(1);
   });
 });

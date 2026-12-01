@@ -237,7 +237,7 @@ export function StatusMenu({
       <PopoverTrigger
         type="button"
         data-slot="status-menu-trigger"
-        className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-avatar border border-border bg-muted text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-avatar border border-border bg-muted text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {/* Named from this line, not an aria-label: the visible initials are hidden. */}
         <span className="sr-only">

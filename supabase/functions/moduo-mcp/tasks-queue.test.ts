@@ -31,6 +31,7 @@ function fakeDb(
   const rpcCalls: Array<{ fn: string; args: Row }> = [];
   function from(table: string) {
     const filters: Array<[string, unknown]> = [];
+    const lists: Array<[string, unknown[]]> = [];
     let window: [number, number] | null = null;
     const query = {
       select: () => query,
@@ -51,6 +52,11 @@ function fakeDb(
         filters.push([column, value]);
         return query;
       },
+      in: (column: string, values: unknown[]) => {
+        lists.push([column, values]);
+        return query;
+      },
+      not: () => query,
       order: () => query,
       limit: () => query,
       then<T>(
@@ -66,7 +72,8 @@ function fakeDb(
           }).then(resolve);
         }
         const all = (tables[table] ?? []).filter((row) =>
-          filters.every(([c, v]) => (row[c] ?? null) === v),
+          filters.every(([c, v]) => (row[c] ?? null) === v)
+          && lists.every(([c, vs]) => vs.includes(row[c] ?? null)),
         );
         const data = window ? all.slice(window[0], window[1] + 1) : all;
         return Promise.resolve({ data, error: null }).then(resolve);
@@ -96,6 +103,7 @@ const task = (id: string, extra: Row = {}): Row => ({
   bucket_id: "b1",
   title: id,
   status: "todo",
+  status_category: "todo",
   position: id,
   deleted_at: null,
   ...extra,
@@ -135,6 +143,8 @@ function setup(opts: { missingQueue?: boolean; hidden?: string[]; buckets?: Row[
     tables,
     {
       share_visible_ids: () => [...visible(), ...tables.buckets!.map((b) => b.id as string)],
+      perm_can_see_entity: (a) =>
+        [...visible(), ...tables.buckets!.map((b) => b.id as string)].includes(a.p_id as string),
       // The ops act for the key's creator (perm_actor_id); here: append / drop.
       tasks_op_queue_add: (a) => {
         if (!mine().some((r) => r.task_id === a.p_task_id)) {
