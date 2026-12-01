@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words** → `apps/app/src/features/live/` (`live-model.ts`, `live-words.ts`), `components/app/live-capsules.tsx`, `live-card.tsx`, `live-cards.tsx`; [specs/live-capsules.md](../../specs/live-capsules.md) LC-1
+  - status: current
+  - Who: the product calls are Maciej's (dock and island DI3, DI5, DI8, DI20 a, DI35 a, `.design/dock-island/REPLAN.md`). The mechanism and the gaps below are the agent's, revisitable.
+  - Decision: `liveCapsules(inputs)` returns the capsules in the fixed order Offline, Meeting, Focus, Agents, Soundspace (LC-2 fills Meeting and Agents); the React bar renders them, and the screen edge ports the same model. `GlobalBottomBar` takes the row as a `live` render prop so it stays provider-free and keeps one tree position across modes. The Offline card ships in the main bundle so it opens offline; the Focus and Soundspace cards load lazily, preload once something is live, and sit behind a boundary that retries on the next open. The first-load budget rose 1052 → 1053 KB for that. `SoundspaceLifetime` keeps stopping the sound when the shell goes; Live and the run follower hold the Tasks store.
+  - Agent's choices, deferred to Maciej: the Offline capsule also says "Not up to date" (a failed refresh, warning colour) and "N waiting to sync" (online, sending), kept from the old status; the Focus card has no Stop row, as the spec lists.
+  - Rejected: each chip keeping its own words (the screen edge would drift); lazy-loading the Offline card (it couldn't open offline).
+
 - **2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength** → `apps/app/src/lib/theme-model.ts` (`resolveAccent`, `accentProperties`), tokens.css §4b, `components/focus-ring.test.ts`; [specs/themes.md](../../specs/themes.md) TH-2
   - status: current
   - Who: the product calls are Maciej's (REPLAN 9a: Mono default, eight presets plus Custom Hue; one lightness per surface type, the most vivid in-gamut chroma; the focus ring drawn at full strength, 2026-11-29). The mechanism is the agent's, revisitable.
