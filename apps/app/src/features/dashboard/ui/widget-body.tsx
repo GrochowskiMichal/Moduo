@@ -50,7 +50,9 @@ export function WidgetBody({ widget }: { widget: WidgetInstance }) {
 
   // Platform gate — email / time-tracking on a runtime without the capability
   // (the instance stays in the layout; only the body is a placeholder). AC8.
-  if (!isTypeAvailable(widget.type, caps)) {
+  // ANW is a workspace gate, not a platform one: the gallery applies it, and a
+  // placed Board renders nothing itself while ANW is off (ANW-12).
+  if (!isTypeAvailable(widget.type, { ...caps, anw: true })) {
     return <WidgetPlaceholder>Available on the desktop app.</WidgetPlaceholder>;
   }
 
