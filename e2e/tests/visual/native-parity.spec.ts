@@ -60,6 +60,9 @@ const FILES = [
   "icon",
 ];
 
+/** Stories outside components/ui, by story id prefix (NV-5: the Tasks primitives' twins). */
+const STORY_IDS = ["features-tasks-primitives", "components-tag-chip"];
+
 type Box = Record<string, number | string>;
 
 async function measure(page: Page, scope: string): Promise<Record<string, Box>> {
@@ -91,9 +94,13 @@ async function measure(page: Page, scope: string): Promise<Record<string, Box>> 
 test("measure ported primitives in Storybook", async ({ page }) => {
   test.setTimeout(600_000);
   const result: Record<string, Record<string, Record<string, Box>>> = {};
-  for (const file of FILES) {
+  const stories = [
+    ...FILES.map((file) => ({ file, id: `components-ui-${file}` })),
+    ...STORY_IDS.map((id) => ({ file: id, id })),
+  ];
+  for (const { file, id } of stories) {
     for (const story of ["densities", "default"]) {
-      const res = await page.goto(`/iframe.html?id=components-ui-${file}--${story}&viewMode=story`);
+      const res = await page.goto(`/iframe.html?id=${id}--${story}&viewMode=story`);
       if (!res?.ok()) continue;
       const root = page.locator("#storybook-root");
       try {
