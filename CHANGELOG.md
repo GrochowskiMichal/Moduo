@@ -5,6 +5,27 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 1.9.0 · 2026-12-01
+
+### New
+
+- The desktop app now picks up interface updates on its own, without a reinstall, and applies them when you reload or step away.
+
+### Improved
+
+- On desktop, Google Calendar events now load the same way as on the web, and a disconnected Google account asks you to reconnect.
+- Assistants connected to Moduo, such as Claude, read and update your tasks faster, especially in large workspaces.
+- Tasks and projects open faster, and changes from teammates arrive sooner, especially in large workspaces.
+- A task's blockers, reminders, work sessions, time and completions load faster, especially in large workspaces.
+
+### Fixed
+
+- If your free trial didn't start the first time you signed in, Moduo now tries again the next time you open it.
+
+### Security
+
+- Security and reliability improvements.
+
 ## 1.8.4 · 2026-11-28
 
 ### Improved
