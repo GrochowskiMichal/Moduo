@@ -578,6 +578,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
 - 2026-12-01 · The desktop app zooms its webview with ⌘+ ⌘− ⌘0 and opens on the stored canvas; NATIVE_API 4
 - 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
 - 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade

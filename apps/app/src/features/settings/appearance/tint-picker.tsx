@@ -84,7 +84,13 @@ export function TintPicker({ appearance, effective, onChange, onPreview }: Props
                   checked ? "border-foreground/30" : "border-border group-hover:scale-105",
                 )}
               >
-                {checked ? <Check className="size-4" /> : null}
+                {checked ? (
+                  <Check className="size-4" />
+                ) : spectrum ? null : (
+                  // The tint is faint on a well by design; the secondary text it
+                  // also colours (1.3× the chroma, lighter) shows the hue.
+                  <span className="size-3 rounded-full bg-muted-foreground" />
+                )}
               </span>
               <span
                 className={cn("text-xs", checked ? "text-foreground" : "text-muted-foreground")}
