@@ -30,7 +30,10 @@ describe("ANW drift guards", () => {
   });
 
   it("proposal vocabularies match their CHECKs (ANW-8)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201050000_anw_proposals.sql"), "utf8");
+    const sql = ["20261201050000_anw_proposals.sql", "20261201120000_anw_calendar_proposals.sql"]
+      .map((f) => readFileSync(resolve(MIGRATIONS_DIR, f), "utf8"))
+      .join("\n");
+    // ANW-10 re-cuts the op CHECK; the states stay in ANW-8's file.
     const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
     expect([...ANW_PROPOSABLE_OPS]).toEqual([
       "tasks_op_create_with",
@@ -38,6 +41,11 @@ describe("ANW drift guards", () => {
       "tasks_op_set_status",
       "tasks_op_reschedule",
       "tasks_op_assign",
+      "calendar_op_event_create",
+      "calendar_op_event_update",
+      "calendar_op_event_delete",
+      "calendar_op_event_occurrence_update",
+      "calendar_op_event_occurrence_delete",
     ]);
     expect(sql).toContain(`op_name IN (${q(ANW_PROPOSABLE_OPS)})`);
     expect(sql).toContain(`state IN (${q(ANW_PROPOSAL_STATES)})`);

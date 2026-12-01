@@ -1206,7 +1206,8 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
 /**
  * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
  * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
- * branch of anw__apply; ANW-10 adds the calendar ops.
+ * branch of anw__apply; ANW-10 adds the calendar ops (CHECK re-cut in
+ * 20261201120000).
  */
 export const ANW_PROPOSABLE_OPS = [
   "tasks_op_create_with",
@@ -1214,6 +1215,11 @@ export const ANW_PROPOSABLE_OPS = [
   "tasks_op_set_status",
   "tasks_op_reschedule",
   "tasks_op_assign",
+  "calendar_op_event_create",
+  "calendar_op_event_update",
+  "calendar_op_event_delete",
+  "calendar_op_event_occurrence_update",
+  "calendar_op_event_occurrence_delete",
 ] as const;
 export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
 export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
