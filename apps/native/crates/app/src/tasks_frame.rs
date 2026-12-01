@@ -710,6 +710,7 @@ impl Render for RailPane {
             &crate::prefs_domain::SyncedPrefs::value(cx),
             &self.frame.read(cx).workspace,
         );
+        let saved = crate::tasks_places::rail_views(&self.frame, cx);
         self.view.update(cx, |v, cx| {
             v.set_order(order, cx);
             v.set_snapshot(snap, cx);
@@ -717,7 +718,6 @@ impl Render for RailPane {
             v.set_can_edit(can_edit, cx);
             v.set_saved_views(Some(saved), cx);
         });
-        let saved = crate::tasks_places::rail_views(&self.frame, cx);
         div()
             .size_full()
             .flex()

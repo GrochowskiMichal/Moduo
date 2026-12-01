@@ -40,13 +40,17 @@ fn footer(words: bool) -> SidebarFooter {
             "Archived",
         )
         .active(words)
-        .on_select(|_, cx| toast(cx, Toast::new("Archived"))),
+        .on_select(|_, cx| {
+            toast(cx, Toast::new("Archived"));
+        }),
         SidebarFooterItem::new(
             format!("g-foot-trash-{tag}"),
             IconName::Trash2,
             "Recently deleted",
         )
-        .on_select(|_, cx| toast(cx, Toast::new("Recently deleted"))),
+        .on_select(|_, cx| {
+            toast(cx, Toast::new("Recently deleted"));
+        }),
     ])
     .words(words)
 }

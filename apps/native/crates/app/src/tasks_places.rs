@@ -33,7 +33,7 @@ use moduo_tasks_ui::template_editor::TemplateEditor;
 use moduo_tasks_ui::templates_view::{TemplateIntent, TemplatesView};
 use moduo_tasks_ui::trash_view::{RecentlyDeletedView, TrashIntent};
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
-use moduo_ui::primitives::{Button, ButtonVariant, ModalHandle};
+use moduo_ui::primitives::ModalHandle;
 use moduo_ui::space::sp;
 
 use crate::tasks_frame::{CenterPane, RailPane, TasksFrame};
