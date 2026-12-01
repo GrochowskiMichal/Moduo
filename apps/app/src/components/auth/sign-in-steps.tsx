@@ -253,31 +253,5 @@ export function WaitlistStep({
   );
 }
 
-/** S6: on the list. The "Look at Mike's dog" link comes with AO-8. */
-export function OnListStep({
-  address,
-  headingRef,
-}: {
-  address: string;
-  headingRef: React.Ref<HTMLElement>;
-}) {
-  return (
-    <AuthStack>
-      <AuthCard>
-        <AuthCardHeader
-          ref={headingRef}
-          tabIndex={-1}
-          className="outline-none"
-          title={SIGN_IN_COPY.onListTitle}
-          description={
-            <>
-              {SIGN_IN_COPY.onListLead}
-              <Address>{address}</Address>
-              {SIGN_IN_COPY.onListTail}
-            </>
-          }
-        />
-      </AuthCard>
-    </AuthStack>
-  );
-}
+/** S6 and Tobi (S6b–S6d) live in tobi.tsx (AO-8); the panel reaches them from here. */
+export { OnListStep } from "./tobi";

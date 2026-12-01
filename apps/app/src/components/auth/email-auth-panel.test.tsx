@@ -379,7 +379,7 @@ describe("EmailAuthPanel rate limit counts down in the button (AO-2 AC4, S7)", (
   });
 });
 
-describe("EmailAuthPanel uninvited address joins the waitlist (AO-2 AC3, S5, S6)", () => {
+describe("EmailAuthPanel uninvited address joins the waitlist (AO-2 AC3, S5, S6; AO-8 AC15)", () => {
   const notInvited = withSendOtp(async () => ({
     data: {},
     error: { message: "invite_only", status: 403 },
@@ -446,8 +446,13 @@ describe("EmailAuthPanel uninvited address joins the waitlist (AO-2 AC3, S5, S6)
           el.textContent === "We'll email tom@becker.studio when there's a spot for you.",
       ),
     ).toBeTruthy();
-    // The dog link comes with AO-8.
-    expect(screen.queryByText("Look at Mike's dog")).toBeNull();
+    // AO-8: S6's link opens Tobi (S6b) inside /auth; his steps are in tobi.test.tsx.
+    expect(window.location.pathname).toBe("/");
+    fireEvent.click(screen.getByRole("button", { name: "Look at Mike's dog" }));
+    expect(screen.getByRole("heading", { name: "This is Tobi" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Good boy" })).toHaveLength(2);
+    expect(window.location.pathname).toBe("/");
+    expect(calls).toHaveLength(1);
   });
 
   it("keeps S5 with our line when the join fails, and Use another email goes back to an empty S1", async () => {

@@ -54,6 +54,8 @@ describe("sign-in copy (AO-2 AC23)", () => {
       SIGN_IN_COPY.useAnotherEmail,
       SIGN_IN_COPY.invitedNote,
       SIGN_IN_COPY.onListTitle,
+      SIGN_IN_COPY.dogLink,
+      `${SIGN_IN_COPY.tobiTitle} / ${SIGN_IN_COPY.tobiDescription} / ${SIGN_IN_COPY.goodBoy}, ${SIGN_IN_COPY.goodBoy} / ${SIGN_IN_COPY.tobiMoved} / ${SIGN_IN_COPY.tobiAlready}`,
       `${SIGN_IN_COPY.notListedLead}[address]${SIGN_IN_COPY.notListedTail}`,
       `${SIGN_IN_COPY.onListLead}[address]${SIGN_IN_COPY.onListTail}`,
       "Try again in [m:ss]",
@@ -70,6 +72,7 @@ describe("sign-in copy (AO-2 AC23)", () => {
     expect(SIGN_IN_COPY.tryAgainIn("4:12")).toBe("Try again in 4:12");
     // The S2 and S5 lines that aren't in the table come from the frames and the spec.
     expect(html).toContain(SIGN_IN_COPY.sending);
+    expect(html).toContain(`aria-label="${SIGN_IN_COPY.tobiAlt}"`);
     expect(OTP_TOO_MANY_MESSAGE).toBe(SIGN_IN_COPY.tooMany);
     expect(OTP_SEND_FAILED_MESSAGE).toBe(SIGN_IN_COPY.sendFailed);
   });

@@ -152,7 +152,7 @@ export const S5NotOnTheList: Story = {
   },
 };
 
-/** S6: on the list. The waitlist answers from a stub; the dog link comes with AO-8. */
+/** S6: on the list. The waitlist answers from a stub; Tobi's steps are in tobi.stories.tsx. */
 export const S6OnTheList: Story = {
   name: "S6 On the list",
   args: { answer: refused({ message: "invite_only", status: 403 }) },
