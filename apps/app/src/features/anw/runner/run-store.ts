@@ -1,13 +1,14 @@
 // The runs this computer is running (ANW-17, specs/anw-v1.md decision 25): each
 // run's claim and every stream line from its start, so Watch can show the run
 // from the beginning and then live. Fed by the desktop runner (`run-feed.ts`);
-// read by the thread's progress line (`watch-line.tsx`). Only this device's
-// runs are ever here, so Watch is offered only on the computer running it.
-// In the first-load chunk: keep it small.
+// read by the Watch panel. Only this device's runs are ever here, so Watch is
+// offered only on the computer running it (`live-run-lines.ts` tells the
+// thread which line that is). Loaded with the desktop runner, never at first load.
 
 import { useSyncExternalStore } from "react";
 
 import type { WakeClaim } from "../../../lib/runtime.types.anw";
+import { liveRunLines } from "./live-run-lines";
 
 /** Lines kept per run; past it the oldest go (a very long run). */
 const MAX_LINES = 5000;
@@ -83,9 +84,11 @@ export const runStore = {
   },
   lineMessage(runId: string, messageId: string) {
     update(runId, () => ({ lineMessageId: messageId }));
+    if (runs.get(runId)?.live) liveRunLines.set(messageId, runId);
   },
   ended(runId: string) {
     update(runId, () => ({ live: false }));
+    liveRunLines.remove(runId);
     forgetOldEnded();
   },
   get(runId: string): LocalRun | null {
@@ -93,8 +96,7 @@ export const runStore = {
   },
   /** The live run whose progress line is this message; null for any other. */
   runForMessage(messageId: string): string | null {
-    for (const r of runs.values()) if (r.live && r.lineMessageId === messageId) return r.runId;
-    return null;
+    return liveRunLines.get(messageId);
   },
   subscribe(cb: () => void): () => void {
     listeners.add(cb);
@@ -105,18 +107,10 @@ export const runStore = {
   /** Tests only. */
   reset() {
     runs.clear();
+    liveRunLines.clear();
     emit();
   },
 };
-
-/** The live run of this computer whose progress line is this message, or null. */
-export function useLiveRunFor(messageId: string): string | null {
-  return useSyncExternalStore(
-    runStore.subscribe,
-    () => runStore.runForMessage(messageId),
-    () => null,
-  );
-}
 
 /** One run of this computer, live; null once forgotten. */
 export function useLocalRun(runId: string): LocalRun | null {

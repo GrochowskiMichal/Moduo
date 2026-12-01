@@ -167,7 +167,7 @@ describe("Watch and take over (AC25)", () => {
     other.unmount();
 
     render(<RunWatchLine messageId="msg-progress" ports={f.ports} createTerminal={term.create} />);
-    fireEvent.click(screen.getByRole("button", { name: /watch/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /watch/i }));
     await screen.findByRole("dialog");
 
     // From the start of the run, then live.
@@ -215,7 +215,7 @@ describe("Watch and take over (AC25)", () => {
     };
     const term = fakeTerminal();
     render(<RunWatchLine messageId="msg-progress" ports={f.ports} createTerminal={term.create} />);
-    fireEvent.click(screen.getByRole("button", { name: /watch/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /watch/i }));
     await screen.findByRole("dialog");
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     await screen.findByText("The session hasn't started yet. Try again in a moment.");

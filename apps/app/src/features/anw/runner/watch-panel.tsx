@@ -17,9 +17,9 @@ import {
 } from "@/components/ui/sheet";
 
 import { runStore, useLocalRun } from "./run-store";
+import type { WatchPorts } from "./run-watch";
 import { streamText } from "./stream-text";
 import type { CreateTerminal, TerminalView } from "./terminal-view";
-import type { WatchPorts } from "./watch-line";
 
 type Mode = "watch" | "taking" | "interactive" | "ended";
 
