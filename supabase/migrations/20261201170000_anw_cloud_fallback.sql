@@ -2,7 +2,10 @@
 --
 -- * anw_runner_presence: one row per (D.I., device), stamped by a runner's
 --   heartbeat (anw_runner_heartbeat). "Online" = seen in the last 2 minutes.
---   ANW-16's runner writes it; the cloud fallback and the Board read it.
+--   The cloud fallback and the Board read it. This block defines both first,
+--   ahead of the desktop runner: ANW-16 (built in parallel) reuses this table
+--   and this heartbeat as they are and must not redefine them; a change it
+--   needs is a new migration that builds on these bodies.
 -- * anw_cloud_triggers: a person's Claude Code routine trigger (URL + token,
 --   the token AES-GCM encrypted by the anw-wake Edge Function with
 --   MODUO_TOKEN_ENCRYPTION_SECRET, keyed per person as integration tokens are).
@@ -10,15 +13,27 @@
 --   The daily budget and the gap between calls are the D.I.'s settings
 --   (cloud_runs_per_day, cloud_min_gap_minutes; defaults 10 and 15).
 -- * anw-wake (Edge Function) runs from cron every minute when an unclaimed
---   wake exists (anw_cloud__tick, Vault secret anw_wake_secret). It reads
---   anw_cloud__pending, claims with anw_cloud__claim (which re-checks gap and
+--   wake exists (anw__cloud_tick, Vault secret anw_wake_secret). It reads
+--   anw__cloud_pending, claims with anw__cloud_claim (which re-checks gap and
 --   budget under a row lock, so two ticks never both call), POSTs, and on any
---   non-2xx hands the wakes back with anw_cloud__release.
+--   non-2xx hands the wakes back with anw__cloud_release.
 -- * Without a trigger, or over budget, the thread says so once per wake
---   (anw_wakes.offline_noted_at, anw_cloud__note_offline) and the wake waits.
+--   (anw_wakes.offline_noted_at, anw__cloud_note_offline) and the wake waits.
 -- * anw_cloud_trigger_status(di): what Settings shows (saved, host, budget use).
+-- * Both client calls check the caller owns the D.I. first, then anw__guard,
+--   so a stranger learns nothing about the switch. The worker's helpers are
+--   anw__cloud_* (service role only); they skip and refuse workspaces with ANW
+--   off. They were first applied as anw_cloud__*, dropped below.
 -- Erasure: both tables cascade from delegated_identities, which cascades from
 -- the person's profile.
+
+DROP FUNCTION IF EXISTS public.anw_cloud__save(uuid, uuid, text, text);
+DROP FUNCTION IF EXISTS public.anw_cloud__pending();
+DROP FUNCTION IF EXISTS public.anw_cloud__claim(uuid, uuid[]);
+DROP FUNCTION IF EXISTS public.anw_cloud__release(uuid, uuid[]);
+DROP FUNCTION IF EXISTS public.anw_cloud__note_offline(uuid[], text);
+DROP FUNCTION IF EXISTS public.anw_cloud__authorize(text);
+DROP FUNCTION IF EXISTS public.anw_cloud__tick();
 
 -- ── Presence ────────────────────────────────────────────────────────────────
 
@@ -45,11 +60,15 @@ CREATE OR REPLACE FUNCTION public.anw_runner_heartbeat(p_di_id uuid, p_device te
   SECURITY DEFINER
   SET search_path = 'public'
 AS $$
+DECLARE
+  v_ws uuid;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.delegated_identities
-                  WHERE id = p_di_id AND principal_id = auth.uid() AND state = 'active') THEN
+  SELECT workspace_id INTO v_ws FROM public.delegated_identities
+   WHERE id = p_di_id AND principal_id = auth.uid() AND state = 'active';
+  IF v_ws IS NULL THEN
     RAISE EXCEPTION 'not your D.I.' USING ERRCODE = '42501';
   END IF;
+  PERFORM public.anw__guard(v_ws);
   INSERT INTO public.anw_runner_presence (di_id, device, last_seen_at)
   VALUES (p_di_id, left(p_device, 200), now())
   ON CONFLICT (di_id, device) DO UPDATE SET last_seen_at = now();
@@ -92,6 +111,7 @@ BEGIN
   IF v_di.id IS NULL THEN
     RAISE EXCEPTION 'not your D.I.' USING ERRCODE = '42501';
   END IF;
+  PERFORM public.anw__guard(v_di.workspace_id);
   SELECT * INTO v_t FROM public.anw_cloud_triggers WHERE di_id = p_di_id;
   RETURN jsonb_build_object(
     'saved', v_t.di_id IS NOT NULL,
@@ -107,14 +127,16 @@ GRANT EXECUTE ON FUNCTION public.anw_cloud_trigger_status(uuid) TO authenticated
 
 -- Save or remove (p_url NULL) a trigger. The Edge Function calls this with the
 -- service role after checking the caller's JWT and encrypting the token.
-CREATE OR REPLACE FUNCTION public.anw_cloud__save(p_user uuid, p_di_id uuid, p_url text, p_cipher text)
+CREATE OR REPLACE FUNCTION public.anw__cloud_save(p_user uuid, p_di_id uuid, p_url text, p_cipher text)
   RETURNS boolean
   LANGUAGE plpgsql
   SECURITY DEFINER
   SET search_path = 'public'
 AS $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.delegated_identities WHERE id = p_di_id AND principal_id = p_user) THEN
+  IF NOT EXISTS (SELECT 1 FROM public.delegated_identities
+                  WHERE id = p_di_id AND principal_id = p_user
+                    AND public.anw__workspace_enabled(workspace_id)) THEN
     RETURN false;
   END IF;
   IF p_url IS NULL THEN
@@ -128,13 +150,13 @@ BEGIN
   RETURN true;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.anw_cloud__save(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.anw_cloud__save(uuid, uuid, text, text) TO service_role;
+REVOKE ALL ON FUNCTION public.anw__cloud_save(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__cloud_save(uuid, uuid, text, text) TO service_role;
 
 -- ── The worker's reads and writes ───────────────────────────────────────────
 
 -- Every active D.I. with due, unclaimed wakes, with what the handler decides on.
-CREATE OR REPLACE FUNCTION public.anw_cloud__pending()
+CREATE OR REPLACE FUNCTION public.anw__cloud_pending()
   RETURNS jsonb
   LANGUAGE sql
   STABLE SECURITY DEFINER
@@ -172,6 +194,7 @@ AS $$
       JOIN public.profiles p ON p.id = d.principal_id
       LEFT JOIN public.anw_cloud_triggers t ON t.di_id = d.id
      WHERE d.state = 'active'
+       AND public.anw__workspace_enabled(d.workspace_id)
        AND EXISTS (SELECT 1 FROM public.anw_wakes w
                     WHERE w.di_id = d.id AND w.claimed_at IS NULL AND w.done_at IS NULL
                       AND w.not_before <= now())
@@ -180,7 +203,7 @@ AS $$
 $$;
 
 -- Claims the wakes for the cloud when the gap and budget still allow; counts the call.
-CREATE OR REPLACE FUNCTION public.anw_cloud__claim(p_di_id uuid, p_wake_ids uuid[])
+CREATE OR REPLACE FUNCTION public.anw__cloud_claim(p_di_id uuid, p_wake_ids uuid[])
   RETURNS boolean
   LANGUAGE plpgsql
   SECURITY DEFINER
@@ -194,7 +217,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_t FROM public.anw_cloud_triggers WHERE di_id = p_di_id FOR UPDATE;
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = p_di_id;
-  IF v_t.di_id IS NULL OR v_di.state <> 'active' THEN
+  IF v_t.di_id IS NULL OR v_di.state <> 'active' OR NOT public.anw__workspace_enabled(v_di.workspace_id) THEN
     RETURN false;
   END IF;
   -- A runner that came online since the read takes the wakes itself.
@@ -225,7 +248,7 @@ $$;
 
 -- Non-2xx: the wakes go back to the runner. The call still counts toward the
 -- gap and the budget, so a dead trigger is tried at most daily-budget times a day.
-CREATE OR REPLACE FUNCTION public.anw_cloud__release(p_di_id uuid, p_wake_ids uuid[])
+CREATE OR REPLACE FUNCTION public.anw__cloud_release(p_di_id uuid, p_wake_ids uuid[])
   RETURNS void
   LANGUAGE plpgsql
   SECURITY DEFINER
@@ -239,7 +262,7 @@ END;
 $$;
 
 -- "D.I. <Person> is offline…": once per wake, in its thread.
-CREATE OR REPLACE FUNCTION public.anw_cloud__note_offline(p_wake_ids uuid[], p_text text)
+CREATE OR REPLACE FUNCTION public.anw__cloud_note_offline(p_wake_ids uuid[], p_text text)
   RETURNS void
   LANGUAGE plpgsql
   SECURITY DEFINER
@@ -268,13 +291,13 @@ BEGIN
     PERFORM vault.create_secret(
       encode(extensions.gen_random_bytes(32), 'hex'),
       'anw_wake_secret',
-      'Authorizes the cron kicks of the anw-wake Edge Function (ANW-18). Read only by anw_cloud__tick and anw_cloud__authorize.'
+      'Authorizes the cron kicks of the anw-wake Edge Function (ANW-18). Read only by anw__cloud_tick and anw__cloud_authorize.'
     );
   END IF;
 END
 $$;
 
-CREATE OR REPLACE FUNCTION public.anw_cloud__authorize(p_secret text)
+CREATE OR REPLACE FUNCTION public.anw__cloud_authorize(p_secret text)
   RETURNS boolean
   LANGUAGE plpgsql
   SECURITY DEFINER
@@ -295,7 +318,7 @@ END;
 $$;
 
 -- Every minute; posts only when an unclaimed, due wake exists.
-CREATE OR REPLACE FUNCTION public.anw_cloud__tick()
+CREATE OR REPLACE FUNCTION public.anw__cloud_tick()
   RETURNS bigint
   LANGUAGE plpgsql
   SECURITY DEFINER
@@ -335,12 +358,12 @@ DECLARE
   f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
-    'public.anw_cloud__pending()',
-    'public.anw_cloud__claim(uuid, uuid[])',
-    'public.anw_cloud__release(uuid, uuid[])',
-    'public.anw_cloud__note_offline(uuid[], text)',
-    'public.anw_cloud__authorize(text)',
-    'public.anw_cloud__tick()'
+    'public.anw__cloud_pending()',
+    'public.anw__cloud_claim(uuid, uuid[])',
+    'public.anw__cloud_release(uuid, uuid[])',
+    'public.anw__cloud_note_offline(uuid[], text)',
+    'public.anw__cloud_authorize(text)',
+    'public.anw__cloud_tick()'
   ] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO service_role', f);
@@ -348,4 +371,4 @@ BEGIN
 END
 $$;
 
-SELECT cron.schedule('anw-cloud-wake', '* * * * *', $job$SELECT public.anw_cloud__tick()$job$);
+SELECT cron.schedule('anw-cloud-wake', '* * * * *', $job$SELECT public.anw__cloud_tick()$job$);

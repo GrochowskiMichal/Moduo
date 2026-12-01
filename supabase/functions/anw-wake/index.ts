@@ -2,7 +2,7 @@
  * Edge Function: anw-wake (specs/anw-v1.md ANW-18, decision 26).
  *
  * Two callers:
- *  - the pg_cron job `anw-cloud-wake` (anw_cloud__tick), with
+ *  - the pg_cron job `anw-cloud-wake` (anw__cloud_tick), with
  *    `x-anw-wake-secret` from Vault: runs the cloud fallback (./handler.ts);
  *  - Settings, with the person's JWT and `{ di_id, url, token }` or
  *    `{ di_id, remove: true }`: encrypts and saves the routine trigger. The
@@ -76,26 +76,26 @@ Deno.serve(
           { method: req.method, secret: cronSecret },
           {
             authorize: (secret) =>
-              serviceRpc<boolean>(config, "anw_cloud__authorize", {
+              serviceRpc<boolean>(config, "anw__cloud_authorize", {
                 p_secret: secret,
               }),
             now: () => Date.now(),
             pending: () =>
-              serviceRpc<CloudCandidate[]>(config, "anw_cloud__pending", {}),
+              serviceRpc<CloudCandidate[]>(config, "anw__cloud_pending", {}),
             decrypt: (cipher, userId) => decryptToken(cipher, ENC, userId),
             claim: (diId, ids) =>
-              serviceRpc<boolean>(config, "anw_cloud__claim", {
+              serviceRpc<boolean>(config, "anw__cloud_claim", {
                 p_di_id: diId,
                 p_wake_ids: ids,
               }),
             release: async (diId, ids) => {
-              await serviceRpc<null>(config, "anw_cloud__release", {
+              await serviceRpc<null>(config, "anw__cloud_release", {
                 p_di_id: diId,
                 p_wake_ids: ids,
               });
             },
             noteOffline: async (ids, text) => {
-              await serviceRpc<null>(config, "anw_cloud__note_offline", {
+              await serviceRpc<null>(config, "anw__cloud_note_offline", {
                 p_wake_ids: ids,
                 p_text: text,
               });
@@ -114,7 +114,7 @@ Deno.serve(
       authorization: req.headers.get("Authorization"),
         encrypt: (plain, userId) => encryptToken(plain, ENC, userId),
         save: (userId, diId, url, cipher) =>
-          serviceRpc<boolean>(config, "anw_cloud__save", {
+          serviceRpc<boolean>(config, "anw__cloud_save", {
             p_user: userId,
             p_di_id: diId,
             p_url: url,

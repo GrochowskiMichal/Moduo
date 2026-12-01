@@ -107,7 +107,9 @@ describe("anw-wake cloud fallback", () => {
     expect(spent.calls.claimed).toEqual([]);
     expect(spent.calls.noted).toHaveLength(1);
     expect(spent.calls.noted[0].ids).toEqual(["w-1"]);
-    expect(spent.calls.noted[0].text).toMatch(/budget/i);
+    expect(spent.calls.noted[0].text).toBe(
+      "D.I. Mike is offline; it will answer when Mike's computer is on",
+    );
     const spentAgain = deps([
       candidate({ used_today: 10, wakes: [{ ...candidate().wakes[0], offline_noted: true }] }),
     ]);
@@ -119,7 +121,9 @@ describe("anw-wake cloud fallback", () => {
     await runCloudFallback(none.value);
     expect(none.calls.posts).toEqual([]);
     expect(none.calls.noted).toHaveLength(1);
-    expect(none.calls.noted[0].text).toContain("D.I. Mike is offline");
+    expect(none.calls.noted[0].text).toBe(
+      "D.I. Mike is offline; it will answer when Mike's computer is on",
+    );
 
     // Any non-2xx: fallback unavailable, the wakes go back to the runner.
     for (const status of [301, 404, 429, 500]) {

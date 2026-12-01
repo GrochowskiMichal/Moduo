@@ -29,7 +29,7 @@ export type CloudWake = {
   offline_noted: boolean;
 };
 
-/** One row of `anw_cloud__pending()`. */
+/** One row of `anw__cloud_pending()`. */
 export type CloudCandidate = {
   di_id: string;
   workspace_id?: string;
@@ -52,10 +52,14 @@ export type CloudPlan =
   | { kind: "offline"; text: string }
   | { kind: "call" };
 
+/** The spec's line (specs/anw-v1.md, "With no fallback"), for every case where the wake waits for the runner. */
+export function offlineLine(person: string): string {
+  return `D.I. ${person} is offline; it will answer when ${person}'s computer is on`;
+}
+
 export function planCloud(c: CloudCandidate, now: number): CloudPlan {
   if (c.last_seen_at && now - Date.parse(c.last_seen_at) < PRESENCE_WINDOW_MS)
     return { kind: "runner" };
-  const who = `D.I. ${c.person_name}`;
   if (
     !c.has_trigger ||
     !c.url ||
@@ -64,13 +68,13 @@ export function planCloud(c: CloudCandidate, now: number): CloudPlan {
   ) {
     return {
       kind: "offline",
-      text: `${who} is offline. This waits for their runner.`,
+      text: offlineLine(c.person_name),
     };
   }
   if (c.used_today >= c.daily_budget) {
     return {
       kind: "offline",
-      text: `${who} is offline and its cloud budget for today is used up. This waits for their runner.`,
+      text: offlineLine(c.person_name),
     };
   }
   const gap = c.min_gap_minutes != null ? c.min_gap_minutes * 60_000 : CLOUD_DEBOUNCE_MS;
@@ -110,7 +114,7 @@ export type WakeDeps = {
   now: () => number;
   pending: () => Promise<CloudCandidate[]>;
   decrypt: (cipher: string, userId: string) => Promise<string>;
-  /** `anw_cloud__claim`: false when gap or budget no longer allow, or the wakes were taken. */
+  /** `anw__cloud_claim`: false when gap or budget no longer allow, or the wakes were taken. */
   claim: (diId: string, wakeIds: string[]) => Promise<boolean>;
   release: (diId: string, wakeIds: string[]) => Promise<void>;
   noteOffline: (wakeIds: string[], text: string) => Promise<void>;
@@ -166,7 +170,7 @@ async function callRoutine(
   if (fresh.length > 0) {
     await deps.noteOffline(
       fresh,
-      `D.I. ${c.person_name} is offline and its cloud routine didn't answer. This waits for their runner.`,
+      offlineLine(c.person_name),
     );
   }
 }
