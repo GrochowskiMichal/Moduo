@@ -806,6 +806,69 @@ mod tests {
     }
 
     #[test]
+    fn auth_stays_on_the_typed_servers_domain_across_hops() {
+        let url = |s: &str| normalize_secure_url(s).unwrap();
+        let server = url("https://caldav.icloud.com/");
+        let auth = DavAuth::for_server(&server, "me@icloud.com", "pw").unwrap();
+        // iCloud's partition hosts are the same registrable domain.
+        assert!(auth.trusts(&url("https://p42-caldav.icloud.com/123/principal/")));
+        assert!(auth.trusts(&server));
+        // MOD-578: a redirect hop (or a principal / home href it hands back)
+        // on an unrelated host never becomes the new reference: every later
+        // request is still judged against the typed server.
+        let hop = url("https://attacker.example/principal/");
+        assert!(!auth.trusts(&hop));
+        assert!(!auth.trusts(&hop.join("/calendars/home/").unwrap()));
+        assert!(!auth.trusts(&url("https://icloud.com.evil.example/")));
+        assert!(ensure_trusted(&auth, &hop)
+            .unwrap_err()
+            .starts_with("caldav_discovery_off_domain"));
+        assert!(ensure_trusted(&auth, &url("https://p7-caldav.icloud.com/x/")).is_ok());
+    }
+
+    #[test]
+    fn calendars_off_the_servers_domain_are_dropped() {
+        let url = |s: &str| normalize_secure_url(s).unwrap();
+        let server = url("https://caldav.fastmail.com/");
+        let auth = DavAuth::for_server(&server, "me", "pw").unwrap();
+        let cal = |u: &str| CaldavCalendar {
+            url: u.to_string(),
+            name: "x".to_string(),
+            color: None,
+        };
+        let kept = keep_trusted_calendars(
+            &auth,
+            vec![
+                cal("https://caldav.fastmail.com/dav/calendars/user/me/default/"),
+                cal("https://attacker.example/collect/"),
+                cal("not a url"),
+            ],
+        );
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].url.starts_with("https://caldav.fastmail.com/"));
+    }
+
+    #[test]
+    fn response_bodies_are_capped() {
+        assert!(declared_len_ok(None, 10).is_ok());
+        assert!(declared_len_ok(Some(10), 10).is_ok());
+        assert!(declared_len_ok(Some(11), 10)
+            .unwrap_err()
+            .starts_with("caldav_response_too_large"));
+        let mut buf = Vec::new();
+        assert!(push_capped(&mut buf, b"12345", 10).is_ok());
+        assert!(push_capped(&mut buf, b"67890", 10).is_ok());
+        assert_eq!(buf.len(), 10);
+        // A server that lies about (or omits) Content-Length is stopped by
+        // the running total, before the chunk is kept.
+        assert!(push_capped(&mut buf, b"x", 10)
+            .unwrap_err()
+            .starts_with("caldav_response_too_large"));
+        assert_eq!(buf.len(), 10);
+        assert_eq!(MAX_DAV_BODY, 32 * 1024 * 1024);
+    }
+
+    #[test]
     fn concatenates_multi_node_calendar_data() {
         // calendar-data split across a text node, a CDATA section, and another
         // text node (how a server encodes a body that contains "]]>"): the
