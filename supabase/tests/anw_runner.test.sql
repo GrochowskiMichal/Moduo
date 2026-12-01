@@ -128,26 +128,81 @@ BEGIN
   v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, NULL, %L)', c ->> 'run_id', 'failed', 'Claude Code is signed out'));
   PERFORM test.ok(v = 'failed' AND test.replies(r2) @> ARRAY['D.I. Maciej: D.I. Maciej couldn''t start: Claude Code is signed out'],
     'finish: a failure says why in the thread', test.replies(r2)::text);
-  -- Presence: the heartbeat writes and clears this device only.
-  v := test.as_op('M', format('SELECT public.anw_op_runner_heartbeat(%L, %L, true)', test.di('M'), 'Mac'));
-  PERFORM test.ok(EXISTS (SELECT 1 FROM public.anw_runner_presence WHERE di_id = test.di('M') AND device = 'Mac'),
-    'presence: the heartbeat marks the device online', v);
-  v := test.as_op('N', format('SELECT public.anw_op_runner_heartbeat(%L, %L, true)', test.di('M'), 'Evil'));
-  PERFORM test.ok(v LIKE '42501%', 'presence: nobody else marks the D.I. online', v);
-  v := test.as_op('M', format('SELECT public.anw_op_runner_heartbeat(%L, %L, false)', test.di('M'), 'Mac'));
-  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.anw_runner_presence WHERE di_id = test.di('M')),
-    'presence: switching off clears it', v);
-  -- A paused D.I. claims nothing.
+  -- Presence is ANW-18's: one heartbeat, reused; ANW-16's own is gone.
+  PERFORM test.ok(to_regprocedure('public.anw_op_runner_heartbeat(uuid, text, boolean)') IS NULL
+                  AND to_regprocedure('public.anw_runner_heartbeat(uuid, text)') IS NOT NULL,
+    'presence: one heartbeat, anw_runner_heartbeat');
+  -- One transaction: age the thread so far past chat's send limit window.
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  -- Pausing stops the running run and closes its wake; the runner's next
+  -- progress answers false, and finishing posts nothing.
+  r2 := test.say('M', 'moduo://di/' || test.di('M') || ' third thread')::uuid;
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok((c ->> 'from_principal')::boolean, 'claim: the person''s own message is from_principal', c::text);
   v := test.as_op('M', format('SELECT public.anw_op_di_pause(%L)', test.di('M')));
+  PERFORM test.ok((SELECT state = 'stopped' AND ended_at IS NOT NULL FROM public.anw_runs WHERE id = (c ->> 'run_id')::uuid)
+                  AND (SELECT outcome = 'stopped' FROM public.anw_wakes WHERE id = (c ->> 'wake_id')::uuid),
+    'pause: the running run is stopped and its wake closed');
+  v := test.value_as('M', format('SELECT public.anw_op_run_progress(%L, %L)::text', c ->> 'run_id', 'x'));
+  PERFORM test.ok(v = 'false', 'pause: progress answers false', v);
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, %L, NULL)', c ->> 'run_id', 'done', 'after pause'));
+  PERFORM test.ok(v = 'stopped' AND NOT (test.replies(r2) @> ARRAY['D.I. Maciej: after pause']),
+    'pause: finishing posts nothing', v);
+  -- A paused D.I. claims nothing.
   v := test.value_as('M', format('SELECT public.anw_op_wake_claim(%L, %L)::text', test.di('M'), 'Mac'));
   PERFORM test.ok(v LIKE 'ERROR%paused%', 'claim: a paused D.I. claims nothing', v);
   -- Grants.
   PERFORM test.ok(NOT has_function_privilege('anon', 'public.anw_op_wake_claim(uuid, text)', 'EXECUTE')
                   AND NOT has_function_privilege('authenticated', 'public.anw__runner_post(public.anw_runs, text)', 'EXECUTE')
-                  AND NOT has_function_privilege('anon', 'public.anw__runner_di(uuid)', 'EXECUTE')
+                  AND NOT has_function_privilege('authenticated', 'public.anw__runner_live(public.anw_runs)', 'EXECUTE')
                   AND NOT has_table_privilege('authenticated', 'public.anw_runs', 'INSERT')
                   AND has_table_privilege('authenticated', 'public.anw_runs', 'SELECT'),
     'grants: clients only read runs and call the ops');
   PERFORM test.ok(test.value_as('N', format('SELECT count(*) FROM public.anw_runs WHERE di_id = %L', test.di('M'))) = '0',
     'rls: someone else reads none of the D.I.''s runs');
+END $$;
+
+-- ── Requests from others get no project folder; revoke and the switch stop runs ──
+DO $$
+DECLARE
+  r3 uuid;
+  c jsonb;
+  v text;
+BEGIN
+  -- One transaction: age the thread so far past chat's send limit window.
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  v := test.as_op('M', format('SELECT public.anw_op_di_resume(%L)', test.di('M')));
+  -- Clear what's left from above so the next claim is this thread's.
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'test' WHERE di_id = test.di('M') AND done_at IS NULL;
+  v := test.as_op('M', format('SELECT public.anw_op_di_set_requests(%L, %L)', test.di('M'), 'act'));
+  r3 := test.say('N', 'moduo://di/' || test.di('M') || ' could you look at this?')::uuid;
+  c := test.claim('M')::jsonb;
+  PERFORM test.ok(c IS NOT NULL AND (c ->> 'thread_root_id')::uuid = r3 AND NOT (c ->> 'from_principal')::boolean,
+    'claim: a request from someone else is not from_principal (no project folder)', coalesce(c::text, 'null'));
+
+  -- The session op refuses nothing new but answers false once stopped.
+  v := test.value_as('M', format('SELECT public.anw_op_run_session(%L, %L)::text', c ->> 'run_id', 'sess-1'));
+  PERFORM test.ok(v = 'true', 'session: true while the run goes on', v);
+
+  -- Switching ANW off stops the run; every op then refuses.
+  DELETE FROM public.workspace_features WHERE workspace_id = test.id('W') AND feature = 'anw';
+  PERFORM test.ok((SELECT state = 'stopped' FROM public.anw_runs WHERE id = (c ->> 'run_id')::uuid),
+    'switch off: the running run is stopped');
+  v := test.value_as('M', format('SELECT public.anw_op_run_progress(%L, %L)::text', c ->> 'run_id', 'x'));
+  PERFORM test.ok(v LIKE 'ERROR%Not available in this workspace%', 'switch off: progress refuses', v);
+  v := test.value_as('M', format('SELECT public.anw_op_run_finish(%L, %L, NULL, NULL)', c ->> 'run_id', 'done'));
+  PERFORM test.ok(v LIKE 'ERROR%Not available in this workspace%', 'switch off: finish refuses', v);
+  v := test.value_as('M', format('SELECT public.anw_op_wake_claim(%L, %L)::text', test.di('M'), 'Mac'));
+  PERFORM test.ok(v LIKE 'ERROR%Not available in this workspace%', 'switch off: claim refuses', v);
+  -- A stranger's claim says "isn't yours" whether ANW is on or off.
+  v := test.value_as('N', format('SELECT public.anw_op_wake_claim(%L, %L)::text', test.di('M'), 'Mac'));
+  PERFORM test.ok(v LIKE 'ERROR%isn''t yours%', 'switch off: a stranger learns nothing about the switch', v);
+  INSERT INTO public.workspace_features (workspace_id, feature, note) VALUES (test.id('W'), 'anw', 'anw_runner.test.sql');
+
+  -- Revoking stops the running run too.
+  r3 := test.say('M', 'moduo://di/' || test.di('M') || ' fourth thread')::uuid;
+  c := test.claim('M')::jsonb;
+  v := test.as_op('M', format('SELECT public.anw_op_di_revoke(%L)', (c ->> 'di_id')));
+  PERFORM test.ok((SELECT state = 'stopped' FROM public.anw_runs WHERE id = (c ->> 'run_id')::uuid),
+    'revoke: the running run is stopped', v);
 END $$;

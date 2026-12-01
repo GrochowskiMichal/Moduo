@@ -25,12 +25,19 @@ import { Button } from "../../../components/ui/button";
 import { Eyebrow } from "../../../components/ui/eyebrow";
 import { SegmentedControl } from "../../../components/ui/segmented-control";
 import { getRuntime } from "../../../lib/runtime";
-import type { AnwRuntime, DelegatedIdentity, DiMandate } from "../../../lib/runtime.types.anw";
+import type {
+  AnwRuntime,
+  DelegatedIdentity,
+  DiMandate,
+  DiRunnerPort,
+} from "../../../lib/runtime.types.anw";
+import type { WorkspaceRuntime } from "../../../lib/runtime.types.workspace";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { SettingsSectionShell } from "../../settings/sections/section-shell";
 import type { WorkspaceMember } from "../../workspaces/types";
 import { CloudFallback } from "./cloud-fallback";
+import { RunOnThisComputer } from "./run-on-this-computer";
 
 /** The mandate a new D.I. starts with: Pencil for Tasks and Calendar, Watch for the rest. */
 export const DEFAULT_MANDATE: DiMandate = {
@@ -119,6 +126,9 @@ type ViewProps = {
       | "getQuestion"
       | "board"
     >;
+    /** Desktop only: Claude Code on this computer (ANW-16). */
+    diRunner?: DiRunnerPort;
+    workspace?: Pick<WorkspaceRuntime, "createApiKey">;
   } | null;
   workspaceId: string | null;
   userId: string | null;
@@ -219,6 +229,15 @@ export function DiSectionView({ runtime, workspaceId, userId, members }: ViewPro
           onCreate={(mandate) => run(() => anw.createDi(workspaceId, mandate))}
         />
       )}
+
+      {mine && runtime?.diRunner && runtime.workspace ? (
+        <RunOnThisComputer
+          desktop={runtime.diRunner}
+          createApiKey={(input) => runtime.workspace!.createApiKey(input)}
+          workspaceId={workspaceId}
+          di={mine}
+        />
+      ) : null}
 
       {mine && anw.cloud ? (
         <CloudFallback cloud={anw.cloud} diId={mine.id} diName={mine.name} />

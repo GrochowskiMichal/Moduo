@@ -87,7 +87,7 @@ describe("ANW drift guards", () => {
   });
 
   it("run vocabularies match their CHECKs (ANW-16)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201160000_anw_runner.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201180000_anw_runner.sql"), "utf8");
     const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
     expect(sql).toContain(`state IN (${q(ANW_RUN_STATES)})`);
     expect(sql).toContain(`source IN (${q(ANW_RUN_SOURCES)})`);

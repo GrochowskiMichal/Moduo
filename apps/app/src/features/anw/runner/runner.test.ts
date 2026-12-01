@@ -1,28 +1,62 @@
 import { describe, expect, it } from "@rstest/core";
 
-import { claimAndStart, parseStreamLine, progressPhrase, type RunnerPorts, type WakeClaim } from "./runner";
+import type { AnwRunnerRuntime, DiRunStart, RunnerChange } from "../../../lib/runtime.types.anw";
+import {
+  claimAndStart,
+  HEARTBEAT_EVERY_MS,
+  parseStreamLine,
+  progressPhrase,
+  type RunnerPorts,
+  startRunnerLoop,
+  type WakeClaim,
+} from "./runner";
 
 const CLAIM: WakeClaim = {
-  runId: "r1", wakeId: "w1", diId: "d1", diName: "D.I. Maciej", threadRootId: "t1",
-  resumeSessionId: null, timeoutMinutes: 20,
+  runId: "r1",
+  wakeId: "w1",
+  diId: "d1",
+  diName: "D.I. Maciej",
+  threadRootId: "t1",
+  resumeSessionId: null,
+  timeoutMinutes: 20,
+  fromPrincipal: true,
 };
 
-function ports(claims: (WakeClaim | null)[], opts: { running?: boolean; startFails?: boolean } = {}) {
+function ports(
+  claims: (WakeClaim | null)[],
+  opts: { running?: boolean; startFails?: boolean } = {},
+) {
   const calls: string[] = [];
   let t = 0;
   const p: RunnerPorts & { calls: string[]; tick(ms: number): void } = {
     calls,
-    tick: (ms) => { t += ms; },
+    tick: (ms) => {
+      t += ms;
+    },
     now: () => t,
-    claim: async (di, dev) => { calls.push(`claim ${di} ${dev}`); return claims.shift() ?? null; },
+    claim: async (di, dev) => {
+      calls.push(`claim ${di} ${dev}`);
+      return claims.shift() ?? null;
+    },
     start: async (c, prompt) => {
       calls.push(`start ${c.resumeSessionId ?? "new"} ${prompt.includes("D.I. Maciej")}`);
       if (opts.startFails) throw new Error("Claude Code isn't installed on this computer.");
     },
-    progress: async (id, text) => { calls.push(`progress ${text}`); return opts.running ?? true; },
-    setSession: async (id, s) => { calls.push(`session ${s}`); },
-    finish: async (id, state, reply, error) => { calls.push(`finish ${state} ${reply} ${error}`); return state; },
-    stop: async (id) => { calls.push(`stop ${id}`); },
+    progress: async (id, text) => {
+      calls.push(`progress ${text}`);
+      return opts.running ?? true;
+    },
+    setSession: async (id, s) => {
+      calls.push(`session ${s}`);
+      return opts.running ?? true;
+    },
+    finish: async (id, state, reply, error) => {
+      calls.push(`finish ${state} ${reply} ${error}`);
+      return state;
+    },
+    stop: async (id) => {
+      calls.push(`stop ${id}`);
+    },
   };
   return p;
 }
@@ -46,14 +80,23 @@ describe("runner", () => {
     await run.line(tool("mcp__moduo__tasks_get", { ref: "NT-34" })); // within 3 s: not sent
     p.tick(3000);
     await run.line(tool("mcp__moduo__notes_create"));
-    await run.line(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Done: NT-34 is on track." }));
+    await run.line(
+      JSON.stringify({
+        type: "result",
+        subtype: "success",
+        is_error: false,
+        result: "Done: NT-34 is on track.",
+      }),
+    );
     expect(await run.exit(0, false)).toBe("done");
-    expect(p.calls).toEqual(expect.arrayContaining([
-      "session s-123",
-      "progress Reading tasks",
-      "progress Reading tasks · Reading NT-34 · Writing a note",
-      "finish done Done: NT-34 is on track. null",
-    ]));
+    expect(p.calls).toEqual(
+      expect.arrayContaining([
+        "session s-123",
+        "progress Reading tasks",
+        "progress Reading tasks · Reading NT-34 · Writing a note",
+        "finish done Done: NT-34 is on track. null",
+      ]),
+    );
     expect(p.calls.filter((c) => c.startsWith("progress"))).toHaveLength(2);
 
     // A follow-up resumes the thread's session.
@@ -89,6 +132,126 @@ describe("runner", () => {
     expect(progressPhrase("Bash")).toBeNull();
     expect(progressPhrase("mcp__moduo__tasks_list")).toBe("Reading tasks");
     expect(parseStreamLine("not json")).toEqual({ kind: "other" });
-    expect(parseStreamLine(JSON.stringify({ type: "result", subtype: "error_max_turns" }))).toMatchObject({ isError: true });
+    expect(
+      parseStreamLine(JSON.stringify({ type: "result", subtype: "error_max_turns" })),
+    ).toMatchObject({ isError: true });
+  });
+
+  it("a session that's no longer running when it starts is stopped", async () => {
+    const p = ports([CLAIM], { running: false });
+    const run = (await claimAndStart(p, "d1", "Mac"))!.run;
+    await run.line(JSON.stringify({ type: "system", subtype: "init", session_id: "s-1" }));
+    expect(p.calls).toContain("stop r1");
+  });
+});
+
+describe("runner loop", () => {
+  function loop(claims: (WakeClaim | null)[]) {
+    const calls: string[] = [];
+    const ticks: (() => void)[] = [];
+    let line: (runId: string, l: string) => void = () => {};
+    let exit: (runId: string, code: number | null, timedOut: boolean) => void = () => {};
+    let change: (c: RunnerChange) => void = () => {};
+    const starts: DiRunStart[] = [];
+    const server: AnwRunnerRuntime = {
+      claim: async () => claims.shift() ?? null,
+      progress: async () => true,
+      setSession: async (_r, s) => {
+        calls.push(`session ${s}`);
+        return true;
+      },
+      finish: async (r, state, reply, error) => {
+        calls.push(`finish ${r} ${state} ${reply} ${error}`);
+        return state;
+      },
+      heartbeat: async (di, dev) => {
+        calls.push(`heartbeat ${di} ${dev}`);
+      },
+      watch: (_di, cb) => {
+        change = cb;
+        return () => calls.push("unwatch");
+      },
+    };
+    const stop = startRunnerLoop({
+      server,
+      desktop: {
+        start: async (req) => {
+          starts.push(req);
+        },
+        stop: async (runId) => {
+          calls.push(`kill ${runId}`);
+          return true;
+        },
+        onLine: (cb) => {
+          line = cb;
+          return () => {};
+        },
+        onExit: (cb) => {
+          exit = cb;
+          return () => {};
+        },
+      },
+      diId: "d1",
+      device: "Mac",
+      claudePath: null,
+      now: () => 0,
+      every: (ms, fn) => {
+        calls.push(`every ${ms}`);
+        ticks.push(fn);
+        return () => calls.push("unbeat");
+      },
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    return {
+      calls,
+      starts,
+      stop,
+      settle,
+      tick: () => ticks.forEach((t) => t()),
+      line: (r: string, l: string) => line(r, l),
+      exit: (r: string, c: number | null) => exit(r, c, false),
+      change: (c: RunnerChange) => change(c),
+    };
+  }
+
+  it("heartbeats every 30 s, claims on a wake, streams in order and kills a stopped run", async () => {
+    const other: WakeClaim = { ...CLAIM, runId: "r2", wakeId: "w2", fromPrincipal: false };
+    const l = loop([CLAIM, null, other, null]);
+    await l.settle();
+    expect(HEARTBEAT_EVERY_MS).toBe(30_000);
+    expect(l.calls).toEqual(expect.arrayContaining(["every 30000", "heartbeat d1 Mac"]));
+    // The first claim started the person's own request with the project folder.
+    expect(l.starts.map((s) => [s.runId, s.useProjectFolder])).toEqual([["r1", true]]);
+
+    l.line("r1", JSON.stringify({ type: "system", subtype: "init", session_id: "s-9" }));
+    l.line("r1", JSON.stringify({ type: "result", subtype: "success", result: "All done." }));
+    l.exit("r1", 0);
+    await l.settle();
+    await l.settle();
+    expect(l.calls).toEqual(
+      expect.arrayContaining(["session s-9", "finish r1 done All done. null"]),
+    );
+
+    // A wake arrives: someone else's request runs without the folder.
+    l.change({ kind: "wake" });
+    await l.settle();
+    expect(l.starts.map((s) => [s.runId, s.useProjectFolder])).toEqual([
+      ["r1", true],
+      ["r2", false],
+    ]);
+    // The server stops it (pause, revoke, switch off): the process is killed.
+    l.change({ kind: "run", runId: "r2", state: "stopped" });
+    expect(l.calls).toContain("kill r2");
+
+    // Turning it off stops what still runs here and says so.
+    l.stop();
+    await l.settle();
+    expect(l.calls).toEqual(
+      expect.arrayContaining([
+        "unbeat",
+        "unwatch",
+        "finish r2 failed null Run on this computer was turned off.",
+      ]),
+    );
   });
 });

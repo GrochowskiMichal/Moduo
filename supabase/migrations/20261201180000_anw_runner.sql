@@ -3,16 +3,30 @@
 -- * anw_runs: one row per Claude Code run of a D.I. At most one running run per
 --   (D.I., thread): a wake on a busy thread stays unclaimed until the run ends,
 --   then resumes the thread's session (`session_id` from the stream's init).
--- * anw_runner_presence: a heartbeat every 30 s per (D.I., device) while "Run on
---   this computer" is on. The same shape as ANW-18's (20261201170000), which
---   reads it; whichever lands first creates it.
+-- * Presence and the 30-second heartbeat are ANW-18's (anw_runner_presence,
+--   anw_runner_heartbeat in 20261201170000), reused as they are.
 -- * anw_op_wake_claim: the person's runner claims the D.I.'s oldest due wake
 --   (FOR UPDATE SKIP LOCKED: one claim however many devices race), opens the
---   run and posts "D.I. <Person> is on it" in the thread.
+--   run and posts "D.I. <Person> is on it" in the thread. It says whether every
+--   message came from the D.I.'s own person (`from_principal`): only then may
+--   the session read the person's project folder.
 -- * anw_op_run_progress / _session / _finish: the progress line, edited in
 --   place; the session id; the reply or the failure, which closes the wakes.
--- Only the D.I.'s own person calls these; the session itself works through the
--- connector with the runner key. Moduo never stores anything of Claude's login.
+--   Each re-checks the switch and that the D.I. is active: a run of a paused
+--   or revoked D.I. ends as stopped and posts nothing more.
+-- * Pausing or revoking a D.I., or switching ANW off, moves its running runs
+--   to stopped (triggers); the runner sees it and kills the process.
+-- Each client op checks the caller owns the D.I. (or the run) first, then
+-- anw__guard, so a stranger learns nothing about the switch. Only the D.I.'s
+-- own person calls these; the session itself works through the connector with
+-- the runner key. Moduo never stores anything of Claude's login.
+--
+-- First applied (local stack only) as 20261201160000 with its own presence
+-- table and heartbeat; those functions are dropped here.
+
+DROP FUNCTION IF EXISTS public.anw_op_runner_heartbeat(uuid, text, boolean);
+DROP FUNCTION IF EXISTS public.anw_op_run_session(uuid, text);
+DROP FUNCTION IF EXISTS public.anw__runner_di(uuid);
 
 -- ── anw_runs ────────────────────────────────────────────────────────────────
 
@@ -70,52 +84,19 @@ BEGIN
 END;
 $$;
 
--- ── anw_runner_presence ─────────────────────────────────────────────────────
-
-CREATE TABLE IF NOT EXISTS public.anw_runner_presence (
-  di_id uuid NOT NULL REFERENCES public.delegated_identities (id) ON DELETE CASCADE,
-  device text NOT NULL CHECK (char_length(device) BETWEEN 1 AND 200),
-  last_seen_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (di_id, device)
-);
-
-ALTER TABLE public.anw_runner_presence ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.anw_runner_presence FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON TABLE public.anw_runner_presence TO authenticated;
-GRANT ALL ON TABLE public.anw_runner_presence TO service_role;
-DROP POLICY IF EXISTS anw_runner_presence_select ON public.anw_runner_presence;
-CREATE POLICY anw_runner_presence_select ON public.anw_runner_presence FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.delegated_identities d
-                  WHERE d.id = anw_runner_presence.di_id AND d.principal_id = (SELECT auth.uid())));
+-- App tokens (an OAuth app's, 20261022230000_app_token_lockout.sql) read
+-- neither: Realtime reads through each subscriber's RLS, so both published
+-- tables take the restrictive policy.
+DROP POLICY IF EXISTS app_tokens_refused ON public.anw_runs;
+CREATE POLICY app_tokens_refused ON public.anw_runs AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING ((SELECT public.request_app_client_id()) IS NULL)
+  WITH CHECK ((SELECT public.request_app_client_id()) IS NULL);
+DROP POLICY IF EXISTS app_tokens_refused ON public.anw_wakes;
+CREATE POLICY app_tokens_refused ON public.anw_wakes AS RESTRICTIVE FOR ALL TO anon, authenticated
+  USING ((SELECT public.request_app_client_id()) IS NULL)
+  WITH CHECK ((SELECT public.request_app_client_id()) IS NULL);
 
 -- ── Helpers ─────────────────────────────────────────────────────────────────
-
--- The caller's own live D.I., in an ANW workspace; refuses otherwise (one
--- answer for someone else's and missing).
-CREATE OR REPLACE FUNCTION public.anw__runner_di(p_di_id uuid)
-  RETURNS public.delegated_identities
-  LANGUAGE plpgsql
-  STABLE
-  SECURITY DEFINER
-  SET search_path = 'public'
-AS $$
-DECLARE
-  v_di public.delegated_identities;
-BEGIN
-  SELECT * INTO v_di FROM public.delegated_identities d
-   WHERE d.id = p_di_id AND d.principal_id = auth.uid() AND auth.uid() IS NOT NULL;
-  IF v_di.id IS NULL THEN
-    RAISE EXCEPTION 'That D.I. isn''t yours.' USING ERRCODE = '42501';
-  END IF;
-  PERFORM public.anw__guard(v_di.workspace_id);
-  IF v_di.state <> 'active' THEN
-    RAISE EXCEPTION 'This D.I. is %.', v_di.state USING ERRCODE = '55000';
-  END IF;
-  RETURN v_di;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.anw__runner_di(uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.anw__runner_di(uuid) TO service_role;
 
 -- A runner device name: printable, 1–120 characters.
 CREATE OR REPLACE FUNCTION public.anw__runner_device(p_device text)
@@ -197,34 +178,6 @@ $$;
 REVOKE ALL ON FUNCTION public.anw__runner_run(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__runner_run(uuid) TO service_role;
 
--- ── anw_op_runner_heartbeat ─────────────────────────────────────────────────
-
-CREATE OR REPLACE FUNCTION public.anw_op_runner_heartbeat(p_di_id uuid, p_device text, p_online boolean)
-  RETURNS void
-  LANGUAGE plpgsql
-  SECURITY DEFINER
-  SET search_path = 'public'
-AS $$
-DECLARE
-  v_device text := public.anw__runner_device(p_device);
-  v_di public.delegated_identities;
-BEGIN
-  IF NOT coalesce(p_online, false) THEN
-    DELETE FROM public.anw_runner_presence pr
-     USING public.delegated_identities d
-     WHERE pr.di_id = p_di_id AND pr.device = v_device
-       AND d.id = pr.di_id AND d.principal_id = auth.uid();
-    RETURN;
-  END IF;
-  v_di := public.anw__runner_di(p_di_id);
-  INSERT INTO public.anw_runner_presence (di_id, device, last_seen_at)
-  VALUES (v_di.id, v_device, now())
-  ON CONFLICT (di_id, device) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at;
-END;
-$$;
-REVOKE ALL ON FUNCTION public.anw_op_runner_heartbeat(uuid, text, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.anw_op_runner_heartbeat(uuid, text, boolean) TO authenticated, service_role;
-
 -- ── anw_op_wake_claim ───────────────────────────────────────────────────────
 
 -- The D.I.'s oldest due wake on a thread with no running run, claimed for this
@@ -244,7 +197,15 @@ DECLARE
   v_session text;
   v_name text;
 BEGIN
-  v_di := public.anw__runner_di(p_di_id);
+  SELECT * INTO v_di FROM public.delegated_identities d
+   WHERE d.id = p_di_id AND d.principal_id = auth.uid() AND auth.uid() IS NOT NULL;
+  IF v_di.id IS NULL THEN
+    RAISE EXCEPTION 'That D.I. isn''t yours.' USING ERRCODE = '42501';
+  END IF;
+  PERFORM public.anw__guard(v_di.workspace_id);
+  IF v_di.state <> 'active' THEN
+    RAISE EXCEPTION 'This D.I. is %.', v_di.state USING ERRCODE = '55000';
+  END IF;
 
   SELECT w.* INTO v_wake FROM public.anw_wakes w
    WHERE w.di_id = v_di.id AND w.claimed_at IS NULL AND w.done_at IS NULL
@@ -287,6 +248,11 @@ BEGIN
     'message_id', v_wake.message_id,
     'messages', v_wake.messages,
     'resume_session_id', v_session,
+    -- Every message is the person's own instruction: only then does the
+    -- session get the project folder (AC24). No messages reads as not.
+    'from_principal', jsonb_array_length(v_wake.messages) > 0
+                      AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_wake.messages) e
+                                       WHERE e ->> 'policy' IS DISTINCT FROM 'instruction'),
     'timeout_minutes', coalesce((v_di.settings ->> 'run_timeout_minutes')::int, 20));
 END;
 $$;
@@ -294,6 +260,33 @@ REVOKE ALL ON FUNCTION public.anw_op_wake_claim(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.anw_op_wake_claim(uuid, text) TO authenticated, service_role;
 
 -- ── The run's progress, session and end ─────────────────────────────────────
+
+-- Ends a running run as stopped when its D.I. is no longer active (a pause or
+-- a revoke the triggers below didn't reach yet). True while it may go on.
+CREATE OR REPLACE FUNCTION public.anw__runner_live(p_run public.anw_runs)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_state text;
+BEGIN
+  SELECT d.state INTO v_state FROM public.delegated_identities d WHERE d.id = p_run.di_id;
+  IF p_run.state <> 'running' THEN
+    RETURN false;
+  END IF;
+  IF v_state IS DISTINCT FROM 'active' THEN
+    UPDATE public.anw_runs
+       SET state = 'stopped', ended_at = now(), error = 'The D.I. is ' || coalesce(v_state, 'gone') || '.'
+     WHERE id = p_run.id AND state = 'running';
+    RETURN false;
+  END IF;
+  RETURN true;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__runner_live(public.anw_runs) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__runner_live(public.anw_runs) TO service_role;
 
 -- Edits the run's one progress line in place (posts it the first time).
 -- False once the run isn't running (stopped: the runner kills the process).
@@ -308,7 +301,8 @@ DECLARE
   v_text text := left(btrim(coalesce(p_text, '')), 300);
   v_bypass text;
 BEGIN
-  IF v_run.state <> 'running' THEN
+  PERFORM public.anw__guard(v_run.workspace_id);
+  IF NOT public.anw__runner_live(v_run) THEN
     RETURN false;
   END IF;
   IF v_text = '' THEN
@@ -331,8 +325,9 @@ REVOKE ALL ON FUNCTION public.anw_op_run_progress(uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.anw_op_run_progress(uuid, text) TO authenticated, service_role;
 
 -- Records the session id from the stream's init event (follow-ups resume it).
+-- False once the run isn't running, as progress.
 CREATE OR REPLACE FUNCTION public.anw_op_run_session(p_run_id uuid, p_session_id text)
-  RETURNS void
+  RETURNS boolean
   LANGUAGE plpgsql
   SECURITY DEFINER
   SET search_path = 'public'
@@ -340,10 +335,13 @@ AS $$
 DECLARE
   v_run public.anw_runs := public.anw__runner_run(p_run_id);
 BEGIN
+  PERFORM public.anw__guard(v_run.workspace_id);
   IF p_session_id IS NULL OR p_session_id !~ '^[A-Za-z0-9_-]{1,100}$' THEN
     RAISE EXCEPTION 'That isn''t a session id.' USING ERRCODE = '22023';
   END IF;
+  -- Kept even on a stopped run: Take over (ANW-17) resumes it.
   UPDATE public.anw_runs SET session_id = p_session_id WHERE id = v_run.id;
+  RETURN public.anw__runner_live(v_run);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.anw_op_run_session(uuid, text) FROM PUBLIC, anon;
@@ -351,8 +349,8 @@ GRANT EXECUTE ON FUNCTION public.anw_op_run_session(uuid, text) TO authenticated
 
 -- Ends a running run as done or failed: posts the reply (when the D.I. didn't
 -- answer through chat itself) or "<D.I.> couldn't finish: <reason>", and closes
--- its wakes. A run already ended (stopped, taken over) only closes its wakes.
--- Returns the run's final state.
+-- its wakes. A run already ended (stopped, taken over), or whose D.I. is no
+-- longer active, only closes its wakes. Returns the run's final state.
 CREATE OR REPLACE FUNCTION public.anw_op_run_finish(p_run_id uuid, p_state text, p_reply text, p_error text)
   RETURNS text
   LANGUAGE plpgsql
@@ -364,10 +362,11 @@ DECLARE
   v_error text := nullif(left(btrim(coalesce(p_error, '')), 500), '');
   v_name text;
 BEGIN
+  PERFORM public.anw__guard(v_run.workspace_id);
   IF p_state IS NULL OR p_state NOT IN ('done', 'failed') THEN
     RAISE EXCEPTION 'A run finishes as done or failed.' USING ERRCODE = '22023';
   END IF;
-  IF v_run.state = 'running' THEN
+  IF public.anw__runner_live(v_run) THEN
     UPDATE public.anw_runs
        SET state = p_state, ended_at = now(), error = CASE WHEN p_state = 'failed' THEN v_error END
      WHERE id = v_run.id
@@ -381,6 +380,8 @@ BEGIN
         v_name || CASE WHEN v_run.session_id IS NULL THEN ' couldn''t start: ' ELSE ' couldn''t finish: ' END
                || coalesce(v_error, 'unknown error'));
     END IF;
+  ELSE
+    SELECT * INTO v_run FROM public.anw_runs WHERE id = v_run.id;
   END IF;
   UPDATE public.anw_wakes SET done_at = now(), outcome = v_run.state, updated_at = now()
    WHERE id = ANY (v_run.wake_ids) AND done_at IS NULL;
@@ -389,3 +390,68 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.anw_op_run_finish(uuid, text, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.anw_op_run_finish(uuid, text, text, text) TO authenticated, service_role;
+
+-- ── Pause, revoke and the switch stop running runs ──────────────────────────
+
+-- A D.I. paused or revoked: its running runs end as stopped, and their wakes
+-- close (the runner sees the run change and kills the process).
+CREATE OR REPLACE FUNCTION public.anw__runs_stop_on_di()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_wakes uuid[];
+BEGIN
+  WITH stopped AS (
+    UPDATE public.anw_runs
+       SET state = 'stopped', ended_at = now(), error = 'The D.I. is ' || NEW.state || '.'
+     WHERE di_id = NEW.id AND state = 'running'
+    RETURNING wake_ids)
+  SELECT coalesce(array_agg(w), '{}') INTO v_wakes FROM stopped, unnest(stopped.wake_ids) AS w;
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'stopped', updated_at = now()
+   WHERE id = ANY (v_wakes) AND done_at IS NULL;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__runs_stop_on_di() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS anw_runs_stop_on_di ON public.delegated_identities;
+CREATE TRIGGER anw_runs_stop_on_di
+  AFTER UPDATE OF state ON public.delegated_identities
+  FOR EACH ROW
+  WHEN (NEW.state IS DISTINCT FROM OLD.state AND NEW.state <> 'active')
+  EXECUTE FUNCTION public.anw__runs_stop_on_di();
+
+-- ANW switched off for a workspace: every running run in it ends as stopped.
+CREATE OR REPLACE FUNCTION public.anw__runs_stop_on_switch_off()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_wakes uuid[];
+BEGIN
+  IF OLD.feature <> 'anw' THEN
+    RETURN NULL;
+  END IF;
+  WITH stopped AS (
+    UPDATE public.anw_runs
+       SET state = 'stopped', ended_at = now(), error = 'ANW is off in this workspace.'
+     WHERE workspace_id = OLD.workspace_id AND state = 'running'
+    RETURNING wake_ids)
+  SELECT coalesce(array_agg(w), '{}') INTO v_wakes FROM stopped, unnest(stopped.wake_ids) AS w;
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'stopped', updated_at = now()
+   WHERE id = ANY (v_wakes) AND done_at IS NULL;
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__runs_stop_on_switch_off() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS anw_runs_stop_on_switch_off ON public.workspace_features;
+CREATE TRIGGER anw_runs_stop_on_switch_off
+  AFTER DELETE ON public.workspace_features
+  FOR EACH ROW
+  EXECUTE FUNCTION public.anw__runs_stop_on_switch_off();

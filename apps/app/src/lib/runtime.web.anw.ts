@@ -22,6 +22,7 @@ import type {
   DiMandate,
   ItemLease,
   ItemProposal,
+  WakeClaim,
 } from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
@@ -421,6 +422,65 @@ export const webAnw: AnwRuntime = {
     if (error) throw error;
     return data ? questionFromRow(data as QuestionRow) : null;
   },
+  runner: {
+    async claim(diId, device) {
+      const data = await runRpc(db().rpc("anw_op_wake_claim", { p_di_id: diId, p_device: device }));
+      return wakeClaimFromJson(data);
+    },
+    async progress(runId, text) {
+      const data = await runRpc(db().rpc("anw_op_run_progress", { p_run_id: runId, p_text: text }));
+      return data === true;
+    },
+    async setSession(runId, sessionId) {
+      const data = await runRpc(
+        db().rpc("anw_op_run_session", { p_run_id: runId, p_session_id: sessionId }),
+      );
+      return data === true;
+    },
+    async finish(runId, state, reply, error) {
+      const data = await runRpc(
+        db().rpc("anw_op_run_finish", {
+          p_run_id: runId,
+          p_state: state,
+          p_reply: reply,
+          p_error: error,
+        }),
+      );
+      return typeof data === "string" ? data : state;
+    },
+    async heartbeat(diId, device) {
+      await runRpc(db().rpc("anw_runner_heartbeat", { p_di_id: diId, p_device: device }));
+    },
+    watch(diId, onChange) {
+      // Realtime reads through the subscriber's RLS (the D.I.'s own person).
+      // Every (re)join reports a wake: one that arrived while the feed was
+      // down is claimed then.
+      runnerFeedSeq += 1;
+      const channel = supabaseClient
+        .channel(`anw-runner:${diId}:${runnerFeedSeq}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "anw_wakes", filter: `di_id=eq.${diId}` },
+          () => onChange({ kind: "wake" }),
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "anw_runs", filter: `di_id=eq.${diId}` },
+          (payload) => {
+            const row = payload.new as { id?: unknown; state?: unknown } | null;
+            if (typeof row?.id === "string" && typeof row.state === "string") {
+              onChange({ kind: "run", runId: row.id, state: row.state });
+            }
+          },
+        )
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") onChange({ kind: "wake" });
+        });
+      return () => {
+        void supabaseClient.removeChannel(channel);
+      };
+    },
+  },
   cloud: {
     async status(diId) {
       const row = (await runRpc(db().rpc("anw_cloud_trigger_status", { p_di_id: diId }))) as {
@@ -448,6 +508,32 @@ export const webAnw: AnwRuntime = {
     },
   },
 };
+
+let runnerFeedSeq = 0;
+
+/** A claim from `anw_op_wake_claim`'s JSON; null for nothing (or anything unusable). */
+export function wakeClaimFromJson(data: unknown): WakeClaim | null {
+  if (!data || typeof data !== "object") return null;
+  const o = data as JsonRow;
+  if (
+    typeof o.run_id !== "string" ||
+    typeof o.wake_id !== "string" ||
+    typeof o.di_id !== "string"
+  ) {
+    return null;
+  }
+  const timeout = Number(o.timeout_minutes);
+  return {
+    runId: o.run_id,
+    wakeId: o.wake_id,
+    diId: o.di_id,
+    diName: typeof o.di_name === "string" ? o.di_name : "D.I.",
+    threadRootId: strOrNull(o.thread_root_id),
+    resumeSessionId: strOrNull(o.resume_session_id),
+    timeoutMinutes: Number.isInteger(timeout) && timeout >= 1 && timeout <= 120 ? timeout : 20,
+    fromPrincipal: o.from_principal === true,
+  };
+}
 
 const WAKE_ERRORS: Record<string, string> = {
   bad_url: "Paste the routine's trigger URL (https://api.anthropic.com/…).",

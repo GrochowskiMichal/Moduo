@@ -140,6 +140,78 @@ export type AnwCloudRuntime = {
   remove(diId: string): Promise<void>;
 };
 
+/** A wake this device claimed (ANW-16, `anw_op_wake_claim`): start or resume. */
+export type WakeClaim = {
+  runId: string;
+  wakeId: string;
+  diId: string;
+  /** "D.I. <first name>". */
+  diName: string;
+  threadRootId: string | null;
+  /** The thread's last session, resumed by a follow-up. */
+  resumeSessionId: string | null;
+  timeoutMinutes: number;
+  /** Every message is the person's own instruction: only then the project folder. */
+  fromPrincipal: boolean;
+};
+
+/** A change the runner watches for (ANW-16): a wake to claim, or a run's new state. */
+export type RunnerChange = { kind: "wake" } | { kind: "run"; runId: string; state: string };
+
+/** The desktop runner's server calls (ANW-16, decisions 22–24): only the D.I.'s own person. */
+export type AnwRunnerRuntime = {
+  /** The oldest due wake, claimed for this device; null when nothing waits. */
+  claim(diId: string, device: string): Promise<WakeClaim | null>;
+  /** Edits the run's progress line; false once the run is no longer running. */
+  progress(runId: string, text: string): Promise<boolean>;
+  /** Records the stream's session id; false once the run is no longer running. */
+  setSession(runId: string, sessionId: string): Promise<boolean>;
+  /** Ends the run (reply or failure in the thread); the run's final state. */
+  finish(
+    runId: string,
+    state: "done" | "failed",
+    reply: string | null,
+    error: string | null,
+  ): Promise<string>;
+  /** "This computer is online for the D.I." (anw_runner_heartbeat, every 30 s). */
+  heartbeat(diId: string, device: string): Promise<void>;
+  /** Realtime on the D.I.'s wakes and runs; every (re)join reports a wake. Returns the stop. */
+  watch(diId: string, onChange: (change: RunnerChange) => void): () => void;
+};
+
+/** What the webview asks Rust to start (`di_runner_start`); no address, no folder path. */
+export type DiRunStart = {
+  runId: string;
+  diId: string;
+  wakeId: string;
+  prompt: string;
+  resumeSessionId: string | null;
+  useProjectFolder: boolean;
+  timeoutMinutes: number;
+  claudePath: string | null;
+};
+
+/** The desktop's `di_runner` commands (ANW-16): Claude Code on this computer. */
+export type DiRunnerPort = {
+  /** Claude Code's version; throws when it isn't installed. */
+  check(claudePath: string | null): Promise<string>;
+  /** This computer's name, as runs and keys show it. */
+  device(): Promise<string>;
+  hasKey(diId: string): Promise<boolean>;
+  setKey(diId: string, key: string): Promise<void>;
+  forgetKey(diId: string): Promise<void>;
+  /** The project folder picked for the D.I. on this computer, or null. */
+  folder(diId: string): Promise<string | null>;
+  /** Opens the native folder picker; null when cancelled. */
+  pickFolder(diId: string): Promise<string | null>;
+  clearFolder(diId: string): Promise<void>;
+  start(req: DiRunStart): Promise<void>;
+  stop(runId: string): Promise<boolean>;
+  /** Stream lines and exits of every run; each returns its stop. */
+  onLine(cb: (runId: string, line: string) => void): () => void;
+  onExit(cb: (runId: string, code: number | null, timedOut: boolean) => void): () => void;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 /** The Board widget's read for the caller (ANW-12, `anw_board`, AC18). */
 export type AnwBoard = {
@@ -226,6 +298,8 @@ export type AnwRuntime = {
   getQuestion(questionId: string): Promise<AnwQuestion | null>;
   /** The cloud fallback (ANW-18); absent where the runtime has none. */
   cloud?: AnwCloudRuntime;
+  /** The desktop runner's server calls (ANW-16). */
+  runner?: AnwRunnerRuntime;
   /** The Board widget's groups for the caller (ANW-12, anw_board); throws while ANW is off. */
   board(workspaceId: string): Promise<AnwBoard>;
 };

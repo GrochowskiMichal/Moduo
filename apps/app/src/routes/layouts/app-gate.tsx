@@ -2,6 +2,7 @@ import { Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { AppChrome } from "../../components/app/app-chrome";
+import { DesktopRunner } from "../../features/anw/runner/desktop-runner";
 import { ensureTrial, extendTrialIfEligible } from "../../features/billing/checkout";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace, WorkspaceProvider } from "../../providers/workspace-provider";
@@ -12,7 +13,12 @@ function WorkspaceGate() {
   if (loading) return null;
   if (workspaces.length === 0) return <Navigate to="/onboarding" replace />;
 
-  return <AppChrome profileInitial="M" />;
+  return (
+    <>
+      <DesktopRunner />
+      <AppChrome profileInitial="M" />
+    </>
+  );
 }
 
 /**
