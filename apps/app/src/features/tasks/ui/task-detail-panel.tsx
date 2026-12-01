@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { toast } from "sonner";
 
 import { ItemWaitingLine } from "@/features/anw/item-waiting-line";
+import { LeaseLine } from "@/features/anw/lease-line";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -246,6 +247,16 @@ function DetailBody({
       <TitleField task={task} canEdit={canEdit} size={layout === "page" ? "page" : "lead"} />
     </div>
   );
+  // Who holds the task's lease and for how long (ANW-6), beside the agent line.
+  const leaseLine = (
+    <LeaseLine
+      runtime={runtime}
+      workspaceId={task.workspaceId}
+      entityType="task"
+      entityId={task.id}
+      className="pl-6"
+    />
+  );
   const closedLine =
     task.status === "archived" ? (
       <WontDoLine
@@ -375,6 +386,7 @@ function DetailBody({
                   userId={currentUserId}
                   runtime={runtime}
                 />
+                {leaseLine}
                 {/* ANW-9: a pending proposal on this task opens its approval message. */}
                 <ItemWaitingLine
                   workspaceId={task.workspaceId}
@@ -436,6 +448,7 @@ function DetailBody({
               userId={currentUserId}
               runtime={runtime}
             />
+            {leaseLine}
             {/* ANW-9: a pending proposal on this task opens its approval message. */}
             <ItemWaitingLine
               workspaceId={task.workspaceId}

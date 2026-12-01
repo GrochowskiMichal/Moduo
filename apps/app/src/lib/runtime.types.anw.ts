@@ -1,4 +1,7 @@
 import type {
+  AnwLeaseEntityType,
+  AnwQuestionState,
+  AnwTopicType,
   DiMandateLevel,
   DiRequestPolicy,
   DiState,
@@ -39,6 +42,40 @@ export type ItemProposal = {
   createdAt: string;
 };
 
+/** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
+export type ItemLease = {
+  entityType: AnwLeaseEntityType;
+  entityId: string;
+  diId: string;
+  /** "D.I. <first name>"; null when the D.I. isn't among the workspace's live ones. */
+  holderName: string | null;
+  expiresAt: string;
+};
+
+/** A D.I.'s question (ANW-11, decision 13), as its message's card reads it. */
+export type AnwQuestion = {
+  id: string;
+  workspaceId: string;
+  diId: string;
+  /** The D.I.'s person. */
+  askedBy: string;
+  addressedTo: string;
+  about: { type: AnwTopicType; id: string } | null;
+  question: string;
+  /** 2–4 labels, numbered from 1; null for an open question. */
+  options: string[] | null;
+  /** 1-based. */
+  defaultOption: number | null;
+  dueAt: string | null;
+  state: AnwQuestionState;
+  answer: string | null;
+  /** 1-based; null for a free-text answer. */
+  answerOption: number | null;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  messageId: string | null;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -54,4 +91,19 @@ export type AnwRuntime = {
   revokeDi(diId: string): Promise<DelegatedIdentity>;
   /** The item's pending proposals, newest first; empty when none or hidden (ANW-9). */
   itemProposals(workspaceId: string, entityType: "task", entityId: string): Promise<ItemProposal[]>;
+  /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */
+  itemLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+  ): Promise<ItemLease | null>;
+  /** Calls `onChange` whenever the item's lease rows change or the feed reconnects; returns the stop. */
+  watchLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+    onChange: () => void,
+  ): () => void;
+  /** A question the caller may read (anw_questions under RLS); null when it isn't there. */
+  getQuestion(questionId: string): Promise<AnwQuestion | null>;
 };

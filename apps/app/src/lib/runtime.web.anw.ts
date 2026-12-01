@@ -1,11 +1,20 @@
 /**
  * ANW for web and desktop (specs/anw-v1.md decision 3): the workspace switch,
- * read through anw_workspace_enabled, and the D.I. record (ANW-2).
- * Supabase-direct on both surfaces.
+ * read through anw_workspace_enabled, the D.I. record (ANW-2) and an item's
+ * live lease (ANW-6). Supabase-direct on both surfaces.
  */
 
-import { runRpc, untypedDb } from "./runtime.db";
-import type { AnwRuntime, DelegatedIdentity, DiMandate, ItemProposal } from "./runtime.types.anw";
+import { normalizeAnwQuestionState, normalizeAnwTopicType } from "@contracts/vocabularies";
+
+import { runQuery, runRpc, untypedDb } from "./runtime.db";
+import type {
+  AnwQuestion,
+  AnwRuntime,
+  DelegatedIdentity,
+  DiMandate,
+  ItemLease,
+  ItemProposal,
+} from "./runtime.types.anw";
 import { supabaseClient } from "./runtime.web.client";
 
 type DiRow = {
@@ -63,9 +72,51 @@ export function itemProposalsFromRows(rows: unknown): ItemProposal[] {
     }));
 }
 
+type QuestionRow = Record<string, unknown>;
+
+const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+/** One question from its anw_questions row (lax: unknown fields read as empty). */
+export function questionFromRow(row: QuestionRow): AnwQuestion {
+  const type = normalizeAnwTopicType(row.entity_type);
+  const entityId = strOrNull(row.entity_id);
+  const options = Array.isArray(row.options)
+    ? row.options.filter((o): o is string => typeof o === "string")
+    : null;
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspace_id),
+    diId: String(row.di_id),
+    askedBy: String(row.asked_by),
+    addressedTo: String(row.addressed_to),
+    about: type && entityId ? { type, id: entityId } : null,
+    question: typeof row.question === "string" ? row.question : "",
+    options: options && options.length > 0 ? options : null,
+    defaultOption: numOrNull(row.default_option),
+    dueAt: strOrNull(row.due_at),
+    state: normalizeAnwQuestionState(row.state),
+    answer: strOrNull(row.answer),
+    answerOption: numOrNull(row.answer_option),
+    answeredBy: strOrNull(row.answered_by),
+    answeredAt: strOrNull(row.answered_at),
+    messageId: strOrNull(row.message_id),
+  };
+}
+
 // Not in the generated prod types until the migrations ship. Each call names
 // its RPC literally: min-build.test.ts reads the names from the source.
 const db = () => untypedDb(supabaseClient);
+
+type LeaseRow = {
+  entity_type: ItemLease["entityType"];
+  entity_id: string;
+  di_id: string;
+  expires_at: string;
+};
+
+/** One feed per open item; the sequence keeps two views of one item on their own topics. */
+let leaseFeedSeq = 0;
 
 async function one(call: ReturnType<ReturnType<typeof db>["rpc"]>): Promise<DelegatedIdentity> {
   return diFromRow((await runRpc(call)) as DiRow);
@@ -111,5 +162,61 @@ export const webAnw: AnwRuntime = {
       }),
     );
     return itemProposalsFromRows(data);
+  },
+  async itemLease(workspaceId, entityType, entityId) {
+    const row = (await runQuery(
+      db()
+        .from("anw_leases")
+        .select("entity_type, entity_id, di_id, expires_at")
+        .eq("workspace_id", workspaceId)
+        .eq("entity_type", entityType)
+        .eq("entity_id", entityId)
+        .is("released_at", null)
+        .maybeSingle(),
+    )) as LeaseRow | null;
+    if (!row) return null;
+    // The name is derived on the server ("D.I. <first name>"), so it comes
+    // from anw_dis; a failed name read still shows the lease, unnamed.
+    const holder = (await webAnw.listDis(workspaceId).catch(() => [])).find(
+      (d) => d.id === row.di_id,
+    );
+    return {
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      diId: row.di_id,
+      holderName: holder?.name ?? null,
+      expiresAt: row.expires_at,
+    };
+  },
+  watchLease(workspaceId, entityType, entityId, onChange) {
+    // Realtime reads through the subscriber's RLS (anw_leases_select); a
+    // release is an UPDATE, so every take, renewal and release arrives here.
+    // Every (re)join re-reads too: a change while the feed was down is missed.
+    leaseFeedSeq += 1;
+    const channel = supabaseClient
+      .channel(`anw-lease:${workspaceId}:${entityType}:${entityId}:${leaseFeedSeq}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "anw_leases", filter: `entity_id=eq.${entityId}` },
+        (payload) => {
+          const row = (payload.new ?? payload.old) as Partial<LeaseRow> | null;
+          if (!row?.entity_type || row.entity_type === entityType) onChange();
+        },
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") onChange();
+      });
+    return () => {
+      void supabaseClient.removeChannel(channel);
+    };
+  },
+  async getQuestion(questionId) {
+    const { data, error } = await db()
+      .from("anw_questions")
+      .select("*")
+      .eq("id", questionId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? questionFromRow(data as QuestionRow) : null;
   },
 };

@@ -140,7 +140,7 @@ export type ChatMessage = {
   topicId?: string | null;
   /** ANW-7: the D.I. a typed message is addressed to. */
   addressedDi?: string | null;
-  /** ANW-8: what the message carries ("proposal": an approval message) and its id. */
+  /** ANW-8/11: what the message stands for ("proposal": an approval message; "question": a D.I.'s question) and its id. */
   anwRefType?: AnwRefType | null;
   anwRefId?: string | null;
   /** ANW-8: the proposal's state, mirrored by the server (the approval card's outcome). */
