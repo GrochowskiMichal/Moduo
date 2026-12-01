@@ -492,6 +492,7 @@ mod tests {
             subject: format!("Receipt {i}"),
             snippet: String::new(),
             date_ms: 1_000 + i as i64,
+            internal_date_ms: Some(1_000 + i as i64),
             flags: 0,
             size: 1,
             list_unsubscribe: None,
