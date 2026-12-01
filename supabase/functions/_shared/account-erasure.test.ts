@@ -617,6 +617,23 @@ describe("deleteAccount — erasing what the FK cascade can't reach", () => {
     expect(ids(db.rows("waitlist"))).toEqual(["wait-2"]);
   });
 
+  it("fails the waitlist step on any other waitlist_bumps error, before the auth user goes", async () => {
+    const { db, deps } = world();
+    const timeout = { data: null, error: { code: "57014", message: "statement timeout" } };
+    const failing: ErasureDeps["db"] = {
+      from: (table) =>
+        (table === "waitlist_bumps"
+          ? { ...db.from(table), delete: () => ({ eq: () => Promise.resolve(timeout) }) }
+          : db.from(table)) as unknown as ReturnType<ErasureDeps["db"]["from"]>,
+      rpc: (fn, args) => db.rpc(fn, args),
+      storage: db.storage,
+      auth: db.auth,
+    };
+
+    expect(await failedStep(deleteAccount({ ...deps, db: failing }, me))).toBe("waitlist");
+    expect(db.users.has(ME)).toBe(true);
+  });
+
   it("without a secret key to hash with, warns and leaves the ledger row to expire", async () => {
     const { db, deps } = world();
 

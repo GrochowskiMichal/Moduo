@@ -78,10 +78,9 @@ Deno.serve(withAppCors(CORS, async (req: Request) => {
 
     const posthog = postHogEraserFromEnv((name) => Deno.env.get(name));
 
+    // getDefaultSecretKey throws when the key is missing, so this is never null here.
     const secretKey = getDefaultSecretKey();
-    const waitlistEmailHash = secretKey
-      ? (email: string) => waitlistBumpEmailHash(secretKey, email)
-      : null;
+    const waitlistEmailHash = (email: string) => waitlistBumpEmailHash(secretKey, email);
 
     const result = await deleteAccount(
       { db, stripe, posthog, waitlistEmailHash },

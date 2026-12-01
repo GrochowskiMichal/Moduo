@@ -17,7 +17,9 @@
 -- that did, and gets no waitlist row. The ledger holds a keyed hash of the
 -- address (HMAC-SHA256 with the project's secret key, computed by the Edge
 -- Function; _shared/waitlist-bump.ts), never the address. Rows go after 12
--- months, and delete-account removes an account's row.
+-- months (a daily pg_cron job; the ask ledger after 2 days), and
+-- delete-account removes an account's row. After that, or after the secret key
+-- rotates, the address answers first again, without moving (it moved once).
 -- An address asked about before it joined moves on its first press after
 -- joining (the row still has no bumped_at); that press answers already.
 --
@@ -90,7 +92,31 @@ ALTER TABLE public.waitlist_bump_attempts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.waitlist_bump_attempts FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.waitlist_bump_attempts TO service_role;
 
--- 4. The bump ---------------------------------------------------------------------
+-- 4. Expiry: ask ledger after 2 days, Tobi's ledger after 12 months ---------------
+-- Daily (pg_cron waitlist-bump-purge), so rows go even when nobody presses.
+CREATE OR REPLACE FUNCTION public.waitlist__bump_purge()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  DELETE FROM public.waitlist_bump_attempts WHERE created_at < now() - interval '2 days';
+  DELETE FROM public.waitlist_bumps WHERE created_at < now() - interval '12 months';
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.waitlist__bump_purge() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.waitlist__bump_purge() TO service_role;
+
+-- cron.schedule with an existing job name replaces that job.
+SELECT cron.schedule('waitlist-bump-purge', '41 3 * * *', $job$SELECT public.waitlist__bump_purge()$job$);
+
+-- 5. The bump ---------------------------------------------------------------------
 -- Returns 'first' | 'already' | 'rate_limited'. Raises 22023 on invalid input.
 CREATE OR REPLACE FUNCTION public.waitlist_bump(
   p_email text,
@@ -141,8 +167,8 @@ BEGIN
   END IF;
 
   INSERT INTO public.waitlist_bump_attempts (ip_hash) VALUES (p_ip_hash);
-  DELETE FROM public.waitlist_bump_attempts WHERE created_at < now() - interval '2 days';
-  DELETE FROM public.waitlist_bumps WHERE created_at < now() - interval '12 months';
+  -- An expired ledger row must not answer "already" (the cron may run later).
+  PERFORM public.waitlist__bump_purge();
 
   -- The answer: was this the first time anyone asked for this address?
   INSERT INTO public.waitlist_bumps (email_hash) VALUES (p_email_hash)
@@ -158,36 +184,43 @@ BEGIN
    WHERE w.email = v_email AND w.status = 'pending' AND w.bumped_at IS NULL
    FOR UPDATE;
 
-  IF v_id IS NOT NULL THEN
-    -- The farthest of the (up to) 10 pending rows just ahead.
-    SELECT ahead.place, ahead.id INTO v_target, v_target_id
-      FROM (
-        SELECT coalesce(w.queue_place, extract(epoch FROM w.created_at)) AS place, w.id
-          FROM public.waitlist w
-         WHERE w.status = 'pending'
-           AND (coalesce(w.queue_place, extract(epoch FROM w.created_at)), w.id) < (v_place, v_id)
-         ORDER BY 1 DESC, 2 DESC
-         LIMIT 10
-      ) ahead
-     ORDER BY ahead.place, ahead.id
-     LIMIT 1;
+  -- No row to move: read the line from where a newcomer would stand, so the
+  -- answer takes about as long whether or not the address is in the line.
+  IF v_id IS NULL THEN
+    v_place := extract(epoch FROM now());
+  END IF;
 
-    IF v_target_id IS NOT NULL THEN
-      -- The row just ahead of it, if any.
-      SELECT max(coalesce(w.queue_place, extract(epoch FROM w.created_at))) INTO v_before
+  -- The farthest of the (up to) 10 pending rows just ahead.
+  SELECT ahead.place, ahead.id INTO v_target, v_target_id
+    FROM (
+      SELECT coalesce(w.queue_place, extract(epoch FROM w.created_at)) AS place, w.id
         FROM public.waitlist w
        WHERE w.status = 'pending'
-         AND (coalesce(w.queue_place, extract(epoch FROM w.created_at)), w.id) < (v_target, v_target_id);
-      -- Halfway between (numeric * 0.5 is exact), or a second before the head.
-      -- Two rows that joined in the same transaction share a place and fall back
-      -- to id order; nothing but a bulk insert does that.
-      v_place := CASE WHEN v_before IS NULL THEN v_target - 1
-                      ELSE (v_before + v_target) * 0.5 END;
-    ELSE
-      -- Nobody ahead: it stays first.
-      v_place := NULL;
-    END IF;
+         AND (coalesce(w.queue_place, extract(epoch FROM w.created_at)), w.id)
+             < (v_place, coalesce(v_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+       ORDER BY 1 DESC, 2 DESC
+       LIMIT 10
+    ) ahead
+   ORDER BY ahead.place, ahead.id
+   LIMIT 1;
 
+  IF v_target_id IS NOT NULL THEN
+    -- The row just ahead of it, if any.
+    SELECT max(coalesce(w.queue_place, extract(epoch FROM w.created_at))) INTO v_before
+      FROM public.waitlist w
+     WHERE w.status = 'pending'
+       AND (coalesce(w.queue_place, extract(epoch FROM w.created_at)), w.id) < (v_target, v_target_id);
+    -- Halfway between (numeric * 0.5 is exact), or a second before the head.
+    -- Two rows that joined in the same transaction share a place and fall back
+    -- to id order; nothing but a bulk insert does that.
+    v_place := CASE WHEN v_before IS NULL THEN v_target - 1
+                    ELSE (v_before + v_target) * 0.5 END;
+  ELSE
+    -- Nobody ahead: it stays where it is.
+    v_place := NULL;
+  END IF;
+
+  IF v_id IS NOT NULL THEN
     UPDATE public.waitlist w
        SET queue_place = coalesce(v_place, w.queue_place),
            bumped_at = now(),
@@ -205,7 +238,7 @@ COMMENT ON FUNCTION public.waitlist_bump(text, text, text) IS
 REVOKE ALL ON FUNCTION public.waitlist_bump(text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.waitlist_bump(text, text, text) TO service_role;
 
--- 5. Invites follow the line ---------------------------------------------------------
+-- 6. Invites follow the line ---------------------------------------------------------
 -- TX-4's body (20261010155652) with only the ORDER BY changed.
 CREATE OR REPLACE FUNCTION public.waitlist_invite_next(p_count integer DEFAULT 20)
 RETURNS TABLE (address text, outcome text)

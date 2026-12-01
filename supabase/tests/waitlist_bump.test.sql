@@ -161,3 +161,32 @@ SELECT test.ok(test.state(format('SELECT public.waitlist_bump(%L, %L, %L)', test
 SELECT test.ok(test.state(format(
   'UPDATE public.waitlist SET queue_place = 1 WHERE email = %L', test.addr('t02'))) LIKE '23514 %%waitlist_queue_place_check%%',
   'a place without bumped_at breaks waitlist_queue_place_check');
+
+-- Expiry: the daily job, and what an expired row answers ---------------------------------
+SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'waitlist-bump-purge'
+                         AND command LIKE '%waitlist__bump_purge()%'),
+  'a daily job purges both ledgers even when nobody presses');
+SELECT test.ok(NOT has_function_privilege('anon', 'public.waitlist__bump_purge()', 'execute')
+           AND NOT has_function_privilege('authenticated', 'public.waitlist__bump_purge()', 'execute'),
+  'clients can''t run the purge');
+UPDATE public.waitlist_bumps SET created_at = now() - interval '13 months' WHERE email_hash = test.hash('t15');
+UPDATE public.waitlist_bump_attempts SET created_at = now() - interval '3 days'
+ WHERE ip_hash = test.ip('other-ip');
+SELECT public.waitlist__bump_purge();
+SELECT test.ok(NOT EXISTS (SELECT 1 FROM public.waitlist_bumps WHERE email_hash = test.hash('t15'))
+           AND NOT EXISTS (SELECT 1 FROM public.waitlist_bump_attempts WHERE ip_hash = test.ip('other-ip')),
+  'the purge drops ledger rows older than 12 months and asks older than 2 days');
+CREATE TABLE test.before AS SELECT queue_place FROM public.waitlist WHERE email = test.addr('t15');
+SELECT test.bump('t15', 'expiry');
+SELECT test.ok((SELECT answer FROM test.answer WHERE who = 't15' ORDER BY n DESC LIMIT 1) = 'first'
+           AND (SELECT queue_place FROM public.waitlist WHERE email = test.addr('t15'))
+               = (SELECT queue_place FROM test.before),
+  'after expiry the address answers first again but never moves a second time');
+
+-- Global limit: 500 asks in 10 minutes from anywhere ----------------------------------------
+INSERT INTO public.waitlist_bump_attempts (ip_hash)
+SELECT test.ip('crowd-' || i) FROM generate_series(1, 500) AS i;
+SELECT test.bump('crowded', 'fresh-ip');
+SELECT test.ok((SELECT answer FROM test.answer WHERE who = 'crowded') = 'rate_limited'
+           AND NOT EXISTS (SELECT 1 FROM public.waitlist_bumps WHERE email_hash = test.hash('crowded')),
+  'past 500 asks in 10 minutes everyone is rate_limited, even a fresh IP');

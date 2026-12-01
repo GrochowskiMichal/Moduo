@@ -10,7 +10,8 @@
  *
  * Plain TypeScript (Web Crypto only), so the unit tests run it under rstest.
  * Rotating the secret key changes every hash: existing rows stop matching, so
- * those addresses could be bumped once more. Rows expire after 12 months anyway.
+ * those addresses answer "first" again (S6c) without moving, since a waitlist
+ * row moves only once (bumped_at). Rows expire after 12 months anyway.
  */
 
 const keys = new Map<string, Promise<CryptoKey>>();

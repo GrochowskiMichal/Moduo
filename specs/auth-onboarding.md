@@ -474,8 +474,9 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - **The move:** `waitlist_bump()` (`20261201140000_waitlist_bump.sql`) gives a pending row a `queue_place` halfway between the row 10 ahead and the one before it, or ahead of the head when fewer than 10 are ahead, and stamps `bumped_at`, once. `waitlist_invite_next` sorts on that place.
   - **No leak:** first or already comes from `waitlist_bumps`, a ledger of keyed hashes of addresses, not from the waitlist. An address that never joined answers the same and gets no row. An address asked about before it joined still moves on its first press after joining (answer: already).
   - **Abuse:** waitlist-join's origin allowlist (`_shared/waitlist-origin.ts`), a 512-byte body, 20 asks/hour per IP and 500/10 min overall, in their own ledger.
-  - **Erasure:** delete-account removes the account's ledger row by hash; rows expire after 12 months.
-- **Tests:** `supabase/tests/waitlist_bump.test.sql` · "10 places, once" (29 checks); `functions/waitlist-bump/handler.test.ts`; `features/auth/waitlist-bump.test.ts`; `account-erasure.test.ts` · "Tobi's ledger".
+  - **Erasure:** delete-account removes the account's ledger row by hash; a daily job (`waitlist-bump-purge`) expires ledger rows after 12 months and asks after 2 days.
+  - **Timing:** an address that isn't in the line runs the same reads as one that is, so the answer's speed doesn't tell them apart.
+- **Tests:** `supabase/tests/waitlist_bump.test.sql` · "10 places, once" (34 checks); `functions/waitlist-bump/handler.test.ts`; `features/auth/waitlist-bump.test.ts`; `account-erasure.test.ts` · "Tobi's ledger".
 - **For AO-8:** there is no read-only check. To show S6d on a later visit without a press, remember the bumped address on the device; elsewhere S6d shows after the press.
 - **Not in this block:** S6b–S6d (AO-8).
 
