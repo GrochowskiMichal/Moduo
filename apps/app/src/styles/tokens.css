@@ -1238,6 +1238,10 @@
 [data-label="custom"] { --label-surface: color-mix(in oklab, var(--label) 18%, transparent); }
 /* The custom-color hue slider's track: the full hue circle. */
 :root { --hue-spectrum: linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%)); }
+/* The appearance Hue sliders' track (TH-5): the OKLCH hue circle the theme
+   model's hues use (Blue 245, Amber 75), so the thumb sits over the colour it
+   picks. One stop every 30°; out-of-gamut stops clip in the browser. */
+:root { --hue-track: linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360)); }
 
 /* The avatar strength of a hue (DS-6, calls 43 + 95): a person's two initials
    and a team's two letters sit on the hue mixed about half into the card, with

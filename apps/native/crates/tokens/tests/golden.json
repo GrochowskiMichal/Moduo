@@ -437,6 +437,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -1475,6 +1478,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -2509,6 +2515,9 @@
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
+      },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
       },
       "icon": {
         "text": "1rem",
@@ -3546,6 +3555,9 @@
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
+      },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
       },
       "icon": {
         "text": "0.875rem",
@@ -4588,6 +4600,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -5624,6 +5639,9 @@
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
+      },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
       },
       "icon": {
         "text": "1rem",
@@ -6664,6 +6682,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -7700,6 +7721,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -8735,6 +8759,9 @@
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
       },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+      },
       "icon": {
         "text": "1rem",
         "px": 16
@@ -9767,6 +9794,9 @@
       },
       "hue-spectrum": {
         "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
+      },
+      "hue-track": {
+        "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
       },
       "icon": {
         "text": "1rem",
@@ -10856,6 +10886,9 @@
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
+        "hue-track": {
+          "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+        },
         "icon": {
           "text": "1rem",
           "px": 16
@@ -11895,6 +11928,9 @@
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
         },
+        "hue-track": {
+          "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
+        },
         "icon": {
           "text": "1rem",
           "px": 16
@@ -12931,6 +12967,9 @@
         },
         "hue-spectrum": {
           "text": "linear-gradient(to right, hsl(0 90% 60%), hsl(60 90% 60%), hsl(120 90% 60%), hsl(180 90% 60%), hsl(240 90% 60%), hsl(300 90% 60%), hsl(359 90% 60%))"
+        },
+        "hue-track": {
+          "text": "linear-gradient(to right, oklch(0.7 0.14 0), oklch(0.7 0.14 30), oklch(0.7 0.14 60), oklch(0.7 0.14 90), oklch(0.7 0.14 120), oklch(0.7 0.14 150), oklch(0.7 0.14 180), oklch(0.7 0.14 210), oklch(0.7 0.14 240), oklch(0.7 0.14 270), oklch(0.7 0.14 300), oklch(0.7 0.14 330), oklch(0.7 0.14 360))"
         },
         "icon": {
           "text": "1rem",

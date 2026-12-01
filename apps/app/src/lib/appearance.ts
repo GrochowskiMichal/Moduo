@@ -13,7 +13,7 @@
 // "system" follows prefers-contrast. `effectiveAppearance` resolves that, and
 // the system watcher below re-applies it live without writing anything.
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 import {
   type Appearance,
@@ -216,7 +216,8 @@ export function useSystemAppearance(): SystemAppearance {
  */
 export function startAppearance(): void {
   watchSystem();
-  applyAppearance(readLocalAppearance());
+  current = readLocalAppearance();
+  applyAppearance(current);
 }
 
 /** Test-only: forget the watcher, the system snapshot and the applied appearance. */
@@ -226,6 +227,8 @@ export function resetAppearanceForTest(): void {
   system = null;
   applied = null;
   systemListeners.clear();
+  current = null;
+  storeListeners.clear();
 }
 
 // ─── Persistence ────────────────────────────────────────────────────────────
@@ -254,6 +257,37 @@ function writeLocalMirror(appearance: Appearance): void {
   }
 }
 
+// ─── The shared store ───────────────────────────────────────────────────────
+
+/**
+ * The stored appearance, one copy for the page: Settings, the Toaster and any
+ * other `useAppearance()` caller read the same snapshot, so a pick in Settings
+ * reaches them all at once. Read lazily (tests set localStorage first) or by
+ * `startAppearance()`.
+ */
+let current: Appearance | null = null;
+const storeListeners = new Set<() => void>();
+
+function currentAppearance(): Appearance {
+  if (!current) current = readLocalAppearance();
+  return current;
+}
+
+function subscribeStore(listener: () => void): () => void {
+  storeListeners.add(listener);
+  return () => {
+    storeListeners.delete(listener);
+  };
+}
+
+/** Apply to the page, write the mirror and tell every reader. */
+function commit(next: Appearance): void {
+  applyAppearance(next);
+  writeLocalMirror(next);
+  current = next;
+  for (const listener of storeListeners) listener();
+}
+
 // ─── The hook ───────────────────────────────────────────────────────────────
 
 export interface UseAppearance {
@@ -274,47 +308,39 @@ export interface UseAppearance {
   setFont: (value: Appearance["font"]) => void;
   setTabs: (value: Appearance["tabs"]) => void;
   setAppearance: (patch: Partial<Appearance>) => void;
+  /**
+   * Apply and store without pushing to the cloud: a slider calls it on every
+   * drag tick and `setAppearance` once on release, so a drag is one push.
+   */
+  previewAppearance: (patch: Partial<Appearance>) => void;
   reset: () => void;
 }
 
 export function useAppearance(): UseAppearance {
-  const [appearance, setAppearanceState] = useState<Appearance>(readLocalAppearance);
+  const appearance = useSyncExternalStore(subscribeStore, currentAppearance, currentAppearance);
   const systemNow = useSystemAppearance();
-  const appearanceRef = useRef(appearance);
-  useEffect(() => {
-    appearanceRef.current = appearance;
-  }, [appearance]);
 
-  // Merge a cloud-won synced subset over local state, preserving the per-device
-  // fields (density/tabs), then apply to the DOM + localStorage mirror.
+  // Merge a cloud-won synced subset over the stored appearance, preserving the
+  // per-device fields (density/tabs).
   const applyFromCloud = useCallback((value: Record<string, unknown>) => {
-    setAppearanceState((prev) => {
-      const next = parseAppearance({ ...storedForm(prev), ...value });
-      applyAppearance(next);
-      writeLocalMirror(next);
-      return next;
-    });
+    commit(parseAppearance({ ...storedForm(currentAppearance()), ...value }));
   }, []);
 
   const { pushLocalChange } = useDomainSync({
     domain: "appearance",
-    getLocalSyncable: () => pickSynced(appearanceRef.current),
+    getLocalSyncable: () => pickSynced(currentAppearance()),
     defaults: pickSynced(DEFAULT_APPEARANCE),
     sanitizeCloud: sanitizeSynced,
     apply: applyFromCloud,
   });
 
   const update = useCallback(
-    (patch: Partial<Appearance>) => {
-      setAppearanceState((prev) => {
-        // Through the parser, so a bad hue or amount from a slider is clamped once, here.
-        const next = parseAppearance({ ...storedForm(prev), ...patch });
-        applyAppearance(next);
-        writeLocalMirror(next);
-        // Push only when a syncable field changed; per-device fields stay local.
-        if (syncsField(patch)) pushLocalChange(pickSynced(next));
-        return next;
-      });
+    (patch: Partial<Appearance>, push = true) => {
+      // Through the parser, so a bad hue or amount from a slider is clamped once, here.
+      const next = parseAppearance({ ...storedForm(currentAppearance()), ...patch });
+      commit(next);
+      // Push only when a syncable field changed; per-device fields stay local.
+      if (push && syncsField(patch)) pushLocalChange(pickSynced(next));
     },
     [pushLocalChange],
   );
@@ -334,7 +360,8 @@ export function useAppearance(): UseAppearance {
     setRadius: (value) => update({ radius: value }),
     setFont: (value) => update({ font: value }),
     setTabs: (value) => update({ tabs: value }),
-    setAppearance: update,
+    setAppearance: (patch) => update(patch),
+    previewAppearance: (patch) => update(patch, false),
     reset: () => update(DEFAULT_APPEARANCE),
   };
 }

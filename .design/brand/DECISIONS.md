@@ -55,6 +55,7 @@ Numbered decisions from the 2026-10-08 brand grilling session. The numbers match
 37. Two named blacks: **Canvas** (pure black: landing, OG, social, decks) and **Reading** (oklch 0.2: legal, manifesto, dark email).
 38. Paper (#fafafa) for type and mark on black; pure white only for light pages and emails.
 39. Black is the brand's home; light is an equal-quality secondary expression.
+    - **Amended 2026-12-01 (themes REPLAN call 3a, built in TH-5):** the app defaults to the Dark surface, its panels on the Reading black (oklch 0.2, #161616) over a #0b0b0b canvas. Brand surfaces (landing, OG, social, decks) keep the pure Canvas black. Black stays the brand's home; the app's darker Black surface is one pick away in Settings.
 40. **Pink is not a brand colour, not the default accent, and not an AI colour.** Decided 2026-10-08 after tracing where it came from (Maciej: "pink was misidentified by an agent as the app's main accent many months ago and it keeps popping up").
     - **40a. No AI dot, no AI colour.** Assistant actions are shown by name in the normal neutral style.
     - **40b. Pink stays as an ordinary option**: one of the eight Settings accents and one of the eight tag colours, like violet or teal. Nothing more.
