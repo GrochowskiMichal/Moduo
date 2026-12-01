@@ -236,12 +236,8 @@ BEGIN
   v_scheme := nullif(lower(substring(btrim(v_redirect) FROM '^([a-zA-Z][a-zA-Z0-9+.-]*):')), '');
   v_app_name := public.workspace_api_keys__oauth_app_name(v_client_name, v_domain);
 
-  -- Approve clicked twice, or in two tabs: one connection. The workspace
-  -- locks, taken in id order, keep two writers from both passing a cap.
+  -- Approve clicked twice, or in two tabs: one connection.
   PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || v_me || ':' || v_client_id, 0));
-  FOR v_lock IN SELECT u FROM unnest(v_ws) u ORDER BY u LOOP
-    PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_cap:' || v_lock, 0));
-  END LOOP;
 
   PERFORM 1 FROM public.workspace_api_keys k
     WHERE k.created_by = v_me AND k.oauth_client_id = v_client_id AND k.revoked_at IS NULL
@@ -279,6 +275,13 @@ BEGIN
   SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'workspace_id', e.workspace_id)
                             ORDER BY e.workspace_id), '[]'::jsonb)
     INTO v_removed FROM ended e;
+
+  -- The workspace locks, taken in id order and after every row lock above (a
+  -- Settings change holds its connection's rows before its workspace's lock),
+  -- keep two writers from both passing a cap.
+  FOR v_lock IN SELECT u FROM unnest(v_ws) u ORDER BY u LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_cap:' || v_lock, 0));
+  END LOOP;
 
   -- The 20 cap counts keys and connections alike, per workspace; this
   -- connection's own row there doesn't count against itself.
@@ -558,12 +561,15 @@ BEGIN
   IF v_name = '' OR length(v_name) > 80 THEN
     RAISE EXCEPTION 'Key name must be 1–80 characters.' USING ERRCODE = '22023';
   END IF;
-  -- AO-S4: every live row of the connection (a pasted key is its own row).
+  -- AO-S4: every live row of the connection where the person still manages
+  -- keys (a pasted key is its own row).
   UPDATE public.workspace_api_keys
      SET name = v_name
    WHERE (workspace_api_keys.id = k.id
           OR (k.oauth_client_id IS NOT NULL AND workspace_api_keys.connection_id = k.connection_id
-              AND workspace_api_keys.created_by = k.created_by AND workspace_api_keys.revoked_at IS NULL))
+              AND workspace_api_keys.created_by = k.created_by AND workspace_api_keys.revoked_at IS NULL
+              -- As a rename of that row would require.
+              AND public.workspace_api_keys_can_manage(workspace_api_keys.workspace_id)))
      AND workspace_api_keys.name IS DISTINCT FROM v_name;
   RETURN v_name;
 END;
