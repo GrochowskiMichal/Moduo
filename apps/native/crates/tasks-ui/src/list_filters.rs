@@ -8,8 +8,8 @@ use moduo_tasks_core::filters::{toggle_filter_value, TaskFilterDimension};
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Window};
+use moduo_ui::icon::IconName;
 use moduo_ui::primitives::{DropdownMenu, MenuItem, MenuModel, TextField, TextFieldEvent};
-use moduo_ui::theme;
 
 use super::TaskList;
 
@@ -35,6 +35,9 @@ impl TaskList {
         let sub = cx.subscribe_in(&field, window, |l, _, e: &TextFieldEvent, w, cx| match e {
             TextFieldEvent::Change(q) => l.set_query(q.to_string(), w, cx),
             TextFieldEvent::Cancel => {
+                if l.query.is_empty() {
+                    l.search_open = false;
+                }
                 let h = l.focus_handle(cx);
                 h.focus(w, cx);
             }
@@ -58,6 +61,7 @@ impl TaskList {
 
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_search_field(window, cx);
+        self.search_open = true;
         if let Some((field, _)) = &self.search_field {
             let h = field.read(cx).focus_handle(cx);
             h.focus(window, cx);
@@ -94,14 +98,14 @@ impl TaskList {
         cx.notify();
     }
 
-    /// The search field and the Filter menu, for the header.
-    pub(super) fn filter_controls(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let muted = theme::color(cx, Token::MutedForeground);
-        let mut out = Vec::new();
-        if let Some((field, _)) = &self.search_field {
-            out.push(
+    /// Search (`task-search-field.tsx`): a square ghost icon until it opens (the button or /),
+    /// then the field, which stays while it holds a query.
+    pub(super) fn search_control(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (field, _) = self.search_field.as_ref()?;
+        if self.search_open || !self.query.is_empty() {
+            return Some(
                 div()
-                    .w(moduo_ui::space::sp(40.))
+                    .w(moduo_ui::space::sp(56.))
                     .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation()
                     })
@@ -110,54 +114,81 @@ impl TaskList {
             );
         }
         let me = cx.entity().downgrade();
+        let button = super::header::ghost_trigger(
+            "view-search",
+            IconName::Search,
+            "Search".into(),
+            "Search".into(),
+            true,
+            Token::MutedForeground,
+            cx,
+        );
+        Some(
+            findable(div().id("task-search"))
+                .flex_none()
+                .on_click(move |_, w, cx| {
+                    me.update(cx, |l, cx| {
+                        l.focus_search(w, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
+    /// The Filter menu's trigger (`FilterButton`): ListFilter and "Filter", the icon alone in a
+    /// narrow header.
+    pub(super) fn filter_trigger(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
+        let me = cx.entity().downgrade();
         let active = self.filters.clone();
-        let label = if active.is_empty() {
+        let name = if active.is_empty() {
             "Filter".to_string()
         } else {
-            format!("Filter · {}", active.len())
+            format!("Filter, {} active", active.len())
         };
-        out.push(
-            DropdownMenu::new(
-                "filter-menu",
-                findable(
-                    div()
-                        .id("filter-menu-trigger")
-                        .aria_label(moduo_ui::gpui::SharedString::from(label.clone())),
-                )
-                .text_color(muted)
-                .child(label),
-                move |_, _| {
-                    let mut items = Vec::new();
-                    for &dim in TaskFilterDimension::ALL.iter() {
-                        let values = dim.fixed_values();
-                        if values.is_empty() {
-                            continue;
-                        }
-                        items.push(MenuItem::label(dim.label()));
-                        for v in values {
-                            let on = active
-                                .iter()
-                                .any(|c| c.dimension == dim && c.values.iter().any(|x| x == v));
-                            let (me, v2) = (me.clone(), v.to_string());
-                            items.push(
-                                MenuItem::checkbox(
-                                    format!("filter-{}-{v}", dim.as_str()),
-                                    v.replace('_', " "),
-                                    on,
-                                )
-                                .keep_open()
-                                .on_select(move |_, cx| {
-                                    me.update(cx, |l, cx| l.toggle_filter(dim, &v2, cx)).ok();
-                                }),
-                            );
-                        }
+        DropdownMenu::new(
+            "filter-menu",
+            super::header::ghost_trigger(
+                "filter-menu-trigger",
+                IconName::ListFilter,
+                "Filter".into(),
+                name.into(),
+                compact,
+                Token::Foreground,
+                cx,
+            ),
+            move |_, _| {
+                let mut items = Vec::new();
+                for &dim in TaskFilterDimension::ALL.iter() {
+                    let values = dim.fixed_values();
+                    if values.is_empty() {
+                        continue;
                     }
-                    MenuModel::new(items)
-                },
-            )
-            .toggle_on(self.filter_open.clone())
-            .into_any_element(),
-        );
-        out
+                    items.push(MenuItem::label(dim.label()));
+                    for v in values {
+                        let on = active
+                            .iter()
+                            .any(|c| c.dimension == dim && c.values.iter().any(|x| x == v));
+                        let (me, v2) = (me.clone(), v.to_string());
+                        items.push(
+                            MenuItem::checkbox(
+                                format!("filter-{}-{v}", dim.as_str()),
+                                v.replace('_', " "),
+                                on,
+                            )
+                            .keep_open()
+                            .on_select(move |_, cx| {
+                                me.update(cx, |l, cx| l.toggle_filter(dim, &v2, cx)).ok();
+                            }),
+                        );
+                    }
+                }
+                MenuModel::new(items)
+            },
+        )
+        .toggle_on(self.filter_open.clone())
+        .into_any_element()
     }
 }

@@ -16,6 +16,7 @@ pub mod runtime;
 pub mod session;
 pub mod signin;
 pub mod sync_status;
+pub mod tasks_bar;
 pub mod tasks_board;
 pub mod tasks_confirms;
 pub mod tasks_data;

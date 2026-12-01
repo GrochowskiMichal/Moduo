@@ -424,16 +424,24 @@ fn project_of(place: &str, snap: &Snapshot) -> Option<String> {
         .map(|b| b.name.clone())
 }
 
-/// The view header's "Time report", on a project's place.
-pub fn report_button(frame: &Entity<TasksFrame>, place: &str, cx: &App) -> Option<AnyElement> {
-    let name = project_of(place, &frame.read(cx).snapshot())?;
-    let (frame, place) = (frame.downgrade(), place.to_string());
-    Some(
-        Button::new("view-time-report", "Time report")
-            .variant(ButtonVariant::Ghost)
-            .on_click(move |w, cx| open_report(&frame, &place, &name, w, cx))
-            .into_any_element(),
-    )
+/// The project a place shows (its id), when the place is one: the ⋯ offers its Time report.
+pub fn report_project(frame: &WeakEntity<TasksFrame>, place: &str, cx: &App) -> Option<String> {
+    let f = frame.upgrade()?;
+    project_of(place, &f.read(cx).snapshot()).map(|_| place.to_string())
+}
+
+/// Open the project's Time report (the ⋯'s "Time report").
+pub fn open_project_report(
+    frame: &WeakEntity<TasksFrame>,
+    project_id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    let Some(name) = project_of(project_id, &f.read(cx).snapshot()) else {
+        return;
+    };
+    open_report(frame, project_id, &name, window, cx);
 }
 
 /// The project's time report, this month (React's default), read on open.

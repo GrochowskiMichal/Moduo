@@ -35,10 +35,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import {
-  descriptionPlainText,
-  descriptionReferences,
-} from "../../../../../../supabase/functions/_shared/description-markdown";
+import { descriptionPlainText } from "../../../../../../supabase/functions/_shared/description-markdown";
 import { Button } from "../../../components/ui/button";
 import { Chip } from "../../../components/ui/chip";
 import {
@@ -1236,12 +1233,8 @@ export function TaskCaptureBody({
     // "" is your Inbox; the position is set on the way, first in its list.
     const bucketId = projectId ?? "";
     const describedAs = descriptionNow.current.trim();
-    // What the description references links from the task once it exists,
-    // like the title's things (a `#tag` is text there, as in the panel).
-    const titleThings = new Set(resolved.things.map((t) => `${t.ref.type}:${t.ref.id}`));
-    const describedThings = descriptionReferences(describedAs).filter(
-      (ref) => ref.type !== "tag" && !titleThings.has(`${ref.type}:${ref.id}`),
-    );
+    // What the description references is linked by the server when the task
+    // is saved (spine__sync_refs); the title's things are linked from here.
     const main: CaptureTaskPlan = {
       id: newTaskId(),
       title,
@@ -1258,10 +1251,7 @@ export function TaskCaptureBody({
       priority: values.priority,
       estimateMinutes: values.estimateMinutes,
       tags: values.tags,
-      links: [
-        ...resolved.things.map((t) => ({ ref: t.ref, label: t.label })),
-        ...describedThings.map((ref) => ({ ref, label: "" })),
-      ],
+      links: resolved.things.map((t) => ({ ref: t.ref, label: t.label })),
       // A person whose "@Name" was taken out again isn't told.
       mentions: mentionsStillIn(
         mentioned.flatMap((p) => {

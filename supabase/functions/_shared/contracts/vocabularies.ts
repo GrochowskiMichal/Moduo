@@ -1032,15 +1032,17 @@ export const syncableProviderSchema = z.enum(SYNCABLE_PROVIDERS);
 
 // ---------------------------------------------------------------------------
 // user_integrations.provider — mirrors user_integrations_provider_check
-// (20261103120000_user_integrations_microsoft_calendar.sql).
+// (20261201107000_user_integrations_caldav.sql).
 // ---------------------------------------------------------------------------
 
-/** Which provider a stored OAuth token (`user_integrations` row) belongs to. */
+/** Which provider a stored credential (`user_integrations` row) belongs to: an OAuth token, a CalDAV password (caldav) or an ICS feed's address (ics). */
 export const INTEGRATION_PROVIDERS = [
   "zoom",
   "google_meet",
   "google_calendar",
   "microsoft_calendar",
+  "caldav",
+  "ics",
 ] as const;
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number];
 export const integrationProviderSchema = z.enum(INTEGRATION_PROVIDERS);
@@ -1206,7 +1208,8 @@ export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
 /**
  * The ops a D.I. may propose instead of writing (ANW-8, decision 10;
  * anw_proposals.op_name CHECK in 20261201050000). Each is applied by its own
- * branch of anw__apply; ANW-10 adds the calendar ops.
+ * branch of anw__apply; ANW-10 adds the calendar ops (CHECK re-cut in
+ * 20261201140000).
  */
 export const ANW_PROPOSABLE_OPS = [
   "tasks_op_create_with",
@@ -1214,6 +1217,11 @@ export const ANW_PROPOSABLE_OPS = [
   "tasks_op_set_status",
   "tasks_op_reschedule",
   "tasks_op_assign",
+  "calendar_op_event_create",
+  "calendar_op_event_update",
+  "calendar_op_event_delete",
+  "calendar_op_event_occurrence_update",
+  "calendar_op_event_occurrence_delete",
 ] as const;
 export type AnwProposableOp = (typeof ANW_PROPOSABLE_OPS)[number];
 export const anwProposableOpSchema = z.enum(ANW_PROPOSABLE_OPS);
@@ -1226,6 +1234,16 @@ export function parseAnwProposableOp(input: unknown): SafeParseResult<AnwProposa
 /** Lax read: an op this build doesn't know is not proposable. */
 export function normalizeAnwProposableOp(input: unknown): AnwProposableOp | null {
   return isAnwProposableOp(input) ? input : null;
+}
+
+/**
+ * What a proposal changes (ANW-10; anw_proposals.entity_type CHECK in
+ * 20261201140000): a task, or a calendar event for the calendar ops.
+ */
+export const ANW_PROPOSAL_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwProposalEntityType = (typeof ANW_PROPOSAL_ENTITY_TYPES)[number];
+export function isAnwProposalEntityType(value: unknown): value is AnwProposalEntityType {
+  return typeof value === "string" && (ANW_PROPOSAL_ENTITY_TYPES as readonly string[]).includes(value);
 }
 
 /**
@@ -1283,6 +1301,60 @@ export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
 }
 export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
   return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why a D.I. was woken (`anw_wakes.reason`, specs/anw-v1.md decision 21,
+ * 20261201140000): an @mention of it, a typed request addressed to it,
+ * feedback on its proposal, an answer to its question, or (ANW-19) its own
+ * schedule and daily summary.
+ */
+export const ANW_WAKE_REASONS = ["mention", "request", "feedback", "schedule", "summary", "answer"] as const;
+export type AnwWakeReason = (typeof ANW_WAKE_REASONS)[number];
+export const anwWakeReasonSchema = z.enum(ANW_WAKE_REASONS);
+export function parseAnwWakeReason(input: unknown): SafeParseResult<AnwWakeReason> {
+  return parseOrError(anwWakeReasonSchema, input);
+}
+/** Lax read: an unknown reason reads as a request. */
+export function normalizeAnwWakeReason(input: unknown): AnwWakeReason {
+  return isAnwWakeReason(input) ? input : "request";
+}
+export function isAnwWakeReason(value: unknown): value is AnwWakeReason {
+  return typeof value === "string" && (ANW_WAKE_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * The rule each message in a wake came under (`anw_wakes.messages[].policy`,
+ * ANW-15): its person's instruction, or someone else's request under the D.I.'s
+ * Requests from others (DI_REQUEST_POLICIES without "off": Off wakes nothing).
+ */
+export const ANW_WAKE_POLICIES = ["instruction", "answer", "propose", "act"] as const;
+export type AnwWakePolicy = (typeof ANW_WAKE_POLICIES)[number];
+export const anwWakePolicySchema = z.enum(ANW_WAKE_POLICIES);
+export function parseAnwWakePolicy(input: unknown): SafeParseResult<AnwWakePolicy> {
+  return parseOrError(anwWakePolicySchema, input);
+}
+/** Lax read: an unknown rule reads as the narrowest, Answer only. */
+export function normalizeAnwWakePolicy(input: unknown): AnwWakePolicy {
+  return isAnwWakePolicy(input) ? input : "answer";
+}
+export function isAnwWakePolicy(value: unknown): value is AnwWakePolicy {
+  return typeof value === "string" && (ANW_WAKE_POLICIES as readonly string[]).includes(value);
+}
+
+/** Which limit holds a wake back (`anw_wakes.limited`, ANW-15): the hourly one. */
+export const ANW_WAKE_LIMITS = ["hour"] as const;
+export type AnwWakeLimit = (typeof ANW_WAKE_LIMITS)[number];
+export const anwWakeLimitSchema = z.enum(ANW_WAKE_LIMITS);
+export function parseAnwWakeLimit(input: unknown): SafeParseResult<AnwWakeLimit> {
+  return parseOrError(anwWakeLimitSchema, input);
+}
+/** Lax read: an unknown limit reads as the hourly one. */
+export function normalizeAnwWakeLimit(input: unknown): AnwWakeLimit {
+  return isAnwWakeLimit(input) ? input : "hour";
+}
+export function isAnwWakeLimit(value: unknown): value is AnwWakeLimit {
+  return typeof value === "string" && (ANW_WAKE_LIMITS as readonly string[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------

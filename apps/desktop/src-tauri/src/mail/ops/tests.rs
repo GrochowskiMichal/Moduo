@@ -99,6 +99,7 @@ fn msg(a: &str, ext: &str, mb: &str, uid: i64, thread: &str, date: i64, flags: u
         subject: format!("Subject {thread}"),
         snippet: String::new(),
         date_ms: date,
+        internal_date_ms: Some(date),
         flags,
         size: 1,
         list_unsubscribe: None,

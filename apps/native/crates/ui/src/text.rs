@@ -1,7 +1,10 @@
 //! Type roles (`docs/DESIGN_RULES.md` R4, R9): what a piece of text is decides its face, size,
 //! weight and leading, all from tokens. One font axis moves every role together.
 
-use gpui_kit::{prelude::*, relative, App, FontWeight};
+use gpui_kit::{
+    prelude::*, relative, size, App, Bounds, Element, ElementId, FontWeight, GlobalElementId,
+    InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextAlign, Window,
+};
 use moduo_tokens::{Resolved, Token};
 
 /// Draws an element's text in a role: face, size, weight and leading from tokens. GPUI has no
@@ -169,4 +172,107 @@ pub fn companion_leading(size: Token, t: &Resolved) -> f32 {
 pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     let t = crate::theme::tokens(cx);
     element.line_height(relative(t.number(Token::LeadingSnug).unwrap_or(1.35)))
+}
+
+/// One line of text laid out at the width Chromium gives it.
+///
+/// GPUI's own text element rounds a line's width up to a whole logical pixel
+/// (`size.width.ceil()` in `elements/text.rs`), so a word in a button or a header lays out up to a
+/// pixel wider than the web app sets it, and every control after it shifts. Chromium keeps the
+/// fractional advance sum (HarfBuzz, kerning on; the glyphs CoreText places here are the same).
+/// `Label` measures the shaped line exactly and lays it out at the nearest device pixel (the
+/// header's Filter and Display words, NV-9). It never wraps or truncates: use a plain string for text that may.
+pub struct Label {
+    text: SharedString,
+}
+
+impl Label {
+    pub fn new(text: impl Into<SharedString>) -> Self {
+        Self { text: text.into() }
+    }
+}
+
+/// Shapes the label's text in the inherited text style.
+fn shape_label(text: &SharedString, window: &mut Window) -> (ShapedLine, Pixels) {
+    let style = window.text_style();
+    let font_size = style.font_size.to_pixels(window.rem_size());
+    let line_height = style.line_height_in_pixels(window.rem_size());
+    let run = style.to_run(text.len());
+    let line = window
+        .text_system()
+        .shape_line(text.clone(), font_size, &[run], None);
+    (line, line_height)
+}
+
+impl Element for Label {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<(ShapedLine, Pixels)>;
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let text = self.text.clone();
+        let (line, line_height) = shape_label(&text, window);
+        // The layout rounds a measured leaf up to a device pixel; Chromium's snapping lands nearer
+        // the exact width, so hand it the nearest device pixel (the ink overhangs a fraction at most).
+        let scale = window.scale_factor();
+        let width = Pixels::from((f32::from(line.width) * scale).round() / scale);
+        let size = size(width, line_height);
+        let style = Style {
+            flex_shrink: 0.,
+            ..Style::default()
+        };
+        let _ = cx;
+        (
+            window.request_measured_layout(style, move |_, _, _, _| size),
+            (),
+        )
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> Self::PrepaintState {
+        Some(shape_label(&self.text, window))
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _request_layout: &mut Self::RequestLayoutState,
+        shaped: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some((line, line_height)) = shaped.take() {
+            line.paint(
+                bounds.origin,
+                line_height,
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+            )
+            .ok();
+        }
+    }
 }

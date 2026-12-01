@@ -41,11 +41,12 @@ const WEB_OUT = path.join(PARITY, "web");
 const NATIVE_TIMEOUT_MS = 200_000;
 
 /** The native region each web region is boxed by (findable ids). */
-const NATIVE_REGION_IDS: Record<string, string> = {
+export const NATIVE_REGION_IDS: Record<string, string> = {
   topbar: "top-bar",
   rail: "panel-left",
   centre: "panel-center",
   detail: "panel-right",
+  header: "view-header",
 };
 
 type Args = {

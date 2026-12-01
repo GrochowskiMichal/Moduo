@@ -873,15 +873,9 @@ describe("The description: one editor, Markdown, ⏎ creates (call #15, MOD-117)
     await waitFor(() => expect(fake.saved.length).toBe(1));
     expect(fake.saved[0]?.title).toBe("Fix the login screen");
     expect(fake.saved[0]?.description).toBe(`Check **this** with [task](moduo://task/${TASK_ID})`);
-    // What it references links once the task exists, as the title's things do.
-    await waitFor(() =>
-      expect(fake.links).toContainEqual(
-        expect.objectContaining({
-          target: { type: "task", id: TASK_ID },
-          relationKind: "mentions",
-        }),
-      ),
-    );
+    // What it references is linked by the server when the task is saved
+    // (spine__sync_refs), never from here.
+    expect(fake.links).toEqual([]);
   });
 
   it("a draft with a crafted description comes back quickly, and creates with it (security review)", async () => {

@@ -86,6 +86,18 @@ const FIELD_LABELS: Record<string, string> = {
   due_at: "Due",
   due_date: "Due",
   bucket_id: "Project",
+  // ANW-10: an event's fields, by the calendar patch's names.
+  title: "Title",
+  description: "Notes",
+  startsAt: "Starts",
+  endsAt: "Ends",
+  allDay: "All day",
+  rrule: "Repeats",
+  location: "Place",
+  attendees: "People",
+  conferenceUrl: "Link",
+  isPrivate: "Private",
+  calendarId: "Calendar",
 };
 
 /** "scheduled_at" → "Scheduled", "priority" → "Priority". */
@@ -137,6 +149,7 @@ function ChangeValue({
     if (PERSON_FIELDS.has(field) && UUID.test(value)) return <>{nameOf?.(value) ?? "someone"}</>;
     return <>{valueText(value)}</>;
   }
+  if (typeof value === "boolean") return <>{value ? "Yes" : "No"}</>;
   return <>{typeof value === "object" ? JSON.stringify(value) : String(value)}</>;
 }
 
