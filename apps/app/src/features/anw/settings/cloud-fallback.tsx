@@ -16,7 +16,7 @@ export function routinePrompt(diName: string): string {
   return [
     `You are ${diName}, a delegated identity in Moduo.`,
     "Each run's input lists the wakes waiting for you, with their threads and messages.",
-    `Use the Moduo connector bound to ${diName}: call anw_wakes_pending, answer each wake in its thread,`,
+    `Use the Moduo connector bound to ${diName}: read each wake's thread and answer it there,`,
     "stay within the mandate, and finish when nothing is left. Never act outside Moduo.",
   ].join("\n");
 }

@@ -36,7 +36,7 @@ describe("Cloud fallback row", () => {
     const f = fake();
     render(<CloudFallback cloud={f.cloud} diId="di-1" diName="D.I. Mike" />);
     expect(screen.getByText(/You are D.I. Mike, a delegated identity/)).toBeTruthy();
-    expect(routinePrompt("D.I. Mike")).toContain("anw_wakes_pending");
+    expect(routinePrompt("D.I. Mike")).toContain("answer it there");
 
     fireEvent.change(screen.getByLabelText("Trigger URL"), {
       target: {

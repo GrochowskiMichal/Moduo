@@ -142,6 +142,7 @@ CREATE OR REPLACE FUNCTION public.anw_cloud__pending()
 AS $$
   SELECT coalesce(jsonb_agg(row_to_json(c)::jsonb), '[]'::jsonb) FROM (
     SELECT d.id AS di_id,
+           d.workspace_id,
            d.principal_id,
            coalesce(nullif(split_part(btrim(p.display_name), ' ', 1), ''), 'its person') AS person_name,
            (SELECT max(r.last_seen_at) FROM public.anw_runner_presence r WHERE r.di_id = d.id) AS last_seen_at,
@@ -160,7 +161,7 @@ AS $$
                                      'body', left(cm.body_text, 2000)) ORDER BY ord), '[]'::jsonb)
                                     FROM jsonb_array_elements(w.messages) WITH ORDINALITY AS e(m, ord)
                                     LEFT JOIN LATERAL (
-                                      SELECT coalesce(x.body_text, x.body) AS body_text
+                                      SELECT coalesce(nullif(x.body_text, ''), x.body) AS body_text
                                         FROM public.chat_messages x
                                        WHERE x.id = (m ->> 'message_id')::uuid) cm ON true))
                      ORDER BY w.created_at)
@@ -174,6 +175,7 @@ AS $$
        AND EXISTS (SELECT 1 FROM public.anw_wakes w
                     WHERE w.di_id = d.id AND w.claimed_at IS NULL AND w.done_at IS NULL
                       AND w.not_before <= now())
+     ORDER BY t.di_id IS NULL, d.id
      LIMIT 200) c;
 $$;
 
@@ -193,6 +195,11 @@ BEGIN
   SELECT * INTO v_t FROM public.anw_cloud_triggers WHERE di_id = p_di_id FOR UPDATE;
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = p_di_id;
   IF v_t.di_id IS NULL OR v_di.state <> 'active' THEN
+    RETURN false;
+  END IF;
+  -- A runner that came online since the read takes the wakes itself.
+  IF EXISTS (SELECT 1 FROM public.anw_runner_presence
+              WHERE di_id = p_di_id AND last_seen_at > now() - interval '2 minutes') THEN
     RETURN false;
   END IF;
   v_used := CASE WHEN v_t.used_on = v_today THEN v_t.used_today ELSE 0 END;
@@ -217,7 +224,7 @@ END;
 $$;
 
 -- Non-2xx: the wakes go back to the runner. The call still counts toward the
--- gap (no hammering a failing trigger every minute), not toward the budget.
+-- gap and the budget, so a dead trigger is tried at most daily-budget times a day.
 CREATE OR REPLACE FUNCTION public.anw_cloud__release(p_di_id uuid, p_wake_ids uuid[])
   RETURNS void
   LANGUAGE plpgsql
@@ -228,9 +235,6 @@ BEGIN
   UPDATE public.anw_wakes
      SET claimed_by_runner = NULL, claimed_at = NULL, updated_at = now()
    WHERE id = ANY (p_wake_ids) AND di_id = p_di_id AND claimed_by_runner = 'cloud' AND done_at IS NULL;
-  UPDATE public.anw_cloud_triggers
-     SET used_today = greatest(used_today - 1, 0)
-   WHERE di_id = p_di_id AND used_on = (now() AT TIME ZONE 'utc')::date;
 END;
 $$;
 
@@ -246,7 +250,7 @@ DECLARE
 BEGIN
   FOR v_w IN
     UPDATE public.anw_wakes SET offline_noted_at = now()
-     WHERE id = ANY (p_wake_ids) AND offline_noted_at IS NULL AND claimed_at IS NULL
+     WHERE id = ANY (p_wake_ids) AND offline_noted_at IS NULL AND claimed_at IS NULL AND done_at IS NULL
     RETURNING *
   LOOP
     IF v_w.thread_root_id IS NOT NULL THEN
@@ -301,6 +305,11 @@ DECLARE
   v_secret text;
   v_url text;
 BEGIN
+  -- A wake the routine accepted is its to answer; after an hour it is done
+  -- (the routine has no done call yet), so it stops counting as a live claim.
+  UPDATE public.anw_wakes
+     SET done_at = now(), outcome = 'cloud_sent', updated_at = now()
+   WHERE claimed_by_runner = 'cloud' AND done_at IS NULL AND claimed_at < now() - interval '1 hour';
   IF NOT EXISTS (SELECT 1 FROM public.anw_wakes
                   WHERE claimed_at IS NULL AND done_at IS NULL AND not_before <= now()) THEN
     RETURN NULL;
