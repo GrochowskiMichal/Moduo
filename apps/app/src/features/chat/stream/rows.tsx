@@ -23,8 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
-import { ApprovalMessage } from "@/features/anw/approval-message";
-import { QuestionCard } from "@/features/anw/question-message";
+import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
 import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
@@ -610,7 +609,7 @@ function MessageContent({
 }) {
   if (message.anwRefType === "proposal") {
     return (
-      <ApprovalMessage
+      <LazyApprovalMessage
         body={message.body}
         state={message.anwState}
         item={
@@ -625,7 +624,7 @@ function MessageContent({
   }
   if (message.anwRefType === "question" && message.anwRefId) {
     return (
-      <QuestionCard
+      <LazyQuestionCard
         questionId={message.anwRefId}
         version={message.updatedAt}
         nameOf={(id) => ctx.personOf(id)?.name ?? "Former member"}

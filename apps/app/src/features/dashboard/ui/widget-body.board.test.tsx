@@ -41,9 +41,10 @@ function renderBody(anwEnabled: boolean) {
 }
 
 describe("a placed Board through WidgetBody", () => {
-  it("renders its groups where ANW is on", () => {
+  it("renders its groups where ANW is on", async () => {
     renderBody(true);
-    expect(screen.getByText("D.I.s at work")).toBeTruthy();
+    // The widget's code loads on first use (`anw/lazy.tsx`).
+    expect(await screen.findByText("D.I.s at work")).toBeTruthy();
     expect(screen.getByText("available now")).toBeTruthy();
   });
 
