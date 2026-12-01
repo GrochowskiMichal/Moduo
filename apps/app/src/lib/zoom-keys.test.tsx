@@ -31,7 +31,12 @@ function mount(supported: boolean) {
 const mod = () => (isMacPlatform() ? { metaKey: true } : { ctrlKey: true });
 
 function press(init: KeyboardEventInit, target: EventTarget = document.body) {
-  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...mod(), ...init });
+  const event = new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    ...mod(),
+    ...init,
+  });
   act(() => {
     target.dispatchEvent(event);
   });

@@ -214,11 +214,13 @@ export function useZoom(): UseZoom {
 }
 
 /** Test-only: swap the platform check, the webview call and the storage; forget the state. */
-export function resetZoomForTest(options: {
-  enabled?: () => boolean;
-  apply?: ZoomApplier;
-  storage?: () => ZoomStorage | null;
-} = {}): void {
+export function resetZoomForTest(
+  options: {
+    enabled?: () => boolean;
+    apply?: ZoomApplier;
+    storage?: () => ZoomStorage | null;
+  } = {},
+): void {
   enabled = options.enabled ?? isTauriRuntime;
   applier = options.apply ?? applyToWebview;
   storage = options.storage ?? safeLocalStorage;
