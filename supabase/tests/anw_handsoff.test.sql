@@ -122,14 +122,15 @@ BEGIN
   PERFORM public.anw__schedule_wakes();
   PERFORM test.ok(test.wakes('M', 'schedule') = 1,
     'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: a runner and news wake it');
-  PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'schedule') = 'instruction',
-    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: its schedule is its person''s instruction');
-  -- N wrote since: the run reads it, so it narrows as for N's request.
-  PERFORM test.ok((SELECT public.anw__wake_askers(w.id) = ARRAY[test.id('N')]
-                     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.messages) e
-                                  WHERE e ->> 'asked_by' = test.id('N')::text AND e ->> 'policy' = 'answer')
+  PERFORM test.ok((SELECT asked_by FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'schedule') = test.id('M'),
+    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: its schedule is its person''s');
+  -- Fail closed: the run reads others' words, so it narrows as for a request
+  -- from every other member, under Requests from others.
+  PERFORM test.ok((SELECT w.messages @> '[{"others": "workspace", "policy": "answer"}]'::jsonb
+                      AND public.anw__wake_askers(w.id) @> ARRAY[test.id('N'), test.id('O'), test.id('X')]
+                      AND NOT public.anw__wake_askers(w.id) @> ARRAY[test.id('M')]
                      FROM public.anw_wakes w WHERE w.di_id = test.di('M') AND w.reason = 'schedule'),
-    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: a schedule run reading N''s message narrows to N');
+    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: a schedule run narrows to every other member');
   -- Within the interval: no second one.
   UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE di_id = test.di('M') AND reason = 'schedule';
   PERFORM public.anw__schedule_wakes();
@@ -364,45 +365,77 @@ BEGIN
    WHERE id = test.di('M');
 END $$;
 
--- ── Schedule and summary runs narrow when others wrote ──────────────────────
+-- ── Schedule and summary runs narrow, fail closed ──────────────────────────
+-- A key call of D.I. M naming one wake (x-moduo-wake-id), as a run makes it.
+CREATE FUNCTION test.run_val(p_wake uuid, p_sql text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE
+  v text;
+BEGIN
+  PERFORM set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  PERFORM set_config('request.headers', jsonb_build_object('x-moduo-key-id', test.ref('KM'),
+                                                           'x-moduo-wake-id', p_wake)::text, true);
+  SET LOCAL ROLE service_role;
+  EXECUTE p_sql INTO v;
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN v;
+EXCEPTION WHEN OTHERS THEN
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  PERFORM set_config('request.headers', '{}', true);
+  RETURN SQLSTATE || ' ' || SQLERRM;
+END;
+$$;
+
 DO $$
 DECLARE
-  v_msg uuid;
   v_wake public.anw_wakes;
   v text;
 BEGIN
-  PERFORM set_config('share.bypass', '1', true);
-  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
-  PERFORM set_config('share.bypass', '', true);
+  -- M's own task in M's own project: no one else sees it.
+  INSERT INTO public.buckets (id, workspace_id, owner_id, name, is_system, position) VALUES
+    (test.id('MB'), test.id('W'), test.id('M'), 'Mine', false, '0002');
+  DELETE FROM public.resource_grants WHERE resource_type = 'bucket' AND resource_id = test.id('MB');
+  INSERT INTO public.tasks (id, workspace_id, owner_id, bucket_id, title, status) VALUES
+    (test.id('TM'), test.id('W'), test.id('M'), test.id('MB'), 'Only mine', 'todo');
   UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE di_id = test.di('M') AND done_at IS NULL;
-  -- The last run started now: only what comes after it counts.
-  PERFORM test.run('M', NULL::uuid);
-  PERFORM set_config('share.bypass', '1', true);
-  v_msg := test.say('M', 'my own note to self')::uuid;
-  UPDATE public.chat_messages SET created_at = now() + interval '1 second' WHERE id = v_msg;
-  PERFORM set_config('share.bypass', '', true);
-  INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (test.id('W'), test.di('M'), 'schedule')
-  RETURNING * INTO v_wake;
-  PERFORM test.ok(jsonb_array_length(v_wake.messages) = 1 AND v_wake.messages -> 0 ->> 'policy' = 'instruction',
-    'schedule and summary runs narrow when others wrote: only its person''s words, an instruction');
-  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE id = v_wake.id;
 
-  -- N's D.I. wrote: the summary (since yesterday) narrows to N under May propose.
-  UPDATE public.delegated_identities SET requests_from_others = 'propose' WHERE id = test.di('M');
-  v := test.key_val('KN', format($q$SELECT (public.chat_op_agent_post(%L, %L, %L, NULL, 'open', NULL, NULL, NULL)).id::text$q$,
-    test.id('W'), test.room(), 'An update from N''s D.I.'));
+  -- Even with nothing from anyone else in it, a summary narrows.
   INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (test.id('W'), test.di('M'), 'summary')
   RETURNING * INTO v_wake;
-  PERFORM test.ok(EXISTS (SELECT 1 FROM jsonb_array_elements(v_wake.messages) e
-                           WHERE e ->> 'asked_by' = test.id('N')::text AND e ->> 'policy' = 'propose'),
-    'schedule and summary runs narrow when others wrote: the summary carries N as a request', v);
-  PERFORM test.ok(public.anw__wake_askers(v_wake.id) @> ARRAY[test.id('N')],
-    'schedule and summary runs narrow when others wrote: its reads narrow to what N sees');
-  PERFORM test.ok(NOT public.anw__wake_askers(v_wake.id) @> ARRAY[test.id('M')],
-    'schedule and summary runs narrow when others wrote: its person is never an asker');
+  PERFORM test.ok(v_wake.messages @> '[{"others": "workspace", "policy": "answer"}]'::jsonb,
+    'schedule and summary runs narrow, fail closed: Answer only while Requests from others is Answer only');
+  v := test.run_val(v_wake.id, format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TM')));
+  PERFORM test.ok(v = 'false', 'schedule and summary runs narrow, fail closed: it can''t read an item only its person sees', v);
+  v := test.run_val(v_wake.id, format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('T1')));
+  PERFORM test.ok(v = 'true', 'schedule and summary runs narrow, fail closed: it reads what everyone sees (the summary stays useful)', v);
+  v := test.run_val(v_wake.id, format($q$SELECT public.anw_run_narrowed(%L)::text$q$, test.id('W')));
+  PERFORM test.ok(v = 'true', 'schedule and summary runs narrow, fail closed: no mail', v);
+  v := test.run_val(v_wake.id, format($q$SELECT public.module_api_key_scope(%L, 'tasks', 'tasks')$q$, test.id('W')));
+  PERFORM test.ok(v IS DISTINCT FROM 'edit', 'schedule and summary runs narrow, fail closed: below May act it changes nothing itself', v);
   UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE id = v_wake.id;
-  UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
-  DELETE FROM public.anw_runs WHERE di_id = test.di('M');
+
+  -- Under May act (and an Act mandate) it may change things, as itself: no "asked by".
+  UPDATE public.delegated_identities SET requests_from_others = 'act',
+         mandate = mandate || '{"tasks": "act"}'::jsonb WHERE id = test.di('M');
+  INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (test.id('W'), test.di('M'), 'schedule')
+  RETURNING * INTO v_wake;
+  v := test.run_val(v_wake.id, format($q$SELECT public.module_api_key_scope(%L, 'tasks', 'tasks')$q$, test.id('W')));
+  PERFORM test.ok(v = 'edit', 'schedule and summary runs narrow, fail closed: May act keeps the mandate', v);
+  v := test.run_val(v_wake.id, format($q$SELECT count(*)::text FROM public.anw__wake_asked_by(%L)$q$, test.di('M')));
+  PERFORM test.ok(v = '0', 'schedule and summary runs narrow, fail closed: May act attributes to the D.I., asked by no one', v);
+  v := test.run_val(v_wake.id, format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TM')));
+  PERFORM test.ok(v = 'false', 'schedule and summary runs narrow, fail closed: May act still reads only what everyone sees', v);
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE id = v_wake.id;
+  UPDATE public.delegated_identities SET requests_from_others = 'answer',
+         mandate = mandate || '{"tasks": "pencil"}'::jsonb WHERE id = test.di('M');
+
+  -- A request from someone else keeps its own askers (unchanged).
+  PERFORM test.ok(public.anw__wake_askers((SELECT id FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'mention'
+                                            AND messages @> jsonb_build_array(jsonb_build_object('asked_by', test.id('N')))
+                                          ORDER BY created_at LIMIT 1)) = ARRAY[test.id('N')],
+    'schedule and summary runs narrow, fail closed: a request still narrows to its asker only');
 END $$;
 
 -- ── Settings reads ──────────────────────────────────────────────────────────
@@ -429,7 +462,8 @@ BEGIN
   FOREACH f IN ARRAY ARRAY['public.anw__schedule_wakes(timestamptz)', 'public.anw__changed_since(uuid, timestamptz)',
                            'public.anw__chat_command()', 'public.anw__paused_all(uuid)', 'public.anw__require_admin(uuid)',
                            'public.anw__command_word(text)', 'public.anw__keep_going_reply()',
-                           'public.anw__question_answer_wake()'] LOOP
+                           'public.anw__question_answer_wake()', 'public.anw__wake_askers(uuid)',
+                           'public.anw__wake_asked_by(uuid)', 'public.anw_run_narrowed(uuid)'] LOOP
     PERFORM test.ok(NOT has_function_privilege('authenticated', f, 'EXECUTE')
                     AND NOT has_function_privilege('anon', f, 'EXECUTE'), 'grants: ' || f || ' is internal');
   END LOOP;

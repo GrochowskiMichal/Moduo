@@ -270,6 +270,7 @@ CREATE OR REPLACE FUNCTION public.anw_op_set_lease_minutes(p_workspace_id uuid, 
 AS $$
 BEGIN
   PERFORM public.anw__require_admin(p_workspace_id);
+  PERFORM public.anw__guard(p_workspace_id);
   IF p_minutes IS NULL OR p_minutes NOT BETWEEN 5 AND 120 THEN
     RAISE EXCEPTION 'The lease runs 5 to 120 minutes.' USING ERRCODE = '22023';
   END IF;
@@ -292,6 +293,7 @@ AS $$
 DECLARE
   v_me uuid := public.anw__require_admin(p_workspace_id);
 BEGIN
+  PERFORM public.anw__guard(p_workspace_id);
   IF p_paused IS NULL THEN
     RAISE EXCEPTION 'Say paused or not.' USING ERRCODE = '22023';
   END IF;
@@ -335,7 +337,6 @@ DECLARE
   v_line text;
   v_tz text;
   v_since timestamptz;
-  v_from timestamptz;
   v_to uuid;
 BEGIN
   SELECT * INTO v_di FROM public.delegated_identities WHERE id = NEW.di_id;
@@ -368,7 +369,12 @@ BEGIN
   IF NEW.asked_by_di IS NOT NULL AND NEW.asked_by_di = NEW.di_id THEN
     RETURN NULL;
   END IF;
-  -- Its own schedule and summary (ANW-19) are its person's: instructions.
+  -- Its own schedule and summary (ANW-19) are its person's, but such a run
+  -- reads what anyone wrote (the D.I. channel, the Board, items, comments):
+  -- fail closed. Below, the wake holds one entry marked others = 'workspace'
+  -- under Requests from others (Off reads as Answer only): reads narrow to
+  -- what every other member sees (anw__wake_askers), no mail
+  -- (anw_run_narrowed), and below May act no writes but chat.
   IF NEW.reason IN ('schedule', 'summary') AND NEW.asked_by IS NULL AND NEW.asked_by_di IS NULL THEN
     NEW.asked_by := v_di.principal_id;
   END IF;
@@ -402,40 +408,19 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  NEW.messages := jsonb_build_array(jsonb_build_object(
-    'message_id', NEW.message_id, 'reason', NEW.reason, 'asked_by', NEW.asked_by,
-    'asked_by_di', NEW.asked_by_di, 'policy', v_policy, 'at', now()));
-
-  -- ANW-19: a schedule or summary run is its person's instruction, but it
-  -- reads what others wrote since. Each other author (a D.I.'s message is its
-  -- person's) joins the wake as a request under Requests from others (Off
-  -- reads as Answer only), so the run narrows as for a request from them:
-  -- reads only what they see too, and below May act writes nothing but chat.
-  IF NEW.reason IN ('schedule', 'summary') AND v_policy = 'instruction' THEN
-    v_from := CASE WHEN NEW.reason = 'summary' THEN now() - interval '1 day'
-                   ELSE coalesce((SELECT max(r.started_at) FROM public.anw_runs r WHERE r.di_id = v_di.id),
-                                 now() - interval '1 day') END;
-    NEW.messages := NEW.messages || coalesce((
-      SELECT jsonb_agg(jsonb_build_object(
-               'message_id', o.id, 'reason', NEW.reason, 'asked_by', o.asker, 'asked_by_di', o.di,
-               'policy', CASE WHEN v_di.requests_from_others IN ('propose', 'act')
-                              THEN v_di.requests_from_others ELSE 'answer' END,
-               'at', now()))
-        FROM (SELECT DISTINCT ON (a.asker, a.di) a.asker, a.di, a.id
-                FROM (SELECT coalesce((SELECT d2.principal_id FROM public.delegated_identities d2 WHERE d2.id = m.di_id),
-                                      m.author_id) AS asker,
-                             m.di_id AS di, m.id, m.created_at
-                        FROM public.chat_messages m
-                       WHERE m.channel_id IN (SELECT public.chat__readable_channel_ids(v_di.workspace_id, v_di.principal_id))
-                         AND m.created_at > v_from AND m.deleted_at IS NULL
-                         AND m.author_id IS NOT NULL AND m.di_id IS DISTINCT FROM v_di.id
-                       ORDER BY m.created_at DESC
-                       LIMIT 500) a
-               WHERE a.asker IS DISTINCT FROM v_di.principal_id
-                 AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = a.asker)
-               ORDER BY a.asker, a.di, a.created_at DESC
-               LIMIT 50) o), '[]'::jsonb);
+  IF NEW.reason IN ('schedule', 'summary') AND v_person = v_di.principal_id AND NEW.asked_by_di IS NULL THEN
+    NEW.messages := jsonb_build_array(jsonb_build_object(
+      'message_id', NULL, 'reason', NEW.reason, 'asked_by', NULL, 'asked_by_di', NULL,
+      'others', 'workspace',
+      'policy', CASE WHEN v_di.requests_from_others IN ('propose', 'act') THEN v_di.requests_from_others
+                     ELSE 'answer' END,
+      'at', now()));
+  ELSE
+    NEW.messages := jsonb_build_array(jsonb_build_object(
+      'message_id', NEW.message_id, 'reason', NEW.reason, 'asked_by', NEW.asked_by,
+      'asked_by_di', NEW.asked_by_di, 'policy', v_policy, 'at', now()));
   END IF;
+
 
   -- Coalesce into the thread's unclaimed wake.
   IF NEW.thread_root_id IS NOT NULL THEN
@@ -703,6 +688,104 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__question_answer_wake() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__question_answer_wake() TO service_role;
+
+-- ── Schedule and summary runs narrow (fail closed) ──────────────────────────
+
+-- 20261201140000's body; a wake entry marked others = 'workspace' (its own
+-- schedule or summary) counts every other member of the workspace as an
+-- asker, so the run reads only what all of them see.
+CREATE OR REPLACE FUNCTION public.anw__wake_askers(p_wake_id uuid)
+  RETURNS uuid[]
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  RETURN coalesce((
+    SELECT array_agg(DISTINCT x.a) FROM (
+      SELECT (e ->> 'asked_by')::uuid AS a
+        FROM public.anw_wakes w
+        JOIN public.delegated_identities d ON d.id = w.di_id
+       CROSS JOIN LATERAL jsonb_array_elements(w.messages) e
+       WHERE w.id = p_wake_id
+         AND coalesce(e ->> 'policy', '') <> 'instruction'
+         AND coalesce(e ->> 'asked_by', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+         AND (e ->> 'asked_by')::uuid <> d.principal_id
+      UNION
+      SELECT u.id
+        FROM public.anw_wakes w
+        JOIN public.delegated_identities d ON d.id = w.di_id
+       CROSS JOIN LATERAL (SELECT wm.user_id AS id FROM public.workspace_members wm WHERE wm.workspace_id = w.workspace_id
+                           UNION SELECT ws.owner_id FROM public.workspaces ws WHERE ws.id = w.workspace_id) u
+       WHERE w.id = p_wake_id AND u.id IS NOT NULL AND u.id <> d.principal_id
+         AND w.messages @> '[{"others": "workspace"}]'::jsonb
+    ) x), '{}'::uuid[]);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__wake_askers(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__wake_askers(uuid) TO service_role;
+
+-- 20261201140500's body: also narrowed (no mail) whenever the run holds any
+-- rule other than its person's instruction, even with no other member (a
+-- schedule run in a workspace of one, an asker erased since).
+CREATE OR REPLACE FUNCTION public.anw_run_narrowed(p_workspace_id uuid)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  PERFORM public.anw__guard(p_workspace_id);
+  RETURN cardinality(public.anw__run_askers()) > 0 OR public.anw__run_policy() IS NOT NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw_run_narrowed(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw_run_narrowed(uuid) TO service_role;
+
+-- 20261201140000's body: an act under its own schedule is no one's request.
+CREATE OR REPLACE FUNCTION public.anw__wake_asked_by(p_di_id uuid)
+  RETURNS TABLE(o_asked_by uuid, o_asked_by_di uuid, o_label text)
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_wake uuid;
+  e jsonb;
+BEGIN
+  BEGIN
+    v_wake := nullif(coalesce(current_setting('request.headers', true), '{}')::jsonb ->> 'x-moduo-wake-id', '')::uuid;
+  EXCEPTION WHEN OTHERS THEN
+    RETURN;
+  END;
+  IF v_wake IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT m INTO e
+    FROM public.anw_wakes w, jsonb_array_elements(w.messages) m
+   WHERE w.id = v_wake AND w.di_id = p_di_id AND m ->> 'policy' = 'act'
+     -- ANW-19: its own schedule under May act is no one's request.
+     AND m ->> 'others' IS NULL
+   ORDER BY (m ->> 'at') DESC
+   LIMIT 1;
+  IF e IS NULL THEN
+    RETURN;
+  END IF;
+  o_asked_by := nullif(e ->> 'asked_by', '')::uuid;
+  o_asked_by_di := nullif(e ->> 'asked_by_di', '')::uuid;
+  o_label := CASE
+    WHEN o_asked_by_di IS NOT NULL THEN
+      (SELECT public.anw__di_name(d.principal_id, d.workspace_id) FROM public.delegated_identities d WHERE d.id = o_asked_by_di)
+    ELSE (SELECT nullif(btrim(p.display_name), '') FROM public.profiles p WHERE p.id = o_asked_by) END;
+  o_label := coalesce(o_label, 'someone');
+  RETURN NEXT;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__wake_asked_by(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__wake_asked_by(uuid) TO service_role;
 
 -- ── The scheduler ────────────────────────────────────────────────────────────
 
