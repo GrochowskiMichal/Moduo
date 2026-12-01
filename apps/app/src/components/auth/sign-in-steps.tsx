@@ -110,8 +110,10 @@ export type InviteCard = {
   context: React.ReactNode;
   title: string;
   description: string;
-  /** "The invite was sent to this address.", under the button; null without an address. */
+  /** "The invite was sent to this address.", under the button while the field holds it. */
   note: string | null;
+  /** The invited address, filled in; empty when the invite couldn't be read. */
+  email: string;
 };
 
 /** S3, S4: a notice in a context card above the sign-in card; nothing without one. */
@@ -129,8 +131,13 @@ function noticeCard(notice: AuthNotice | null | undefined): React.ReactNode {
   );
 }
 
-/** I1's "The invite was sent to this address.", under the button. */
-function InviteNote({ note }: { note: string | null }) {
+function sameAddress(typed: string, invited: string): boolean {
+  return !!invited && typed.trim().toLowerCase() === invited.trim().toLowerCase();
+}
+
+/** I1's "The invite was sent to this address.", under the button while the field holds it. */
+function InviteNote({ invite, typed }: { invite: InviteCard | undefined; typed: string }) {
+  const note = invite && sameAddress(typed, invite.email) ? invite.note : null;
   return note ? (
     <AuthCardFooter className="mt-6">
       <p data-slot="invite-note">{note}</p>
@@ -208,7 +215,7 @@ export function EmailStep({
             </Button>
             {footer}
           </AuthCardBody>
-          <InviteNote note={invite?.note ?? null} />
+          <InviteNote invite={invite} typed={email} />
           <p className="sr-only" aria-live="polite">
             {announcement}
           </p>

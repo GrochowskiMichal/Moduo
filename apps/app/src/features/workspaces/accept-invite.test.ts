@@ -62,16 +62,22 @@ describe("inviteAfterSignIn: where I2's code leads (AO-7 AC8)", () => {
     expect(await inviteAfterSignIn(TOKEN)(rt, false, "u-tom")).toBe("/");
   });
 
-  it("a refused join goes back to /join, which says why (I4, I5, I6)", async () => {
-    for (const err of [
-      new InviteEmailMismatchError("t•••@becker.studio"),
-      new Error("Invalid or expired invite"),
-      new Error("Failed to fetch"),
-    ]) {
+  it("a refused join goes back to /join with the reason; a failed one to try again", async () => {
+    const cases: [Error, string][] = [
+      [
+        new InviteEmailMismatchError("t•••@becker.studio"),
+        `${joinPath(TOKEN)}&refused=other_address`,
+      ],
+      [new Error("Invalid or expired invite"), `${joinPath(TOKEN)}&refused=gone`],
+      [new Error("Failed to fetch"), joinPath(TOKEN)],
+      // A lapsed session isn't a dead invite.
+      [new Error("Not signed in"), joinPath(TOKEN)],
+    ];
+    for (const [err, path] of cases) {
       const { rt } = runtime(async () => {
         throw err;
       });
-      expect(await inviteAfterSignIn(TOKEN)(rt, true, "u-tom")).toBe(joinPath(TOKEN));
+      expect(await inviteAfterSignIn(TOKEN)(rt, true, "u-tom")).toBe(path);
     }
   });
 

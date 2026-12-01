@@ -145,9 +145,9 @@ export const webWorkspace: WorkspaceRuntime = {
       if (/already a member/i.test(message)) {
         throw new Error("You're already a member of this workspace.");
       }
-      if (/invalid or expired|not authenticated/i.test(message)) {
-        throw new Error("Invalid or expired invite");
-      }
+      if (/invalid or expired/i.test(message)) throw new Error("Invalid or expired invite");
+      // A lapsed session isn't a dead invite (AO-7 reads this one as "try again").
+      if (/not authenticated/i.test(message)) throw new Error("Not signed in");
       throw new Error(message);
     }
     return data;

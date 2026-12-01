@@ -63,7 +63,7 @@ export type EmailAuthPanelProps = {
   /** A context card above the sign-in card (S3, S4), on the email step only. */
   notice?: AuthNotice | null;
   /** I1, I2 (AO-7): an invite's card and address, and where its code leads instead of signedInPath. */
-  invite?: InviteCard & { email: string; afterSignIn: AfterSignIn };
+  invite?: InviteCard & { afterSignIn: AfterSignIn };
 };
 
 /**

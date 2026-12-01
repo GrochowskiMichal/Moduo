@@ -8,9 +8,8 @@ import type { ModuoRuntime } from "@/lib/runtime";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
 
 const h = rs.hoisted(() => ({
-  search: { invite: "ab+cd/ef==" } as { invite?: string },
+  search: { invite: "ab+cd/ef==" } as { invite?: string; refused?: string },
   navigate: [] as unknown[],
-  trialCalls: 0,
 }));
 
 rs.mock("@tanstack/react-router", () => ({
@@ -19,16 +18,6 @@ rs.mock("@tanstack/react-router", () => ({
     return Promise.resolve();
   },
   useSearch: () => h.search,
-}));
-// No trial on the invite path (call 26a): anything that asked would show here.
-rs.mock("@/features/billing/checkout", () => ({
-  startTrial: async () => {
-    h.trialCalls += 1;
-    return null;
-  },
-  ensureTrial: async () => {
-    h.trialCalls += 1;
-  },
 }));
 
 import { JoinPage } from "./join-page";
@@ -142,7 +131,6 @@ const email = () => screen.getByRole("textbox", { name: "Email" }) as HTMLInputE
 beforeEach(() => {
   h.search = { invite: TOKEN };
   h.navigate = [];
-  h.trialCalls = 0;
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
@@ -184,8 +172,8 @@ describe("JoinPage signed-out invite is one page (AO-7 AC8)", () => {
     expect(calls.joins).toEqual([TOKEN]);
     // The workspace they joined is the one the app opens.
     expect(window.localStorage.getItem(storageKey("u-tom"))).toBe("w-north");
+    // No workspace of their own and no trial on this path (call 26a; joiner-onboarding.test.tsx).
     expect(calls.created).toBe(0);
-    expect(h.trialCalls).toBe(0);
   });
 
   it("keeps the code card while the session arrives, never flashing I3", async () => {
@@ -256,6 +244,16 @@ describe("JoinPage signed-out invite is one page (AO-7 AC8)", () => {
     }
   });
 
+  it("drops the note once the field no longer holds the invited address", async () => {
+    const { runtime } = fakeRuntime(() => VALID);
+    renderJoin(authValue(runtime, false));
+    await screen.findByRole("heading", { name: "Join Northwind Studio" });
+    fireEvent.change(email(), { target: { value: "tom@gmail.com" } });
+    expect(screen.queryByText("The invite was sent to this address.")).toBeNull();
+    fireEvent.change(email(), { target: { value: " Tom@Becker.studio" } });
+    expect(screen.getByText("The invite was sent to this address.")).toBeTruthy();
+  });
+
   it("words the context card without Invited by when the inviter has no name", async () => {
     const { runtime } = fakeRuntime(() => ({ ...VALID, inviterName: null }));
     renderJoin(authValue(runtime, false));
@@ -283,7 +281,6 @@ describe("JoinPage signed-in invite states (AO-7 AC9)", () => {
     expect(calls.joins).toEqual([TOKEN]);
     expect(window.localStorage.getItem(storageKey("u-tom"))).toBe("w-north");
     expect(h.navigate).toEqual([{ to: "/", replace: true }]);
-    expect(h.trialCalls).toBe(0);
   });
 
   it("I3 names a custom role and picks the article", async () => {
@@ -444,6 +441,27 @@ describe("JoinPage signed-in invite states (AO-7 AC9)", () => {
       false,
     );
     expect(h.navigate).toEqual([]);
+  });
+
+  it("a refusal the code brought back shows I5 or I4, unless the read names the state", async () => {
+    h.search = { invite: TOKEN, refused: "gone" };
+    const unread = fakeRuntime(() => ({ state: "unavailable" }));
+    renderJoin(authValue(unread.runtime, true));
+    expect(await screen.findByRole("heading", { name: "This invite has expired" })).toBeTruthy();
+    cleanup();
+
+    const used = fakeRuntime(() => ({ state: "used", ...NAMES }));
+    renderJoin(authValue(used.runtime, true));
+    expect(await screen.findByRole("heading", { name: "This invite has been used" })).toBeTruthy();
+    cleanup();
+
+    h.search = { invite: TOKEN, refused: "other_address" };
+    const other = fakeRuntime(() => ({ state: "unavailable" }));
+    renderJoin(authValue(other.runtime, true));
+    expect(
+      await screen.findByRole("heading", { name: "This invite is for another address" }),
+    ).toBeTruthy();
+    expect(paragraphStarting("You're signed in as")).toBe("You're signed in as tom@gmail.com.");
   });
 
   it("an invite that can't be read signed in: Join this workspace?, no context card", async () => {

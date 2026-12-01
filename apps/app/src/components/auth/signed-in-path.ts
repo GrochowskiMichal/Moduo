@@ -24,8 +24,8 @@ export async function signedInPath(runtime: ModuoRuntime, isNewUser: boolean): P
   }
 
   // A workspace invite opened while signed out comes first (TX-7): straight
-  // to /join, before onboarding, so a brand-new invitee lands in that
-  // workspace instead of being asked to create their own.
+  // to /join, before onboarding. Since AO-7 /join signs in on the page
+  // (accept-invite.ts), so only a token an older build left reaches here.
   const pendingJoin = takePendingJoin();
   if (pendingJoin) {
     window.sessionStorage.removeItem("moduo:auth_resolving");

@@ -160,18 +160,29 @@ function SignedOutInvite({
   );
 }
 
+type Refusal = "gone" | "other_address";
+
+/** A refusal the code's accept brought back, unless the read already names the state. */
+function seededRefusal(preview: InvitePreview, refused: Refusal | undefined): AcceptOutcome | null {
+  if (!refused || ["expired", "used", "other_address"].includes(preview.state)) return null;
+  return refused === "gone" ? { kind: "gone" } : { kind: "other_address", maskedEmail: null };
+}
+
 /** Signed in: I3 Join, I4 another address, I5, I6 (AC9). */
 function SignedInInvite({
   token,
   preview,
+  refusedBefore,
   ...ways
-}: Ways & { token: string; preview: InvitePreview }) {
+}: Ways & { token: string; preview: InvitePreview; refusedBefore?: Refusal }) {
   const { runtime, userId, userEmail, signOut } = useAuth();
   const [joining, setJoining] = useState(false);
   const joiningRef = useRef(false);
   const [joinFailed, setJoinFailed] = useState(false);
   // What Join found when the read hadn't (another address, an invite gone since).
-  const [refused, setRefused] = useState<AcceptOutcome | null>(null);
+  const [refused, setRefused] = useState<AcceptOutcome | null>(() =>
+    seededRefusal(preview, refusedBefore),
+  );
   const [signingOut, setSigningOut] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
 
@@ -247,7 +258,7 @@ function SignedInInvite({
 export function JoinPage() {
   const { runtime, isSignedIn, loading } = useAuth();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { invite?: string };
+  const search = useSearch({ strict: false }) as { invite?: string; refused?: Refusal };
   const inviteParsed = parseOrError(nonEmptyString, search.invite ?? "");
   const token = inviteParsed.success ? inviteParsed.data : null;
 
@@ -275,6 +286,6 @@ export function JoinPage() {
   return signInHere ? (
     <SignedOutInvite token={token} preview={preview} {...ways} />
   ) : (
-    <SignedInInvite token={token} preview={preview} {...ways} />
+    <SignedInInvite token={token} preview={preview} refusedBefore={search.refused} {...ways} />
   );
 }

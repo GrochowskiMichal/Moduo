@@ -32,7 +32,7 @@ export function InviteContextCard({
   return (
     <ContextCard
       data-slot="invite-context"
-      tile={workspaceName.trim().slice(0, 1).toUpperCase()}
+      tile={([...workspaceName.trim()][0] ?? "").toUpperCase()}
       title={workspaceName}
       description={inviterName ? JOIN_COPY.invitedBy(inviterName) : undefined}
     />

@@ -1,9 +1,10 @@
 /**
  * Accepting a workspace invite across sign-in (DF-24, TX-7).
  *
- * - The pending join: /join stores the invite token before sending a
- *   signed-out person to /auth; the code sign-in (email-auth-panel) and
- *   /auth itself resume at /join with it, before onboarding.
+ * - The pending join: builds before AO-7 stored the invite token before
+ *   sending a signed-out person to /auth; the code sign-in (signedInPath) and
+ *   /auth itself still resume at /join with one. Since AO-7 /join signs the
+ *   person in on the page itself and stores nothing (accept-invite.ts).
  * - The address check: an invite works only for the address it was sent to
  *   (specs/transactional-email.md S1). `workspace_op_accept_invite` refuses
  *   any other signed-in address with `invite_email_mismatch`, and its hint is

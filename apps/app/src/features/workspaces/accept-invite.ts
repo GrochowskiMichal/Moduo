@@ -68,8 +68,9 @@ export async function acceptInvite(
 /**
  * Where I2's code leads (AC8): accept the invite first, then the joiner's
  * onboarding for someone new to Moduo, or straight into the workspace for an
- * account that already had one. If the accept is refused, back to /join, which
- * reads the invite again and shows why (I4, I5, I6). No trial is asked for on
+ * account that already had one. If the accept is refused, back to /join with
+ * the reason (`refused=gone|other_address`), which shows I5 or I4 even while
+ * the invite can't be read; a failed accept goes back to I3 to try again. No trial is asked for on
  * this path (call 26a; the server starts none for a joiner either).
  */
 export function inviteAfterSignIn(token: string): AfterSignIn {
@@ -82,7 +83,10 @@ export function inviteAfterSignIn(token: string): AfterSignIn {
     }
     const outcome = await acceptInvite(runtime, token, userId);
     window.sessionStorage.removeItem("moduo:auth_resolving");
-    if (outcome.kind !== "joined" && outcome.kind !== "already") return joinPath(token);
+    if (outcome.kind === "gone" || outcome.kind === "other_address") {
+      return `${joinPath(token)}&refused=${outcome.kind}`;
+    }
+    if (outcome.kind === "failed") return joinPath(token);
     return isNewUser || !hadWorkspace ? JOINER_ONBOARDING_PATH : "/";
   };
 }
