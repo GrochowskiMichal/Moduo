@@ -58,12 +58,7 @@ function renderGroup(extra?: ReactNode) {
   return render(
     <TooltipProvider>
       <div data-testid="right">
-        <TopBarRight
-          userId="u1"
-          workspaceId="w1"
-          profileInitial="MG"
-          onOpenSettings={() => {}}
-        />
+        <TopBarRight userId="u1" workspaceId="w1" profileInitial="MG" onOpenSettings={() => {}} />
       </div>
       {extra}
     </TooltipProvider>,

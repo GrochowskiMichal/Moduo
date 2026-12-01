@@ -2,12 +2,17 @@
 // New moved to the top bar, Quick capture lost its button (DI3.3). Their keys
 // keep working from anywhere.
 
-import { afterEach, describe, expect, it, rs } from "@rstest/core";
+import { afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, render, screen } from "@testing-library/react";
 
 import { onShortcut, type ShortcutId, useGlobalShortcuts } from "../../lib/shortcuts";
 import { TooltipProvider } from "../ui/tooltip";
 import { GlobalBottomBar } from "./global-bottom-bar";
+
+beforeAll(() => {
+  // ⌘ on every platform in these tests.
+  Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+});
 
 afterEach(cleanup);
 

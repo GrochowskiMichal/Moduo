@@ -88,8 +88,7 @@ function renderMenu(onWhatsInTasks?: () => void) {
   );
 }
 
-const yourMenu = () =>
-  document.querySelector('[data-slot="status-menu-trigger"]') as HTMLElement;
+const yourMenu = () => document.querySelector('[data-slot="status-menu-trigger"]') as HTMLElement;
 
 /** Your menu, then Help. */
 async function openHelp() {
