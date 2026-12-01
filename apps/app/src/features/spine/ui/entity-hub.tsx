@@ -226,15 +226,13 @@ export function EntityHubRow({
         ) : null}
         {/* Provenance caption on a company's union rows (FX-7): "· via Jane Cooper". */}
         {row.via ? (
-          <span className={cn("min-w-0 text-xs text-muted-foreground/70", fit)}>
-            · via {row.via}
-          </span>
+          <span className={cn("min-w-0 text-xs text-subtle-foreground", fit)}>· via {row.via}</span>
         ) : null}
         {variant === "page" ? (
           // The page card is calmer: sentence-case caption, and the default
           // "references" kind (no information) renders nothing at all.
           row.relationKind !== "references" ? (
-            <span className="ml-auto shrink-0 pl-2 text-xs text-muted-foreground/70">
+            <span className="ml-auto shrink-0 pl-2 text-xs text-subtle-foreground">
               {RELATION_KIND_LABELS[row.relationKind]}
             </span>
           ) : null

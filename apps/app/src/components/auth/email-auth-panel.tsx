@@ -771,7 +771,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
                 setInfo(null);
                 setFlow("reset_confirm");
               }}
-              className="mx-auto text-xs text-muted-foreground/70 hover:text-muted-foreground"
+              className="mx-auto text-xs text-subtle-foreground hover:text-muted-foreground"
             >
               Forgot PIN / Reset vault
             </Button>
@@ -822,7 +822,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
                 setInfo(null);
                 setFlow("reset_confirm");
               }}
-              className="mx-auto text-xs text-muted-foreground/70 hover:text-muted-foreground"
+              className="mx-auto text-xs text-subtle-foreground hover:text-muted-foreground"
             >
               Forgot phrase / Reset vault
             </Button>
