@@ -120,25 +120,31 @@ export function pasteRows(
 }
 
 /** How many rows a Send would send: filled, not already in, each address once. */
-export function sendableCount(rows: InviteRow[], known: ReadonlySet<string>): number {
+export function sendableCount(
+  rows: InviteRow[],
+  known: ReadonlySet<string>,
+  invited: ReadonlySet<string> = new Set(),
+): number {
   const keys = new Set(
     filledRows(rows)
       .map((row) => addressKey(row.value))
-      .filter((key) => !known.has(key)),
+      .filter((key) => !known.has(key) && !invited.has(key)),
   );
   return keys.size;
 }
 
 /**
  * Before sending: every filled row is an address, or it gets `invalid`; an
- * address already in the workspace gets `alreadyIn` and isn't sent; a second
+ * address already in the workspace gets `alreadyIn`, one already invited
+ * `alreadyInvited`, and neither is sent; a second
  * row with the same address goes. Returns
  * the rows with their lines and whether anything blocks the send.
  */
 export function checkRows(
   rows: InviteRow[],
   known: ReadonlySet<string>,
-  lines: { invalid: string; alreadyIn: string },
+  lines: { invalid: string; alreadyIn: string; alreadyInvited: string },
+  invited: ReadonlySet<string> = new Set(),
 ): { rows: InviteRow[]; blocked: boolean; toSend: InviteRow[] } {
   let blocked = false;
   const toSend: InviteRow[] = [];
@@ -158,6 +164,7 @@ export function checkRows(
       return { ...row, error: lines.invalid };
     }
     if (known.has(addressKey(row.value))) return { ...row, error: lines.alreadyIn };
+    if (invited.has(addressKey(row.value))) return { ...row, error: lines.alreadyInvited };
     toSend.push(row);
     return { ...row, error: null };
   });

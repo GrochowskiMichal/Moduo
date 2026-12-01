@@ -362,5 +362,49 @@ describe("seats from the review", () => {
     };
     expect(inviteRoom(read, started)).toEqual({ free: null, limit: null, teamTrial: false });
     expect(inviteRoom(read, null)).toEqual({ free: 0, limit: 1, teamTrial: false });
+    // No answer from start-trial and no trial in the read yet: it may still be starting.
+    const noTrialYet = parsePlanState({
+      state: "trial_available",
+      plan: "free",
+      trial_ends_at: null,
+      workspace: {
+        owner_plan: "free",
+        seats_used: 1,
+        seat_limit: 1,
+        trial_seats: null,
+        read_only: false,
+      },
+    });
+    expect(inviteRoom(noTrialYet, null)).toEqual({ free: null, limit: null, teamTrial: false });
+  });
+});
+
+describe("already invited", () => {
+  it("a pending invite's address reads Already invited, isn't counted and isn't sent", async () => {
+    const sent: string[][] = [];
+    render(
+      <InviteStep
+        madeFor="team"
+        workspaceName="Becker Studio"
+        step={4}
+        count={4}
+        room={NO_LIMIT}
+        known={new Set(["tom@becker.studio"])}
+        invited={new Set(["anna@becker.studio"])}
+        onSend={async (rows) => {
+          sent.push(rows.map((row) => row.value));
+          return Object.fromEntries(rows.map((row) => [row.id, null]));
+        }}
+        onLater={() => {}}
+      />,
+    );
+    type(0, "anna@becker.studio");
+    fireEvent.blur(rows()[0]);
+    expect(screen.getByText("Already invited")).toBeTruthy();
+    expect(rows()[0].getAttribute("aria-invalid")).toBeNull();
+    type(1, "marek@becker.studio");
+    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
+    await flush();
+    expect(sent).toEqual([["marek@becker.studio"]]);
   });
 });

@@ -67,9 +67,17 @@ async function pendingInvites(
     const rows = (await runtime.workspace.listInvites(workspaceId)) as Array<{
       email?: unknown;
       status?: unknown;
+      expires_at?: unknown;
     }>;
+    const now = Date.now();
     return rows
-      .filter((row) => row.status === "pending" && typeof row.email === "string")
+      .filter(
+        (row) =>
+          row.status === "pending" &&
+          typeof row.email === "string" &&
+          // An expired invite no longer holds the address (or a seat).
+          !(typeof row.expires_at === "string" && Date.parse(row.expires_at) <= now),
+      )
       .map((row) => (row.email as string).trim().toLowerCase());
   } catch {
     return [];
@@ -117,9 +125,10 @@ export function OnboardingPage() {
   const [workspace, setWorkspace] = useState<OwnWorkspace | null>(null);
   const [room, setRoom] = useState<InviteRoom>({ free: null, limit: null, teamTrial: false });
   const [plan, setPlan] = useState<PlanStateAnswer | null>(null);
-  // Addresses already in the workspace: the person's own, and invites pending
-  // from an earlier visit (a reload reuses the workspace).
+  // The person's own address is already in; invites pending from an earlier
+  // visit (a reload reuses the workspace) are already invited.
   const [known, setKnown] = useState<ReadonlySet<string>>(new Set());
+  const [invited, setInvited] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Latch, not the `busy` closure: a double-fire would race workspace.list() and
@@ -239,13 +248,14 @@ export function OnboardingPage() {
             readPlanState(runtime, workspace.id),
             wait(TRIAL_WAIT_MS).then(() => null),
           ]),
-          pendingInvites(runtime, workspace.id),
+          Promise.race([pendingInvites(runtime, workspace.id), wait(TRIAL_WAIT_MS).then(() => [])]),
         ])
       : [null, []];
     if (!live.current) return;
     setPlan(read);
     setRoom(inviteRoom(read, answer));
-    setKnown(new Set([...(userEmail ? [userEmail.trim().toLowerCase()] : []), ...pending]));
+    setKnown(new Set(userEmail ? [userEmail.trim().toLowerCase()] : []));
+    setInvited(new Set(pending));
     setStage(inviteStep(madeFor, answer, read) === "needs-plan" ? "needs-plan" : "invite");
     setBusy(false);
     submitting.current = false;
@@ -321,6 +331,7 @@ export function OnboardingPage() {
           count={stepCount(madeFor)}
           room={room}
           known={known}
+          invited={invited}
           trialLine={trialLine(trial ?? planAsTrial(plan))}
           onSend={send}
           onLater={done}

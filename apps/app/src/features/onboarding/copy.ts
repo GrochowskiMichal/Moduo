@@ -138,6 +138,8 @@ export const INVITE_COPY = {
   send: "Send invites",
   later: "Later",
   invalid: "Check this address",
+  /** Agent's choice: an invite to this address is already pending; it isn't sent again. */
+  alreadyInvited: "Already invited",
   /** Agent's choice: the rows' accessible name. */
   rowLabel: "Email address",
   /** Agent's choice: the server's seat check refused it and the limit isn't known. */

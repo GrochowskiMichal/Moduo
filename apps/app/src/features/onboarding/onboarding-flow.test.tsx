@@ -626,9 +626,29 @@ describe("AO-6 review cases", () => {
     fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
       target: { value: "anna@becker.studio" },
     });
+    fireEvent.blur(screen.getAllByRole("textbox", { name: "Email address" })[0]);
+    expect(screen.getByText("Already invited")).toBeTruthy();
     const send = screen.getByRole("button", { name: "Send invites" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     expect(h.invites).toEqual([]);
+  });
+
+  it("an expired invite doesn't hold its address", async () => {
+    h.workspaces = [{ id: "ws-0", name: "Becker Studio", owner_id: ME_ID }];
+    h.pendingInvites = [
+      { email: "anna@becker.studio", status: "pending", expires_at: "2020-01-01T00:00:00Z" },
+    ] as never;
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = seats();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
+      target: { value: "anna@becker.studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
+    await flush();
+    expect(h.invites.map((invite) => invite.email)).toEqual(["anna@becker.studio"]);
   });
 
   it("a double Send sends each address once", async () => {

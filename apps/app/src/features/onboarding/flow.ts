@@ -73,7 +73,8 @@ const UNKNOWN_ROOM: InviteRoom = { free: null, limit: null, teamTrial: false };
  * The room the plan read gives. When start-trial says a trial is running on
  * another plan than the read's owner plan, the read is behind (the trial
  * reaches the profile through the Stripe sync a moment later): the room is
- * unknown, and the server's seat check decides.
+ * unknown, and the server's seat check decides. So it is when start-trial
+ * didn't answer and the read shows no trial yet.
  */
 export function inviteRoom(
   plan: PlanStateAnswer | null,
@@ -83,6 +84,9 @@ export function inviteRoom(
   if (!seats || seats.seat_limit === null) return UNKNOWN_ROOM;
   const trialRunning = trial !== null && (trial.started || trial.state === "trialing");
   if (trialRunning && trial.plan !== seats.owner_plan) return UNKNOWN_ROOM;
+  // No answer from start-trial and the read hasn't seen a trial yet: it may
+  // still be starting, so the read's one seat isn't trusted either.
+  if (trial === null && plan?.state === "trial_available") return UNKNOWN_ROOM;
   return {
     free: Math.max(0, seats.seat_limit - seats.seats_used),
     limit: seats.seat_limit,

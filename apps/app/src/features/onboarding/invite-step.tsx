@@ -38,12 +38,16 @@ type Props = {
   room: InviteRoom;
   /** Addresses already in the workspace (the person's own): their rows aren't sent. */
   known: ReadonlySet<string>;
+  /** Addresses with an invite already pending: their rows aren't sent again. */
+  invited?: ReadonlySet<string>;
   /** The trial line (call 15a): Invite is the last step for two or a team. */
   trialLine?: string | null;
   /** Sends the rows' addresses, one by one; the page leaves once all went. */
   onSend: (rows: InviteRow[]) => Promise<SendResults>;
   onLater: () => void;
 };
+
+const NONE: ReadonlySet<string> = new Set();
 
 const LINK_CLASS =
   "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
@@ -63,6 +67,7 @@ export function InviteStep({
   count,
   room,
   known,
+  invited = NONE,
   trialLine,
   onSend,
   onLater,
@@ -73,7 +78,8 @@ export function InviteStep({
   const [sentCount, setSentCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  // The row to focus once the rows it's among have drawn (every setter below also sets rows).
+  const focusNext = useRef<string | null>(null);
   const inputs = useRef(new Map<string, HTMLInputElement>());
   // The list fades at its foot while more rows wait below (the menus' mask).
   const list = useMoreBelowRef<HTMLDivElement>();
@@ -81,25 +87,38 @@ export function InviteStep({
 
   const free = room.free === null ? null : Math.max(0, room.free - sentCount);
   const filled = filledRows(rows);
-  const sendable = sendableCount(rows, known);
+  const sendable = sendableCount(rows, known, invited);
   const full = free !== null && filled.length >= free;
   const alreadyIn = alreadyInLine(workspaceName);
+  /** Lines that say why a row isn't sent, not that something is wrong. */
+  const isNote = (line: string | null) => line === alreadyIn || line === INVITE_COPY.alreadyInvited;
+  const noteFor = (value: string) => {
+    const key = addressKey(value);
+    if (known.has(key)) return alreadyIn;
+    return invited.has(key) ? INVITE_COPY.alreadyInvited : null;
+  };
 
   // A paste or a send moves focus to a row that didn't exist a render ago.
   useEffect(() => {
-    if (!focusId) return;
-    inputs.current.get(focusId)?.focus();
-    setFocusId(null);
-  }, [focusId]);
+    const id = focusNext.current;
+    if (!id) return;
+    focusNext.current = null;
+    inputs.current.get(id)?.focus();
+  });
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (sending.current) return;
-    const checked = checkRows(rows, known, { invalid: INVITE_COPY.invalid, alreadyIn });
+    const checked = checkRows(
+      rows,
+      known,
+      { invalid: INVITE_COPY.invalid, alreadyIn, alreadyInvited: INVITE_COPY.alreadyInvited },
+      invited,
+    );
     setRows(checked.rows);
     if (checked.blocked) {
       const first = checked.rows.find((row) => row.error === INVITE_COPY.invalid);
-      if (first) setFocusId(first.id);
+      if (first) focusNext.current = first.id;
       return;
     }
     if (checked.toSend.length === 0) return;
@@ -123,8 +142,8 @@ export function InviteStep({
       );
     const next = tidyRows(kept, roomNow);
     setRows(next);
-    const refused = next.find((row) => row.error && row.error !== alreadyIn);
-    if (refused) setFocusId(refused.id);
+    const refused = next.find((row) => row.error && !isNote(row.error));
+    if (refused) focusNext.current = refused.id;
   };
 
   return (
@@ -147,7 +166,7 @@ export function InviteStep({
             {rows.map((row, i) => {
               const isLast = i === rows.length - 1;
               const empty = row.value.trim() === "";
-              const quiet = row.error === alreadyIn;
+              const quiet = isNote(row.error);
               const errorId = `${row.id}-line`;
               return (
                 <div key={row.id} className="flex shrink-0 flex-col gap-1.5">
@@ -175,10 +194,12 @@ export function InviteStep({
                     onBlur={() => {
                       if (empty && !isLast) setRows((now) => tidyRows(now, free));
                       // An address already in says so as soon as it's left, not only on Send.
-                      else if (!empty && known.has(addressKey(row.value)))
+                      else if (!empty && noteFor(row.value)) {
+                        const note = noteFor(row.value);
                         setRows((now) =>
-                          now.map((r) => (r.id === row.id ? { ...r, error: alreadyIn } : r)),
+                          now.map((r) => (r.id === row.id ? { ...r, error: note } : r)),
                         );
+                      }
                     }}
                     onPaste={(event) => {
                       const addresses = splitPaste(event.clipboardData.getData("text"));
@@ -187,7 +208,7 @@ export function InviteStep({
                       const next = pasteRows(rows, row.id, addresses, free);
                       setRows(next);
                       const target = next.at(-1);
-                      if (target) setFocusId(target.id);
+                      if (target) focusNext.current = target.id;
                     }}
                   />
                   {row.error ? (
