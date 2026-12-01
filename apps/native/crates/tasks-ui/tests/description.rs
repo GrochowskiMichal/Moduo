@@ -263,12 +263,15 @@ fn a_markdown_description_renders_headings_lists_links_and_code_as_react_does(
     let (h, host) = mount(cx, described(md));
     open_pane(cx, &host);
     let got = |cx: &mut TestAppContext, id: &'static str| label(cx, h, id);
-    assert_eq!(
-        got(cx, "detail-description-heading-0").as_deref(),
-        Some("Goal")
-    );
+    // React's description reader has no heading rule (DESCRIPTION_TRANSFORMERS,
+    // description-markdown.ts): "## Goal" stays a literal line of text.
+    assert_eq!(got(cx, "detail-description-heading-0"), None);
     assert_eq!(
         got(cx, "detail-description-para-0").as_deref(),
+        Some("## Goal")
+    );
+    assert_eq!(
+        got(cx, "detail-description-para-1").as_deref(),
         Some("Make it one thing."),
         "no asterisks: bold reads as bold"
     );
