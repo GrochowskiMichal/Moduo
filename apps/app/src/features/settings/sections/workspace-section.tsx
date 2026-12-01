@@ -26,6 +26,7 @@ import { departureLines } from "../../tasks/project-overview";
 import { WorkspaceMark, WorkspaceMarkPicker } from "../../workspaces/ui/workspace-mark";
 import { useDepartureSummary } from "../access/departure";
 import { dispatchOpenSettings } from "../settings-events";
+import { AgentsSection } from "./agents-section";
 import { SettingsSectionShell } from "./section-shell";
 import { TaskKeyField } from "./task-key-field";
 
@@ -346,6 +347,9 @@ export function WorkspaceSection() {
               </Button>
             </div>
           </WsGroup>
+
+          {/* K6 (AO-12): owners and admins only; it draws nothing for anyone else. */}
+          <AgentsSection />
 
           {/* Danger zone — Leave (non-owner) / Delete (owner, with somewhere to land) */}
           {canLeave || canDelete ? (

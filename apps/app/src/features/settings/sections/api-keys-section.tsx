@@ -48,7 +48,9 @@ import {
   scopeSummary,
   toKeyScopes,
 } from "../api-keys";
+import { disconnectAllCopy } from "../connected-apps";
 import { connectedAppLine, isCheckedApp, UNCHECKED_APP_NOTE } from "../oauth-consent";
+import { ConnectedApps } from "./connected-apps";
 import { KeyExpiryField, KeyScopeFields } from "./key-scope-fields";
 import { SettingsSectionShell } from "./section-shell";
 
@@ -720,7 +722,11 @@ export function ApiKeysSection() {
 
   const endpoint = runtime?.workspace.getMcpEndpoint() ?? "";
   const revokingApp = revokeTarget ? isConnectedApp(revokeTarget) : false;
-  const disconnect = disconnectCopy(revokeTarget?.name ?? "");
+  // My own connection ends in every workspace it reaches (AO-S4); someone else's only here.
+  const disconnect =
+    revokeTarget && revokeTarget.createdBy === userId
+      ? disconnectAllCopy(revokeTarget.name)
+      : disconnectCopy(revokeTarget?.name ?? "");
   const appCount = keys?.filter(isConnectedApp).length ?? 0;
   const listLabel =
     keys && keys.length > 0
@@ -732,6 +738,8 @@ export function ApiKeysSection() {
       title="API keys"
       description="Connect your AI and agents to this workspace over MCP."
     >
+      {/* AO-12: mine in every workspace, so it shows whatever my role is here. */}
+      <ConnectedApps />
       {!selectedWorkspace ? (
         <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
           No workspace selected.
