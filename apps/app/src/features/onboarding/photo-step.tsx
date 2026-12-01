@@ -48,8 +48,16 @@ function usePhotoPick(busy: boolean) {
 
   // The object URL lives as long as the crop does.
   useEffect(() => () => releasePhoto(source), [source]);
+  // A decode that finishes after unmount releases its URL instead of landing.
+  useEffect(
+    () => () => {
+      seq.current++;
+    },
+    [],
+  );
 
-  const pick = async (file: File | undefined) => {
+  /** `onReject` runs before the state change, so it can steer where focus goes. */
+  const pick = async (file: File | undefined, onReject?: () => void) => {
     if (!file || busy) return;
     const mine = ++seq.current;
     const loaded = mayBePhoto(file) ? await loadPhoto(file) : null;
@@ -57,9 +65,9 @@ function usePhotoPick(busy: boolean) {
       releasePhoto(loaded);
       return;
     }
+    if (!loaded) onReject?.();
     setNotAPhoto(!loaded);
     setSource(loaded);
-    return loaded;
   };
 
   return { source, setSource, notAPhoto, setNotAPhoto, pick };
@@ -122,13 +130,10 @@ export function YouStep({
   const openPicker = () => fileRef.current?.click();
   const back = photo ? "photo" : "add";
 
-  const pickFile = async (file: File | undefined) => {
-    const cropOpen = !!source;
-    const loaded = await pick(file);
-    // A file that isn't a photo, dropped on an open crop, closes it: focus
-    // goes where Cancel would have sent it.
-    if (cropOpen && loaded === null) focusNext.current = back;
-  };
+  // A file that isn't a photo, dropped on an open crop, closes it: focus goes
+  // where Cancel would have sent it.
+  const pickFile = (file: File | undefined) =>
+    pick(file, source ? () => (focusNext.current = back) : undefined);
 
   const closeCrop = (to: Focus) => {
     focusNext.current = to;
@@ -144,6 +149,8 @@ export function YouStep({
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed || busy || source) return;
+    // An old rejected file must not hide what this save says.
+    setNotAPhoto(false);
     onContinue({ name: trimmed, photo: photo?.file ?? null });
   };
 
@@ -215,6 +222,7 @@ export function YouStep({
               focusNext={focusNext}
               onPick={openPicker}
               onRemove={removePhoto}
+              disabled={busy}
             />
           }
         />
@@ -263,7 +271,7 @@ function NameForm({
           {line ? (
             <p
               id={helpId}
-              role={saveFailed ? "alert" : undefined}
+              role={saveFailed ? "alert" : "status"}
               className="text-xs text-destructive"
             >
               {line}
@@ -286,6 +294,7 @@ function PhotoControl({
   focusNext,
   onPick,
   onRemove,
+  disabled,
 }: {
   photo: Photo | null;
   addRef: RefObject<HTMLButtonElement | null>;
@@ -293,6 +302,8 @@ function PhotoControl({
   focusNext: RefObject<Focus>;
   onPick: () => void;
   onRemove: () => void;
+  /** While saving: the photo being uploaded can't change under it. */
+  disabled: boolean;
 }) {
   if (!photo) {
     return (
@@ -301,8 +312,9 @@ function PhotoControl({
         type="button"
         aria-label={YOU_COPY.addPhoto}
         title={YOU_COPY.addPhoto}
+        disabled={disabled}
         onClick={onPick}
-        className="grid size-(--auth-ctrl-h) shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground text-muted-foreground outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="grid size-(--auth-ctrl-h) shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground text-muted-foreground outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
       >
         <Camera aria-hidden className="size-icon" />
       </button>
@@ -315,7 +327,8 @@ function PhotoControl({
           ref={photoRef}
           type="button"
           aria-label={YOU_COPY.yourPhoto}
-          className="size-(--auth-ctrl-h) shrink-0 rounded-full p-0.5 ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          disabled={disabled}
+          className="size-(--auth-ctrl-h) shrink-0 rounded-full p-0.5 ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
         >
           <img src={photo.url} alt="" className="size-full rounded-full object-cover" />
         </button>

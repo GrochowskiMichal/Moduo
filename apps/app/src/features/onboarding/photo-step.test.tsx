@@ -225,6 +225,44 @@ describe("YouStep: pick, crop, remove, upload on continue", () => {
     expect(screen.getByRole("slider").getAttribute("aria-valuenow")).toBe("1");
   });
 
+  it("the crop takes focus, and a non-photo dropped on it hands focus back at once", async () => {
+    renderStep(() => {});
+    await pick(photoFile());
+    expect(document.activeElement?.getAttribute("data-slot")).toBe("photo-crop");
+    const card = document.querySelector('[data-slot="you-step"]');
+    if (!card) throw new Error("no card");
+    await act(async () => {
+      fireEvent.drop(card, {
+        dataTransfer: {
+          types: ["Files"],
+          files: [photoFile("notes.pdf", 1000, "application/pdf")],
+        },
+      });
+    });
+    screen.getByText(YOU_COPY.notAPhoto);
+    const add = screen.getByRole("button", { name: YOU_COPY.addPhoto });
+    expect(document.activeElement).toBe(add);
+    // The next render must not pull focus anywhere (it once jumped on the first keystroke).
+    nameField().focus();
+    fireEvent.change(nameField(), { target: { value: "T" } });
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it("a failed save after a rejected file shows the save's line, not the old one", async () => {
+    const view = renderStep(() => {});
+    fireEvent.change(nameField(), { target: { value: "Tom" } });
+    await pick(photoFile("notes.pdf", 1000, "application/pdf"));
+    screen.getByText(YOU_COPY.notAPhoto);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: YOU_COPY.continue }));
+    });
+    view.rerender(
+      <YouStep step={1} count={4} onContinue={() => {}} error={YOU_COPY.nameNotSaved} />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(YOU_COPY.nameNotSaved);
+    expect(screen.queryByText(YOU_COPY.notAPhoto)).toBeNull();
+  });
+
   it("a 12 MB file keeps O1 with the not-a-photo line", async () => {
     renderStep(() => {});
     await pick(photoFile("big.jpg", 12 * 1024 * 1024));

@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { AuthCardBody } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,18 @@ export function PhotoCrop({
   const [offset, setOffset] = useState<Offset>({ x: 0, y: 0 });
   const [saving, setSaving] = useState(false);
   const drag = useRef<{ id: number; x: number; y: number; from: Offset } | null>(null);
+  // An export still drawing when the crop closes (Cancel, a new photo) is dropped.
+  const live = useRef(true);
+
+  // The control that opened the crop is gone: the crop takes focus, and its
+  // arrow keys move the photo.
+  useEffect(() => {
+    live.current = true;
+    boxRef.current?.focus();
+    return () => {
+      live.current = false;
+    };
+  }, []);
 
   // The box and circle sizes come from tokens: read them once laid out, and
   // again if the box was laid out at zero (a hidden window) and grows later.
@@ -92,9 +104,10 @@ export function PhotoCrop({
       if (!sizes) throw new Error("The crop has no size");
       const s = baseScale(natural, sizes.box) * zoom;
       const at = clampOffset(offset, natural, s, sizes.ring);
-      onUse(await renderCrop(image, cropRect(natural, s, at, sizes.ring)));
+      const file = await renderCrop(image, cropRect(natural, s, at, sizes.ring));
+      if (live.current) onUse(file);
     } catch {
-      onFail();
+      if (live.current) onFail();
     }
   };
 
@@ -131,11 +144,16 @@ export function PhotoCrop({
         onKeyDown={(event) => {
           const step = event.shiftKey ? KEY_STEP * 4 : KEY_STEP;
           const delta: Record<string, Offset> = {
-            ArrowLeft: { x: step, y: 0 },
-            ArrowRight: { x: -step, y: 0 },
-            ArrowUp: { x: 0, y: step },
-            ArrowDown: { x: 0, y: -step },
+            ArrowLeft: { x: -step, y: 0 },
+            ArrowRight: { x: step, y: 0 },
+            ArrowUp: { x: 0, y: -step },
+            ArrowDown: { x: 0, y: step },
           };
+          if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+            return;
+          }
           const d = delta[event.key];
           if (!d) return;
           event.preventDefault();
@@ -172,7 +190,7 @@ export function PhotoCrop({
         <Plus aria-hidden className="size-icon-sm shrink-0" />
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
           {YOU_COPY.cancel}
         </Button>
         <Button type="button" onClick={() => void apply()} disabled={saving} aria-busy={saving}>
