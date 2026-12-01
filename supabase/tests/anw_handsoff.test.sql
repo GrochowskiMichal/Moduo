@@ -438,6 +438,56 @@ BEGIN
     'schedule and summary runs narrow, fail closed: a request still narrows to its asker only');
 END $$;
 
+-- ── The summary thread, "stop" twice, cloud only ────────────────────────────
+DO $$
+DECLARE
+  v_wake public.anw_wakes;
+  r uuid;
+  v text;
+BEGIN
+  PERFORM set_config('share.bypass', '1', true);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  PERFORM set_config('share.bypass', '', true);
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE di_id = test.di('M') AND done_at IS NULL;
+  DELETE FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'summary';
+  UPDATE public.delegated_identities SET settings = settings || '{"summary_at": "00:00"}'::jsonb WHERE id = test.di('M');
+  PERFORM public.anw__schedule_wakes();
+  SELECT * INTO v_wake FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'summary';
+  PERFORM test.ok(v_wake.thread_root_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.chat_messages m WHERE m.id = v_wake.thread_root_id AND m.channel_id = test.room()
+         AND m.author_id IS NULL AND m.body LIKE 'Since yesterday%'),
+    'one daily summary per hands-off D.I.: Moduo opens its thread in the D.I. channel');
+  v := test.key_val('KM', format($q$SELECT (public.chat_op_agent_post(%L, %L, %L, %L, NULL, NULL, NULL, NULL)).id::text$q$,
+    test.id('W'), test.room(), 'Since yesterday: two tasks moved.', v_wake.thread_root_id));
+  -- (untyped: a typed message is about an item)
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'one daily summary per hands-off D.I.: the D.I. posts it in that thread', v);
+  v := test.key_val('KM', format($q$SELECT (public.chat_op_agent_post(%L, %L, 'no item', NULL, 'inform', NULL, NULL, NULL)).id::text$q$,
+    test.id('W'), test.room()));
+  PERFORM test.ok(v LIKE '22023%', 'one daily summary per hands-off D.I.: a D.I. still starts no thread without an item', v);
+  r := test.say('N', 'a person''s thread with no item')::uuid;
+  v := test.key_val('KM', format($q$SELECT (public.chat_op_agent_post(%L, NULL, 'reply', %L, NULL, NULL, NULL, NULL)).id::text$q$,
+    test.id('W'), r));
+  PERFORM test.ok(v LIKE '22023%', 'one daily summary per hands-off D.I.: only Moduo''s summary thread is the exception', v);
+
+  -- A second "stop" in a stopped thread says nothing again.
+  r := test.say('N', 'stop twice ' || test.mention('M'))::uuid;
+  PERFORM test.say('N', 'stop', r);
+  PERFORM test.say('N', 'stop', r);
+  PERFORM test.ok((SELECT count(*) FROM public.chat_messages WHERE parent_id = r AND author_id IS NULL AND body LIKE 'Stopped.%') = 1,
+    'per-hour, per-day and per-thread limits; stop; pause all: a second "stop" doesn''t repeat the line');
+
+  -- Cloud only (no runner on a computer): the summary yes, schedule wakes no.
+  DELETE FROM public.anw_runner_presence WHERE di_id = test.di('M');
+  INSERT INTO public.anw_cloud_triggers (di_id, url, token_ciphertext)
+  VALUES (test.di('M'), 'https://api.anthropic.com/v1/claude_code/routines/t/fire', 'x')
+  ON CONFLICT DO NOTHING;
+  UPDATE public.anw_wakes SET created_at = now() - interval '1 hour' WHERE di_id = test.di('M') AND reason = 'schedule';
+  PERFORM test.say('N', 'news for the cloud');
+  PERFORM public.anw__schedule_wakes();
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'schedule' AND done_at IS NULL),
+    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: no schedule wake without a runner on a computer');
+END $$;
+
 -- ── Settings reads ──────────────────────────────────────────────────────────
 DO $$
 DECLARE

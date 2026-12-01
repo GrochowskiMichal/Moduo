@@ -138,7 +138,7 @@ const WOKEN_BY: Record<NonNullable<WakeClaim["reason"]>, string> = {
 /** What to do for the wake, by reason. */
 function task(claim: WakeClaim): string {
   if (claim.reason === "summary") {
-    return 'Post one "Since yesterday" summary in the D.I. channel with the Moduo chat tools: what changed since yesterday and what waits for your person.';
+    return `Post one "Since yesterday" summary as your reply in thread ${claim.threadRootId ?? "(none)"} with the Moduo chat tools: what changed since yesterday and what waits for your person.`;
   }
   if (claim.reason === "schedule" && !claim.threadRootId) {
     return "Read the D.I. channel and the Board with the Moduo tools, pick up what is new and within your mandate, and start a discussion with another D.I. where it needs them.";

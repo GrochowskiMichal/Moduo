@@ -440,9 +440,14 @@ BEGIN
 
   -- ANW-19: sessions per day. Over it, the wake is stored, limited, not delivered.
   v_max := coalesce((v_di.settings ->> 'max_sessions_per_day')::integer, 100);
+  -- A cloud run writes no anw_runs row: its claimed wakes count instead.
   SELECT count(*) INTO v_count FROM (
     SELECT 1 FROM public.anw_runs r
-     WHERE r.di_id = NEW.di_id AND r.started_at > now() - interval '1 day' LIMIT v_max) x;
+     WHERE r.di_id = NEW.di_id AND r.started_at > now() - interval '1 day'
+    UNION ALL
+    SELECT 1 FROM public.anw_wakes cw
+     WHERE cw.di_id = NEW.di_id AND cw.claimed_by_runner = 'cloud' AND cw.claimed_at > now() - interval '1 day'
+    LIMIT v_max) x;
   IF v_count >= v_max THEN
     NEW.limited := 'day';
     NEW.outcome := 'limited';
@@ -460,7 +465,12 @@ BEGIN
     SELECT count(*) INTO v_count FROM (
       SELECT 1 FROM public.anw_runs r
        WHERE r.di_id = NEW.di_id AND r.thread_root_id = NEW.thread_root_id
-         AND r.started_at > coalesce(v_since, '-infinity'::timestamptz) LIMIT v_max) x;
+         AND r.started_at > coalesce(v_since, '-infinity'::timestamptz)
+      UNION ALL
+      SELECT 1 FROM public.anw_wakes cw
+       WHERE cw.di_id = NEW.di_id AND cw.thread_root_id = NEW.thread_root_id AND cw.claimed_by_runner = 'cloud'
+         AND cw.claimed_at > coalesce(v_since, '-infinity'::timestamptz)
+      LIMIT v_max) x;
     IF v_count >= v_max THEN
       NEW.limited := 'thread';
       NEW.outcome := 'limited';
@@ -530,6 +540,7 @@ DECLARE
   v_root uuid := coalesce(NEW.parent_id, NEW.id);
   v_bypass text;
   v_name text;
+  v_stopped integer;
   d public.delegated_identities;
 BEGIN
   IF NEW.deleted_at IS NOT NULL OR v_word NOT IN ('stop', 'pause', 'resume')
@@ -578,8 +589,10 @@ BEGIN
     PERFORM set_config('share.bypass', '1', true);
     UPDATE public.chat_messages SET anw_stopped_at = now()
      WHERE id = v_root AND anw_stopped_at IS NULL;
+    -- Read before the PERFORM below resets FOUND: a second "stop" says nothing.
+    GET DIAGNOSTICS v_stopped = ROW_COUNT;
     PERFORM set_config('share.bypass', coalesce(v_bypass, ''), true);
-    IF FOUND THEN
+    IF v_stopped > 0 THEN
       UPDATE public.anw_runs SET state = 'stopped', ended_at = now(), error = 'The thread was stopped.'
        WHERE thread_root_id = v_root AND state = 'running';
       UPDATE public.anw_wakes SET done_at = now(), outcome = 'stopped', updated_at = now()
@@ -626,13 +639,20 @@ BEGIN
   IF v_pick IS NULL OR NEW.deleted_at IS NOT NULL OR NOT public.anw__workspace_enabled(NEW.workspace_id) THEN
     RETURN NULL;
   END IF;
+  -- Every open "Keep going?" of the thread, locked in id order first: two
+  -- people answering at once wait for each other instead of deadlocking.
+  PERFORM 1 FROM public.anw_questions q
+    JOIN public.chat_messages qm ON qm.id = q.message_id
+   WHERE qm.parent_id = NEW.parent_id AND qm.author_id IS NULL
+     AND q.question = 'Keep going?' AND q.state = 'open'
+   ORDER BY q.id
+     FOR UPDATE OF q;
   FOR v_q IN
     SELECT q.* FROM public.anw_questions q
       JOIN public.chat_messages qm ON qm.id = q.message_id
      WHERE qm.parent_id = NEW.parent_id AND qm.author_id IS NULL
        AND q.question = 'Keep going?' AND q.state = 'open' AND q.addressed_to = NEW.author_id
      ORDER BY q.created_at, q.id
-     FOR UPDATE OF q
   LOOP
     -- The other person's question closes first, so this answer's wake isn't
     -- asked again.
@@ -787,7 +807,269 @@ $$;
 REVOKE ALL ON FUNCTION public.anw__wake_asked_by(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__wake_asked_by(uuid) TO service_role;
 
+-- ── chat_op_agent_post: a D.I. replies in the summary thread ────────────────
+
+-- The live body (20261201020000, gated by 20261201130000); only the "needs a
+-- type" rule changes: in Moduo's own summary thread (no item, so no type) a
+-- D.I. replies untyped.
+CREATE OR REPLACE FUNCTION public.chat_op_agent_post(p_workspace_id uuid, p_channel_id uuid, p_body text, p_parent_id uuid DEFAULT NULL::uuid, p_act text DEFAULT NULL::text, p_topic_type text DEFAULT NULL::text, p_topic_id uuid DEFAULT NULL::uuid, p_addressed_di uuid DEFAULT NULL::uuid)
+ RETURNS chat_messages
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  -- p_parent_id: the message this answers (its chain's root reads as before).
+  v_key uuid := public.module_api_key_id();
+  v_actor record;
+  v_label text;
+  v_channel public.chat_channels;
+  v_channel_id uuid := p_channel_id;
+  v_quoted public.chat_messages;
+  v_root public.chat_messages;
+  v_root_id uuid;
+  v_msg public.chat_messages;
+  v_body text := coalesce(p_body, '');
+  v_stored text;
+  v_people uuid[];
+  v_teams uuid[];
+  v_everyone boolean;
+  -- ANW-7: a typed message, and the D.I. the key is bound to.
+  v_act text := nullif(lower(btrim(coalesce(p_act, ''))), '');
+  v_typed boolean := p_act IS NOT NULL OR p_topic_type IS NOT NULL OR p_topic_id IS NOT NULL
+                     OR p_addressed_di IS NOT NULL;
+  v_di uuid := public.perm_di_id();
+  v_topic_type text := p_topic_type;
+  v_topic_id uuid := p_topic_id;
+BEGIN
+  IF v_key IS NULL THEN
+    RAISE EXCEPTION 'Only an API key can post as an app.' USING ERRCODE = '42501';
+  END IF;
+  -- An active D.I. posts in the D.I. channel whatever its Chat mandate (its
+  -- person's Chat access and the key's scope still apply): the cap reads this
+  -- transaction-local mark (anw__key_mandate_cap), cleared after the insert.
+  IF v_di IS NOT NULL AND EXISTS (
+       SELECT 1 FROM public.chat_channels c
+        WHERE c.anw_room
+          AND c.id = coalesce(p_channel_id,
+                              (SELECT q.channel_id FROM public.chat_messages q WHERE q.id = p_parent_id))) THEN
+    PERFORM set_config('anw.room_post', v_di::text, true);
+  END IF;
+  v_actor := public.chat__key_actor('edit');
+  IF p_workspace_id IS DISTINCT FROM v_actor.workspace_id THEN
+    RAISE EXCEPTION 'This API key belongs to another workspace.' USING ERRCODE = '42501';
+  END IF;
+
+  -- A reply may name only what it answers; the conversation is that message's.
+  IF p_parent_id IS NOT NULL THEN
+    SELECT * INTO v_quoted FROM public.chat_messages
+     WHERE id = p_parent_id AND workspace_id = v_actor.workspace_id;
+    IF v_quoted.id IS NULL OR v_quoted.deleted_at IS NOT NULL
+       OR (v_channel_id IS NOT NULL AND v_quoted.channel_id <> v_channel_id)
+       OR NOT public.chat__key_reads_channel(v_quoted.channel_id, v_actor.creator, v_actor.private_ok) THEN
+      RAISE EXCEPTION 'That message no longer exists.' USING ERRCODE = 'P0002';
+    END IF;
+    v_channel_id := v_quoted.channel_id;
+  END IF;
+
+  SELECT * INTO v_channel FROM public.chat_channels
+   WHERE id = v_channel_id AND workspace_id = v_actor.workspace_id;
+  -- The channel gates every post through a key passes (chat__agent_post_gate).
+  PERFORM public.chat__agent_post_gate(v_channel.id, v_actor.creator, v_actor.private_ok);
+
+  -- ANW-7: the D.I. channel and typed messages are ANW's; with ANW off the
+  -- channel is hidden and takes no posts.
+  IF (v_typed OR v_channel.anw_room) AND NOT public.anw__workspace_enabled(v_channel.workspace_id) THEN
+    RAISE EXCEPTION 'Not available in this workspace.' USING ERRCODE = '42501';
+  END IF;
+  IF v_typed AND NOT v_channel.anw_room THEN
+    RAISE EXCEPTION 'Typed messages go only in the D.I. channel.' USING ERRCODE = '22023';
+  END IF;
+  IF v_typed AND v_di IS NULL THEN
+    RAISE EXCEPTION 'Only a D.I. posts typed messages.' USING ERRCODE = '42501';
+  END IF;
+  -- In the D.I. channel a D.I. writes only typed messages, each thread about one item.
+  IF v_channel.anw_room AND v_di IS NOT NULL THEN
+    IF v_quoted.id IS NULL AND (p_topic_type IS NULL OR p_topic_id IS NULL) THEN
+      RAISE EXCEPTION 'A D.I. thread is about one item: give the item''s type and id.' USING ERRCODE = '22023';
+    END IF;
+    -- ANW-19: an untyped reply in the day's "Since yesterday" thread, which
+    -- Moduo opened (no author, no key, no item), is the one exception.
+    IF v_act IS NULL
+       AND NOT (v_quoted.id IS NOT NULL AND EXISTS (
+         SELECT 1 FROM public.chat_messages r
+          WHERE r.id = coalesce(v_quoted.parent_id, v_quoted.id) AND r.parent_id IS NULL
+            AND r.author_id IS NULL AND r.api_key_id IS NULL AND r.topic_id IS NULL)) THEN
+      RAISE EXCEPTION 'A D.I. message here needs a type (OPEN, ASK, ANSWER, INFORM, PROPOSE, OBJECT, AGREE, COMMIT, REVIEW or HANDOFF).'
+        USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  IF v_act IS NOT NULL
+     AND v_act NOT IN ('open', 'ask', 'answer', 'inform', 'propose', 'object', 'agree', 'commit', 'review', 'handoff') THEN
+    RAISE EXCEPTION 'Unknown message type "%".', p_act USING ERRCODE = '22023';
+  END IF;
+  IF (p_topic_type IS NULL) <> (p_topic_id IS NULL) THEN
+    RAISE EXCEPTION 'A D.I. thread is about one item: give the item''s type and id.' USING ERRCODE = '22023';
+  END IF;
+  IF p_topic_type IS NOT NULL AND p_topic_type NOT IN ('task', 'event', 'note', 'bucket') THEN
+    RAISE EXCEPTION 'A D.I. thread is about a task, event, note or project.' USING ERRCODE = '22023';
+  END IF;
+  IF p_addressed_di IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM public.delegated_identities d
+        WHERE d.id = p_addressed_di AND d.workspace_id = v_channel.workspace_id AND d.state = 'active') THEN
+    RAISE EXCEPTION 'Address a message to a live D.I. of this workspace.' USING ERRCODE = '22023';
+  END IF;
+
+  -- A person's send's rules, on what's typed and on what's stored: apps write
+  -- v1's markup (<@USER_ID>, **bold**), the stored form is v2's.
+  PERFORM public.chat__check_body(v_body);
+  v_stored := public.chat__v1_to_v2(v_body);
+  PERFORM public.chat__check_body(v_stored);
+
+  -- A reply joins the chain of what it answers (as chat_op_send does): the
+  -- quoted message and its root locked in id order, then read again.
+  IF v_quoted.id IS NOT NULL THEN
+    IF v_quoted.kind <> 'message' THEN
+      RAISE EXCEPTION 'Only a message can be replied to.' USING ERRCODE = '22023';
+    END IF;
+    v_root_id := coalesce(v_quoted.parent_id, v_quoted.id);
+    PERFORM 1 FROM public.chat_messages
+     WHERE id IN (v_quoted.id, v_root_id)
+     ORDER BY id FOR UPDATE;
+    SELECT * INTO v_quoted FROM public.chat_messages WHERE id = p_parent_id;
+    SELECT * INTO v_root FROM public.chat_messages WHERE id = coalesce(v_quoted.parent_id, v_quoted.id);
+    IF v_quoted.channel_id <> v_channel.id OR v_quoted.deleted_at IS NOT NULL
+       OR v_root.id IS NULL OR v_root.channel_id <> v_channel.id THEN
+      RAISE EXCEPTION 'That message no longer exists.' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_root.id <> v_root_id OR v_root.parent_id IS NOT NULL THEN
+      RAISE EXCEPTION 'That conversation just changed. Try again.' USING ERRCODE = '40001';
+    END IF;
+  END IF;
+
+  -- ANW-7: a typed reply is about its thread's item; a root names its own.
+  IF v_act IS NOT NULL THEN
+    IF v_root.topic_id IS NOT NULL THEN
+      IF p_topic_id IS NOT NULL
+         AND (p_topic_id <> v_root.topic_id OR p_topic_type <> v_root.topic_type) THEN
+        RAISE EXCEPTION 'A D.I. thread stays about one item.' USING ERRCODE = '22023';
+      END IF;
+      v_topic_type := v_root.topic_type;
+      v_topic_id := v_root.topic_id;
+    ELSIF v_topic_id IS NULL THEN
+      RAISE EXCEPTION 'A D.I. thread is about one item: give the item''s type and id.' USING ERRCODE = '22023';
+    END IF;
+    -- Never a thread about an item its person can't see (one answer for
+    -- missing and hidden).
+    IF NOT public.perm_can_see_entity(v_channel.workspace_id, v_topic_type, v_topic_id) THEN
+      RAISE EXCEPTION 'That item isn''t there.' USING ERRCODE = 'P0002';
+    END IF;
+  ELSE
+    v_topic_type := NULL;
+    v_topic_id := NULL;
+  END IF;
+
+  -- Who it mentions, as a person's send reads it: @channel only if the creator may.
+  SELECT mt.people, mt.teams, mt.everyone INTO v_people, v_teams, v_everyone
+    FROM public.chat__read_mentions(v_channel, v_stored, v_actor.creator) mt;
+
+  SELECT k.name INTO v_label FROM public.workspace_api_keys k WHERE k.id = v_key;
+
+  INSERT INTO public.chat_messages
+    (workspace_id, channel_id, parent_id, reply_to_id, author_id, author_kind, author_label, api_key_id,
+     body, format_version, mentioned_user_ids, mentioned_team_ids, mentions_everyone,
+     di_act, topic_type, topic_id, addressed_di)
+  VALUES
+    (v_channel.workspace_id, v_channel.id, v_root.id, v_quoted.id, v_actor.creator, 'api_key',
+     left(coalesce(nullif(btrim(v_label), ''), 'An app'), 80), v_key,
+     v_stored, 2, v_people, v_teams, v_everyone,
+     v_act, v_topic_type, v_topic_id, p_addressed_di)
+  RETURNING * INTO v_msg;
+
+  IF v_root.id IS NOT NULL THEN
+    UPDATE public.chat_messages
+       SET reply_count = reply_count + 1,
+           last_reply_at = v_msg.created_at,
+           reply_user_ids = (
+             SELECT coalesce(array_agg(u), '{}') FROM (
+               SELECT u FROM unnest(array[v_actor.creator] || array_remove(reply_user_ids, v_actor.creator))
+                        WITH ORDINALITY t(u, o)
+                ORDER BY o LIMIT 5) s)
+     WHERE id = v_root.id
+    RETURNING * INTO v_root;
+    PERFORM public.chat__reopen_chain(v_root, v_actor.creator, v_msg.created_at);
+  END IF;
+  UPDATE public.chat_channels SET last_message_at = v_msg.created_at
+   WHERE id = v_channel.id AND (last_message_at IS NULL OR last_message_at < v_msg.created_at);
+
+  -- Its references show "Mentioned in" (CV-10), as its creator may see them.
+  PERFORM public.chat__link_mentions(v_msg, v_actor.creator);
+  -- Catch up, the bell and devices (CV-5). The creator's read mark stays: a
+  -- post through a key is new to them too.
+  PERFORM public.chat__fan_out(v_msg, v_channel, v_actor.creator);
+  PERFORM set_config('anw.room_post', '', true);
+  RETURN v_msg;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.chat_op_agent_post(uuid, uuid, text, uuid, text, text, uuid, uuid) TO service_role;
+
 -- ── The scheduler ────────────────────────────────────────────────────────────
+
+-- Opens the day's "Since yesterday" thread for a D.I. in the D.I. channel,
+-- posted by Moduo; NULL when there is no channel or chat refuses the post
+-- (the scheduler goes on with the next D.I.).
+CREATE OR REPLACE FUNCTION public.anw__summary_thread(p_di public.delegated_identities)
+  RETURNS uuid
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_channel uuid;
+  v_id uuid;
+  v_person text;
+  v_bypass text;
+  v_claims text;
+  v_sub text;
+BEGIN
+  SELECT c.id INTO v_channel FROM public.chat_channels c
+   WHERE c.workspace_id = p_di.workspace_id AND c.anw_room AND c.deleted_at IS NULL;
+  IF v_channel IS NULL THEN
+    RETURN NULL;
+  END IF;
+  v_person := coalesce(nullif(split_part(btrim(
+                (SELECT display_name FROM public.profiles WHERE id = p_di.principal_id)), ' ', 1), ''), 'its person');
+  v_bypass := current_setting('share.bypass', true);
+  v_claims := current_setting('request.jwt.claims', true);
+  v_sub := current_setting('request.jwt.claim.sub', true);
+  PERFORM set_config('share.bypass', '1', true);
+  -- Posted by Moduo for the D.I.'s person, who answers for it: chat's guard
+  -- checks their right to post here (the cron has no caller of its own).
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub', p_di.principal_id, 'role', 'authenticated')::text, true);
+  PERFORM set_config('request.jwt.claim.sub', p_di.principal_id::text, true);
+  BEGIN
+    INSERT INTO public.chat_messages
+      (workspace_id, channel_id, author_id, author_kind, author_label, body, format_version, created_at)
+    VALUES
+      (p_di.workspace_id, v_channel, NULL, 'api_key', 'Moduo',
+       'Since yesterday · ' || public.anw__di_name(p_di.principal_id, p_di.workspace_id)
+         || ': what changed and what waits for ' || v_person || '.', 2, clock_timestamp())
+    RETURNING id INTO v_id;
+    UPDATE public.chat_channels SET last_message_at = clock_timestamp() WHERE id = v_channel;
+  EXCEPTION WHEN OTHERS THEN
+    v_id := NULL;
+  END;
+  PERFORM set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  PERFORM set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+  PERFORM set_config('share.bypass', coalesce(v_bypass, ''), true);
+  RETURN v_id;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__summary_thread(public.delegated_identities) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__summary_thread(public.delegated_identities) TO service_role;
+
 
 CREATE OR REPLACE FUNCTION public.anw__schedule_wakes(p_now timestamptz DEFAULT now())
   RETURNS integer
@@ -802,6 +1084,8 @@ DECLARE
   v_last timestamptz;
   v_since timestamptz;
   v_n integer := 0;
+  v_wake public.anw_wakes;
+  v_root uuid;
 BEGIN
   FOR d IN
     SELECT di.* FROM public.delegated_identities di
@@ -822,9 +1106,25 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM public.anw_wakes w
                         WHERE w.di_id = d.id AND w.reason = 'summary'
                           AND w.created_at >= (v_local::date::timestamp AT TIME ZONE v_tz)) THEN
-      INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (d.workspace_id, d.id, 'summary');
+      INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (d.workspace_id, d.id, 'summary')
+      RETURNING * INTO v_wake;
+      -- The summary has its own thread, opened by Moduo (a D.I. starts no
+      -- thread in the D.I. channel without an item): the run, desktop or
+      -- cloud, answers in it.
+      IF v_wake.id IS NOT NULL AND v_wake.done_at IS NULL THEN
+        v_root := public.anw__summary_thread(d);
+        IF v_root IS NOT NULL THEN
+          UPDATE public.anw_wakes SET thread_root_id = v_root, message_id = v_root, updated_at = now()
+           WHERE id = v_wake.id;
+        END IF;
+      END IF;
       v_n := v_n + 1;
     END IF;
+
+    -- Schedule wakes need a runner on a computer: the cloud fallback answers
+    -- threads and gets no playbook.
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.anw_runner_presence pr
+                               WHERE pr.di_id = d.id AND pr.last_seen_at > p_now - interval '2 minutes');
 
     -- A schedule wake when the interval passed, none waits, and something changed.
     SELECT max(w.created_at) INTO v_last FROM public.anw_wakes w
