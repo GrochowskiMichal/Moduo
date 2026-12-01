@@ -100,6 +100,9 @@ export type OAuthOtherConnection = {
    * Empty when that read fails.
    */
   workspaces: OAuthConnectionWorkspace[];
+  /** Its expiry and private channels, read with its levels; absent when they weren't. */
+  expiresAt?: string | null;
+  includePrivateChat?: boolean;
   name: string;
   createdAt: string;
   lastUsedAt: string | null;

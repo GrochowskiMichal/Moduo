@@ -71,6 +71,7 @@ import {
   chooseTitle,
   consentTitle,
   deniedRedirect,
+  draftSource,
   expiredMessage,
   initialDraft,
   initialReplaceIds,
@@ -353,7 +354,7 @@ function ConsentForm({
       rememberedWorkspaceId,
     ),
   );
-  const start = useMemo(() => initialDraft(connection), [connection]);
+  const start = useMemo(() => initialDraft(draftSource(connection, others)), [connection, others]);
   const [expiry, setExpiry] = useState<string>(start.expiry);
   const [includePrivateChat, setIncludePrivateChat] = useState(start.includePrivateChat);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -362,6 +363,8 @@ function ConsentForm({
   const [actsAs, setActsAs] = useState<ActsAs>("di");
   const [myDis, setMyDis] = useState<Record<string, DelegatedIdentity>>({});
   const [chatOff, setChatOff] = useState<string[]>([]);
+  // Allow waits for the D.I. reads: sending before them would unbind rows.
+  const [readsDone, setReadsDone] = useState(false);
   const submitting = useRef(false);
   const privateId = useId();
   const replaceId = useId();
@@ -385,6 +388,7 @@ function ConsentForm({
       if (!live) return;
       setMyDis(Object.fromEntries(found.filter((f) => f.di).map((f) => [f.id, f.di!])));
       setChatOff(found.filter((f) => f.chatOff).map((f) => f.id));
+      setReadsDone(true);
     });
     return () => {
       live = false;
@@ -412,7 +416,7 @@ function ConsentForm({
   const nameOf = (id: string) => workspaces.find((w) => w.id === id)?.name ?? null;
 
   const handleApprove = async () => {
-    if (!runtime || blocker || busy || submitting.current) return;
+    if (!runtime || blocker || !readsDone || busy || submitting.current) return;
     if (!isSignedIn) {
       onSignedOut();
       return;
@@ -519,17 +523,20 @@ function ConsentForm({
           />
 
           <AuthCardBody>
-            <SegmentedControl
-              fullWidth
-              aria-label="Which workspaces"
-              items={[
-                { value: "all", label: "All workspaces" },
-                { value: "pick", label: "Pick workspaces" },
-              ]}
-              value={mode}
-              onValueChange={(next) => setMode(next === "all" ? "all" : "pick")}
-              disabled={disabled}
-            />
+            {/* One workspace: no All/Pick switch, only its row. */}
+            {workspaces.length > 1 ? (
+              <SegmentedControl
+                fullWidth
+                aria-label="Which workspaces"
+                items={[
+                  { value: "all", label: "All workspaces" },
+                  { value: "pick", label: "Pick workspaces" },
+                ]}
+                value={mode}
+                onValueChange={(next) => setMode(next === "all" ? "all" : "pick")}
+                disabled={disabled}
+              />
+            ) : null}
             {mode === "all" ? (
               <AllWorkspacesLevel
                 value={allLevel}
@@ -641,7 +648,7 @@ function ConsentForm({
               <Button
                 type="button"
                 onClick={() => void handleApprove()}
-                disabled={disabled || blocker !== null}
+                disabled={disabled || blocker !== null || !readsDone}
               >
                 {busy === "approve" ? "Connecting…" : "Allow"}
               </Button>

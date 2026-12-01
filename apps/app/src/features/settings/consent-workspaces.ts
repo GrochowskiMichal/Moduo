@@ -242,7 +242,9 @@ function grantEntry(
   choice: ConsentChoice,
 ): GrantEntry | null {
   const kind = rowKind(ws);
-  if (kind === "no_keys") return null;
+  // The grant refuses a workspace where the person can't manage keys (Off
+  // or not), and one refusal refuses the whole Allow: leave it out, so it ends.
+  if (!canManageKeys(ws.actor)) return null;
   const restate = restatedScopes(ws, was);
   const entry = (scopes: McpKeyScopes, restated: boolean): GrantEntry => ({
     workspaceId: ws.id,

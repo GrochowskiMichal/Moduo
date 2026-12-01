@@ -38,6 +38,7 @@ import {
   connectedAppLine,
   consentTitle,
   deniedRedirect,
+  draftSource,
   expiredMessage,
   initialDraft,
   initialReplaceIds,
@@ -203,8 +204,30 @@ describe("duplicate connections (MCPO-5 follow-up)", () => {
 
   it("ticks every other connection except one used in the last two minutes", () => {
     expect(initialReplaceIds([live, stale, never])).toEqual(["c1", "c3"]);
+    // Its levels couldn't be read: replacing it would end it unseen, so it stays unticked.
+    expect(initialReplaceIds([{ ...stale, workspaces: [] }])).toEqual([]);
+    expect(initialReplaceIds([{ ...stale, workspaces: [{}] }])).toEqual(["c1"]);
     expect(initialReplaceIds([live])).toEqual([]);
     expect(initialReplaceIds([])).toEqual([]);
+  });
+
+  it("starts expiry and private channels from the connection a ticked replacement ends", () => {
+    const read = { ...stale, workspaces: [{}], expiresAt: null, includePrivateChat: true };
+    expect(draftSource(null, [read])).toMatchObject({ expiresAt: null, includePrivateChat: true });
+    expect(initialDraft(draftSource(null, [read]))).toMatchObject({
+      expiry: "never",
+      includePrivateChat: true,
+    });
+    // Not read, or recently used (so not ticked): the defaults.
+    expect(draftSource(null, [stale])).toBeNull();
+    expect(draftSource(null, [{ ...read, recentlyUsed: true }])).toBeNull();
+    const own = {
+      workspaceId: "w1",
+      scopes: {},
+      expiresAt: "2027-01-01",
+      includePrivateChat: false,
+    };
+    expect(draftSource(own, [read])).toBe(own);
   });
 
   it("names the choice plainly", () => {
@@ -394,6 +417,28 @@ describe("multi-workspace choices (AO-11)", () => {
     expect(byId.w6).toBeUndefined();
     // The paused one isn't named as usable.
     expect(usableNames(all, entries)).toEqual(["Viewonly Co"]);
+  });
+
+  it("leaves out an Off workspace where the person lost API keys, so Allow isn't refused", () => {
+    const offNoKeys = ws("w7", "Lost Keys", plainMember, "off");
+    const reached: ReachedWorkspace[] = [
+      { workspaceId: "w7", scopes: { tasks: "edit" }, diId: null },
+    ];
+    const entries = grantEntries(
+      [studio, offNoKeys],
+      reached,
+      choice({ rows: initialRows([studio, offNoKeys], reached, "w1") }),
+    );
+    expect(entries.map((e) => e.workspaceId)).toEqual(["w1"]);
+    expect(
+      allowBlocker({
+        appName: "Claude",
+        workspaces: [studio, offNoKeys],
+        entries,
+        fullWorkspaceIds: [],
+        freedWorkspaceIds: [],
+      }),
+    ).toBeNull();
   });
 
   it("caps a restated workspace at the person's access now, and leaves out one that grants nothing", () => {

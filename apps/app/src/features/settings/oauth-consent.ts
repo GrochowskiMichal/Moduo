@@ -205,14 +205,45 @@ export type OtherConnection = {
   workspaceId: string;
   /** AO-S4: every workspace it reaches. */
   workspaceIds?: readonly string[];
+  /** Its levels per workspace, as read (AO-11); empty when they couldn't be. */
+  workspaces?: readonly unknown[];
   createdAt: string;
   lastUsedAt: string | null;
   recentlyUsed: boolean;
 };
 
-/** The others ticked when the screen opens. */
+/**
+ * The others ticked when the screen opens. One whose levels couldn't be read
+ * (`workspaces` empty) stays unticked: replacing it would end it everywhere
+ * without the screen showing where (AO-11).
+ */
 export function initialReplaceIds(others: readonly OtherConnection[]): string[] {
-  return others.filter((o) => !o.recentlyUsed).map((o) => o.id);
+  return others
+    .filter((o) => !o.recentlyUsed && (o.workspaces === undefined || o.workspaces.length > 0))
+    .map((o) => o.id);
+}
+
+/**
+ * Where expiry and private channels start: the app's own connection, else the
+ * connection a replacement ticked at open ends (Claude's usual reconnect), when
+ * its settings were read; else the defaults.
+ */
+export function draftSource(
+  connection: ConsentConnection | null,
+  others: ReadonlyArray<
+    OtherConnection & { expiresAt?: string | null; includePrivateChat?: boolean }
+  >,
+): ConsentConnection | null {
+  if (connection) return connection;
+  const ticked = initialReplaceIds(others);
+  const from = others.find((o) => ticked.includes(o.id) && o.expiresAt !== undefined);
+  if (!from) return null;
+  return {
+    workspaceId: from.workspaceId,
+    scopes: {},
+    expiresAt: from.expiresAt ?? null,
+    includePrivateChat: from.includePrivateChat === true,
+  };
 }
 
 export function replaceLabel(appName: string): string {

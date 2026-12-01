@@ -67,7 +67,7 @@ const other = (over: Partial<OAuthConsentRequest["others"][number]>) => ({
   connectionId: "c-stale",
   workspaceId: "w1",
   workspaceIds: ["w1"],
-  workspaces: [],
+  workspaces: [{ workspaceId: "w1", scopes: { tasks: "view" }, diId: null }],
   name: "Claude",
   createdAt: "2026-10-21T09:00:00.000Z",
   lastUsedAt: "2026-10-22T10:00:00.000Z",
@@ -375,6 +375,15 @@ describe("one Allow, one connection; the redirect waits for it (AC20)", () => {
   });
 });
 
+describe("one workspace", () => {
+  it("shows no All/Pick switch, only its row, ticked", async () => {
+    render(<OAuthConsentPage />);
+    expect((await workspaceBox("Studio")).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("radio", { name: "All workspaces" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Pick workspaces" })).toBeNull();
+  });
+});
+
 describe("More options (call 41b)", () => {
   it("keeps expiry and private channels behind a quiet line, at today's defaults", async () => {
     const user = userEvent.setup();
@@ -461,6 +470,26 @@ describe("replacing duplicate connections on the consent screen", () => {
       "w3",
     ]);
     expect(sent().workspaces[1].scopes.tasks).toBe("edit");
+  });
+
+  it("keeps the replaced connection's expiry and private channels", async () => {
+    mocks.workspace.readOAuthRequest.mockResolvedValue(
+      request([other({ expiresAt: null, includePrivateChat: true })]),
+    );
+    const user = userEvent.setup();
+    render(<OAuthConsentPage />);
+    await user.click(await allow());
+    await waitFor(() => expect(mocks.workspace.connectOAuthApp).toHaveBeenCalledTimes(1));
+    expect(sent()).toMatchObject({ expiresInDays: null, replaceIds: ["conn-stale"] });
+  });
+
+  it("doesn't tick a replacement whose workspaces couldn't be read", async () => {
+    mocks.workspace.readOAuthRequest.mockResolvedValue(request([other({ workspaces: [] })]));
+    render(<OAuthConsentPage />);
+    const box = await screen.findByRole("checkbox", {
+      name: "Replace your other Claude connection",
+    });
+    expect(box.getAttribute("aria-checked")).toBe("false");
   });
 
   it("replaces nothing when everything is unticked, and shows nothing when there are no others", async () => {

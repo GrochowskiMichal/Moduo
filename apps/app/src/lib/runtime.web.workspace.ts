@@ -23,6 +23,13 @@ type ConnectionWorkspace = {
   diId: string | null;
 };
 
+/** A connection as `workspace_api_keys_my_connections` answers it, for the consent screen. */
+type ConnectionLevels = {
+  workspaces: ConnectionWorkspace[];
+  expiresAt: string | null;
+  includePrivateChat: boolean;
+};
+
 /** A connection's per-workspace rows as the consent screen reads them. */
 function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
   return rows
@@ -38,7 +45,7 @@ function connectionWorkspaces(rows: unknown[]): ConnectionWorkspace[] {
  * The person's own connections' levels per workspace, by connection id
  * (AO-S4's workspace_api_keys_my_connections). Throws when the read fails.
  */
-async function readConnectionLevels(): Promise<Map<string, ConnectionWorkspace[]>> {
+async function readConnectionLevels(): Promise<Map<string, ConnectionLevels>> {
   const rpc = supabaseClient.rpc as unknown as (
     fn: string,
   ) => PromiseLike<{ data: unknown; error: any }>;
@@ -48,13 +55,17 @@ async function readConnectionLevels(): Promise<Map<string, ConnectionWorkspace[]
       .filter((c) => c && typeof c.connection_id === "string")
       .map((c) => [
         c.connection_id as string,
-        connectionWorkspaces(Array.isArray(c.workspaces) ? c.workspaces : []),
+        {
+          workspaces: connectionWorkspaces(Array.isArray(c.workspaces) ? c.workspaces : []),
+          expiresAt: typeof c.expires_at === "string" ? c.expires_at : null,
+          includePrivateChat: c.include_private_chat === true,
+        },
       ]),
   );
 }
 
 /** Best effort, and said so: without the levels the others still show. */
-async function readConnectionLevelsOrNone(): Promise<Map<string, ConnectionWorkspace[]>> {
+async function readConnectionLevelsOrNone(): Promise<Map<string, ConnectionLevels>> {
   try {
     return await readConnectionLevels();
   } catch (err) {
@@ -79,8 +90,9 @@ function mapConsentConnection(conn: Record<string, any>) {
 }
 
 /** One of the person's other connections to the app, with its levels where they were read. */
-function mapOtherConnection(o: Record<string, any>, levels: Map<string, ConnectionWorkspace[]>) {
+function mapOtherConnection(o: Record<string, any>, levels: Map<string, ConnectionLevels>) {
   const connectionId: string | null = typeof o.connection_id === "string" ? o.connection_id : null;
+  const read = connectionId ? levels.get(connectionId) : undefined;
   return {
     id: o.id as string,
     connectionId,
@@ -88,7 +100,8 @@ function mapOtherConnection(o: Record<string, any>, levels: Map<string, Connecti
     workspaceIds: Array.isArray(o.workspace_ids)
       ? o.workspace_ids.filter((id: unknown): id is string => typeof id === "string")
       : [o.workspace_id as string],
-    workspaces: (connectionId ? levels.get(connectionId) : undefined) ?? [],
+    workspaces: read?.workspaces ?? [],
+    ...(read ? { expiresAt: read.expiresAt, includePrivateChat: read.includePrivateChat } : {}),
     name: typeof o.name === "string" ? o.name : "",
     createdAt: String(o.created_at ?? ""),
     lastUsedAt: typeof o.last_used_at === "string" ? o.last_used_at : null,

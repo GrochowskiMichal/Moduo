@@ -260,6 +260,8 @@ describe("readOAuthRequest", () => {
       data: [
         {
           connection_id: "c-old",
+          expires_at: null,
+          include_private_chat: true,
           workspaces: [
             { key_id: "k1", workspace_id: WS, scopes: { tasks: "edit" }, di_id: null },
             { key_id: "k2", workspace_id: WS2, scopes: { notes: "view" }, di_id: "di-2" },
@@ -279,6 +281,8 @@ describe("readOAuthRequest", () => {
           { workspaceId: WS, scopes: { tasks: "edit" }, diId: null },
           { workspaceId: WS2, scopes: { notes: "view" }, diId: "di-2" },
         ],
+        expiresAt: null,
+        includePrivateChat: true,
         name: "Claude",
         createdAt: "2026-10-21T09:00:00Z",
         lastUsedAt: null,
