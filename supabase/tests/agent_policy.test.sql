@@ -84,18 +84,18 @@ $$;
 -- MCPO-5's replace under Off, undone afterwards: a new registration of Claude
 -- (D) replaces E's connection, restating (or raising) Work. Answers the
 -- Approve's error, or the levels D's new row in Work holds.
-CREATE FUNCTION test.replace_probe(p_work_scopes jsonb) RETURNS text LANGUAGE plpgsql AS $$
+CREATE FUNCTION test.replace_probe(p_work_scopes jsonb, p_replace boolean DEFAULT true) RETURNS text LANGUAGE plpgsql AS $$
 DECLARE
   v_auth text := test.sign_in('E', 'D');
   v_ws jsonb := jsonb_build_array(
     jsonb_build_object('workspace_id', test.id('WP'), 'scopes', '{"tasks": "edit"}'::jsonb),
     jsonb_build_object('workspace_id', test.id('W'), 'scopes', p_work_scopes));
-  v_replace uuid := test.id('KP');
+  v_replace uuid[] := CASE WHEN p_replace THEN ARRAY[test.id('KP')] END;
   v text;
 BEGIN
   BEGIN
     v := test.rpc('E', format($q$SELECT public.workspace_api_keys_connect_oauth_grant(%L, %L::jsonb, 90, false, %L::uuid[])::text$q$,
-           v_auth, v_ws, ARRAY[v_replace]));
+           v_auth, v_ws, v_replace));
     IF v NOT LIKE 'ERROR%' THEN
       SELECT coalesce((SELECT k.scopes::text FROM public.workspace_api_keys k
                         WHERE k.created_by = test.id('E') AND k.oauth_client_id = test.id('D')
@@ -232,6 +232,8 @@ SELECT test.ok(test.replace_probe('{"tasks": "view"}') = '{"tasks": "view"}',
   test.replace_probe('{"tasks": "view"}'));
 SELECT test.ok(test.replace_probe('{"tasks": "edit"}') = 'ERROR The owner has turned agents off in Work.',
   'Off: the same reconnect asking for more in Work is refused');
+SELECT test.ok(test.replace_probe('{"tasks": "view"}', false) = 'ERROR The owner has turned agents off in Work.',
+  'Off: a new registration that replaces nothing can''t restate Work: only the replaced connection''s levels count');
 SELECT test.ok(test.as_op('O', format($q$UPDATE public.workspace_api_keys SET scopes = '{"tasks": "edit"}' WHERE id = %L$q$, (SELECT id FROM kc)))
                  = '42501 The owner has turned agents off in Work.',
   'Off: no write path raises a row''s level (the guard is on the table)');
