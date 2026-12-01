@@ -111,6 +111,13 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     expect(within(panel).queryByRole("button", { name: /Make a task/ })).toBeNull();
   });
 
+  it("drops Re: and Fwd: from subjects, as every other Mail v4 list does", async () => {
+    await mount();
+    const dana = rows().find((r) => r.dataset.threadRefId === "web:dana")!;
+    expect(dana.textContent).toContain("Proposal for Q1 retainer");
+    expect(dana.textContent).not.toContain("Re: Proposal");
+  });
+
   it("a link flag opens what it links to", async () => {
     const { opened } = await mount();
     fireEvent.click(within(rows()[1]!).getByRole("button", { name: "Note: Rebrand call prep" }));

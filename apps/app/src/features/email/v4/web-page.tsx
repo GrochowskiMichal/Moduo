@@ -21,7 +21,7 @@ import type { EmailThreadRef } from "@/lib/runtime.types";
 import { cn } from "@/lib/utils";
 
 import type { MailTaskDetail } from "../panels/task-view";
-import { formatRowTime } from "../ui/mail-row-model";
+import { formatRowTime, stripSubject } from "../ui/mail-row-model";
 import type { WebLinkedEntity } from "../ui/use-web-thread-links";
 import { V4HeaderRow } from "./mail-list-header";
 import { V4SkeletonRows, V4SystemLine } from "./mail-list-states";
@@ -121,7 +121,7 @@ function WebRow({
 }) {
   const at = msOf(r.sentAt);
   const when = Number.isNaN(at) ? "" : formatRowTime(at, nowMs);
-  const subject = r.subject || "(No subject)";
+  const subject = stripSubject(r.subject) || "(no subject)";
   const flags = links.map((l) => `${FLAG[l.kind].word}: ${l.title}`);
   const [allFlags, setAllFlags] = useState(false);
   return (
@@ -228,7 +228,11 @@ export function webTaskState(source: WebMailSource, r: EmailThreadRef | null): V
   return {
     kind: "task",
     task: asPanelTask(detail),
-    source: { subject: r.subject || "(No subject)", excerpt: excerptOf(r), newReplyAt: null },
+    source: {
+      subject: stripSubject(r.subject) || "(no subject)",
+      excerpt: excerptOf(r),
+      newReplyAt: null,
+    },
   };
 }
 

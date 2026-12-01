@@ -190,6 +190,17 @@ describe("the panel's words", () => {
       "c",
       "a",
     ]);
+    // A draft reply to another conversation isn't a second row beside it.
+    const withDraft = [
+      ...rows,
+      { threadId: "e", lastDateMs: 5, subject: "Re: Specs", mailboxRole: "drafts" },
+      { threadId: "f", lastDateMs: 6, subject: "Fresh idea", mailboxRole: "drafts" },
+    ] as never[];
+    expect(recentWith(withDraft, "b", false).map((r: { threadId: string }) => r.threadId)).toEqual([
+      "f",
+      "c",
+      "a",
+    ]);
   });
 
   it("lists Contact, Today, Task, Details, Note in that order (AC42, #switcher)", () => {

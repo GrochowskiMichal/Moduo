@@ -231,10 +231,16 @@ export function recentWith(
   openThreadId: string | null,
   keepOpen: boolean,
 ): MailThreadRow[] {
-  const sorted = [...rows].sort((a, b) => b.lastDateMs - a.lastDateMs);
+  // A reply saved apart from its conversation ("Re: …" in Drafts) is that conversation,
+  // so it never shows as a second row beside it.
+  const topics = new Set(
+    rows.filter((r) => r.mailboxRole !== "drafts").map((r) => subjectKey(r.subject)),
+  );
+  const sorted = [...rows]
+    .filter((r) => r.mailboxRole !== "drafts" || !topics.has(subjectKey(r.subject)))
+    .sort((a, b) => b.lastDateMs - a.lastDateMs);
   if (keepOpen) return sorted;
-  // A reply saved apart from it ("Re: …" in Drafts) is the same conversation.
-  const open = sorted.find((r) => r.threadId === openThreadId);
+  const open = rows.find((r) => r.threadId === openThreadId);
   const topic = open ? subjectKey(open.subject) : null;
   return sorted.filter((r) => r.threadId !== openThreadId && subjectKey(r.subject) !== topic);
 }
