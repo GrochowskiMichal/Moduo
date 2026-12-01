@@ -72,6 +72,7 @@ impl Term {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        // Path-safe: `config` is from `di_runner::new_config_path`.
         let _ = std::fs::remove_file(&self.config);
     }
 }
@@ -131,8 +132,8 @@ pub fn take_over_args(
 }
 
 pub fn validate(req: &TerminalRequest) -> Result<(), String> {
-    let uuid = |s: &str| s.len() == 36 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-    if !uuid(&req.run_id) || !uuid(&req.di_id) || !uuid(&req.wake_id) {
+    use super::di_runner::is_uuid;
+    if !is_uuid(&req.run_id) || !is_uuid(&req.di_id) || !is_uuid(&req.wake_id) {
         return Err("The run, D.I. and wake ids must be UUIDs.".into());
     }
     if !super::di_runner::is_session_id(&req.session_id) {
@@ -177,7 +178,9 @@ pub fn di_terminal_open<R: Runtime>(
     {
         return Err("That session is already open.".into());
     }
-    let bin = di_runner::validate_claude_path(req.claude_path.as_deref())?;
+    // Absolute, canonical, an executable file reached through a path named
+    // `claude` (`check_claude_binary`); never a webview path unchecked.
+    let bin = di_runner::resolve_claude(req.claude_path.as_deref())?;
     let key = crate::keychain::get_secret_strict(
         di_runner::KEYCHAIN_SERVICE,
         &di_runner::keychain_account(&req.di_id),
@@ -193,8 +196,9 @@ pub fn di_terminal_open<R: Runtime>(
     } else {
         None
     };
-    let config = std::env::temp_dir().join(format!("moduo-di-term-{}.json", req.run_id));
-    let _ = std::fs::remove_file(&config);
+    // Path-safe: `new_config_path` names the file in the app's temp folder;
+    // the run id isn't in it.
+    let config = di_runner::new_config_path()?;
     di_runner::write_private(
         &config,
         &di_runner::mcp_config(&mcp_url, &key, &req.wake_id).to_string(),
@@ -205,6 +209,7 @@ pub fn di_terminal_open<R: Runtime>(
     let (master, child) = match started {
         Ok(s) => s,
         Err(e) => {
+            // Path-safe: `config` is from `new_config_path`.
             let _ = std::fs::remove_file(&config);
             return Err(e);
         }
@@ -255,6 +260,7 @@ pub fn di_terminal_open<R: Runtime>(
         // EOF: the process ended (or the panel closed and killed it).
         let ended = terms.lock().ok().and_then(|mut m| m.remove(&run_id));
         let code = ended.and_then(|mut t| {
+            // Path-safe: both configs are from `di_runner::new_config_path`.
             let _ = std::fs::remove_file(&t.config);
             t.child.wait().ok().and_then(|s| s.code())
         });
@@ -492,6 +498,20 @@ mod tests {
         r.run_id = "nope".into();
         assert!(validate(&r).is_err());
         assert_eq!(clamp_size(0, 9999), (20, 200));
+        // Ids that would reach a path or an argument: no separators, no `..`.
+        for bad in ["../x", "a/b", "a\\b", "..", "."] {
+            let mut r = req();
+            r.session_id = bad.into();
+            assert!(validate(&r).is_err(), "{bad}");
+        }
+        for bad in ["../../../../../../../../tmp/x1234", "11111111/2222-4333-8444-555555555555", "1111111.-2222-4333-8444-555555555555"] {
+            let mut r = req();
+            r.run_id = bad.into();
+            assert!(validate(&r).is_err(), "{bad}");
+        }
+        let mut r = req();
+        r.claude_path = Some("/bin/sh".into());
+        assert!(validate(&r).is_err(), "only a program named claude");
     }
 
     #[cfg(unix)]
