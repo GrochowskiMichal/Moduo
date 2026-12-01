@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
+import { ApprovalMessage } from "@/features/anw/approval-message";
 import { QuestionCard } from "@/features/anw/question-message";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
@@ -594,7 +595,7 @@ export function MessageRow({
   );
 }
 
-/** A message's words; a D.I.'s question draws as its card (ANW-11: options, answer). */
+/** A message's words; a proposal draws as its approval card (ANW-9, decided by Reply), a D.I.'s question as its card (ANW-11). */
 function MessageContent({
   message,
   ctx,
@@ -604,6 +605,21 @@ function MessageContent({
   ctx: BodyContext;
   pending: boolean;
 }) {
+  if (message.anwRefType === "proposal") {
+    return (
+      <ApprovalMessage
+        body={message.body}
+        state={message.anwState}
+        item={
+          message.topicType && message.topicId
+            ? { type: message.topicType, id: message.topicId }
+            : null
+        }
+        selfId={ctx.selfId}
+        personOf={ctx.personOf}
+      />
+    );
+  }
   if (message.anwRefType === "question" && message.anwRefId) {
     return (
       <QuestionCard

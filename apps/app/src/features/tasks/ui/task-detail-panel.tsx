@@ -22,7 +22,9 @@ import { Ban, Check, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ItemWaitingLine } from "@/features/anw/item-waiting-line";
 import { LeaseLine } from "@/features/anw/lease-line";
+import { useProposalWatch } from "@/features/anw/use-proposal-watch";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -172,6 +174,14 @@ function DetailBody({
   // remounts on it, keyed above), so nothing asks the server about an id it
   // never heard of (a new person's teaching tasks open the panel at once).
   const readRuntime = isUnsavedTaskId(task.id) ? null : runtime;
+  // ANW-9: the waiting line re-reads when this task's proposal messages move.
+  const proposalWatch = useProposalWatch(
+    readRuntime,
+    currentUserId ?? null,
+    task.workspaceId || workspaceId || null,
+    "task",
+    task.id,
+  );
 
   // ── attachments (AT-2): one self-contained section ─────────────────────────
   const files = useAttachmentsSection({
@@ -386,6 +396,14 @@ function DetailBody({
                   runtime={runtime}
                 />
                 {leaseLine}
+                {/* ANW-9: a pending proposal on this task opens its approval message. */}
+                <ItemWaitingLine
+                  workspaceId={task.workspaceId}
+                  entityType="task"
+                  entityId={task.id}
+                  runtime={readRuntime}
+                  watch={proposalWatch}
+                />
                 {description}
               </div>
               {attachments}
@@ -441,6 +459,14 @@ function DetailBody({
               runtime={runtime}
             />
             {leaseLine}
+            {/* ANW-9: a pending proposal on this task opens its approval message. */}
+            <ItemWaitingLine
+              workspaceId={task.workspaceId}
+              entityType="task"
+              entityId={task.id}
+              runtime={readRuntime}
+              watch={proposalWatch}
+            />
             {description}
           </div>
           {attachments}

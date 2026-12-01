@@ -63,7 +63,7 @@ describe("ANW drift guards", () => {
   });
 
   it("wake reasons match their CHECK (ANW-15)", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201100000_anw_wakes.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201140000_anw_wakes.sql"), "utf8");
     const q = (v: readonly string[]) => v.map((x) => `'${x}'`).join(", ");
     expect(sql).toContain(`reason IN (${q(ANW_WAKE_REASONS)})`);
     expect(sql).toContain(`limited IN (${q(ANW_WAKE_LIMITS)})`);

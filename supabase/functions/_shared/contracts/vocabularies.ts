@@ -1287,7 +1287,7 @@ export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
 
 /**
  * Why a D.I. was woken (`anw_wakes.reason`, specs/anw-v1.md decision 21,
- * 20261201100000): an @mention of it, a typed request addressed to it,
+ * 20261201140000): an @mention of it, a typed request addressed to it,
  * feedback on its proposal, an answer to its question, or (ANW-19) its own
  * schedule and daily summary.
  */

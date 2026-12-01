@@ -19,7 +19,7 @@
 --   person can see. A run's key calls carry the wake (anw__run_wakes: the
 --   header, else the D.I.'s claimed wakes), the per-item reads the connector
 --   goes through narrow to the askers' view, and below May act the run writes
---   nothing but chat (20261201100500).
+--   nothing but chat (20261201140500).
 -- * Account erasure clears the person's id from every wake (no foreign keys).
 -- * May act: a run's key calls carry `x-moduo-wake-id`; module_activity_log
 --   (from 20261201050000's body) labels the row "D.I. <Person> · asked by
@@ -458,7 +458,7 @@ GRANT EXECUTE ON FUNCTION public.anw__run_wakes() TO service_role;
 -- Everyone other than the D.I.'s person who asked in the run's wakes. The
 -- per-item reads the connector goes through (perm_can_see_entity,
 -- share_visible_ids, notes__visible_ids, calendar_events_visible, chat's
--- key reads: 20261201100500) answer only for items each of them sees too.
+-- key reads: 20261201140500) answer only for items each of them sees too.
 CREATE OR REPLACE FUNCTION public.anw__run_askers()
   RETURNS uuid[]
   LANGUAGE plpgsql
@@ -477,7 +477,7 @@ GRANT EXECUTE ON FUNCTION public.anw__run_askers() TO service_role;
 
 -- The weakest Requests-from-others rule among the run's messages from others
 -- (answer < propose < act), NULL when there are none. Below act, the run's
--- key writes nothing but chat (module_api_key_scope, 20261201100500).
+-- key writes nothing but chat (module_api_key_scope, 20261201140500).
 CREATE OR REPLACE FUNCTION public.anw__run_policy()
   RETURNS text
   LANGUAGE plpgsql

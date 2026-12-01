@@ -1,4 +1,4 @@
--- ANW-15 (specs/anw-v1.md decision 21; AC22), after 20261201100000_anw_wakes.sql:
+-- ANW-15 (specs/anw-v1.md decision 21; AC22), after 20261201140000_anw_wakes.sql:
 -- requests from others.
 --
 -- * Shared items only. A D.I.'s key call belongs to a run's wakes
@@ -30,7 +30,7 @@ BEGIN
      OR to_regprocedure('public.anw__run_policy()') IS NULL
      OR to_regprocedure('public.anw__askers_see(uuid, uuid[], text, uuid)') IS NULL
      OR to_regprocedure('public.anw__wake_asked_by(uuid)') IS NULL THEN
-    RAISE EXCEPTION '20261201100000_anw_wakes.sql is missing: apply it first.';
+    RAISE EXCEPTION '20261201140000_anw_wakes.sql is missing: apply it first.';
   END IF;
   IF position('''api_key''' IN (SELECT prosrc FROM pg_proc
        WHERE oid = 'public.perm_can_see_entity(uuid, text, uuid)'::regprocedure)) = 0
