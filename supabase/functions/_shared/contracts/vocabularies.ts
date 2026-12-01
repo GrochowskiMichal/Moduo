@@ -1652,20 +1652,23 @@ export function normalizeStarterTemplate(input: unknown): StarterTemplate | null
 }
 
 // ---------------------------------------------------------------------------
-// Onboarding roles (TV-U17, REPLAN §3) — the answers to "What will you run in
-// Moduo?". Kept only in the synced preferences JSON
+// Onboarding roles (TV-U17, REPLAN §3; AO-5, auth-onboarding calls 28a, 34a) —
+// the answers to "What will you run in Moduo?", asked in onboarding (O3).
+// Kept only in the synced preferences JSON
 // (user_preferences.tasks_onboarding.role), never in a column, so there is no
 // Postgres CHECK to mirror. A role sets defaults only (src/features/tasks/
-// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer.
+// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer. "pm"
+// (Projects for a team) folded into the company answer: a stored "pm" reads
+// as "founder".
 // ---------------------------------------------------------------------------
 
 export const TASKS_ROLES = [
-  "student",
-  "developer",
-  "pm",
-  "founder",
   "client_work",
+  "founder",
+  "developer",
   "creator",
+  "student",
+  "personal",
 ] as const;
 export type TasksRole = (typeof TASKS_ROLES)[number];
 export const tasksRoleSchema = z.enum(TASKS_ROLES);
@@ -1675,8 +1678,9 @@ export function isTasksRole(value: unknown): value is TasksRole {
 export function parseTasksRole(input: unknown): SafeParseResult<TasksRole> {
   return parseOrError(tasksRoleSchema, input);
 }
-/** Lax read: a role this build doesn't know reads as no answer (null). */
+/** Lax read: a role this build doesn't know reads as no answer (null); "pm" reads as "founder". */
 export function normalizeTasksRole(input: unknown): TasksRole | null {
+  if (input === "pm") return "founder";
   return isTasksRole(input) ? input : null;
 }
 

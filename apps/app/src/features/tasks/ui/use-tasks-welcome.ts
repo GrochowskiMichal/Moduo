@@ -40,8 +40,8 @@ import {
 import { refreshTemplates } from "../templates/templates-store";
 import { consumeTasksWelcomeRequest, TASKS_WELCOME_REQUEST_EVENT } from "../welcome-request";
 
-/** The dialog's pages: the role question, the basics, then up to three steps. */
-export type WelcomeStep = "role" | "basics" | 1 | 2 | 3;
+/** The dialog's pages: the basics, then up to three steps. */
+export type WelcomeStep = "basics" | 1 | 2 | 3;
 
 function patchOnboarding(patch: Partial<TasksOnboardingPrefs>): void {
   const now = currentPreferences().tasksOnboarding;
@@ -53,9 +53,7 @@ export type TasksWelcome = {
   step: WelcomeStep;
   setStep: (step: WelcomeStep) => void;
   close: () => void;
-  /** Answer the role question (null = Skip), then show the basics. */
-  chooseRole: (role: TasksRole | null) => void;
-  /** The starter template the answer added ("Project kickoff"), to say where it is. */
+  /** The starter template the role added ("Client onboarding"), to say where it is. */
   starterName: string | null;
   /** Reopen at the basics (the sidebar's ⋯ → What's in Tasks). */
   reopen: () => void;
@@ -97,6 +95,38 @@ export function useTasksWelcome({
     workspaceRef.current = workspaceId;
   });
 
+  // The role answered in onboarding (O3): its first view and its starter
+  // template, once, when the welcome opens by itself. Read through a ref so
+  // the decision effect never re-runs for it.
+  const applyRole = useCallback(
+    (role: TasksRole | null) => {
+      if (!role) return;
+      const a = latestRef.current;
+      firstViewRef.current(
+        firstViewFor(
+          role,
+          a.buckets.map((b) => b.id),
+        ),
+      );
+      const starter = ROLE_DEFAULTS[role].starter;
+      const create = runtime?.tasks.createStarterTemplate;
+      if (!starter || !a.canEdit || !create) return;
+      void create({ workspaceId, id: crypto.randomUUID(), starter }).then(
+        (template) => {
+          setStarterName(template.name);
+          void refreshTemplates(runtime, workspaceId);
+        },
+        // A default, not something they asked for: no error toast.
+        () => undefined,
+      );
+    },
+    [runtime, workspaceId],
+  );
+  const applyRoleRef = useRef(applyRole);
+  useEffect(() => {
+    applyRoleRef.current = applyRole;
+  });
+
   const tasksReady = reachedServer && restLoaded;
   const hasOwnTasks = useMemo(
     () => !!userId && tasks.some((t) => t.creatorId === userId),
@@ -120,9 +150,10 @@ export function useTasksWelcome({
     // bring it back; the ⋯ and Help reopen it).
     patchOnboarding({ welcomeSeenAt: new Date().toISOString() });
     if (decision === "skip-experienced") return;
-    setStep(currentPreferences().tasksOnboarding.roleAt ? "basics" : "role");
+    setStep("basics");
     setOpen(true);
     setFirstShow(true);
+    applyRoleRef.current(currentPreferences().tasksOnboarding.role);
   }, [userId, prefsReady, tasksReady, welcomeSeen, hasOwnTasks]);
 
   // The three teaching tasks, into the owner's Inbox of an empty workspace,
@@ -179,34 +210,7 @@ export function useTasksWelcome({
     return () => window.removeEventListener(TASKS_WELCOME_REQUEST_EVENT, onRequest);
   }, [reopen]);
 
-  const chooseRole = useCallback(
-    (role: TasksRole | null) => {
-      patchOnboarding({ role, roleAt: new Date().toISOString() });
-      setStep("basics");
-      if (!role) return;
-      const a = latestRef.current;
-      firstViewRef.current(
-        firstViewFor(
-          role,
-          a.buckets.map((b) => b.id),
-        ),
-      );
-      const starter = ROLE_DEFAULTS[role].starter;
-      const create = runtime?.tasks.createStarterTemplate;
-      if (!starter || !a.canEdit || !create) return;
-      void create({ workspaceId, id: crypto.randomUUID(), starter }).then(
-        (template) => {
-          setStarterName(template.name);
-          void refreshTemplates(runtime, workspaceId);
-        },
-        // A default, not something they asked for: no error toast.
-        () => undefined,
-      );
-    },
-    [runtime, workspaceId],
-  );
-
   const close = useCallback(() => setOpen(false), []);
 
-  return { open, step, setStep, close, chooseRole, starterName, reopen };
+  return { open, step, setStep, close, starterName, reopen };
 }

@@ -27,7 +27,7 @@ vocab!(EnergyLevel { Low = "low", Medium = "medium", High = "high" });
 vocab!(PriorityLevel { Low = "low", Medium = "medium", High = "high" });
 vocab!(ActivityActorType { User = "user", Agent = "agent", ApiKey = "api_key" });
 vocab!(RelationKind { References = "references", SpawnedFrom = "spawned-from", Blocks = "blocks", Attachment = "attachment", Mentions = "mentions", WorksAt = "works-at", FollowUp = "follow-up", PaidBy = "paid-by", ConversationOf = "conversation-of" }; lax References);
-vocab!(TasksRole { Student = "student", Developer = "developer", Pm = "pm", Founder = "founder", ClientWork = "client_work", Creator = "creator" });
+vocab!(TasksRole { ClientWork = "client_work", Founder = "founder", Developer = "developer", Creator = "creator", Student = "student", Personal = "personal" });
 vocab!(TaskViewScope { All = "all", Mine = "mine", Upcoming = "upcoming", Project = "project" });
 vocab!(TaskViewIdDimension { Assignee = "assignee", Creator = "creator", Team = "team", Tag = "tag", Project = "project" });
 vocab!(TaskViewWordDimension { Status = "status", Completed = "completed", Priority = "priority", Energy = "energy", Due = "due", Scheduled = "scheduled", Queued = "queued", Blocked = "blocked", Waiting = "waiting", Recurring = "recurring", Subtasks = "subtasks", Attachments = "attachments" });
@@ -106,12 +106,12 @@ pub const VOCABULARIES: &[(&str, &[&str])] = &[
     (
         "tasks_roles",
         &[
-            "student",
-            "developer",
-            "pm",
-            "founder",
             "client_work",
+            "founder",
+            "developer",
             "creator",
+            "student",
+            "personal",
         ],
     ),
     ("task_view_scopes", &["all", "mine", "upcoming", "project"]),

@@ -44,4 +44,39 @@ function RadioGroupItem({
   );
 }
 
-export { RadioGroup, RadioGroupItem };
+/**
+ * A choice drawn as a tile: a title and a line under it, the whole tile the
+ * radio (onboarding's O2 and O3, round-4). Tiles in one grid share a height
+ * whether or not a line wraps: give the group `auto-rows-fr`.
+ */
+function RadioGroupTile({
+  title,
+  line,
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Item>, "title" | "children"> & {
+  title: React.ReactNode;
+  line?: React.ReactNode;
+}) {
+  return (
+    <RadioGroupPrimitive.Item
+      data-slot="radio-group-tile"
+      className={cn(
+        "flex h-full min-w-0 flex-col items-start justify-start gap-0.5 rounded-md border border-border bg-input px-3 py-2.5 text-left font-sans outline-none",
+        "transition-[border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
+        // The keyboard's mark is an outline: arrow keys check the tile they
+        // focus, and the checked tile's inset ring would hide a focus ring.
+        "hover:border-foreground/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring/50",
+        "data-[state=checked]:border-foreground/40 data-[state=checked]:ring-1 data-[state=checked]:ring-inset data-[state=checked]:ring-foreground/40",
+        "disabled:cursor-not-allowed disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    >
+      <span className="text-sm font-medium text-foreground">{title}</span>
+      {line ? <span className="text-xs text-muted-foreground">{line}</span> : null}
+    </RadioGroupPrimitive.Item>
+  );
+}
+
+export { RadioGroup, RadioGroupItem, RadioGroupTile };
