@@ -12,7 +12,20 @@ import path from "node:path";
 import { describe, expect, it } from "@rstest/core";
 import { compile } from "tailwindcss";
 
-import { blocksWithSelectors, type CssBlock, cssBlocks, declarations } from "./css-blocks";
+import {
+  COMPOSED_SCOPE,
+  HIGH_HAIRLINE_SELECTORS,
+  readGeneratedRegion,
+  themeTokensCss,
+  TINT_PRESET_IDS,
+} from "../lib/theme-model";
+import {
+  blocksWithSelectors,
+  type CssBlock,
+  cssBlocks,
+  declarations,
+  selectors,
+} from "./css-blocks";
 
 const read = (rel: string) => fs.readFile(path.join(process.cwd(), rel), "utf8");
 
@@ -44,26 +57,63 @@ const LEGACY_SELECTION: Record<string, string> = {
 
 // Zero specificity on purpose: a theme override (the light --control-raised)
 // must win no matter where the two blocks sit in the file.
-const SCOPES = [":where(:root, [data-theme], [data-shade], [data-accent])"];
+// Every appearance attribute opens a scope (TH-1 added surface, tint and contrast),
+// so a scoped preview re-resolves the layer against its own surface and accent.
+const SCOPES = [
+  ":where(:root, [data-surface], [data-tint], [data-contrast], [data-theme], [data-shade], [data-accent])",
+];
 const LIGHT_SCOPES = [
   '[data-theme="light"]',
+  '[data-theme="light"] [data-surface]',
+  '[data-theme="light"] [data-tint]',
+  '[data-theme="light"] [data-contrast]',
   '[data-theme="light"] [data-shade]',
   '[data-theme="light"] [data-accent]',
+];
+
+// The semantic surface tokens the theme model composes (tokens.css §4b).
+const SURFACE_TOKENS = [
+  "--background",
+  "--card",
+  "--popover",
+  "--muted",
+  "--input",
+  "--accent",
+  "--secondary",
+  "--border",
+  "--muted-foreground",
+];
+const SURFACE_STEPS = [
+  "--s-bg",
+  "--s-card",
+  "--s-pop",
+  "--s-well",
+  "--s-fill",
+  "--s-line",
+  "--s-line-high",
+  "--s-muted",
+  "--s-muted-high",
+  "--s-tint",
+  "--s-bg-tint",
 ];
 
 async function tokenBlocks(): Promise<CssBlock[]> {
   return cssBlocks(await read("src/styles/tokens.css"));
 }
 
-function onlyBlock(blocks: CssBlock[], list: string[]): CssBlock {
-  const found = blocksWithSelectors(blocks, list);
+function onlyBlock(blocks: CssBlock[], list: string[], declaring?: string): CssBlock {
+  // The §5b layer and the composed surface tokens (§4b) share one scope list:
+  // `declaring` tells them apart.
+  const found = blocksWithSelectors(blocks, list).filter(
+    (b) => !declaring || declarations(b).has(declaring),
+  );
   expect(found.map((b) => b.prelude)).toHaveLength(1);
   return found[0];
 }
 
 describe("tokens.css state layer (DS-1)", () => {
   it("state layer defined for every theme scope", async () => {
-    const scope = onlyBlock(await tokenBlocks(), SCOPES);
+    const scope = onlyBlock(await tokenBlocks(), SCOPES, "--state-hover");
     expect(scope.parents).toEqual([]);
     const decls = declarations(scope);
     for (const [token, value] of Object.entries({ ...STATE_LAYER, ...LEGACY_SELECTION })) {
@@ -73,11 +123,12 @@ describe("tokens.css state layer (DS-1)", () => {
 
   it("declares each derived token in that scope block only, so nothing pins it to :root", async () => {
     const blocks = await tokenBlocks();
-    const scope = onlyBlock(blocks, SCOPES);
+    const scope = onlyBlock(blocks, SCOPES, "--state-hover");
     const light = onlyBlock(blocks, LIGHT_SCOPES);
+    const high = onlyBlock(blocks, HIGH_HAIRLINE_SELECTORS);
     const derived = [...Object.keys(STATE_LAYER), ...Object.keys(LEGACY_SELECTION)];
     const strays = blocks
-      .filter((b) => b !== scope && b !== light)
+      .filter((b) => b !== scope && b !== light && b !== high)
       .flatMap((b) =>
         derived.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
       );
@@ -96,6 +147,21 @@ describe("tokens.css state layer (DS-1)", () => {
     expect(darkShadows.get("--shadow-control-raised")).toBe("0 0 0 0 transparent");
     const lightShadows = onlyShadowBlock(blocks, '[data-theme="light"]');
     expect(lightShadows.get("--shadow-control-raised")).toBe("var(--shadow-sm)");
+  });
+
+  it("strengthens the hairline on High contrast, in the High page and every scope inside it", async () => {
+    const high = declarations(onlyBlock(await tokenBlocks(), HIGH_HAIRLINE_SELECTORS));
+    expect([...high]).toEqual([
+      ["--hairline", "color-mix(in oklab, var(--foreground) 16%, transparent)"],
+    ]);
+    expect(HIGH_HAIRLINE_SELECTORS).toEqual([
+      '[data-contrast="high"]',
+      '[data-contrast="high"] [data-surface]',
+      '[data-contrast="high"] [data-tint]',
+      '[data-contrast="high"] [data-theme]',
+      '[data-contrast="high"] [data-shade]',
+      '[data-contrast="high"] [data-accent]',
+    ]);
   });
 
   it("maps the utilities through @theme inline", async () => {
@@ -166,6 +232,76 @@ describe("tokens.css state layer (DS-1)", () => {
     // silently fall back to the person's own accent on auth/onboarding/book.
     const routeTree = await read("src/app/router/route-tree.tsx");
     expect(routeTree).toMatch(/function preWorkspace[\s\S]*?<div data-accent="mono"/);
+  });
+});
+
+describe("tokens.css theme model (TH-1)", () => {
+  it("generated theme blocks match the model", async () => {
+    // The drift guard: bun run tokens:themes writes this region from
+    // lib/theme-model.ts; a hand edit or a model change without a re-run fails.
+    const region = readGeneratedRegion(await read("src/styles/tokens.css"));
+    expect(region).toBe(themeTokensCss());
+  });
+
+  it("composes the surface tokens in one zero-specificity scope block and nowhere else", async () => {
+    // A theme block that still set --card would outrank the :where() block and
+    // freeze that surface; the composed block is the only place they live.
+    const blocks = await tokenBlocks();
+    const composed = onlyBlock(blocks, [COMPOSED_SCOPE], "--card");
+    expect(COMPOSED_SCOPE).toBe(SCOPES[0]);
+    const decls = declarations(composed);
+    expect([...decls.keys()]).toEqual(SURFACE_TOKENS);
+    for (const token of SURFACE_TOKENS) {
+      expect({
+        token,
+        composed: /^oklch\(.*var\(--tint-h\)\)$/.test(decls.get(token) ?? ""),
+      }).toEqual({ token, composed: true });
+    }
+    const strays = blocks
+      .filter((b) => b !== composed && b.prelude !== "@theme inline")
+      .flatMap((b) =>
+        SURFACE_TOKENS.filter((t) => declarations(b).has(t)).map((t) => `${t} in "${b.prelude}"`),
+      );
+    expect(strays).toEqual([]);
+  });
+
+  it("gives every surface scope the full set of lightness steps", async () => {
+    const blocks = (await tokenBlocks()).filter((b) => declarations(b).has("--s-card"));
+    expect(blocks.map((b) => selectors(b))).toEqual([
+      [":root"],
+      ["[data-shade]", '[data-theme="dark"]'],
+      ['[data-theme="light"]'],
+      ['[data-surface="black"]'],
+      ['[data-surface="dark"]'],
+      ['[data-surface="light"]'],
+    ]);
+    for (const b of blocks) expect([...declarations(b).keys()]).toEqual(SURFACE_STEPS);
+  });
+
+  it("offers every tint preset as a data-tint scope after the legacy shades", async () => {
+    const blocks = (await tokenBlocks()).filter((b) => declarations(b).has("--tint-h"));
+    const tintSelectors = blocks.flatMap((b) => selectors(b));
+    for (const id of TINT_PRESET_IDS) expect(tintSelectors).toContain(`[data-tint="${id}"]`);
+    // Same specificity everywhere, so order decides: a page carrying both a
+    // legacy data-shade and a data-tint follows the data-tint.
+    const lastLegacy = Math.max(
+      ...blocks.map((b, i) => (b.prelude.includes("data-shade") ? i : -1)),
+    );
+    const firstTint = blocks.findIndex((b) => b.prelude.includes("data-tint"));
+    expect(lastLegacy).toBeLessThan(firstTint);
+    expect(tintSelectors).not.toContain('[data-tint="custom"]');
+  });
+
+  it("keeps data-theme for color-scheme and the foregrounds", async () => {
+    const blocks = await tokenBlocks();
+    const dark = blocks.find(
+      (b) => b.prelude.startsWith(":root,") && declarations(b).has("--foreground"),
+    );
+    const light = blocks.find(
+      (b) => b.prelude === '[data-theme="light"]' && declarations(b).has("--foreground"),
+    );
+    expect(dark && selectors(dark)).toEqual([":root", '[data-theme="dark"]']);
+    expect(light).toBeDefined();
   });
 });
 
