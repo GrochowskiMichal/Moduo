@@ -140,6 +140,8 @@ export function InviteStep({
           <div
             ref={list}
             data-slot="invite-rows"
+            // No room at all: no list, so no gap above the seats line.
+            hidden={rows.length === 0}
             className="-m-(--invite-rows-pad) flex max-h-(--invite-rows-max-h) flex-col gap-3 overflow-y-auto p-(--invite-rows-pad) no-scrollbar"
           >
             {rows.map((row, i) => {
