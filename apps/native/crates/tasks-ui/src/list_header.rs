@@ -38,9 +38,6 @@ const ORDERS: [(TaskOrder, &str); 9] = [
     (TaskOrder::Id, "ID"),
 ];
 
-/// The view's own controls before Search (React's `viewControls`), built each frame by the app.
-pub type HeaderExtra = Rc<dyn Fn(&mut Window, &mut App) -> Option<AnyElement>>;
-
 /// Where the view switch reports a choice.
 pub type OnLayout = Rc<dyn Fn(TaskLayout, &mut Window, &mut App)>;
 
@@ -154,10 +151,9 @@ impl TaskList {
         }
     }
 
-    /// Where the header's "More view options" (⋯) and the view's own controls come from (the app).
-    pub fn set_header_slots(&mut self, more: Option<AnyView>, extra: Option<HeaderExtra>) {
+    /// Where the header's "More view options" (⋯) comes from (the app).
+    pub fn set_header_more(&mut self, more: Option<AnyView>) {
         self.header_more = more;
-        self.header_extra = extra;
     }
 
     /// Open tasks in the place, before Filter and search narrow it (`openCount`): the count after
@@ -289,14 +285,12 @@ impl TaskList {
                 cx,
             ))
         });
-        let extra = self.header_extra.clone().and_then(|f| f(window, cx));
         let controls = div()
             .ml_auto()
             .flex()
             .flex_none()
             .items_center()
             .gap(sp(1.))
-            .children(extra)
             .children(self.search_control(cx))
             .child(self.filter_trigger(compact, cx))
             .child(menu)

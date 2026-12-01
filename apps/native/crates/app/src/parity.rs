@@ -374,7 +374,6 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
         "display-menu" => ("display-menu-trigger".into(), false),
         "new-project" => ("rail-new-project".into(), false),
         "templates" => ("templates-new-project".into(), false),
-        "time-report" => ("view-time-report".into(), false),
         other => return Err(format!("no native recipe for the surface {other:?}")),
     })
 }
@@ -454,6 +453,11 @@ pub fn play(
                 "full-page" => {
                     let id = id.ok_or("full-page needs a task")?;
                     crate::tasks_open::open_page(frame, id, window, cx);
+                    Ok(true)
+                }
+                "time-report" => {
+                    let place = frame.read(cx).place();
+                    crate::tasks_time::open_project_report(&frame.downgrade(), &place, window, cx);
                     Ok(true)
                 }
                 "quick-add" => {

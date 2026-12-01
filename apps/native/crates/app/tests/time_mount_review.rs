@@ -191,6 +191,7 @@ fn entries_that_cant_be_read_say_so(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_report_that_cant_be_read_says_so(cx: &mut TestAppContext) {
     let (h, frame, _) = mount(cx, "report-failed");
+    click(cx, h, "view-export-btn");
     click(cx, h, "view-time-report");
     assert!(label(cx, h, "time-report-failed").is_none());
     let time = cx.update(|cx| frame.read(cx).time().clone());

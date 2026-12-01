@@ -113,7 +113,8 @@ fn mount(cx: &mut TestAppContext, snap: Arc<Snapshot>, width: f32) -> AnyWindowH
 fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &'static str) -> Option<String> {
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        w.try_find(id).and_then(|n| n.label().map(|s| s.to_string()))
+        w.try_find(id)
+            .and_then(|n| n.label().map(|s| s.to_string()))
     })
     .unwrap()
 }
@@ -136,7 +137,11 @@ fn three_one_done() -> Arc<Snapshot> {
 fn the_title_comes_first_and_the_open_count_after_it(cx: &mut TestAppContext) {
     let h = mount(cx, three_one_done(), 900.);
     assert_eq!(label(cx, h, "view-title").as_deref(), Some("Acme rebrand"));
-    assert_eq!(label(cx, h, "view-count").as_deref(), Some("2"), "open tasks only");
+    assert_eq!(
+        label(cx, h, "view-count").as_deref(),
+        Some("2"),
+        "open tasks only"
+    );
     assert!(bounds(cx, h, "view-title").right() <= bounds(cx, h, "view-count").left());
 }
 
@@ -144,8 +149,14 @@ fn the_title_comes_first_and_the_open_count_after_it(cx: &mut TestAppContext) {
 fn the_controls_run_search_filter_display_switch_new(cx: &mut TestAppContext) {
     let h = mount(cx, three_one_done(), 900.);
     assert_eq!(label(cx, h, "view-search").as_deref(), Some("Search"));
-    assert_eq!(label(cx, h, "filter-menu-trigger").as_deref(), Some("Filter"));
-    assert_eq!(label(cx, h, "display-menu-trigger").as_deref(), Some("Display"));
+    assert_eq!(
+        label(cx, h, "filter-menu-trigger").as_deref(),
+        Some("Filter")
+    );
+    assert_eq!(
+        label(cx, h, "display-menu-trigger").as_deref(),
+        Some("Display")
+    );
     assert_eq!(label(cx, h, "view-new").as_deref(), Some("New"));
     let order = [
         "view-count",
@@ -165,11 +176,17 @@ fn the_controls_run_search_filter_display_switch_new(cx: &mut TestAppContext) {
     let mid = |b: Bounds<Pixels>| b.center().y;
     let row = mid(bounds(cx, h, "view-new"));
     for id in &order[1..] {
-        assert!((mid(bounds(cx, h, id)) - row).abs() <= px(1.), "{id} on the row");
+        assert!(
+            (mid(bounds(cx, h, id)) - row).abs() <= px(1.),
+            "{id} on the row"
+        );
     }
     // The view switch is icons: square segments.
     let seg = bounds(cx, h, "view-board");
-    assert!((seg.size.width - seg.size.height).abs() <= px(1.), "icon segment");
+    assert!(
+        (seg.size.width - seg.size.height).abs() <= px(1.),
+        "icon segment"
+    );
 }
 
 #[gpui::test]
@@ -186,7 +203,14 @@ fn under_576_px_filter_and_display_are_icons(cx: &mut TestAppContext) {
     let h = mount(cx, three_one_done(), 500.);
     for id in ["filter-menu-trigger", "display-menu-trigger"] {
         let b = bounds(cx, h, id);
-        assert!((b.size.width - b.size.height).abs() <= px(1.), "{id} is an icon");
+        assert!(
+            (b.size.width - b.size.height).abs() <= px(1.),
+            "{id} is an icon"
+        );
     }
-    assert_eq!(label(cx, h, "filter-menu-trigger").as_deref(), Some("Filter"), "still named");
+    assert_eq!(
+        label(cx, h, "filter-menu-trigger").as_deref(),
+        Some("Filter"),
+        "still named"
+    );
 }

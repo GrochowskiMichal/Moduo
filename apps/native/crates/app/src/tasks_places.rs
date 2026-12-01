@@ -351,6 +351,9 @@ pub fn send(places: &WeakEntity<Places>, intent: PlaceIntent, window: &mut Windo
         PlaceIntent::Trash(i) => run_trash(&p, i, cx),
         PlaceIntent::Import(i) => crate::tasks_import::run(&p, i, window, cx),
         PlaceIntent::Export(ExportIntent::Csv { file_name, csv }) => save_csv(file_name, csv, cx),
+        PlaceIntent::Export(ExportIntent::TimeReport(project)) => {
+            crate::tasks_time::open_project_report(&frame, &project, window, cx)
+        }
         PlaceIntent::Export(ExportIntent::SaveAsView) => {
             let views = p.read(cx).views.clone();
             views.update(cx, |v, cx| v.start_naming(window, cx));
@@ -677,6 +680,8 @@ pub fn center(
                         p.export_title = title.clone();
                         p.export.update(cx, |m, cx| m.set_title(title, cx));
                     }
+                    let project = crate::tasks_time::report_project(&frame.downgrade(), &place, cx);
+                    p.export.update(cx, |m, cx| m.set_time_report(project, cx));
                 });
                 let export = places.read(cx).export.clone();
                 let other = match crate::tasks_board::sync_board(frame, cx) {
@@ -685,28 +690,23 @@ pub fn center(
                         .map(|t| t.into_any_element()),
                 };
                 // One view header for every layout (plan-view-header.tsx): the List draws it, and
-                // the same one goes over the Board and the Timeline. The ⋯ sits after Display; the
-                // project's Time report is the view's own control, before Search.
-                let (f, p) = (frame.downgrade(), place.clone());
-                let extra: moduo_tasks_ui::list::HeaderExtra = Rc::new(move |_, cx| {
-                    f.upgrade()
-                        .and_then(|f| crate::tasks_time::report_button(&f, &p, cx))
-                });
-                list.update(cx, |l, _| {
-                    l.set_header_slots(Some(export.into()), Some(extra))
-                });
+                // the same one goes over the Board and the Timeline. The ⋯ sits after Display.
+                list.update(cx, |l, _| l.set_header_more(Some(export.into())));
                 let header = other
                     .is_some()
                     .then(|| list.update(cx, |l, cx| l.view_header(window, cx)));
                 let view = other.unwrap_or_else(|| list.into_any_element());
-                // The centre's text column starts --panel-inset in from the panel's edge (React's
-                // centre padding); the top sits one step under the edge.
+                // React's centre padding: the text column starts --panel-inset in from the panel's
+                // edge, and the title line --panel-title-top under it (--panel-pad plus half of
+                // what a --row-h row has over the 28 px header line).
+                let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+                    + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
                 div()
                     .size_full()
                     .flex()
                     .flex_col()
                     .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
-                    .pt(sp(1.))
+                    .pt(title_top)
                     .children(header)
                     .child(div().flex_1().min_h_0().child(view))
                     .into_any_element()

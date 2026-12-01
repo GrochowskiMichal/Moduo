@@ -77,7 +77,7 @@ mod filters_impl;
 mod groups;
 #[path = "list_header.rs"]
 mod header;
-pub use header::{view_switch, HeaderExtra, OnLayout};
+pub use header::{view_switch, OnLayout};
 #[path = "list_rebuild.rs"]
 mod rebuild_impl;
 #[path = "list_select.rs"]
@@ -126,7 +126,6 @@ pub struct TaskList {
     on_open: Option<OnCursor>,
     accessory: Option<AnyView>,
     header_more: Option<AnyView>,
-    header_extra: Option<header::HeaderExtra>,
     search_open: bool,
     open_total: usize,
     on_intent: Option<OnIntent>,
@@ -217,7 +216,6 @@ impl TaskList {
             on_open: None,
             accessory: None,
             header_more: None,
-            header_extra: None,
             search_open: false,
             open_total: 0,
             on_intent: None,
