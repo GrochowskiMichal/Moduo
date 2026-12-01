@@ -14,6 +14,7 @@ import { RightPanel } from "../../../components/app/right-panel";
 import { truncationNotice } from "../../../components/app/truncation-notice";
 import { type CaptureSource, useCaptureSource } from "../../../lib/capture-source";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { useAnyProposalWatch } from "../../anw/use-proposal-watch";
 import { stopFocusWithUndo } from "../../focus/stop-with-undo";
 import { toggleFocusPause } from "../../focus/timer";
 import { dispatchLayoutPanelsSet, readFeaturePanelState } from "../../layout/panel-events";
@@ -32,6 +33,7 @@ import { type CalendarEventModel, type EventChip, eventChipsInRange } from "../e
 import { canFocusBlock } from "../focus";
 import { type CalendarModuleApi, useCalendarModule } from "../hooks/use-calendar-module";
 import { useCalendarPrefs } from "../hooks/use-calendar-prefs";
+import { useCalendarProposals } from "../hooks/use-calendar-proposals";
 import { useCalendarSync } from "../hooks/use-calendar-sync";
 import {
   blocksByDay,
@@ -73,6 +75,7 @@ import { EventPopover } from "./event-popover";
 import { FocusReadout } from "./focus-readout";
 import { CalendarNowNext } from "./now-next";
 import { OccurrenceScopeDialog } from "./occurrence-scope-dialog";
+import { CalendarProposalsContext } from "./proposal-blocks";
 import { TaskPopover } from "./task-popover";
 import { useBookingPanel } from "./use-booking-panel";
 import { useCalendarAccountActions } from "./use-calendar-account-actions";
@@ -145,6 +148,10 @@ export function CalendarPageView({
     workspaceId,
     modulePermission: canEdit ? "edit" : canRead ? "view" : "none",
   });
+
+  // ANW-10: the D.I.'s proposed new and moved events, as dashed blocks.
+  const proposalWatch = useAnyProposalWatch(runtime, userId, workspaceId);
+  const proposals = useCalendarProposals(runtime, workspaceId, proposalWatch);
 
   const { accountHues, shownEvents, toggleAccountVisibility, busyDayKeys } = useCalendarShown(
     calendar,
@@ -723,55 +730,57 @@ export function CalendarPageView({
               onReview={openReview}
             />
             {lens.top}
-            <CalendarViews
-              runtime={runtime}
-              workspaceId={workspaceId}
-              eventsById={eventsById}
-              tasks={tasks}
-              onOpenDay={(d) => update({ view: "day", anchor: localDayKey(d) })}
-              view={viewState.view}
-              days={range.days}
-              blocksByDay={lens.tasks(grouped)}
-              eventsByDay={eventChips.timed}
-              allDayByDay={eventChips.allDay}
-              dueByDay={lens.tasks(dueByDay)}
-              onDueClick={(id) => openDetail({ type: "task", id })}
-              onScheduleDue={canEdit ? onScheduleDue : undefined}
-              fileCounts={attachmentCounts}
-              prefs={prefs}
-              loading={faults.loading}
-              error={error}
-              onRetry={() => {
-                void commands.load();
-                void calendar.reload();
-              }}
-              canEdit={lens.edit(canEdit && calendar.canEdit)}
-              onToggleDone={onToggleDone}
-              onMoveEvent={onMoveEvent}
-              onMoveTask={drag.onMoveTask}
-              onEventClick={(c, r) => lens.previewing || onEventClick(c, r)}
-              onTaskClick={onTaskClick}
-              selectedOccurrenceKey={selectedOccurrenceKey}
-              onSelectOccurrence={(k) => lens.previewing || setSelectedOccurrenceKey(k)}
-              accountHues={accountHues}
-              workedTaskIds={workedTaskIds}
-              onTriageLater={onTriageLater}
-              onTriageLonger={onTriageLonger}
-              onTriageRemove={onTriageRemove}
-              focusBlockId={focusBlockId}
-              staleAccountIds={faults.syncStatus.staleAccountIds}
-              faulted={lens.faulted(faults.hideEmptyHint)}
-              loadingAllDayRows={faults.loadShape.allDayRows}
-              overlay={faults.firstWeekOverlay}
-              cursor={keys.cursor}
-              gridLayer={
-                <>
-                  {plan.layer}
-                  {lens.layer}
-                  {booking.layer}
-                </>
-              }
-            />
+            <CalendarProposalsContext.Provider value={proposals}>
+              <CalendarViews
+                runtime={runtime}
+                workspaceId={workspaceId}
+                eventsById={eventsById}
+                tasks={tasks}
+                onOpenDay={(d) => update({ view: "day", anchor: localDayKey(d) })}
+                view={viewState.view}
+                days={range.days}
+                blocksByDay={lens.tasks(grouped)}
+                eventsByDay={eventChips.timed}
+                allDayByDay={eventChips.allDay}
+                dueByDay={lens.tasks(dueByDay)}
+                onDueClick={(id) => openDetail({ type: "task", id })}
+                onScheduleDue={canEdit ? onScheduleDue : undefined}
+                fileCounts={attachmentCounts}
+                prefs={prefs}
+                loading={faults.loading}
+                error={error}
+                onRetry={() => {
+                  void commands.load();
+                  void calendar.reload();
+                }}
+                canEdit={lens.edit(canEdit && calendar.canEdit)}
+                onToggleDone={onToggleDone}
+                onMoveEvent={onMoveEvent}
+                onMoveTask={drag.onMoveTask}
+                onEventClick={(c, r) => lens.previewing || onEventClick(c, r)}
+                onTaskClick={onTaskClick}
+                selectedOccurrenceKey={selectedOccurrenceKey}
+                onSelectOccurrence={(k) => lens.previewing || setSelectedOccurrenceKey(k)}
+                accountHues={accountHues}
+                workedTaskIds={workedTaskIds}
+                onTriageLater={onTriageLater}
+                onTriageLonger={onTriageLonger}
+                onTriageRemove={onTriageRemove}
+                focusBlockId={focusBlockId}
+                staleAccountIds={faults.syncStatus.staleAccountIds}
+                faulted={lens.faulted(faults.hideEmptyHint)}
+                loadingAllDayRows={faults.loadShape.allDayRows}
+                overlay={faults.firstWeekOverlay}
+                cursor={keys.cursor}
+                gridLayer={
+                  <>
+                    {plan.layer}
+                    {lens.layer}
+                    {booking.layer}
+                  </>
+                }
+              />
+            </CalendarProposalsContext.Provider>
           </div>
         }
       />
@@ -805,6 +814,7 @@ export function CalendarPageView({
           writable={isWritable(popoverEvent)}
           sourceLabel={sourceLabelFor(popoverEvent.sourceAccountId)}
           runtime={runtime}
+          userId={userId}
           onOpenDetail={() => {
             setEventPopover(null);
             openDetail({ type: "event", id: popoverEvent.id });

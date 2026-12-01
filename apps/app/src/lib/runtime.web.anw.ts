@@ -5,6 +5,7 @@
  */
 
 import {
+  type AnwLeaseEntityType,
   normalizeAnwProposalState,
   normalizeAnwQuestionState,
   normalizeAnwTopicType,
@@ -12,9 +13,11 @@ import {
 
 import { runQuery, runRpc, untypedDb } from "./runtime.db";
 import type {
+  AnwBoard,
   AnwProposal,
   AnwQuestion,
   AnwRuntime,
+  CalendarProposal,
   DelegatedIdentity,
   DiMandate,
   ItemLease,
@@ -77,13 +80,120 @@ export function itemProposalsFromRows(rows: unknown): ItemProposal[] {
     }));
 }
 
+type CalendarProposalRow = Record<string, unknown>;
+
+/** The caller's pending calendar proposals from anw_calendar_proposals' JSON (lax). */
+export function calendarProposalsFromRows(rows: unknown): CalendarProposal[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as CalendarProposalRow[]).flatMap((r): CalendarProposal[] => {
+    if (!r || typeof r.message_id !== "string" || typeof r.channel_id !== "string") return [];
+    const startMs = Date.parse(String(r.starts_at));
+    const endMs = Date.parse(String(r.ends_at));
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return [];
+    return [
+      {
+        id: String(r.id),
+        diName: typeof r.di_name === "string" ? r.di_name : "D.I.",
+        kind: r.kind === "create" ? "create" : "move",
+        eventId: typeof r.event_id === "string" ? r.event_id : null,
+        title: typeof r.title === "string" ? r.title : "",
+        startMs,
+        endMs,
+        allDay: r.all_day === true,
+        messageId: r.message_id,
+        channelId: r.channel_id,
+        // Decision 14: the message names nothing, so the block carries the change.
+        reason: typeof r.reason === "string" ? r.reason : null,
+        changes: proposalFromJson(r).changes,
+      },
+    ];
+  });
+}
+
 const strOrNull = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+type JsonRow = Record<string, unknown>;
+const rowsOf = (v: unknown): JsonRow[] =>
+  Array.isArray(v) ? (v.filter((r) => r && typeof r === "object") as JsonRow[]) : [];
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** The Board from `anw_board`'s JSON; rows without what opens them are dropped. */
+export function boardFromJson(data: unknown): AnwBoard {
+  const o = (data && typeof data === "object" ? data : {}) as JsonRow;
+  return {
+    channelId: strOrNull(o.channel_id),
+    dis: rowsOf(o.dis)
+      .filter((r) => typeof r.id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        principalId: str(r.principal_id),
+        name: str(r.name),
+        availableNow: r.available_now === true,
+      })),
+    leases: rowsOf(o.leases)
+      .filter(
+        (r) =>
+          (r.entity_type === "task" || r.entity_type === "event") &&
+          typeof r.entity_id === "string",
+      )
+      .map((r) => ({
+        entityType: r.entity_type as AnwLeaseEntityType,
+        entityId: str(r.entity_id),
+        title: strOrNull(r.title),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        expiresAt: str(r.expires_at),
+      })),
+    approvals: rowsOf(o.approvals)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        entityType: str(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        title: strOrNull(r.title),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        createdAt: str(r.created_at),
+      })),
+    questions: rowsOf(o.questions)
+      .filter((r) => typeof r.message_id === "string" && typeof r.channel_id === "string")
+      .map((r) => ({
+        id: str(r.id),
+        diId: str(r.di_id),
+        diName: str(r.di_name),
+        question: str(r.question),
+        entityType: strOrNull(r.entity_type),
+        entityId: strOrNull(r.entity_id),
+        messageId: str(r.message_id),
+        channelId: str(r.channel_id),
+        dueAt: strOrNull(r.due_at),
+        createdAt: str(r.created_at),
+      })),
+  };
+}
 const numOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
 type JsonObject = Record<string, unknown>;
 
 const objectOr = (v: unknown): JsonObject =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as JsonObject) : {};
+
+/** calendar_op_event_create's arguments by the update patch's field names. */
+const CREATE_FIELDS: Record<string, string> = {
+  p_title: "title",
+  p_starts_at: "startsAt",
+  p_ends_at: "endsAt",
+  p_all_day: "allDay",
+  p_rrule: "rrule",
+  p_description: "description",
+  p_calendar_id: "calendarId",
+  p_location: "location",
+  p_attendees: "attendees",
+  p_conference_url: "conferenceUrl",
+  p_is_private: "isPrivate",
+};
 
 /** Each op's proposed values by field, as anw_op_propose reads its arguments. */
 function proposedValues(opName: string, args: JsonObject): JsonObject {
@@ -98,6 +208,17 @@ function proposedValues(opName: string, args: JsonObject): JsonObject {
       return { scheduled_at: args.p_scheduled_at ?? null };
     case "tasks_op_assign":
       return { assignee_id: args.p_assignee_id ?? null };
+    // ANW-10: the calendar's, by the patch's names (as the server's message).
+    case "calendar_op_event_update":
+    case "calendar_op_event_occurrence_update":
+      return objectOr(args.p_patch);
+    case "calendar_op_event_create":
+      return Object.fromEntries(
+        Object.entries(args).flatMap(([k, v]) => {
+          const field = CREATE_FIELDS[k];
+          return field ? [[field, v]] : [];
+        }),
+      );
     default:
       return {};
   }
@@ -114,6 +235,7 @@ export function proposalFromJson(json: unknown): AnwProposal {
     opName,
     entityType: typeof p.entity_type === "string" ? p.entity_type : "task",
     entityId: strOrNull(p.entity_id),
+    reason: strOrNull(p.reason),
     state: normalizeAnwProposalState(p.state),
     error: strOrNull(p.error),
     changes: Object.keys(after)
@@ -174,6 +296,9 @@ async function one(call: ReturnType<ReturnType<typeof db>["rpc"]>): Promise<Dele
 }
 
 export const webAnw: AnwRuntime = {
+  async board(workspaceId) {
+    return boardFromJson(await runRpc(db().rpc("anw_board", { p_workspace_id: workspaceId })));
+  },
   async isEnabled(workspaceId) {
     const data = await runRpc(db().rpc("anw_workspace_enabled", { p_workspace_id: workspaceId }));
     return data === true;
@@ -221,6 +346,10 @@ export const webAnw: AnwRuntime = {
       }),
     );
     return itemProposalsFromRows(data);
+  },
+  async calendarProposals(workspaceId) {
+    const data = await runRpc(db().rpc("anw_calendar_proposals", { p_workspace_id: workspaceId }));
+    return calendarProposalsFromRows(data);
   },
   async getProposal(workspaceId, proposalId) {
     const data = await runRpc(

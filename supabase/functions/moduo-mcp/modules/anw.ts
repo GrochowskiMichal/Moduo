@@ -195,16 +195,19 @@ export const anwConnectorModule: ConnectorModule = {
       // D.I.'s task writes become proposals by themselves; this one says why.
       name: "anw_propose",
       description:
-        "Propose a task change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the task, the reason and each field before → after; someone who can edit the task approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}. Read the outcome with anw_proposal_status.",
+        "Propose a task or calendar change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the item, the reason and each field before → after (an item not everyone there can see is named only to those who can); someone who can edit the task (for an event: your person, whose calendar it is) approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}, calendar_op_event_create {p_title, p_starts_at, p_ends_at, p_all_day?, p_rrule?, p_description?, p_location?, p_attendees?, p_conference_url?, p_is_private?, p_calendar_id?}, calendar_op_event_update {p_event_id, p_patch: {title?, startsAt?, endsAt?, allDay?, rrule?, description?, location?, attendees?, conferenceUrl?, isPrivate?, calendarId?}}, calendar_op_event_delete {p_event_id}, calendar_op_event_occurrence_update {p_series_id, p_original_start, p_patch} and calendar_op_event_occurrence_delete {p_series_id, p_original_start} for one occurrence of a repeat. Proposed new and moved events show on your person's calendar as dashed blocks until decided. Read the outcome with anw_proposal_status.",
       access: "edit",
       hints: { destructive: false, idempotent: false },
-      // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
-      // the mandate caps it): a person applies the change, the key must be able to.
-      // It posts in the D.I. channel as the key: Chat: Edit, which the Chat
-      // mandate doesn't cap there (registry DI_ROOM_TOOLS).
-      keyNeeds: [
+      // anw_op_propose refuses a key without Edit for the change's module
+      // (Tasks or Calendar; its own scope, before the mandate caps it): a person
+      // applies the change, the key must be able to; a Pencil mandate there
+      // lists it (registry DI_PROPOSE_TOOLS). It posts in the D.I. channel as
+      // the key: Chat: Edit, which the Chat mandate doesn't cap there
+      // (registry DI_ROOM_TOOLS).
+      keyNeeds: [{ module: "chat", access: "edit" }],
+      keyNeedsAny: [
         { module: "tasks", access: "edit" },
-        { module: "chat", access: "edit" },
+        { module: "calendar", access: "edit" },
       ],
       inputSchema: {
         type: "object",
@@ -237,8 +240,12 @@ export const anwConnectorModule: ConnectorModule = {
         "A proposal's state (pending, approved, rejected, stale, cancelled or failed), who decided and when, why it wasn't applied (error), what it made (result), and replies that were feedback for you (each with its message id: read them with chat_read).",
       access: "view",
       hints: "read",
-      // anw_proposal answers only when the key's Tasks permission isn't none.
-      keyNeeds: [{ module: "tasks", access: "view" }],
+      // anw_proposal answers only when the key's Tasks (a task's) or Calendar
+      // (an event's) permission isn't none.
+      keyNeedsAny: [
+        { module: "tasks", access: "view" },
+        { module: "calendar", access: "view" },
+      ],
       inputSchema: {
         type: "object",
         properties: { proposal_id: { type: "string", description: "The proposal's id (from anw_propose or a task write)." } },

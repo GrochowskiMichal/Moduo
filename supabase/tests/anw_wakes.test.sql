@@ -339,15 +339,16 @@ BEGIN
     (SELECT id FROM public.anw_wakes WHERE thread_root_id = own));
   PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: its person''s own instruction reads everything they can', v);
   -- Once X's wake is claimed, naming another wake in the header can't drop X's
-  -- narrowing, and a finished wake named in the header counts for nothing.
+  -- narrowing, and a finished wake named in the header still counts.
   UPDATE public.anw_wakes SET claimed_at = now(), claimed_by_runner = 'test-runner' WHERE id = wk;
   v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')),
     (SELECT id FROM public.anw_wakes WHERE thread_root_id = own));
   PERFORM test.ok(v = 'false', 'requests from others follow the setting; answers use shared items only: a header naming its own wake still keeps a claimed request''s narrowing', v);
-  UPDATE public.anw_wakes SET done_at = now() WHERE thread_root_id = own;
-  v := test.key_val('KM', format($q$SELECT cardinality(public.anw__run_wakes())::text$q$),
-    (SELECT id FROM public.anw_wakes WHERE thread_root_id = own));
-  PERFORM test.ok(v = '1', 'requests from others follow the setting; answers use shared items only: a finished wake named in the header is ignored', v);
+  UPDATE public.anw_wakes SET claimed_at = NULL, claimed_by_runner = NULL WHERE id = wk;
+  UPDATE public.anw_wakes SET done_at = now() WHERE id = wk;
+  v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')), wk);
+  PERFORM test.ok(v = 'false', 'requests from others follow the setting; answers use shared items only: a finished wake named in the header still narrows (fail closed)', v);
+  UPDATE public.anw_wakes SET done_at = NULL WHERE id = wk;
   UPDATE public.anw_wakes SET claimed_at = NULL, claimed_by_runner = NULL WHERE id = wk;
   -- A signed-in person is never narrowed, even with the header set.
   PERFORM set_config('request.headers', jsonb_build_object('x-moduo-wake-id', wk)::text, true);

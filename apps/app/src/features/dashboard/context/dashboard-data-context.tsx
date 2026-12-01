@@ -44,6 +44,7 @@ import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { sessionResources, useResource } from "@/lib/resource-cache";
 import { getRuntime } from "@/lib/runtime";
 import type { EmailModuleBundle, HabitRow, ModuoRuntime } from "@/lib/runtime.types";
+import type { AnwBoard } from "@/lib/runtime.types.anw";
 import { useStoreSnapshot, useWorkspaceStore } from "@/lib/sync/react";
 import { useTimeRegion } from "@/lib/time-region";
 import { useAuth } from "@/providers/auth-provider";
@@ -85,6 +86,8 @@ export interface DashboardData {
   needsAttention: WidgetSource<NeedsAttentionItem[]>;
   reconnect: WidgetSource<ReconnectItem[]>;
   habits: WidgetSource<HabitRow[]>;
+  /** ANW-12: the Board widget's groups, read only while ANW is on. */
+  anwBoard: WidgetSource<AnwBoard>;
 }
 
 const EMPTY_TASKS: TasksModuleBundle = {
@@ -94,6 +97,13 @@ const EMPTY_TASKS: TasksModuleBundle = {
   tagLinks: [],
   taskRelations: [],
   truncated: [],
+};
+const EMPTY_BOARD: AnwBoard = {
+  channelId: null,
+  dis: [],
+  leases: [],
+  approvals: [],
+  questions: [],
 };
 const NO_QUEUE: TaskQueueEntry[] = [];
 const NO_FILES: ReadonlyMap<string, number> = new Map<string, number>();
@@ -186,6 +196,7 @@ const DEFAULT_DATA: DashboardData = {
   needsAttention: idleSource<NeedsAttentionItem[]>([]),
   reconnect: idleSource<ReconnectItem[]>([]),
   habits: idleSource<HabitRow[]>([]),
+  anwBoard: idleSource(EMPTY_BOARD),
 };
 
 // One context per source (TS-3b): a widget reads only the sources it shows,
@@ -365,6 +376,17 @@ export function DashboardDataProvider({
   const habits = useSource<HabitRow[]>("habits", has("habits"), userId, workspaceId, [], (rt, ws) =>
     rt.habits.list(ws),
   );
+  // ANW-12: the Board's groups, read only while ANW is on and a Board is placed.
+  const anwOn = useContext(WorkspaceContext)?.anwEnabled ?? false;
+  const anwBoard = useSource(
+    "anw-board",
+    has("board") && anwOn,
+    userId,
+    workspaceId,
+    EMPTY_BOARD,
+    (rt, ws) => rt.anw.board(ws),
+  );
+
   // A task's finished files (AT-3's 📎 mark on the widget's rows), live.
   const taskFiles = store ? snap.attachmentCounts : NO_FILES;
 
@@ -384,6 +406,7 @@ export function DashboardDataProvider({
       needsAttention,
       reconnect,
       habits,
+      anwBoard,
     }),
     [
       workspaceId,
@@ -400,6 +423,7 @@ export function DashboardDataProvider({
       needsAttention,
       reconnect,
       habits,
+      anwBoard,
     ],
   );
 
