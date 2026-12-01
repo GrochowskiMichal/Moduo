@@ -13,7 +13,10 @@ import {
   useFocusSession,
 } from "../../features/focus/engine";
 import { FocusAwayPrompt } from "../../features/focus/ui/away-prompt";
+import { liveAgents } from "../../features/live/live-agents";
 import type { LiveCapsule, LiveKind } from "../../features/live/live-model";
+import { agentsCapsule, meetingCapsule } from "../../features/live/live-words";
+import type { AgentSession } from "../../features/spine/agent-session";
 import { makeTask } from "../../features/tasks/helpers";
 import type { Task, TaskQueueEntry } from "../../features/tasks/model";
 import { EMPTY_SNAPSHOT, type StoreSnapshot } from "../../lib/sync/store";
@@ -22,7 +25,7 @@ import { clearBottomBarMode, setBottomBarMode } from "./bottom-bar-mode";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { LiveCapsuleRow, LiveCapsules, type LiveItem } from "./live-capsules";
 import { OfflineLiveCard } from "./live-card";
-import { doneAndNext } from "./live-cards";
+import { AgentsLiveCard, doneAndNext, MeetingLiveCard } from "./live-cards";
 
 const h = rs.hoisted(() => ({
   navigate: rs.fn(),
@@ -366,5 +369,198 @@ describe("Done, next (AC4)", () => {
     expect(doneAndNext(snapOf([task("a", { status: "done" })], queue), "u1", "a")).toBeNull();
     expect(doneAndNext(snapOf([], queue), "u1", "a")).toBeNull();
     expect(doneAndNext(snapOf([task("a")], queue, { loaded: false }), "u1", "a")).toBeNull();
+  });
+});
+
+// ── LC-2: the Meeting and Agents cards ────────────────────────────────────────
+
+describe("the Meeting card (AC4)", () => {
+  const at = (hh: number, mm: number) => new Date(2026, 11, 1, hh, mm).getTime();
+  const meeting = { title: "Standup", startMs: at(10, 0), endMs: at(10, 30) };
+  const clock = (ms: number) => {
+    const d = new Date(ms);
+    return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+
+  function MeetingRow({ nowMs, card }: { nowMs: number; card: React.ReactNode }) {
+    const [open, setOpen] = useOpen();
+    const live = meetingCapsule({ ...meeting, nowMs });
+    if (!live) return null;
+    return <LiveCapsuleRow items={[{ capsule: live, card }]} open={open} onOpenChange={setOpen} />;
+  }
+
+  it("a capsule opens its card: soon, with Join, its note, linked tasks and the people", async () => {
+    const onJoin = rs.fn();
+    const onOpenNote = rs.fn();
+    const onOpenTasks = rs.fn();
+    const nowMs = at(9, 52);
+    render(
+      <MeetingRow
+        nowMs={nowMs}
+        card={
+          <MeetingLiveCard
+            input={{ ...meeting, nowMs }}
+            fmt={clock}
+            joinUrl="https://meet.google.com/abc-defg-hij"
+            notes={[{ id: "n1", title: "Standup agenda" }]}
+            taskCount={2}
+            people={["Anna", "Kai", "Robin", "Lee"]}
+            onJoin={onJoin}
+            onOpenNote={onOpenNote}
+            onOpenTasks={onOpenTasks}
+          />
+        }
+      />,
+    );
+    const capsule = screen.getByRole("button", { name: "Standup, in 8 min" });
+    expect(capsule.textContent).toBe("Standupin 8 min");
+    await openCard(capsule);
+    const card = document.querySelector('[data-live-card="meeting"]') as HTMLElement;
+    expect(card.getAttribute("data-side")).toBe("top");
+    within(card).getByText("Standup");
+    within(card).getByText("10:00 to 10:30, in 8 min");
+    within(card).getByText("With Anna, Kai and 2 more");
+    fireEvent.click(within(card).getByRole("button", { name: "Join" }));
+    expect(onJoin).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(card).getByRole("button", { name: "Standup agenda" }));
+    expect(onOpenNote).toHaveBeenCalledWith("n1");
+    fireEvent.click(within(card).getByRole("button", { name: "2 linked tasks" }));
+    expect(onOpenTasks).toHaveBeenCalledTimes(1);
+    expect(card.textContent).not.toContain("·");
+  });
+
+  it("on: its note or a way to start one, linked tasks, the Join link; no link, no Join", async () => {
+    const onStartNote = rs.fn();
+    const nowMs = at(10, 18);
+    render(
+      <MeetingRow
+        nowMs={nowMs}
+        card={
+          <MeetingLiveCard
+            input={{ ...meeting, nowMs }}
+            fmt={clock}
+            joinUrl="https://meet.google.com/abc-defg-hij"
+            notes={[]}
+            taskCount={1}
+            people={["Anna"]}
+            onJoin={() => {}}
+            onOpenNote={() => {}}
+            onOpenTasks={() => {}}
+            onStartNote={onStartNote}
+          />
+        }
+      />,
+    );
+    await openCard(screen.getByRole("button", { name: "Standup, 12 min left" }));
+    const card = document.querySelector('[data-live-card="meeting"]') as HTMLElement;
+    within(card).getByText("ends 10:30");
+    const rows = within(card)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(rows).toEqual(["Start a note for Standup", "1 linked task", "Join link"]);
+    fireEvent.click(within(card).getByRole("button", { name: "Start a note for Standup" }));
+    expect(onStartNote).toHaveBeenCalledTimes(1);
+    // The people line is for before it starts.
+    expect(within(card).queryByText(/^With /)).toBeNull();
+
+    cleanup();
+    render(
+      <MeetingLiveCard
+        input={{ ...meeting, nowMs: at(9, 52) }}
+        fmt={clock}
+        joinUrl={null}
+        notes={[]}
+        taskCount={0}
+        people={[]}
+        onJoin={() => {}}
+        onOpenNote={() => {}}
+        onOpenTasks={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Join/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /linked task/ })).toBeNull();
+    // Without notes' edit access there's no "Start a note".
+    expect(screen.queryByRole("button", { name: /^Start a note/ })).toBeNull();
+  });
+});
+
+describe("the Agents card (AC4)", () => {
+  const s = (over: Partial<AgentSession>): AgentSession => ({
+    id: "s",
+    workspaceId: "ws-1",
+    taskId: "t1",
+    userId: "u1",
+    agent: "Claude",
+    state: "working",
+    note: null,
+    step: null,
+    steps: null,
+    links: [],
+    earlier: [],
+    summaryAt: null,
+    summaryPostedAt: null,
+    startedAt: "2026-12-01T09:00:00Z",
+    updatedAt: "2026-12-01T09:00:00Z",
+    stoppedAt: null,
+    deletedAt: null,
+    ...over,
+  });
+  const tasks: Record<string, { title: string; status: string }> = {
+    t1: { title: "Write tests", status: "todo" },
+    t2: { title: "Ship the brief", status: "todo" },
+    t3: { title: "Fix the build", status: "todo" },
+  };
+  const agents = liveAgents(
+    [
+      s({ id: "a", taskId: "t1", state: "needs_you", note: "Which branch?" }),
+      s({
+        id: "b",
+        taskId: "t2",
+        state: "ready",
+        links: [{ url: "https://github.com/o/r/pull/42", label: "PR #42" }],
+      }),
+      s({ id: "c", taskId: "t3", state: "working", note: "Running the suite" }),
+    ],
+    { me: "u1", taskOf: (id) => tasks[id] ?? null, seen: new Set() },
+  );
+  const capsuleOf = agentsCapsule(agents.counts);
+
+  function AgentsRow({ onOpen }: { onOpen: () => void }) {
+    const [open, setOpen] = useOpen();
+    if (!capsuleOf) return null;
+    return (
+      <LiveCapsuleRow
+        items={[{ capsule: capsuleOf, card: <AgentsLiveCard agents={agents} onOpen={onOpen} /> }]}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    );
+  }
+
+  it("a capsule opens its card: grouped, one row per session, rows open the task", async () => {
+    const onOpen = rs.fn();
+    render(<AgentsRow onOpen={onOpen} />);
+    const capsule = screen.getByRole("button", { name: "Agents, 1 needs you" });
+    expect(capsule.textContent).toBe("1 needs you");
+    // The amber dot while one needs you.
+    expect(capsule.querySelector('[data-slot="live-dot"]')).not.toBeNull();
+
+    await openCard(capsule);
+    const card = document.querySelector('[data-live-card="agents"]') as HTMLElement;
+    const headings = [...card.querySelectorAll('[data-slot="live-group"]')].map(
+      (g) => g.textContent,
+    );
+    expect(headings).toEqual(["Needs you", "Ready", "Working"]);
+    within(card).getByText("Claude: Which branch?");
+    within(card).getByText("Claude: Running the suite");
+    fireEvent.click(within(card).getByRole("button", { name: /^Write tests/ }));
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "a", taskId: "t1" }));
+
+    // The arrow opens the agent's own link, in a new tab.
+    const arrow = within(card).getByRole("link", { name: "Open PR #42" });
+    expect(arrow.getAttribute("href")).toBe("https://github.com/o/r/pull/42");
+    expect(arrow.getAttribute("target")).toBe("_blank");
+    expect(arrow.getAttribute("rel")).toContain("noopener");
+    expect(card.textContent).not.toContain("·");
   });
 });

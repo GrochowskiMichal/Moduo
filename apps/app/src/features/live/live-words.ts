@@ -2,6 +2,7 @@
 // island, "one wording source"). Capsules and cards say the same thing at two
 // lengths; nothing here reads an engine. Sentence case, no middle dot.
 
+import { formatTime } from "../../lib/time-format";
 import { formatFocusClock as liveClock } from "../focus/clock";
 import type { LiveCapsule } from "./live-model";
 
@@ -262,5 +263,120 @@ export function soundspaceCard(input: SoundspaceInput): LiveCardHead {
     title: input.mixName ?? "Soundspace",
     meta: input.playing ? "Soundspace" : "Soundspace, paused",
     progress: null,
+  };
+}
+
+// ── Meeting ───────────────────────────────────────────────────────────────────
+
+/** How long before a meeting its capsule comes (DI8: "from 10 minutes before"). */
+export const MEETING_LEAD_MS = 10 * 60_000;
+
+/** The meeting the rule picked (live-meeting.ts), and the moment to say it at. */
+export interface MeetingInput {
+  title: string;
+  startMs: number;
+  endMs: number;
+  nowMs: number;
+}
+
+function meetingTitle(input: MeetingInput): string {
+  return input.title.trim() || "A meeting";
+}
+
+/** Whole minutes to go, rounded up: never "in 0 min". */
+function minutesTo(ms: number): number {
+  return Math.max(1, Math.ceil(ms / 60_000));
+}
+
+/**
+ * From 10 minutes before: a calendar, "<title> in 8 min". From its start to
+ * its end: people, "<title> 12 min left". Gone at the end. The title
+ * truncates on a narrow bar; the time never does.
+ */
+export function meetingCapsule(input: MeetingInput): LiveCapsule | null {
+  const { startMs, endMs, nowMs } = input;
+  if (nowMs >= endMs || nowMs < startMs - MEETING_LEAD_MS) return null;
+  const title = meetingTitle(input);
+  const on = nowMs >= startMs;
+  const minutes = minutesTo((on ? endMs : startMs) - nowMs);
+  const trail = on ? `${minutes} min left` : `in ${minutes} min`;
+  return {
+    kind: "meeting",
+    icon: on ? "people" : "calendar",
+    tone: "default",
+    moving: false,
+    lead: null,
+    label: title,
+    trail,
+    compact: `${minutes}m`,
+    spoken: `${title}, ${trail}`,
+  };
+}
+
+/** The Meeting card's head: "10:00 to 10:30, in 8 min" before, "ends 10:30" during. */
+export function meetingCard(
+  input: MeetingInput,
+  clock: (ms: number) => string = formatTime,
+): LiveCardHead {
+  const title = meetingTitle(input);
+  if (input.nowMs >= input.startMs) {
+    return { title, meta: `ends ${clock(input.endMs)}`, progress: null };
+  }
+  const minutes = minutesTo(input.startMs - input.nowMs);
+  return {
+    title,
+    meta: `${clock(input.startMs)} to ${clock(input.endMs)}, in ${minutes} min`,
+    progress: null,
+  };
+}
+
+/** The people line before a meeting: "With Anna", "With Anna and Kai", "With Anna, Kai and 2 more". */
+export function meetingPeople(names: readonly string[]): string | null {
+  if (names.length === 0) return null;
+  if (names.length <= 3) {
+    const last = names[names.length - 1];
+    return names.length === 1
+      ? `With ${last}`
+      : `With ${names.slice(0, -1).join(", ")} and ${last}`;
+  }
+  return `With ${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
+// ── Agents ────────────────────────────────────────────────────────────────────
+
+/** Your sessions that count, by state (live-agents.ts). */
+export interface AgentsInput {
+  needsYou: number;
+  failed: number;
+  ready: number;
+  working: number;
+}
+
+/**
+ * Only the most urgent state with its count (DI21 a): "2 need you", else
+ * "1 failed", else "1 ready", else "4 working". The amber dot while any need
+ * you. None reporting: no capsule.
+ */
+export function agentsCapsule(input: AgentsInput): LiveCapsule | null {
+  const [count, words] =
+    input.needsYou > 0
+      ? [input.needsYou, input.needsYou === 1 ? "needs you" : "need you"]
+      : input.failed > 0
+        ? [input.failed, "failed"]
+        : input.ready > 0
+          ? [input.ready, "ready"]
+          : [input.working, "working"];
+  if (count <= 0) return null;
+  const label = `${count} ${words}`;
+  return {
+    kind: "agents",
+    icon: "bot",
+    tone: "default",
+    moving: false,
+    lead: null,
+    label,
+    compact: String(count),
+    dot: input.needsYou > 0,
+    spoken: `Agents, ${label}`,
   };
 }
