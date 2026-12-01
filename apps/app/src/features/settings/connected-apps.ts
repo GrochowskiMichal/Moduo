@@ -47,6 +47,29 @@ export function connectionLevel(raw: unknown): AgentLevel {
   return "none";
 }
 
+/**
+ * The level of a workspace I can see my own access in (Connected apps), read
+ * as the consent screen reads it (AO-11): Can edit or Can view when the map is
+ * exactly that within my access there, else Custom. View only always reads
+ * Can view, its only level.
+ */
+export function levelWithin(
+  raw: unknown,
+  caps: Readonly<McpKeyScopes>,
+  policy: AgentPolicy,
+): AgentLevel {
+  if (policy === "view_only") return "view";
+  const held = clampScopes(toKeyScopes(raw), caps);
+  const same = (level: "edit" | "view") => {
+    const want = levelScopes(level, caps);
+    return MCP_KEY_MODULES.every((m) => held[m] === want[m]);
+  };
+  if (MCP_KEY_MODULES.every((m) => held[m] === "none")) return "none";
+  if (same("edit")) return "edit";
+  if (same("view")) return "view";
+  return "custom";
+}
+
 /** Can edit or Can view as a map: every module at that level, each capped by the person's access. */
 export function levelScopes(level: "edit" | "view", caps: Readonly<McpKeyScopes>): McpKeyScopes {
   const all = Object.fromEntries(MCP_KEY_MODULES.map((m) => [m, level])) as McpKeyScopes;
@@ -109,7 +132,12 @@ export type AddableWorkspace = {
  */
 export function addableWorkspaces(
   reached: ReadonlySet<string>,
-  workspaces: ReadonlyArray<{ id: string; name: string; role: WorkspaceRole; perms: readonly string[] }>,
+  workspaces: ReadonlyArray<{
+    id: string;
+    name: string;
+    role: WorkspaceRole;
+    perms: readonly string[];
+  }>,
   policies: Readonly<Record<string, AgentPolicy>>,
 ): AddableWorkspace[] {
   return workspaces

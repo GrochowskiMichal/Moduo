@@ -77,7 +77,8 @@ async function renderIt() {
   await screen.findByRole("list", { name: "Connected now" });
 }
 
-const openMenu = (el: HTMLElement) => fireEvent.pointerDown(el, { button: 0, pointerType: "mouse" });
+const openMenu = (el: HTMLElement) =>
+  fireEvent.pointerDown(el, { button: 0, pointerType: "mouse" });
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 const tile = (name: string) => screen.getByRole("radio", { name: new RegExp(`^${name}`) });
 
@@ -157,9 +158,7 @@ describe("owner controls", () => {
   it("Remove revokes one connection from this workspace, after asking", async () => {
     mocks.agentAccess.removeWorkspaceConnection.mockResolvedValue({ remaining: 1 });
     await renderIt();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove Claude, connected by Anna Kowal" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Claude, connected by Anna Kowal" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Remove Claude from Becker Studio?")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
@@ -193,12 +192,18 @@ describe("owner controls", () => {
   });
 
   it("admins see it; editors don't, and nothing is read for them", async () => {
-    mocks.ws.current = { ...mocks.ws.current, selectedWorkspace: { id: "w1", name: "B", role: "admin" } };
+    mocks.ws.current = {
+      ...mocks.ws.current,
+      selectedWorkspace: { id: "w1", name: "B", role: "admin" },
+    };
     const { unmount } = render(<AgentsSection />);
     expect(await screen.findByRole("heading", { name: "Agents" })).toBeTruthy();
     unmount();
     rs.clearAllMocks();
-    mocks.ws.current = { ...mocks.ws.current, selectedWorkspace: { id: "w1", name: "B", role: "editor" } };
+    mocks.ws.current = {
+      ...mocks.ws.current,
+      selectedWorkspace: { id: "w1", name: "B", role: "editor" },
+    };
     const { container } = render(<AgentsSection />);
     await settle();
     expect(container.innerHTML).toBe("");

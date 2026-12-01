@@ -446,6 +446,11 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Decisions that apply:** call 39a and its agent's choices (REPLAN §12).
 - **Traps:** placement is a seam with Settings v2 (#1).
 - **Not in this block:** server enforcement (AO-S5) and the grant update itself (AO-S4).
+- **Built (2026-12-01, `t/maciej/ao-12-agent-controls`, stacked on AO-S5; decision in [docs/decisions/mcp.md](../docs/decisions/mcp.md), "AO-12"):**
+  - **K6** is a card in Workspace settings (`sections/agents-section.tsx`), shown only to owners and admins: the three tiles, "Connected now" with "Connected by", a level menu that only lowers someone else's connection, Remove with a confirm, and the pause note.
+  - **Connected apps** is the first group in Settings → API keys (`sections/connected-apps.tsx`, `connection-card.tsx`), shown whatever the person's role: each connection lists its workspaces with Can edit, Can view or Custom and Remove, "Add a workspace" (asks the level), private channels and Disconnect (every workspace). The anchor is `data-settings-sub="connected-apps"` in section `apikeys`, for AO-11's "Manage in Settings".
+  - **Data:** `runtime.agentAccess` (`lib/runtime.web.agent-access.ts`) wraps AO-S4's and AO-S5's calls; API keys' Disconnect on my own connection now ends it everywhere.
+  - **Tests:** `sections/agents-section.test.tsx` "owner controls" (AC21); `sections/connected-apps.test.tsx` "add a workspace" (AC24); `features/settings/connected-apps.test.ts`; `lib/runtime.web.agent-access.test.ts`.
 
 ### AO-S1 · Trial per answer (Mike)
 

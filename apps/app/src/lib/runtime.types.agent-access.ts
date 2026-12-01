@@ -65,7 +65,12 @@ export type AgentAccessRuntime = {
     scopes: Record<string, string>;
     /** Bind the row to my D.I. there; sent only when set. */
     diId?: string | null;
-  }): Promise<{ keyId: string; workspaceId: string; scopes: Record<string, string>; added: boolean }>;
+  }): Promise<{
+    keyId: string;
+    workspaceId: string;
+    scopes: Record<string, string>;
+    added: boolean;
+  }>;
   /**
    * Take one workspace off my connection. When none is left the connection
    * has ended, and my sign-in grant for the app is withdrawn too.

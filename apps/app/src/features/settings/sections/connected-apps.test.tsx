@@ -97,7 +97,8 @@ async function renderIt() {
   await screen.findByRole("listitem", { name: "Claude" });
 }
 
-const openMenu = (el: HTMLElement) => fireEvent.pointerDown(el, { button: 0, pointerType: "mouse" });
+const openMenu = (el: HTMLElement) =>
+  fireEvent.pointerDown(el, { button: 0, pointerType: "mouse" });
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
@@ -127,8 +128,9 @@ describe("add a workspace", () => {
     ]);
     await renderIt();
     const list = screen.getByRole("list", { name: "Workspaces Claude can use" });
-    expect(within(list).getByRole("button", { name: "Claude's level in Tom's workspace: Can edit" }))
-      .toBeTruthy();
+    expect(
+      within(list).getByRole("button", { name: "Claude's level in Tom's workspace: Can edit" }),
+    ).toBeTruthy();
     expect(
       within(list).getByRole("button", { name: "Claude's level in Northwind Studio: Can view" }),
     ).toBeTruthy();
@@ -174,7 +176,9 @@ describe("add a workspace", () => {
     openMenu(screen.getByRole("button", { name: "Add a workspace" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Northwind Studio/ }));
     await settle();
-    const level = screen.getByRole("button", { name: "Claude's level in Northwind Studio: Can view" });
+    const level = screen.getByRole("button", {
+      name: "Claude's level in Northwind Studio: Can view",
+    });
     openMenu(level);
     const edit = await screen.findByRole("menuitemradio", { name: "Can edit" });
     expect(edit.getAttribute("aria-disabled")).toBe("true");

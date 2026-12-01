@@ -1,6 +1,5 @@
 import type { AgentPolicy } from "@contracts/vocabularies";
-import { Plus, Unplug, X } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "../../../components/ui/button";
@@ -12,159 +11,38 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../../components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../../components/ui/dropdown-menu";
 import { Eyebrow } from "../../../components/ui/eyebrow";
-import { IconButton } from "../../../components/ui/icon-button";
-import { Label } from "../../../components/ui/label";
-import { Switch } from "../../../components/ui/switch";
 import type { MyConnection, MyConnectionWorkspace } from "../../../lib/runtime";
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
-import type { WorkspaceSummary } from "../../workspaces/types";
-import { WorkspaceMark } from "../../workspaces/ui/workspace-mark";
 import {
   clampScopes,
   grantsAnyAccess,
-  keyCeilings,
-  keyLifecycle,
+  keyScopeCaps,
   type McpKeyScopes,
   scopesPayload,
   toKeyScopes,
 } from "../api-keys";
 import {
-  ADD_WORKSPACE_LABEL,
   type AddableWorkspace,
   addableWorkspaces,
-  appInitial,
   CONNECTED_APPS_EMPTY,
   CONNECTED_APPS_LABEL,
-  connectionLevel,
   disconnectAllCopy,
   levelScopes,
+  levelWithin,
   type PickableLevel,
-  policyLine,
   removedLine,
   workspaceCaps,
 } from "../connected-apps";
-import { canManageKeys, isCheckedApp, returnsTo, UNCHECKED_APP_NOTE } from "../oauth-consent";
-import { AgentLevelMenu, type LevelOption } from "./agent-level-menu";
-import { KeyScopeFields } from "./key-scope-fields";
-
-const NO_MODULE_LINE = "Give it access to at least one module.";
-
-/** The levels a workspace offers under its owner's policy. */
-function levelOptions(policy: AgentPolicy): LevelOption[] {
-  return [
-    { value: "edit", disabled: policy !== "allowed" },
-    { value: "view", disabled: policy === "off" },
-    { value: "custom", disabled: policy === "off" },
-  ];
-}
-
-/** A workspace's mark from the switcher's list, or its initial when it isn't there. */
-function Mark({ name, ws }: { name: string; ws: WorkspaceSummary | undefined }) {
-  return (
-    <WorkspaceMark
-      name={name}
-      icon={ws?.icon ?? null}
-      logoUrl={ws?.logoUrl ?? null}
-      className="size-6"
-    />
-  );
-}
-
-/** A workspace's row: mark, name with the owner's line, then whatever acts on it. */
-function WorkspaceRow({
-  name,
-  ws,
-  line,
-  children,
-}: {
-  name: string;
-  ws: WorkspaceSummary | undefined;
-  line: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-12 items-center gap-2.5 py-1.5 pr-2 pl-3">
-      <Mark name={name} ws={ws} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm text-foreground">{name}</span>
-        {line ? <span className="truncate text-xs text-subtle-foreground">{line}</span> : null}
-      </span>
-      {children}
-    </div>
-  );
-}
-
-/** The per-module rows under Custom, with Cancel and a save button. */
-function CustomRows({
-  label,
-  value,
-  stored,
-  caps,
-  busy,
-  saveLabel,
-  onChange,
-  onCancel,
-  onSave,
-}: {
-  label: string;
-  value: McpKeyScopes;
-  stored: McpKeyScopes;
-  caps: McpKeyScopes;
-  busy: boolean;
-  saveLabel: string;
-  onChange: (next: McpKeyScopes) => void;
-  onCancel: () => void;
-  onSave: () => void;
-}) {
-  const ceilings = keyCeilings({ stored, isMine: true, ownerName: "you", myCaps: caps });
-  const ok = grantsAnyAccess(value);
-  return (
-    <div className="flex flex-col gap-3 border-t border-border bg-muted/30 px-3 py-3">
-      <KeyScopeFields
-        aria-label={label}
-        value={value}
-        onChange={onChange}
-        ceilings={ceilings}
-        disabled={busy}
-      />
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">
-          {ok ? "Applies right away. The app picks up new tools when it reloads them." : NO_MODULE_LINE}
-        </p>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onSave}
-            disabled={busy || !ok}
-          >
-            {busy ? "Saving…" : saveLabel}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-type Editing = { connectionId: string; workspaceId: string; draft: McpKeyScopes };
-type Adding = {
-  connectionId: string;
-  workspaceId: string;
-  level: PickableLevel;
-  draft: McpKeyScopes;
-};
+import { canManageKeys } from "../oauth-consent";
+import {
+  type Adding,
+  type CardEnv,
+  ConnectionCard,
+  type Editing,
+  NO_MODULE_LINE,
+} from "./connection-card";
 
 /**
  * Settings → Connected apps (AO-12, AC24): my own app connections, each with
@@ -264,7 +142,9 @@ export function ConnectedApps() {
         });
         if (!live.current) return;
         const name = byId.get(workspaceId)?.name ?? "that workspace";
-        toast.success(added ? `${conn.name} can use ${name} now.` : `Access updated for ${conn.name}.`);
+        toast.success(
+          added ? `${conn.name} can use ${name} now.` : `Access updated for ${conn.name}.`,
+        );
         setEditing(null);
         if (added) setAdding(null);
         await load();
@@ -357,11 +237,15 @@ export function ConnectedApps() {
     });
   };
 
+  // Read against my own access there (the owner's policy shows as its own line).
+  const levelOf = (ws: MyConnectionWorkspace) =>
+    levelWithin(ws.scopes, keyScopeCaps(actorOf(ws.workspaceId)), policyOf(ws.workspaceId));
+  const env: CardEnv = { byId, policyOf, capsOf, canManageIn, levelOf, busy };
   const disconnectCopy = disconnectAllCopy(disconnectTarget?.name ?? "");
 
   return (
     <div className="flex flex-col gap-2" data-settings-sub="connected-apps">
-      <Eyebrow className="px-1">{CONNECTED_APPS_LABEL}</Eyebrow>
+      <Eyebrow className="px-1">Connected apps</Eyebrow>
       <section
         aria-label={CONNECTED_APPS_LABEL}
         className="flex flex-col gap-4 rounded-lg border border-border bg-card px-6 py-5"
@@ -394,19 +278,20 @@ export function ConnectedApps() {
               <ConnectionCard
                 key={conn.connectionId}
                 conn={conn}
-                byId={byId}
-                workspaces={workspaces}
-                policies={policies}
-                policyOf={policyOf}
-                capsOf={capsOf}
-                canManageIn={canManageIn}
-                busy={busy}
+                env={env}
+                addable={addableWorkspaces(
+                  new Set(conn.workspaces.map((w) => w.workspaceId)),
+                  workspaces,
+                  policies,
+                )}
                 editing={editing?.connectionId === conn.connectionId ? editing : null}
                 adding={adding?.connectionId === conn.connectionId ? adding : null}
                 onLevel={(ws, level) => changeLevel(conn, ws, level)}
                 onEditDraft={(draft) => setEditing((prev) => (prev ? { ...prev, draft } : prev))}
                 onEditCancel={() => setEditing(null)}
-                onEditSave={() => editing && void save(conn, editing.workspaceId, editing.draft, false)}
+                onEditSave={() =>
+                  editing && void save(conn, editing.workspaceId, editing.draft, false)
+                }
                 onRemove={(ws) => removeWorkspace(conn, ws)}
                 onStartAdding={(ws) => startAdding(conn, ws)}
                 onAddingChange={(next) => setAdding(next)}
@@ -448,269 +333,5 @@ export function ConnectedApps() {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function ConnectionCard({
-  conn,
-  byId,
-  workspaces,
-  policies,
-  policyOf,
-  capsOf,
-  canManageIn,
-  busy,
-  editing,
-  adding,
-  onLevel,
-  onEditDraft,
-  onEditCancel,
-  onEditSave,
-  onRemove,
-  onStartAdding,
-  onAddingChange,
-  onAddCancel,
-  onAddSave,
-  onDisconnect,
-  onPrivateChat,
-}: {
-  conn: MyConnection;
-  byId: ReadonlyMap<string, WorkspaceSummary>;
-  workspaces: readonly WorkspaceSummary[];
-  policies: Readonly<Record<string, AgentPolicy>>;
-  policyOf: (workspaceId: string) => AgentPolicy;
-  capsOf: (workspaceId: string) => McpKeyScopes;
-  canManageIn: (workspaceId: string) => boolean;
-  busy: string | null;
-  editing: Editing | null;
-  adding: Adding | null;
-  onLevel: (ws: MyConnectionWorkspace, level: PickableLevel) => void;
-  onEditDraft: (draft: McpKeyScopes) => void;
-  onEditCancel: () => void;
-  onEditSave: () => void;
-  onRemove: (ws: MyConnectionWorkspace) => void;
-  onStartAdding: (ws: AddableWorkspace) => void;
-  onAddingChange: (next: Adding) => void;
-  onAddCancel: () => void;
-  onAddSave: () => void;
-  onDisconnect: () => void;
-  onPrivateChat: (on: boolean) => void;
-}) {
-  const privateId = useId();
-  const life = keyLifecycle({
-    createdAt: conn.createdAt,
-    lastUsedAt: conn.lastUsedAt,
-    expiresAt: conn.expiresAt,
-    oauthClientId: conn.clientId,
-  });
-  const expired = life.status === "expired";
-  const place = returnsTo(conn.clientScheme, conn.clientDomain);
-  const reached = new Set(conn.workspaces.map((w) => w.workspaceId));
-  const addable = addableWorkspaces(reached, workspaces, policies);
-  const anyBusy = busy !== null;
-  const readsChat = conn.workspaces.some((w) => toKeyScopes(w.scopes).chat !== "none");
-  const addingWs = adding ? byId.get(adding.workspaceId) : undefined;
-
-  return (
-    <li
-      aria-label={conn.name}
-      className="flex flex-col gap-3 rounded-md border border-border bg-muted/30 px-3 py-3"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <span
-            aria-hidden
-            className="grid size-6 shrink-0 place-items-center rounded-sm bg-muted text-xs font-semibold text-foreground"
-          >
-            {appInitial(conn.name)}
-          </span>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="truncate text-sm text-foreground">{conn.name}</p>
-            {place ? <p className="truncate text-xs text-muted-foreground">{place}</p> : null}
-            {isCheckedApp(conn.clientScheme, conn.clientDomain) ? null : (
-              <p className="text-xs text-muted-foreground">{UNCHECKED_APP_NOTE}</p>
-            )}
-            {life.expiryLine ? (
-              <p
-                className={`text-xs ${
-                  expired
-                    ? "text-destructive"
-                    : life.status === "expiring"
-                      ? "text-warning"
-                      : "text-muted-foreground"
-                }`}
-              >
-                {life.expiryLine}
-                {expired ? ". Connect it again from the app to change it." : ""}
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <IconButton
-          icon={Unplug}
-          label={`Disconnect ${conn.name}`}
-          tooltip="Disconnect"
-          onClick={onDisconnect}
-          disabled={anyBusy}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-        />
-      </div>
-
-      <div
-        role="list"
-        aria-label={`Workspaces ${conn.name} can use`}
-        className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-card"
-      >
-        {conn.workspaces.map((ws) => {
-          const policy = policyOf(ws.workspaceId);
-          const tag = `${conn.connectionId}:${ws.workspaceId}`;
-          const manage = canManageIn(ws.workspaceId);
-          const open = editing?.workspaceId === ws.workspaceId;
-          return (
-            <div role="listitem" key={ws.keyId} className="flex flex-col">
-              <WorkspaceRow
-                name={ws.workspaceName}
-                ws={byId.get(ws.workspaceId)}
-                line={
-                  policyLine(policy) ??
-                  (manage ? null : "Your role doesn't include API keys here")
-                }
-              >
-                <AgentLevelMenu
-                  value={open ? "custom" : connectionLevel(ws.scopes)}
-                  options={levelOptions(policy)}
-                  onChange={(level) => onLevel(ws, level)}
-                  label={`${conn.name}'s level in ${ws.workspaceName}`}
-                  disabled={expired || !manage || anyBusy}
-                />
-                <IconButton
-                  icon={X}
-                  label={`Remove ${ws.workspaceName} from ${conn.name}`}
-                  tooltip="Remove"
-                  onClick={() => onRemove(ws)}
-                  disabled={anyBusy}
-                />
-              </WorkspaceRow>
-              {open && editing ? (
-                <CustomRows
-                  label={`${conn.name}'s access in ${ws.workspaceName}`}
-                  value={editing.draft}
-                  stored={toKeyScopes(ws.scopes)}
-                  caps={capsOf(ws.workspaceId)}
-                  busy={busy === tag}
-                  saveLabel="Save"
-                  onChange={onEditDraft}
-                  onCancel={onEditCancel}
-                  onSave={onEditSave}
-                />
-              ) : null}
-            </div>
-          );
-        })}
-
-        {adding ? (
-          <div role="listitem" className="flex flex-col">
-            <WorkspaceRow
-              name={addingWs?.name ?? "A workspace"}
-              ws={addingWs}
-              line={policyLine(policyOf(adding.workspaceId))}
-            >
-              <AgentLevelMenu
-                value={adding.level}
-                options={levelOptions(policyOf(adding.workspaceId))}
-                onChange={(level) =>
-                  onAddingChange({
-                    ...adding,
-                    level,
-                    draft:
-                      level === "custom"
-                        ? adding.draft
-                        : levelScopes(level, capsOf(adding.workspaceId)),
-                  })
-                }
-                label={`${conn.name}'s level in ${addingWs?.name ?? "the new workspace"}`}
-                disabled={anyBusy}
-              />
-              {adding.level === "custom" ? null : (
-                <>
-                  <Button type="button" variant="ghost" size="sm" onClick={onAddCancel}>
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={onAddSave}
-                    disabled={anyBusy || !grantsAnyAccess(adding.draft)}
-                  >
-                    {busy === `${conn.connectionId}:${adding.workspaceId}` ? "Adding…" : "Add"}
-                  </Button>
-                </>
-              )}
-            </WorkspaceRow>
-            {adding.level === "custom" ? (
-              <CustomRows
-                label={`${conn.name}'s access in ${addingWs?.name ?? "the new workspace"}`}
-                value={adding.draft}
-                stored={toKeyScopes({})}
-                caps={capsOf(adding.workspaceId)}
-                busy={busy === `${conn.connectionId}:${adding.workspaceId}`}
-                saveLabel="Add"
-                onChange={(draft) => onAddingChange({ ...adding, draft })}
-                onCancel={onAddCancel}
-                onSave={onAddSave}
-              />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {!expired && addable.length > 0 ? (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild disabled={anyBusy}>
-            <Button type="button" variant="ghost" size="sm" className="self-start">
-              <Plus aria-hidden />
-              {ADD_WORKSPACE_LABEL}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {addable.map((ws) => {
-              const hint = ws.blocked ?? (ws.viewOnly ? policyLine("view_only") : null);
-              return (
-                <DropdownMenuItem
-                  key={ws.id}
-                  disabled={ws.blocked !== null}
-                  onSelect={() => onStartAdding(ws)}
-                  className="flex flex-col items-start gap-0"
-                >
-                  <span>{ws.name}</span>
-                  {hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-
-      {readsChat || conn.includePrivateChat ? (
-        <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <Label htmlFor={privateId} className="text-sm text-foreground">
-              Include private channels I&apos;m in
-            </Label>
-            <span id={`${privateId}-hint`} className="text-xs text-muted-foreground">
-              Off: it reads public channels only. Direct messages stay out of reach of every app.
-            </span>
-          </div>
-          <Switch
-            id={privateId}
-            aria-describedby={`${privateId}-hint`}
-            checked={conn.includePrivateChat}
-            disabled={anyBusy || expired}
-            onCheckedChange={(on) => onPrivateChat(on === true)}
-          />
-        </div>
-      ) : null}
-    </li>
   );
 }

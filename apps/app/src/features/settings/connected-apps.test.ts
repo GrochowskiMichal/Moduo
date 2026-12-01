@@ -12,6 +12,7 @@ import {
   connectionLevel,
   disconnectAllCopy,
   levelScopes,
+  levelWithin,
   lowerScopes,
   policyCaps,
   policyLine,
@@ -37,6 +38,16 @@ describe("levels", () => {
     expect(connectionLevel({ tasks: "view", notes: "view" })).toBe("view");
     expect(connectionLevel({ tasks: "edit", notes: "view" })).toBe("custom");
     expect(connectionLevel({})).toBe("none");
+  });
+
+  it("reads my own workspace's level within my access, as the consent screen does", () => {
+    const editor = keyScopeCaps({ role: "editor", perms: ["tasks.edit", "notes.view"] });
+    // Can edit for this editor: Tasks, Email and Links at Edit, Notes at View.
+    expect(levelWithin(levelScopes("edit", editor), editor, "allowed")).toBe("edit");
+    expect(levelWithin(levelScopes("view", editor), editor, "allowed")).toBe("view");
+    expect(levelWithin({ tasks: "edit" }, editor, "allowed")).toBe("custom");
+    expect(levelWithin(ALL_EDIT, editor, "view_only")).toBe("view");
+    expect(levelWithin({}, editor, "allowed")).toBe("none");
   });
 
   it("Can edit and Can view never pass the person's access", () => {
@@ -98,7 +109,9 @@ describe("K6", () => {
   });
 
   it("speaks round-4's copy table", () => {
-    expect(agentsLead("Becker Studio")).toBe("Apps like Claude that people connect to Becker Studio.");
+    expect(agentsLead("Becker Studio")).toBe(
+      "Apps like Claude that people connect to Becker Studio.",
+    );
     expect(AGENT_POLICY_TILES.map((t) => [t.title, t.line])).toEqual([
       ["Allowed", "Up to what each person can do"],
       ["View only", "Agents can read, not change"],

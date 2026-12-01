@@ -34,7 +34,12 @@ export function AgentLevelMenu({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <Button type="button" variant="outline" size="sm" aria-label={`${label}: ${LEVEL_LABELS[value]}`}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`${label}: ${LEVEL_LABELS[value]}`}
+        >
           {LEVEL_LABELS[value]}
           <ChevronDown aria-hidden className="size-icon-sm text-muted-foreground" />
         </Button>

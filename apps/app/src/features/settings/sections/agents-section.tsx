@@ -220,57 +220,15 @@ function AgentsCard() {
           ))}
         </RadioGroup>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">{CONNECTED_NOW_LABEL}</span>
-          {connections === undefined ? (
-            loadFailed ? null : <p className="text-xs text-muted-foreground">Loading…</p>
-          ) : connections === null ? (
-            <p className="text-xs text-muted-foreground">
-              The list of connected agents isn&apos;t available on this server yet.
-            </p>
-          ) : connections.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{CONNECTED_NOW_EMPTY}</p>
-          ) : (
-            <ul
-              aria-label={CONNECTED_NOW_LABEL}
-              className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border"
-            >
-              {connections.map((conn) => (
-                <li key={conn.keyId} className="flex h-12 items-center gap-2.5 pr-2 pl-3">
-                  <span
-                    aria-hidden
-                    className="grid size-6 shrink-0 place-items-center rounded-sm bg-muted text-xs font-semibold text-foreground"
-                  >
-                    {appInitial(conn.name)}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm text-foreground">{conn.name}</span>
-                    <span className="truncate text-xs text-subtle-foreground">
-                      {connectedByLine(conn.connectedBy.name)}
-                    </span>
-                  </span>
-                  <AgentLevelMenu
-                    value={connectionLevel(conn.scopes)}
-                    options={levelOptions(conn)}
-                    onChange={(level) => void changeLevel(conn, level)}
-                    label={`${conn.name}'s level, connected by ${conn.connectedBy.name ?? "a former member"}`}
-                    disabled={!canChangeLevels || busyKey === conn.keyId}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Remove ${conn.name}, connected by ${conn.connectedBy.name ?? "a former member"}`}
-                    onClick={() => setRemoveTarget(conn)}
-                    disabled={busyKey === conn.keyId}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <ConnectedNow
+          connections={connections}
+          loadFailed={loadFailed}
+          busyKey={busyKey}
+          canChangeLevels={canChangeLevels}
+          levelOptions={levelOptions}
+          onLevel={(conn, level) => void changeLevel(conn, level)}
+          onRemove={setRemoveTarget}
+        />
       </div>
 
       <p className="text-xs text-subtle-foreground">{AGENTS_PAUSE_NOTE}</p>
@@ -300,5 +258,81 @@ function AgentsCard() {
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+/** K6's "Connected now": each app connection here, who connected it, its level and Remove. */
+function ConnectedNow({
+  connections,
+  loadFailed,
+  busyKey,
+  canChangeLevels,
+  levelOptions,
+  onLevel,
+  onRemove,
+}: {
+  /** undefined: loading; null: this server has no list yet. */
+  connections: WorkspaceAgentConnection[] | null | undefined;
+  loadFailed: boolean;
+  busyKey: string | null;
+  canChangeLevels: boolean;
+  levelOptions: (conn: WorkspaceAgentConnection) => LevelOption[];
+  onLevel: (conn: WorkspaceAgentConnection, level: PickableLevel) => void;
+  onRemove: (conn: WorkspaceAgentConnection) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{CONNECTED_NOW_LABEL}</span>
+      {connections === undefined ? (
+        loadFailed ? null : (
+          <p className="text-xs text-muted-foreground">Loading…</p>
+        )
+      ) : connections === null ? (
+        <p className="text-xs text-muted-foreground">
+          The list of connected agents isn&apos;t available on this server yet.
+        </p>
+      ) : connections.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{CONNECTED_NOW_EMPTY}</p>
+      ) : (
+        <ul
+          aria-label={CONNECTED_NOW_LABEL}
+          className="flex flex-col divide-y divide-border overflow-hidden rounded-md border border-border"
+        >
+          {connections.map((conn) => (
+            <li key={conn.keyId} className="flex h-12 items-center gap-2.5 pr-2 pl-3">
+              <span
+                aria-hidden
+                className="grid size-6 shrink-0 place-items-center rounded-sm bg-muted text-xs font-semibold text-foreground"
+              >
+                {appInitial(conn.name)}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm text-foreground">{conn.name}</span>
+                <span className="truncate text-xs text-subtle-foreground">
+                  {connectedByLine(conn.connectedBy.name)}
+                </span>
+              </span>
+              <AgentLevelMenu
+                value={connectionLevel(conn.scopes)}
+                options={levelOptions(conn)}
+                onChange={(level) => onLevel(conn, level)}
+                label={`${conn.name}'s level, connected by ${conn.connectedBy.name ?? "a former member"}`}
+                disabled={!canChangeLevels || busyKey === conn.keyId}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Remove ${conn.name}, connected by ${conn.connectedBy.name ?? "a former member"}`}
+                onClick={() => onRemove(conn)}
+                disabled={busyKey === conn.keyId}
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
