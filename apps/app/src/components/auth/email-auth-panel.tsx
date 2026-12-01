@@ -169,16 +169,20 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     else if (flow === "waitlisted") joinedRef.current?.focus();
   }, [cloudAuth, flow]);
 
-  // The code step: back to the first slot after a wrong code (C4) or a failed
-  // check; on "Send a new code" once the code has expired (C5).
+  // The code step: the field lets go while it's off (C3, C5), so no slot keeps
+  // its focus edge; back to the first slot after a wrong code (C4) or a failed
+  // check; on "Send a new code" once the code has expired and it can go (C5).
+  const resendReady = resendSecondsLeft === 0;
   useEffect(() => {
     if (flow !== "otp_sent") return;
-    if (codeState === "wrong" || codeState === "failed") {
-      document.getElementById(codeInputId)?.focus();
-    } else if (codeState === "expired") {
-      resendRef.current?.focus();
+    const field = document.getElementById(codeInputId);
+    if (codeState === "checking" || codeState === "expired") {
+      if (field && document.activeElement === field) field.blur();
+      if (codeState === "expired" && resendReady) resendRef.current?.focus();
+    } else if (codeState === "wrong" || codeState === "failed") {
+      field?.focus();
     }
-  }, [flow, codeState, codeInputId]);
+  }, [flow, codeState, codeInputId, resendReady]);
 
   const mailButton = useMailButton(otpEmail.trim().toLowerCase());
 
