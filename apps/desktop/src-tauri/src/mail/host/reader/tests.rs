@@ -54,6 +54,7 @@ pub(super) fn msg(ext: &str, mailbox: &str, thread: &str, from: &str, date: i64)
         subject: format!("S {ext}"),
         snippet: String::new(),
         date_ms: date,
+        internal_date_ms: Some(date),
         flags: 0,
         size: 10,
         list_unsubscribe: Some("<https://u.test/x>".into()),

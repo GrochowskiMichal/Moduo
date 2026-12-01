@@ -3,7 +3,7 @@
  * its own: its tools are listed and served only to a key whose workspace has
  * ANW switched on (KeyContext.features, loaded in liveKey). ANW-7 adds
  * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-11 anw_ask and
- * anw_question, ANW-13 anw_capsule;
+ * anw_question, ANW-13 anw_capsule, ANW-15 anw_wakes_pending;
  * later blocks add the rest.
  *
  * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
@@ -195,16 +195,19 @@ export const anwConnectorModule: ConnectorModule = {
       // D.I.'s task writes become proposals by themselves; this one says why.
       name: "anw_propose",
       description:
-        "Propose a task change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the task, the reason and each field before → after; someone who can edit the task approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}. Read the outcome with anw_proposal_status.",
+        "Propose a task or calendar change for a person to approve, with your reason. It posts a PROPOSE message in the D.I. channel that @mentions your person and shows the item, the reason and each field before → after (an item not everyone there can see is named only to those who can); someone who can edit the task (for an event: your person, whose calendar it is) approves or rejects it by replying, and any other reply is feedback for you. `op` is the change; `args` are its arguments: tasks_op_create_with {p_task: {title, bucket_id, …}, p_with?}, tasks_op_update_with {p_task_id, p_patch, p_with?}, tasks_op_set_status {p_task_id, p_status}, tasks_op_reschedule {p_task_id, p_scheduled_at}, tasks_op_assign {p_task_id, p_assignee_id}, calendar_op_event_create {p_title, p_starts_at, p_ends_at, p_all_day?, p_rrule?, p_description?, p_location?, p_attendees?, p_conference_url?, p_is_private?, p_calendar_id?}, calendar_op_event_update {p_event_id, p_patch: {title?, startsAt?, endsAt?, allDay?, rrule?, description?, location?, attendees?, conferenceUrl?, isPrivate?, calendarId?}}, calendar_op_event_delete {p_event_id}, calendar_op_event_occurrence_update {p_series_id, p_original_start, p_patch} and calendar_op_event_occurrence_delete {p_series_id, p_original_start} for one occurrence of a repeat. Proposed new and moved events show on your person's calendar as dashed blocks until decided. Read the outcome with anw_proposal_status.",
       access: "edit",
       hints: { destructive: false, idempotent: false },
-      // anw_op_propose refuses a key without Tasks: Edit (its own scope, before
-      // the mandate caps it): a person applies the change, the key must be able to.
-      // It posts in the D.I. channel as the key: Chat: Edit, which the Chat
-      // mandate doesn't cap there (registry DI_ROOM_TOOLS).
-      keyNeeds: [
+      // anw_op_propose refuses a key without Edit for the change's module
+      // (Tasks or Calendar; its own scope, before the mandate caps it): a person
+      // applies the change, the key must be able to; a Pencil mandate there
+      // lists it (registry DI_PROPOSE_TOOLS). It posts in the D.I. channel as
+      // the key: Chat: Edit, which the Chat mandate doesn't cap there
+      // (registry DI_ROOM_TOOLS).
+      keyNeeds: [{ module: "chat", access: "edit" }],
+      keyNeedsAny: [
         { module: "tasks", access: "edit" },
-        { module: "chat", access: "edit" },
+        { module: "calendar", access: "edit" },
       ],
       inputSchema: {
         type: "object",
@@ -237,8 +240,12 @@ export const anwConnectorModule: ConnectorModule = {
         "A proposal's state (pending, approved, rejected, stale, cancelled or failed), who decided and when, why it wasn't applied (error), what it made (result), and replies that were feedback for you (each with its message id: read them with chat_read).",
       access: "view",
       hints: "read",
-      // anw_proposal answers only when the key's Tasks permission isn't none.
-      keyNeeds: [{ module: "tasks", access: "view" }],
+      // anw_proposal answers only when the key's Tasks (a task's) or Calendar
+      // (an event's) permission isn't none.
+      keyNeedsAny: [
+        { module: "tasks", access: "view" },
+        { module: "calendar", access: "view" },
+      ],
       inputSchema: {
         type: "object",
         properties: { proposal_id: { type: "string", description: "The proposal's id (from anw_propose or a task write)." } },
@@ -315,6 +322,22 @@ export const anwConnectorModule: ConnectorModule = {
         const { data, error } = await ctx.db.rpc("anw_question", { p_workspace_id: ctx.key.workspaceId, p_id: id });
         if (error) throw new Error(error.message);
         return { question: questionOut(data as Row, ctx.key.scopes) };
+      },
+    },
+    {
+      // ANW-15 (decision 21, AC21): what woke the D.I. The server checks only
+      // the switch and that the key is a D.I.'s, so no module scope.
+      name: "anw_wakes_pending",
+      description:
+        "What is waiting for your D.I., oldest first: one wake per thread, each with why (mention, request, feedback, answer), the thread's chain_id (thread_root_id, read it with chat_read), the newest message and every message that joined it, who asked each and under which rule (instruction: your person; answer, propose or act: someone else's request under your Requests from others), and not_before when the hourly limit holds it back. Only a D.I.'s key reads its wakes. A run working on one wake sends its id as the x-moduo-wake-id header on every request to Moduo (a runner's claimed wakes count when it names none). While that wake holds someone else's request, your reads show only items they can see too and no mail; below May act you change nothing but chat (reply, ask, propose); under May act your changes are recorded as asked by them.",
+      access: "view",
+      hints: "read",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      handler: async (_args, ctx: ToolContext) => {
+        // The server's words, without a round trip for a key that can't have wakes.
+        if (!ctx.key.di) throw new Error("Only a D.I.'s key reads its wakes.");
+        const data = await rpc(ctx, "anw_wakes_pending", {});
+        return { wakes: Array.isArray(data) ? data : [] };
       },
     },
   ],

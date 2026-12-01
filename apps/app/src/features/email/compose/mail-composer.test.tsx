@@ -354,7 +354,7 @@ describe("OutboxView (AC22)", () => {
     draftId: "d",
     subject: "Hi",
     to: ["x@y.com"],
-    state: "pending",
+    state: "pending" as const,
     attempts: 0,
     lastError: null,
     notBeforeMs: 5000,
@@ -367,6 +367,24 @@ describe("OutboxView (AC22)", () => {
     const ui = render(<OutboxView items={[item]} nowMs={1000} onEdit={(id) => edited.push(id)} />);
     fireEvent.click(ui.getByText("Edit"));
     expect(edited).toEqual(["o"]);
+  });
+  it("an unconfirmed send offers Resend and Discard, never Edit", () => {
+    const unconfirmed = { ...item, state: "unconfirmed" as const };
+    expect(outboxLabel(unconfirmed, 9000)).toBe("Not confirmed · check Sent before resending");
+    const calls: string[] = [];
+    const ui = render(
+      <OutboxView
+        items={[unconfirmed]}
+        nowMs={1000}
+        onEdit={(id) => calls.push(`edit:${id}`)}
+        onResend={(id) => calls.push(`resend:${id}`)}
+        onDiscard={(id) => calls.push(`discard:${id}`)}
+      />,
+    );
+    expect(ui.queryByText("Edit")).toBeNull();
+    fireEvent.click(ui.getByText("Resend"));
+    fireEvent.click(ui.getByText("Discard"));
+    expect(calls).toEqual(["resend:o", "discard:o"]);
   });
 });
 

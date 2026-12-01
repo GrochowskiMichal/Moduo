@@ -3,9 +3,12 @@
 //!
 //! - Messages and attachments are addressed by (thread, ext id) and
 //!   (thread, attachment id), so a webview id never reaches another thread.
-//! - Follow-ups live in `kv` `followup:<thread>` = `{dueMs, armedAtMs}`; a due
-//!   one shows until a counterpart (any address that is not one of the user's
-//!   accounts) writes after it was armed, which also clears it.
+//! - Follow-ups live in `kv` `followup:<thread>` = `{dueMs, armedAtMs, baseline}`
+//!   (older builds wrote no `baseline`; it reads as empty). A due one shows until
+//!   a reply comes, which also clears it. A reply is a message that is incoming
+//!   (in no Sent or Drafts folder), not from one of the user's accounts, reached
+//!   the server after arming (`internal_date_ms`, never the sender's Date
+//!   header) and is not in `baseline`, the ext ids the thread held when armed.
 //! - The Screener's hold is `kv` `screened:<thread>`, set at ingest; a thread
 //!   shows in New senders while held and still in an inbox.
 //! - Outbox rows are synthesized from `outbox` + `drafts` (pending and in-flight
@@ -15,7 +18,7 @@ use chrono::{NaiveDate, NaiveDateTime, TimeZone};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::mail::contracts::{ClassifyStage, TabKind};
+use crate::mail::contracts::{ClassifyStage, MailboxRole, TabKind};
 use crate::mail::invite::Invite;
 use crate::mail::send::DraftDoc;
 use crate::mail::store::query::{best_row, images_allow_key, json_col, RowFlags};
@@ -27,11 +30,14 @@ const FOLLOWUP: &str = "followup:";
 const SCREENED: &str = "screened:";
 const VIEW_CAP: usize = 500;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FollowUp {
     pub due_ms: i64,
     pub armed_at_ms: i64,
+    /// Ext ids of the thread's messages when it was armed: none of them is a reply.
+    #[serde(default)]
+    pub baseline: Vec<String>,
 }
 
 /// Why a thread sits in its tab (`MailExplain`, specs/mail-v3.md decision 3).
@@ -183,14 +189,22 @@ impl Store {
     pub fn set_follow_up(&self, thread_id: &str, due_ms: Option<i64>, now: i64) -> StoreResult<()> {
         let key = format!("{FOLLOWUP}{thread_id}");
         match due_ms {
-            Some(due) => self.kv_set(
-                &key,
-                &serde_json::to_string(&FollowUp {
-                    due_ms: due,
-                    armed_at_ms: now,
-                })
-                .expect("serializable"),
-            ),
+            Some(due) => {
+                let baseline = self
+                    .r()
+                    .prepare_cached("SELECT ext_id FROM messages WHERE thread_id = ?1 ORDER BY id")?
+                    .query_map([thread_id], |r| r.get(0))?
+                    .collect::<Result<Vec<String>, _>>()?;
+                self.kv_set(
+                    &key,
+                    &serde_json::to_string(&FollowUp {
+                        due_ms: due,
+                        armed_at_ms: now,
+                        baseline,
+                    })
+                    .expect("serializable"),
+                )
+            }
             None => self.kv_delete(&key),
         }
     }
@@ -201,13 +215,29 @@ impl Store {
             .and_then(|v| serde_json::from_str(&v).ok()))
     }
 
-    fn counterpart_replied(&self, thread_id: &str, since_ms: i64) -> StoreResult<bool> {
-        Ok(self.r().prepare_cached(
-            "SELECT EXISTS(SELECT 1 FROM messages m WHERE m.thread_id = ?1 AND m.date_ms > ?2
+    /// A reply that arrived since `f` was armed (the rule is in the module doc).
+    /// A message with no known arrival time never counts.
+    fn counterpart_replied(&self, thread_id: &str, f: &FollowUp) -> StoreResult<bool> {
+        let conn = self.r();
+        let mut s = conn.prepare_cached(
+            "SELECT m.ext_id FROM messages m WHERE m.thread_id = ?1 AND m.internal_date_ms > ?2
                AND (m.flags & 16) = 0 AND m.from_email != ''
-               AND lower(m.from_email) NOT IN (SELECT lower(address) FROM accounts))",
-        )?
-        .query_row(params![thread_id, since_ms], |r| r.get(0))?)
+               AND lower(m.from_email) NOT IN (SELECT lower(address) FROM accounts)
+               AND NOT EXISTS (SELECT 1 FROM message_mailboxes mm JOIN mailboxes b ON b.id = mm.mailbox_id
+                               WHERE mm.message_id = m.id AND b.role IN (?3, ?4))",
+        )?;
+        let ext_ids = s
+            .query_map(
+                params![
+                    thread_id,
+                    f.armed_at_ms,
+                    MailboxRole::Sent.as_str(),
+                    MailboxRole::Drafts.as_str()
+                ],
+                |r| r.get::<_, String>(0),
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ext_ids.iter().any(|e| !f.baseline.contains(e)))
     }
 
     /// Due follow-ups with no counterpart reply, newest first. A reply clears
@@ -222,7 +252,7 @@ impl Store {
             let Ok(f) = serde_json::from_str::<FollowUp>(&raw) else {
                 continue;
             };
-            if self.counterpart_replied(&thread_id, f.armed_at_ms)? {
+            if self.counterpart_replied(&thread_id, &f)? {
                 self.kv_delete(&format!("{FOLLOWUP}{thread_id}"))?;
                 continue;
             }
@@ -274,13 +304,13 @@ impl Store {
 
     // ---- Outbox ----
 
-    /// Pending and in-flight sends as list rows (the send's id when it has no thread).
+    /// Queued, in-flight and unconfirmed sends as list rows (the send's id when it has no thread).
     pub fn outbox_rows(&self) -> StoreResult<Vec<ThreadRow>> {
         let conn = self.r();
         let mut s = conn.prepare_cached(
             "SELECT o.id, o.account_id, o.created_at_ms, d.thread_id, d.json, o.state
              FROM outbox o LEFT JOIN drafts d ON d.id = o.draft_id
-             WHERE o.state IN ('pending', 'in_flight')
+             WHERE o.state IN ('pending', 'in_flight', 'unconfirmed')
              ORDER BY o.created_at_ms DESC, o.id DESC",
         )?;
         let rows = s
@@ -650,3 +680,9 @@ mod tests;
 // Run: cargo test --lib unreadable_followup
 #[cfg(test)]
 mod unreadable_followup;
+
+// Follow-up replies are judged by server arrival time and the baseline taken
+// when armed, never by the sender's Date header (macro-followup-baseline).
+// Run: cargo test --lib followup_baseline
+#[cfg(test)]
+mod followup_baseline;

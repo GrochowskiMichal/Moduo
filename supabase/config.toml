@@ -468,6 +468,12 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+# ANW-18: called by the anw-cloud-wake cron (x-anw-wake-secret) and by Settings,
+# whose JWT the handler verifies itself (verifiedPerson).
+[functions.anw-wake]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.email-worker]
 verify_jwt = false
 import_map = "./functions/deno.json"

@@ -392,3 +392,40 @@ BEGIN
   v := test.value_as('Z', format($q$SELECT public.anw_question(%L, %L)::text$q$, test.id('W'), test.ref('Q1')));
   PERFORM test.ok(v LIKE '%Not a member of this workspace.%', pfx || 'a non-member is told only that', v);
 END $$;
+
+-- ── Room gates: a D.I. asks only where its person may post ─────────────────
+-- (anw-room-post-gates) anw_op_ask ran chat__key_actor and the post cap only,
+-- not chat_op_agent_post's channel gates: removal and an archived room.
+DO $$
+DECLARE
+  v text;
+  n_before integer;
+  pfx constant text := 'room gates: ';
+BEGIN
+  SELECT count(*) INTO n_before FROM public.anw_questions WHERE workspace_id = test.id('W');
+  -- A manager removed M from the D.I. channel: M's D.I. can't ask there.
+  UPDATE public.chat_members SET left_at = now(), removed_at = now(), removed_by = test.id('O')
+   WHERE channel_id = test.room() AND user_id = test.id('M');
+  v := test.ask('KM', 'Still asking after removal?', test.id('N'));
+  PERFORM test.ok(v = '42501 You were removed from this conversation.',
+    pfx || 'a D.I. whose person was removed from the D.I. channel can''t ask', v);
+  UPDATE public.chat_members SET left_at = NULL, removed_at = NULL, removed_by = NULL
+   WHERE channel_id = test.room() AND user_id = test.id('M');
+
+  -- An archived D.I. channel (from before its guard) takes no questions.
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.chat_channels SET archived_at = now() WHERE id = test.room();
+  PERFORM set_config('session_replication_role', 'origin', true);
+  v := test.ask('KM', 'Asking in an archived room?', test.id('N'));
+  PERFORM test.ok(v = '42501 This channel is archived.', pfx || 'an archived D.I. channel refuses a question', v);
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.chat_channels SET archived_at = NULL WHERE id = test.room();
+  PERFORM set_config('session_replication_role', 'origin', true);
+
+  PERFORM test.ok((SELECT count(*) FROM public.anw_questions WHERE workspace_id = test.id('W')) = n_before,
+    pfx || 'a refused question stores nothing');
+  PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.chat__agent_post_gate(uuid, uuid, boolean)', 'EXECUTE')
+                  AND NOT has_function_privilege('anon', 'public.chat__agent_post_gate(uuid, uuid, boolean)', 'EXECUTE')
+                  AND has_function_privilege('service_role', 'public.chat__agent_post_gate(uuid, uuid, boolean)', 'EXECUTE'),
+    pfx || 'the gate helper is the server''s alone');
+END $$;

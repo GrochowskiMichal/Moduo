@@ -1,5 +1,7 @@
 // The send notes in the reader (specs/mail-v3.md §8, AC11): a reply waiting in
-// the Outbox reads "Waiting for connection" (or "Sending…") with Edit; a draft
+// the Outbox reads "Waiting for connection" (or "Sending…") with Edit; one the
+// server may already have reads "Not confirmed" and points to Outbox, where
+// Resend and Discard live (macro-unconfirmed-send); a draft
 // of this thread whose send failed reads "Not sent · {cause}" with Retry (or "Remove
 // {file} and send" for a size limit) and Edit, which reopens it in the composer.
 
@@ -14,6 +16,7 @@ import { sendFailure } from "../compose/send-failure";
 
 export type SendNoteState =
   | { kind: "outbox"; outboxId: string | null }
+  | { kind: "unconfirmed" }
   | { kind: "failed"; reason: string; draft: MailDraftRow };
 
 export type SendNotePort = Pick<MailComposeEngine, "listDrafts" | "listOutbox">;
@@ -24,6 +27,7 @@ async function readSendNote(port: SendNotePort, row: MailThreadRow): Promise<Sen
   const failed = drafts.find((d) => d.doc.lastError);
   if (failed) return { kind: "failed", reason: failed.doc.lastError!, draft: failed };
   if (!row.outboxState) return null;
+  if (row.outboxState === "unconfirmed") return { kind: "unconfirmed" };
   const queued = new Set(drafts.filter((d) => d.queued).map((d) => d.id));
   const item = (await port.listOutbox(row.accountId)).find(
     (o) => o.draftId !== null && queued.has(o.draftId),
@@ -56,6 +60,7 @@ export function useSendNote(
   if (!row) return null;
   if (got?.key === key) return got.note;
   // Until the port answers, the row's own flag already says it is queued.
+  if (row.outboxState === "unconfirmed") return { kind: "unconfirmed" };
   return row.outboxState ? { kind: "outbox", outboxId: null } : null;
 }
 
@@ -109,6 +114,22 @@ export function SendNote({
             Edit
           </Button>
         ) : null}
+      </div>
+    );
+  }
+  if (note.kind === "unconfirmed") {
+    return (
+      <div
+        role="status"
+        className="mx-4 mb-2 flex items-start gap-2 rounded-md bg-tag-chip-surface p-2 text-sm"
+      >
+        <AlertTriangle aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-warning" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <b className="font-medium text-foreground">Not confirmed</b>
+          <small className="text-xs text-muted-foreground">
+            It may already have gone out. Check Sent, then Resend or Discard it in Outbox.
+          </small>
+        </div>
       </div>
     );
   }
