@@ -108,7 +108,10 @@ fn snapshot() -> Arc<Snapshot> {
         buckets: Arc::new(vec![
             bucket("inbox", "Inbox", None),
             bucket("loose", "Loose", None),
-            bucket("web", "Website", Some("a1")),
+            Bucket {
+                position: "a-web".into(),
+                ..bucket("web", "Website", Some("a1"))
+            },
             bucket("mobile", "Mobile app", Some("a1")),
             bucket("side", "Side project", Some("a2")),
         ]),
@@ -144,7 +147,7 @@ struct Host {
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().w(px(256.)).h(px(1400.)).child(self.rail.clone())
+        div().w(px(256.)).h(px(1000.)).child(self.rail.clone())
     }
 }
 
