@@ -446,6 +446,18 @@ export const TOOL_ARG_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>
     entity_id: nonempty,
     budget_tokens: z.coerce.number().min(1).max(1_000_000).optional(),
   }),
+
+  // ANW-11: a D.I.'s questions. The server checks whom, the options and the item.
+  anw_ask: z.object({
+    question: nonempty,
+    addressed_to: nonempty.optional(),
+    options: z.array(z.string()).min(2).max(4).optional(),
+    default_option: z.coerce.number().int().min(1).max(4).optional(),
+    due_at: nonempty.optional(),
+    entity_type: nonempty.optional(),
+    entity_id: nonempty.optional(),
+  }),
+  anw_question: z.object({ question_id: nonempty }),
 };
 
 export function parseToolArgs(

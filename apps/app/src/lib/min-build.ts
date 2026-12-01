@@ -103,6 +103,9 @@ export function useMinBuild(): MinBuildState {
 export const READ_RPCS: ReadonlySet<string> = new Set([
   // ANW-2: the workspace's D.I.s (Settings → Delegated identity).
   "anw_dis",
+  // ANW-9: an item's pending proposals and one proposal's before → after (the task panel's line).
+  "anw_item_proposals",
+  "anw_proposal",
   // ANW-1: whether the workspace has ANW on.
   "anw_workspace_enabled",
   // AT-3: Settings → Storage's largest-files list.

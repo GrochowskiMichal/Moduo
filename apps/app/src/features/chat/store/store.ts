@@ -352,6 +352,7 @@ export class ChatStore {
 
   private listeners = new Set<() => void>();
   private catchupListeners = new Set<() => void>();
+  private messageListeners = new Set<(row: ChatMessage | null) => void>();
   private snap: ChatSnapshot | null = null;
   private windowCache = new Map<string, ChatWindow>();
   private chainCache = new Map<string, ChatChain>();
@@ -383,6 +384,18 @@ export class ChatStore {
     this.catchupListeners.add(fn);
     return () => {
       this.catchupListeners.delete(fn);
+    };
+  }
+
+  /**
+   * Every message row the live feed delivers, whether or not a window holds it
+   * (null: the feed rejoined and may have missed some). ANW-9: an item's line to
+   * its approval message re-reads when one of its proposal messages moves.
+   */
+  onLiveMessage(fn: (row: ChatMessage | null) => void): () => void {
+    this.messageListeners.add(fn);
+    return () => {
+      this.messageListeners.delete(fn);
     };
   }
 
@@ -674,6 +687,7 @@ export class ChatStore {
     if (this.markTimer) clearTimeout(this.markTimer);
     this.listeners.clear();
     this.catchupListeners.clear();
+    this.messageListeners.clear();
   }
 
   private async boot(): Promise<void> {
@@ -1530,6 +1544,7 @@ export class ChatStore {
         const changed = this.landRow(row);
         const counted = isNew && this.countArrival(row);
         if (changed || counted) this.notify();
+        for (const fn of this.messageListeners) fn(row);
         return;
       }
       case "message-gone": {
@@ -1588,6 +1603,7 @@ export class ChatStore {
         for (const fn of this.catchupListeners) fn();
         return;
       case "joined":
+        for (const fn of this.messageListeners) fn(null);
         if (this.joinTimer) clearTimeout(this.joinTimer);
         this.joinTimer = setTimeout(() => {
           this.joinTimer = null;

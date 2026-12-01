@@ -1249,10 +1249,10 @@ export function normalizeAnwProposalState(input: unknown): AnwProposalState {
 
 /**
  * What a D.I. channel message carries for a reply to decide (ANW-8, decision
- * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11 adds
- * `question`.
+ * 14; chat_messages.anw_ref_type CHECK in 20261201050000). ANW-11's
+ * 20261201060000 widens it to `question`.
  */
-export const ANW_REF_TYPES = ["proposal"] as const;
+export const ANW_REF_TYPES = ["proposal", "question"] as const;
 export type AnwRefType = (typeof ANW_REF_TYPES)[number];
 export const anwRefTypeSchema = z.enum(ANW_REF_TYPES);
 export function isAnwRefType(value: unknown): value is AnwRefType {
@@ -1264,6 +1264,26 @@ export function parseAnwRefType(input: unknown): SafeParseResult<AnwRefType> {
 /** Lax read: an unknown ref draws as a plain message. */
 export function normalizeAnwRefType(input: unknown): AnwRefType | null {
   return isAnwRefType(input) ? input : null;
+}
+
+/**
+ * A D.I.'s question's state (ANW-11, decision 13, anw_questions.state CHECK in
+ * 20261201060000): open until the addressed person's first reply answers it;
+ * past its due time it takes its default (`defaulted`) or `expired`;
+ * `cancelled` when its D.I. is revoked (ANW-14).
+ */
+export const ANW_QUESTION_STATES = ["open", "answered", "defaulted", "expired", "cancelled"] as const;
+export type AnwQuestionState = (typeof ANW_QUESTION_STATES)[number];
+export const anwQuestionStateSchema = z.enum(ANW_QUESTION_STATES);
+export function parseAnwQuestionState(input: unknown): SafeParseResult<AnwQuestionState> {
+  return parseOrError(anwQuestionStateSchema, input);
+}
+/** Lax read: an unknown state reads as still open. */
+export function normalizeAnwQuestionState(input: unknown): AnwQuestionState {
+  return isAnwQuestionState(input) ? input : "open";
+}
+export function isAnwQuestionState(value: unknown): value is AnwQuestionState {
+  return typeof value === "string" && (ANW_QUESTION_STATES as readonly string[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------

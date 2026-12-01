@@ -804,6 +804,7 @@ export function CalendarPageView({
           canEdit={calendar.canEdit}
           writable={isWritable(popoverEvent)}
           sourceLabel={sourceLabelFor(popoverEvent.sourceAccountId)}
+          runtime={runtime}
           onOpenDetail={() => {
             setEventPopover(null);
             openDetail({ type: "event", id: popoverEvent.id });

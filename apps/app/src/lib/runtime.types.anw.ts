@@ -1,4 +1,8 @@
 import type {
+  AnwLeaseEntityType,
+  AnwProposalState,
+  AnwQuestionState,
+  AnwTopicType,
   DiMandateLevel,
   DiRequestPolicy,
   DiState,
@@ -25,6 +29,71 @@ export type DelegatedIdentity = {
   revokedAt: string | null;
 };
 
+/**
+ * A pending proposal on one item (ANW-9, `anw_item_proposals`): the item's
+ * line opens its message in the D.I. channel.
+ */
+export type ItemProposal = {
+  id: string;
+  diId: string;
+  /** "D.I. <first name>". */
+  diName: string;
+  messageId: string;
+  channelId: string;
+  createdAt: string;
+};
+
+/**
+ * One proposal as its reader may see it (ANW-9, `anw_proposal`: only for
+ * whoever can see its item): the item's line shows before → after from it.
+ */
+export type AnwProposal = {
+  id: string;
+  opName: string;
+  entityType: string;
+  /** Null for a proposed new task. */
+  entityId: string | null;
+  state: AnwProposalState;
+  /** Why nothing was applied (stale, cancelled, failed), in the server's words. */
+  error: string | null;
+  /** Each changed field, its value then and the proposed one (raw: ids, ISO dates). */
+  changes: { field: string; before: unknown; after: unknown }[];
+};
+
+/** The live lease a D.I. holds on a task or calendar event (ANW-5, decision 9). */
+export type ItemLease = {
+  entityType: AnwLeaseEntityType;
+  entityId: string;
+  diId: string;
+  /** "D.I. <first name>"; null when the D.I. isn't among the workspace's live ones. */
+  holderName: string | null;
+  expiresAt: string;
+};
+
+/** A D.I.'s question (ANW-11, decision 13), as its message's card reads it. */
+export type AnwQuestion = {
+  id: string;
+  workspaceId: string;
+  diId: string;
+  /** The D.I.'s person. */
+  askedBy: string;
+  addressedTo: string;
+  about: { type: AnwTopicType; id: string } | null;
+  question: string;
+  /** 2–4 labels, numbered from 1; null for an open question. */
+  options: string[] | null;
+  /** 1-based. */
+  defaultOption: number | null;
+  dueAt: string | null;
+  state: AnwQuestionState;
+  answer: string | null;
+  /** 1-based; null for a free-text answer. */
+  answerOption: number | null;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  messageId: string | null;
+};
+
 /** ANW's port (specs/anw-v1.md decision 3). */
 export type AnwRuntime = {
   /** ANW is switched on for this workspace (anw_workspace_enabled); false for a non-member. */
@@ -38,4 +107,23 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** The item's pending proposals, newest first; empty when none or hidden (ANW-9). */
+  itemProposals(workspaceId: string, entityType: "task", entityId: string): Promise<ItemProposal[]>;
+  /** One proposal, for a reader who can see its item; throws for missing and hidden alike. */
+  getProposal(workspaceId: string, proposalId: string): Promise<AnwProposal>;
+  /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */
+  itemLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+  ): Promise<ItemLease | null>;
+  /** Calls `onChange` whenever the item's lease rows change or the feed reconnects; returns the stop. */
+  watchLease(
+    workspaceId: string,
+    entityType: AnwLeaseEntityType,
+    entityId: string,
+    onChange: () => void,
+  ): () => void;
+  /** A question the caller may read (anw_questions under RLS); null when it isn't there. */
+  getQuestion(questionId: string): Promise<AnwQuestion | null>;
 };
