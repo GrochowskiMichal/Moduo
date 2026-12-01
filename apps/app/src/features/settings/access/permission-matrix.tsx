@@ -123,7 +123,7 @@ export function RoleCell({
         checked
           ? "border-foreground/20 bg-foreground/10 text-foreground"
           : "border-border bg-transparent text-muted-foreground",
-        !disabled && !checked && "hover:bg-accent",
+        !disabled && !checked && "hover:bg-state-hover",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
