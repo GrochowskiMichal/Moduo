@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@rstest/core";
 
 import {
+  agentsCapsule,
   focusCapsule,
   focusCard,
   type FocusInput,
@@ -173,5 +174,43 @@ describe("copy rules (AC9)", () => {
       soundspaceCard({ mixName: null, playing: true }),
     ];
     expect(JSON.stringify(words)).not.toContain("·");
+  });
+});
+
+describe("Agents words (AC2, DI21 a)", () => {
+  it("agents say the most urgent state", () => {
+    const all = { needsYou: 2, failed: 1, ready: 1, working: 4 };
+    expect(agentsCapsule(all)).toMatchObject({
+      kind: "agents",
+      icon: "bot",
+      label: "2 need you",
+      compact: "2",
+      dot: true,
+      spoken: "Agents, 2 need you",
+    });
+    expect(agentsCapsule({ ...all, needsYou: 1 })?.label).toBe("1 needs you");
+    // Nothing needs you: failed beats ready beats working, and no dot.
+    expect(agentsCapsule({ ...all, needsYou: 0 })).toMatchObject({
+      label: "1 failed",
+      compact: "1",
+      dot: false,
+      spoken: "Agents, 1 failed",
+    });
+    expect(agentsCapsule({ ...all, needsYou: 0, failed: 0 })).toMatchObject({
+      label: "1 ready",
+      dot: false,
+    });
+    expect(agentsCapsule({ needsYou: 0, failed: 0, ready: 0, working: 4 })).toMatchObject({
+      label: "4 working",
+      compact: "4",
+      dot: false,
+      spoken: "Agents, 4 working",
+    });
+    expect(agentsCapsule({ needsYou: 0, failed: 2, ready: 0, working: 0 })?.label).toBe(
+      "2 failed",
+    );
+    // None reporting: no capsule.
+    expect(agentsCapsule({ needsYou: 0, failed: 0, ready: 0, working: 0 })).toBeNull();
+    expect(JSON.stringify(agentsCapsule(all))).not.toContain("·");
   });
 });
