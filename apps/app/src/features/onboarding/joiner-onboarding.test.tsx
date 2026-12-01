@@ -130,6 +130,22 @@ describe("the joiner's onboarding (AO-7 AC8)", () => {
     expect(h.navigate).toEqual([{ to: "/onboarding", replace: true }]);
   });
 
+  it("a failed workspace read keeps the joiner's steps", async () => {
+    const auth = h.auth as { runtime: { workspace: { list: () => Promise<unknown> } } };
+    const list = auth.runtime.workspace.list;
+    auth.runtime.workspace.list = async () => {
+      throw new Error("offline");
+    };
+    try {
+      render(<OnboardingPage />);
+      await flush();
+      expect(h.navigate).toEqual([]);
+      expect(screen.getByText("Step 1 of 2")).toBeTruthy();
+    } finally {
+      auth.runtime.workspace.list = list;
+    }
+  });
+
   it("without the flag it's the usual onboarding", async () => {
     h.search = {};
     render(<OnboardingPage />);

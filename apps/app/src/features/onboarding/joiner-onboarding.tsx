@@ -45,13 +45,15 @@ export function JoinerOnboarding() {
   useEffect(() => {
     if (!runtime || !isSignedIn) return;
     let live = true;
+    // Only an answer of none means no workspace: a failed read keeps the joiner's steps.
     void runtime.workspace
       .list()
-      .catch(() => [])
-      .then((workspaces) => {
+      .then((workspaces) => workspaces.length > 0)
+      .catch(() => true)
+      .then((hasWorkspace) => {
         if (!live) return;
-        if (workspaces.length === 0) void navigate({ to: "/onboarding", replace: true });
-        else setChecked(true);
+        if (hasWorkspace) setChecked(true);
+        else void navigate({ to: "/onboarding", replace: true });
       });
     void runtime.auth
       .getLocalAuthState()

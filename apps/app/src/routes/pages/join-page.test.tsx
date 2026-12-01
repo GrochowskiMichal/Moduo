@@ -214,6 +214,22 @@ describe("JoinPage signed-out invite is one page (AO-7 AC8)", () => {
     }
   });
 
+  it("a read that throws, or no runtime at all, still shows I1 without the card", async () => {
+    const { runtime } = fakeRuntime(() => {
+      throw new Error("boom");
+    });
+    renderJoin(authValue(runtime, false));
+    expect(await screen.findByRole("heading", { name: "Join Moduo" })).toBeTruthy();
+    cleanup();
+
+    // No runtime: the page leaves the mark for the sign-in panel, which shows what /auth shows then.
+    renderJoin({ ...authValue(runtime, false), runtime: null });
+    await flush();
+    expect(document.querySelector('[data-slot="auth-checking"]')).toBeNull();
+    expect(document.querySelector('[data-slot="auth-card"]')).toBeTruthy();
+    expect(contextCard()).toBeNull();
+  });
+
   it("I5 and I6 signed out: Sign in to Moduo, without carrying the dead invite into sign-in", async () => {
     const cases: [InvitePreview, string, string][] = [
       [

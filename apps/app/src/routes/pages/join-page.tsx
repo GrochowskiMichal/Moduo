@@ -30,7 +30,7 @@ import {
   type AcceptOutcome,
   inviteAfterSignIn,
 } from "@/features/workspaces/accept-invite";
-import type { InvitePreview } from "@/features/workspaces/invite-join";
+import { INVITE_PREVIEW_UNAVAILABLE, type InvitePreview } from "@/features/workspaces/invite-join";
 import { JOIN_COPY } from "@/features/workspaces/join-copy";
 import {
   ExpiredStep,
@@ -53,12 +53,16 @@ function useInvitePreview(
   token: string | null,
   side: "in" | "out" | null,
 ): InvitePreview | null {
-  const key = runtime && token && side ? `${side}:${token}` : null;
+  const key = token && side ? `${side}:${token}` : null;
   const [read, setRead] = useState<{ key: string; preview: InvitePreview } | null>(null);
   useEffect(() => {
-    if (!key || !runtime || !token) return;
+    if (!key || !token) return;
     let live = true;
-    void runtime.workspace.previewInvite(token).then((preview) => {
+    // No runtime (a broken setup) or a read that throws: I1 or I3 without the card, never the mark for good.
+    const asked = runtime
+      ? runtime.workspace.previewInvite(token).catch(() => INVITE_PREVIEW_UNAVAILABLE)
+      : Promise.resolve(INVITE_PREVIEW_UNAVAILABLE);
+    void asked.then((preview) => {
       if (live) setRead({ key, preview });
     });
     return () => {
