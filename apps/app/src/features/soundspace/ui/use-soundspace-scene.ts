@@ -97,6 +97,20 @@ export function useSoundspaceScene({
     }
   };
 
+  // The bar's Live card can switch the playing space (Next mix, LC-1): a
+  // widget that owns it follows and saves the change. Its own edits hand the
+  // store this same scene, so they never come back here.
+  const live = owns ? playback.scene : null;
+  useEffect(() => {
+    if (!live || live === sceneRef.current) return;
+    sceneRef.current = live;
+    setScene(live);
+    setSelected(null);
+    pendingSave.current = live;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flush, SAVE_DELAY_MS);
+  }, [live]);
+
   const startIfQuiet = (next: Scene) => {
     if (!playing && voiceCount(next) > 0) playSoundspace(widget.id, next);
   };

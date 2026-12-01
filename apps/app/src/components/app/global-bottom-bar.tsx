@@ -1,5 +1,5 @@
 import { ChevronDown, Plus, Search, SquarePen } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { formatShortcut, SHORTCUTS } from "../../lib/shortcuts";
 import { Button } from "../ui/button";
@@ -131,11 +131,23 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
   );
 }
 
-export function GlobalBottomBar() {
-  // A page's mode (the Inbox's triage, a multi-select) takes the centre.
+/**
+ * The bottom bar's centre. A page's mode (the Inbox's triage, a multi-select)
+ * takes it; otherwise the global tools. Live (`live`, the app shell passes
+ * `LiveCapsules`) sits after either one, compact beside a mode (dock and
+ * island DI3.5 a). It keeps one place in the tree, so a card stays open and
+ * nothing remounts when a mode starts or ends.
+ */
+export function GlobalBottomBar({ live }: { live?: (compact: boolean) => ReactNode } = {}) {
   const mode = useBottomBarMode();
-  if (mode) return <ModeRow mode={mode} />;
-  return <GlobalTools />;
+  return (
+    <div
+      className={`flex min-w-0 flex-row items-center justify-center ${mode ? "gap-4" : "gap-2"}`}
+    >
+      {mode ? <ModeRow mode={mode} /> : <GlobalTools />}
+      {live?.(!!mode)}
+    </div>
+  );
 }
 
 function GlobalTools() {
