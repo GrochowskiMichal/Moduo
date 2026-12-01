@@ -3,7 +3,7 @@
 // 14 px icon. Five of them fit the 1024 px minimum with 5 px spare (dock and
 // island round 3, frame 4), so no extra padding or gap here.
 
-import type { ComponentType } from "react";
+import type { ComponentType, MouseEvent } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
@@ -18,7 +18,7 @@ export function TopBarButton({
   label: string;
   /** Its key ("⌘N"), after the name in the tooltip and the accessible name. */
   hint?: string;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <Tooltip>

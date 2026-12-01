@@ -140,7 +140,16 @@ export function ReportBugButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <TopBarButton icon={Bug} label="Report a bug" onClick={() => setOpen(true)} />
+      <TopBarButton
+        icon={Bug}
+        label="Report a bug"
+        onClick={(event) => {
+          // WebKit (Safari, the desktop app) doesn't focus a clicked button, so
+          // the form would have nothing to hand focus back to when it closes.
+          event.currentTarget.focus();
+          setOpen(true);
+        }}
+      />
       <BugReportDialog open={open} onOpenChange={setOpen} />
     </>
   );

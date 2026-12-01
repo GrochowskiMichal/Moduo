@@ -134,6 +134,21 @@ describe("status menu: Help", () => {
     ]);
   });
 
+  it("a press inside Help's submenu keeps your menu open; Escape closes only the submenu", async () => {
+    render(menu("ana"));
+    openMenu();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
+    await settle();
+    const docs = screen.getByRole("menuitem", { name: "Docs" });
+    fireEvent.pointerDown(docs);
+    await settle();
+    expect(document.querySelector('[data-slot="status-menu"]')).not.toBeNull();
+    fireEvent.keyDown(docs, { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.querySelector('[data-slot="status-menu"]')).not.toBeNull();
+  });
+
   it("without Tasks access, Help leaves out What's in Tasks", async () => {
     render(menu("ana"));
     openMenu();
