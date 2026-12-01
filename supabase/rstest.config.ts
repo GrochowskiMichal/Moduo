@@ -37,6 +37,7 @@ export default defineConfig({
     "functions/manage-integration/*.test.ts",
     "functions/notes-public/*.test.ts",
     "functions/push-send/*.test.ts",
+    "functions/waitlist-bump/*.test.ts",
   ],
   globals: true,
   pool: { maxWorkers: "50%" },

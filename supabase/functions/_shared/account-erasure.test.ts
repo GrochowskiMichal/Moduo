@@ -394,6 +394,10 @@ function world() {
       { id: "found-1", email: MY_EMAIL },
       { id: "found-2", email: "other@example.com" },
     ],
+    waitlist_bumps: [
+      { id: "bump-me", email_hash: `hash:${MY_EMAIL}` },
+      { id: "bump-other", email_hash: "hash:other@example.com" },
+    ],
   });
   db.users.add(ME);
   db.users.add(OTHER);
@@ -428,7 +432,9 @@ function world() {
   stripe.addCustomer("cus_other", OTHER, [["sub_other", "active"]]);
 
   const posthog = new FakePostHog();
-  const deps: ErasureDeps = { db, stripe, posthog };
+  // Stands in for waitlist-bump's HMAC (_shared/waitlist-bump.ts).
+  const waitlistEmailHash = async (email: string) => `hash:${email}`;
+  const deps: ErasureDeps = { db, stripe, posthog, waitlistEmailHash };
   return { db, stripe, posthog, deps };
 }
 
@@ -595,6 +601,40 @@ describe("deleteAccount — erasing what the FK cascade can't reach", () => {
     expect(ids(db.rows("founders_interest"))).toEqual(["found-2"]);
   });
 
+  it("deletes the account's row in Tobi's ledger by its hash, and no one else's (AO-S3)", async () => {
+    const shouting = world();
+    await deleteAccount(shouting.deps, { id: ME, email: "  Me@Example.COM " });
+    expect(ids(shouting.db.rows("waitlist_bumps"))).toEqual(["bump-other"]);
+  });
+
+  it("treats a missing waitlist_bumps table (before AO-S3's migration) as nothing to remove", async () => {
+    const { db, deps } = world();
+    db.missingTables.add("waitlist_bumps");
+
+    const result = await deleteAccount(deps, me);
+
+    expect(result).toEqual({ status: "deleted", warnings: [] });
+    expect(ids(db.rows("waitlist"))).toEqual(["wait-2"]);
+  });
+
+  it("without a secret key to hash with, warns and leaves the ledger row to expire", async () => {
+    const { db, deps } = world();
+
+    const result = await deleteAccount({ ...deps, waitlistEmailHash: null }, me);
+
+    expect(result).toEqual({ status: "deleted", warnings: ["waitlist_bump_hash_not_configured"] });
+    expect(ids(db.rows("waitlist_bumps"))).toEqual(["bump-me", "bump-other"]);
+  });
+
+  it("fails before anything is deleted when a caller forgot to pass waitlistEmailHash at all", async () => {
+    const { db, stripe, deps } = world();
+    const { waitlistEmailHash: _left, ...without } = deps;
+
+    expect(await failedStep(deleteAccount(without as typeof deps, me))).toBe("check");
+    expect(stripe.log).toEqual([]);
+    expect(db.users.has(ME)).toBe(true);
+  });
+
   it("never deletes a founders row that only matches through a LIKE wildcard", async () => {
     const { db, deps } = world();
     // ilike 'm_e@example.com' also matches 'mxe@example.com'.
@@ -750,7 +790,7 @@ describe("deleteAccount — Stripe records", () => {
     const withCustomer = world();
     expect(
       await failedStep(
-        deleteAccount({ db: withCustomer.db, stripe: null, posthog: withCustomer.posthog }, me),
+        deleteAccount({ ...withCustomer.deps, stripe: null }, me),
       ),
     ).toBe("stripe");
     expect(withCustomer.db.log).toEqual([]);
@@ -759,7 +799,7 @@ describe("deleteAccount — Stripe records", () => {
     const withoutCustomer = world();
     withoutCustomer.db.tables.profiles[0].stripe_customer_id = null;
     const result = await deleteAccount(
-      { db: withoutCustomer.db, stripe: null, posthog: withoutCustomer.posthog },
+      { ...withoutCustomer.deps, stripe: null },
       me,
     );
     expect(result).toEqual({ status: "deleted", warnings: ["stripe_not_configured"] });

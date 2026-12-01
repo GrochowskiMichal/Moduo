@@ -28,7 +28,8 @@
  *   7. workspace_data what they leave in other people's workspaces (PRIV-2a, SQL
  *                     account_erase_workspace_data): private items go with every
  *                     trace, shared ones get a new owner, their tasks are unassigned.
- *   8. waitlist       public.waitlist + founders_interest rows for the account email.
+ *   8. waitlist       public.waitlist + founders_interest rows for the account email, and
+ *                     its row in waitlist_bumps (AO-S3), keyed by a hash of the address.
  *
  * A new table keyed by a user gets an FK with ON DELETE CASCADE or a step here; so does a
  * new place that stores user files or an external record. A column that copies a person's
@@ -117,6 +118,9 @@ export type ErasureDeps = {
   /** null when the PostHog secrets aren't configured (posthog-erasure.ts). Required, so
    *  every caller of deleteAccount decides it rather than skipping it by omission. */
   posthog: ErasurePostHog | null;
+  /** The keyed hash waitlist-bump stores an address under (_shared/waitlist-bump.ts);
+   *  null when no secret key is configured. Required, like posthog. */
+  waitlistEmailHash: ((email: string) => Promise<string>) | null;
   /** Rows per select page. PostgREST caps every response at 1000 rows; tests use less. */
   pageSize?: number;
 };
@@ -224,6 +228,11 @@ export async function deleteAccount(
   // The SQL side runs after Stripe, which can't be undone: a dry run of both functions
   // now fails the deletion while nothing is gone (e.g. a migration not yet applied).
   await step("check", () => previewErasureSql(deps.db, user.id));
+  // Edge Function entry points aren't type-checked: a caller that forgot the field
+  // fails here, before anything is deleted, instead of skipping that row silently.
+  await step("check", async () => {
+    if (deps.waitlistEmailHash === undefined) throw new Error("ErasureDeps.waitlistEmailHash is missing");
+  });
 
   const warnings: string[] = [];
   // Analytics first: an outage there leaves everything else, billing included, untouched.
@@ -245,7 +254,7 @@ export async function deleteAccount(
   await step("workspace_data", () =>
     runErasureSql(deps.db, "account_erase_workspace_data", user.id),
   );
-  await step("waitlist", () => deleteWaitlistEntries(deps, user.email));
+  await step("waitlist", () => deleteWaitlistEntries(deps, user.email, warnings));
   // Last, so every step above can be retried: the FK cascade takes the profile,
   // owned workspaces with everything in them, and the user's memberships elsewhere.
   await step("auth", () => deleteAuthUser(deps.db, user.id));
@@ -607,11 +616,27 @@ async function deleteBookingData(deps: ErasureDeps, userId: string): Promise<voi
 
 // ── Waitlist ─────────────────────────────────────────────────────────────────
 
-async function deleteWaitlistEntries(deps: ErasureDeps, rawEmail: string | null): Promise<void> {
+async function deleteWaitlistEntries(
+  deps: ErasureDeps,
+  rawEmail: string | null,
+  warnings: string[],
+): Promise<void> {
   const email = rawEmail?.trim().toLowerCase();
   if (!email) return;
   // waitlist_join stores the address trimmed + lowercased (a CHECK enforces it).
   await deleteRows(deps.db, "waitlist", (q) => q.eq("email", email));
+
+  // Tobi's ledger (AO-S3) holds a keyed hash of the address, never the address.
+  if (!deps.waitlistEmailHash) {
+    warnings.push("waitlist_bump_hash_not_configured");
+  } else {
+    const hash = await deps.waitlistEmailHash(email);
+    const { error } = await deps.db.from("waitlist_bumps").delete().eq("email_hash", hash);
+    // Before AO-S3's migration there is no table, so nothing to remove.
+    if (error && error.code !== "42P01" && error.code !== "PGRST205") {
+      throw new Error(`waitlist_bumps: ${error.message}`);
+    }
+  }
 
   // founders_interest isn't normalized: issue-founder-coupon stores the address as
   // the admin typed it. Match case-insensitively, then keep only exact matches:

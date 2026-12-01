@@ -30,6 +30,11 @@ export const waitlistJoinBodySchema = z.object({
   updates: z.boolean().optional(),
 });
 
+/** Tobi's "Good boy" (AO-S3): the address the person just joined with on S5. */
+export const waitlistBumpBodySchema = z.object({
+  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+});
+
 export const createPortalSessionBodySchema = z.object({
   returnUrl: httpUrl.optional(),
 });

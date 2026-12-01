@@ -468,8 +468,15 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 ### AO-S3 · Waitlist bump (Mike)
 
 - **Goal:** one call that moves a waitlisted address up 10 places, once per address, answering whether it was the first time.
-- **Acceptance criteria:** AC15.
-- **Start here:** `supabase/functions/waitlist-join`.
+- **Acceptance criteria:** AC15. Mike agreed it gets built (Maciej, 2026-12-01).
+- **Built (2026-12-01, `t/maciej/ao-s3-waitlist-bump`):**
+  - **Call:** `bumpWaitlist(email)` in `features/auth/waitlist-bump.ts` → `"first"` (S6c), `"already"` (S6d) or `"failed"` (keep the buttons). It posts `{ email }` to the Edge Function `waitlist-bump`, which answers `{ success: true, first }`.
+  - **The move:** `waitlist_bump()` (`20261201140000_waitlist_bump.sql`) gives a pending row a `queue_place` halfway between the row 10 ahead and the one before it, or ahead of the head when fewer than 10 are ahead, and stamps `bumped_at`, once. `waitlist_invite_next` sorts on that place.
+  - **No leak:** first or already comes from `waitlist_bumps`, a ledger of keyed hashes of addresses, not from the waitlist. An address that never joined answers the same and gets no row. An address asked about before it joined still moves on its first press after joining (answer: already).
+  - **Abuse:** waitlist-join's origin allowlist (`_shared/waitlist-origin.ts`), a 512-byte body, 20 asks/hour per IP and 500/10 min overall, in their own ledger.
+  - **Erasure:** delete-account removes the account's ledger row by hash; rows expire after 12 months.
+- **Tests:** `supabase/tests/waitlist_bump.test.sql` · "10 places, once" (29 checks); `functions/waitlist-bump/handler.test.ts`; `features/auth/waitlist-bump.test.ts`; `account-erasure.test.ts` · "Tobi's ledger".
+- **For AO-8:** there is no read-only check. To show S6d on a later visit without a press, remember the bumped address on the device; elsewhere S6d shows after the press.
 - **Not in this block:** S6b–S6d (AO-8).
 
 ### AO-S4 · One grant, several workspaces (Mike)

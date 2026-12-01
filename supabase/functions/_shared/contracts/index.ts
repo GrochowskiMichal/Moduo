@@ -48,6 +48,7 @@ export {
   issueFounderCouponBodySchema,
   manageIntegrationBodySchema,
   notesPublicTokenSchema,
+  waitlistBumpBodySchema,
   waitlistJoinBodySchema,
   workspaceInviteWebhookBodySchema,
 } from "./http-bodies.ts";

@@ -106,6 +106,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
+- 2026-12-01 · Tobi's "Good boy" moves a pending waitlist row up 10 places once, through `waitlist-bump`; the answer comes from a hashed ledger, so it is the same for any address
 - 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
