@@ -124,6 +124,12 @@ BEGIN
     'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: a runner and news wake it');
   PERFORM test.ok((SELECT messages -> 0 ->> 'policy' FROM public.anw_wakes WHERE di_id = test.di('M') AND reason = 'schedule') = 'instruction',
     'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: its schedule is its person''s instruction');
+  -- N wrote since: the run reads it, so it narrows as for N's request.
+  PERFORM test.ok((SELECT public.anw__wake_askers(w.id) = ARRAY[test.id('N')]
+                     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.messages) e
+                                  WHERE e ->> 'asked_by' = test.id('N')::text AND e ->> 'policy' = 'answer')
+                     FROM public.anw_wakes w WHERE w.di_id = test.di('M') AND w.reason = 'schedule'),
+    'hands-off schedules self-wakes; D.I.s wake each other; external stays proposal: a schedule run reading N''s message narrows to N');
   -- Within the interval: no second one.
   UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE di_id = test.di('M') AND reason = 'schedule';
   PERFORM public.anw__schedule_wakes();
@@ -300,6 +306,121 @@ BEGIN
     'pause, resume and stop by chat, only from the D.I.''s person: stop doesn''t pause');
 END $$;
 
+-- ── "Keep going?" is answered by a Reply ────────────────────────────────────
+DO $$
+DECLARE
+  r uuid;
+  v_n integer;
+BEGIN
+  -- Out of chat's send limit: the earlier blocks' messages are a minute old.
+  PERFORM set_config('share.bypass', '1', true);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  PERFORM set_config('share.bypass', '', true);
+  UPDATE public.delegated_identities SET settings = settings || '{"max_thread_turns": 2, "max_wakes_per_hour": 30}'::jsonb,
+         state = 'active' WHERE id = test.di('M');
+  r := test.say('N', 'keep going thread')::uuid;
+  PERFORM test.run('M', r);
+  PERFORM test.run('M', r);
+  PERFORM test.say('N', 'more ' || test.mention('M'), r);
+  PERFORM test.ok((SELECT count(*) FROM public.anw_questions q JOIN public.chat_messages qm ON qm.id = q.message_id
+                    WHERE qm.parent_id = r AND q.question = 'Keep going?' AND q.state = 'open') = 2,
+    '"Keep going?" is answerable by Reply: both people are asked in the thread');
+  -- Someone not asked, and words that aren't an answer, change nothing.
+  PERFORM test.say('X', 'yes', r);
+  PERFORM test.say('N', 'hmm, not sure', r);
+  PERFORM test.ok((SELECT count(*) FROM public.anw_questions q JOIN public.chat_messages qm ON qm.id = q.message_id
+                    WHERE qm.parent_id = r AND q.state = 'open') = 2,
+    '"Keep going?" is answerable by Reply: only an asked person''s yes or no answers');
+  -- N's "Yes." answers; M's closes; M's D.I. wakes in the thread, not limited.
+  PERFORM test.say('N', 'Yes.', r);
+  PERFORM test.ok((SELECT state = 'answered' AND answer_option = 1 FROM public.anw_questions q
+                    JOIN public.chat_messages qm ON qm.id = q.message_id
+                   WHERE qm.parent_id = r AND q.addressed_to = test.id('N')),
+    '"Keep going?" is answerable by Reply: N''s yes answers N''s question');
+  PERFORM test.ok((SELECT state = 'cancelled' FROM public.anw_questions q
+                    JOIN public.chat_messages qm ON qm.id = q.message_id
+                   WHERE qm.parent_id = r AND q.addressed_to = test.id('M')),
+    '"Keep going?" is answerable by Reply: the other person''s question closes');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.anw_wakes w WHERE w.di_id = test.di('M') AND w.thread_root_id = r
+                            AND w.reason = 'answer' AND w.done_at IS NULL AND w.limited IS DISTINCT FROM 'thread'),
+    '"Keep going?" is answerable by Reply: a yes wakes the D.I. in the thread again');
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_messages m WHERE m.parent_id = r AND m.author_id IS NULL
+                            AND m.body LIKE '%keeps going%'),
+    '"Keep going?" is answerable by Reply: the thread says so');
+
+  -- A no: nothing wakes and nothing asks again.
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE thread_root_id = r AND done_at IS NULL;
+  r := test.say('N', 'stop-here thread')::uuid;
+  PERFORM test.run('M', r);
+  PERFORM test.run('M', r);
+  PERFORM test.say('N', 'again ' || test.mention('M'), r);
+  PERFORM test.say('M', 'no', r);
+  SELECT count(*) INTO v_n FROM public.anw_wakes w WHERE w.thread_root_id = r AND w.done_at IS NULL;
+  PERFORM test.ok(v_n = 0, '"Keep going?" is answerable by Reply: a no wakes nothing');
+  PERFORM test.ok((SELECT count(*) FROM public.anw_questions q JOIN public.chat_messages qm ON qm.id = q.message_id
+                    WHERE qm.parent_id = r AND q.state = 'open') = 0,
+    '"Keep going?" is answerable by Reply: a no closes both and asks nothing again');
+  UPDATE public.delegated_identities SET settings = settings || '{"max_thread_turns": 20, "max_wakes_per_hour": 8}'::jsonb
+   WHERE id = test.di('M');
+END $$;
+
+-- ── Schedule and summary runs narrow when others wrote ──────────────────────
+DO $$
+DECLARE
+  v_msg uuid;
+  v_wake public.anw_wakes;
+  v text;
+BEGIN
+  PERFORM set_config('share.bypass', '1', true);
+  UPDATE public.chat_messages SET created_at = created_at - interval '2 minutes' WHERE workspace_id = test.id('W');
+  PERFORM set_config('share.bypass', '', true);
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE di_id = test.di('M') AND done_at IS NULL;
+  -- The last run started now: only what comes after it counts.
+  PERFORM test.run('M', NULL::uuid);
+  PERFORM set_config('share.bypass', '1', true);
+  v_msg := test.say('M', 'my own note to self')::uuid;
+  UPDATE public.chat_messages SET created_at = now() + interval '1 second' WHERE id = v_msg;
+  PERFORM set_config('share.bypass', '', true);
+  INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (test.id('W'), test.di('M'), 'schedule')
+  RETURNING * INTO v_wake;
+  PERFORM test.ok(jsonb_array_length(v_wake.messages) = 1 AND v_wake.messages -> 0 ->> 'policy' = 'instruction',
+    'schedule and summary runs narrow when others wrote: only its person''s words, an instruction');
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE id = v_wake.id;
+
+  -- N's D.I. wrote: the summary (since yesterday) narrows to N under May propose.
+  UPDATE public.delegated_identities SET requests_from_others = 'propose' WHERE id = test.di('M');
+  v := test.key_val('KN', format($q$SELECT (public.chat_op_agent_post(%L, %L, %L, NULL, 'open', NULL, NULL, NULL)).id::text$q$,
+    test.id('W'), test.room(), 'An update from N''s D.I.'));
+  INSERT INTO public.anw_wakes (workspace_id, di_id, reason) VALUES (test.id('W'), test.di('M'), 'summary')
+  RETURNING * INTO v_wake;
+  PERFORM test.ok(EXISTS (SELECT 1 FROM jsonb_array_elements(v_wake.messages) e
+                           WHERE e ->> 'asked_by' = test.id('N')::text AND e ->> 'policy' = 'propose'),
+    'schedule and summary runs narrow when others wrote: the summary carries N as a request', v);
+  PERFORM test.ok(public.anw__wake_askers(v_wake.id) @> ARRAY[test.id('N')],
+    'schedule and summary runs narrow when others wrote: its reads narrow to what N sees');
+  PERFORM test.ok(NOT public.anw__wake_askers(v_wake.id) @> ARRAY[test.id('M')],
+    'schedule and summary runs narrow when others wrote: its person is never an asker');
+  UPDATE public.anw_wakes SET done_at = now(), outcome = 'done' WHERE id = v_wake.id;
+  UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
+  DELETE FROM public.anw_runs WHERE di_id = test.di('M');
+END $$;
+
+-- ── Settings reads ──────────────────────────────────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.value_as('M', format('SELECT public.anw_di_hands_off(%L)::text', test.di('M')));
+  PERFORM test.ok(v LIKE '%max_thread_turns%' AND v LIKE '%hands_off%',
+    'settings reads: its person reads the limits', v);
+  v := test.as_user('N', format('SELECT public.anw_di_hands_off(%L)', test.di('M')));
+  PERFORM test.ok(v NOT LIKE 'ok %', 'settings reads: no one else does', v);
+  v := test.value_as('X', format('SELECT public.anw_workspace_state_get(%L)::text', test.id('W')));
+  PERFORM test.ok(v LIKE '%"can_admin": false%', 'settings reads: a member reads lease and pause state', v);
+  v := test.value_as('M', format('SELECT public.anw_workspace_state_get(%L)::text', test.id('W')));
+  PERFORM test.ok(v LIKE '%"can_admin": true%', 'settings reads: an admin may change them', v);
+END $$;
+
 -- ── Grants ──────────────────────────────────────────────────────────────────
 DO $$
 DECLARE
@@ -307,7 +428,8 @@ DECLARE
 BEGIN
   FOREACH f IN ARRAY ARRAY['public.anw__schedule_wakes(timestamptz)', 'public.anw__changed_since(uuid, timestamptz)',
                            'public.anw__chat_command()', 'public.anw__paused_all(uuid)', 'public.anw__require_admin(uuid)',
-                           'public.anw__command_word(text)'] LOOP
+                           'public.anw__command_word(text)', 'public.anw__keep_going_reply()',
+                           'public.anw__question_answer_wake()'] LOOP
     PERFORM test.ok(NOT has_function_privilege('authenticated', f, 'EXECUTE')
                     AND NOT has_function_privilege('anon', f, 'EXECUTE'), 'grants: ' || f || ' is internal');
   END LOOP;
