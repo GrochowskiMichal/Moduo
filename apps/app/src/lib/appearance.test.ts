@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@rstest/core";
+import { renderHook } from "@testing-library/react";
 
 import {
   type Appearance,
@@ -14,6 +15,7 @@ import {
   sanitizeSynced,
   startAppearance,
   SYNCED_KEYS,
+  useSystemAppearance,
 } from "./appearance";
 import { accentProperties, num, TINT_AMOUNT_CAP, tintChroma } from "./theme-model";
 
@@ -276,6 +278,16 @@ describe("appearance", () => {
       theme: "dark",
       contrast: "standard",
     });
+  });
+
+  it("hands React one system snapshot until the system changes", () => {
+    // No startAppearance (Storybook, component tests): the snapshot must
+    // still be one object, or React warns and draws again.
+    const { result, rerender } = renderHook(() => useSystemAppearance());
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+    expect(first).toEqual({ prefersDark: true, prefersMoreContrast: false });
   });
 
   it("custom hue sets root properties", () => {

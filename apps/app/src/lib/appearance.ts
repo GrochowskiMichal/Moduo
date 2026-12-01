@@ -162,8 +162,13 @@ let system: SystemAppearance | null = null;
 let watching: (() => void) | null = null;
 const systemListeners = new Set<() => void>();
 
+const sameSystem = (a: SystemAppearance, b: SystemAppearance) =>
+  a.prefersDark === b.prefersDark && a.prefersMoreContrast === b.prefersMoreContrast;
+
+/** The system snapshot; read once and kept, so useSyncExternalStore sees a stable object. */
 function currentSystem(): SystemAppearance {
-  return system ?? readSystemAppearance();
+  if (!system) system = readSystemAppearance();
+  return system;
 }
 
 /**
@@ -173,19 +178,14 @@ function currentSystem(): SystemAppearance {
  */
 function watchSystem(): void {
   if (watching) return;
-  system = readSystemAppearance();
+  const now = readSystemAppearance();
+  if (!system || !sameSystem(system, now)) system = now;
   const lists = [query(DARK_QUERY), query(MORE_CONTRAST_QUERY)].filter(
     (l): l is MediaQueryList => l !== null && typeof l.addEventListener === "function",
   );
   const onChange = () => {
     const next = readSystemAppearance();
-    if (
-      system &&
-      next.prefersDark === system.prefersDark &&
-      next.prefersMoreContrast === system.prefersMoreContrast
-    ) {
-      return;
-    }
+    if (system && sameSystem(system, next)) return;
     system = next;
     if (applied) applyAppearance(applied, next);
     for (const listener of systemListeners) listener();

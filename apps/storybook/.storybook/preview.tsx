@@ -25,6 +25,7 @@ import {
   parseAppearance,
   readSystemAppearance,
 } from "../../app/src/lib/appearance";
+import { LEGACY_SHADE_TINT } from "../../app/src/lib/theme-model";
 import { AuthContext, type AuthContextValue } from "../../app/src/providers/auth-provider";
 
 const mockAuth: AuthContextValue = {
@@ -219,16 +220,38 @@ function AppearanceSync({
   return <>{children}</>;
 }
 
+// The Playwright visual specs (e2e/tests/visual) still open stories with the
+// retired `theme` and `shade` URL globals. Read them as the CSS legacy bridge
+// drew them when their baselines were taken — dark is Black, a shade is its
+// tint — so those baselines hold until TH-7 moves the specs to surface/tint.
+// The two globals are declared below (no toolbar) because Storybook drops
+// undeclared URL globals.
+const LEGACY_GLOBALS = {
+  theme: { description: "Retired: the visual specs' light/dark (dark = Black)" },
+  shade: { description: "Retired: the visual specs' shade (read as its tint)" },
+};
+
+function storyAppearance(globals: Record<string, unknown>): Appearance {
+  const g = { ...globals };
+  if (g.theme === "dark" || g.theme === "light")
+    g.surface = g.theme === "light" ? "light" : "black";
+  if (typeof g.shade === "string" && g.shade in LEGACY_SHADE_TINT) {
+    g.tint = LEGACY_SHADE_TINT[g.shade as keyof typeof LEGACY_SHADE_TINT];
+  }
+  return parseAppearance(g);
+}
+
 const withAppearance: Decorator = (Story, context) => (
-  <AppearanceSync key={context.id} appearance={parseAppearance(context.globals)}>
+  <AppearanceSync key={context.id} appearance={storyAppearance(context.globals)}>
     <Story />
   </AppearanceSync>
 );
 
 const preview: Preview = {
   decorators: [withAppearance, withAppProviders],
-  globalTypes: Object.fromEntries(
-    APPEARANCE_AXES.map(({ key, title, icon }) => [
+  globalTypes: Object.fromEntries([
+    ...Object.entries(LEGACY_GLOBALS),
+    ...APPEARANCE_AXES.map(({ key, title, icon }) => [
       key,
       {
         description: `Appearance → ${title.toLowerCase()}`,
@@ -240,7 +263,7 @@ const preview: Preview = {
         },
       },
     ]),
-  ),
+  ]),
   initialGlobals: Object.fromEntries(
     APPEARANCE_AXES.map(({ key }) => [key, DEFAULT_APPEARANCE[key]]),
   ),
