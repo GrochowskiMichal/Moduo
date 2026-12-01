@@ -99,7 +99,7 @@ pub(super) fn ghost_trigger(
         cx,
     )
     .child(Icon::new(icon).size(IconSize::Sm))
-    .when(!compact, |el| el.child(word))
+    .when(!compact, |el| el.child(text::Label::new(word)))
 }
 
 impl TaskList {
