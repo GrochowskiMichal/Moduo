@@ -1,8 +1,9 @@
 -- Calendars stay synced with nobody's app open (booking-live-availability).
 -- pg_cron calls the calendar-sync Edge Function every 5 minutes; it claims a
 -- capped batch of due accounts the server holds a credential for (Google and
--- Outlook tokens, a CalDAV password the host gave for live availability),
--- reads each one's change feed (macro-calendar-change-feed) or CalDAV window,
+-- Outlook tokens, a CalDAV password or ICS address the host gave for live
+-- availability),
+-- reads each one's change feed (macro-calendar-change-feed), CalDAV window or ICS feed,
 -- and writes through the app's own mirror ops as the account's owner.
 -- Logic and tests: supabase/functions/_shared/calendar-server-sync.ts.
 --
@@ -97,7 +98,7 @@ BEGIN
       FROM public.calendar_accounts a
       LEFT JOIN public.calendar_server_sync s ON s.account_id = a.id
      WHERE a.deleted_at IS NULL
-       AND a.provider IN ('google', 'microsoft', 'caldav')
+       AND a.provider IN ('google', 'microsoft', 'caldav', 'ics')
        AND a.status IS DISTINCT FROM 'reauth'
        AND (s.claimed_until IS NULL OR s.claimed_until < now())
        -- Synced by anyone (the app or this) in the last few minutes: not due.
@@ -112,7 +113,8 @@ BEGIN
               OR (a.provider = 'microsoft' AND ui.provider = 'microsoft_calendar'
                   AND lower(ui.account_key) = lower(substr(a.external_id, length('outlook:') + 1)))
               OR (a.provider = 'caldav' AND ui.provider = 'caldav'
-                  AND ui.account_key = public.calendar__caldav_key(a.sync_token))))
+                  AND ui.account_key = public.calendar__caldav_key(a.sync_token))
+              OR (a.provider = 'ics' AND ui.provider = 'ics' AND ui.account_key = a.external_id)))
      ORDER BY greatest(coalesce(a.last_sync_at, '-infinity'), coalesce(s.synced_at, '-infinity')), a.id
      LIMIT greatest(coalesce(p_limit, 0), 0)
        FOR UPDATE OF a SKIP LOCKED
@@ -261,7 +263,8 @@ GRANT EXECUTE ON FUNCTION public.calendar_sync__kick() TO service_role;
 
 -- Removing a CalDAV calendar (or reconnecting it to another server or username)
 -- forgets the server's copy of its password once no live calendar of that
--- person uses the same server and username. The desktop
+-- person uses the same server and username; removing an ICS calendar forgets
+-- its address the same way. The desktop
 -- keychain copy is the desktop's (caldav-connect.ts removes it).
 CREATE OR REPLACE FUNCTION public.calendar_accounts__forget_caldav()
 RETURNS trigger
@@ -272,6 +275,20 @@ AS $$
 DECLARE
   v_key text;
 BEGIN
+  IF OLD.provider = 'ics' THEN
+    -- An ICS feed's address is keyed by the row's feed id.
+    IF TG_OP = 'UPDATE' AND (OLD.deleted_at IS NOT NULL OR NEW.deleted_at IS NULL) THEN
+      RETURN NULL;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.calendar_accounts o
+       WHERE o.owner_id = OLD.owner_id AND o.provider = 'ics' AND o.deleted_at IS NULL
+         AND o.id <> OLD.id AND o.external_id = OLD.external_id) THEN
+      DELETE FROM public.user_integrations
+       WHERE user_id = OLD.owner_id::text AND provider = 'ics' AND account_key = OLD.external_id;
+    END IF;
+    RETURN NULL;
+  END IF;
   IF OLD.provider IS DISTINCT FROM 'caldav' THEN
     RETURN NULL;
   END IF;

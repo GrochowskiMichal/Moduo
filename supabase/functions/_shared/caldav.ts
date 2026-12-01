@@ -11,18 +11,18 @@
  * The password only ever goes over https to the server's own host (iCloud's
  * partitions aside), never to a private or local address, and never across a
  * redirect off that host: the calendar URL comes from a row its owner can edit
- * (the desktop's MOD-551 guard, caldav.rs calendar_bound_to_server). A name
- * that resolves to a private address isn't caught here: Supabase's edge
- * network is the boundary for that.
+ * (the desktop's MOD-551 guard, caldav.rs calendar_bound_to_server). Every hop
+ * goes through safeFetch, which resolves the host and refuses private addresses.
  */
 
 import { mapIcsSnapshot } from "../../../apps/app/src/features/calendar/ics-mirror.ts";
 import { zonedTimeToUtc } from "../../../apps/app/src/features/calendar/booking/slots.ts";
+import { type Resolver, type SafeResponse, safeFetch } from "./safe-fetch.ts";
 
 export type CaldavDescriptor = { serverUrl: string; username: string; calendarUrl: string };
 export type Busy = { start: string; end: string };
 type Window = { timeMin: string; timeMax: string };
-type Opts = { fetch?: typeof fetch; signal?: AbortSignal };
+type Opts = { fetch?: typeof fetch; resolve?: Resolver; signal?: AbortSignal };
 
 /** The server refused the username and password (401/403): the host gives it again. */
 export class CaldavAuthFailed extends Error {
@@ -120,7 +120,11 @@ function checkedUrls(desc: CaldavDescriptor): { server: URL; calendar: URL } {
   return { server, calendar };
 }
 
-/** One DAV request, following at most 3 redirects and only on the server's own host. */
+/**
+ * One DAV request through safeFetch (every hop's host resolved and refused when
+ * private, at most 3 redirects, capped size and time), following a redirect
+ * only on the server's own host, so the password never leaves it.
+ */
 async function davRequest(
   desc: CaldavDescriptor,
   password: string,
@@ -130,29 +134,24 @@ async function davRequest(
   opts: Opts,
 ): Promise<{ status: number; text: string; url: URL }> {
   const { server, calendar } = checkedUrls(desc);
-  const doFetch = opts.fetch ?? fetch;
-  let url = calendar;
   const headers = {
     authorization: basicAuth(desc.username, password),
     depth,
     "content-type": "application/xml; charset=utf-8",
   };
-  for (let hop = 0; hop < 4; hop++) {
-    const res = await doFetch(url.href, { method, redirect: "manual", signal: opts.signal, headers, body });
-    if (res.status >= 300 && res.status < 400) {
-      url = redirectTarget(server, url, res.headers.get("location"));
-      continue;
-    }
-    return { status: res.status, text: await answerText(res, method === "REPORT"), url };
-  }
-  throw new Error("caldav_too_many_redirects");
-}
-
-/** A redirect's target, only on the server's own host over https. */
-function redirectTarget(server: URL, from: URL, location: string | null): URL {
-  const target = location ? secureCaldavUrl(new URL(location, from).href) : null;
-  if (!target || !calendarBoundToServer(server, target)) throw new Error("caldav_redirect_refused");
-  return target;
+  const res = await safeFetch(
+    calendar,
+    { method, headers, body, signal: opts.signal },
+    {
+      fetch: opts.fetch,
+      resolve: opts.resolve,
+      allowHop: (url) => secureCaldavUrl(url.href) !== null && calendarBoundToServer(server, url),
+    },
+  ).catch((err: unknown) => {
+    if (err instanceof Error && err.message === "redirect_refused") throw new Error("caldav_redirect_refused");
+    throw err;
+  });
+  return { status: res.status, text: answerText(res, method === "REPORT"), url: res.url };
 }
 
 /**
@@ -160,16 +159,15 @@ function redirectTarget(server: URL, from: URL, location: string | null): URL {
  * REPORT must answer a 207 multistatus: a 200 maintenance or portal page would
  * otherwise read as an empty calendar, all free, and its mirror deleted.
  */
-async function answerText(res: Response, multistatus: boolean): Promise<string> {
+function answerText(res: SafeResponse, multistatus: boolean): string {
   if (res.status === 401 || res.status === 403) throw new CaldavAuthFailed(res.status);
-  const text = await res.text();
   if (res.status !== 207 && (res.status < 200 || res.status >= 300)) {
     throw new Error(`caldav_report_failed:${res.status}`);
   }
-  if (multistatus && (res.status !== 207 || !/<(?:[\w-]+:)?multistatus[\s>]/.test(text))) {
+  if (multistatus && (res.status !== 207 || !/<(?:[\w-]+:)?multistatus[\s>]/.test(res.text))) {
     throw new Error(`caldav_not_multistatus:${res.status}`);
   }
-  return text;
+  return res.text;
 }
 
 function decodeXml(text: string): string {
@@ -261,10 +259,21 @@ export async function caldavBusy(
   range: Window & { zone: string },
   opts: Opts = {},
 ): Promise<Busy[]> {
-  const resources = await caldavResources(desc, password, range, opts);
-  // A floating time (no zone) is the host's wall clock, as on their device.
+  return icsBusyBlocks(await caldavResources(desc, password, range, opts), range);
+}
+
+/**
+ * Busy blocks from ICS resources (CalDAV or a feed) through the app's mapper:
+ * repeats expanded, cancelled events left out, an all-day event on the host's
+ * day and a floating time on the host's wall clock. Throws when a resource
+ * didn't parse: an unreadable calendar is never free.
+ */
+export function icsBusyBlocks(
+  resources: { ics: string; calendarId?: string }[],
+  range: Window & { zone: string },
+): Busy[] {
   const snapshot = mapIcsSnapshot(resources, { ...range, floatingZone: range.zone });
-  if (!snapshot.complete) throw new Error("caldav_unparseable_resource");
+  if (!snapshot.complete) throw new Error("ics_unparseable_resource");
   const out: Busy[] = [];
   for (const event of snapshot.events) {
     if (event.status === "cancelled") continue;

@@ -5,11 +5,11 @@
  * LiveBusySource; all run in parallel under a short timeout. A calendar a live
  * read covered is current whatever its mirror (booking-busy.ts calendarUse);
  * one it didn't cover (provider down, token revoked, a timeout, no stored
- * credential) falls back to the mirror and its 45-minute window. ICS feeds stay
- * mirror-only: their address lives only in a device keychain.
+ * credential) falls back to the mirror and its 45-minute window. CalDAV and ICS
+ * are read only with a password or address the host gave the server.
  *
  * Pure apart from what the sources do; booking-public wires them to Google
- * freeBusy, Graph calendarView and a CalDAV REPORT.
+ * freeBusy, Graph calendarView, a CalDAV REPORT and an ICS feed.
  */
 
 export type Busy = { start: string; end: string };
@@ -31,8 +31,6 @@ export interface LiveBusySource {
 /** What a live read found: the accounts it covered and their busy blocks. */
 export type LiveRead = { covered: Set<string>; busy: Busy[] };
 
-/** Providers the server never reads live: an ICS feed's address stays on the device that added it. */
-export const MIRROR_ONLY_PROVIDERS = ["ics"] as const;
 /** How long one provider's read may take before booking falls back to the mirror. */
 export const LIVE_READ_TIMEOUT_MS = 3000;
 /** How long a host's live read answers page loads. A booking always reads fresh. */
@@ -148,11 +146,10 @@ export async function readLiveBusy(
   range: LiveRange,
   opts: { timeoutMs?: number } = {},
 ): Promise<LiveRead> {
-  const mirrorOnly = new Set<string>(MIRROR_ONLY_PROVIDERS);
   const byProvider = new Map<string, LiveAccount[]>();
   for (const account of accounts) {
     const provider = typeof account.provider === "string" ? account.provider : "";
-    if (!busyIds.has(account.id) || !provider || mirrorOnly.has(provider)) continue;
+    if (!busyIds.has(account.id) || !provider) continue;
     byProvider.set(provider, [...(byProvider.get(provider) ?? []), account]);
   }
   const reads = [...byProvider].flatMap(([provider, asked]) => {
@@ -335,6 +332,34 @@ export function caldavLiveSource(deps: CaldavLiveDeps): LiveBusySource {
             const password = await deps.passwordFor(desc);
             if (!password) return { covered: [], busy: [] };
             return { covered: [account.id], busy: await deps.busy(desc, password, range, signal) };
+          } catch {
+            return { covered: [], busy: [] };
+          }
+        }),
+      );
+      return { covered: results.flatMap((r) => r.covered), busy: results.flatMap((r) => r.busy) };
+    },
+  };
+}
+
+// ── ICS: a feed the host gave the server its address for ─────────────────────
+
+export type IcsLiveDeps = {
+  /** The stored address of this feed calendar, or null when the host never gave one. */
+  urlFor(account: LiveAccount): Promise<string | null>;
+  busy(url: string, range: LiveRange, signal: AbortSignal): Promise<Busy[]>;
+};
+
+export function icsLiveSource(deps: IcsLiveDeps): LiveBusySource {
+  return {
+    provider: "ics",
+    async read(accounts, range, signal) {
+      const results = await Promise.all(
+        accounts.map(async (account): Promise<LiveSourceResult> => {
+          try {
+            const url = await deps.urlFor(account);
+            if (!url) return { covered: [], busy: [] };
+            return { covered: [account.id], busy: await deps.busy(url, range, signal) };
           } catch {
             return { covered: [], busy: [] };
           }

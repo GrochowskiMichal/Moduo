@@ -3,12 +3,12 @@
  * so the app and booking's fallback) fresh with nobody's app open. pg_cron calls
  * the calendar-sync function every 5 minutes (calendar_sync__kick); it claims a
  * capped batch of due accounts (calendar_sync__claim: Google, Outlook and
- * CalDAV ones the server holds a credential for, not synced by anyone in the
+ * CalDAV and ICS ones the server holds a credential for, not synced by anyone in the
  * last 4 minutes, FOR UPDATE SKIP LOCKED under a lease) and syncs each here.
  *
  * Each account reads the provider exactly as the app's sync does (the change
  * feed of macro-calendar-change-feed for Google and Outlook, a window snapshot
- * for CalDAV), plans the write with the app's own mapper and deletion rules
+ * for CalDAV, the whole feed for ICS), plans the write with the app's own mapper and deletion rules
  * (apps/app/src/features/calendar/mirror.ts, ics-mirror.ts, as
  * use-calendar-sync.ts planMirror does) and writes through the app's mirror ops
  * as the account's owner (calendar_sync__write). The app and the server never
@@ -71,8 +71,8 @@ export type ClaimedAccount = {
   sync_token?: string | null;
 };
 
-/** A CalDAV read: the window's ICS resources, a snapshot with no cursor. */
-export type SnapshotAnswer = { kind: "snapshot"; resources: { ics: string; calendarId: string; url?: string }[] };
+/** A CalDAV or ICS read: ICS resources (a feed is one, untagged, as the desktop reads it), a snapshot with no cursor. */
+export type SnapshotAnswer = { kind: "snapshot"; resources: { ics: string; calendarId?: string; url?: string }[] };
 
 export type ProviderRead =
   | { kind: "ok"; answer: FeedAnswer | SnapshotAnswer }

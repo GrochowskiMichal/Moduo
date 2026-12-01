@@ -8,6 +8,7 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2?targ
 
 import {
   caldavLiveSource,
+  icsLiveSource,
   googleLiveSource,
   type LiveAccount,
   type LiveBusySource,
@@ -20,6 +21,7 @@ import {
   readLiveBusy,
 } from "../_shared/booking-live.ts";
 import { caldavBusy, caldavCredentialKey } from "../_shared/caldav.ts";
+import { icsBusy } from "../_shared/ics-feed.ts";
 import { googleFreeBusyCalendars, googleUserEmail, listGoogleCalendars } from "../_shared/google-calendar.ts";
 import { type GoogleClient, googleAccessOutcome, type GoogleTokenRow } from "../_shared/google-token.ts";
 import {
@@ -124,6 +126,14 @@ function hostSources(db: SupabaseClient, hostId: string, secrets: Secrets): Live
         return await decryptToken(row.refresh_token_enc, ENC, hostId).catch(() => null);
       },
       busy: (desc, password, range, signal) => caldavBusy(desc, password, range, { signal }),
+    }),
+    icsLiveSource({
+      async urlFor(account) {
+        const row = (await integrations("ics")).find((r) => r.account_key === account.external_id);
+        if (!row?.refresh_token_enc || !ENC) return null;
+        return await decryptToken(row.refresh_token_enc, ENC, hostId).catch(() => null);
+      },
+      busy: (url, range, signal) => icsBusy(url, range, { signal }),
     }),
   ];
 }

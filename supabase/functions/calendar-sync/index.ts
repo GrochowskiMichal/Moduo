@@ -22,6 +22,7 @@ import {
   type ServerSyncDeps,
 } from "../_shared/calendar-server-sync.ts";
 import type { FeedWindow } from "../_shared/calendar-feed.ts";
+import { icsResources } from "../_shared/ics-feed.ts";
 import { googleAccountFeed, googleUserEmail, listGoogleCalendars } from "../_shared/google-calendar.ts";
 import { googleAccessOutcome, googleClients } from "../_shared/google-token.ts";
 import {
@@ -65,7 +66,11 @@ async function tokenRow(db: SupabaseClient, userId: string, provider: string, ke
     .eq("provider", provider);
   if (res.error) throw new Error(`tokens: ${res.error.message}`);
   const rows = (res.data ?? []) as TokenRow[];
-  const keyed = rows.find((row) => (row.account_key ?? "").toLowerCase() === key.toLowerCase());
+  // Google and Outlook keys are emails (any case); CalDAV and ICS keys are exact.
+  const exact = provider === "caldav" || provider === "ics";
+  const keyed = rows.find((row) =>
+    exact ? row.account_key === key : (row.account_key ?? "").toLowerCase() === key.toLowerCase(),
+  );
   if (keyed) return keyed;
   return provider === "google_calendar" && rows.length === 1 && !rows[0].account_key ? rows[0] : null;
 }
@@ -146,6 +151,13 @@ async function readCaldav(db: SupabaseClient, account: ClaimedAccount, window: F
   }
 }
 
+async function readIcs(db: SupabaseClient, account: ClaimedAccount): Promise<ProviderRead> {
+  const row = await tokenRow(db, account.owner_id, "ics", account.external_id);
+  if (!row?.refresh_token_enc) return { kind: "skipped", reason: "no_server_address" };
+  const url = await decryptToken(row.refresh_token_enc, ENC, account.owner_id);
+  return { kind: "ok", answer: { kind: "snapshot", resources: await icsResources(url) } };
+}
+
 function deps(db: SupabaseClient): ServerSyncDeps & { claim(limit: number): Promise<ClaimedAccount[]> } {
   return {
     now: () => new Date(),
@@ -166,7 +178,9 @@ function deps(db: SupabaseClient): ServerSyncDeps & { claim(limit: number): Prom
             ? readMicrosoft(db, account, window)
             : account.provider === "caldav"
               ? readCaldav(db, account, window)
-              : Promise.resolve<ProviderRead>({ kind: "skipped", reason: "provider" });
+              : account.provider === "ics"
+                ? readIcs(db, account)
+                : Promise.resolve<ProviderRead>({ kind: "skipped", reason: "provider" });
       return withTimeout(read, READ_TIMEOUT_MS, "provider_read");
     },
     async mirrored(account, since) {

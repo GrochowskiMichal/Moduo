@@ -1,5 +1,5 @@
 /**
- * CalDAV kept live for booking links through the calendar-live-web function
+ * CalDAV calendars and ICS feeds kept live for booking links through the calendar-live-web function
  * (booking-live-availability). Web and desktop share it; the desktop keychain
  * keeps its own copy of the password for the app's sync.
  */
@@ -19,7 +19,7 @@ async function refusalCode(error: unknown): Promise<string> {
     } catch {
       // Not JSON: fall back to the message.
     }
-    if (context.status === 404) return "caldav_live_not_deployed";
+    if (context.status === 404) return "calendar_live_not_deployed";
   }
   return error instanceof Error && error.message ? error.message : "caldav_unreachable";
 }
@@ -34,9 +34,9 @@ async function call(body: Record<string, unknown>): Promise<Record<string, unkno
 
 export const webCalendarCaldav: Pick<
   CalendarRuntime,
-  "caldavLiveCalendars" | "storeCaldavPassword"
+  "liveCalendarIds" | "storeCaldavPassword" | "storeIcsUrl"
 > = {
-  async caldavLiveCalendars() {
+  async liveCalendarIds() {
     const payload = await call({ action: "status" });
     return Array.isArray(payload.live)
       ? payload.live.filter((id): id is string => typeof id === "string")
@@ -44,5 +44,8 @@ export const webCalendarCaldav: Pick<
   },
   async storeCaldavPassword({ accountId, password }) {
     await call({ action: "store", accountId, password });
+  },
+  async storeIcsUrl({ accountId, url }) {
+    await call({ action: "store_ics", accountId, url });
   },
 };
