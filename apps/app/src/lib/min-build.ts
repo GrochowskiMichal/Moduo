@@ -103,6 +103,8 @@ export function useMinBuild(): MinBuildState {
 export const READ_RPCS: ReadonlySet<string> = new Set([
   // AT-3: Settings → Storage's largest-files list.
   "attachments_largest",
+  // AO-S1: onboarding's trial state and the workspace's seats.
+  "billing_plan_state",
   "booking_google_connected",
   "calendar_busy_blocks",
   // CALR-15: the masked week.

@@ -1,10 +1,11 @@
-// Onboarding's rules (AO-5, specs/auth-onboarding.md): how many steps the bar
-// counts, which step is the last, and the trial line on it. Pure, so the
-// interim states while AO-6 is pending live in one place.
+// Onboarding's rules (AO-5, AO-6; specs/auth-onboarding.md): how many steps
+// the bar counts, which step is the last, the trial line on it, and whether
+// the last step is Invite (O4) or "Inviting needs Duo or Team" (O6). Pure.
 
 import type { MadeFor } from "@contracts/vocabularies";
 
 import type { TrialAnswer } from "../billing/checkout";
+import type { PlanStateAnswer } from "../billing/plan-state";
 import { TRIAL_DAYS_NO_CARD } from "../billing/plans";
 import { TRIAL_COPY, trialPlanLine } from "./copy";
 
@@ -13,12 +14,11 @@ const DAY_MS = 86_400_000;
 /**
  * Steps the bar counts for an answer to "Who's it for?". Before the answer
  * it's four, as frames O1 and O2 draw it. Just me is three: You, Who it's
- * for, What you'll run (O5). Two of us and a team gain Invite (O4) with
- * AO-6; until then they end on What you'll run like just me (the spec's
- * interim states), so AO-6 changes this one line.
+ * for, What you'll run (O5). Two of us and a team end on Invite (O4), or on
+ * O6 when the trial is used: four.
  */
 export function stepCount(madeFor: MadeFor | null): number {
-  if (!madeFor) return 4;
+  if (!madeFor || madeFor !== "solo") return 4;
   return 3;
 }
 
@@ -41,4 +41,39 @@ export function trialLine(answer: TrialAnswer | null, now: number = Date.now()):
   const ends = Date.parse(answer.trial_ends_at);
   if (!Number.isFinite(ends)) return null;
   return trialPlanLine(answer.plan, Math.ceil((ends - now) / DAY_MS));
+}
+
+/**
+ * The fourth step for two or a team (AC14): O6, "Inviting needs Duo or
+ * Team", when the trial was used before; otherwise Invite (O4). Either
+ * answer saying the trial is used counts: start-trial's or the plan read's.
+ * Just me has no fourth step.
+ */
+export function inviteStep(
+  madeFor: MadeFor,
+  trial: TrialAnswer | null,
+  plan: PlanStateAnswer | null,
+): "invite" | "needs-plan" | null {
+  if (madeFor === "solo") return null;
+  if (trial?.state === "trial_used" || plan?.state === "trial_used") return "needs-plan";
+  return "invite";
+}
+
+/** What Invite may send, from the server's seats (never a client constant). */
+export type InviteRoom = {
+  /** Addresses that fit; null when there's no limit (founders) or the read failed. */
+  free: number | null;
+  /** The plan's limit, for the line once the seats are full. */
+  limit: number | null;
+  teamTrial: boolean;
+};
+
+export function inviteRoom(plan: PlanStateAnswer | null): InviteRoom {
+  const seats = plan?.workspace;
+  if (!seats || seats.seat_limit === null) return { free: null, limit: null, teamTrial: false };
+  return {
+    free: Math.max(0, seats.seat_limit - seats.seats_used),
+    limit: seats.seat_limit,
+    teamTrial: seats.trial_seats !== null,
+  };
 }

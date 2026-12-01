@@ -1,7 +1,8 @@
 // AC11 and AC12 (specs/auth-onboarding.md, AO-5): O2 records who it's for and
 // names the workspace; O3 shows six equal tiles worded by O2 plus "Something
-// else" and stores the role; every answer ends on O3 until AO-6 adds Invite;
-// the last step's trial line follows the plan start-trial reports.
+// else" and stores the role; the last step's trial line follows the plan
+// start-trial reports. AC13 and AC14 (AO-6): two or a team go on to Invite
+// (O4), or to O6 when the trial was used before.
 // Tile heights need layout: they're measured in a browser (the PR's live check).
 // Run: bun run --cwd apps/app test src/features/onboarding/onboarding-flow.test.tsx
 import { afterEach, beforeAll, beforeEach, describe, expect, it, rs } from "@rstest/core";
@@ -14,6 +15,11 @@ const h = rs.hoisted(() => {
     navigate: [] as Array<{ to: string }>,
     trialCalls: [] as Array<{ token: string | null; madeFor: string | undefined }>,
     trialAnswer: null as unknown,
+    /** billing_plan_state's answer (AO-S1), or null for a failed read. */
+    plan: null as unknown,
+    planReads: [] as string[],
+    invites: [] as Array<{ workspaceId: string; email: string; role: string }>,
+    inviteFails: new Set<string>(),
     /** When set, start-trial answers only once this settles (a slow server). */
     trialGate: null as Promise<void> | null,
     workspaces: [] as Array<{ id: string; name: string }>,
@@ -36,6 +42,11 @@ const h = rs.hoisted(() => {
         state.workspaces.push({ id: `ws-${state.created.length}`, name });
         return state.workspaces.at(-1);
       },
+      issueInvite: async (workspaceId: string, email: string, role: string) => {
+        if (state.inviteFails.has(email)) throw new Error("insert failed");
+        state.invites.push({ workspaceId, email, role });
+        return { id: `inv-${state.invites.length}` };
+      },
     },
   };
   state.auth = {
@@ -43,6 +54,7 @@ const h = rs.hoisted(() => {
     isSignedIn: true,
     loading: false,
     runtime,
+    userEmail: "tom@becker.studio",
     userId: "00000000-0000-4000-8000-0000000000a5",
   };
   return state;
@@ -58,6 +70,13 @@ rs.mock("@tanstack/react-router", () => ({
 rs.mock("@/features/onboarding/save-you", () => ({
   saveYou: async () => ({ ok: true, photoFailed: false }),
 }));
+rs.mock("@/features/billing/plan-state", () => ({
+  readPlanState: async (_runtime: unknown, workspaceId: string) => {
+    h.planReads.push(workspaceId);
+    return h.plan;
+  },
+}));
+rs.mock("sonner", () => ({ toast: () => {} }));
 rs.mock("@/features/billing/checkout", () => ({
   startTrial: async (token: string | null, madeFor?: string) => {
     h.trialCalls.push({ token, madeFor });
@@ -96,6 +115,10 @@ beforeEach(() => {
   h.created = [];
   h.createFails = 0;
   h.trialGate = null;
+  h.plan = null;
+  h.planReads = [];
+  h.invites = [];
+  h.inviteFails = new Set();
 });
 afterEach(cleanup);
 
@@ -113,6 +136,29 @@ async function throughWho(madeFor: "Just me" | "Two of us" | "A team") {
   fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${madeFor}`) }));
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await flush();
+}
+
+/** Through O3 for two or a team: a role, then Continue. */
+async function throughRun(role = "(Software|A software team)") {
+  fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${role}`) }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await flush();
+}
+
+function seats(over: Record<string, unknown> = {}) {
+  return {
+    state: "trialing",
+    plan: "team",
+    trial_ends_at: "2026-12-15T12:00:00Z",
+    workspace: {
+      owner_plan: "team",
+      seats_used: 1,
+      seat_limit: 10,
+      trial_seats: 3,
+      read_only: false,
+      ...over,
+    },
+  };
 }
 
 function tileTitles(): string[] {
@@ -166,7 +212,7 @@ describe("steps follow the answers", () => {
     expect(h.navigate).toEqual([{ to: "/", replace: true }]);
   });
 
-  it("a team: the tiles take the team's words, and until Invite (AO-6) it ends on O3", async () => {
+  it("a team: the tiles take the team's words, then O3 continues to Invite as step 4 of 4", async () => {
     await throughYou("Tom");
     fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
       target: { value: "Becker Studio" },
@@ -183,8 +229,22 @@ describe("steps follow the answers", () => {
       "A class or study group",
       "A club or community",
     ]);
-    expect(screen.getByText("Step 3 of 3")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Start using Moduo" })).toBeTruthy();
+    expect(screen.getByText("Step 3 of 4")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start using Moduo" })).toBeNull();
+    // O3 isn't the last step here, so it carries no trial line.
+    expect(document.querySelector('[data-slot="trial-line"]')).toBeNull();
+    await throughRun("An agency or studio");
+    expect(currentPreferences().tasksOnboarding).toMatchObject({
+      madeFor: "team",
+      role: "client_work",
+    });
+    expect(h.planReads).toEqual(["ws-1"]);
+    expect(screen.getByRole("heading", { name: "Invite your team" })).toBeTruthy();
+    expect(screen.getByText("Step 4 of 4")).toBeTruthy();
+    expect(
+      screen.getByText("They'll get an email from Moduo with a link to Becker Studio."),
+    ).toBeTruthy();
+    expect(h.navigate).toEqual([]);
   });
 
   it("two of us: six tiles in the pair's words", async () => {
@@ -247,11 +307,11 @@ describe("steps follow the answers", () => {
     h.trialGate = new Promise((resolve) => {
       answerNow = resolve;
     });
-    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "pro" });
     await throughYou();
     rs.useFakeTimers();
     try {
-      fireEvent.click(screen.getByRole("radio", { name: /^A team/ }));
+      fireEvent.click(screen.getByRole("radio", { name: /^Just me/ }));
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
       await act(async () => {
         await rs.advanceTimersByTimeAsync(2900);
@@ -269,7 +329,7 @@ describe("steps follow the answers", () => {
       answerNow();
     });
     await flush();
-    expect(screen.getByText("You're on Team for 14 days. No card needed.")).toBeTruthy();
+    expect(screen.getByText("You're on Pro for 14 days. No card needed.")).toBeTruthy();
   });
 
   it("a workspace that already exists isn't made again", async () => {
@@ -280,12 +340,11 @@ describe("steps follow the answers", () => {
     expect(h.trialCalls).toHaveLength(1);
   });
 
-  it("counts four steps before the answer and three after it, for now for every answer", () => {
+  it("counts four steps before the answer, three for just me, four for two or a team", () => {
     expect(stepCount(null)).toBe(4);
     expect(stepCount("solo")).toBe(3);
-    // Interim until AO-6 adds Invite: two of us and a team end on O3.
-    expect(stepCount("duo")).toBe(3);
-    expect(stepCount("team")).toBe(3);
+    expect(stepCount("duo")).toBe(4);
+    expect(stepCount("team")).toBe(4);
   });
 });
 
@@ -326,10 +385,13 @@ describe("trial line", () => {
     expect(trialLine(null)).toBeNull();
   });
 
-  it("shows on the last step from what the server reported", async () => {
+  it("shows on the last step from what the server reported: Invite, for two", async () => {
     h.trialAnswer = answer({ started: true, state: "trialing", plan: "duo" });
     await throughYou();
     await throughWho("Two of us");
+    expect(screen.queryByText(/You're both on Duo/)).toBeNull();
+    await throughRun();
+    expect(screen.getByRole("heading", { name: "Invite the other person" })).toBeTruthy();
     expect(screen.getByText("You're both on Duo for 14 days. No card needed.")).toBeTruthy();
   });
 
@@ -344,7 +406,134 @@ describe("trial line", () => {
   it("a used trial reads Free on the last step", async () => {
     h.trialAnswer = answer({ state: "trial_used", reason: "already_had_subscription" });
     await throughYou();
-    await throughWho("A team");
+    await throughWho("Just me");
     expect(screen.getByText("You're on Free.")).toBeTruthy();
+  });
+});
+
+describe("O6: a used trial with two or a team (AC14)", () => {
+  const used = () => answer({ state: "trial_used", reason: "already_had_subscription" });
+
+  it("a team whose trial is used sees O6 instead of Invite, with no trial line", async () => {
+    h.trialAnswer = used();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    expect(screen.getByRole("heading", { name: "Inviting needs Duo or Team" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You've used your free trial, so this workspace is on Free, which is for one person. You can invite people after you pick a plan.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Step 4 of 4")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Invite your team" })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.querySelector('[data-slot="trial-line"]')).toBeNull();
+    // The step opens on See plans; the link is never the focused control.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "See plans" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue on my own" }));
+    expect(h.navigate).toEqual([{ to: "/", replace: true }]);
+  });
+
+  it("two of us with a used trial: See plans opens the plans page", async () => {
+    h.trialAnswer = used();
+    await throughYou();
+    await throughWho("Two of us");
+    await throughRun();
+    fireEvent.click(screen.getByRole("button", { name: "See plans" }));
+    expect(h.navigate).toEqual([{ to: "/paywall", replace: true }]);
+  });
+
+  it("the plan read saying the trial is used is enough when start-trial didn't answer", async () => {
+    h.trialAnswer = null;
+    h.plan = { ...seats({ seat_limit: 1, trial_seats: null }), state: "trial_used", plan: "free" };
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    expect(screen.getByRole("heading", { name: "Inviting needs Duo or Team" })).toBeTruthy();
+  });
+
+  it("a trial running, or none used yet, shows Invite", async () => {
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = seats();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    expect(screen.getByRole("heading", { name: "Invite your team" })).toBeTruthy();
+    expect(screen.getByText("You're on Team for 14 days. No card needed.")).toBeTruthy();
+  });
+});
+
+describe("Invite on the page (AC13)", () => {
+  async function toInvite(madeFor: "Two of us" | "A team" = "A team") {
+    h.trialAnswer = answer({ started: true, state: "trialing", plan: "team" });
+    h.plan = seats();
+    await throughYou();
+    fireEvent.change(screen.getByRole("textbox", { name: "Workspace name" }), {
+      target: { value: "Becker Studio" },
+    });
+    await throughWho(madeFor);
+    await throughRun();
+  }
+
+  it("sends one invite per address, as a member, to the new workspace, then opens the app", async () => {
+    await toInvite();
+    const first = screen.getAllByRole("textbox", { name: "Email address" })[0];
+    fireEvent.change(first, { target: { value: "anna@becker.studio" } });
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[1], {
+      target: { value: "marek@becker.studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 invites" }));
+    await flush();
+    expect(h.invites).toEqual([
+      { workspaceId: "ws-1", email: "anna@becker.studio", role: "editor" },
+      { workspaceId: "ws-1", email: "marek@becker.studio", role: "editor" },
+    ]);
+    expect(h.navigate).toEqual([{ to: "/", replace: true }]);
+  });
+
+  it("Later skips Invite and opens the app", async () => {
+    await toInvite("Two of us");
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    expect(h.invites).toEqual([]);
+    expect(h.navigate).toEqual([{ to: "/", replace: true }]);
+  });
+
+  it("a refused invite keeps its row with a line; the one that went leaves the list", async () => {
+    h.inviteFails = new Set(["marek@becker.studio"]);
+    await toInvite();
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
+      target: { value: "anna@becker.studio" },
+    });
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[1], {
+      target: { value: "marek@becker.studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send 2 invites" }));
+    await flush();
+    expect(h.navigate).toEqual([]);
+    const rows = screen.getAllByRole("textbox", { name: "Email address" }) as HTMLInputElement[];
+    expect(rows.map((row) => row.value)).toEqual(["marek@becker.studio", ""]);
+    expect(screen.getByRole("alert").textContent).toBe("We couldn't send this invite. Try again.");
+    // Trying again sends only the one that didn't go.
+    h.inviteFails = new Set();
+    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
+    await flush();
+    expect(h.invites.map((invite) => invite.email)).toEqual([
+      "anna@becker.studio",
+      "marek@becker.studio",
+    ]);
+    expect(h.navigate).toEqual([{ to: "/", replace: true }]);
+  });
+
+  it("the person's own address is already in the workspace: its row says so and isn't sent", async () => {
+    await toInvite();
+    fireEvent.change(screen.getAllByRole("textbox", { name: "Email address" })[0], {
+      target: { value: "Tom@Becker.studio" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send invites" }));
+    await flush();
+    expect(screen.getByText("Already in Becker Studio")).toBeTruthy();
+    expect(h.invites).toEqual([]);
+    expect(h.navigate).toEqual([]);
   });
 });

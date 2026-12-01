@@ -260,6 +260,20 @@ export const webWorkspace: WorkspaceRuntime = {
       }),
     );
   },
+  async planState(workspaceId) {
+    // Not in the generated types until AO-S1's migration reaches the cloud project.
+    const client = supabaseClient as unknown as {
+      rpc: (
+        fn: string,
+        args: Record<string, unknown>,
+      ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+    };
+    const { data, error } = await client.rpc("billing_plan_state", {
+      p_workspace_id: workspaceId,
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
   inviteUrl(token) {
     // Mirror notesV2.publishedUrl: web origin is correct wherever served;
     // desktop (tauri://) needs PUBLIC_WEB_ORIGIN. encodeURIComponent is
