@@ -59,3 +59,10 @@ Sources:
 - [Brave community: ⌘` is a global macOS setting](https://community.brave.com/t/macos-cmd-aka-cmd-is-a-global-os-setting-that-cycles-open-browser-windows-it-works-fine-on-firefox-and-chrome-on-brave-it-seems-to-switch-between-recently-used-tabs-or-even-urls-in-the-same-tab/505711/2)
 - [Overriding browser shortcuts in React (Ctrl+1 reserved)](https://dev.to/lico/react-overriding-browsers-keyboard-shortcuts-19bf)
 - [Lea Verou: on web apps and their keyboard shortcuts](https://lea.verou.me/2011/12/on-web-apps-and-their-keyboard-shortcuts/)
+
+## System-wide keys (checked 2026-12-01)
+
+- Rectangle's defaults use ⌃⌥ with U, I, J, K (quarters), D, F, G, E, T (thirds), C (centre), Return, Backspace, = and − (third-party lists, consistent with each other: [pie-menu](https://www.pie-menu.com/shortcuts/rectangle), [Rectangle README](https://raw.githubusercontent.com/rxhanson/Rectangle/main/README.md)).
+- Things: Quick Entry ⌃Space, Quick Entry with Autofill ⌃⌥Space ([Cultured Code](https://culturedcode.com/things/support/articles/2249437/)).
+- OmniFocus: Quick Entry ⌃⌥Space by default ([Omni Group](https://support.omnigroup.com/documentation/omnifocus/mac/4.3.1/en/capture-methods)).
+- Superhuman: H is Remind me (snooze) ([Superhuman help](https://help.superhuman.com/hc/en-us/articles/43822934607251-Remind-Me)).

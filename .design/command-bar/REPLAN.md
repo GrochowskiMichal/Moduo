@@ -453,10 +453,15 @@ The dock's New field shows ⌘1 Task, ⌘2 Note, ⌘3 Event; the app uses Notes 
 
 ### 32. Keys from outside Moduo (Moduo Native)
 
-- **a) ⌃⌥N New from anywhere, ⌃⌥K Search from anywhere,** the island ⌃⌥I. The same letters as inside the app.
-- **b) ⌃Space for New** (Things; macOS uses it to switch input languages, so bilingual people lose it).
-- **c) ⌥Space** (taken by Raycast, Alfred and ChatGPT on many Macs).
-- **Recommendation: a.** Mirrors ⌘N/⌘K; free in macOS and the common window tools (to verify on a clean Mac).
+A system-wide key wins over whatever app is in front, so it must avoid keys other apps and popular tools use.
+Checked: Rectangle (the common window tool) takes ⌃⌥ with U I J K D F G E T C and the arrows; Things uses ⌃Space
+and ⌃⌥Space; OmniFocus ⌃⌥Space; Raycast, Alfred and ChatGPT often hold ⌥Space; macOS uses ⌃Space to switch input
+languages.
+- **a) ⌃⌥N New from anywhere, ⌃⌥S Search from anywhere, ⌃⌥M the island** (letters none of those use).
+- **b) ⌃Space for New,** like Things (clashes with Things itself and with switching input languages).
+- **c) ⌥Space for New** (clashes with Raycast, Alfred, ChatGPT on many Macs).
+- **Recommendation: a.** N stays "new"; S reads as search where K would clash with Rectangle. All three can be
+  changed in Settings.
 
 ### 33. Linking what you made to what's open
 
