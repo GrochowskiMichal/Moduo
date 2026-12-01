@@ -35,12 +35,15 @@ import { LiveCard, OfflineLiveCard } from "./live-card";
 // The Focus and Soundspace cards render only while open: their code loads
 // the first time one does, or as soon as something is live (preloaded below).
 // The Offline card is in the main bundle (live-card.tsx): it must open offline.
-const FocusCardLive = lazy(() =>
-  import("./live-cards").then((m) => ({ default: m.FocusCardLive })),
-);
-const SoundspaceCardLive = lazy(() =>
-  import("./live-cards").then((m) => ({ default: m.SoundspaceCardLive })),
-);
+// React.lazy remembers a failed load: after one (opened offline), the
+// boundary below swaps in fresh loaders so the next open tries again.
+function lazyCards() {
+  return {
+    Focus: lazy(() => import("./live-cards").then((m) => ({ default: m.FocusCardLive }))),
+    Soundspace: lazy(() => import("./live-cards").then((m) => ({ default: m.SoundspaceCardLive }))),
+  };
+}
+let cards = lazyCards();
 
 // ── The capsule ───────────────────────────────────────────────────────────────
 
@@ -209,6 +212,9 @@ class CardBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  componentDidCatch() {
+    cards = lazyCards();
+  }
   render() {
     if (!this.state.failed) return this.props.children;
     return (
@@ -280,13 +286,13 @@ export function LiveCapsules({ compact = false }: { compact?: boolean }) {
       case "focus":
         return (
           <LazyCard>
-            <FocusCardLive timer={timer} store={store} snap={snap} close={close} />
+            <cards.Focus timer={timer} store={store} snap={snap} close={close} />
           </LazyCard>
         );
       case "soundspace":
         return (
           <LazyCard>
-            <SoundspaceCardLive pb={pb} />
+            <cards.Soundspace pb={pb} />
           </LazyCard>
         );
       default:
