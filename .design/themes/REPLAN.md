@@ -2,18 +2,18 @@
 
 ## Status (re-entry point)
 
-- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). TH-1 built (PR #984, not merged).
+- **Phase:** planning done 2026-11-29. Spec: [specs/themes.md](../../specs/themes.md) (Ready, blocks TH-1…TH-7). TH-1 merged into maciej (PR #984, 8f49f9470, 2026-11-30).
 - **Decided:** Dark is the default (panel #161616); a lighter Black stays as the darker alternative; the surfaces are Black, Dark and Light; brand keeps pure-black Canvas (3a); everyone moves to Dark (5a); Contrast Standard/High following macOS (6a); text stays #fafafa (7a); no named presets (11a); no theme switch outside Settings (12c).
 - **Also decided (round 2):** Black = pure canvas + #0e0e0e panels (1a); tints = presets + Custom Hue/Amount (4a); accents = 8 presets + Custom Hue (9a); one Light, white panels (10a); Zoom row + keys (14a).
 - **Also decided:** 13 follow-up = eight tints (Maciej, "Eight tints, write spec").
 - **Parked:** call 15, an e-ink "Paper" mode, until after launch and market research ([eink.html](./prototypes/eink.html), https://claude.ai/artifact/8TDs3ny1YhspnM3sL77ZUC). **Open:** nothing.
-- **Building:** TH-1 in PR #984 into maciej (not merged). Focus ring drawn at full strength in TH-2 (Maciej, in the TH-1 session).
+- **Building:** TH-2…TH-7 run as nested sessions from the themes session (Maciej, 2026-12-01: "go through all tasks in nested sessions and finish this"). Order: TH-2, then TH-3 and TH-4 side by side, TH-6, TH-5, TH-7. Focus ring drawn at full strength in TH-2 (Maciej, in the TH-1 session).
 - **Prototypes:** round 2 = [round-2.html](./prototypes/round-2.html), artifact https://claude.ai/artifact/BTo4BKNiJo1va213nMGkvf (Compare Black, Black/Dark/Light, preset + custom tint and accent with live checks). Round 1 = [round-1.html](./prototypes/round-1.html), https://claude.ai/artifact/TMVjUeq8MtPWLas9jtzbYx.
 - **Evidence:** [research/measurements.md](./research/measurements.md), §2 and §4b below.
 - **Branch:** `t/maciej/themes-replan` off `origin/maciej` e566e71ef.
 - **Scope change:** call 10 brings light themes into this project, which AGENTS.md lists as out of scope ("light-mode tuning"). The AGENTS.md line needs an edit when this lands.
 - **Seams:** #1 Settings hosts the pickers and must wait for calls 4 and 9; #3 login/onboarding; #5 keymap (⌘+ ⌘− ⌘0 for zoom); #7 nav layout; #8 widgets and #2 dock render through these tokens. See §6.
-- **Next:** land TH-1 (#984), then /s2 TH-2.
+- **Next:** TH-2 (accent model).
 
 ## 1. Where themes stand today (audit)
 
