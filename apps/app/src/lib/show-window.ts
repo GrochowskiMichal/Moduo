@@ -7,14 +7,21 @@
 import { useEffect } from "react";
 
 import { isTauriRuntime } from "./runtime";
+import { startWindowBackground } from "./window-background";
+import { startZoom } from "./zoom";
 
 export function useShowWindowAfterFirstCommit(): void {
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    // Before the window shows, and after a bundle reload too (TH-6): the window colour
+    // takes the stored canvas (no Dark flash on Light or Black) and the webview the
+    // stored zoom. Each never throws, so a refusal never keeps the window hidden.
+    const ready = Promise.all([startWindowBackground(), startZoom()]);
     // A reload the shell made for a UI bundle (SF-5) keeps the window as it was: an apply while
     // it is hidden (closed to the Dock or menu bar, minimised) must not bring it back.
     if (takeBundleReloadMark()) return;
     void (async () => {
+      await ready;
       try {
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
         await getCurrentWindow().show();
