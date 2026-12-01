@@ -19,6 +19,7 @@ import {
   oklchToRgb,
   over,
   resolveSurface,
+  STATE_ALPHA,
   SURFACES,
   TINT_AMOUNT_CAP,
   TINT_PRESET_IDS,
@@ -37,6 +38,9 @@ import {
   declarations,
   selectors,
 } from "./css-blocks";
+
+const primaryMix = (alpha: number) =>
+  `color-mix(in oklab, var(--primary) ${Math.round(alpha * 100)}%, transparent)`;
 
 const read = (rel: string) => fs.readFile(path.join(process.cwd(), rel), "utf8");
 
@@ -161,10 +165,14 @@ describe("tokens.css state layer (DS-1)", () => {
     expect([...light]).toEqual([
       ["--control-raised", "var(--card)"],
       ["--tag-chip-surface", "color-mix(in oklab, var(--foreground) 6%, transparent)"],
-      // TH-3: "selected" is 18% on Light (13% on dark) and its hover one step up.
-      ["--state-selected", "color-mix(in oklab, var(--primary) 18%, transparent)"],
-      ["--state-selected-hover", "color-mix(in oklab, var(--primary) 23%, transparent)"],
+      // TH-3: "selected" is 18% on Light (13% on dark) and its hover 24%:
+      // the model's STATE_ALPHA, which the readability sweep measures.
+      ["--state-selected", primaryMix(STATE_ALPHA.selectedLight)],
+      ["--state-selected-hover", primaryMix(STATE_ALPHA.selectedHoverLight)],
     ]);
+    const layer = declarations(onlyBlock(blocks, SCOPES, "--state-hover"));
+    expect(layer.get("--state-selected")).toBe(primaryMix(STATE_ALPHA.selectedDark));
+    expect(layer.get("--state-selected-hover")).toBe(primaryMix(STATE_ALPHA.selectedHoverDark));
     // A selected mail row (§7) takes the same 18% on Light.
     const mail = blocks.filter(
       (b) => b.prelude === '[data-theme="light"]' && declarations(b).has("--mail-row-bg-selected"),
@@ -413,16 +421,23 @@ describe("tokens.css Light (TH-3)", () => {
   });
 
   it("status colours read as text on Light, and their fills take white text (AC14)", async () => {
-    // On the canvas, wells and panels of every tint at the cap, both contrasts,
-    // and on the colour's own 10% wash over each: 4.5:1. As a fill: 4.5:1 with
+    // On the canvas, panels, menus, wells and hover fill of every tint (5°
+    // steps, amounts up to the cap), both contrasts, and on the colour's own
+    // 10% wash over the first four: 4.5:1. As a fill: 4.5:1 with
     // its -foreground on top.
     const colors = await lightColors();
-    const grounds = (["standard", "high"] as const).flatMap((contrast) =>
-      [0, 60, 120, 180, 240, 300].flatMap((hue) => {
-        const s = resolveSurface("light", { hue, amount: TINT_AMOUNT_CAP }, contrast);
-        return [s.background, s.card, s.popover, s.well].map(oklchToRgb);
-      }),
+    const surfaces = (["standard", "high"] as const).flatMap((contrast) =>
+      Array.from({ length: 72 }, (_, i) => i * 5).flatMap((hue) =>
+        [0, 0.2, 0.4, TINT_AMOUNT_CAP].map((amount) =>
+          resolveSurface("light", { hue, amount }, contrast),
+        ),
+      ),
     );
+    const grounds = surfaces.flatMap((s) =>
+      [s.background, s.card, s.popover, s.well].map(oklchToRgb),
+    );
+    // The hover fill (--accent): a status word on a hovered menu row.
+    const fills = surfaces.map((s) => oklchToRgb(s.fill));
     const text = [
       "--success",
       "--warning",
@@ -440,6 +455,7 @@ describe("tokens.css Light (TH-3)", () => {
       const rgb = oklchToRgb(color as Oklch);
       const worst = Math.min(
         ...grounds.flatMap((g) => [contrastRatio(rgb, g), contrastRatio(rgb, over(rgb, 0.1, g))]),
+        ...fills.map((g) => contrastRatio(rgb, g)),
       );
       expect({ token, readable: worst >= 4.5 }).toEqual({ token, readable: true });
     }

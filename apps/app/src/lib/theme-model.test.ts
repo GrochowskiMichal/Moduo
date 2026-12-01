@@ -19,16 +19,19 @@ import {
   accentProperties,
   contrastRatio,
   DARK_SURFACES,
+  deltaE,
   inGamut,
   maxChroma,
   oklchToHex,
   oklchToRgb,
+  over,
   readability,
   readabilityFailures,
   resolveAccent,
   type ResolvedSurface,
   resolveSurface,
   roleChroma,
+  STATE_ALPHA,
   stepChromaFactor,
   type SurfaceId,
   SURFACES,
@@ -454,6 +457,30 @@ describe("accent model (TH-2)", () => {
             : white;
         expect({ mode, h, on: a.on }).toEqual({ mode, h, on: best });
       }
+    }
+  });
+
+  it("hovering a selected item stays apart from selected on every surface", () => {
+    // §5b steps a selected row up on hover: 13 → 18% on dark, 18 → 24% on
+    // Light (TH-3), each at least the ΔE that keeps "selected" apart.
+    for (const id of ALL_SURFACES) {
+      const light = SURFACES[id].mode === "light";
+      const sel = light ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
+      const hov = light ? STATE_ALPHA.selectedHoverLight : STATE_ALPHA.selectedHoverDark;
+      const accents = [null, ...every(5)].map((h) =>
+        oklchToRgb(resolveAccent(SURFACES[id].mode, h).fill),
+      );
+      let worst = Infinity;
+      for (const hue of every(5)) {
+        for (const amount of [0, 0.2, 0.4, TINT_AMOUNT_CAP]) {
+          const s = resolveSurface(id, { hue, amount });
+          for (const g of [s.background, s.card, s.popover, s.well].map(oklchToRgb)) {
+            for (const f of accents)
+              worst = Math.min(worst, deltaE(over(f, sel, g), over(f, hov, g)));
+          }
+        }
+      }
+      expect({ id, apart: worst >= AC6.selectedDeltaE }).toEqual({ id, apart: true });
     }
   });
 

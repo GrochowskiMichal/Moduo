@@ -723,7 +723,8 @@
    block above would otherwise reset to the dark formula. The tag chip's
    surface steps down a point: near-black at 7% reads heavier on white than
    near-white does on black. "Selected" is 18% on Light (spec §Surfaces), so it
-   never reads as hover; hovering a selected item keeps its one step up (23%).
+   never reads as hover; hovering a selected item steps up to 24%, the
+   smallest whole step that stays as far from it as dark's 13 → 18 does.
    Literal percentages: the native token export can't read a var() inside
    color-mix(). */
 [data-theme="light"],
@@ -735,7 +736,7 @@
   --control-raised: var(--card);
   --tag-chip-surface: color-mix(in oklab, var(--foreground) 6%, transparent);
   --state-selected: color-mix(in oklab, var(--primary) 18%, transparent);
-  --state-selected-hover: color-mix(in oklab, var(--primary) 23%, transparent);
+  --state-selected-hover: color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
 /* High contrast (specs/themes.md): hairlines go from 10% to 16%. Like the light

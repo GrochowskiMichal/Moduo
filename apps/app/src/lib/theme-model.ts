@@ -487,8 +487,18 @@ export function accentProperties(
 
 // ─── Readability (AC6) ──────────────────────────────────────────────────────
 
-/** The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3). */
-export const STATE_ALPHA = { hover: 0.05, pressed: 0.09, selectedDark: 0.13, selectedLight: 0.18 };
+/**
+ * The §5b state layer: hover 5%, pressed 9%, selected 13% (18% on Light, TH-3),
+ * and hovering a selected item 18% (24% on Light). tokens.test.ts ties the CSS to these.
+ */
+export const STATE_ALPHA = {
+  hover: 0.05,
+  pressed: 0.09,
+  selectedDark: 0.13,
+  selectedLight: 0.18,
+  selectedHoverDark: 0.18,
+  selectedHoverLight: 0.24,
+};
 /** The tertiary text level: secondary text at 86% (`--subtle-foreground`). */
 export const TERTIARY_ALPHA = 0.86;
 

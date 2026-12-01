@@ -1945,8 +1945,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 23%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.23]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 24%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.24]
       },
       "state-selected-ring": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
@@ -5058,8 +5058,8 @@
         "color": [0.470737, 0.27999, 0.816728, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 23%, transparent)",
-        "color": [0.470737, 0.27999, 0.816728, 0.23]
+        "text": "color-mix(in oklab, oklch(0.53 0.2 295) 24%, transparent)",
+        "color": [0.470737, 0.27999, 0.816728, 0.24]
       },
       "state-selected-ring": {
         "text": "color-mix(in oklab, oklch(0.53 0.2 295) 32%, transparent)",
@@ -10238,8 +10238,8 @@
         "color": [0.0686772, 0.0686986, 0.0687006, 0.32]
       },
       "state-selected-hover": {
-        "text": "color-mix(in oklab, oklch(0.18 0 0) 23%, transparent)",
-        "color": [0.0686772, 0.0686986, 0.0687006, 0.23]
+        "text": "color-mix(in oklab, oklch(0.18 0 0) 24%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.24]
       },
       "state-selected-ring": {
         "text": "color-mix(in oklab, oklch(0.18 0 0) 32%, transparent)",
