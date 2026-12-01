@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text** → `apps/app/src/components/auth/sign-in-steps.tsx`, `email-auth-panel.tsx`, `otp-send-error.ts`, `sign-in-copy.ts`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-2
+  - status: current
+  - Who: screens, words and states are Maciej's (REPLAN calls 3a, 4a, 5b, 10a, 32c; round 4's S frames and copy table). The mechanics below are the agent's, revisitable.
+  - Decision: an address nobody invited (`invite_only`) and sign-ups still off (`signup_disabled`) both open S5; a bare 429 is S7 with a 5-minute wait, since Auth names none for its project-wide limit (the per-address "after N seconds" still opens the code step); anything else is S8, so Auth's own words never show. Notices are one `AuthNotice` value the page picks (deleted, then an invite link's confirmation, an expired link, a connecting app) and the panel draws in a context card that hangs above the card. All strings live in `sign-in-copy.ts`, tested against round 4's table and the banned words. The connecting notice says "An app" until the app's name is known before sign-in. The account-deleted notice now uses round 4's "Your account has been deleted." The S2 and S5 waits use `WaitOrb` on the button. `/auth` loads lazily, which kept the first-load budget without raising it.
+  - Why: the steps had to leave `email-auth-panel.tsx` to stay under the 32 KB and complexity ratchets, and the views take only facts and callbacks, so AO-3 can rebuild the code step beside them.
+  - Rejected: raising `firstLoadGzipKB` (the sign-in code is never needed on a signed-in boot); new lucide icons for the notices (each one has to be exported to the native app's set).
+
 - **2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP** → `apps/app/src/components/auth/auth-card.tsx`, `apps/app/src/components/ui/code-input.tsx`, `input-otp.tsx`, tokens.css §8b; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-1
   - status: current
   - Who: the look is Maciej's (auth-onboarding REPLAN round 4, 2026-11-30: one card system, photos 6 px inside, the split view dropped). The mechanism is the agent's, revisitable.
