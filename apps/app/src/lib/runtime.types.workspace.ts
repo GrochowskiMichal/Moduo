@@ -56,11 +56,15 @@ export type OAuthConsentRequest = {
   /** The person's live connection to this app (a reconnect), in whichever workspace. */
   connection: {
     id: string;
+    /** AO-S4: the connection every workspace row shares; null before AO-S4's migration. */
+    connectionId: string | null;
     workspaceId: string;
     name: string;
     scopes: Record<string, string>;
     expiresAt: string | null;
     includePrivateChat: boolean;
+    /** AO-S4: every workspace it reaches, with its levels there (the reconnect pre-fill). */
+    workspaces: OAuthConnectionWorkspace[];
   } | null;
   /** Workspaces the person manages keys in that are at the 20 cap. */
   fullWorkspaceIds: string[];
@@ -74,10 +78,28 @@ export type OAuthConsentRequest = {
   heldRedirect: string | null;
 };
 
+/** A connection's row in one workspace: what it holds there. */
+export type OAuthConnectionWorkspace = {
+  workspaceId: string;
+  scopes: Record<string, string>;
+  diId: string | null;
+};
+
 /** One of the person's other connections to the app being approved, offered for replacing. */
 export type OAuthOtherConnection = {
   id: string;
+  /** AO-S4: its connection; null before AO-S4's migration. */
+  connectionId: string | null;
+  /** Its most recently used workspace row's workspace. */
   workspaceId: string;
+  /** AO-S4: every workspace it reaches (just `workspaceId` before the migration). */
+  workspaceIds: string[];
+  /**
+   * Its levels in each workspace, read from the person's own connections, so
+   * replacing it can restate a workspace where agents are paused (AO-11).
+   * Empty when that read fails.
+   */
+  workspaces: OAuthConnectionWorkspace[];
   name: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -212,18 +234,31 @@ export type WorkspaceRuntime = {
    * signed-in person). Null when it is unknown, used up or expired.
    */
   readOAuthRequest(authorizationId: string): Promise<OAuthConsentRequest | null>;
-  /** The consent screen's Approve, before Supabase's: creates, updates or moves the connection. */
+  /**
+   * The consent screen's Allow, before Supabase's (AO-11 on AO-S4's
+   * workspace_api_keys_connect_oauth_grant): one connection covering exactly
+   * these workspaces, each at its levels; any workspace it reached before and
+   * isn't listed ends.
+   */
   connectOAuthApp(input: {
     authorizationId: string;
-    workspaceId: string;
-    scopes: Record<string, string>;
+    workspaces: Array<{
+      workspaceId: string;
+      scopes: Record<string, string>;
+      /** ANW-3: bind this workspace's row to my D.I. there; sent only when set. */
+      diId?: string | null;
+    }>;
     expiresInDays: number | null;
     includePrivateChat: boolean;
     /** The person's other connections to the same app to end with this approve. */
     replaceIds?: string[];
-    /** ANW-3: bind the connection to my D.I.; sent as `p_di_id` only when set. */
-    diId?: string | null;
-  }): Promise<{ id: string; created: boolean; movedFrom: string | null; replaced: string[] }>;
+  }): Promise<{
+    connectionId: string;
+    created: boolean;
+    workspaces: Array<{ id: string; workspaceId: string; added: boolean }>;
+    removed: Array<{ id: string; workspaceId: string }>;
+    replaced: string[];
+  }>;
   /** Supabase's approve; resolves to the URL that returns to the app with its code. */
   approveOAuthRequest(authorizationId: string): Promise<string>;
   /** Supabase's deny; resolves to the URL that tells the app no. */
