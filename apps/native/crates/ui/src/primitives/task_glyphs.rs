@@ -5,7 +5,7 @@
 //! current text colour, on the icon rung.
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::{div, prelude::*, px, svg, App, ElementId, Hsla, SharedString, Window};
+use gpui_kit::{div, prelude::*, px, svg, AnyElement, App, ElementId, Hsla, SharedString, Window};
 
 use super::avatar::{AvatarSize, PersonAvatar};
 use crate::icon::{IconName, IconSize};
@@ -46,17 +46,17 @@ impl StatusGlyph {
     }
 }
 
+/// The glyph's box: named only when the caller names it (two unnamed glyphs never share an id).
 fn frame(
     id: Option<SharedString>,
     size: gpui_kit::Pixels,
-) -> gpui_kit::base::ObservedElement<gpui_kit::Stateful<gpui_kit::Div>> {
-    let id = id.unwrap_or_else(|| "task-glyph".into());
-    div()
-        .id(ElementId::Name(id))
-        .test_support()
-        .relative()
-        .flex_none()
-        .size(size)
+    layers: impl IntoIterator<Item = AnyElement>,
+) -> AnyElement {
+    let el = div().relative().flex_none().size(size).children(layers);
+    match id {
+        Some(id) => el.id(ElementId::Name(id)).test_support().into_any_element(),
+        None => el.into_any_element(),
+    }
 }
 
 /// A status category's icon (`size-icon-sm`).
@@ -91,11 +91,14 @@ impl RenderOnce for StatusIcon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let size = px(IconSize::Sm.px(theme::tokens(cx)));
         let color = self.color.unwrap_or_else(|| window.text_style().color);
-        frame(self.id, size).child(
-            svg()
+        frame(
+            self.id,
+            size,
+            [svg()
                 .path(self.glyph.icon().path())
                 .size(size)
-                .text_color(color),
+                .text_color(color)
+                .into_any_element()],
         )
     }
 }
@@ -111,24 +114,25 @@ fn bars(
 ) -> impl IntoElement {
     let size = px(IconSize::Sm.px(theme::tokens(cx)));
     let color = color.unwrap_or_else(|| window.text_style().color);
-    let mut el = frame(id, size);
+    let mut layers = Vec::new();
     for (i, icon) in icons.into_iter().enumerate() {
         let c = if (i as u8) < filled {
             color
         } else {
             color.opacity(0.25) // design-literal: opacity-25, the unfilled bars
         };
-        el = el.child(
+        layers.push(
             svg()
                 .path(icon.path())
                 .absolute()
                 .top_0()
                 .left_0()
                 .size(size)
-                .text_color(c),
+                .text_color(c)
+                .into_any_element(),
         );
     }
-    el
+    frame(id, size, layers)
 }
 
 /// Priority: three bars rising left to right, `filled` of them (0 = unset, 1 low … 3 high).
