@@ -11,7 +11,9 @@ use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString, Window};
 use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::primitives::{ButtonVariant, DropdownMenu, IconButton, MenuItem, MenuModel};
+use moduo_ui::primitives::{
+    ButtonVariant, DropdownMenu, IconButton, IconButtonSize, MenuItem, MenuModel,
+};
 use moduo_ui::space::sp;
 use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
@@ -59,8 +61,9 @@ pub(crate) fn title_row(
                 .id("detail-panel-view")
                 .aria_label("Panel view: Details"),
         ),
-        Family::Sans,
-        Token::TextSm,
+        // The ghost Button's face and size (`button.tsx`: font-display text-base).
+        Family::Display,
+        Token::TextBase,
         Token::FontWeightMedium,
         cx,
     )
@@ -72,7 +75,7 @@ pub(crate) fn title_row(
     .rounded(theme::px(cx, Token::RadiusMd))
     .text_color(fg)
     .hover(move |s| s.bg(hover))
-    .child("Details")
+    .child(text::Label::new("Details"))
     .child(
         Icon::new(IconName::ChevronDown)
             .size(IconSize::Sm)
@@ -95,6 +98,12 @@ pub(crate) fn title_row(
         let label = if queued { "In Focus" } else { "Add to Focus" };
         actions = actions.child(
             IconButton::new("detail-focus", IconName::ListChecks, label)
+                .size(IconButtonSize::Sm)
+                .variant(if queued {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Ghost
+                })
                 .pressed(queued)
                 .on_click(say(
                     on,
@@ -107,12 +116,14 @@ pub(crate) fn title_row(
     }
     actions = actions.child(
         IconButton::new("detail-open-page", IconName::Maximize2, "Open full page")
+            .size(IconButtonSize::Sm)
             .on_click(say(on, HeaderIntent::OpenPage { id: id.into() })),
     );
     let (on2, id2) = (on.clone(), id.to_string());
     actions = actions.child(DropdownMenu::new(
         "detail-more-menu",
         IconButton::new("detail-more", IconName::Ellipsis, "More actions")
+            .size(IconButtonSize::Sm)
             .variant(ButtonVariant::Ghost),
         move |_, _| {
             let mut items = Vec::new();
@@ -167,7 +178,7 @@ pub(crate) fn crumb_line(crumbs: Vec<AnyElement>, handle: Option<String>, cx: &A
     }
     let subtle = theme::color(cx, Token::SubtleForeground);
     let handle = handle.map(|h| {
-        text::font(
+        text::tabular(text::font(
             findable(
                 div()
                     .id("detail-handle")
@@ -177,7 +188,7 @@ pub(crate) fn crumb_line(crumbs: Vec<AnyElement>, handle: Option<String>, cx: &A
             Token::TextXs,
             Token::FontWeightRegular,
             cx,
-        )
+        ))
         .flex_none()
         .flex()
         .items_center()
@@ -185,7 +196,7 @@ pub(crate) fn crumb_line(crumbs: Vec<AnyElement>, handle: Option<String>, cx: &A
         .px(sp(1.5))
         .whitespace_nowrap()
         .text_color(subtle)
-        .child(h)
+        .child(text::Label::new(h))
     });
     div()
         .flex()
@@ -194,7 +205,7 @@ pub(crate) fn crumb_line(crumbs: Vec<AnyElement>, handle: Option<String>, cx: &A
         .gap(sp(1.))
         .min_h(theme::px(cx, Token::CtrlH))
         // The crumbs' fill pulls out to the column's edge; their text stays on it.
-        .ml(-sp(2.5))
+        .ml(-sp(1.5))
         .child(nav)
         .children(handle)
         .into_any_element()

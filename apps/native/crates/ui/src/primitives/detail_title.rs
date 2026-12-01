@@ -42,9 +42,17 @@ impl RenderOnce for DetailTitle {
             DetailTitleSize::Lead => (Token::TextLg, Token::FontWeightSemibold),
             DetailTitleSize::Page => (Token::Text2xl, Token::FontWeightRegular),
         };
-        let el = div()
-            .text_color(theme::color(cx, Token::Foreground))
-            .child(self.text);
+        let el = div().text_color(theme::color(cx, Token::Foreground));
+        // `tracking-tight` on the lead title: GPUI has no letter spacing, so TrackedText sets it.
+        let el = match self.size {
+            DetailTitleSize::Lead => {
+                let t = theme::tokens(cx);
+                let tracking =
+                    t.em(Token::TrackingTight).unwrap_or_default() * t.px(size).unwrap_or_default();
+                el.child(text::TrackedText::new(self.text, tracking))
+            }
+            _ => el.child(self.text),
+        };
         let el = match self.size {
             DetailTitleSize::Lead => el.line_height(relative(
                 theme::tokens(cx)
