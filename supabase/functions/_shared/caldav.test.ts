@@ -157,6 +157,17 @@ describe("caldavResources · a calendar-query REPORT against the server", () => 
     expect(server.seen).toHaveLength(0);
   });
 
+  it("fails with a fixed code that holds neither the URL nor the password", async () => {
+    const transport = (async () => {
+      throw new TypeError(`error sending request for url (${DESC.calendarUrl}) basic ${btoa("robin:s3cret")}`);
+    }) as typeof fetch;
+    const err = (await caldavResources(DESC, "s3cret", RANGE, { fetch: transport, resolve: PUBLIC }).catch(
+      (e: unknown) => e,
+    )) as Error;
+    expect(err.message).toBe("caldav_unreachable");
+    expect(/s3cret|dav\.example|robin/.test(err.message + String(err.stack ?? "").split("\n")[0])).toBe(false);
+  });
+
   it("throws CaldavAuthFailed on a wrong password", async () => {
     const server = fakeServer({ password: "other" });
     const err = await caldavResources(DESC, "s3cret", RANGE, { fetch: server.fetch, resolve: PUBLIC }).catch((e: unknown) => e);

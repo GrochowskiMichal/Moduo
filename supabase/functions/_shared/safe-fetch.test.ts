@@ -154,6 +154,25 @@ describe("safeFetch", () => {
     );
   });
 
+  it("never puts the URL in a failure: a transport error, an unresolvable host, a bad redirect", async () => {
+    const secret = "https://feeds.example.com/private/s3cr3t-token.ics";
+    const boom = (async () => {
+      throw new TypeError(`error sending request for url (${secret})`);
+    }) as typeof fetch;
+    const leaks = (err: unknown) => /s3cr3t|feeds\.example|private/.test(String((err as Error)?.message ?? err));
+    const w = world({ "feeds.example.com": ["93.184.216.34"] }, () => redirect("https://[not a url"));
+    const errors = await Promise.all([
+      safeFetch(secret, {}, { ...w.opts, fetch: boom }).catch((e: unknown) => e),
+      safeFetch("https://nowhere-s3cr3t.example.com/", {}, w.opts).catch((e: unknown) => e),
+      safeFetch(secret, {}, w.opts).catch((e: unknown) => e),
+      safeFetch("not a url s3cr3t", {}, w.opts).catch((e: unknown) => e),
+    ]);
+    for (const err of errors) {
+      expect(err).toBeInstanceOf(Error);
+      expect(leaks(err)).toBe(false);
+    }
+  });
+
   it("gives up past its time limit", async () => {
     const w = world({ "slow.example.com": ["93.184.216.34"] }, () => ok());
     const hang = ((_input: string | URL | Request, init?: RequestInit) =>

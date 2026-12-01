@@ -79,6 +79,23 @@ describe("icsResources", () => {
     await expect(icsResources("https://example.com/team.ics", feedServer("nope", 404).opts)).rejects.toThrow();
   });
 
+  it("fails with a fixed code that holds no part of the address", async () => {
+    const url = "https://example.com/private/s3cr3t-token.ics";
+    const leaks = (err: unknown) => /s3cr3t|example\.com|private/.test(String((err as Error)?.message));
+    const transport = (async () => {
+      throw new TypeError(`error sending request for url (${url})`);
+    }) as typeof fetch;
+    const failed = await icsResources(url, { fetch: transport, resolve: PUBLIC }).catch((e: unknown) => e);
+    expect((failed as Error).message).toBe("ics_unreachable");
+    const status = await icsResources(url, feedServer("nope", 500).opts).catch((e: unknown) => e);
+    expect((status as Error).message).toBe("ics_fetch_failed:500");
+    const unsafe = await icsResources(url, { ...feedServer(FEED).opts, resolve: async () => ["10.0.0.1"] }).catch(
+      (e: unknown) => e,
+    );
+    expect((unsafe as Error).message).toBe("ics_unsafe_destination");
+    for (const err of [failed, status, unsafe]) expect(leaks(err)).toBe(false);
+  });
+
   it("refuses a feed whose host resolves to a private address", async () => {
     const server = feedServer(FEED);
     await expect(

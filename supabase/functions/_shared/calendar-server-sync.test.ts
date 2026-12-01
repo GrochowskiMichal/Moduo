@@ -324,6 +324,34 @@ describe("syncServerAccount · one account", () => {
     expect(finished).toEqual([{ id: "acct-1", kind: "error", error: "google_events_failed" }]);
   });
 
+  it("stores and logs only a fixed code, never a message that could hold a feed's address", async () => {
+    const { deps, finished } = fakeDeps({
+      read: async () => {
+        throw new TypeError("error sending request for url (https://example.com/private/s3cr3t-token.ics)");
+      },
+    });
+    const logged: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => logged.push(args.map(String).join(" "));
+    try {
+      expect(await syncServerAccount(deps, claimed({ provider: "ics", external_id: "feedkey" }))).toBe("failed");
+    } finally {
+      console.warn = warn;
+    }
+    expect(finished).toEqual([{ id: "acct-1", kind: "error", error: "sync_failed" }]);
+    expect(logged.join("\n")).not.toMatch(/s3cr3t|example\.com|private/);
+  });
+
+  it("keeps a provider's own fixed code", async () => {
+    const { deps, finished } = fakeDeps({
+      read: async () => {
+        throw new Error("ics_fetch_failed:404");
+      },
+    });
+    await syncServerAccount(deps, claimed());
+    expect(finished[0].error).toBe("ics_fetch_failed:404");
+  });
+
   it("records a failed write", async () => {
     const { deps, finished } = fakeDeps({
       write: async () => {
