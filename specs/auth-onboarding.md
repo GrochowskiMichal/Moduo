@@ -490,6 +490,21 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Goal:** before accepting, the app can read an invite's workspace name, inviter name, role and state (valid, expired or withdrawn, used, other address with a masked hint), with nothing else of the workspace exposed.
 - **Acceptance criteria:** AC8, AC9.
 - **Start here:** `features/workspaces/invite-join.ts`; REPLAN call 19.
+- **Built (2026-12-01, PR #1088, Mike agreed):**
+  - The app calls `runtime.workspace.previewInvite(token)`. It goes through the Edge Function `workspace-invite-preview` (POST `{ token }`), which calls the server-only SQL read `workspace_invite_preview`. Signed-out pages reach the database only through Edge Functions, as waitlist-join does.
+  - It answers an `InvitePreview` (`invite-join.ts`) and never throws:
+    - `valid`: workspace, inviter, role name and key, and the invited address (I1 fills it in; I3 shows the role).
+    - `other_address`: the masked hint only (I4).
+    - `used`: the names (I6).
+    - `expired`: the names (I5). This covers withdrawn and past its date too.
+    - `not_found`: nothing. This covers unknown tokens and deleted workspaces.
+    - `rate_limited`: nothing.
+    - `unavailable`: the app's own value, for any failure. AO-7 shows I1 without the context card.
+  - Used and expired win over the address check. `inviterName` is null when the inviter has no name.
+  - An invitee who is already a member reads `valid`; accepting then answers "You're already a member", which AO-7 maps.
+  - Guessing: each caller (an HMAC of the IP) gets 20 unknown-token reads in any hour, then reads nothing until its oldest miss is an hour old.
+  - Decision: `docs/decisions/permissions.md` 2026-12-01. Tests: `supabase/tests/workspace_invite_preview.test.sql`, `invite-join.test.ts`, `runtime.web.invite-preview.test.ts`.
+  - Not live until the migration is applied and the function deployed.
 - **Not in this block:** the screens (AO-7).
 
 ### AO-S3 · Waitlist bump (Mike)

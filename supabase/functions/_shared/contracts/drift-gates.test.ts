@@ -30,6 +30,7 @@ import {
   CLIENT_SURFACES,
   CONFERENCE_PROVIDERS,
   INTEGRATION_PROVIDERS,
+  INVITE_PREVIEW_STATES,
   CHAT_PLAN_TIERS,
   CONTENT_AUTHOR_KINDS,
   DEFAULT_QUICK_REACTIONS,
@@ -164,6 +165,13 @@ describe("cross-runtime drift guards", () => {
     expect([...answered].sort()).toEqual([...PLAN_STATES].sort());
     expect(sql).toContain(`GREATEST((s.items->'data'->0->>'quantity')::int, ${TEAM_TRIAL_SEATS.max})`);
     expect(body).toContain(`GREATEST(${TEAM_TRIAL_SEATS.start}, LEAST(${TEAM_TRIAL_SEATS.max}, v_used))`);
+  });
+
+  it("INVITE_PREVIEW_STATES are exactly the states workspace_invite_preview answers (AO-S2)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261201120000_workspace_invite_preview.sql"), "utf8");
+    const body = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION public.workspace_invite_preview"));
+    const written = [...body.matchAll(/'state', '([a-z_]+)'/g)].map((m) => m[1]);
+    expect(new Set(written)).toEqual(new Set(INVITE_PREVIEW_STATES));
   });
 
   it("waitlist migration CHECKs + join function list the canonical IN-lists", () => {

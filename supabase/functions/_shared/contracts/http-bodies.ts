@@ -56,6 +56,11 @@ export interface StartTrialAnswer {
   subscriptionId?: string;
 }
 
+/** workspace-invite-preview (AO-S2): the token from the invite link, as /join read it. */
+export const workspaceInvitePreviewBodySchema = z.object({
+  token: z.string().max(256),
+});
+
 export const createPortalSessionBodySchema = z.object({
   returnUrl: httpUrl.optional(),
 });

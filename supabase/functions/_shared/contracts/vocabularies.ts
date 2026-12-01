@@ -796,6 +796,23 @@ export const INVITE_STATUSES = ["pending", "accepted", "revoked", "expired"] as 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
+/**
+ * What the invite preview read answers (AO-S2, workspace_invite_preview in
+ * 20261201120000_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * `not_found` says nothing about the token. Not stored, so no CHECK; the
+ * drift gate holds the function's literals to this list.
+ */
+export const INVITE_PREVIEW_STATES = [
+  "valid",
+  "expired",
+  "used",
+  "other_address",
+  "not_found",
+  "rate_limited",
+] as const;
+export type InvitePreviewState = (typeof INVITE_PREVIEW_STATES)[number];
+export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
+
 // ---------------------------------------------------------------------------
 // Waitlist — public.waitlist.source / .status (status CHECK in
 // 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
