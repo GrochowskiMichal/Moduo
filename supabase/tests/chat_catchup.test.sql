@@ -538,8 +538,8 @@ BEGIN
   PERFORM test.ok(NOT has_function_privilege('authenticated', 'public.chat__fan_out(public.chat_messages, public.chat_channels, uuid, public.chat_messages)', 'EXECUTE')
                   AND NOT has_function_privilege('authenticated', 'public.chat__close(uuid, uuid[], text, public.chat_messages)', 'EXECUTE')
                   AND NOT has_function_privilege('authenticated', 'public.chat__reopen(uuid, uuid[])', 'EXECUTE')
-                  AND NOT has_function_privilege('anon', 'public.chat_op_catchup_done(uuid[])', 'EXECUTE')
-                  AND has_function_privilege('authenticated', 'public.chat_op_catchup_done(uuid[])', 'EXECUTE')
+                  AND NOT has_function_privilege('anon', 'public.chat_op_catchup_done(uuid[], uuid[])', 'EXECUTE')
+                  AND has_function_privilege('authenticated', 'public.chat_op_catchup_done(uuid[], uuid[])', 'EXECUTE')
                   AND has_function_privilege('authenticated', 'public.chat_op_follow_chain(uuid, boolean)', 'EXECUTE'),
     'grants: the fan-out and its helpers are server-only; the ops are for signed-in people');
   PERFORM test.ok(EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.module_activity'::regclass

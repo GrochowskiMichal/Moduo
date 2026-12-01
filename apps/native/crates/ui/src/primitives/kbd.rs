@@ -1,4 +1,4 @@
-//! A key hint (`kbd.tsx`: rounded border bg-muted px-1 py-0.5 font-mono text-2xs muted text).
+//! A key hint (`kbd.tsx`: rounded (`--radius`) border bg-muted px-1 py-0.5 font-mono text-2xs muted text).
 
 use gpui_kit::{div, prelude::*, App, SharedString, Window};
 use moduo_tokens::Token;
@@ -24,7 +24,7 @@ impl RenderOnce for Kbd {
             .flex_none()
             .px(sp(1.))
             .py(sp(0.5))
-            .rounded(theme::px(cx, Token::RadiusSm))
+            .rounded(theme::px(cx, Token::Radius))
             .border_1()
             .border_color(theme::color(cx, Token::Border))
             .bg(theme::color(cx, Token::Muted))

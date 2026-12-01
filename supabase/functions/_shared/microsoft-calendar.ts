@@ -10,6 +10,14 @@
  */
 
 import { decryptToken, encryptToken } from "./token-cipher.ts";
+import {
+  type CalendarFeed,
+  coversWindow,
+  type FeedCursorEntry,
+  FeedTooLarge,
+  type FeedWindow,
+  snapshotRange,
+} from "./calendar-feed.ts";
 
 export const MICROSOFT_AUTHORIZE_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 export const MICROSOFT_TOKEN_URL = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
@@ -144,6 +152,160 @@ export async function listMicrosoftEvents(input: {
     next = nextPage(page);
   }
   return out;
+}
+
+// ── The change feed (macro-calendar-change-feed) ─────────────────────────────
+// Graph's delta query on a calendar view: the first round walks the view over the
+// snapshot range and ends in a deltaLink; later rounds read only what changed.
+// The deltaLink keeps the range it was opened with (it can't move) and `$select`
+// isn't supported. An `@removed` entry also means "left the view" (an event moved
+// out of the range), so each is read back: only a 404 is a deletion, and an event
+// still there is mirrored with its new times. 410 (sync state gone) drops the
+// deltaLink for one full snapshot. Macro reads the same way (email_api_client
+// outlook/calendar.rs calendar_page, refresh_calendar_event).
+
+const DELTA_PAGE_CAP = 200;
+const READ_BACK_BATCH = 8;
+
+/** Graph forgot the round (410, or a 400 naming a stale sync state). */
+class MicrosoftDeltaGone extends Error {
+  constructor() {
+    super("microsoft_delta_gone");
+  }
+}
+
+const GONE_CODES = ["syncstatenotfound", "resyncrequired", "syncstateinvalid", "invaliddeltatoken"];
+
+async function deltaGet(url: string, accessToken: string): Promise<Record<string, unknown>> {
+  const res = await fetch(url, {
+    headers: {
+      authorization: `Bearer ${accessToken}`,
+      prefer: 'outlook.timezone="UTC", odata.maxpagesize=250',
+    },
+  });
+  if (res.ok) return (await res.json()) as Record<string, unknown>;
+  if (res.status === 410) throw new MicrosoftDeltaGone();
+  const text = (await res.text().catch(() => "")).toLowerCase();
+  if (res.status === 400 && GONE_CODES.some((code) => text.includes(code))) throw new MicrosoftDeltaGone();
+  throw new Error(`microsoft_events_failed:${res.status}`);
+}
+
+/** One event read back on its calendar; null when Graph no longer has it there. */
+async function microsoftEventOrNull(
+  accessToken: string,
+  calendarId: string,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  const path = `${GRAPH}/me/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`;
+  const res = await fetch(`${path}?$select=${EVENT_FIELDS}`, {
+    headers: { authorization: `Bearer ${accessToken}`, prefer: 'outlook.timezone="UTC"' },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`microsoft_event_failed:${res.status}`);
+  return (await res.json()) as Record<string, unknown>;
+}
+
+type DeltaRound = { items: Record<string, unknown>[]; removed: string[]; deltaLink: string };
+
+/** One delta page's entries into the round: `@removed` ids apart from the rest. */
+function collectDeltaPage(body: Record<string, unknown>, round: Pick<DeltaRound, "items" | "removed">): void {
+  for (const raw of Array.isArray(body.value) ? body.value : []) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === "string" && item.id ? item.id : null;
+    if (!id) continue;
+    if (item["@removed"]) round.removed.push(id);
+    else round.items.push(item);
+  }
+}
+
+/** The page's deltaLink, only on Graph itself. */
+function deltaLinkOf(body: Record<string, unknown>): string | null {
+  const link = body["@odata.deltaLink"];
+  return typeof link === "string" && link.startsWith(`${GRAPH}/`) ? link : null;
+}
+
+/** Walk one delta round from `first` to its deltaLink. */
+async function deltaRound(first: string, accessToken: string): Promise<DeltaRound> {
+  const round = { items: [] as Record<string, unknown>[], removed: [] as string[] };
+  let next: string | null = first;
+  for (let page = 0; page < DELTA_PAGE_CAP && next; page++) {
+    const body = await deltaGet(next, accessToken);
+    collectDeltaPage(body, round);
+    const deltaLink = deltaLinkOf(body);
+    if (deltaLink) return { ...round, deltaLink };
+    next = nextPage(body);
+    if (!next) throw new Error("microsoft_delta_incomplete");
+  }
+  throw new FeedTooLarge("microsoft_delta");
+}
+
+/** The cursor's own round, or null when there is none to read (off Graph, or 410). */
+async function drainMicrosoft(accessToken: string, entry: FeedCursorEntry | null): Promise<DeltaRound | null> {
+  // A deltaLink not on Graph is no cursor: the bearer token never leaves Graph.
+  if (!entry || !entry.token.startsWith(`${GRAPH}/`)) return null;
+  try {
+    return await deltaRound(entry.token, accessToken);
+  } catch (err) {
+    if (err instanceof MicrosoftDeltaGone) return null;
+    throw err;
+  }
+}
+
+/** A new round over the snapshot range, after what the old cursor drained. */
+async function microsoftSnapshot(
+  accessToken: string,
+  calendarId: string,
+  range: FeedWindow,
+  drained: DeltaRound | null,
+): Promise<DeltaRound> {
+  const first = new URL(`${GRAPH}/me/calendars/${encodeURIComponent(calendarId)}/calendarView/delta`);
+  first.searchParams.set("startDateTime", range.timeMin);
+  first.searchParams.set("endDateTime", range.timeMax);
+  const round = await deltaRound(first.toString(), accessToken);
+  if (!drained) return round;
+  return {
+    items: [...drained.items, ...round.items],
+    removed: [...drained.removed, ...round.removed],
+    deltaLink: round.deltaLink,
+  };
+}
+
+/**
+ * One Outlook calendar's changes for the sync: the delta round when the cursor
+ * covers the window, else one full snapshot. Events come tagged `calendarId: tag`.
+ * A window the cursor no longer covers still drains its round first, so an event
+ * moved out of the new snapshot's range since is read back, not missed.
+ */
+export async function microsoftCalendarFeed(input: {
+  accessToken: string;
+  calendarId: string;
+  tag: string;
+  window: FeedWindow;
+  entry: FeedCursorEntry | null;
+}): Promise<CalendarFeed> {
+  const { accessToken, calendarId, tag, window, entry } = input;
+  const drained = await drainMicrosoft(accessToken, entry);
+  const incremental = drained !== null && coversWindow(entry, window);
+  const range = incremental ? { timeMin: entry!.timeMin, timeMax: entry!.timeMax } : snapshotRange(window);
+  const round = incremental ? drained : await microsoftSnapshot(accessToken, calendarId, range, drained);
+  const feed: CalendarFeed = {
+    events: round.items.map((item) => ({ ...item, calendarId: tag })),
+    removed: [],
+    scopes: incremental ? [] : [{ calendarId: tag, ...range }],
+    entry: { token: round.deltaLink, ...range },
+  };
+  // Read back a few at a time: a deleted long series is many removals.
+  for (let i = 0; i < round.removed.length; i += READ_BACK_BATCH) {
+    const ids = round.removed.slice(i, i + READ_BACK_BATCH);
+    const found = await Promise.all(ids.map((id) => microsoftEventOrNull(accessToken, calendarId, id)));
+    ids.forEach((id, k) => {
+      const still = found[k];
+      if (still) feed.events.push({ ...still, calendarId: tag });
+      else feed.removed.push({ calendarId: tag, id });
+    });
+  }
+  return feed;
 }
 
 /** The stored token columns of one user_integrations row (provider microsoft_calendar). */

@@ -526,6 +526,7 @@ mod tests {
             subject: "s".into(),
             snippet: String::new(),
             date_ms: uid,
+            internal_date_ms: Some(uid),
             flags: 0,
             size: 1,
             list_unsubscribe: None,

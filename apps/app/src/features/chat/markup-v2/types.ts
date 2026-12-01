@@ -67,6 +67,8 @@ export const URI_RE = new RegExp(
 export const PERSON_TYPE = "person";
 /** A team mention. */
 export const TEAM_TYPE = "team";
+/** A D.I. mention (ANW-15): wakes the D.I., notifies no one. */
+export const DI_TYPE = "di";
 
 /** A code block's language word. */
 export const LANG_RE = /^[A-Za-z0-9_+#.-]{1,32}$/;

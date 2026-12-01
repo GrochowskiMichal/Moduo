@@ -757,6 +757,7 @@ mod tests {
             subject: subject.into(),
             snippet: String::new(),
             date_ms: date,
+            internal_date_ms: Some(date),
             flags: 0,
             size: 1,
             list_unsubscribe: None,
