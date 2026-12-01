@@ -310,7 +310,7 @@ Left for `/s1`, which owns them (handoff step 1). Every AC above needs a row; th
 ## Assumptions & technical decisions
 
 1. **Build on Mike's engine.** MR's store, ops outbox, send outbox, classifier, rules and fixture stay; v4 adds port methods only where listed here. Each new port method gets a fixture implementation first (`features/email/testing/`), so every block is reviewable before the engine side lands; the real engine is a parallel Mike lane. Rejected: waiting on the engine before building screens.
-2. **A `mail-v4` switch inside `/email`:** `localStorage["moduo:mail:v4"] = "1"` renders the new page in place of `MailPage`, beside today's `moduo:mail:engine` switch (`engine/behavior.ts`). Off by default until MV4-14 flips it and deletes the old screens. Rejected: a new route (AGENTS rule 7) and a build-time flag (can't be toggled per device for review).
+2. **Mail v4 is behind the per-person feature flag `mail-v4`** (`lib/flags.ts` `FLAG_KEYS`, SF-7: edited in PostHog, evaluated by the `feature-flags` function), checked by `readMailV4()` (`v4/flag.ts`) in place of `MailPage`'s old screens. Outside production a device switch also turns it on for review: `localStorage["moduo:mail:v4"] = "1"`, set by `/email?mailv4=1`, cleared by `?mailv4=0`; production ignores the switch and the param. Off by default until MV4-14 flips it for everyone and deletes the old screens (then the flag and the switch go). *(Final pass 2026-12-01: was a per-device switch only; changed to follow SF-7, call 151.)* Rejected: a new route (AGENTS rule 7); a per-device switch in production (anyone could turn it on with a link).
 3. **Review in the browser on the fixture engine:** `bun run dev:web` with `moduo:mail:engine = "fixture"`, `moduo:mail:v4 = "1"` and a `moduo:mail:fixture-scenario` per state. The fixture gains the v4 scenarios (one per `#frame`). **Desktop-only pieces** (the popped-out window, quit on ⌘Q, Dock and taskbar badges, notifications, default mail app, Windows chrome) are reviewed in `bun run dev:desktop` on the fixture; in the browser they get an in-page stand-in where cheap (the quit dialog through a scenario).
 4. **Shell:** Mail moves onto `FeaturePanelsShell` and `SidebarFooter`, which it doesn't use today. It already uses `RightPanel` (`panels/side-panel.tsx`; v4 adds the five views and `usePanelStack` for "← email") and `useHideBottomBarTools` (the web view); it adds `useBottomBarModeOwner` for its two modes and claims the bar's Search with `onSearchRequest`.
 5. **Below 1200 px the right panel hides (46 a).** `FeaturePanelsShell` only knows a 900 px sheet mode today (`BP_NARROW`); add a right-panel overlay rule at 1200 px that Mail opts into, ready to become the app-wide default with Calendar. Rejected: MI's 1180 px strip (no edge strips).
@@ -336,7 +336,7 @@ Left for `/s1`, which owns them (handoff step 1). Every AC above needs a row; th
     - **Superhuman / Gmail** (support.google.com/mail/answer/6594, read; Superhuman's help centre refused an automated read, so E Done and H Remind me come from a search summary of its "Desktop Shortcuts" page and other Superhuman keys stay Moduo's): Snooze h (Superhuman; Gmail's b would meet Block in New senders), Pin s (Gmail's Star), Move v (Gmail's Move to), Unread ⇧U (Gmail's Mark as unread) beside Moduo's u. e, j/k, r a f, c, x, z, #, / and the g i, g t, g d chords are already Moduo's. Other modules: nothing moves (their j/k, / and ⌘N already match).
     - **Spark** (sparkmailapp.com/help/tips-tricks/use-keyboard-shortcuts, the "Spark Desktop" set): Reply ⇧R, Reply all r, Pin d, next and previous → and ← (↓ ↑ still walk the list; j/k go), Move ⌘⇧M, Search ⌘F, Inbox ⌘⇧1 beside g i. Spark's Set aside is G, the first key of every g chord, so ⇧S stays. Other modules: Tasks' search and Calendar's Find a task ⌘F, the task page's next and previous → ← beside ↓ ↑.
     - **Apple Mail** (support.apple.com/guide/mail/mlhlb94f262b/mac): New email ⌘N (c goes), Reply ⌘R, Reply all ⌘⇧R, Forward ⌘⇧F, Done ⌃⌘A (Archive), Move ⌃⌘M ("Move to predicted mailbox", the nearest), Unread ⌘⇧U, Undo ⌘Z (z goes). ⌃⌘ exists only on a Mac: Windows keeps e and m. Apple's page names no search, next/previous or Inbox key, so those stay Moduo's; other modules: nothing moves beyond ⌘N, which is already theirs.
-    - **Shown keys.** Mail's ? sheet and Settings → Keyboard read the preset; Mail's own hints (the reader's toolbar and ⋯ menu, hover actions, the several-selected and Set aside rows, the places' empty lines, a click's "Next time press" toast) show a moved key's preset key through `keyText` / `mailKeyHint`. `aria-keyshortcuts` attributes keep Moduo's keys. The ? sheet shows each binding's first key, so Spark's ⌘⇧1 for Inbox works but isn't listed. The preset follows Mail v4's flag as read when preferences change: turning the flag on or off mid-session takes a reload.
+    - **Shown keys.** Mail's ? sheet and Settings → Keyboard read the preset; Mail's own hints (the reader's toolbar and ⋯ menu, hover actions, the several-selected and Set aside rows, the places' empty lines, a click's "Next time press" toast) show a moved key's preset key through `keyText` / `mailKeyHint`. `aria-keyshortcuts` carry the preset's keys (what the person presses). The ? sheet shows each binding's first key, so Spark's ⌘⇧1 for Inbox works but isn't listed. The preset follows Mail v4's flag live: turning the flag on or off mid-session applies at once (de4e01c03).
 
 ## Execution blocks
 
@@ -413,6 +413,43 @@ When all boxes are checked, state: **"Ready to execute."**
 ## Open questions
 
 Calls 63 to 65 were answered on 2026-11-28 (REPLAN §8), all **a**: Subscriptions opens from the Newsletters tab's menu ("Manage subscriptions") and Attachments is the search's "Files" filter (`has:attachment`), with no left-panel rows; the shared bottom bar drops "·" between mode actions for every module; Send & next marks the answered email Done (Archive), like Send & Done.
+
+Final pass (2026-12-01): calls 146 to 170 wait for Maciej (the review guide has each with its reason): the clashes with ANW, Live capsules, the command bar round and the native app (146–150); the flag, first-visit modal and dashboard widget (151–153); reply quoting, ⇧E in the Inbox, popped drafts, dropped composer extras and four design calls (154–161); and nine market opportunities (162–170). The spec is final once these are answered.
+
+## Final pass (2026-12-01)
+
+A whole-module audit (list and keys, reading and writing, panel and links, search and settings, the real engine, market and design) after MV4-2…13, then fixes, then a merge of `maciej` (themes, nav, ANW, SF flags and OTA bundles, the native app plan). Everything below is built and tested unless it says otherwise; the agent's choices are deferred (confirmed for building, revisitable) and listed as calls 146 onward in the review guide.
+
+### Behaviour this pass settled (agent's choices)
+
+- **Links in an email open outside Moduo:** http and https in the browser, mailto as a new email; other link targets are dropped. Rejected: following links inside the email's frame.
+- **Replies quote the original and forwards carry it** ("On {date}, {name} wrote:" / the Forwarded message block), folded in the composer behind "Quoted text". Forwarded attachments aren't carried yet (the composer says so; engine lane). Call 154 can drop the reply quote.
+- **r and a resume the conversation's reply** (the open one, else its saved draft); f always starts a forward. Replies go to the newest person who isn't you; Reply all leaves out every address and alias you own. The signature sits at the end of what you wrote. Recipients keep their names; an entry that isn't an address stops Send with a line.
+- **Undo of a link gesture never removes the email's other links.**
+- **⇧C asks for the day, time and length** before inviting anyone (default the next half hour, 30 minutes).
+- **Rows on the real engine show Task due and Assigned** from the spine and Tasks (not only on the fixture).
+- **Keys never act behind an open menu, sheet or dialog** (Mail's own popped draft and link field excepted); Esc closes the top layer only.
+- **⌘A picks only what's shown** in an opened group, Outbox, Recently seen, Set aside and a saved-search tab; elsewhere it still walks the whole place. A folded grouped sender's row acts on every conversation in it.
+- **Sections and Cards page past 200** and count unread from the engine; [ and ] move between sections; g p/n/v/l go to a section.
+- **Saved searches** have Make a tab ("N of 6 used", Tabs only), Rename and Delete search (with Undo) in the left panel, kept per person.
+- **Search** says "More than 500" at the engine's cap; Snoozed and Set aside read their own lists; on the desktop engine a Files search lists conversations with files; a failed search says so with Retry; no-results alternatives only broaden.
+- **Sign-in** failures read in words ("You cancelled the sign-in.", "The sign-in didn't finish."), never a code, and the browser sign-in can be cancelled.
+- **Notifications** hold during Quiet hours, skip senders the Screener holds, never send the away digest, and fold more than three at once into one ("12 new emails"). Do Not Disturb isn't read yet.
+- **Settings → Mail:** a signed-out account keeps Manage; Out of office per provider; History kept shows when accounts differ; the web says accounts live in the desktop app; the agents line names what agents see ("senders, subjects and the short preview Moduo keeps for emails you linked").
+- **Outbox** closes a compose that holds the draft it sends, puts a failed Send now or Change time back, says "In Outbox. Sends when you're back online." offline, and says "Sends while Moduo is open on this computer" once above the list instead of on every row.
+- **Smaller:** Send later offers "This morning 9:00" after midnight; the quit question counts mail in the undo window and offline; Discard has Undo; pasted images become attachments where the engine can't send them inline; Subscriptions reads every account; Move refuses picks from two accounts; the reader follows Time & region and keeps unread messages open and out of the fold; invite answers go one at a time; an invite's day reads Calendar's events; Print prints the conversation alone; the web page reads links for every linked email and drops "Re:"; the failed-action toast names its verb; keycaps are lowercase everywhere; the keys sheet lists Undo once; Group the whole domain is hidden for free-mail senders; left-panel counts read "99+".
+
+### Reconciled with work since 2026-11-20
+
+- **Flag:** decision 2 now uses SF-7's per-person flag `mail-v4`; it has to be created in PostHog before anyone can have it in production.
+- **OTA bundles (SF-5):** an open compose, and a popped-out draft, hold a UI bundle reload.
+- **Themes (TH-2):** focus rings at full strength; screenshot checks cover Dark, Black and Light.
+- **First load:** the mail engine provider loads right after the first screen (it renders nothing), keeping the app within its 1052 KB budget with Mail v4's additions.
+- **Open clashes with other plans** (calls 146–150): the agents line vs ANW's read-only email for D.I.s; Live capsules moving Search and New to the top bar and stacking toasts; the open command bar round; Windows vs the macOS-only native app.
+
+### Dashboard widget (module contract; proposed, call 153)
+
+Mail's widget is "Mail": Follow-ups due, the Set aside count and mail waiting on your reply, per account, read from the engine on the desktop and from the linked emails on the web; a click opens that place. Not built; today's "Inbox & follow-ups" widget stays until the call is answered.
 
 ## Engine and server lane (Mike)
 
@@ -507,3 +544,17 @@ What the real engine or server must do for a block's fixture-first UI; each port
 - **MV4-12a, Settings → Mail's saves reach the open Mail page.** Each `startEmailSettingsMirror` caller has its own copy; Settings now announces a save (`settings/settings-changed.ts`) and the page's mirror pulls at once instead of on the next focus. A shared mirror per person would remove the second copy (nothing for the engine).
 - **MV4-12a, the lab's stand-ins.** The fixture engine's `v4` world (`testing/fake-engine-settings.ts`) counts Priority people's unread per account, dates a reconnect five days back, and stands in for this computer's settings port (storage 3.2 GB in all, the default mail app, the depths with `twoYears`); `setAgentsReadBodies` lives with the agents' queue (`fake-engine-agents.ts`). The lab's Settings items are edited in memory (`testing/fixture-settings-lab.ts`), and the `settings` scenario beside `v4` adds 4 rules, 5 Priority people and 2 blocked senders as #settings-mail sums them.
 - **MV4-12b, keyboard presets.** Nothing for the engine. The preset is `user_preferences.preferences.keyPreset` (open jsonb, synced with the rest of Preferences; no migration). The public shortcuts page should name the presets when Mail v4 ships (MV4-14).
+
+### Added by the final pass (2026-12-01)
+
+- **mailto from the reader on the Mac** when no composer is in reach: `open_external_url` takes http(s) only.
+- **`MailMessage.replyTo`, `bcc` (yours), `references`:** Reply-To for lists and help desks, Send again's Bcc, the full References chain.
+- **A compose port method that stages a received message's attachment**, so forward and Send again carry attachments.
+- **`MailComposeEngine.inlineImages?: boolean`** plus `cid:` parts in `mime.rs` and `OutAttachment.contentId`/`size` stored with drafts; until then pasted images go as attachments on the real engine.
+- **Search:** raise the 500 clamp (or stream) and a `place` filter in `SearchQuery`, so `in:snoozed words` and counts past 500 are exact; a read of a conversation's attachments that downloads no body, for the Files list.
+- **Move:** `from_mailbox_id` from the place you're in (a Move outside the Inbox needs it).
+- **Inbox list and snoozed conversations:** check that `store/query.rs` leaves snoozed conversations out of the Inbox.
+- **`mail_rsvp` scope** (the app passes it now).
+- **MCP:** route `email_snooze` and `email_follow_up` through the agents' request queue, so they reach the desktop.
+- **Do Not Disturb** for Mail's notifications needs a reach into `PeopleNowStore` from the engine provider.
+- **Calendar's Google description** from ⇧C carries Markdown escapes (`descriptionWords`); decide plain text for Google.
