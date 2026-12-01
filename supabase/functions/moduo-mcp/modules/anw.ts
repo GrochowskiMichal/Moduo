@@ -3,7 +3,7 @@
  * its own: its tools are listed and served only to a key whose workspace has
  * ANW switched on (KeyContext.features, loaded in liveKey). ANW-7 adds
  * anw_threads, ANW-8 anw_propose and anw_proposal_status, ANW-11 anw_ask and
- * anw_question, ANW-13 anw_capsule;
+ * anw_question, ANW-13 anw_capsule, ANW-15 anw_wakes_pending;
  * later blocks add the rest.
  *
  * Leases (ANW-5, decision 9): a D.I.'s write to a task or event takes that
@@ -315,6 +315,22 @@ export const anwConnectorModule: ConnectorModule = {
         const { data, error } = await ctx.db.rpc("anw_question", { p_workspace_id: ctx.key.workspaceId, p_id: id });
         if (error) throw new Error(error.message);
         return { question: questionOut(data as Row, ctx.key.scopes) };
+      },
+    },
+    {
+      // ANW-15 (decision 21, AC21): what woke the D.I. The server checks only
+      // the switch and that the key is a D.I.'s, so no module scope.
+      name: "anw_wakes_pending",
+      description:
+        "What is waiting for your D.I., oldest first: one wake per thread, each with why (mention, request, feedback, answer), the thread's chain_id (thread_root_id, read it with chat_read), the newest message and every message that joined it, who asked each and under which rule (instruction: your person; answer, propose or act: someone else's request under your Requests from others), and not_before when the hourly limit holds it back. Only a D.I.'s key reads its wakes. A run working on one wake sends its id as the x-moduo-wake-id header on every request to Moduo: then, for someone else's request, your reads show only items that person can see too, and under May act your changes are recorded as asked by them.",
+      access: "view",
+      hints: "read",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      handler: async (_args, ctx: ToolContext) => {
+        // The server's words, without a round trip for a key that can't have wakes.
+        if (!ctx.key.di) throw new Error("Only a D.I.'s key reads its wakes.");
+        const data = await rpc(ctx, "anw_wakes_pending", {});
+        return { wakes: Array.isArray(data) ? data : [] };
       },
     },
   ],

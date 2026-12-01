@@ -277,6 +277,7 @@ DECLARE
   wk uuid;
   v text;
   a public.module_activity;
+  seen uuid[];
 BEGIN
   UPDATE public.delegated_identities SET requests_from_others = 'act' WHERE id = test.di('M');
   v := test.post('KN', test.agent_mention('M') || ' please rename T1');
@@ -292,11 +293,126 @@ BEGIN
   PERFORM test.ok(a.actor_label = 'D.I. Maciej · asked by D.I. Nora'
                   AND a.payload -> 'asked_by' ->> 'person_id' = test.id('N')::text,
     'May act lets others'' requests change things, attributed to the asker: the trail names who asked', row_to_json(a)::text);
-  -- Without the run's wake the label is the D.I.'s alone.
+  -- Without the run's wake the label is the D.I.'s alone (the new row: rows of
+  -- one transaction share created_at).
+  SELECT array_agg(id) INTO seen FROM public.module_activity WHERE entity_id = test.id('T1') AND actor_type = 'di';
   v := test.key_val('KM', format($q$SELECT (public.tasks_op_update(%L, %L, '{"title": "Plain"}'::jsonb)) IS NOT NULL$q$,
     test.id('W'), test.id('T1')));
   SELECT * INTO a FROM public.module_activity
-   WHERE entity_id = test.id('T1') AND actor_type = 'di' ORDER BY created_at DESC, id DESC LIMIT 1;
+   WHERE entity_id = test.id('T1') AND actor_type = 'di' AND id <> ALL (seen) LIMIT 1;
   PERFORM test.ok(a.actor_label = 'D.I. Maciej',
     'May act lets others'' requests change things, attributed to the asker: no wake, no asker', a.actor_label || ' ' || v);
+END $$;
+
+-- ── AC22: the connector's per-item reads narrow to what the askers see ──────
+DO $$
+DECLARE
+  r uuid;
+  wk uuid;
+  own uuid;
+  v text;
+BEGIN
+  INSERT INTO public.notes (id, workspace_id, created_by, title) VALUES
+    (test.id('NP'), test.id('W'), test.id('M'), 'M''s private note');
+  DELETE FROM public.resource_grants WHERE resource_type = 'note' AND resource_id = test.id('NP');
+  -- X asks D.I. M: the run carries that wake.
+  r := test.say('X', test.mention('M') || ' what am I missing?')::uuid;
+  wk := (SELECT id FROM public.anw_wakes WHERE thread_root_id = r);
+  v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')));
+  PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: without a wake the D.I. reads its person''s private task', v);
+  v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')), wk);
+  PERFORM test.ok(v = 'false', 'requests from others follow the setting; answers use shared items only: for X''s request it doesn''t (perm_can_see_entity)', v);
+  v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('T1')), wk);
+  PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: a shared task still reads', v);
+  v := test.key_val('KM', format($q$SELECT (%L = ANY (public.share_visible_ids(%L, 'task')))::text || ' ' || (%L = ANY (public.share_visible_ids(%L, 'task')))::text$q$,
+    test.id('TP'), test.id('W'), test.id('T1'), test.id('W')), wk);
+  PERFORM test.ok(v = 'false true', 'requests from others follow the setting; answers use shared items only: the list reads leave the private task out (share_visible_ids)', v);
+  v := test.key_val('KM', format($q$SELECT (%L = ANY (public.notes__visible_ids(%L, %L)))::text$q$, test.id('NP'), test.id('W'), test.id('M')));
+  PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: without a wake its person''s note is listed', v);
+  v := test.key_val('KM', format($q$SELECT (%L = ANY (public.notes__visible_ids(%L, %L)))::text$q$, test.id('NP'), test.id('W'), test.id('M')), wk);
+  PERFORM test.ok(v = 'false', 'requests from others follow the setting; answers use shared items only: for X''s request it isn''t (notes__visible_ids)', v);
+  -- The other D.I.'s key can't borrow M's wake, and an instruction narrows nothing.
+  v := test.key_val('KN', format($q$SELECT coalesce(public.anw__run_wake()::text, 'none')$q$), wk);
+  PERFORM test.ok(v = 'none', 'requests from others follow the setting; answers use shared items only: another D.I.''s run can''t use the wake', v);
+  own := test.say('M', test.mention('M') || ' check my private task')::uuid;
+  v := test.key_val('KM', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')),
+    (SELECT id FROM public.anw_wakes WHERE thread_root_id = own));
+  PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: its person''s own instruction reads everything they can', v);
+  -- A signed-in person is never narrowed, even with the header set.
+  PERFORM set_config('request.headers', jsonb_build_object('x-moduo-wake-id', wk)::text, true);
+  v := test.value_as('M', format($q$SELECT public.perm_can_see_entity(%L, 'task', %L)::text$q$, test.id('W'), test.id('TP')));
+  PERFORM set_config('request.headers', '{}', true);
+  PERFORM test.ok(v = 'true', 'requests from others follow the setting; answers use shared items only: a person in the app is never narrowed', v);
+  PERFORM test.ok(
+    NOT has_function_privilege('authenticated', 'public.anw__run_wake()', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.anw__run_wake()', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.anw__wake_askers_see(uuid, text, uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.anw__person_sees(uuid, uuid, text, uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.anw__wake_askers(uuid)', 'EXECUTE')
+    AND has_function_privilege('authenticated', 'public.perm_can_see_entity(uuid, text, uuid)', 'EXECUTE')
+    AND has_function_privilege('authenticated', 'public.share_visible_ids(uuid, text)', 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', 'public.notes__visible_ids(uuid, uuid)', 'EXECUTE'),
+    'requests from others follow the setting; answers use shared items only: helpers are service-only, grants unchanged');
+END $$;
+
+-- ── AC22: the person sets Requests from others ──────────────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('M', format($q$SELECT public.anw_op_di_set_requests(%L, 'act')$q$, test.di('M')));
+  PERFORM test.ok(v LIKE 'ok %' AND (SELECT requests_from_others FROM public.delegated_identities WHERE id = test.di('M')) = 'act',
+    'requests from others follow the setting; answers use shared items only: its person sets May act', v);
+  v := test.value_as('M', format($q$SELECT public.anw_op_di_set_requests(%L, 'off') ->> 'requests_from_others'$q$, test.di('M')));
+  PERFORM test.ok(v = 'off', 'requests from others follow the setting; answers use shared items only: the op answers the D.I.', v);
+  v := test.as_user('M', format($q$SELECT public.anw_op_di_set_requests(%L, 'everything')$q$, test.di('M')));
+  PERFORM test.ok(v LIKE '%22023%', 'requests from others follow the setting; answers use shared items only: a value outside the list is refused', v);
+  v := test.as_user('N', format($q$SELECT public.anw_op_di_set_requests(%L, 'act')$q$, test.di('M')));
+  PERFORM test.ok(v LIKE '%42501%', 'requests from others follow the setting; answers use shared items only: only its person sets it', v);
+  v := test.key_val('KM', format($q$SELECT public.anw_op_di_set_requests(%L, 'act')::text$q$, test.di('M')));
+  PERFORM test.ok(v LIKE '42501%', 'requests from others follow the setting; answers use shared items only: never through a key', v);
+  PERFORM test.ok((SELECT requests_from_others FROM public.delegated_identities WHERE id = test.di('M')) = 'off',
+    'requests from others follow the setting; answers use shared items only: refusals change nothing');
+  UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
+  PERFORM test.ok(NOT has_function_privilege('anon', 'public.anw_op_di_set_requests(uuid, text)', 'EXECUTE')
+                  AND has_function_privilege('authenticated', 'public.anw_op_di_set_requests(uuid, text)', 'EXECUTE'),
+    'requests from others follow the setting; answers use shared items only: the op is for signed-in people');
+END $$;
+
+-- ── AC22: chat__activity names the asker too; erasure forgets askers ────────
+DO $$
+DECLARE
+  r uuid;
+  wk uuid;
+  v text;
+  a public.module_activity;
+BEGIN
+  UPDATE public.delegated_identities SET requests_from_others = 'act' WHERE id = test.di('M');
+  v := test.post('KN', test.agent_mention('M') || ' tell X');
+  wk := (SELECT id FROM public.anw_wakes WHERE thread_root_id = v::uuid);
+  v := test.key_val('KM', format(
+    $q$SELECT public.chat__activity(c, m, %L::uuid, 'chat.message', NULL, ARRAY[%L]::uuid[])::text
+         FROM public.chat_channels c JOIN public.chat_messages m ON m.channel_id = c.id
+        WHERE m.id = %L$q$, test.id('M'), test.id('X'), v), wk);
+  SELECT * INTO a FROM public.module_activity WHERE id::text = v;
+  PERFORM test.ok(a.actor_label = 'D.I. Maciej · asked by D.I. Nora'
+                  AND a.payload -> 'asked_by' ->> 'di_id' = test.di('N')::text,
+    'May act lets others'' requests change things, attributed to the asker: chat__activity names who asked, as module_activity_log does',
+    coalesce(row_to_json(a)::text, v));
+  UPDATE public.delegated_identities SET requests_from_others = 'answer' WHERE id = test.di('M');
+
+  -- A D.I. mention reads as its name in notices and excerpts.
+  PERFORM test.ok(public.chat__notice_ref(test.id('W'), 'di', test.di('M'), test.id('N')) = '@D.I. Maciej',
+    'mentions and addressed requests wake; INFORM and own messages don''t: a notice names a D.I. mention');
+
+  -- X asked earlier: erasing X's account clears X from every wake.
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.anw_wakes
+                           WHERE asked_by = test.id('X')
+                              OR messages @> jsonb_build_array(jsonb_build_object('asked_by', test.id('X')))),
+    'requests from others follow the setting; answers use shared items only: wakes name X before erasure');
+  DELETE FROM auth.users WHERE id = test.id('X');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.anw_wakes
+                               WHERE asked_by = test.id('X')
+                                  OR messages::text LIKE '%' || test.id('X')::text || '%'),
+    'requests from others follow the setting; answers use shared items only: account erasure clears the asker from wakes');
 END $$;

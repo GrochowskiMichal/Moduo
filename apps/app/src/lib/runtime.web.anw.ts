@@ -128,6 +128,9 @@ export const webAnw: AnwRuntime = {
   revokeDi(diId) {
     return one(db().rpc("anw_op_di_revoke", { p_di_id: diId }));
   },
+  setDiRequests(diId, requests) {
+    return one(db().rpc("anw_op_di_set_requests", { p_di_id: diId, p_requests: requests }));
+  },
   async itemLease(workspaceId, entityType, entityId) {
     const row = (await runQuery(
       db()

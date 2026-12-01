@@ -16,7 +16,10 @@
 --   server line says when it will run.
 -- * anw_wakes_pending (connector tool): what is waiting for the calling D.I.
 -- * anw__wake_shared: an answer draws only on items both the asker and the
---   person can see.
+--   person can see. A run's key calls carry the wake (anw__run_wake), and the
+--   per-item reads the connector goes through narrow to the askers' view too
+--   (20261201100500).
+-- * Account erasure clears the person's id from every wake (no foreign keys).
 -- * May act: a run's key calls carry `x-moduo-wake-id`; module_activity_log
 --   (from 20261201050000's body) labels the row "D.I. <Person> · asked by
 --   <asker>" and adds payload.asked_by when the wake holds a request under act.
@@ -140,6 +143,11 @@ BEGIN
   -- A D.I. is never woken by its own message.
   IF NEW.asked_by_di IS NOT NULL AND NEW.asked_by_di = NEW.di_id THEN
     RETURN NULL;
+  END IF;
+  -- An asker whose account is gone (an erasure's own cascade) is no one.
+  IF NEW.asked_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = NEW.asked_by) THEN
+    NEW.asked_by := NULL;
+    NEW.asked_by_di := NULL;
   END IF;
   v_person := NEW.asked_by;
 
@@ -281,28 +289,152 @@ CREATE TRIGGER anw_question_answer_wake AFTER UPDATE OF state ON public.anw_ques
 
 -- ── Shared items only ───────────────────────────────────────────────────────
 
--- Whether an answer for this wake may draw on the item: its person and every
--- other asker in it must see it. Service-role only (the connector asks it for
--- the run's key).
-CREATE OR REPLACE FUNCTION public.anw__wake_shared(p_wake_id uuid, p_type text, p_id uuid)
+-- Whether one person may view one item, by the canonical per-item check
+-- (can_access) for the types it knows; mail and calendar accounts are their
+-- owner's alone, chat is read through the chat tools only, and a type with no
+-- per-item rule follows the person's module permission (perm_can_view_entity's
+-- rule, for this person).
+CREATE OR REPLACE FUNCTION public.anw__person_sees(p_workspace_id uuid, p_user uuid, p_type text, p_id uuid)
   RETURNS boolean
-  LANGUAGE sql
+  LANGUAGE plpgsql
   STABLE
   SECURITY DEFINER
   SET search_path = 'public'
 AS $$
-  SELECT coalesce(public.can_access(p_type, p_id, 'view', d.principal_id), false)
-     AND NOT EXISTS (
-       SELECT 1 FROM jsonb_array_elements(w.messages) e
-        WHERE nullif(e ->> 'asked_by', '') IS NOT NULL
-          AND (e ->> 'asked_by')::uuid <> d.principal_id
-          AND NOT coalesce(public.can_access(p_type, p_id, 'view', (e ->> 'asked_by')::uuid), false))
+BEGIN
+  IF p_user IS NULL OR p_id IS NULL OR p_type IS NULL THEN
+    RETURN false;
+  END IF;
+  IF p_type IN ('note', 'task', 'bucket', 'contact', 'company', 'event', 'calendar') THEN
+    RETURN coalesce(public.can_access(p_type, p_id, 'view', p_user), false);
+  ELSIF p_type = 'task_project' THEN
+    RETURN coalesce(public.can_access('task', p_id, 'view', p_user), false);
+  ELSIF p_type = 'email_thread' THEN
+    RETURN EXISTS (SELECT 1 FROM public.email_refs r WHERE r.id = p_id AND r.owner_id = p_user);
+  ELSIF p_type = 'email_account' THEN
+    RETURN EXISTS (SELECT 1 FROM public.email_accounts a WHERE a.id = p_id AND a.owner_id = p_user);
+  ELSIF p_type = 'calendar_account' THEN
+    RETURN EXISTS (SELECT 1 FROM public.calendar_accounts a WHERE a.id = p_id AND a.owner_id = p_user);
+  ELSIF p_type IN ('chat_channel', 'chat_message', 'api_key') THEN
+    RETURN false;
+  END IF;
+  RETURN public.perm_entity_module(p_type) IS NULL
+      OR coalesce(public.perm_user_has(p_workspace_id, p_user, public.perm_entity_module(p_type) || '.view'), false);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__person_sees(uuid, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__person_sees(uuid, uuid, text, uuid) TO service_role;
+
+-- The people who asked in this wake other than its D.I.'s person (a D.I.'s
+-- message counts as its person's); an asker erased since is no one.
+CREATE OR REPLACE FUNCTION public.anw__wake_askers(p_wake_id uuid)
+  RETURNS uuid[]
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  RETURN coalesce((
+    SELECT array_agg(DISTINCT (e ->> 'asked_by')::uuid)
+      FROM public.anw_wakes w
+      JOIN public.delegated_identities d ON d.id = w.di_id
+     CROSS JOIN LATERAL jsonb_array_elements(w.messages) e
+     WHERE w.id = p_wake_id
+       AND coalesce(e ->> 'policy', '') <> 'instruction'
+       AND coalesce(e ->> 'asked_by', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       AND (e ->> 'asked_by')::uuid <> d.principal_id), '{}'::uuid[]);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__wake_askers(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__wake_askers(uuid) TO service_role;
+
+-- Whether every one of those askers may view the item (true when there is none).
+CREATE OR REPLACE FUNCTION public.anw__wake_askers_see(p_wake_id uuid, p_type text, p_id uuid)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_ws uuid;
+BEGIN
+  SELECT w.workspace_id INTO v_ws FROM public.anw_wakes w WHERE w.id = p_wake_id;
+  RETURN NOT EXISTS (
+    SELECT 1 FROM unnest(public.anw__wake_askers(p_wake_id)) AS a(asker)
+     WHERE NOT public.anw__person_sees(v_ws, a.asker, p_type, p_id));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__wake_askers_see(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__wake_askers_see(uuid, text, uuid) TO service_role;
+
+-- Whether an answer for this wake may draw on the item: its person and every
+-- other asker in it must see it. Service-role only.
+CREATE OR REPLACE FUNCTION public.anw__wake_shared(p_wake_id uuid, p_type text, p_id uuid)
+  RETURNS boolean
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_ws uuid;
+  v_person uuid;
+BEGIN
+  SELECT w.workspace_id, d.principal_id INTO v_ws, v_person
     FROM public.anw_wakes w
     JOIN public.delegated_identities d ON d.id = w.di_id
-   WHERE w.id = p_wake_id
+   WHERE w.id = p_wake_id;
+  IF v_person IS NULL THEN
+    RETURN false;
+  END IF;
+  RETURN public.anw__person_sees(v_ws, v_person, p_type, p_id)
+     AND public.anw__wake_askers_see(p_wake_id, p_type, p_id);
+END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__wake_shared(uuid, text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.anw__wake_shared(uuid, text, uuid) TO service_role;
+
+-- The run's wake (header x-moduo-wake-id, sent by the connector for a D.I.
+-- key) when it belongs to the calling key's D.I. and holds a message from
+-- someone other than its person; NULL otherwise, and always for a signed-in
+-- person. The per-item reads the connector goes through (perm_can_see_entity,
+-- share_visible_ids, notes__visible_ids: 20261201100500) narrow to what those
+-- askers see too.
+CREATE OR REPLACE FUNCTION public.anw__run_wake()
+  RETURNS uuid
+  LANGUAGE plpgsql
+  STABLE
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+DECLARE
+  v_raw text;
+  v_di uuid;
+  v_wake uuid;
+BEGIN
+  IF auth.uid() IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
+  v_raw := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb ->> 'x-moduo-wake-id';
+  IF v_raw IS NULL OR v_raw !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+    RETURN NULL;
+  END IF;
+  v_di := public.perm_di_id();
+  IF v_di IS NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT w.id INTO v_wake
+    FROM public.anw_wakes w
+   WHERE w.id = v_raw::uuid AND w.di_id = v_di
+     AND EXISTS (SELECT 1 FROM jsonb_array_elements(w.messages) e
+                  WHERE coalesce(e ->> 'policy', '') <> 'instruction');
+  RETURN v_wake;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__run_wake() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__run_wake() TO service_role;
 
 -- ── anw_wakes_pending: what waits for the calling D.I. ─────────────────────
 
@@ -475,3 +607,32 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.module_activity_log(uuid, text, text, uuid, text, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.module_activity_log(uuid, text, text, uuid, text, jsonb) TO service_role;
+
+-- ── Account erasure: a wake keeps no asker who is gone ─────────────────────
+-- asked_by and asked_by_di have no foreign keys (see the table), so when a
+-- profile goes (delete-account removes the auth user last, and the profile
+-- with it) its id is cleared from every wake, in the row and in each message.
+CREATE OR REPLACE FUNCTION public.anw__wakes_forget_person()
+  RETURNS trigger
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = 'public'
+AS $$
+BEGIN
+  UPDATE public.anw_wakes w
+     SET asked_by = CASE WHEN w.asked_by = OLD.id THEN NULL ELSE w.asked_by END,
+         asked_by_di = CASE WHEN w.asked_by = OLD.id THEN NULL ELSE w.asked_by_di END,
+         messages = (SELECT coalesce(jsonb_agg(CASE WHEN x.e ->> 'asked_by' = OLD.id::text
+                                                    THEN x.e || '{"asked_by": null, "asked_by_di": null}'::jsonb
+                                                    ELSE x.e END ORDER BY x.o), '[]'::jsonb)
+                       FROM jsonb_array_elements(w.messages) WITH ORDINALITY AS x(e, o))
+   WHERE w.asked_by = OLD.id
+      OR w.messages @> jsonb_build_array(jsonb_build_object('asked_by', OLD.id));
+  RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.anw__wakes_forget_person() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anw__wakes_forget_person() TO service_role;
+DROP TRIGGER IF EXISTS anw_wakes_forget_person ON public.profiles;
+CREATE TRIGGER anw_wakes_forget_person AFTER DELETE ON public.profiles
+  FOR EACH ROW EXECUTE FUNCTION public.anw__wakes_forget_person();

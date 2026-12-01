@@ -379,6 +379,9 @@ describe("cross-module needs: the connector, the SQL and the key card agree", ()
       // `auth.uid() IS NULL OR …`: a scope check on plan reads that a key (no
       // auth.uid()) passes; it stamps nothing.
       "plan__caller_may_ask_about",
+      // ANW-15: `IF auth.uid() IS NOT NULL THEN RETURN NULL`: a signed-in person is
+      // never a D.I.'s run; it stamps nothing.
+      "anw__run_wake",
     ]);
     const bodies = latestSqlFunctionBodies();
     const roots = new Set<string>();

@@ -75,6 +75,8 @@ export type AnwRuntime = {
   pauseDi(diId: string): Promise<DelegatedIdentity>;
   resumeDi(diId: string): Promise<DelegatedIdentity>;
   revokeDi(diId: string): Promise<DelegatedIdentity>;
+  /** Sets the caller's D.I.'s Requests from others (ANW-15, anw_op_di_set_requests). */
+  setDiRequests(diId: string, requests: DiRequestPolicy): Promise<DelegatedIdentity>;
   /** The item's live lease, or null (anw_leases, read through RLS: only items the reader can see). */
   itemLease(
     workspaceId: string,
