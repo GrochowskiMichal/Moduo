@@ -137,8 +137,8 @@ describe("Live capsules (AC1, AC4)", () => {
   it("renders nothing with nothing live", () => {
     renderBar();
     expect(document.querySelector('[data-slot="live"]')).toBeNull();
-    // The bar's own tools stay until LC-3.
-    expect(screen.getByRole("button", { name: /^Create new/ })).not.toBeNull();
+    // The bar's own tools moved to the top bar (LC-3): the centre is empty.
+    expect(screen.queryByRole("button", { name: /^Create new/ })).toBeNull();
   });
 
   it("a capsule opens its card", async () => {

@@ -1,5 +1,5 @@
-// Where the top bar's Help menu points (tasks-v3 call 96: Help is there for the
-// alpha and beta). Pure data and helpers, kept apart from the menu so the
+// Where Help (in your menu since LC-3) and Report a bug point (tasks-v3 call 96: they're
+// there for the alpha and beta). Pure data and helpers, kept apart from the menu so the
 // addresses and the report text are unit-testable. No React here.
 
 import { APP_BUILD, APP_VERSION, IS_DESKTOP } from "../../features/settings/about";

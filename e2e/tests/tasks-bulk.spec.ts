@@ -118,11 +118,12 @@ test("bottom-bar row and Mixed panel: one Undo for the whole change", async ({ p
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(priorities).toEqual(["low", null, "low", null]);
 
-  // Esc goes back to one task: the bar's own tools return.
+  // Esc goes back to one task: the selection's row leaves the bar's centre
+  // (its own tools moved to the top bar in LC-3).
   await row(1).click();
   await row(2).click({ modifiers: ["ControlOrMeta"] });
   await expect(bar).toBeHidden();
   await expect(page.getByRole("toolbar", { name: "2 tasks selected" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("toolbar", { name: "Global actions" })).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "2 tasks selected" })).toBeHidden();
 });

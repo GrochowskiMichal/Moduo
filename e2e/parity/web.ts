@@ -253,8 +253,8 @@ const SURFACES: Record<string, (page: Page, step: Step) => Promise<Locator>> = {
     return page.getByRole("button", { name: /back|close/i }).first();
   },
   "quick-add": async (page) => {
-    // The bottom bar's + (Create new, ⌥N); the Inbox's triage bar stands in its
-    // place while a triage task is selected, so its shortcut opens it then.
+    // The top bar's + (Create new, ⌥N, since dock and island LC-3); a page that
+    // hides it (Mail on the web) leaves its shortcut.
     const plus = page.getByRole("button", { name: /^Create new/ });
     if (await plus.isVisible()) await plus.click();
     else await page.keyboard.press("Alt+KeyN");

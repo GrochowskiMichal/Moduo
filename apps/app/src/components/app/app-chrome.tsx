@@ -58,7 +58,6 @@ import {
 } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
-import { NotificationCenter } from "../notification-center";
 import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -73,13 +72,10 @@ import { dispatchCreateNew } from "./create-events";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
-import { HelpMenu } from "./help-menu";
 import { LiveCapsules } from "./live-capsules";
 import { MinBuildBanner } from "./min-build-banner";
-import { NoticeDeliveries } from "./notice-deliveries";
 import { SkipLink } from "./skip-link";
-import { StatusMenu } from "./status-menu";
-import { TimeRegionPrompt } from "./time-region-prompt";
+import { TopBarRight } from "./top-bar-right";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
 
 type ModuleTabProps = {
@@ -563,8 +559,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             })}
           </div>
 
-          {/* A container, so the Focus timer can shorten itself when this side is narrow. */}
-          <div className="@container flex flex-row items-center justify-end gap-1">
+          <div className="flex flex-row items-center justify-end gap-1">
             {/* DF-21f — web-only email follow-up-due sweep (renders nothing). */}
             <EmailDueWebSweep />
             {/* MR-8 — the desktop mail engine, app-wide (renders nothing). */}
@@ -579,7 +574,14 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
                 capsules in the bottom bar's centre now (LC-1); the sound still stops
                 when the shell goes away (renders nothing). */}
             <SoundspaceLifetime />
-            <HelpMenu
+            {/* New, Search, Report a bug, the bell, you; Help is in your menu (LC-3). */}
+            <TopBarRight
+              chat={chatBadge}
+              userId={userId ?? null}
+              workspaceId={selectedWorkspaceId ?? null}
+              avatarDataUrl={avatarDataUrl}
+              profileInitial={derivedInitial}
+              onOpenSettings={() => dispatchOpenSettings()}
               onWhatsInTasks={
                 modulePermissions.tasks === "none"
                   ? undefined
@@ -589,18 +591,6 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
                       if (pathname !== "/tasks") void navigate({ to: "/tasks" });
                     }
               }
-            />
-            <NotificationCenter />
-            <NoticeDeliveries chat={chatBadge} />
-            {/* Asks once when this device is in another time zone (TV-D14). */}
-            <TimeRegionPrompt />
-            {/* Your status and saved ones, Do not disturb, then Settings (CV-17, §15). */}
-            <StatusMenu
-              userId={userId ?? null}
-              workspaceId={selectedWorkspaceId ?? null}
-              avatarDataUrl={avatarDataUrl}
-              profileInitial={derivedInitial}
-              onOpenSettings={() => dispatchOpenSettings()}
             />
           </div>
         </nav>
