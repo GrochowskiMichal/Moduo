@@ -1,53 +1,205 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { useContext } from "react";
+import { expect, fireEvent, userEvent, within } from "storybook/test";
 
-import type { ModuoRuntime } from "@/lib/runtime";
+import type { ModuoRuntime, OtpSendError } from "@/lib/runtime";
 import { AuthContext } from "@/providers/auth-provider";
 
+import { AuthScreen } from "./auth-card";
 import { EmailAuthPanel } from "./email-auth-panel";
 
-// The shared preview mock has no runtime, which leaves the panel on its loading
-// step. A cloud-auth stub puts it on the email step, where the notice shows.
-const cloudRuntime = {
-  capabilities: { hasLocalMnemonic: false },
-  auth: { sendOtp: async () => ({ data: {}, error: null }) },
-} as unknown as ModuoRuntime;
+// S0–S9 of .design/auth-onboarding/prototypes/round-4.html, on a fake runtime:
+// each story's `sendOtp` answers the way Auth would for that frame, and the
+// play function types the address and presses Continue. Nothing reaches Auth
+// or the waitlist.
 
-function WithCloudRuntime({ children }: { children: React.ReactNode }) {
+type SendOtpAnswer = () => Promise<{ data: Record<string, never>; error: OtpSendError | null }>;
+
+function runtimeFor(answer: SendOtpAnswer): ModuoRuntime {
+  return {
+    capabilities: { hasLocalMnemonic: false },
+    auth: { sendOtp: answer },
+  } as unknown as ModuoRuntime;
+}
+
+const sent: SendOtpAnswer = async () => ({ data: {}, error: null });
+const never: SendOtpAnswer = () => new Promise(() => {});
+const refused =
+  (error: OtpSendError): SendOtpAnswer =>
+  async () => ({ data: {}, error });
+
+function WithRuntime({ answer, children }: { answer: SendOtpAnswer; children: React.ReactNode }) {
   const auth = useContext(AuthContext);
   return (
-    <AuthContext.Provider value={{ ...auth, isSignedIn: false, runtime: cloudRuntime }}>
+    <AuthContext.Provider
+      value={{ ...auth, isSignedIn: false, loading: false, runtime: runtimeFor(answer) }}
+    >
       {children}
     </AuthContext.Provider>
   );
 }
 
-const meta: Meta<typeof EmailAuthPanel> = {
+type Args = React.ComponentProps<typeof EmailAuthPanel> & { answer: SendOtpAnswer };
+
+const meta: Meta<Args> = {
   title: "Components/auth/email-auth-panel",
   component: EmailAuthPanel,
-  tags: ["autodocs"],
-  parameters: {
-    layout: "fullscreen",
-  },
-  decorators: [
-    (Story) => (
-      <WithCloudRuntime>
-        <div className="flex min-h-screen items-center justify-center bg-background px-5 py-8">
-          <div className="w-full max-w-[480px] rounded-xl border border-border bg-card px-6 py-7 shadow-xl sm:px-7 sm:py-8">
-            <Story />
-          </div>
-        </div>
-      </WithCloudRuntime>
-    ),
-  ],
+  parameters: { layout: "fullscreen" },
+  args: { answer: sent, notice: null },
+  argTypes: { answer: { table: { disable: true } } },
+  render: ({ answer, ...args }) => (
+    <WithRuntime answer={answer}>
+      <AuthScreen>
+        <EmailAuthPanel {...args} />
+      </AuthScreen>
+    </WithRuntime>
+  ),
 };
 
 export default meta;
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj<Args>;
 
-export const Primary: Story = {};
+async function askForCode(canvasElement: HTMLElement, address = "tom@becker.studio") {
+  const canvas = within(canvasElement);
+  const field = await canvas.findByRole("textbox", { name: "Email" });
+  // A change event, as React reads it: typing into an email field can't move
+  // the caret in every browser, so userEvent.type is unreliable here.
+  fireEvent.change(field, { target: { value: address } });
+  await userEvent.click(canvas.getByRole("button", { name: "Continue" }));
+  return canvas;
+}
 
-/** After an emailed auth link was dropped at boot (src/lib/auth-url.ts). */
-export const WithLinkNotice: Story = {
-  args: { notice: "Links don't sign you in here. Enter your email to get a 6-digit code." },
+/**
+ * S0: the session check is the mark alone, centred. Drawn here by a runtime
+ * whose session check never answers; /auth shows the same while Auth loads.
+ */
+export const S0Checking: Story = {
+  name: "S0 Checking",
+  render: () => {
+    const checking = {
+      capabilities: { hasLocalMnemonic: true },
+      auth: { getLocalAuthState: () => new Promise(() => {}) },
+    } as unknown as ModuoRuntime;
+    return (
+      <CheckingRuntime runtime={checking}>
+        <AuthScreen>
+          <EmailAuthPanel />
+        </AuthScreen>
+      </CheckingRuntime>
+    );
+  },
 };
+
+function CheckingRuntime({
+  runtime,
+  children,
+}: {
+  runtime: ModuoRuntime;
+  children: React.ReactNode;
+}) {
+  const auth = useContext(AuthContext);
+  return (
+    <AuthContext.Provider value={{ ...auth, isSignedIn: false, loading: false, runtime }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+/** S1: sign in. The field has focus. */
+export const S1SignIn: Story = { name: "S1 Sign in" };
+
+/** S2: the button holds the wait while the code is sent. */
+export const S2Sending: Story = {
+  name: "S2 Sending",
+  args: { answer: never },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await expect(await canvas.findByRole("button", { name: /Sending your code/ })).toBeDisabled();
+  },
+};
+
+/** S3: a notice in a context card; the card doesn't move. */
+export const S3AddressConfirmed: Story = {
+  name: "S3 Address confirmed",
+  args: { notice: "confirmed" },
+};
+
+/** S4: an app is connecting. */
+export const S4AppConnecting: Story = { name: "S4 App connecting", args: { notice: "connecting" } };
+
+/** The other notices, same style (round-4's copy table). */
+export const NoticeLinkExpired: Story = {
+  name: "Notice: link expired",
+  args: { notice: "link_expired" },
+};
+export const NoticeSignedOut: Story = {
+  name: "Notice: signed out",
+  args: { notice: "signed_out" },
+};
+export const NoticeDeleted: Story = {
+  name: "Notice: account deleted",
+  args: { notice: "deleted" },
+};
+
+/** S5: not on the list yet. */
+export const S5NotOnTheList: Story = {
+  name: "S5 Not on the list",
+  args: { answer: refused({ message: "invite_only", status: 403 }) },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Join the waitlist" })).toBeEnabled();
+  },
+};
+
+/** S6: on the list. The waitlist answers from a stub; the dog link comes with AO-8. */
+export const S6OnTheList: Story = {
+  name: "S6 On the list",
+  args: { answer: refused({ message: "invite_only", status: 403 }) },
+  beforeEach: () => {
+    const real = window.fetch;
+    window.fetch = (async () => Response.json({ success: true })) as typeof fetch;
+    return () => {
+      window.fetch = real;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Join the waitlist" }));
+    await expect(await canvas.findByRole("heading", { name: "You're on the list" })).toBeVisible();
+  },
+};
+
+/** S7: too many codes; the wait counts down in the off button. */
+export const S7TooManyCodes: Story = {
+  name: "S7 Too many codes",
+  args: {
+    answer: refused({
+      message: "email rate limit exceeded",
+      code: "over_email_send_rate_limit",
+      status: 429,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await expect(await canvas.findByRole("button", { name: /Try again in/ })).toBeDisabled();
+  },
+};
+
+/** S8: we couldn't send the code. */
+export const S8SendFailed: Story = {
+  name: "S8 Send failed",
+  args: {
+    answer: refused({
+      message: "Error sending magic link email",
+      code: "unexpected_failure",
+      status: 500,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await askForCode(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Try again" })).toBeEnabled();
+  },
+};
+
+/** S9: S1 on Light, for a device that last used Light. */
+export const S9Light: Story = { name: "S9 Light", globals: { theme: "light" } };

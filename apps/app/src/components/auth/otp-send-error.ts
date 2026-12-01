@@ -1,25 +1,25 @@
 /**
- * What the sign-in screen says when a code request fails (TX-2, AC9/AC10).
- * Supabase Auth's own text ("For security purposes, you can only request this
- * after 42 seconds.", "email rate limit exceeded", "Error sending magic link
- * email") never reaches the screen for these cases.
+ * What the sign-in screen does when a code request fails (TX-2; rebuilt for
+ * AO-2, specs/auth-onboarding.md S5, S7, S8). Supabase Auth's own text ("For
+ * security purposes, you can only request this after 42 seconds.", "email rate
+ * limit exceeded", "Error sending magic link email") never reaches the screen.
  */
 
 import type { OtpSendError } from "@/lib/runtime";
 
-/** The ratified "couldn't send" line (specs/transactional-email.md, flow 1). */
-export const OTP_SEND_FAILED_MESSAGE = "We couldn't send your code. Try again in a minute.";
-export const OTP_TOO_MANY_MESSAGE = "Too many code requests right now. Try again in a few minutes.";
-/** The ratified invite-only line (specs/transactional-email.md, flow 1; TX-4). */
-export const OTP_INVITE_ONLY_MESSAGE =
-  "Moduo is invite-only right now. Join the waitlist at moduo.app, or ask the person who invited you to use this address.";
+import { SIGN_IN_COPY } from "./sign-in-copy";
+
+/** S8: our side couldn't send it. */
+export const OTP_SEND_FAILED_MESSAGE = SIGN_IN_COPY.sendFailed;
+/** S7: too many codes asked for, from this address or this network. */
+export const OTP_TOO_MANY_MESSAGE = SIGN_IN_COPY.tooMany;
+
 /**
- * While sign-ups are still off on the project (before TX-4's dashboard steps),
- * Auth refuses an unconfirmed address as `signup_disabled`, and a dashboard
- * invitee gets in only by clicking their invite link first (TX-2).
+ * How long S7 holds the button when Auth names no wait (its project-wide email
+ * limit answers a bare 429). Agent's choice (AO-2): five minutes, the old "try
+ * again in a few minutes" made concrete; the button says Continue again after it.
  */
-export const OTP_SIGNUPS_OFF_MESSAGE =
-  "Moduo is invite-only right now. If you were invited, click the link in your invite email first, then ask for a code here. If that link has expired, ask for a new invite.";
+export const OTP_TOO_MANY_FALLBACK_SECONDS = 5 * 60;
 
 /**
  * How long a code works (Auth's OTP expiry, 600 s since TX-2). Matches the email's
@@ -31,8 +31,16 @@ export const OTP_VALID_MINUTES = 10;
 export const OTP_RESEND_SECONDS = 60;
 
 export type OtpSendFailure =
-  /** Asked again too soon for this address: wait this many seconds. */
-  { kind: "wait"; seconds: number; message: string } | { kind: "message"; message: string };
+  /** Asked again too soon for this address: a code went out, wait this many seconds. */
+  | { kind: "wait"; seconds: number; message: string }
+  /** S5: nobody invited this address (or sign-ups are still off). */
+  | { kind: "not_invited" }
+  /** S7: too many codes; the button counts this many seconds down. */
+  | { kind: "too_many"; seconds: number; message: string }
+  /** Auth refused the address's shape: the field says so. */
+  | { kind: "invalid_email"; message: string }
+  /** S8: anything else. */
+  | { kind: "failed"; message: string };
 
 export function otpWaitMessage(seconds: number): string {
   return `You can ask for another code in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
@@ -43,14 +51,14 @@ export function describeOtpSendError(error: OtpSendError): OtpSendFailure {
   const code = error.code ?? "";
 
   // An address nobody invited: the before-user-created hook refuses it with the
-  // message `invite_only` (TX-4, 20261010155652). Checked before the
-  // hook-failure branch below, so a refusal never reads as "couldn't send".
-  if (/\binvite_only\b/.test(message)) {
-    return { kind: "message", message: OTP_INVITE_ONLY_MESSAGE };
-  }
-  // Sign-ups still off on the project: only a confirmed address gets a code.
-  if (code === "signup_disabled" || /signups? not allowed/i.test(message)) {
-    return { kind: "message", message: OTP_SIGNUPS_OFF_MESSAGE };
+  // message `invite_only` (TX-4, 20261010155652). Sign-ups still off on the
+  // project refuse it as `signup_disabled`. Both are S5, never an error.
+  if (
+    /\binvite_only\b/.test(message) ||
+    code === "signup_disabled" ||
+    /signups? not allowed/i.test(message)
+  ) {
+    return { kind: "not_invited" };
   }
 
   // One address asked again inside `max_frequency`: Auth names the wait.
@@ -61,24 +69,33 @@ export function describeOtpSendError(error: OtpSendError): OtpSendFailure {
   }
 
   if (error.status === 429 || /rate.?limit/i.test(code) || /rate limit/i.test(message)) {
-    return { kind: "message", message: OTP_TOO_MANY_MESSAGE };
+    return {
+      kind: "too_many",
+      seconds: OTP_TOO_MANY_FALLBACK_SECONDS,
+      message: OTP_TOO_MANY_MESSAGE,
+    };
   }
 
-  // The Send Email Hook (or Auth's mailer) couldn't send it.
-  if (
-    (typeof error.status === "number" && error.status >= 500) ||
-    code.startsWith("hook_") ||
-    code === "unexpected_failure" ||
-    /error sending|email_send_failed|hook/i.test(message)
-  ) {
-    return { kind: "message", message: OTP_SEND_FAILED_MESSAGE };
+  if (code === "email_address_invalid" || /invalid format|email address .*invalid/i.test(message)) {
+    return { kind: "invalid_email", message: SIGN_IN_COPY.emailInvalid };
   }
 
-  return { kind: "message", message: message || OTP_SEND_FAILED_MESSAGE };
+  // The Send Email Hook, Auth's mailer, the network, or anything we don't know.
+  return { kind: "failed", message: OTP_SEND_FAILED_MESSAGE };
 }
 
 /** "0:59" for a countdown. */
 export function formatCountdown(seconds: number): string {
   const whole = Math.max(0, Math.ceil(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** "4 minutes 12 seconds", said once to a screen reader when a wait starts. */
+export function spokenDuration(seconds: number): string {
+  const whole = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
+  const part = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (m && s) return `${part(m, "minute")} ${part(s, "second")}`;
+  return m ? part(m, "minute") : part(s, "second");
 }

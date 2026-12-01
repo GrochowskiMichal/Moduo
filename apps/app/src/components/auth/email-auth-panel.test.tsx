@@ -6,6 +6,13 @@ import type { ModuoRuntime } from "@/lib/runtime";
 import { AuthContext, type AuthContextValue } from "@/providers/auth-provider";
 
 import { EmailAuthPanel } from "./email-auth-panel";
+import type { AuthNotice } from "./sign-in-copy";
+
+/** The line under a field, through its aria-describedby. */
+function lineFor(field: HTMLElement): string | null {
+  const id = field.getAttribute("aria-describedby");
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+}
 
 const cloudRuntime = {
   capabilities: { hasLocalMnemonic: false },
@@ -27,7 +34,7 @@ const auth: AuthContextValue = {
 
 afterEach(cleanup);
 
-function renderPanel(notice?: string | null, value: AuthContextValue = auth) {
+function renderPanel(notice?: AuthNotice | null, value: AuthContextValue = auth) {
   return render(
     <AuthContext.Provider value={value}>
       <EmailAuthPanel notice={notice} />
@@ -35,17 +42,101 @@ function renderPanel(notice?: string | null, value: AuthContextValue = auth) {
   );
 }
 
-describe("EmailAuthPanel notice", () => {
-  it("shows the dropped-link notice on the email step", async () => {
-    renderPanel("Links don't sign you in here. Enter your email to get a 6-digit code.");
-    expect(await screen.findByText("Log in or create account")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Links don't sign you in here.");
+const email = () => screen.getByRole("textbox", { name: "Email" }) as HTMLInputElement;
+const submit = () =>
+  screen.getByRole("button", { name: /Continue|Try again|Sending/ }) as HTMLButtonElement;
+
+describe("EmailAuthPanel S1 (AO-2)", () => {
+  it("shows S1's words, focuses the field and keeps Continue on", async () => {
+    renderPanel();
+    expect(await screen.findByRole("heading", { name: "Sign in to Moduo" })).toBeTruthy();
+    expect(screen.getByText("We'll email you a 6-digit code.")).toBeTruthy();
+    expect(document.activeElement).toBe(email());
+    expect(submit().textContent).toBe("Continue");
+    expect(submit().disabled).toBe(false);
   });
 
-  it("shows nothing extra without a notice", async () => {
+  it("says why under the field for an empty or malformed address, without asking Auth", async () => {
+    let calls = 0;
+    renderPanel(
+      null,
+      withSendOtp(async () => {
+        calls += 1;
+        return { data: {}, error: null };
+      }),
+    );
+    await screen.findByRole("textbox", { name: "Email" });
+    await act(async () => {
+      fireEvent.click(submit());
+    });
+    expect(lineFor(email())).toBe("Enter your email address.");
+    expect(email().getAttribute("aria-invalid")).toBe("true");
+
+    fireEvent.change(email(), { target: { value: "tom@becker" } });
+    expect(lineFor(email())).toBeNull();
+    await act(async () => {
+      fireEvent.submit(email().form as HTMLFormElement);
+    });
+    expect(lineFor(email())).toBe("That doesn't look like an email address.");
+    expect(calls).toBe(0);
+  });
+
+  it("holds the wait in the button while the code is sent (S2)", async () => {
+    let release: () => void = () => {};
+    renderPanel(
+      null,
+      withSendOtp(
+        () =>
+          new Promise((resolve) => {
+            release = () => resolve({ data: {}, error: null });
+          }),
+      ),
+    );
+    await screen.findByRole("textbox", { name: "Email" });
+    fireEvent.change(email(), { target: { value: "tom@becker.studio" } });
+    await act(async () => {
+      fireEvent.click(submit());
+    });
+    expect(submit().textContent).toBe("Sending your code");
+    expect(submit().disabled).toBe(true);
+    await act(async () => release());
+    expect(screen.getByText("Check your email")).toBeTruthy();
+  });
+});
+
+describe("EmailAuthPanel notices sit above the card (AO-2 AC2)", () => {
+  const cases: [AuthNotice, string, string | null][] = [
+    ["confirmed", "Your address is confirmed", "Enter it below to get your code."],
+    ["connecting", "An app wants to connect to your Moduo", "Sign in to continue."],
+    ["link_expired", "That link has expired.", "Enter your email for a new code."],
+    ["signed_out", "You were signed out on this device.", null],
+    ["deleted", "Your account has been deleted.", null],
+  ];
+
+  it.each(cases)(
+    "%s renders in a context card that hangs above the sign-in card",
+    async (notice, title, description) => {
+      const { container } = renderPanel(notice);
+      await screen.findByRole("heading", { name: "Sign in to Moduo" });
+      const card = screen.getByRole("status");
+      expect(card.getAttribute("data-slot")).toBe("context-card");
+      expect(card.textContent).toBe(title + (description ?? ""));
+
+      // The context card sits out of flow above the card: the card is the stack's
+      // only in-flow child, so it starts where it does without a notice.
+      const stack = container.querySelector('[data-slot="auth-stack"]') as HTMLElement;
+      const hanging = card.parentElement as HTMLElement;
+      expect(hanging.parentElement).toBe(stack);
+      expect(hanging.className).toContain("absolute");
+      expect(hanging.className).toContain("bottom-full");
+      expect(stack.querySelector(':scope > [data-slot="auth-card"]')).toBeTruthy();
+    },
+  );
+
+  it("shows no context card without a notice", async () => {
     renderPanel(null);
-    expect(await screen.findByText("Log in or create account")).toBeTruthy();
-    expect(screen.queryByRole("status")).toBeNull();
+    await screen.findByRole("heading", { name: "Sign in to Moduo" });
+    expect(document.querySelector('[data-slot="context-card"]')).toBeNull();
   });
 });
 
@@ -58,10 +149,10 @@ function withSendOtp(sendOtp: SendOtp): AuthContextValue {
   };
 }
 
-async function requestCode(email = "tom@becker.studio") {
-  fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: email } });
+async function requestCode(address = "tom@becker.studio") {
+  fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: address } });
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Continue with email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   });
 }
 
@@ -180,42 +271,207 @@ describe("EmailAuthPanel resend countdown", () => {
       "Resend in 1:00",
     );
   });
+});
 
-  it("shows our words, not Supabase's, for a rate limit and a failed send", async () => {
+describe("EmailAuthPanel rate limit counts down in the button (AO-2 AC4, S7)", () => {
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  it("turns the button off with the wait, says why under the field once, and reads Continue at zero", async () => {
+    let calls = 0;
+    renderPanel(
+      null,
+      withSendOtp(async () => {
+        calls += 1;
+        return calls === 1
+          ? {
+              data: {},
+              error: {
+                message: "email rate limit exceeded",
+                code: "over_email_send_rate_limit",
+                status: 429,
+              },
+            }
+          : { data: {}, error: null };
+      }),
+    );
+    await screen.findByRole("textbox", { name: "Email" });
+    rs.useFakeTimers();
+    await requestCode();
+
+    expect(lineFor(email())).toBe("Too many codes asked for.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submit().textContent).toBe("Try again in 5:00");
+    expect(submit().disabled).toBe(true);
+    expect(document.activeElement).toBe(email());
+    const spoken = document.querySelector('[aria-live="polite"]') as HTMLElement;
+    expect(spoken.textContent).toBe("Too many codes asked for. Try again in 5 minutes.");
+
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(1000);
+    });
+    expect(submit().textContent).toBe("Try again in 4:59");
+    // Said once, when the wait started: the live text doesn't tick.
+    expect(spoken.textContent).toBe("Too many codes asked for. Try again in 5 minutes.");
+
+    // Pressing Enter in the field does nothing while the wait runs.
+    await act(async () => {
+      fireEvent.submit(email().form as HTMLFormElement);
+    });
+    expect(calls).toBe(1);
+
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(299_000);
+    });
+    expect(submit().textContent).toBe("Continue");
+    expect(submit().disabled).toBe(false);
+    expect(lineFor(email())).toBe("Too many codes asked for.");
+
+    await act(async () => {
+      fireEvent.click(submit());
+    });
+    expect(calls).toBe(2);
+    expect(screen.getByText("Check your email")).toBeTruthy();
+
+    // Once a code went out, the reason is gone: back on S1 nothing is wrong.
+    fireEvent.click(screen.getByRole("button", { name: "Back to email" }));
+    expect(lineFor(email())).toBeNull();
+    expect(spoken.isConnected ? spoken.textContent : "").toBe("");
+  });
+
+  it("says we couldn't send it and offers Try again (S8), never Auth's own words", async () => {
+    let calls = 0;
+    renderPanel(
+      null,
+      withSendOtp(async () => {
+        calls += 1;
+        return {
+          data: {},
+          error: {
+            message: "Error sending magic link email",
+            code: "unexpected_failure",
+            status: 500,
+          },
+        };
+      }),
+    );
+    await screen.findByRole("textbox", { name: "Email" });
+    await requestCode();
+    expect(lineFor(email())).toBe("We couldn't send your code. Try again in a minute.");
+    expect(screen.queryByText(/magic link/)).toBeNull();
+    expect(submit().textContent).toBe("Try again");
+
+    await act(async () => {
+      fireEvent.click(submit());
+    });
+    expect(calls).toBe(2);
+
+    // Typing another address starts over.
+    fireEvent.change(email(), { target: { value: "anna@becker.studio" } });
+    expect(submit().textContent).toBe("Continue");
+    expect(lineFor(email())).toBeNull();
+  });
+});
+
+describe("EmailAuthPanel uninvited address joins the waitlist (AO-2 AC3, S5, S6)", () => {
+  const notInvited = withSendOtp(async () => ({
+    data: {},
+    error: { message: "invite_only", status: 403 },
+  }));
+  let fetchSpy: ReturnType<typeof rs.spyOn> | null = null;
+
+  afterEach(() => {
+    fetchSpy?.mockRestore();
+    fetchSpy = null;
+  });
+
+  function stubFetch(response: () => Response) {
+    const calls: { url: string; init: RequestInit }[] = [];
+    fetchSpy = rs.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      return response();
+    });
+    return calls;
+  }
+
+  it("shows S5, joins with the typed address in one click, then shows S6", async () => {
+    const calls = stubFetch(() => Response.json({ success: true }));
+    renderPanel(null, notInvited);
+    await screen.findByRole("textbox", { name: "Email" });
+    await requestCode("Tom@Becker.studio ");
+
+    expect(screen.getByRole("heading", { name: "Not on the list yet" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === "P" &&
+          el.textContent ===
+            "Moduo is invite-only for now. Join the waitlist and we'll email tom@becker.studio when there's a spot.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Invited? Use the address the invite was sent to.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const join = screen.getByRole("button", { name: "Join the waitlist" });
+    expect(document.activeElement).toBe(join);
+
+    await act(async () => {
+      fireEvent.click(join);
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toMatch(/\/functions\/v1\/waitlist-join$/);
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(calls[0]?.init.headers).toEqual({ "content-type": "application/json" });
+    const body = JSON.parse(String(calls[0]?.init.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ email: "tom@becker.studio", source: "app", website: "" });
+    expect(typeof body.elapsedMs).toBe("number");
+
+    expect(screen.getByRole("heading", { name: "You're on the list" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === "P" &&
+          el.textContent === "We'll email tom@becker.studio when there's a spot for you.",
+      ),
+    ).toBeTruthy();
+    // The dog link comes with AO-8.
+    expect(screen.queryByText("Look at Mike's dog")).toBeNull();
+  });
+
+  it("keeps S5 with our line when the join fails, and Use another email goes back to an empty S1", async () => {
+    stubFetch(() => Response.json({ error: "server_error" }, { status: 500 }));
+    renderPanel(null, notInvited);
+    await screen.findByRole("textbox", { name: "Email" });
+    await requestCode();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Join the waitlist" }));
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "We couldn't add you. Try again in a minute.",
+    );
+    expect(screen.getByRole("heading", { name: "Not on the list yet" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use another email" }));
+    expect(screen.getByRole("heading", { name: "Sign in to Moduo" })).toBeTruthy();
+    expect(email().value).toBe("");
+    expect(document.activeElement).toBe(email());
+  });
+
+  it("treats sign-ups still off the same way", async () => {
     renderPanel(
       null,
       withSendOtp(async () => ({
         data: {},
         error: {
-          message: "email rate limit exceeded",
-          code: "over_email_send_rate_limit",
-          status: 429,
+          message: "Signups not allowed for this instance",
+          code: "signup_disabled",
+          status: 422,
         },
       })),
     );
-    await screen.findByPlaceholderText("you@example.com");
+    await screen.findByRole("textbox", { name: "Email" });
     await requestCode();
-    expect(screen.getByRole("alert").textContent).toBe(
-      "Too many code requests right now. Try again in a few minutes.",
-    );
-    cleanup();
-
-    renderPanel(
-      null,
-      withSendOtp(async () => ({
-        data: {},
-        error: {
-          message: "Error sending magic link email",
-          code: "unexpected_failure",
-          status: 500,
-        },
-      })),
-    );
-    await screen.findByPlaceholderText("you@example.com");
-    await requestCode();
-    expect(screen.getByRole("alert").textContent).toBe(
-      "We couldn't send your code. Try again in a minute.",
-    );
+    expect(screen.getByRole("heading", { name: "Not on the list yet" })).toBeTruthy();
   });
 });
 

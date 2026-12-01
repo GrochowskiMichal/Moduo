@@ -1106,3 +1106,9 @@ body {
     animation: none;
   }
 }
+
+/* Sign-in and first-run card (AO-1): its controls are one height whatever the
+   density setting (tokens.css §8b). */
+[data-slot="auth-card"] {
+  --ctrl-h: var(--auth-ctrl-h);
+}

@@ -138,10 +138,11 @@ describe("vocabulary value sets", () => {
   });
 
   it("waitlist vocabularies pin the landing CTA sources and row statuses", () => {
-    expect(WAITLIST_SOURCES).toEqual(["nav", "hero", "close", "footer"]);
-    expect(WAITLIST_ROW_SOURCES).toEqual(["nav", "hero", "close", "footer", "manual"]);
+    expect(WAITLIST_SOURCES).toEqual(["nav", "hero", "close", "footer", "app"]);
+    expect(WAITLIST_ROW_SOURCES).toEqual(["nav", "hero", "close", "footer", "app", "manual"]);
     expect(WAITLIST_STATUSES).toEqual(["pending", "confirmed", "cancelled", "invited"]);
     expect(isWaitlistSource("hero")).toBe(true);
+    expect(isWaitlistSource("app")).toBe(true);
     // A manual invite is a row source only; the landing can't claim it.
     expect(isWaitlistSource("manual")).toBe(false);
     expect(isWaitlistSource("sidebar")).toBe(false);
