@@ -7,7 +7,7 @@
 - **Branch:** `t/maciej/nav-layout` off `origin/maciej` (e566e71ef). The left-panel code hasn't changed on `origin/maciej` since (checked 2026-11-29, 26749c9cf).
 - **Prototype:** round 2, [Left panel header](https://claude.ai/artifact/VqFegGAtoMbbQB1QgNAzGB) (no header against a header, six modules, 1024×700 and 1600×900). Source: [prototypes/round-2-header.html](./prototypes/round-2-header.html). Round 1 (both layouts): [Nav layout round 1](https://claude.ai/artifact/5y3cNN3CRhyunaFidfGzrd).
 - **Open:** nothing. Calls 10 and 11 closed with 9 c.
-- **Next:** push `t/maciej/nav-layout` and open its PR into `maciej` (blocked 2026-11-30: a hook rewrites network git commands, so auto mode can't run them). Then #7 is done.
+- **Next:** nothing. Pushed 2026-12-01 and opened PR #1084 into `maciej`. #7 is done once #1084 merges.
 - **Mini-project:** #7 of the hub "Moduo mini-projects". Seams: #2 dock / island (the top bar and bottom bar change under DI3; the header must not repeat their buttons).
 
 ## The ask, in his words
