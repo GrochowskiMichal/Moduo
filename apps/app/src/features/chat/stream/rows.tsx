@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
 import { LazyApprovalMessage, LazyQuestionCard } from "@/features/anw/lazy";
+import { RunWatchLine } from "@/features/anw/runner/watch-line";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
@@ -587,6 +588,8 @@ export function MessageRow({
             />
           ) : null}
           {editor ? null : <MadeFromLine messageId={message.id} />}
+          {/* A D.I. run's progress line, on the computer running it: Watch (ANW-17). */}
+          {viaDi(message) && !editor ? <RunWatchLine messageId={message.id} /> : null}
         </div>
         {toolbar}
       </div>

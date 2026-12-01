@@ -27,7 +27,7 @@ use tauri::{AppHandle, Emitter, Runtime, State};
 
 pub const LINE_EVENT: &str = "di-runner://line";
 pub const EXIT_EVENT: &str = "di-runner://exit";
-const KEYCHAIN_SERVICE: &str = "app.moduo.di-runner";
+pub(crate) const KEYCHAIN_SERVICE: &str = "app.moduo.di-runner";
 const MAX_PROMPT: usize = 20_000;
 const MAX_TIMEOUT_MINUTES: u32 = 120;
 const MIN_TIMEOUT_MINUTES: u32 = 1;
@@ -122,8 +122,11 @@ fn is_uuid(s: &str) -> bool {
         })
 }
 
-fn is_session_id(s: &str) -> bool {
-    (1..=100).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+/// Starts with a letter or digit, so it can never be read as a `claude` flag.
+pub(crate) fn is_session_id(s: &str) -> bool {
+    (1..=100).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+        && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
 /// Where `claude` is when no path was set: PATH first, then the usual install
@@ -138,7 +141,7 @@ pub fn find_claude(path_env: Option<&std::ffi::OsStr>, home: Option<&str>) -> Op
 }
 
 /// A path the person set for `claude`: absolute, existing, named `claude`.
-fn validate_claude_path(p: Option<&str>) -> Result<PathBuf, String> {
+pub(crate) fn validate_claude_path(p: Option<&str>) -> Result<PathBuf, String> {
     match p.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(find_claude(std::env::var_os("PATH").as_deref(), std::env::var("HOME").ok().as_deref())
             .unwrap_or_else(|| PathBuf::from("claude"))),
@@ -267,7 +270,7 @@ pub fn build_args(req: &StartRequest, mcp_config_path: &Path, folder: Option<&Pa
     args
 }
 
-fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -280,7 +283,7 @@ fn write_private(path: &Path, contents: &str) -> std::io::Result<()> {
 }
 
 /// The project folder per D.I., picked natively and kept on this computer.
-fn folders_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(crate) fn folders_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     use tauri::Manager;
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("moduo");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -356,7 +359,7 @@ pub fn di_runner_clear_folder<R: Runtime>(app: AppHandle<R>, di_id: String) -> R
     Ok(())
 }
 
-fn keychain_account(di_id: &str) -> String {
+pub(crate) fn keychain_account(di_id: &str) -> String {
     format!("runner-key:{di_id}")
 }
 

@@ -403,6 +403,7 @@ pub fn run() {
         // `tauri://localhost` origin (and its storage); see bundle/mod.rs.
         .manage(bundle::host::BundleHost::default())
         .manage(commands::di_runner::DiRunnerState::default())
+        .manage(commands::di_terminal::DiTerminalState::default())
         .register_asynchronous_uri_scheme_protocol("tauri", bundle::host::protocol)
         .menu(build_app_menu)
         // ⌘Q (and the Apple-menu Quit) fire our custom Quit item here, NOT the predefined
@@ -493,6 +494,11 @@ pub fn run() {
             commands::di_runner::di_runner_pick_folder,
             commands::di_runner::di_runner_folder,
             commands::di_runner::di_runner_clear_folder,
+            commands::di_terminal::di_terminal_open,
+            commands::di_terminal::di_terminal_write,
+            commands::di_terminal::di_terminal_resize,
+            commands::di_terminal::di_terminal_close,
+            commands::di_terminal::di_terminal_close_all,
             commands::bundle::bundle_check,
             commands::bundle::bundle_apply,
             commands::auth::auth_set_cloud_session,
@@ -628,6 +634,10 @@ pub fn run() {
                     // ANW-16: no Claude Code run outlives the app, nor its runner key on disk.
                     if let Some(runner) = app.try_state::<commands::di_runner::DiRunnerState>() {
                         runner.kill_all();
+                    }
+                    // ANW-17: nor a taken-over session.
+                    if let Some(term) = app.try_state::<commands::di_terminal::DiTerminalState>() {
+                        term.kill_all();
                     }
                 }
                 // The Dock icon brings a hidden window back (TV-D12).

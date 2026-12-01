@@ -232,6 +232,53 @@ export type AnwRunnerRuntime = {
   heartbeat(diId: string, device: string): Promise<void>;
   /** Realtime on the D.I.'s wakes and runs; every (re)join reports a wake. Returns the stop. */
   watch(diId: string, onChange: (change: RunnerChange) => void): () => void;
+  /**
+   * The run's progress message (ANW-17, `anw_op_run_line`): only while it runs on
+   * this device; null before its first progress line.
+   */
+  runLine(runId: string, device: string): Promise<string | null>;
+  /**
+   * Take over (ANW-17, `anw_op_run_take_over`): ends the run on this device as
+   * taken over and returns what an interactive resume needs. Throws for another
+   * device, an ended run, or a session that hasn't started.
+   */
+  takeOver(runId: string, device: string): Promise<RunTakeOver>;
+  /**
+   * The taken-over session's terminal closed (ANW-17, `anw_op_run_terminal_closed`):
+   * its thread takes wakes again.
+   */
+  terminalClosed(runId: string, device: string): Promise<void>;
+};
+
+/** What Take over hands the terminal (ANW-17). */
+export type RunTakeOver = {
+  sessionId: string;
+  wakeId: string;
+  diId: string;
+  useProjectFolder: boolean;
+};
+
+/** What the webview asks Rust to open (`di_terminal_open`): `claude --resume` in a pty. */
+export type DiTerminalOpen = RunTakeOver & {
+  runId: string;
+  claudePath: string | null;
+  cols: number;
+  rows: number;
+};
+
+/** The desktop's `di_terminal` commands (ANW-17): a taken-over session, interactive. */
+export type DiTerminalPort = {
+  open(req: DiTerminalOpen): Promise<void>;
+  /** Keys typed in the panel. */
+  write(runId: string, data: string): Promise<void>;
+  resize(runId: string, cols: number, rows: number): Promise<void>;
+  /** Kills the session; false when it wasn't open. */
+  close(runId: string): Promise<boolean>;
+  /** Kills every session (a reload left them open); how many there were. */
+  closeAll(): Promise<number>;
+  /** The pty's bytes and its end, for every session; each returns its stop. */
+  onData(cb: (runId: string, data: Uint8Array) => void): () => void;
+  onExit(cb: (runId: string, code: number | null) => void): () => void;
 };
 
 /** What the webview asks Rust to start (`di_runner_start`); no address, no folder path. */

@@ -16,6 +16,7 @@ import type {
 import { useAuth } from "../../../providers/auth-provider";
 import { useWorkspace } from "../../../providers/workspace-provider";
 import { readWorkspaceDis } from "../my-di";
+import { feedRunStore } from "./run-feed";
 import { startRunnerLoop } from "./runner";
 import { runnerOn, useClaudePath, useRunnerSettingsVersion } from "./runner-setting";
 
@@ -32,6 +33,13 @@ export default function DesktopRunner() {
   const server = anw?.runner ?? null;
   const [mine, setMine] = useState<DelegatedIdentity[]>([]);
   const [tick, setTick] = useState(0);
+
+  // Take over's terminals that a reload of this window left open end now
+  // (anw_op_runner_reset releases their threads when the loops start).
+  const terminal = runtime?.diTerminal ?? null;
+  useEffect(() => {
+    terminal?.closeAll().catch(() => {});
+  }, [terminal]);
 
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), REREAD_MS);
@@ -81,9 +89,11 @@ function DiLoop({
     desktop.device().then(
       (device) => {
         if (!live) return;
+        // Each run's claim and lines go to the run store too, for Watch (ANW-17).
+        const fed = feedRunStore({ server, desktop, device, claudePath });
         stop = startRunnerLoop({
-          server,
-          desktop,
+          server: fed.server,
+          desktop: fed.desktop,
           diId,
           device,
           claudePath,

@@ -8,10 +8,10 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DiRunnerPort } from "./runtime.types.anw";
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
-type Listen = <T>(event: string, cb: (e: { payload: T }) => void) => Promise<() => void>;
+export type Listen = <T>(event: string, cb: (e: { payload: T }) => void) => Promise<() => void>;
 
 /** Subscribes now; the stop works before the subscription has landed too. */
-function subscribe<T>(on: Listen, event: string, cb: (payload: T) => void): () => void {
+export function subscribe<T>(on: Listen, event: string, cb: (payload: T) => void): () => void {
   let stopped = false;
   let stop: (() => void) | null = null;
   void on<T>(event, (e) => {
@@ -27,7 +27,7 @@ function subscribe<T>(on: Listen, event: string, cb: (payload: T) => void): () =
 }
 
 /** Tauri's `listen`, loaded on first use (only `api/core` has a web stub). */
-const tauriListen: Listen = async (event, cb) => {
+export const tauriListen: Listen = async (event, cb) => {
   const { listen } = await import("@tauri-apps/api/event");
   return listen(event, cb as Parameters<typeof listen>[1]);
 };
