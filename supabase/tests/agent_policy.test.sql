@@ -179,19 +179,36 @@ SELECT test.ok(test.rpc('E', format($q$SELECT id::text FROM public.workspace_api
 SELECT test.ok(test.rpc('E', format($q$SELECT public.workspace_api_keys_connect_oauth_grant(%L, %L::jsonb)::text$q$,
                  test.sign_in('E'), jsonb_build_array(
                    jsonb_build_object('workspace_id', test.id('WP'), 'scopes', '{"tasks": "edit"}'::jsonb),
-                   jsonb_build_object('workspace_id', test.id('W'), 'scopes', '{"tasks": "view"}'::jsonb))))
+                   jsonb_build_object('workspace_id', test.id('W'), 'scopes', '{"tasks": "edit"}'::jsonb))))
                  = 'ERROR The owner has turned agents off in Work.'
                AND (SELECT scopes FROM public.workspace_api_keys WHERE id = (SELECT id FROM kc)) = '{"tasks": "view"}',
-  'Off: an Approve that includes Work is refused, naming it, and changes nothing');
+  'Off: an Approve asking for more in Work is refused, naming it, and changes nothing');
+-- A reconnect restates the paused workspace at what it holds, so it stays paused, not ended.
+CREATE TEMP TABLE reconnect AS
+SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_connect_oauth_grant(%L, %L::jsonb)::text$q$,
+         test.sign_in('E'), jsonb_build_array(
+           jsonb_build_object('workspace_id', test.id('WP'), 'scopes', '{"tasks": "edit"}'::jsonb),
+           jsonb_build_object('workspace_id', test.id('W'), 'scopes', '{"tasks": "view"}'::jsonb)))) AS r;
+SELECT test.ok((SELECT r FROM reconnect) NOT LIKE 'ERROR%'
+               AND (SELECT revoked_at IS NULL AND scopes = '{"tasks": "view"}' FROM public.workspace_api_keys WHERE id = (SELECT id FROM kc)),
+  'Off: a reconnect that restates Work at its level keeps Work''s row (paused, not ended)', (SELECT r FROM reconnect));
+SELECT test.ok(test.rpc('E', format($q$SELECT public.workspace_api_keys_connection_set_workspace(%L, %L, '{"tasks": "view"}'::jsonb) ->> 'added'$q$,
+                 test.id('CONN'), test.id('W'))) = 'false'
+               AND test.rpc('E', format($q$SELECT public.workspace_api_keys_connection_set_workspace(%L, %L, '{"tasks": "edit"}'::jsonb)::text$q$,
+                 test.id('CONN'), test.id('W'))) = 'ERROR The owner has turned agents off in Work.',
+  'Off: Settings keeps the paused connection''s level, and can''t raise it');
+SELECT test.ok(test.as_op('O', format($q$UPDATE public.workspace_api_keys SET scopes = '{"tasks": "edit"}' WHERE id = %L$q$, (SELECT id FROM kc)))
+                 = '42501 The owner has turned agents off in Work.',
+  'Off: no write path raises a row''s level (the guard is on the table)');
 CREATE TEMP TABLE lowered AS
 SELECT test.rpc('E', format($q$SELECT public.workspace_api_keys_set_scopes(%L, '{"tasks": "none"}'::jsonb)::text$q$, test.id('K'))) AS r;
 SELECT test.ok((SELECT r FROM lowered) NOT LIKE 'ERROR%'
                AND (SELECT scopes FROM public.workspace_api_keys WHERE id = test.id('K')) = '{"tasks": "none"}',
   'Off: a paused key can still be lowered', (SELECT r FROM lowered));
-UPDATE public.workspace_api_keys SET scopes = '{"tasks": "edit"}' WHERE id = test.id('K');
 
 -- ── Allowed again: everything comes back as it was ────────────────────────────
 SELECT test.ok(test.set_policy('A', 'allowed')::jsonb ->> 'previous' = 'off', 'an admin allows agents again');
+UPDATE public.workspace_api_keys SET scopes = '{"tasks": "edit"}' WHERE id = test.id('K');
 SELECT test.ok(test.scope_of(test.id('K'), 'W') = 'edit' AND test.key_writes('T4') = 'ok 1' AND test.task('T4'),
   'Allowed again: the key writes as before');
 SELECT test.ok(test.scope_of((SELECT id FROM kc), 'W') = 'view',
@@ -231,6 +248,6 @@ SELECT test.ok(NOT has_function_privilege('authenticated', 'public.workspace_age
                AND NOT has_function_privilege('authenticated', 'public.workspace_agent_policy__cap(text)', 'EXECUTE')
                AND NOT has_function_privilege('authenticated', 'public.module_api_key_scope(uuid, text, text)', 'EXECUTE')
                AND NOT has_function_privilege('authenticated', 'public.module_api_key_effective_scopes(uuid)', 'EXECUTE')
-               AND NOT has_function_privilege('authenticated', 'public.workspace_api_keys__check_scopes(uuid, uuid, jsonb, jsonb, boolean)', 'EXECUTE')
+               AND NOT has_function_privilege('authenticated', 'public.workspace_api_keys__agent_policy_guard()', 'EXECUTE')
                AND has_function_privilege('service_role', 'public.workspace_agent_policy__can_set(uuid)', 'EXECUTE'),
   'the helpers and resolvers stay off client roles');

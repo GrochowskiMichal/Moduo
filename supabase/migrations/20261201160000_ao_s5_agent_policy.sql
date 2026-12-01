@@ -13,8 +13,8 @@
 --   workspaces.agent_policy                 the column + CHECK (@contracts AGENT_POLICIES)
 --   module_api_key_effective_scopes         what the connector lists: + the policy cap
 --   module_api_key_scope                    what every read and write check resolves: + the policy cap
---   workspace_api_keys__check_scopes        a new key, an Approve or a level change can't
---                                           ask for more than the policy allows
+--   workspace_api_keys__agent_policy_guard  no key or connection gains more than the
+--                                           policy allows (a trigger: every write path)
 --   workspace_agent_policy_set              owners and admins set it
 --   workspace_agent_connections             owners and admins list the workspace's connections
 --   workspace_agent_connection_remove       owners and admins end one connection's access here
@@ -23,8 +23,7 @@
 -- agents acting in the workspace through the connector.
 --
 -- Builds on the live bodies of module_api_key_effective_scopes and
--- module_api_key_scope (20261201010000, ANW-4) and
--- workspace_api_keys__check_scopes (20261008120000), and on AO-S4
+-- module_api_key_scope (20261201010000, ANW-4), and on AO-S4
 -- (20261201150000). Re-runnable.
 
 SET LOCAL lock_timeout = '5s';
@@ -182,85 +181,58 @@ GRANT EXECUTE ON FUNCTION public.module_api_key_scope(uuid, text, text) TO servi
 
 -- ── Asking for more than the policy allows ──────────────────────────────────
 
--- 20261008120000's body plus the policy (AC19, server side): in a workspace
--- whose agents are Off nothing may gain access (a new key, an Approve, a
--- connection added or widened there), and under View only nothing may gain
--- Edit. Lowering access and revoking stay open, so a paused key can still be
--- narrowed or ended.
-CREATE OR REPLACE FUNCTION public.workspace_api_keys__check_scopes(
-  p_workspace_id uuid,
-  p_creator uuid,
-  p_current jsonb,
-  p_next jsonb,
-  p_can_widen boolean
-)
-RETURNS void
+-- AC19, server side: while a workspace's agents are Off no key or connection
+-- there may gain access, and under View only none may gain Edit. Each row is
+-- measured against its own levels before the write, so every path is covered
+-- (a new key, an Approve, a workspace added in Settings, a level raised) and a
+-- reconnect that restates a paused workspace's levels keeps it, paused (the
+-- Approve ends any workspace it leaves out). Lowering and revoking stay open.
+CREATE OR REPLACE FUNCTION public.workspace_api_keys__agent_policy_guard()
+RETURNS trigger
 LANGUAGE plpgsql
-STABLE
+SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_scope record;
-  v_level text;
-  v_was text;
-  v_cap text;
-  v_label text;
   v_policy text;
   v_wsname text;
+  v_scope  record;
+  v_level  text;
+  v_was    text;
 BEGIN
-  IF p_next IS NULL OR jsonb_typeof(p_next) <> 'object' THEN
-    RAISE EXCEPTION 'Scopes must be a module → level object.';
+  IF NEW.revoked_at IS NOT NULL THEN
+    RETURN NEW;
   END IF;
-  FOR v_scope IN SELECT key, value FROM jsonb_each(p_next) LOOP
-    IF v_scope.key NOT IN ('tasks','notes','calendar','email','contacts','chat','links') THEN
-      RAISE EXCEPTION 'Unknown module in key scopes: %.', v_scope.key;
-    END IF;
-    IF jsonb_typeof(v_scope.value) <> 'string'
-       OR (v_scope.value #>> '{}') NOT IN ('none','view','edit') THEN
-      RAISE EXCEPTION 'Key scope for % must be none, view or edit.', v_scope.key;
-    END IF;
-  END LOOP;
-
   SELECT w.agent_policy, w.name INTO v_policy, v_wsname
-    FROM public.workspaces w WHERE w.id = p_workspace_id;
-
-  FOR v_scope IN SELECT key, value #>> '{}' AS level FROM jsonb_each(p_next) LOOP
-    v_level := v_scope.level;
-    v_was := CASE lower(coalesce(p_current ->> v_scope.key, 'none'))
-               WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END;
+    FROM public.workspaces w WHERE w.id = NEW.workspace_id;
+  IF v_policy IS NULL OR v_policy = 'allowed' THEN
+    RETURN NEW;
+  END IF;
+  FOR v_scope IN SELECT key, value FROM jsonb_each_text(coalesce(NEW.scopes, '{}'::jsonb)) LOOP
+    v_level := CASE lower(coalesce(v_scope.value, 'none')) WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END;
+    v_was := CASE WHEN TG_OP = 'UPDATE' AND OLD.revoked_at IS NULL
+                  THEN CASE lower(coalesce(OLD.scopes ->> v_scope.key, 'none'))
+                         WHEN 'edit' THEN 'edit' WHEN 'view' THEN 'view' ELSE 'none' END
+                  ELSE 'none' END;
     CONTINUE WHEN public.perm_rank(v_level) <= public.perm_rank(v_was);
-
-    IF NOT coalesce(p_can_widen, false) THEN
-      RAISE EXCEPTION 'Only the person who created this key can give it more access. You can still lower its access or revoke it.'
-        USING ERRCODE = '42501';
-    END IF;
-    -- AO-S5: the workspace's agent policy (K5's lines, naming the workspace).
-    IF v_policy IS DISTINCT FROM 'allowed' AND v_policy IS DISTINCT FROM 'view_only' THEN
-      RAISE EXCEPTION 'The owner has turned agents off in %.', coalesce(v_wsname, 'this workspace')
-        USING ERRCODE = '42501';
-    END IF;
-    IF v_policy = 'view_only' AND v_level = 'edit' THEN
+    IF v_policy = 'view_only' THEN
+      CONTINUE WHEN v_level <> 'edit';
       RAISE EXCEPTION 'The owner allows View only in %.', coalesce(v_wsname, 'this workspace')
         USING ERRCODE = '42501';
     END IF;
-    v_cap := public.module_api_key_cap(p_workspace_id, p_creator, v_scope.key);
-    IF public.perm_rank(v_level) > public.perm_rank(v_cap) THEN
-      v_label := CASE v_scope.key
-        WHEN 'tasks' THEN 'Tasks' WHEN 'notes' THEN 'Notes' WHEN 'calendar' THEN 'Calendar'
-        WHEN 'email' THEN 'Email' WHEN 'contacts' THEN 'Contacts' WHEN 'chat' THEN 'Chat'
-        ELSE 'Links' END;
-      IF v_cap = 'none' THEN
-        RAISE EXCEPTION 'You can''t give this key access to %: you don''t have it yourself.', v_label
-          USING ERRCODE = '42501';
-      END IF;
-      RAISE EXCEPTION 'You can''t let this key edit %: you can only view % yourself.', v_label, v_label
-        USING ERRCODE = '42501';
-    END IF;
+    RAISE EXCEPTION 'The owner has turned agents off in %.', coalesce(v_wsname, 'this workspace')
+      USING ERRCODE = '42501';
   END LOOP;
+  RETURN NEW;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.workspace_api_keys__check_scopes(uuid, uuid, jsonb, jsonb, boolean) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.workspace_api_keys__check_scopes(uuid, uuid, jsonb, jsonb, boolean) TO service_role;
+REVOKE ALL ON FUNCTION public.workspace_api_keys__agent_policy_guard() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.workspace_api_keys__agent_policy_guard() TO service_role;
+
+DROP TRIGGER IF EXISTS workspace_api_keys_agent_policy ON public.workspace_api_keys;
+CREATE TRIGGER workspace_api_keys_agent_policy
+  BEFORE INSERT OR UPDATE OF scopes, revoked_at ON public.workspace_api_keys
+  FOR EACH ROW EXECUTE FUNCTION public.workspace_api_keys__agent_policy_guard();
 
 -- ── Owners and admins ───────────────────────────────────────────────────────
 
