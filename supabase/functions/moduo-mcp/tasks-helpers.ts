@@ -444,13 +444,14 @@ export async function fetchProject(ctx: ToolContext, id: string): Promise<Row> {
 }
 
 /**
- * ANW-8 (decision 11): a key bound to an active D.I. with Pencil for Tasks
- * proposes a proposable op instead of calling it (ANW is on: `di` is loaded
- * only then).
+ * ANW-8 (decision 11): a key bound to an active D.I. with Pencil for the op's
+ * module (Tasks; ANW-10: Calendar for a calendar_op_*) proposes a proposable
+ * op instead of calling it (ANW is on: `di` is loaded only then).
  */
 export function proposesInstead(ctx: ToolContext, fn: string): boolean {
   const di = ctx.key.di;
-  return di?.state === "active" && di.mandate?.tasks === "pencil" && isAnwProposableOp(fn);
+  const module = fn.startsWith("calendar_op_") ? "calendar" : "tasks";
+  return di?.state === "active" && di.mandate?.[module] === "pencil" && isAnwProposableOp(fn);
 }
 
 /**
@@ -472,7 +473,9 @@ export async function proposeOp(ctx: ToolContext, fn: string, args: Row, reason?
     proposal_id: p.id ?? null,
     state: p.state ?? "pending",
     message_id: p.message_id ?? null,
-    note: `Proposed, not applied: ${person} or someone who can edit it decides by replying in the D.I. channel. Check it with anw_proposal_status.`,
+    note: fn.startsWith("calendar_op_")
+      ? `Proposed, not applied: ${person}, whose calendar it is, decides by replying in the D.I. channel; a new or moved event shows on their calendar as a dashed block until then. Check it with anw_proposal_status.`
+      : `Proposed, not applied: ${person} or someone who can edit it decides by replying in the D.I. channel. Check it with anw_proposal_status.`,
   };
 }
 

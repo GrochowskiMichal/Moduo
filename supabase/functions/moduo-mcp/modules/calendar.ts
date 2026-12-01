@@ -31,7 +31,7 @@ import { keyScopeAllows } from "../../_shared/contracts/mcp-key-scopes.ts";
 import { readAllPages } from "../../_shared/tasks-connector.ts";
 import type { ConnectorModule, ToolContext } from "../registry.ts";
 import { visibleIds } from "../share.ts";
-import { workspaceMembers } from "../tasks-helpers.ts";
+import { proposeOp, proposesInstead, workspaceMembers } from "../tasks-helpers.ts";
 
 type Row = Record<string, any>;
 
@@ -387,6 +387,10 @@ export const calendarConnectorModule: ConnectorModule = {
         if (args.private !== undefined) opArgs.p_is_private = bool(args, "private");
         if (args.calendar_id !== undefined) opArgs.p_calendar_id = args.calendar_id;
         if (args.people !== undefined) opArgs.p_attendees = peopleArg(args.people);
+        // ANW-10: a Pencil D.I. proposes it instead (nothing is written).
+        if (proposesInstead(ctx, "calendar_op_event_create")) {
+          return proposeOp(ctx, "calendar_op_event_create", opArgs);
+        }
         const event = await callOp(ctx, "calendar_op_event_create", opArgs);
         return event ? shapeEvent(event, ctx.key.createdBy) : null;
       },
@@ -425,6 +429,9 @@ export const calendarConnectorModule: ConnectorModule = {
         if ("private" in args) patch.isPrivate = bool(args, "private");
         if ("calendar_id" in args) patch.calendarId = args.calendar_id ?? null;
         if ("people" in args) patch.attendees = peopleArg(args.people);
+        if (proposesInstead(ctx, "calendar_op_event_update")) {
+          return proposeOp(ctx, "calendar_op_event_update", { p_event_id: str(args, "event_id"), p_patch: patch });
+        }
         const event = await callOp(ctx, "calendar_op_event_update", {
           p_event_id: str(args, "event_id"),
           p_patch: patch,
@@ -443,6 +450,9 @@ export const calendarConnectorModule: ConnectorModule = {
         required: ["event_id"],
       },
       handler: async (args, ctx) => {
+        if (proposesInstead(ctx, "calendar_op_event_delete")) {
+          return proposeOp(ctx, "calendar_op_event_delete", { p_event_id: str(args, "event_id") });
+        }
         await callOp(ctx, "calendar_op_event_delete", { p_event_id: str(args, "event_id") });
         return { ok: true };
       },

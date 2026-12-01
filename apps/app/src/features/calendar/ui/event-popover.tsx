@@ -8,7 +8,9 @@ import { ExternalLink, Trash2, Video } from "lucide-react";
 
 import { Button } from "../../../components/ui/button";
 import type { ModuoRuntime } from "../../../lib/runtime.types";
+import { ItemWaitingLine } from "../../anw/item-waiting-line";
 import { LeaseLine } from "../../anw/lease-line";
+import { useProposalWatch } from "../../anw/use-proposal-watch";
 import type { CalendarEventModel } from "../events";
 import { meetingLinkOf } from "../meeting-link";
 import { ChipPopover } from "./chip-popover";
@@ -26,8 +28,10 @@ type Props = {
   writable?: boolean;
   /** "Personal — Google" attribution for mirrored events. */
   sourceLabel: string | null;
-  /** Reads the event's lease line (ANW-6); none without it. */
+  /** Reads the event's lease line (ANW-6) and proposal line (ANW-10); none without it. */
   runtime?: ModuoRuntime | null;
+  /** The reader, for the proposal line's live signal; it reads once without one. */
+  userId?: string | null;
   onOpenDetail: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -42,6 +46,7 @@ export function EventPopover({
   writable,
   sourceLabel,
   runtime = null,
+  userId = null,
   onOpenDetail,
   onDelete,
   onClose,
@@ -49,6 +54,7 @@ export function EventPopover({
   const external = event.sourceAccountId !== null;
   const canWrite = writable ?? !external;
   const meeting = meetingLinkOf(event);
+  const proposalWatch = useProposalWatch(runtime, userId, event.workspaceId, "event", event.id);
   const timeLabel = event.allDay
     ? `${formatDayLabel(occStartMs)} · All day`
     : `${formatDayLabel(occStartMs)} · ${formatTimeOfDay(occStartMs)} – ${formatTimeOfDay(occEndMs)}`;
@@ -70,6 +76,17 @@ export function EventPopover({
           workspaceId={event.workspaceId}
           entityType="event"
           entityId={event.id}
+        />
+      ) : null}
+      {/* ANW-10: a pending proposal on this event opens its approval message. */}
+      {event.workspaceId ? (
+        <ItemWaitingLine
+          workspaceId={event.workspaceId}
+          entityType="event"
+          entityId={event.id}
+          runtime={runtime}
+          watch={proposalWatch}
+          className="text-xs"
         />
       ) : null}
       <div className="mt-1 flex items-center gap-1.5">

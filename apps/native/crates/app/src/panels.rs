@@ -6,12 +6,14 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::rc::Rc;
 
 use moduo_ui::gpui::{
-    div, prelude::*, px, AnyView, Context, Entity, FocusHandle, SharedString, Window,
+    div, prelude::*, px, AnyElement, AnyView, App, Context, Entity, FocusHandle, SharedString,
+    Window,
 };
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{IconButton, Panel, PanelGroup};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, IconButton, Panel, PanelGroup};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 use moduo_ui::tokens::Token;
@@ -23,8 +25,8 @@ use crate::prefs::DeviceStore;
 pub const LEFT_MIN: f32 = 240.0; // design-literal: feature-panels-shell.tsx LEFT_MIN
 /// The right panel's floor, so property values wrap instead of truncating.
 pub const RIGHT_MIN: f32 = 280.0; // design-literal: feature-panels-shell.tsx RIGHT_MIN
-/// 20% of the window the app opens at.
-const LEFT_DEFAULT: f32 = 256.0; // design-literal: 20% of the 1280 px opening width
+/// What the web's 20% default lays out at the 1280 px opening width: the floor (measured, NV-7).
+const LEFT_DEFAULT: f32 = LEFT_MIN;
 
 /// One module's panels.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,6 +105,61 @@ pub fn init(cx: &mut moduo_ui::gpui::App, data_dir: &Path) {
     cx.set_global(SharedLayouts(layouts));
 }
 
+/// What a bottom-bar tool asks the module for (`global-bottom-bar.tsx` GlobalTools).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarAction {
+    /// Search: the module's own search.
+    Search,
+    /// Quick capture: a quick add into the Inbox.
+    Compose,
+    /// Create new: the module's quick add.
+    Create,
+}
+
+/// The bar's tools, each with its key (`shortcuts.ts` palette, capture, new-item on a Mac).
+const TOOLS: [(BarAction, &str, IconName, &str, &str); 3] = [
+    (
+        BarAction::Search,
+        "bar-search",
+        IconName::Search,
+        "Search",
+        "⌘K",
+    ),
+    (
+        BarAction::Compose,
+        "bar-compose",
+        IconName::SquarePen,
+        "Quick capture",
+        "⌘⇧K",
+    ),
+    (
+        BarAction::Create,
+        "bar-create",
+        IconName::Plus,
+        "Create new",
+        "⌘N",
+    ),
+];
+
+type OnBar = Rc<dyn Fn(BarAction, &mut Window, &mut App)>;
+type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+type ModeOf = Rc<dyn Fn(&App) -> Option<BarMode>>;
+
+/// One action of a bar mode: its label, then its key (`bottom-bar-mode.ts` BottomBarAction).
+pub struct BarModeAction {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub key: SharedString,
+    pub run: Run,
+}
+
+/// A page's mode (the Inbox's triage): its actions take the bar's centre in place of the tools.
+pub struct BarMode {
+    /// The toolbar's name ("Triage").
+    pub label: SharedString,
+    pub actions: Vec<BarModeAction>,
+}
+
 /// One module's shell. The panes' contents arrive with each module (spec 2).
 pub struct PanelsShell {
     module: &'static str,
@@ -112,6 +169,8 @@ pub struct PanelsShell {
     panes: Option<(AnyView, AnyView)>,
     /// The module's right pane (Tasks: the task detail).
     right: Option<AnyView>,
+    on_bar: Option<OnBar>,
+    mode: Option<ModeOf>,
 }
 
 impl PanelsShell {
@@ -128,6 +187,8 @@ impl PanelsShell {
             center: cx.focus_handle(),
             panes: None,
             right: None,
+            on_bar: None,
+            mode: None,
         }
     }
 
@@ -140,6 +201,18 @@ impl PanelsShell {
     /// The module's right pane.
     pub fn with_right(mut self, right: AnyView) -> Self {
         self.right = Some(right);
+        self
+    }
+
+    /// What the bar's Search, Quick capture and Create new open.
+    pub fn on_bar(mut self, f: impl Fn(BarAction, &mut Window, &mut App) + 'static) -> Self {
+        self.on_bar = Some(Rc::new(f));
+        self
+    }
+
+    /// The page's bar mode, read on each render (the module notifies the shell when it changes).
+    pub fn with_mode(mut self, f: impl Fn(&App) -> Option<BarMode> + 'static) -> Self {
+        self.mode = Some(Rc::new(f));
         self
     }
 
@@ -243,18 +316,18 @@ impl Render for PanelsShell {
                 });
             });
         let (m1, m2) = (me.clone(), me);
+        let mode = self.mode.as_ref().and_then(|f| f(cx));
+        let middle = match mode {
+            Some(mode) => mode_row(mode, cx),
+            None => tools(self.on_bar.clone(), cx),
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .px(theme::px(cx, Token::PanelGap))
-                    .child(group),
-            )
-            // The bottom bar: 16 on the panels' edge line; its centre stays empty for now.
+            // The panels sit 16 in from the window (`feature-panels-shell.tsx` px-4).
+            .child(div().flex_1().min_h_0().px(sp(4.)).child(group))
+            // The bottom bar: 16 on the panels' edge line; the tools, or a page's mode, centred.
             .child(
                 div()
                     .flex_none()
@@ -278,6 +351,7 @@ impl Render for PanelsShell {
                             }),
                         ),
                     )
+                    .child(middle)
                     .child(
                         div().flex_1().flex().justify_end().child(
                             IconButton::new(
@@ -296,4 +370,59 @@ impl Render for PanelsShell {
                     ),
             )
     }
+}
+
+/// Search · Quick capture · Create new, each with its key (`global-bottom-bar.tsx` GlobalTools).
+fn tools(on_bar: Option<OnBar>, cx: &App) -> AnyElement {
+    let row = div()
+        .id("bar-tools")
+        .aria_label("Global actions")
+        .h(theme::px(cx, Token::BarH))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(sp(2.));
+    row.children(TOOLS.into_iter().map(|(action, id, icon, label, key)| {
+        let on_bar = on_bar.clone();
+        IconButton::new(id, icon, label)
+            .hint(key)
+            .quiet(true)
+            .on_click(move |window, cx| {
+                if let Some(f) = &on_bar {
+                    f(action, window, cx);
+                }
+            })
+    }))
+    .into_any_element()
+}
+
+/// A page's mode: its actions with their keys, a quiet dot between (`global-bottom-bar.tsx` ModeRow).
+fn mode_row(mode: BarMode, cx: &App) -> AnyElement {
+    let dot = theme::color(cx, Token::SubtleForeground);
+    let mut row = div()
+        .id("bar-mode")
+        .aria_label(mode.label)
+        .h(theme::px(cx, Token::BarH))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(sp(1.));
+    for (i, action) in mode.actions.into_iter().enumerate() {
+        if i > 0 {
+            row = row.child(div().text_color(dot).child("·"));
+        }
+        let run = action.run;
+        row = row.child(
+            Button::new(
+                SharedString::from(format!("bar-mode-{}", action.id)),
+                action.label,
+            )
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .quiet(true)
+            .kbd(action.key)
+            .on_click(move |window, cx| run(window, cx)),
+        );
+    }
+    row.into_any_element()
 }

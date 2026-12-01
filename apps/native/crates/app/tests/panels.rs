@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use moduo_app::panels::{Layouts, PanelsShell, LEFT_MIN, RIGHT_MIN};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use moduo_app::panels::{BarAction, Layouts, PanelsShell, LEFT_MIN, RIGHT_MIN};
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{self, prelude::*, px, size, Entity, TestAppContext};
 
@@ -93,4 +96,39 @@ fn a_toggle_hides_a_panel_and_gives_focus_to_the_centre(cx: &mut TestAppContext)
         assert!(window.try_find("panel-right").is_none_or(|p| !p.visible()));
         assert_eq!(window.find("panel-center").focused(), Some(true));
     });
+}
+
+/// NV-7 (AC5): the bottom bar's centre holds Search, Quick capture and Create new
+/// (`global-bottom-bar.tsx`), each named with its key, and each hands its stand-in to the module:
+/// Search opens the module's search, Quick capture a quick add into the Inbox, + the quick add.
+#[gpui::test]
+fn the_bottom_bar_buttons_open_their_stand_ins(cx: &mut TestAppContext) {
+    let d = dir("bar");
+    cx.update(moduo_ui::init);
+    let seen: Rc<RefCell<Vec<BarAction>>> = Rc::default();
+    let log = seen.clone();
+    let (_shell, vcx) = cx.add_window_view(move |window, cx| {
+        let layouts: Entity<Layouts> = cx.new(|_| Layouts::new(&d));
+        PanelsShell::new("tasks", layouts, window, cx)
+            .on_bar(move |action, _, _| log.borrow_mut().push(action))
+    });
+    vcx.simulate_resize(size(px(1280.), px(800.)));
+    vcx.update(|window, _| window.activate_window());
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        assert_eq!(window.find("bar-search").label(), Some("Search (⌘K)"));
+        assert_eq!(
+            window.find("bar-compose").label(),
+            Some("Quick capture (⌘⇧K)")
+        );
+        assert_eq!(window.find("bar-create").label(), Some("Create new (⌘N)"));
+        window.click("bar-search", cx);
+        window.click("bar-compose", cx);
+        window.click("bar-create", cx);
+    });
+    vcx.run_until_parked();
+    assert_eq!(
+        *seen.borrow(),
+        vec![BarAction::Search, BarAction::Compose, BarAction::Create]
+    );
 }
