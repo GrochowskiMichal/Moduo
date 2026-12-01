@@ -223,7 +223,8 @@ function AppearanceSync({
 // The Playwright visual specs (e2e/tests/visual) still open stories with the
 // retired `theme` and `shade` URL globals. Read them as the CSS legacy bridge
 // drew them when their baselines were taken — dark is Black, a shade is its
-// tint — so those baselines hold until TH-7 moves the specs to surface/tint.
+// tint — so those specs keep their look until TH-7 moves them to
+// surface/tint. A spec that passes no globals gets the app's default, Dark.
 // The two globals are declared below (no toolbar) because Storybook drops
 // undeclared URL globals.
 const LEGACY_GLOBALS = {

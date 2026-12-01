@@ -14,6 +14,7 @@ import {
   resetAppearanceForTest,
   sanitizeSynced,
   startAppearance,
+  storedForm,
   SYNCED_KEYS,
   useSystemAppearance,
 } from "./appearance";
@@ -327,6 +328,37 @@ describe("appearance", () => {
     // Leaving Custom clears them, so the preset blocks apply again.
     applyAppearance({ ...custom, tint: "sand", accent: "blue" });
     expect(style()).toEqual([]);
+  });
+
+  it("recomputes a custom accent when Match system flips the surface type", () => {
+    store({ surface: "dark", matchSystem: true, accent: "custom", accentHue: 140 });
+    startAppearance();
+    expect(root().style.getPropertyValue("--accent-l")).toBe(
+      accentProperties("dark", 140)["--accent-l"],
+    );
+    setSystem(DARK, false);
+    expect(attr("data-theme")).toBe("light");
+    for (const [name, value] of Object.entries(accentProperties("light", 140))) {
+      expect(root().style.getPropertyValue(name)).toBe(value);
+    }
+  });
+
+  it("merges an older build's cloud write over the local state", () => {
+    // What applyFromCloud does: the old blob sets surface and tint; the keys
+    // it doesn't know (Match system, contrast, hues) and the device keys stay.
+    const prev: Appearance = {
+      ...DEFAULT_APPEARANCE,
+      surface: "black",
+      matchSystem: true,
+      contrast: "high",
+      accentHue: 12,
+      density: "dense",
+    };
+    const merged = parseAppearance({
+      ...storedForm(prev),
+      ...sanitizeSynced({ theme: "light", shade: "cool", accent: "red" }),
+    });
+    expect(merged).toEqual({ ...prev, surface: "light", tint: "slate", accent: "red" });
   });
 
   it("pre-paint stamps the stored surface", () => {
