@@ -234,6 +234,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-12-01 · AO-S4: one app connection covers several workspaces, as a key row per workspace sharing `connection_id`; the connector takes a `workspace` argument, not a switch tool.
 - 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).
 - 2026-10-23 · The connector's address is `https://mcp.moduo.app`: a forwarding Worker in front of the unchanged Edge Function, so Claude shows Moduo's icon.
 - 2026-10-24 · MCPO-5 follow-ups: duplicate "Claude" connections can be told apart and replaced; the connector speaks MCP 2026-07-28.

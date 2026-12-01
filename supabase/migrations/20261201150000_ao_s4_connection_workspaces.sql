@@ -618,7 +618,10 @@ GRANT EXECUTE ON FUNCTION public.workspace_api_keys_set_private_chat(uuid, boole
 
 -- ── Settings → Connected apps (AC24) ────────────────────────────────────────
 
--- The caller's own live connection, locked; NULL when it isn't one.
+-- The caller's own live connection, locked; NULL when it isn't one. It takes
+-- the person+app lock before the rows, in the Approve's order, so a Settings
+-- change and an Approve for the same app queue instead of deadlocking, and
+-- neither misses a row the other adds.
 CREATE OR REPLACE FUNCTION public.workspace_api_keys__my_connection(p_connection_id uuid)
 RETURNS public.workspace_api_keys
 LANGUAGE plpgsql
@@ -627,7 +630,16 @@ SET search_path = public
 AS $$
 DECLARE
   v_row public.workspace_api_keys;
+  v_client uuid;
 BEGIN
+  SELECT k.oauth_client_id INTO v_client FROM public.workspace_api_keys k
+    WHERE k.connection_id = p_connection_id AND k.created_by = auth.uid()
+      AND k.oauth_client_id IS NOT NULL
+    LIMIT 1;
+  IF v_client IS NULL THEN
+    RETURN NULL;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || auth.uid() || ':' || v_client, 0));
   PERFORM 1 FROM public.workspace_api_keys k
     WHERE k.connection_id = p_connection_id AND k.created_by = auth.uid() AND k.revoked_at IS NULL
       AND k.oauth_client_id IS NOT NULL
@@ -682,7 +694,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_connect_oauth:' || v_me || ':' || v_conn.oauth_client_id, 0));
   PERFORM pg_advisory_xact_lock(hashtextextended('workspace_api_keys_cap:' || p_workspace_id, 0));
 
   SELECT * INTO v_row FROM public.workspace_api_keys k
@@ -759,6 +770,7 @@ BEGIN
   IF v_me IS NULL THEN
     RAISE EXCEPTION 'Sign in to change a connection.' USING ERRCODE = '42501';
   END IF;
+  PERFORM public.workspace_api_keys__my_connection(p_connection_id);
   UPDATE public.workspace_api_keys k SET revoked_at = now()
    WHERE k.connection_id = p_connection_id AND k.created_by = v_me AND k.oauth_client_id IS NOT NULL
      AND k.workspace_id = p_workspace_id AND k.revoked_at IS NULL
@@ -788,6 +800,7 @@ BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Sign in to change a connection.' USING ERRCODE = '42501';
   END IF;
+  PERFORM public.workspace_api_keys__my_connection(p_connection_id);
   UPDATE public.workspace_api_keys k SET revoked_at = now()
    WHERE k.connection_id = p_connection_id AND k.created_by = auth.uid()
      AND k.oauth_client_id IS NOT NULL AND k.revoked_at IS NULL;

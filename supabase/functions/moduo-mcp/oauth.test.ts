@@ -343,6 +343,23 @@ describe("one connection, several workspaces (AO-S4)", () => {
     expect(keyed()).toEqual(new Set(["conn-personal"]));
   });
 
+  it("does the same for a 2026-07-28 client (Claude), early answers and SDK runs alike", async () => {
+    const _meta = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": { name: "claude-ai", version: "0.1.0" },
+      "io.modelcontextprotocol/clientCapabilities": {},
+    };
+    const modern = (args: Row) => ({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { _meta, name: "tasks_list", arguments: args } });
+    let res = await post(modern({ workspace: "Third" }), `Bearer ${await robin()}`);
+    expect(res.body.result.resultType).toBe("complete");
+    expect(res.body.result.content[0].text).toMatch(/^Not connected to this workspace\./);
+    expect(keyed()).toEqual(new Set());
+    res = await post(modern({ workspace: "Work" }), `Bearer ${await robin()}`);
+    expect(res.body.result.resultType).toBe("complete");
+    expect(res.body.result.isError).toBeUndefined();
+    expect(keyed()).toEqual(new Set(["conn-work"]));
+  });
+
   it("asks which workspace when a call names none", async () => {
     const res = await post(call("tasks_list", {}), `Bearer ${await robin()}`);
     expect(res.body.result.isError).toBe(true);

@@ -346,6 +346,18 @@ const keyCaller = (key: KeyContext): Caller => ({
   reach: [{ workspaceId: key.workspaceId, workspaceName: null, key }],
 });
 
+const asCaller = (keyOrCaller: KeyContext | Caller): Caller =>
+  "reach" in keyOrCaller ? keyOrCaller : keyCaller(keyOrCaller);
+
+/** The server's instructions: the workspace line(s) and what the caller may do there. */
+async function instructionsForCaller(caller: Caller, deps: ConnectorDeps): Promise<string> {
+  if (caller.reach.length > 1) return instructionsForReach(caller.reach);
+  const [only] = caller.reach;
+  if (only.workspaceName !== null) return instructionsFor(only.key as KeyContext, only.workspaceName);
+  const { data: workspace } = await deps.admin.from("workspaces").select("name").eq("id", only.workspaceId).maybeSingle();
+  return instructionsFor(only.key as KeyContext, workspace?.name ?? "(unknown)");
+}
+
 /** Does the caller list a workspace argument on every tool (a connection reaching several)? */
 const severalWorkspaces = (caller: Caller) => caller.reach.length > 1;
 
@@ -566,7 +578,7 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
   // Notifications (and stray responses) are acknowledged, not answered.
   if (message.id === undefined || message.id === null) return new Response(null, { status: 202 });
 
-  return await answerCaller(message, caller, deps, req.headers);
+  return await answerMessage(message, caller, deps, req.headers);
 }
 
 /**
@@ -575,20 +587,12 @@ export async function handleMcpRequest(req: Request, deps: ConnectorDeps): Promi
  */
 export async function answerMessage(
   message: { id?: unknown; method: string; params?: unknown },
-  key: KeyContext,
+  keyOrCaller: KeyContext | Caller,
   deps: ConnectorDeps,
   headers: HeadersInit = {},
 ): Promise<Response> {
-  return await answerCaller(message, keyCaller(key), deps, headers);
-}
-
-/** answerMessage for any caller: a key, or a connection reaching one or several workspaces (AO-S4). */
-export async function answerCaller(
-  message: { id?: unknown; method: string; params?: unknown },
-  caller: Caller,
-  deps: ConnectorDeps,
-  headers: HeadersInit = {},
-): Promise<Response> {
+  // A key, or a connection reaching one or several workspaces (AO-S4).
+  const caller = asCaller(keyOrCaller);
   // `initialize` is 2025-era whatever it claims: it negotiates down.
   const claim = message.method === "initialize" ? null : envelopeClaim(message);
   const clientHeaders = new Headers(headers);
@@ -620,26 +624,10 @@ export async function answerCaller(
     if (early) return early;
   }
 
-  let instructions: string | undefined;
   // The workspace line is the server's instructions: on initialize, or on
   // server/discover, the 2026-07-28 opening.
-  if (message.method === "initialize" || (claim !== null && message.method === "server/discover")) {
-    if (severalWorkspaces(caller)) {
-      instructions = instructionsForReach(caller.reach);
-    } else {
-      const [only] = caller.reach;
-      let workspaceName: string = only.workspaceName ?? "";
-      if (only.workspaceName === null) {
-        const { data: workspace } = await deps.admin
-          .from("workspaces")
-          .select("name")
-          .eq("id", only.workspaceId)
-          .maybeSingle();
-        workspaceName = workspace?.name ?? "(unknown)";
-      }
-      instructions = instructionsFor(only.key as KeyContext, workspaceName);
-    }
-  }
+  const opening = message.method === "initialize" || (claim !== null && message.method === "server/discover");
+  const instructions = opening ? await instructionsForCaller(caller, deps) : undefined;
 
   if (claim !== null) {
     // Stateless by design: the connector has nothing to notify, so a listen
