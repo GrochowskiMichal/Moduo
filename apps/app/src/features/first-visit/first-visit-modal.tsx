@@ -92,11 +92,9 @@ export function FirstVisitModal({
           <div className="flex items-center justify-between gap-2">
             {count > 1 ? <Dots index={at} ids={entry.highlights.map((h) => h.id)} /> : <span />}
             <div className="flex items-center gap-2">
-              {last ? null : (
-                <Button variant="outline" onClick={onClose}>
-                  Skip
-                </Button>
-              )}
+              <Button variant="outline" onClick={onClose}>
+                Skip
+              </Button>
               <Button
                 ref={nextRef}
                 onClick={() => {

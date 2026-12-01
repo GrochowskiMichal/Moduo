@@ -58,15 +58,17 @@ describe("the first-visit modal (M1)", () => {
   it("the last highlight says Done, which closes it", () => {
     const { onClose } = renderModal("tasks", 2);
     expect(screen.getByText(/runs commands/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    // Skip is always there (AC17, M1).
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("one highlight: no dots, just Done", async () => {
+  it("one highlight: no dots, Skip and Done", async () => {
     renderModal("calendar");
     await screen.findByText("Mon 7");
     expect(document.querySelector("[data-slot=first-visit-dots]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
   });
 

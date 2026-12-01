@@ -127,8 +127,11 @@ test("arriving by a link shows nothing; the tab opens it", async ({ page }) => {
   const ws = await freshStart(newbie);
   await signInPage(page, newbie, ws, { welcome: true });
   await page.goto("/tasks");
-  await expect(page.getByRole("main")).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(2_000);
+  // Tasks has drawn (its sidebar), then time for its tasks to load and decide.
+  await expect(page.getByRole("button", { name: "Sidebar options" })).toBeAttached({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(3_000);
   await expect(page.getByRole("heading", { name: "What will you run in Moduo?" })).toHaveCount(0);
   await expect(frame(page)).toHaveCount(0);
   expect((await prefs(newbie)).firstVisit?.tasks).toBeFalsy();
@@ -137,6 +140,32 @@ test("arriving by a link shows nothing; the tab opens it", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "What will you run in Moduo?" })).toBeVisible({
     timeout: 30_000,
   });
+});
+
+test("a module's ⌘ number opens its first visit too: Calendar's still, once", async ({ page }) => {
+  const ws = await freshStart(newbie);
+  await signInPage(page, newbie, ws, { welcome: true });
+  await page.goto("/");
+  await expect(tasksTab(page)).toBeVisible({ timeout: 30_000 });
+  const calendarTab = page.getByRole("button", { name: /^Calendar \(/ });
+  const label = (await calendarTab.getAttribute("aria-label")) ?? "";
+  const digit = /(\d)\)$/.exec(label)?.[1] ?? "4";
+  await page.keyboard.press(`ControlOrMeta+${digit}`);
+  const calendar = page.locator('[data-slot="first-visit"][data-module="calendar"]');
+  await expect(calendar.getByRole("heading", { name: "Calendar plans your day" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(calendar.getByRole("button", { name: "Skip" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(calendar).toHaveCount(0);
+  await expect
+    .poll(async () => (await prefs(newbie)).firstVisit?.calendar, { timeout: 15_000 })
+    .toBeTruthy();
+  // Once: the tab doesn't bring it back.
+  await page.goto("/");
+  await calendarTab.click({ timeout: 30_000 });
+  await page.waitForTimeout(1_500);
+  await expect(calendar).toHaveCount(0);
 });
 
 test("a new person: the role question, the highlights once, teaching tasks, reopen", async ({
@@ -152,6 +181,8 @@ test("a new person: the role question, the highlights once, teaching tasks, reop
   });
   await page.getByRole("button", { name: /^Software/ }).click();
   await expect(frame(page).getByRole("heading", { name: "Above the line is yours" })).toBeVisible();
+  // The role question hands focus to the highlights.
+  await expect(frame(page).getByRole("button", { name: "Next" })).toBeFocused();
   await expect(frame(page).locator('[data-slot="first-visit-clip"] img').first()).toBeAttached();
 
   // ── Three highlights: dots, Skip and Next, Done on the last ──────────────
