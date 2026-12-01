@@ -22,6 +22,7 @@ import { Ban, Check, Lock, RotateCcw, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { LeaseLine } from "@/features/anw/lease-line";
 import {
   AttachmentsSection,
   useAttachmentsSection,
@@ -245,6 +246,16 @@ function DetailBody({
       <TitleField task={task} canEdit={canEdit} size={layout === "page" ? "page" : "lead"} />
     </div>
   );
+  // Who holds the task's lease and for how long (ANW-6), beside the agent line.
+  const leaseLine = (
+    <LeaseLine
+      runtime={runtime}
+      workspaceId={task.workspaceId}
+      entityType="task"
+      entityId={task.id}
+      className="pl-6"
+    />
+  );
   const closedLine =
     task.status === "archived" ? (
       <WontDoLine
@@ -374,6 +385,7 @@ function DetailBody({
                   userId={currentUserId}
                   runtime={runtime}
                 />
+                {leaseLine}
                 {description}
               </div>
               {attachments}
@@ -428,6 +440,7 @@ function DetailBody({
               userId={currentUserId}
               runtime={runtime}
             />
+            {leaseLine}
             {description}
           </div>
           {attachments}
