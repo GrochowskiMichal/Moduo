@@ -556,6 +556,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
 - 2026-10-23 · Product UI quality is measured by a lab and scored by blind critics: `/product-lab`, `/product-jury`, `/product-studio`

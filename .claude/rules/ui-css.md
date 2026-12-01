@@ -37,6 +37,7 @@ Compiled from the UI gotchas (HV-14b). Token rules themselves are in [docs/DESIG
 - A full-strength hover edge outshines the 32 % selection ring: drop it below (`hover:border-foreground/30`).
 - A scoped `data-accent` wrapper defeats theme-compound rules keyed on `<html>`: write both `[data-theme="light"][data-accent="mono"]` and `[data-theme="light"] [data-accent="mono"]`. A wrapper that sets `--primary` some other way leaves the derived tokens on the outer value; add the attribute instead (`apps/app/src/styles/tokens.css` §5b).
 - Small caps (`<Eyebrow>`) are for fixed chrome; the `lint:tw` error names the fix. `command.tsx` keeps its eyebrow recipe in sync by hand.
+- tokens.css feeds the native token export (`bun run native:tokens`, `scripts/native/export-tokens.ts`): it can't read `max()` and only takes appearance-axis selectors. A component-scoped token override (`[data-slot=…] { --ctrl-h: … }`) goes in `apps/app/src/global.css`, and after any tokens.css change run `bun run native:tokens`.
 
 ## Motion
 - Pick the motion token by what you animate: `--motion-fade` stays on under reduced motion (opacity and colour only); movement uses the zeroed `--motion-*` tokens.
