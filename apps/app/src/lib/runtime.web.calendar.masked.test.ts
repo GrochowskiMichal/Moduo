@@ -140,4 +140,21 @@ describe("webCalendar.listModule reads the masked week (CALR-15)", () => {
     await webCalendar.listModule("w", WINDOW);
     expect(h.calls.some((c) => c.kind === "from" && c.name === "calendar_accounts")).toBe(true);
   });
+
+  it("reads back the sync's provider cursor (macro-calendar-change-feed)", async () => {
+    h.rows.calendar_accounts = [
+      {
+        id: "acc",
+        workspace_id: "w",
+        provider: "google",
+        external_id: "google:a@b.c",
+        provider_cursor: "cursor-1",
+      },
+      { id: "old", workspace_id: "w", provider: "google", external_id: "google:d@b.c" },
+    ];
+    const result = await webCalendar.listModule("w", WINDOW);
+    const byId = new Map(result.accounts.map((a) => [a.id, a]));
+    expect(byId.get("acc")?.providerCursor).toBe("cursor-1");
+    expect(byId.get("old")?.providerCursor).toBeNull();
+  });
 });
