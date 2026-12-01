@@ -10,6 +10,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Agent workflow, branching, Entire, docs → [decisions/workflow.md](decisions/workflow.md)
 
+- 2026-12-01 · The release's migration push goes through the session pooler (`SUPABASE_DB_URL`); reads and function deploys stay on the token.
 - 2026-11-30 · Migrations and Edge Functions ship from `release.yml` after one founder approval; prod's migration history is repaired once to match the repo (SF-1, SF-2, `specs/ship-fast.md`).
 - 2026-11-29 · Every business service gets one MCP server in `.mcp.json` (Cloudflare, Stripe, Resend, PostHog beside Moduo and Supabase), each the vendor's remote server with OAuth; a `stack` skill says what each is for; writes through them ask first.
 - 2026-11-29 · The harness reaches Moduo only through the session's OAuth connector; `MODUO_MCP_KEY` is gone, and scripts ask the agent for connector calls (`--moduo <file>`).
@@ -255,6 +256,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Calendar and booking links → [decisions/calendar.md](decisions/calendar.md)
 
+- 2026-12-01 · Booking reads the host's calendars live; the server keeps calendars synced with the app closed (booking-live-availability).
+- 2026-12-01 · Calendar sync reads the provider's change feed; only a full snapshot infers deletions, inside its range (macro-calendar-change-feed).
 - 2026-11-30 · Desktop Google reads go through `calendar-google-web`; the keychain is only the publish source (EB-2).
 - 2026-11-03 · Sync trouble is quiet; Calendar keeps its last read across modules.
 - 2026-11-03 · Outlook Calendar connects on the web too, view only, through one function.

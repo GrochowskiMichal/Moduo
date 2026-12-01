@@ -43,6 +43,14 @@ describe("consent model: the app", () => {
     expect(appDisplayName({ appName: "Claude", clientDomain: "claude.ai" })).toBe("Claude");
     expect(appDisplayName({ appName: "  ", clientDomain: "localhost" })).toBe("localhost");
     expect(appDisplayName({ appName: null, clientDomain: null })).toBe("An app");
+    // macro-oauth-client-name: a name that reads as Moduo, or carries invisible
+    // characters, never reaches the screen as it was registered.
+    expect(appDisplayName({ appName: "Moduo Support", clientDomain: "app.example" })).toBe(
+      "app.example",
+    );
+    expect(appDisplayName({ appName: "Cla\u{200B}ude\u{202E}", clientDomain: "claude.ai" })).toBe(
+      "Claude",
+    );
     expect(consentTitle("Claude")).toBe("Claude wants to work in Moduo as you");
   });
 

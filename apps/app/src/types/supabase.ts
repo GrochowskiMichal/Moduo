@@ -8743,7 +8743,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      chat_op_catchup_done: { Args: { p_item_ids: string[] | null }; Returns: number }
+      chat_op_catchup_done: {
+        Args: { p_item_ids: string[] | null; p_seen_message_ids?: string[] | null }
+        Returns: number
+      }
       chat_op_catchup_reopen: {
         Args: { p_item_ids: string[] | null }
         Returns: number
@@ -11879,7 +11882,7 @@ export type Database = {
         Returns: undefined
       }
       notifications_op_mark_all_read: {
-        Args: { p_workspace_id: string | null }
+        Args: { p_as_of?: string | null; p_workspace_id: string | null }
         Returns: undefined
       }
       notifications_op_mark_read: {
