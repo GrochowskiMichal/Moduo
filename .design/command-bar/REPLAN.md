@@ -11,7 +11,7 @@
 - **Branch:** `t/maciej/command-bar-replan`, origin/maciej 42c03cba6 merged in on 2026-12-01.
 - **Files:** [research/references.md](research/references.md) (other apps, feasibility),
   [research/interaction-analysis.md](research/interaction-analysis.md) (every angle: jobs, objects, states,
-  timing, edge cases), prototype `prototypes/round-1b.html` (artifact link in §8).
+  timing, edge cases), prototype `prototypes/round-1b.html` (https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t).
 - **Next:** record his answers under each call → round 2 on what he questioned → spec with frames → blocks.
 
 ## 0. What the sibling sessions changed (2026-11-29 → 2026-12-01)
@@ -497,5 +497,6 @@ Mail 32 a *offers* "Link to: <subject>" as one click; Tasks 93 *links by default
 
 ## 8. Prototype
 
-`prototypes/round-1b.html`, published as an Artifact (link in the round's report). Keys work in it (⌃ stands for
-⌘ where the browser keeps ⌘).
+`prototypes/round-1b.html`, published at https://claude.ai/artifact/RZpNKqYbSDuAHjZxxiBN2t. Fourteen scenes (each
+names its calls) and switches for calls 6, 19, 20, 22 and 28, the three surfaces, offline, view-only Calendar and a
+hidden Contacts tab. Keys work in it; ⌃ stands for ⌘ where the browser keeps ⌘.
