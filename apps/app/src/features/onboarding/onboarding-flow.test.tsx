@@ -149,7 +149,7 @@ function seats(over: Record<string, unknown> = {}) {
   return {
     state: "trialing",
     plan: "team",
-    trial_ends_at: "2026-12-15T12:00:00Z",
+    trial_ends_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
     workspace: {
       owner_plan: "team",
       seats_used: 1,
@@ -461,6 +461,20 @@ describe("O6: a used trial with two or a team (AC14)", () => {
     await throughRun();
     expect(screen.getByRole("heading", { name: "Invite your team" })).toBeTruthy();
     expect(screen.getByText("You're on Team for 14 days. No card needed.")).toBeTruthy();
+  });
+});
+
+describe("Invite's trial line", () => {
+  it("falls back to the plan read when start-trial didn't answer", async () => {
+    h.trialAnswer = null;
+    h.plan = seats();
+    await throughYou();
+    await throughWho("A team");
+    await throughRun();
+    expect(screen.getByRole("heading", { name: "Invite your team" })).toBeTruthy();
+    expect(document.querySelector('[data-slot="trial-line"]')?.textContent).toMatch(
+      /^You're on Team for \d+ days?\. No card needed\.$/,
+    );
   });
 });
 

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { AuthScreen } from "@/components/auth/auth-card";
 import { startTrial, type TrialAnswer } from "@/features/billing/checkout";
-import { readPlanState } from "@/features/billing/plan-state";
+import { type PlanStateAnswer, readPlanState } from "@/features/billing/plan-state";
 import { invitesSentToast, seatsLine, WHO_COPY, YOU_COPY } from "@/features/onboarding/copy";
 import {
   type InviteRoom,
@@ -51,6 +51,15 @@ function ownWorkspace(rows: unknown[], userId: string | null): OwnWorkspace | nu
   return null;
 }
 
+/**
+ * The plan read in start-trial's shape, for the trial line when start-trial
+ * didn't answer: a running trial still names its plan and days.
+ */
+function planAsTrial(plan: PlanStateAnswer | null): TrialAnswer | null {
+  if (!plan) return null;
+  return { started: false, state: plan.state, plan: plan.plan, trial_ends_at: plan.trial_ends_at };
+}
+
 /** The answers go into the synced onboarding preferences (AO-5: `madeFor`, `role`). */
 function patchOnboarding(patch: Partial<TasksOnboardingPrefs>): void {
   const now = currentPreferences().tasksOnboarding;
@@ -82,6 +91,7 @@ export function OnboardingPage() {
   const [trial, setTrial] = useState<TrialAnswer | null>(null);
   const [workspace, setWorkspace] = useState<OwnWorkspace | null>(null);
   const [room, setRoom] = useState<InviteRoom>({ free: null, limit: null, teamTrial: false });
+  const [plan, setPlan] = useState<PlanStateAnswer | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Latch, not the `busy` closure: a double-fire would race workspace.list() and
@@ -194,10 +204,11 @@ export function OnboardingPage() {
     const answer = trialAsked.current
       ? await Promise.race([trialAsked.current, wait(TRIAL_WAIT_MS).then(() => trial)])
       : trial;
-    const plan = runtime ? await readPlanState(runtime, workspace.id) : null;
+    const read = runtime ? await readPlanState(runtime, workspace.id) : null;
     if (!live.current) return;
-    setRoom(inviteRoom(plan));
-    setStage(inviteStep(madeFor, answer, plan) === "needs-plan" ? "needs-plan" : "invite");
+    setPlan(read);
+    setRoom(inviteRoom(read));
+    setStage(inviteStep(madeFor, answer, read) === "needs-plan" ? "needs-plan" : "invite");
     setBusy(false);
     submitting.current = false;
   };
@@ -272,7 +283,7 @@ export function OnboardingPage() {
           count={stepCount(madeFor)}
           room={room}
           known={new Set(userEmail ? [userEmail.trim().toLowerCase()] : [])}
-          trialLine={trialLine(trial)}
+          trialLine={trialLine(trial ?? planAsTrial(plan))}
           onSend={send}
           onLater={done}
         />
