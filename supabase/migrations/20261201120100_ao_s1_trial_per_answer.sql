@@ -56,7 +56,7 @@ $do$;
 --    plan.stamp.
 ALTER TABLE public.workspaces ADD COLUMN IF NOT EXISTS team_plan_since timestamptz;
 COMMENT ON COLUMN public.workspaces.team_plan_since IS
-  'AO-S1: when this workspace first had a Duo or Team plan (its owner''s). Never cleared; rows backfilled by 20261201120000 carry that migration''s date. Members other than the owner read only while the owner is below Duo (call 27b).';
+  'AO-S1: when this workspace first had a Duo or Team plan (its owner''s). Never cleared; rows backfilled by 20261201120100 carry that migration''s date. Members other than the owner read only while the owner is below Duo (call 27b).';
 
 CREATE OR REPLACE FUNCTION public.workspaces__stamp_team_plan()
 RETURNS trigger

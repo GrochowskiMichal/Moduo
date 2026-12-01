@@ -4,7 +4,7 @@
  * Names an invite before it's accepted, signed in or not: the join page's
  * context card ("Northwind Studio / Invited by Jamie Ross") and frames I1–I6.
  * The answer comes from public.workspace_invite_preview
- * (20261201120000_workspace_invite_preview.sql), which only the server may
+ * (20261201120200_workspace_invite_preview.sql), which only the server may
  * call: signed-out pages reach the database through Edge Functions, never a
  * definer function anon can run.
  *

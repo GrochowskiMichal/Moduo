@@ -798,7 +798,7 @@ export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
 /**
  * What the invite preview read answers (AO-S2, workspace_invite_preview in
- * 20261201120000_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * 20261201120200_workspace_invite_preview.sql): `expired` covers withdrawn too,
  * `not_found` says nothing about the token. Not stored, so no CHECK; the
  * drift gate holds the function's literals to this list.
  */

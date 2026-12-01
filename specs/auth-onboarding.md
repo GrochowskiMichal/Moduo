@@ -474,7 +474,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - `apps/app/src/features/billing/checkout.test.ts` covers the client call and the first-sign-in latch.
   - `drift-gates.test.ts` checks that `billing_plan_state` answers exactly `PLAN_STATES` and that the seat numbers match `TEAM_TRIAL_SEATS`.
 - **Files:**
-  - `supabase/migrations/20261201120000_ao_s1_trial_per_answer.sql`;
+  - `supabase/migrations/20261201120100_ao_s1_trial_per_answer.sql`;
   - `supabase/functions/start-trial/index.ts` and `_shared/trial-request.ts`;
   - `@contracts` `MADE_FOR_ANSWERS`, `TRIAL_PLAN_FOR`, `TEAM_TRIAL_SEATS`, `PLAN_STATES`, `START_TRIAL_SKIP_REASONS` and `startTrialBodySchema`;
   - in the app, `features/billing/checkout.ts` (`startTrial(accessToken, madeFor)`) and `routes/layouts/app-gate.tsx`.
