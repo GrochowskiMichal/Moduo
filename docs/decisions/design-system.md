@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP** → `apps/app/src/components/auth/auth-card.tsx`, `apps/app/src/components/ui/code-input.tsx`, `input-otp.tsx`, tokens.css §8b; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-1
+  - status: current
+  - Who: the look is Maciej's (auth-onboarding REPLAN round 4, 2026-11-30: one card system, photos 6 px inside, the split view dropped). The mechanism is the agent's, revisitable.
+  - Decision: `AuthCard` uses `rounded-xl` and §8b tokens (`--pad-auth-card`, three widths, `--auth-card-top`); context cards and media derive their corners from `--radius-xl` (`--radius-ctx-tile`, `--radius-media`, re-declared on every `[data-radius]` scope; on the sharp theme the calc goes below zero, which is invalid once substituted and computes to 0). Controls inside the card are `--auth-ctrl-h` (36) whatever the density, set in `global.css` because the native token export only takes appearance-axis selectors. The code is `input-otp` through shadcn's InputOTP: one input with `autocomplete="one-time-code"` under six slots, so paste and Safari's code suggestion fill them; `extractCode` reads each number in pasted text whole, so a date or phone number never lends digits.
+  - Why: one card for every screen is what round 4 ratified, and deriving the inner radii keeps the sharp and round themes concentric; input-otp is the pattern shadcn ships and handles paste, selection and autofill edge cases.
+  - Rejected: a hand-rolled six-input field (autofill fills only the first box); `max()` around the radius calc (the native exporter can't read it); a `[data-slot]` rule in tokens.css (same reason).
+
 - **2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength** → `apps/app/src/lib/theme-model.ts` (`resolveAccent`, `accentProperties`), tokens.css §4b, `components/focus-ring.test.ts`; [specs/themes.md](../../specs/themes.md) TH-2
   - status: current
   - Who: the product calls are Maciej's (REPLAN 9a: Mono default, eight presets plus Custom Hue; one lightness per surface type, the most vivid in-gamut chroma; the focus ring drawn at full strength, 2026-11-29). The mechanism is the agent's, revisitable.

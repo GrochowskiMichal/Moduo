@@ -67,6 +67,7 @@
     "fflate": "^0.8.3",
     "frimousse": "^0.4.0",
     "ical.js": "^2.2.1",
+    "input-otp": "^1.5.0",
     "lexical": "0.52.0",
     "lucide-react": "1.52.0",
     "posthog-js": "^1.438.2",
