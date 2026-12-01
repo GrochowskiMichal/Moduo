@@ -443,13 +443,14 @@ BEGIN
   END IF;
   v_raw := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb ->> 'x-moduo-wake-id';
   IF v_raw ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-    SELECT w.id INTO v_wake FROM public.anw_wakes w WHERE w.id = v_raw::uuid AND w.di_id = v_di;
-    IF v_wake IS NOT NULL THEN
-      RETURN ARRAY[v_wake];
-    END IF;
+    -- The named wake only while it is unfinished; it adds to the claimed
+    -- wakes, never replaces them, so a header can't drop another wake's askers.
+    SELECT w.id INTO v_wake FROM public.anw_wakes w
+     WHERE w.id = v_raw::uuid AND w.di_id = v_di AND w.done_at IS NULL;
   END IF;
-  RETURN coalesce((SELECT array_agg(w.id) FROM public.anw_wakes w
-                    WHERE w.di_id = v_di AND w.claimed_at IS NOT NULL AND w.done_at IS NULL), '{}'::uuid[]);
+  RETURN coalesce((SELECT array_agg(DISTINCT w.id) FROM public.anw_wakes w
+                    WHERE w.di_id = v_di AND w.done_at IS NULL
+                      AND (w.claimed_at IS NOT NULL OR w.id = v_wake)), '{}'::uuid[]);
 END;
 $$;
 REVOKE ALL ON FUNCTION public.anw__run_wakes() FROM PUBLIC, anon, authenticated;
