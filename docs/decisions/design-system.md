@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command** → `apps/app/src/components/auth/code-step.tsx`, `email-auth-panel.tsx`, `otp-send-error.ts` (`describeOtpVerifyError`), `apps/app/src/features/auth/mail-app.ts`, `apps/desktop/src-tauri/src/commands/mail_app.rs`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-3
+  - status: current
+  - Who: C1–C6, the words and the mail button are Maciej's (REPLAN calls 7c, 8a, 9a, 23a; round 4's C frames). The mechanics below are the agent's, revisitable.
+  - Decision: Supabase Auth answers a wrong code and an expired one alike (403 `otp_expired`), so a refused code is C5 once it is `OTP_VALID_MINUTES` old by the screen's clock and C4 before that; Auth's 429 on a check is C5 too (the frame's "attempt limit"); anything else keeps the code with "We couldn't check your code. Try again in a minute." (not drawn; worded like S8) and Enter retries. `verifyOtp` now keeps Auth's `code` and `status`. The field is off while checking and while a new code is on its way, and lets go of focus so no slot keeps its edge (C3, C5). On the web, Gmail opens a search for mail from `hello@moduo.app` in that address's account (`?authuser=`); Outlook, iCloud, Proton and Yahoo open their inbox, where the newest email from Moduo sits on top. The Mac app reads the `mailto:` handler from Launch Services (`plutil`, then `mdfind` for the app's name, Mail by default) and opens it with `open -b`; another OS gets no button.
+  - Why: Auth gives no other signal for expiry, and the screen knows when each code went out; no documented search link was found for the four other providers' web apps.
+  - Rejected: `mailto:` on the web (opens a blank message); a new native crate for Launch Services (`plutil`, `mdfind` and `open` ship with macOS).
+
 - **2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text** → `apps/app/src/components/auth/sign-in-steps.tsx`, `email-auth-panel.tsx`, `otp-send-error.ts`, `sign-in-copy.ts`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-2
   - status: current
   - Who: screens, words and states are Maciej's (REPLAN calls 3a, 4a, 5b, 10a, 32c; round 4's S frames and copy table). The mechanics below are the agent's, revisitable.

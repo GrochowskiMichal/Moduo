@@ -557,6 +557,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
 - 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
 - 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
