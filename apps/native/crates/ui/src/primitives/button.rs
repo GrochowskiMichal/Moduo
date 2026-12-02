@@ -74,6 +74,8 @@ pub struct Button {
     tooltip: Option<SharedString>,
     hint: Option<SharedString>,
     kbd: Option<SharedString>,
+    count: Option<SharedString>,
+    compact: bool,
     quiet: bool,
     on_click: Option<OnPress>,
     roving: Option<super::Roving>,
@@ -94,6 +96,8 @@ impl Button {
             tooltip: None,
             hint: None,
             kbd: None,
+            count: None,
+            compact: false,
             quiet: false,
             on_click: None,
             roving: None,
@@ -107,6 +111,18 @@ impl Button {
         b.size = ButtonSize::Icon;
         b.variant = ButtonVariant::Ghost;
         b
+    }
+
+    /// A quiet count after the label (`· 3`, `tabular-nums text-subtle-foreground`); the name reads it too.
+    pub fn count(mut self, count: impl Into<SharedString>) -> Self {
+        self.count = Some(count.into());
+        self
+    }
+
+    /// The tighter side padding (`px-2`) a toolbar button with an icon and a count takes.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
     }
 
     /// An icon before the label.
@@ -277,10 +293,16 @@ impl RenderOnce for Button {
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))
             // Named by its label (an icon alone is read by it too).
-            .when_some(self.label.clone(), |el, name| match &self.hint {
-                Some(h) => el.aria_label(SharedString::from(format!("{name} ({h})"))),
-                None => el.aria_label(name),
-            })
+            .when_some(
+                match (&self.label, &self.count) {
+                    (Some(l), Some(c)) => Some(SharedString::from(format!("{l} {c}"))),
+                    (l, _) => l.clone(),
+                },
+                |el, name| match &self.hint {
+                    Some(h) => el.aria_label(SharedString::from(format!("{name} ({h})"))),
+                    None => el.aria_label(name),
+                },
+            )
             .when_some(self.tooltip.clone(), |el, t| {
                 el.tooltip(super::tooltip::tooltip_hint(t, self.hint.clone()))
                     .tooltip_show_delay(super::tooltip::TOOLTIP_DELAY)
@@ -294,6 +316,7 @@ impl RenderOnce for Button {
             .then(|| theme::color(cx, Self::foreground(self.variant)));
         let el = match self.size {
             ButtonSize::Icon | ButtonSize::IconSm => el.w(height),
+            ButtonSize::Sm if self.compact => el.px(sp(2.)),
             ButtonSize::Sm => el.px(sp(2.5)),
             ButtonSize::Md => el.px(sp(4.)),
             ButtonSize::Lg => el.px(sp(6.)),
@@ -321,6 +344,11 @@ impl RenderOnce for Button {
         let el = if !self.loading {
             el.children(self.icon.map(|i| Icon::new(i).size(icon_size)))
                 .children(label)
+                .children(self.count.clone().map(|c| {
+                    text::tabular(div())
+                        .text_color(theme::color(cx, Token::SubtleForeground))
+                        .child(c)
+                }))
                 .children(self.kbd.clone().map(super::kbd::Kbd::new))
         } else if self.icon.is_some() || label.is_none() {
             el.child(spinner(icon_size, fg, cx)).children(label)

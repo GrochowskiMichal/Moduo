@@ -189,7 +189,10 @@ fn the_name_column_is_280_px_and_the_header_two_xs_tiers_with_the_today_pill(
     let xs = token_px(cx, Token::CtrlHXs);
     assert_eq!(bounds(cx, h, "timeline-tier-top").size.height, xs);
     assert_eq!(bounds(cx, h, "timeline-tier-bottom").size.height, xs);
-    assert_eq!(label(cx, h, "timeline-today-pill").as_deref(), Some("Today"));
+    assert_eq!(
+        label(cx, h, "timeline-today-pill").as_deref(),
+        Some("Today")
+    );
 }
 
 #[gpui::test]
@@ -200,9 +203,22 @@ fn rows_take_the_row_heights_and_a_task_carries_its_face(cx: &mut TestAppContext
     let project = key_of(cx, &view, TimelineItemKind::Project);
     let section = key_of(cx, &view, TimelineItemKind::Section);
     let task = key_of(cx, &view, TimelineItemKind::Task);
-    assert_eq!(bounds(cx, h, &format!("timeline-row-{project}")).size.height, row);
-    assert_eq!(bounds(cx, h, &format!("timeline-row-{section}")).size.height, row_sm);
-    assert_eq!(bounds(cx, h, &format!("timeline-row-{task}")).size.height, row);
+    assert_eq!(
+        bounds(cx, h, &format!("timeline-row-{project}"))
+            .size
+            .height,
+        row
+    );
+    assert_eq!(
+        bounds(cx, h, &format!("timeline-row-{section}"))
+            .size
+            .height,
+        row_sm
+    );
+    assert_eq!(
+        bounds(cx, h, &format!("timeline-row-{task}")).size.height,
+        row
+    );
     assert_eq!(
         label(cx, h, &format!("timeline-row-{task}-face-initials")).as_deref(),
         Some("PM")

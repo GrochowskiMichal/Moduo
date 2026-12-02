@@ -47,6 +47,7 @@ pub mod template_editor;
 pub mod templates_view;
 pub mod time_view;
 pub mod timeline_drag;
+mod timeline_header;
 pub mod timeline_keys;
 mod timeline_track;
 pub mod timeline_view;
