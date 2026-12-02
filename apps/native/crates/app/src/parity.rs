@@ -283,11 +283,18 @@ impl Capture {
                 if self.phase == Phase::Store {
                     // No pointer over the window unless the scene hovers something.
                     self.park(window, cx);
-                    if let Some(s) = self.scene.window {
-                        window.resize(moduo_ui::gpui::size(
+                    // Every scene sets its content size: the window opened at the default size
+                    // can come out a point taller (the title bar's height rounds), and both
+                    // pictures must be exactly the scene's size.
+                    let target = match self.scene.window {
+                        Some(s) => moduo_ui::gpui::size(
                             moduo_ui::gpui::px(s.width),
                             moduo_ui::gpui::px(s.height),
-                        ));
+                        ),
+                        None => crate::window::default_size(),
+                    };
+                    if window.viewport_size() != target {
+                        window.resize(target);
                     }
                 }
                 self.phase = Phase::Steps;
