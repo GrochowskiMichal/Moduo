@@ -3,6 +3,8 @@
 // (NV-2) and the native capture (NV-3), and must say which regions the diff
 // (NV-4) judges. Pure: no stack, no browser.
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "bun:test";
 
 import { loadScenes, REGIONS, resolveWebPath, STEP_KINDS } from "./scenes";
@@ -41,7 +43,8 @@ const FIRST_CUT = [
 
 function refsOf(step: Record<string, unknown>): void {
   if (typeof step.task === "string") expect(handles).toContain(step.task);
-  if (typeof step.project === "string") expect(projects).toContain(step.project);
+  if (typeof step.project === "string")
+    expect(projects).toContain(step.project);
   if (typeof step.view === "string") expect(views).toContain(step.view);
 }
 
@@ -70,7 +73,14 @@ describe("parity scenes", () => {
   });
 
   it("every scene names its regions", () => {
-    expect([...REGIONS]).toEqual(["topbar", "rail", "centre", "detail", "bottombar", "header"]);
+    expect([...REGIONS]).toEqual([
+      "topbar",
+      "rail",
+      "centre",
+      "detail",
+      "bottombar",
+      "header",
+    ]);
     expect(file.regions).toEqual([...REGIONS]);
     for (const scene of file.scenes) {
       expect(scene.regions.length).toBeGreaterThan(0);
@@ -81,5 +91,43 @@ describe("parity scenes", () => {
     for (const scene of file.scenes.filter((s) => s.detail)) {
       expect(scene.regions).toContain("detail");
     }
+  });
+});
+
+describe("NV-17: dialogs and sheets", () => {
+  it("an import scene opens Import tasks on both sides", () => {
+    const scene = file.scenes.find((s) => s.surface === "import-tasks");
+    expect(scene).toBeDefined();
+    expect(scene!.web.steps).toContainEqual({
+      do: "open",
+      surface: "import-tasks",
+    });
+    expect(scene!.native.steps).toContainEqual({
+      do: "open",
+      surface: "import-tasks",
+    });
+    const root = path.resolve(import.meta.dir, "../..");
+    expect(
+      readFileSync(path.join(root, "e2e/parity/web.ts"), "utf8"),
+    ).toContain('"import-tasks"');
+    expect(
+      readFileSync(
+        path.join(root, "apps/native/crates/app/src/parity.rs"),
+        "utf8",
+      ),
+    ).toContain('"import-tasks"');
+  });
+
+  it("the templates scene shows the Templates page on both sides, no dialog over it", () => {
+    const scene = file.scenes.find((s) => s.id === "template-dialog")!;
+    const rs = readFileSync(
+      path.resolve(
+        import.meta.dir,
+        "../../apps/native/crates/app/src/parity.rs",
+      ),
+      "utf8",
+    );
+    expect(scene.surface).toBe("templates");
+    expect(rs).not.toContain('"templates-new-project"');
   });
 });
