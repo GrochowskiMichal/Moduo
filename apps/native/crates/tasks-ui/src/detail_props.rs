@@ -62,11 +62,15 @@ fn energy_bars(e: EnergyLevel) -> u8 {
     }
 }
 
-/// The assignee's avatar (the pane knows no names yet: a member shows "?", nobody the ring).
-fn assignee_avatar(t: &Task, _s: &Snapshot) -> AnyElement {
+/// The assignee's avatar: their initials from the workspace's people (yours too, never "?" for
+/// "You"); a member nobody knows shows "?", nobody the ring.
+fn assignee_avatar(t: &Task, people: &std::collections::HashMap<String, String>) -> AnyElement {
     let mut a = AssigneeAvatar::new("detail-assignee-face").size(AssigneeSize::Icon);
-    if t.assignee_id.is_some() {
-        a = a.unknown();
+    if let Some(uid) = t.assignee_id.as_deref() {
+        a = match people.get(uid).filter(|n| !n.is_empty()) {
+            Some(name) => a.person(uid.to_string(), name.clone(), None),
+            None => a.unknown(),
+        };
     }
     labelled("detail-assignee-avatar", "Assignee avatar")
         .flex_none()
@@ -306,7 +310,7 @@ impl TaskDetail {
                 .narrow(narrow)
                 .child(picker_lead(
                     "detail-assignee",
-                    Some(assignee_avatar(t, s)),
+                    Some(assignee_avatar(t, &self.people)),
                     format!("Assignee: {assignee}"),
                     assignee.clone(),
                     editable,

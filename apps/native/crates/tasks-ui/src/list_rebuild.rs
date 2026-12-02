@@ -124,6 +124,10 @@ impl TaskList {
         } else {
             before - shown.len()
         };
+        // A saved view counts the tasks it shows (`use-plan-centre.tsx`).
+        if self.view_name.is_some() {
+            self.open_total = shown.len();
+        }
         // A chosen sort orders the rows before they group (Manual keeps their position order).
         if let Some(d) = self.displays.get(&self.place) {
             if d.order != moduo_tasks_core::order::TaskOrder::Manual {
@@ -131,6 +135,7 @@ impl TaskList {
             }
         }
         self.title = match self.place.as_str() {
+            _ if self.view_name.is_some() => self.view_name.clone().unwrap_or_default(),
             "inbox" => "Inbox".into(),
             "mine" => "My tasks".into(),
             "all" => "All tasks".into(),

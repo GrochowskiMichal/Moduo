@@ -533,6 +533,13 @@ export const PARITY_FIXTURE = {
       project: "Website",
       display: { layout: "board" },
     },
+    // The board with lanes (NV-13): the same project, lanes by priority.
+    {
+      name: "Website lanes",
+      scope: "project" as const,
+      project: "Website",
+      display: { layout: "board", boardLanes: "priority" },
+    },
     { name: "My week", scope: "mine" as const, display: {} },
     // Every person's starter view (views.ts SEEDS.done_last_week), already made: both apps seed
     // it on a first open otherwise, and the server keeps one per person, workspace and seed.

@@ -645,7 +645,11 @@ impl TasksFrame {
             }
         }
         let place = self.place();
-        self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        let name = crate::tasks_places::view_name_of(&self.selection(), &self.snapshot);
+        self.list.update(cx, |l, cx| {
+            l.set_view_name(name, cx);
+            l.set_place(&place, cx);
+        });
         // Leaving a view gives the place back its own Display and Filter (NT-54).
         let (sel, list) = (self.selection(), self.list.clone());
         self.places_ui

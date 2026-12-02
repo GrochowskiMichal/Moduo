@@ -94,6 +94,15 @@ pub fn view_place_of(selection: &str, snap: &Snapshot) -> Option<String> {
         .map(view_place)
 }
 
+/// The open view's name, or None for any other selection.
+pub fn view_name_of(selection: &str, snap: &Snapshot) -> Option<String> {
+    let id = view_id_of(Some(selection))?;
+    views_of(snap)
+        .into_iter()
+        .find(|v| v.id == id && v.deleted_at.is_none())
+        .map(|v| v.name)
+}
+
 /// Who acts here: (user, workspace, edit rights).
 pub(crate) fn who(frame: &WeakEntity<TasksFrame>, cx: &App) -> Option<(String, String, bool)> {
     let f = frame.upgrade()?;

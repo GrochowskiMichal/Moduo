@@ -358,6 +358,39 @@
       }
     },
     {
+      "id": "board-lanes",
+      "title": "Website lanes: the board with lanes by priority",
+      "place": "view:Website lanes",
+      "layout": "board",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=view:{view:Website lanes}",
+        "steps": [
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "view": "Website lanes"
+          },
+          {
+            "do": "layout",
+            "layout": "board"
+          }
+        ]
+      }
+    },
+    {
       "id": "row-menu",
       "title": "Row menu open on PAR-5",
       "place": "project:Website",
