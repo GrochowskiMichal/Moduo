@@ -30,7 +30,7 @@ const PACK = path.join(ROOT, "tools/ast-grep");
 const CONFIG = path.join(PACK, "sgconfig.yml");
 const RULES = path.join(PACK, "rules");
 /** What a full run scans; each rule's `files` narrows it further. */
-const SCAN_ROOTS = ["apps/app/src", "apps/desktop/src-tauri/src"];
+const SCAN_ROOTS = ["apps/app/src", "apps/desktop/src-tauri/src", "apps/native/crates"];
 const SCANNED_EXT = /\.(ts|tsx|rs)$/;
 
 export type Match = { rule: string; file: string; line: number; snippet: string; message: string };
