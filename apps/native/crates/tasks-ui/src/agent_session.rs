@@ -11,7 +11,7 @@ use moduo_tasks_core::agent_mark::{
 };
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString};
+use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, SharedString};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
@@ -37,12 +37,23 @@ pub fn row_agent_mark(id: &str, mark: &str, cx: &App) -> AnyElement {
             .id(SharedString::from(format!("row-agent-{id}")))
             .aria_label(SharedString::from(mark.to_string())),
     )
+    // It takes only the room the counts leave (`grow basis-0 min-w-3 max-w-max`), so its words
+    // give way before any count, down to the dot.
     .flex()
+    .flex_grow(1.)
+    .flex_basis(px(0.))
+    .min_w(sp(3.))
+    .overflow_hidden()
     .items_center()
     .gap(sp(1.5))
     .text_color(tone)
     .child(div().flex_none().size(sp(1.5)).rounded_full().bg(tone))
-    .child(div().truncate().child(words))
+    .child(
+        div()
+            .min_w_0()
+            .flex()
+            .child(moduo_ui::text::Label::new(words).truncate()),
+    )
     .into_any_element()
 }
 

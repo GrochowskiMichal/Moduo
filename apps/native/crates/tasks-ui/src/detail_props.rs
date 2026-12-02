@@ -99,29 +99,43 @@ fn picker_lead(
 /// How many of the quiet names fit `width` (all of them while nothing is measured). An estimate,
 /// not React's measurement: text-sm's advance rounded up so the count errs towards "+N", which
 /// lands on React's count at the panel's width.
-fn fitting(names: &[&str], width: f32) -> usize {
+fn fitting(names: &[&str], width: f32, cx: &App) -> usize {
     if width <= 0.0 || !width.is_finite() {
         return names.len();
     }
-    const CHAR: f32 = 7.8;
-    const SEP: f32 = 12.0;
-    const MORE: f32 = 28.0;
-    // The plus, its gap and the box's padding.
-    let avail = width - 34.0;
-    let mut used = 0.0;
-    for (i, n) in names.iter().enumerate() {
-        let w = n.chars().count() as f32 * CHAR + if i > 0 { SEP } else { 0.0 };
-        let room = if i + 1 == names.len() {
-            avail
-        } else {
-            avail - MORE
-        };
-        if used + w > room {
-            return i;
+    let w =
+        |s: &str| text::advance_width(cx, Family::Sans, Token::TextSm, Token::FontWeightRegular, s);
+    // Each name with its " · " before it (`px-1` round the dot), "+n" after its `ps-1.5`.
+    let gap = f32::from(sp(1.));
+    let widths: Vec<f32> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| w(n) + if i > 0 { w("·") + 2. * gap } else { 0. })
+        .collect();
+    let more = w(&format!("+{}", names.len())) + f32::from(sp(1.5));
+    // The plus, its gap and the button's padding (`chrome`).
+    let chrome = f32::from(theme_icon_sm(cx) + sp(2.) + sp(3.));
+    names_that_fit(width - chrome, &widths, more)
+}
+
+/// `namesThatFit` (`detail-properties.ts`, MOD-114): whole names, then "+n", never fewer than one.
+fn names_that_fit(room: f32, widths: &[f32], more: f32) -> usize {
+    let total: f32 = widths.iter().sum();
+    if room <= 0. || total <= room {
+        return widths.len();
+    }
+    let mut used = 0.;
+    for (i, w) in widths.iter().enumerate() {
+        if used + w + more > room {
+            return i.max(1);
         }
         used += w;
     }
-    names.len()
+    widths.len()
+}
+
+fn theme_icon_sm(cx: &App) -> moduo_ui::gpui::Pixels {
+    theme::px(cx, Token::IconSm)
 }
 
 /// The host's Tracked row for a task (NT-56), when it has one to show.
@@ -349,7 +363,8 @@ impl TaskDetail {
                     if t.priority.is_some() {
                         level_word(t.priority).to_string()
                     } else {
-                        "None".into()
+                        // `Set ${name.toLowerCase()}` (LevelValue).
+                        "Set priority".into()
                     },
                     editable,
                     menu(|t, _, on| priority_menu(t, on)),
@@ -374,7 +389,7 @@ impl TaskDetail {
                                 .into_any_element(),
                         ),
                         format!("Due: {}", due.clone().unwrap_or_else(|| "none".into())),
-                        due.clone().unwrap_or_else(|| "No date".into()),
+                        due.clone().unwrap_or_else(|| "Set date".into()),
                         editable,
                         dmenu(due_menu),
                         cx,
@@ -651,7 +666,7 @@ impl TaskDetail {
             // Names while they fit the measured width, then "+N" (`add-property-line.tsx`); with no
             // width measured yet, all of them (as React treats "no room measured").
             let width = self.add_line_w.get();
-            let shown = fitting(&quiet, width);
+            let shown = fitting(&quiet, width, cx);
             let rest = quiet.len() - shown;
             let subtle = theme::color(cx, Token::SubtleForeground);
             let measure = self.add_line_w.clone();

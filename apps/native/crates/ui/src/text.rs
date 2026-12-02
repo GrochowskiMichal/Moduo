@@ -195,6 +195,36 @@ pub fn ch_px(window: &mut Window, family: Family, size: Token, cx: &App) -> f32 
     f32::from(line.width)
 }
 
+/// The advance width of a string in a face, size and weight, from the font's own advances (no
+/// window needed: a render that must count what fits a measured line).
+pub fn advance_width(cx: &App, family: Family, size: Token, weight: Token, s: &str) -> f32 {
+    let t = crate::theme::tokens(cx);
+    let token = match family {
+        Family::Sans => Token::FontBody,
+        Family::Display => Token::FontDisplay,
+        Family::Mono => Token::FontMono,
+    };
+    let stack = t.fonts(token).unwrap_or_default();
+    let bundled = crate::fonts::FAMILIES;
+    let face = stack
+        .iter()
+        .find(|f| bundled.contains(f))
+        .unwrap_or(&bundled[0])
+        .to_string();
+    let mut font = gpui_kit::font(face);
+    font.weight = FontWeight(t.number(weight).unwrap_or_default());
+    let px_size = gpui_kit::px(t.px(size).unwrap_or_default());
+    let ts = cx.text_system();
+    let id = ts.resolve_font(&font);
+    s.chars()
+        .map(|c| {
+            ts.advance(id, px_size, c)
+                .map(|a| f32::from(a.width))
+                .unwrap_or(0.)
+        })
+        .sum()
+}
+
 /// `tabular-nums`: figures on equal advances (a handle, a count).
 pub fn tabular<E: Styled>(element: E) -> E {
     element.font_features(gpui_kit::FontFeatures(std::sync::Arc::new(vec![(
@@ -433,6 +463,28 @@ impl TrackedText {
     }
 }
 
+/// One line of text that gives way with "…" (`min-w-0 truncate`), at `Label`'s exact width.
+pub fn line(text: impl Into<SharedString>) -> gpui_kit::Div {
+    gpui_kit::div()
+        .min_w_0()
+        .flex()
+        .child(Label::new(text).truncate())
+}
+
+/// Plain text that wraps where Chromium wraps it: the exact advances `Label` measures, Chromium's
+/// exact line height and baseline. GPUI's own text element rounds each line's height to a whole
+/// pixel and its width up to one, so a paragraph drifts a pixel a line and breaks a word early.
+/// Use it for text that may wrap (descriptions, dialog copy); `Label` for one line that may
+/// truncate. A `whitespace_nowrap` parent keeps it on one line.
+pub struct Text;
+
+impl Text {
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(text: impl Into<SharedString>) -> TrackedText {
+        TrackedText::new(text, 0.)
+    }
+}
+
 /// One shaped glyph, at its tracked x.
 #[doc(hidden)]
 #[derive(Clone)]
@@ -553,12 +605,16 @@ impl Element for TrackedText {
         let (text, tracking) = (self.text.clone(), self.tracking);
         let t = shape_tracked(&text, tracking, window);
         let scale = window.scale_factor();
+        let nowrap = window.text_style().white_space == gpui_kit::WhiteSpace::Nowrap;
         let layout =
             window.request_measured_layout(Style::default(), move |known, available, _, _| {
                 let max = known.width.map(f32::from).or(match available.width {
                     gpui_kit::AvailableSpace::Definite(w) => Some(f32::from(w)),
-                    _ => None,
+                    // CSS's min-content: the longest word.
+                    gpui_kit::AvailableSpace::MinContent => Some(0.),
+                    gpui_kit::AvailableSpace::MaxContent => None,
                 });
+                let max = if nowrap { None } else { max };
                 let lines = wrap_tracked(&t, &text, max);
                 let widest = lines
                     .iter()
@@ -587,7 +643,9 @@ impl Element for TrackedText {
         _cx: &mut App,
     ) -> Self::PrepaintState {
         let t = shape_tracked(&self.text, self.tracking, window);
-        let lines = wrap_tracked(&t, &self.text, Some(f32::from(bounds.size.width)));
+        let nowrap = window.text_style().white_space == gpui_kit::WhiteSpace::Nowrap;
+        let max = (!nowrap).then(|| f32::from(bounds.size.width));
+        let lines = wrap_tracked(&t, &self.text, max);
         Some((t, lines))
     }
 
@@ -604,10 +662,20 @@ impl Element for TrackedText {
         let Some((t, lines)) = state.take() else {
             return;
         };
-        let color = window.text_style().color;
+        let style = window.text_style();
+        let color = style.color;
         let below = blink_baseline(t.line_height, t.ascent, t.descent);
         for (row, &(s, e)) in lines.iter().enumerate() {
             let x0 = t.glyphs.get(s).map(|g| g.x).unwrap_or(0.);
+            // `text-center` / `text-right`: each line sits in the box's width.
+            let x1 = t.glyphs.get(e).map(|g| g.x).unwrap_or(t.width);
+            let room = f32::from(bounds.size.width) - (x1 - x0);
+            let x0 = x0
+                - match style.text_align {
+                    TextAlign::Center => room / 2.,
+                    TextAlign::Right => room,
+                    _ => 0.,
+                };
             let baseline = (bounds.origin.y + t.line_height * row as f32).round() + below;
             for g in &t.glyphs[s..e] {
                 let origin = gpui_kit::point(bounds.origin.x + Pixels::from(g.x - x0), baseline);

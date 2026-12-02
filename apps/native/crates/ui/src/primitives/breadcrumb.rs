@@ -111,7 +111,7 @@ impl Crumb {
             cx,
         )
         .line_height(sp(4.)) // text-xs's own line height, 1rem
-        .child(div().min_w_0().truncate().child(self.label))
+        .child(text::line(self.label))
         .into_any_element()
     }
 }

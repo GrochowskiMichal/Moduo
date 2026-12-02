@@ -308,14 +308,19 @@ impl TaskList {
                 .iter()
                 .map(|t| (t.id.clone(), t.name.clone()))
                 .collect(),
-            bucket_order: data
-                .inbox
-                .as_ref()
-                .as_ref()
-                .map(|b| b.id.clone())
-                .into_iter()
-                .chain(data.all_buckets.iter().map(|b| b.id.clone()))
-                .collect(),
+            // All: area by area, as the sidebar (`allProjectOrder`).
+            bucket_order: if self.place == "all" {
+                let areas: Vec<String> = data.areas.iter().map(|a| a.id.clone()).collect();
+                moduo_tasks_core::place::all_project_order(&data.all_buckets, &areas)
+            } else {
+                data.inbox
+                    .as_ref()
+                    .as_ref()
+                    .map(|b| b.id.clone())
+                    .into_iter()
+                    .chain(data.all_buckets.iter().map(|b| b.id.clone()))
+                    .collect()
+            },
             assignees: Vec::new(),
             statuses: self.statuses.clone(),
             now: Some(self.clock.now.clone()),
@@ -326,6 +331,14 @@ impl TaskList {
         } else {
             group_tasks(&shown, by, &gctx)
         };
+        if self.place == "all" && by == moduo_tasks_core::GroupBy::Bucket {
+            // A project's header names its area and an On hold or Done state (`allGroupSub`).
+            for b in data.all_buckets.iter() {
+                if let Some(sub) = moduo_tasks_core::place::all_group_sub(b, &data.areas) {
+                    self.group_subs.insert(b.id.clone(), sub);
+                }
+            }
+        }
         self.relayout();
         if self
             .editing

@@ -117,7 +117,7 @@ fn label_content<E: ParentElement + Styled>(
         .items_center()
         .gap(gap)
         .child(TagDot::new(hue))
-        .child(div().min_w_0().truncate().child(name))
+        .child(text::line(name))
 }
 
 /// Name → ×: the ×'s 24 px reach starts clear of the name (`REMOVE_GAP`).

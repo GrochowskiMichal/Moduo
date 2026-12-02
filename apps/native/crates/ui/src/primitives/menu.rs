@@ -566,7 +566,12 @@ fn row(
         item.icon
             .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
     )
-    .child(div().flex_1().whitespace_nowrap().child(item.label.clone()))
+    .child(
+        div()
+            .flex_1()
+            .flex()
+            .child(text::Label::new(item.label.clone())),
+    )
     .children(item.shortcut.clone().map(|keys| {
         text::font(
             div().ml_auto().pl(sp(4.)),

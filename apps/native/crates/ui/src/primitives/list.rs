@@ -189,8 +189,16 @@ impl Row {
     }
 }
 
+/// How much faster the title shrinks than the details: it reaches its floor before they give way
+/// (React's title is `flex-1` from nothing, the details keep their width).
+const TITLE_FIRST: f32 = 1000.;
+
+/// A title longer than this many characters never shortens below about that many (React's
+/// `TITLE_FLOOR_CHARS`, MOD-125); a shorter one keeps its whole width.
+const TITLE_FLOOR_CHARS: usize = 10;
+
 impl RenderOnce for Row {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let surface = row_surface(self.selected, self.drop_target, cx);
         let hover = if self.drop_target {
             theme::color(cx, Token::StateActive)
@@ -253,11 +261,19 @@ impl RenderOnce for Row {
                     .size(theme::px(cx, Token::Icon))
                     .child(lead)
             }));
+        // The title gives way first, down to its floor (`min-w-[min(10ch,100%)]`); then the details
+        // after it do. A short title keeps its width (`shrink-0`).
+        let floor = (self.title.chars().count() > TITLE_FLOOR_CHARS).then(|| {
+            text::ch_px(window, Family::Sans, Token::TextMd, cx) * TITLE_FLOOR_CHARS as f32
+        });
         let title = text::font(
             div()
                 .id(name(&self.id, "title"))
                 .test_support()
-                .min_w_0()
+                .map(|el| match floor {
+                    Some(f) => el.flex_shrink(TITLE_FIRST).min_w(gpui_kit::px(f)),
+                    None => el.flex_none(),
+                })
                 .truncate()
                 .opacity(fade)
                 .when(self.quiet_title && !self.done, |el| {
@@ -275,11 +291,11 @@ impl RenderOnce for Row {
         // Laid out at its exact width (GPUI rounds a text line up to a pixel, which would push the
         // words after it), giving way with "…" when short of room.
         let title = text::snug(title, cx).child(text::Label::new(self.title).truncate());
+        let has_meta = self.meta.is_some();
         let meta = div()
             .id(name(&self.id, "meta"))
             .test_support()
             .ml_auto()
-            .flex_none()
             .flex()
             .items_center()
             .gap(sp(2.5))
@@ -326,7 +342,8 @@ impl RenderOnce for Row {
                     .into_iter()
                     .map(|i| div().flex_none().opacity(fade).child(i)),
             )
-            .child(meta);
+            // Nothing after the title: no gap after it either (React draws no details span).
+            .when(has_meta, |el| el.child(meta));
         // `ring-1 ring-inset` sits inside the transparent border, a pixel in from the row's edge.
         let ring = surface.ring.map(|r| {
             let radius = theme::px(cx, Token::RadiusMd) - gpui_kit::px(1.); // design-literal: the ring sits inside the 1px border
@@ -437,7 +454,7 @@ impl RenderOnce for GroupHeader {
                 cx,
             )
             .text_color(quiet)
-            .child(s)
+            .child(text::Label::new(s))
         };
         let chevron = self.on_toggle.as_ref().map(|_| {
             let size = theme::px(cx, Token::IconXs);
@@ -630,7 +647,7 @@ impl RenderOnce for PropertyRow {
                         70.0,
                     ))
                 }))
-                .child(div().min_w_0().child(self.label)),
+                .child(text::line(self.label)),
             )
             .child(
                 div()
@@ -759,7 +776,7 @@ impl RenderOnce for NestPreview {
                 .size(IconSize::Xs)
                 .color(muted),
         )
-        .child(div().flex_1().min_w_0().truncate().child(self.label))
+        .child(text::line(self.label).flex_1())
         .child(
             text::font(
                 div().flex_none(),

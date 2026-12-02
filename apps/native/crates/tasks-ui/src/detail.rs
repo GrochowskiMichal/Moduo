@@ -332,7 +332,15 @@ fn value_text(
 ) -> AnyElement {
     let empty = matches!(
         shown.as_str(),
-        "Add time" | "No date" | "None" | "Add reminder" | "Team" | "Unassigned"
+        "Add time"
+            | "No date"
+            | "Set date"
+            | "None"
+            | "Set priority"
+            | "Set energy"
+            | "Add reminder"
+            | "Team"
+            | "Unassigned"
     );
     let hover = theme::color(cx, Token::StateHover);
     moduo_ui::text::font(
@@ -438,13 +446,11 @@ impl TaskDetail {
             .child(
                 div()
                     .text_color(theme::color(cx, Token::Foreground))
-                    .child("Private item"),
+                    .child(moduo_ui::text::Text::new("Private item")),
             )
-            .child(
-                div()
-                    .text_color(muted)
-                    .child("Ask someone in its project to share it with you."),
-            )
+            .child(div().text_color(muted).child(moduo_ui::text::Text::new(
+                "Ask someone in its project to share it with you.",
+            )))
             .into_any_element()
     }
 

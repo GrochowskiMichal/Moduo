@@ -57,7 +57,7 @@ impl RenderOnce for CollectionHeader {
             .gap(sp(1.5))
             .h(theme::px(cx, Token::CtrlHSm))
             .text_color(theme::color(cx, Token::Foreground))
-            .child(div().min_w_0().truncate().child(self.label))
+            .child(text::line(self.label))
             .children(count)
             .when_some(self.action, |el, a| {
                 el.child(div().ml_auto().flex().flex_none().items_center().child(a))
