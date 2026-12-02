@@ -27,6 +27,7 @@ pub struct Kbd {
     keys: SharedString,
     tone: KbdTone,
     id: Option<SharedString>,
+    inline: bool,
 }
 
 impl Kbd {
@@ -35,11 +36,19 @@ impl Kbd {
             keys: keys.into(),
             tone: KbdTone::Muted,
             id: None,
+            inline: false,
         }
     }
 
     pub fn tone(mut self, tone: KbdTone) -> Self {
         self.tone = tone;
+        self
+    }
+
+    /// Inline in a line of words (`<kbd>` inside a `<p>`): its box is the glyphs' own height,
+    /// not the line's, padding and border around that.
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
         self
     }
 
@@ -86,6 +95,11 @@ impl RenderOnce for Kbd {
             Token::FontWeightRegular,
             cx,
         );
+        let el = if self.inline {
+            el.line_height(gpui_kit::relative(1.)) // design-literal: an inline box's content area, 1em
+        } else {
+            el
+        };
         match self.id {
             Some(id) => crate::findable(div().id(id).aria_label(self.keys))
                 .flex_none()

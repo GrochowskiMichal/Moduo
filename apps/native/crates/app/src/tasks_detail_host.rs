@@ -44,6 +44,11 @@ impl DetailHost {
                         crate::tasks_open::open_page(&f, id, w, cx);
                     }
                 }
+                HeaderIntent::ClosePage => {
+                    if let Some(f) = weak.upgrade() {
+                        crate::tasks_open::close_page(&f, w, cx);
+                    }
+                }
                 HeaderIntent::SaveAsTemplate { id } => {
                     let title = weak.upgrade().and_then(|f| {
                         f.read(cx)

@@ -568,7 +568,7 @@ pub(crate) fn place_title(selection: &str, place: &str, snap: &Snapshot) -> Stri
     }
     match place {
         "inbox" => "Inbox".into(),
-        "all" => "All tasks".into(),
+        "all" => "All".into(),
         "mine" => "My tasks".into(),
         "upcoming" => "Upcoming".into(),
         _ => snap
@@ -640,7 +640,15 @@ pub fn center(
     crate::tasks_open::refocus_list(frame, window, cx);
     let page = frame.read(cx).opener().page().cloned();
     let body = if let Some(page) = page {
-        page.into_any_element()
+        // The full page sits in the centre's own padding, as the List does (below).
+        let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+            + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
+        div()
+            .size_full()
+            .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
+            .pt(title_top)
+            .child(page)
+            .into_any_element()
     } else {
         match place.as_str() {
             // Focus brings its own content (NT-40).

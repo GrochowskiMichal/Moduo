@@ -52,6 +52,12 @@ impl TaskList {
         let kept = &self.kept;
         let facts = |id: &str| kept.get(id).map(|k| k.facts.clone());
         let by = self.effective_group_by();
+        let adds_section = self.can_edit
+            && moduo_tasks_core::display::is_project_scope(&self.place)
+            && (by == GroupBy::Section
+                || (by == GroupBy::None
+                    && self.group_by.is_none()
+                    && !self.displays.contains_key(&self.place)));
         let grouped = !(self.groups.len() == 1
             && self.groups[0].key == "all"
             && self.groups[0].label.is_empty());
@@ -67,15 +73,11 @@ impl TaskList {
             open_backlogs: &self.open_backlogs,
             cursor: self.cursor.as_deref(),
             // A project grouped by section (its default, sections or not) ends with "+ Add section".
-            add_section: self.can_edit
-                && moduo_tasks_core::display::is_project_scope(&self.place)
-                && (by == GroupBy::Section
-                    || (by == GroupBy::None
-                        && self.group_by.is_none()
-                        && !self.displays.contains_key(&self.place))),
+            add_section: adds_section,
             completed: (self.hidden_done, self.done_shown),
         });
         self.items = Rc::new(items);
+        self.adds_section = adds_section;
     }
 
     pub(super) fn toggle_fold(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {

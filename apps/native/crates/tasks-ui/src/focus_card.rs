@@ -238,6 +238,12 @@ fn prose(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
     };
     for (i, b) in all.into_iter().enumerate() {
         let last = i + 1 == count;
+        // The card reads nesting and quotes as it did before they parsed (its own layout).
+        let b = match b {
+            Block::SubItem(m, t) => Block::Item(m, t),
+            Block::Quote(t) => Block::Para(format!("> {t}")),
+            b => b,
+        };
         match b {
             Block::Para(t) if special(&t) => {
                 flush(&mut list, &mut out, false);
@@ -298,7 +304,7 @@ fn prose(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
                         .into_any_element(),
                 );
             }
-            Block::Code(_) => {}
+            Block::Code(_) | Block::SubItem(..) | Block::Quote(_) => {}
         }
     }
     flush(&mut list, &mut out, true);

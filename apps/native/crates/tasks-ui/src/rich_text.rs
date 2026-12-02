@@ -94,6 +94,10 @@ pub enum Block {
     Para(String),
     /// A list item: its marker ("•" or "1.") and its text.
     Item(String, String),
+    /// An item of a list inside an item (indented two or more spaces): its marker and text.
+    SubItem(String, String),
+    /// A `> ` line (Lexical's quote).
+    Quote(String),
     Code(String),
 }
 
@@ -118,13 +122,25 @@ pub fn blocks(lines: &[&str]) -> Vec<Block> {
         if t.is_empty() {
             continue;
         }
+        let nested = l.len() - l.trim_start().len() >= 2;
+        let item = |m: String, rest: String| {
+            if nested {
+                Block::SubItem(m, rest)
+            } else {
+                Block::Item(m, rest)
+            }
+        };
+        if let Some(rest) = t.strip_prefix("> ") {
+            out.push(Block::Quote(rest.to_string()));
+            continue;
+        }
         if let Some(rest) = ["- ", "* ", "+ "].iter().find_map(|m| t.strip_prefix(m)) {
-            out.push(Block::Item("•".into(), rest.to_string()));
+            out.push(item("•".into(), rest.to_string()));
             continue;
         }
         let digits = t.bytes().take_while(u8::is_ascii_digit).count();
         if digits > 0 && t[digits..].starts_with(". ") {
-            out.push(Block::Item(
+            out.push(item(
                 t[..digits + 1].to_string(),
                 t[digits + 2..].to_string(),
             ));
@@ -230,11 +246,21 @@ pub fn code_block(id: String, s: &str, cx: &App) -> AnyElement {
         Token::FontWeightRegular,
         cx,
     )
+    // `.desc-code-block`: 8 px by 12, a hairline border on the card fill, relaxed leading.
     .flex()
     .flex_col()
-    .p(sp(2.))
+    .py(sp(2.))
+    .px(sp(3.))
+    .border_1()
+    .border_color(theme::color(cx, Token::Border))
     .rounded(theme::px(cx, Token::RadiusMd))
-    .bg(theme::color(cx, Token::Muted))
+    .bg(theme::color(cx, Token::Card))
+    .text_color(theme::color(cx, Token::Foreground))
+    .line_height(moduo_ui::gpui::relative(
+        theme::tokens(cx)
+            .number(Token::LeadingRelaxed)
+            .unwrap_or_default(),
+    ))
     .children(s.split('\n').map(|l| div().child(l.to_string())))
     .into_any_element()
 }

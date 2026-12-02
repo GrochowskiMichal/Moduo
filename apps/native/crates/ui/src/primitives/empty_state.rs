@@ -25,6 +25,7 @@ pub struct EmptyState {
     description: Option<SharedString>,
     action: Option<AnyElement>,
     hint: Option<SharedString>,
+    hint_el: Option<AnyElement>,
     size: EmptySize,
 }
 
@@ -36,6 +37,7 @@ impl EmptyState {
             description: None,
             action: None,
             hint: None,
+            hint_el: None,
             size: EmptySize::default(),
         }
     }
@@ -57,6 +59,12 @@ impl EmptyState {
 
     pub fn hint(mut self, text: impl Into<SharedString>) -> Self {
         self.hint = Some(text.into());
+        self
+    }
+
+    /// A hint with more than words in it ("or press [C] to capture"): its line's face, its pieces.
+    pub fn hint_with(mut self, hint: impl IntoElement) -> Self {
+        self.hint_el = Some(hint.into_any_element());
         self
     }
 
@@ -105,6 +113,26 @@ impl RenderOnce for EmptyState {
         .when_some(self.action, |el, a| el.child(div().mt(sp(1.)).child(a)))
         .when_some(self.hint, |el, h| {
             el.child(line(h, Token::Text2xs, Token::SubtleForeground, cx))
+        })
+        .when_some(self.hint_el, |el, h| {
+            // The line is the text's own height plus the 2 px a key cap inline in a <p> grows it
+            // by; the cap itself overhangs the rest.
+            let lh = theme::px(cx, Token::Text2xs)
+                * text::companion_leading(Token::Text2xs, theme::tokens(cx))
+                + sp(0.5);
+            el.child(text::font(
+                div()
+                    .h(lh)
+                    .flex()
+                    .items_center()
+                    .gap(sp(1.))
+                    .text_color(theme::color(cx, Token::SubtleForeground))
+                    .child(h),
+                Family::Sans,
+                Token::Text2xs,
+                Token::FontWeightRegular,
+                cx,
+            ))
         })
     }
 }
