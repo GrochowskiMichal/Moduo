@@ -27,8 +27,8 @@ use moduo_tasks_ui::words::Clock;
 use moduo_ui::gpui::test::ClickOptions;
 use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
-    self, div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, Entity, MouseButton,
-    Pixels, TestAppContext, Window,
+    self, div, prelude::*, px, AnyWindowHandle, App, Bounds, Context, Entity, MouseButton, Pixels,
+    TestAppContext, Window,
 };
 
 fn bucket(id: &str, name: &str) -> Bucket {
@@ -230,7 +230,10 @@ fn status_opens_the_status_picker_on_the_pressed_row(cx: &mut TestAppContext) {
     right_click(cx, h, "task-t3");
     assert_eq!(label(cx, h, "row-status").as_deref(), Some("Status…"));
     act(cx, h, |w, cx| w.click("row-status", cx));
-    assert!(shown(cx, h, "task-t3-picker-menu"), "the status picker opens on t3");
+    assert!(
+        shown(cx, h, "task-t3-picker-menu"),
+        "the status picker opens on t3"
+    );
     act(cx, h, |w, cx| w.click("status-in_progress", cx));
     assert!(
         matches!(log.borrow().last(), Some(TaskEdit::Status { id, .. }) if id == "t3"),
@@ -331,7 +334,10 @@ fn filter_lists_the_dimensions_then_their_values(cx: &mut TestAppContext) {
         last_top = Some(top);
     }
     act(cx, h, |w, cx| w.click("filter-dim-priority", cx));
-    assert_eq!(label(cx, h, "filter-priority-high").as_deref(), Some("High"));
+    assert_eq!(
+        label(cx, h, "filter-priority-high").as_deref(),
+        Some("High")
+    );
     act(cx, h, |w, cx| w.click("filter-priority-high", cx));
     let active = host.read_with(cx, |h, cx| h.list.read(cx).filters_json());
     assert_eq!(active.len(), 1, "one condition: Priority is High");

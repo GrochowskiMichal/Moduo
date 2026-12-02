@@ -61,6 +61,8 @@ pub struct TextField {
     disabled: bool,
     /// Set by the builder, handed to the engine on the first render (it needs a window).
     pending_placeholder: Option<SharedString>,
+    /// The bare variant's focus ring; off inside a command list, whose row is the focus.
+    ring: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -101,6 +103,7 @@ impl TextField {
             invalid: false,
             disabled: false,
             pending_placeholder: None,
+            ring: true,
             _subscriptions: vec![subscription],
         }
     }
@@ -113,6 +116,12 @@ impl TextField {
         cx: &mut Context<Self>,
     ) -> Self {
         self.set_value(value, window, cx);
+        self
+    }
+
+    /// Off: no focus ring (the field heads a command list, whose highlighted row shows focus).
+    pub fn focus_ring(mut self, on: bool) -> Self {
+        self.ring = on;
         self
     }
 
@@ -316,9 +325,9 @@ impl Render for TextField {
                     .when(focused, |el| el.bg(hover_fill))
                     .hover(move |s| s.border_color(hover_edge).bg(hover_fill))
             }
-            FieldVariant::Bare => {
-                shell.when(focused, |el| el.shadow(vec![crate::focus::ring_shadow(cx)]))
-            }
+            FieldVariant::Bare => shell.when(focused && self.ring, |el| {
+                el.shadow(vec![crate::focus::ring_shadow(cx)])
+            }),
         };
         let shell = if self.invalid {
             let mut ring = crate::focus::ring_shadow(cx);

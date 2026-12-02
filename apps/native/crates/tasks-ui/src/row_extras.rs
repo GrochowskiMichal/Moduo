@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use moduo_contracts::model::Task;
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::gpui::{div, prelude::*, SharedString};
-use moduo_ui::primitives::{DropdownMenu, MenuModel, Row};
+use moduo_ui::gpui::{div, prelude::*, ElementId, SharedString};
+use moduo_ui::primitives::{Align, DropdownMenu, MenuModel, Popover, Row};
+use moduo_ui::space::sp;
 
 use crate::edit::OnEdit;
 use crate::list::Picker;
@@ -39,6 +40,70 @@ pub(crate) fn with_picker(
     })
     .toggle_on(request);
     row.column(menu)
+}
+
+impl crate::list::TaskList {
+    /// The open Status or Due picker, hung from its row's glyph or date (`StatusGlyph`'s menu,
+    /// `DateCell`'s popover); the others open at the row's end (`with_picker`).
+    pub(crate) fn picker_anchor(
+        &self,
+        cx: &moduo_ui::gpui::App,
+    ) -> Option<(
+        SharedString,
+        crate::row::AnchorSlot,
+        crate::row::PickerAnchor,
+    )> {
+        let (kind, id, request) = self.picker_state()?;
+        let (task, snap, on, _) = self.menu_inputs(&id)?;
+        let on = on?;
+        let clock = self.clock_ref().clone();
+        let menu_id = SharedString::from(format!("task-{id}-picker"));
+        let wrap: crate::row::PickerAnchor = match kind {
+            Picker::Status => {
+                // The web anchors to the glyph's `size-icon` box, a step larger than the glyph.
+                let (box_px, glyph_px) = (
+                    moduo_ui::theme::px(cx, moduo_tokens::Token::Icon),
+                    moduo_ui::theme::px(cx, moduo_tokens::Token::IconSm),
+                );
+                let inset = (box_px - glyph_px) / 2.;
+                Rc::new(move |trigger| {
+                    let (task, snap, on) = (task.clone(), snap.clone(), on.clone());
+                    let trigger = div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .p(inset)
+                        .child(trigger);
+                    div()
+                        .flex()
+                        .m(-inset)
+                        .child(
+                            DropdownMenu::new(menu_id.clone(), trigger, move |_, _| {
+                                crate::pickers::status_menu(&task, &snap, &on).width(sp(56.))
+                            })
+                            .toggle_on(request.clone()),
+                        )
+                        .into_any_element()
+                })
+            }
+            Picker::Due => Rc::new(move |trigger| {
+                let (task, clock, on) = (task.clone(), clock.clone(), on.clone());
+                Popover::new(ElementId::Name(menu_id.clone()), trigger)
+                    .align(Align::End)
+                    .padding(sp(0.))
+                    .open_on(request.clone())
+                    .content(move |_, cx| crate::date_pickers::due_panel(&task, &clock, &on, cx))
+                    .into_any_element()
+            }),
+            _ => return None,
+        };
+        let slot = if kind == Picker::Status {
+            crate::row::AnchorSlot::Glyph
+        } else {
+            crate::row::AnchorSlot::Date
+        };
+        Some((id.into(), slot, wrap))
+    }
 }
 
 /// A late row's fixes while selected (`LateFixes`): Move · Won't do · Break down, laid over the
