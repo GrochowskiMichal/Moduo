@@ -221,7 +221,7 @@ pub(crate) fn details(f: &RowFacts, id: &str, give_way: bool, cx: &App) -> Optio
                 .flex()
                 .flex_grow(1.)
                 // The agent's dot always keeps its room (`min-w-3`).
-                .min_w(if agent.is_some() { sp(3.) } else { px(0.) })
+                .min_w(if agent.is_some() { sp(3.) } else { px(0.) }) // design-literal: min-w-0 without a mark
                 .items_center()
                 .gap(sp(2.5))
                 .overflow_hidden(),

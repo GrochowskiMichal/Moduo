@@ -281,7 +281,7 @@ impl RenderOnce for Row {
                 .map(|el| match floor {
                     Some((f, own)) => el
                         .flex_grow(1.)
-                        .flex_basis(gpui_kit::px(0.))
+                        .flex_basis(gpui_kit::px(0.)) // design-literal: flex-1 grows from nothing
                         .min_w(gpui_kit::px(f.min(own)))
                         // Label lays out at the nearest device pixel of its width.
                         .max_w(gpui_kit::px((own * scale).round() / scale)),
