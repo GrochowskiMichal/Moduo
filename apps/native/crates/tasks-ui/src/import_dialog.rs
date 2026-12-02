@@ -27,8 +27,11 @@ use moduo_tasks_core::importers::{count_words, plural};
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, SharedString, Window};
-use moduo_ui::primitives::{Button, ButtonVariant, Progress};
+use moduo_ui::gpui::{HighlightStyle, StyledText};
+use moduo_ui::icon::{Icon, IconName, IconSize};
+use moduo_ui::primitives::{dialog_heading, Button, ButtonVariant, Progress};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 /// What the dialog asks its owner for.
@@ -262,6 +265,7 @@ impl TaskImportDialog {
             theme::color(cx, Token::MutedForeground),
             theme::color(cx, Token::Destructive),
         );
+        let hover = theme::color_alpha(cx, Token::Muted, 70.0);
         let me = cx.entity().downgrade();
         let limits = format!(
             "CSV or JSON · up to {} MB · {} tasks at a time",
@@ -279,28 +283,45 @@ impl TaskImportDialog {
             .border_dashed()
             .border_color(theme::color(cx, Token::Border))
             .rounded(theme::px(cx, Token::RadiusLg))
+            .bg(theme::color_alpha(cx, Token::Muted, 40.0))
+            .hover(move |s| s.bg(hover))
+            .cursor_pointer()
+            .text_color(muted)
             .on_click(move |_, w, cx| {
                 me.update(cx, |v, cx| v.say(ImportIntent::PickFile, w, cx))
                     .ok();
             })
+            .child(Icon::new(IconName::FileUp).size(IconSize::Lg))
             .child(
                 div()
                     .text_color(fg)
                     .child("Drop an export file here, or click to choose"),
             )
-            .child(div().text_color(muted).child(limits))
+            .child(small(div(), cx).child(limits))
             .into_any_element()];
         if let Some(e) = error {
             out.push(Self::line("import-error", e, bad));
         }
-        for s in IMPORT_SOURCES {
-            out.push(
-                div()
-                    .text_color(muted)
-                    .child(format!("{} · {}", s.label, s.file))
-                    .into_any_element(),
-            );
-        }
+        // `<ul className="flex flex-col gap-1 text-xs text-muted-foreground">`, the name in fg.
+        out.push(
+            small(div(), cx)
+                .flex()
+                .flex_col()
+                .gap(sp(1.))
+                .text_color(muted)
+                .children(IMPORT_SOURCES.iter().map(|s| {
+                    div().child(
+                        StyledText::new(format!("{} · {}", s.label, s.file)).with_highlights([(
+                            0..s.label.len(),
+                            HighlightStyle {
+                                color: Some(fg),
+                                ..Default::default()
+                            },
+                        )]),
+                    )
+                }))
+                .into_any_element(),
+        );
         if !self.past.is_empty() {
             out.push(
                 div()
@@ -444,10 +465,6 @@ impl TaskImportDialog {
 
 impl Render for TaskImportDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (fg, muted) = (
-            theme::color(cx, Token::Foreground),
-            theme::color(cx, Token::MutedForeground),
-        );
         let description = match &self.step {
             ImportStep::Preview(p) => format!("From {} · {}", source_label(p.plan.source), p.file_name),
             _ => "Bring a project over from Todoist, Trello, Linear, Jira or Asana. The file is read here; nothing is saved until you press Import.".into(),
@@ -458,15 +475,39 @@ impl Render for TaskImportDialog {
             ImportStep::Running { done, total } => self.running(done, total, cx),
             ImportStep::Done { .. } => self.done(cx),
         };
+        // `DialogContent` is gap-4 around the header and the step; each step is its own gap-3
+        // column. The text is the dialog's sm.
         findable(div().id("task-import-dialog").aria_label("Import tasks"))
             .flex()
             .flex_col()
-            .gap(sp(3.))
-            .p(sp(4.))
-            .child(div().text_color(fg).child("Import tasks"))
-            .child(div().text_color(muted).child(description))
-            .children(body)
+            .gap(sp(4.))
+            .children(dialog_heading(
+                Some("Import tasks".into()),
+                Some(description.into()),
+                cx,
+            ))
+            .child(
+                text::font(
+                    div().flex().flex_col().gap(sp(3.)),
+                    Family::Sans,
+                    Token::TextSm,
+                    Token::FontWeightRegular,
+                    cx,
+                )
+                .children(body),
+            )
     }
+}
+
+/// The pick step's xs lines.
+fn small<E: Styled>(el: E, cx: &App) -> E {
+    text::font(
+        el,
+        Family::Sans,
+        Token::TextXs,
+        Token::FontWeightRegular,
+        cx,
+    )
 }
 
 /// "12 tasks, 1 project, 3 skipped".

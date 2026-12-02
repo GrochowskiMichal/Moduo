@@ -99,6 +99,13 @@ impl TaskList {
         ))
     }
 
+    /// The picker is done (a pick landed): its row's slot goes back to the bare glyph or date.
+    pub(crate) fn close_picker(&mut self, cx: &mut Context<Self>) {
+        if self.picker.take().is_some() {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn picker_state(&self) -> Option<(Picker, String, Rc<Cell<bool>>)> {
         self.picker.clone()
     }

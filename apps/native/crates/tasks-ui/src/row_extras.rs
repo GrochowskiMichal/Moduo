@@ -47,7 +47,7 @@ impl crate::list::TaskList {
     /// `DateCell`'s popover); the others open at the row's end (`with_picker`).
     pub(crate) fn picker_anchor(
         &self,
-        cx: &moduo_ui::gpui::App,
+        cx: &moduo_ui::gpui::Context<Self>,
     ) -> Option<(
         SharedString,
         crate::row::AnchorSlot,
@@ -55,7 +55,18 @@ impl crate::list::TaskList {
     )> {
         let (kind, id, request) = self.picker_state()?;
         let (task, snap, on, _) = self.menu_inputs(&id)?;
-        let on = on?;
+        let inner = on?;
+        // A status pick closes the picker for good, or the glyph stays wrapped in its trigger. (The
+        // date panel takes several edits while open: it closes on its own dismiss.)
+        let me = cx.entity().downgrade();
+        let on: crate::edit::OnEdit = if kind == Picker::Status {
+            Rc::new(move |edit, w, cx| {
+                inner(edit, w, cx);
+                me.update(cx, |l, cx| l.close_picker(cx)).ok();
+            })
+        } else {
+            inner
+        };
         let clock = self.clock_ref().clone();
         let menu_id = SharedString::from(format!("task-{id}-picker"));
         let wrap: crate::row::PickerAnchor = match kind {

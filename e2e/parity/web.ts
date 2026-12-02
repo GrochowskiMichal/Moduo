@@ -293,9 +293,16 @@ const SURFACES: Record<string, (page: Page, step: Step) => Promise<Locator>> = {
   templates: async (page) => {
     await page.getByRole("button", { name: "Sidebar options" }).click();
     await page.getByRole("menuitem", { name: "Templates" }).click();
-    // The closing menu hands focus back to its trigger, whose tooltip then shows.
+    // The closing menu hands focus back to its trigger (a moment later), whose tooltip then
+    // shows: let it land, then take it away.
+    await page.waitForTimeout(200);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     return page.getByRole("heading", { name: "Templates" });
+  },
+  "import-tasks": async (page) => {
+    await page.getByRole("button", { name: "Sidebar options" }).click();
+    await page.getByRole("menuitem", { name: "Import tasks…" }).click();
+    return page.getByRole("dialog", { name: "Import tasks" });
   },
   "time-report": async (page) => {
     // A project's report: its panel (the detail pane's Project view) holds the button.
