@@ -595,48 +595,12 @@ impl TaskBoard {
         let ctx = self.card_ctx();
         let me = cx.entity().downgrade();
         let hairline = theme::color(cx, Token::Hairline);
-        // The cards above each lane, down its tallest cell: a lane's cards carry on the drift of
-        // the lanes above (`drift_fix` counts a card by its place in the whole column, NV-20).
-        let mut above = 0usize;
-        let lane_offsets: Vec<usize> = self
-            .lane_list
-            .iter()
-            .map(|lane| {
-                let at = above;
-                let folded = self
-                    .folds
-                    .get(&format!("lane:{by}:{}", lane.key))
-                    .copied()
-                    .unwrap_or(false);
-                if !folded {
-                    let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
-                    above += columns
-                        .iter()
-                        .filter(|c| !self.folded(c))
-                        .map(|c| {
-                            let n = c
-                                .tasks
-                                .iter()
-                                .filter(|t| ids.contains(t.id.as_str()))
-                                .count();
-                            let cell = format!("lane-{}-col-{}", lane.key, c.key);
-                            if self.more.contains(&cell) {
-                                n
-                            } else {
-                                n.min(LANE_CELL_CARDS)
-                            }
-                        })
-                        .max()
-                        .unwrap_or(0);
-                }
-                at
-            })
-            .collect();
+        let lane_offsets = self.lane_offsets(&columns, &by);
         let lanes: Vec<AnyElement> =
             self.lane_list
                 .iter()
-                .zip(lane_offsets)
-                .map(|(lane, offset)| {
+                .map(|lane| {
+                    let offset = lane_offsets.get(&lane.key).copied().unwrap_or(0);
                     let fold_key = format!("lane:{by}:{}", lane.key);
                     let folded = self.folds.get(&fold_key).copied().unwrap_or(false)
                         && !self

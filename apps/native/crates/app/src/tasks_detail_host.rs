@@ -86,7 +86,9 @@ impl Render for DetailHost {
         // The full page shows the details in the centre; the pane shows the place's project
         // instead, as the web's does with nothing selected beside it (NT-55, NV-20).
         if f.opener().page().is_some() {
-            return div().size_full().child(f.project_panel().clone());
+            return div()
+                .size_full()
+                .children(f.detail().read(cx).project_view());
         }
         let detail = f.detail().clone();
         let key = f

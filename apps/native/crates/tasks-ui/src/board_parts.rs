@@ -243,6 +243,37 @@ pub(super) fn card_el(t: &Task, ctx: &CardCtx, cx: &App) -> ItemCard {
 }
 
 impl TaskBoard {
+    /// The cards above each lane, down its tallest cell, by lane key: a lane's cards carry on the
+    /// drift of the lanes above (`drift_fix` counts a card by its place in the column, NV-20).
+    pub(super) fn lane_offsets(&self, columns: &[BoardColumn], by: &str) -> HashMap<String, usize> {
+        let mut above = 0usize;
+        let mut out = HashMap::new();
+        for lane in self.lane_list.iter() {
+            out.insert(lane.key.clone(), above);
+            let key = format!("lane:{by}:{}", lane.key);
+            if self.folds.get(&key).copied().unwrap_or(false) {
+                continue;
+            }
+            let ids: std::collections::HashSet<&str> =
+                lane.tasks.iter().map(|t| t.id.as_str()).collect();
+            let tallest = columns.iter().filter(|c| !self.folded(c)).map(|c| {
+                let n = c
+                    .tasks
+                    .iter()
+                    .filter(|t| ids.contains(t.id.as_str()))
+                    .count();
+                let cell = format!("lane-{}-col-{}", lane.key, c.key);
+                if self.more.contains(&cell) {
+                    n
+                } else {
+                    n.min(super::LANE_CELL_CARDS)
+                }
+            });
+            above += tallest.max().unwrap_or(0);
+        }
+        out
+    }
+
     /// Every listed card's facts, kept per task while its inputs hold (as the List does).
     pub(super) fn build_facts(&mut self, tasks: &[Task]) {
         let s = self.snapshot.clone();
