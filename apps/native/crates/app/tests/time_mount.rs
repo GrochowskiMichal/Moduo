@@ -461,6 +461,7 @@ fn report_totals_match_the_react_fixture(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_report_opens_as_reacts_wide_sheet_on_the_right(cx: &mut TestAppContext) {
     let (h, _, _) = mount(cx, "report-sheet");
+    click(cx, h, "view-export-btn");
     click(cx, h, "view-time-report");
     let (b, v) = cx
         .update_window(h, |_, w, cx| {
