@@ -234,6 +234,8 @@ impl RailView {
             TextField::single_line(SharedString::from(id), window, cx)
                 .variant(FieldVariant::Bare)
                 .focus_ring(false)
+                // `FIELD_TEXT.row`
+                .face(Family::Display, Token::FontWeightMedium)
                 .placeholder(placeholder)
         });
         let sub = cx.subscribe_in(
@@ -701,12 +703,22 @@ impl RailView {
         .gap(sp(2.5))
         .min_w_0()
         .h(theme::px(cx, Token::RowH))
-        // ring-2 ring-ring drawn as the box's edge, so the rail's clip keeps it; the padding
-        // gives the edge's 2 px back (pl-2 / pr-1.5).
-        .pl(sp(1.5))
-        .pr(sp(1.))
-        .border_2()
-        .border_color(theme::color(cx, Token::Ring))
+        // `FIELD_RING`: ring-2 outside the box, an edge (a shadow would fill it).
+        .relative()
+        .pl(sp(2.))
+        .pr(sp(1.5))
+        .child({
+            let out = -moduo_ui::gpui::px(2.); // design-literal: ring-2 sits 2 px outside
+            div()
+                .absolute()
+                .top(out)
+                .left(out)
+                .right(out)
+                .bottom(out)
+                .border_2()
+                .border_color(theme::color(cx, Token::Ring))
+                .rounded(theme::px(cx, Token::RadiusMd) - out)
+        })
         .rounded(theme::px(cx, Token::RadiusMd))
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(

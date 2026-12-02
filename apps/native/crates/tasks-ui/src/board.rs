@@ -595,10 +595,12 @@ impl TaskBoard {
         let ctx = self.card_ctx();
         let me = cx.entity().downgrade();
         let hairline = theme::color(cx, Token::Hairline);
+        let lane_offsets = self.lane_offsets(&columns, &by);
         let lanes: Vec<AnyElement> = self
             .lane_list
             .iter()
             .map(|lane| {
+                let offset = lane_offsets.get(&lane.key).copied().unwrap_or(0);
                 let fold_key = format!("lane:{by}:{}", lane.key);
                 let folded = self.folds.get(&fold_key).copied().unwrap_or(false)
                     && !self
@@ -709,7 +711,7 @@ impl TaskBoard {
                             .gap(sp(1.5))
                             .p(sp(1.))
                             .rounded(theme::px(cx, Token::RadiusMd))
-                            .children(drawn.iter().enumerate().map(|(i, t)| {
+                            .children(drawn.iter().zip(offset..).map(|(t, i)| {
                                 self.built.set(self.built.get() + 1);
                                 Self::card_slot(
                                     t,

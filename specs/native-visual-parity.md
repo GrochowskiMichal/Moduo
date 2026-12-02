@@ -96,7 +96,8 @@ Mike's calls (2026-11-30): the top bar shows every module tab, the unported ones
 | NV-16 | Menus, pickers, popovers | row menu, filter, display, pickers | AC13 | NV-10, NV-11 |
 | NV-17 | Dialogs and sheets | templates, import, time report, confirms, welcome | AC13 | NV-16 |
 | NV-18 | Full page and states | full page, empty, loading, error | AC14 | NV-12 |
-| NV-19 | Look sweep | all densities × radii × shades × accents; decision entry | AC15 | NV-6 … NV-18 |
+| NV-20 | Parity close-out | fractional text placement and wrap, full-page count and panel, All without Inbox, lane drift, inline project field, loading scene, list header | AC5–AC14 | NV-6 … NV-18 |
+| NV-19 | Look sweep | all densities × radii × shades × accents; decision entry | AC15 | NV-6 … NV-18, NV-20 |
 
 AC16 belongs to every block.
 
@@ -251,6 +252,15 @@ AC16 belongs to every block.
 - **Acceptance criteria:** AC14.
 - **Tests:** `--scene full-page`, `empty-project` and a loading scene pass.
 - **Start here:** `crates/tasks-ui/src/full_page.rs`, `states.rs`.
+
+### NV-20 · Parity close-out
+
+- **Goal:** Every scene's own regions pass before the look sweep: the leftovers the surface blocks reported.
+- **Acceptance criteria:** AC5–AC14 (the regions each scene names).
+- **Scope:** (1) text placement: GPUI rounds line widths and positions to whole pixels where Chromium keeps fractions; a `moduo-ui` text path places lines at exact fractional positions (like `text::Label` does for width), used by the shared text roles; (2) wrapping uses the same width measure as `Label`, so a word breaks where Chromium breaks it; (3) full page "1 of N" counts every top-level task of the project (folded and done too) and shows the project panel on the right, as the web does; (4) All leaves out Inbox tasks like the web (rule in `tasks-core` selectors); (5) board lane cards apply NV-13's drift fix; (6) the inline new-project field draws its ring outside the box with display-medium text like React's `NameInput`; (7) a `hold` scene step (web: delay the Tasks reads; native: `MODUO_SCENE` holds before data lands) and a `loading` scene whose skeleton matches; (8) the list header's 1 px.
+- **Tests:** a selector test for All without Inbox; a full-page count test; `bun run parity` (full) with every scene's own regions inside the budget, table in the PR.
+- **Start here:** `crates/ui/src/text.rs`, `crates/tasks-core/src/selectors*`, `crates/tasks-ui/src/full_page.rs`, `board*.rs`, `states.rs`, `scripts/parity/scenes.ts`, both players.
+- **Traps:** never ceil a text width in the layout pass; measure once, place many. A fix that helps one scene and moves the calibration floor belongs in the primitive, then re-run `--calibrate`.
 
 ### NV-19 · Look sweep
 

@@ -249,7 +249,8 @@ pub fn open_page(frame: &Entity<TasksFrame>, id: String, window: &mut Window, cx
             crate::tasks_places::place_title(&f.selection(), &f.place(), &snap),
         )
     };
-    let order = list.read(cx).order();
+    // Every top-level task the place lists, a folded group's too (`pageOrder`, NV-20).
+    let order = list.read(cx).page_order();
     let weak = frame.downgrade();
     detail.update(cx, |d, cx| d.set_page(true, cx));
     let page = cx.new(|cx| {
@@ -333,7 +334,7 @@ pub(crate) fn sync_page(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
     let Some(page) = f.opener.page.clone() else {
         return;
     };
-    let order = f.list().read(cx).order();
+    let order = f.list().read(cx).page_order();
     let cursor = f.cursor().map(str::to_string);
     page.update(cx, |p, cx| {
         p.set_order(order, cx);

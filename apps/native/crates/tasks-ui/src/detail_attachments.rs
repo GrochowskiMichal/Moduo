@@ -52,8 +52,11 @@ fn tile(id: String, label: String, cx: &App) -> moduo_ui::gpui::Stateful<moduo_u
         .flex_none()
         .overflow_hidden()
         .rounded(theme::px(cx, Token::RadiusMd))
-        .border_1()
-        .border_color(theme::color(cx, Token::Hairline))
+        // `ring-1 ring-inset ring-hairline` (TILE): drawn inside the box, taking no room.
+        .shadow(vec![moduo_ui::style::inset_ring(theme::color(
+            cx,
+            Token::Hairline,
+        ))])
 }
 
 /// The strip, or nothing when the task has no files.

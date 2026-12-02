@@ -63,6 +63,8 @@ pub struct TextField {
     pending_placeholder: Option<SharedString>,
     /// The bare variant's focus ring; off inside a command list, whose row is the focus.
     ring: bool,
+    /// The face and weight of its text (`font-sans` regular unless it stands in for a label).
+    face: (Family, Token),
     _subscriptions: Vec<Subscription>,
 }
 
@@ -104,6 +106,7 @@ impl TextField {
             disabled: false,
             pending_placeholder: None,
             ring: true,
+            face: (Family::Sans, Token::FontWeightRegular),
             _subscriptions: vec![subscription],
         }
     }
@@ -122,6 +125,13 @@ impl TextField {
     /// Off: no focus ring (the field heads a command list, whose highlighted row shows focus).
     pub fn focus_ring(mut self, on: bool) -> Self {
         self.ring = on;
+        self
+    }
+
+    /// Its text in another face and weight: a field standing in for a label's text (a rail row's
+    /// `font-display font-medium`, `NavRowInput`).
+    pub fn face(mut self, family: Family, weight: Token) -> Self {
+        self.face = (family, weight);
         self
     }
 
@@ -352,13 +362,7 @@ impl Render for TextField {
                 .py(sp(2.))
                 .child(Textarea::new(state).appearance(false).w_full()),
         };
-        text::font(
-            shell,
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-            cx,
-        )
+        text::font(shell, self.face.0, Token::TextBase, self.face.1, cx)
     }
 }
 

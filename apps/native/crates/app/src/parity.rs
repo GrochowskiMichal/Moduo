@@ -115,6 +115,8 @@ pub enum Step {
         region: String,
         to: String,
     },
+    /// Holds the scene mid-load: the store's data never lands (NV-20, the loading scene).
+    Hold,
 }
 
 /// The scene list: `MODUO_SCENES`, else the repository's.
@@ -272,7 +274,7 @@ impl Capture {
             return self.fail(format!("the store failed: {e}"));
         }
         // The open task's thread and the people who wrote it are read too (NV-12).
-        let ready = settled(frame.read(cx)) && thread_ready(frame, cx);
+        let ready = holds(cx) || (settled(frame.read(cx)) && thread_ready(frame, cx));
         match self.phase {
             Phase::Done => Tick::Done,
             Phase::Store if !ready => {
@@ -530,6 +532,12 @@ pub fn play(
                 }
             }
         }
+        // Set at start (`HoldLoad`): the frame never takes the store's data. The web's held page
+        // opens the Inbox (its path): so does this one.
+        Step::Hold => {
+            frame.update(cx, |f, cx| f.pick("inbox", cx));
+            Ok(true)
+        }
         Step::Hover { target } => Ok((need()?.hover)(window, target, cx)),
         Step::Scroll { region, to } => {
             // The thread must be in before the pane is scrolled to it.
@@ -556,6 +564,17 @@ pub struct ParityRun {
 }
 
 impl Global for ParityRun {}
+
+/// A scene that starts with `"hold"`: the Tasks frame keeps its first, empty snapshot, so the
+/// picture is the loading state (the web player holds the Tasks reads the same way).
+pub struct HoldLoad;
+
+impl Global for HoldLoad {}
+
+/// Whether the Tasks frame must leave the store's data out (a loading scene).
+pub fn holds(cx: &App) -> bool {
+    cx.has_global::<HoldLoad>()
+}
 
 /// Whether this run is a parity capture.
 pub fn active(cx: &App) -> bool {
@@ -610,6 +629,9 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
     let appearance = prefs.to_appearance().prefers_reduced_motion(true);
     moduo_ui::theme::set_appearance(cx, appearance);
     tracing::info!(scene = %scene.id, dir = %dir.display(), "parity: capturing");
+    if scene.native.steps.first() == Some(&Step::Hold) {
+        cx.set_global(HoldLoad);
+    }
     cx.set_global(ParityRun { scene, dir });
     Ok(())
 }

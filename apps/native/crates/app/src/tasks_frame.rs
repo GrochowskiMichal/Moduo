@@ -518,6 +518,9 @@ impl TasksFrame {
 
     /// A new snapshot from the store.
     pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        if crate::parity::holds(cx) {
+            return;
+        }
         if !snapshot.workspace_id.is_empty() && snapshot.workspace_id != self.workspace {
             return;
         }

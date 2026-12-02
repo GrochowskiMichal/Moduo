@@ -16,6 +16,8 @@
 //   hover   { target }: the pointer over one element (otherwise none is)
 //   module  { module }: a top-bar module tab
 //   scroll  { region, to }: scroll a region to a named part
+//   hold    {} first: the scene stays mid-load (web: the Tasks reads never answer; native:
+//           the Tasks frame never takes the store's data), so the picture is the loading state
 // Names (projects, views, handles) are the seed's (scripts/parity/seed.ts); a
 // web path names them as {project:<name>}, {view:<name>} and {task:<handle>}.
 
@@ -38,6 +40,7 @@ export const STEP_KINDS = [
   "hover",
   "module",
   "scroll",
+  "hold",
 ] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 

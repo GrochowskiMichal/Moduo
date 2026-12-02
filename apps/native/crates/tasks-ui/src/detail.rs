@@ -240,6 +240,11 @@ impl TaskDetail {
         })
     }
 
+    /// The place's project panel, shown when no task is (and beside the full page, NV-20).
+    pub fn project_view(&self) -> Option<moduo_ui::gpui::AnyView> {
+        self.project_view.clone()
+    }
+
     /// Draw as the full page (NV-18) or as the right pane.
     pub fn set_page(&mut self, page: bool, cx: &mut Context<Self>) {
         if page != self.page {
@@ -359,7 +364,8 @@ fn value_text(
         },
     ))
     .children(lead)
-    .child(shown)
+    // Exact advances (GPUI's own text rounds the width up a pixel, pushing "Add time" along).
+    .child(moduo_ui::text::TrackedText::new(shown, 0.))
     .into_any_element()
 }
 
