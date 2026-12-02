@@ -98,6 +98,9 @@ pub struct FactsInput {
     pub source: Option<String>,
     pub assignee: Option<(String, String)>,
     pub inbox: bool,
+    /// What the date column says in this view, when the view words it its own way (Upcoming's
+    /// "due 5:00 PM", "missed 2:00 PM"; `RowFacts.when`). None: the List's own date.
+    pub when: Option<String>,
 }
 
 pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
@@ -119,7 +122,12 @@ pub fn row_facts(task: &Task, input: &FactsInput, clock: &Clock) -> RowFacts {
         done: task.category().is_closed(),
         handle: handle_label(input.task_key.as_deref(), task.number),
         project: input.project.clone(),
-        date: row_date(task, clock),
+        date: row_date(task, clock).map(|mut d| {
+            if let Some(w) = &input.when {
+                d.label = w.clone();
+            }
+            d
+        }),
         progress: input.progress.filter(|(_, total)| *total > 0),
         comments: input.comments,
         attachments: input.attachments,

@@ -76,7 +76,7 @@ fn plain(text: &str) -> String {
 /// The lines as blocks (`entity-text-editor.tsx` THEME, `description-prose.css`): paragraphs 8 px
 /// apart, a list's items 2 px apart with a subtle dot or number in their gutter, code on the muted
 /// fill; each findable by its kind.
-fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
+pub(crate) fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
     use crate::rich_text::{blocks, code_block, Block, Counters};
     let subtle = theme::color(cx, Token::SubtleForeground);
     let mut n = Counters::default();

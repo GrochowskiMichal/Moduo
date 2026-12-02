@@ -182,6 +182,8 @@ pub fn inline_row(row: Div, pieces: &[Inline], prefix: &str, n: &mut Counters, c
                     )
                     .flex()
                     .flex_wrap()
+                    // `link: "text-primary underline underline-offset-2"` (MARKDOWN_THEME).
+                    .text_color(theme::color(cx, Token::Primary))
                     .underline()
                     .children(
                         label

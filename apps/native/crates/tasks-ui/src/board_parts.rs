@@ -300,6 +300,7 @@ impl TaskBoard {
                     .as_ref()
                     .map(|id| (id.clone(), self.people.get(id).cloned().unwrap_or_default())),
                 inbox: is_inbox,
+                when: None,
             };
             let facts = match self.kept.remove(&task.id) {
                 Some((k, i, f)) if k == *task && i == input => (k, i, f),

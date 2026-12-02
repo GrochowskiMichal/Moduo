@@ -64,7 +64,11 @@ fn task(id: &str, bucket: &str) -> Task {
 fn sub(id: &str, done: bool) -> Task {
     Task {
         parent_id: Some("t0".into()),
-        status: if done { TaskStatus::Done } else { TaskStatus::Todo },
+        status: if done {
+            TaskStatus::Done
+        } else {
+            TaskStatus::Todo
+        },
         status_category: Some(if done {
             TaskStatusCategory::Done
         } else {
@@ -154,7 +158,8 @@ fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> Option<String
     let id = gpui::SharedString::from(id.to_string());
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        w.try_find(id).and_then(|n| n.label().map(|s| s.to_string()))
+        w.try_find(id)
+            .and_then(|n| n.label().map(|s| s.to_string()))
     })
     .unwrap()
 }
@@ -205,7 +210,10 @@ fn the_now_card_is_a_max_2xl_column_with_its_quiet_line_and_start(cx: &mut TestA
     let sm = token_px(cx, Token::CtrlHSm);
     assert_eq!(bounds(cx, h, "focus-now-meta").size.height, sm);
     assert_eq!(bounds(cx, h, "focus-start").size.height, sm);
-    assert_eq!(label(cx, h, "focus-start").as_deref(), Some("Start · Per task"));
+    assert_eq!(
+        label(cx, h, "focus-start").as_deref(),
+        Some("Start · Per task")
+    );
     assert_eq!(
         label(cx, h, "focus-now").as_deref(),
         Some("Redesign the pricing page")
@@ -227,7 +235,10 @@ fn the_description_folds_at_nine_rem_with_show_more(cx: &mut TestAppContext) {
 #[gpui::test]
 fn subtasks_read_done_of_all_over_row_high_rows(cx: &mut TestAppContext) {
     let h = mount(cx);
-    assert_eq!(label(cx, h, "focus-subtasks").as_deref(), Some("Subtasks 1/3"));
+    assert_eq!(
+        label(cx, h, "focus-subtasks").as_deref(),
+        Some("Subtasks 1/3")
+    );
     let row = token_px(cx, Token::RowH);
     for id in ["s1", "s2", "s3"] {
         assert_eq!(
@@ -252,15 +263,15 @@ fn done_skip_and_hand_off_are_small_buttons_with_their_keys(cx: &mut TestAppCont
 #[gpui::test]
 fn up_next_is_numbered_rows_with_a_line_where_the_project_changes(cx: &mut TestAppContext) {
     let h = mount(cx);
-    assert_eq!(label(cx, h, "focus-up-next").as_deref(), Some("Up next · 2"));
+    assert_eq!(
+        label(cx, h, "focus-up-next").as_deref(),
+        Some("Up next · 2")
+    );
     let row = token_px(cx, Token::RowH);
     assert_eq!(bounds(cx, h, "focus-next-t1").size.height, row);
     assert_eq!(label(cx, h, "focus-next-t1-number").as_deref(), Some("1"));
     assert_eq!(label(cx, h, "focus-next-t2-number").as_deref(), Some("2"));
-    assert_eq!(
-        label(cx, h, "focus-divider-b1").as_deref(),
-        Some("Website")
-    );
+    assert_eq!(label(cx, h, "focus-divider-b1").as_deref(), Some("Website"));
     assert_eq!(
         label(cx, h, "focus-divider-b2").as_deref(),
         Some("Mobile app")

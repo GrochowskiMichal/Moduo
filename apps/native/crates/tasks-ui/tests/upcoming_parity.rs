@@ -128,7 +128,8 @@ fn label(cx: &mut TestAppContext, h: AnyWindowHandle, id: &str) -> Option<String
     let id = gpui::SharedString::from(id.to_string());
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        w.try_find(id).and_then(|n| n.label().map(|s| s.to_string()))
+        w.try_find(id)
+            .and_then(|n| n.label().map(|s| s.to_string()))
     })
     .unwrap()
 }
@@ -178,9 +179,7 @@ fn a_row_says_upcomings_words_for_its_date(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn subtasks_nest_only_among_upcomings_rows_and_the_title_counts_the_rows(
-    cx: &mut TestAppContext,
-) {
+fn subtasks_nest_only_among_upcomings_rows_and_the_title_counts_the_rows(cx: &mut TestAppContext) {
     let h = mount(cx);
     // The undated subtask isn't Upcoming's: no chevron on its parent, and not counted.
     assert!(!shown(cx, h, "parent-expand"));

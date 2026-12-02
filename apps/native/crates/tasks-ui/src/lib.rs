@@ -20,6 +20,7 @@ pub mod edit;
 pub mod export_menu;
 pub mod facts;
 pub mod feed;
+mod focus_card;
 pub mod focus_hand_off;
 pub mod focus_view;
 pub mod full_page;

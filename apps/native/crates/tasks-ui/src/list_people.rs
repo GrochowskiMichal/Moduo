@@ -143,6 +143,8 @@ impl TaskList {
             statuses: self.statuses.clone(),
             hues: Rc::new(hues),
             can_edit: self.can_edit,
+            subs: Rc::new(self.group_subs.clone()),
+            upcoming: self.place == "upcoming",
         }
     }
 

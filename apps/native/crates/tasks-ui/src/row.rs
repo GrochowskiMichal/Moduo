@@ -268,9 +268,8 @@ pub fn task_row(
             cx,
         ));
     }
-    // The project's words, and a late row's fixes laid over them (an anchor alone without them).
+    // The project's words.
     let mut anchor = div().relative().flex_none().h(sp(5.)).flex().items_center();
-    let has_fixes = fixes.is_some();
     if let Some(project) = &f.project {
         let mark: AnyElement = if f.inbox {
             Icon::new(IconName::Inbox)
@@ -295,11 +294,35 @@ pub fn task_row(
             cx,
         ));
     }
-    if f.project.is_some() || has_fixes {
-        row = row.inline(anchor.children(fixes));
+    if f.project.is_some() {
+        row = row.inline(anchor);
     }
-    if let Some(d) = details(f, &id, cx) {
-        row = row.meta(d);
+    // A late row's fixes sit at the title cell's end, beside the details (React's `fixesOver`:
+    // `end-full me-2.5` with details, `end-0` without), on the row's own surface.
+    let d = details(f, &id, cx);
+    match fixes {
+        Some(fx) => {
+            let over = div().absolute().top_0().bottom_0().flex().child(fx);
+            let over = if d.is_some() {
+                over.right(moduo_ui::gpui::relative(1.)).mr(sp(2.5))
+            } else {
+                over.right_0()
+            };
+            row = row.meta(
+                div()
+                    .relative()
+                    .min_h(sp(5.))
+                    .flex()
+                    .items_center()
+                    .children(d)
+                    .child(over),
+            );
+        }
+        None => {
+            if let Some(d) = d {
+                row = row.meta(d);
+            }
+        }
     }
     if cols.priority {
         row = row.column(
@@ -327,7 +350,10 @@ pub fn task_row(
                 .when(d.kind == DateKind::Scheduled, |el| {
                     el.child(Icon::new(IconName::Clock).size(IconSize::Xs))
                 })
-                .child(text::tabular(div()).child(text::Label::new(d.label.clone())))
+                .child(
+                    text::tabular(named(format!("{}-when", f.id), d.label.clone()))
+                        .child(text::Label::new(d.label.clone())),
+                )
         });
         row = row.column(
             div()

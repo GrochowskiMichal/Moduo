@@ -81,7 +81,7 @@ pub use feed::{ComposerVariant, FeedCard, FeedComposer, FeedEvent, FeedItem};
 pub use filter_bar::{FilterBar, FilterButton};
 pub use icon_button::{IconButton, IconButtonSize};
 pub use item_card::ItemCard;
-pub use kbd::Kbd;
+pub use kbd::{Kbd, KbdTone};
 pub use label::Label;
 pub use list::{
     chevron_turn, row_surface, DragOverlaySurface, GroupHeader, InsertionEdge, InsertionLine,

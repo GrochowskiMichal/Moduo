@@ -79,6 +79,9 @@ pub struct Button {
     quiet: bool,
     on_click: Option<OnPress>,
     roving: Option<super::Roving>,
+    trailing: Option<IconName>,
+    name: Option<SharedString>,
+    key: Option<(SharedString, SharedString)>,
 }
 
 impl Button {
@@ -101,7 +104,29 @@ impl Button {
             quiet: false,
             on_click: None,
             roving: None,
+            trailing: None,
+            name: None,
+            key: None,
         }
+    }
+
+    /// A key hint inside the button, bare (on the primary fill, in its text colour), findable by
+    /// `id` (`<Button>Done <Kbd className="bg-transparent …">⏎</Kbd></Button>`).
+    pub fn key(mut self, id: impl Into<SharedString>, keys: impl Into<SharedString>) -> Self {
+        self.key = Some((id.into(), keys.into()));
+        self
+    }
+
+    /// A small icon after the label (a menu trigger's chevron, `size-icon-xs`).
+    pub fn trailing(mut self, icon: IconName) -> Self {
+        self.trailing = Some(icon);
+        self
+    }
+
+    /// The accessible name, when it says more than the label ("Move all 4 earlier tasks").
+    pub fn name(mut self, name: impl Into<SharedString>) -> Self {
+        self.name = Some(name.into());
+        self
     }
 
     /// A square icon button; `label` is its accessible name.
@@ -294,9 +319,10 @@ impl RenderOnce for Button {
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))
             // Named by its label (an icon alone is read by it too).
             .when_some(
-                match (&self.label, &self.count) {
-                    (Some(l), Some(c)) => Some(SharedString::from(format!("{l} {c}"))),
-                    (l, _) => l.clone(),
+                match (&self.name, &self.label, &self.count) {
+                    (Some(n), _, _) => Some(n.clone()),
+                    (None, Some(l), Some(c)) => Some(SharedString::from(format!("{l} {c}"))),
+                    (None, l, _) => l.clone(),
                 },
                 |el, name| match &self.hint {
                     Some(h) => el.aria_label(SharedString::from(format!("{name} ({h})"))),
@@ -350,6 +376,15 @@ impl RenderOnce for Button {
                         .child(c)
                 }))
                 .children(self.kbd.clone().map(super::kbd::Kbd::new))
+                .children(self.trailing.map(|i| Icon::new(i).size(IconSize::Xs)))
+                .children(self.key.clone().map(|(id, keys)| {
+                    let tone = if self.variant == ButtonVariant::Default {
+                        super::kbd::KbdTone::OnPrimary
+                    } else {
+                        super::kbd::KbdTone::Bare
+                    };
+                    super::kbd::Kbd::new(keys).tone(tone).id(id)
+                }))
         } else if self.icon.is_some() || label.is_none() {
             el.child(spinner(icon_size, fg, cx)).children(label)
         } else {
