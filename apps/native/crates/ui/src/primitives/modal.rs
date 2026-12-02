@@ -70,7 +70,8 @@ enum Kind {
         destructive: bool,
         on_action: Option<Answer>,
     },
-    Sheet(SheetSide),
+    /// The side, and the token its width (left, right) comes from.
+    Sheet(SheetSide, Token),
 }
 
 /// A dialog: a title, an optional description, your content, and a close button.
@@ -180,16 +181,24 @@ impl AlertDialog {
 pub struct Sheet {
     id: SharedString,
     side: SheetSide,
+    width: Token,
     title: Option<SharedString>,
     description: Option<SharedString>,
     content: Option<Content>,
 }
 
 impl Sheet {
+    /// A left or right sheet's width (`--sheet-w` by default; the time report's is `--sheet-w-lg`).
+    pub fn width(mut self, width: Token) -> Self {
+        self.width = width;
+        self
+    }
+
     pub fn new(id: impl Into<SharedString>, side: SheetSide) -> Self {
         Self {
             id: id.into(),
             side,
+            width: Token::SheetW,
             title: None,
             description: None,
             content: None,
@@ -386,7 +395,7 @@ pub fn open_alert(window: &mut Window, cx: &mut App, alert: AlertDialog) -> Moda
 pub fn open_sheet(window: &mut Window, cx: &mut App, sheet: Sheet) -> ModalHandle {
     push(
         sheet.id,
-        Kind::Sheet(sheet.side),
+        Kind::Sheet(sheet.side, sheet.width),
         sheet.title,
         sheet.description,
         sheet.content,
@@ -525,9 +534,16 @@ fn surface(
             outside_handle.close(window, cx);
         });
 
+    let is_sheet = matches!(p.kind, Kind::Sheet(..));
     let esc = handle.clone();
+    // A sheet's frame keeps its id and its place while the panel slides in inside it.
+    let body_id = if is_sheet {
+        ElementId::Name(format!("{}-slide", p.id).into())
+    } else {
+        ElementId::Name(p.id.clone())
+    };
     let mut body = div()
-        .id(ElementId::Name(p.id.clone()))
+        .id(body_id)
         .test_support()
         .role(if closable_outside {
             Role::Dialog
@@ -541,7 +557,8 @@ fn surface(
         .flex()
         .flex_col()
         .gap(sp(4.))
-        .p(sp(6.))
+        // sheet.tsx: the content is bare (SheetHeader pads itself); dialog.tsx pads p-6.
+        .when(!is_sheet, |el| el.p(sp(6.)))
         .bg(theme::color(cx, Token::Card))
         .text_color(theme::color(cx, Token::CardForeground))
         .border_color(theme::color(cx, Token::Border))
@@ -551,7 +568,15 @@ fn surface(
                 esc.close(window, cx);
             }
         })
-        .children(heading(p.title.clone(), p.description.clone(), cx));
+        .children(
+            heading(p.title.clone(), p.description.clone(), cx).map(|h| {
+                if is_sheet {
+                    div().p(sp(4.)).child(h).into_any_element()
+                } else {
+                    h
+                }
+            }),
+        );
     if let Some(content) = &p.content {
         body = body.child(content(&handle, window, cx));
     }
@@ -621,25 +646,28 @@ fn surface(
         .backdrop(scrim);
     let anim_id = ElementId::Name(format!("{}-enter", p.id).into());
     match p.kind {
-        Kind::Sheet(side) => {
+        Kind::Sheet(side, width) => {
+            let w = theme::px(cx, width);
             let e = sheet_entrance(side, cx);
             let edge = theme::color(cx, Token::Border);
             let body = body
                 .bg(theme::color(cx, Token::Card))
                 .shadow(style::shadow(cx, Token::ShadowLg));
             let body = match side {
-                SheetSide::Right => body.h_full().w(sp(96.)).border_l_1(),
-                SheetSide::Left => body.h_full().w(sp(96.)).border_r_1(),
+                SheetSide::Right => body.h_full().w(w).border_l_1(),
+                SheetSide::Left => body.h_full().w(w).border_r_1(),
                 SheetSide::Top => body.w_full().border_b_1(),
                 SheetSide::Bottom => body.w_full().border_t_1(),
             }
             .border_color(edge);
             let shift = if matches!(side, SheetSide::Left | SheetSide::Right) {
-                sp(96.)
+                w
             } else {
                 sp(24.)
             };
-            let (dur, from) = if e.from.is_some() {
+            // Test hands press a sheet the frame it opens, so test builds (and parity captures,
+            // which run with motion reduced anyway) only fade it in.
+            let (dur, from) = if e.from.is_some() && !cfg!(feature = "test-support") {
                 (e.movement, e.from)
             } else {
                 (e.fade, None)
@@ -657,7 +685,16 @@ fn surface(
                             None => el,
                         }
                     });
-            let kit = kit.popup(body);
+            let frame = div()
+                .id(ElementId::Name(p.id.clone()))
+                .test_support()
+                .flex()
+                .flex_none();
+            let frame = match side {
+                SheetSide::Left | SheetSide::Right => frame.h_full().w(w),
+                SheetSide::Top | SheetSide::Bottom => frame.w_full(),
+            };
+            let kit = kit.popup(frame.child(body));
             match side {
                 SheetSide::Right => kit.items_stretch().justify_end(),
                 SheetSide::Left => kit.items_stretch().justify_start(),
