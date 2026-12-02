@@ -447,6 +447,11 @@ impl TasksFrame {
         self.detail.update(cx, |d, cx| d.set_task(cursor, cx));
     }
 
+    /// The place's project panel (the right pane while the full page is open, NV-20).
+    pub fn project_panel(&self) -> &Entity<moduo_tasks_ui::project_panel::ProjectPanel> {
+        &self.project
+    }
+
     pub fn user(&self) -> &str {
         &self.user
     }
@@ -518,6 +523,9 @@ impl TasksFrame {
 
     /// A new snapshot from the store.
     pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        if crate::parity::holds(cx) {
+            return;
+        }
         if !snapshot.workspace_id.is_empty() && snapshot.workspace_id != self.workspace {
             return;
         }

@@ -461,6 +461,15 @@ impl TaskList {
             .collect()
     }
 
+    /// The full page's walk (`pageOrder`, `use-plan-panel-state.tsx`): every top-level task the
+    /// place lists, in group order, a folded group's too.
+    pub fn page_order(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .flat_map(|g| g.tasks.iter().map(|t| t.id.clone()))
+            .collect()
+    }
+
     pub fn focus_handle(&mut self, cx: &mut App) -> FocusHandle {
         self.focus.get_or_insert_with(|| cx.focus_handle()).clone()
     }
@@ -551,7 +560,10 @@ fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
     let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
-        "all" => data.live_tasks.iter().filter(top).cloned().collect(),
+        "all" => {
+            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            moduo_tasks_core::place::all_scope(&top, inbox)
+        }
         "mine" => {
             let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
             my_tasks_scope(&top, user)

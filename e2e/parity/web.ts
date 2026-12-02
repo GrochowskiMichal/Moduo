@@ -105,15 +105,18 @@ export async function captureScene(
   }, appearance);
   await page.clock.setFixedTime(new Date(file.now));
 
+  // A loading scene: the Tasks reads never answer, so the page stays mid-load.
+  const holding = scene.web.steps[0]?.do === "hold";
+  if (holding) await page.route(TASKS_READS, () => undefined /* held: never answered */);
   await page.goto(resolveWebPath(scene.web.path));
   try {
-    await settle(page);
+    await settle(page, holding);
     for (const step of scene.web.steps) {
       await play(page, step);
-      await settle(page);
+      await settle(page, holding);
     }
     await restPointer(page, scene);
-    await settle(page);
+    await settle(page, holding);
   } catch (error) {
     // What the page held when a step failed: the roles and names to fix the recipe with.
     mkdirSync(WEB_OUT, { recursive: true });
@@ -180,13 +183,20 @@ async function measureRegions(page: Page): Promise<Record<string, Box>> {
 
 type Box = { x: number; y: number; width: number; height: number };
 
-/** Waits until the page is at rest: no skeleton or busy region, fonts in, network quiet. */
-async function settle(page: Page): Promise<void> {
+/** The Tasks store's reads (lib/runtime.web.tasks.ts): a loading scene holds them. */
+const TASKS_READS = /\/rest\/v1\/(tasks|buckets)\?/;
+
+/**
+ * Waits until the page is at rest: no skeleton or busy region, fonts in, network quiet. A held
+ * scene (`holding`) waits for its skeleton instead.
+ */
+async function settle(page: Page, holding = false): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
   await page
-    .waitForLoadState("networkidle", { timeout: 5_000 })
+    .waitForLoadState("networkidle", { timeout: holding ? 2_000 : 5_000 })
     .catch(() => undefined /* a live socket or poll never idles; the checks below still hold */);
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
+  if (!holding)
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -229,6 +239,8 @@ async function play(page: Page, step: Step): Promise<void> {
       await target(page, step.target!).hover();
       return;
     }
+    case "hold":
+      return; // set before the page opened (TASKS_READS)
     default:
       // place, select and module are the web path's job (?place=, ?id=, the route).
       throw new Error(`The web player plays "${step.do}" through web.path, not as a step.`);

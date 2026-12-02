@@ -469,7 +469,12 @@ impl RenderOnce for GroupHeader {
             self.leading
                 .map(|l| div().flex_none().flex().items_center().child(l)),
         )
-        .child(div().min_w_0().truncate().child(self.label.clone()))
+        .child(
+            div()
+                .min_w_0()
+                .flex()
+                .child(text::Label::new(self.label.clone()).truncate()),
+        )
         .children(self.sub.map(|s| {
             small(s.clone(), cx)
                 .id(name(&self.id, "sub"))

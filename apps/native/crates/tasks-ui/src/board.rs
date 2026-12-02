@@ -595,153 +595,194 @@ impl TaskBoard {
         let ctx = self.card_ctx();
         let me = cx.entity().downgrade();
         let hairline = theme::color(cx, Token::Hairline);
-        let lanes: Vec<AnyElement> = self
+        // The cards above each lane, down its tallest cell: a lane's cards carry on the drift of
+        // the lanes above (`drift_fix` counts a card by its place in the whole column, NV-20).
+        let mut above = 0usize;
+        let lane_offsets: Vec<usize> = self
             .lane_list
             .iter()
             .map(|lane| {
-                let fold_key = format!("lane:{by}:{}", lane.key);
-                let folded = self.folds.get(&fold_key).copied().unwrap_or(false)
-                    && !self
-                        .cursor
-                        .as_ref()
-                        .is_some_and(|c| lane.tasks.iter().any(|t| &t.id == c));
-                let mut head = GroupHeader::new(format!("lane-{}", lane.key), lane.label.clone())
-                    .collapsed(folded)
-                    .on_toggle({
-                        let (me, key) = (me.clone(), fold_key.clone());
-                        move |w, cx| {
-                            me.update(cx, |b, cx| b.toggle_lane(key.clone(), w, cx))
-                                .ok();
-                        }
-                    });
-                if !lane.tasks.is_empty() {
-                    head = head.count(lane.tasks.len().to_string());
-                }
-                match parts::mark_el(format!("lane-{}-mark", lane.key), &lane.mark, cx) {
-                    Some(m) => head = head.leading(m),
-                    // Priority's "unset" keeps the mark's place, as the List's group mark does.
-                    None if self.lanes == BoardLanes::Priority => {
-                        head = head.leading(div().size(theme::px(cx, Token::IconSm)))
-                    }
-                    None => {}
-                }
-                let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
-                let cells = (!folded).then(|| {
-                    div()
-                        .flex()
-                        .gap(sp(3.))
-                        .pt(sp(1.))
-                        .pb(sp(2.))
-                        .border_b_1()
-                        .border_color(hairline)
-                        .children(columns.iter().map(|c| {
-                            if self.folded(c) {
-                                return div().flex_none().w(sp(8.)).into_any_element();
-                            }
-                            let cell = format!("lane-{}-col-{}", lane.key, c.key);
-                            let shown: Vec<&Task> = c
+                let at = above;
+                let folded = self
+                    .folds
+                    .get(&format!("lane:{by}:{}", lane.key))
+                    .copied()
+                    .unwrap_or(false);
+                if !folded {
+                    let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
+                    above += columns
+                        .iter()
+                        .filter(|c| !self.folded(c))
+                        .map(|c| {
+                            let n = c
                                 .tasks
                                 .iter()
                                 .filter(|t| ids.contains(t.id.as_str()))
-                                .collect();
-                            let open = self.more.contains(&cell);
-                            let mut drawn: Vec<&Task> = if open || shown.len() <= LANE_CELL_CARDS {
-                                shown.clone()
+                                .count();
+                            let cell = format!("lane-{}-col-{}", lane.key, c.key);
+                            if self.more.contains(&cell) {
+                                n
                             } else {
-                                shown[..LANE_CELL_CARDS].to_vec()
-                            };
-                            if let Some(sel) = shown
-                                .iter()
-                                .find(|t| self.cursor.as_deref() == Some(t.id.as_str()))
-                            {
-                                if !drawn.iter().any(|t| t.id == sel.id) {
-                                    drawn.push(sel);
-                                }
+                                n.min(LANE_CELL_CARDS)
                             }
-                            let rest = shown.len() - drawn.len();
-                            let more = (rest > 0 || open).then(|| {
-                                let (me, key) = (me.clone(), cell.clone());
-                                let words = if open {
-                                    "Show fewer".to_string()
-                                } else {
-                                    format!("+ {rest} more")
-                                };
-                                let hover = theme::color(cx, Token::StateHover);
-                                text::font(
-                                    findable(
-                                        div()
-                                            .id(SharedString::from(format!("{cell}-more")))
-                                            .aria_label(SharedString::from(words.clone())),
-                                    ),
-                                    Family::Sans,
-                                    Token::TextXs,
-                                    Token::FontWeightRegular,
-                                    cx,
-                                )
-                                .self_start()
-                                .px(sp(1.))
-                                .rounded(theme::px(cx, Token::RadiusSm))
-                                .text_color(theme::color(cx, Token::MutedForeground))
-                                .hover(move |s| s.bg(hover))
-                                .on_click(move |_, _, cx| {
-                                    me.update(cx, |b, cx| {
-                                        if !b.more.remove(&key) {
-                                            b.more.insert(key.clone());
-                                        }
-                                        cx.notify();
-                                    })
-                                    .ok();
-                                })
-                                .child(words)
-                            });
-                            findable(
-                                div()
-                                    .id(SharedString::from(cell.clone()))
-                                    .aria_label(SharedString::from(c.label.clone())),
-                            )
-                            .relative()
-                            .child(Self::measure(&self.rects, format!("cell:{cell}")))
-                            .flex_none()
-                            .w(col_w)
-                            .min_h(sp(12.))
-                            .flex()
-                            .flex_col()
-                            .gap(sp(1.5))
-                            .p(sp(1.))
-                            .rounded(theme::px(cx, Token::RadiusMd))
-                            .children(drawn.iter().enumerate().map(|(i, t)| {
-                                self.built.set(self.built.get() + 1);
-                                Self::card_slot(
-                                    t,
-                                    &ctx,
-                                    &me,
-                                    &self.rects,
-                                    moduo_ui::gpui::Pixels::ZERO,
-                                    cx,
-                                )
-                                .mb(parts::drift_fix(i, scale, cx))
-                            }))
-                            .children(more)
-                            .into_any_element()
-                        }))
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .pt(sp(2.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .self_start()
-                            .min_w(sp(60.))
-                            .rounded(theme::px(cx, Token::RadiusMd))
-                            .bg(theme::color(cx, Token::Background))
-                            .child(head),
-                    )
-                    .children(cells)
-                    .into_any_element()
+                        })
+                        .max()
+                        .unwrap_or(0);
+                }
+                at
             })
             .collect();
+        let lanes: Vec<AnyElement> =
+            self.lane_list
+                .iter()
+                .zip(lane_offsets)
+                .map(|(lane, offset)| {
+                    let fold_key = format!("lane:{by}:{}", lane.key);
+                    let folded = self.folds.get(&fold_key).copied().unwrap_or(false)
+                        && !self
+                            .cursor
+                            .as_ref()
+                            .is_some_and(|c| lane.tasks.iter().any(|t| &t.id == c));
+                    let mut head =
+                        GroupHeader::new(format!("lane-{}", lane.key), lane.label.clone())
+                            .collapsed(folded)
+                            .on_toggle({
+                                let (me, key) = (me.clone(), fold_key.clone());
+                                move |w, cx| {
+                                    me.update(cx, |b, cx| b.toggle_lane(key.clone(), w, cx))
+                                        .ok();
+                                }
+                            });
+                    if !lane.tasks.is_empty() {
+                        head = head.count(lane.tasks.len().to_string());
+                    }
+                    match parts::mark_el(format!("lane-{}-mark", lane.key), &lane.mark, cx) {
+                        Some(m) => head = head.leading(m),
+                        // Priority's "unset" keeps the mark's place, as the List's group mark does.
+                        None if self.lanes == BoardLanes::Priority => {
+                            head = head.leading(div().size(theme::px(cx, Token::IconSm)))
+                        }
+                        None => {}
+                    }
+                    let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
+                    let cells =
+                        (!folded).then(|| {
+                            div()
+                                .flex()
+                                .gap(sp(3.))
+                                .pt(sp(1.))
+                                .pb(sp(2.))
+                                .border_b_1()
+                                .border_color(hairline)
+                                .children(columns.iter().map(|c| {
+                                    if self.folded(c) {
+                                        return div().flex_none().w(sp(8.)).into_any_element();
+                                    }
+                                    let cell = format!("lane-{}-col-{}", lane.key, c.key);
+                                    let shown: Vec<&Task> = c
+                                        .tasks
+                                        .iter()
+                                        .filter(|t| ids.contains(t.id.as_str()))
+                                        .collect();
+                                    let open = self.more.contains(&cell);
+                                    let mut drawn: Vec<&Task> =
+                                        if open || shown.len() <= LANE_CELL_CARDS {
+                                            shown.clone()
+                                        } else {
+                                            shown[..LANE_CELL_CARDS].to_vec()
+                                        };
+                                    if let Some(sel) = shown
+                                        .iter()
+                                        .find(|t| self.cursor.as_deref() == Some(t.id.as_str()))
+                                    {
+                                        if !drawn.iter().any(|t| t.id == sel.id) {
+                                            drawn.push(sel);
+                                        }
+                                    }
+                                    let rest = shown.len() - drawn.len();
+                                    let more = (rest > 0 || open).then(|| {
+                                        let (me, key) = (me.clone(), cell.clone());
+                                        let words = if open {
+                                            "Show fewer".to_string()
+                                        } else {
+                                            format!("+ {rest} more")
+                                        };
+                                        let hover = theme::color(cx, Token::StateHover);
+                                        text::font(
+                                            findable(
+                                                div()
+                                                    .id(SharedString::from(format!("{cell}-more")))
+                                                    .aria_label(SharedString::from(words.clone())),
+                                            ),
+                                            Family::Sans,
+                                            Token::TextXs,
+                                            Token::FontWeightRegular,
+                                            cx,
+                                        )
+                                        .self_start()
+                                        .px(sp(1.))
+                                        .rounded(theme::px(cx, Token::RadiusSm))
+                                        .text_color(theme::color(cx, Token::MutedForeground))
+                                        .hover(move |s| s.bg(hover))
+                                        .on_click(move |_, _, cx| {
+                                            me.update(cx, |b, cx| {
+                                                if !b.more.remove(&key) {
+                                                    b.more.insert(key.clone());
+                                                }
+                                                cx.notify();
+                                            })
+                                            .ok();
+                                        })
+                                        .child(words)
+                                    });
+                                    findable(
+                                        div()
+                                            .id(SharedString::from(cell.clone()))
+                                            .aria_label(SharedString::from(c.label.clone())),
+                                    )
+                                    .relative()
+                                    .child(Self::measure(&self.rects, format!("cell:{cell}")))
+                                    .flex_none()
+                                    .w(col_w)
+                                    .min_h(sp(12.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(sp(1.5))
+                                    .p(sp(1.))
+                                    .rounded(theme::px(cx, Token::RadiusMd))
+                                    .children(drawn.iter().enumerate().map(|(i, t)| {
+                                        self.built.set(self.built.get() + 1);
+                                        Self::card_slot(
+                                            t,
+                                            &ctx,
+                                            &me,
+                                            &self.rects,
+                                            moduo_ui::gpui::Pixels::ZERO,
+                                            cx,
+                                        )
+                                        .mb(parts::drift_fix(offset + i, scale, cx))
+                                    }))
+                                    .children(more)
+                                    .into_any_element()
+                                }))
+                        });
+                    div()
+                        .flex()
+                        .flex_col()
+                        .pt(sp(2.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .self_start()
+                                .min_w(sp(60.))
+                                .rounded(theme::px(cx, Token::RadiusMd))
+                                .bg(theme::color(cx, Token::Background))
+                                .child(head),
+                        )
+                        .children(cells)
+                        .into_any_element()
+                })
+                .collect();
         div()
             .id("board-lanes")
             .size_full()

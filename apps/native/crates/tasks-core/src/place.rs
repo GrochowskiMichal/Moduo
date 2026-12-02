@@ -247,6 +247,15 @@ pub fn my_tasks_scope(tasks: &[Task], user_id: Option<&str>) -> Vec<Task> {
         .collect()
 }
 
+/// All: every project's tasks but the Inbox's (`allView`, `my-tasks.ts`).
+pub fn all_scope(tasks: &[Task], inbox_id: Option<&str>) -> Vec<Task> {
+    tasks
+        .iter()
+        .filter(|t| Some(t.bucket_id.as_str()) != inbox_id)
+        .cloned()
+        .collect()
+}
+
 /// Open (To do / In progress) tasks: a rail row's count.
 pub fn open_count(tasks: &[Task]) -> usize {
     tasks.iter().filter(|t| t.category().is_open()).count()

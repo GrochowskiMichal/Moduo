@@ -94,7 +94,7 @@ fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &
         .gap(sp(0.5))
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(Icon::new(icon).size(IconSize::Xs))
-        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v).exact())))
+        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v))))
         .into_any_element()
 }
 
@@ -297,7 +297,7 @@ pub fn task_row(
     }
     if let Some(source) = &f.source {
         row = row.inline(quiet(
-            named(format!("{id}-source"), source.clone()).child(source.clone()),
+            named(format!("{id}-source"), source.clone()).child(text::Label::new(source.clone())),
             cx,
         ));
     }
@@ -323,7 +323,7 @@ pub fn task_row(
                 .items_center()
                 .gap(sp(1.5))
                 .child(mark)
-                .child(project.clone()),
+                .child(text::Label::new(project.clone())),
             cx,
         ));
     }

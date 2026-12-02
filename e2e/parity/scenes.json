@@ -902,6 +902,33 @@
           }
         ]
       }
+    },
+    {
+      "id": "loading",
+      "title": "The Inbox mid-load: the Tasks reads held, the list's skeleton",
+      "place": "inbox",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": null,
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=inbox",
+        "steps": [
+          {
+            "do": "hold"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "hold"
+          }
+        ]
+      }
     }
   ]
 }

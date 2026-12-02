@@ -8,10 +8,9 @@ use jiff::civil::date;
 use jiff::tz::TimeZone;
 use moduo_contracts::model::{Bucket, Task};
 use moduo_tasks_store::store::Snapshot;
-use moduo_tasks_ui::facts::Glyph;
 use moduo_tasks_ui::list::TaskList;
 use moduo_tasks_ui::words::Clock;
-use moduo_ui::gpui::test::{TestQueryExt as _, TestWindowExt as _};
+use moduo_ui::gpui::test::TestWindowExt as _;
 use moduo_ui::gpui::{
     self, div, prelude::*, px, AnyWindowHandle, Context, Entity, TestAppContext, Window,
 };

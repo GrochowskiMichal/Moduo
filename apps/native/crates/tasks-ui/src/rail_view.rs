@@ -234,6 +234,8 @@ impl RailView {
             TextField::single_line(SharedString::from(id), window, cx)
                 .variant(FieldVariant::Bare)
                 .focus_ring(false)
+                // The row's label type (`FIELD_TEXT.row`: font-display text-base font-medium).
+                .face(Family::Display, Token::FontWeightMedium)
                 .placeholder(placeholder)
         });
         let sub = cx.subscribe_in(
@@ -701,12 +703,14 @@ impl RailView {
         .gap(sp(2.5))
         .min_w_0()
         .h(theme::px(cx, Token::RowH))
-        // ring-2 ring-ring drawn as the box's edge, so the rail's clip keeps it; the padding
-        // gives the edge's 2 px back (pl-2 / pr-1.5).
-        .pl(sp(1.5))
-        .pr(sp(1.))
-        .border_2()
-        .border_color(theme::color(cx, Token::Ring))
+        // ring-2 ring-ring: a ring outside the row's box (`FIELD_RING`), as the web draws it.
+        .pl(sp(2.))
+        .pr(sp(1.5))
+        .shadow(vec![{
+            let mut ring = moduo_ui::focus::ring_shadow(cx);
+            ring.color = theme::color(cx, Token::Ring); // `ring-ring`, at full strength
+            ring
+        }])
         .rounded(theme::px(cx, Token::RadiusMd))
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(

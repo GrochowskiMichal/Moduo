@@ -359,7 +359,8 @@ fn value_text(
         },
     ))
     .children(lead)
-    .child(shown)
+    // Exact advances (GPUI's own text rounds the width up a pixel, pushing "Add time" along).
+    .child(moduo_ui::text::TrackedText::new(shown, 0.))
     .into_any_element()
 }
 

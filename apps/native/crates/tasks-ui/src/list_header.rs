@@ -222,9 +222,10 @@ impl TaskList {
                             .aria_label(SharedString::from(self.title.clone())),
                     )
                     .min_w_0()
-                    .truncate()
+                    .flex()
                     .text_color(theme::color(cx, Token::Foreground))
-                    .child(self.title.clone()),
+                    // Exact advances and Chromium's baseline (`text::Label`, NV-20).
+                    .child(text::Label::new(self.title.clone()).truncate()),
                 ),
             Family::Display,
             Token::TextLg,
@@ -242,7 +243,7 @@ impl TaskList {
                 // On the title's baseline (React's items-baseline; GPUI aligns boxes, not text).
                 .mb(sp(0.5))
                 .text_color(muted)
-                .child(count.to_string()),
+                .child(text::tabular(div()).child(text::Label::new(count.to_string()))),
                 Family::Sans,
                 Token::TextSm,
                 Token::FontWeightRegular,

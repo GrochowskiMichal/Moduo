@@ -163,7 +163,13 @@ pub fn flow() -> Div {
 pub fn words(row: Div, s: &str, style: impl Fn(Div) -> Div) -> Div {
     let mut row = row;
     for w in s.split_inclusive(' ') {
-        row = row.child(style(div().whitespace_nowrap().child(w.to_string())));
+        // `Label`: the word's exact advance (GPUI's own text rounds each word up a pixel, so a
+        // line filled sooner and broke a word early, NV-20).
+        row = row.child(style(
+            div()
+                .whitespace_nowrap()
+                .child(moduo_ui::text::Label::new(w.to_string())),
+        ));
     }
     row
 }
@@ -201,11 +207,11 @@ pub fn inline_row(row: Div, pieces: &[Inline], prefix: &str, n: &mut Counters, c
                     // `link: "text-primary underline underline-offset-2"` (MARKDOWN_THEME).
                     .text_color(theme::color(cx, Token::Primary))
                     .underline()
-                    .children(
-                        label
-                            .split_inclusive(' ')
-                            .map(|w| div().whitespace_nowrap().child(w.to_string())),
-                    ),
+                    .children(label.split_inclusive(' ').map(|w| {
+                        div()
+                            .whitespace_nowrap()
+                            .child(moduo_ui::text::Label::new(w.to_string()))
+                    })),
                 )
             }
         };
