@@ -138,7 +138,7 @@ impl FilterMenu {
             })
             .when(lit, |el| el.bg(c(Token::StateActive)))
             .children(lead)
-            .child(div().flex_1().min_w_0().truncate().child(name))
+            .child(text::line(name).flex_1())
             .child(trail)
             .on_mouse_move(move |_, _, cx| {
                 me.update(cx, |m, cx| {

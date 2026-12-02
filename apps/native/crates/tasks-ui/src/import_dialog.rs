@@ -292,11 +292,9 @@ impl TaskImportDialog {
                     .ok();
             })
             .child(Icon::new(IconName::FileUp).size(IconSize::Lg))
-            .child(
-                div()
-                    .text_color(fg)
-                    .child("Drop an export file here, or click to choose"),
-            )
+            .child(div().text_color(fg).child(text::Text::new(
+                "Drop an export file here, or click to choose",
+            )))
             .child(small(div(), cx).child(limits))
             .into_any_element()];
         if let Some(e) = error {
@@ -326,7 +324,7 @@ impl TaskImportDialog {
             out.push(
                 div()
                     .text_color(muted)
-                    .child("Your imports")
+                    .child(text::Text::new("Your imports"))
                     .into_any_element(),
             );
             let busy = self.undoing.is_some();
@@ -337,7 +335,7 @@ impl TaskImportDialog {
                     fg,
                 ));
                 row = if run.undone_at.is_some() {
-                    row.child(div().text_color(muted).child("Undone"))
+                    row.child(div().text_color(muted).child(text::Text::new("Undone")))
                 } else if !busy {
                     let id = run.id.clone();
                     row.child(self.button(
@@ -358,7 +356,7 @@ impl TaskImportDialog {
                         },
                     ))
                 } else if self.undoing.as_deref() == Some(run.id.as_str()) {
-                    row.child(div().text_color(muted).child("Undoing…"))
+                    row.child(div().text_color(muted).child(text::Text::new("Undoing…")))
                 } else {
                     row
                 };

@@ -535,6 +535,13 @@ fn row(
         .gap(sp(2.))
         .px(sp(2.))
         .py(sp(1.5))
+        // `py-1.5` round one `text-sm` line, at Chromium's exact height: GPUI rounds a text
+        // leaf up to a device pixel, which a long menu adds up item by item.
+        .when(item.lead.is_none(), |el| {
+            el.h(sp(3.)
+                + theme::px(cx, Token::TextSm)
+                    * text::companion_leading(Token::TextSm, theme::tokens(cx)))
+        })
         .when(checkable && !select, |el| el.pl(sp(8.)))
         .when(checkable && select, |el| el.pr(sp(8.)))
         .rounded(theme::px(cx, Token::RadiusSm))
@@ -566,7 +573,12 @@ fn row(
         item.icon
             .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
     )
-    .child(div().flex_1().whitespace_nowrap().child(item.label.clone()))
+    .child(
+        div()
+            .flex_1()
+            .flex()
+            .child(text::Label::new(item.label.clone())),
+    )
     .children(item.shortcut.clone().map(|keys| {
         text::font(
             div().ml_auto().pl(sp(4.)),

@@ -430,7 +430,7 @@ pub fn dialog_heading(
                 )
                 .line_height(theme::px(cx, Token::TextLg) * 1.375)
                 .text_color(theme::color(cx, Token::Foreground))
-                .child(t)
+                .child(text::Text::new(t))
             }))
             .children(description.map(|d| {
                 text::font(
@@ -441,7 +441,7 @@ pub fn dialog_heading(
                     cx,
                 )
                 .text_color(theme::color(cx, Token::MutedForeground))
-                .child(d)
+                .child(text::Text::new(d))
             }))
             .into_any_element(),
     )

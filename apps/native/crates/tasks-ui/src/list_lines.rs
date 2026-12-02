@@ -95,8 +95,10 @@ pub(super) fn line(item: &Item, ctx: &LinesCtx, cx: &App) -> Option<AnyElement> 
                     let key = k.clone();
                     this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
                 });
+            // Upcoming's day line carries its own count; All's area line sits before the count.
             header = match ctx.subs.get(key.as_ref()) {
-                Some(sub) => header.subtitle(sub.clone()),
+                Some(sub) if ctx.upcoming => header.subtitle(sub.clone()),
+                Some(sub) => header.subtitle(sub.clone()).count(count.to_string()),
                 None => header.count(count.to_string()),
             };
             if let Some(m) = mark(key, ctx, cx) {

@@ -99,11 +99,13 @@ fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &
 }
 
 /// The agent's mark and the counts after the title, in their fixed order.
-pub(crate) fn details(f: &RowFacts, id: &str, cx: &App) -> Option<AnyElement> {
+/// `give_way`: a row's counts give way whole when short of room; a card's keep their line.
+pub(crate) fn details(f: &RowFacts, id: &str, give_way: bool, cx: &App) -> Option<AnyElement> {
     let mut marks: Vec<AnyElement> = Vec::new();
-    if let Some(mark) = &f.agent {
-        marks.push(crate::agent_session::row_agent_mark(&f.id, mark, cx));
-    }
+    let agent = f
+        .agent
+        .as_ref()
+        .map(|mark| crate::agent_session::row_agent_mark(&f.id, mark, cx));
     if !f.tags.is_empty() {
         let n = f.tags.len();
         let label = format!(
@@ -177,18 +179,59 @@ pub(crate) fn details(f: &RowFacts, id: &str, cx: &App) -> Option<AnyElement> {
             cx,
         ));
     }
-    if marks.is_empty() {
+    if marks.is_empty() && agent.is_none() {
         return None;
     }
+    if !give_way {
+        return Some(
+            text::font(
+                div().flex().items_center().gap(sp(2.5)),
+                Family::Sans,
+                Token::TextXs,
+                Token::FontWeightRegular,
+                cx,
+            )
+            .children(agent.map(|a| div().flex_none().child(a)))
+            .children(marks)
+            .into_any_element(),
+        );
+    }
+    // The counts give way whole, from their start (React's `COUNTS_FROM_END`, MOD-138): laid out
+    // from the end on one 20 px line, what doesn't fit wraps onto a second line the box hides.
+    // Reversed into a reversed row, they still read in their own order.
+    marks.reverse();
+    let counts = (!marks.is_empty()).then(|| {
+        div()
+            .id(SharedString::from(format!("{id}-counts")))
+            .flex()
+            .flex_row_reverse()
+            .flex_wrap()
+            .items_center()
+            .min_w_0()
+            .h(sp(5.))
+            .overflow_hidden()
+            .gap_x(sp(2.5))
+            .gap_y(sp(4.))
+            .py(px(1.)) // design-literal: py-px
+            .children(marks)
+    });
     Some(
         text::font(
-            div().flex().items_center().gap(sp(2.5)),
+            div()
+                .flex()
+                .flex_grow(1.)
+                // The agent's dot always keeps its room (`min-w-3`).
+                .min_w(if agent.is_some() { sp(3.) } else { px(0.) }) // design-literal: min-w-0 without a mark
+                .items_center()
+                .gap(sp(2.5))
+                .overflow_hidden(),
             Family::Sans,
             Token::TextXs,
             Token::FontWeightRegular,
             cx,
         )
-        .children(marks)
+        .children(agent)
+        .children(counts)
         .into_any_element(),
     )
 }
@@ -332,7 +375,7 @@ pub fn task_row(
     }
     // A late row's fixes sit at the title cell's end, beside the details (React's `fixesOver`:
     // `end-full me-2.5` with details, `end-0` without), on the row's own surface.
-    let d = details(f, &id, cx);
+    let d = details(f, &id, true, cx);
     match fixes {
         Some(fx) => {
             let over = div().absolute().top_0().bottom_0().flex().child(fx);
@@ -344,6 +387,7 @@ pub fn task_row(
             row = row.meta(
                 div()
                     .relative()
+                    .min_w_0()
                     .min_h(sp(5.))
                     .flex()
                     .items_center()

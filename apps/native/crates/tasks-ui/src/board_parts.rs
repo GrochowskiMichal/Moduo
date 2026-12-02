@@ -174,7 +174,7 @@ pub(super) fn card_el(t: &Task, ctx: &CardCtx, cx: &App) -> ItemCard {
             .into_any_element(),
         );
     }
-    if let Some(counts) = crate::row::details(f, &id, cx) {
+    if let Some(counts) = crate::row::details(f, &id, false, cx) {
         meta.push(counts);
     }
     let mut end: Vec<AnyElement> = Vec::new();

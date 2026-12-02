@@ -179,7 +179,7 @@ impl RenderOnce for Chip {
                 self.icon
                     .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
             )
-            .child(div().min_w_0().truncate().child(self.label));
+            .child(text::line(self.label));
         match self.on_remove {
             Some(f) => {
                 let (remove, _) = pressable(

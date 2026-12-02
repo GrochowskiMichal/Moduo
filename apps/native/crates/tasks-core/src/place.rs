@@ -256,6 +256,59 @@ pub fn all_scope(tasks: &[Task], inbox_id: Option<&str>) -> Vec<Task> {
         .collect()
 }
 
+/// All's project order (`allProjectOrder`, `my-tasks.ts`): area by area in the areas' order, each
+/// keeping the projects' own order, then the projects in no known area.
+pub fn all_project_order(
+    buckets: &[moduo_contracts::model::Bucket],
+    area_ids: &[String],
+) -> Vec<String> {
+    let area_of = |b: &moduo_contracts::model::Bucket| {
+        b.area_id
+            .as_ref()
+            .and_then(|a| a.as_deref())
+            .filter(|a| area_ids.iter().any(|k| k == a))
+            .map(str::to_string)
+    };
+    let mut out: Vec<String> = Vec::with_capacity(buckets.len());
+    for area in area_ids {
+        out.extend(
+            buckets
+                .iter()
+                .filter(|b| area_of(b).as_deref() == Some(area.as_str()))
+                .map(|b| b.id.clone()),
+        );
+    }
+    out.extend(
+        buckets
+            .iter()
+            .filter(|b| area_of(b).is_none())
+            .map(|b| b.id.clone()),
+    );
+    out
+}
+
+/// A project's quiet line in All (`allGroupSub`, `use-plan-scope.tsx`): its area and an On hold or
+/// Done state, "· Product · On hold"; None with neither.
+pub fn all_group_sub(
+    bucket: &moduo_contracts::model::Bucket,
+    areas: &[moduo_contracts::model::Area],
+) -> Option<String> {
+    use moduo_contracts::vocab::ProjectState;
+    let area = bucket
+        .area_id
+        .as_ref()
+        .and_then(|a| a.as_deref())
+        .and_then(|id| areas.iter().find(|a| a.id == id))
+        .map(|a| a.name.as_str());
+    let state = match bucket.status {
+        Some(ProjectState::OnHold) => Some("On hold"),
+        Some(ProjectState::Done) => Some("Done"),
+        _ => None,
+    };
+    let parts: Vec<&str> = area.into_iter().chain(state).collect();
+    (!parts.is_empty()).then(|| format!("· {}", parts.join(" · ")))
+}
+
 /// Open (To do / In progress) tasks: a rail row's count.
 pub fn open_count(tasks: &[Task]) -> usize {
     tasks.iter().filter(|t| t.category().is_open()).count()

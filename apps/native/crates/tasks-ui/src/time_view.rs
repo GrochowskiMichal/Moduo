@@ -231,11 +231,11 @@ impl Render for TimeEntriesView {
                 .ok();
             })
         };
-        let mut list = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(div().text_color(muted).child("Your entries"));
+        let mut list = div().flex().flex_col().gap(sp(1.)).child(
+            div()
+                .text_color(muted)
+                .child(text::Text::new("Your entries")),
+        );
         if self.failed {
             list = list.child(failed_line(
                 "time-entries-failed",
@@ -431,7 +431,7 @@ impl Render for TimeReportView {
                     line(Token::TextLg, regular, Family::Display, cx)
                         .line_height(theme::px(cx, Token::TextLg) * 1.375)
                         .text_color(fg)
-                        .child("Time report"),
+                        .child(text::Text::new("Time report")),
                 ),
             )
             .child(
@@ -507,7 +507,7 @@ impl Render for TimeReportView {
             .child(
                 sm(Token::FontWeightMedium)
                     .text_color(muted)
-                    .child("Round to 15 min"),
+                    .child(text::Text::new("Round to 15 min")),
             );
         let toolbar = div()
             .flex()
@@ -531,7 +531,11 @@ impl Render for TimeReportView {
                 cx,
             ));
         } else if report.sections.is_empty() {
-            body = body.child(sm(regular).text_color(muted).child("No tracked time"));
+            body = body.child(
+                sm(regular)
+                    .text_color(muted)
+                    .child(text::Text::new("No tracked time")),
+            );
         }
         for s in &report.sections {
             let mut sec = findable(

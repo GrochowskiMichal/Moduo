@@ -52,16 +52,22 @@ impl RenderOnce for DetailTitle {
                     t.em(Token::TrackingTight).unwrap_or_default() * t.px(size).unwrap_or_default();
                 el.child(text::TrackedText::new(self.text, tracking))
             }
-            _ => el.child(self.text),
+            _ => el.child(text::Text::new(self.text)),
         };
-        let el = match self.size {
-            DetailTitleSize::Lead | DetailTitleSize::Page => el.line_height(relative(
-                theme::tokens(cx)
-                    .number(Token::LeadingSnug)
-                    .unwrap_or_default(),
-            )),
+        // The lead's `leading-snug` after the face: `text::font` sets the size's companion leading,
+        // which the page title keeps (`text-2xl`'s own).
+        let el = text::font(el, Family::Sans, size, weight, cx);
+        match self.size {
+            // Lines `leading-snug` apart, the block as tall as one line at the size's own leading
+            // (the web's one-row textarea): half the difference above and below.
+            DetailTitleSize::Lead => {
+                let t = theme::tokens(cx);
+                let snug = t.number(Token::LeadingSnug).unwrap_or_default();
+                let pad =
+                    (text::companion_leading(size, t) - snug) * t.px(size).unwrap_or_default() / 2.;
+                el.line_height(relative(snug)).py(gpui_kit::px(pad))
+            }
             _ => el,
-        };
-        text::font(el, Family::Sans, size, weight, cx)
+        }
     }
 }

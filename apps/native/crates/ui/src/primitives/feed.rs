@@ -66,14 +66,14 @@ impl RenderOnce for FeedItem {
                     div()
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(theme::color(cx, Token::Foreground))
-                        .child(self.actor),
+                        .child(text::Label::new(self.actor)),
                 )
-                .child(self.text)
+                .child(text::Text::new(self.text))
                 .children(self.time.map(|t| {
                     div()
                         .whitespace_nowrap()
                         .text_color(theme::color(cx, Token::SubtleForeground))
-                        .child(format!("· {t}"))
+                        .child(text::Label::new(format!("· {t}")))
                 })),
         )
     }
@@ -146,7 +146,7 @@ impl RenderOnce for FeedCard {
                     div()
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(theme::color(cx, Token::Foreground))
-                        .child(self.author),
+                        .child(text::Label::new(self.author)),
                 )
                 .children(self.time.map(|t| {
                     div()
@@ -154,8 +154,8 @@ impl RenderOnce for FeedCard {
                         .gap(sp(2.))
                         .whitespace_nowrap()
                         .text_color(quiet)
-                        .child("·")
-                        .child(t)
+                        .child(text::Label::new("·"))
+                        .child(text::Label::new(t))
                 })),
             )
             .child(
