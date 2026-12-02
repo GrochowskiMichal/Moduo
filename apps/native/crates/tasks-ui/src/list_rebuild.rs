@@ -140,7 +140,7 @@ impl TaskList {
             _ if self.view_name.is_some() => self.view_name.clone().unwrap_or_default(),
             "inbox" => "Inbox".into(),
             "mine" => "My tasks".into(),
-            "all" => "All tasks".into(),
+            "all" => "All".into(),
             "upcoming" => "Upcoming".into(),
             p => projects
                 .get(p)

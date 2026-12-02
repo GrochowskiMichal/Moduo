@@ -69,6 +69,8 @@ pub struct TaskDetail {
     desc_editing: Option<(Entity<TextField>, Vec<Subscription>, String)>,
     /// The description shows whole (Show more).
     desc_expanded: bool,
+    /// Drawn as the full page (`layout="page"`): no title row, the description never folds.
+    page: bool,
     /// The pane's own focus: a press outside a field takes it, so the field's blur ends its edit.
     focus: Option<moduo_ui::gpui::FocusHandle>,
     /// The feed (NT-26): the thread read for a task, how it shows, its composer.
@@ -112,6 +114,7 @@ impl TaskDetail {
             subtask_field: None,
             desc_editing: None,
             desc_expanded: false,
+            page: false,
             focus: None,
             feed: None,
             feed_opened: Default::default(),
@@ -235,6 +238,29 @@ impl TaskDetail {
                 f(e, w, cx);
             }
         })
+    }
+
+    /// Draw as the full page (NV-18) or as the right pane.
+    pub fn set_page(&mut self, page: bool, cx: &mut Context<Self>) {
+        if page != self.page {
+            self.page = page;
+            cx.notify();
+        }
+    }
+
+    /// The full page's header end: the open task's actions (Focus, ⤡, ⋯), or nothing.
+    pub fn page_actions(&self, _cx: &App) -> AnyElement {
+        let Some(t) = self.task() else {
+            return div().into_any_element();
+        };
+        let queued = self
+            .snapshot
+            .queue
+            .iter()
+            .any(|q| q.task_id == t.id && q.user_id == self.snapshot.user_id);
+        let editable = self.can_edit;
+        crate::detail_header::task_actions(&t.id, queued, editable, true, &self.on_header)
+            .into_any_element()
     }
 
     pub fn set_can_edit(&mut self, can_edit: bool, cx: &mut Context<Self>) {
@@ -524,6 +550,137 @@ impl TaskDetail {
                     }),
             )
         };
+        let title_el = div().flex().items_start().gap(sp(3.)).child(toggle).child(
+            labelled("detail-title", title.clone())
+                .flex_1()
+                .min_w_0()
+                .child(DetailTitle::new(title).size(if self.page {
+                    DetailTitleSize::Page
+                } else {
+                    DetailTitleSize::Lead
+                })),
+        );
+        let desc_el = div()
+            .pl(sp(4.))
+            // The title block's 6 px (`gap-1.5`) under the body's 16 (the page's own gap).
+            .when(!self.page, |el| el.mt(-sp(3.)))
+            .child(match self.desc_editing.as_ref() {
+                Some((field, _, _)) => div()
+                    .w_full()
+                    // A press in the box stays the box's (the pane's own press would blur it).
+                    .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
+                        cx.stop_propagation()
+                    })
+                    .child(field.clone())
+                    .into_any_element(),
+                None => {
+                    let me = cx.entity().downgrade();
+                    let me2 = me.clone();
+                    crate::detail_description::description_view(
+                        t,
+                        &self.snapshot,
+                        // The page never folds it (`layout="page"`).
+                        self.desc_expanded || self.page,
+                        !self.page,
+                        move |_, cx| {
+                            me.update(cx, |d, cx| {
+                                d.desc_expanded = !d.desc_expanded;
+                                cx.notify();
+                            })
+                            .ok();
+                        },
+                        editable.then(|| -> crate::detail_description::OnPress {
+                            Box::new(move |w, cx| {
+                                me2.update(cx, |d, cx| d.start_description(w, cx)).ok();
+                            })
+                        }),
+                        cx,
+                    )
+                }
+            });
+        let files_el = self.attachments.as_ref().and_then(|(id, files)| {
+            (id == &t.id)
+                .then(|| crate::detail_attachments::strip(files, editable, cx))
+                .flatten()
+        });
+        let collections_el = div()
+            .flex()
+            .flex_col()
+            .gap(sp(3.))
+            .children(crate::detail_subtasks::subtasks_section(
+                t,
+                &self.snapshot,
+                &on,
+                editable,
+                subtask_field.filter(|_| self.subtask_adding),
+                add_subtask,
+                &self.clock,
+                &self.people,
+                cx,
+            ))
+            .child(relations);
+        let feed_el = crate::feed::feed_view(
+            t,
+            self.feed
+                .as_ref()
+                .filter(|(id, _)| *id == t.id)
+                .map(|(_, d)| d),
+            self.feed_comments_only,
+            &self.feed_opened,
+            &crate::feed::FeedContext {
+                me: &self.snapshot.user_id,
+                clock: &self.clock,
+                snapshot: &self.snapshot,
+                reactions: &self.reactions,
+                people: &self.people,
+            },
+            feed_on,
+            cx,
+        );
+        if self.page {
+            // `task-detail-panel.tsx` layout="page", one column: the crumb line, then a scroller
+            // (`px-1 pt-3 pb-6`, `gap-5`) with the title block, files, properties, collections and
+            // the feed, its comment box at the end.
+            let body = findable(div().id("detail-panel"))
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(sp(5.))
+                .px(sp(1.))
+                .pt(sp(3.))
+                .pb(sp(6.))
+                .overflow_y_scroll()
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(sp(1.5))
+                        .child(title_el)
+                        .child(desc_el),
+                )
+                .children(files_el)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(sp(3.))
+                        .children(done_line)
+                        .children(wontdo_line)
+                        .child(props),
+                )
+                .child(collections_el)
+                .child(moduo_ui::primitives::Separator::horizontal())
+                .child(feed_el)
+                .children(composer);
+            return div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().flex_none().child(crumbs))
+                .child(body)
+                .into_any_element();
+        }
         let body = findable(div().id("detail-panel"))
             .flex_1()
             .min_h_0()
@@ -535,101 +692,19 @@ impl TaskDetail {
             .pt(sp(1.875))
             .pb(sp(4.))
             .overflow_y_scroll()
-            .child(
-                div().flex().items_start().gap(sp(3.)).child(toggle).child(
-                    labelled("detail-title", title.clone())
-                        .flex_1()
-                        .min_w_0()
-                        .child(DetailTitle::new(title).size(DetailTitleSize::Lead)),
-                ),
-            )
+            .child(title_el)
             .children(done_line)
             .children(wontdo_line)
             // The text starts under the title's (`task-detail-panel.tsx` :300): past the toggle,
             // less the description's own inset, and close under the title.
-            .child(
-                div()
-                    .pl(sp(4.))
-                    // The title block's 6 px (`gap-1.5`) under the body's 16.
-                    .mt(-sp(3.))
-                    .child(match self.desc_editing.as_ref() {
-                        Some((field, _, _)) => div()
-                            .w_full()
-                            // A press in the box stays the box's (the pane's own press would blur it).
-                            .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
-                                cx.stop_propagation()
-                            })
-                            .child(field.clone())
-                            .into_any_element(),
-                        None => {
-                            let me = cx.entity().downgrade();
-                            let me2 = me.clone();
-                            crate::detail_description::description_view(
-                                t,
-                                &self.snapshot,
-                                self.desc_expanded,
-                                move |_, cx| {
-                                    me.update(cx, |d, cx| {
-                                        d.desc_expanded = !d.desc_expanded;
-                                        cx.notify();
-                                    })
-                                    .ok();
-                                },
-                                editable.then(|| -> crate::detail_description::OnPress {
-                                    Box::new(move |w, cx| {
-                                        me2.update(cx, |d, cx| d.start_description(w, cx)).ok();
-                                    })
-                                }),
-                                cx,
-                            )
-                        }
-                    }),
-            )
+            .child(desc_el)
             // The files, 16 px under the description (`attachments`, `task-detail-panel.tsx`).
-            .children(self.attachments.as_ref().and_then(|(id, files)| {
-                (id == &t.id)
-                    .then(|| crate::detail_attachments::strip(files, editable, cx))
-                    .flatten()
-            }))
+            .children(files_el)
             .child(props)
             // Subtasks, then Waiting, Blocked by, Blocks and Linked (`task-detail-panel.tsx`).
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(sp(3.))
-                    .children(crate::detail_subtasks::subtasks_section(
-                        t,
-                        &self.snapshot,
-                        &on,
-                        editable,
-                        subtask_field.filter(|_| self.subtask_adding),
-                        add_subtask,
-                        &self.clock,
-                        &self.people,
-                        cx,
-                    ))
-                    .child(relations),
-            )
+            .child(collections_el)
             .child(moduo_ui::primitives::Separator::horizontal())
-            .child(crate::feed::feed_view(
-                t,
-                self.feed
-                    .as_ref()
-                    .filter(|(id, _)| *id == t.id)
-                    .map(|(_, d)| d),
-                self.feed_comments_only,
-                &self.feed_opened,
-                &crate::feed::FeedContext {
-                    me: &self.snapshot.user_id,
-                    clock: &self.clock,
-                    snapshot: &self.snapshot,
-                    reactions: &self.reactions,
-                    people: &self.people,
-                },
-                feed_on,
-                cx,
-            ));
+            .child(feed_el);
         div()
             .size_full()
             .flex()

@@ -118,7 +118,15 @@ impl Page for StaticPage {
                                 EmptyState::new("Nothing in Inbox")
                                     .icon(IconName::Inbox)
                                     .description("New tasks land here.")
-                                    .hint("Press C to add one")
+                                    .hint_with(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(sp(1.))
+                                            .child("Press")
+                                            .child(moduo_ui::primitives::Kbd::new("C").inline())
+                                            .child("to add one"),
+                                    )
                                     .size(EmptySize::Inline),
                             ),
                     )

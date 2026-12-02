@@ -198,6 +198,8 @@ pub struct TaskList {
     hidden_done: usize,
     date_chars: usize,
     on_add_section: Option<OnAddSection>,
+    /// The place ends with "+ Add section" (a project grouped by section, editable).
+    adds_section: bool,
     hovered: Option<String>,
 }
 
@@ -282,6 +284,7 @@ impl TaskList {
             hidden_done: 0,
             date_chars: 0,
             on_add_section: None,
+            adds_section: false,
             hovered: None,
         };
         list.rebuild();
@@ -668,7 +671,21 @@ impl Render for TaskList {
                 },
             )
         } else if items.is_empty() {
-            states::empty_place(&self.title)
+            let (me, me2) = (cx.entity().downgrade(), cx.entity().downgrade());
+            states::empty_scope(
+                &self.title,
+                self.can_edit.then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me.update(cx, |l, cx| l.open_capture(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                (self.adds_section && self.on_add_section.is_some()).then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me2.update(cx, |l, cx| l.add_section(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                cx,
+            )
         } else {
             let rects = self.rects.clone();
             let menu_target = self.menu_target.clone();

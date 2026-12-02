@@ -251,8 +251,13 @@ pub fn open_page(frame: &Entity<TasksFrame>, id: String, window: &mut Window, cx
     };
     let order = list.read(cx).order();
     let weak = frame.downgrade();
+    detail.update(cx, |d, cx| d.set_page(true, cx));
     let page = cx.new(|cx| {
         let mut p = TaskFullPage::new(format!("List · {title}"), order, id.clone());
+        // The header's ⤡ and ⋯ are the details' own: redraw when they move.
+        cx.observe(&detail, |_, _, cx| cx.notify()).detach();
+        let d2 = detail.clone();
+        p.set_actions(Some(Rc::new(move |_, cx| d2.read(cx).page_actions(cx))));
         p.set_body(Some(detail.into()), cx);
         p.on_intent(move |i, w, cx| page_intent(&weak, i, w, cx));
         p
@@ -285,6 +290,7 @@ fn page_intent(
 pub fn close_page(frame: &Entity<TasksFrame>, window: &mut Window, cx: &mut App) {
     let list = frame.update(cx, |f, cx| {
         f.opener.page = None;
+        f.detail().clone().update(cx, |d, cx| d.set_page(false, cx));
         f.opener.refocus = None;
         cx.notify();
         f.list().clone()
@@ -299,6 +305,7 @@ pub(crate) fn leave_page(f: &mut TasksFrame, cx: &mut Context<TasksFrame>) {
     let Some(page) = f.opener.page.take() else {
         return;
     };
+    f.detail().clone().update(cx, |d, cx| d.set_page(false, cx));
     f.opener.refocus = Some(page.update(cx, |p, cx| p.focus_handle(cx)));
     cx.notify();
 }

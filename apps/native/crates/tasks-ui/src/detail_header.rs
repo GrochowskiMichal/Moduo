@@ -25,6 +25,8 @@ pub enum HeaderIntent {
     ToggleFocus { id: String, queued: bool },
     /// ↗ Open full page.
     OpenPage { id: String },
+    /// ⤡ Back to the panel (on the full page).
+    ClosePage,
     /// ⋯ → Save as template…
     SaveAsTemplate { id: String },
     /// ⋯ → Track time (opens the task's timer and entries).
@@ -88,12 +90,27 @@ pub(crate) fn title_row(
             true,
         )])
     });
-    let mut actions = div()
-        .ml_auto()
+    let actions = task_actions(id, queued, editable, false, on).ml_auto();
+    div()
         .flex()
         .flex_none()
         .items_center()
-        .gap(sp(1.));
+        .gap(sp(1.))
+        .min_h(theme::px(cx, Token::RowH))
+        .child(view)
+        .child(actions)
+        .into_any_element()
+}
+
+/// The task's own actions: Add to Focus, ⤢ (the pane) or ⤡ (the full page's header), ⋯.
+pub(crate) fn task_actions(
+    id: &str,
+    queued: bool,
+    editable: bool,
+    page: bool,
+    on: &Option<OnHeader>,
+) -> moduo_ui::gpui::Div {
+    let mut actions = div().flex().flex_none().items_center().gap(sp(1.));
     if editable {
         let label = if queued { "In Focus" } else { "Add to Focus" };
         actions = actions.child(
@@ -114,11 +131,19 @@ pub(crate) fn title_row(
                 )),
         );
     }
-    actions = actions.child(
+    actions = actions.child(if page {
+        IconButton::new(
+            "detail-close-page",
+            IconName::Minimize2,
+            "Back to the panel",
+        )
+        .size(IconButtonSize::Sm)
+        .on_click(say(on, HeaderIntent::ClosePage))
+    } else {
         IconButton::new("detail-open-page", IconName::Maximize2, "Open full page")
             .size(IconButtonSize::Sm)
-            .on_click(say(on, HeaderIntent::OpenPage { id: id.into() })),
-    );
+            .on_click(say(on, HeaderIntent::OpenPage { id: id.into() }))
+    });
     let (on2, id2) = (on.clone(), id.to_string());
     actions = actions.child(DropdownMenu::new(
         "detail-more-menu",
@@ -143,15 +168,7 @@ pub(crate) fn title_row(
             MenuModel::new(items)
         },
     ));
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(sp(1.))
-        .min_h(theme::px(cx, Token::RowH))
-        .child(view)
-        .child(actions)
-        .into_any_element()
+    actions
 }
 
 /// The crumbs, then the handle at the line's end, quieter, never shortened.
