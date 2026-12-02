@@ -311,9 +311,14 @@ impl RenderOnce for Button {
             .when_some(Self::fill(self.variant, self.pressed, cx), |el, fill| {
                 el.bg(fill)
             })
+            // A pressed outline toggle drops its edge (`border-transparent`, as the Display
+            // menu's row toggles); the border keeps its width so nothing shifts.
             .when(self.variant == ButtonVariant::Outline, |el| {
-                el.border_1()
-                    .border_color(theme::color(cx, Token::Hairline))
+                el.border_1().border_color(if self.pressed {
+                    gpui_kit::transparent_black()
+                } else {
+                    theme::color(cx, Token::Hairline)
+                })
             })
             .when(self.disabled, |el| el.opacity(0.5))
             .when(self.invalid, |el| el.shadow(vec![invalid_ring(cx)]))

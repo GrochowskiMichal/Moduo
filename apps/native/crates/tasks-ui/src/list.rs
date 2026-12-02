@@ -70,6 +70,8 @@ mod types;
 
 pub use drop_impl::{OnDropMany, OnRailDrop};
 pub use types::*;
+#[path = "list_display.rs"]
+mod display_impl;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_filters.rs"]
@@ -158,6 +160,7 @@ pub struct TaskList {
     query: String,
     search_field: Option<(Entity<TextField>, Subscription)>,
     filter_open: Rc<Cell<bool>>,
+    filter_panel: Option<Entity<moduo_ui::primitives::FilterMenu>>,
     hidden_by_filters: usize,
     on_server_search: Option<OnServerSearch>,
     server_matches: (String, HashSet<String>),
@@ -252,6 +255,7 @@ impl TaskList {
             query: String::new(),
             search_field: None,
             filter_open: Rc::new(Cell::new(false)),
+            filter_panel: None,
             hidden_by_filters: 0,
             on_server_search: None,
             server_matches: (String::new(), HashSet::new()),
@@ -719,7 +723,10 @@ impl Render for TaskList {
                             this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
                         }
                     });
-                let row = match picker.as_ref().filter(|(_, pid, _)| *pid == id) {
+                let row = match picker
+                    .as_ref()
+                    .filter(|(k, pid, _)| *pid == id && !matches!(k, Picker::Status | Picker::Due))
+                {
                     Some((kind, _, request)) => crate::row_extras::with_picker(
                         row,
                         &id,

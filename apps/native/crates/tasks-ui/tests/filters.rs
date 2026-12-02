@@ -165,8 +165,8 @@ fn slash_focuses_search_f_opens_the_filter_menu(cx: &mut TestAppContext) {
     act(cx, h, |w, cx| w.click("task-t1", cx));
     act(cx, h, |w, cx| w.press("f", cx));
     assert!(
-        label(cx, h, "filter-priority-high").is_some(),
-        "F opens the filter menu"
+        label(cx, h, "filter-dim-priority").is_some(),
+        "F opens the filter menu on its dimensions (NV-16: `FilterMenu`)"
     );
 }
 

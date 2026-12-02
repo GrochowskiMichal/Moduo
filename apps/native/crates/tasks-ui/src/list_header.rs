@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay, GROUP_BYS};
+use moduo_tasks_core::display::{tasks_display_base, TaskLayout, TasksDisplay};
 use moduo_tasks_core::order::{
     shows_sorted_note, sorted_by_label, TaskOrder, BACK_TO_MANUAL_ORDER,
 };
@@ -17,26 +17,14 @@ use moduo_ui::gpui::{
 };
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
-    display_compact_below, Button, ButtonSize, DropdownMenu, MenuItem, MenuModel, SegmentedControl,
-    SegmentedSize, ToolbarSeparator,
+    display_compact_below, Align, Button, ButtonSize, Popover, SegmentedControl, SegmentedSize,
+    ToolbarSeparator,
 };
 use moduo_ui::space::sp;
 use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 use super::TaskList;
-
-const ORDERS: [(TaskOrder, &str); 9] = [
-    (TaskOrder::Manual, "Manual"),
-    (TaskOrder::Due, "Due date"),
-    (TaskOrder::Scheduled, "Scheduled"),
-    (TaskOrder::Priority, "Priority"),
-    (TaskOrder::Created, "Created"),
-    (TaskOrder::Updated, "Updated"),
-    (TaskOrder::Title, "Title"),
-    (TaskOrder::Status, "Status"),
-    (TaskOrder::Id, "ID"),
-];
 
 /// Where the view switch reports a choice.
 pub type OnLayout = Rc<dyn Fn(TaskLayout, &mut Window, &mut App)>;
@@ -127,7 +115,7 @@ impl TaskList {
         })
     }
 
-    fn choose(
+    pub(super) fn choose(
         &mut self,
         f: impl FnOnce(&mut TasksDisplay),
         window: &mut Window,
@@ -177,8 +165,7 @@ impl TaskList {
         let compact = width.read(cx).is_some_and(|w| w < display_compact_below());
         let menu = {
             let me = me.clone();
-            let (group, order) = (d.group, d.order);
-            DropdownMenu::new(
+            Popover::new(
                 "display-menu",
                 ghost_trigger(
                     "display-menu-trigger",
@@ -189,39 +176,16 @@ impl TaskList {
                     Token::Foreground,
                     cx,
                 ),
-                move |_, _| {
-                    let mut items = vec![MenuItem::label("Group by")];
-                    for g in GROUP_BYS {
-                        let me = me.clone();
-                        items.push(
-                            MenuItem::radio(
-                                format!("display-group-{}", g.as_str()),
-                                moduo_tasks_core::display::group_label(g),
-                                g == group,
-                            )
-                            .on_select(move |w, cx| {
-                                me.update(cx, |l, cx| l.choose(|d| d.group = g, w, cx)).ok();
-                            }),
-                        );
-                    }
-                    items.push(MenuItem::separator());
-                    items.push(MenuItem::label("Order by"));
-                    for (o, label) in ORDERS {
-                        let me = me.clone();
-                        items.push(
-                            MenuItem::radio(
-                                format!("display-order-{}", o.key()),
-                                label,
-                                o == order,
-                            )
-                            .on_select(move |w, cx| {
-                                me.update(cx, |l, cx| l.choose(|d| d.order = o, w, cx)).ok();
-                            }),
-                        );
-                    }
-                    MenuModel::new(items)
-                },
             )
+            .align(Align::End)
+            .padding(sp(1.5))
+            .width(sp(80.))
+            .surface_id("display-menu-panel")
+            .content(move |_, cx| {
+                me.upgrade()
+                    .map(|l| l.update(cx, |l, cx| l.display_panel(cx)))
+                    .unwrap_or_else(|| div().into_any_element())
+            })
         };
         let switch = {
             let me = me.clone();
@@ -292,7 +256,7 @@ impl TaskList {
             .items_center()
             .gap(sp(1.))
             .children(self.search_control(cx))
-            .child(self.filter_trigger(compact, cx))
+            .child(self.filter_trigger(compact, window, cx))
             .child(menu)
             .children(self.header_more.clone())
             .child(ToolbarSeparator::new("view-header-sep-switch"))

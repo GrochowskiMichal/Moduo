@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
     anchored, canvas, deferred, div, point, prelude::*, AnyElement, App, Bounds, ElementId, Entity,
-    FocusHandle, Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Window,
+    FocusHandle, Global, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, SharedString, Window,
 };
 use moduo_tokens::Token;
 
@@ -50,6 +50,9 @@ struct OpenStack(Vec<Entity<PopoverState>>);
 
 impl Global for OpenStack {}
 
+/// What runs each time a popover opens.
+type OnOpen = Rc<dyn Fn(&mut Window, &mut App)>;
+
 #[derive(IntoElement)]
 pub struct Popover {
     id: ElementId,
@@ -57,6 +60,11 @@ pub struct Popover {
     content: Option<Content>,
     side: Side,
     align: Align,
+    padding: Option<Pixels>,
+    request: Option<Rc<std::cell::Cell<bool>>>,
+    on_open: Option<OnOpen>,
+    width: Option<Pixels>,
+    surface_id: Option<SharedString>,
 }
 
 impl Popover {
@@ -67,6 +75,11 @@ impl Popover {
             content: None,
             side: Side::Bottom,
             align: Align::Start,
+            padding: None,
+            request: None,
+            on_open: None,
+            width: None,
+            surface_id: None,
         }
     }
 
@@ -85,6 +98,37 @@ impl Popover {
 
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
+        self
+    }
+
+    /// The surface's inner padding (`p-0`, `p-1.5`); 4 px unless set.
+    pub fn padding(mut self, padding: Pixels) -> Self {
+        self.padding = Some(padding);
+        self
+    }
+
+    /// The surface's width, its border and padding inside it (`w-64`, `w-80`).
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The surface's own element id (what tests and the parity player find).
+    pub fn surface_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.surface_id = Some(id.into());
+        self
+    }
+
+    /// Runs each time it opens (a panel that starts over, focuses its field).
+    pub fn on_open(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Rc::new(f));
+        self
+    }
+
+    /// Opened from outside (a key, a press elsewhere): set the flag and redraw; the next render
+    /// opens the popover as a press on the trigger would, then clears it.
+    pub fn open_on(mut self, request: Rc<std::cell::Cell<bool>>) -> Self {
+        self.request = Some(request);
         self
     }
 
@@ -115,6 +159,14 @@ fn close(state: &Entity<PopoverState>, window: &mut Window, cx: &mut App) {
     window.refresh();
 }
 
+/// Closes the innermost open popover (a panel's pick is done, as Radix's `onOpenChange(false)`).
+pub fn dismiss_popover(window: &mut Window, cx: &mut App) {
+    let top = cx.default_global::<OpenStack>().0.last().cloned();
+    if let Some(state) = top {
+        close(&state, window, cx);
+    }
+}
+
 impl RenderOnce for Popover {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| PopoverState {
@@ -137,8 +189,24 @@ impl RenderOnce for Popover {
             Side::Top => -sp(1.),
         };
 
+        if self.request.as_ref().is_some_and(|r| r.take()) && !open {
+            let previous = window.focused(cx);
+            state.update(cx, |s, cx| {
+                s.open = true;
+                s.restore = previous;
+                cx.notify();
+            });
+            cx.default_global::<OpenStack>().0.push(state.clone());
+            focus.focus(window, cx);
+            if let Some(f) = self.on_open.clone() {
+                f(window, cx);
+            }
+            window.refresh();
+        }
+        let open = state.read(cx).open;
         let toggle = state.clone();
         let opener = focus.clone();
+        let on_open = self.on_open.clone();
         let measure = state.clone();
         let wrapper = div()
             .id(self.id.clone())
@@ -169,6 +237,9 @@ impl RenderOnce for Popover {
                 });
                 cx.default_global::<OpenStack>().0.push(toggle.clone());
                 opener.focus(window, cx);
+                if let Some(f) = &on_open {
+                    f(window, cx);
+                }
                 window.refresh();
             });
 
@@ -180,10 +251,15 @@ impl RenderOnce for Popover {
         let measure_surface = state.clone();
         let surface = style::floating_surface(
             div()
-                .id(ElementId::Name(format!("{}-surface", self.id).into()))
+                .id(ElementId::Name(
+                    self.surface_id
+                        .clone()
+                        .unwrap_or_else(|| format!("{}-surface", self.id).into()),
+                ))
                 .test_support()
+                .when_some(self.width, |el, w| el.w(w))
                 .track_focus(&focus)
-                .p(sp(1.))
+                .p(self.padding.unwrap_or(sp(1.)))
                 .occlude()
                 .child(content(window, cx))
                 .child(

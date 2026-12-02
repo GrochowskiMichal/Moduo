@@ -176,6 +176,21 @@ impl TaskList {
                     .collect(),
             ),
             hovered: self.hovered.clone().map(SharedString::from),
+            on_status_menu: self.can_edit.then(|| {
+                let me = cx.entity().downgrade();
+                Rc::new(move |id: String, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |l, cx| l.open_picker_on(super::Picker::Status, id, cx))
+                        .ok();
+                }) as crate::row::OnRowPress
+            }),
+            on_date: self.can_edit.then(|| {
+                let me = cx.entity().downgrade();
+                Rc::new(move |id: String, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |l, cx| l.open_picker_on(super::Picker::Due, id, cx))
+                        .ok();
+                }) as crate::row::OnRowPress
+            }),
+            anchor: self.picker_anchor(cx),
         }
     }
 

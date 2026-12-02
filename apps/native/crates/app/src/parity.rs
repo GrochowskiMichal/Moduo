@@ -384,7 +384,7 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
     };
     Ok(match surface {
         "row-menu" => (row("")?, true),
-        "status-picker" => (row("-glyph")?, false),
+        "status-picker" => (row("-glyph")?, true),
         "date-picker" => (row("-date")?, false),
         "filter-menu" => ("filter-menu-trigger".into(), false),
         "display-menu" => ("display-menu-trigger".into(), false),

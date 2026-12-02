@@ -232,7 +232,11 @@ impl RenderOnce for Calendar {
         }
 
         let mut weeks = div().flex().flex_col().gap(sp(1.));
-        for w in 0..6 {
+        // As many weeks as the month spans (react-day-picker without `fixedWeeks`).
+        let last = month.last_of_month();
+        let span = (last - start).get_days() + 1;
+        let rows = (span + 6) / 7;
+        for w in 0..rows {
             let mut row = div().flex().gap(sp(0.5));
             for d in 0..7 {
                 let n = w * 7 + d;
@@ -297,6 +301,14 @@ impl RenderOnce for Calendar {
             }
             weeks = weeks.child(row);
         }
-        root.child(caption).child(heads).child(weeks)
+        // The grid (`month_grid`): the weekdays, then each week `mt-1` under the one before.
+        root.child(caption).child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(sp(1.))
+                .child(heads)
+                .child(weeks),
+        )
     }
 }

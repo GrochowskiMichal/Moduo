@@ -48,7 +48,11 @@ pub struct MenuItem {
     keep_open: bool,
     after_close: bool,
     on_select: Option<Select>,
+    lead: Option<Lead>,
 }
+
+/// A drawn leading mark (a status glyph), built when the row is drawn.
+type Lead = Rc<dyn Fn(&App) -> AnyElement>;
 
 impl MenuItem {
     fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, kind: Kind) -> Self {
@@ -63,6 +67,7 @@ impl MenuItem {
             keep_open: false,
             after_close: false,
             on_select: None,
+            lead: None,
         }
     }
 
@@ -104,6 +109,12 @@ impl MenuItem {
         children: Vec<MenuItem>,
     ) -> Self {
         Self::new(id, label, Kind::Submenu(children))
+    }
+
+    /// A leading mark that isn't a lucide icon (a status glyph), drawn where the icon goes.
+    pub fn leading(mut self, f: impl Fn(&App) -> AnyElement + 'static) -> Self {
+        self.lead = Some(Rc::new(f));
+        self
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
@@ -157,6 +168,8 @@ pub struct MenuModel {
     /// Drawn as a select's list: the check on the right, at least the trigger's width, and the
     /// chosen row highlighted on open.
     select: bool,
+    /// The first level's width (`w-48`, `w-56`); else as wide as its rows, at least 8rem.
+    width: Option<Pixels>,
 }
 
 impl MenuModel {
@@ -164,7 +177,19 @@ impl MenuModel {
         Self {
             items,
             select: false,
+            width: None,
         }
+    }
+
+    /// A fixed width for the first level (the web's `className="w-48"`).
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The rows, to nest one model inside another as a submenu.
+    pub fn into_items(self) -> Vec<MenuItem> {
+        self.items
     }
 
     pub(crate) fn select_list(mut self) -> Self {
@@ -422,7 +447,7 @@ fn on_key(
     cx.stop_propagation();
 }
 
-fn indicator(item: &MenuItem, select: bool) -> Option<AnyElement> {
+fn indicator(item: &MenuItem, select: bool, dot: gpui_kit::Hsla) -> Option<AnyElement> {
     match item.kind {
         Kind::Radio(true) if select => Some(
             Icon::new(IconName::Check)
@@ -434,11 +459,8 @@ fn indicator(item: &MenuItem, select: bool) -> Option<AnyElement> {
                 .size(IconSize::Sm)
                 .into_any_element(),
         ),
-        Kind::Radio(true) => Some(
-            Icon::new(IconName::Circle)
-                .size(IconSize::Xs)
-                .into_any_element(),
-        ),
+        // Radix's `CircleIcon size-2 fill-current`: a filled dot.
+        Kind::Radio(true) => Some(div().size(sp(2.)).rounded_full().bg(dot).into_any_element()),
         _ => None,
     }
 }
@@ -536,9 +558,10 @@ fn row(
                 .items_center()
                 .justify_center()
                 .size(sp(3.5))
-                .children(indicator(item, select)),
+                .children(indicator(item, select, fg)),
         )
     })
+    .children(item.lead.as_ref().map(|f| f(cx)))
     .children(
         item.icon
             .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
@@ -679,6 +702,7 @@ fn surface(
         .role(Role::Menu)
         .relative()
         .min_w(min_w)
+        .when_some(model.width.filter(|_| depth == 0), |el, w| el.w(w))
         .max_h(max_h)
         .flex()
         .flex_col()
@@ -825,13 +849,18 @@ fn root(
         })
         .child(tree);
     let positioned = match place {
-        Place::Below(trigger) => anchored()
-            .attach(trigger, gpui_kit::Anchor::BottomLeft)
-            .anchor(gpui_kit::Anchor::TopLeft)
-            .offset(point(sp(0.), sp(1.)))
-            .child(host),
+        // The trigger as it is now: one opened from outside may be measured after it opened.
+        Place::Below(_) => {
+            let trigger = state.read(cx).trigger;
+            anchored()
+                .attach(trigger, gpui_kit::Anchor::BottomLeft)
+                .anchor(gpui_kit::Anchor::TopLeft)
+                .offset(point(sp(0.), sp(1.)))
+                .child(host)
+        }
+        // Radix's context menu sits 2 px off the pointer (`alignOffset`/`sideOffset`).
         Place::At(p) => anchored()
-            .position(p)
+            .position(p + point(sp(0.5), sp(0.)))
             .anchor(gpui_kit::Anchor::TopLeft)
             .snap_to_window_with_margin(sp(2.))
             .child(host),

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, SharedString, Window};
+use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, MouseButton, SharedString, Window};
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
     AssigneeAvatar, AssigneeSize, AvatarHue, PriorityIcon, Row, StatusGlyph, StatusIcon,
@@ -39,7 +39,23 @@ pub struct RowCtx {
     /// The row under the pointer: its Focus mark shows (drawn only where it can be seen, so a
     /// long list paints no hidden glyph per row).
     pub hovered: Option<SharedString>,
+    /// A right press on a row's glyph: its status picker (`StatusGlyph`'s onContextMenu).
+    pub on_status_menu: Option<OnRowPress>,
+    /// A press on a row's date: its date panel (`DateCell`).
+    pub on_date: Option<OnRowPress>,
+    /// The open picker's row and what to wrap (the glyph or the date cell) so it hangs from it.
+    pub anchor: Option<(SharedString, AnchorSlot, PickerAnchor)>,
 }
+
+/// Where a row's picker hangs from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnchorSlot {
+    Glyph,
+    Date,
+}
+
+/// Wraps the slot's element in the picker's surface (its trigger).
+pub type PickerAnchor = Rc<dyn Fn(AnyElement) -> AnyElement>;
 
 /// The row's element id: `task-<id>`, its parts `task-<id>-title`, `task-<id>-glyph`.
 pub fn row_id(task_id: &str) -> SharedString {
@@ -210,7 +226,24 @@ pub fn task_row(
     .flex()
     .items_center()
     .justify_center()
-    .child(StatusIcon::new(glyph).color(theme::color(cx, tone)));
+    .child(StatusIcon::new(glyph).color(theme::color(cx, tone)))
+    .when_some(ctx.on_status_menu.clone(), |el, press| {
+        let tid = f.id.to_string();
+        el.on_mouse_down(MouseButton::Right, move |_, w, cx| {
+            cx.stop_propagation();
+            press(tid.clone(), w, cx);
+        })
+    });
+    let anchor_of = |slot: AnchorSlot| {
+        ctx.anchor
+            .as_ref()
+            .filter(|(tid, s, _)| tid.as_ref() == f.id.as_ref() && *s == slot)
+            .map(|(_, _, wrap)| wrap.clone())
+    };
+    let lead = match anchor_of(AnchorSlot::Glyph) {
+        Some(wrap) => wrap(lead.into_any_element()),
+        None => lead.into_any_element(),
+    };
 
     let mut row = Row::new(id.clone())
         .done(f.done)
@@ -355,15 +388,30 @@ pub fn task_row(
                         .child(text::Label::new(d.label.clone())),
                 )
         });
-        row = row.column(
-            div()
-                .flex_none()
-                .min_w(px(ctx.date_px))
-                .px(sp(1.))
-                .flex()
-                .justify_end()
-                .children(cell),
-        );
+        let cell = cell.map(|c| match ctx.on_date.clone() {
+            Some(on) => {
+                let tid = f.id.to_string();
+                c.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, w, cx| {
+                        cx.stop_propagation();
+                        on(tid.clone(), w, cx);
+                    })
+                    .into_any_element()
+            }
+            None => c.into_any_element(),
+        });
+        let column = div()
+            .flex_none()
+            .min_w(px(ctx.date_px))
+            .px(sp(1.))
+            .flex()
+            .justify_end()
+            .children(cell)
+            .into_any_element();
+        row = row.column(match anchor_of(AnchorSlot::Date) {
+            Some(wrap) => wrap(column),
+            None => column,
+        });
     }
     if cols.assignee {
         let face = f.assignee.as_ref().map(|(uid, name)| {
@@ -431,6 +479,13 @@ pub fn task_row(
             );
         }
         row = row.column(cell);
+    }
+    // A row without a date column still hangs its date panel from its end (d on a dateless
+    // view).
+    if !cols.date {
+        if let Some(wrap) = anchor_of(AnchorSlot::Date) {
+            row = row.column(wrap(div().into_any_element()));
+        }
     }
     row
 }

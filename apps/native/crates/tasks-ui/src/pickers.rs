@@ -72,6 +72,30 @@ pub fn shown_status(t: &Task, s: &Snapshot) -> (Option<String>, String) {
     )
 }
 
+/// A status's glyph before its name, muted (`<StatusIcon className="text-muted-foreground">`).
+fn status_lead(
+    category: moduo_contracts::vocab::TaskStatusCategory,
+) -> impl Fn(&moduo_ui::gpui::App) -> moduo_ui::gpui::AnyElement {
+    use moduo_contracts::vocab::TaskStatusCategory as C;
+    use moduo_ui::gpui::IntoElement as _;
+    use moduo_ui::primitives::{StatusGlyph, StatusIcon};
+    let glyph = match category {
+        C::Backlog => StatusGlyph::Backlog,
+        C::Todo => StatusGlyph::Todo,
+        C::InProgress => StatusGlyph::InProgress,
+        C::Done => StatusGlyph::Done,
+        _ => StatusGlyph::WontDo,
+    };
+    move |cx| {
+        StatusIcon::new(glyph)
+            .color(moduo_ui::theme::color(
+                cx,
+                moduo_tokens::Token::MutedForeground,
+            ))
+            .into_any_element()
+    }
+}
+
 pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
     let own = project_statuses(t, s);
     let (current, _) = shown_status(t, s);
@@ -95,11 +119,19 @@ pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
                     target: StatusTarget::Category(k.category()),
                 },
             )
+            .leading(status_lead(k.category()))
         })
         .collect()
     } else {
-        own.iter()
-            .map(|st| {
+        // Grouped by category, a separator between groups (`statusChoiceGroups`).
+        let mut items = Vec::new();
+        let mut last = None;
+        for st in own {
+            if last.is_some_and(|c| c != st.category) {
+                items.push(MenuItem::separator());
+            }
+            last = Some(st.category);
+            items.push(
                 item(
                     format!("status-{}", st.id),
                     st.name.clone(),
@@ -110,8 +142,10 @@ pub fn status_menu(t: &Task, s: &Snapshot, on: &OnEdit) -> MenuModel {
                         target: StatusTarget::StatusId(st.id.clone()),
                     },
                 )
-            })
-            .collect()
+                .leading(status_lead(st.category)),
+            );
+        }
+        items
     };
     MenuModel::new(items)
 }
