@@ -112,12 +112,9 @@ pub(crate) fn late_fixes(
     .when(!parent, |el| {
         el.child(dot()).child(fix("breakdown", "Break down"))
     });
-    // The row's surface under them: the card, then the selection's tint.
+    // The row's surface under them: the card, then the selection's tint. The row places it.
     div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .left(sp(1.75))
+        .h_full()
         .flex()
         .bg(theme::color(cx, Token::Card))
         .child(

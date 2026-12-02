@@ -33,6 +33,10 @@ pub(super) struct LinesCtx {
     pub statuses: Vec<ProjectStatus>,
     pub hues: Rc<HashMap<String, AvatarHue>>,
     pub can_edit: bool,
+    /// A group's quiet line after its name (Upcoming's days); such a group shows no count.
+    pub subs: Rc<HashMap<String, String>>,
+    /// Upcoming: Earlier and Later take no new task, Earlier offers "Move all…".
+    pub upcoming: bool,
 }
 
 fn mark(key: &str, ctx: &LinesCtx, cx: &App) -> Option<AnyElement> {
@@ -86,16 +90,27 @@ pub(super) fn line(item: &Item, ctx: &LinesCtx, cx: &App) -> Option<AnyElement> 
             let (k, this) = (key.to_string(), ctx.this.clone());
             let measured = TaskList::measure(&ctx.rects, format!("h:{key}").into());
             let mut header = GroupHeader::new(format!("group-{key}"), label.clone())
-                .count(count.to_string())
                 .collapsed(*folded)
                 .on_toggle(move |w, cx| {
                     let key = k.clone();
                     this.update(cx, |l, cx| l.toggle_fold(key, w, cx)).ok();
                 });
+            header = match ctx.subs.get(key.as_ref()) {
+                Some(sub) => header.subtitle(sub.clone()),
+                None => header.count(count.to_string()),
+            };
             if let Some(m) = mark(key, ctx, cx) {
                 header = header.leading(m);
             }
-            if ctx.can_edit {
+            // Upcoming's "+" adds only in its days (U10's note); Earlier moves all instead.
+            let dayless = ctx.upcoming && matches!(key.as_ref(), "earlier" | "later");
+            if ctx.can_edit && ctx.upcoming && key.as_ref() == "earlier" {
+                header = header.persistent_actions(super::move_all_impl::move_all(
+                    ctx.this.clone(),
+                    *count,
+                    cx,
+                ));
+            } else if ctx.can_edit && !dayless {
                 let this = ctx.this.clone();
                 header = header.persistent_actions(
                     IconButton::new(

@@ -31,6 +31,16 @@ pub fn on_intent(
     match intent {
         FocusIntent::Capture => open_capture(frame, window, cx),
         FocusIntent::HandOff { id } => open_hand_off(frame, id, window, cx),
+        // A subtask on the Now card: the same status change the detail's checklist sends.
+        FocusIntent::Check { id, done } => {
+            use moduo_contracts::vocab::TaskStatusCategory as C;
+            let target = moduo_tasks_core::statuses::StatusTarget::Category(if done {
+                C::Done
+            } else {
+                C::Todo
+            });
+            crate::tasks_frame::send_edit(frame, TaskEdit::Status { id, target }, cx);
+        }
         other => send(frame, StructureCmd::Focus(other), cx),
     }
 }

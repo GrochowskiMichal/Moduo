@@ -646,7 +646,15 @@ pub fn center(
             // Focus brings its own content (NT-40).
             "today" => {
                 focus.update(cx, |v, cx| v.set_snapshot(snap, cx));
-                focus.into_any_element()
+                // The centre's padding, as the List's (below).
+                let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+                    + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
+                div()
+                    .size_full()
+                    .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
+                    .pt(title_top)
+                    .child(focus)
+                    .into_any_element()
             }
             "templates" => crate::tasks_templates::body(&places, window, cx),
             "trash" => places.read(cx).trash.clone().into_any_element(),

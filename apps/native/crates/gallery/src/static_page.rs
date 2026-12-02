@@ -5,7 +5,8 @@ use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Window};
 use moduo_ui::icon::IconName;
 use moduo_ui::primitives::{
     Badge, BadgeVariant, CollectionHeader, DetailTitle, DetailTitleSize, EmptySize, EmptyState,
-    Eyebrow, EyebrowTone, Kbd, Label, MetaCount, Progress, ProgressSize, Separator, Skeleton,
+    Eyebrow, EyebrowTone, Kbd, KbdTone, Label, MetaCount, Progress, ProgressSize, Separator,
+    Skeleton,
 };
 use moduo_ui::space::sp;
 use moduo_ui::theme;
@@ -57,6 +58,8 @@ impl Page for StaticPage {
                 row(cx)
                     .child(Kbd::new("⌘K"))
                     .child(Kbd::new("⇧⌘P"))
+                    .child(Kbd::new("S").tone(KbdTone::Bare))
+                    .child(Kbd::new("⏎").tone(KbdTone::OnPrimary))
                     .child(Label::new("Project")),
                 cx,
             ))

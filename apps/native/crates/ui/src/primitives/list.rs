@@ -470,7 +470,12 @@ impl RenderOnce for GroupHeader {
                 .map(|l| div().flex_none().flex().items_center().child(l)),
         )
         .child(div().min_w_0().truncate().child(self.label.clone()))
-        .children(self.sub.map(|s| small(s, cx)))
+        .children(self.sub.map(|s| {
+            small(s.clone(), cx)
+                .id(name(&self.id, "sub"))
+                .test_support()
+                .aria_label(s)
+        }))
         .children(self.count.map(|c| {
             small(c.clone(), cx)
                 .id(name(&self.id, "count"))

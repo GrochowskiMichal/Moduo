@@ -47,9 +47,11 @@ impl TaskList {
         self.open_total = shown
             .iter()
             .chain(data.live_tasks.iter().filter(|t| {
-                t.parent_id
-                    .as_deref()
-                    .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
+                // Upcoming counts its own rows (`openCount` of its scope).
+                !upcoming
+                    && t.parent_id
+                        .as_deref()
+                        .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
             }))
             .filter(|t| moduo_tasks_core::is_open_task(t))
             .count();
@@ -151,11 +153,28 @@ impl TaskList {
                 })
                 .unwrap_or_else(|| "this place".into()),
         };
+        // Upcoming nests only among its own rows (React nests within the scope it lists): an
+        // undated subtask isn't Upcoming's, and a dated one sits under its listed parent.
+        let own_subtasks: Vec<Task> = if upcoming {
+            let ids: HashSet<String> = shown.iter().map(|t| t.id.clone()).collect();
+            let (kids, top): (Vec<Task>, Vec<Task>) = std::mem::take(&mut shown)
+                .into_iter()
+                .partition(|t| t.parent_id.as_deref().is_some_and(|p| ids.contains(p)));
+            shown = top;
+            kids
+        } else {
+            Vec::new()
+        };
+        let pool: Box<dyn Iterator<Item = &Task>> = if upcoming {
+            Box::new(own_subtasks.iter())
+        } else {
+            Box::new(data.live_tasks.iter())
+        };
         // Subtasks nest under a listed parent (one level, spec §11), in their order.
         let listed: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
         let mut children: HashMap<String, Vec<String>> = HashMap::new();
         let mut subtasks: Vec<Task> = Vec::new();
-        for t in data.live_tasks.iter() {
+        for t in pool {
             if let Some(p) = t.parent_id.as_deref().filter(|p| listed.contains(p)) {
                 children
                     .entry(p.to_string())
@@ -242,6 +261,9 @@ impl TaskList {
                     .as_ref()
                     .map(|id| (id.clone(), people.get(id).cloned().unwrap_or_default())),
                 inbox: is_inbox,
+                when: upcoming
+                    .then(|| moduo_tasks_core::upcoming::upcoming_when(task, &self.clock.now))
+                    .flatten(),
             };
             let facts = match self.kept.remove(&task.id) {
                 Some(k) if k.task == *task && k.input == input => k.facts,
@@ -298,6 +320,7 @@ impl TaskList {
             statuses: self.statuses.clone(),
             now: Some(self.clock.now.clone()),
         };
+        self.group_subs.clear();
         self.groups = if upcoming {
             self.upcoming_groups(&shown)
         } else {
@@ -366,25 +389,29 @@ impl TaskList {
     }
 
     /// Upcoming's day buckets, each header with its load line; none when nothing is dated.
-    fn upcoming_groups(&self, shown: &[Task]) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
+    fn upcoming_groups(&mut self, shown: &[Task]) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
         use moduo_tasks_core::upcoming::{upcoming_groups, upcoming_header_line};
         if shown.is_empty() {
             return Vec::new();
         }
         let now = &self.clock.now;
-        upcoming_groups(shown, now)
+        let mut subs = HashMap::new();
+        let groups = upcoming_groups(shown, now)
             .into_iter()
             .map(|g| {
-                let line = upcoming_header_line(g.key, &g.tasks, now);
+                // The quiet line after a day's name ("· Fri, Oct 9 · 2"); Earlier and Later show
+                // their count instead (`ListGroupHeader` sub / count).
+                if let Some(l) = upcoming_header_line(g.key, &g.tasks, now) {
+                    subs.insert(g.key.to_string(), l);
+                }
                 moduo_tasks_core::grouping::TaskGroup {
                     key: g.key.to_string(),
-                    label: match line {
-                        Some(l) => format!("{} {l}", g.label),
-                        None => g.label,
-                    },
+                    label: g.label,
                     tasks: g.tasks,
                 }
             })
-            .collect()
+            .collect();
+        self.group_subs = subs;
+        groups
     }
 }

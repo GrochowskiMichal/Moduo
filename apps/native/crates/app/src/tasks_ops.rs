@@ -459,7 +459,7 @@ pub async fn run_structure(commands: &Commands, cmd: StructureCmd) {
                     }
                 }
                 // Capture and Hand off open surfaces of their own (`tasks_focus`).
-                F::Capture | F::HandOff { .. } => {}
+                F::Capture | F::HandOff { .. } | F::Check { .. } => {}
             }
         }
     }

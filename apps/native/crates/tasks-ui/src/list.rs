@@ -63,6 +63,8 @@ mod capture_impl;
 mod drag_impl;
 #[path = "list_drop.rs"]
 mod drop_impl;
+#[path = "list_move_all.rs"]
+mod move_all_impl;
 #[path = "list_types.rs"]
 mod types;
 
@@ -132,6 +134,9 @@ pub struct TaskList {
     header_more: Option<AnyView>,
     search_open: bool,
     open_total: usize,
+    /// A group's quiet line after its name, by key (Upcoming's "· Fri, Oct 9 · 2"); a group with
+    /// one shows no count.
+    group_subs: HashMap<String, String>,
     /// The open saved view's name: the header's title, and its count is what the view shows.
     view_name: Option<String>,
     on_intent: Option<OnIntent>,
@@ -232,6 +237,7 @@ impl TaskList {
             header_more: None,
             search_open: false,
             open_total: 0,
+            group_subs: HashMap::new(),
             view_name: None,
             on_intent: None,
             on_edit: None,
