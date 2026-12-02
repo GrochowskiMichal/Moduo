@@ -257,10 +257,9 @@ impl RenderOnce for Row {
                     .size(theme::px(cx, Token::Icon))
                     .child(lead)
             }));
-        // The title gives way first, down to its floor (`min-w-[min(10ch,100%)]`); then the details
-        // after it do. A short title keeps its width (`shrink-0`).
-        // `max-w-max flex-1`: from nothing it grows to its own width, sharing the room with an
-        // agent's mark (which grows too), so a long title gives way before the mark's words.
+        // `max-w-max flex-1` with a floor (`min-w-[min(10ch,100%)]`): from nothing it grows to its
+        // own width in the room the details leave, never under the floor; then the details give
+        // way. A short title keeps its width (`shrink-0`).
         let scale = window.scale_factor();
         let floor = (self.title.chars().count() > TITLE_FLOOR_CHARS).then(|| {
             let ch = text::ch_px(window, Family::Sans, Token::TextMd, cx);
