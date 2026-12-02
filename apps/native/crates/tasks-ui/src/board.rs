@@ -488,9 +488,13 @@ impl TaskBoard {
             move |i, _, window, cx| {
                 let t = &tasks[i];
                 built.set(built.get() + 1);
-                Self::card_slot(t, &ctx, &me, &rects, cx)
-                    .mb(parts::drift_fix(i, window.scale_factor(), cx))
-                    .when(i + 1 < n, |el| el.pb(sp(1.5)))
+                let below = if i + 1 < n {
+                    sp(1.5)
+                } else {
+                    moduo_ui::gpui::Pixels::ZERO
+                };
+                Self::card_slot(t, &ctx, &me, &rects, below, cx)
+                    .mb(below + parts::drift_fix(i, window.scale_factor(), cx))
                     .into_any_element()
             },
         )
@@ -501,18 +505,24 @@ impl TaskBoard {
         .into_any_element()
     }
 
-    /// One card with its press and its measured box.
+    /// One card with its press and its measured box (the card and the `below` gap under it).
     fn card_slot(
         t: &Task,
         ctx: &parts::CardCtx,
         me: &moduo_ui::gpui::WeakEntity<Self>,
         rects: &drag_impl::BoardRects,
+        below: moduo_ui::gpui::Pixels,
         cx: &App,
-    ) -> moduo_ui::gpui::Div {
+    ) -> moduo_ui::primitives::ItemCard {
         let (tid, me) = (t.id.clone(), me.clone());
-        div()
-            .relative()
-            .on_mouse_down(MouseButton::Left, move |e, w, cx| {
+        let (rects, key) = (rects.clone(), format!("card:{}", t.id));
+        parts::card_el(t, ctx, cx)
+            .on_bounds(move |b, _, _| {
+                let mut slot = b;
+                slot.size.height += below;
+                rects.borrow_mut().insert(key.clone(), slot);
+            })
+            .on_press(move |e, w, cx| {
                 let id = tid.clone();
                 let at = e.position;
                 me.update(cx, |b, cx| {
@@ -521,8 +531,6 @@ impl TaskBoard {
                 })
                 .ok();
             })
-            .child(TaskBoard::measure(rects, format!("card:{}", t.id)))
-            .child(parts::card_el(t, ctx, cx))
     }
 
     /// One column without lanes (`BoardColumnView`): its header, then its own scroller.
@@ -703,8 +711,15 @@ impl TaskBoard {
                             .rounded(theme::px(cx, Token::RadiusMd))
                             .children(drawn.iter().enumerate().map(|(i, t)| {
                                 self.built.set(self.built.get() + 1);
-                                Self::card_slot(t, &ctx, &me, &self.rects, cx)
-                                    .mb(parts::drift_fix(i, scale, cx))
+                                Self::card_slot(
+                                    t,
+                                    &ctx,
+                                    &me,
+                                    &self.rects,
+                                    moduo_ui::gpui::Pixels::ZERO,
+                                    cx,
+                                )
+                                .mb(parts::drift_fix(i, scale, cx))
                             }))
                             .children(more)
                             .into_any_element()

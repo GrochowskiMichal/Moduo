@@ -132,6 +132,8 @@ pub struct TaskList {
     header_more: Option<AnyView>,
     search_open: bool,
     open_total: usize,
+    /// The open saved view's name: the header's title, and its count is what the view shows.
+    view_name: Option<String>,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
@@ -230,6 +232,7 @@ impl TaskList {
             header_more: None,
             search_open: false,
             open_total: 0,
+            view_name: None,
             on_intent: None,
             on_edit: None,
             picker: None,
@@ -299,6 +302,15 @@ impl TaskList {
 
     pub fn place(&self) -> &str {
         &self.place
+    }
+
+    /// A saved view's name while it is open (`scopeTitle`), None on a plain place.
+    pub fn set_view_name(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        if name != self.view_name {
+            self.view_name = name;
+            self.rebuild();
+            cx.notify();
+        }
     }
 
     /// The clock the view reads dates on.

@@ -129,17 +129,9 @@ pub(super) fn card_el(t: &Task, ctx: &CardCtx, cx: &App) -> ItemCard {
     };
     let (glyph, tone) = crate::row::status_glyph(f.glyph);
     card = card.lead(
-        findable(
-            div()
-                .id(SharedString::from(format!("{id}-glyph")))
-                .aria_label(f.status_name.clone()),
-        )
-        // The glyph's button is `size-icon` (`StatusGlyph`), the icon centred in it.
-        .size(theme::px(cx, Token::Icon))
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(StatusIcon::new(glyph).color(theme::color(cx, tone))),
+        format!("{id}-glyph"),
+        f.status_name.clone(),
+        StatusIcon::new(glyph).color(theme::color(cx, tone)),
     );
     let muted = theme::color(cx, Token::MutedForeground);
     let mut meta: Vec<AnyElement> = Vec::new();

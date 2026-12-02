@@ -65,6 +65,14 @@ pub struct StatusIcon {
     glyph: StatusGlyph,
     id: Option<SharedString>,
     color: Option<Hsla>,
+    label: Option<SharedString>,
+    style: gpui_kit::StyleRefinement,
+}
+
+impl gpui_kit::Styled for StatusIcon {
+    fn style(&mut self) -> &mut gpui_kit::StyleRefinement {
+        &mut self.style
+    }
 }
 
 impl StatusIcon {
@@ -73,7 +81,16 @@ impl StatusIcon {
             glyph,
             id: None,
             color: None,
+            label: None,
+            style: Default::default(),
         }
+    }
+
+    /// The words a reader hears for the glyph; with an `id`, the svg itself carries both, so a
+    /// glyph drawn on every card (the Board) is one element.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     pub fn id(mut self, id: impl Into<SharedString>) -> Self {
@@ -91,15 +108,30 @@ impl RenderOnce for StatusIcon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let size = px(IconSize::Sm.px(theme::tokens(cx)));
         let color = self.color.unwrap_or_else(|| window.text_style().color);
-        frame(
-            self.id,
-            size,
-            [svg()
-                .path(self.glyph.icon().path())
-                .size(size)
-                .text_color(color)
-                .into_any_element()],
-        )
+        let icon = svg()
+            .flex_none()
+            .path(self.glyph.icon().path())
+            .size(size)
+            .text_color(color);
+        // One layer needs no frame: the bare svg is the same box, one node less per glyph.
+        // Styles set on the icon (a card's lead offsets) go to the svg; a framed icon keeps its frame.
+        match (self.id, self.label) {
+            (Some(id), Some(label)) => {
+                let mut el = icon
+                    .id(ElementId::Name(id))
+                    .role(gpui_kit::Role::Image)
+                    .aria_label(label)
+                    .test_support();
+                el.style().refine(&self.style);
+                el.into_any_element()
+            }
+            (Some(id), None) => frame(Some(id), size, [icon.into_any_element()]),
+            (None, _) => {
+                let mut el = icon;
+                el.style().refine(&self.style);
+                el.into_any_element()
+            }
+        }
     }
 }
 
