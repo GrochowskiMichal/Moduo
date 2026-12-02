@@ -12,7 +12,7 @@
 //   fold    { group: <label> }: fold a list group
 //   open    { surface, task? }: a menu, picker, dialog or page (row-menu, filter-menu,
 //           display-menu, status-picker, date-picker, new-project, templates,
-//           time-report, full-page, quick-add)
+//           time-report, import-tasks, full-page, quick-add)
 //   hover   { target }: the pointer over one element (otherwise none is)
 //   module  { module }: a top-bar module tab
 //   scroll  { region, to }: scroll a region to a named part

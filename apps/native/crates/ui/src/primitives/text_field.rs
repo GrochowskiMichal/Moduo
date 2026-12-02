@@ -344,7 +344,9 @@ impl Render for TextField {
                 Input::new(state)
                     .id(self.id.clone())
                     .appearance(false)
-                    .w_full(),
+                    .w_full()
+                    // Bare is the label's own text: no inset of the kit's either (NavRowInput p-0).
+                    .when(self.variant == FieldVariant::Bare, |i| i.px_0()),
             ),
             Engine::Area(state) => shell
                 .py(sp(2.))

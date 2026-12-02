@@ -405,7 +405,9 @@ pub fn open_sheet(window: &mut Window, cx: &mut App, sheet: Sheet) -> ModalHandl
     )
 }
 
-fn heading(
+/// A dialog's header (`DialogHeader`: `DialogTitle` over `DialogDescription`), for a body that
+/// draws its own because its words change with its step.
+pub fn dialog_heading(
     title: Option<SharedString>,
     description: Option<SharedString>,
     cx: &App,
@@ -423,7 +425,7 @@ fn heading(
                     div(),
                     Family::Display,
                     Token::TextLg,
-                    Token::FontWeightMedium,
+                    Token::FontWeightRegular,
                     cx,
                 )
                 .line_height(theme::px(cx, Token::TextLg) * 1.375)
@@ -569,7 +571,7 @@ fn surface(
             }
         })
         .children(
-            heading(p.title.clone(), p.description.clone(), cx).map(|h| {
+            dialog_heading(p.title.clone(), p.description.clone(), cx).map(|h| {
                 if is_sheet {
                     div().p(sp(4.)).child(h).into_any_element()
                 } else {

@@ -99,7 +99,8 @@ impl RenderOnce for EmptyState {
         })
         .child(line(self.title, Token::TextSm, Token::Foreground, cx))
         .when_some(self.description, |el, d| {
-            el.child(line(d, Token::TextXs, Token::MutedForeground, cx))
+            // max-w-xs: a long description wraps under the title.
+            el.child(line(d, Token::TextXs, Token::MutedForeground, cx).max_w(sp(80.)))
         })
         .when_some(self.action, |el, a| el.child(div().mt(sp(1.)).child(a)))
         .when_some(self.hint, |el, h| {

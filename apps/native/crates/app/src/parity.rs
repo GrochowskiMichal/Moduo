@@ -153,6 +153,8 @@ pub struct Hands {
     pub click: fn(&mut Window, &str, bool, &mut App) -> bool,
     pub hover: fn(&mut Window, &str, &mut App) -> bool,
     pub scroll_to: fn(&mut Window, &str, &str, &mut App) -> bool,
+    /// Whether an element shows in the last frame.
+    pub shown: fn(&Window, &str) -> bool,
     /// The pointer off the window.
     pub park: fn(&mut Window, &mut App),
 }
@@ -163,6 +165,7 @@ pub fn hands() -> Hands {
         click: moduo_ui::capture::click,
         hover: moduo_ui::capture::hover,
         scroll_to: moduo_ui::capture::scroll_to,
+        shown: moduo_ui::capture::shown,
         park: moduo_ui::capture::park,
     }
 }
@@ -388,8 +391,6 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
         "date-picker" => (row("-date")?, false),
         "filter-menu" => ("filter-menu-trigger".into(), false),
         "display-menu" => ("display-menu-trigger".into(), false),
-        "new-project" => ("rail-new-project".into(), false),
-        "templates" => ("templates-new-project".into(), false),
         other => return Err(format!("no native recipe for the surface {other:?}")),
     })
 }
@@ -494,6 +495,27 @@ pub fn play(
                     let place = frame.read(cx).place();
                     crate::tasks_time::open_project_report(&frame.downgrade(), &place, window, cx);
                     Ok(true)
+                }
+                // The Templates place is the page itself: the web opens no dialog on it.
+                "templates" => Ok(true),
+                // "+ New project" sits under the rail's fold: scroll it in first, as the web's
+                // click does, then press it.
+                // The hairline's ⋯ (Sidebar options), then "Import tasks…" once its menu shows.
+                "import-tasks" => {
+                    let hands = need()?;
+                    if (hands.shown)(window, "rail-import") {
+                        return Ok((hands.click)(window, "rail-import", false, cx));
+                    }
+                    (hands.click)(window, "rail-hairline-more", false, cx);
+                    Ok(false)
+                }
+                "new-project" => {
+                    let hands = need()?;
+                    if (hands.click)(window, "rail-new-project", false, cx) {
+                        return Ok(true);
+                    }
+                    (hands.scroll_to)(window, "tasks-rail", "rail-new-project", cx);
+                    Ok(false)
                 }
                 "quick-add" => {
                     let list = frame.read(cx).list().clone();

@@ -693,6 +693,39 @@
       }
     },
     {
+      "id": "import",
+      "title": "Import tasks dialog, its pick step",
+      "place": "all",
+      "layout": "list",
+      "task": null,
+      "detail": false,
+      "surface": "import-tasks",
+      "hover": null,
+      "look": "default",
+      "regions": ["topbar", "rail", "centre", "bottombar"],
+      "web": {
+        "path": "/tasks?place=all",
+        "steps": [
+          {
+            "do": "open",
+            "surface": "import-tasks"
+          }
+        ]
+      },
+      "native": {
+        "steps": [
+          {
+            "do": "place",
+            "place": "all"
+          },
+          {
+            "do": "open",
+            "surface": "import-tasks"
+          }
+        ]
+      }
+    },
+    {
       "id": "full-page",
       "title": "PAR-1 open as a full page",
       "place": "project:Website",

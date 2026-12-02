@@ -95,8 +95,8 @@ pub use menu::{
 };
 pub use meta_count::MetaCount;
 pub use modal::{
-    open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog, ModalHandle,
-    ModalLayer, Sheet, SheetEntrance, SheetSide,
+    dialog_heading, open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog,
+    ModalHandle, ModalLayer, Sheet, SheetEntrance, SheetSide,
 };
 pub use nav_row::{nav_row_fill, NavRow, NavRowDot, NavRowState, RenameHandle};
 pub use nav_section::NavSectionHeader;
