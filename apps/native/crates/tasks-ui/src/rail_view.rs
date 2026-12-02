@@ -234,7 +234,7 @@ impl RailView {
             TextField::single_line(SharedString::from(id), window, cx)
                 .variant(FieldVariant::Bare)
                 .focus_ring(false)
-                // The row's label type (`FIELD_TEXT.row`: font-display text-base font-medium).
+                // `FIELD_TEXT.row`
                 .face(Family::Display, Token::FontWeightMedium)
                 .placeholder(placeholder)
         });
@@ -703,8 +703,7 @@ impl RailView {
         .gap(sp(2.5))
         .min_w_0()
         .h(theme::px(cx, Token::RowH))
-        // ring-2 ring-ring: a ring outside the row's box (`FIELD_RING`), as the web draws it; an
-        // edge, not a shadow, which would fill the box under the text.
+        // `FIELD_RING`: ring-2 outside the box, an edge (a shadow would fill it).
         .relative()
         .pl(sp(2.))
         .pr(sp(1.5))
