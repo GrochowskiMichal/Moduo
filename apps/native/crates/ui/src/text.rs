@@ -486,6 +486,10 @@ fn shape_tracked(text: &SharedString, tracking: f32, window: &mut Window) -> Tra
     }
 }
 
+/// How far a line may overrun the width it is given and stay one line: the layout hands back the
+/// measured width rounded to the nearest device pixel, which can be a fraction short of the text.
+const WRAP_SLACK: f32 = 0.5; // design-literal: half a pixel of rounding
+
 /// The glyph ranges of each wrapped line: greedy, breaking after a space.
 fn wrap_tracked(t: &Tracked, text: &str, max: Option<f32>) -> Vec<(usize, usize)> {
     let n = t.glyphs.len();
@@ -503,14 +507,14 @@ fn wrap_tracked(t: &Tracked, text: &str, max: Option<f32>) -> Vec<(usize, usize)
         for i in start..n {
             if is_space(i) {
                 // The words before this space fit: a break may land here.
-                if x_at(i) - x0 <= max + 0.01 {
+                if x_at(i) - x0 <= max + WRAP_SLACK {
                     last_break = Some(i);
                 } else {
                     break;
                 }
             }
         }
-        if x_at(n) - x0 > max + 0.01 {
+        if x_at(n) - x0 > max + WRAP_SLACK {
             if let Some(b) = last_break {
                 end = b;
             }

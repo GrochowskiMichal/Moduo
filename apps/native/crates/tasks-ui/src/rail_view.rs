@@ -703,14 +703,23 @@ impl RailView {
         .gap(sp(2.5))
         .min_w_0()
         .h(theme::px(cx, Token::RowH))
-        // ring-2 ring-ring: a ring outside the row's box (`FIELD_RING`), as the web draws it.
+        // ring-2 ring-ring: a ring outside the row's box (`FIELD_RING`), as the web draws it; an
+        // edge, not a shadow, which would fill the box under the text.
+        .relative()
         .pl(sp(2.))
         .pr(sp(1.5))
-        .shadow(vec![{
-            let mut ring = moduo_ui::focus::ring_shadow(cx);
-            ring.color = theme::color(cx, Token::Ring); // `ring-ring`, at full strength
-            ring
-        }])
+        .child({
+            let out = -moduo_ui::gpui::px(2.); // design-literal: ring-2 sits 2 px outside
+            div()
+                .absolute()
+                .top(out)
+                .left(out)
+                .right(out)
+                .bottom(out)
+                .border_2()
+                .border_color(theme::color(cx, Token::Ring))
+                .rounded(theme::px(cx, Token::RadiusMd) - out)
+        })
         .rounded(theme::px(cx, Token::RadiusMd))
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(
