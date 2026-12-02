@@ -225,6 +225,41 @@ pub fn advance_width(cx: &App, family: Family, size: Token, weight: Token, s: &s
         .sum()
 }
 
+/// A line's shaped width (kerning kept) in a face, size and weight: what `Label` lays out.
+pub fn line_width(
+    window: &mut Window,
+    family: Family,
+    size: Token,
+    weight: Token,
+    s: &str,
+    cx: &App,
+) -> f32 {
+    let t = crate::theme::tokens(cx);
+    let token = match family {
+        Family::Sans => Token::FontBody,
+        Family::Display => Token::FontDisplay,
+        Family::Mono => Token::FontMono,
+    };
+    let stack = t.fonts(token).unwrap_or_default();
+    let bundled = crate::fonts::FAMILIES;
+    let face = stack
+        .iter()
+        .find(|f| bundled.contains(f))
+        .unwrap_or(&bundled[0])
+        .to_string();
+    let px_size = gpui_kit::px(t.px(size).unwrap_or_default());
+    let mut style = window.text_style();
+    style.font_family = face.into();
+    style.font_size = px_size.into();
+    style.font_weight = FontWeight(t.number(weight).unwrap_or_default());
+    let run = style.to_run(s.len());
+    let line =
+        window
+            .text_system()
+            .shape_line(SharedString::from(s.to_string()), px_size, &[run], None);
+    f32::from(line.width)
+}
+
 /// `tabular-nums`: figures on equal advances (a handle, a count).
 pub fn tabular<E: Styled>(element: E) -> E {
     element.font_features(gpui_kit::FontFeatures(std::sync::Arc::new(vec![(

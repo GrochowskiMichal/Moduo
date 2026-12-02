@@ -20,7 +20,11 @@ impl TaskDetail {
             return;
         }
         let field = cx.new(|cx| {
-            TextField::single_line("detail-tag-field", window, cx).placeholder("Add tag")
+            // Reads as the web's quiet "+ Add tag" value until it takes focus.
+            TextField::single_line("detail-tag-field", window, cx)
+                .placeholder("Add tag")
+                .variant(moduo_ui::primitives::FieldVariant::Bare)
+                .size(moduo_ui::primitives::FieldSize::Sm)
         });
         let sub = cx.subscribe_in(&field, window, |d, f, e: &TextFieldEvent, w, cx| {
             if let TextFieldEvent::Commit(name) = e {

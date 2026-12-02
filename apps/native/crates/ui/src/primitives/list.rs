@@ -189,10 +189,6 @@ impl Row {
     }
 }
 
-/// How much faster the title shrinks than the details: it reaches its floor before they give way
-/// (React's title is `flex-1` from nothing, the details keep their width).
-const TITLE_FIRST: f32 = 1000.;
-
 /// A title longer than this many characters never shortens below about that many (React's
 /// `TITLE_FLOOR_CHARS`, MOD-125); a shorter one keeps its whole width.
 const TITLE_FLOOR_CHARS: usize = 10;
@@ -263,15 +259,32 @@ impl RenderOnce for Row {
             }));
         // The title gives way first, down to its floor (`min-w-[min(10ch,100%)]`); then the details
         // after it do. A short title keeps its width (`shrink-0`).
+        // `max-w-max flex-1`: from nothing it grows to its own width, sharing the room with an
+        // agent's mark (which grows too), so a long title gives way before the mark's words.
+        let scale = window.scale_factor();
         let floor = (self.title.chars().count() > TITLE_FLOOR_CHARS).then(|| {
-            text::ch_px(window, Family::Sans, Token::TextMd, cx) * TITLE_FLOOR_CHARS as f32
+            let ch = text::ch_px(window, Family::Sans, Token::TextMd, cx);
+            let own = text::line_width(
+                window,
+                Family::Sans,
+                Token::TextMd,
+                Token::FontWeightRegular,
+                &self.title,
+                cx,
+            );
+            (ch * TITLE_FLOOR_CHARS as f32, own)
         });
         let title = text::font(
             div()
                 .id(name(&self.id, "title"))
                 .test_support()
                 .map(|el| match floor {
-                    Some(f) => el.flex_shrink(TITLE_FIRST).min_w(gpui_kit::px(f)),
+                    Some((f, own)) => el
+                        .flex_grow(1.)
+                        .flex_basis(gpui_kit::px(0.))
+                        .min_w(gpui_kit::px(f.min(own)))
+                        // Label lays out at the nearest device pixel of its width.
+                        .max_w(gpui_kit::px((own * scale).round() / scale)),
                     None => el.flex_none(),
                 })
                 .truncate()
@@ -330,12 +343,25 @@ impl RenderOnce for Row {
                 .child(a)
         });
         // The title cell is the one flexible track: title, its quiet words, then the counts at its end.
+        let row_id = self.id.clone();
         let cell = div()
+            .relative()
             .flex_1()
             .min_w_0()
             .flex()
             .items_center()
             .gap(sp(2.5))
+            .child(
+                gpui_kit::canvas(
+                    move |b, w, cx| {
+                        super::row_cells::set_row_cell_width(row_id, b.size.width, w, cx)
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            )
             .child(title)
             .children(
                 self.inline

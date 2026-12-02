@@ -11,13 +11,16 @@ use moduo_tasks_core::agent_mark::{
 };
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, px, AnyElement, App, SharedString};
+use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
 use crate::words::{format_age, Clock};
 
 /// The row's mark: a dot, who and what; the full mark is its label.
+/// How much faster an agent's mark gives way than the counts beside it.
+const AGENT_FIRST: f32 = 1000.;
+
 pub fn row_agent_mark(id: &str, mark: &str, cx: &App) -> AnyElement {
     let (who, state, loud) = agent_row_mark_parts(mark);
     let tone = theme::color(
@@ -28,32 +31,39 @@ pub fn row_agent_mark(id: &str, mark: &str, cx: &App) -> AnyElement {
             Token::MutedForeground
         },
     );
-    let words = match state {
-        Some(s) => format!("{who} · {s}"),
-        None => who,
+    // As the title cell narrows it says less (React's `@container/title` queries): under 16rem
+    // its agent alone, under 12rem the dot.
+    let cell = moduo_ui::primitives::row_cell_width(&crate::row::row_id(id), cx).map(f32::from);
+    let rem = 16.; // design-literal: CSS rem, the container queries' unit
+    let words = match (state, cell) {
+        (_, Some(w)) if w < 12. * rem => String::new(),
+        (Some(_), Some(w)) if w < 16. * rem => who,
+        (Some(s), _) => format!("{who} · {s}"),
+        (None, _) => who,
     };
     findable(
         div()
             .id(SharedString::from(format!("row-agent-{id}")))
             .aria_label(SharedString::from(mark.to_string())),
     )
-    // It takes only the room the counts leave (`grow basis-0 min-w-3 max-w-max`), so its words
-    // give way before any count, down to the dot.
+    // Its words give way before any count, down to the dot (`min-w-3`, MOD-125): it shrinks far
+    // faster than the counts beside it.
     .flex()
-    .flex_grow(1.)
-    .flex_basis(px(0.))
+    .flex_shrink(AGENT_FIRST)
     .min_w(sp(3.))
     .overflow_hidden()
     .items_center()
     .gap(sp(1.5))
     .text_color(tone)
     .child(div().flex_none().size(sp(1.5)).rounded_full().bg(tone))
-    .child(
-        div()
-            .min_w_0()
-            .flex()
-            .child(moduo_ui::text::Label::new(words).truncate()),
-    )
+    .when(!words.is_empty(), |el| {
+        el.child(
+            div()
+                .min_w_0()
+                .flex()
+                .child(moduo_ui::text::Label::new(words).truncate()),
+        )
+    })
     .into_any_element()
 }
 

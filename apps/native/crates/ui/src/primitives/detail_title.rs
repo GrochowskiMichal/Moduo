@@ -54,14 +54,19 @@ impl RenderOnce for DetailTitle {
             }
             _ => el.child(text::Text::new(self.text)),
         };
-        // `leading-snug` after the face: `text::font` sets the size's companion leading.
+        // The lead's `leading-snug` after the face: `text::font` sets the size's companion leading,
+        // which the page title keeps (`text-2xl`'s own).
         let el = text::font(el, Family::Sans, size, weight, cx);
         match self.size {
-            DetailTitleSize::Lead | DetailTitleSize::Page => el.line_height(relative(
-                theme::tokens(cx)
-                    .number(Token::LeadingSnug)
-                    .unwrap_or_default(),
-            )),
+            // Lines `leading-snug` apart, the block as tall as one line at the size's own leading
+            // (the web's one-row textarea): half the difference above and below.
+            DetailTitleSize::Lead => {
+                let t = theme::tokens(cx);
+                let snug = t.number(Token::LeadingSnug).unwrap_or_default();
+                let pad =
+                    (text::companion_leading(size, t) - snug) * t.px(size).unwrap_or_default() / 2.;
+                el.line_height(relative(snug)).py(gpui_kit::px(pad))
+            }
             _ => el,
         }
     }
