@@ -810,3 +810,80 @@ impl Store {
         self.queue_send_at(&id, UNDO_CHOICES_S[0], now)
     }
 }
+
+#[cfg(test)]
+mod hunt_822_5 {
+    // HV-15 variant of benchmarks/escapes/822-5-decode-failure-then-delete: a pending
+    // server-delete of a discarded or sent draft that this build can't decode is deleted by
+    // the draft sync's read, so the server copy it names stays in Drafts for good.
+    // Run: cd apps/desktop/src-tauri && cargo test --lib hunt_822_5 -- --ignored
+    use super::*;
+    use crate::mail::store::{AccountInput, MailboxInput};
+
+    struct NoServer;
+    impl SendTransport for NoServer {
+        fn smtp_send(&mut self, _: &str, _: &str, _: &[String], _: &[u8]) -> Result<(), SendError> {
+            Ok(())
+        }
+        fn graph_send(&mut self, _: &str, _: &[u8]) -> Result<(), SendError> {
+            Ok(())
+        }
+        fn append(
+            &mut self,
+            _: &str,
+            _: &str,
+            _: &[&str],
+            _: &[u8],
+        ) -> Result<Option<i64>, SendError> {
+            Ok(None)
+        }
+        fn delete_uid(&mut self, _: &str, _: &str, _: i64) -> Result<(), SendError> {
+            Ok(())
+        }
+        fn find_sent(&mut self, _: &str, _: &str, _: &str) -> Result<bool, SendError> {
+            Ok(false)
+        }
+    }
+
+    #[test]
+    #[ignore = "HV-15 variant 822-5: an undecodable pending server-delete is deleted on read"]
+    fn an_unreadable_server_delete_survives_the_draft_sync() {
+        let d = std::env::temp_dir().join(format!(
+            "moduo-mail-hunt-822-5-{}-{}",
+            std::process::id(),
+            now_ms()
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        let st = Store::open(&d).unwrap();
+        st.upsert_account(&AccountInput {
+            id: "a".into(),
+            address: "me@x.test".into(),
+            display_name: "Me".into(),
+            provider: "imap".into(),
+            hue: 1,
+        })
+        .unwrap();
+        st.upsert_mailbox(&MailboxInput {
+            id: "a-drafts".into(),
+            account_id: "a".into(),
+            path: "DRAFTS".into(),
+            name: "drafts".into(),
+            role: MailboxRole::Drafts,
+            delimiter: Some("/".into()),
+            live: true,
+        })
+        .unwrap();
+        // Another build's shape (the uid as a string): this build can't decode it.
+        const RAW: &str = r#"{"account_id":"a","mailbox_path":"DRAFTS","uid":"42"}"#;
+        let key = format!("{DEL_PREFIX}d1:42");
+        st.kv_set(&key, RAW).unwrap();
+
+        st.sync_drafts(&mut NoServer, now_ms()).unwrap();
+
+        assert_eq!(
+            st.kv_get(&key).unwrap().as_deref(),
+            Some(RAW),
+            "the pending delete of the server copy was dropped by a read"
+        );
+    }
+}
