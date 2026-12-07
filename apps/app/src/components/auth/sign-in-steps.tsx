@@ -112,6 +112,8 @@ export type InviteCard = {
   description: string;
   /** "The invite was sent to this address.", under the button while the field holds it. */
   note: string | null;
+  /** Call 8b: under the button once the field holds another address; null when unread. */
+  otherNote: string | null;
   /** The invited address, filled in; empty when the invite couldn't be read. */
   email: string;
 };
@@ -135,12 +137,20 @@ function sameAddress(typed: string, invited: string): boolean {
   return !!invited && typed.trim().toLowerCase() === invited.trim().toLowerCase();
 }
 
-/** I1's "The invite was sent to this address.", under the button while the field holds it. */
+/**
+ * I1's line under the button: "The invite was sent to this address." while the
+ * field holds it, and once it holds another address the warning that only the
+ * invited one joins (call 8b). An empty field shows neither.
+ */
 function InviteNote({ invite, typed }: { invite: InviteCard | undefined; typed: string }) {
-  const note = invite && sameAddress(typed, invite.email) ? invite.note : null;
+  if (!invite || !invite.email) return null;
+  const same = sameAddress(typed, invite.email);
+  const note = same ? invite.note : typed.trim() ? invite.otherNote : null;
   return note ? (
     <AuthCardFooter className="mt-6">
-      <p data-slot="invite-note">{note}</p>
+      <p data-slot={same ? "invite-note" : "invite-other-address"} role="status">
+        {note}
+      </p>
     </AuthCardFooter>
   ) : null;
 }

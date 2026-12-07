@@ -405,15 +405,14 @@ describe("More options (call 41b)", () => {
   });
 });
 
-describe("Change: signing in as someone else", () => {
-  it("signs out, keeps the sign-in to resume, then goes to the sign-in", async () => {
-    const user = userEvent.setup();
+describe("another account (call 17b)", () => {
+  it("offers no Change: it says to connect again from the app", async () => {
     render(<OAuthConsentPage />);
-    await user.click(await screen.findByRole("button", { name: "Change" }));
-    await waitFor(() =>
-      expect(mocks.navigate).toHaveBeenCalledWith({ to: "/auth", replace: true }),
-    );
-    expect(mocks.auth.signOut).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText(/To use another account, connect again from Claude\./),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+    expect(mocks.auth.signOut).not.toHaveBeenCalled();
   });
 });
 

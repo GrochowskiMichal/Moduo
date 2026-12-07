@@ -14,6 +14,9 @@ export const JOIN_COPY = {
   signInTitle: (workspace: string) => `Join ${workspace}`,
   signInDescription: "We'll email you a 6-digit code to join.",
   sentToNote: "The invite was sent to this address.",
+  /** I1 once the field holds another address (call 8b, 2026-12-08). */
+  otherAddressNote: (address: string) =>
+    `This invite is for ${address}. Another address won't join the workspace.`,
   /** I1 when the invite couldn't be read (spec edge case: never a blank card). */
   unknownWorkspace: "Moduo",
   /** I3 */

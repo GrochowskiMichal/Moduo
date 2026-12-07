@@ -50,7 +50,7 @@ type Props = {
 const NONE: ReadonlySet<string> = new Set();
 
 const LINK_CLASS =
-  "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50";
+  "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 /**
  * O4 and O4b, Invite (AO-6; calls 16a, 33a; frames O4 and O4b in

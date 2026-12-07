@@ -19,6 +19,7 @@ import {
   type McpKeyScopes,
   toKeyScopes,
 } from "./api-keys";
+import { levelWithin } from "./connected-apps";
 import { canManageKeys, type ConsentWorkspace } from "./oauth-consent";
 
 /** One workspace on the card, with the owner's agent policy (AO-S5). */
@@ -144,15 +145,14 @@ export type ReachedWorkspace = {
   diId: string | null;
 };
 
-/** The level a stored grant reads as: Can edit or Can view when it is exactly that within the caps. */
+/**
+ * The level a stored grant reads as: Can edit or Can view when it is exactly
+ * that within the caps. One rule with Connected apps (`levelWithin`, AO-12);
+ * a grant that holds nothing here reads as Custom, so the row shows its modules.
+ */
 export function levelFor(ws: ConsentRowWorkspace, stored: Readonly<McpKeyScopes>): ConsentLevel {
-  if (ws.policy === "view_only") return "view";
-  const caps = workspaceCaps(ws);
-  const held = clampScopes(stored, caps);
-  const same = (a: McpKeyScopes, b: McpKeyScopes) => MCP_KEY_MODULES.every((m) => a[m] === b[m]);
-  if (same(held, clampScopes(every("edit"), caps))) return "edit";
-  if (same(held, clampScopes(every("view"), caps))) return "view";
-  return "custom";
+  const level = levelWithin(stored, workspaceCaps(ws), ws.policy);
+  return level === "none" ? "custom" : level;
 }
 
 /**

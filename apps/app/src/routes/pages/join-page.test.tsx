@@ -265,14 +265,20 @@ describe("JoinPage signed-out invite is one page (AO-7 AC8)", () => {
     }
   });
 
-  it("drops the note once the field no longer holds the invited address", async () => {
+  it("warns once the field holds another address, and says nothing on an empty one (call 8b)", async () => {
     const { runtime } = fakeRuntime(() => VALID);
     renderJoin(authValue(runtime, false));
     await screen.findByRole("heading", { name: "Join Northwind Studio" });
+    const warning = `This invite is for ${VALID.email}. Another address won't join the workspace.`;
+    expect(screen.queryByText(warning)).toBeNull();
     fireEvent.change(email(), { target: { value: "tom@gmail.com" } });
     expect(screen.queryByText("The invite was sent to this address.")).toBeNull();
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.change(email(), { target: { value: "  " } });
+    expect(screen.queryByText(warning)).toBeNull();
     fireEvent.change(email(), { target: { value: " Tom@Becker.studio" } });
     expect(screen.getByText("The invite was sent to this address.")).toBeTruthy();
+    expect(screen.queryByText(warning)).toBeNull();
   });
 
   it("words the context card without Invited by when the inviter has no name", async () => {

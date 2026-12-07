@@ -157,6 +157,7 @@ function SignedOutInvite({
           title: JOIN_COPY.signInTitle(valid?.workspaceName ?? JOIN_COPY.unknownWorkspace),
           description: JOIN_COPY.signInDescription,
           note: valid ? JOIN_COPY.sentToNote : null,
+          otherNote: valid?.email ? JOIN_COPY.otherAddressNote(valid.email) : null,
           email: valid?.email ?? "",
           afterSignIn,
         }}

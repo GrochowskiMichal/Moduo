@@ -123,6 +123,14 @@ export function neverMoreNote(appName: string, actsAsName: string | null): strin
   return `${appName} never gets more than you can do in a workspace. What it changes shows as ${actsAsName ?? appName}.`;
 }
 
+/**
+ * Under "Signed in as …" (call 17b): no Change link, because a sign-in belongs
+ * to the person who first opened it; another account connects again from the app.
+ */
+export function otherAccountLine(appName: string): string {
+  return `To use another account, connect again from ${appName}.`;
+}
+
 /** Where the context card says the sign-in came from. */
 export function askedFrom(returnAddress: string | null): string {
   return returnAddress ? `Asked from ${returnAddress}` : "Its website isn't known.";

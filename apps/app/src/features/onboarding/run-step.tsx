@@ -83,7 +83,7 @@ export function RunStep({ madeFor, step, count, last, trialLine, busy = false, o
           type="button"
           disabled={busy}
           onClick={() => onFinish(null)}
-          className="rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          className="rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         >
           {RUN_COPY.somethingElse}
         </button>

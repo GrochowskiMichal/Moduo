@@ -120,7 +120,7 @@ export function PhotoCrop({
         role="img"
         aria-label={YOU_COPY.cropArea}
         tabIndex={0}
-        className="relative h-(--crop-h) cursor-grab touch-none overflow-hidden rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+        className="relative h-(--crop-h) cursor-grab touch-none overflow-hidden rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: offset };

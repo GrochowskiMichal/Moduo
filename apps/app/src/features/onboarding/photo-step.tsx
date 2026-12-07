@@ -314,7 +314,7 @@ function PhotoControl({
         title={YOU_COPY.addPhoto}
         disabled={disabled}
         onClick={onPick}
-        className="grid size-(--auth-ctrl-h) shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground text-muted-foreground outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+        className="grid size-(--auth-ctrl-h) shrink-0 place-items-center rounded-full border border-dashed border-muted-foreground text-muted-foreground outline-none hover:bg-state-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
       >
         <Camera aria-hidden className="size-icon" />
       </button>
@@ -328,7 +328,7 @@ function PhotoControl({
           type="button"
           aria-label={YOU_COPY.yourPhoto}
           disabled={disabled}
-          className="size-(--auth-ctrl-h) shrink-0 rounded-full p-0.5 ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+          className="size-(--auth-ctrl-h) shrink-0 rounded-full p-0.5 ring-1 ring-border outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
         >
           <img src={photo.url} alt="" className="size-full rounded-full object-cover" />
         </button>

@@ -69,6 +69,7 @@ import {
   appDisplayName,
   askedFrom,
   chooseTitle,
+  otherAccountLine,
   consentTitle,
   deniedRedirect,
   draftSource,
@@ -91,7 +92,7 @@ import type { DelegatedIdentity } from "../../lib/runtime.types.anw";
 import { useAuth } from "../../providers/auth-provider";
 
 /** Settings → API keys, where connected apps are listed (Connected apps). */
-const SETTINGS_URL = "/settings?section=apikeys";
+const SETTINGS_URL = "/settings?section=apikeys&sub=connected-apps";
 
 /** The app's tile on the context card: its initial. */
 function appInitial(appName: string): string {
@@ -133,7 +134,7 @@ type Phase =
     };
 
 export function OAuthConsentPage() {
-  const { runtime, userId, userEmail, isSignedIn, loading, signOut } = useAuth();
+  const { runtime, userId, userEmail, isSignedIn, loading } = useAuth();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { authorization_id?: string };
   const authorizationId = search.authorization_id?.trim() || null;
@@ -280,14 +281,6 @@ export function OAuthConsentPage() {
         if (authorizationId) setPendingConsent(authorizationId);
         void navigate({ to: "/auth", replace: true });
       }}
-      onChangeAccount={async () => {
-        // Sign out, then sign in as someone else and come back here. Supabase
-        // ties the sign-in to the first person who read it, so another
-        // account gets "expired" and connects again from the app.
-        await signOut();
-        if (authorizationId) setPendingConsent(authorizationId);
-        void navigate({ to: "/auth", replace: true });
-      }}
     />
   );
 }
@@ -323,7 +316,6 @@ function ConsentForm({
   onExpired,
   onLeave,
   onSignedOut,
-  onChangeAccount,
 }: {
   request: OAuthConsentRequest;
   workspaces: ConsentRowWorkspace[];
@@ -332,7 +324,6 @@ function ConsentForm({
   onExpired: (appName: string | null) => void;
   onLeave: (leave: Leave) => void;
   onSignedOut: () => void;
-  onChangeAccount: () => Promise<void>;
 }) {
   const { runtime, isSignedIn, userId } = useAuth();
   // The host only where the browser's own reading of the redirect agrees (MOD-576).
@@ -358,7 +349,7 @@ function ConsentForm({
   const [expiry, setExpiry] = useState<string>(start.expiry);
   const [includePrivateChat, setIncludePrivateChat] = useState(start.includePrivateChat);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [busy, setBusy] = useState<"approve" | "deny" | "account" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actsAs, setActsAs] = useState<ActsAs>("di");
   const [myDis, setMyDis] = useState<Record<string, DelegatedIdentity>>({});
@@ -480,19 +471,6 @@ function ConsentForm({
     }
   };
 
-  const handleChangeAccount = async () => {
-    if (busy || submitting.current) return;
-    submitting.current = true;
-    setBusy("account");
-    try {
-      await onChangeAccount();
-    } catch {
-      submitting.current = false;
-      setBusy(null);
-      toast.error("We couldn't sign you out. Try again.");
-    }
-  };
-
   const disabled = busy !== null;
 
   return (
@@ -512,15 +490,11 @@ function ConsentForm({
             description={
               userEmail ? (
                 <>
+                  {/* Call 17b: no Change here. Supabase ties a sign-in to the
+                      person who first read it, so another account would only
+                      reach "expired"; it connects again from the app instead. */}
                   Signed in as <b className="font-medium text-foreground">{userEmail}</b>.{" "}
-                  <button
-                    type="button"
-                    onClick={() => void handleChangeAccount()}
-                    disabled={disabled}
-                    className="rounded-sm text-muted-foreground underline decoration-muted-foreground/50 underline-offset-3 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    Change
-                  </button>
+                  {otherAccountLine(appName)}
                 </>
               ) : null
             }

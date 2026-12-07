@@ -71,7 +71,7 @@ Client blocks that need those wait for them in the table.
 ### Invite path (I1–I6, calls 19a, 26a)
 Every invite is for one address (Mike, 2026-12-01). There's no shareable join link anywhere.
 - **The context card** "[Workspace] / Invited by [inviter]" stays above every invite step.
-- **I1, signed out:** "Join [workspace]" / "We'll email you a 6-digit code to join." The invited address is filled in, with the note "The invite was sent to this address."
+- **I1, signed out:** "Join [workspace]" / "We'll email you a 6-digit code to join." The invited address is filled in, with the note "The invite was sent to this address." Once the field holds another address, the note becomes "This invite is for [address]. Another address won't join the workspace." (call 8b, 2026-12-08); an empty field shows neither.
 - **I2:** the code card, the same as C1, mail button and timer included.
 - **Then onboarding** You (O1) and What you'll run (team wording), and the person lands in that workspace. No trial starts (26a).
 - **I3, signed in with an account:** "Join [workspace]?" / "You'll join as a [role], signed in as **[address]**." Not now, then Join.
@@ -110,7 +110,7 @@ One 440 px card. A step bar counts the steps: 4 for two or a team, 3 for just me
 - This spec builds the frame and the Calendar content as a still. The clips come with each module's rebuild.
 
 ### Agent connection (K1–K6, calls 21, 37–39)
-- **The context card:** "[App] wants to connect to your Moduo / Asked from [domain]". The card reads "Choose what [App] can use" / "Signed in as **[address]**. Change".
+- **The context card:** "[App] wants to connect to your Moduo / Asked from [domain]". The card reads "Choose what [App] can use" / "Signed in as **[address]**. To use another account, connect again from [App]." (call 17b, 2026-12-08: no Change link, since a sign-in belongs to the person who first opened it).
 - **All workspaces / Pick workspaces** (PostHog's model).
   - **Pick:** a row per workspace with a checkbox and a level: Can view, Can edit, Custom, or No access.
   - **Custom:** None, View or Edit per module (the seven `MCP_KEY_MODULES`), each capped at what the person can do there.

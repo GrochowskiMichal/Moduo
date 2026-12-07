@@ -104,7 +104,7 @@ function ModuleTab({ item, active, index, onClick, badgeCount = 0, ref, ...rest 
         aria-current={active ? "page" : undefined}
         aria-label={ariaLabel}
         onClick={onClick}
-        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
+        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
       >
         <span className="relative flex">
           <Icon name={item.iconName} size={14} />
@@ -245,7 +245,7 @@ export function ModuleTabs({ items, pathname, onNavigate, badgeFor }: ModuleTabs
             data-slot="show-in-top-bar"
             aria-label="Show in top bar"
             onClick={() => showCurrent(currentHidden)}
-            className="flex h-8 flex-row items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="flex h-8 flex-row items-center gap-2 rounded-md px-3 text-sm text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Eye aria-hidden size={14} />
             <span data-slot="module-tab-label">Show in top bar</span>

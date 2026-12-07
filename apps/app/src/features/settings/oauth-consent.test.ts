@@ -34,6 +34,7 @@ import {
   agreedDomain,
   appDisplayName,
   askedFrom,
+  otherAccountLine,
   chooseTitle,
   connectedAppLine,
   consentTitle,
@@ -74,6 +75,7 @@ describe("consent model: the app", () => {
     expect(chooseTitle("Claude")).toBe("Choose what Claude can use");
     expect(askedFrom("claude.ai")).toBe("Asked from claude.ai");
     expect(askedFrom(null)).toBe("Its website isn't known.");
+    expect(otherAccountLine("Claude")).toBe("To use another account, connect again from Claude.");
     expect(neverMoreNote("Claude", null)).toBe(
       "Claude never gets more than you can do in a workspace. What it changes shows as Claude.",
     );

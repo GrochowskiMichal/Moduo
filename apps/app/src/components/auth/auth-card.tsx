@@ -125,7 +125,7 @@ export function AuthCardLink({ className, ...props }: React.ComponentProps<"butt
       data-slot="auth-card-link"
       type="button"
       className={cn(
-        "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-4 outline-none transition-colors duration-(--motion-fade) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-4 outline-none transition-colors duration-(--motion-fade) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}

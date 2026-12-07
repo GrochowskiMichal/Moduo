@@ -45,6 +45,7 @@ function InviteSignIn({ readable = true }: { readable?: boolean }) {
           title: JOIN_COPY.signInTitle(readable ? NAMES.workspaceName : JOIN_COPY.unknownWorkspace),
           description: JOIN_COPY.signInDescription,
           note: readable ? JOIN_COPY.sentToNote : null,
+          otherNote: readable ? JOIN_COPY.otherAddressNote("tom@becker.studio") : null,
           email: readable ? "tom@becker.studio" : "",
           afterSignIn: async () => "/",
         }}
