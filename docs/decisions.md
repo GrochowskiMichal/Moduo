@@ -600,6 +600,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-12-01 · /join reads the invite first and signs in on the same page; the code accepts the invite before onboarding, and a joiner gets two steps
 - 2026-12-01 · The code step tells a wrong code from an expired one by its age; the mail button is a web table plus a Mac command
 - 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
+- 2026-12-01 · Onboarding ends on Invite for two or a team: a row per address, seats from the server, and O6 when the trial is used
 - 2026-12-01 · Onboarding asks who it's for and what you'll run on the card; the role leaves Tasks' welcome; the trial line reads start-trial's answer
 - 2026-12-01 · Onboarding's profile photo is cropped in the card by a hand-rolled pan-and-zoom, exported as a 512 px JPEG and uploaded only on Continue
 - 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP

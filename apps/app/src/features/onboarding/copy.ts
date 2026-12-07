@@ -127,3 +127,61 @@ export function trialPlanLine(plan: string, days: number): string | null {
   const who = plan === "duo" ? "You're both on" : "You're on";
   return `${who} ${name} for ${span}. ${TRIAL_COPY.noCard}`;
 }
+
+/**
+ * O4 and O4b, Invite (calls 16a, 33a; the O4 copy row and the spec's edge
+ * cases). Every invite is for one address: there's no copy-link control.
+ */
+export const INVITE_COPY = {
+  title: { duo: "Invite the other person", team: "Invite your team" },
+  addRow: "Add another, or paste a list",
+  send: "Send invites",
+  later: "Later",
+  invalid: "Check this address",
+  /** Agent's choice: an invite to this address is already pending; it isn't sent again. */
+  alreadyInvited: "Already invited",
+  /** Agent's choice: the rows' accessible name. */
+  rowLabel: "Email address",
+  /** Agent's choice: the server's seat check refused it and the limit isn't known. */
+  noSeats: "There are no seats left on this plan.",
+  /** Agent's choice: the server refused this one; the row stays to try again. */
+  notSent: "We couldn't send this invite. Try again.",
+} as const;
+
+export function inviteDescription(workspace: string): string {
+  return `They'll get an email from Moduo with a link to ${workspace}.`;
+}
+
+/** The button counts once more than one address is filled (spec, O4b). */
+export function sendInvitesLabel(filled: number): string {
+  return filled > 1 ? `Send ${filled} invites` : INVITE_COPY.send;
+}
+
+/** An address already in the workspace (spec edge cases): its row isn't sent. */
+export function alreadyInLine(workspace: string): string {
+  return `Already in ${workspace}`;
+}
+
+/**
+ * The line once the plan's seats are full and the empty row goes away. The
+ * Team trial's is the spec's ("The trial covers 10 people"); any other plan's
+ * is the agent's choice, in the same words.
+ */
+export function seatsLine(limit: number, teamTrial: boolean): string {
+  const people = limit === 1 ? "1 person" : `${limit} people`;
+  return teamTrial ? `The trial covers ${people}` : `Your plan covers ${people}`;
+}
+
+/** Agent's choice: the toast once the invites have gone. */
+export function invitesSentToast(count: number, address: string): string {
+  return count === 1 ? `Invite sent to ${address}` : `${count} invites sent`;
+}
+
+/** O6 (call 40a): the trial is used, and the answer was two or a team. */
+export const NEEDS_PLAN_COPY = {
+  title: "Inviting needs Duo or Team",
+  description:
+    "You've used your free trial, so this workspace is on Free, which is for one person. You can invite people after you pick a plan.",
+  seePlans: "See plans",
+  alone: "Continue on my own",
+} as const;

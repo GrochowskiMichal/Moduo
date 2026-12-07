@@ -1003,6 +1003,11 @@
   --step-bar-h:     0.1875rem; /* 3 — onboarding's step bar      */
   --crop-h:         15rem;    /* 240 — the profile photo crop    */
   --crop-ring:      11.5rem;  /* 184 — the circle inside it      */
+  /* Invite's address list (frame O4b): five rows of controls, 12 px apart,
+     then it scrolls inside the card so the buttons never move. The 4 px
+     either side is the room the inputs' focus ring needs in a scroll box. */
+  --invite-rows-pad:   0.25rem;  /* 4 */
+  --invite-rows-max-h: calc(5 * var(--auth-ctrl-h) + 4 * 0.75rem + 2 * var(--invite-rows-pad));
   /* Dims the crop outside its circle, lighter than a Dialog's scrim so the
      rest of the photo still reads (frame O1b). */
   --crop-mask:        color-mix(in oklab, var(--background) 60%, transparent);

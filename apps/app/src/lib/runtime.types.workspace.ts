@@ -198,6 +198,11 @@ export type WorkspaceRuntime = {
    * account-deletion flow — an owner must hand off before deleting.
    */
   transferOwnership(memberId: string): Promise<void>;
+  /**
+   * AO-S1's `billing_plan_state`: the signed-in person's trial state and the
+   * workspace's seats, unparsed (`features/billing/plan-state.ts` parses it).
+   */
+  planState(workspaceId: string): Promise<unknown>;
   /** Shareable `/join?invite=<token>` accept link (web origin, tauri-safe). */
   inviteUrl(token: string): string;
   listNotifications(): Promise<any[]>;
