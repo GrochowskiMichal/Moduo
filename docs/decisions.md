@@ -39,7 +39,6 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-26 · HV-10: area rules are `.claude/rules/*.md` with `paths:`, `incident:` and `expires:`, and `lint:rules` fails `verify` on a rule or agent doc that names a missing file or `bun run` script. *(partly superseded)*
 - 2026-10-23 · HV-11: supersession is data. Every decision entry has a status line (current, superseded, dropped) and links to what it replaces or what replaced it; `docs/decisions.md` is generated from the area files and CI fails when it is stale.
 - 2026-10-23 · HV-9: Cloudflare's security-audit skill is vendored at a pinned commit, its runs live outside the repo, and unfixed findings never reach git.
-- 2026-10-24 · MOD-552: the releases-repo token lives in tag-only environments, and builds after the bridge stop listing GitHub as an update endpoint.
 - 2026-10-23 · HV-5: the tier comes from `scripts/ci/tier.ts`, not the agent; ratchets run in `verify`; the weakening detector advises (agent's calls inside the Harness v3 spec).
 - 2026-10-23 · HV-1: auto mode is set per person, and bypass is enforced to the lane sandbox by a guard, not by project settings.
 - 2026-10-23 · HV-2: the worktree pool prunes on a merged PR only, never on ancestry, and never under a live process.
@@ -77,6 +76,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-07-11 · Onboarding handoff + backend-refactor decision memo written (`docs/onboarding/`), for Mike picking the project back up.
 - 2026-07-02 · Session naming convention + title hook.
 - 2026-06-25 · Claude Code workflow upgrade.
+
+1 superseded or dropped entry is left out; they stay in the area file.
 
 ## Permissions, sharing, privacy and erasure → [decisions/permissions.md](decisions/permissions.md)
 
@@ -127,6 +128,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
 - 2026-11-30 (re-measured 2026-12-01, NV-5) · The parity diff budget (NV-4): antialiasing forgiven, then per region at most 0.4% of pixels, 5% of any 32 px window, and no straight line of differing pixels over 18 px.
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
@@ -144,7 +146,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-19 · Release builds use `lto = true`, `codegen-units = 1` and `strip = true`.
 - 2026-10-19 · Download links follow the update server's current version, not the frozen GitHub bridge.
 - 2026-10-19 · Mac updater bundles are per-arch; the website `.dmg` stays universal (REL-5).
-- 2026-10-17 · Desktop updates come from our own update server on R2; GitHub freezes at a per-channel bridge release (PLAT-6).
+- 2026-10-17 · Desktop updates come from our own update server on R2; GitHub freezes at a per-channel bridge release (PLAT-6). *(partly superseded)*
 - 2026-10-17 · Web and desktop take one version from the committed `VERSION` file, starting at 1.1.0.
 - 2026-10-07 · Both desktop release channels run one shared workflow, and only the `.dmg` is notarized. *(partly superseded)*
 - 2026-10-07 · Rust crates and Rsbuild move to the newest stable, not their pre-releases.
