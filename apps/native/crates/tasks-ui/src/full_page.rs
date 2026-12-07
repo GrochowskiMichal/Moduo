@@ -11,9 +11,11 @@ use std::rc::Rc;
 
 use moduo_tokens::Token;
 use moduo_ui::findable;
-use moduo_ui::gpui::{div, prelude::*, AnyView, App, Context, FocusHandle, SharedString, Window};
+use moduo_ui::gpui::{
+    div, prelude::*, AnyElement, AnyView, App, Context, FocusHandle, SharedString, Window,
+};
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Button, IconButton};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, IconButton, ToolbarSeparator};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
@@ -30,6 +32,9 @@ pub enum PageIntent {
 
 pub type OnPageIntent = Rc<dyn Fn(PageIntent, &mut Window, &mut App)>;
 
+/// The header's right end: the task's own actions (`full-page-actions`, filled by the details).
+pub type PageActions = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
 pub struct TaskFullPage {
     back_label: String,
     order: Vec<String>,
@@ -37,6 +42,7 @@ pub struct TaskFullPage {
     body: Option<AnyView>,
     focus: Option<FocusHandle>,
     on_intent: Option<OnPageIntent>,
+    actions: Option<PageActions>,
 }
 
 impl TaskFullPage {
@@ -53,11 +59,17 @@ impl TaskFullPage {
             body: None,
             focus: None,
             on_intent: None,
+            actions: None,
         }
     }
 
     pub fn on_intent(&mut self, f: impl Fn(PageIntent, &mut Window, &mut App) + 'static) {
         self.on_intent = Some(Rc::new(f));
+    }
+
+    /// What the header shows after its separator (the task's ⤡ and ⋯).
+    pub fn set_actions(&mut self, actions: Option<PageActions>) {
+        self.actions = actions;
     }
 
     /// The task's details, drawn at page width.
@@ -121,52 +133,77 @@ impl TaskFullPage {
 }
 
 impl Render for TaskFullPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = theme::color(cx, Token::MutedForeground);
         let focus = self.focus_handle(cx);
         let me = cx.entity().downgrade();
         let (m1, m2, m3) = (me.clone(), me.clone(), me.clone());
+        // `task-full-page.tsx`: a ghost "← List · Website" pulled 8 px left, the position, ↑ ↓,
+        // a hairline rule, then the task's actions.
         let mut header = div()
             .flex()
+            .flex_none()
             .items_center()
             .gap(sp(1.))
+            .min_h(theme::px(cx, Token::CtrlH))
             .child(
-                Button::new(
-                    "task-page-back",
-                    SharedString::from(self.back_label.clone()),
-                )
-                .leading(IconName::ChevronLeft)
-                .on_click(move |w, cx| {
-                    m1.update(cx, |p, cx| p.say(PageIntent::Close, w, cx)).ok();
-                }),
+                div().flex().min_w_0().ml(-sp(2.)).child(
+                    Button::new(
+                        "task-page-back",
+                        SharedString::from(self.back_label.clone()),
+                    )
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .leading(IconName::ArrowLeft)
+                    .on_click(move |w, cx| {
+                        m1.update(cx, |p, cx| p.say(PageIntent::Close, w, cx)).ok();
+                    }),
+                ),
             )
             .child(div().flex_1());
         if let Some((i, n)) = self.position() {
             let words = format!("{} of {n}", i + 1);
             header = header.child(
-                findable(
-                    div()
-                        .id("task-page-position")
-                        .aria_label(SharedString::from(words.clone())),
-                )
+                moduo_ui::text::tabular(moduo_ui::text::font(
+                    findable(
+                        div()
+                            .id("task-page-position")
+                            .aria_label(SharedString::from(words.clone())),
+                    ),
+                    moduo_ui::text::Family::Sans,
+                    Token::TextXs,
+                    Token::FontWeightRegular,
+                    cx,
+                ))
                 .text_color(muted)
-                .child(words),
+                .child(moduo_ui::text::Label::new(words)),
             );
         }
         header = header
             .child(
-                IconButton::new("task-page-prev", IconName::ArrowUp, "Previous task")
+                IconButton::new("task-page-prev", IconName::ChevronUp, "Previous task")
+                    .size(moduo_ui::primitives::IconButtonSize::Sm)
                     .disabled(self.neighbour(-1).is_none())
                     .on_click(move |w, cx| {
                         m2.update(cx, |p, cx| p.step(-1, w, cx)).ok();
                     }),
             )
             .child(
-                IconButton::new("task-page-next", IconName::ArrowDown, "Next task")
+                IconButton::new("task-page-next", IconName::ChevronDown, "Next task")
+                    .size(moduo_ui::primitives::IconButtonSize::Sm)
                     .disabled(self.neighbour(1).is_none())
                     .on_click(move |w, cx| {
                         m3.update(cx, |p, cx| p.step(1, w, cx)).ok();
                     }),
+            )
+            .child(ToolbarSeparator::new("task-page-rule"))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(sp(1.))
+                    .children(self.actions.clone().map(|a| a(window, cx))),
             );
         findable(div().id("task-full-page").aria_label("Task"))
             .key_context(TASK_PAGE_CONTEXT)
@@ -182,6 +219,6 @@ impl Render for TaskFullPage {
             .px(sp(4.))
             .pt(sp(2.))
             .child(header)
-            .child(div().flex_1().children(self.body.clone()))
+            .child(div().flex_1().min_h_0().children(self.body.clone()))
     }
 }

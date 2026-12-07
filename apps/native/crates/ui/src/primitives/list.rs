@@ -26,7 +26,7 @@ type OnPress = Rc<dyn Fn(&mut Window, &mut App)>;
 /// The dragged item, left in place and dimmed (`DRAG_SOURCE`).
 pub const DRAG_SOURCE_OPACITY: f32 = 0.4;
 /// What a done row or card fades its title and meta to.
-const DONE_OPACITY: f32 = 0.5;
+pub(super) const DONE_OPACITY: f32 = 0.5;
 
 /// A row's or card's fill and ring for its state.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,8 +74,11 @@ pub struct Row {
     done: bool,
     drop_target: bool,
     dragging: bool,
+    before: Option<AnyElement>,
+    quiet_title: bool,
     lead: Option<AnyElement>,
     title: SharedString,
+    inline: Vec<AnyElement>,
     meta: Option<AnyElement>,
     columns: Vec<AnyElement>,
     actions: Option<AnyElement>,
@@ -91,8 +94,11 @@ impl Row {
             done: false,
             drop_target: false,
             dragging: false,
+            before: None,
+            quiet_title: false,
             lead: None,
             title: SharedString::default(),
+            inline: Vec::new(),
             meta: None,
             columns: Vec::new(),
             actions: None,
@@ -124,6 +130,24 @@ impl Row {
         self
     }
 
+    /// A slot before the lead (a subtask chevron's gutter); it never fades.
+    pub fn before(mut self, el: impl IntoElement) -> Self {
+        self.before = Some(el.into_any_element());
+        self
+    }
+
+    /// A held title (blocked): muted, as `text-muted-foreground`.
+    pub fn quiet_title(mut self, v: bool) -> Self {
+        self.quiet_title = v;
+        self
+    }
+
+    /// Quiet words right after the title (a source, a project); they fade with it.
+    pub fn inline(mut self, el: impl IntoElement) -> Self {
+        self.inline.push(el.into_any_element());
+        self
+    }
+
     /// The leading control (a checkbox, a status icon), on the icon rung; it never fades.
     pub fn lead(mut self, el: impl IntoElement) -> Self {
         self.lead = Some(el.into_any_element());
@@ -135,7 +159,7 @@ impl Row {
         self
     }
 
-    /// The quiet counts after the title; they never shrink.
+    /// The quiet counts, pinned to the title cell's end beside the columns; they never shrink.
     pub fn meta(mut self, el: impl IntoElement) -> Self {
         self.meta = Some(el.into_any_element());
         self
@@ -165,8 +189,12 @@ impl Row {
     }
 }
 
+/// A title longer than this many characters never shortens below about that many (React's
+/// `TITLE_FLOOR_CHARS`, MOD-125); a shorter one keeps its whole width.
+const TITLE_FLOOR_CHARS: usize = 10;
+
 impl RenderOnce for Row {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let surface = row_surface(self.selected, self.drop_target, cx);
         let hover = if self.drop_target {
             theme::color(cx, Token::StateActive)
@@ -197,10 +225,12 @@ impl RenderOnce for Row {
             .py(sp(0.5))
             .pl(sp(2.))
             .pr(sp(2.5))
+            // `border border-transparent`: the row keeps a hairline's room, so content sits 1px in.
+            .border_1()
+            .border_color(gpui_kit::transparent_black())
             .rounded(theme::px(cx, Token::RadiusMd))
             .text_color(theme::color(cx, Token::Foreground))
             .when_some(surface.fill, |el, f| el.bg(f))
-            .when_some(surface.ring, |el, r| el.shadow(vec![r]))
             .hover(move |s| s.bg(hover))
             .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY))
             .when(
@@ -217,6 +247,7 @@ impl RenderOnce for Row {
                     })
                 },
             )
+            .children(self.before)
             .children(self.lead.map(|lead| {
                 div()
                     .flex_none()
@@ -226,13 +257,40 @@ impl RenderOnce for Row {
                     .size(theme::px(cx, Token::Icon))
                     .child(lead)
             }));
+        // `max-w-max flex-1` with a floor (`min-w-[min(10ch,100%)]`): from nothing it grows to its
+        // own width in the room the details leave, never under the floor; then the details give
+        // way. A short title keeps its width (`shrink-0`).
+        let scale = window.scale_factor();
+        let floor = (self.title.chars().count() > TITLE_FLOOR_CHARS).then(|| {
+            let ch = text::ch_px(window, Family::Sans, Token::TextMd, cx);
+            let own = text::line_width(
+                window,
+                Family::Sans,
+                Token::TextMd,
+                Token::FontWeightRegular,
+                &self.title,
+                cx,
+            );
+            (ch * TITLE_FLOOR_CHARS as f32, own)
+        });
         let title = text::font(
             div()
                 .id(name(&self.id, "title"))
                 .test_support()
-                .min_w_0()
+                .map(|el| match floor {
+                    Some((f, own)) => el
+                        .flex_grow(1.)
+                        .flex_basis(gpui_kit::px(0.)) // design-literal: flex-1 grows from nothing
+                        .min_w(gpui_kit::px(f.min(own)))
+                        // Label lays out at the nearest device pixel of its width.
+                        .max_w(gpui_kit::px((own * scale).round() / scale)),
+                    None => el.flex_none(),
+                })
                 .truncate()
                 .opacity(fade)
+                .when(self.quiet_title && !self.done, |el| {
+                    el.text_color(theme::color(cx, Token::MutedForeground))
+                })
                 .when(self.done, |el| {
                     el.line_through()
                         .text_decoration_color(theme::color(cx, Token::SubtleForeground))
@@ -242,11 +300,14 @@ impl RenderOnce for Row {
             Token::FontWeightRegular,
             cx,
         );
-        let title = text::snug(title, cx).child(self.title);
+        // Laid out at its exact width (GPUI rounds a text line up to a pixel, which would push the
+        // words after it), giving way with "…" when short of room.
+        let title = text::snug(title, cx).child(text::Label::new(self.title).truncate());
+        let has_meta = self.meta.is_some();
         let meta = div()
             .id(name(&self.id, "meta"))
             .test_support()
-            .flex_none()
+            .ml_auto()
             .flex()
             .items_center()
             .gap(sp(2.5))
@@ -256,7 +317,6 @@ impl RenderOnce for Row {
             div()
                 .id(name(&self.id, "columns"))
                 .test_support()
-                .ml_auto()
                 .flex_none()
                 .flex()
                 .items_center()
@@ -281,146 +341,48 @@ impl RenderOnce for Row {
                 .group_hover(group.clone(), |s| s.opacity(1.))
                 .child(a)
         });
-        el.child(title).child(meta).child(columns).children(actions)
-    }
-}
-
-/// One item on a board column, a gallery or a lane.
-#[derive(IntoElement)]
-pub struct ItemCard {
-    id: SharedString,
-    selected: bool,
-    done: bool,
-    drop_target: bool,
-    dragging: bool,
-    lead: Option<AnyElement>,
-    title: SharedString,
-    meta: Option<AnyElement>,
-}
-
-impl ItemCard {
-    pub fn new(id: impl Into<SharedString>, title: impl Into<SharedString>) -> Self {
-        Self {
-            id: id.into(),
-            selected: false,
-            done: false,
-            drop_target: false,
-            dragging: false,
-            lead: None,
-            title: title.into(),
-            meta: None,
-        }
-    }
-
-    pub fn selected(mut self, v: bool) -> Self {
-        self.selected = v;
-        self
-    }
-
-    pub fn done(mut self, v: bool) -> Self {
-        self.done = v;
-        self
-    }
-
-    pub fn drop_target(mut self, v: bool) -> Self {
-        self.drop_target = v;
-        self
-    }
-
-    pub fn dragging(mut self, v: bool) -> Self {
-        self.dragging = v;
-        self
-    }
-
-    pub fn lead(mut self, el: impl IntoElement) -> Self {
-        self.lead = Some(el.into_any_element());
-        self
-    }
-
-    /// The one meta line, indented past the lead control.
-    pub fn meta(mut self, el: impl IntoElement) -> Self {
-        self.meta = Some(el.into_any_element());
-        self
-    }
-}
-
-impl RenderOnce for ItemCard {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let fade = if self.done { DONE_OPACITY } else { 1.0 };
-        let hairline = style::inset_ring(theme::color(cx, Token::Hairline));
-        let el = div()
-            .id(ElementId::Name(self.id.clone()))
-            .test_support()
-            .aria_selected(self.selected)
+        // The title cell is the one flexible track: title, its quiet words, then the counts at its end.
+        let row_id = self.id.clone();
+        let cell = div()
             .relative()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
+            .flex_1()
             .min_w_0()
-            .px(theme::px(cx, Token::PadXSm))
-            .py(theme::px(cx, Token::PadYSm))
-            .rounded(theme::px(cx, Token::RadiusLg))
-            .border_1()
-            .border_color(gpui_kit::transparent_black())
-            .bg(theme::color(cx, Token::Card))
-            .text_color(theme::color(cx, Token::CardForeground))
-            .shadow(vec![hairline]);
-        let hover = if self.selected {
-            theme::color(cx, Token::StateSelectedHover)
-        } else {
-            theme::color(cx, Token::StateHover)
-        };
-        let el = if self.drop_target {
-            let s = row_surface(false, true, cx);
-            el.bg(s.fill.unwrap_or_default())
-                .shadow(s.ring.into_iter().collect())
-        } else if self.selected {
-            style::selected_option(el, cx)
-        } else {
-            el
-        }
-        .hover(move |s| s.bg(hover))
-        .when(self.dragging, |el| el.opacity(DRAG_SOURCE_OPACITY));
-        let has_lead = self.lead.is_some();
-        let title = text::font(
-            div().flex().items_start().gap(sp(2.)).min_w_0(),
-            Family::Sans,
-            Token::TextBase,
-            Token::FontWeightRegular,
-            cx,
-        );
-        let title = text::snug(title, cx)
-            .children(
-                self.lead
-                    .map(|l| div().flex_none().flex().items_center().child(l)),
-            )
+            .flex()
+            .items_center()
+            .gap(sp(2.5))
             .child(
-                div()
-                    .id(name(&self.id, "title"))
-                    .test_support()
-                    .min_w_0()
-                    .opacity(fade)
-                    .child(self.title),
-            );
-        let meta = self.meta.map(|m| {
-            text::font(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(sp(2.5))
-                    .min_w_0()
-                    .opacity(fade)
-                    .when(has_lead, |el| el.pl(sp(6.)))
-                    .text_color(theme::color(cx, Token::MutedForeground)),
-                Family::Sans,
-                Token::TextXs,
-                Token::FontWeightRegular,
-                cx,
+                gpui_kit::canvas(
+                    move |b, w, cx| {
+                        super::row_cells::set_row_cell_width(row_id, b.size.width, w, cx)
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
             )
-            .child(m)
+            .child(title)
+            .children(
+                self.inline
+                    .into_iter()
+                    .map(|i| div().flex_none().opacity(fade).child(i)),
+            )
+            // Nothing after the title: no gap after it either (React draws no details span).
+            .when(has_meta, |el| el.child(meta));
+        // `ring-1 ring-inset` sits inside the transparent border, a pixel in from the row's edge.
+        let ring = surface.ring.map(|r| {
+            let radius = theme::px(cx, Token::RadiusMd) - gpui_kit::px(1.); // design-literal: the ring sits inside the 1px border
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(radius)
+                .border_1()
+                .border_color(r.color)
         });
-        el.child(title).children(meta)
+        el.child(cell)
+            .child(columns)
+            .children(actions)
+            .children(ring)
     }
 }
 
@@ -517,7 +479,7 @@ impl RenderOnce for GroupHeader {
                 cx,
             )
             .text_color(quiet)
-            .child(s)
+            .child(text::Label::new(s))
         };
         let chevron = self.on_toggle.as_ref().map(|_| {
             let size = theme::px(cx, Token::IconXs);
@@ -549,9 +511,25 @@ impl RenderOnce for GroupHeader {
             self.leading
                 .map(|l| div().flex_none().flex().items_center().child(l)),
         )
-        .child(div().min_w_0().truncate().child(self.label.clone()))
-        .children(self.sub.map(|s| small(s, cx)))
-        .children(self.count.map(|c| small(c, cx)));
+        .child(
+            div()
+                .min_w_0()
+                .flex()
+                .child(text::Label::new(self.label.clone()).truncate()),
+        )
+        .children(self.sub.map(|s| {
+            small(s.clone(), cx)
+                .id(name(&self.id, "sub"))
+                .test_support()
+                .aria_label(s)
+        }))
+        .children(self.count.map(|c| {
+            // `tabular-nums`, as the web's count.
+            text::tabular(small(c.clone(), cx))
+                .id(name(&self.id, "count"))
+                .test_support()
+                .aria_label(c)
+        }));
         let label: AnyElement = match self.on_toggle {
             Some(f) => {
                 let hover = theme::color(cx, Token::StateHover);
@@ -623,6 +601,7 @@ pub struct PropertyRow {
     label: SharedString,
     icon: Option<IconName>,
     align: PropertyAlign,
+    narrow: bool,
     value: Vec<AnyElement>,
 }
 
@@ -632,6 +611,7 @@ impl PropertyRow {
             label: label.into(),
             icon: None,
             align: PropertyAlign::Center,
+            narrow: false,
             value: Vec::new(),
         }
     }
@@ -643,6 +623,12 @@ impl PropertyRow {
 
     pub fn align(mut self, align: PropertyAlign) -> Self {
         self.align = align;
+        self
+    }
+
+    /// The label column at 76 px instead of 96, as React's does in a panel under 320 px.
+    pub fn narrow(mut self, narrow: bool) -> Self {
+        self.narrow = narrow;
         self
     }
 }
@@ -669,7 +655,7 @@ impl RenderOnce for PropertyRow {
                 text::font(
                     div()
                         .flex_none()
-                        .w(sp(24.))
+                        .w(if self.narrow { sp(19.) } else { sp(24.) })
                         .min_h(h)
                         .flex()
                         .items_center()
@@ -687,7 +673,7 @@ impl RenderOnce for PropertyRow {
                         70.0,
                     ))
                 }))
-                .child(div().min_w_0().child(self.label)),
+                .child(text::line(self.label)),
             )
             .child(
                 div()
@@ -816,7 +802,7 @@ impl RenderOnce for NestPreview {
                 .size(IconSize::Xs)
                 .color(muted),
         )
-        .child(div().flex_1().min_w_0().truncate().child(self.label))
+        .child(text::line(self.label).flex_1())
         .child(
             text::font(
                 div().flex_none(),

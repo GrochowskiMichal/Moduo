@@ -167,6 +167,14 @@ async function gatherExport(
       devices: userId ? await listMyClients(userId) : [],
       noticePauses: userId ? await listMyNoticePauses(userId) : [],
     })),
+    // ANW-14: your own D.I.s with their proposals, questions, leases and wakes.
+    read("anw", async () => {
+      const anw = runtime.anw;
+      if (!anw.exportData || !(await anw.isEnabled(workspaceId))) {
+        return { delegated_identities: [] };
+      }
+      return anw.exportData(workspaceId);
+    }),
   ]);
 }
 

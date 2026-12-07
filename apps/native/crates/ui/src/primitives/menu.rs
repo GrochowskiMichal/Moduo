@@ -48,7 +48,11 @@ pub struct MenuItem {
     keep_open: bool,
     after_close: bool,
     on_select: Option<Select>,
+    lead: Option<Lead>,
 }
+
+/// A drawn leading mark (a status glyph), built when the row is drawn.
+type Lead = Rc<dyn Fn(&App) -> AnyElement>;
 
 impl MenuItem {
     fn new(id: impl Into<SharedString>, label: impl Into<SharedString>, kind: Kind) -> Self {
@@ -63,6 +67,7 @@ impl MenuItem {
             keep_open: false,
             after_close: false,
             on_select: None,
+            lead: None,
         }
     }
 
@@ -104,6 +109,12 @@ impl MenuItem {
         children: Vec<MenuItem>,
     ) -> Self {
         Self::new(id, label, Kind::Submenu(children))
+    }
+
+    /// A leading mark that isn't a lucide icon (a status glyph), drawn where the icon goes.
+    pub fn leading(mut self, f: impl Fn(&App) -> AnyElement + 'static) -> Self {
+        self.lead = Some(Rc::new(f));
+        self
     }
 
     pub fn icon(mut self, icon: IconName) -> Self {
@@ -157,6 +168,8 @@ pub struct MenuModel {
     /// Drawn as a select's list: the check on the right, at least the trigger's width, and the
     /// chosen row highlighted on open.
     select: bool,
+    /// The first level's width (`w-48`, `w-56`); else as wide as its rows, at least 8rem.
+    width: Option<Pixels>,
 }
 
 impl MenuModel {
@@ -164,7 +177,19 @@ impl MenuModel {
         Self {
             items,
             select: false,
+            width: None,
         }
+    }
+
+    /// A fixed width for the first level (the web's `className="w-48"`).
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// The rows, to nest one model inside another as a submenu.
+    pub fn into_items(self) -> Vec<MenuItem> {
+        self.items
     }
 
     pub(crate) fn select_list(mut self) -> Self {
@@ -177,7 +202,10 @@ type Build = Rc<dyn Fn(&mut Window, &mut App) -> MenuModel>;
 
 #[path = "context_menu.rs"]
 mod context;
+#[path = "menu_row.rs"]
+mod menu_row;
 pub use context::{context_menu, ContextMenu};
+use menu_row::row;
 
 #[derive(Clone, Copy)]
 enum Place {
@@ -422,194 +450,6 @@ fn on_key(
     cx.stop_propagation();
 }
 
-fn indicator(item: &MenuItem, select: bool) -> Option<AnyElement> {
-    match item.kind {
-        Kind::Radio(true) if select => Some(
-            Icon::new(IconName::Check)
-                .size(IconSize::Sm)
-                .into_any_element(),
-        ),
-        Kind::Checkbox(true) => Some(
-            Icon::new(IconName::Check)
-                .size(IconSize::Sm)
-                .into_any_element(),
-        ),
-        Kind::Radio(true) => Some(
-            Icon::new(IconName::Circle)
-                .size(IconSize::Xs)
-                .into_any_element(),
-        ),
-        _ => None,
-    }
-}
-
-fn row(
-    state: &Entity<MenuState>,
-    depth: usize,
-    ix: usize,
-    item: &MenuItem,
-    (highlighted, open_sub): (bool, bool),
-    select: bool,
-    cx: &mut App,
-) -> AnyElement {
-    match item.kind {
-        Kind::Separator => {
-            return div()
-                .flex_none()
-                .h(sp(0.25))
-                .mx(-sp(1.))
-                .my(sp(1.))
-                .bg(theme::color(cx, Token::Border))
-                .into_any_element();
-        }
-        Kind::Label => {
-            return div()
-                .px(sp(2.))
-                .py(sp(1.5))
-                .child(super::Eyebrow::new(item.label.clone()))
-                .into_any_element();
-        }
-        _ => {}
-    }
-    let c = |t: Token| theme::color(cx, t);
-    let lit = highlighted || open_sub;
-    let (fg, bg) = match (item.destructive, lit) {
-        (true, true) => (
-            c(Token::Destructive),
-            Some(theme::color_alpha(cx, Token::Destructive, 10.0)),
-        ),
-        (true, false) => (c(Token::Destructive), None),
-        (false, true) => (c(Token::Foreground), Some(c(Token::StateActive))),
-        (false, false) => (c(Token::PopoverForeground), None),
-    };
-    let muted = if item.destructive {
-        c(Token::Destructive)
-    } else {
-        c(Token::MutedForeground)
-    };
-    let checkable = matches!(item.kind, Kind::Checkbox(_) | Kind::Radio(_));
-    let role = match item.kind {
-        Kind::Checkbox(_) => Role::MenuItemCheckBox,
-        Kind::Radio(_) => Role::MenuItemRadio,
-        _ => Role::MenuItem,
-    };
-    let el = div()
-        .id(ElementId::Name(item.id.clone()))
-        .test_support()
-        .role(role)
-        .aria_label(item.label.clone())
-        .aria_selected(highlighted)
-        .when(checkable, |el| {
-            let on = matches!(item.kind, Kind::Checkbox(true) | Kind::Radio(true));
-            el.aria_toggled(if on { Toggled::True } else { Toggled::False })
-        })
-        .when(matches!(item.kind, Kind::Submenu(_)), |el| {
-            el.aria_expanded(open_sub)
-        })
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(sp(2.))
-        .px(sp(2.))
-        .py(sp(1.5))
-        .when(checkable && !select, |el| el.pl(sp(8.)))
-        .when(checkable && select, |el| el.pr(sp(8.)))
-        .rounded(theme::px(cx, Token::RadiusSm))
-        .text_color(fg)
-        .when_some(bg, |el, bg| el.bg(bg))
-        .when(item.disabled, |el| el.opacity(0.5));
-    let el = text::font(
-        el,
-        Family::Sans,
-        Token::TextSm,
-        Token::FontWeightRegular,
-        cx,
-    )
-    .when(checkable, |el| {
-        el.child(
-            div()
-                .absolute()
-                .when(!select, |el| el.left(sp(2.)))
-                .when(select, |el| el.right(sp(2.)))
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(sp(3.5))
-                .children(indicator(item, select)),
-        )
-    })
-    .children(
-        item.icon
-            .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
-    )
-    .child(div().flex_1().whitespace_nowrap().child(item.label.clone()))
-    .children(item.shortcut.clone().map(|keys| {
-        text::font(
-            div().ml_auto().pl(sp(4.)),
-            Family::Mono,
-            Token::TextXs,
-            Token::FontWeightRegular,
-            cx,
-        )
-        .text_color(c(Token::MutedForeground))
-        .child(keys)
-    }))
-    .when(matches!(item.kind, Kind::Submenu(_)), |el| {
-        let measure = state.clone();
-        let id = item.id.clone();
-        el.child(
-            div().ml_auto().child(
-                Icon::new(IconName::ChevronRight)
-                    .size(IconSize::Sm)
-                    .color(muted),
-            ),
-        )
-        .child(
-            canvas(
-                move |bounds, _, cx| {
-                    measure.update(cx, |s, _| {
-                        s.rows.retain(|(r, _)| *r != id);
-                        s.rows.push((id.clone(), bounds));
-                    })
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0()
-            .size_full(),
-        )
-    });
-    if item.disabled {
-        return el.into_any_element();
-    }
-    let hover = state.clone();
-    let press = state.clone();
-    let picked = item.clone();
-    let is_sub = matches!(item.kind, Kind::Submenu(_));
-    el.on_mouse_move(move |_, _, cx| {
-        let changed = hover.read(cx).levels.get(depth).copied().flatten() != Some(ix);
-        if changed {
-            hover.update(cx, |s, cx| {
-                s.levels.truncate(depth + 1);
-                if let Some(l) = s.levels.get_mut(depth) {
-                    *l = Some(ix);
-                }
-                s.surfaces.truncate(s.levels.len());
-                if is_sub {
-                    s.levels.push(None);
-                }
-                cx.notify();
-            });
-        }
-    })
-    .on_click(move |_, window, cx| {
-        cx.stop_propagation();
-        pick(&press, depth, ix, &picked, window, cx);
-    })
-    .into_any_element()
-}
-
 /// The room a surface may take on its better side, so a long menu scrolls instead of running
 /// past the window.
 fn room(place: Place, window: &Window) -> Pixels {
@@ -620,6 +460,51 @@ fn room(place: Place, window: &Window) -> Pixels {
         Place::At(p) => (height - p.y).max(p.y) - margin,
     }
     .max(sp(16.))
+}
+
+/// Each row's height, so its edges land where Chromium paints them. An item is `py-1.5` round one
+/// `text-sm` line: Chromium keeps the line in 1/64 px layout units (18.5625, so 30.5625 an item)
+/// and snaps each painted edge to a whole CSS pixel (`PhysicalRect::PixelSnapped`), while GPUI
+/// snaps every length on its own to a device pixel, so five items at 30.5 end a pixel short. Each
+/// row takes the gap between its snapped edges instead (31, 30, 31, …). A separator is `my-1 h-px`;
+/// a label row is whole pixels already.
+/// A text-sm item row's height as Chromium lays it out: the line height floored to its
+/// 1/64 px layout unit, plus the row's padding.
+fn item_height(cx: &App) -> f32 {
+    let layout_unit = |v: f32| (v * 64.).floor() / 64.;
+    let line = layout_unit(
+        f32::from(theme::px(cx, Token::TextSm))
+            * text::companion_leading(Token::TextSm, theme::tokens(cx)),
+    );
+    f32::from(sp(3.)) + line
+}
+
+/// The painted height of the `ix`th of a run of equal item rows: Chromium snaps each painted
+/// edge to a whole pixel, so the rows come out a mix of two whole heights.
+pub(crate) fn snapped_item_height(ix: usize, cx: &App) -> Pixels {
+    let item = item_height(cx);
+    let snap = |y: f32| (y + 0.5).floor();
+    Pixels::from(snap((ix + 1) as f32 * item) - snap(ix as f32 * item))
+}
+
+fn row_heights(items: &[MenuItem], cx: &App) -> Vec<Pixels> {
+    let item = item_height(cx);
+    let sep = f32::from(sp(0.25) + sp(2.));
+    let snap = |y: f32| (y + 0.5).floor();
+    let mut y = 0f32;
+    items
+        .iter()
+        .map(|it| {
+            let h = match it.kind {
+                Kind::Separator => sep,
+                Kind::Label => return Pixels::from(0.),
+                _ => item,
+            };
+            let out = snap(y + h) - snap(y);
+            y += h;
+            Pixels::from(out)
+        })
+        .collect()
 }
 
 /// One level's surface: the rows, scrolling when long, and the fade at its foot.
@@ -644,6 +529,7 @@ fn surface(
     // The last row highlighted is scrolled into view this frame: nothing waits below it.
     let more_below = more_below && highlight != items.iter().rposition(MenuItem::selectable);
     let sub_open = levels.len() > depth + 1;
+    let heights = row_heights(&items, cx);
     let rows: Vec<AnyElement> = items
         .iter()
         .enumerate()
@@ -655,7 +541,7 @@ fn surface(
                 ix,
                 item,
                 (lit && !sub_open, lit && sub_open),
-                model.select,
+                (model.select, heights[ix]),
                 cx,
             )
         })
@@ -679,6 +565,7 @@ fn surface(
         .role(Role::Menu)
         .relative()
         .min_w(min_w)
+        .when_some(model.width.filter(|_| depth == 0), |el, w| el.w(w))
         .max_h(max_h)
         .flex()
         .flex_col()
@@ -825,13 +712,18 @@ fn root(
         })
         .child(tree);
     let positioned = match place {
-        Place::Below(trigger) => anchored()
-            .attach(trigger, gpui_kit::Anchor::BottomLeft)
-            .anchor(gpui_kit::Anchor::TopLeft)
-            .offset(point(sp(0.), sp(1.)))
-            .child(host),
+        // The trigger as it is now: one opened from outside may be measured after it opened.
+        Place::Below(_) => {
+            let trigger = state.read(cx).trigger;
+            anchored()
+                .attach(trigger, gpui_kit::Anchor::BottomLeft)
+                .anchor(gpui_kit::Anchor::TopLeft)
+                .offset(point(sp(0.), sp(1.)))
+                .child(host)
+        }
+        // Radix's context menu sits 2 px off the pointer (`alignOffset`/`sideOffset`).
         Place::At(p) => anchored()
-            .position(p)
+            .position(p + point(sp(0.5), sp(0.)))
             .anchor(gpui_kit::Anchor::TopLeft)
             .snap_to_window_with_margin(sp(2.))
             .child(host),

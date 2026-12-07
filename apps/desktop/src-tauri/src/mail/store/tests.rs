@@ -64,6 +64,7 @@ fn msg(ext: &str, mailbox: &str, uid: i64, thread: &str, date: i64, flags: u32) 
         subject: format!("Subject {thread}"),
         snippet: format!("snippet {ext}"),
         date_ms: date,
+        internal_date_ms: Some(date),
         flags,
         size: 100,
         list_unsubscribe: None,

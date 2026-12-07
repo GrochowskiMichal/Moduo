@@ -1,6 +1,6 @@
-//! NT-27 contract (AC11 its part): c from the List and ⌘N from anywhere in Tasks open the capture
-//! for the place being looked at; "Add to Focus" captures into my queue; Enter adds and keeps the
-//! field for the next one; Esc closes and keeps the draft. React: `capture/task-capture.tsx`.
+//! NT-27 contract (AC11 its part), as amended 2026-12-07: c from the List and ⌘N from anywhere in
+//! Tasks open Quick add, the web's capture dialog, for the place being looked at; Enter creates and
+//! closes, ⌘Enter creates and stays; Esc closes. React: `capture/task-capture.tsx`.
 
 use std::sync::Arc;
 
@@ -103,12 +103,19 @@ fn mount(cx: &mut TestAppContext, snap: Arc<Snapshot>) -> (AnyWindowHandle, Enti
             KeyBinding::new("cmd-n", NewTask, Some(KEY_CONTEXT)),
         ]);
     });
-    let window = cx.add_window(move |_, cx| {
-        let list = cx.new(|_| TaskList::new(snap.clone(), clock()));
-        let detail = cx.new(|_| TaskDetail::new(snap, clock()));
-        Host { list, detail }
+    // Quick add opens on the modal layer: the window's root is the kit's Root.
+    let slot: Rc<RefCell<Option<Entity<Host>>>> = Rc::default();
+    let out = slot.clone();
+    let window = cx.add_window(move |window, cx| {
+        let host = cx.new(|cx| {
+            let list = cx.new(|_| TaskList::new(snap.clone(), clock()));
+            let detail = cx.new(|_| TaskDetail::new(snap, clock()));
+            Host { list, detail }
+        });
+        *out.borrow_mut() = Some(host.clone());
+        moduo_ui::Root::new(host, window, cx)
     });
-    let host = window.root(cx).unwrap();
+    let host = slot.borrow_mut().take().unwrap();
     let h = host.clone();
     cx.update(|cx| {
         let list = host.read(cx).list.clone();
@@ -159,78 +166,92 @@ fn in_project(cx: &mut TestAppContext, host: &Entity<Host>) {
     list.update(cx, |l, cx| l.set_place("b1", cx));
 }
 
-fn field_value(cx: &mut TestAppContext, h: AnyWindowHandle) -> Option<String> {
+fn dialog_open(cx: &mut TestAppContext, h: AnyWindowHandle) -> bool {
     cx.update_window(h, |_, w, cx| {
         w.render_frame(cx);
-        w.try_find("capture-field").map(|_| ())
+        w.try_find("quick-add-body").is_some()
     })
     .unwrap()
-    .map(|_| String::new())
 }
 
+/// The creates the log holds, as (title, place, due day).
+fn creates(log: &Log) -> Vec<(String, String, Option<String>)> {
+    log.borrow()
+        .iter()
+        .filter_map(|e| match e {
+            TaskEdit::CreateFull {
+                title,
+                place,
+                change,
+                ..
+            } => Some((
+                title.clone(),
+                place.clone(),
+                change.due_on.clone().flatten(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn s(t: &str) -> String {
+    t.to_string()
+}
+
+// The web's capture dialog (`task-capture.tsx`) replaced the inline field on 2026-12-07:
+// c and ⌘N open it for the place being looked at.
 #[gpui::test]
-fn c_cmd_n_and_add_to_queue_create_the_task_in_the_right_place(cx: &mut TestAppContext) {
+fn c_and_cmd_n_open_quick_add_for_the_place_and_enter_creates_there(cx: &mut TestAppContext) {
     let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
     let log = edits(cx, &host);
     in_project(cx, &host);
     act(cx, h, |w, cx| w.click("task-t1", cx));
     act(cx, h, |w, cx| w.press("c", cx));
+    assert!(dialog_open(cx, h), "c opens Quick add");
     act(cx, h, |w, cx| w.input("Call Ana", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
-    act(cx, h, |w, cx| w.press("escape", cx));
+    assert!(!dialog_open(cx, h), "Create closes it");
     act(cx, h, |w, cx| w.click("task-t1", cx));
     act(cx, h, |w, cx| w.press("cmd-n", cx));
-    act(cx, h, |w, cx| w.click("capture-queue", cx));
-    act(cx, h, |w, cx| w.click("capture-field", cx));
+    assert!(dialog_open(cx, h), "cmd-n opens it too");
     act(cx, h, |w, cx| w.input("Next up", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
+    act(cx, h, |w, cx| w.press("cmd-enter", cx));
+    assert!(dialog_open(cx, h), "Create more keeps it open");
+    act(cx, h, |w, cx| w.input("And this", cx));
+    act(cx, h, |w, cx| w.press("cmd-enter", cx));
+    act(cx, h, |w, cx| w.press("escape", cx));
+    assert!(!dialog_open(cx, h), "Esc closes");
     assert_eq!(
-        *log.borrow(),
+        creates(&log),
         vec![
-            TaskEdit::Create {
-                title: "Call Ana".into(),
-                place: "b1".into(),
-                queue: false
-            },
-            TaskEdit::Create {
-                title: "Next up".into(),
-                place: "b1".into(),
-                queue: true
-            },
+            (s("Call Ana"), s("b1"), None),
+            (s("Next up"), s("b1"), None),
+            (s("And this"), s("b1"), None),
         ]
     );
 }
 
 #[gpui::test]
-fn enter_adds_and_stays_esc_closes_and_keeps_the_draft(cx: &mut TestAppContext) {
+fn an_empty_title_creates_nothing(cx: &mut TestAppContext) {
     let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
     let log = edits(cx, &host);
+    in_project(cx, &host);
     act(cx, h, |w, cx| w.click("task-t1", cx));
     act(cx, h, |w, cx| w.press("c", cx));
-    act(cx, h, |w, cx| w.input("One", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
-    assert!(
-        field_value(cx, h).is_some(),
-        "the field stays for the next one"
-    );
-    act(cx, h, |w, cx| w.input("Two", cx));
-    act(cx, h, |w, cx| w.press("enter", cx));
-    assert_eq!(log.borrow().len(), 2);
-    act(cx, h, |w, cx| w.input("draft", cx));
-    act(cx, h, |w, cx| w.press("escape", cx));
-    assert!(field_value(cx, h).is_none(), "Esc closes");
-    act(cx, h, |w, cx| w.click("task-t1", cx));
-    act(cx, h, |w, cx| w.press("c", cx));
-    let draft = host.read_with(cx, |h, cx| h.list.read(cx).capture_draft(cx));
-    assert_eq!(draft.as_deref(), Some("draft"), "and keeps the draft");
+    assert!(dialog_open(cx, h), "nothing to create: it stays");
+    assert!(creates(&log).is_empty());
 }
 
 // ---- NT-28: the recognised parts show as pills; a pasted list offers one task per line.
 
 #[gpui::test]
-fn a_pill_removes_its_part_from_the_result_and_leaves_the_words(cx: &mut TestAppContext) {
+fn a_date_in_the_words_becomes_the_due_date_and_its_pill_gives_the_words_back(
+    cx: &mut TestAppContext,
+) {
     let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
     let log = edits(cx, &host);
+    in_project(cx, &host);
     act(cx, h, |w, cx| w.click("task-t1", cx));
     act(cx, h, |w, cx| w.press("c", cx));
     act(cx, h, |w, cx| w.input("Call Ana tomorrow", cx));
@@ -246,22 +267,17 @@ fn a_pill_removes_its_part_from_the_result_and_leaves_the_words(cx: &mut TestApp
         Some("tomorrow"),
         "the date shows as a pill"
     );
+    act(cx, h, |w, cx| w.press("cmd-enter", cx));
+    act(cx, h, |w, cx| w.input("Call Ana tomorrow", cx));
     act(cx, h, |w, cx| w.click("capture-pill-0-remove", cx));
-    let draft = host.read_with(cx, |h, cx| h.list.read(cx).capture_draft(cx));
-    assert_eq!(
-        draft.as_deref(),
-        Some("Call Ana"),
-        "removing it leaves the words"
-    );
-    act(cx, h, |w, cx| w.click("capture-field", cx));
     act(cx, h, |w, cx| w.press("enter", cx));
     assert_eq!(
-        *log.borrow(),
-        vec![TaskEdit::Create {
-            title: "Call Ana".into(),
-            place: "all".into(),
-            queue: false
-        }]
+        creates(&log),
+        vec![
+            (s("Call Ana"), s("b1"), Some(s("2026-10-10"))),
+            (s("Call Ana"), s("b1"), None),
+        ],
+        "the words' date is the due date; removing its pill leaves the words"
     );
 }
 
@@ -270,7 +286,6 @@ fn a_pasted_list_offers_one_task_per_line(cx: &mut TestAppContext) {
     let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
     let log = edits(cx, &host);
     act(cx, h, |w, cx| w.click("task-t1", cx));
-    act(cx, h, |w, cx| w.press("c", cx));
     let list = host.read_with(cx, |h, _| h.list.clone());
     cx.update_window(h, |_, w, cx| {
         list.update(cx, |l, cx| {

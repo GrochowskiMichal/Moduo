@@ -19,14 +19,21 @@ use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{
-    div, prelude::*, AnyElement, App, Context, FocusHandle, SharedString, Window,
+    div, prelude::*, AnyElement, App, Context, FocusHandle, KeyDownEvent, SharedString, Window,
 };
-use moduo_ui::primitives::{Button, ButtonVariant, DetailTitle, EmptyState};
+use moduo_ui::icon::IconName;
+use moduo_ui::primitives::{
+    dropdown, Button, ButtonSize, ButtonVariant, EmptyState, IconButton, MenuItem, MenuModel,
+};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 use crate::keys::*;
 use crate::words::Clock;
+
+#[path = "focus_up_next.rs"]
+mod up_next_impl;
 
 /// The Focus screen's key context.
 pub const FOCUS_CONTEXT: &str = "Focus";
@@ -61,6 +68,11 @@ pub enum FocusIntent {
     LineUp {
         ids: Vec<String>,
     },
+    /// A subtask on the Now card checked off (or back on).
+    Check {
+        id: String,
+        done: bool,
+    },
 }
 
 pub type OnFocusIntent = Rc<dyn Fn(FocusIntent, &mut Window, &mut App)>;
@@ -75,6 +87,8 @@ pub struct FocusView {
     /// The moment between two tasks (NT-57; `focus-between.tsx`): the along-the-way offer, in
     /// Now's place until it's answered.
     between: Option<Task>,
+    /// The task whose description shows whole ("Show more").
+    expanded: Option<String>,
 }
 
 impl FocusView {
@@ -87,6 +101,7 @@ impl FocusView {
             can_edit: true,
             on_intent: None,
             between: None,
+            expanded: None,
         }
     }
 
@@ -267,48 +282,207 @@ impl FocusView {
             .into_any_element()
     }
 
-    /// The Now card: its task, Done, Skip and Hand off.
+    /// The Now card (`NowCard`): its quiet line and Start, the title, the folded description, the
+    /// subtasks, and Done ⏎ · Skip S · Hand off W.
     fn now_card(&self, now: &Task, cx: &mut Context<Self>) -> AnyElement {
-        let muted = theme::color(cx, Token::MutedForeground);
-        div()
-            .flex()
-            .flex_col()
-            .gap(sp(2.))
-            .p(sp(4.))
-            .rounded(theme::px(cx, Token::RadiusLg))
-            .bg(theme::color(cx, Token::Card))
-            .child(div().text_color(muted).child("Now"))
-            .child(
-                findable(
-                    div()
-                        .id("focus-now")
-                        .aria_label(SharedString::from(Self::title(now))),
-                )
-                .child(DetailTitle::new(Self::title(now))),
+        use crate::focus_card as card;
+        let s = self.snapshot.clone();
+        let mut subs: Vec<Task> = s
+            .tasks
+            .iter()
+            .filter(|t| t.parent_id.as_deref() == Some(now.id.as_str()) && t.deleted_at.is_none())
+            .cloned()
+            .collect();
+        subs.sort_by(|a, b| a.position.cmp(&b.position).then_with(|| a.id.cmp(&b.id)));
+        let title = text::snug(
+            text::font(
+                div().min_w_0(),
+                Family::Sans,
+                Token::Text2xl,
+                Token::FontWeightRegular,
+                cx,
+            ),
+            cx,
+        )
+        .text_color(theme::color(cx, Token::Foreground))
+        .child(Self::title(now));
+        let mut head = div().flex().flex_col().gap(sp(2.)).child(title);
+        if !now.description.trim().is_empty() {
+            let me = cx.entity().downgrade();
+            let id = now.id.clone();
+            let expanded = self.expanded.as_deref() == Some(now.id.as_str());
+            head = head.child(card::description(
+                now,
+                &s,
+                expanded,
+                move |_, cx| {
+                    let id = id.clone();
+                    me.update(cx, |v, cx| {
+                        v.expanded = if v.expanded.as_deref() == Some(id.as_str()) {
+                            None
+                        } else {
+                            Some(id)
+                        };
+                        cx.notify();
+                    })
+                    .ok();
+                },
+                cx,
+            ));
+        }
+        let subtasks = (!subs.is_empty()).then(|| {
+            let me = cx.entity().downgrade();
+            let done_ids: HashSet<String> = subs
+                .iter()
+                .filter(|t| t.status == moduo_contracts::vocab::TaskStatus::Done)
+                .map(|t| t.id.clone())
+                .collect();
+            card::subtasks(
+                &subs,
+                self.can_edit,
+                move |id, w, cx| {
+                    let done = !done_ids.contains(&id);
+                    me.update(cx, |v, cx| v.say(FocusIntent::Check { id, done }, w, cx))
+                        .ok();
+                },
+                cx,
             )
-            .children(self.can_edit.then(|| {
-                div()
-                    .flex()
-                    .gap(sp(2.))
-                    .child(self.button(
-                        "focus-done".into(),
-                        "Done",
-                        FocusIntent::Done { id: now.id.clone() },
-                        cx,
-                    ))
-                    .child(self.button(
-                        "focus-skip".into(),
-                        "Skip",
-                        FocusIntent::Skip { id: now.id.clone() },
-                        cx,
-                    ))
-                    .child(self.button(
-                        "focus-hand-off-btn".into(),
-                        "Hand off",
-                        FocusIntent::HandOff { id: now.id.clone() },
-                        cx,
-                    ))
-            }))
+        });
+        let button = |id: &str,
+                      label: &str,
+                      variant: ButtonVariant,
+                      key: (&str, &str),
+                      intent: FocusIntent| {
+            let me = cx.entity().downgrade();
+            Button::new(SharedString::from(id.to_string()), label.to_string())
+                .size(ButtonSize::Sm)
+                .variant(variant)
+                // Each word at its shaped width: the next button starts where the web's does.
+                .shaped()
+                .key(key.0.to_string(), key.1.to_string())
+                .on_click(move |w, cx| {
+                    let intent: FocusIntent = intent.clone();
+                    me.update(cx, |v, cx| v.say(intent, w, cx)).ok();
+                })
+        };
+        let actions = self.can_edit.then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(sp(2.))
+                .pt(sp(1.))
+                .child(button(
+                    "focus-done",
+                    "Done",
+                    ButtonVariant::Default,
+                    ("focus-done-key", "⏎"),
+                    FocusIntent::Done { id: now.id.clone() },
+                ))
+                .child(button(
+                    "focus-skip",
+                    "Skip",
+                    ButtonVariant::Secondary,
+                    ("focus-skip-key", "S"),
+                    FocusIntent::Skip { id: now.id.clone() },
+                ))
+                .child(button(
+                    "focus-hand-off-btn",
+                    "Hand off",
+                    ButtonVariant::Ghost,
+                    ("focus-hand-off-key", "W"),
+                    FocusIntent::HandOff { id: now.id.clone() },
+                ))
+        });
+        findable(
+            div()
+                .id("focus-now")
+                .aria_label(SharedString::from(Self::title(now))),
+        )
+        .flex()
+        .flex_col()
+        .gap(sp(3.))
+        .px(sp(5.))
+        .py(sp(4.))
+        .rounded(theme::px(cx, Token::RadiusLg))
+        .border_1()
+        .border_color(theme::color(cx, Token::Border))
+        .bg(theme::color(cx, Token::Card))
+        .child(card::meta_line(now, &s, &self.clock, cx))
+        .child(head)
+        .children(subtasks)
+        .children(actions)
+        .into_any_element()
+    }
+
+    /// ⌥⇧↑ / ⌥⇧↓ on the selected Up next row moves it (React's row keys); true when it did.
+    fn move_selected(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let queued = self.queue();
+        let Some((now, rest)) = queued.split_first() else {
+            return false;
+        };
+        let Some(sel) = self.selected.clone() else {
+            return false;
+        };
+        let Some(i) = rest.iter().position(|t| t.id == sel) else {
+            return false;
+        };
+        let after = if up {
+            if i == 0 {
+                return false;
+            }
+            if i >= 2 {
+                Some(rest[i - 2].id.clone())
+            } else {
+                Some(now.id.clone())
+            }
+        } else {
+            match rest.get(i + 1) {
+                Some(n) => Some(n.id.clone()),
+                None => return false,
+            }
+        };
+        self.say(FocusIntent::Reorder { id: sel, after }, window, cx);
+        true
+    }
+
+    /// The header (`focus-view.tsx` header): the title and Focus options ⋯.
+    fn header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let options = dropdown(
+            "focus-options-menu",
+            IconButton::new("focus-options", IconName::Ellipsis, "Focus options")
+                .size(moduo_ui::primitives::IconButtonSize::Sm),
+            |_, _| {
+                // The timer and arranging aren't on this app yet: the menu says what is.
+                MenuModel::new(vec![MenuItem::action(
+                    "focus-arrange",
+                    "Arrange by project",
+                )
+                .disabled(true)])
+            },
+        );
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(sp(2.))
+            .h(sp(7.))
+            .mb(sp(3.))
+            .child(
+                text::font(
+                    findable(div().id("focus-title").aria_label("Focus")),
+                    Family::Display,
+                    Token::TextLg,
+                    Token::FontWeightRegular,
+                    cx,
+                )
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_color(theme::color(cx, Token::Foreground))
+                .child("Focus"),
+            )
+            .child(options)
             .into_any_element()
     }
 
@@ -417,8 +591,6 @@ impl FocusView {
 impl Render for FocusView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focus = self.focus_handle(cx);
-        let fg = theme::color(cx, Token::Foreground);
-        let muted = theme::color(cx, Token::MutedForeground);
         let queued = self.queue();
         if queued.is_empty() {
             // Nothing left to move on to: no offer waits.
@@ -427,109 +599,44 @@ impl Render for FocusView {
         let body = match queued.split_first() {
             None => self.empty(&queued, cx),
             Some((now, rest)) => {
+                if self.expanded.as_deref().is_some_and(|e| e != now.id) {
+                    self.expanded = None;
+                }
                 let card = match self.between.clone() {
                     Some(offer) => self.offer(&offer, cx),
                     None => self.now_card(now, cx),
                 };
-                let mut up = div().flex().flex_col().gap(sp(1.));
-                let minutes: i64 = rest.iter().filter_map(moduo_tasks_core::estimate_of).sum();
-                let mut head = format!("Up next · {}", rest.len());
-                if minutes > 0 {
-                    head.push_str(&format!(" · ~{}", crate::words::format_duration(minutes)));
-                }
-                up = up.child(
-                    findable(
-                        div()
-                            .id("focus-up-next")
-                            .aria_label(SharedString::from(head.clone())),
-                    )
-                    .text_color(muted)
-                    .child(head),
-                );
-                for (i, t) in rest.iter().enumerate() {
-                    let selected = self.selected.as_deref() == Some(t.id.as_str());
-                    let id = t.id.clone();
-                    let after_up = if i == 0 {
-                        None
-                    } else {
-                        Some(if i >= 2 {
-                            Some(rest[i - 2].id.clone())
-                        } else {
-                            Some(now.id.clone())
-                        })
-                    };
-                    let after_down = rest.get(i + 1).map(|n| Some(n.id.clone()));
-                    let mut row = findable(
-                        div()
-                            .id(SharedString::from(format!("focus-next-{}", t.id)))
-                            .aria_label(SharedString::from(Self::title(t))),
-                    )
-                    .flex()
-                    .items_center()
-                    .gap(sp(2.))
-                    .px(sp(2.))
-                    .aria_selected(selected)
-                    .on_click(cx.listener(move |v, _, w, cx| {
-                        v.selected = Some(id.clone());
-                        v.focus_handle(cx).focus(w, cx);
-                        cx.notify();
-                    }))
-                    .child(div().flex_1().text_color(fg).child(Self::title(t)));
-                    if self.can_edit {
-                        row = row.child(self.button(
-                            format!("focus-next-{}-promote", t.id),
-                            "Focus on this",
-                            FocusIntent::Promote { id: t.id.clone() },
-                            cx,
-                        ));
-                        if let Some(after) = after_up {
-                            row = row.child(self.button(
-                                format!("focus-next-{}-up", t.id),
-                                "Move up",
-                                FocusIntent::Reorder {
-                                    id: t.id.clone(),
-                                    after,
-                                },
-                                cx,
-                            ));
-                        }
-                        if let Some(after) = after_down {
-                            row = row.child(self.button(
-                                format!("focus-next-{}-down", t.id),
-                                "Move down",
-                                FocusIntent::Reorder {
-                                    id: t.id.clone(),
-                                    after,
-                                },
-                                cx,
-                            ));
-                        }
-                        row = row.child(self.button(
-                            format!("focus-next-{}-remove", t.id),
-                            "Remove from Focus",
-                            FocusIntent::Remove { id: t.id.clone() },
-                            cx,
-                        ));
-                    }
-                    up = up.child(row);
-                }
+                let up = self.up_next(rest, cx);
                 div()
                     .flex()
                     .flex_col()
-                    .gap(sp(4.))
+                    .gap(sp(5.))
                     .child(card)
                     .child(up)
                     .into_any_element()
             }
         };
+        let header = self.header(cx);
         findable(div().id("focus-screen").aria_label("Focus"))
             .key_context(FOCUS_CONTEXT)
             .track_focus(&focus)
             .size_full()
             .flex()
             .flex_col()
-            .gap(sp(3.))
-            .p(sp(4.))
+            .on_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
+                let k = &e.keystroke;
+                if !(k.modifiers.alt && k.modifiers.shift) || !v.can_edit {
+                    return;
+                }
+                let up = match k.key.as_str() {
+                    "up" => true,
+                    "down" => false,
+                    _ => return,
+                };
+                if v.move_selected(up, w, cx) {
+                    cx.stop_propagation();
+                }
+            }))
             .on_click(cx.listener(|v, _, w, cx| v.focus_handle(cx).focus(w, cx)))
             .on_action(cx.listener(|v, _: &FocusEnter, w, cx| {
                 // Between tasks, ⏎ takes the offer.
@@ -570,7 +677,24 @@ impl Render for FocusView {
                     v.say(FocusIntent::Promote { id }, w, cx);
                 }
             }))
-            .child(div().text_color(fg).child("Focus"))
-            .child(body)
+            .child(header)
+            .child(
+                div()
+                    .id("focus-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(
+                        div()
+                            .mx_auto()
+                            .w_full()
+                            .max_w(sp(168.)) // design-literal: max-w-2xl
+                            .flex()
+                            .flex_col()
+                            .gap(sp(5.))
+                            .pb(sp(6.))
+                            .child(body),
+                    ),
+            )
     }
 }

@@ -11,4 +11,4 @@
 //! `bun scripts/ci/native-api.ts --write`.
 
 /// This shell's native API level.
-pub const NATIVE_API: u32 = 4;
+pub const NATIVE_API: u32 = 8;

@@ -66,14 +66,14 @@ impl RenderOnce for FeedItem {
                     div()
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(theme::color(cx, Token::Foreground))
-                        .child(self.actor),
+                        .child(text::Label::new(self.actor)),
                 )
-                .child(self.text)
+                .child(text::Text::new(self.text))
                 .children(self.time.map(|t| {
                     div()
                         .whitespace_nowrap()
                         .text_color(theme::color(cx, Token::SubtleForeground))
-                        .child(format!("· {t}"))
+                        .child(text::Label::new(format!("· {t}")))
                 })),
         )
     }
@@ -86,6 +86,7 @@ pub struct FeedCard {
     author: SharedString,
     time: Option<SharedString>,
     body: AnyElement,
+    footer: Option<AnyElement>,
 }
 
 impl FeedCard {
@@ -95,6 +96,7 @@ impl FeedCard {
             author: author.into(),
             time: None,
             body: body.into_any_element(),
+            footer: None,
         }
     }
 
@@ -105,6 +107,12 @@ impl FeedCard {
 
     pub fn time(mut self, t: impl Into<SharedString>) -> Self {
         self.time = Some(t.into());
+        self
+    }
+
+    /// Under the body: the reactions row.
+    pub fn footer(mut self, el: impl IntoElement) -> Self {
+        self.footer = Some(el.into_any_element());
         self
     }
 }
@@ -138,25 +146,32 @@ impl RenderOnce for FeedCard {
                     div()
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_color(theme::color(cx, Token::Foreground))
-                        .child(self.author),
+                        .child(text::Label::new(self.author)),
                 )
                 .children(self.time.map(|t| {
                     div()
+                        .flex()
+                        .gap(sp(2.))
                         .whitespace_nowrap()
                         .text_color(quiet)
-                        .child(format!("· {t}"))
+                        .child(text::Label::new("·"))
+                        .child(text::Label::new(t))
                 })),
             )
             .child(
-                text::font(
-                    div(),
-                    Family::Sans,
-                    Token::TextSm,
-                    Token::FontWeightRegular,
+                text::relaxed(
+                    text::font(
+                        div(),
+                        Family::Sans,
+                        Token::TextSm,
+                        Token::FontWeightRegular,
+                        cx,
+                    ),
                     cx,
                 )
                 .child(self.body),
             )
+            .children(self.footer)
     }
 }
 

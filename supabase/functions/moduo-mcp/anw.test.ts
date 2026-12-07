@@ -8,8 +8,9 @@ import { describe, expect, it, rs } from "@rstest/core";
 rs.mock("https://esm.sh/rrule@2.8.1?target=deno", () => ({ RRule: class {} }));
 
 import { anwConnectorModule } from "./modules/anw.ts";
-import { connectorModules, type KeyContext, type ToolDef, toolAllowed, toolRefusal, toolsForKey } from "./registry.ts";
+import { connectorModules, findTool, type KeyContext, type ToolDef, toolAllowed, toolRefusal, toolsForKey } from "./registry.ts";
 import { answerMessage, authenticate, handleMcpRequest } from "./server.ts";
+import { callOp } from "./tasks-helpers.ts";
 import { callThroughSdk, listThroughSdk } from "./through-sdk.ts";
 
 const WS = "11111111-1111-4111-8111-111111111111";
@@ -261,6 +262,70 @@ describe("anw_threads (ANW-7, AC11)", () => {
   });
 });
 
+// Security (anw-question-scope): a question is chat text, so the key needs Chat: View too.
+describe("anw_question needs Chat: View", () => {
+  const Q = "99999999-9999-4999-8999-999999999999";
+  const TASK = "44444444-4444-4444-8444-444444444444";
+  const scoped = (scopes: Record<string, string>): KeyContext => ({ ...key(["anw"]), scopes }) as KeyContext;
+  const tool = () => anwConnectorModule.tools.find((t) => t.name === "anw_question")!;
+
+  function fakeDb(row: Row) {
+    const calls: Array<{ fn: string; params: Row }> = [];
+    const db = {
+      rpc: async (fn: string, params: Row) => {
+        calls.push({ fn, params });
+        return { data: row, error: null };
+      },
+      from: (table: string) => {
+        throw new Error(`table read: ${table}`);
+      },
+    };
+    return { db: db as never, calls };
+  }
+
+  it("is listed only to a key with Chat: View, and only while ANW is on", () => {
+    for (const chat of [undefined, "none", "admin"]) {
+      const k = scoped({ tasks: "edit", ...(chat ? { chat } : {}) });
+      expect(toolAllowed(k, "anw", tool()), String(chat)).toBe(false);
+      expect(toolsForKey(k).map((t) => t.name), String(chat)).not.toContain("anw_question");
+    }
+    expect(toolAllowed(scoped({ chat: "view" }), "anw", tool())).toBe(true);
+    expect(toolsForKey(scoped({ chat: "view" })).map((t) => t.name)).toContain("anw_question");
+    expect(toolAllowed({ ...scoped({ chat: "edit" }), features: [] } as KeyContext, "anw", tool())).toBe(false);
+  });
+
+  it("refuses a key without Chat: View with the API-keys advice, before any read", async () => {
+    const { db, calls } = fakeDb({});
+    await expect(
+      callThroughSdk("anw_question", { question_id: Q }, { key: scoped({ tasks: "edit", chat: "none" }), db }),
+    ).rejects.toThrow("Chat: View");
+    expect(calls).toEqual([]);
+    expect(toolRefusal("anw", tool(), scoped({ chat: "none" }))).toContain("Chat: View");
+    expect(toolRefusal("anw", tool(), { ...scoped({ chat: "view" }), features: [] } as KeyContext)).toBe(
+      "Not available in this workspace.",
+    );
+  });
+
+  it("names the question's item only when the key can see its type", async () => {
+    const row = {
+      id: Q, question: "Which day?", entity_type: "task", entity_id: TASK, entity_title: "Launch",
+      state: "open", created_at: "2026-12-01T10:00:00Z",
+    };
+    const seen = (await callThroughSdk("anw_question", { question_id: Q }, {
+      key: scoped({ chat: "view", tasks: "view" }),
+      db: fakeDb(row).db,
+    })) as { question: { about: unknown } };
+    expect(seen.question.about).toEqual({ type: "task", id: TASK, title: "Launch" });
+    const hidden = (await callThroughSdk("anw_question", { question_id: Q }, {
+      key: scoped({ chat: "view", tasks: "none" }),
+      db: fakeDb(row).db,
+    })) as { question: { about: unknown } };
+    expect(hidden.question.about).toBeNull();
+    expect(JSON.stringify(hidden)).not.toContain("Launch");
+    expect(JSON.stringify(hidden)).not.toContain(TASK);
+  });
+});
+
 // ── ANW-4 (spec decision 8, AC5): the mandate caps a bound key ───────────────
 
 const MANDATE = { tasks: "pencil", calendar: "pencil", notes: "watch", contacts: "act", chat: "act" };
@@ -419,5 +484,139 @@ describe("a D.I. posts in the D.I. channel whatever its Chat mandate (ANW-7)", (
     expect(toolsForKey(watching([])).map((t) => t.name)).not.toContain("chat_post");
     const plain = { ...key(["anw"]), scopes: { ...key(["anw"]).scopes, chat: "view" } } as KeyContext;
     expect(toolsForKey(plain).map((t) => t.name)).not.toContain("chat_post");
+  });
+});
+
+describe("Pencil turns task writes into proposals (ANW-8, AC5, AC12)", () => {
+  const TASK = "44444444-4444-4444-8444-444444444444";
+  const pencil = (features: string[], state: "active" | "paused" = "active"): KeyContext =>
+    ({
+      ...key(features),
+      scopes: { ...key(features).scopes, tasks: "view" },
+      di: {
+        id: "di-1",
+        name: "D.I. Mike",
+        person: "Mike",
+        state,
+        mandate: { tasks: "pencil", calendar: "watch", notes: "watch", contacts: "watch", chat: "act" },
+      },
+    }) as KeyContext;
+
+  it("a Pencil D.I.'s task write becomes a proposal", async () => {
+    // Listed: the task writes that can be proposed; other task writes stay refused.
+    const names = toolsForKey(pencil(["anw"])).map((t) => t.name);
+    for (const t of ["tasks_create", "tasks_update", "tasks_set_status", "tasks_reschedule", "tasks_assign"]) {
+      expect(names).toContain(t);
+    }
+    expect(names).not.toContain("tasks_queue_add");
+    expect(names).not.toContain("tasks_unschedule");
+    // Not while ANW is off, nor once the D.I. isn't active.
+    expect(toolsForKey(pencil([])).map((t) => t.name)).not.toContain("tasks_assign");
+    expect(toolsForKey(pencil(["anw"], "paused")).map((t) => t.name)).not.toContain("tasks_assign");
+
+    // The op's resolved arguments go to anw_op_propose; the op itself is never called.
+    const calls: Array<{ fn: string; args: Row }> = [];
+    const db = {
+      rpc: (fn: string, args: Row) => {
+        calls.push({ fn, args });
+        if (fn === "anw_op_propose") {
+          return Promise.resolve({
+            data: { id: "prop-1", state: "pending", message_id: "msg-1", op_name: "tasks_op_assign" },
+            error: null,
+          });
+        }
+        return Promise.resolve({ data: null, error: { code: "XX000", message: `unexpected ${fn}` } });
+      },
+    } as never;
+    const out = await callOp({ key: pencil(["anw"]), db }, "tasks_op_assign", { p_task_id: TASK, p_assignee_id: CREATOR });
+    expect(calls).toEqual([
+      {
+        fn: "anw_op_propose",
+        args: {
+          p_workspace_id: WS,
+          p_op_name: "tasks_op_assign",
+          p_args: { p_task_id: TASK, p_assignee_id: CREATOR },
+          p_reason: null,
+        },
+      },
+    ]);
+    expect(out).toMatchObject({ proposed: true, proposal_id: "prop-1", state: "pending", message_id: "msg-1" });
+    expect(String(out.note)).toContain("Mike");
+  });
+
+  it("a Pencil D.I.'s calendar write becomes a proposal (ANW-10)", async () => {
+    const EVENT = "55555555-5555-4555-8555-555555555555";
+    const calPencil = (features: string[]): KeyContext =>
+      ({
+        ...key(features),
+        scopes: { ...key(features).scopes, tasks: "view", calendar: "view" },
+        di: {
+          id: "di-1",
+          name: "D.I. Mike",
+          person: "Mike",
+          state: "active",
+          mandate: { tasks: "watch", calendar: "pencil", notes: "watch", contacts: "watch", chat: "act" },
+        },
+      }) as KeyContext;
+    // Listed: the event writes and anw_propose; not while ANW is off.
+    const names = toolsForKey(calPencil(["anw"])).map((t) => t.name);
+    for (const t of ["calendar_create_event", "calendar_update_event", "calendar_delete_event", "anw_propose", "anw_proposal_status"]) {
+      expect(names).toContain(t);
+    }
+    expect(names).not.toContain("tasks_assign");
+    expect(toolsForKey(calPencil([])).map((t) => t.name)).not.toContain("calendar_update_event");
+
+    // Each write's resolved arguments go to anw_op_propose; the op is never called.
+    const calls: Array<{ fn: string; args: Row }> = [];
+    const db = {
+      rpc: (fn: string, args: Row) => {
+        calls.push({ fn, args });
+        if (fn === "anw_op_propose") {
+          return Promise.resolve({ data: { id: "prop-2", state: "pending", message_id: "msg-2" }, error: null });
+        }
+        return Promise.resolve({ data: null, error: { code: "XX000", message: `unexpected ${fn}` } });
+      },
+    } as never;
+    const ctx = { key: calPencil(["anw"]), db };
+    const tool = (name: string) => findTool(name)!.tool;
+    const moved = (await tool("calendar_update_event").handler(
+      { event_id: EVENT, starts_at: "2026-12-03T14:00:00Z", ends_at: "2026-12-03T15:00:00Z" },
+      ctx,
+    )) as Row;
+    await tool("calendar_create_event").handler(
+      { title: "Prep", starts_at: "2026-12-03T09:00:00Z", ends_at: "2026-12-03T10:00:00Z" },
+      ctx,
+    );
+    await tool("calendar_delete_event").handler({ event_id: EVENT }, ctx);
+    expect(calls.map((c) => [c.fn, c.args.p_op_name])).toEqual([
+      ["anw_op_propose", "calendar_op_event_update"],
+      ["anw_op_propose", "calendar_op_event_create"],
+      ["anw_op_propose", "calendar_op_event_delete"],
+    ]);
+    expect(calls[0]!.args.p_args).toEqual({
+      p_event_id: EVENT,
+      p_patch: { startsAt: "2026-12-03T14:00:00Z", endsAt: "2026-12-03T15:00:00Z" },
+    });
+    expect(calls[1]!.args.p_args).toMatchObject({ p_title: "Prep", p_starts_at: "2026-12-03T09:00:00Z" });
+    expect(moved).toMatchObject({ proposed: true, proposal_id: "prop-2", state: "pending" });
+    expect(String(moved.note)).toContain("dashed block");
+
+    // A Pencil for Tasks only: an event write is still the op.
+    calls.length = 0;
+    await expect(
+      callOp({ key: pencil(["anw"]), db } as never, "calendar_op_event_delete", { p_event_id: EVENT }),
+    ).rejects.toThrow("unexpected calendar_op_event_delete");
+  });
+
+  it("an op that can't be proposed is still the op (and the database refuses it under Pencil)", async () => {
+    const calls: string[] = [];
+    const db = {
+      rpc: (fn: string) => {
+        calls.push(fn);
+        return Promise.resolve({ data: null, error: { code: "42501", message: "refused" } });
+      },
+    } as never;
+    await expect(callOp({ key: pencil(["anw"]), db }, "tasks_op_unschedule", { p_task_id: TASK })).rejects.toThrow("refused");
+    expect(calls).toEqual(["tasks_op_unschedule"]);
   });
 });
