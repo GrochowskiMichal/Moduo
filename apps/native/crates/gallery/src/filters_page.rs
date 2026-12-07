@@ -5,12 +5,14 @@ use std::rc::Rc;
 
 use moduo_tokens::Token;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Entity, SharedString, Window};
+use moduo_ui::icon::IconName;
 use moduo_ui::primitives::filter::{
     FilterCondition, FilterDimension, FilterOperator, FilterOption,
 };
 use moduo_ui::primitives::{
     toast, AvatarSize, ComposerVariant, DisplayMenu, DisplayRow, Eyebrow, FeedCard, FeedComposer,
-    FeedEvent, FeedItem, FilterBar, FilterButton, PersonAvatar, SegmentedControl, Select, Toast,
+    FeedEvent, FeedItem, FilterBar, FilterButton, FilterMenu, FilterMenuDimension,
+    FilterMenuOption, PersonAvatar, SegmentedControl, Select, Toast,
 };
 use moduo_ui::theme;
 
@@ -20,6 +22,7 @@ use crate::Page;
 pub struct FiltersPage {
     value: Rc<RefCell<Vec<FilterCondition>>>,
     composers: RefCell<Vec<Entity<FeedComposer>>>,
+    filter_menu: RefCell<Option<Entity<FilterMenu>>>,
 }
 
 fn dims() -> Vec<FilterDimension> {
@@ -100,6 +103,42 @@ impl Page for FiltersPage {
                     .into_any_element()
             })
         };
+        if self.filter_menu.borrow().is_none() {
+            let menu = cx.new(|cx| FilterMenu::new("g-fm", window, cx));
+            menu.update(cx, |m, _| {
+                m.set(
+                    vec![
+                        FilterMenuDimension {
+                            id: "priority".into(),
+                            label: "Priority".into(),
+                            icon: Some(IconName::Flag),
+                            options: ["High", "Medium", "Low"]
+                                .iter()
+                                .map(|l| FilterMenuOption {
+                                    value: l.to_lowercase(),
+                                    label: (*l).into(),
+                                })
+                                .collect(),
+                        },
+                        FilterMenuDimension {
+                            id: "tag".into(),
+                            label: "Tag".into(),
+                            icon: Some(IconName::Tag),
+                            options: vec![FilterMenuOption {
+                                value: "bug".into(),
+                                label: "bug".into(),
+                            }],
+                        },
+                    ],
+                    vec![("priority".into(), "high".into())],
+                );
+                m.on_toggle(|dim, value, _, cx| {
+                    toast(cx, Toast::new(format!("Toggled {dim} › {value}")));
+                });
+            });
+            *self.filter_menu.borrow_mut() = Some(menu);
+        }
+        let filter_menu = self.filter_menu.borrow().clone();
         let composers = self.composers.borrow().clone();
         div()
             .flex()
@@ -108,6 +147,10 @@ impl Page for FiltersPage {
             .child(Eyebrow::new(
                 "FilterButton and FilterBar (↓ → ↓ Enter picks by keyboard)",
             ))
+            .child(Eyebrow::new(
+                "FilterMenu: Filter… over the dimensions, as in a popover",
+            ))
+            .child(div().w(moduo_ui::space::sp(64.)).children(filter_menu))
             .child(div().flex().gap(gap).child(FilterButton::new(
                 "g-fb-add",
                 dims(),

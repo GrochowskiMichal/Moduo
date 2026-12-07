@@ -49,6 +49,8 @@ import {
 import { moduleHiddenByFlag } from "@/components/app/app-chrome-constants";
 import { FEED_COMPOSER_FILLED } from "@/components/ui/feed";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useWorkspaceDis } from "@/features/anw/my-di";
+import { useAnw } from "@/features/anw/use-anw";
 import { MentionMenuPlugin } from "@/features/spine/editor/mention-menu-plugin";
 import type { MentionCandidate } from "@/features/spine/mention";
 import { ReferenceViewOverrideProvider } from "@/features/spine/references/mention-view";
@@ -71,7 +73,7 @@ import {
   CHAT_EDITOR_NODES,
   chatReferenceDisplay,
 } from "../markup-v2/lexical";
-import { PERSON_TYPE } from "../markup-v2/types";
+import { DI_TYPE, PERSON_TYPE } from "../markup-v2/types";
 import type { ChatPerson } from "../model";
 import { Mention } from "../stream/message-body";
 import { openCreateCapture } from "./capture";
@@ -80,6 +82,7 @@ import {
   CREATE_COMMANDS,
   type CreateCommand,
   createCommandsFor,
+  disFor,
   limitCopy,
   MESSAGE_LIMIT,
   offersChannel,
@@ -522,6 +525,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     [people],
   );
   const personOf = useMemo(() => new Map(people.map((p) => [p.userId, p])), [people]);
+  // ANW-15 (AC21): the workspace's D.I.s, only while ANW is on; active ones are offered.
+  const anwOn = useAnw().enabled;
+  const dis = useWorkspaceDis(runtime?.anw, workspaceId, anwOn);
+  const mentionableDis = useMemo(() => dis.filter((d) => d.state === "active"), [dis]);
+  const diNameOf = useMemo(() => new Map(dis.map((d) => [d.id, d.name])), [dis]);
 
   const atCandidates = useCallback(
     (query: string, found: MentionCandidate[]): MentionCandidate[] => [
@@ -530,6 +538,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         memberId: p.id,
         label: p.name,
         icon: null,
+      })),
+      ...disFor(mentionableDis, query).map((d): MentionCandidate => ({
+        kind: "action",
+        id: `di:${d.id}`,
+        label: d.name,
+        hint: `Acts for ${personOf.get(d.principalId)?.name ?? "a member"}`,
       })),
       ...(offersChannel(query)
         ? [
@@ -544,9 +558,16 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
         : []),
       ...found.filter((c) => c.kind !== "person"),
     ],
-    [mentionable, selfId],
+    [mentionable, selfId, mentionableDis, personOf],
   );
   const atPick = useCallback((candidate: MentionCandidate) => {
+    if (candidate.kind === "action" && candidate.id.startsWith("di:")) {
+      const diId = candidate.id.slice("di:".length);
+      return (api: { removeQuery: () => void }) => {
+        api.removeQuery();
+        $insertRef(DI_TYPE, diId);
+      };
+    }
     if (candidate.kind === "person") {
       return (api: { removeQuery: () => void }) => {
         api.removeQuery();
@@ -614,8 +635,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     (type: string, id: string) =>
       type === PERSON_TYPE ? (
         <Mention label={`@${personOf.get(id)?.name ?? "former member"}`} me={id === selfId} />
+      ) : type === DI_TYPE ? (
+        <Mention label={`@${diNameOf.get(id) ?? "D.I."}`} />
       ) : null,
-    [personOf, selfId],
+    [personOf, selfId, diNameOf],
   );
 
   const onPlusPick = (pick: PlusPick) => {

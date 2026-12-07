@@ -24,20 +24,85 @@ use crate::workspaces::{Module, Workspace, WorkspaceState, WorkspaceStore};
 
 /// One module of the app.
 pub struct ModuleRow {
-    pub module: Module,
+    /// The tab's key: its id (`module-tab-<key>`) and its panels layout.
+    pub key: &'static str,
+    /// The permission it follows; Home and Email follow none (`visibleModuleNavItems`).
+    pub module: Option<Module>,
+    /// The web app's path for it.
+    pub href: &'static str,
+    /// Built natively; the others open the placeholder.
+    pub native: bool,
     pub label: &'static str,
     pub icon: IconName,
     /// The panels layout the module opens with (NF-30 keys persisted sizes by it).
     pub panels: &'static str,
 }
 
-/// The modules, in tab order. ⌘1–7 follow the visible ones.
-pub const MODULES: &[ModuleRow] = &[ModuleRow {
-    module: Module::Tasks,
-    label: "Tasks",
-    icon: IconName::CheckSquare,
-    panels: "tasks",
-}];
+/// The modules, in tab order (`app-chrome-constants.ts` baseModulesNavItems). ⌘1–7 follow the
+/// visible ones.
+pub const MODULES: &[ModuleRow] = &[
+    row("home", None, "/", false, "Home", IconName::House),
+    row(
+        "notes",
+        Some(Module::Notes),
+        "/notes",
+        false,
+        "Notes",
+        IconName::FileText,
+    ),
+    row(
+        "tasks",
+        Some(Module::Tasks),
+        "/tasks",
+        true,
+        "Tasks",
+        IconName::CheckSquare,
+    ),
+    row(
+        "calendar",
+        Some(Module::Calendar),
+        "/calendar",
+        false,
+        "Calendar",
+        IconName::Calendar,
+    ),
+    row("email", None, "/email", false, "Email", IconName::Mail),
+    row(
+        "contacts",
+        Some(Module::Contacts),
+        "/contacts",
+        false,
+        "Contacts",
+        IconName::Contact,
+    ),
+    row(
+        "chat",
+        Some(Module::Chat),
+        "/chat",
+        false,
+        "Chat",
+        IconName::MessageSquare,
+    ),
+];
+
+const fn row(
+    key: &'static str,
+    module: Option<Module>,
+    href: &'static str,
+    native: bool,
+    label: &'static str,
+    icon: IconName,
+) -> ModuleRow {
+    ModuleRow {
+        key,
+        module,
+        href,
+        native,
+        label,
+        icon,
+        panels: key,
+    }
+}
 
 /// Who is signed in, for the avatar.
 #[derive(Clone, Debug)]
@@ -81,12 +146,15 @@ pub struct Chrome {
     state: WorkspaceState,
     person: Person,
     store: Option<Arc<WorkspaceStore>>,
-    active: Option<Module>,
+    /// The open tab's key.
+    active: Option<&'static str>,
     switcher: Rc<Cell<bool>>,
     focus: FocusHandle,
-    shell: Option<(Module, Entity<crate::panels::PanelsShell>)>,
+    shell: Option<(&'static str, Entity<crate::panels::PanelsShell>)>,
     /// The Tasks module's frame, held while the chrome is (its store runs for the session).
     tasks: Option<Entity<crate::tasks_frame::TasksFrame>>,
+    /// The placeholder drawn without a panels shell, kept per tab.
+    placeholder: Option<(&'static str, Entity<crate::chrome_bar::ModulePlaceholder>)>,
 }
 
 impl EventEmitter<ChromeEvent> for Chrome {}
@@ -133,8 +201,9 @@ impl Chrome {
             focus,
             shell: None,
             tasks: None,
+            placeholder: None,
         };
-        chrome.active = chrome.visible().first().map(|r| r.module);
+        chrome.active = chrome.first_tab();
         chrome
     }
 
@@ -147,8 +216,29 @@ impl Chrome {
             .expect("the chrome opens with a workspace")
     }
 
+    /// The open module, when it is one with a permission.
     pub fn active_module(&self) -> Option<Module> {
+        self.active_row().and_then(|r| r.module)
+    }
+
+    /// The open tab's key ("tasks", "notes").
+    pub fn active_tab(&self) -> Option<&'static str> {
         self.active
+    }
+
+    fn active_row(&self) -> Option<&'static ModuleRow> {
+        let key = self.active?;
+        MODULES.iter().find(|r| r.key == key)
+    }
+
+    /// The tab the window opens on: the first native one, else the first.
+    fn first_tab(&self) -> Option<&'static str> {
+        let visible = self.visible();
+        visible
+            .iter()
+            .find(|r| r.native)
+            .or(visible.first())
+            .map(|r| r.key)
     }
 
     /// The rows this person sees in the open workspace.
@@ -158,13 +248,16 @@ impl Chrome {
         };
         MODULES
             .iter()
-            .filter(|r| ws.access(r.module) != crate::workspaces::Access::None)
+            .filter(|r| {
+                r.module
+                    .is_none_or(|m| ws.access(m) != crate::workspaces::Access::None)
+            })
             .collect()
     }
 
     fn open_nth(&mut self, n: usize, cx: &mut Context<Self>) {
         if let Some(row) = self.visible().get(n) {
-            self.active = Some(row.module);
+            self.active = Some(row.key);
             cx.notify();
         }
     }
@@ -180,7 +273,7 @@ impl Chrome {
         if ws.access(Module::Tasks) == crate::workspaces::Access::None {
             // No Tasks here: no store opens for it; the frame is made again if access returns.
             self.tasks = None;
-            if matches!(self.shell, Some((Module::Tasks, _))) {
+            if matches!(self.shell, Some(("tasks", _))) {
                 self.shell = None;
             }
         } else if let Some(frame) = &self.tasks {
@@ -193,8 +286,8 @@ impl Chrome {
                 f.set_can_edit(can_edit, cx);
             });
         }
-        if !self.visible().iter().any(|r| Some(r.module) == self.active) {
-            self.active = self.visible().first().map(|r| r.module);
+        if !self.visible().iter().any(|r| Some(r.key) == self.active) {
+            self.active = self.first_tab();
         }
         cx.emit(ChromeEvent::Switched(ws));
         cx.notify();
@@ -206,32 +299,51 @@ impl Chrome {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<crate::panels::PanelsShell>> {
-        let module = self.active?;
+        let row = self.active_row()?;
         if let Some((m, shell)) = &self.shell {
-            if *m == module {
+            if *m == row.key {
                 return Some(shell.clone());
             }
         }
         let layouts = cx.try_global::<crate::panels::SharedLayouts>()?.0.clone();
-        let key = MODULES.iter().find(|r| r.module == module)?.panels;
-        let panes = (module == Module::Tasks).then(|| self.tasks_panes(cx));
-        let right = panes
-            .as_ref()
-            .and(self.tasks.as_ref())
-            .map(|f| crate::tasks_places::detail_host(f, cx));
+        let key = row.panels;
+        let (left, center) = if row.native {
+            self.tasks_panes(cx)
+        } else {
+            Self::placeholder_panes(row, cx)
+        };
+        let tasks = self.tasks.as_ref().filter(|_| row.native);
+        let right = tasks.map(|f| crate::tasks_places::detail_host(f, cx));
+        let bar_frame = tasks.cloned();
         let shell = cx.new(|cx| {
             let shell = crate::panels::PanelsShell::new(key, layouts, window, cx);
-            let shell = match panes {
-                Some((left, center)) => shell.with_panes(left, center),
+            let shell = match &bar_frame {
+                Some(f) => crate::tasks_bar::attach(shell, f, cx),
                 None => shell,
             };
+            let shell = shell.with_panes(left, center);
             match right {
                 Some(r) => shell.with_right(r),
                 None => shell,
             }
         });
-        self.shell = Some((module, shell.clone()));
+        self.shell = Some((row.key, shell.clone()));
         Some(shell)
+    }
+
+    /// A module that is not native yet: an empty rail and the placeholder in the centre.
+    fn placeholder_panes(row: &'static ModuleRow, cx: &mut Context<Self>) -> (AnyView, AnyView) {
+        let left = cx.new(|_| crate::chrome_bar::EmptyPane);
+        let center = cx.new(|_| Self::placeholder(row));
+        (left.into(), center.into())
+    }
+
+    fn placeholder(row: &'static ModuleRow) -> crate::chrome_bar::ModulePlaceholder {
+        crate::chrome_bar::ModulePlaceholder {
+            label: row.label,
+            icon: row.icon,
+            href: row.href,
+        }
     }
 
     /// The Tasks rail and centre, over one frame made once.
@@ -273,6 +385,30 @@ impl Chrome {
 
     fn switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let label: SharedString = workspace_label(&self.workspace().name).into();
+        // The workspace mark (`workspace-mark.tsx`): its first letter on a 28 px tile.
+        let initial = label
+            .trim()
+            .chars()
+            .next()
+            .map_or("?".to_string(), |c| c.to_uppercase().collect());
+        let mark = text::font(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(sp(7.))
+                .rounded(theme::px(cx, Token::RadiusMd))
+                .border_1()
+                .border_color(theme::color(cx, Token::Border))
+                .bg(theme::color(cx, Token::Muted))
+                .text_color(theme::color(cx, Token::MutedForeground))
+                .child(initial),
+            Family::Sans,
+            Token::TextXs,
+            Token::FontWeightMedium,
+            cx,
+        );
         let trigger = text::font(
             moduo_ui::findable(div().id("workspace-switcher").aria_label(label.clone()))
                 .flex()
@@ -284,11 +420,12 @@ impl Chrome {
                 .rounded(theme::px(cx, Token::RadiusMd))
                 .hover(|s| s.bg(theme::color(cx, Token::StateHover)))
                 .text_color(theme::color(cx, Token::Foreground))
-                .child(div().min_w_0().truncate().child(label))
-                .child(Icon::new(IconName::ChevronDown).size(IconSize::Xs)),
+                .child(mark)
+                .child(div().min_w_0().child(text::Label::new(label).truncate()))
+                .child(Icon::new(IconName::ChevronDown).size(IconSize::Md)),
             Family::Sans,
             Token::TextSm,
-            Token::FontWeightMedium,
+            Token::FontWeightRegular,
             cx,
         );
         let me = cx.entity();
@@ -318,24 +455,24 @@ impl Chrome {
     }
 
     fn tab(&self, row: &'static ModuleRow, cx: &mut Context<Self>) -> impl IntoElement {
-        let active = self.active == Some(row.module);
+        let active = self.active == Some(row.key);
         let me = cx.entity();
         text::font(
             moduo_ui::findable(
                 div()
-                    .id(ElementId::Name(format!("module-tab-{}", row.panels).into()))
+                    .id(ElementId::Name(format!("module-tab-{}", row.key).into()))
                     .aria_label(row.label)
                     .aria_selected(active)
                     .on_click(move |_, _, cx| {
                         me.update(cx, |c, cx| {
-                            c.active = Some(row.module);
+                            c.active = Some(row.key);
                             cx.notify();
                         })
                     }),
             )
             .flex()
             .items_center()
-            .gap(sp(1.5))
+            .gap(sp(2.))
             .h(theme::px(cx, Token::CtrlH))
             .px(sp(3.))
             .rounded(theme::px(cx, Token::RadiusMd))
@@ -350,13 +487,16 @@ impl Chrome {
             ))
             .when(active, |el| el.bg(theme::color(cx, Token::StateActive)))
             .when(!active, |el| {
-                el.hover(|s| s.bg(theme::color(cx, Token::StateHover)))
+                el.hover(|s| {
+                    s.bg(theme::color(cx, Token::StateHover))
+                        .text_color(theme::color(cx, Token::Foreground))
+                })
             })
             .child(Icon::new(row.icon).size(IconSize::Sm))
-            .child(row.label),
+            .child(text::Label::new(row.label)),
             Family::Sans,
             Token::TextSm,
-            Token::FontWeightMedium,
+            Token::FontWeightRegular,
             cx,
         )
     }
@@ -400,16 +540,17 @@ impl Chrome {
             .items_center()
             .justify_center()
             .size(theme::px(cx, Token::CtrlH))
-            .rounded_full()
+            .rounded(theme::px(cx, Token::AvatarRadius).min(theme::px(cx, Token::CtrlH) / 2.))
             .border_1()
             .border_color(theme::color(cx, Token::Border))
             .bg(theme::color(cx, Token::Muted))
-            .text_color(theme::color(cx, Token::Foreground))
+            .text_color(theme::color(cx, Token::MutedForeground))
+            .hover(|s| s.bg(theme::color(cx, Token::Accent)))
             .cursor_pointer()
             .child(self.person.initials()),
             Family::Sans,
             Token::TextXs,
-            Token::FontWeightMedium,
+            Token::FontWeightRegular,
             cx,
         );
         let me = cx.entity();
@@ -441,6 +582,19 @@ impl Chrome {
 impl Render for Chrome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = self.shell_for_active(window, cx);
+        // A module not native yet, with no panels shell to hold it (tests): the placeholder alone.
+        let placeholder = shell
+            .is_none()
+            .then(|| self.active_row().filter(|r| !r.native))
+            .flatten()
+            .map(|r| match &self.placeholder {
+                Some((k, p)) if *k == r.key => p.clone(),
+                _ => {
+                    let p = cx.new(|_| Self::placeholder(r));
+                    self.placeholder = Some((r.key, p.clone()));
+                    p
+                }
+            });
         // No permission to any module (`permissions.tasks = none`): no tab, and say so.
         let unavailable = self.visible().is_empty().then(|| {
             moduo_ui::findable(
@@ -497,6 +651,8 @@ impl Render for Chrome {
                         .gap(sp(1.))
                         // The Tasks store's sync status (NT-8): empty while all is sent.
                         .child(crate::sync_status::element(cx))
+                        .child(crate::chrome_bar::help(cx))
+                        .child(crate::chrome_bar::bell(cx))
                         .child(avatar),
                 ),
             );
@@ -524,6 +680,7 @@ impl Render for Chrome {
                     .flex_1()
                     .min_h_0()
                     .children(shell)
+                    .children(placeholder)
                     .children(unavailable),
             )
     }

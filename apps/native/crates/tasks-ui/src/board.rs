@@ -11,7 +11,7 @@
 //!   - **⌥⇧←/→ are the Board's** (`BOARD_CONTEXT`), so they never collide with Upcoming's day moves.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -29,12 +29,15 @@ use moduo_ui::findable;
 use moduo_ui::gpui::{
     div, prelude::*, AnyElement, App, Context, FocusHandle, MouseButton, SharedString, Window,
 };
-use moduo_ui::primitives::{ItemCard, VirtualStack};
+use moduo_ui::primitives::{GroupHeader, VirtualStack};
 use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
 use moduo_ui::theme;
 
 #[path = "board_drag.rs"]
 mod drag_impl;
+#[path = "board_parts.rs"]
+mod parts;
 
 use crate::keys::*;
 use crate::list::{ListIntent, OnCursor, OnIntent};
@@ -75,7 +78,23 @@ pub struct TaskBoard {
     dragging: Option<String>,
     rects: drag_impl::BoardRects,
     order: moduo_tasks_core::order::TaskOrder,
+    /// The workspace's people (id → name): the cards' avatars (NV-13).
+    people: HashMap<String, String>,
+    selectors: moduo_tasks_core::derived::TasksSelectors,
+    /// Each card's facts, kept per task while its task and inputs hold.
+    facts: Rc<HashMap<String, Rc<crate::facts::RowFacts>>>,
+    kept: HashMap<String, (Task, crate::facts::FactsInput, Rc<crate::facts::RowFacts>)>,
+    /// A column's "+" opens the capture.
+    on_add: Option<OnBoardAdd>,
+    /// Lane cells showing every card ("+ n more" pressed).
+    more: HashSet<String>,
 }
+
+/// A column's "+": the owner opens the capture.
+pub type OnBoardAdd = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// With lanes, a cell shows this many cards, then "+ n more" (research §3).
+const LANE_CELL_CARDS: usize = 20;
 
 /// The write a drop into a column (or lane) makes for one task.
 pub fn target_write(task_id: &str, target: &BoardTarget) -> Option<BulkWrite> {
@@ -123,6 +142,12 @@ impl TaskBoard {
             dragging: None,
             rects: Rc::default(),
             order: moduo_tasks_core::order::TaskOrder::Manual,
+            people: HashMap::new(),
+            selectors: Default::default(),
+            facts: Rc::default(),
+            kept: HashMap::new(),
+            on_add: None,
+            more: HashSet::new(),
         };
         b.rebuild();
         b
@@ -134,6 +159,20 @@ impl TaskBoard {
             self.rebuild();
             cx.notify();
         }
+    }
+
+    /// The workspace's people: user id and display name (`listMembers`).
+    pub fn set_people(&mut self, people: Vec<(String, String)>, cx: &mut Context<Self>) {
+        let next: HashMap<String, String> = people.into_iter().collect();
+        if next != self.people {
+            self.people = next;
+            self.rebuild();
+            cx.notify();
+        }
+    }
+
+    pub fn on_add(&mut self, f: impl Fn(&mut Window, &mut App) + 'static) {
+        self.on_add = Some(Rc::new(f));
     }
 
     pub fn set_place(&mut self, place: &str, cx: &mut Context<Self>) {
@@ -264,6 +303,13 @@ impl TaskBoard {
 
     fn rebuild(&mut self) {
         let mut tasks: Vec<Task> = crate::list::place_tasks(&self.snapshot, &self.place);
+        // A subtask whose parent is on the board rides its parent's card, not one of its own
+        // (`nestedSubtaskIds`; Focus's Today keeps every task a card).
+        let nested = moduo_tasks_core::subtasks::nested_subtask_ids(&tasks, self.place != "today");
+        // Won't do sits in its own place, as in the List (`use-plan-scope` `live`).
+        tasks.retain(|t| {
+            !nested.contains(&t.id) && t.status != moduo_contracts::vocab::TaskStatus::Archived
+        });
         tasks.sort_by(|a, b| a.position.cmp(&b.position));
         let ctx = self.context();
         self.columns = build_board_columns(&tasks, &ctx);
@@ -274,6 +320,16 @@ impl TaskBoard {
             .collect();
         let lanes = effective_lanes(self.lanes, &self.place);
         self.lane_list = build_board_lanes(&tasks, lanes, &ctx);
+        self.build_facts(&tasks);
+    }
+
+    fn toggle_lane(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
+        let folded = !self.folds.get(&key).copied().unwrap_or(false);
+        self.folds.insert(key.clone(), folded);
+        if let Some(f) = self.on_fold.clone() {
+            window.defer(cx, move |w, cx| f(key, folded, w, cx));
+        }
+        cx.notify();
     }
 
     fn folded(&self, c: &BoardColumn) -> bool {
@@ -422,89 +478,30 @@ impl TaskBoard {
         }
     }
 
-    fn header(&self, c: &BoardColumn, cx: &mut Context<Self>) -> AnyElement {
-        let muted = theme::color(cx, Token::MutedForeground);
-        let fg = theme::color(cx, Token::Foreground);
-        let key = c.key.clone();
-        let folded = self.folded(c);
-        findable(
-            div()
-                .id(SharedString::from(format!("col-{}", c.key)))
-                .aria_label(SharedString::from(c.label.clone())),
-        )
-        .flex()
-        .items_center()
-        .gap(sp(2.))
-        .px(sp(2.))
-        .py(sp(1.))
-        .child(
-            findable(
-                div()
-                    .id(SharedString::from(format!("col-{}-toggle", c.key)))
-                    .aria_label(SharedString::from(if folded {
-                        "Expand"
-                    } else {
-                        "Collapse"
-                    })),
-            )
-            .cursor_pointer()
-            .text_color(muted)
-            .child(if folded { "▸" } else { "▾" })
-            .on_click(cx.listener(move |b, _, w, cx| b.toggle_fold(key.clone(), w, cx))),
-        )
-        .child(div().flex_1().text_color(fg).child(c.label.clone()))
-        .child(
-            findable(
-                div()
-                    .id(SharedString::from(format!("col-{}-count", c.key)))
-                    .aria_label(SharedString::from(c.tasks.len().to_string())),
-            )
-            .text_color(muted)
-            .child(c.tasks.len().to_string()),
-        )
-        .into_any_element()
-    }
-
     fn cards(&self, id: String, tasks: Rc<Vec<Task>>, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
-        let cursor = self.cursor.clone();
-        let scroll = cursor
+        let scroll = self
+            .cursor
             .clone()
             .map(|c| (SharedString::from(c), self.scroll_seq));
         let built = self.built.clone();
         let rects = self.rects.clone();
         let n = tasks.len();
         let keys = tasks.clone();
+        let ctx = self.card_ctx();
         VirtualStack::new(
             SharedString::from(format!("{id}-stack")),
             n,
-            move |i, _, _, _| {
+            move |i, _, window, cx| {
                 let t = &tasks[i];
                 built.set(built.get() + 1);
-                let (tid, me) = (t.id.clone(), me.clone());
-                let title = if t.title.is_empty() {
-                    "Untitled".to_string()
+                let below = if i + 1 < n {
+                    sp(1.5)
                 } else {
-                    t.title.clone()
+                    moduo_ui::gpui::Pixels::ZERO
                 };
-                div()
-                    .pb(sp(1.))
-                    .relative()
-                    .on_mouse_down(MouseButton::Left, move |e, w, cx| {
-                        let id = tid.clone();
-                        let at = e.position;
-                        me.update(cx, |b, cx| {
-                            b.press_card(id.clone(), at);
-                            b.select(id, w, cx)
-                        })
-                        .ok();
-                    })
-                    .child(TaskBoard::measure(&rects, format!("card:{}", t.id)))
-                    .child(
-                        ItemCard::new(SharedString::from(format!("card-{}", t.id)), title)
-                            .selected(cursor.as_deref() == Some(t.id.as_str()))
-                            .done(t.category().is_closed()),
-                    )
+                Self::card_slot(t, &ctx, &me, &rects, below, cx)
+                    .mb(below + parts::drift_fix(i, window.scale_factor(), cx))
                     .into_any_element()
             },
         )
@@ -515,6 +512,35 @@ impl TaskBoard {
         .into_any_element()
     }
 
+    /// One card with its press and its measured box (the card and the `below` gap under it).
+    fn card_slot(
+        t: &Task,
+        ctx: &parts::CardCtx,
+        me: &moduo_ui::gpui::WeakEntity<Self>,
+        rects: &drag_impl::BoardRects,
+        below: moduo_ui::gpui::Pixels,
+        cx: &App,
+    ) -> moduo_ui::primitives::ItemCard {
+        let (tid, me) = (t.id.clone(), me.clone());
+        let (rects, key) = (rects.clone(), format!("card:{}", t.id));
+        parts::card_el(t, ctx, cx)
+            .on_bounds(move |b, _, _| {
+                let mut slot = b;
+                slot.size.height += below;
+                rects.borrow_mut().insert(key.clone(), slot);
+            })
+            .on_press(move |e, w, cx| {
+                let id = tid.clone();
+                let at = e.position;
+                me.update(cx, |b, cx| {
+                    b.press_card(id.clone(), at);
+                    b.select(id, w, cx)
+                })
+                .ok();
+            })
+    }
+
+    /// One column without lanes (`BoardColumnView`): its header, then its own scroller.
     fn column(
         &self,
         c: &BoardColumn,
@@ -522,29 +548,227 @@ impl TaskBoard {
         stack: String,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let folded = self.folded(c);
-        let cell = stack.clone();
+        if self.folded(c) {
+            return self.folded_column(c, cx);
+        }
+        let empty = tasks.is_empty();
         findable(
             div()
-                .id(SharedString::from(cell.clone()))
+                .id(SharedString::from(stack.clone()))
                 .aria_label(SharedString::from(c.label.clone())),
         )
         .relative()
-        .child(Self::measure(&self.rects, format!("cell:{cell}")))
-        .w(sp(72.))
+        .child(Self::measure(&self.rects, format!("cell:{stack}")))
+        .w(theme::px(cx, Token::BoardColW))
         .h_full()
         .flex()
         .flex_col()
         .flex_none()
-        .child(self.header(c, cx))
-        .children((!folded).then(|| {
+        .child(div().mb(sp(1.5)).px(sp(1.)).child(self.header(c, cx)))
+        .child(
             div()
                 .flex_1()
                 .min_h_0()
-                .px(sp(1.))
-                .child(self.cards(stack, tasks, cx))
-        }))
+                .p(sp(1.))
+                .rounded(theme::px(cx, Token::RadiusMd))
+                .child(if empty {
+                    self.empty_cell(c)
+                } else {
+                    self.cards(stack, tasks, cx)
+                }),
+        )
         .into_any_element()
+    }
+
+    /// The board with lanes (`LaneBoard`): the column headers on top, then each lane's header
+    /// and its row of cells; a cell shows 20 cards, then "+ n more".
+    fn lane_board(&self, scale: f32, cx: &mut Context<Self>) -> AnyElement {
+        let col_w = theme::px(cx, Token::BoardColW);
+        let columns = self.columns.clone();
+        let heads = columns.iter().map(|c| {
+            if self.folded(c) {
+                self.folded_column(c, cx)
+            } else {
+                div()
+                    .flex_none()
+                    .w(col_w)
+                    .px(sp(1.))
+                    .child(self.header(c, cx))
+                    .into_any_element()
+            }
+        });
+        let heads: Vec<AnyElement> = heads.collect();
+        let by = format!("{:?}", self.lanes).to_lowercase();
+        let ctx = self.card_ctx();
+        let me = cx.entity().downgrade();
+        let hairline = theme::color(cx, Token::Hairline);
+        let lane_offsets = self.lane_offsets(&columns, &by);
+        let lanes: Vec<AnyElement> = self
+            .lane_list
+            .iter()
+            .map(|lane| {
+                let offset = lane_offsets.get(&lane.key).copied().unwrap_or(0);
+                let fold_key = format!("lane:{by}:{}", lane.key);
+                let folded = self.folds.get(&fold_key).copied().unwrap_or(false)
+                    && !self
+                        .cursor
+                        .as_ref()
+                        .is_some_and(|c| lane.tasks.iter().any(|t| &t.id == c));
+                let mut head = GroupHeader::new(format!("lane-{}", lane.key), lane.label.clone())
+                    .collapsed(folded)
+                    .on_toggle({
+                        let (me, key) = (me.clone(), fold_key.clone());
+                        move |w, cx| {
+                            me.update(cx, |b, cx| b.toggle_lane(key.clone(), w, cx))
+                                .ok();
+                        }
+                    });
+                if !lane.tasks.is_empty() {
+                    head = head.count(lane.tasks.len().to_string());
+                }
+                // `BoardMarkView` renders nothing for no mark, but `GroupHeader` still lays out
+                // its slot: an empty one, which keeps the header's gap.
+                head = head.leading(
+                    parts::mark_el(format!("lane-{}-mark", lane.key), &lane.mark, cx)
+                        .unwrap_or_else(|| div().into_any_element()),
+                );
+                let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
+                let cells = (!folded).then(|| {
+                    div()
+                        .flex()
+                        .gap(sp(3.))
+                        .pt(sp(1.))
+                        .pb(sp(2.))
+                        .border_b_1()
+                        .border_color(hairline)
+                        .children(columns.iter().map(|c| {
+                            if self.folded(c) {
+                                return div().flex_none().w(sp(8.)).into_any_element();
+                            }
+                            let cell = format!("lane-{}-col-{}", lane.key, c.key);
+                            let shown: Vec<&Task> = c
+                                .tasks
+                                .iter()
+                                .filter(|t| ids.contains(t.id.as_str()))
+                                .collect();
+                            let open = self.more.contains(&cell);
+                            let mut drawn: Vec<&Task> = if open || shown.len() <= LANE_CELL_CARDS {
+                                shown.clone()
+                            } else {
+                                shown[..LANE_CELL_CARDS].to_vec()
+                            };
+                            if let Some(sel) = shown
+                                .iter()
+                                .find(|t| self.cursor.as_deref() == Some(t.id.as_str()))
+                            {
+                                if !drawn.iter().any(|t| t.id == sel.id) {
+                                    drawn.push(sel);
+                                }
+                            }
+                            let rest = shown.len() - drawn.len();
+                            let more = (rest > 0 || open).then(|| {
+                                let (me, key) = (me.clone(), cell.clone());
+                                let words = if open {
+                                    "Show fewer".to_string()
+                                } else {
+                                    format!("+ {rest} more")
+                                };
+                                let hover = theme::color(cx, Token::StateHover);
+                                text::font(
+                                    findable(
+                                        div()
+                                            .id(SharedString::from(format!("{cell}-more")))
+                                            .aria_label(SharedString::from(words.clone())),
+                                    ),
+                                    Family::Sans,
+                                    Token::TextXs,
+                                    Token::FontWeightRegular,
+                                    cx,
+                                )
+                                .self_start()
+                                .px(sp(1.))
+                                .rounded(theme::px(cx, Token::RadiusSm))
+                                .text_color(theme::color(cx, Token::MutedForeground))
+                                .hover(move |s| s.bg(hover))
+                                .on_click(move |_, _, cx| {
+                                    me.update(cx, |b, cx| {
+                                        if !b.more.remove(&key) {
+                                            b.more.insert(key.clone());
+                                        }
+                                        cx.notify();
+                                    })
+                                    .ok();
+                                })
+                                .child(words)
+                            });
+                            findable(
+                                div()
+                                    .id(SharedString::from(cell.clone()))
+                                    .aria_label(SharedString::from(c.label.clone())),
+                            )
+                            .relative()
+                            .child(Self::measure(&self.rects, format!("cell:{cell}")))
+                            .flex_none()
+                            .w(col_w)
+                            .min_h(sp(12.))
+                            .flex()
+                            .flex_col()
+                            .gap(sp(1.5))
+                            .p(sp(1.))
+                            .rounded(theme::px(cx, Token::RadiusMd))
+                            .children(drawn.iter().zip(offset..).map(|(t, i)| {
+                                self.built.set(self.built.get() + 1);
+                                Self::card_slot(
+                                    t,
+                                    &ctx,
+                                    &me,
+                                    &self.rects,
+                                    moduo_ui::gpui::Pixels::ZERO,
+                                    cx,
+                                )
+                                .mb(parts::drift_fix(i, scale, cx))
+                            }))
+                            .children(more)
+                            .into_any_element()
+                        }))
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .pt(sp(2.))
+                    .child(
+                        div()
+                            .flex_none()
+                            .self_start()
+                            .min_w(sp(60.))
+                            .rounded(theme::px(cx, Token::RadiusMd))
+                            .bg(theme::color(cx, Token::Background))
+                            .child(head),
+                    )
+                    .children(cells)
+                    .into_any_element()
+            })
+            .collect();
+        div()
+            .id("board-lanes")
+            .size_full()
+            .overflow_scroll()
+            .pb(sp(1.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex()
+                            .gap(sp(3.))
+                            .pb(sp(1.5))
+                            .bg(theme::color(cx, Token::Background))
+                            .children(heads),
+                    )
+                    .children(lanes),
+            )
+            .into_any_element()
     }
 }
 
@@ -552,60 +776,27 @@ impl Render for TaskBoard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.built.set(0);
         let focus = self.focus_handle(cx);
-        let fg = theme::color(cx, Token::Foreground);
-        let body: AnyElement =
-            if self.lane_list.is_empty() {
-                div()
-                    .size_full()
-                    .flex()
-                    .gap(sp(2.))
-                    .children(
-                        self.columns
-                            .iter()
-                            .zip(&self.column_cards)
-                            .map(|(c, cards)| {
-                                let stack = format!("colcell-{}", c.key);
-                                self.column(c, cards.clone(), stack, cx)
-                            }),
-                    )
-                    .into_any_element()
-            } else {
-                let (columns, lanes) = (self.columns.clone(), self.lane_list.clone());
-                div()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .gap(sp(3.))
-                    .children(lanes.iter().map(|lane| {
-                        let ids: Vec<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                findable(
-                                    div()
-                                        .id(SharedString::from(format!("lane-{}", lane.key)))
-                                        .aria_label(SharedString::from(lane.label.clone())),
-                                )
-                                .px(sp(2.))
-                                .text_color(fg)
-                                .child(lane.label.clone()),
-                            )
-                            .child(div().flex().gap(sp(2.)).h(sp(80.)).children(
-                                columns.iter().map(|c| {
-                                    let tasks: Vec<Task> = c
-                                        .tasks
-                                        .iter()
-                                        .filter(|t| ids.contains(&t.id.as_str()))
-                                        .cloned()
-                                        .collect();
-                                    let stack = format!("lane-{}-col-{}", lane.key, c.key);
-                                    self.column(c, Rc::new(tasks), stack, cx)
-                                }),
-                            ))
-                    }))
-                    .into_any_element()
-            };
+        let body: AnyElement = if self.lane_list.is_empty() {
+            div()
+                .id("board-columns")
+                .size_full()
+                .flex()
+                .gap(sp(3.))
+                .overflow_x_scroll()
+                .pb(sp(1.))
+                .children(
+                    self.columns
+                        .iter()
+                        .zip(&self.column_cards)
+                        .map(|(c, cards)| {
+                            let stack = format!("colcell-{}", c.key);
+                            self.column(c, cards.clone(), stack, cx)
+                        }),
+                )
+                .into_any_element()
+        } else {
+            self.lane_board(window.scale_factor(), cx)
+        };
         let capture = self.drag_capture(window, cx);
         div()
             .size_full()

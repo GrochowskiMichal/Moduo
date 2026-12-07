@@ -31,8 +31,9 @@ use moduo_tasks_store::store::{new_entry_id, Snapshot, TasksServer};
 use moduo_tasks_ui::time_view::{TimeEntriesView, TimeIntent, TimeReportView};
 use moduo_tasks_ui::words::clock;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, Context, Entity, Task, WeakEntity, Window};
-use moduo_ui::primitives::{open_dialog, Button, ButtonVariant, Dialog, ModalHandle};
+use moduo_ui::primitives::{open_sheet, Button, ButtonVariant, ModalHandle, Sheet, SheetSide};
 use moduo_ui::space::sp;
+use moduo_ui::tokens::Token;
 
 use crate::tasks_frame::TasksFrame;
 use crate::tasks_places::ask;
@@ -110,7 +111,7 @@ pub async fn run_intent<S: TasksServer + 'static, C: CommandServer + 'static>(
             Some(e) => c.remove_entry_with_undo(e).await,
             None => c.remove_time_entry(&task_id, &entry_id, seconds).await,
         },
-        TimeIntent::Export { .. } => false,
+        TimeIntent::Export { .. } | TimeIntent::Period(_) | TimeIntent::ExportPdf => false,
     }
 }
 
@@ -126,6 +127,8 @@ pub struct TimeHost {
     entries: Vec<TaskTimeEntryRow>,
     report: Entity<TimeReportView>,
     report_modal: Option<ModalHandle>,
+    /// The open report's project (id, name).
+    report_scope: Option<(String, String)>,
     running: Running,
     watcher: Option<Watcher>,
     poll: Option<Task<()>>,
@@ -145,6 +148,7 @@ pub fn mount_time(frame: WeakEntity<TasksFrame>, cx: &mut App) -> Entity<TimeHos
             entries: Vec::new(),
             report,
             report_modal: None,
+            report_scope: None,
             running: None,
             watcher: None,
             poll: None,
@@ -328,9 +332,28 @@ fn send(host: &WeakEntity<TimeHost>, intent: TimeIntent, _: &mut Window, cx: &mu
     if let Some(f) = watcher {
         f(&intent);
     }
-    if let TimeIntent::Export { csv, file_name } = intent {
-        crate::tasks_places::save_csv(file_name, csv, cx);
-        return;
+    match intent {
+        TimeIntent::Export { csv, file_name } => {
+            crate::tasks_places::save_csv(file_name, csv, cx);
+            return;
+        }
+        TimeIntent::Period(period) => {
+            let scope = h.read(cx).report_scope.clone();
+            if let Some((id, _)) = scope {
+                read_report(&frame, &h, &id, period, cx);
+            }
+            return;
+        }
+        // React prints the page; the native app has no print layout yet.
+        TimeIntent::ExportPdf => {
+            moduo_ui::primitives::toast(
+                cx,
+                moduo_ui::primitives::Toast::new("Couldn't open printing. Try Export CSV instead.")
+                    .kind(moduo_ui::primitives::ToastKind::Error),
+            );
+            return;
+        }
+        _ => {}
     }
     let rx = ask(&frame, cx, move |c| {
         async move { run_intent(&c, intent, &entries).await }.boxed_local()
@@ -356,6 +379,31 @@ fn tracked_label(task: &TaskRow, running: bool) -> String {
         out.push_str(" · running");
     }
     out
+}
+
+/// The Tracked row, only when there is something to show: time tracked, a timer running, or the
+/// entries open (⋯ → Track time opens them on a task with none).
+pub fn detail_slot(frame: &Entity<TasksFrame>, task: &TaskRow, cx: &mut App) -> Option<AnyElement> {
+    let host = frame.read(cx).time().clone();
+    let h = host.read(cx);
+    let shown = task.time_spent_seconds > 0
+        || h.open.as_ref().is_some_and(|(t, _)| *t == task.id)
+        || h.running.as_ref().is_some_and(|(t, _)| *t == task.id);
+    shown.then(|| detail_rows(frame, task, cx))
+}
+
+/// ⋯ → Track time: opens the task's timer and entries (no-op when already open).
+pub fn open_entries(frame: &Entity<TasksFrame>, task_id: &str, cx: &mut App) {
+    let host = frame.read(cx).time().clone();
+    if host
+        .read(cx)
+        .open
+        .as_ref()
+        .is_some_and(|(t, _)| t == task_id)
+    {
+        return;
+    }
+    host.update(cx, |h, cx| h.toggle(task_id, cx));
 }
 
 /// The detail pane's Tracked row and, open, the task's timer and entries.
@@ -399,19 +447,28 @@ fn project_of(place: &str, snap: &Snapshot) -> Option<String> {
         .map(|b| b.name.clone())
 }
 
-/// The view header's "Time report", on a project's place.
-pub fn report_button(frame: &Entity<TasksFrame>, place: &str, cx: &App) -> Option<AnyElement> {
-    let name = project_of(place, &frame.read(cx).snapshot())?;
-    let (frame, place) = (frame.downgrade(), place.to_string());
-    Some(
-        Button::new("view-time-report", "Time report")
-            .variant(ButtonVariant::Ghost)
-            .on_click(move |w, cx| open_report(&frame, &place, &name, w, cx))
-            .into_any_element(),
-    )
+/// The project a place shows (its id), when the place is one: the ⋯ offers its Time report.
+pub fn report_project(frame: &WeakEntity<TasksFrame>, place: &str, cx: &App) -> Option<String> {
+    let f = frame.upgrade()?;
+    project_of(place, &f.read(cx).snapshot()).map(|_| place.to_string())
 }
 
-/// The project's time report, this month (React's default), read on open.
+/// Open the project's Time report (the ⋯'s "Time report").
+pub fn open_project_report(
+    frame: &WeakEntity<TasksFrame>,
+    project_id: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(f) = frame.upgrade() else { return };
+    let Some(name) = project_of(project_id, &f.read(cx).snapshot()) else {
+        return;
+    };
+    open_report(frame, project_id, &name, window, cx);
+}
+
+/// The project's time report, this month (React's default), read on open: React's side sheet,
+/// `sm:max-w-2xl` wide (`--sheet-w-lg`).
 fn open_report(
     frame: &WeakEntity<TasksFrame>,
     project_id: &str,
@@ -421,21 +478,44 @@ fn open_report(
 ) {
     let Some(f) = frame.upgrade() else { return };
     let host = f.read(cx).time().clone();
-    let now = moduo_ui::clock::now();
-    let range = report_range(ReportPeriod::ThisMonth, &now, 1, None, None);
     let view = host.read(cx).report.clone();
-    host.update(cx, |h, cx| h.set_report(Vec::new(), cx));
+    host.update(cx, |h, _| {
+        h.report_scope = Some((project_id.to_string(), name.to_string()))
+    });
     let shown = view.clone();
-    // A dialog, not React's side sheet: the sheet primitive is 384 px wide, too narrow for the
-    // report's lines (React's sheet is 672 px).
-    let modal = open_dialog(
+    let modal = open_sheet(
         window,
         cx,
-        Dialog::new("time-report-sheet")
-            .description(format!("{name} · {}", range_label(&range, &now)))
+        Sheet::new("time-report-sheet", SheetSide::Right)
+            .width(Token::SheetWLg)
             .content(move |_, _, _| shown.clone().into_any_element()),
     );
     host.update(cx, |h, _| h.report_modal = Some(modal));
+    view.update(cx, |v, _| v.set_period_quietly(ReportPeriod::ThisMonth));
+    read_report(frame, &host, project_id, ReportPeriod::ThisMonth, cx);
+}
+
+/// Reads the report's rows for a period, and says the period's days in the header.
+fn read_report(
+    frame: &WeakEntity<TasksFrame>,
+    host: &Entity<TimeHost>,
+    project_id: &str,
+    period: ReportPeriod,
+    cx: &mut App,
+) {
+    let name = host
+        .read(cx)
+        .report_scope
+        .as_ref()
+        .map(|(_, n)| n.clone())
+        .unwrap_or_default();
+    let now = moduo_ui::clock::now();
+    let range = report_range(period, &now, 1, None, None);
+    let label = range_label(&range, &now);
+    host.update(cx, |h, cx| {
+        h.report.update(cx, |v, _| v.set_scope(&name, &label));
+        h.set_report(Vec::new(), cx);
+    });
     let projects = Some(vec![project_id.to_string()]);
     let rx = ask(frame, cx, move |c| {
         async move { c.time_report(&range.from, &range.to, projects).await }.boxed_local()

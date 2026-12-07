@@ -5,7 +5,9 @@
  * only understands legacy JWT keys).
  *
  * POST { action: "status" }
- * POST { action: "events", externalAccountId, timeMin, timeMax }
+ * POST { action: "events", externalAccountId, timeMin, timeMax }           → { events } (the window's list)
+ * POST { action: "events", externalAccountId, timeMin, timeMax, cursor }   → { events, removed, scopes, cursor }
+ *   (the change feed, _shared/calendar-feed.ts; cursor null on a first sync)
  * POST { action: "push", externalAccountId, title, startsAt, endsAt, allDay, description, rrule, timeZone,
  *        location?, attendees?, isPrivate?, meet?: "add" }
  * POST { action: "update", externalAccountId, calendarId, eventId, patch, timeZone } → { event }
@@ -29,6 +31,7 @@ import {
   googleSendUpdates,
   googleUserEmail,
   getGoogleEvent,
+  googleAccountFeed,
   insertGoogleEvent,
   isGoogleEventId,
   listGoogleCalendars,
@@ -191,6 +194,21 @@ async function statusAction(db: SupabaseClient, userId: string): Promise<Respons
   return json({ calendars, reauth });
 }
 
+/** The change feed of every calendar in the account (_shared/calendar-feed.ts). */
+async function feedAction(input: {
+  accessToken: string;
+  email: string;
+  cursor: unknown;
+  calendars: { id: string }[];
+  window: { timeMin: string; timeMax: string };
+}): Promise<Response> {
+  try {
+    return json(await googleAccountFeed(input));
+  } catch {
+    return json({ error: "google_events_failed" }, 502);
+  }
+}
+
 async function eventsAction({ body, accessToken, email, calendarId }: AccountCtx): Promise<Response> {
   const timeMin = typeof body.timeMin === "string" ? body.timeMin : "";
   const timeMax = typeof body.timeMax === "string" ? body.timeMax : "";
@@ -202,6 +220,11 @@ async function eventsAction({ body, accessToken, email, calendarId }: AccountCtx
     } catch {
       return json({ error: "google_calendars_failed" }, 502);
     }
+  }
+  // A request with `cursor` (null on a first sync) reads the change feed; an
+  // older app sends none and gets the window's list, as before.
+  if (body.cursor !== undefined) {
+    return feedAction({ accessToken, email, cursor: body.cursor, calendars, window: { timeMin, timeMax } });
   }
   const events: Record<string, unknown>[] = [];
   try {

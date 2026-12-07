@@ -21,7 +21,7 @@ name: release
 #            web and published only once web succeeded, only when the shell changed since the tag
 #            production desktop runs, NATIVE_API moved, or that tag is a week old
 #            (scripts/release/desktop-needed.ts, SF-6). UI-only changes reach desktop as the bundle.
-#   notes    a GitHub release vX.Y.Z on moduo-releases with that version's notes (releases.json)
+#   notes    a GitHub release vX.Y.Z in this repo, on the tag itself, with that version's notes
 #
 # Re-runs: "Re-run failed jobs". To redeploy only web (or mcp) from a tag, run deploy-prod; only desktop,
 # Desktop Release (production). Both take the tag and run the same check.
@@ -44,7 +44,6 @@ defaults:
     shell: bash
 
 env:
-  RELEASES_REPO: GrochowskiMichal/moduo-releases
   UPDATE_SERVER_URL: ${{ vars.UPDATE_SERVER_URL || 'https://updates.moduo.app' }}
 
 jobs:
@@ -244,9 +243,6 @@ jobs:
       channel: production
       # The commit resolve checked, so a moved tag can't swap in an unchecked one.
       ref: ${{ needs.resolve.outputs.sha }}
-      release_tag: prod-latest
-      release_name: "Production — latest build"
-      prerelease: false
       web_origin: "https://app.moduo.app"
       desktop_channel: "production"
       wait_for_web: true
@@ -260,9 +256,9 @@ jobs:
       (needs.desktop.result == 'skipped' || needs.desktop.outputs.published == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # RELEASES_REPO_TOKEN lives here (v* tags only), not at repo level: the same token can write
-    # the GitHub update manifest that pre-PLAT-6 production installs trust (MOD-552).
-    environment: releases-production
+    # The release lives in this repo, on the tag that shipped, so the job's own token is enough.
+    permissions:
+      contents: write
     env:
       TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.resolve.outputs.version }}
@@ -287,7 +283,7 @@ jobs:
 
       - name: Publish the GitHub release
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/release/changes.ts notes "$VERSION" > notes.md
           {
@@ -303,11 +299,11 @@ jobs:
             echo
             echo "Commit: ${SHA::7}"
           } >> notes.md
-          if gh release view "$TAG" --repo "$RELEASES_REPO" > /dev/null 2>&1; then
-            gh release edit "$TAG" --repo "$RELEASES_REPO" --title "Moduo $VERSION" --notes-file notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Moduo $VERSION" --notes-file notes.md
           else
-            # --latest=false: the rolling prod-latest / staging-latest releases stay as they are.
-            gh release create "$TAG" --repo "$RELEASES_REPO" --title "Moduo $VERSION" --notes-file notes.md --latest=false
+            # --verify-tag: the tag that triggered this run, never a new one.
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Moduo $VERSION" --notes-file notes.md
           fi
-          url="$(gh release view "$TAG" --repo "$RELEASES_REPO" --json url --jq .url)"
+          url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
           echo "Release notes: $url" | tee -a "$GITHUB_STEP_SUMMARY"

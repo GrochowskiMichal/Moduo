@@ -5,6 +5,30 @@ https://moduo.app/changelog.
 
 <!-- Generated from release-notes/releases.json by scripts/release/changes.ts. Don't edit by hand. -->
 
+## 1.9.3 · 2026-12-02
+
+### Improved
+
+- Reliability improvements.
+
+## 1.9.2 · 2026-12-01
+
+### Improved
+
+- Booking links now check your calendars live and stay in sync while Moduo is closed, so guests only see times you are really free.
+
+### Fixed
+
+- Calendar keeps events further in the future in sync, so a meeting moved months ahead stays put instead of being cancelled.
+- Marking an item done in Catch up or clearing notifications no longer hides replies that arrived after you looked.
+- Follow-up reminders now clear only when a genuinely new reply arrives after you set them.
+- Removing a mention from a task or note now removes its link too, so the Linked list stays accurate.
+- If your connection drops while an email is sending, Moduo checks Sent before trying again, so it never goes out twice. When it cannot tell, the Outbox asks you.
+
+### Security
+
+- Security and reliability improvements.
+
 ## 1.9.1 · 2026-12-01
 
 ### Improved

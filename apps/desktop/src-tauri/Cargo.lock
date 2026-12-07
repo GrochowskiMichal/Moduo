@@ -3013,6 +3013,7 @@ dependencies = [
  "futures-util",
  "keyring",
  "lettre",
+ "libc",
  "mail-parser",
  "native-tls",
  "psl",

@@ -188,7 +188,11 @@ fn patch(id: &str, change: TaskChange) -> TaskEdit {
 
 #[gpui::test]
 fn due_day_due_time_schedule_and_estimate_each_save(cx: &mut TestAppContext) {
-    let (h, host) = mount(cx, snapshot((0..3).map(task).collect()));
+    // The time picker shows once the task has a due day (`DueTimeValue`); the host here logs
+    // edits without applying them, so t1 starts with one.
+    let mut tasks: Vec<Task> = (0..3).map(task).collect();
+    tasks[1].due_date = Some(utc(2026, 10, 12, 0));
+    let (h, host) = mount(cx, snapshot(tasks));
     let log = edits(cx, &host);
     let detail = host.read_with(cx, |h, _| h.detail.clone());
     detail.update(cx, |d, cx| d.set_task(Some("t1".into()), cx));
