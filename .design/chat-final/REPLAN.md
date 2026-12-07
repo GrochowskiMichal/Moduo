@@ -2,6 +2,8 @@
 
 > **Status (re-entry):** Overnight audit done 2026-12-08: live walk of every Chat surface on a seeded 5-person workspace, two code-level bug hunts (UI; data and server), market and community research, a recon of what changed around Chat since v2 shipped, and an extraction of every call you already made (`research/ratified-calls.md`). Three fix batches built on branches (A: UI, B: client data, C: server and speed; nothing on prod, nothing merged). **Waiting on you:** calls 1–34 below. When they're answered, `SPEC.md` becomes the final Chat spec and the blocks in §5 get built in order (Calls is its own re-plan).
 >
+> **See the calls:** `prototypes/round-6.html` draws calls 1–14 with the recommended variant first. Serve the folder (`python3 -m http.server` in `.design/chat-final/prototypes`) and open `round-6.html?frame=N&v=key`; keys 1–9 switch frames, V cycles variants.
+>
 > Files: `research/live-audit.md` (what I saw), `research/bugs-ui.md`, `research/bugs-data.md`, `research/market-and-patterns.md`, `research/community.md`, `research/state-recon.md`, `research/ratified-calls.md`, `SPEC.md` (the consolidated spec with this pass's proposals marked).
 
 ## 1. The short version
