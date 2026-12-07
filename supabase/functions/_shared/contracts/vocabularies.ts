@@ -959,7 +959,7 @@ export const emailSubscriptionSourceSchema = z.enum(EMAIL_SUBSCRIPTION_SOURCES);
  * Settings → Preferences → Email (TX-8, T18): the kinds each switch stops, as
  * the columns of public.email_preferences. Every other kind always sends. The
  * worker's claim turns a due row of a switched-off kind into `skipped_pref`
- * (20261129190000_tx8_email_preferences.sql; drift-gates.test.ts checks its
+ * (20261208100000_tx8_email_preferences.sql; drift-gates.test.ts checks its
  * IN-lists against this).
  */
 export const EMAIL_KINDS_BY_SWITCH = {
