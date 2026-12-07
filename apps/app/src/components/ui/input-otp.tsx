@@ -58,7 +58,7 @@ function InputOTPSlot({
         "relative flex h-(--code-slot-h) min-w-0 flex-1 items-center justify-center",
         "rounded-md border border-border bg-input font-mono text-xl text-foreground tabular-nums",
         "transition-[color,border-color,box-shadow] duration-(--motion-fade) ease-(--ease-out)",
-        "data-[active=true]:border-ring/50",
+        "data-[active=true]:border-ring",
         "data-invalid:border-destructive data-invalid:ring-2 data-invalid:ring-destructive/40",
         "data-[active=true]:data-invalid:border-destructive",
         className,
