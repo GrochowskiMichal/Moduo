@@ -426,7 +426,7 @@ export function DetailsView({
 const ROW_BUTTON = cn(
   "flex h-(--row-h-sm) w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm outline-none",
   "transition-colors duration-(--motion-fade) ease-(--ease-out)",
-  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50",
+  "hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring",
 );
 
 function excerpt(m: ChatMessage): string {
@@ -507,7 +507,7 @@ function PersonActions({
           className={cn(
             "absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground opacity-0 outline-none",
             "transition-opacity duration-(--motion-fade) ease-(--ease-out)",
-            "group-hover/person:opacity-100 hover:bg-state-active hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:opacity-100",
+            "group-hover/person:opacity-100 hover:bg-state-active hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring aria-expanded:opacity-100",
           )}
         >
           <MoreHorizontal className="size-icon-sm" aria-hidden />

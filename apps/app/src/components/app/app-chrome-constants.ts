@@ -1,4 +1,5 @@
 import type { ModulePermissions } from "../../features/workspaces/types";
+import { type FlagKey, flagOn } from "../../lib/flags";
 import type { ModuleNavItem } from "./app-chrome-types";
 
 export function safeId(): string {
@@ -29,10 +30,18 @@ export const baseModulesNavItems: ModuleNavItem[] = [
  * The top bar's module tabs this person sees, in order. PERM-1: each module tab
  * follows its own View permission. ⌘1–7 follow this list, and so do the
  * capture's type keys (tasks-v3 call 90b), so a number means the same module in
- * both places.
+ * both places. SF-8: a tab with a `flag` shows only while it is on (`isOn`,
+ * the live flag store by default; components pass `useFlags().on` so they
+ * redraw when a flag changes). The unknown-route redirect bounces anything not
+ * in this list, so a flagged-off module's URL redirects too.
  */
-export function visibleModuleNavItems(perms: ModulePermissions): ModuleNavItem[] {
-  return baseModulesNavItems.filter((tab) => {
+export function visibleModuleNavItems(
+  perms: ModulePermissions,
+  isOn: (key: FlagKey) => boolean = flagOn,
+  items: readonly ModuleNavItem[] = baseModulesNavItems,
+): ModuleNavItem[] {
+  return items.filter((tab) => {
+    if (tab.flag !== undefined && !isOn(tab.flag)) return false;
     if (tab.module === "notes") return perms.notes !== "none";
     if (tab.module === "tasks") return perms.tasks !== "none";
     if (tab.module === "calendar") return perms.calendar !== "none";
@@ -42,10 +51,24 @@ export function visibleModuleNavItems(perms: ModulePermissions): ModuleNavItem[]
   });
 }
 
+/**
+ * Whether a module's tab is behind a flag that is off (SF-8). Everything that
+ * lists modules on its own (the capture's types, ⌘K's actions, chat's create
+ * commands) asks this, so a flagged-off module disappears everywhere at once.
+ */
+export function moduleHiddenByFlag(
+  module: string,
+  isOn: (key: FlagKey) => boolean = flagOn,
+  items: readonly ModuleNavItem[] = baseModulesNavItems,
+): boolean {
+  return items.some((tab) => tab.module === module && tab.flag !== undefined && !isOn(tab.flag));
+}
+
 // Routes that are intentionally reachable but NOT shown in the nav — kept wired
 // for later work but hidden from the alpha. The app-chrome "bounce unknown
 // routes home" guard must exempt these, or a direct visit gets redirected to the
 // first nav tab. Mindmap is hidden pending its post-Email/Dashboard rethink (DF-4).
+// Never list a flagged module here: its URL must redirect while the flag is off (SF-8).
 export const hiddenReachableRoutes: readonly string[] = ["/mindmap"];
 
 export const rowStyle = { display: "flex", flexDirection: "row" as const, alignItems: "center" };

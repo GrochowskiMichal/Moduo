@@ -1,5 +1,6 @@
 import { type PropsWithChildren, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAnwSwitch } from "../features/anw/use-anw";
 import { keepChatWorkspaces } from "../features/chat/store/store";
 import { keepNotesWorkspaces } from "../features/notes/sync/people";
 import { PROFILE_UPDATED_EVENT } from "../features/profile/profile-storage";
@@ -135,6 +136,9 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     }),
     [selectedWorkspace],
   );
+
+  // ANW-1: re-read on every workspace refresh (a new list) and every minute.
+  const anwEnabled = useAnwSwitch(runtime, selectedWorkspaceId, workspaces);
 
   const myPerms = useMemo<PermissionKey[]>(
     () => selectedWorkspace?.perms ?? [],
@@ -684,6 +688,7 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
       selectedWorkspaceId,
       selectedWorkspace,
       modulePermissions,
+      anwEnabled,
       canManageWorkspace,
       myPerms,
       can,
@@ -721,6 +726,7 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
       undismissNotifications,
     }),
     [
+      anwEnabled,
       can,
       canManageWorkspace,
       deleteRole,

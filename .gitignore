@@ -131,3 +131,8 @@ storybook-static/
 .mail-it/
 # The agent's local session and screenshots (scripts/agent/look.ts).
 /.auth/
+
+# Parity pictures and report (specs/native-visual-parity.md)
+.parity/
+# The themes visual pass's pictures and report (e2e/themes)
+.themes/

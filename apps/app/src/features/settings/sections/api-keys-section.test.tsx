@@ -789,3 +789,73 @@ describe("connected apps in the list (MCPO-4, AC8, AC11)", () => {
     expect(screen.getByText("For scripts and tools that can't sign in")).toBeTruthy();
   });
 });
+
+describe("acting as my D.I. (ANW-3)", () => {
+  const myDi = {
+    id: "di-1",
+    workspaceId: "w1",
+    principalId: "u-me",
+    name: "D.I. Mike",
+    mandate: {},
+    state: "active",
+    requestsFromOthers: "ask",
+    handsOff: false,
+    createdAt: "2026-11-01T00:00:00Z",
+    updatedAt: "2026-11-01T00:00:00Z",
+    revokedAt: null,
+  };
+  const anw = { isEnabled: rs.fn(), listDis: rs.fn() };
+  const runtime = mocks.auth.runtime as Record<string, unknown>;
+
+  beforeEach(() => {
+    runtime.anw = anw;
+    anw.isEnabled.mockResolvedValue(true);
+    anw.listDis.mockResolvedValue([myDi]);
+    mocks.ws.current = { ...mocks.ws.current, anwEnabled: true } as typeof mocks.ws.current;
+    mocks.workspace.createApiKey.mockResolvedValue({
+      ...storedKey({ ...NONE, tasks: "view" }, { diId: "di-1" }),
+      secret: "moduo_sk_secret",
+    });
+  });
+  afterEach(() => {
+    delete runtime.anw;
+  });
+
+  it("a new key acts as my D.I. by default and sends the binding", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    const { user } = renderSection();
+    const asDi = await screen.findByRole("radio", { name: "D.I. Mike" });
+    expect(asDi.getAttribute("aria-checked")).toBe("true");
+    await user.type(screen.getByLabelText("Name"), "Nightly");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(mocks.workspace.createApiKey).toHaveBeenCalledTimes(1));
+    expect(mocks.workspace.createApiKey.mock.calls[0][0].diId).toBe("di-1");
+  });
+
+  it("acting as me sends no binding", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    const { user } = renderSection();
+    await user.click(await screen.findByRole("radio", { name: "Me" }));
+    await user.type(screen.getByLabelText("Name"), "Nightly");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    await waitFor(() => expect(mocks.workspace.createApiKey).toHaveBeenCalledTimes(1));
+    expect("diId" in mocks.workspace.createApiKey.mock.calls[0][0]).toBe(false);
+  });
+
+  it("a bound key says it acts as the D.I.", async () => {
+    mocks.workspace.listApiKeys.mockResolvedValue([
+      storedKey({ ...NONE, tasks: "view" }, { diId: "di-1" }),
+    ]);
+    renderSection();
+    await screen.findByText("Acts as D.I. Mike");
+  });
+
+  it("with ANW off there is no choice and nothing is read", async () => {
+    mocks.ws.current = { ...mocks.ws.current, anwEnabled: false } as typeof mocks.ws.current;
+    mocks.workspace.listApiKeys.mockResolvedValue([]);
+    renderSection();
+    await screen.findByText(/Nothing connected yet./);
+    expect(screen.queryByRole("radio", { name: "D.I. Mike" })).toBeNull();
+    expect(anw.listDis).not.toHaveBeenCalled();
+  });
+});

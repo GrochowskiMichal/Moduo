@@ -110,7 +110,7 @@ export function WhatsNewDialog({
                       <button
                         type="button"
                         onClick={() => show(r.version)}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm min-h-(--row-h) transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-state-hover active:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm min-h-(--row-h) transition-colors duration-(--motion-fast) ease-(--ease-out) hover:bg-state-hover active:bg-state-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span className="font-medium text-foreground tabular-nums">
                           {r.version}

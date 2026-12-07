@@ -1,14 +1,14 @@
 // Calendar sync — the sync WRITER loop. Fetches each connected account's raw
-// provider events, maps them, and pushes them through the mirror op. Desktop
-// reads the OS keychain. Web reads Google and Outlook through the stored refresh
-// token and skips CalDAV and ICS (those credentials stay on the desktop).
+// provider events, maps them, and pushes them through the mirror op. Google reads
+// go through calendar-google-web on both surfaces (EB-2). Desktop reads Outlook,
+// CalDAV and ICS from the OS keychain; web reads Outlook through the stored
+// refresh token and skips CalDAV and ICS (those credentials stay on the desktop).
 // Runs on the calendar page: mount + tab-wake + every 15 min + manual refresh.
 
 import { useCallback, useEffect, useRef } from "react";
 
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import type { CalendarAccountModel, CalendarEventModel } from "../events";
-import { fetchGoogleWebEvents } from "../google-web";
 import { deletedExternalIds, mapProviderEvents } from "../mirror";
 import type { SyncableProvider } from "../sync";
 import { isIcsProvider, isSyncableProvider, syncWindow } from "../sync";
@@ -52,20 +52,12 @@ function isMissingOutlookKeychain(err: unknown): boolean {
   );
 }
 
-function isMissingGoogleKeychain(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  return (
-    msg.includes("google_calendar_missing_tokens") ||
-    msg.includes("google_calendar_missing_access_token")
-  );
-}
-
 type SyncRange = { timeMin: string; timeMax: string };
 
 /**
- * One account's raw events. Connected on the web, the token is in Supabase, not
- * this machine's keychain: read it from there instead of marking the shared
- * account as broken.
+ * One account's raw events. An Outlook login connected on the web has its token
+ * in Supabase, not this machine's keychain: read it from there instead of
+ * marking the shared account as broken.
  */
 async function fetchAccountEvents(
   runtime: ModuoRuntime,
@@ -83,9 +75,6 @@ async function fetchAccountEvents(
     });
   } catch (err) {
     const fallback = { externalAccountId: acc.externalId, timeMin, timeMax };
-    if (provider === "google" && isMissingGoogleKeychain(err)) {
-      return await fetchGoogleWebEvents(fallback);
-    }
     if (
       provider === "microsoft" &&
       isMissingOutlookKeychain(err) &&

@@ -8277,6 +8277,7 @@ export type Database = {
           channel_private: boolean
           created_at: string
           deleted: boolean
+          di_id: string
           edited_at: string
           excerpt: string
           id: string
@@ -9714,6 +9715,7 @@ export type Database = {
           channel_kind: string
           channel_name: string
           created_at: string
+          di_id: string
           message_id: string
           parent_id: string
           reply_to_id: string

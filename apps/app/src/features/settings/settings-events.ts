@@ -7,6 +7,7 @@ export const SETTINGS_SECTION_IDS = [
   "storage",
   "integrations",
   "apikeys",
+  "di",
   "preferences",
   "timeregion",
   "focus",
@@ -25,7 +26,10 @@ export const SETTINGS_GROUPS = [
     label: "Personal",
     ids: ["account", "billing", "appearance", "preferences", "timeregion", "focus", "chat", "mail"],
   },
-  { label: "Workspace", ids: ["workspace", "access", "storage", "integrations", "apikeys"] },
+  {
+    label: "Workspace",
+    ids: ["workspace", "access", "storage", "integrations", "apikeys", "di"],
+  },
   { label: "App", ids: ["advanced", "about"] },
 ] as const satisfies ReadonlyArray<{ label: string; ids: readonly SettingsSectionId[] }>;
 

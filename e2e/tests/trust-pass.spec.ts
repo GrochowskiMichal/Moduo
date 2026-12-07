@@ -233,7 +233,9 @@ test("AC1.6 — Focus time is saved while you're on Notes", async ({ page }) => 
   await expect(page).toHaveURL(/\/notes/, { timeout: 20_000 });
   await page.waitForTimeout(3000);
   const saved = page.waitForRequest((r) => r.url().includes("rpc/tasks_op_track_time"));
-  await page.getByRole("button", { name: "Pause Focus" }).click();
+  // Pause from the Focus capsule's card in the bottom bar (LC-1).
+  await page.getByRole("button", { name: /^Focus on / }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
   await saved;
   await expect
     .poll(async () => {

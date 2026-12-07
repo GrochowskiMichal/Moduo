@@ -3,8 +3,8 @@
 // not disturb for 1 h · today · until a date; "What's your status?" (an
 // emoji, words, "clear after", "do not disturb while it's on"); Moduo's
 // presets; your saved ones ("Yours", up to 20) and "Save a new status…".
-// One status for every workspace. Settings stays at the bottom: the avatar
-// used to open it directly.
+// One status for every workspace. Help (a submenu since dock and island LC-3)
+// and Settings stay at the bottom: the avatar used to open Settings directly.
 
 import {
   SAVED_STATUSES_MAX,
@@ -49,6 +49,7 @@ import { IconButton } from "../ui/icon-button";
 import { Input } from "../ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { HelpSubmenu } from "./help-menu";
 
 const CLEAR_AFTER_WORDS: Record<StatusClearAfter, string> = {
   "30m": "30 minutes",
@@ -90,6 +91,8 @@ export type StatusMenuProps = {
   avatarDataUrl?: string | null;
   profileInitial: string;
   onOpenSettings: () => void;
+  /** Help's "What's in Tasks" (TV-U17). Absent without Tasks access. */
+  onWhatsInTasks?: () => void;
 };
 
 export function StatusMenu({
@@ -98,8 +101,11 @@ export function StatusMenu({
   avatarDataUrl,
   profileInitial,
   onOpenSettings,
+  onWhatsInTasks,
 }: StatusMenuProps) {
   const [open, setOpen] = useState(false);
+  // What a Help item opens, once this menu has closed and handed focus back.
+  const afterClose = useRef<(() => void) | null>(null);
   const [saved, setSaved] = useState<SavedStatus[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(false);
@@ -237,7 +243,7 @@ export function StatusMenu({
       <PopoverTrigger
         type="button"
         data-slot="status-menu-trigger"
-        className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-avatar border border-border bg-muted text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-avatar border border-border bg-muted text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {/* Named from this line, not an aria-label: the visible initials are hidden. */}
         <span className="sr-only">
@@ -250,7 +256,16 @@ export function StatusMenu({
         </Avatar>
         {dnd ? <PresenceBadge state="dnd" /> : null}
       </PopoverTrigger>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-1 p-1" data-slot="status-menu">
+      <PopoverContent
+        align="end"
+        className="flex w-80 flex-col gap-1 p-1"
+        data-slot="status-menu"
+        onCloseAutoFocus={() => {
+          const run = afterClose.current;
+          afterClose.current = null;
+          run?.();
+        }}
+      >
         {editor ? (
           <StatusEditor
             editor={editor}
@@ -405,6 +420,14 @@ export function StatusMenu({
             </button>
 
             <div className="my-1 h-px bg-hairline" aria-hidden />
+            <HelpSubmenu
+              className={cn(ROW, "aria-expanded:bg-state-hover")}
+              onWhatsInTasks={onWhatsInTasks}
+              onDone={(after) => {
+                afterClose.current = after ?? null;
+                setOpen(false);
+              }}
+            />
             <button
               type="button"
               className={ROW}

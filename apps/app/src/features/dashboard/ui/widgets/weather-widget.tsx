@@ -202,7 +202,7 @@ export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentPro
           </p>
           <p className="text-xs text-muted-foreground">{weatherLabel(cur.code)}</p>
           {city ? (
-            <p className="max-w-full truncate text-2xs text-muted-foreground/70">{city}</p>
+            <p className="max-w-full truncate text-2xs text-subtle-foreground">{city}</p>
           ) : null}
         </div>
       </div>

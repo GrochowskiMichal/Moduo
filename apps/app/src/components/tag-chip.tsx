@@ -154,7 +154,7 @@ export function TagAddButton({
             "hit-min inline-flex shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none",
             "transition-colors duration-(--motion-fade) ease-(--ease-out)",
             "hover:bg-state-hover hover:text-foreground aria-expanded:bg-state-active aria-expanded:text-foreground",
-            "focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+            "focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
             ADD_SIZE[size],
             className,
           )}
@@ -217,7 +217,7 @@ export function TagChipList({
             type="button"
             data-slot="tag-chip-more"
             aria-label={`${rest.length} more ${rest.length === 1 ? "tag" : "tags"}: ${restNames}`}
-            className="shrink-0 rounded-sm font-sans text-xs tabular-nums text-subtle-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="shrink-0 rounded-sm font-sans text-xs tabular-nums text-subtle-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             +{rest.length}
           </TooltipTrigger>

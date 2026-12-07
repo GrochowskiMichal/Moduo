@@ -526,7 +526,7 @@ export const priorityLevelSchema = z.enum(PRIORITY_LEVELS);
 // Activity actor — mirrors CHECK in 20260612150000_module_activity_intent_ops.
 // ---------------------------------------------------------------------------
 
-export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key"] as const;
+export const ACTIVITY_ACTOR_TYPES = ["user", "agent", "api_key", "di"] as const;
 export type ActivityActorType = (typeof ACTIVITY_ACTOR_TYPES)[number];
 export const activityActorTypeSchema = z.enum(ACTIVITY_ACTOR_TYPES);
 
@@ -1121,6 +1121,99 @@ export function parseSlotOfferStatus(input: unknown): SafeParseResult<SlotOfferS
 /** Lax read: an unknown status is closed (expired), never open. */
 export function normalizeSlotOfferStatus(input: unknown): SlotOfferStatus {
   return isSlotOfferStatus(input) ? input : "expired";
+}
+
+/** A per-workspace switch an operator flips (ANW-1, workspace_features.feature CHECK in 20261130190000). */
+export const WORKSPACE_FEATURES = ["anw"] as const;
+export type WorkspaceFeature = (typeof WORKSPACE_FEATURES)[number];
+export const workspaceFeatureSchema = z.enum(WORKSPACE_FEATURES);
+export function isWorkspaceFeature(value: unknown): value is WorkspaceFeature {
+  return typeof value === "string" && (WORKSPACE_FEATURES as readonly string[]).includes(value);
+}
+export function parseWorkspaceFeature(input: unknown): SafeParseResult<WorkspaceFeature> {
+  return parseOrError(workspaceFeatureSchema, input);
+}
+
+/** A D.I.'s lifecycle (ANW-2, delegated_identities.state CHECK in 20261130200000). */
+export const DI_STATES = ["active", "paused", "revoked"] as const;
+export type DiState = (typeof DI_STATES)[number];
+export const diStateSchema = z.enum(DI_STATES);
+export function isDiState(value: unknown): value is DiState {
+  return typeof value === "string" && (DI_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * A D.I.'s mandate for one module (ANW-2): Watch reads, Pencil proposes, Act
+ * writes. The mandate's modules are PERMISSION_MODULES (anw__mandate_valid).
+ */
+export const DI_MANDATE_LEVELS = ["watch", "pencil", "act"] as const;
+export type DiMandateLevel = (typeof DI_MANDATE_LEVELS)[number];
+export const diMandateLevelSchema = z.enum(DI_MANDATE_LEVELS);
+export function isDiMandateLevel(value: unknown): value is DiMandateLevel {
+  return typeof value === "string" && (DI_MANDATE_LEVELS as readonly string[]).includes(value);
+}
+
+/** What a D.I. does with other people's requests (ANW-2 column, ANW-15 behaviour). */
+export const DI_REQUEST_POLICIES = ["answer", "propose", "act", "off"] as const;
+export type DiRequestPolicy = (typeof DI_REQUEST_POLICIES)[number];
+export const diRequestPolicySchema = z.enum(DI_REQUEST_POLICIES);
+export function isDiRequestPolicy(value: unknown): value is DiRequestPolicy {
+  return typeof value === "string" && (DI_REQUEST_POLICIES as readonly string[]).includes(value);
+}
+
+/** What a D.I. can hold a lease on (ANW-5, anw_leases.entity_type CHECK in 20261201045000). */
+export const ANW_LEASE_ENTITY_TYPES = ["task", "event"] as const;
+export type AnwLeaseEntityType = (typeof ANW_LEASE_ENTITY_TYPES)[number];
+export const anwLeaseEntityTypeSchema = z.enum(ANW_LEASE_ENTITY_TYPES);
+export function isAnwLeaseEntityType(value: unknown): value is AnwLeaseEntityType {
+  return typeof value === "string" && (ANW_LEASE_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
+/**
+ * A D.I.'s typed message in the D.I. channel (ANW-7, chat_messages.di_act
+ * CHECK in 20261201020000). "open" starts a thread about one item.
+ */
+export const ANW_MESSAGE_TYPES = [
+  "open",
+  "ask",
+  "answer",
+  "inform",
+  "propose",
+  "object",
+  "agree",
+  "commit",
+  "review",
+  "handoff",
+] as const;
+export type AnwMessageType = (typeof ANW_MESSAGE_TYPES)[number];
+export const anwMessageTypeSchema = z.enum(ANW_MESSAGE_TYPES);
+export function isAnwMessageType(value: unknown): value is AnwMessageType {
+  return typeof value === "string" && (ANW_MESSAGE_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwMessageType(input: unknown): SafeParseResult<AnwMessageType> {
+  return parseOrError(anwMessageTypeSchema, input);
+}
+/** Lax read: an unknown type draws no tag. */
+export function normalizeAnwMessageType(input: unknown): AnwMessageType | null {
+  return isAnwMessageType(input) ? input : null;
+}
+
+/**
+ * What a D.I. thread is about (ANW-7, chat_messages.topic_type CHECK in
+ * 20261201020000): a task, an event, a note or a project (`bucket`).
+ */
+export const ANW_TOPIC_TYPES = ["task", "event", "note", "bucket"] as const;
+export type AnwTopicType = (typeof ANW_TOPIC_TYPES)[number];
+export const anwTopicTypeSchema = z.enum(ANW_TOPIC_TYPES);
+export function isAnwTopicType(value: unknown): value is AnwTopicType {
+  return typeof value === "string" && (ANW_TOPIC_TYPES as readonly string[]).includes(value);
+}
+export function parseAnwTopicType(input: unknown): SafeParseResult<AnwTopicType> {
+  return parseOrError(anwTopicTypeSchema, input);
+}
+/** Lax read: an unknown type is no topic. */
+export function normalizeAnwTopicType(input: unknown): AnwTopicType | null {
+  return isAnwTopicType(input) ? input : null;
 }
 
 // ---------------------------------------------------------------------------
