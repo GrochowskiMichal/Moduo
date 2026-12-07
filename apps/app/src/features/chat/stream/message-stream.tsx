@@ -49,7 +49,7 @@ import { quickRowUsable } from "../emoji/model";
 import type { ChatMessage, ChatPerson } from "../model";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
-import { HoverToolbar, type MessageVerbs } from "./message-actions";
+import { HoverToolbar, keepsNativeMenu, type MessageVerbs } from "./message-actions";
 import type { BodyContext } from "./message-body";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
 
@@ -957,7 +957,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               handlers={handlers}
               onPointerEnter={() => setHovered(row.key)}
               onContextMenu={(e) => {
-                if (m.sendState) return;
+                // No toolbar can draw here (editing, sending, an archived
+                // conversation), or the browser's menu is the useful one: keep it.
+                if (!canUseTools || editing || m.sendState || keepsNativeMenu(e.target)) return;
                 e.preventDefault();
                 setMenu({ key: row.key, reactions: true });
               }}

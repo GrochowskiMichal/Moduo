@@ -24,6 +24,7 @@ import {
   SmilePlus,
   Trash2,
 } from "lucide-react";
+import { useRef } from "react";
 
 import {
   DropdownMenu,
@@ -67,6 +68,17 @@ export type MessageVerbs = {
   onMarkUnread: () => void;
 };
 
+/**
+ * Right-click where the browser's own menu is the useful one: in the in-place
+ * edit box (spelling, paste), on a link (Copy link address) and in a field.
+ */
+export function keepsNativeMenu(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return !!target.closest(
+    'a[href], input, textarea, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+  );
+}
+
 const toolButton =
   "inline-flex h-(--ctrl-h-sm) min-w-(--ctrl-h-sm) items-center justify-center gap-1.5 rounded-sm px-1.5 text-muted-foreground outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -87,6 +99,16 @@ function ActionsMenu({
 }) {
   const pinned = !!message.pinnedAt;
   const decided = !!message.decisionAt;
+  // A verb that takes you somewhere (the composer, the edit box, a dialog)
+  // keeps focus there: the menu doesn't hand it back to ⋯ as it closes.
+  const movesFocus = useRef(false);
+  const away = (run: (() => void) | undefined) =>
+    run
+      ? () => {
+          movesFocus.current = true;
+          run();
+        }
+      : undefined;
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenuTrigger asChild>
@@ -94,7 +116,14 @@ function ActionsMenu({
           <MoreHorizontal aria-hidden className="size-icon" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent
+        align="end"
+        className="w-60"
+        onCloseAutoFocus={(e) => {
+          if (movesFocus.current) e.preventDefault();
+          movesFocus.current = false;
+        }}
+      >
         {withReactions ? (
           <>
             <div className="flex items-center justify-between px-1 py-1">
@@ -114,35 +143,35 @@ function ActionsMenu({
               ))}
             </div>
             {verbs.onCustomize ? (
-              <DropdownMenuItem onSelect={verbs.onCustomize}>Customize…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={away(verbs.onCustomize)}>Customize…</DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuItem onSelect={verbs.onReply}>
+        <DropdownMenuItem onSelect={away(verbs.onReply)}>
           <Reply aria-hidden />
           Reply
           <DropdownMenuShortcut>R</DropdownMenuShortcut>
         </DropdownMenuItem>
         {verbs.onReplyPrivately ? (
-          <DropdownMenuItem onSelect={verbs.onReplyPrivately}>
+          <DropdownMenuItem onSelect={away(verbs.onReplyPrivately)}>
             <MessageSquareLock aria-hidden />
             Reply privately
           </DropdownMenuItem>
         ) : null}
         {verbs.onReplyTo ? (
-          <DropdownMenuItem onSelect={verbs.onReplyTo}>
+          <DropdownMenuItem onSelect={away(verbs.onReplyTo)}>
             <CornerUpLeft aria-hidden />
             Reply to…
           </DropdownMenuItem>
         ) : null}
         {verbs.onWrapUp ? (
-          <DropdownMenuItem onSelect={verbs.onWrapUp}>
+          <DropdownMenuItem onSelect={away(verbs.onWrapUp)}>
             <Check aria-hidden />
             Wrap up
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem onSelect={verbs.onTask}>
+        <DropdownMenuItem onSelect={away(verbs.onTask)}>
           <CheckSquare aria-hidden />
           Make a task
           <DropdownMenuShortcut>T</DropdownMenuShortcut>
@@ -155,7 +184,7 @@ function ActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {verbs.onRemind ? (
-          <DropdownMenuItem onSelect={verbs.onRemind}>
+          <DropdownMenuItem onSelect={away(verbs.onRemind)}>
             <AlarmClock aria-hidden />
             Remind me…
             <DropdownMenuShortcut>H</DropdownMenuShortcut>
@@ -176,14 +205,14 @@ function ActionsMenu({
         <DropdownMenuItem onSelect={verbs.onMarkUnread}>Mark unread</DropdownMenuItem>
         {/* Frame 5: Move to… closes the second group, after Mark unread. */}
         {verbs.onMoveTo ? (
-          <DropdownMenuItem onSelect={verbs.onMoveTo}>
+          <DropdownMenuItem onSelect={away(verbs.onMoveTo)}>
             Move to…
             <DropdownMenuShortcut>M</DropdownMenuShortcut>
           </DropdownMenuItem>
         ) : null}
         {verbs.onEdit || verbs.onDelete ? <DropdownMenuSeparator /> : null}
         {verbs.onEdit ? (
-          <DropdownMenuItem onSelect={verbs.onEdit}>
+          <DropdownMenuItem onSelect={away(verbs.onEdit)}>
             <Pencil aria-hidden />
             Edit
             <DropdownMenuShortcut>E</DropdownMenuShortcut>
