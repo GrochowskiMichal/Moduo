@@ -147,9 +147,18 @@ type Migration = {
   /** Functions this file creates for the first time, or DROPs and re-creates: their grants reset. */
   fresh: SqlFunction[];
   acl: Map<string, Acl>;
+  /** The file with comments, for markers such as `-- client-callable again: fn`. */
+  raw: string;
+  /** Functions an earlier file left server-only (EXECUTE revoked from authenticated, not granted back). */
+  serverOnly: Set<string>;
 };
 
-const analyse = (name: string, raw: string, seen: Set<string>): Migration => {
+const analyse = (
+  name: string,
+  raw: string,
+  seen: Set<string>,
+  serverOnly: Set<string> = new Set(),
+): Migration => {
   const sql = stripComments(raw);
   const functions = functionsIn(sql);
   const drops = [...sql.matchAll(/DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?([\w."]+)\s*(\()?/gi)].map(
@@ -167,23 +176,40 @@ const analyse = (name: string, raw: string, seen: Set<string>): Migration => {
       !drops.some((d) => d.at > fn.at && dropHits(fn, d)) &&
       (!seen.has(fn.key) || drops.some((d) => d.at < fn.at && dropHits(fn, d))),
   );
-  return { name, sql, functions, fresh, acl: aclIn(sql) };
+  return { name, sql, functions, fresh, acl: aclIn(sql), raw, serverOnly };
+};
+
+/** The server-only set after `m`: a fresh function starts over, then the file's grants decide. */
+const serverOnlyAfter = (m: Migration) => {
+  const next = new Set(m.serverOnly);
+  for (const fn of m.fresh) next.delete(fn.key);
+  for (const [key, acl] of m.acl) {
+    if (acl.granted.has("authenticated") || acl.granted.has("public")) next.delete(key);
+    else if (acl.revoked.has("authenticated")) next.add(key);
+  }
+  return next;
 };
 
 const loadMigrations = () => {
   const seen = new Set<string>();
+  let serverOnly = new Set<string>();
   return readdirSync(MIGRATIONS_DIR)
     .filter((name) => name.endsWith(".sql"))
     .sort()
     .map((name) => {
-      const migration = analyse(name, readFileSync(resolve(MIGRATIONS_DIR, name), "utf8"), seen);
+      const raw = readFileSync(resolve(MIGRATIONS_DIR, name), "utf8");
+      const migration = analyse(name, raw, seen, serverOnly);
       for (const fn of migration.functions) seen.add(fn.key);
+      serverOnly = serverOnlyAfter(migration);
       return migration;
     });
 };
 
 const aclOf = (m: Migration, fn: SqlFunction) =>
-  m.acl.get(fn.key) ?? { revoked: new Set<string>(), granted: new Set<string>() };
+  m.acl.get(fn.key) ?? {
+    revoked: new Set<string>(),
+    granted: new Set<string>(),
+  };
 
 // ── Checks ─────────────────────────────────────────────────────────────────────────────
 
@@ -197,6 +223,8 @@ type Check = {
   find: (m: Migration) => string[];
   bad: string;
   good: string;
+  /** An earlier file the snippets are probed after (for checks that read history). */
+  prior?: string;
 };
 
 const CHECKS: Check[] = [
@@ -391,6 +419,39 @@ const CHECKS: Check[] = [
     bad: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403)::text; END $$;`,
     good: `DO $$ BEGIN RAISE SQLSTATE 'PGRST' USING MESSAGE = '{"code":"x"}', DETAIL = json_build_object('status', 403, 'headers', json_build_object())::text; END $$;`,
   },
+  {
+    id: "server-only-stays-server-only",
+    gotcha:
+      "A redefinition copied an older grant block and re-granted a server-only function to authenticated " +
+      "(ANW-15's 20261201140500 re-opened share_visible_ids, revoked in 20261022130000; caught only at the develop sync, 2026-12-01)",
+    fix:
+      "an earlier migration revoked EXECUTE from authenticated on this function, so keep it server-only: " +
+      "REVOKE ALL … FROM PUBLIC, anon, authenticated; GRANT EXECUTE … TO service_role. " +
+      "If signed-in people must call it again on purpose, say so in the file with a comment " +
+      "`-- client-callable again: <fn>` and add the RPC to supabase/tests/rls_matrix_rpcs.test.sql",
+    since: "20261201200000",
+    find: (m) =>
+      [...m.acl]
+        .filter(
+          ([key, acl]) =>
+            m.serverOnly.has(key) &&
+            (acl.granted.has("authenticated") || acl.granted.has("public")),
+        )
+        .map(([key]) => key)
+        .filter((key) => {
+          const fn = key.split("/")[0];
+          return !new RegExp(`--\\s*client-callable again:[^\\n]*\\b${fn}\\b`, "i").test(m.raw);
+        }),
+    prior: `CREATE FUNCTION public.x_visible_ids(p uuid, t text) RETURNS uuid[] LANGUAGE sql SECURITY DEFINER AS $$ SELECT '{}'::uuid[] $$;
+            REVOKE ALL ON FUNCTION public.x_visible_ids(uuid, text) FROM PUBLIC, anon, authenticated;
+            GRANT EXECUTE ON FUNCTION public.x_visible_ids(uuid, text) TO service_role;`,
+    bad: `CREATE OR REPLACE FUNCTION public.x_visible_ids(p uuid, t text) RETURNS uuid[] LANGUAGE sql SECURITY DEFINER AS $$ SELECT '{}'::uuid[] $$;
+          REVOKE ALL ON FUNCTION public.x_visible_ids(uuid, text) FROM PUBLIC, anon;
+          GRANT EXECUTE ON FUNCTION public.x_visible_ids(uuid, text) TO authenticated, service_role;`,
+    good: `CREATE OR REPLACE FUNCTION public.x_visible_ids(p uuid, t text) RETURNS uuid[] LANGUAGE sql SECURITY DEFINER AS $$ SELECT '{}'::uuid[] $$;
+           REVOKE ALL ON FUNCTION public.x_visible_ids(uuid, text) FROM PUBLIC, anon, authenticated;
+           GRANT EXECUTE ON FUNCTION public.x_visible_ids(uuid, text) TO service_role;`,
+  },
 ];
 
 describe("supabase/migrations: SQL-authoring checks", () => {
@@ -402,7 +463,10 @@ describe("supabase/migrations: SQL-authoring checks", () => {
 
   for (const check of CHECKS) {
     it(`${check.id}: flags its bad snippet and passes its good one`, () => {
-      const probe = (sql: string) => check.find(analyse("probe.sql", sql, new Set()));
+      const before = check.prior ? analyse("prior.sql", check.prior, new Set()) : undefined;
+      const seen = new Set(before?.functions.map((fn) => fn.key));
+      const serverOnly = before ? serverOnlyAfter(before) : new Set<string>();
+      const probe = (sql: string) => check.find(analyse("probe.sql", sql, seen, serverOnly));
       expect(
         probe(check.bad).length,
         `${check.id} no longer matches its bad snippet`,

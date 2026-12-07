@@ -1,7 +1,7 @@
 ---
 paths: ["supabase/functions/**", "infra/mcp-proxy/**"]
-incident: "Worktree function runs hit the main checkout's code, connector tests hung on real fetches, and hosted checks proved only the 400 path (HV-14a compiled these gotchas)"
-expires: 2027-01-31
+incident: "Worktree function runs hit the main checkout's code, connector tests hung on real fetches, and hosted checks proved only the 400 path (HV-14a compiled these gotchas); calendar fetch failures rethrew transport errors whose message named an ICS feed's secret address into logs and calendar_server_sync rows (b8f7654c5, 2026-12-01)"
+expires: 2027-03-07
 ---
 
 # Edge Functions and the MCP connector
@@ -11,3 +11,4 @@ expires: 2027-01-31
 - Don't `rs.mock("@supabase/supabase-js")` in a connector test (the real client still builds and hangs on fetch): spy on `globalThis.fetch` as `supabase/functions/moduo-mcp/sdk-parity.test.ts` does.
 - Verify a function with `curl` from Bash (the preview browser can't reach `/functions/v1/*`), and send one valid request, not only the 400 path; compare the payload's keys with the table's columns. Never call `delete-account` with the reusable test account.
 - Deploy a function with large shared imports from the repo root: `supabase functions deploy <fn> --remote=wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api` (rule 11 asks first).
+- An outbound fetch to a user-supplied address (ICS feed, CalDAV, webhooks) fails with a message that names the URL, and a feed's URL is its secret: catch it and rethrow a fixed code (`ics_unreachable`, `safeErrorCode`), never `throw err` or log `err.message`, and never store the message in a row (`supabase/functions/_shared/safe-fetch.ts`).
