@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-08 · Agent consent and controls before alpha: reconnect starts from what the app reaches, All workspaces offers View and Edit only, one Acts-as choice, and the consent screen has no Change link (17b).** → `apps/app/src/routes/pages/oauth-consent-page.tsx`, `apps/app/src/features/settings/oauth-consent.ts`, `consent-workspaces.ts`, `connected-apps.ts`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-11, AO-12
+  - status: current
+  - Who: Maciej, 2026-12-08 ("All recs"), calls 14–19. The level-reading merge and the Settings deep link are the agent's, confirmed for building, revisitable.
+  - Decision: (14) A reconnect starts from the old connection's workspaces. (15) All workspaces offers Can view and Can edit only. (16) One Acts-as choice for every workspace. (17b) "Signed in as [address]." is followed by "To use another account, connect again from [App].", with no Change link. (18) My own connection may show in both Connected apps and the workspace's key list. (19) Connected apps stays at the top of API keys. The consent screen and Connected apps read a connection's level by one rule (`levelWithin`; a grant holding nothing reads as Custom on the consent screen). "Manage in Settings" opens API keys at Connected apps (`/settings?section=apikeys&sub=connected-apps`).
+  - Why: Supabase ties a sign-in to the person who first opened it, so Change could only lead another account to "expired"; the line says what does work.
+  - Rejected: (17a) keeping Change; a separate level rule per screen (they drifted at the edges: all-None maps).
+
 - **2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.** → `apps/app/src/features/settings/sections/agents-section.tsx`, `connected-apps.tsx`, `connection-card.tsx`, `features/settings/connected-apps.ts`, `lib/runtime.web.agent-access.ts`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md) AO-12
   - status: current
   - Who: the screens are Maciej's (K6 in round-4, calls 39a, 38b, 41b; Off pauses pasted keys and "Connected now" lists app connections only, 2026-12-01). Placement and mechanism are the agent's, confirmed for building, revisitable (Settings v2, #1, may move both).

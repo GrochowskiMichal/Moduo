@@ -115,6 +115,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
+- 2026-12-08 · Trial, waitlist and plan follow-ups before alpha: a read-only notice, a privacy-policy line and a paid-plan seats link are later tasks; the waitlist's "already" hint stays.
 - 2026-11-30 · A failed first trial start is asked again next launch (EB-3); `start-trial` refuses any customer that ever had a subscription.
 - 2026-12-01 · Tobi's "Good boy" moves a pending waitlist row up 10 places once, through `waitlist-bump`; the answer comes from a hashed ledger, so it is the same for any address
 - 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
@@ -243,6 +244,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-12-08 · Agent consent and controls before alpha: reconnect starts from what the app reaches, All workspaces offers View and Edit only, one Acts-as choice, and the consent screen has no Change link (17b).
 - 2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.
 - 2026-12-01 · AO-11: the consent screen sends one list of workspaces, the same list it shows and names; a returning app starts from what it reaches now and restates any workspace where agents are paused.
 - 2026-12-01 · AO-S5: each workspace has an agent policy (Allowed, View only, Off) that caps every key and connection there, in the database and in the connector; it never rewrites a key's own levels.
@@ -652,6 +654,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
+- 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
 - 2026-10-21 · Mindmap removed from the product
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails
 - 2026-10-14 · TX-6: reminders and the host's cancel are queued by Postgres triggers from an email context saved on the booking

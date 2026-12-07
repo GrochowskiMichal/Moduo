@@ -16,8 +16,8 @@ import {
   trialLine,
 } from "@/features/onboarding/flow";
 import type { InviteRow } from "@/features/onboarding/invite-rows";
-import { JoinerOnboarding } from "@/features/onboarding/joiner-onboarding";
 import { InviteStep, type SendResults } from "@/features/onboarding/invite-step";
+import { JoinerOnboarding } from "@/features/onboarding/joiner-onboarding";
 import { NeedsPlanStep } from "@/features/onboarding/needs-plan-step";
 import { type You, YouStep } from "@/features/onboarding/photo-step";
 import { RunStep } from "@/features/onboarding/run-step";

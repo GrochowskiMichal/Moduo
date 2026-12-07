@@ -2,22 +2,27 @@
 // `bun run parity --sweep` plays every scene in each look of scenes.json's "looks", so the list
 // itself is the sweep: every density × radius at the default shade and accent, then every shade
 // and every accent on the default density and radius (the axes tasks-list.spec.ts sweeps).
+// The looks keep the native app's legacy words (theme, shade); `appearanceOf` turns each into the
+// web's TH-4 appearance (surface, tint), which is what these tests check against the app.
 // Pure: no stack, no browser.
 
 import { describe, expect, it } from "bun:test";
 
 import { APPEARANCE_OPTIONS } from "../../apps/app/src/lib/appearance";
+import { LEGACY_SHADE_TINT, type LegacyShade } from "../../apps/app/src/lib/theme-model";
 import { appearanceOf, loadScenes } from "./scenes";
 
 const file = loadScenes();
-const looks = Object.values(file.looks).map(appearanceOf);
+const rawLooks = Object.values(file.looks);
+const looks = rawLooks.map(appearanceOf);
 const DEFAULT = appearanceOf(file.looks.default!);
 
 describe("parity look sweep", () => {
-  it("the default look is the app's default appearance", () => {
+  it("the default look is the app's default appearance on the Black surface", () => {
     expect(DEFAULT).toEqual({
-      theme: "dark",
-      shade: "black",
+      surface: "black",
+      matchSystem: false,
+      tint: "neutral",
       accent: "mono",
       density: "comfortable",
       radius: "soft",
@@ -30,25 +35,31 @@ describe("parity look sweep", () => {
         expect(looks).toContainEqual({ ...DEFAULT, density, radius });
   });
 
-  it("covers every shade and every accent at the default density and radius", () => {
-    for (const shade of APPEARANCE_OPTIONS.shade)
-      expect(looks).toContainEqual({ ...DEFAULT, shade });
-    for (const accent of APPEARANCE_OPTIONS.accent)
+  it("covers every legacy shade and every preset accent at the default density and radius", () => {
+    for (const shade of Object.keys(LEGACY_SHADE_TINT) as LegacyShade[])
+      expect(looks).toContainEqual({ ...DEFAULT, tint: LEGACY_SHADE_TINT[shade] });
+    for (const accent of APPEARANCE_OPTIONS.accent.filter((a) => a !== "custom"))
       expect(looks).toContainEqual({ ...DEFAULT, accent });
   });
 
   it("names only values the app knows, and no look twice", () => {
-    for (const look of looks)
-      for (const [key, value] of Object.entries(look))
-        expect(APPEARANCE_OPTIONS[key as keyof typeof APPEARANCE_OPTIONS]).toContain(value);
-    const keys = looks.map((l) => JSON.stringify(l));
+    for (const look of looks) {
+      expect(APPEARANCE_OPTIONS.surface).toContain(look.surface);
+      expect(APPEARANCE_OPTIONS.tint).toContain(look.tint);
+      expect(APPEARANCE_OPTIONS.accent).toContain(look.accent);
+      expect(APPEARANCE_OPTIONS.density).toContain(look.density);
+      expect(APPEARANCE_OPTIONS.radius).toContain(look.radius);
+    }
+    // Two legacy shades (cool, slate) now share one tint, so looks are told apart as written.
+    const keys = rawLooks.map((l) => JSON.stringify(l));
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("a look without a shade or accent reads as black and mono; default radius as soft", () => {
+  it("a look without a shade or accent reads as neutral and mono; default radius as soft", () => {
     expect(appearanceOf({ theme: "dark", density: "dense", radius: "default" })).toEqual({
-      theme: "dark",
-      shade: "black",
+      surface: "black",
+      matchSystem: false,
+      tint: "neutral",
       accent: "mono",
       density: "dense",
       radius: "soft",
@@ -62,8 +73,9 @@ describe("parity look sweep", () => {
         accent: "teal",
       }),
     ).toEqual({
-      theme: "dark",
-      shade: "plum",
+      surface: "black",
+      matchSystem: false,
+      tint: "plum",
       accent: "teal",
       density: "compact",
       radius: "round",

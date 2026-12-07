@@ -2,6 +2,13 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries.
 
+- **2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).** → `apps/app/src/features/onboarding/`, `apps/app/src/features/workspaces/join-copy.ts`, `apps/app/src/components/auth/sign-in-steps.tsx`; [specs/auth-onboarding.md](../../specs/auth-onboarding.md)
+  - status: current
+  - Who: Maciej, 2026-12-08 ("All recs"), on the 22 calls the AO builds left open. Each was the agent's recommendation; he took every one.
+  - Decision: (1) The invite step's button reads "Send [n] invites". (2) Copy the frames don't draw stays as built. (3) The plans link on O6 opens the plans page in the same view. (4) The seats line moves the button down; it isn't kept beside it. (5) "Already in" can go unread for a moment; no extra wait. (6) A paid plan's seats link is a later task. (7) I4 shows the invited address masked. (8b) Once I1's field holds another address, the note becomes "This invite is for [address]. Another address won't join the workspace."; an empty field shows neither line. (9) Joiners get a two-step bar. (10) I4's way out reads "Go to my workspaces". (11) An unknown or rate-limited invite shows the sign-in without the context card. (12) S5, S7 and S8 carry no invite card. (13) "We couldn't join you. Try again in a minute." and "This invite link is incomplete" are approved.
+  - Why: 8b over a silent note: someone who retypes their address otherwise signs in, joins nothing and only learns it on I4. The rest keep what was built and drawn, so alpha ships without another design round.
+  - Rejected: (8a) dropping the note silently when the address changes; locking the field to the invited address (a person may rightly join with another address only through a new invite, and a locked field hides that).
+
 - **2026-10-21 · Mindmap removed from the product** (Maciej). It was abandoned long ago. The whiteboard/canvas idea is also out: it fails the own/connect/skip test, since people already use Excalidraw, Figma or Miro. External boards get embedded via links instead (a generic embed/rich-link block). Supersedes the 2026-07-29 "out of alpha, rethink post-alpha" entry and the 2026-10-02 "Mindmap stays hidden" line. Rejected: keeping a mindmap as the canvas. The old mindmap code and the `@xyflow/react` dependency are still in the repo; removing them is a separate decision.
   - status: current
 
