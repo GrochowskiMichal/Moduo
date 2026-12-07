@@ -127,6 +127,21 @@ export function formatTime(value: DateInput): string {
   return d ? formats().time.format(d) : "";
 }
 
+/**
+ * A clock time without its AM / PM, for a narrow gutter ("10:30" for 10:30 AM,
+ * as Slack's grouped lines): the row's first line, or a tooltip, has the rest.
+ */
+export function formatShortTime(value: DateInput): string {
+  const d = toDate(value);
+  if (!d) return "";
+  return formats()
+    .time.formatToParts(d)
+    .filter((p) => p.type !== "dayPeriod")
+    .map((p) => p.value)
+    .join("")
+    .trim();
+}
+
 /** The Intl options for a clock time on the person's clock (another zone's
  *  clock, say: pass `timeZone` alongside). */
 export function clockOptions(): Intl.DateTimeFormatOptions {

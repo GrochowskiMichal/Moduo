@@ -4,6 +4,8 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { cleanup, render, screen } from "@testing-library/react";
 
+import { formatShortTime, formatStamp } from "@/lib/time-format";
+
 import type { ChatMessage } from "../model";
 import { message } from "../store/testing";
 import { MessageRow } from "./rows";
@@ -57,5 +59,28 @@ describe("MessageRow · D.I. message types (ANW-7)", () => {
       body: "hi",
     });
     expect(tagOf(row(plain).container)).toBeNull();
+  });
+});
+
+describe("MessageRow · the hover time on a grouped line (chat fixes A, item 2)", () => {
+  const at = "2026-12-01T10:30:00Z";
+  const grouped = () =>
+    row(message("00000000-0000-4000-8000-000000000004", C, at, { body: "and another" }), false);
+
+  it("is short (no AM / PM) and right-anchored, so it never runs into the words", () => {
+    const { container } = grouped();
+    const gutter = container.querySelector('[data-slot="gutter-time"]') as HTMLElement;
+    const time = gutter.querySelector("time") as HTMLElement;
+    expect(time.textContent).toBe(formatShortTime(at));
+    expect(time.textContent).not.toMatch(/AM|PM|am|pm/);
+    expect(time.textContent?.length ?? 0).toBeLessThanOrEqual(5);
+    // Right-anchored: a wider time hangs left, into the padding.
+    expect(gutter.className.split(/\s+/)).toContain("justify-end");
+  });
+
+  it("names the whole moment on hover, as a first line does", () => {
+    const { container } = grouped();
+    const time = container.querySelector('[data-slot="gutter-time"] time') as HTMLElement;
+    expect(time.getAttribute("title")).toBe(formatStamp(at));
   });
 });

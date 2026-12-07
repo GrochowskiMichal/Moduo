@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Reactions } from "@/components/ui/reactions";
 import { Reference } from "@/features/spine/references/ui/reference";
-import { formatPastDay, formatStamp, formatTime } from "@/lib/time-format";
+import { formatPastDay, formatShortTime, formatStamp, formatTime } from "@/lib/time-format";
 import { cn } from "@/lib/utils";
 
 import { groupMessageReactions, reactedBy, reactionName } from "../../spine/reactions";
@@ -505,13 +505,19 @@ export function MessageRow({
             className="mt-0.5"
           />
         ) : (
-          <span className="text-right text-md leading-normal" aria-hidden>
-            <time
-              dateTime={message.createdAt}
-              className="align-middle text-2xs whitespace-nowrap text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100"
-            >
-              {formatTime(message.createdAt)}
-            </time>
+          // The hover time: centred on the first line, its right edge on the
+          // gutter's (a wider time hangs left, into the row's padding, never
+          // into the words), short ("10:30"); the full stamp in its tooltip.
+          <span data-slot="gutter-time" className="flex min-w-0 justify-end" aria-hidden>
+            <span className="text-md leading-normal whitespace-nowrap">
+              <time
+                dateTime={message.createdAt}
+                title={formatStamp(message.createdAt)}
+                className="align-middle text-2xs text-subtle-foreground tabular-nums opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100"
+              >
+                {formatShortTime(message.createdAt)}
+              </time>
+            </span>
           </span>
         )}
         <div className="min-w-0">
