@@ -10,7 +10,7 @@
 
 import type { WorkspaceRole } from "@contracts/vocabularies";
 import { CornerUpLeft, Loader2, MessageSquareText, MessagesSquare, User, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { onCreateNew } from "@/components/app/create-events";
@@ -334,13 +334,18 @@ export function ChatScreen({
     },
     [snap.channels, selfId, personOf],
   );
+  // Each "go to this message" from inside Chat: the same message again (the
+  // link unchanged) still lands, scrolls and lights up.
+  const [jumpNonce, bumpJump] = useReducer((n: number) => n + 1, 0);
   const openHit = useCallback(
-    (hit: ChatSearchHit, replace = false) =>
+    (hit: ChatSearchHit, replace = false) => {
+      bumpJump();
       onOpen(hit.channelId, {
         messageId: hit.messageId,
         ...(hit.parentId ? { chainId: hit.parentId } : {}),
         replace,
-      }),
+      });
+    },
     [onOpen],
   );
   // A conversation's own Search: the find bar under its toolbar (frame 2 "find").
@@ -386,17 +391,32 @@ export function ChatScreen({
   // Leaving Chat closes the open conversation, so coming back counts as a return (the "New" pill).
   useEffect(() => () => store?.close(), [store]);
 
-  // A message named by the link that isn't in the window: load the window around it.
+  // A message named by the link: drawn already, the stream brings it into view
+  // and lights it; else the window loads around it. Keyed on each jump, so the
+  // same message twice lands twice.
   const landed = useRef<string | null>(null);
   useEffect(() => {
     if (!store || !ready || !conversationId || !messageId || !streamWin?.loaded) return;
-    if (landed.current === messageId) return;
-    landed.current = messageId;
-    if (streamWin.rows.some((m) => m.id === messageId)) return;
-    void store.openAt(conversationId, messageId).then((at) => {
-      if (!at) toast("That message isn't available.");
+    const key = `${conversationId}|${messageId}|${jumpNonce}`;
+    if (landed.current === key) return;
+    landed.current = key;
+    const load = () =>
+      void store.openAt(conversationId, messageId).then((at) => {
+        if (!at) toast("That message isn't available.");
+      });
+    const held = streamWin.rows.find((m) => m.id === messageId);
+    if (!held) {
+      load();
+      return;
+    }
+    // After the stream has laid out (and made its own first move to the end).
+    requestAnimationFrame(() => {
+      if (streamRef.current?.jumpTo(messageId)) return;
+      // Held but not drawn: a wrapped chain's reply opens in its chain (the
+      // link's `t`); the row past the window's edge loads the window around it.
+      if (!held.parentId) load();
     });
-  }, [store, ready, conversationId, messageId, streamWin]);
+  }, [store, ready, conversationId, messageId, streamWin, jumpNonce]);
 
   // Who's typing: join the open conversation's topic only as a member (CV-1).
   useEffect(() => {
@@ -925,7 +945,10 @@ export function ChatScreen({
     selfId,
     personOf,
     onPersonClick: undefined,
-    onOpenConversation: (channelId, messageId) => onOpen(channelId, messageId ? { messageId } : {}),
+    onOpenConversation: (channelId, messageId) => {
+      if (messageId) bumpJump();
+      onOpen(channelId, messageId ? { messageId } : {});
+    },
     onLeave: () => onLeaveCatchup?.(),
     onMakeTask: makeTaskFrom,
     // The panel may be opening: try for a few frames until the box is there.
@@ -1631,6 +1654,7 @@ export function ChatScreen({
         label: "Open in conversation",
         onOpen: () => {
           panelStack.clear();
+          bumpJump();
           onOpen(entry.channelId, { messageId: entry.id });
         },
       },

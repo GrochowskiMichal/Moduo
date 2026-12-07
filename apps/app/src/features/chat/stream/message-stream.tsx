@@ -399,6 +399,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       // intro alone, under the skeleton, isn't).
       if (win.rows.length === 0 || !scrollRef.current) return;
       const target = win.target;
+      // The window let go of its target (back to the present): the next jump
+      // to the same message lands again.
+      if (!target) landedOn.current = null;
       if (target && landedOn.current !== target) {
         const i = indexOfKey(target);
         if (i >= 0) {

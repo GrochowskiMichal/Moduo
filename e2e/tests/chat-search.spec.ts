@@ -249,3 +249,56 @@ test("a conversation's own Search, the bottom bar's Search, and ⌘J retired", a
   await expect(page).toHaveURL(new RegExp(`from=${room.member.user.id}`));
   await expect(view(page).getByLabel("Search messages")).toHaveValue(`zolw ${tag}`);
 });
+
+test("a hit already in the loaded window is scrolled to and lit, again on the same hit", async ({
+  page,
+}) => {
+  // Enough after the two hits that they sit above the fold, still in the
+  // loaded window (the bug: only the link changed, the stream never moved).
+  for (let i = 0; i < 24; i++) {
+    await sendAs(room.owner, room.general, `Filler ${i} ${tag}\nso the hits are off screen`);
+  }
+  await signInPage(page, room.owner, room.ws);
+  await page.goto(`/chat?c=${room.general}`);
+  const toolbar = page.locator('[data-slot="conversation-toolbar"]');
+  await expect(toolbar).toBeVisible({ timeout: 20_000 });
+  const stream = page.getByTestId("message-stream");
+  const row = (id: string) => stream.locator(`[data-message-id="${id}"]`);
+  await expect(stream.getByText(`Filler 23 ${tag}`)).toBeInViewport({ timeout: 20_000 });
+  await expect(row(olderHit)).not.toBeInViewport();
+
+  const bar = page.locator('[data-slot="find-bar"]');
+  const box = bar.getByLabel("Search in this conversation");
+  await toolbar.getByRole("button", { name: "Search in this conversation" }).click();
+  await box.fill(`zolw ${tag}`);
+  await expect(bar.locator("[data-find-status]")).toHaveText("1 of 2", { timeout: 15_000 });
+  await expect(page).toHaveURL(new RegExp(`m=${generalHit}`));
+  await expect(row(generalHit)).toBeInViewport();
+  await expect(row(generalHit)).toHaveAttribute("data-target", "");
+
+  await box.press("ArrowUp");
+  await expect(page).toHaveURL(new RegExp(`m=${olderHit}`));
+  await expect(row(olderHit)).toBeInViewport();
+  await expect(row(olderHit)).toHaveAttribute("data-target", "");
+
+  await box.press("ArrowDown");
+  await expect(page).toHaveURL(new RegExp(`m=${generalHit}`));
+  await expect(row(generalHit)).toBeInViewport();
+
+  // Away to the end, then the same hit again (the link unchanged): it lands again.
+  await stream.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(row(generalHit)).not.toBeInViewport();
+  await box.press("Escape");
+  await toolbar.getByRole("button", { name: "Search in this conversation" }).click();
+  await box.fill(`zolw ${tag}`);
+  await expect(bar.locator("[data-find-status]")).toHaveText("1 of 2", { timeout: 15_000 });
+  await expect(page).toHaveURL(new RegExp(`m=${generalHit}`));
+  await expect(row(generalHit)).toBeInViewport();
+
+  // A fresh load of a link to a recent message lands on it, not on the end.
+  await page.goto(`/chat?c=${room.general}&m=${olderHit}`);
+  await expect(row(olderHit)).toBeInViewport({ timeout: 20_000 });
+  await expect(row(olderHit)).toHaveAttribute("data-target", "");
+});
