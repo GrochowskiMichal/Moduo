@@ -505,7 +505,7 @@ impl TaskDetail {
             })
         };
         let tag_field = self.tag_field.as_ref().map(|(f, _)| f.clone());
-        let (crumbs, props) = self.top_parts(t, &on, editable, repeat, tag_field, cx);
+        let (crumbs, props) = self.top_parts(t, &on, editable, repeat, tag_field, window, cx);
         let s = &self.snapshot;
         let category = t.category();
         let done_line = (category == TaskStatusCategory::Done).then(|| {

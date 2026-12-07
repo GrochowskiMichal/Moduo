@@ -660,10 +660,12 @@ impl Element for TrackedText {
                     })
                     .fold(0., f32::max);
                 let width = Pixels::from((widest * scale).round() / scale);
-                size(
-                    known.width.unwrap_or(width),
-                    t.line_height * lines.len() as f32,
-                )
+                // The titles this sets are the web's auto-growing textarea, whose height is a
+                // whole pixel (`round(n * line)`): past the first line, grow by what it grows by.
+                let lh = f32::from(t.line_height);
+                let n = lines.len() as f32;
+                let height = lh + (lh * n).round() - lh.round();
+                size(known.width.unwrap_or(width), Pixels::from(height))
             });
         (layout, ())
     }

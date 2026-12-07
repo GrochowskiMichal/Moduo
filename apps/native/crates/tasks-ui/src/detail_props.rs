@@ -8,7 +8,7 @@ use moduo_contracts::vocab::{EnergyLevel, PriorityLevel, TaskStatusCategory};
 use moduo_tasks_core::sidebar::bucket_dot_color;
 use moduo_tasks_store::store::Snapshot;
 use moduo_tokens::Token;
-use moduo_ui::gpui::{canvas, div, prelude::*, AnyElement, App, Context, Entity};
+use moduo_ui::gpui::{canvas, div, prelude::*, AnyElement, App, Context, Entity, Window};
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
     AssigneeAvatar, AssigneeSize, AvatarHue, Breadcrumb, Crumb, DropdownMenu, EnergyIcon,
@@ -64,7 +64,11 @@ fn energy_bars(e: EnergyLevel) -> u8 {
 
 /// The assignee's avatar: their initials from the workspace's people (yours too, never "?" for
 /// "You"); a member nobody knows shows "?", nobody the ring.
-fn assignee_avatar(t: &Task, people: &std::collections::HashMap<String, String>) -> AnyElement {
+fn assignee_avatar(
+    t: &Task,
+    people: &std::collections::HashMap<String, String>,
+    cx: &App,
+) -> AnyElement {
     let mut a = AssigneeAvatar::new("detail-assignee-face").size(AssigneeSize::Icon);
     if let Some(uid) = t.assignee_id.as_deref() {
         a = match people.get(uid).filter(|n| !n.is_empty()) {
@@ -72,9 +76,13 @@ fn assignee_avatar(t: &Task, people: &std::collections::HashMap<String, String>)
             None => a.unknown(),
         };
     }
+    // `PropertyValue`'s icon slot (`size-icon-sm`, centred): a wider avatar overflows it evenly.
     labelled("detail-assignee-avatar", "Assignee avatar")
         .flex_none()
         .flex()
+        .justify_center()
+        .items_center()
+        .w(theme::px(cx, Token::IconSm))
         .child(a)
         .into_any_element()
 }
@@ -171,6 +179,7 @@ impl TaskDetail {
         editable: bool,
         mut repeat: Option<AnyElement>,
         tag_field: Option<Entity<TextField>>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement) {
         let on = on.clone();
@@ -324,7 +333,7 @@ impl TaskDetail {
                 .narrow(narrow)
                 .child(picker_lead(
                     "detail-assignee",
-                    Some(assignee_avatar(t, &self.people)),
+                    Some(assignee_avatar(t, &self.people, cx)),
                     format!("Assignee: {assignee}"),
                     assignee.clone(),
                     editable,
@@ -681,27 +690,38 @@ impl TaskDetail {
             let me = cx.entity().downgrade();
             let me2 = me.clone();
             // Picking a name opens its editor (the row shows once set).
-            let mut names = div()
-                .flex()
-                .min_w_0()
-                .items_center()
-                .overflow_hidden()
-                .whitespace_nowrap();
-            // GPUI rounds each text box up to a whole pixel, so the separate names drift right of
-            // React's one inline run: each box takes its exact advance instead.
-            let adv = |s: &str| {
-                moduo_ui::gpui::px(text::advance_width(
-                    cx,
+            // React's names are one inline run, painted at fractional x. GPUI rounds each box's
+            // size, so boxes in a flex row drift right; each name sits at its own exact offset
+            // instead, which rounds once (absolute), and the run's width is the exact sum.
+            // The shaped (kerned) widths Chromium lays out, not the sum of advances.
+            let mut adv = |s: &str| {
+                text::line_width(
+                    window,
                     Family::Sans,
                     Token::TextSm,
                     Token::FontWeightRegular,
                     s,
-                ))
+                    cx,
+                )
+            };
+            let widths: Vec<f32> = quiet.iter().take(shown).map(|n| adv(n)).collect();
+            let dot_w = adv("·") + 2. * f32::from(sp(1.));
+            let mut x = 0.;
+            let mut names = div().relative().flex_none().overflow_hidden();
+            let at = |x: f32| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(moduo_ui::gpui::px(x))
+                    .flex()
+                    .items_center()
+                    .whitespace_nowrap()
             };
             for (n, name) in quiet.iter().take(shown).enumerate() {
                 if n > 0 {
-                    names =
-                        names.child(div().flex_none().w(adv("·") + sp(2.)).px(sp(1.)).child("·"));
+                    names = names.child(at(x + f32::from(sp(1.))).child("·"));
+                    x += dot_w;
                 }
                 let open: Option<Box<dyn Fn() -> MenuModel>> = match *name {
                     "Energy" => Some(Box::new(menu(|t, _, on| energy_menu(t, on)))),
@@ -716,31 +736,44 @@ impl TaskDetail {
                 let key = name.to_lowercase().replace(' ', "-");
                 // A reminder is your own: anyone who can see the task may set one.
                 let allowed = editable || *name == "Reminder";
+                let w = widths[n];
+                let slot = at(x).w(moduo_ui::gpui::px(w));
                 names = match open.filter(|_| allowed) {
-                    Some(open) => names.child(DropdownMenu::new(
-                        format!("add-{key}-menu"),
-                        labelled(format!("add-{key}"), format!("Add {name}"))
-                            .flex_none()
-                            .w(adv(name))
-                            .child(name.to_string()),
-                        move |_, _| open(),
-                    )),
-                    None => names.child(div().flex_none().w(adv(name)).child(name.to_string())),
+                    Some(open) => names.child(
+                        slot.child(DropdownMenu::new(
+                            format!("add-{key}-menu"),
+                            labelled(format!("add-{key}"), format!("Add {name}"))
+                                .w_full()
+                                .child(name.to_string()),
+                            move |_, _| open(),
+                        )),
+                    ),
+                    None => names.child(slot.child(name.to_string())),
                 };
+                x += w;
             }
+            // One TextSm line tall (Chromium floors the line to 1/64 px).
+            let lh = f32::from(theme::px(cx, Token::TextSm))
+                * text::companion_leading(Token::TextSm, theme::tokens(cx));
+            let names = names
+                .w(moduo_ui::gpui::px(x))
+                .h(moduo_ui::gpui::px((lh * 64.).floor() / 64.));
             let more = (rest > 0).then(|| {
-                moduo_ui::findable(div().id("detail-add-more").aria_label(format!("+{rest}")))
-                    .flex_none()
-                    .pl(sp(1.5))
-                    .on_click(move |_, _, cx| {
-                        // Shows every name (the line's own menu in React).
-                        me.update(cx, |d, cx| {
-                            d.add_line_w.set(f32::INFINITY);
-                            cx.notify();
-                        })
-                        .ok();
+                // `tabular-nums`, Chromium's baseline.
+                text::tabular(moduo_ui::findable(
+                    div().id("detail-add-more").aria_label(format!("+{rest}")),
+                ))
+                .flex_none()
+                .pl(sp(1.5))
+                .on_click(move |_, _, cx| {
+                    // Shows every name (the line's own menu in React).
+                    me.update(cx, |d, cx| {
+                        d.add_line_w.set(f32::INFINITY);
+                        cx.notify();
                     })
-                    .child(format!("+{rest}"))
+                    .ok();
+                })
+                .child(text::Label::new(format!("+{rest}")))
             });
             let line = text::font(
                 labelled(
@@ -762,7 +795,14 @@ impl TaskDetail {
             .py(sp(0.5))
             .text_color(subtle)
             .child(Icon::new(IconName::Plus).size(IconSize::Sm).color(subtle))
-            .child(names.children(more));
+            .child(
+                div()
+                    .flex()
+                    .min_w_0()
+                    .items_center()
+                    .child(names)
+                    .children(more),
+            );
             div().relative().flex().min_w_0().child(line).child(
                 canvas(
                     move |bounds, _, cx| {
