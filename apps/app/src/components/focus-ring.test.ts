@@ -44,6 +44,8 @@ describe("focus ring (TH-2)", () => {
       "src/components/ui/switch.tsx": 1, // checked
       "src/components/ui/complete-toggle.tsx": 1, // done
       "src/components/ui/calendar.tsx": 1, // selected day
+      // Every accent swatch (themes call 24): Mono's fill is the text colour.
+      "src/features/settings/appearance/accent-picker.tsx": 1,
     };
     for (const [file, count] of Object.entries(filled)) {
       const source = await fs.readFile(path.join(ROOT, file), "utf8");
