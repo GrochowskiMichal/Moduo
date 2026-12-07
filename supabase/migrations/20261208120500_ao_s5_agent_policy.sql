@@ -25,14 +25,14 @@
 --
 -- Builds on the live bodies of module_api_key_effective_scopes and
 -- module_api_key_scope (20261201010000, ANW-4), and on AO-S4
--- (20261208100300). Re-runnable.
+-- (20261208120300). Re-runnable.
 
 SET LOCAL lock_timeout = '5s';
 
 DO $do$
 BEGIN
   IF to_regprocedure('public.workspace_api_keys__app_connection(uuid, uuid)') IS NULL THEN
-    RAISE EXCEPTION 'AO-S5 builds on AO-S4 (20261208100300): apply it first.';
+    RAISE EXCEPTION 'AO-S5 builds on AO-S4 (20261208120300): apply it first.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_proc
                   WHERE oid = 'public.module_api_key_scope(uuid, text, text)'::regprocedure

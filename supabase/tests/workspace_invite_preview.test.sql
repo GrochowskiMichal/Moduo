@@ -1,5 +1,5 @@
 -- AO-S2 · Invite preview read (specs/auth-onboarding.md AC8, AC9;
--- supabase/migrations/20261208100100_workspace_invite_preview.sql).
+-- supabase/migrations/20261208120100_workspace_invite_preview.sql).
 --
 --   bun run db:test workspace_invite_preview
 --

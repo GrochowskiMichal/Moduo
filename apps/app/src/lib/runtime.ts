@@ -14,6 +14,8 @@ export type {
   AuthChangeEvent,
   AuthListener,
   AuthMnemonic,
+  EmailPrefs,
+  EmailPrefsPatch,
   LocalAuthState,
   ModuoRuntime,
   OtpSendError,

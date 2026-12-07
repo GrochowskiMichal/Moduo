@@ -13,7 +13,7 @@ const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../.
 
 describe("agent policy drift gates (AO-S5)", () => {
   it("AGENT_POLICIES matches workspaces.agent_policy's CHECK, its default and the setter", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261208100500_ao_s5_agent_policy.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261208120500_ao_s5_agent_policy.sql"), "utf8");
     const inList = AGENT_POLICIES.map((v) => `'${v}'`).join(",");
     expect([...AGENT_POLICIES]).toEqual(["allowed", "view_only", "off"]);
     expect(sql).toContain(`CHECK (agent_policy IN (${inList}))`);
@@ -22,7 +22,7 @@ describe("agent policy drift gates (AO-S5)", () => {
   });
 
   it("caps as workspace_agent_policy__cap does, and reads an unknown policy as Off", () => {
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261208100500_ao_s5_agent_policy.sql"), "utf8");
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261208120500_ao_s5_agent_policy.sql"), "utf8");
     expect(sql).toContain("CASE p_policy WHEN 'allowed' THEN 'edit' WHEN 'view_only' THEN 'view' ELSE 'none' END");
     expect(AGENT_POLICIES.map(agentPolicyCap)).toEqual(["edit", "view", "none"]);
     expect(normalizeAgentPolicy("sometimes")).toBe("off");

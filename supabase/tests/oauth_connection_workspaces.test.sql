@@ -1,5 +1,5 @@
 -- AO-S4 · One grant, several workspaces (specs/auth-onboarding.md AC20, AC24;
--- REPLAN calls 37, 38b, 41b): supabase/migrations/20261208100300_ao_s4_connection_workspaces.sql.
+-- REPLAN calls 37, 38b, 41b): supabase/migrations/20261208120300_ao_s4_connection_workspaces.sql.
 --
 -- Cast: E owns Personal (WP) and is a member of Work (WW) and Client (WC),
 -- with API keys allowed in Work; in Client E has no API keys. O owns Work and

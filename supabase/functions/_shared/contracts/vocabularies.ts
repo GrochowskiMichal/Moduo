@@ -798,7 +798,7 @@ export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
 /**
  * What the invite preview read answers (AO-S2, workspace_invite_preview in
- * 20261208100100_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * 20261208120100_workspace_invite_preview.sql): `expired` covers withdrawn too,
  * `not_found` says nothing about the token. Not stored, so no CHECK; the
  * drift gate holds the function's literals to this list.
  */
@@ -816,7 +816,7 @@ export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
 // ---------------------------------------------------------------------------
 // Waitlist — public.waitlist.source / .status (status CHECK in
 // 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
-// function's source list in 20261208100000_waitlist_app_source.sql).
+// function's source list in 20261208120000_waitlist_app_source.sql).
 // ---------------------------------------------------------------------------
 
 /**
@@ -1033,6 +1033,19 @@ export const EMAIL_SUBSCRIPTION_SOURCES = ["waitlist", "settings"] as const;
 export type EmailSubscriptionSource = (typeof EMAIL_SUBSCRIPTION_SOURCES)[number];
 export const emailSubscriptionSourceSchema = z.enum(EMAIL_SUBSCRIPTION_SOURCES);
 
+/**
+ * Settings → Preferences → Email (TX-8, T18): the kinds each switch stops, as
+ * the columns of public.email_preferences. Every other kind always sends. The
+ * worker's claim turns a due row of a switched-off kind into `skipped_pref`
+ * (20261208100000_tx8_email_preferences.sql; drift-gates.test.ts checks its
+ * IN-lists against this).
+ */
+export const EMAIL_KINDS_BY_SWITCH = {
+  bookings: ["booking_host_new", "booking_host_guest_cancelled"],
+  trial_billing: ["trial_ending", "trial_ended", "founder_access_ending"],
+} as const satisfies Record<string, readonly EmailKind[]>;
+export type EmailSwitch = keyof typeof EMAIL_KINDS_BY_SWITCH;
+
 // ---------------------------------------------------------------------------
 // Email accounts — provider/status vocabularies.
 //
@@ -1203,7 +1216,7 @@ export function parseWorkspaceFeature(input: unknown): SafeParseResult<Workspace
 
 /**
  * A workspace's agent policy (AO-S5, workspaces.agent_policy CHECK in
- * 20261208100500), set by its owners and admins: `allowed` (the default:
+ * 20261208120500), set by its owners and admins: `allowed` (the default:
  * agents work up to what each person can do), `view_only` (every key and
  * connection capped at View) and `off` (every key and connection paused until
  * agents are allowed again). It caps, it never rewrites a key's own levels.

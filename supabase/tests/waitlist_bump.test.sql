@@ -1,4 +1,4 @@
--- Tobi's bump (AO-S3, supabase/migrations/20261208100200_waitlist_bump.sql;
+-- Tobi's bump (AO-S3, supabase/migrations/20261208120200_waitlist_bump.sql;
 -- specs/auth-onboarding.md call 35a, AC15): "Good boy" moves a waitlisted
 -- address up 10 places, once, and answers first or already the same way for an
 -- address that never joined.

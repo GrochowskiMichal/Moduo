@@ -491,7 +491,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - `apps/app/src/features/billing/checkout.test.ts` covers the client call and the first-sign-in latch.
   - `drift-gates.test.ts` checks that `billing_plan_state` answers exactly `PLAN_STATES` and that the seat numbers match `TEAM_TRIAL_SEATS`.
 - **Files:**
-  - `supabase/migrations/20261208100400_ao_s1_trial_per_answer.sql`;
+  - `supabase/migrations/20261208120400_ao_s1_trial_per_answer.sql`;
   - `supabase/functions/start-trial/index.ts` and `_shared/trial-request.ts`;
   - `@contracts` `MADE_FOR_ANSWERS`, `TRIAL_PLAN_FOR`, `TEAM_TRIAL_SEATS`, `PLAN_STATES`, `START_TRIAL_SKIP_REASONS` and `startTrialBodySchema`;
   - in the app, `features/billing/checkout.ts` (`startTrial(accessToken, madeFor)`) and `routes/layouts/app-gate.tsx`.
@@ -530,7 +530,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Acceptance criteria:** AC15. Mike agreed it gets built (Maciej, 2026-12-01).
 - **Built (2026-12-01, `t/maciej/ao-s3-waitlist-bump`):**
   - **Call:** `bumpWaitlist(email)` in `features/auth/waitlist-bump.ts` → `"first"` (S6c), `"already"` (S6d) or `"failed"` (keep the buttons). It posts `{ email }` to the Edge Function `waitlist-bump`, which answers `{ success: true, first }`.
-  - **The move:** `waitlist_bump()` (`20261208100200_waitlist_bump.sql`) gives a pending row a `queue_place` halfway between the row 10 ahead and the one before it, or ahead of the head when fewer than 10 are ahead, and stamps `bumped_at`, once. `waitlist_invite_next` sorts on that place.
+  - **The move:** `waitlist_bump()` (`20261208120200_waitlist_bump.sql`) gives a pending row a `queue_place` halfway between the row 10 ahead and the one before it, or ahead of the head when fewer than 10 are ahead, and stamps `bumped_at`, once. `waitlist_invite_next` sorts on that place.
   - **No leak:** first or already comes from `waitlist_bumps`, a ledger of keyed hashes of addresses, not from the waitlist. An address that never joined answers the same and gets no row. An address asked about before it joined still moves on its first press after joining (answer: already).
   - **Abuse:** waitlist-join's origin allowlist (`_shared/waitlist-origin.ts`), a 512-byte body, 20 asks/hour per IP and 500/10 min overall, in their own ledger.
   - **Erasure:** delete-account removes the account's ledger row by hash; a daily job (`waitlist-bump-purge`) expires ledger rows after 12 months and asks after 2 days.

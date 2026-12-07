@@ -1,4 +1,4 @@
--- AO-S1 · Trial per answer (supabase/migrations/20261208100400_ao_s1_trial_per_answer.sql;
+-- AO-S1 · Trial per answer (supabase/migrations/20261208120400_ao_s1_trial_per_answer.sql;
 -- REPLAN calls 25a, 27b, 33a). start-trial's own rules (the plan per answer,
 -- joiners start nothing) are in supabase/functions/_shared/trial-request.test.ts.
 --
