@@ -58,7 +58,11 @@ impl Look {
     /// The look as the app's appearance, the same keys the web player stores
     /// (`scripts/parity/scenes.ts` `appearanceOf`): "default" radius is the app's default, soft.
     pub fn prefs(&self) -> crate::prefs::AppearancePrefs {
-        let radius = if self.radius == "default" { "soft" } else { &self.radius };
+        let radius = if self.radius == "default" {
+            "soft"
+        } else {
+            &self.radius
+        };
         crate::prefs::AppearancePrefs {
             theme: self.theme.clone(),
             shade: self.shade.clone().unwrap_or_else(|| "black".into()),
