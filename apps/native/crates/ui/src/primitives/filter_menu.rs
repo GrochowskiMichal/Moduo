@@ -336,7 +336,12 @@ impl Render for FilterMenu {
                     .px(sp(3.))
                     .border_b_1()
                     .border_color(c(Token::Border))
-                    .child(Self::icon(IconName::Search, cx))
+                    // `CommandInput`'s `size-4` search icon.
+                    .child(
+                        Icon::new(IconName::Search)
+                            .size(IconSize::Md)
+                            .color(theme::color(cx, Token::MutedForeground)),
+                    )
                     .child(
                         div()
                             .flex_1()
