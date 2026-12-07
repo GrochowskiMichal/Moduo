@@ -308,8 +308,6 @@ impl RenderOnce for Row {
             .id(name(&self.id, "meta"))
             .test_support()
             .ml_auto()
-            // `row-details`' `min-w-0`: short of room, the counts clip from their start.
-            .min_w_0()
             .flex()
             .items_center()
             .gap(sp(2.5))

@@ -53,6 +53,7 @@ impl Global for OpenStack {}
 
 /// What runs each time a popover opens.
 type OnOpen = Rc<dyn Fn(&mut Window, &mut App)>;
+type Nudge = Rc<dyn Fn(&mut Window, &mut App) -> Pixels>;
 
 #[derive(IntoElement)]
 pub struct Popover {
@@ -66,7 +67,7 @@ pub struct Popover {
     /// The trigger sits on the active fill while open (`data-[state=open]:bg-state-active`).
     fill_open: bool,
     /// How far the trigger's exact (unsnapped) edge sits right of its laid-out one.
-    nudge: Option<Rc<dyn Fn(&mut Window, &mut App) -> Pixels>>,
+    nudge: Option<Nudge>,
     on_open: Option<OnOpen>,
     width: Option<Pixels>,
     surface_id: Option<SharedString>,

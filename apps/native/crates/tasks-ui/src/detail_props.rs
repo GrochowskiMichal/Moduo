@@ -172,6 +172,7 @@ impl TaskDetail {
     }
 
     /// The crumb line and the property block, for `panel`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn top_parts(
         &mut self,
         t: &Task,

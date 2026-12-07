@@ -471,8 +471,8 @@ fn row(
     ix: usize,
     item: &MenuItem,
     (highlighted, open_sub): (bool, bool),
-    select: bool,
-    height: Pixels,
+    // Drawn as a select's list, and the row's height.
+    (select, height): (bool, Pixels),
     cx: &mut App,
 ) -> AnyElement {
     match item.kind {
@@ -734,8 +734,7 @@ fn surface(
                 ix,
                 item,
                 (lit && !sub_open, lit && sub_open),
-                model.select,
-                heights[ix],
+                (model.select, heights[ix]),
                 cx,
             )
         })
