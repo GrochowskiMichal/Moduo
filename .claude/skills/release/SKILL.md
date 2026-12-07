@@ -62,7 +62,7 @@ In the scratch worktree:
    - web: `curl -s https://app.moduo.app/config.json | jq -r .build` equals `git rev-parse --short=7 <merge sha>` (7 characters, as the deploy writes it)
    - desktop: `curl -s https://updates.moduo.app/desktop/production/latest.json | jq '.version,.notes'` shows X.Y.Z and the notes (or "skipped", with the run summary's reason; Windows left out if its build failed)
    - `curl -s https://moduo.app/changelog | grep -c X.Y.Z` is non-zero
-   - the GitHub release `vX.Y.Z` on GrochowskiMichal/moduo-releases
+   - the GitHub release `vX.Y.Z` in GrochowskiMichal/Moduo
    - links: the release PR, the tag, the run. Add them to the PR as a comment.
 8. **Moduo:** nothing to move by hand. Once `release.yml` succeeds, the sync (`moduo-sync.yml`) moves every block task whose `[ID]` PR merged since the previous tag to **Shipped**. Check that its run moved them; if it missed the tag, start it on `develop`: `gh workflow run moduo-sync.yml --ref develop -f tag=vX.Y.Z`.
 
