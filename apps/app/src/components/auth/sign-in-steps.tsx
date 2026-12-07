@@ -143,16 +143,19 @@ function sameAddress(typed: string, invited: string): boolean {
  * invited one joins (call 8b). An empty field shows neither.
  */
 function InviteNote({ invite, typed }: { invite: InviteCard | undefined; typed: string }) {
-  if (!invite || !invite.email) return null;
+  if (!invite?.email) return null;
   const same = sameAddress(typed, invite.email);
   const note = same ? invite.note : typed.trim() ? invite.otherNote : null;
-  return note ? (
-    <AuthCardFooter className="mt-6">
-      <p data-slot={same ? "invite-note" : "invite-other-address"} role="status">
-        {note}
-      </p>
-    </AuthCardFooter>
-  ) : null;
+  // Mounted for the whole invite, so a reader hears 8b's warning when it appears.
+  return (
+    <div aria-live="polite" data-slot="invite-note-region">
+      {note ? (
+        <AuthCardFooter className="mt-6">
+          <p data-slot={same ? "invite-note" : "invite-other-address"}>{note}</p>
+        </AuthCardFooter>
+      ) : null}
+    </div>
+  );
 }
 
 /** S1, S2, S7, S8: one email field and Continue, with notices above the card (S3, S4). */
