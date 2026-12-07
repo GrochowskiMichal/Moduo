@@ -38,7 +38,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { FLOATING_SURFACE } from "@/components/ui/surface";
 import { cn } from "@/lib/utils";
 
-import { ChatEmojiPicker } from "../composer/emoji-picker";
+import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
 import { ReactionKeyGlyph } from "../emoji/context";
 import type { ChatMessage } from "../model";
 
@@ -334,7 +334,7 @@ export function HoverToolbar({
             </button>
           </PopoverTrigger>
           <PopoverContent side="top" align="end" className="w-auto p-0">
-            <ChatEmojiPicker
+            <LazyChatEmojiPicker
               onPick={(emoji) => {
                 onEmojiOpenChange?.(false);
                 verbs.onReact(emoji);

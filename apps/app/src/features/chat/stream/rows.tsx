@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 
 import { groupMessageReactions, reactedBy, reactionName } from "../../spine/reactions";
 import { excerptOf } from "../chains";
-import { ChatEmojiPicker } from "../composer/emoji-picker";
+import { LazyChatEmojiPicker } from "../composer/emoji-picker-lazy";
 import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
 import { MadeFromLine } from "./made-from";
@@ -241,7 +241,7 @@ function AddReaction({ onPick }: { onPick: (emoji: string) => void }) {
         />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-auto p-0">
-        <ChatEmojiPicker
+        <LazyChatEmojiPicker
           onPick={(emoji) => {
             setOpen(false);
             onPick(emoji);
