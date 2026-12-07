@@ -270,7 +270,7 @@ describe("the composer (AC27–AC35)", () => {
 
   it("Send sends without Done; Send & Done marks the email Done (⌘⇧↵)", async () => {
     const first = await mountComposer();
-    fireEvent.click(screen.getByRole("button", { name: /^Send(⌘|Ctrl\+)↵$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Send(⌘|Ctrl )↵$/ }));
     await settle();
     expect(first.showSent).toHaveBeenCalled();
     expect(first.markDone).not.toHaveBeenCalled();

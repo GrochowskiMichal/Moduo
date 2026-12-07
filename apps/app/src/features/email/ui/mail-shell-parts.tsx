@@ -108,7 +108,7 @@ export function showTriageToast(t: {
     : null;
   undoToast(triageToastLabel(t.kind, t.count, t.args, target, t.v4 ? ", " : " · "), {
     onUndo: t.onUndo,
-    undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
+    undoKey: isMacPlatform() ? "⌘Z" : "Ctrl Z",
     id: MAIL_TRIAGE_TOAST,
     className: KEYED_TOAST,
     description: t.teach ? `Next time press ${t.teach}` : undefined,

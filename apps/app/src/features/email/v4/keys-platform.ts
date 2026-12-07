@@ -1,8 +1,9 @@
 // How a key reads on this computer (specs/mail-v4.md §15, §16, AC67): on a Mac the
 // glyphs as written (⌘⇧D, ⌥1, ⇧S); on Windows (and any computer that isn't a Mac) the
-// words the frame draws, joined by + (Ctrl+Shift+D, Alt+1, Shift+S). Mail v4 keeps its
-// keys in Mac glyphs and turns them into words only where it shows them, through this
-// one helper, so a key's data (`aria-keyshortcuts`, which action it is) never changes.
+// words, spaced as the rest of the app writes them (Ctrl Shift D, Alt 1, Shift S; call
+// 127 b, `lib/shortcuts.ts`). Mail v4 keeps its keys in Mac glyphs and turns them into
+// words only where it shows them, through this one helper, so a key's data
+// (`aria-keyshortcuts`, which action it is) never changes.
 //
 // Keyboard presets (MV4-12b): Mail's screens name Moduo's keys ("s" beside Snooze); with
 // another preset on, `keyText` shows that preset's key for the same binding instead.
@@ -16,16 +17,20 @@ import { formatMailKey } from "../keys";
 
 const WORDS: Record<string, string> = { "⌘": "Ctrl", "⌥": "Alt", "⇧": "Shift" };
 
-/** A modifier joins the key after it with + ("⇧E" → "Shift+E"); alone it stays a word. */
+/** A modifier is spaced from the key after it ("⇧E" → "Shift E"); alone it stays a word. */
 const ALONE = /^[\s\-–,)]?$/;
+/** "Ctrl+⇧R" from the older key tables reads with spaces too. */
+const PLUS = /\b(Ctrl|Alt|Shift|Win)\+(?=\S)/g;
 
 /** A key as written (Mac glyphs) in this computer's words, with no preset applied. */
 export function keyWords(label: string, mac = isMacPlatform()): string {
   if (mac) return label;
-  return label.replace(/[⌘⌥⇧]/g, (glyph, at: number) => {
-    const next = label.charAt(at + 1);
-    return WORDS[glyph] + (ALONE.test(next) ? "" : "+");
-  });
+  return label
+    .replace(/[⌘⌥⇧]/g, (glyph, at: number) => {
+      const next = label.charAt(at + 1);
+      return WORDS[glyph] + (ALONE.test(next) ? "" : " ");
+    })
+    .replace(PLUS, "$1 ");
 }
 
 /** Moduo's mail keys as Mail's screens write them ("s", "⇧S", "#"), to their binding. */
@@ -59,7 +64,7 @@ function presetLabel(label: string, mac: boolean): string {
   return letter && /^[a-z]$/.test(text) ? text.toUpperCase() : text;
 }
 
-/** "⌘⇧D" as this computer reads it: "⌘⇧D" on a Mac, "Ctrl+Shift+D" elsewhere; under a
+/** "⌘⇧D" as this computer reads it: "⌘⇧D" on a Mac, "Ctrl Shift D" elsewhere; under a
  *  preset, a key the preset moved reads as the preset's. */
 export function keyText(label: string, mac = isMacPlatform()): string {
   return keyWords(presetLabel(label, mac), mac);

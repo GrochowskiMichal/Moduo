@@ -114,11 +114,11 @@ function macGlyphs(): string[] {
 
 describe("keys on Windows (AC67)", () => {
   it("keyText turns ⌘ ⌥ ⇧ into Ctrl, Alt and Shift, and leaves a Mac's glyphs alone", () => {
-    expect(keyText("⌘⇧D", false)).toBe("Ctrl+Shift+D");
-    expect(keyText("⌥1–⌥5", false)).toBe("Alt+1–Alt+5");
-    expect(keyText("z or ⌘Z", false)).toBe("z or Ctrl+Z");
-    expect(keyText("⌘↵", false)).toBe("Ctrl+↵");
-    expect(keyText("Ctrl+⇧E", false)).toBe("Ctrl+Shift+E");
+    expect(keyText("⌘⇧D", false)).toBe("Ctrl Shift D");
+    expect(keyText("⌥1–⌥5", false)).toBe("Alt 1–Alt 5");
+    expect(keyText("z or ⌘Z", false)).toBe("z or Ctrl Z");
+    expect(keyText("⌘↵", false)).toBe("Ctrl ↵");
+    expect(keyText("Ctrl+⇧E", false)).toBe("Ctrl Shift E");
     expect(keyText("⇧", false)).toBe("Shift");
     expect(keyText("⌘⇧D", true)).toBe("⌘⇧D");
   });
@@ -132,7 +132,7 @@ describe("keys on Windows (AC67)", () => {
       document
         .querySelector('[data-thread-id="v4:t1"] [data-row-action="Set aside"]')
         ?.getAttribute("title"),
-    ).toBe("Set aside (Shift+S)");
+    ).toBe("Set aside (Shift S)");
     // The reader and its ⋯ menu.
     fireEvent.click(document.querySelector('[data-thread-id="v4:t2"]')!);
     await settle();
@@ -142,15 +142,15 @@ describe("keys on Windows (AC67)", () => {
     fireEvent.keyDown(more, { key: "Enter" });
     await settle();
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items).toContain("ScheduleShift+C");
-    expect(items).toContain("Print or Save as PDFCtrl+P");
+    expect(items).toContain("ScheduleShift C");
+    expect(items).toContain("Print or Save as PDFCtrl P");
     expect(macGlyphs()).toEqual([]);
     press("Escape");
     await settle();
     // The composer.
     press("r");
     await settle(20);
-    expect(screen.getByRole("button", { name: /^SendCtrl\+↵$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^SendCtrl ↵$/ })).toBeTruthy();
     expect(macGlyphs()).toEqual([]);
   });
 
@@ -172,7 +172,7 @@ describe("keys on Windows (AC67)", () => {
     press("e");
     await settle();
     const t = document.querySelector("[data-sonner-toast]");
-    expect(t?.textContent).toContain("Ctrl+Z");
+    expect(t?.textContent).toContain("Ctrl Z");
     expect(macGlyphs()).toEqual([]);
   });
 
@@ -194,7 +194,7 @@ describe("the ? sheet on Windows", () => {
     window.localStorage.setItem(MAIL_V4_KEY, "1");
     const v4 = render(<MailLegendDialog open onOpenChange={() => {}} />);
     // Mail v4's sheet is its own chunk (MV4-12b).
-    expect((await screen.findAllByText(/^(Ctrl|Alt|Shift)\+/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/^(Ctrl|Alt|Shift) /)).length).toBeGreaterThan(0);
     expect(macGlyphs()).toEqual([]);
     v4.unmount();
     window.localStorage.removeItem(MAIL_V4_KEY);
@@ -224,7 +224,7 @@ describe("the popped-out draft on Windows (#windows-draft)", () => {
     expect(buttons.querySelectorAll("button")).toHaveLength(3);
     within(win).getByRole("button", { name: "Close (keeps the draft in Drafts)" });
     expect(within(win).getByRole("button", { name: /Put back/ }).textContent).toContain(
-      "Ctrl+Shift+D",
+      "Ctrl Shift D",
     );
     expect(macGlyphs()).toEqual([]);
   });

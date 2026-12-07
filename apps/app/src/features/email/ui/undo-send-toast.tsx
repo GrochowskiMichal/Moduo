@@ -93,7 +93,7 @@ export function useUndoSendToast(opts: {
       if (v4 && info.accountId && live.current.offline?.(info.accountId)) {
         const { id, untilMs } = showV4OfflineSendToast({
           now,
-          undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
+          undoKey: isMacPlatform() ? "⌘Z" : "Ctrl Z",
           onUndo: settle(actions.undo),
         });
         pending.current = { id, untilMs, undo: actions.undo };
@@ -104,7 +104,7 @@ export function useUndoSendToast(opts: {
           to: v4SendTo(info.to, nameFor),
           untilMs: handle.sendAtMs,
           now,
-          undoKey: isMacPlatform() ? "⌘Z" : "Ctrl+Z",
+          undoKey: isMacPlatform() ? "⌘Z" : "Ctrl Z",
           onUndo: settle(actions.undo),
         });
         pending.current = { id, untilMs: handle.sendAtMs, undo: actions.undo };

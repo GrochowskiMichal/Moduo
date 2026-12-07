@@ -116,9 +116,9 @@ describe("Mail's ? sheet (#keys-sheet)", () => {
   });
 
   it("reads Ctrl, Alt and Shift on Windows, under a preset too", () => {
-    expect(rowKeys("moduo", "Set aside", false)).toEqual(["Shift+S"]);
-    expect(rowKeys("moduo", "Contact, Today, Task, Details, Note", false)).toEqual(["Alt+1–Alt+5"]);
-    expect(rowKeys("apple", "Reply all", false)).toEqual(["Ctrl+Shift+R"]);
+    expect(rowKeys("moduo", "Set aside", false)).toEqual(["Shift S"]);
+    expect(rowKeys("moduo", "Contact, Today, Task, Details, Note", false)).toEqual(["Alt 1–Alt 5"]);
+    expect(rowKeys("apple", "Reply all", false)).toEqual(["Ctrl Shift R"]);
     // Apple's ⌃⌘A exists only on a Mac: Windows keeps e.
     expect(rowKeys("apple", "Done", false)).toEqual(["e"]);
     const all = mailKeyGroups("spark", false).flatMap((g) => g.rows.flatMap((r) => r.keys));
@@ -219,7 +219,7 @@ describe("Mail's own key hints under a preset", () => {
     act(() => setKeyMap(presetMap("apple")));
     expect(keyText("e", true)).toBe("⌃⌘A");
     expect(keyText("e", false)).toBe("e");
-    expect(keyText("a", false)).toBe("Ctrl+Shift+R");
+    expect(keyText("a", false)).toBe("Ctrl Shift R");
   });
 
   it("aria-keyshortcuts names the same key as the hint, in ARIA's words", () => {
@@ -232,7 +232,7 @@ describe("Mail's own key hints under a preset", () => {
     act(() => setKeyMap(presetMap("apple")));
     expect(keyAria("e", true)).toBe("Control+Meta+A");
     // Off a Mac a preset's key reads in words ("Ctrl+⇧R"), never letter by letter.
-    expect(keyText("a", false)).toBe("Ctrl+Shift+R");
+    expect(keyText("a", false)).toBe("Ctrl Shift R");
     expect(keyAria("a", false)).toBe("Control+Shift+R");
     expect(keyAria("Esc", false)).toBe("Escape");
     // The reader's toolbar reads it too: Snooze under Superhuman is h, not s.

@@ -39,7 +39,7 @@ export function MailKeysSheet({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        // Windows' words (Ctrl+Shift+D) need the wider sheet.
+        // Windows' words (Ctrl Shift D) need the wider sheet.
         className={cn(
           "max-h-[calc(100vh-4rem)] grid-rows-[auto_minmax(0,1fr)_auto]",
           mac ? "max-w-3xl" : "max-w-4xl",
