@@ -20,7 +20,7 @@ The things that are live (the next meeting, Focus, agents, Soundspace, sync trou
 - **A meeting** is a timed event on your calendar (your own or one you're invited to): not all-day, not cancelled, not declined by you, not focus time or a hold, and with other people or a meeting link. Back to back: the one in progress until it ends, then the next. Overlapping: the one that started last.
 - **Each capsule opens its own card**, upward from it (DI3.7; round 5, frames 1 to 3). One floating-surface recipe: popover fill, hairline, 4 px inside, menu rows.
   - **Offline:** "Offline"; "2 changes are saved on this device and send when you're back."; Try now.
-  - **Meeting, soon:** the title; "10:00 to 10:30, in 8 min"; Join (when there's a link), its note (the agenda), linked tasks (count), the people.
+  - **Meeting, soon:** the title; "10:00 to 10:30, in 8 min"; Join (when there's a link), its note (the agenda), linked tasks (count; one opens that task, more open the event, call 7 b, 2026-12-07), the people.
   - **Meeting, on:** the title; "ends 10:30"; its note (or "Start a note for <title>", created linked to the event and its people), linked tasks, Join link.
   - **Focus:** the task; the clock line (a thin progress line for a pomodoro block); Pause or Resume, "Done, next: <next task>", Open in Focus.
   - **Agents:** grouped Needs you, Failed, Ready, Working; one row per session (task, agent, its note); a row opens the task in the right panel; the arrow opens the agent's own link when it posted one.
@@ -36,7 +36,7 @@ The things that are live (the next meeting, Focus, agents, Soundspace, sync trou
 - The Soundspace chip, the Focus timer and the sync status leave the top bar (they're capsules now).
 - Quick capture's button leaves the bottom bar; its key keeps working (whether Quick capture survives is #5's call).
 
-**Toasts** (DI19 a): just above the bottom bar's centre, floating over the content; two stack upward, the newest nearest the bar. The rule: a moment is a toast; anything that lasts is a capsule.
+**Toasts** (DI19 a): just above the bottom bar's centre, floating over the content; two stack upward, 6 px apart, the newest nearest the bar (a third pushes the oldest out of sight). On a page without the bar they sit 16 px from the window's bottom. While More ▾ or a Live card is open (both open into this spot), toasts step under it. The rule: a moment is a toast; anything that lasts is a capsule. (Calls 11 b to 14, 2026-12-07.)
 
 ## Edge cases
 

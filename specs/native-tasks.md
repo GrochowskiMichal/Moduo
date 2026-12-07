@@ -20,7 +20,7 @@ The React Tasks is the reference for layout, wording, states, keys and drop rule
 
 States every list surface has: loading (skeleton), from the device copy while syncing, empty place, no match for the filter, offline, "Not up to date", truncated ("Showing N of M"), and no access ("Tasks unavailable").
 
-Sync status in the top bar, in this order of precedence: "Offline · N waiting to sync", "Offline", "Not up to date" (a press reloads), "N waiting to sync", nothing.
+Sync status, in this order of precedence: "Offline" (with the waiting count), "Not up to date" (a press reloads), "N waiting to sync", nothing. Since Live (specs/live-capsules.md) it is the Offline capsule in the bottom bar's centre, and online "N waiting to sync" shows only once a change has waited 5 s (Maciej's call, 2026-12-07), so a check-off on its way out never flashes it.
 
 ## Edge cases
 

@@ -581,6 +581,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
 - 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
 - 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag
+- 2026-12-07 · Live and toasts alpha polish: a quiet Offline capsule, one linked task opens itself, two toasts that step under the bar's menus, no middle dot in the bar
 - 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
 - 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
 - 2026-12-01 · The desktop app zooms its webview with ⌘+ ⌘− ⌘0 and opens on the stored canvas; NATIVE_API 4 *(partly superseded)*
