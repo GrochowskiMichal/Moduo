@@ -1,0 +1,262 @@
+//! The List's filters and search (`use-tasks-filters.tsx`, `task-search-field.tsx`, NT-30; old
+//! `list_filters.rs`): the search field (/), the Filter menu (F) over the dimensions with fixed
+//! values, the no-match state's Clear filters, and a server search whenever the device copy
+//! doesn't hold everything (`ServerSearch`, answered by `Reply::ServerMatches`).
+
+use moduo_tasks_core::filters::{toggle_filter_value, TaskFilterDimension, NONE_VALUE};
+use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::IconName;
+
+use super::{ListState, LIST_KEY, SEARCH_KEY};
+use crate::host::TasksHost;
+use crate::intent::TasksIntent;
+use crate::ui::{Ctx, Out, TasksUi};
+
+/// One dimension of the Filter menu (`FilterMenuDimension`): its id, label, icon and values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FilterDim {
+    pub id: String,
+    pub label: String,
+    pub icon: IconName,
+    /// (value, label), in order.
+    pub options: Vec<(String, String)>,
+}
+
+impl ListState {
+    /// The server's matches for a query: shown while it is still the query.
+    pub fn set_server_matches(&mut self, query: &str, ids: Vec<String>, ctx: &Ctx) {
+        self.server_matches = (query.to_string(), ids.into_iter().collect());
+        self.rebuild(ctx);
+    }
+
+    /// The search now.
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// The search field's draft changed (its `on_edit`).
+    pub fn search_changed(&mut self, ctx: &Ctx, out: &mut Out) {
+        let q = self.search.text.clone();
+        self.apply_query(q, ctx, out);
+    }
+
+    /// Search for `q` (typed, or put there by a test or a link).
+    pub fn set_query(&mut self, q: &str, ctx: &Ctx, out: &mut Out) {
+        self.search.replace_text(q);
+        self.search_open = true;
+        self.apply_query(q.to_string(), ctx, out);
+    }
+
+    fn apply_query(&mut self, q: String, ctx: &Ctx, out: &mut Out) {
+        if q == self.query {
+            return;
+        }
+        self.query = q.clone();
+        self.rebuild(ctx);
+        // The copy alone is enough only when everything is loaded and nothing was cut.
+        let partial = !ctx.snapshot.rest_loaded || !ctx.snapshot.truncated.is_empty();
+        if partial && !q.trim().is_empty() {
+            out.push(TasksIntent::ServerSearch(q));
+        }
+    }
+
+    /// Esc in the search field: an empty field closes; focus goes back to the List.
+    pub fn search_cancel(&mut self, out: &mut Out) {
+        if self.query.is_empty() {
+            self.search_open = false;
+        }
+        out.focus(LIST_KEY);
+    }
+
+    /// / or the search button: the field opens and takes focus.
+    pub fn focus_search(&mut self, out: &mut Out) {
+        self.search_open = true;
+        out.focus(SEARCH_KEY);
+    }
+
+    /// F or the Filter trigger: the menu opens on its dimensions.
+    pub fn open_filter(&mut self) {
+        self.filter_open = true;
+    }
+
+    pub fn close_filter(&mut self) {
+        self.filter_open = false;
+    }
+
+    /// The Filter in force, as a view stores it (`{dimension, operator, values}` each).
+    pub fn filters_json(&self) -> Vec<serde_json::Value> {
+        self.filters.iter().map(|c| c.to_json()).collect()
+    }
+
+    /// How many conditions are on (the trigger's name says "Filter, 2 active").
+    pub fn filter_count(&self) -> usize {
+        self.filters.len()
+    }
+
+    /// The trigger's accessible name.
+    pub fn filter_name(&self) -> String {
+        if self.filters.is_empty() {
+            "Filter".to_string()
+        } else {
+            format!("Filter, {} active", self.filters.len())
+        }
+    }
+
+    /// A saved view's Filter put on the page (opening it, Reset).
+    pub fn set_filters_json(&mut self, filters: &[serde_json::Value], ctx: &Ctx) {
+        let raw = serde_json::Value::Array(filters.to_vec());
+        self.filters = moduo_tasks_core::filters::sanitize_task_filters(&raw);
+        self.rebuild(ctx);
+    }
+
+    /// The no-match state's "Clear filters": no conditions, no search.
+    pub fn clear_filters(&mut self, ctx: &Ctx) {
+        self.filters.clear();
+        self.query.clear();
+        self.search = TextEdit::default();
+        self.rebuild(ctx);
+    }
+
+    /// A value picked or unpicked in the Filter menu (`dim` is the dimension's id).
+    pub fn toggle_filter(&mut self, dim: &str, value: &str, ctx: &Ctx) {
+        let Some(dim) = TaskFilterDimension::parse(dim) else {
+            return;
+        };
+        self.filters = toggle_filter_value(&self.filters, dim, value);
+        self.rebuild(ctx);
+    }
+
+    /// The picked values, as (dimension id, value).
+    pub fn filter_picked(&self) -> Vec<(String, String)> {
+        self.filters
+            .iter()
+            .flat_map(|c| {
+                c.values
+                    .iter()
+                    .map(|v| (c.dimension.as_str().to_string(), v.clone()))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// The dimensions the menu offers (`useTaskFilterDimensions`), each with its icon and values.
+    pub fn filter_dimensions(&self, ctx: &Ctx) -> Vec<FilterDim> {
+        let s = &ctx.snapshot;
+        let opt = |value: &str, label: &str| (value.to_string(), label.to_string());
+        let people = || {
+            let mut p: Vec<_> = ctx.people.iter().collect();
+            p.sort_by(|a, b| a.1.cmp(b.1));
+            p.into_iter()
+                .map(|(id, name)| opt(id, name))
+                .collect::<Vec<_>>()
+        };
+        let levels = || {
+            vec![
+                opt("high", "High"),
+                opt("medium", "Medium"),
+                opt("low", "Low"),
+                opt(NONE_VALUE, "None"),
+            ]
+        };
+        TaskFilterDimension::ALL
+            .iter()
+            .filter(|d| **d != TaskFilterDimension::Team || !s.teams.is_empty())
+            .map(|&d| {
+                use TaskFilterDimension as D;
+                let (icon, options) = match d {
+                    D::Project => (
+                        IconName::FolderKanban,
+                        s.buckets
+                            .iter()
+                            .filter(|b| !b.is_system)
+                            .map(|b| opt(&b.id, &b.name))
+                            .collect(),
+                    ),
+                    D::Assignee => (IconName::User, {
+                        let mut v = people();
+                        v.push(opt(NONE_VALUE, "Unassigned"));
+                        v
+                    }),
+                    D::Team => (IconName::Users, Vec::new()),
+                    D::Creator => (IconName::UserPen, people()),
+                    D::Tag => (IconName::Tag, {
+                        let mut v: Vec<_> = s.tags.iter().map(|t| opt(&t.id, &t.name)).collect();
+                        v.push(opt(NONE_VALUE, "No tag"));
+                        v
+                    }),
+                    D::Status => {
+                        use moduo_tasks_core::statuses::StatusKey as K;
+                        let keys = [K::Backlog, K::Todo, K::InProgress, K::Done, K::Archived];
+                        (
+                            IconName::CircleDot,
+                            keys.iter().map(|k| opt(k.as_str(), k.label())).collect(),
+                        )
+                    }
+                    D::Completed => (
+                        IconName::CalendarCheck,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("last_week", "Last week"),
+                            opt("month", "This month"),
+                            opt(NONE_VALUE, "Not completed"),
+                        ],
+                    ),
+                    D::Priority => (IconName::Flag, levels()),
+                    D::Energy => (IconName::Zap, levels()),
+                    D::Due => (
+                        IconName::CalendarDays,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("earlier", "Earlier"),
+                            opt(NONE_VALUE, "No due date"),
+                        ],
+                    ),
+                    D::Scheduled => (
+                        IconName::Clock,
+                        vec![
+                            opt("today", "Today"),
+                            opt("week", "This week"),
+                            opt("drifted", "Drifted"),
+                            opt(NONE_VALUE, "Not scheduled"),
+                        ],
+                    ),
+                    D::Waiting => (
+                        IconName::Hourglass,
+                        vec![opt("any", "Anything"), opt(NONE_VALUE, "Not waiting")],
+                    ),
+                    other => (
+                        match other {
+                            D::Queued => IconName::ListChecks,
+                            D::Blocked => IconName::CircleDashed,
+                            D::Recurring => IconName::Repeat,
+                            D::Subtasks => IconName::ListTree,
+                            _ => IconName::Paperclip,
+                        },
+                        vec![opt("yes", "Yes"), opt("no", "No")],
+                    ),
+                };
+                FilterDim {
+                    id: d.as_str().into(),
+                    label: d.label().into(),
+                    icon,
+                    options,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Draws search: a square ghost icon until it opens (the button or /), then the field, which
+/// stays while it holds a query (`task-search-field.tsx`).
+pub fn search_view<S: TasksHost>(_t: &TasksUi) -> El {
+    // TODO(rune-port): draw (old `list_filters.rs` `search_control`).
+    rune::text("search")
+}
+
+/// Draws the Filter trigger and its `FilterMenu` (`w-64`, a "Filter…" field over the dimensions).
+pub fn filter_menu_view<S: TasksHost>(_t: &TasksUi) -> El {
+    // TODO(rune-port): draw (old `list_filters.rs` `filter_trigger`).
+    rune::text("filter")
+}

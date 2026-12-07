@@ -1,0 +1,22 @@
+[package]
+name = "moduo-tasks-ui"
+description = "The Tasks views on Rune: one plain state value (TasksUi) plus view functions over the store's facts."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No moduo-tasks-commands: the views never run a command. They push a `TasksIntent` that the app
+# drains and runs on the stores' thread (as the GPUI app did in `tasks_ops.rs`), so this crate
+# stays free of the Supabase client and tokio.
+[dependencies]
+serde_json = "1"
+jiff = "=1.0.3"
+moduo-contracts = { path = "../contracts" }
+moduo-tasks-core = { path = "../tasks-core" }
+moduo-sync-kernel = { path = "../sync-kernel" }
+moduo-tasks-store = { path = "../tasks-store" }
+moduo-tokens = { path = "../tokens" }
+moduo-ui = { workspace = true }
