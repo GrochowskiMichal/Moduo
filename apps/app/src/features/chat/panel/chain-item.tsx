@@ -7,7 +7,7 @@
 // replies arrive while it's open.
 
 import { Check, RotateCcw } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { TitleActions } from "@/components/app/title-actions";
@@ -34,7 +34,17 @@ export type ChainItemProps = {
   onUnmarkDecision?: (m: ChatMessage) => void;
   /** The chain's own box (absent: you can't post here). */
   renderComposer?: (placeholder: string) => ReactNode;
+  /** React, as in the stream (absent: the chips only say who reacted). */
+  onReact?: (m: ChatMessage, key: string, on: boolean) => void;
+  /** A reply that didn't go: Retry and Delete, as in the stream. */
+  onRetry?: (m: ChatMessage) => void;
+  onDiscard?: (m: ChatMessage) => void;
+  /** A message's files (CV-9), drawn under its words as in the stream. */
+  renderFiles?: (m: ChatMessage) => ReactNode;
 };
+
+/** "At the end": within this of the list's bottom, a new reply keeps it there. */
+const END_PX = 48;
 
 export function ChainItem({
   chat,
@@ -48,6 +58,10 @@ export function ChainItem({
   onPersonClick,
   onUnmarkDecision,
   renderComposer,
+  onReact,
+  onRetry,
+  onDiscard,
+  renderFiles,
 }: ChainItemProps) {
   useEffect(() => onLoad(rootId), [onLoad, rootId]);
 
@@ -93,6 +107,45 @@ export function ChainItem({
     if (list && el) list.scrollTop = Math.max(0, el.offsetTop - list.clientHeight / 3);
   };
 
+  // The chain opens at its newest reply, and stays there while you're at the
+  // end: a reply arriving, yours going, a picture loading under one.
+  const atEnd = useRef(true);
+  const toEnd = useCallback(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, []);
+  const onListScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight <= END_PX;
+  };
+  // A new chain (another root) opens at its end again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a switch of root is the trigger
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [rootId]);
+  const hasRoot = !!root;
+  const last = replies[replies.length - 1];
+  const lastId = last?.id ?? null;
+  const lastMine = !!last && last.authorId === selfId && !!last.sendState;
+  useLayoutEffect(() => {
+    if (!hasRoot) return;
+    // Your own reply going: always into view (you just sent it).
+    if (lastMine) atEnd.current = true;
+    if (atEnd.current) toEnd();
+  }, [hasRoot, lastId, lastMine, toEnd]);
+  // Late growth (pictures, a quote) keeps the end in view while you're there.
+  useEffect(() => {
+    const list = listRef.current;
+    const content = list?.firstElementChild;
+    if (!hasRoot || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) toEnd();
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hasRoot, toEnd]);
+
   if (!root) {
     return (
       <p className="px-3 text-sm text-subtle-foreground">
@@ -102,7 +155,15 @@ export function ChainItem({
   }
 
   const ctx: BodyContext = { selfId, personOf, onPersonClick };
-  const handlers = { onPersonClick, onJumpTo: jumpTo, onUnmarkDecision };
+  const handlers = {
+    onPersonClick,
+    onJumpTo: jumpTo,
+    onUnmarkDecision,
+    onReact,
+    onRetry,
+    onDiscard,
+    renderFiles,
+  };
   const people = [root.authorId, ...replies.map((r) => r.authorId)].filter(
     (id, i, all): id is string => !!id && all.indexOf(id) === i,
   );
@@ -156,57 +217,64 @@ export function ChainItem({
           </>
         )}
       </p>
-      <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-        {root.deletedAt ? (
-          <p className="px-(--pad-x-sm) pt-2 text-md text-muted-foreground italic">
-            Deleted message
-          </p>
-        ) : (
-          <MessageRow
-            message={root}
-            first
-            hideChainLine
-            person={root.authorId ? personOf(root.authorId) : undefined}
-            ctx={ctx}
-            handlers={handlers}
-          />
-        )}
-        <div
-          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a separator that names its count can't be an <hr>
-          role="separator"
-          aria-label={count === 1 ? "1 reply" : `${count} replies`}
-          className="mt-2 mb-0.5 flex h-(--row-h-sm) items-center gap-2.5 px-2 text-sm font-medium text-foreground after:h-px after:flex-1 after:bg-hairline"
-        >
-          <span aria-hidden>{count === 1 ? "1 reply" : `${count} replies`}</span>
+      <div
+        ref={listRef}
+        onScroll={onListScroll}
+        className="relative min-h-0 flex-1 overflow-y-auto px-1 pb-2"
+      >
+        <div data-slot="chain-list">
+          {root.deletedAt ? (
+            <p className="px-(--pad-x-sm) pt-2 text-md text-muted-foreground italic">
+              Deleted message
+            </p>
+          ) : (
+            <MessageRow
+              message={root}
+              first
+              hideChainLine
+              person={root.authorId ? personOf(root.authorId) : undefined}
+              ctx={ctx}
+              handlers={handlers}
+            />
+          )}
+          <div
+            // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a separator that names its count can't be an <hr>
+            role="separator"
+            aria-label={count === 1 ? "1 reply" : `${count} replies`}
+            className="mt-2 mb-0.5 flex h-(--row-h-sm) items-center gap-2.5 px-2 text-sm font-medium text-foreground after:h-px after:flex-1 after:bg-hairline"
+          >
+            <span aria-hidden>{count === 1 ? "1 reply" : `${count} replies`}</span>
+          </div>
+          {replies.map((r) => {
+            // Inside the chain only a reply to another reply carries its quote.
+            const quoted =
+              r.replyToId && r.replyToId !== root.id ? byId.get(r.replyToId) : undefined;
+            const quotedPerson = quoted?.authorId ? personOf(quoted.authorId) : undefined;
+            const settled = !!root.wrappedAt && root.settledId === r.id;
+            return (
+              <div key={r.id} data-settled={settled ? "" : undefined}>
+                <MessageRow
+                  message={r}
+                  first
+                  person={r.authorId ? personOf(r.authorId) : undefined}
+                  quoted={quoted}
+                  quotedName={quoted ? authorName(quoted, quotedPerson) : undefined}
+                  ctx={ctx}
+                  handlers={handlers}
+                />
+                {settled ? (
+                  <p
+                    data-slot="chain-settled"
+                    className="flex items-center gap-1.5 pl-[calc(var(--pad-x-sm)*2+var(--avatar-feed))] text-xs font-medium text-muted-foreground"
+                  >
+                    <Check aria-hidden className="size-icon-xs" />
+                    Settled it
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
-        {replies.map((r) => {
-          // Inside the chain only a reply to another reply carries its quote.
-          const quoted = r.replyToId && r.replyToId !== root.id ? byId.get(r.replyToId) : undefined;
-          const quotedPerson = quoted?.authorId ? personOf(quoted.authorId) : undefined;
-          const settled = !!root.wrappedAt && root.settledId === r.id;
-          return (
-            <div key={r.id} data-settled={settled ? "" : undefined}>
-              <MessageRow
-                message={r}
-                first
-                person={r.authorId ? personOf(r.authorId) : undefined}
-                quoted={quoted}
-                quotedName={quoted ? authorName(quoted, quotedPerson) : undefined}
-                ctx={ctx}
-                handlers={handlers}
-              />
-              {settled ? (
-                <p
-                  data-slot="chain-settled"
-                  className="flex items-center gap-1.5 pl-[calc(var(--pad-x-sm)*2+var(--avatar-feed))] text-xs font-medium text-muted-foreground"
-                >
-                  <Check aria-hidden className="size-icon-xs" />
-                  Settled it
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
       </div>
       {renderComposer ? (
         <div className="shrink-0 px-2 pb-2">

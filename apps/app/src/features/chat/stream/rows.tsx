@@ -6,6 +6,7 @@
 // before a new person (`--feed-person-gap` + the line's 3 px), 6 px between
 // one person's lines; one left edge for text, reactions and the reply line.
 
+import { canonicalReactionKey } from "@contracts/vocabularies";
 import {
   AlertCircle,
   ArrowRightLeft,
@@ -15,13 +16,16 @@ import {
   CornerDownRight,
   Flag,
   MessageSquare,
+  SmilePlus,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { IconButton } from "@/components/ui/icon-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Reactions } from "@/components/ui/reactions";
 import { Reference } from "@/features/spine/references/ui/reference";
 import { formatPastDay, formatShortTime, formatStamp, formatTime } from "@/lib/time-format";
@@ -29,6 +33,7 @@ import { cn } from "@/lib/utils";
 
 import { groupMessageReactions, reactedBy, reactionName } from "../../spine/reactions";
 import { excerptOf } from "../chains";
+import { ChatEmojiPicker } from "../composer/emoji-picker";
 import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
 import { MadeFromLine } from "./made-from";
@@ -205,6 +210,32 @@ function SendState({
   return null;
 }
 
+/** "Add reaction": the full emoji picker (the composer's), from a reactions row's end. */
+function AddReaction({ onPick }: { onPick: (emoji: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <IconButton
+          icon={SmilePlus}
+          label="Add reaction"
+          size="sm"
+          data-slot="add-reaction"
+          className="opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+        />
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="w-auto p-0">
+        <ChatEmojiPicker
+          onPick={(emoji) => {
+            setOpen(false);
+            onPick(emoji);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The kit's reaction chips (CV-7c): yours on the active fill, who on hover. */
 function MessageReactions({
   message,
@@ -228,6 +259,21 @@ function MessageReactions({
     <Reactions
       className="mt-1.5"
       onToggle={onReact}
+      // Nobody may react here (no `onReact`): the chips only say who did.
+      disabled={!onReact}
+      // CH29b's "any emoji", at the end of a row that has reactions: shown on
+      // the row's hover (or while its picker is open).
+      trailing={
+        onReact ? (
+          <AddReaction
+            onPick={(picked) => {
+              const key = canonicalReactionKey(picked);
+              const mine = !!selfId && (message.reactions[key] ?? []).includes(selfId);
+              onReact(key, !mine);
+            }}
+          />
+        ) : undefined
+      }
       glyph={customGlyph(emoji)}
       items={groups.map((g) => ({
         key: g.key,
@@ -579,7 +625,9 @@ export function MessageRow({
             message={message}
             selfId={ctx.selfId}
             personOf={ctx.personOf}
-            onReact={(key, on) => handlers.onReact?.(message, key, on)}
+            onReact={
+              handlers.onReact ? (key, on) => handlers.onReact?.(message, key, on) : undefined
+            }
           />
           {hideChainLine ? null : (
             <ChainLine

@@ -545,6 +545,16 @@ export function ChatScreen({
     (m: ChatMessage) => <MessageFiles message={m} runtime={runtime} />,
     [runtime],
   );
+  // The stream's and the reply chain's reactions, Retry and Delete: one each.
+  const reactTo = useCallback(
+    (m: ChatMessage, key: string, on: boolean) => {
+      if (!store || m.sendState) return;
+      void store.react(m.id, key, on).then((res) => failed(res, "Couldn't add the reaction."));
+    },
+    [store],
+  );
+  const retrySend = useCallback((m: ChatMessage) => store?.retry(m.id), [store]);
+  const discardSend = useCallback((m: ChatMessage) => store?.discard(m.id), [store]);
   const filesStamp = (streamWin?.rows ?? [])
     .filter((r) => (r.fileCount ?? 0) > 0 && !r.deletedAt && !r.sendState)
     .map((r) => r.id)
@@ -1323,12 +1333,7 @@ export function ChatScreen({
               />
             )}
             onDelete={deleteWithUndo}
-            onReact={(m, key, on) => {
-              if (!store || m.sendState) return;
-              void store
-                .react(m.id, key, on)
-                .then((res) => failed(res, "Couldn't add the reaction."));
-            }}
+            onReact={reactTo}
             onPin={(m) => {
               if (!store) return;
               const pinned = !m.pinnedAt;
@@ -1380,8 +1385,8 @@ export function ChatScreen({
             replyToFor={(m) =>
               mayAttach(m, channel, chainRights) ? () => setAttachFor(m) : undefined
             }
-            onRetry={(m) => store?.retry(m.id)}
-            onDiscard={(m) => store?.discard(m.id)}
+            onRetry={retrySend}
+            onDiscard={discardSend}
             onMoveMany={channel.archivedAt ? undefined : askMove}
             canMoveOthers={canManage}
             onTaskMany={makeTaskFromMany}
@@ -1568,6 +1573,16 @@ export function ChatScreen({
               personOf={personOf}
               onLoad={loadChain}
               onPersonClick={openPerson}
+              // As in the stream: its files, reactions (in a live conversation
+              // open here), and Retry / Delete on a reply that didn't go.
+              renderFiles={renderFiles}
+              onReact={
+                channel && !channel.archivedAt && root?.channelId === channel.id
+                  ? reactTo
+                  : undefined
+              }
+              onRetry={retrySend}
+              onDiscard={discardSend}
               onWrapUp={root && canWrapUp(root) ? () => askWrapUp(entry.id) : undefined}
               onReopen={root && canWrapUp(root) ? () => reopen(entry.id) : undefined}
               onUnmarkDecision={
