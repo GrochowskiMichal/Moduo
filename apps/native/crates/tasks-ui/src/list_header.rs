@@ -179,6 +179,20 @@ impl TaskList {
             )
             .align(Align::End)
             .padding(sp(1.5))
+            .fill_when_open()
+            // New's word is laid out a whole pixel wide (GPUI rounds a text box up): the web's
+            // Display ends that much further right.
+            .anchor_nudge(|window, cx| {
+                let w = text::line_width(
+                    window,
+                    Family::Display,
+                    Token::TextBase,
+                    Token::FontWeightMedium,
+                    "New",
+                    cx,
+                );
+                Pixels::from(w.ceil() - w)
+            })
             .width(sp(80.))
             .surface_id("display-menu-panel")
             .content(move |_, cx| {

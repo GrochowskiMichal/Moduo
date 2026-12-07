@@ -32,6 +32,7 @@ pub mod list;
 pub mod pickers;
 pub mod project_confirms;
 pub mod project_panel;
+pub mod quick_add;
 pub mod rail;
 pub mod rail_view;
 pub mod relations;

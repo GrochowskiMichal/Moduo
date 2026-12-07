@@ -87,7 +87,7 @@ impl TaskList {
 
     /// Pasted text: a list offers one task per line (`paste-list.ts`); anything else is typed.
     pub fn paste_into_capture(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_capture(window, cx);
+        self.open_inline_capture(window, cx);
         if is_pasted_list(text) {
             self.capture_paste = Some(text.to_string());
         } else if let Some((field, _, _)) = &self.capture {
@@ -141,7 +141,29 @@ impl TaskList {
         }
     }
 
+    /// C, ⌘N, "New" and the bottom bar's +: Quick add (`TaskCapture`) over the window.
     pub fn open_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_edit {
+            return;
+        }
+        let Some(on_edit) = self.on_edit.clone() else {
+            return;
+        };
+        let setup = crate::quick_add::QuickAddSetup {
+            snapshot: self.snapshot.clone(),
+            place: self.place.clone(),
+            clock: self.clock.clone(),
+            people: self.people.clone(),
+            on_edit,
+        };
+        window.defer(cx, move |w, cx| {
+            crate::quick_add::open_quick_add(setup, w, cx);
+        });
+    }
+
+    /// The List's own inline capture field (NT-27, NT-28): words parsed as you type, a pasted
+    /// list offered one task per line.
+    pub fn open_inline_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.can_edit {
             return;
         }

@@ -357,6 +357,8 @@ impl FocusView {
             Button::new(SharedString::from(id.to_string()), label.to_string())
                 .size(ButtonSize::Sm)
                 .variant(variant)
+                // Each word at its shaped width: the next button starts where the web's does.
+                .shaped()
                 .key(key.0.to_string(), key.1.to_string())
                 .on_click(move |w, cx| {
                     let intent: FocusIntent = intent.clone();

@@ -46,6 +46,32 @@ pub struct Look {
     pub theme: String,
     pub density: String,
     pub radius: String,
+    /// The sweep's shade (NV-19); none is the app's default, black.
+    #[serde(default)]
+    pub shade: Option<String>,
+    /// The sweep's accent (NV-19); none is the app's default, mono.
+    #[serde(default)]
+    pub accent: Option<String>,
+}
+
+impl Look {
+    /// The look as the app's appearance, the same keys the web player stores
+    /// (`scripts/parity/scenes.ts` `appearanceOf`): "default" radius is the app's default, soft.
+    pub fn prefs(&self) -> crate::prefs::AppearancePrefs {
+        let radius = if self.radius == "default" {
+            "soft"
+        } else {
+            &self.radius
+        };
+        crate::prefs::AppearancePrefs {
+            theme: self.theme.clone(),
+            shade: self.shade.clone().unwrap_or_else(|| "black".into()),
+            accent: self.accent.clone().unwrap_or_else(|| "mono".into()),
+            density: self.density.clone(),
+            radius: radius.into(),
+            ..Default::default()
+        }
+    }
 }
 
 /// `e2e/parity/scenes.json`, the parts the native side reads.
@@ -620,14 +646,9 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
         .looks
         .get(&look_name)
         .ok_or_else(|| format!("no look {look_name:?}"))?;
-    let prefs: crate::prefs::AppearancePrefs = serde_json::from_value(serde_json::json!({
-        "theme": look.theme,
-        "density": look.density,
-        "radius": look.radius,
-    }))
-    .map_err(|e| e.to_string())?;
-    let appearance = prefs.to_appearance().prefers_reduced_motion(true);
+    let appearance = look.prefs().to_appearance().prefers_reduced_motion(true);
     moduo_ui::theme::set_appearance(cx, appearance);
+    moduo_ui::theme::hide_caret(cx);
     tracing::info!(scene = %scene.id, dir = %dir.display(), "parity: capturing");
     if scene.native.steps.first() == Some(&Step::Hold) {
         cx.set_global(HoldLoad);

@@ -127,6 +127,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Desktop app, Tauri, releases → [decisions/desktop-release.md](decisions/desktop-release.md)
 
+- 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
 - 2026-11-30 (re-measured 2026-12-01, NV-5) · The parity diff budget (NV-4): antialiasing forgiven, then per region at most 0.4% of pixels, 5% of any 32 px window, and no straight line of differing pixels over 18 px.
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).

@@ -93,8 +93,12 @@ fn comment_body(id: &str, body: &str, s: &Snapshot, cx: &App) -> AnyElement {
     let pieces = rich_text::comment_pieces(body);
     // Words alone wrap as one text, exactly where the web wraps them.
     if pieces.iter().all(|p| matches!(p, CommentPiece::Text(_))) {
+        // Chromium's line height and baseline (`text::Text`), a paragraph per written line
+        // (`whitespace-pre-wrap`).
         return labelled(format!("comment-{id}"), body.to_string())
-            .child(body.to_string())
+            .flex()
+            .flex_col()
+            .children(body.split('\n').map(|l| text::Text::new(l.to_string())))
             .into_any_element();
     }
     // Words and chips wrap as one run, where the browser wraps an inline chip.
@@ -141,7 +145,7 @@ fn reactions_row(comment_id: &str, ctx: &FeedContext, cx: &App) -> Option<AnyEle
             .flex_wrap()
             .items_center()
             .gap(sp(1.))
-            .mt(sp(1.))
+            .mt(sp(1.5))
             .children(keys.into_iter().enumerate().map(|(i, (emoji, n, mine))| {
                 // `Reactions`: the emoji at the text's size, its count; yours medium on the
                 // active fill, others' muted.
@@ -170,9 +174,9 @@ fn reactions_row(comment_id: &str, ctx: &FeedContext, cx: &App) -> Option<AnyEle
                             Token::FontWeightRegular,
                             cx,
                         )
-                        .child(emoji),
+                        .child(text::Text::new(emoji)),
                     )
-                    .child(n.to_string())
+                    .child(text::Label::new(n.to_string()))
             }))
             .into_any_element(),
     )

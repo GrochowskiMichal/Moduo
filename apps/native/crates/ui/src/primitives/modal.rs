@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    div, prelude::*, Animation, AnimationExt as _, AnyElement, App, Bounds, Context, ElementId,
-    Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role,
+    canvas, div, prelude::*, Animation, AnimationExt as _, AnyElement, App, Bounds, Context,
+    ElementId, Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role,
     SharedString, WeakEntity, Window,
 };
 use moduo_tokens::Token;
@@ -64,6 +64,9 @@ pub fn sheet_entrance(side: SheetSide, cx: &App) -> SheetEntrance {
 #[derive(Clone)]
 enum Kind {
     Dialog,
+    /// A bare dialog (`p-0 gap-0`, no visible heading): its max width, and its top as a share of
+    /// the window's height (`top-[12%] translate-y-0`), or centred when None.
+    Bare(Pixels, Option<f32>),
     Alert {
         action: SharedString,
         cancel: SharedString,
@@ -81,6 +84,7 @@ pub struct Dialog {
     description: Option<SharedString>,
     content: Option<Content>,
     close_button: bool,
+    bare: Option<(Pixels, Option<f32>)>,
 }
 
 impl Dialog {
@@ -91,7 +95,16 @@ impl Dialog {
             description: None,
             content: None,
             close_button: true,
+            bare: None,
         }
+    }
+
+    /// A bare surface: no padding, no gap and no visible heading (the title only names it), as
+    /// wide as `max_w` at most, its top at `top` of the window's height (centred when None).
+    pub fn bare(mut self, max_w: Pixels, top: Option<f32>) -> Self {
+        self.bare = Some((max_w, top));
+        self.close_button = false;
+        self
     }
 
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
@@ -362,7 +375,10 @@ fn push(
 pub fn open_dialog(window: &mut Window, cx: &mut App, dialog: Dialog) -> ModalHandle {
     push(
         dialog.id,
-        Kind::Dialog,
+        match dialog.bare {
+            Some((w, top)) => Kind::Bare(w, top),
+            None => Kind::Dialog,
+        },
         dialog.title,
         dialog.description,
         dialog.content,
@@ -428,7 +444,7 @@ pub fn dialog_heading(
                     Token::FontWeightRegular,
                     cx,
                 )
-                .line_height(theme::px(cx, Token::TextLg) * 1.375)
+                .line_height(text::snug_line(Token::TextLg, cx))
                 .text_color(theme::color(cx, Token::Foreground))
                 .child(text::Text::new(t))
             }))
@@ -537,6 +553,7 @@ fn surface(
         });
 
     let is_sheet = matches!(p.kind, Kind::Sheet(..));
+    let is_bare = matches!(p.kind, Kind::Bare(..));
     let esc = handle.clone();
     // A sheet's frame keeps its id and its place while the panel slides in inside it.
     let body_id = if is_sheet {
@@ -558,9 +575,10 @@ fn surface(
         .relative()
         .flex()
         .flex_col()
-        .gap(sp(4.))
+        .when(!is_bare, |el| el.gap(sp(4.)))
         // sheet.tsx: the content is bare (SheetHeader pads itself); dialog.tsx pads p-6.
-        .when(!is_sheet, |el| el.p(sp(6.)))
+        .when(!is_sheet && !is_bare, |el| el.p(sp(6.)))
+        .when(is_bare, |el| el.overflow_hidden())
         .bg(theme::color(cx, Token::Card))
         .text_color(theme::color(cx, Token::CardForeground))
         .border_color(theme::color(cx, Token::Border))
@@ -571,13 +589,16 @@ fn surface(
             }
         })
         .children(
-            dialog_heading(p.title.clone(), p.description.clone(), cx).map(|h| {
-                if is_sheet {
-                    div().p(sp(4.)).child(h).into_any_element()
-                } else {
-                    h
-                }
-            }),
+            (!is_bare)
+                .then(|| dialog_heading(p.title.clone(), p.description.clone(), cx))
+                .flatten()
+                .map(|h| {
+                    if is_sheet {
+                        div().p(sp(4.)).child(h).into_any_element()
+                    } else {
+                        h
+                    }
+                }),
         );
     if let Some(content) = &p.content {
         body = body.child(content(&handle, window, cx));
@@ -706,20 +727,70 @@ fn surface(
             .into_any_element()
         }
         _ => {
+            let (max_w, top) = match p.kind {
+                Kind::Bare(w, top) => (w, top),
+                _ => (sp(128.), None),
+            };
             let fade = theme::duration(cx, Token::MotionFade);
             let body = body
                 .w_full()
-                .max_w(sp(128.))
+                .max_w(max_w)
                 .rounded(theme::px(cx, Token::RadiusXl))
                 .border_1()
                 .shadow(style::shadow(cx, Token::ShadowOverlay));
+            // A centred dialog's measured height, so its top can land where Chromium paints it.
+            let height = window.use_keyed_state(
+                ElementId::Name(format!("{}-height", p.id).into()),
+                cx,
+                |_, _| 0f32,
+            );
+            let measured = *height.read(cx);
+            let probe = canvas(
+                move |b, _, cx| {
+                    let v = f32::from(b.size.height);
+                    if (*height.read(cx) - v).abs() > 0.01 {
+                        height.update(cx, |h, cx| {
+                            *h = v;
+                            cx.notify();
+                        });
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0();
             let body = div()
+                .relative()
                 .w_full()
-                .max_w(sp(128.))
+                .max_w(max_w)
                 .flex()
                 .child(body)
+                .child(probe)
                 .with_animation(anim_id, Animation::new(fade), |el, t| el.opacity(t));
-            kit.popup(body).into_any_element()
+            match top {
+                Some(share) => {
+                    // Chromium places `top: 12%` at a 1/64 px layout unit, painted on a whole pixel.
+                    let y = (f32::from(window.viewport_size().height) * share * 64.).floor() / 64.;
+                    kit.popup(body)
+                        .flex_col()
+                        .items_center()
+                        .justify_start()
+                        .pt(Pixels::from(y))
+                        .into_any_element()
+                }
+                // `top-1/2 -translate-y-1/2`: Chromium centres at a 1/64 px unit and paints the
+                // edges on whole pixels, where GPUI's own centring can land on a half pixel.
+                None if measured > 0. => {
+                    let vh = f32::from(window.viewport_size().height);
+                    kit.popup(body)
+                        .flex_col()
+                        .items_center()
+                        .justify_start()
+                        .pt(Pixels::from(((vh - measured) / 2. + 0.5).floor()))
+                        .into_any_element()
+                }
+                None => kit.popup(body).into_any_element(),
+            }
         }
     }
 }

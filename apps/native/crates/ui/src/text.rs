@@ -274,6 +274,13 @@ pub fn snug_line(size: Token, cx: &App) -> gpui_kit::Pixels {
     crate::theme::px(cx, size) * t.number(Token::LeadingSnug).unwrap_or(1.35)
 }
 
+/// One line of a size at its companion leading, floored to Chromium's 1/64 px layout unit.
+pub fn exact_line(size: Token, cx: &App) -> gpui_kit::Pixels {
+    let t = crate::theme::tokens(cx);
+    let lh = f32::from(crate::theme::px(cx, size)) * companion_leading(size, t);
+    gpui_kit::px((lh * 64.).floor() / 64.)
+}
+
 /// `leading-snug`: dense titles (a row's, a card's).
 pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     let t = crate::theme::tokens(cx);
@@ -296,6 +303,13 @@ pub fn blink_baseline(line_height: Pixels, ascent: Pixels, descent: Pixels) -> P
     let lh = (f32::from(line_height) * 64.).round() / 64.;
     let (a, d) = (f32::from(ascent).round(), f32::from(descent).round());
     Pixels::from(a + ((lh - a - d) / 2.).floor())
+}
+
+/// Where Chromium paints a wrapped line's top: its exact top rounded to a whole pixel (the baseline
+/// under it is whole too), so a 21.44 px line steps 21, 21, 22 px down the page. Measured on a
+/// three-line comment and one with a chip in it (NV-19).
+pub fn line_top(box_top: Pixels, offset: Pixels) -> Pixels {
+    (box_top + offset).round()
 }
 
 /// The origin to hand GPUI's line painter so the baseline lands where Chromium's does, for a line
@@ -398,6 +412,19 @@ impl Element for Label {
         // the exact width, so hand it the nearest device pixel (the ink overhangs a fraction at most).
         let scale = window.scale_factor();
         let width = if self.exact {
+            let style = window.text_style();
+            let tabular = style
+                .font_features
+                .tag_value_list()
+                .iter()
+                .any(|(t, v)| t == "tnum" && *v == 1);
+            crate::measured::record(
+                &text,
+                f32::from(line.font_size),
+                tabular,
+                f32::from(line.width),
+                scale,
+            );
             line.width
         } else {
             Pixels::from((f32::from(line.width) * scale).round() / scale)
@@ -486,6 +513,8 @@ impl Element for Label {
 pub struct TrackedText {
     text: SharedString,
     tracking: f32,
+    /// A paragraph (`text::Text`) is its lines' exact height; a title, the web's textarea's.
+    paragraph: bool,
 }
 
 impl TrackedText {
@@ -494,6 +523,7 @@ impl TrackedText {
         Self {
             text: text.into(),
             tracking,
+            paragraph: false,
         }
     }
 }
@@ -516,7 +546,10 @@ pub struct Text;
 impl Text {
     #[allow(clippy::new_ret_no_self)]
     pub fn new(text: impl Into<SharedString>) -> TrackedText {
-        TrackedText::new(text, 0.)
+        TrackedText {
+            paragraph: true,
+            ..TrackedText::new(text, 0.)
+        }
     }
 }
 
@@ -575,6 +608,10 @@ fn shape_tracked(text: &SharedString, tracking: f32, window: &mut Window) -> Tra
 
 /// How far a line may overrun the width it is given and stay one line: the layout hands back the
 /// measured width rounded to the nearest device pixel, which can be a fraction short of the text.
+/// Chromium draws Apple Color Emoji's bitmap smaller than GPUI's rasteriser does at the same font
+/// size (a 14 px thumbs-up inks 13.5 px wide there, 16 px here, NV-19).
+const EMOJI_INK: f32 = 0.84; // design-literal: Chromium's emoji bitmap scale
+
 const WRAP_SLACK: f32 = 0.5; // design-literal: half a pixel of rounding
 
 /// The glyph ranges of each wrapped line: greedy, breaking after a space.
@@ -637,7 +674,7 @@ impl Element for TrackedText {
         window: &mut Window,
         _cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let (text, tracking) = (self.text.clone(), self.tracking);
+        let (text, tracking, paragraph) = (self.text.clone(), self.tracking, self.paragraph);
         let t = shape_tracked(&text, tracking, window);
         let scale = window.scale_factor();
         let nowrap = window.text_style().white_space == gpui_kit::WhiteSpace::Nowrap;
@@ -660,10 +697,17 @@ impl Element for TrackedText {
                     })
                     .fold(0., f32::max);
                 let width = Pixels::from((widest * scale).round() / scale);
-                size(
-                    known.width.unwrap_or(width),
-                    t.line_height * lines.len() as f32,
-                )
+                // The titles this sets are the web's auto-growing textarea, whose height is a
+                // whole pixel (`round(n * line)`): past the first line, grow by what it grows by.
+                let lh = f32::from(t.line_height);
+                let n = lines.len() as f32;
+                let height = if paragraph {
+                    // A block's lines, each Chromium's 1/64 px line.
+                    (lh * 64.).floor() / 64. * n
+                } else {
+                    lh + (lh * n).round() - lh.round()
+                };
+                size(known.width.unwrap_or(width), Pixels::from(height))
             });
         (layout, ())
     }
@@ -711,12 +755,12 @@ impl Element for TrackedText {
                     TextAlign::Right => room,
                     _ => 0.,
                 };
-            let baseline = (bounds.origin.y + t.line_height * row as f32).round() + below;
+            let baseline = line_top(bounds.origin.y, t.line_height * row as f32) + below;
             for g in &t.glyphs[s..e] {
                 let origin = gpui_kit::point(bounds.origin.x + Pixels::from(g.x - x0), baseline);
                 if g.emoji {
                     window
-                        .paint_emoji(origin, g.font_id, g.id, t.font_size)
+                        .paint_emoji(origin, g.font_id, g.id, t.font_size * EMOJI_INK)
                         .ok();
                 } else {
                     window

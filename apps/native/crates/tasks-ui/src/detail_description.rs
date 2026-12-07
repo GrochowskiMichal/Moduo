@@ -228,7 +228,7 @@ pub fn description_view(
         theme::color(cx, Token::Foreground).opacity(0.85) // design-literal: text-foreground/85
     });
     if empty {
-        body = body.child(div().truncate().child("Add a description…  @ or / to link"));
+        body = body.child(div().truncate().child("Add a description… @ or / to link"));
     } else {
         // About eight and a half lines show folded (`max-h-[8.5lh]`), counted in lines of the
         // text's own leading.

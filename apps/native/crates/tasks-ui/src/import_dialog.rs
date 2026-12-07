@@ -272,31 +272,44 @@ impl TaskImportDialog {
             IMPORT_MAX_BYTES / (1024 * 1024),
             count_words(IMPORT_MAX_TASKS)
         );
-        let mut out = vec![findable(div().id("import-pick").aria_label("Export file"))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(sp(2.))
-            .px(sp(4.))
-            .py(sp(8.))
-            .border_1()
-            .border_dashed()
-            .border_color(theme::color(cx, Token::Border))
-            .rounded(theme::px(cx, Token::RadiusLg))
-            .bg(theme::color_alpha(cx, Token::Muted, 40.0))
-            .hover(move |s| s.bg(hover))
-            .cursor_pointer()
-            .text_color(muted)
-            .on_click(move |_, w, cx| {
-                me.update(cx, |v, cx| v.say(ImportIntent::PickFile, w, cx))
-                    .ok();
-            })
-            .child(Icon::new(IconName::FileUp).size(IconSize::Lg))
-            .child(div().text_color(fg).child(text::Text::new(
-                "Drop an export file here, or click to choose",
-            )))
-            .child(small(div(), cx).child(limits))
-            .into_any_element()];
+        // `font-sans text-sm`, at Chromium's exact line height.
+        let mut out = vec![text::font(
+            findable(div().id("import-pick").aria_label("Export file")),
+            Family::Sans,
+            Token::TextSm,
+            Token::FontWeightRegular,
+            cx,
+        )
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(sp(2.))
+        .px(sp(4.))
+        .py(sp(8.))
+        .border_1()
+        .border_dashed()
+        .border_color(theme::color(cx, Token::Border))
+        .rounded(theme::px(cx, Token::RadiusLg))
+        .bg(theme::color_alpha(cx, Token::Muted, 40.0))
+        .hover(move |s| s.bg(hover))
+        .cursor_pointer()
+        .text_color(muted)
+        .on_click(move |_, w, cx| {
+            me.update(cx, |v, cx| v.say(ImportIntent::PickFile, w, cx))
+                .ok();
+        })
+        .child(Icon::new(IconName::FileUp).size(IconSize::Lg))
+        // One line at Chromium's 1/64 px line height (GPUI's text box takes 18.57 up to 19).
+        .child(
+            div()
+                .h(text::exact_line(Token::TextSm, cx))
+                .text_color(fg)
+                .child(text::Text::new(
+                    "Drop an export file here, or click to choose",
+                )),
+        )
+        .child(small(div(), cx).child(limits))
+        .into_any_element()];
         if let Some(e) = error {
             out.push(Self::line("import-error", e, bad));
         }

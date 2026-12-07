@@ -96,6 +96,32 @@ pub fn due_time_menu(t: &Task, _clock: &Clock, on: &OnEdit) -> MenuModel {
 
 /// The row's due date panel (`DatePickerPanel` under `DateCell`): "Due date", Today · Tomorrow ·
 /// Next week on a hairline, the month, and Clear while a day is set. A pick saves and closes.
+/// The presets' words, in order (`DatePickerPanel`'s Today · Tomorrow · Next week).
+const PRESETS: [&str; 3] = ["Today", "Tomorrow", "Next week"];
+
+/// How much wider the panel is laid out than the web's: each preset's word is laid out a whole
+/// pixel up (GPUI rounds a text box up), and the panel is as wide as its presets.
+pub fn presets_rounding(
+    window: &mut moduo_ui::gpui::Window,
+    cx: &mut App,
+) -> moduo_ui::gpui::Pixels {
+    let extra: f32 = PRESETS
+        .iter()
+        .map(|w| {
+            let w = moduo_ui::text::line_width(
+                window,
+                moduo_ui::text::Family::Display,
+                Token::TextBase,
+                Token::FontWeightMedium,
+                w,
+                cx,
+            );
+            w.ceil() - w
+        })
+        .sum();
+    moduo_ui::gpui::px(extra)
+}
+
 pub fn due_panel(t: &Task, clock: &Clock, on: &OnEdit, cx: &mut App) -> AnyElement {
     let hairline = theme::color(cx, Token::Hairline);
     let save = |change: TaskChange| {
@@ -158,9 +184,9 @@ pub fn due_panel(t: &Task, clock: &Clock, on: &OnEdit, cx: &mut App) -> AnyEleme
                 .p(sp(2.))
                 .border_b_1()
                 .border_color(hairline)
-                .child(preset("due-today", "Today", day_after(clock, 0)))
-                .child(preset("due-tomorrow", "Tomorrow", day_after(clock, 1)))
-                .child(preset("due-next-week", "Next week", next_monday(clock))),
+                .child(preset("due-today", PRESETS[0], day_after(clock, 0)))
+                .child(preset("due-tomorrow", PRESETS[1], day_after(clock, 1)))
+                .child(preset("due-next-week", PRESETS[2], next_monday(clock))),
         )
         .child(
             findable(div().id("due-calendar")).child(
@@ -176,6 +202,9 @@ pub fn due_panel(t: &Task, clock: &Clock, on: &OnEdit, cx: &mut App) -> AnyEleme
                     .border_t_1()
                     .border_color(hairline)
                     .p(sp(1.))
+                    // The web's Clear is an inline-flex button in a block: its line box's strut
+                    // sets a pixel under it (the footer is 36 px, not 35).
+                    .pb(sp(1.25))
                     .child(
                         Button::new("due-clear", "Clear")
                             .leading(IconName::X)

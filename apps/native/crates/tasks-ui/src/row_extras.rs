@@ -102,6 +102,9 @@ impl crate::list::TaskList {
                 Popover::new(ElementId::Name(menu_id.clone()), trigger)
                     .align(Align::End)
                     .padding(sp(0.))
+                    // The panel is as wide as its presets, each word laid out a whole pixel up:
+                    // the web's narrower panel starts that much further right.
+                    .anchor_nudge(crate::date_pickers::presets_rounding)
                     .open_on(request.clone())
                     .content(move |_, cx| crate::date_pickers::due_panel(&task, &clock, &on, cx))
                     .into_any_element()

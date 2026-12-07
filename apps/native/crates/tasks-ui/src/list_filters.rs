@@ -193,6 +193,7 @@ impl TaskList {
             cx,
         );
         Popover::new("filter-menu", trigger)
+            .fill_when_open()
             .align(Align::Start)
             .padding(sp(0.))
             .width(moduo_ui::space::sp(64.))

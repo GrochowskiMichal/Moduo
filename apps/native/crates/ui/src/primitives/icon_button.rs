@@ -11,10 +11,10 @@ use crate::icon::IconName;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IconButtonSize {
-    /// `--ctrl-h-sm`.
+    /// `--ctrl-h-sm`, the web's default (`icon-button.tsx` `size = "sm"`).
+    #[default]
     Sm,
     /// `--ctrl-h`.
-    #[default]
     Md,
 }
 

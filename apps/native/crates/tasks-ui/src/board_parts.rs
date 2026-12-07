@@ -474,13 +474,13 @@ impl TaskBoard {
 }
 
 /// GPUI rounds a text line to a whole pixel (a card title's 18.89 to 19), so a column of one-line
-/// cards drifts a device pixel lower every few cards against the web. The margin to pull card `i`
-/// back by: the cumulative excess floored to a device pixel (the web's cards measured against this), less what the cards above already took,
-/// so the error never passes half a device pixel (a lone margin under one device pixel would be
-/// rounded away before layout).
-pub(super) fn drift_fix(i: usize, scale: f32, cx: &App) -> moduo_ui::gpui::Pixels {
-    let line = f32::from(text::snug_line(Token::TextBase, cx));
-    let excess = (line.round() - line) * scale;
-    let took = |n: usize| (excess * n as f32).floor();
-    moduo_ui::gpui::px(-(took(i + 1) - took(i)) / scale) // design-literal: device pixels derived from the title token
+/// cards drifts lower card by card against the web, where the title line is 18.890625 (its 1/64 px
+/// layout unit) and each card's painted edges snap to a whole pixel, halves up. The margin under
+/// card `i` that puts card `i + 1` where Chromium paints it: the drift `n` cards down, rounded to
+/// a whole pixel, less what the cards above already took.
+pub(super) fn drift_fix(i: usize, _scale: f32, cx: &App) -> moduo_ui::gpui::Pixels {
+    let line = (f32::from(text::snug_line(Token::TextBase, cx)) * 64.).floor() / 64.;
+    let excess = line.round() - line;
+    let took = |n: usize| (excess * n as f32 - 0.5).ceil();
+    moduo_ui::gpui::Pixels::from(-(took(i + 1) - took(i)))
 }

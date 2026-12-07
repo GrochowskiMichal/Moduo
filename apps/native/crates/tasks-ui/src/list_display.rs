@@ -75,9 +75,19 @@ impl TaskList {
         for (index, c) in controls.iter().enumerate() {
             let row_id = SharedString::from(format!("display-row-{}", c.id));
             let control_id = format!("display-{}", c.id);
-            // Group by shows the place's default while nothing was chosen.
+            // Group by shows the place's default while nothing was chosen: a project's is Section
+            // (`tasksDisplayDefaults`) even with no sections yet, when its list shows flat.
             let current = if c.id == "group" {
-                Value::String(self.effective_group_by().key().into())
+                let chosen = self.displays.contains_key(&self.place) || self.group_by.is_some();
+                let by = match self.effective_group_by() {
+                    moduo_tasks_core::GroupBy::None
+                        if !chosen && moduo_tasks_core::display::is_project_scope(&self.place) =>
+                    {
+                        moduo_tasks_core::GroupBy::Section
+                    }
+                    by => by,
+                };
+                Value::String(by.key().into())
             } else {
                 field(&d, c.id)
             };
@@ -118,6 +128,7 @@ impl TaskList {
                         .variant(ButtonVariant::Outline)
                         .size(ButtonSize::Sm)
                         .compact(true)
+                        .shaped()
                         .pressed(pressed)
                         .quiet(!pressed)
                         .on_click(move |w, cx| {
@@ -175,7 +186,9 @@ impl TaskList {
                 }
                 ControlKind::Select => {
                     let value = current.as_str().unwrap_or_default().to_string();
-                    let mut sel = Select::new(control_id.clone(), value).size(SelectSize::Sm);
+                    let mut sel = Select::new(control_id.clone(), value)
+                        .size(SelectSize::Sm)
+                        .filled_quiet();
                     for o in &c.options {
                         sel = sel.option(o.value, o.label);
                     }
@@ -199,10 +212,14 @@ impl TaskList {
         defaults.rows = moduo_tasks_core::display::tasks_display_base().rows;
         defaults.layout = d.layout;
         defaults.timeline_zoom = d.timeline_zoom;
-        let same = defaults == d;
+        // Nothing chosen yet is the defaults, whatever the place's grouping falls back to.
+        let chosen = self.displays.contains_key(&self.place) || self.group_by.is_some();
+        let same = !chosen || defaults == d;
         let reset = Button::new("display-reset", "Reset to default")
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::Sm)
+            // `px-2` (`display-menu.tsx`).
+            .compact(true)
             .quiet(true)
             .disabled(same)
             .on_click(move |w, cx| {

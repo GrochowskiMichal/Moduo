@@ -303,6 +303,13 @@ impl TaskBoard {
 
     fn rebuild(&mut self) {
         let mut tasks: Vec<Task> = crate::list::place_tasks(&self.snapshot, &self.place);
+        // A subtask whose parent is on the board rides its parent's card, not one of its own
+        // (`nestedSubtaskIds`; Focus's Today keeps every task a card).
+        let nested = moduo_tasks_core::subtasks::nested_subtask_ids(&tasks, self.place != "today");
+        // Won't do sits in its own place, as in the List (`use-plan-scope` `live`).
+        tasks.retain(|t| {
+            !nested.contains(&t.id) && t.status != moduo_contracts::vocab::TaskStatus::Archived
+        });
         tasks.sort_by(|a, b| a.position.cmp(&b.position));
         let ctx = self.context();
         self.columns = build_board_columns(&tasks, &ctx);
@@ -619,14 +626,12 @@ impl TaskBoard {
                 if !lane.tasks.is_empty() {
                     head = head.count(lane.tasks.len().to_string());
                 }
-                match parts::mark_el(format!("lane-{}-mark", lane.key), &lane.mark, cx) {
-                    Some(m) => head = head.leading(m),
-                    // Priority's "unset" keeps the mark's place, as the List's group mark does.
-                    None if self.lanes == BoardLanes::Priority => {
-                        head = head.leading(div().size(theme::px(cx, Token::IconSm)))
-                    }
-                    None => {}
-                }
+                // `BoardMarkView` renders nothing for no mark, but `GroupHeader` still lays out
+                // its slot: an empty one, which keeps the header's gap.
+                head = head.leading(
+                    parts::mark_el(format!("lane-{}-mark", lane.key), &lane.mark, cx)
+                        .unwrap_or_else(|| div().into_any_element()),
+                );
                 let ids: HashSet<&str> = lane.tasks.iter().map(|t| t.id.as_str()).collect();
                 let cells = (!folded).then(|| {
                     div()

@@ -14,6 +14,118 @@
       "theme": "dark",
       "density": "comfortable",
       "radius": "default"
+    },
+    "comfortable-sharp": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "sharp"
+    },
+    "comfortable-round": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "round"
+    },
+    "compact-default": {
+      "theme": "dark",
+      "density": "compact",
+      "radius": "default"
+    },
+    "compact-sharp": {
+      "theme": "dark",
+      "density": "compact",
+      "radius": "sharp"
+    },
+    "compact-round": {
+      "theme": "dark",
+      "density": "compact",
+      "radius": "round"
+    },
+    "dense-default": {
+      "theme": "dark",
+      "density": "dense",
+      "radius": "default"
+    },
+    "dense-sharp": {
+      "theme": "dark",
+      "density": "dense",
+      "radius": "sharp"
+    },
+    "dense-round": {
+      "theme": "dark",
+      "density": "dense",
+      "radius": "round"
+    },
+    "shade-warm": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "shade": "warm"
+    },
+    "shade-cool": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "shade": "cool"
+    },
+    "shade-slate": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "shade": "slate"
+    },
+    "shade-plum": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "shade": "plum"
+    },
+    "shade-forest": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "shade": "forest"
+    },
+    "accent-pink": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "pink"
+    },
+    "accent-violet": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "violet"
+    },
+    "accent-blue": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "blue"
+    },
+    "accent-green": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "green"
+    },
+    "accent-amber": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "amber"
+    },
+    "accent-red": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "red"
+    },
+    "accent-teal": {
+      "theme": "dark",
+      "density": "comfortable",
+      "radius": "default",
+      "accent": "teal"
     }
   },
   "scenes": [

@@ -187,8 +187,10 @@ impl RenderOnce for Calendar {
             };
         let caption_text: SharedString =
             format!("{} {}", month_name(month.month()), month.year()).into();
+        // The nav overlays the caption row `px-1` in from its ends (`nav` in `calendar.tsx`).
         let caption = div()
             .h(sp(7.))
+            .px(sp(1.))
             .flex()
             .items_center()
             .justify_between()
@@ -209,7 +211,15 @@ impl RenderOnce for Calendar {
             )
             .child(nav("next", IconName::ChevronRight, 1, window, cx));
 
-        let mut heads = div().flex().gap(sp(0.5));
+        // The weekdays' line is 16.5 px; Chromium paints every edge under it snapped to a whole
+        // pixel, the half rounded up, so the weeks, the separator and the panel's foot all sit
+        // half a pixel lower than the layout says. The row takes the whole pixel itself.
+        let heads_h = {
+            let line = f32::from(theme::px(cx, Token::Text2xs))
+                * text::companion_leading(Token::Text2xs, theme::tokens(cx));
+            gpui_kit::Pixels::from((line + 0.5).floor())
+        };
+        let mut heads = div().flex().h(heads_h).gap(sp(0.5));
         for i in 0..7u8 {
             let name: SharedString = weekday_name(week_start + i)[..2].to_string().into();
             heads = heads.child(
@@ -269,11 +279,21 @@ impl RenderOnce for Calendar {
                     })
                     .when(selected, |el| el.bg(theme::color(cx, Token::Primary)))
                     .when(!selected, |el| el.hover(move |s| s.bg(hover)))
+                    // `today: [&>button]:ring-1 ring-ring`: a pixel outside the day's 32 px, its
+                    // corners a pixel rounder (a spread shadow; GPUI fills under an outer one).
                     .when(day == today && !selected, |el| {
-                        el.shadow(vec![crate::style::inset_ring(theme::color(
-                            cx,
-                            Token::Ring,
-                        ))])
+                        let ring = gpui_kit::px(1.); // design-literal: ring-1 is one pixel
+                        el.relative().child(
+                            div()
+                                .absolute()
+                                .top(-ring)
+                                .left(-ring)
+                                .right(-ring)
+                                .bottom(-ring)
+                                .border_1()
+                                .border_color(theme::color(cx, Token::Ring))
+                                .rounded(theme::px(cx, Token::RadiusMd) + ring),
+                        )
                     })
                     .when(is_cursor && !selected, |el| {
                         el.bg(theme::color(cx, Token::StateActive))
