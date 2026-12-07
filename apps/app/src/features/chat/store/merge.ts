@@ -44,6 +44,21 @@ export function laterMark(
 }
 
 /**
+ * The conversations to register: the copy's (another tab's stay, so the
+ * access check sees every conversation the copy keeps rows for), less the
+ * ones this tab dropped, with this tab's laid over them.
+ */
+export function keepHeld<T>(
+  stored: Record<string, T>,
+  dropped: ReadonlySet<string>,
+  mine: Record<string, T>,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const [id, at] of Object.entries(stored)) if (!dropped.has(id)) out[id] = at;
+  return Object.assign(out, mine);
+}
+
+/**
  * The drafts to write: the device copy's, with only the keys this tab changed
  * since its last write laid over them (set, or removed when cleared). Another
  * tab's newer draft is never overwritten by one this tab only read.

@@ -226,3 +226,53 @@ describe("#8 a conversation whose first open failed offline", () => {
     expect(store.getSnapshot().windows[C]!.rows).toHaveLength(5);
   });
 });
+
+describe("#4 drafts in two tabs", () => {
+  async function twoTabs() {
+    const a = setup();
+    a.server.addChannel(C, { isDefault: true });
+    a.server.addChannel(D);
+    await a.copy.updateMeta(OWNER, () => ({ ...emptyMeta(), drafts: { [`${C}:`]: "old" } }));
+    const b = setup({}, { server: a.server, copy: a.copy });
+    a.store.acquire();
+    b.store.acquire();
+    await a.store.ready();
+    await b.store.ready();
+    return { a: a.store, b: b.store, copy: a.copy };
+  }
+
+  it("one tab's stale draft doesn't overwrite the other's newer one", async () => {
+    const { a, b, copy } = await twoTabs();
+    b.setDraft(C, null, "old and more");
+    await b.persistNow();
+    // Tab A writes its copy for something else.
+    a.setDraft(D, null, "elsewhere");
+    await a.persistNow();
+    expect(copy.metas.get(OWNER)?.drafts).toEqual({
+      [`${C}:`]: "old and more",
+      [`${D}:`]: "elsewhere",
+    });
+  });
+
+  it("a draft sent in one tab doesn't come back from the other", async () => {
+    const { a, b, copy } = await twoTabs();
+    b.setDraft(C, null, "");
+    await b.persistNow();
+    a.setDraft(D, null, "elsewhere");
+    await a.persistNow();
+    expect(copy.metas.get(OWNER)?.drafts).toEqual({ [`${D}:`]: "elsewhere" });
+  });
+
+  it("a tab that changed a draft once doesn't keep overwriting the other's later edits", async () => {
+    const { a, b, copy } = await twoTabs();
+    a.setDraft(C, null, "from a");
+    await a.persistNow();
+    b.setDraft(C, null, "from b, later");
+    await b.persistNow();
+    a.setDraft(D, null, "elsewhere");
+    await a.persistNow();
+    expect(copy.metas.get(OWNER)?.drafts[`${C}:`]).toBe("from b, later");
+    // And it reads the other tab's draft when it opens the composer again.
+    expect(a.draft(C)).toBe("from b, later");
+  });
+});

@@ -86,7 +86,7 @@ import {
   ownerKey,
 } from "./device-copy";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
-import { fillMissing } from "./merge";
+import { fillMissing, keepHeld, mergeDrafts } from "./merge";
 import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
 import { unsentMessage } from "./unsent";
 
@@ -323,8 +323,8 @@ export class ChatStore {
   private goneConvs = new Set<string>();
   /** Conversations this tab dropped this session (another tab's meta doesn't bring them back). */
   private droppedConvs = new Set<string>();
-  /** Draft keys this tab cleared this session. */
-  private clearedDrafts = new Set<string>();
+  /** Draft keys this tab set or cleared since its last write (only those go over the copy's). */
+  private changedDrafts = new Set<string>();
   private metaDirty = false;
   /** Channels you deleted here: your own row's access stamp mustn't bring one back. */
   private deletedHere = new Set<string>();
@@ -552,13 +552,9 @@ export class ChatStore {
   setDraft(channelId: string, chainId: string | null, text: string): void {
     const key = `${channelId}:${chainId ?? ""}`;
     if ((this.drafts[key] ?? "") === text) return;
-    if (text) {
-      this.drafts[key] = text;
-      this.clearedDrafts.delete(key);
-    } else {
-      delete this.drafts[key];
-      this.clearedDrafts.add(key);
-    }
+    if (text) this.drafts[key] = text;
+    else delete this.drafts[key];
+    this.changedDrafts.add(key);
     this.metaDirty = true;
     this.schedulePersist();
   }
@@ -1162,7 +1158,7 @@ export class ChatStore {
       for (const key of Object.keys(this.drafts)) {
         if (key.startsWith(`${id}:`)) {
           delete this.drafts[key];
-          this.clearedDrafts.add(key);
+          this.changedDrafts.add(key);
         }
       }
     }
@@ -2324,16 +2320,10 @@ export class ChatStore {
     }
     // Another tab's conversations and drafts stay registered: the check must
     // see every conversation the copy keeps rows for. What this tab dropped goes.
-    const conversations: ChatMeta["conversations"] = {};
-    for (const [id, at] of Object.entries(current?.conversations ?? {})) {
-      if (!this.droppedConvs.has(id)) conversations[id] = at;
-    }
-    Object.assign(conversations, this.held);
-    const drafts: ChatMeta["drafts"] = {};
-    for (const [key, text] of Object.entries(current?.drafts ?? {})) {
-      if (!this.clearedDrafts.has(key)) drafts[key] = text;
-    }
-    Object.assign(drafts, this.drafts);
+    const conversations = keepHeld(current?.conversations ?? {}, this.droppedConvs, this.held);
+    // Only the drafts this tab changed go over the copy's; it takes the others' as they are.
+    this.drafts = mergeDrafts(current?.drafts ?? {}, this.drafts, this.changedDrafts);
+    this.changedDrafts.clear();
     return {
       ...emptyMeta(),
       savedAt: Date.now(),
@@ -2342,7 +2332,7 @@ export class ChatStore {
       accessSince: this.accessSince,
       // Another tab's waiting sends stay; what this tab sent or discarded goes.
       outbox: this.outbox.merged(current?.outbox ?? []),
-      drafts,
+      drafts: { ...this.drafts },
       channels: [...this.channels.values()],
       mine: [...this.mine.values()],
       people: [...this.people.values()],
