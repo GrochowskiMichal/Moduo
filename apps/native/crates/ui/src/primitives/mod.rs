@@ -83,7 +83,7 @@ pub use number_input::{NumberInput, NumberInputState};
 pub mod item_card;
 pub use item_card::{card_meta, ItemCard};
 pub mod menu;
-pub use menu::{dropdown, DropdownMenu, MenuItem, MenuModel, MenuState, TYPEAHEAD_RESET};
+pub use menu::{dropdown, DropdownMenu, MenuItem, MenuLens, MenuModel, MenuState, TYPEAHEAD_RESET};
 pub mod context_menu;
 pub mod menu_row;
 pub use context_menu::{context_menu, ContextMenu};

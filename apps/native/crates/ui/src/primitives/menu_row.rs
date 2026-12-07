@@ -123,11 +123,16 @@ pub(crate) fn row<S: 'static>(
     if let Some(i) = item.icon {
         el = el.child(icon(i, IconSize::Sm, muted));
     }
-    el = el.child(
-        rune::row()
-            .grow(1.0)
-            .child(rune::text(item.label.clone()).font(style).color(fg)),
-    );
+    // The label keeps its intrinsic width (a `grow(1.0)` row has a zero flex-basis and would
+    // leave the menu at its minimum, cutting the shortcut column off); a spacer takes the slack.
+    el = el
+        .child(
+            rune::row()
+                .shrink()
+                .min_w(0.0)
+                .child(rune::text(item.label.clone()).font(style).color(fg)),
+        )
+        .child(rune::el().grow(1.0));
     if let Some(keys) = &item.shortcut {
         el = el.child(
             rune::row().pl(sp(4.)).child(
