@@ -155,7 +155,9 @@ export function InvitePanel() {
         >
           <span className="flex items-center gap-3">
             <Crown className="size-3.5 text-warning-text" aria-hidden />
-            <span className="text-sm text-warning-text">Upgrade to Duo or Team to invite people</span>
+            <span className="text-sm text-warning-text">
+              Upgrade to Duo or Team to invite people
+            </span>
           </span>
           <span className="text-xs text-warning-text">Upgrade</span>
         </button>

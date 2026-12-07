@@ -15,11 +15,11 @@ import { compile } from "tailwindcss";
 import {
   ACCENT_ROOT_PROPERTIES,
   contrastRatio,
+  CONTROL_TRACK_ALPHA,
   type Oklch,
   oklchToRgb,
   over,
   resolveSurface,
-  CONTROL_TRACK_ALPHA,
   STATE_ALPHA,
   SURFACES,
   TINT_AMOUNT_CAP,
@@ -517,7 +517,11 @@ describe("tokens.css Light (TH-3)", () => {
       for (const status of ["warning", "danger"]) {
         const text = color(`--${status}-text`);
         const wash = color(`--${status}`);
-        expect({ mode, status, found: Boolean(text && wash) }).toEqual({ mode, status, found: true });
+        expect({ mode, status, found: Boolean(text && wash) }).toEqual({
+          mode,
+          status,
+          found: true,
+        });
         const t = oklchToRgb(text as Oklch);
         const w = oklchToRgb(wash as Oklch);
         const worst = Math.min(
