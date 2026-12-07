@@ -533,11 +533,33 @@ export const PARITY_FIXTURE = {
       project: "Website",
       display: { layout: "board" },
     },
+    // The board with lanes (NV-13): the same project, lanes by priority.
+    {
+      name: "Website lanes",
+      scope: "project" as const,
+      project: "Website",
+      display: { layout: "board", boardLanes: "priority" },
+    },
     { name: "My week", scope: "mine" as const, display: {} },
+    // Every person's starter view (views.ts SEEDS.done_last_week), already made: both apps seed
+    // it on a first open otherwise, and the server keeps one per person, workspace and seed.
+    {
+      name: "Done last week",
+      scope: "all" as const,
+      seed: "done_last_week",
+      filters: [
+        { dimension: "status", operator: "is", values: ["done"] },
+        { dimension: "completed", operator: "is", values: ["last_week"] },
+      ],
+      display: { completed: "all" },
+    },
   ] as Array<{
     name: string;
     scope: "all" | "mine" | "upcoming" | "project";
     project?: string;
+    /** The starter view this is (task_views.seed), when it is one. */
+    seed?: string;
+    filters?: Array<{ dimension: string; operator: string; values: string[] }>;
     display: Record<string, unknown>;
   }>,
   tasks: [...SPECIAL, ...filler()].map((t, i): FixtureTask => ({ ...t, handle: `PAR-${i + 1}` })),

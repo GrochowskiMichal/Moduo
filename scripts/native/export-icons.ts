@@ -17,11 +17,22 @@ import {
   MODUO_MARK_PATHS,
   MODUO_MARK_VIEWBOX,
 } from "../../apps/app/src/components/ui/moduo-mark-path";
+import { EnergyIcon, PriorityIcon } from "../../apps/app/src/features/tasks/ui/level-icons";
+import { StatusIcon } from "../../apps/app/src/features/tasks/ui/status-icon";
+import { TASK_STATUS_CATEGORIES } from "../../supabase/functions/_shared/contracts/vocabularies";
 
 export const ICONS_DIR = "apps/native/assets/icons";
 export const BRAND_DIR = "apps/native/assets/brand";
 /** Where the app imports icons from: the shell, the primitives and Tasks. */
-export const SOURCE_DIRS = ["apps/app/src/components", "apps/app/src/features/tasks"];
+export const SOURCE_DIRS = [
+  "apps/app/src/components",
+  "apps/app/src/features/tasks",
+  // The task feed's comment box and cards (NV-12).
+  "apps/app/src/features/spine/ui/comments-panel.tsx",
+  // The detail pane's attachment strip and its file-type icons (NV-12).
+  "apps/app/src/features/attachments/ui/attachment-strip.tsx",
+  "apps/app/src/features/attachments/files.ts",
+];
 
 const root = join(import.meta.dir, "../..");
 
@@ -58,6 +69,7 @@ function iconsIn(text: string): string[] {
 
 /** The app's source files under one folder, tests and stories left out. */
 function sourcesUnder(dir: string): string[] {
+  if (/\.tsx?$/.test(dir)) return [dir];
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const rel = `${dir}/${entry.name}`;
     if (entry.isDirectory()) return sourcesUnder(rel);
@@ -97,6 +109,29 @@ export function exportIcons(): Map<string, string> {
     `${ICONS_DIR}/ground-roots.svg`,
     `${renderToStaticMarkup(createElement(Icon, { name: "ground-roots", size: 24 }))}\n`,
   );
+  // React leaves xmlns to the DOM; the native SVG parser needs it.
+  const standalone = (svg: string) =>
+    svg.includes("xmlns=") ? svg : svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+  // Tasks' own glyphs (NV-5): the status icons whole, and the priority and energy bars one file
+  // each, since a tinted SVG has one colour and React fades the unfilled bars to a quarter.
+  for (const category of TASK_STATUS_CATEGORIES) {
+    files.set(
+      `${ICONS_DIR}/task-status-${category.replace("_", "-")}.svg`,
+      `${standalone(renderToStaticMarkup(createElement(StatusIcon, { category })))}\n`,
+    );
+  }
+  for (const [name, glyph] of [
+    ["priority", PriorityIcon],
+    ["energy", EnergyIcon],
+  ] as const) {
+    const whole = standalone(renderToStaticMarkup(createElement(glyph, { level: "high" })));
+    const bars = [...whole.matchAll(/<rect[^>]*?(?:\/>|><\/rect>)/g)].map((m) => m[0]);
+    if (bars.length !== 3) throw new Error(`${name}: expected 3 bars, found ${bars.length}`);
+    const open = whole.slice(0, whole.indexOf("<rect"));
+    bars.forEach((bar, i) =>
+      files.set(`${ICONS_DIR}/task-${name}-bar-${i + 1}.svg`, `${open}${bar}</svg>\n`),
+    );
+  }
   const paths = MODUO_MARK_PATHS.map(
     (p) =>
       `<path fill="currentColor" fill-rule="${p.fillRule}" clip-rule="${p.fillRule}" d="${p.d}"/>`,

@@ -205,6 +205,8 @@ fn add_check_reorder_in_the_pane(cx: &mut TestAppContext) {
     let log = edits(cx, &host);
     let detail = host.read_with(cx, |h, _| h.detail.clone());
     detail.update(cx, |d, cx| d.set_task(Some("t1".into()), cx));
+    // The add line shows from the header's "+" (NV-12, as React's).
+    act(cx, h, |w, cx| w.click("detail-subtask-add", cx));
     act(cx, h, |w, cx| w.click("detail-subtask-field", cx));
     act(cx, h, |w, cx| w.input("Write copy", cx));
     act(cx, h, |w, cx| w.press("enter", cx));

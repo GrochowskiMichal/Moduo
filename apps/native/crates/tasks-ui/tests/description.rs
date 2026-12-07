@@ -252,3 +252,49 @@ fn blur_saves_esc_restores(cx: &mut TestAppContext) {
         matches!(log.borrow().last(), Some(TaskEdit::Patch { change, .. }) if change.description.as_deref().is_some_and(|d| d.contains("more")))
     );
 }
+
+#[gpui::test]
+fn a_markdown_description_renders_headings_lists_links_and_code_as_react_does(
+    cx: &mut TestAppContext,
+) {
+    // NV-12: read as React's editor shows it at rest (task-description.tsx): the Markdown marks
+    // are gone, each block is its own kind, and the source is still what an edit opens on.
+    let md = "## Goal\nMake it **one** thing.\n\n- New cards\n1. First\n\nSee [the brief](https://example.com) and `npm run`\n\n```\nlet x = 1;\n```";
+    let (h, host) = mount(cx, described(md));
+    open_pane(cx, &host);
+    let got = |cx: &mut TestAppContext, id: &'static str| label(cx, h, id);
+    // React's description reader has no heading rule (DESCRIPTION_TRANSFORMERS,
+    // description-markdown.ts): "## Goal" stays a literal line of text.
+    assert_eq!(got(cx, "detail-description-heading-0"), None);
+    assert_eq!(
+        got(cx, "detail-description-para-0").as_deref(),
+        Some("## Goal")
+    );
+    assert_eq!(
+        got(cx, "detail-description-para-1").as_deref(),
+        Some("Make it one thing."),
+        "no asterisks: bold reads as bold"
+    );
+    assert_eq!(
+        got(cx, "detail-description-item-0").as_deref(),
+        Some("New cards")
+    );
+    assert_eq!(
+        got(cx, "detail-description-item-1").as_deref(),
+        Some("First")
+    );
+    assert_eq!(
+        got(cx, "detail-description-link-0").as_deref(),
+        Some("the brief")
+    );
+    assert_eq!(
+        got(cx, "detail-description-code-0").as_deref(),
+        Some("npm run")
+    );
+    assert_eq!(
+        got(cx, "detail-description-codeblock-0").as_deref(),
+        Some("let x = 1;")
+    );
+    // The whole still names its source, as before.
+    assert_eq!(got(cx, "detail-description").as_deref(), Some(md));
+}

@@ -16,7 +16,7 @@ use moduo_ui::gpui::{
     div, prelude::*, AnyElement, App, Context, Entity, SharedString, Subscription, Window,
 };
 use moduo_ui::icon::IconName;
-use moduo_ui::primitives::{Button, IconButton, TextField, TextFieldEvent};
+use moduo_ui::primitives::{Button, CollectionHeader, IconButton, TextField, TextFieldEvent};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
@@ -53,6 +53,8 @@ pub struct RelationsPanel {
     snap: Arc<Snapshot>,
     links: Vec<String>,
     picking: bool,
+    /// Linked's "+": the tasks it can link, listed.
+    link_picking: bool,
     error: Option<String>,
     adding: Option<(Entity<TextField>, Subscription)>,
     on_intent: Option<OnRelationIntent>,
@@ -66,6 +68,7 @@ impl RelationsPanel {
             snap,
             links,
             picking: false,
+            link_picking: false,
             error: None,
             adding: None,
             on_intent: None,
@@ -184,15 +187,21 @@ impl RelationsPanel {
         remove: Option<RelationIntent>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut row = div().flex().items_center().gap(sp(2.)).child(
-            findable(
-                div()
-                    .id(SharedString::from(id.clone()))
-                    .aria_label(SharedString::from(text.clone())),
-            )
-            .flex_1()
-            .child(text.clone()),
-        );
+        let mut row = div()
+            .flex()
+            .items_center()
+            .gap(sp(2.))
+            .min_h(theme::px(cx, Token::RowH))
+            .px(sp(1.))
+            .child(
+                findable(
+                    div()
+                        .id(SharedString::from(id.clone()))
+                        .aria_label(SharedString::from(text.clone())),
+                )
+                .flex_1()
+                .child(text.clone()),
+            );
         if let Some(intent) = remove {
             let me = cx.entity().downgrade();
             row = row.child(
@@ -210,12 +219,26 @@ impl RelationsPanel {
         row.into_any_element()
     }
 
-    fn heading(&self, text: &'static str, cx: &App) -> impl IntoElement {
-        div()
-            .text_color(theme::color(cx, Token::MutedForeground))
-            .child(text)
+    /// A section's header (`CollectionHeader`): its label, its count when it has rows, its "+".
+    fn heading(
+        &self,
+        text: &'static str,
+        count: usize,
+        add: Option<(&'static str, &'static str, AddPress)>,
+    ) -> impl IntoElement {
+        let mut h = CollectionHeader::new(text);
+        if count > 0 {
+            h = h.count(count.to_string());
+        }
+        if let Some((id, label, f)) = add {
+            h = h
+                .action(IconButton::new(id, IconName::Plus, label).on_click(move |w, cx| f(w, cx)));
+        }
+        div().when(count > 0, |el| el.mb(sp(1.))).child(h)
     }
 }
+
+type AddPress = Box<dyn Fn(&mut Window, &mut App)>;
 
 impl Render for RelationsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -228,11 +251,6 @@ impl Render for RelationsPanel {
         let me = cx.entity().downgrade();
         let tid = self.task_id.clone();
 
-        let mut waiting = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(self.heading("Waiting on", cx));
         let marks: Vec<_> = self
             .snap
             .waiting
@@ -240,6 +258,20 @@ impl Render for RelationsPanel {
             .filter(|w| w.task_id == tid)
             .cloned()
             .collect();
+        // Shown only with marks or while adding (React reveals it from the properties).
+        let waiting_shown = !marks.is_empty() || self.adding.is_some();
+        let m = me.clone();
+        let mut waiting = div().flex().flex_col().child(self.heading(
+            "Waiting on",
+            marks.len(),
+            Some((
+                "relations-waiting-add",
+                "Add waiting",
+                Box::new(move |w, cx| {
+                    m.update(cx, |p, cx| p.start_waiting(w, cx)).ok();
+                }),
+            )),
+        ));
         for w in marks {
             let text = w
                 .label
@@ -254,17 +286,9 @@ impl Render for RelationsPanel {
             );
             waiting = waiting.child(line);
         }
-        waiting = match &self.adding {
-            Some((field, _)) => waiting.child(field.clone()),
-            None => {
-                let m = me.clone();
-                waiting.child(
-                    Button::new("relations-waiting-add", "Add waiting").on_click(move |w, cx| {
-                        m.update(cx, |p, cx| p.start_waiting(w, cx)).ok();
-                    }),
-                )
-            }
-        };
+        if let Some((field, _)) = &self.adding {
+            waiting = waiting.child(field.clone());
+        }
 
         let blockers: Vec<String> = self
             .snap
@@ -280,11 +304,22 @@ impl Render for RelationsPanel {
             .filter(|r| r.blocker_task_id == tid)
             .map(|r| r.blocked_task_id.clone())
             .collect();
-        let mut blocked_by = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(self.heading("Blocked by", cx));
+        let m = me.clone();
+        let mut blocked_by = div().flex().flex_col().child(self.heading(
+            "Blocked by",
+            blockers.len(),
+            Some((
+                "relations-blocker-add",
+                "Add blocker",
+                Box::new(move |_, cx| {
+                    m.update(cx, |p, cx| {
+                        p.picking = !p.picking;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+            )),
+        ));
         for b in &blockers {
             let intent = RelationIntent::RemoveBlocker {
                 task_id: tid.clone(),
@@ -298,16 +333,6 @@ impl Render for RelationsPanel {
             );
             blocked_by = blocked_by.child(line);
         }
-        let m = me.clone();
-        blocked_by = blocked_by.child(
-            Button::new("relations-blocker-add", "Add blocker").on_click(move |_, cx| {
-                m.update(cx, |p, cx| {
-                    p.picking = !p.picking;
-                    cx.notify();
-                })
-                .ok();
-            }),
-        );
         if self.picking {
             let candidates: Vec<String> = self
                 .snap
@@ -343,33 +368,71 @@ impl Render for RelationsPanel {
             );
         }
 
-        let mut blocks_el = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(self.heading("Blocks", cx));
+        let mut blocks_el =
+            div()
+                .flex()
+                .flex_col()
+                .child(self.heading("Blocks", blocks.len(), None));
         for b in &blocks {
             let line = self.line(format!("relations-blocks-{b}"), self.title(b), None, cx);
             blocks_el = blocks_el.child(line);
         }
 
-        let mut linked = div()
-            .flex()
-            .flex_col()
-            .gap(sp(1.))
-            .child(self.heading("Linked", cx));
+        let m = me.clone();
+        let mut linked = div().flex().flex_col().child(self.heading(
+            "Linked",
+            self.links.len(),
+            Some((
+                "relations-link-add",
+                "Link a task",
+                Box::new(move |_, cx| {
+                    m.update(cx, |p, cx| {
+                        p.link_picking = !p.link_picking;
+                        cx.notify();
+                    })
+                    .ok();
+                }),
+            )),
+        ));
         for l in self.links.clone() {
             let line = self.line(format!("relations-linked-{l}"), self.title(&l), None, cx);
             linked = linked.child(line);
         }
+        if self.link_picking {
+            let candidates: Vec<String> = self
+                .snap
+                .tasks
+                .iter()
+                .filter(|t| t.id != tid && t.deleted_at.is_none() && !self.links.contains(&t.id))
+                .map(|t| t.id.clone())
+                .collect();
+            for c in candidates {
+                let (m, id) = (me.clone(), c.clone());
+                linked = linked.child(
+                    Button::new(
+                        SharedString::from(format!("relations-link-pick-{c}")),
+                        self.title(&c),
+                    )
+                    .on_click(move |_, cx| {
+                        let id = id.clone();
+                        m.update(cx, |p, cx| {
+                            p.link_picking = false;
+                            p.drop_task(id, cx);
+                        })
+                        .ok();
+                    }),
+                );
+            }
+        }
 
+        // Waiting and Blocks only when present, as React shows them.
         div()
             .flex()
             .flex_col()
-            .gap(sp(4.))
-            .child(waiting)
+            .gap(sp(3.))
+            .when(waiting_shown, |el| el.child(waiting))
             .child(blocked_by)
-            .child(blocks_el)
+            .when(!blocks.is_empty(), |el| el.child(blocks_el))
             .child(linked)
     }
 }

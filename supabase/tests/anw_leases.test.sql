@@ -85,6 +85,11 @@ CREATE FUNCTION test.set_status(p_key text, p_status text) RETURNS text LANGUAGE
     test.id('W'), test.ref('T'), p_status))
 $$;
 
+CREATE FUNCTION test.set_status_of(p_key text, p_task text, p_status text) RETURNS text LANGUAGE sql AS $$
+  SELECT test.key_val(p_key, format($q$SELECT (public.tasks_op_set_status(%L, %L, %L)).status$q$,
+    test.id('W'), test.ref(p_task), p_status))
+$$;
+
 -- ── Setup ───────────────────────────────────────────────────────────────────
 DO $$
 DECLARE
@@ -372,6 +377,66 @@ BEGIN
   PERFORM test.ok(v LIKE '%event:' || test.ref('E') || '%', 'the D.I.''s visible event lease is listed', v);
 
   UPDATE public.anw_leases SET released_at = now() WHERE entity_id = test.ref('H') AND released_at IS NULL;
+END $$;
+
+-- ── An item the D.I.'s person can't see answers as if nobody held it ───────
+-- Probing an id it can't see tells a D.I. nothing: not that the item exists,
+-- nor which D.I. holds it. H sits in N's own Inbox and HE is N's own event.
+DO $$
+DECLARE
+  v text;
+  v_hb text;
+  v_rel text;
+  v_set text;
+  v_ehb text;
+  v_erel text;
+BEGIN
+  v := test.value_as('N', format($q$SELECT (public.calendar_op_event_create(p_workspace_id => %L, p_title => 'Nora''s own',
+    p_starts_at => '2030-03-06 09:00+00', p_ends_at => '2030-03-06 10:00+00')).id::text$q$, test.id('W')));
+  PERFORM test.ok(v ~ '^[0-9a-f-]{36}$', 'setup: N (the person) creates event HE', v);
+  INSERT INTO test.ids VALUES ('HE', v::uuid);
+  PERFORM test.ok(NOT public.can_access('event', test.ref('HE'), 'view', test.id('M')), 'setup: M can''t see HE');
+  PERFORM test.ok(test.live('task', test.ref('H')) IS NULL AND test.live('event', test.ref('HE')) IS NULL,
+    'setup: nobody holds H or HE');
+
+  -- What M's D.I. hears about them while nobody holds them.
+  v_hb := test.key_val('KM', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'task', %L)).id::text$q$,
+    test.id('W'), test.ref('H')));
+  v_rel := test.key_val('KM', format($q$SELECT public.anw_op_lease_release(%L, 'task', %L)::text$q$,
+    test.id('W'), test.ref('H')));
+  v_set := test.set_status_of('KM', 'H', 'done');
+  v_ehb := test.key_val('KM', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'event', %L)).id::text$q$,
+    test.id('W'), test.ref('HE')));
+  v_erel := test.key_val('KM', format($q$SELECT public.anw_op_lease_release(%L, 'event', %L)::text$q$,
+    test.id('W'), test.ref('HE')));
+  PERFORM test.ok(v_hb LIKE 'P0002 You don''t hold%', 'unheld: the heartbeat says M''s D.I. holds no lease', v_hb);
+  PERFORM test.ok(v_rel = 'false', 'unheld: the release releases nothing', v_rel);
+
+  -- N's D.I. holds both.
+  INSERT INTO public.anw_leases (workspace_id, entity_type, entity_id, di_id, expires_at) VALUES
+    (test.id('W'), 'task', test.ref('H'), test.di('N'), now() + interval '15 minutes'),
+    (test.id('W'), 'event', test.ref('HE'), test.di('N'), now() + interval '15 minutes');
+
+  v := test.key_val('KM', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'task', %L)).id::text$q$,
+    test.id('W'), test.ref('H')));
+  PERFORM test.ok(v = v_hb, 'held by another D.I.: a heartbeat on a task M can''t see answers as if unheld', v);
+  v := test.key_val('KM', format($q$SELECT public.anw_op_lease_release(%L, 'task', %L)::text$q$,
+    test.id('W'), test.ref('H')));
+  PERFORM test.ok(v = v_rel, 'and so does its release', v);
+  v := test.set_status_of('KM', 'H', 'done');
+  PERFORM test.ok(v = v_set, 'and a write to it (the task reads as missing, never as held)', v);
+  v := test.key_val('KM', format($q$SELECT (public.anw_op_lease_heartbeat(%L, 'event', %L)).id::text$q$,
+    test.id('W'), test.ref('HE')));
+  PERFORM test.ok(v = v_ehb, 'a heartbeat on an event M can''t see answers as if unheld', v);
+  v := test.key_val('KM', format($q$SELECT public.anw_op_lease_release(%L, 'event', %L)::text$q$,
+    test.id('W'), test.ref('HE')));
+  PERFORM test.ok(v = v_erel, 'and so does its release', v);
+  PERFORM test.ok((test.live('task', test.ref('H'))).di_id = test.di('N')
+                  AND (test.live('event', test.ref('HE'))).di_id = test.di('N'),
+    'N''s D.I. still holds both');
+
+  UPDATE public.anw_leases SET released_at = now()
+   WHERE entity_id IN (test.ref('H'), test.ref('HE')) AND released_at IS NULL;
 END $$;
 
 -- ── Reads: members while ANW is on; no client writes ────────────────────────

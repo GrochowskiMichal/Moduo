@@ -40,6 +40,12 @@ pub enum Item {
         count: usize,
         shown: bool,
     },
+    /// The gap that ends an open group (`pb-1`).
+    End { key: SharedString },
+    /// A project's "+ Add section" line.
+    AddSection,
+    /// The list's one "N completed · Show" line.
+    Completed { count: usize, shown: bool },
 }
 
 impl Item {
@@ -49,6 +55,9 @@ impl Item {
             Item::Header { key, .. } => format!("h:{key}").into(),
             Item::Task { facts, .. } => facts.id.clone(),
             Item::Backlog { key, .. } => format!("b:{key}").into(),
+            Item::End { key } => format!("e:{key}").into(),
+            Item::AddSection => "add-section".into(),
+            Item::Completed { .. } => "completed".into(),
         }
     }
 
@@ -74,6 +83,10 @@ pub struct LayoutInput<'a> {
     pub expanded: &'a HashSet<String>,
     pub open_backlogs: &'a HashSet<String>,
     pub cursor: Option<&'a str>,
+    /// A project the person may edit, grouped by section: it ends with "+ Add section".
+    pub add_section: bool,
+    /// Completed tasks Display hides, and whether the end line shows them.
+    pub completed: (usize, bool),
 }
 
 fn is_backlog(t: &Task) -> bool {
@@ -145,6 +158,9 @@ pub fn layout(i: &LayoutInput) -> Vec<Item> {
         for t in rest {
             push_task(&mut out, t);
         }
+        out.push(Item::End {
+            key: g.key.clone().into(),
+        });
         if !backlog.is_empty() {
             let shown = i.open_backlogs.contains(&g.key)
                 || cursor_top.is_some_and(|c| backlog.iter().any(|t| t.id == c));
@@ -159,6 +175,25 @@ pub fn layout(i: &LayoutInput) -> Vec<Item> {
                 }
             }
         }
+    }
+    // An empty place says so (its empty state); the end lines follow rows only.
+    let rows = out.iter().any(|x| {
+        matches!(
+            x,
+            Item::Task { .. } | Item::Backlog { .. } | Item::Header { .. }
+        )
+    });
+    if !rows && i.completed.0 == 0 {
+        return Vec::new();
+    }
+    if i.add_section {
+        out.push(Item::AddSection);
+    }
+    if i.completed.0 > 0 {
+        out.push(Item::Completed {
+            count: i.completed.0,
+            shown: i.completed.1,
+        });
     }
     out
 }

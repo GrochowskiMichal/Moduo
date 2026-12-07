@@ -49,6 +49,11 @@
     "done",
     "failed"
   ],
+  "outbox_states": [
+    "pending",
+    "in_flight",
+    "unconfirmed"
+  ],
   "rule_conditions": [
     "from",
     "domain",

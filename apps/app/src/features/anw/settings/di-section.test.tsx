@@ -3,6 +3,7 @@
 // change it, pause, resume, revoke — and lists every other member's D.I.
 // read-only, with whom each acts for.
 
+import type { DiRequestPolicy } from "@contracts/vocabularies";
 import { afterEach, describe, expect, it, rs } from "@rstest/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
@@ -70,6 +71,9 @@ function fakeRuntime(initial: DelegatedIdentity[]) {
     resumeDi: rs.fn(async (id: string) => put({ ...mine(id), state: "active" })),
     revokeDi: rs.fn(async (id: string) =>
       put({ ...mine(id), state: "revoked", revokedAt: "2026-11-30T11:00:00Z" }),
+    ),
+    setDiRequests: rs.fn(async (id: string, requests: DiRequestPolicy) =>
+      put({ ...mine(id), requestsFromOthers: requests }),
     ),
   };
   return { anw };
@@ -181,5 +185,55 @@ describe("DiSectionView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
     expect(await screen.findByText("Not available in this workspace.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pause" })).toBeTruthy();
+  });
+
+  // ANW-15 (AC22): Requests from others.
+  it("sets Requests from others: Answer only by default, May act asks first with a warning", async () => {
+    const runtime = fakeRuntime([di()]);
+    renderView(runtime);
+    const choice = (label: string) =>
+      within(screen.getByRole("radiogroup", { name: "Requests from others" })).getByRole("radio", {
+        name: label,
+      });
+
+    await screen.findByRole("heading", { name: "D.I. Mike" });
+    expect(choice("Answer only").getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByText(/^Others can ask it things; it reads and replies, nothing more\./),
+    ).toBeTruthy();
+
+    fireEvent.click(choice("May propose"));
+    await waitFor(() =>
+      expect(runtime.anw.setDiRequests).toHaveBeenCalledWith("di-mike", "propose"),
+    );
+    await waitFor(() => expect(choice("May propose").getAttribute("aria-checked")).toBe("true"));
+
+    // May act is opt-in: a warning first, and cancelling changes nothing.
+    fireEvent.click(choice("May act"));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText(
+        "Other people and their D.I.s can make D.I. Mike change your things, within its mandate. The history says who asked.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(runtime.anw.setDiRequests).toHaveBeenCalledTimes(1);
+    expect(choice("May propose").getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(choice("May act"));
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Allow May act" }));
+    await waitFor(() =>
+      expect(runtime.anw.setDiRequests).toHaveBeenLastCalledWith("di-mike", "act"),
+    );
+    await waitFor(() => expect(choice("May act").getAttribute("aria-checked")).toBe("true"));
+
+    fireEvent.click(choice("Off"));
+    await waitFor(() =>
+      expect(runtime.anw.setDiRequests).toHaveBeenLastCalledWith("di-mike", "off"),
+    );
+    expect(
+      await screen.findByText(/^It tells others it only takes requests from you\./),
+    ).toBeTruthy();
   });
 });

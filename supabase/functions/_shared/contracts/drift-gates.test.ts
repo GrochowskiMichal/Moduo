@@ -145,7 +145,7 @@ describe("cross-runtime drift guards", () => {
 
   it("user_integrations provider CHECK lists the canonical integration providers (MOD-554)", () => {
     const sql = readFileSync(
-      resolve(MIGRATIONS_DIR, "20261103120000_user_integrations_microsoft_calendar.sql"),
+      resolve(MIGRATIONS_DIR, "20261201107000_user_integrations_caldav.sql"),
       "utf8",
     );
     const listed = [...sql.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]);

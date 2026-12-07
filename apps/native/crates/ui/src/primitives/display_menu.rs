@@ -132,7 +132,7 @@ impl RenderOnce for DisplayRow {
             Token::FontWeightRegular,
             cx,
         )
-        .child(self.label)
+        .child(text::Label::new(self.label))
         .child(self.control)
     }
 }
