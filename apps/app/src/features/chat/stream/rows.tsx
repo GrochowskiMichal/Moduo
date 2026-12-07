@@ -23,8 +23,8 @@ import { type ReactNode, useState } from "react";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { chipClasses } from "@/components/ui/chip";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
-import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Reactions } from "@/components/ui/reactions";
 import { Reference } from "@/features/spine/references/ui/reference";
@@ -232,13 +232,19 @@ function AddReaction({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <IconButton
-          icon={SmilePlus}
-          label="Add reaction"
-          size="sm"
+        {/* A chip's size, so the reactions row keeps its height. */}
+        <button
+          type="button"
+          aria-label="Add reaction"
+          title="Add reaction"
           data-slot="add-reaction"
-          className="opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-        />
+          className={cn(
+            chipClasses({ size: "xs", shape: "full", interactive: true }),
+            "hit-min text-muted-foreground opacity-0 transition-opacity duration-(--motion-fade) group-hover/msg:opacity-100 group-data-[selected]/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
+          )}
+        >
+          <SmilePlus aria-hidden className="size-icon-xs" />
+        </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-auto p-0">
         <LazyChatEmojiPicker

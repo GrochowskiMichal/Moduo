@@ -336,17 +336,27 @@ export function ChatScreen({
   );
   // Each "go to this message" from inside Chat: the same message again (the
   // link unchanged) still lands, scrolls and lights up.
-  const [jumpNonce, bumpJump] = useReducer((n: number) => n + 1, 0);
+  const [jumpNonce, bumpNonce] = useReducer((n: number) => n + 1, 0);
+  // The jump asked for, until the link names it: the router updates the link
+  // in a transition, after the nonce, so the landing waits rather than land
+  // again on the link's previous message.
+  const pendingJump = useRef<{ id: string; from: string | null } | null>(null);
+  const linkMessage = useRef(messageId);
+  linkMessage.current = messageId;
+  const bumpJump = useCallback((id: string) => {
+    pendingJump.current = { id, from: linkMessage.current };
+    bumpNonce();
+  }, []);
   const openHit = useCallback(
     (hit: ChatSearchHit, replace = false) => {
-      bumpJump();
+      bumpJump(hit.messageId);
       onOpen(hit.channelId, {
         messageId: hit.messageId,
         ...(hit.parentId ? { chainId: hit.parentId } : {}),
         replace,
       });
     },
-    [onOpen],
+    [onOpen, bumpJump],
   );
   // A conversation's own Search: the find bar under its toolbar (frame 2 "find").
   const [finding, setFinding] = useState(false);
@@ -397,6 +407,12 @@ export function ChatScreen({
   const landed = useRef<string | null>(null);
   useEffect(() => {
     if (!store || !ready || !conversationId || !messageId || !streamWin?.loaded) return;
+    const pending = pendingJump.current;
+    if (pending) {
+      // Still the old link (the new one is on its way): wait for it.
+      if (pending.id !== messageId && pending.from === messageId) return;
+      pendingJump.current = null;
+    }
     const key = `${conversationId}|${messageId}|${jumpNonce}`;
     if (landed.current === key) return;
     landed.current = key;
@@ -946,7 +962,7 @@ export function ChatScreen({
     personOf,
     onPersonClick: undefined,
     onOpenConversation: (channelId, messageId) => {
-      if (messageId) bumpJump();
+      if (messageId) bumpJump(messageId);
       onOpen(channelId, messageId ? { messageId } : {});
     },
     onLeave: () => onLeaveCatchup?.(),
@@ -1654,7 +1670,7 @@ export function ChatScreen({
         label: "Open in conversation",
         onOpen: () => {
           panelStack.clear();
-          bumpJump();
+          bumpJump(entry.id);
           onOpen(entry.channelId, { messageId: entry.id });
         },
       },

@@ -942,11 +942,11 @@ body {
 .chat-stream-item[data-sticky] {
   position: sticky;
   z-index: 1;
-  pointer-events: none;
 }
 
 .chat-stream-item[data-sticky][data-stuck] {
   top: var(--stream-day-stuck-top);
+  pointer-events: none;
 }
 
 /* ═══ Dashboard grid glide (DB-3) ═══

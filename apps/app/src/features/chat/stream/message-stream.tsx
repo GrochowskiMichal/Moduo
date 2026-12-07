@@ -257,14 +257,18 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       if (active >= 0 && !shown.includes(active)) shown.unshift(active);
       // The message being edited stays drawn wherever it is, so its box (and
       // what's typed in it) never unmounts while you scroll.
-      const editing = editIndex.current;
-      if (editing >= 0 && !shown.includes(editing)) {
-        shown.push(editing);
-        shown.sort((a, b) => a - b);
+      // So does the row whose ⋯ menu or emoji picker is open: it never
+      // unmounts under them (which would leave them stuck open).
+      for (const keep of [editIndex.current, overlayIndex.current]) {
+        if (keep >= 0 && !shown.includes(keep)) {
+          shown.push(keep);
+          shown.sort((a, b) => a - b);
+        }
       }
       return shown;
     };
     const editIndex = useRef(-1);
+    const overlayIndex = useRef(-1);
     editIndex.current = editingId ? rows.findIndex((r) => r.key === editingId) : -1;
 
     // Follow new messages only in a window that reaches the present: a newer
@@ -512,6 +516,15 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const [menu, setMenu] = useState<{ key: string; reactions: boolean } | null>(null);
     // The full emoji picker open from a row's toolbar (CH29b "any emoji").
     const [picker, setPicker] = useState<string | null>(null);
+    const overlayKey = menu?.key ?? picker;
+    overlayIndex.current = overlayKey ? rows.findIndex((r) => r.key === overlayKey) : -1;
+    // A row that leaves the stream (deleted, moved) takes its menu and picker along.
+    useEffect(() => {
+      const gone = (key: string | null) =>
+        !!key && !rows.some((r) => r.key === key && r.type === "message");
+      if (gone(menu?.key ?? null)) setMenu(null);
+      if (gone(picker)) setPicker(null);
+    }, [rows, menu, picker]);
     // Your quick row (CV-7c): the hover shows its first three, the menu all six.
     // A custom `:name:` in it shows only while it's live here (CV-20).
     const customEmoji = useCustomEmoji();
@@ -893,7 +906,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // ── drawing ─────────────────────────────────────────────────────────────
     const ctx: BodyContext = { selfId, personOf, onPersonClick: props.onPersonClick };
     const handlers = {
-      onReact: (m: ChatMessage, key: string, on: boolean) => live.current.onReact(m, key, on),
+      // Reacting is a message tool: none in an archived conversation (the
+      // chips then only say who reacted, with no "Add reaction").
+      onReact: canUseTools
+        ? (m: ChatMessage, key: string, on: boolean) => live.current.onReact(m, key, on)
+        : undefined,
       onOpenChain: (m: ChatMessage) => live.current.onOpenChain(m),
       onJumpTo: (m: ChatMessage) => live.current.onJumpTo?.(m),
       onRetry: (m: ChatMessage) => live.current.onRetry(m),
@@ -1003,6 +1020,11 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       }
     };
 
+    const onItemPointer = (key: string) => (e: React.PointerEvent<HTMLDivElement>) => {
+      const next = hoverFromMove(e.currentTarget, e.target, key);
+      if (next !== undefined) setHovered(next);
+    };
+
     const loadingFirst = !win.loaded && win.rows.length === 0;
     const virtualItems = virtualizer.getVirtualItems();
     const viewingFrom = win.hasNewer ? (win.rows[win.hasOlder ? 1 : 0]?.createdAt ?? null) : null;
@@ -1063,10 +1085,10 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     className="chat-stream-item"
                     // Every item says what the pointer is over: a message, or
                     // nothing (a day line, an event, the gap before a person).
-                    onPointerMove={(e) => {
-                      const next = hoverFromMove(e.currentTarget, e.target, row.key);
-                      if (next !== undefined) setHovered(next);
-                    }}
+                    // `pointerover` too: a wheel scroll under a still pointer
+                    // sends no move, only the boundary events.
+                    onPointerMove={onItemPointer(row.key)}
+                    onPointerOver={onItemPointer(row.key)}
                     style={sticky ? undefined : { transform: `translateY(${v.start}px)` }}
                   >
                     {draw(row, stuck)}

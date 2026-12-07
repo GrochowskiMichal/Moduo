@@ -134,15 +134,17 @@ export function ChainItem({
     if (lastMine) atEnd.current = true;
     if (atEnd.current) toEnd();
   }, [hasRoot, lastId, lastMine, toEnd]);
-  // Late growth (pictures, a quote) keeps the end in view while you're there.
+  // Late growth (pictures, a quote), or the list getting shorter (the box
+  // below grows), keeps the end in view while you're there.
   useEffect(() => {
     const list = listRef.current;
     const content = list?.firstElementChild;
-    if (!hasRoot || !content || typeof ResizeObserver === "undefined") return;
+    if (!hasRoot || !list || !content || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
       if (atEnd.current) toEnd();
     });
     observer.observe(content);
+    observer.observe(list);
     return () => observer.disconnect();
   }, [hasRoot, toEnd]);
 
