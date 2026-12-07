@@ -1,9 +1,17 @@
-// The top bar's Help button (tasks-v3 call 96), between the Focus timer and the
-// bell: Docs, Keyboard shortcuts, What’s in Tasks (TV-U17), Contact support and
-// Report a bug. Help is global, so it lives in the top bar (principle 48b), and
-// it stays for the alpha and beta. The shortcuts dialog keeps its own `?` key.
+// Help (tasks-v3 call 96), in your menu since dock and island DI3.2 (LC-3): a
+// submenu above Settings with Docs, Keyboard shortcuts, What’s in Tasks (TV-U17)
+// and Contact support. Report a bug left Help for its own button in the top
+// bar, which opens the form directly. The shortcuts dialog keeps its own `?` key.
 
-import { BookOpen, Bug, CircleQuestionMark, Keyboard, LifeBuoy, ListChecks } from "lucide-react";
+import {
+  BookOpen,
+  Bug,
+  ChevronRight,
+  CircleQuestionMark,
+  Keyboard,
+  LifeBuoy,
+  ListChecks,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -18,25 +26,37 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { BugReportDialog, copyText, openMailto } from "./bug-report-dialog";
 import { dispatchOpenShortcuts } from "./global-shortcuts-dialog";
 import { DOCS_URL, mailtoUrl, SUPPORT_EMAIL } from "./help-links";
+import { TopBarButton } from "./top-bar-button";
 
 const helpShortcut = SHORTCUTS.find((s) => s.id === "help");
 
-export function HelpMenu({
+/**
+ * Help's row in your menu and its submenu, opening to the left (your menu sits
+ * at the window's right edge). `onDone` closes your menu; an item that opens a
+ * dialog hands it over as `after`, to run once your menu has closed, or the
+ * closing menu takes focus back and the dialog closes at once (gotchas/ui.md).
+ */
+export function HelpSubmenu({
+  className,
   onWhatsInTasks,
+  onDone,
 }: {
+  /** The row's look: your menu's row recipe. */
+  className?: string;
   /** "What's in Tasks": reopens Tasks' welcome (TV-U17). Absent without Tasks access. */
   onWhatsInTasks?: () => void;
+  onDone: (after?: () => void) => void;
 }) {
   const { runtime } = useAuth();
-  const [bugReportOpen, setBugReportOpen] = useState(false);
-  // An item that opens a dialog waits for the menu to close, or the closing
-  // menu takes focus back and the dialog closes at once (gotchas/ui.md). It
-  // runs as focus returns to Help, so the dialog hands focus back there too.
-  const afterClose = useRef<(() => void) | null>(null);
+  // Picked: your menu closes, and it hands focus back to your avatar.
+  const picked = useRef(false);
+  const done = (after?: () => void) => {
+    picked.current = true;
+    onDone(after);
+  };
 
   const openDocs = () => {
     // Desktop hands the link to the system browser; web opens a new tab.
@@ -61,70 +81,76 @@ export function HelpMenu({
   };
 
   return (
-    <>
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger
-              data-slot="help-menu-trigger"
-              aria-label="Help"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-state-active data-[state=open]:text-foreground"
-            >
-              <CircleQuestionMark className="size-3.5" aria-hidden />
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>Help</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent
-          align="end"
-          className="min-w-52"
-          onCloseAutoFocus={() => {
-            const run = afterClose.current;
-            afterClose.current = null;
-            run?.();
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger data-slot="help-submenu-trigger" className={className}>
+        <CircleQuestionMark aria-hidden className="size-icon text-muted-foreground" />
+        <span className="flex-1">Help</span>
+        <ChevronRight aria-hidden className="size-icon-xs text-subtle-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side="left"
+        align="start"
+        className="min-w-52"
+        onCloseAutoFocus={(event) => {
+          // Your menu is closing too: it puts focus back itself.
+          if (!picked.current) return;
+          picked.current = false;
+          event.preventDefault();
+        }}
+      >
+        <DropdownMenuItem
+          onSelect={() => {
+            openDocs();
+            done();
           }}
         >
-          <DropdownMenuItem onSelect={openDocs}>
-            <BookOpen aria-hidden />
-            Docs
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              afterClose.current = dispatchOpenShortcuts;
-            }}
-          >
-            <Keyboard aria-hidden />
-            Keyboard shortcuts
-            {helpShortcut ? (
-              <DropdownMenuShortcut>{formatShortcut(helpShortcut)}</DropdownMenuShortcut>
-            ) : null}
-          </DropdownMenuItem>
-          {onWhatsInTasks ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                afterClose.current = onWhatsInTasks;
-              }}
-            >
-              <ListChecks aria-hidden />
-              What’s in Tasks
-            </DropdownMenuItem>
+          <BookOpen aria-hidden />
+          Docs
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => done(dispatchOpenShortcuts)}>
+          <Keyboard aria-hidden />
+          Keyboard shortcuts
+          {helpShortcut ? (
+            <DropdownMenuShortcut>{formatShortcut(helpShortcut)}</DropdownMenuShortcut>
           ) : null}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void contactSupport()}>
-            <LifeBuoy aria-hidden />
-            Contact support
+        </DropdownMenuItem>
+        {onWhatsInTasks ? (
+          <DropdownMenuItem onSelect={() => done(onWhatsInTasks)}>
+            <ListChecks aria-hidden />
+            What’s in Tasks
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              afterClose.current = () => setBugReportOpen(true);
-            }}
-          >
-            <Bug aria-hidden />
-            Report a bug
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <BugReportDialog open={bugReportOpen} onOpenChange={setBugReportOpen} />
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            void contactSupport();
+            done();
+          }}
+        >
+          <LifeBuoy aria-hidden />
+          Contact support
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The top bar's Report a bug (DI3.2): opens today's form directly. */
+export function ReportBugButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <TopBarButton
+        icon={Bug}
+        label="Report a bug"
+        onClick={(event) => {
+          // WebKit (Safari, the desktop app) doesn't focus a clicked button, so
+          // the form would have nothing to hand focus back to when it closes.
+          event.currentTarget.focus();
+          setOpen(true);
+        }}
+      />
+      <BugReportDialog open={open} onOpenChange={setOpen} />
     </>
   );
 }

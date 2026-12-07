@@ -8,8 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { toast } from "sonner";
 
-import { GlobalBottomBar } from "@/components/app/global-bottom-bar";
 import { requestModuleSearch } from "@/components/app/search-events";
+import { SearchButton } from "@/components/app/top-bar-right";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
@@ -82,7 +82,9 @@ async function mount(opts: { v4?: boolean; extra?: string[] } = {}) {
       <TooltipProvider>
         <HotkeyScope scope="email">
           <MailPage store={store} compose={compose} now={() => V4_NOW_MS} v4={opts.v4 ?? true} />
-          <GlobalBottomBar />
+          <nav aria-label="Top bar">
+            <SearchButton />
+          </nav>
           <Toaster />
         </HotkeyScope>
       </TooltipProvider>
@@ -113,7 +115,7 @@ describe("Mail's search (flag on)", () => {
     press("/");
     await settle();
     expect(document.activeElement).toBe(field());
-    const bar = screen.getByRole("toolbar", { name: "Global actions" });
+    const bar = screen.getByRole("navigation", { name: "Top bar" });
     expect(
       within(bar)
         .getByRole("button", { name: /^Search/ })
@@ -288,7 +290,7 @@ describe("Mail's search (flag on)", () => {
     await settle();
     expect(screen.queryByRole("button", { name: /^Close/ })).toBeNull();
     expect(cursorRow()?.getAttribute("data-thread-id")).toBe("v4:t3");
-    const bar = screen.getByRole("toolbar", { name: "Global actions" });
+    const bar = screen.getByRole("navigation", { name: "Top bar" });
     expect(
       within(bar)
         .getByRole("button", { name: /^Search/ })

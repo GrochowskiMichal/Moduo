@@ -70,8 +70,11 @@ export async function captureScene(
   if (!look) throw new Error(`Scene ${scene.id} names an unknown look "${scene.look}".`);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
+  // The native app still renders the legacy look (theme + shade "black" =
+  // Black), so pin web to the same surface rather than its new Dark default.
   const appearance = {
-    theme: look.theme,
+    surface: look.theme === "light" ? "light" : "black",
+    tint: "neutral",
     density: look.density,
     radius: RADIUS[look.radius] ?? look.radius,
   };
@@ -253,8 +256,8 @@ const SURFACES: Record<string, (page: Page, step: Step) => Promise<Locator>> = {
     return page.getByRole("button", { name: /back|close/i }).first();
   },
   "quick-add": async (page) => {
-    // The bottom bar's + (Create new, ⌥N); the Inbox's triage bar stands in its
-    // place while a triage task is selected, so its shortcut opens it then.
+    // The top bar's + (Create new, ⌥N, since dock and island LC-3); a page that
+    // hides it (Mail on the web) leaves its shortcut.
     const plus = page.getByRole("button", { name: /^Create new/ });
     if (await plus.isVisible()) await plus.click();
     else await page.keyboard.press("Alt+KeyN");

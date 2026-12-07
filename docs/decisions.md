@@ -579,6 +579,12 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
+- 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
+- 2026-12-01 · The desktop app zooms its webview with ⌘+ ⌘− ⌘0 and opens on the stored canvas; NATIVE_API 4
+- 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
+- 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade
+- 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
@@ -614,6 +620,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Brand → [decisions/brand.md](decisions/brand.md)
 
+- 2026-12-01 · Brand decision 39 amended: the app defaults to Dark, its panels on the Reading black; brand surfaces keep the pure Canvas black
 - 2026-11-26 · The app's top bar has no Moduo mark; the workspace switcher leads it
 - 2026-10-08 · BRAND-4: the landing uses the lockup artwork, and the mark reveals itself in the nav on a first visit
 - 2026-10-08 · BRAND-1: every brand file is generated from `brand/masters/` by `bun run brand:export`

@@ -15,9 +15,10 @@ import { expect, type Page, test } from "@playwright/test";
  */
 
 const DENSITIES = ["comfortable", "compact", "dense"] as const;
-const SHADES = ["black", "warm", "cool", "slate", "plum", "forest"] as const;
+const SURFACES = ["black", "dark", "light"] as const;
+const TINTS = ["sand", "rust", "olive", "forest", "teal", "slate", "indigo", "plum"] as const;
 
-async function open(page: Page, story: string, globals = "theme:dark") {
+async function open(page: Page, story: string, globals = "surface:dark") {
   await page.goto(`/iframe.html?id=tasks-sidebar--${story}&viewMode=story&globals=${globals}`);
   const nav = page.getByRole("navigation", { name: "Tasks" });
   await nav.waitFor({ state: "visible", timeout: 15_000 });
@@ -140,16 +141,25 @@ test.describe("decided sidebar — visual snapshots", () => {
   }
   for (const density of DENSITIES) {
     test(`sidebar-${density}`, async ({ page }) => {
-      await open(page, "busy-workspace", `theme:dark;density:${density}`);
+      await open(page, "busy-workspace", `surface:dark;density:${density}`);
       await page.waitForTimeout(150);
       await expect(page).toHaveScreenshot(`sidebar-${density}.png`, { animations: "disabled" });
     });
   }
-  for (const shade of SHADES) {
-    test(`sidebar-shade-${shade}`, async ({ page }) => {
-      await open(page, "busy-workspace", `theme:dark;shade:${shade}`);
+  for (const surface of SURFACES) {
+    test(`sidebar-surface-${surface}`, async ({ page }) => {
+      await open(page, "busy-workspace", `surface:${surface}`);
       await page.waitForTimeout(150);
-      await expect(page).toHaveScreenshot(`sidebar-shade-${shade}.png`, {
+      await expect(page).toHaveScreenshot(`sidebar-surface-${surface}.png`, {
+        animations: "disabled",
+      });
+    });
+  }
+  for (const tint of TINTS) {
+    test(`sidebar-tint-${tint}`, async ({ page }) => {
+      await open(page, "busy-workspace", `surface:dark;tint:${tint}`);
+      await page.waitForTimeout(150);
+      await expect(page).toHaveScreenshot(`sidebar-tint-${tint}.png`, {
         animations: "disabled",
       });
     });

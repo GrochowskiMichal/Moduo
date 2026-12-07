@@ -166,6 +166,8 @@ test("a new person: the role question, the welcome once, teaching tasks, reopen"
   await expect(page.getByRole("heading", { name: "Welcome to Tasks" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(welcome(page)).toHaveCount(0);
+  // Help is a submenu of your menu (dock and island LC-3).
+  await page.getByRole("button", { name: /^Your status/ }).click();
   await page.getByRole("button", { name: "Help" }).click();
   await page.getByRole("menuitem", { name: "What’s in Tasks" }).click();
   await expect(page.getByRole("heading", { name: "Welcome to Tasks" })).toBeVisible();

@@ -5,7 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
-import { GlobalBottomBar } from "@/components/app/global-bottom-bar";
+import { NewButton, SearchButton } from "@/components/app/top-bar-right";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MailEngine } from "@/lib/runtime.types.mail-engine";
 
@@ -54,7 +54,10 @@ async function mount(src = source(), highlighted: string | null = null) {
         highlightedRefId={highlighted}
         onOpenEntity={(e) => opened.push(`${e.kind}:${e.id}`)}
       />
-      <GlobalBottomBar />
+      <nav aria-label="Top bar">
+        <NewButton />
+        <SearchButton />
+      </nav>
     </TooltipProvider>,
   );
   await tick();
@@ -87,11 +90,10 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     expect(list.textContent).not.toContain("Not linked to anything");
   });
 
-  it("the bar has Search and Quick capture only", async () => {
+  it("the top bar has Search, not New (Live capsules moved both there)", async () => {
     await mount();
-    const bar = screen.getByRole("toolbar", { name: "Global actions" });
+    const bar = screen.getByRole("navigation", { name: "Top bar" });
     expect(within(bar).getByRole("button", { name: /^Search/ })).toBeTruthy();
-    expect(within(bar).getByRole("button", { name: /^Quick capture/ })).toBeTruthy();
     expect(within(bar).queryByRole("button", { name: /^Create new|^New email/ })).toBeNull();
   });
 

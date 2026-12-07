@@ -95,6 +95,13 @@ export const HOTKEYS = {
   "module-5": { scope: "global", label: "Module 5", keys: ["Mod+5"] },
   "module-6": { scope: "global", label: "Module 6", keys: ["Mod+6"] },
   "module-7": { scope: "global", label: "Module 7", keys: ["Mod+7"] },
+  // Desktop zoom (specs/themes.md, TH-6): bound only in the desktop app, where no
+  // browser zooms; from fields too, like any app-level view key. ⌘= is the unshifted
+  // ⌘+ (a US Mac), ⌘+ the shifted one and the keypad's; Mod+= also takes ⌘⇧= sent
+  // as "=" with Shift, so a separate Mod+Shift+= would be redundant.
+  "zoom-in": { scope: "global", label: "Zoom in", keys: ["Mod+=", "Mod++"], inInputs: true },
+  "zoom-out": { scope: "global", label: "Zoom out", keys: ["Mod+-"], inInputs: true },
+  "zoom-reset": { scope: "global", label: "Actual size", keys: ["Mod+0"], inInputs: true },
   fullscreen: {
     scope: "global",
     label: "Toggle full screen",

@@ -90,5 +90,5 @@ Report once, at the end, short: **Status**, **Changed · Test this**, and
 
 ## Out of scope right now
 
-Mobile and tablet layouts (desktop only, min 1024×700) · light-mode tuning · visuals of
+Mobile and tablet layouts (desktop only, min 1024×700) · visuals of
 non-anchor pages · route renames and page merges.

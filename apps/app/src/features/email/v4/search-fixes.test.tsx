@@ -9,8 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "@rstest/
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { toast } from "sonner";
 
-import { GlobalBottomBar } from "@/components/app/global-bottom-bar";
 import { requestModuleSearch, setModuleSearchOn } from "@/components/app/search-events";
+import { SearchButton } from "@/components/app/top-bar-right";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeyScope } from "@/lib/hotkeys/scope";
@@ -85,7 +85,9 @@ async function mount(opts: { extra?: string[]; tune?: (engine: Engine) => void }
       <TooltipProvider>
         <HotkeyScope scope="email">
           <MailPage store={store} compose={compose} now={() => V4_NOW_MS} v4={v4} />
-          <GlobalBottomBar />
+          <nav aria-label="Top bar">
+            <SearchButton />
+          </nav>
           <Toaster />
         </HotkeyScope>
       </TooltipProvider>
@@ -249,7 +251,7 @@ describe("Mail v4 search: final pass", () => {
     await settle();
     const bar = () =>
       screen
-        .getByRole("toolbar", { name: "Global actions" })
+        .getByRole("navigation", { name: "Top bar" })
         .querySelector<HTMLElement>("button[aria-pressed]");
     expect(bar()?.getAttribute("aria-pressed")).toBe("true");
     rerender(false);

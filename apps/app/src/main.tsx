@@ -8,7 +8,7 @@ import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { onMailV4, readMailV4 } from "./features/email/v4/flag";
 import { APP_BUILD, IS_DESKTOP } from "./features/settings/about";
-import { applyAppearance, readLocalAppearance } from "./lib/appearance";
+import { startAppearance } from "./lib/appearance";
 import { installChunkReload } from "./lib/chunk-reload";
 import { useConfirmBeforeQuit } from "./lib/confirm-before-quit";
 import { applyKeyPreset } from "./lib/hotkeys/preset";
@@ -16,13 +16,15 @@ import { useKeepInMenuBar } from "./lib/keep-in-menu-bar";
 import { startNewVersionCheck } from "./lib/new-version-check";
 import { applyMotion, readLocalPreferences, usePreferences } from "./lib/preferences";
 import { useShowWindowAfterFirstCommit } from "./lib/show-window";
+import { useZoomKeys } from "./lib/zoom-keys";
 import { router } from "./router";
 import "./global.css";
 
 // Pre-paint: synchronously apply the cached appearance + motion override to <html>
 // before React mounts. Prevents a flash of default theme / full motion on launch.
+// startAppearance also follows the system (Match system, contrast "system").
 // The cloud-synced values are reconciled later inside useAppearance/usePreferences.
-applyAppearance(readLocalAppearance());
+startAppearance();
 applyMotion(readLocalPreferences().motion);
 
 // A chunk the host no longer serves (a tab older than the last 3 deploys) reloads once.
@@ -62,9 +64,11 @@ function ConfirmBeforeQuit() {
   return null;
 }
 
-// Desktop-only: reveal the window, created hidden, once React has committed.
+// Desktop-only: reveal the window, created hidden, once React has committed (with
+// the stored window colour and zoom set first), and bind ⌘+ ⌘− ⌘0 (TH-6).
 function ShowWindow() {
   useShowWindowAfterFirstCommit();
+  useZoomKeys();
   return null;
 }
 
