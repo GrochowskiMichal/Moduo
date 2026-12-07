@@ -1,0 +1,133 @@
+//! The native Moduo desktop app: one window, no webview, drawn with Rune through `moduo-ui`.
+
+pub mod agent_login;
+pub mod chrome;
+pub mod chrome_bar;
+pub mod gate;
+pub mod hotkeys;
+pub mod instance;
+pub mod logging;
+pub mod panels;
+pub mod perf;
+pub mod prefs;
+pub mod prefs_domain;
+pub mod prefs_sync;
+pub mod runtime;
+pub mod scenes;
+pub mod session;
+pub mod signin;
+pub mod sync_status;
+pub mod tasks_slot;
+pub mod time_region;
+pub mod window;
+pub mod workspaces;
+
+// TODO(rune-port): `parity.rs` (NV-3, the frozen-clock parity capture against the web app) is not
+// ported: it drove the GPUI Tasks frame, which arrives with tasks-ui.
+
+use std::sync::Arc;
+
+use moduo_auth::{KeychainStore, MemoryStore, SessionStore};
+use moduo_config::backend;
+use moduo_config::identity;
+use moduo_ui::rune;
+
+use crate::window::{AppState, Conn};
+
+/// Whether this run renders headless for tooling (`--snap`, `--tree`, ...): no instance lock,
+/// no Keychain.
+fn tooling_run() -> bool {
+    std::env::args().skip(1).any(|a| a.starts_with("--"))
+}
+
+/// Starts the app and opens its window. Returns when the app quits, or at once when another
+/// launch already owns the app (it is brought forward instead).
+pub fn run() {
+    perf::mark_start();
+    let backend = match backend::from_process() {
+        Ok(backend) => backend,
+        Err(err) => {
+            eprintln!("moduo: {err}");
+            std::process::exit(2);
+        }
+    };
+    let Some(data_dir) = identity::current_data_dir() else {
+        eprintln!("moduo: HOME is not set, so there is no data folder");
+        std::process::exit(2);
+    };
+    let tooling = tooling_run();
+    if !tooling {
+        logging::init(&data_dir);
+    }
+    perf::log_start();
+    let owner = if tooling {
+        None
+    } else {
+        match instance::claim(&data_dir) {
+            Ok(instance::Claim::First(owner)) => Some(owner),
+            Ok(instance::Claim::Second) => {
+                // An agent run must never drive the person's own window (it may be on cloud).
+                if std::env::var_os("MODUO_AGENT_LOGIN").is_some() {
+                    eprintln!("moduo: MODUO_AGENT_LOGIN set but another copy of the app is running; quit it first");
+                    std::process::exit(3);
+                }
+                tracing::info!("another launch owns the app; it was brought forward");
+                return;
+            }
+            Err(err) => {
+                tracing::warn!("no single-instance lock: {err}");
+                None
+            }
+        }
+    };
+    tracing::info!(backend = backend.label(), "starting");
+    // The saved look, before the first frame.
+    let _device = prefs::init(&data_dir);
+
+    let cloud = backend.is_cloud();
+    let title: &'static str = Box::leak(window::title(Some(&backend)).into_boxed_str());
+    let spec = rune::AppSpec {
+        min_size: Some(window::MIN_SIZE),
+        scenes: scenes::SCENES,
+        setup: Some(window::setup),
+        poll: Some(window::poll),
+        on_key: Some(window::on_key),
+        ..moduo_ui::spec(title, window::DEFAULT_SIZE, AppState::bare, window::view)
+    };
+    let dir = data_dir.clone();
+    let app = rune::App::new(spec)
+        .init(move || {
+            // An agent's local login keeps its session in memory: the person's Keychain item
+            // stays. A tooling run (snapshots) never touches the Keychain either.
+            let agent = agent_login::from_env(cloud);
+            let sessions: Arc<dyn SessionStore> = if agent.is_some() || tooling {
+                Arc::new(MemoryStore::default())
+            } else {
+                Arc::new(KeychainStore::for_this_build())
+            };
+            let mut auth = moduo_auth::Auth::new(
+                &backend.url,
+                &backend.publishable_key,
+                sessions,
+                Arc::new(moduo_auth::SystemClock),
+            );
+            if let Some((email, password)) = &agent {
+                auth = auth.with_password_login(email, password);
+            }
+            let conn =
+                Conn::with_auth(Arc::new(auth), &backend.url, &backend.publishable_key, &dir);
+            AppState::new(runtime::Io::new(), Some(conn), Some(&dir), cloud)
+        })
+        // A native title bar, as the GPUI app had.
+        .chrome(rune::Chrome {
+            full_size_content: false,
+            traffic_lights: None,
+            drag_regions: false,
+        })
+        .standard_menus();
+    if let Some(owner) = owner {
+        let handle = app.handle();
+        instance::listen(owner, move || handle.open());
+    }
+    app.run();
+}

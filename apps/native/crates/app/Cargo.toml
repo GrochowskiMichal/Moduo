@@ -9,5 +9,22 @@ default-run = "moduo-app"
 [lints]
 workspace = true
 
+# Tasks plugs in next (`moduo-tasks-ui`, `moduo-tasks-store`, `moduo-tasks-commands`): see
+# `src/tasks_slot.rs` for the seam. The shell itself needs only the data crates below.
 [dependencies]
+moduo-auth = { path = "../auth" }
+moduo-config = { path = "../config" }
+moduo-supabase = { path = "../supabase" }
 moduo-ui = { workspace = true }
+jiff = "=1.0.3"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "sync"] }
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+moduo-supabase = { path = "../supabase", features = ["testing"] }
