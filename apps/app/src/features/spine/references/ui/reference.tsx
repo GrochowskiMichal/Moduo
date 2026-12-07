@@ -182,7 +182,7 @@ function ReadyReference({
         onClick={open}
         className={cn(
           "inline items-baseline text-left align-baseline text-foreground outline-none",
-          "focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50",
+          "focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring",
           className,
         )}
       >

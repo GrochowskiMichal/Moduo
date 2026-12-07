@@ -6,6 +6,8 @@
 // UI and names the transport the chat store (`store/store.ts`) reads through.
 
 import type {
+  AnwMessageType,
+  AnwTopicType,
   ChatCatchupReason,
   ChatChannelKind,
   ChatLinkTarget,
@@ -67,6 +69,8 @@ export type ChatChannel = {
   managersOnly?: boolean;
   /** What the channel links to (CV-13), null when nothing. */
   link?: ChatLink | null;
+  /** ANW-7: the workspace's one D.I. channel (hidden while ANW is off). */
+  anwRoom?: boolean;
   /** When its people or managers last changed (CV-15): People and managers are re-read on it. */
   rosterAt?: string | null;
 };
@@ -121,6 +125,19 @@ export type ChatMessage = {
   authorLabel: string | null;
   /** CV-21: the key a post went through (absent on rows copied before CV-21). */
   apiKeyId?: string | null;
+  /**
+   * ANW-3: the D.I. a post was written as, through a key bound to it. Then
+   * `authorLabel` is the D.I.'s name ("D.I. Mike") and the row shows that
+   * name and the round "D.I." avatar, never the person.
+   */
+  diId?: string | null;
+  /** ANW-7: a D.I.'s typed message in the D.I. channel (drawn as a tag); null on others. */
+  diAct?: AnwMessageType | null;
+  /** ANW-7: the one item a D.I. thread is about (set together). */
+  topicType?: AnwTopicType | null;
+  topicId?: string | null;
+  /** ANW-7: the D.I. a typed message is addressed to. */
+  addressedDi?: string | null;
   body: string;
   mentionedUserIds: string[];
   mentionedTeamIds: string[];
@@ -298,6 +315,11 @@ export type ChatSearchHit = {
   authorId: string | null;
   /** An app's post names the app (`author_kind` "api_key"). */
   authorLabel: string | null;
+  /**
+   * ANW-3: the D.I. a post was written as; then `authorLabel` is its name and
+   * the hit reads as the D.I. alone, never "Alex · via D.I. Alex".
+   */
+  diId?: string | null;
   createdAt: string;
   /** Plain text; matches sit between U+E000 and U+E001 (`splitSnippet`). */
   snippet: string;
@@ -565,6 +587,8 @@ export type ChatMessageRef = {
   authorId: string | null;
   authorKind: string | null;
   authorLabel: string | null;
+  /** ANW-3: the D.I. it was written as (`authorLabel` is its name); null when deleted. */
+  diId?: string | null;
   createdAt: string;
   editedAt: string | null;
   deleted: boolean;

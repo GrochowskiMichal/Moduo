@@ -27,6 +27,7 @@ uuid = { version = "=1.29.3", features = ["v4"] }
 
 [dev-dependencies]
 moduo-auth = { path = "../auth" }
+moduo-tasks-core = { path = "../tasks-core" }
 moduo-realtime = { path = "../realtime", features = ["testing"] }
 moduo-supabase = { path = "../supabase", features = ["testing"] }
 tempfile = "3"

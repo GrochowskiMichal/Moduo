@@ -355,6 +355,17 @@ function reactionLine(
   return parts.length ? `Reactions: ${parts.join(" · ")}` : null;
 }
 
+/** Who wrote a message, in the export's words: a D.I. alone, an app, a person via a key, a person. */
+function exportAuthor(
+  m: Pick<ChatMessage, "diId" | "authorId" | "authorKind" | "authorLabel">,
+  nameOf: (id: string) => string,
+): string {
+  if (m.diId) return m.authorLabel ?? "A D.I.";
+  if (!m.authorId) return `${m.authorLabel ?? "An app"} (app)`;
+  if (m.authorKind === "api_key") return `${nameOf(m.authorId)} · via ${m.authorLabel ?? "an app"}`;
+  return nameOf(m.authorId);
+}
+
 /** One conversation as Markdown: who, when, the stored text; replies marked. */
 export function conversationMarkdown(
   conversation: ChatExportConversation,
@@ -371,11 +382,7 @@ export function conversationMarkdown(
   const byId = new Map(messages.map((m) => [m.id, m]));
   for (const m of messages) {
     if (m.kind === "event") continue;
-    const who = !m.authorId
-      ? `${m.authorLabel ?? "An app"} (app)`
-      : m.authorKind === "api_key"
-        ? `${nameOf(m.authorId)} · via ${m.authorLabel ?? "an app"}`
-        : nameOf(m.authorId);
+    const who = exportAuthor(m, nameOf);
     const parent = m.parentId ? byId.get(m.parentId) : null;
     const reply = m.parentId
       ? ` · reply to ${parent?.authorId ? nameOf(parent.authorId) : "a message"} (${m.parentId})`

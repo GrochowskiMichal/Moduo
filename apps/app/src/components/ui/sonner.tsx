@@ -11,15 +11,20 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useAppearance } from "@/lib/appearance";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { appearance } = useAppearance();
+  const { effective } = useAppearance();
 
   return (
     <Sonner
-      theme={appearance.theme}
+      theme={effective.theme}
       // A modal dialog sets `pointer-events: none` on the body; toasts (an
       // Undo raised from inside a dialog) must stay pressable above it.
       className="toaster group pointer-events-auto"
-      position="bottom-right"
+      // DI19 a: just above the bottom bar's centre, floating over the content.
+      // Toasts are a moment; anything that lasts is a Live capsule in the bar.
+      // `expand` keeps two readable, stacked upward with the newest nearest the bar.
+      position="bottom-center"
+      offset={{ bottom: "calc(var(--bar-h) + var(--panel-gap))" }}
+      expand
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

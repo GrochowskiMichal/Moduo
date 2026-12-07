@@ -1,140 +1,237 @@
-// Appearance settings (theme, shade, accent, density, radius, font, text size,
-// tabs). Two-layer persistence: a localStorage mirror — read synchronously by
-// main.tsx for a flash-free first paint, and the offline cache — plus Supabase
-// `user_preferences` for cross-device sync. theme/shade/accent/radius/font
-// follow the user; density/textSize/tabs stay per-device. The reconcile/LWW
-// engine lives in prefs-sync.ts. The paused redb local store is not used.
+// Appearance settings (specs/themes.md, TH-4): surface, Match system, tint,
+// accent, contrast, density, radius, font and tabs. Two-layer persistence: a
+// localStorage mirror (read synchronously by main.tsx for a flash-free first
+// paint, and the offline cache) plus Supabase `user_preferences` for
+// cross-device sync. Surface, Match system, tint, accent, contrast, radius and
+// font follow the user; density and tabs stay on the device (zoom too, in its
+// own key, TH-6). The reconcile/LWW engine lives in prefs-sync.ts; the stored
+// values and their migration from the retired theme/shade model live in
+// appearance-state.ts.
+//
+// What is stored is not always what is shown: with Match system on, the
+// system's light/dark picks Light or the chosen dark surface, and contrast
+// "system" follows prefers-contrast. `effectiveAppearance` resolves that, and
+// the system watcher below re-applies it live without writing anything.
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { z } from "zod";
+import { useCallback, useSyncExternalStore } from "react";
 
+import {
+  type Appearance,
+  DEFAULT_APPEARANCE,
+  type EffectiveAppearance,
+  effectiveAppearance,
+  parseAppearance,
+  pickSynced,
+  sanitizeSynced,
+  storedForm,
+  SYNCED_KEYS,
+  type SystemAppearance,
+  tintOf,
+} from "./appearance-state";
 import { ensureFontLoaded } from "./picker-fonts";
 import { useDomainSync } from "./prefs-sync";
+import {
+  ACCENT_ROOT_PROPERTIES,
+  accentProperties,
+  num,
+  oklchToHex,
+  resolveSurface,
+  tintChroma,
+} from "./theme-model";
 
-export type Theme = "dark" | "light";
-export type Shade = "black" | "warm" | "cool" | "slate" | "plum" | "forest";
-export type Accent = "pink" | "violet" | "blue" | "green" | "amber" | "red" | "teal" | "mono";
-export type Density = "comfortable" | "compact" | "dense";
-export type Radius = "sharp" | "soft" | "round";
-export type Font = "geist" | "inter" | "pilat" | "cal" | "fraunces" | "serif" | "mono";
-export type TextSize = "small" | "normal" | "large";
-export type Tabs = "auto" | "icons";
-
-export interface Appearance {
-  theme: Theme;
-  shade: Shade;
-  accent: Accent;
-  density: Density;
-  radius: Radius;
-  font: Font;
-  textSize: TextSize;
-  tabs: Tabs;
-}
-
-export const DEFAULT_APPEARANCE: Appearance = {
-  theme: "dark",
-  shade: "black",
-  // Monochrome by default — the app is black+gray+white out of the box and a
-  // hue is an opt-in choice (Settings → Appearance → Accent). Mirrors the
-  // `:root` --primary default in tokens.css; change both together.
-  accent: "mono",
-  density: "comfortable",
-  radius: "soft",
-  font: "geist",
-  textSize: "normal",
-  tabs: "auto",
-};
+export * from "./appearance-state";
 
 const LOCAL_STORAGE_KEY = "moduo.appearance";
 
-// Fields that follow the user across devices. The rest (density, textSize, tabs)
-// are per-device ergonomics and stay localStorage-only — never pushed to cloud.
-const SYNCED_KEYS = ["theme", "shade", "accent", "radius", "font"] as const;
 const SYNCED_KEY_SET: ReadonlySet<string> = new Set(SYNCED_KEYS);
 
-const DATA_ATTR_MAP: Record<keyof Appearance, string> = {
-  theme: "data-theme",
-  shade: "data-shade",
-  accent: "data-accent",
-  density: "data-density",
-  radius: "data-radius",
-  font: "data-font",
-  textSize: "data-text-size",
-  tabs: "data-tabs",
-};
+/** Every root property a Custom tint or accent may set inline on `<html>`. */
+export const CUSTOM_ROOT_PROPERTIES = ["--tint-h", "--tint-c", ...ACCENT_ROOT_PROPERTIES] as const;
 
-/** Every valid value per appearance key. The sanitizers below validate against
- * it, and the Storybook appearance toolbar (.storybook/preview.tsx) builds its
- * menus from it, so a new option shows up there without a second list. */
-export const APPEARANCE_OPTIONS: Record<keyof Appearance, ReadonlyArray<string>> = {
-  theme: ["dark", "light"],
-  shade: ["black", "warm", "cool", "slate", "plum", "forest"],
-  accent: ["pink", "violet", "blue", "green", "amber", "red", "teal", "mono"],
-  density: ["comfortable", "compact", "dense"],
-  radius: ["sharp", "soft", "round"],
-  font: ["geist", "inter", "pilat", "cal", "fraunces", "serif", "mono"],
-  textSize: ["small", "normal", "large"],
-  tabs: ["auto", "icons"],
-};
+/** Attributes the retired model stamped on `<html>`; cleared so the CSS legacy bridge can't compete. */
+const RETIRED_ATTRIBUTES = ["data-shade", "data-text-size"] as const;
 
-const appearanceSchema = z.object({
-  theme: z.enum(["dark", "light"]).catch(DEFAULT_APPEARANCE.theme),
-  shade: z
-    .enum(["black", "warm", "cool", "slate", "plum", "forest"])
-    .catch(DEFAULT_APPEARANCE.shade),
-  accent: z
-    .enum(["pink", "violet", "blue", "green", "amber", "red", "teal", "mono"])
-    .catch(DEFAULT_APPEARANCE.accent),
-  density: z.enum(["comfortable", "compact", "dense"]).catch(DEFAULT_APPEARANCE.density),
-  radius: z.enum(["sharp", "soft", "round"]).catch(DEFAULT_APPEARANCE.radius),
-  font: z
-    .enum(["geist", "inter", "pilat", "cal", "fraunces", "serif", "mono"])
-    .catch(DEFAULT_APPEARANCE.font),
-  textSize: z.enum(["small", "normal", "large"]).catch(DEFAULT_APPEARANCE.textSize),
-  tabs: z.enum(["auto", "icons"]).catch(DEFAULT_APPEARANCE.tabs),
-});
+// ─── System preferences ─────────────────────────────────────────────────────
 
-/** A full, valid Appearance from anything: unknown or invalid fields fall back to
- * DEFAULT_APPEARANCE. Used for the localStorage mirror and Storybook's toolbar. */
-export function parseAppearance(raw: unknown): Appearance {
-  const candidate = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const result = appearanceSchema.parse(candidate);
-  const hasValidFont =
-    typeof candidate.font === "string" && APPEARANCE_OPTIONS.font.includes(candidate.font);
-  if (!hasValidFont) {
-    const legacy = candidate.fontBody ?? candidate.fontDisplay;
-    if (typeof legacy === "string" && APPEARANCE_OPTIONS.font.includes(legacy)) {
-      result.font = legacy as Font;
-    }
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+const MORE_CONTRAST_QUERY = "(prefers-contrast: more)";
+
+function query(q: string): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  try {
+    return window.matchMedia(q);
+  } catch {
+    return null;
   }
-  return result;
 }
 
-/** The syncable subset (cloud jsonb payload) of a full Appearance. */
-function pickSynced(a: Appearance): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const key of SYNCED_KEYS) out[key] = a[key];
-  return out;
+/** The system's light/dark and contrast right now (dark and standard when unknown). */
+export function readSystemAppearance(): SystemAppearance {
+  return {
+    prefersDark: query(DARK_QUERY)?.matches ?? true,
+    prefersMoreContrast: query(MORE_CONTRAST_QUERY)?.matches ?? false,
+  };
 }
 
-/** Validated synced subset from a cloud jsonb blob; ignores per-device keys. */
-function sanitizeSynced(raw: Record<string, unknown>): Partial<Appearance> {
-  const out: Partial<Appearance> = {};
-  for (const key of SYNCED_KEYS) {
-    const value = raw[key];
-    if (typeof value === "string" && APPEARANCE_OPTIONS[key].includes(value)) {
-      (out as any)[key] = value;
-    }
+// ─── Applying to the page ───────────────────────────────────────────────────
+
+/** The `<html>` attributes an appearance stamps, for an effective surface and contrast. */
+export function appearanceAttributes(
+  appearance: Appearance,
+  effective: EffectiveAppearance,
+): Record<string, string> {
+  return {
+    "data-surface": effective.surface,
+    // Derived: foregrounds, status colours and color-scheme are keyed on it.
+    "data-theme": effective.theme,
+    "data-tint": appearance.tint,
+    "data-accent": appearance.accent,
+    "data-contrast": effective.contrast,
+    "data-density": appearance.density,
+    "data-radius": appearance.radius,
+    "data-font": appearance.font,
+    "data-tabs": appearance.tabs,
+  };
+}
+
+/**
+ * The inline root properties a Custom tint or accent needs (CSS can't search
+ * the sRGB gamut); empty for presets. The accent's depend on the effective
+ * surface type, so they are recomputed whenever it flips.
+ */
+export function customRootProperties(
+  appearance: Appearance,
+  effective: EffectiveAppearance,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (appearance.tint === "custom") {
+    out["--tint-h"] = num(appearance.tintHue);
+    out["--tint-c"] = num(tintChroma(tintOf(appearance)));
   }
-  // Honour the retired two-font model if an older client synced it.
-  if (out.font === undefined) {
-    const legacy = raw.fontBody ?? raw.fontDisplay;
-    if (typeof legacy === "string" && APPEARANCE_OPTIONS.font.includes(legacy)) {
-      out.font = legacy as Font;
-    }
+  if (appearance.accent === "custom") {
+    Object.assign(out, accentProperties(effective.theme, appearance.accentHue));
   }
   return out;
 }
+
+/** The canvas colour of an effective appearance: the `theme-color` meta and the desktop window. */
+export function canvasHex(appearance: Appearance, effective: EffectiveAppearance): string {
+  return oklchToHex(
+    resolveSurface(effective.surface, tintOf(appearance), effective.contrast).background,
+  );
+}
+
+function setThemeColor(hex: string): void {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    document.head.appendChild(meta);
+  }
+  meta.content = hex;
+}
+
+/** The appearance last applied to the page; a system change re-applies it. */
+let applied: Appearance | null = null;
+
+export function applyAppearance(
+  appearance: Appearance,
+  system: SystemAppearance = currentSystem(),
+): void {
+  if (typeof document === "undefined") return;
+  applied = appearance;
+  const root = document.documentElement;
+  const effective = effectiveAppearance(appearance, system);
+  for (const [name, value] of Object.entries(appearanceAttributes(appearance, effective))) {
+    root.setAttribute(name, value);
+  }
+  for (const name of RETIRED_ATTRIBUTES) root.removeAttribute(name);
+  // Inline properties outrank every preset block: clear them when leaving Custom.
+  const custom = customRootProperties(appearance, effective);
+  for (const name of CUSTOM_ROOT_PROPERTIES) {
+    if (name in custom) root.style.setProperty(name, custom[name] as string);
+    else root.style.removeProperty(name);
+  }
+  setThemeColor(canvasHex(appearance, effective));
+  ensureFontLoaded(appearance.font);
+}
+
+// ─── Following the system ───────────────────────────────────────────────────
+
+let system: SystemAppearance | null = null;
+let watching: (() => void) | null = null;
+const systemListeners = new Set<() => void>();
+
+const sameSystem = (a: SystemAppearance, b: SystemAppearance) =>
+  a.prefersDark === b.prefersDark && a.prefersMoreContrast === b.prefersMoreContrast;
+
+/** The system snapshot; read once and kept, so useSyncExternalStore sees a stable object. */
+function currentSystem(): SystemAppearance {
+  if (!system) system = readSystemAppearance();
+  return system;
+}
+
+/**
+ * Listen to prefers-color-scheme and prefers-contrast once per page. A change
+ * re-applies the last applied appearance (Match system, contrast "system")
+ * and tells subscribers; it never writes the mirror or pushes to the cloud.
+ */
+function watchSystem(): void {
+  if (watching) return;
+  const now = readSystemAppearance();
+  if (!system || !sameSystem(system, now)) system = now;
+  const lists = [query(DARK_QUERY), query(MORE_CONTRAST_QUERY)].filter(
+    (l): l is MediaQueryList => l !== null && typeof l.addEventListener === "function",
+  );
+  const onChange = () => {
+    const next = readSystemAppearance();
+    if (system && sameSystem(system, next)) return;
+    system = next;
+    if (applied) applyAppearance(applied, next);
+    for (const listener of systemListeners) listener();
+  };
+  for (const list of lists) list.addEventListener("change", onChange);
+  watching = () => {
+    for (const list of lists) list.removeEventListener("change", onChange);
+  };
+}
+
+function subscribeSystem(listener: () => void): () => void {
+  watchSystem();
+  systemListeners.add(listener);
+  return () => {
+    systemListeners.delete(listener);
+  };
+}
+
+/** The system's light/dark and contrast, live. */
+export function useSystemAppearance(): SystemAppearance {
+  return useSyncExternalStore(subscribeSystem, currentSystem, currentSystem);
+}
+
+/**
+ * The synchronous pre-paint (main.tsx, before React mounts): stamp the stored
+ * appearance on `<html>` and start following the system, so the first frame
+ * already shows the stored surface (AC12, web).
+ */
+export function startAppearance(): void {
+  watchSystem();
+  current = readLocalAppearance();
+  applyAppearance(current);
+}
+
+/** Test-only: forget the watcher, the system snapshot and the applied appearance. */
+export function resetAppearanceForTest(): void {
+  watching?.();
+  watching = null;
+  system = null;
+  applied = null;
+  systemListeners.clear();
+  current = null;
+  storeListeners.clear();
+}
+
+// ─── Persistence ────────────────────────────────────────────────────────────
 
 export function readLocalAppearance(): Appearance {
   if (typeof localStorage === "undefined") return { ...DEFAULT_APPEARANCE };
@@ -147,15 +244,6 @@ export function readLocalAppearance(): Appearance {
   }
 }
 
-export function applyAppearance(appearance: Appearance): void {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  for (const key of Object.keys(DATA_ATTR_MAP) as (keyof Appearance)[]) {
-    root.setAttribute(DATA_ATTR_MAP[key], appearance[key]);
-  }
-  ensureFontLoaded(appearance.font);
-}
-
 function syncsField(patch: Partial<Appearance>): boolean {
   return Object.keys(patch).some((key) => SYNCED_KEY_SET.has(key));
 }
@@ -163,77 +251,117 @@ function syncsField(patch: Partial<Appearance>): boolean {
 function writeLocalMirror(appearance: Appearance): void {
   if (typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appearance));
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(storedForm(appearance)));
   } catch {
     /* quota exceeded or storage disabled — non-fatal */
   }
 }
 
+// ─── The shared store ───────────────────────────────────────────────────────
+
+/**
+ * The stored appearance, one copy for the page: Settings, the Toaster and any
+ * other `useAppearance()` caller read the same snapshot, so a pick in Settings
+ * reaches them all at once. Read lazily (tests set localStorage first) or by
+ * `startAppearance()`.
+ */
+let current: Appearance | null = null;
+const storeListeners = new Set<() => void>();
+
+function currentAppearance(): Appearance {
+  if (!current) current = readLocalAppearance();
+  return current;
+}
+
+function subscribeStore(listener: () => void): () => void {
+  storeListeners.add(listener);
+  return () => {
+    storeListeners.delete(listener);
+  };
+}
+
+/** Apply to the page, write the mirror and tell every reader. */
+function commit(next: Appearance): void {
+  applyAppearance(next);
+  writeLocalMirror(next);
+  current = next;
+  for (const listener of storeListeners) listener();
+}
+
+// ─── The hook ───────────────────────────────────────────────────────────────
+
 export interface UseAppearance {
+  /** What is stored (and synced). */
   appearance: Appearance;
-  setTheme: (value: Theme) => void;
-  setShade: (value: Shade) => void;
-  setAccent: (value: Accent) => void;
-  setDensity: (value: Density) => void;
-  setRadius: (value: Radius) => void;
-  setFont: (value: Font) => void;
-  setTextSize: (value: TextSize) => void;
-  setTabs: (value: Tabs) => void;
+  /** What is shown: the surface and contrast after Match system and contrast "system". */
+  effective: EffectiveAppearance;
+  setSurface: (value: Appearance["surface"]) => void;
+  setMatchSystem: (value: boolean) => void;
+  setTint: (value: Appearance["tint"]) => void;
+  setTintHue: (value: number) => void;
+  setTintAmount: (value: number) => void;
+  setAccent: (value: Appearance["accent"]) => void;
+  setAccentHue: (value: number) => void;
+  setContrast: (value: Appearance["contrast"]) => void;
+  setDensity: (value: Appearance["density"]) => void;
+  setRadius: (value: Appearance["radius"]) => void;
+  setFont: (value: Appearance["font"]) => void;
+  setTabs: (value: Appearance["tabs"]) => void;
   setAppearance: (patch: Partial<Appearance>) => void;
+  /**
+   * Apply and store without pushing to the cloud: a slider calls it on every
+   * drag tick and `setAppearance` once on release, so a drag is one push.
+   */
+  previewAppearance: (patch: Partial<Appearance>) => void;
   reset: () => void;
 }
 
 export function useAppearance(): UseAppearance {
-  const [appearance, setAppearanceState] = useState<Appearance>(readLocalAppearance);
-  const appearanceRef = useRef(appearance);
-  useEffect(() => {
-    appearanceRef.current = appearance;
-  }, [appearance]);
+  const appearance = useSyncExternalStore(subscribeStore, currentAppearance, currentAppearance);
+  const systemNow = useSystemAppearance();
 
-  // Merge a cloud-won synced subset over local state, preserving the per-device
-  // fields (density/textSize/tabs), then apply to the DOM + localStorage mirror.
+  // Merge a cloud-won synced subset over the stored appearance, preserving the
+  // per-device fields (density/tabs).
   const applyFromCloud = useCallback((value: Record<string, unknown>) => {
-    setAppearanceState((prev) => {
-      const next: Appearance = { ...prev, ...(value as Partial<Appearance>) };
-      applyAppearance(next);
-      writeLocalMirror(next);
-      return next;
-    });
+    commit(parseAppearance({ ...storedForm(currentAppearance()), ...value }));
   }, []);
 
   const { pushLocalChange } = useDomainSync({
     domain: "appearance",
-    getLocalSyncable: () => pickSynced(appearanceRef.current),
+    getLocalSyncable: () => pickSynced(currentAppearance()),
     defaults: pickSynced(DEFAULT_APPEARANCE),
-    sanitizeCloud: (raw) => sanitizeSynced(raw) as Record<string, unknown>,
+    sanitizeCloud: sanitizeSynced,
     apply: applyFromCloud,
   });
 
   const update = useCallback(
-    (patch: Partial<Appearance>) => {
-      setAppearanceState((prev) => {
-        const next: Appearance = { ...prev, ...patch };
-        applyAppearance(next);
-        writeLocalMirror(next);
-        // Push only when a syncable field changed; per-device fields stay local.
-        if (syncsField(patch)) pushLocalChange(pickSynced(next));
-        return next;
-      });
+    (patch: Partial<Appearance>, push = true) => {
+      // Through the parser, so a bad hue or amount from a slider is clamped once, here.
+      const next = parseAppearance({ ...storedForm(currentAppearance()), ...patch });
+      commit(next);
+      // Push only when a syncable field changed; per-device fields stay local.
+      if (push && syncsField(patch)) pushLocalChange(pickSynced(next));
     },
     [pushLocalChange],
   );
 
   return {
     appearance,
-    setTheme: (value) => update({ theme: value }),
-    setShade: (value) => update({ shade: value }),
+    effective: effectiveAppearance(appearance, systemNow),
+    setSurface: (value) => update({ surface: value }),
+    setMatchSystem: (value) => update({ matchSystem: value }),
+    setTint: (value) => update({ tint: value }),
+    setTintHue: (value) => update({ tintHue: value }),
+    setTintAmount: (value) => update({ tintAmount: value }),
     setAccent: (value) => update({ accent: value }),
+    setAccentHue: (value) => update({ accentHue: value }),
+    setContrast: (value) => update({ contrast: value }),
     setDensity: (value) => update({ density: value }),
     setRadius: (value) => update({ radius: value }),
     setFont: (value) => update({ font: value }),
-    setTextSize: (value) => update({ textSize: value }),
     setTabs: (value) => update({ tabs: value }),
-    setAppearance: update,
+    setAppearance: (patch) => update(patch),
+    previewAppearance: (patch) => update(patch, false),
     reset: () => update(DEFAULT_APPEARANCE),
   };
 }

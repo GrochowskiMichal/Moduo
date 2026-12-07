@@ -415,7 +415,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
       <button
         type="button"
         onClick={openAvatarPicker}
-        className="group relative rounded-avatar outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="group relative rounded-avatar outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Choose profile picture"
       >
         <Avatar className="size-14 border border-border">
@@ -771,7 +771,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
                 setInfo(null);
                 setFlow("reset_confirm");
               }}
-              className="mx-auto text-xs text-muted-foreground/70 hover:text-muted-foreground"
+              className="mx-auto text-xs text-subtle-foreground hover:text-muted-foreground"
             >
               Forgot PIN / Reset vault
             </Button>
@@ -822,7 +822,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
                 setInfo(null);
                 setFlow("reset_confirm");
               }}
-              className="mx-auto text-xs text-muted-foreground/70 hover:text-muted-foreground"
+              className="mx-auto text-xs text-subtle-foreground hover:text-muted-foreground"
             >
               Forgot phrase / Reset vault
             </Button>

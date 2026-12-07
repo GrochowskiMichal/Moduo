@@ -29,7 +29,15 @@ export default defineConfig({
   projects: [
     {
       name: "e2e",
-      testIgnore: ["**/visual/**", "**/perf/**", "**/clips/**", "billing/**", "smoke/**"],
+      testIgnore: [
+        "**/visual/**",
+        "**/perf/**",
+        "**/clips/**",
+        "billing/**",
+        "smoke/**",
+        "parity/**",
+        "themes/**",
+      ],
       // One spec at a time: every spec signs in as the same seed person in
       // the same workspace on the local stack, so parallel files read each
       // other's rows (a bell's newest notices, a project's order, the
@@ -55,6 +63,38 @@ export default defineConfig({
       name: "perf",
       testMatch: ["**/perf/**/*.spec.ts"],
       timeout: 120_000,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: APP_URL,
+      },
+    },
+    // The web half of the native parity check (specs/native-visual-parity.md,
+    // NV-2): every scene of parity/scenes.json, as the parity person on the
+    // local stack (`bun run parity:seed`), saved to .parity/web/<scene>.png.
+    // The window, clock and look come from scenes.json (parity/web.ts).
+    {
+      name: "parity",
+      testMatch: ["parity/**/*.spec.ts"],
+      timeout: 90_000,
+      workers: 1,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: APP_URL,
+        // A recipe step that finds nothing fails fast and leaves its page's tree.
+        actionTimeout: 15_000,
+      },
+    },
+    // The themes visual pass (specs/themes.md, TH-7, AC14): every anchor page
+    // on Black, Dark and Light at both contrasts, from its own seeded
+    // workspace on the local stack, saved to .themes/ and audited for
+    // invisible text and hard-coded surfaces (e2e/themes/). A bare `bun run e2e`
+    // runs it too (it writes only its own two people's rows); run it alone with
+    // `scripts/agent/e2e.sh --project=themes`.
+    {
+      name: "themes",
+      testMatch: ["themes/**/*.spec.ts"],
+      timeout: 240_000,
+      workers: 1,
       use: {
         ...devices["Desktop Chrome"],
         baseURL: APP_URL,
@@ -94,7 +134,7 @@ export default defineConfig({
     : [
         // Playwright starts every entry whatever `--project` says, so each
         // server boots only when a project that needs it is part of the run.
-        ...(["e2e", "smoke", "perf", "clips"].some((name) => runsProject(name))
+        ...(["e2e", "smoke", "perf", "clips", "parity", "themes"].some((name) => runsProject(name))
           ? [
               {
                 // Rsbuild directly (not `bun run dev:web`): that script pins

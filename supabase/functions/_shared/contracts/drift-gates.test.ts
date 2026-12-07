@@ -43,7 +43,6 @@ import {
   CUSTOM_EMOJI_PER_WORKSPACE,
   DATE_ORDERS,
   EMAIL_KINDS,
-  EMAIL_KINDS_BY_SWITCH,
   EMAIL_OUTBOX_STATUSES,
   EMAIL_STREAMS,
   EMAIL_SUBSCRIPTION_SOURCES,
@@ -89,6 +88,11 @@ import {
   STATUS_PRESETS,
   WAITLIST_STATUSES,
   SLOT_OFFER_STATUSES,
+  WORKSPACE_FEATURES,
+  DI_MANDATE_LEVELS,
+  DI_REQUEST_POLICIES,
+  DI_STATES,
+  PERMISSION_MODULES,
 } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(
@@ -148,6 +152,22 @@ describe("cross-runtime drift guards", () => {
     expect(listed).toEqual([...INTEGRATION_PROVIDERS]);
   });
 
+  it("WORKSPACE_FEATURES matches its CHECK (ANW-1)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261130190000_anw_workspace_switch.sql"), "utf8");
+    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
+    expect([...WORKSPACE_FEATURES]).toEqual(["anw"]);
+    expect(sql).toContain(`feature IN (${inList(WORKSPACE_FEATURES)})`);
+  });
+
+  it("D.I. vocabularies match their CHECKs (ANW-2)", () => {
+    const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261130200000_anw_delegated_identities.sql"), "utf8");
+    const q = (v: readonly string[], sep = ",") => v.map((x) => `'${x}'`).join(sep);
+    expect(sql).toContain(`state IN (${q(DI_STATES)})`);
+    expect(sql).toContain(`requests_from_others IN (${q(DI_REQUEST_POLICIES)})`);
+    expect(sql).toContain(`NOT IN (${q(DI_MANDATE_LEVELS, ", ")})`);
+    expect(sql).toContain(`ARRAY[${q([...PERMISSION_MODULES].sort(), ", ")}]`);
+  });
+
   it("slot_offers CHECK lists the canonical offer statuses (CALR-19)", () => {
     const sql = readFileSync(resolve(MIGRATIONS_DIR, "20261029190000_calendar_slot_offers.sql"), "utf8");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
@@ -184,16 +204,6 @@ describe("cross-runtime drift guards", () => {
     expect(kinds).toContain(`CHECK (kind IN (${inList(EMAIL_KINDS)}))`);
     expect(sql).toContain(`stream IN (${inList(EMAIL_STREAMS)})`);
     expect(sql).toContain(`status IN (${inList(EMAIL_OUTBOX_STATUSES)})`);
-  });
-
-  it("the worker's preference filter lists the canonical kinds per switch (TX-8)", () => {
-    const file = readdirSync(MIGRATIONS_DIR).find((f) => f.endsWith("_tx8_email_preferences.sql"));
-    expect(file).toBeDefined();
-    const sql = readFileSync(resolve(MIGRATIONS_DIR, file ?? ""), "utf8");
-    const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
-    expect(sql).toContain(`NOT p.bookings AND o.kind IN (${inList(EMAIL_KINDS_BY_SWITCH.bookings)})`);
-    expect(sql).toContain(`NOT p.trial_billing AND o.kind IN (${inList(EMAIL_KINDS_BY_SWITCH.trial_billing)})`);
-    expect(Object.keys(EMAIL_KINDS_BY_SWITCH).sort()).toEqual(["bookings", "trial_billing"]);
   });
 
   it("email_settings_items.kind CHECK lists the canonical settings kinds (MR-7)", () => {

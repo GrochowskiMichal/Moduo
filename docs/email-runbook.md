@@ -303,7 +303,7 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
 
 All agent steps, each needing Maciej's OK in the session, on a release train (AGENTS.md). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
 
-1. **Migration** `20261129190000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
+1. **Migration** `20261208100000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
    ```sql
    select to_regclass('public.email_preferences') is not null,
           has_function_privilege('anon', 'public.email_prefs()', 'EXECUTE'),

@@ -154,7 +154,7 @@ export function ComposerLineView({
               <button
                 type="button"
                 onClick={onReplyPrivately}
-                className="rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="rounded-sm font-medium text-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {COMPOSER_LINE_COPY.replyPrivately}
               </button>

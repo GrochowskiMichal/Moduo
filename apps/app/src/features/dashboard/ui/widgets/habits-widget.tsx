@@ -73,7 +73,7 @@ function HabitRowView({
       ) : null}
 
       {streak > 0 ? (
-        <span className="shrink-0 text-2xs tabular-nums text-muted-foreground/80">{streak}d</span>
+        <span className="shrink-0 text-2xs tabular-nums text-subtle-foreground">{streak}d</span>
       ) : null}
 
       <button

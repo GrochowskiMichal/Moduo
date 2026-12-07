@@ -307,9 +307,14 @@ export const webWorkspace: WorkspaceRuntime = {
         .eq("workspace_id", workspaceId)
         .is("revoked_at", null)
         .order("created_at", { ascending: false });
-    let { data, error } = await list(
-      `${columns}, expires_at, include_private_chat, oauth_client_id, oauth_client_domain, oauth_client_scheme`,
-    );
+    const full = `${columns}, expires_at, include_private_chat, oauth_client_id, oauth_client_domain, oauth_client_scheme`;
+    // ANW-3's di_id first: without it every key reads as acting as its creator.
+    // Only a backend without the column (42703) reads on without it; a
+    // permission error (42501) on di_id fails loudly, since dropping the column
+    // would show bound keys as acting as their person.
+    let { data, error } = await list(`${full}, di_id`);
+    if (error?.code === "42501") throw new DbError(error);
+    if (error?.code === "42703") ({ data, error } = await list(full));
     // 42703 = a newer column isn't on this backend yet (expires_at:
     // 20261009210000; include_private_chat: CV-21's 20261017123000;
     // oauth_client_id/_domain: MCPO-3's 20261023120000; oauth_client_scheme:
@@ -339,15 +344,19 @@ export const webWorkspace: WorkspaceRuntime = {
       oauthClientId: row.oauth_client_id ?? null,
       oauthClientDomain: row.oauth_client_domain ?? null,
       oauthClientScheme: row.oauth_client_scheme ?? null,
+      diId: typeof row.di_id === "string" ? row.di_id : null,
     }));
   },
-  async createApiKey({ workspaceId, name, scopes, expiresInDays }) {
+  async createApiKey({ workspaceId, name, scopes, expiresInDays, diId }) {
     const data = await runRpc(
       supabaseClient.rpc("workspace_api_keys_create", {
         p_workspace_id: workspaceId,
         p_name: name,
         p_scopes: scopes,
         ...(expiresInDays != null ? { p_expires_in_days: expiresInDays } : {}),
+        // ANW-3: sent only when bound, so an unbound create matches a database
+        // without the argument (PostgREST matches the exact argument set).
+        ...(diId ? { p_di_id: diId } : {}),
       }),
     );
     const row = Array.isArray(data) ? data[0] : data;
@@ -366,6 +375,8 @@ export const webWorkspace: WorkspaceRuntime = {
       oauthClientId: null,
       oauthClientDomain: null,
       oauthClientScheme: null,
+      // The create's row doesn't carry the binding: it is what was asked for.
+      diId: diId ?? null,
       secret: row.secret,
     };
   },
@@ -511,6 +522,7 @@ export const webWorkspace: WorkspaceRuntime = {
     expiresInDays,
     includePrivateChat,
     replaceIds,
+    diId,
   }) {
     const data = await runRpc(
       supabaseClient.rpc("workspace_api_keys_connect_oauth", {
@@ -522,6 +534,8 @@ export const webWorkspace: WorkspaceRuntime = {
         // Sent only when there is something to replace, so approving keeps
         // working against a database without the argument yet.
         ...(replaceIds && replaceIds.length > 0 ? { p_replace_ids: replaceIds } : {}),
+        // ANW-3: the same for the D.I. binding, sent only when bound.
+        ...(diId ? { p_di_id: diId } : {}),
       }),
     );
     const row = Array.isArray(data) ? data[0] : data;

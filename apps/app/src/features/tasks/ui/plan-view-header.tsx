@@ -91,7 +91,7 @@ export function PlanViewHeader({
                   <button
                     type="button"
                     onClick={project.onOpenDetails}
-                    className="block max-w-full truncate rounded-md px-1 text-left outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="block max-w-full truncate rounded-md px-1 text-left outline-none transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {title}
                   </button>
@@ -171,7 +171,7 @@ export function SortedOrderLine({
       <button
         type="button"
         onClick={onManualOrder}
-        className="rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="rounded-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {BACK_TO_MANUAL_ORDER}
       </button>

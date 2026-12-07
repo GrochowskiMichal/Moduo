@@ -3,11 +3,11 @@ import { useState } from "react";
 
 import { BugReportDialog } from "./bug-report-dialog";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
-import { HelpMenu } from "./help-menu";
+import { HelpSubmenu, ReportBugButton } from "./help-menu";
 
-const meta: Meta<typeof HelpMenu> = {
+const meta: Meta<typeof HelpSubmenu> = {
   title: "Components/app/help-menu",
-  component: HelpMenu,
+  component: HelpSubmenu,
   tags: ["autodocs"],
 };
 
@@ -15,15 +15,31 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * The top bar's Help button. Its menu: Docs · Keyboard shortcuts (?) ·
- * What's in Tasks (with Tasks access, TV-U17) · Contact support · Report a
- * bug. The shortcuts dialog is mounted beside it, as in the app chrome.
+ * Help, as your menu's row (LC-3). Its submenu opens to the left: Docs,
+ * Keyboard shortcuts (?), What's in Tasks (with Tasks access, TV-U17),
+ * Contact support. The shortcuts dialog is mounted beside it, as in the app
+ * chrome. In the app the row sits in your menu, above Settings.
  */
-export const Default: Story = {
+export const HelpRow: Story = {
   render: () => (
     <div className="flex justify-end p-4">
-      <HelpMenu onWhatsInTasks={() => undefined} />
+      <div className="flex w-80 flex-col rounded-md border border-border bg-popover p-1">
+        <HelpSubmenu
+          className="flex h-(--ctrl-h) w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground outline-none hover:bg-state-hover aria-expanded:bg-state-hover"
+          onWhatsInTasks={() => undefined}
+          onDone={(after) => after?.()}
+        />
+      </div>
       <GlobalShortcutsDialog />
+    </div>
+  ),
+};
+
+/** The top bar's Report a bug: opens the form directly. */
+export const ReportBug: Story = {
+  render: () => (
+    <div className="flex justify-end p-4">
+      <ReportBugButton />
     </div>
   ),
 };

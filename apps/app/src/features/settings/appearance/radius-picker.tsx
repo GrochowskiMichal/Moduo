@@ -36,7 +36,7 @@ export function RadiusPicker({ value, onChange }: Props) {
               className={
                 checked
                   ? "flex cursor-pointer flex-col items-center gap-3 rounded-md border border-foreground/30 bg-accent px-3 py-3 transition-colors duration-(--motion-fade) ease-(--ease-out)"
-                  : "flex cursor-pointer flex-col items-center gap-3 rounded-md border border-border bg-card px-3 py-3 transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-accent/60"
+                  : "flex cursor-pointer flex-col items-center gap-3 rounded-md border border-border bg-card px-3 py-3 transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover"
               }
             >
               <span aria-hidden className="h-9 w-12 rounded-md border border-border bg-muted" />

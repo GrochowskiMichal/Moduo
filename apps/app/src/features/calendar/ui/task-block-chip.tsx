@@ -157,7 +157,7 @@ function TriageButton({ label, onClick }: { label: string; onClick?: () => void 
         e.stopPropagation();
         onClick?.();
       }}
-      className="rounded-sm transition-colors duration-(--motion-fast) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="rounded-sm transition-colors duration-(--motion-fast) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {label}
     </button>

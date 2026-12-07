@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from "sonner";
 
 import { useUploadQueueBoot } from "@/features/attachments/hooks/use-attachments";
+import { useFlags, useFlagsSync } from "@/hooks/use-flag";
 
 import { ensureProfileAvatar } from "../../features/branding/profile-avatar";
 import { useChatTab } from "../../features/chat/shell/chat-tab";
@@ -33,7 +34,7 @@ import {
 import { PROFILE_UPDATED_EVENT } from "../../features/profile/profile-storage";
 import { dispatchOpenSettings, isSettingsSectionId } from "../../features/settings/settings-events";
 import { SettingsModal } from "../../features/settings/settings-modal";
-import { SoundspaceNowPlayingChip } from "../../features/soundspace/ui/now-playing-chip";
+import { SoundspaceLifetime } from "../../features/soundspace/ui/soundspace-lifetime";
 import { ReferencesProvider } from "../../features/spine/references/provider";
 import { requestTasksWelcome } from "../../features/tasks/welcome-request";
 import { UpdateOnLaunch } from "../../features/updater/update-on-launch";
@@ -57,7 +58,6 @@ import {
 } from "../../lib/shortcuts";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
-import { NotificationCenter } from "../notification-center";
 import { TrialBanner } from "../trial-banner";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -69,17 +69,13 @@ import { visibleModuleNavItems } from "./app-chrome-constants";
 import type { ModuleNavItem } from "./app-chrome-types";
 import { CaptureShell } from "./capture-shell";
 import { dispatchCreateNew } from "./create-events";
-import { FocusSessionChip } from "./focus-session-chip";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { GlobalCommandPalette } from "./global-command-palette";
 import { GlobalShortcutsDialog } from "./global-shortcuts-dialog";
-import { HelpMenu } from "./help-menu";
+import { LiveCapsules } from "./live-capsules";
 import { MinBuildBanner } from "./min-build-banner";
-import { NoticeDeliveries } from "./notice-deliveries";
 import { SkipLink } from "./skip-link";
-import { StatusMenu } from "./status-menu";
-import { TasksSyncStatus } from "./sync-status";
-import { TimeRegionPrompt } from "./time-region-prompt";
+import { TopBarRight } from "./top-bar-right";
 import { useUnknownRouteRedirect } from "./use-unknown-route-redirect";
 
 type ModuleTabProps = {
@@ -104,7 +100,7 @@ function ModuleTab({ item, active, index, onClick, badgeCount = 0 }: ModuleTabPr
         aria-current={active ? "page" : undefined}
         aria-label={ariaLabel}
         onClick={onClick}
-        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
+        className={`flex h-8 flex-row items-center gap-2 rounded-md px-3 transition-colors duration-(--motion-fade) ease-(--ease-out) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-state-active text-foreground" : "bg-transparent text-muted-foreground hover:bg-state-hover hover:text-foreground"}`}
       >
         <span className="relative flex">
           <Icon name={item.iconName} size={14} />
@@ -141,6 +137,8 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   useUploadQueueBoot(userId ?? null, runtime);
   const { loading, modulePermissions, selectedWorkspaceId, workspaces, selectWorkspace, members } =
     useWorkspace();
+  // SF-7: flag values for this person and workspace (lib/flags.ts).
+  useFlagsSync(userId ?? null, selectedWorkspaceId ?? null);
   // What a deep link to another workspace needs, without re-adding the listener.
   const workspaceNav = useRef({ selectedWorkspaceId, workspaces, selectWorkspace });
   useLayoutEffect(() => {
@@ -327,16 +325,17 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
   }, [navigate, runtime]);
 
   const chatTabShows = chatBadge.shows;
+  const flags = useFlags();
   const modulesNavItems = useMemo(
     () =>
-      visibleModuleNavItems(modulePermissions).filter(
+      visibleModuleNavItems(modulePermissions, flags.on).filter(
         (tab) => tab.module !== "chat" || chatTabShows,
       ),
-    [modulePermissions, chatTabShows],
+    [modulePermissions, flags.on, chatTabShows],
   );
 
   const navHrefs = useMemo(() => modulesNavItems.map((tab) => tab.href), [modulesNavItems]);
-  useUnknownRouteRedirect(navHrefs);
+  useUnknownRouteRedirect(navHrefs, flags.ready);
 
   // ⌘1..⌘6 navigate to the Nth visible module tab. Fixed useShortcut calls
   // keep hook order stable across renders; handlers no-op when the index
@@ -560,8 +559,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             })}
           </div>
 
-          {/* A container, so the Focus timer can shorten itself when this side is narrow. */}
-          <div className="@container flex flex-row items-center justify-end gap-1">
+          <div className="flex flex-row items-center justify-end gap-1">
             {/* DF-21f — web-only email follow-up-due sweep (renders nothing). */}
             <EmailDueWebSweep />
             {/* MR-8 — the desktop mail engine, app-wide (renders nothing). */}
@@ -569,17 +567,21 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             <UpdateOnLaunch />
             {/* "Updated to X · See what's new" once, and the What's new dialog (REL-4). */}
             <WhatsNewOnLaunch />
-            {/* The shared Tasks store for this workspace, held all session, and its
-                quiet sync state: Offline / "2 waiting to sync" (TV-D11a). */}
-            <TasksSyncStatus />
             {/* The run rules + claims for the one time engine, app-wide (TV-F6;
                 renders nothing). */}
             <FocusRunFollower />
-            {/* Global, so top bar (call 96): the running Focus timer, then Help. */}
-            {/* A playing Soundspace (Home widget), pausable from any module. */}
-            <SoundspaceNowPlayingChip />
-            <FocusSessionChip />
-            <HelpMenu
+            {/* The sync status, the Focus timer and a playing Soundspace are Live
+                capsules in the bottom bar's centre now (LC-1); the sound still stops
+                when the shell goes away (renders nothing). */}
+            <SoundspaceLifetime />
+            {/* New, Search, Report a bug, the bell, you; Help is in your menu (LC-3). */}
+            <TopBarRight
+              chat={chatBadge}
+              userId={userId ?? null}
+              workspaceId={selectedWorkspaceId ?? null}
+              avatarDataUrl={avatarDataUrl}
+              profileInitial={derivedInitial}
+              onOpenSettings={() => dispatchOpenSettings()}
               onWhatsInTasks={
                 modulePermissions.tasks === "none"
                   ? undefined
@@ -589,18 +591,6 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
                       if (pathname !== "/tasks") void navigate({ to: "/tasks" });
                     }
               }
-            />
-            <NotificationCenter />
-            <NoticeDeliveries chat={chatBadge} />
-            {/* Asks once when this device is in another time zone (TV-D14). */}
-            <TimeRegionPrompt />
-            {/* Your status and saved ones, Do not disturb, then Settings (CV-17, §15). */}
-            <StatusMenu
-              userId={userId ?? null}
-              workspaceId={selectedWorkspaceId ?? null}
-              avatarDataUrl={avatarDataUrl}
-              profileInitial={derivedInitial}
-              onOpenSettings={() => dispatchOpenSettings()}
             />
           </div>
         </nav>
@@ -628,7 +618,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : (
               <Tooltip>
                 <TooltipTrigger
-                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={toggleLeftPanel}
                   aria-label={currentPanels.left ? "Collapse left panel" : "Expand left panel"}
                 >
@@ -640,7 +630,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
               </Tooltip>
             )}
           </div>
-          <GlobalBottomBar />
+          <GlobalBottomBar live={(compact) => <LiveCapsules compact={compact} />} />
           <div className="flex flex-1 flex-row items-center justify-end">
             {isHomeRoute ? (
               // Home has no side panels — this slot (where the right panel toggle
@@ -672,7 +662,7 @@ export function AppChrome({ profileInitial }: { profileInitial: string }) {
             ) : !isSettingsRoute ? (
               <Tooltip>
                 <TooltipTrigger
-                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="flex h-8 w-8 items-center justify-center rounded-md bg-transparent text-muted-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={toggleRightPanel}
                   aria-label={currentPanels.right ? "Collapse right panel" : "Expand right panel"}
                 >

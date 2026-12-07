@@ -7,11 +7,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use moduo_ui::gpui::Entity;
 use moduo_ui::gpui::{
     self, actions, div, prelude::*, App, Context, ElementId, EventEmitter, FocusHandle, KeyBinding,
     Menu, MenuItem as OsMenuItem, OsAction, SharedString, Window,
 };
+use moduo_ui::gpui::{AnyView, Entity};
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{dropdown, edit, initials_of, MenuItem, MenuModel};
 use moduo_ui::space::sp;
@@ -85,6 +85,8 @@ pub struct Chrome {
     switcher: Rc<Cell<bool>>,
     focus: FocusHandle,
     shell: Option<(Module, Entity<crate::panels::PanelsShell>)>,
+    /// The Tasks module's frame, held while the chrome is (its store runs for the session).
+    tasks: Option<Entity<crate::tasks_frame::TasksFrame>>,
 }
 
 impl EventEmitter<ChromeEvent> for Chrome {}
@@ -130,6 +132,7 @@ impl Chrome {
             switcher: Rc::new(Cell::new(false)),
             focus,
             shell: None,
+            tasks: None,
         };
         chrome.active = chrome.visible().first().map(|r| r.module);
         chrome
@@ -174,6 +177,22 @@ impl Chrome {
             let _ = store.select(&self.person.id, &ws.id);
         }
         self.state.selected = Some(ws.clone());
+        if ws.access(Module::Tasks) == crate::workspaces::Access::None {
+            // No Tasks here: no store opens for it; the frame is made again if access returns.
+            self.tasks = None;
+            if matches!(self.shell, Some((Module::Tasks, _))) {
+                self.shell = None;
+            }
+        } else if let Some(frame) = &self.tasks {
+            let id = ws.id.clone();
+            let can_edit = can_edit_tasks(&ws, cx);
+            let key = self.task_key(&id);
+            frame.update(cx, |f, cx| {
+                f.open_workspace(&id, cx);
+                f.opener_mut().set_task_key(&id, key);
+                f.set_can_edit(can_edit, cx);
+            });
+        }
         if !self.visible().iter().any(|r| Some(r.module) == self.active) {
             self.active = self.visible().first().map(|r| r.module);
         }
@@ -195,9 +214,61 @@ impl Chrome {
         }
         let layouts = cx.try_global::<crate::panels::SharedLayouts>()?.0.clone();
         let key = MODULES.iter().find(|r| r.module == module)?.panels;
-        let shell = cx.new(|cx| crate::panels::PanelsShell::new(key, layouts, window, cx));
+        let panes = (module == Module::Tasks).then(|| self.tasks_panes(cx));
+        let right = panes
+            .as_ref()
+            .and(self.tasks.as_ref())
+            .map(|f| crate::tasks_places::detail_host(f, cx));
+        let shell = cx.new(|cx| {
+            let shell = crate::panels::PanelsShell::new(key, layouts, window, cx);
+            let shell = match panes {
+                Some((left, center)) => shell.with_panes(left, center),
+                None => shell,
+            };
+            match right {
+                Some(r) => shell.with_right(r),
+                None => shell,
+            }
+        });
         self.shell = Some((module, shell.clone()));
         Some(shell)
+    }
+
+    /// The Tasks rail and centre, over one frame made once.
+    fn tasks_panes(&mut self, cx: &mut Context<Self>) -> (AnyView, AnyView) {
+        let frame = match &self.tasks {
+            Some(f) => f.clone(),
+            None => {
+                let (user, ws) = (self.person.id.clone(), self.workspace().id.clone());
+                let can_edit = can_edit_tasks(self.workspace(), cx);
+                let key = self.task_key(&ws);
+                let f = cx.new(|cx| {
+                    let mut f = crate::tasks_frame::TasksFrame::new(&user, &ws, cx);
+                    f.opener_mut().set_task_key(&ws, key);
+                    f.set_can_edit(can_edit, cx);
+                    f
+                });
+                self.tasks = Some(f.clone());
+                f
+            }
+        };
+        let f2 = frame.clone();
+        let left = cx.new(|cx| crate::tasks_frame::RailPane::new(frame, cx));
+        let center = cx.new(|cx| crate::tasks_frame::CenterPane::new(f2, cx));
+        (left.into(), center.into())
+    }
+
+    /// A workspace's task key as last read: the frame's links open a handle from it (NT-55).
+    fn task_key(&self, ws: &str) -> crate::workspaces::TaskKey {
+        self.store
+            .as_ref()
+            .map(|s| s.task_key(&self.person.id, ws))
+            .unwrap_or_default()
+    }
+
+    /// The Tasks frame, once the module has opened.
+    pub fn tasks_frame(&self) -> Option<&Entity<crate::tasks_frame::TasksFrame>> {
+        self.tasks.as_ref()
     }
 
     fn switcher(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -370,6 +441,20 @@ impl Chrome {
 impl Render for Chrome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let shell = self.shell_for_active(window, cx);
+        // No permission to any module (`permissions.tasks = none`): no tab, and say so.
+        let unavailable = self.visible().is_empty().then(|| {
+            moduo_ui::findable(
+                div()
+                    .id("tasks-unavailable")
+                    .aria_label("Tasks unavailable"),
+            )
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(theme::color(cx, Token::MutedForeground))
+            .child("Tasks unavailable")
+        });
         let tabs: Vec<_> = self
             .visible()
             .into_iter()
@@ -434,7 +519,13 @@ impl Render for Chrome {
             .on_action(cx.listener(|c, _: &hotkeys::Module6, _, cx| c.open_nth(5, cx)))
             .on_action(cx.listener(|c, _: &hotkeys::Module7, _, cx| c.open_nth(6, cx)))
             .child(bar)
-            .child(div().flex_1().min_h_0().children(shell))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .children(shell)
+                    .children(unavailable),
+            )
     }
 }
 
@@ -511,3 +602,16 @@ pub fn window_actions<E: InteractiveElement>(el: E) -> E {
 
 #[allow(unused)]
 fn _assert_gpui(_: gpui::Pixels) {}
+
+/// Edit rights to Tasks in a workspace (a viewer sees the List's write controls disabled), and
+/// none in a build the server holds read-only (`min_build`).
+fn can_edit_tasks(ws: &crate::workspaces::Workspace, cx: &App) -> bool {
+    let read_only = cx
+        .try_global::<crate::tasks_frame::TasksConnection>()
+        .is_some_and(|c| c.client.read_only());
+    !read_only
+        && matches!(
+            ws.access(Module::Tasks),
+            crate::workspaces::Access::Edit | crate::workspaces::Access::Admin
+        )
+}
