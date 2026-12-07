@@ -537,10 +537,9 @@ fn row(
         .px(sp(2.))
         .py(sp(1.5))
         // `py-1.5` round one `text-sm` line, its edges where Chromium paints them (`row_heights`).
-        // An item with a lead too (its 16 px icon is shorter than the line); a taller lead still
-        // grows it.
-        .min_h(height)
-        .when(item.lead.is_none(), |el| el.h(height))
+        // A lead too: GPUI sets the line a whole 19 px, which would grow the item past it; a lead
+        // taller than the line (an avatar) stays centred over the padding.
+        .h(height)
         .when(checkable && !select, |el| el.pl(sp(8.)))
         .when(checkable && select, |el| el.pr(sp(8.)))
         .rounded(theme::px(cx, Token::RadiusSm))

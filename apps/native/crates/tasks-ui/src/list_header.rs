@@ -182,7 +182,7 @@ impl TaskList {
             .fill_when_open()
             // New's word is laid out a whole pixel wide (GPUI rounds a text box up): the web's
             // Display ends that much further right.
-            .anchor_nudge({
+            .anchor_nudge(|window, cx| {
                 let w = text::line_width(
                     window,
                     Family::Display,

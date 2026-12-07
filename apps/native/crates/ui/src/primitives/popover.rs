@@ -66,7 +66,7 @@ pub struct Popover {
     /// The trigger sits on the active fill while open (`data-[state=open]:bg-state-active`).
     fill_open: bool,
     /// How far the trigger's exact (unsnapped) edge sits right of its laid-out one.
-    nudge: Option<Pixels>,
+    nudge: Option<Rc<dyn Fn(&mut Window, &mut App) -> Pixels>>,
     on_open: Option<OnOpen>,
     width: Option<Pixels>,
     surface_id: Option<SharedString>,
@@ -145,8 +145,11 @@ impl Popover {
     /// from the unsnapped layout (a header word's 69.53 px, which GPUI lays out at 70) and rounds
     /// it to a device pixel (floating-ui's `roundByDPR`); GPUI's `anchored` rounds to a whole
     /// logical pixel. With a nudge the surface takes the web's half pixel.
-    pub fn anchor_nudge(mut self, nudge: Pixels) -> Self {
-        self.nudge = Some(nudge);
+    pub fn anchor_nudge(
+        mut self,
+        nudge: impl Fn(&mut Window, &mut App) -> Pixels + 'static,
+    ) -> Self {
+        self.nudge = Some(Rc::new(nudge));
         self
     }
 
@@ -322,6 +325,7 @@ impl RenderOnce for Popover {
         .shadow(style::shadow(cx, Token::ShadowMd));
         let surface = match self.nudge {
             Some(nudge) => {
+                let nudge = nudge(window, cx);
                 let w = self
                     .width
                     .unwrap_or_else(|| state.read(cx).surface.size.width);
