@@ -647,6 +647,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
 
   const showCount = count > COUNT_FROM;
   const message = mode === "message";
+  const canSend = !empty || (message && hasFiles);
 
   return (
     <ReferenceViewOverrideProvider value={drawPerson}>
@@ -730,7 +731,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
                   />
                 }
                 placeholder={
-                  <div className="pointer-events-none absolute top-1 left-1 truncate px-1 py-0 text-md leading-normal text-muted-foreground select-none">
+                  // At the caret (the text's own `px-1`), and cut short before the tools.
+                  <div className="pointer-events-none absolute inset-x-0 top-1 truncate px-1 py-0 text-md leading-normal text-muted-foreground select-none">
                     {placeholder}
                   </div>
                 }
@@ -786,9 +788,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
               label={mode === "edit" ? "Save" : "Send"}
               keys="⏎"
               onClick={send}
+              // Lit when ⏎ would send: words, or files that go on their own (CV-9).
+              data-ready={canSend ? "" : undefined}
               className={cn(
                 "order-6",
-                !empty &&
+                canSend &&
                   "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
               )}
             >
