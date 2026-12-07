@@ -100,7 +100,50 @@ export type EmailStepProps = {
   announcement: string;
   /** A broken setup (no Supabase project), under the button. */
   footer?: React.ReactNode;
+  /** I1 (AO-7): the invite's card, its heading and the note under the button. */
+  invite?: InviteCard;
 };
+
+/** The sign-in card as an invite's (I1, I2): the workspace above, the invite's words on it. */
+export type InviteCard = {
+  /** The workspace's context card; null when the invite couldn't be read. */
+  context: React.ReactNode;
+  title: string;
+  description: string;
+  /** "The invite was sent to this address.", under the button while the field holds it. */
+  note: string | null;
+  /** The invited address, filled in; empty when the invite couldn't be read. */
+  email: string;
+};
+
+/** S3, S4: a notice in a context card above the sign-in card; nothing without one. */
+function noticeCard(notice: AuthNotice | null | undefined): React.ReactNode {
+  if (!notice) return null;
+  const said = noticeCopy(notice);
+  return (
+    <ContextCard
+      role="status"
+      data-notice={notice}
+      tile={NOTICE_TILE[notice]}
+      title={said.title}
+      description={said.description}
+    />
+  );
+}
+
+function sameAddress(typed: string, invited: string): boolean {
+  return !!invited && typed.trim().toLowerCase() === invited.trim().toLowerCase();
+}
+
+/** I1's "The invite was sent to this address.", under the button while the field holds it. */
+function InviteNote({ invite, typed }: { invite: InviteCard | undefined; typed: string }) {
+  const note = invite && sameAddress(typed, invite.email) ? invite.note : null;
+  return note ? (
+    <AuthCardFooter className="mt-6">
+      <p data-slot="invite-note">{note}</p>
+    </AuthCardFooter>
+  ) : null;
+}
 
 /** S1, S2, S7, S8: one email field and Continue, with notices above the card (S3, S4). */
 export function EmailStep({
@@ -117,26 +160,15 @@ export function EmailStep({
   sending,
   announcement,
   footer,
+  invite,
 }: EmailStepProps) {
   const line =
     emailError ?? (limited ? SIGN_IN_COPY.tooMany : sendFailed ? SIGN_IN_COPY.sendFailed : null);
-  const said = notice ? noticeCopy(notice) : null;
+  const heading = invite ?? SIGN_IN_COPY;
   return (
-    <AuthStack
-      context={
-        notice && said ? (
-          <ContextCard
-            role="status"
-            data-notice={notice}
-            tile={NOTICE_TILE[notice]}
-            title={said.title}
-            description={said.description}
-          />
-        ) : null
-      }
-    >
+    <AuthStack context={invite ? invite.context : noticeCard(notice)}>
       <AuthCard>
-        <AuthCardHeader title={SIGN_IN_COPY.title} description={SIGN_IN_COPY.description} />
+        <AuthCardHeader title={heading.title} description={heading.description} />
         <form
           noValidate
           className="flex flex-col"
@@ -183,6 +215,7 @@ export function EmailStep({
             </Button>
             {footer}
           </AuthCardBody>
+          <InviteNote invite={invite} typed={email} />
           <p className="sr-only" aria-live="polite">
             {announcement}
           </p>

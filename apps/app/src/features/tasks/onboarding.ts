@@ -1,5 +1,6 @@
 // Onboarding and Tasks' welcome (TV-U17, tasks-v3 §16, REPLAN 34): the pure
-// rules. One role question per person ("What will you run in Moduo?") sets
+// rules. One role question per person ("What will you run in Moduo?", asked
+// in onboarding's O3 since AO-5, auth-onboarding call 12a) sets
 // defaults only (where Tasks opens, the row preset, a starter template, and
 // the saved views TV-U8 seeds); it never turns a feature on or off. Tasks'
 // welcome shows once per person, never per device, and anyone can reopen it
@@ -15,10 +16,8 @@ export type FirstView =
   { kind: "scope"; scope: "inbox" | "upcoming" | "all" } | { kind: "project-board" };
 
 export type RoleDefaults = {
-  /** The choice as the question shows it. */
-  label: string;
-  /** What it covers, in a few words. */
-  hint: string;
+  // The answer's words are onboarding's (O3, worded by who it's for):
+  // ROLE_TILES in features/onboarding/copy.ts.
   firstView: FirstView;
   /** Display → Rows for every view that doesn't remember its own (REPLAN 61). */
   rows: RowPreset;
@@ -34,55 +33,45 @@ export type RoleDefaults = {
  * · Seeded saved views · Starter template, column by column. "Client
  * projects" opens on All, which lists every project's tasks project by
  * project; a project's Board falls back to All while there's no project.
+ * `personal` (AO-5, call 28a) is the agent's choice: the Inbox, Standard
+ * rows, no starter, Today's view (views.ts).
  */
 export const ROLE_DEFAULTS: Record<TasksRole, RoleDefaults> = {
-  student: {
-    label: "School or study",
-    hint: "Courses, assignments, exams",
-    firstView: { kind: "scope", scope: "upcoming" },
-    rows: "standard",
-    duePerWeek: true,
-    starter: null,
-  },
-  developer: {
-    label: "Software",
-    hint: "Issues, bugs, releases",
-    firstView: { kind: "scope", scope: "inbox" },
-    rows: "detailed",
-    duePerWeek: false,
-    starter: null,
-  },
-  pm: {
-    label: "Projects for a team",
-    hint: "Plans, milestones, who does what",
-    firstView: { kind: "project-board" },
-    rows: "standard",
-    duePerWeek: false,
-    starter: "kickoff",
-  },
-  founder: {
-    label: "A company or its operations",
-    hint: "Everything that keeps it running",
-    firstView: { kind: "scope", scope: "inbox" },
-    rows: "standard",
-    duePerWeek: false,
-    starter: "monthly_close",
-  },
   client_work: {
-    label: "Client work",
-    hint: "Clients, deliverables, time",
     firstView: { kind: "scope", scope: "all" },
     rows: "standard",
     duePerWeek: false,
     starter: "client_onboarding",
   },
+  founder: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "standard",
+    duePerWeek: false,
+    starter: "monthly_close",
+  },
+  developer: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "detailed",
+    duePerWeek: false,
+    starter: null,
+  },
   creator: {
-    label: "Content",
-    hint: "Ideas, episodes, publishing",
     firstView: { kind: "project-board" },
     rows: "standard",
     duePerWeek: false,
     starter: "episode",
+  },
+  student: {
+    firstView: { kind: "scope", scope: "upcoming" },
+    rows: "standard",
+    duePerWeek: true,
+    starter: null,
+  },
+  personal: {
+    firstView: { kind: "scope", scope: "inbox" },
+    rows: "standard",
+    duePerWeek: false,
+    starter: null,
   },
 };
 

@@ -796,6 +796,23 @@ export const INVITE_STATUSES = ["pending", "accepted", "revoked", "expired"] as 
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
 export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
+/**
+ * What the invite preview read answers (AO-S2, workspace_invite_preview in
+ * 20261201120200_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * `not_found` says nothing about the token. Not stored, so no CHECK; the
+ * drift gate holds the function's literals to this list.
+ */
+export const INVITE_PREVIEW_STATES = [
+  "valid",
+  "expired",
+  "used",
+  "other_address",
+  "not_found",
+  "rate_limited",
+] as const;
+export type InvitePreviewState = (typeof INVITE_PREVIEW_STATES)[number];
+export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
+
 // ---------------------------------------------------------------------------
 // Waitlist — public.waitlist.source / .status (status CHECK in
 // 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
@@ -827,6 +844,64 @@ export const waitlistRowSourceSchema = z.enum(WAITLIST_ROW_SOURCES);
 export const WAITLIST_STATUSES = ["pending", "confirmed", "cancelled", "invited"] as const;
 export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
 export const waitlistStatusSchema = z.enum(WAITLIST_STATUSES);
+
+// ---------------------------------------------------------------------------
+// Trial per answer (AO-S1, specs/auth-onboarding.md; REPLAN calls 25a, 33a).
+// None of these is stored in a column, so there is no CHECK to mirror:
+//   - MADE_FOR_ANSWERS is onboarding's "Who's it for" answer. The app keeps it
+//     in synced preferences (tasks_onboarding.madeFor, AO-5) and sends it to
+//     `start-trial`, which reads it only to pick the trial's plan.
+//   - PLAN_STATES is what `billing_plan_state()` and `start-trial` answer. The
+//     SQL lists the same values (drift-gates.test.ts checks the migration).
+// ---------------------------------------------------------------------------
+
+/** "Who's it for": just me, two of us, a team. */
+export const MADE_FOR_ANSWERS = ["solo", "duo", "team"] as const;
+export type MadeFor = (typeof MADE_FOR_ANSWERS)[number];
+export const madeForSchema = z.enum(MADE_FOR_ANSWERS);
+export function isMadeFor(value: unknown): value is MadeFor {
+  return typeof value === "string" && (MADE_FOR_ANSWERS as readonly string[]).includes(value);
+}
+/** Lax read: an answer this build doesn't know reads as no answer (null). */
+export function normalizeMadeFor(input: unknown): MadeFor | null {
+  return isMadeFor(input) ? input : null;
+}
+
+/** The plan a no-card trial starts on, per answer (call 25a). */
+export const TRIAL_PLAN_FOR: Readonly<Record<MadeFor, "pro" | "duo" | "team">> = {
+  solo: "pro",
+  duo: "duo",
+  team: "team",
+};
+
+/**
+ * A Team trial starts at 3 seats and gains one per invite, up to 10 (call 33a).
+ * The SQL seat cap (`workspace_seat_cap`) and seat count (`billing_plan_state`)
+ * use the same numbers.
+ */
+export const TEAM_TRIAL_SEATS = { start: 3, max: 10 } as const;
+
+/**
+ * Where a person stands for onboarding's last line (call 15a):
+ *   trial_available — never had a subscription; finishing onboarding starts one.
+ *   trialing        — on a trial now (the plan says which).
+ *   trial_used      — had a trial or plan before and has none now: Free.
+ *   paying          — a paid plan, including past due during retries.
+ *   founder         — the founders' plan; no line.
+ */
+export const PLAN_STATES = ["trial_available", "trialing", "trial_used", "paying", "founder"] as const;
+export type PlanState = (typeof PLAN_STATES)[number];
+export const planStateSchema = z.enum(PLAN_STATES);
+export function isPlanState(value: unknown): value is PlanState {
+  return typeof value === "string" && (PLAN_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Why `start-trial` started nothing: a founder; no workspace of their own yet
+ * (a joiner, call 26a); or a trial or plan before (one trial per person, ever).
+ */
+export const START_TRIAL_SKIP_REASONS = ["founder", "no_workspace", "already_had_subscription"] as const;
+export type StartTrialSkipReason = (typeof START_TRIAL_SKIP_REASONS)[number];
 
 // ---------------------------------------------------------------------------
 // Transactional email — every kind of email Moduo sends (specs/transactional-
@@ -1867,20 +1942,23 @@ export function normalizeStarterTemplate(input: unknown): StarterTemplate | null
 }
 
 // ---------------------------------------------------------------------------
-// Onboarding roles (TV-U17, REPLAN §3) — the answers to "What will you run in
-// Moduo?". Kept only in the synced preferences JSON
+// Onboarding roles (TV-U17, REPLAN §3; AO-5, auth-onboarding calls 28a, 34a) —
+// the answers to "What will you run in Moduo?", asked in onboarding (O3).
+// Kept only in the synced preferences JSON
 // (user_preferences.tasks_onboarding.role), never in a column, so there is no
 // Postgres CHECK to mirror. A role sets defaults only (src/features/tasks/
-// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer.
+// onboarding.ts ROLE_DEFAULTS); an unknown one reads as no answer. "pm"
+// (Projects for a team) folded into the company answer: a stored "pm" reads
+// as "founder".
 // ---------------------------------------------------------------------------
 
 export const TASKS_ROLES = [
-  "student",
-  "developer",
-  "pm",
-  "founder",
   "client_work",
+  "founder",
+  "developer",
   "creator",
+  "student",
+  "personal",
 ] as const;
 export type TasksRole = (typeof TASKS_ROLES)[number];
 export const tasksRoleSchema = z.enum(TASKS_ROLES);
@@ -1890,8 +1968,9 @@ export function isTasksRole(value: unknown): value is TasksRole {
 export function parseTasksRole(input: unknown): SafeParseResult<TasksRole> {
   return parseOrError(tasksRoleSchema, input);
 }
-/** Lax read: a role this build doesn't know reads as no answer (null). */
+/** Lax read: a role this build doesn't know reads as no answer (null); "pm" reads as "founder". */
 export function normalizeTasksRole(input: unknown): TasksRole | null {
+  if (input === "pm") return "founder";
   return isTasksRole(input) ? input : null;
 }
 

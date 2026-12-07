@@ -160,7 +160,7 @@ One 440 px card. A step bar counts the steps: 4 for two or a team, 3 for just me
 - **AC4** — Too many codes shows S7: the reason under the field and a countdown in the off button, which reads Continue at zero. A send failure shows S8.
 - **AC5** — The code step shows six slots split 3–3 over one real field marked `one-time-code`. Paste (with spaces or dashes) and Safari's code suggestion fill all six. The 6th digit submits, and Enter does too.
 - **AC6** — C1–C6 copy and states as drawn: address with Change, "It works once, for 10 minutes.", resend countdown then link, Checking inline, wrong code clears, expired keeps the code dimmed with "Send a new code", new code names the address.
-- **AC7** — The mail button: on the web only for the five providers, opening a search for Moduo's newest email. In the Mac app, "Open [default mail app]" for every address.
+- **AC7** — The mail button: on the web only for the five providers; Gmail opens a search for Moduo's newest email in that address's account, and Outlook, iCloud Mail, Proton Mail and Yahoo Mail open their inbox (Maciej, 2026-12-01). In the Mac app, "Open [default mail app]" for every address, named by the app's file name ("Open Spark Desktop"; Maciej, 2026-12-01).
 - **AC8** — Signed out, an invite link shows I1 with the workspace and inviter in a context card, the invited address filled, and the code on the same card (I2). After the code: You, then What you'll run (team wording), then that workspace. No trial starts.
 - **AC9** — Signed in, an invite shows I3 with the role; a different address shows I4; expired or withdrawn shows I5; used shows I6.
 - **AC10** — O1 asks the name; the photo button opens the file picker, then O1b's crop, then O1c; Remove clears it; the photo uploads on Continue.
@@ -213,7 +213,8 @@ All are agent's choices unless noted; the product calls are Maciej's (REPLAN cal
 
 - **The card is a primitive, `components/auth/auth-card.tsx`** (`AuthCard`, `ContextCard`, `CardMedia`), built from the Dialog's tokens (`--radius-xl`, the spacing scale), not pixel values, so the sharp and round themes carry through. A new token `--inset-media` (6 px) goes in `tokens.css`. Rejected: styling each page (round 3's drift).
 - **The code field: add `input-otp` through shadcn's `InputOTP`** as `components/ui/code-input.tsx`. One real input with `autocomplete="one-time-code"`, `inputmode="numeric"`, `pattern="\d{6}"` and `maxlength=6`, drawn as slots. Rejected: hand-rolling it (paste, selection, autofill and IME edge cases are what the library exists for). It's MIT, small, and the pattern shadcn uses.
-- **The mail button:** the web picks by the address's domain from a fixed table. The Mac app adds a Tauri command, `default_mail_app`, that reads the `mailto:` handler's name and opens it (`.claude/rules/desktop-rust.md`). Rejected: `mailto:` on the web, which opens a blank message.
+- **The mail button:** the web picks by the address's domain from a fixed table. The Mac app adds a Tauri command, `default_mail_app`, that reads the `mailto:` handler's name and opens it (`.claude/rules/desktop-rust.md`). Rejected: `mailto:` on the web, which opens a blank message. Decided by Maciej, 2026-12-01: only Gmail has a documented search link, so the other four open their inbox; the Mac button uses the app's file name, as Finder and the Dock show it.
+- **A failed code check** (offline, Auth down; not drawn): the code stays in the slots, the line reads "We couldn't check your code. Try again in a minute.", and Enter retries (Maciej, 2026-12-01).
 - **Profile photo:** the crop runs in the browser and exports a 512 × 512 JPEG, uploaded with the existing `uploadProfileAvatar` (`features/branding/upload-image.ts:45`, bucket `avatars`, 4 MB cap holds after the crop). The picker accepts JPG, PNG, WebP, GIF and HEIC up to 10 MB before cropping; HEIC works where the webview decodes it (Safari and the Mac app). No server change. Rejected: uploading the original.
 - **Onboarding answers:** who it's for (`solo | duo | team`, new key `madeFor`) joins the role in the existing synced `tasks_onboarding` domain (`TasksOnboardingPrefs`, `apps/app/src/lib/preferences.ts:221`). `TASKS_ROLES` (`vocabularies.ts:1604`) gains `personal` and drops `pm`, with old `pm` normalized to `founder`. It's JSON only with no Postgres CHECK (its comment at `vocabularies.ts:1596`), so no migration. Tasks' welcome stops asking the role (call 12a) and reads it. The trial plan comes from the answer through `start-trial` (AO-S1).
 - **Waitlist from the app:** `waitlist-join` was built for the landing page (Origin allowlist at `supabase/functions/waitlist-join/index.ts:33`, honeypot and time-on-page). AO-2 adds the app's origins (app.moduo.app, the Tauri origin, local dev) and sends its fields. Deploying the function asks first (AGENTS.md rule 11).
@@ -227,6 +228,13 @@ All are agent's choices unless noted; the product calls are Maciej's (REPLAN cal
   - Replacing a duplicate connection (MCPO-5) stays as a line under the workspaces when the app already has one.
 - **Agent policy vocabulary** `allowed | view_only | off` lives once in `@contracts` with a matching CHECK (AGENTS.md rule 4). It's a column on `workspaces` from AO-S5's migration, default `allowed`.
 - **Placement of K6** is a section in workspace settings today. Settings v2 (#1) may move it.
+- **Trial per answer (AO-S1; agent's choices, confirmed for building, revisitable):**
+  - **The plan:** `start-trial` takes `{ madeFor }` and picks the plan itself (solo → Pro, duo → Duo, team → Team at quantity 3). It never takes a plan or seats from the caller. An empty body is today's first-sign-in call and reads as solo. Rejected: the client sending a plan, because then any client could ask for Team.
+  - **Joiners (26a):** the server starts nothing for a person who owns no live workspace, whatever the body says. The app's first-sign-in latch no longer sticks on that answer, so a joiner who later makes a workspace gets their trial on a later load. Rejected: a flag stored at invite acceptance, which goes stale if they make a workspace later.
+  - **Team trial seats (33a):** derived in SQL, not stored. A Team trial (Stripe metadata `source = auto_trial`, still trialing) caps the workspace at 10 people. The reported seat count is `max(3, min(10, people + open invites))`, so it starts at 3 and grows by one per invite. The Stripe quantity stays 3 during the trial. Checkout's switch sets the seats someone picks, but adding a card in the Billing Portal on the same plan converts at 3. Setting the seats at conversion is Pricing v2's (Mike). Rejected: changing the Stripe quantity per invite, because an invite is a table insert and can't call Stripe.
+  - **Members read only (27b):** `workspaces.team_plan_since` is stamped the first time a workspace's owner is on Duo or Team (trial or paid), from the plan itself, so a plan switched in place still counts. It stays with the workspace through a hand-off and never clears. The server owns it, and a client's write is ignored. While a workspace has it and its owner is on Free or Pro, every member except the owner reads as a viewer in `perm_members_resolve`: view permissions only, and the role text `viewer`. So every check on `workspace_members.perms` or `.role` follows (the ops, `perm_enforce_write`, RLS, agent keys, the email lane, the app's gates). The member's own role (`role_id`) is kept and comes back. A dated plan grant on the workspace (TX-9b's `plan_grant_effective_tier`, read the way chat reads it) keeps the plan on. A change of the owner's plan, or of the owner, re-resolves the members both ways. TX-9b must call `plan__reresolve_members` when a grant starts and when it ends, its expiry included. Picking Pro keeps members read only, because Pro is one person. Picking Duo, Team or founders gives writing back. Workspaces that never had Duo or Team are unchanged. Rejected: "owner on Free with members", which would also lock workspaces from before Pricing v2; and a stamp on the person, which a hand-off would carry away.
+  - **The plan read:** `billing_plan_state(workspace)` is a definer function that answers for the caller only. Its workspace facts come only to a member. Its states are `PLAN_STATES` in `@contracts`, with no column and so no CHECK; a drift test checks the SQL. `start-trial`'s own answer carries the state too, because the Stripe mirror lags by seconds.
+  - **Tests:** pgTAP-style SQL tests for the database rules and rstest for the function's pure half. The Stripe call itself isn't exercised locally.
 
 ## Execution blocks
 
@@ -301,7 +309,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Acceptance criteria:**
   - AC5: as AO-1, wired to verify.
   - AC6: address with Change; "It works once, for 10 minutes."; resend countdown then link; Checking inline; wrong code clears; expired keeps the code dimmed with "Send a new code"; new code names the address.
-  - AC7: web buttons only for gmail, outlook, icloud, proton and yahoo, opening a search for Moduo's newest email; the Mac app shows "Open [default mail app]" for every address.
+  - AC7: web buttons only for gmail, outlook, icloud, proton and yahoo; Gmail opens a search for Moduo's newest email, the others their inbox; the Mac app shows "Open [default mail app]" for every address, by the app's file name.
 - **Tests:** `email-auth-panel.test.tsx` · "code states"; `features/auth/mail-app.test.ts` · "provider buttons".
 - **Start here:**
   - `email-auth-panel.tsx:373` and `:527` (today's field, already `one-time-code`).
@@ -461,7 +469,26 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - Joiners don't start a trial until they create their own workspace.
   - Members of an unpaid Duo or Team trial read only until a plan is picked.
   - A Team trial starts at 3 seats and gains one per invite, up to 10.
-- **Tests:** Mike's choice (pgTAP or function tests).
+- **Tests (built 2026-12-01, `t/maciej/ao-s1-trial-per-answer`):** both kinds.
+  - `supabase/tests/trial_per_answer.test.sql` (`bun run db:test trial_per_answer`) covers the database side. Plans come from Stripe mirror rows through the real sync trigger. It checks:
+    - Team trial seats: 3, one per invite, 10, the 11th refused. A paid Team keeps its paid seats.
+    - The trial ending: member, admin and agent key refused; the owner writes; a late joiner reads only; Pro keeps members read only; Duo gives writing back.
+    - A plan switched in place, an unfinished checkout, a dated plan grant, and hand-offs both ways.
+    - The email lane.
+    - A Free workspace that never had a team plan, unchanged.
+    - The plan read per caller, and grants.
+  - `supabase/functions/_shared/trial-request.test.ts` covers the plan per answer, the empty body, refusing unknown answers, joiners and founders, metadata, idempotency, and the state per profile or subscription list.
+  - `apps/app/src/features/billing/checkout.test.ts` covers the client call and the first-sign-in latch.
+  - `drift-gates.test.ts` checks that `billing_plan_state` answers exactly `PLAN_STATES` and that the seat numbers match `TEAM_TRIAL_SEATS`.
+- **Files:**
+  - `supabase/migrations/20261201151500_ao_s1_trial_per_answer.sql`;
+  - `supabase/functions/start-trial/index.ts` and `_shared/trial-request.ts`;
+  - `@contracts` `MADE_FOR_ANSWERS`, `TRIAL_PLAN_FOR`, `TEAM_TRIAL_SEATS`, `PLAN_STATES`, `START_TRIAL_SKIP_REASONS` and `startTrialBodySchema`;
+  - in the app, `features/billing/checkout.ts` (`startTrial(accessToken, madeFor)`) and `routes/layouts/app-gate.tsx`.
+- **For AO-5 and AO-6:**
+  - Call `startTrial(accessToken, madeFor)` right after creating the workspace at O2. Its answer (`state`, `plan`, `trial_ends_at`) is the last line. A joiner's call answers `no_workspace` and starts nothing.
+  - `supabase.rpc("billing_plan_state", { p_workspace_id })` gives `state`, `plan`, `trial_ends_at` and `workspace { owner_plan, seats_used, seat_limit, trial_seats, read_only }`. `seat_limit` is null for founders, and `trial_seats` is null outside a Team trial.
+  - O6 shows when `state` is `trial_used` and the answer is duo or team.
 - **Start here:** `supabase/functions/start-trial`; REPLAN §9 table.
 - **Not in this block:** the onboarding screens (AO-5, AO-6).
 
@@ -470,6 +497,21 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Goal:** before accepting, the app can read an invite's workspace name, inviter name, role and state (valid, expired or withdrawn, used, other address with a masked hint), with nothing else of the workspace exposed.
 - **Acceptance criteria:** AC8, AC9.
 - **Start here:** `features/workspaces/invite-join.ts`; REPLAN call 19.
+- **Built (2026-12-01, PR #1088, Mike agreed):**
+  - The app calls `runtime.workspace.previewInvite(token)`. It goes through the Edge Function `workspace-invite-preview` (POST `{ token }`), which calls the server-only SQL read `workspace_invite_preview`. Signed-out pages reach the database only through Edge Functions, as waitlist-join does.
+  - It answers an `InvitePreview` (`invite-join.ts`) and never throws:
+    - `valid`: workspace, inviter, role name and key, and the invited address (I1 fills it in; I3 shows the role).
+    - `other_address`: the masked hint only (I4).
+    - `used`: the names (I6).
+    - `expired`: the names (I5). This covers withdrawn and past its date too.
+    - `not_found`: nothing. This covers unknown tokens and deleted workspaces.
+    - `rate_limited`: nothing.
+    - `unavailable`: the app's own value, for any failure. AO-7 shows I1 without the context card.
+  - Used and expired win over the address check. `inviterName` is null when the inviter has no name.
+  - An invitee who is already a member reads `valid`; accepting then answers "You're already a member", which AO-7 maps.
+  - Guessing: each caller (an HMAC of the IP) gets 20 unknown-token reads in any hour, then reads nothing until its oldest miss is an hour old.
+  - Decision: `docs/decisions/permissions.md` 2026-12-01. Tests: `supabase/tests/workspace_invite_preview.test.sql`, `invite-join.test.ts`, `runtime.web.invite-preview.test.ts`.
+  - Not live until the migration is applied and the function deployed.
 - **Not in this block:** the screens (AO-7).
 
 ### AO-S3 · Waitlist bump (Mike)

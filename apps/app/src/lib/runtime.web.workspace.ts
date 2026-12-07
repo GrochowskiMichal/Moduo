@@ -1,8 +1,10 @@
 /** The web runtime's workspace (Supabase). */
 
 import {
+  INVITE_PREVIEW_UNAVAILABLE,
   InviteEmailMismatchError,
   isInviteEmailMismatch,
+  parseInvitePreview,
 } from "../features/workspaces/invite-join";
 import { toMemberPerm, toMemberRole } from "../features/workspaces/workspace-mappers";
 import { mcpEndpointFor } from "./mcp-endpoint";
@@ -143,12 +145,27 @@ export const webWorkspace: WorkspaceRuntime = {
       if (/already a member/i.test(message)) {
         throw new Error("You're already a member of this workspace.");
       }
-      if (/invalid or expired|not authenticated/i.test(message)) {
-        throw new Error("Invalid or expired invite");
-      }
+      if (/invalid or expired/i.test(message)) throw new Error("Invalid or expired invite");
+      // A lapsed session isn't a dead invite (AO-7 reads this one as "try again").
+      if (/not authenticated/i.test(message)) throw new Error("Not signed in");
       throw new Error(message);
     }
     return data;
+  },
+  async previewInvite(token) {
+    // Through the Edge Function, not an RPC: it works signed out (no definer
+    // function runs for anon) and keys its guessing limit by the caller's IP.
+    // invoke sends the session when there is one, which lets the read tell
+    // another signed-in address (other_address) from the invited one.
+    try {
+      const { data, error } = await supabaseClient.functions.invoke("workspace-invite-preview", {
+        body: { token: token.trim() },
+      });
+      if (error) return INVITE_PREVIEW_UNAVAILABLE;
+      return parseInvitePreview(data);
+    } catch {
+      return INVITE_PREVIEW_UNAVAILABLE;
+    }
   },
   async listMembers(workspaceId) {
     const data = await runQuery(

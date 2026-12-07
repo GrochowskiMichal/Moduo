@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "@rstest/core";
 
-import { OTP_SEND_FAILED_MESSAGE, OTP_TOO_MANY_MESSAGE } from "./otp-send-error";
+import { OTP_SEND_FAILED_MESSAGE, OTP_TOO_MANY_MESSAGE, OTP_VALID_MINUTES } from "./otp-send-error";
 import { type AuthNotice, noticeCopy, SIGN_IN_COPY } from "./sign-in-copy";
 
 const NOTICES: AuthNotice[] = ["confirmed", "connecting", "link_expired", "signed_out", "deleted"];
@@ -65,11 +65,25 @@ describe("sign-in copy (AO-2 AC23)", () => {
       }),
       `${noticeCopy("connecting", "[App]").title} / ${noticeCopy("connecting").description}`,
       `${noticeCopy("link_expired").title} ${noticeCopy("link_expired").description}`,
+      // C1–C6 (AO-3)
+      SIGN_IN_COPY.codeTitle,
+      `${SIGN_IN_COPY.codeSentLead}[address]${SIGN_IN_COPY.codeSentTail} ${SIGN_IN_COPY.change}`,
+      SIGN_IN_COPY.codeHelp,
+      "Send a new code in [m:ss]",
+      SIGN_IN_COPY.resend,
+      SIGN_IN_COPY.codeChecking,
+      SIGN_IN_COPY.codeWrong,
+      SIGN_IN_COPY.codeExpired,
+      `${SIGN_IN_COPY.newCodeSentLead}[address]${SIGN_IN_COPY.newCodeSentTail}`,
+      "Open Gmail, Open Outlook, Open iCloud Mail, Open Proton Mail, Open Yahoo Mail",
     ];
     for (const text of fromTable) {
       expect([text, table.includes(text)]).toEqual([text, true]);
     }
     expect(SIGN_IN_COPY.tryAgainIn("4:12")).toBe("Try again in 4:12");
+    expect(SIGN_IN_COPY.resendIn("0:42")).toBe("Send a new code in 0:42");
+    // The help line names the code's real lifetime.
+    expect(SIGN_IN_COPY.codeHelp).toContain(`${OTP_VALID_MINUTES} minutes`);
     // The S2 and S5 lines that aren't in the table come from the frames and the spec.
     expect(html).toContain(SIGN_IN_COPY.sending);
     expect(html).toContain(`aria-label="${SIGN_IN_COPY.tobiAlt}"`);

@@ -92,6 +92,9 @@ const onboardingRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/onboarding-page"), "OnboardingPage"),
   ),
+  // `joined=1`: the joiner's steps after an invite's code (AO-7, accept-invite.ts).
+  validateSearch: (search: Record<string, unknown>): { joined?: 1 } =>
+    search.joined === 1 || search.joined === "1" ? { joined: 1 } : {},
 });
 
 const paywallRoute = createRoute({
@@ -157,9 +160,14 @@ const joinRoute = createRoute({
   component: preWorkspace(
     lazyRouteComponent(() => import("../../routes/pages/join-page"), "JoinPage"),
   ),
-  validateSearch: (search: Record<string, unknown>): { invite?: string } => {
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { invite?: string; refused?: "gone" | "other_address" } => {
     const invite = typeof search.invite === "string" && search.invite ? search.invite : undefined;
-    return invite ? { invite } : {};
+    // Why the accept after an invite's code was refused (AO-7, accept-invite.ts).
+    const refused =
+      search.refused === "gone" || search.refused === "other_address" ? search.refused : undefined;
+    return { ...(invite ? { invite } : {}), ...(refused ? { refused } : {}) };
   },
 });
 

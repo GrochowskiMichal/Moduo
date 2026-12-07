@@ -39,12 +39,15 @@ export function useFirstVisit(
     moduleReady = true,
     experienced = false,
     onFirstShow,
+    onSkip,
   }: {
     userId: string | null;
     moduleReady?: boolean;
     experienced?: boolean;
     /** The modal opened by itself (not from Help). */
     onFirstShow?: () => void;
+    /** Decided without showing it: the person already uses the module. */
+    onSkip?: () => void;
   },
 ): FirstVisitState {
   const prefsReady = usePreferencesReady(userId);
@@ -55,8 +58,10 @@ export function useFirstVisit(
   const [pending, setPending] = useState(() => hasOpenIntent(module));
 
   const firstShowRef = useRef(onFirstShow);
+  const skipRef = useRef(onSkip);
   useEffect(() => {
     firstShowRef.current = onFirstShow;
+    skipRef.current = onSkip;
   });
 
   useEffect(() => {
@@ -81,7 +86,10 @@ export function useFirstVisit(
     if (decision === "none") return;
     // Seen the moment it shows: a reload mid-way doesn't bring it back.
     markFirstVisitSeen(module);
-    if (decision === "skip") return;
+    if (decision === "skip") {
+      skipRef.current?.();
+      return;
+    }
     setIndex(0);
     setOpen(true);
     firstShowRef.current?.();

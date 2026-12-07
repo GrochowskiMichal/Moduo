@@ -3,6 +3,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import {
   describeOtpSendError,
+  describeOtpVerifyError,
   formatCountdown,
   OTP_SEND_FAILED_MESSAGE,
   OTP_TOO_MANY_FALLBACK_SECONDS,
@@ -113,4 +114,35 @@ describe("formatCountdown", () => {
 
 it("the screen and the email name the same code lifetime", () => {
   expect(OTP_VALID_MINUTES).toBe(AUTH_CODE_VALID_MINUTES);
+});
+
+describe("describeOtpVerifyError (AO-3)", () => {
+  const refused = { message: "Token has expired or is invalid", code: "otp_expired", status: 403 };
+  const sentAt = 1_000_000;
+  const minutes = (n: number) => sentAt + n * 60_000;
+
+  it("is a wrong code while the code is young, expired once it's ten minutes old", () => {
+    expect(describeOtpVerifyError(refused, sentAt, minutes(2))).toBe("wrong");
+    expect(describeOtpVerifyError(refused, sentAt, minutes(OTP_VALID_MINUTES))).toBe("expired");
+    expect(describeOtpVerifyError({ message: "Token has expired or is invalid" }, null)).toBe(
+      "wrong",
+    );
+  });
+
+  it("is expired at Auth's attempt limit: the one action is a new code", () => {
+    expect(
+      describeOtpVerifyError(
+        { message: "Request rate limit reached", code: "over_request_rate_limit", status: 429 },
+        sentAt,
+        minutes(1),
+      ),
+    ).toBe("expired");
+  });
+
+  it("keeps the code to try again when the check itself fails", () => {
+    expect(describeOtpVerifyError({ message: "Failed to fetch" }, sentAt, minutes(1))).toBe(
+      "failed",
+    );
+    expect(describeOtpVerifyError({ message: "Internal", status: 500 }, sentAt)).toBe("failed");
+  });
 });

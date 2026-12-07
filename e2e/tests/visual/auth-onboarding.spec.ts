@@ -20,6 +20,7 @@ type Frame = {
 };
 
 const PANEL = "components-auth-email-auth-panel";
+const JOIN = "features-workspaces-join-steps";
 
 // AO-2: S0–S9 (S6b–S6d come with AO-8).
 const FRAMES: Frame[] = [
@@ -36,6 +37,21 @@ const FRAMES: Frame[] = [
   { name: "S7-too-many-codes", id: `${PANEL}--s-7-too-many-codes`, ready: /Try again in/ },
   { name: "S8-send-failed", id: `${PANEL}--s-8-send-failed`, ready: /^Try again$/ },
   { name: "S9-light", id: `${PANEL}--s-9-light`, globals: "theme:light" },
+  // AO-3: C1–C6 (C1b is Safari's own bubble and C2's "Open Spark" needs the Mac app).
+  { name: "C1-waiting", id: `${PANEL}--c-1-waiting-web`, ready: /Open Gmail/ },
+  { name: "C2-new-code-link", id: `${PANEL}--c-2-new-code-link`, ready: /^Send a new code$/ },
+  { name: "C3-checking", id: `${PANEL}--c-3-checking`, ready: /^Checking$/ },
+  { name: "C4-wrong-code", id: `${PANEL}--c-4-wrong-code`, ready: /That code isn't right/ },
+  { name: "C5-expired", id: `${PANEL}--c-5-expired`, ready: /This code has expired/ },
+  { name: "C6-new-code-sent", id: `${PANEL}--c-6-new-code-sent`, ready: /We sent a new code/ },
+  // AO-7: I1–I6.
+  { name: "I1-signed-out", id: `${JOIN}--i-1-signed-out`, ready: /Join Northwind Studio/ },
+  { name: "I1-invite-not-read", id: `${JOIN}--i-1-unread`, ready: /Join Moduo/ },
+  { name: "I2-code", id: `${JOIN}--i-2-code`, ready: /Check your email/ },
+  { name: "I3-join", id: `${JOIN}--i-3-join`, ready: /Join Northwind Studio\?/ },
+  { name: "I4-another-address", id: `${JOIN}--i-4-other-address`, ready: /another address/ },
+  { name: "I5-expired", id: `${JOIN}--i-5-expired`, ready: /has expired/ },
+  { name: "I6-used", id: `${JOIN}--i-6-used`, ready: /has been used/ },
 ];
 
 test.describe("auth and onboarding — visual snapshots", () => {
@@ -51,8 +67,12 @@ test.describe("auth and onboarding — visual snapshots", () => {
       await page.waitForTimeout(300);
       await expect(page).toHaveScreenshot(`${frame.name}.png`, {
         animations: "disabled",
-        // S7's countdown ticks and S2's wait mark moves: mask both.
-        mask: [page.getByRole("button", { name: /Try again in/ }), page.locator("canvas")],
+        // S7's and the code step's countdowns tick and the wait mark moves: mask them.
+        mask: [
+          page.getByRole("button", { name: /Try again in/ }),
+          page.getByText(/Send a new code in/),
+          page.locator("canvas"),
+        ],
       });
     });
   }

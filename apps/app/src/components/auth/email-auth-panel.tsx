@@ -1,29 +1,37 @@
-import { ArrowLeft, CircleHelp, CircleUserRound, UserPlus } from "lucide-react";
+import { CircleHelp, CircleUserRound, UserPlus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { CODE_LENGTH } from "@/components/ui/code-input";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Input } from "@/components/ui/input";
+import { useMailButton } from "@/features/auth/mail-app";
 import { useWaitlistJoin } from "@/features/auth/waitlist-join";
 import { notifyProfileUpdated, writeStoredAvatar } from "@/features/profile/profile-storage";
-import { joinPath, takePendingJoin } from "@/features/workspaces/invite-join";
-import { consentPath, takePendingConsent } from "@/features/workspaces/pending-consent";
 import type { AuthMnemonic } from "@/lib/runtime";
 import { useAuth } from "@/providers/auth-provider";
 
 import defaultProfilePic from "../../../../../assets/icon.png";
 import { AuthCard, AuthCardHeader, AuthStack } from "./auth-card";
+import { type CodeState, CodeStep } from "./code-step";
 import {
   describeOtpSendError,
-  formatCountdown,
+  describeOtpVerifyError,
   OTP_RESEND_SECONDS,
-  OTP_VALID_MINUTES,
   type OtpSendFailure,
   spokenDuration,
 } from "./otp-send-error";
 import { type AuthNotice, SIGN_IN_COPY } from "./sign-in-copy";
-import { CheckingMark, EmailStep, OnListStep, WaitlistStep } from "./sign-in-steps";
+import {
+  CheckingMark,
+  EmailStep,
+  type InviteCard,
+  OnListStep,
+  WaitlistStep,
+} from "./sign-in-steps";
+import { type AfterSignIn, signedInPath } from "./signed-in-path";
+import { useCodeStepFocus } from "./use-code-step-focus";
 import { useCountdown } from "./use-countdown";
 
 type DesktopFlow =
@@ -35,7 +43,7 @@ type DesktopFlow =
   | "pin"
   | "reset_confirm";
 
-/** email: S1, S2, S7, S8 · waitlist: S5 · waitlisted: S6 · otp_sent: the code (AO-3). */
+/** email: S1, S2, S7, S8 · waitlist: S5 · waitlisted: S6 · otp_sent: the code, C1–C6 (AO-3). */
 type WebFlow = "email" | "otp_sent" | "waitlist" | "waitlisted";
 
 type Flow = DesktopFlow | WebFlow;
@@ -54,13 +62,16 @@ function normalizePhrase(value: string) {
 export type EmailAuthPanelProps = {
   /** A context card above the sign-in card (S3, S4), on the email step only. */
   notice?: AuthNotice | null;
+  /** I1, I2 (AO-7): an invite's card and address, and where its code leads instead of signedInPath. */
+  invite?: InviteCard & { afterSignIn: AfterSignIn };
 };
 
 /**
  * The signed-out card (AO-2, specs/auth-onboarding.md S1–S8; frames in
- * .design/auth-onboarding/prototypes/round-4.html). The code step is AO-3's.
+ * .design/auth-onboarding/prototypes/round-4.html), and the code step C1–C6
+ * (AO-3, code-step.tsx).
  */
-export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
+export function EmailAuthPanel({ notice, invite }: EmailAuthPanelProps) {
   const { runtime, configError } = useAuth();
   // Cloud auth (email OTP) is the default on web AND desktop (cloud-first).
   // The vault flows below only activate on runtimes that expose a local
@@ -70,14 +81,23 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
   const emailRef = useRef<HTMLInputElement | null>(null);
   const joinRef = useRef<HTMLButtonElement | null>(null);
   const joinedRef = useRef<HTMLElement | null>(null);
+  const resendRef = useRef<HTMLButtonElement | null>(null);
   const lineId = useId();
+  const codeInputId = useId();
 
   const [loading, setLoading] = useState(true);
   const [flow, setFlow] = useState<Flow>("entry");
 
-  const [otpEmail, setOtpEmail] = useState("");
+  const [otpEmail, setOtpEmail] = useState(invite?.email ?? "");
   const [otpCode, setOtpCode] = useState("");
   const [otpSentAt, setOtpSentAt] = useState<number | null>(null);
+  // The code step (AO-3): where it is, whether a new code went out from it
+  // (C6), and why the last new code couldn't be sent.
+  const [codeState, setCodeState] = useState<CodeState>("waiting");
+  const [codeResent, setCodeResent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  // A double-check guard: set before the call, so a second sixth digit can't race it.
+  const checkingRef = useRef(false);
   // The address the last code went to, and when another may be asked for (TX-2, AC9).
   // Kept together so a countdown never carries over to a different address.
   const [lastSend, setLastSend] = useState<{ email: string; resendAt: number } | null>(null);
@@ -158,6 +178,17 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     else if (flow === "waitlisted") joinedRef.current?.focus();
   }, [cloudAuth, flow]);
 
+  const mailButton = useMailButton(otpEmail.trim().toLowerCase(), flow === "otp_sent");
+  useCodeStepFocus({
+    active: flow === "otp_sent",
+    state: codeState,
+    inputId: codeInputId,
+    resendRef,
+    resendReady: resendSecondsLeft === 0,
+    resentAt: codeResent ? otpSentAt : null,
+    resendError,
+  });
+
   const avatarInitial = useMemo(() => profileName.trim().slice(0, 1).toUpperCase(), [profileName]);
 
   // The email step checks the address itself before asking Auth (S1's lines).
@@ -180,12 +211,15 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
         setOtpSentAt(now - Math.max(0, OTP_RESEND_SECONDS - failure.seconds) * 1000);
       }
       setLastSend({ email, resendAt: now + failure.seconds * 1000 });
-      setFlow("otp_sent");
+      if (onEmailStep) openCodeStep();
       return;
     }
     if (!onEmailStep) {
-      // A resend from the code step keeps today's line there (AO-3 redraws it).
-      setError(failure.kind === "not_invited" ? SIGN_IN_COPY.sendFailed : failure.message);
+      // A new code asked for from the code step: our words under the code,
+      // and Auth's wait counts down where "Send a new code" was (as S7).
+      setResendError(failure.kind === "not_invited" ? SIGN_IN_COPY.sendFailed : failure.message);
+      if (failure.kind === "too_many")
+        setLastSend({ email, resendAt: now + failure.seconds * 1000 });
       return;
     }
     switch (failure.kind) {
@@ -208,6 +242,16 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     }
   };
 
+  // Into the code step for a code sent from the email step (C1), or after a
+  // new code from the code step itself (C6).
+  const openCodeStep = (resent = false) => {
+    setOtpCode("");
+    setCodeState("waiting");
+    setCodeResent(resent);
+    setResendError(null);
+    setFlow("otp_sent");
+  };
+
   const handleSendOtp = async () => {
     if (!runtime || busy) return;
     const email = otpEmail.trim().toLowerCase();
@@ -219,7 +263,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     if (onEmailStep && lastSend?.email === email && Date.now() < lastSend.resendAt) {
       setError(null);
       setInfo(null);
-      setFlow("otp_sent");
+      openCodeStep();
       return;
     }
 
@@ -228,6 +272,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     setInfo(null);
     setEmailError(null);
     setSendFailed(false);
+    setResendError(null);
     // Past any S7 wait: drop its line and its words, so a new wait is read out.
     setLimitedUntil(null);
     setAnnouncement("");
@@ -240,7 +285,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     }
     setOtpSentAt(sentAt);
     setLastSend({ email, resendAt: sentAt + OTP_RESEND_SECONDS * 1000 });
-    setFlow("otp_sent");
+    openCodeStep(!onEmailStep);
   };
 
   const useAnotherEmail = () => {
@@ -251,73 +296,46 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     setFlow("email");
   };
 
-  const handleVerifyOtp = async () => {
-    if (!runtime || busy) return;
-    const code = otpCode.trim();
-    if (code.length !== 6) {
-      setError("Enter the 6-digit code from your email.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setInfo(null);
+  // C3: the sixth digit (or Enter) checks the code; C4, C5 or a failed check after.
+  const handleVerifyOtp = async (code: string) => {
+    if (!runtime || busy || checkingRef.current || code.length !== CODE_LENGTH) return;
+    checkingRef.current = true;
+    setCodeState("checking");
+    setResendError(null);
     window.sessionStorage.setItem("moduo:auth_resolving", "1");
     const { data, error: verifyErr } = await runtime.auth.verifyOtp({
       email: otpEmail.trim().toLowerCase(),
       token: code,
       sentAt: otpSentAt ?? undefined,
     });
-    setBusy(false);
     if (verifyErr) {
       window.sessionStorage.removeItem("moduo:auth_resolving");
-      setError(verifyErr.message);
+      checkingRef.current = false;
+      const failure = describeOtpVerifyError(verifyErr, otpSentAt);
+      // C4 clears the slots; C5 keeps the code, dimmed; a failed check keeps it to retry.
+      if (failure === "wrong") setOtpCode("");
+      setCodeState(failure);
       return;
     }
 
-    // An app's sign-in opened while signed out (MCPO-4): back to its consent
-    // screen. Supabase Auth keeps it only minutes, so it goes before anything else.
-    const pendingConsent = takePendingConsent();
-    if (pendingConsent) {
-      window.sessionStorage.removeItem("moduo:auth_resolving");
-      window.location.href = consentPath(pendingConsent);
-      return;
-    }
-
-    // A workspace invite opened while signed out comes first (TX-7): straight
-    // to /join, before onboarding, so a brand-new invitee lands in that
-    // workspace instead of being asked to create their own.
-    const pendingJoin = takePendingJoin();
-    if (pendingJoin) {
-      window.sessionStorage.removeItem("moduo:auth_resolving");
-      window.location.href = joinPath(pendingJoin);
-      return;
-    }
-
-    let hasWorkspace = false;
-    try {
-      const workspaces = await runtime.workspace.list();
-      hasWorkspace = workspaces.length > 0;
-    } catch {
-      hasWorkspace = false;
-    }
-
-    const shouldOnboard = !!data.isNewUser || !hasWorkspace;
-    window.sessionStorage.removeItem("moduo:auth_resolving");
-
-    if (shouldOnboard) {
-      window.location.href = "/onboarding";
-      return;
-    }
-
-    window.location.href = "/";
+    const next = invite?.afterSignIn ?? signedInPath;
+    window.location.href = await next(runtime, !!data.isNewUser, data.user?.id);
   };
 
   const handleResendOtp = async () => {
-    if (resendSecondsLeft > 0) return;
-    setOtpCode("");
+    if (resendSecondsLeft > 0 || checkingRef.current) return;
     setError(null);
     setInfo(null);
     await handleSendOtp();
+  };
+
+  // Change: back to the email step with the address kept, to fix a typo.
+  const changeAddress = () => {
+    setCodeState("waiting");
+    setCodeResent(false);
+    setResendError(null);
+    setOtpCode("");
+    setFlow("email");
   };
 
   const continueFromCreateProfile = async () => {
@@ -507,6 +525,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
         sending={busy}
         announcement={announcement}
         footer={configLine}
+        invite={invite}
       />
     );
   }
@@ -527,82 +546,41 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
     return <OnListStep address={otpEmail.trim().toLowerCase()} headingRef={joinedRef} />;
   }
 
-  // ---- The code (AO-3 rebuilds this step) and the vault flows -------------
+  if (cloudAuth && flow === "otp_sent") {
+    return (
+      <CodeStep
+        address={otpEmail.trim().toLowerCase()}
+        code={otpCode}
+        state={codeState}
+        resent={codeResent}
+        resendSecondsLeft={resendSecondsLeft}
+        resending={busy}
+        resendError={resendError}
+        mailButton={mailButton}
+        inputId={codeInputId}
+        lineId={lineId}
+        onCodeChange={(value) => {
+          setOtpCode(value);
+          // Typing again drops the last line (C4, a failed check, a failed resend).
+          if (codeState === "wrong" || codeState === "failed") setCodeState("waiting");
+          setResendError(null);
+        }}
+        onCodeComplete={(value) => void handleVerifyOtp(value)}
+        onChangeAddress={changeAddress}
+        onResend={() => void handleResendOtp()}
+        resendRef={resendRef}
+        context={invite?.context}
+      />
+    );
+  }
+
+  // ---- The vault flows (the future offline runtime) -----------------------
   return (
     <AuthStack>
       <AuthCard>
-        {cloudAuth && flow === "otp_sent" ? (
-          <AuthCardHeader
-            title="Check your email"
-            description={`Enter the six-digit code we sent. It works for ${OTP_VALID_MINUTES} minutes.`}
-          />
-        ) : !cloudAuth ? (
-          <AuthCardHeader title={vaultTitle} description={vaultSubtitle} />
-        ) : null}
+        {!cloudAuth ? <AuthCardHeader title={vaultTitle} description={vaultSubtitle} /> : null}
 
         <div className="w-full">
-          {cloudAuth && flow === "otp_sent" ? (
-            <div className="w-full">
-              <div className="flex flex-col gap-4">
-                <Input
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  value={otpCode}
-                  maxLength={6}
-                  onChange={(e) => {
-                    setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
-                    setError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && otpCode.length === 6 && !busy) void handleVerifyOtp();
-                  }}
-                  className="text-center font-mono text-2xl font-semibold tabular-nums tracking-[0.4em]"
-                />
-
-                <Button
-                  className="w-full"
-                  disabled={busy || otpCode.length !== 6}
-                  onClick={handleVerifyOtp}
-                >
-                  {busy ? "Verifying…" : "Continue"}
-                </Button>
-              </div>
-
-              <div className="mt-6 flex items-center justify-between">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Back to email"
-                  onClick={() => {
-                    setFlow("email");
-                    setOtpCode("");
-                    setError(null);
-                    setInfo(null);
-                  }}
-                >
-                  <ArrowLeft />
-                </Button>
-                <Button
-                  variant="link"
-                  size="sm"
-                  disabled={busy || resendSecondsLeft > 0}
-                  onClick={handleResendOtp}
-                  className="text-muted-foreground tabular-nums hover:text-foreground"
-                >
-                  {resendSecondsLeft > 0 ? (
-                    `Resend in ${formatCountdown(resendSecondsLeft)}`
-                  ) : (
-                    <>
-                      Didn't receive it? <span className="ml-1 underline">Resend code</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
           {!cloudAuth && flow === "entry" ? (
             <div className="flex flex-col gap-3">
               {!profileExists ? (
@@ -898,7 +876,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
             </div>
           ) : null}
 
-          {configLine || error || (info && !(cloudAuth && flow === "otp_sent")) ? (
+          {configLine || error || info ? (
             <div className="flex flex-col gap-2 pt-4">
               {configLine}
               {error ? (
@@ -909,7 +887,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
                   <p className="text-sm leading-5 text-destructive">{error}</p>
                 </div>
               ) : null}
-              {info && !(cloudAuth && flow === "otp_sent") ? (
+              {info ? (
                 <div role="status" className="rounded-md border border-border bg-muted px-4 py-3">
                   <p className="text-sm leading-5 text-muted-foreground">{info}</p>
                 </div>

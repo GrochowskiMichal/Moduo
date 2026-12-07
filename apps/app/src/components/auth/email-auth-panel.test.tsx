@@ -158,12 +158,332 @@ async function requestCode(address = "tom@becker.studio") {
   });
 }
 
+const codeField = () => screen.getByLabelText("Sign-in code") as HTMLInputElement;
+
+async function typeCode(code: string) {
+  await act(async () => {
+    fireEvent.change(codeField(), { target: { value: code } });
+  });
+}
+
+type VerifyOtp = ModuoRuntime["auth"]["verifyOtp"];
+
+function withCode(verifyOtp: VerifyOtp, sendOtp?: SendOtp): AuthContextValue {
+  return {
+    ...auth,
+    runtime: {
+      ...cloudRuntime,
+      auth: { sendOtp: sendOtp ?? (async () => ({ data: {}, error: null })), verifyOtp },
+      workspace: { list: async () => [{ id: "w" }] },
+    } as unknown as ModuoRuntime,
+  };
+}
+
+const refused = {
+  data: { user: null, session: null },
+  error: { message: "Token has expired or is invalid", code: "otp_expired", status: 403 },
+};
+
+/** The text of the paragraph holding `start`, whole (the address sits in its own <b>). */
+function paragraphStarting(start: string): string | null {
+  const p = [...document.querySelectorAll("p")].find((el) => el.textContent?.startsWith(start));
+  return p?.textContent ?? null;
+}
+
+describe("EmailAuthPanel code states (AO-3 AC5, AC6)", () => {
+  afterEach(() => {
+    rs.useRealTimers();
+    window.sessionStorage.clear();
+  });
+
+  it("C1: names the address with Change, says how long the code works, and has no Continue", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode();
+    expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();
+    expect(paragraphStarting("We sent a code to")).toBe(
+      "We sent a code to tom@becker.studio. Change",
+    );
+    expect(screen.getByText("It works once, for 10 minutes.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    // One real field marked as a one-time code, with the caret in it.
+    expect(codeField().getAttribute("autocomplete")).toBe("one-time-code");
+    expect(document.activeElement).toBe(codeField());
+    expect(codeField().getAttribute("aria-describedby")).toBeTruthy();
+  });
+
+  it("C3: the sixth digit checks the code once, with Checking inline and the field off", async () => {
+    const tokens: string[] = [];
+    let answer: (value: Awaited<ReturnType<VerifyOtp>>) => void = () => {};
+    renderPanel(
+      null,
+      withCode(({ token }) => {
+        tokens.push(token);
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      }),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode();
+    await typeCode("48291");
+    expect(tokens).toEqual([]);
+    await typeCode("482913");
+    expect(tokens).toEqual(["482913"]);
+    expect(lineFor(codeField())).toBe("Checking");
+    expect(codeField().disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Change" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    // Enter while checking never sends it twice.
+    fireEvent.keyDown(codeField(), { key: "Enter" });
+    expect(tokens).toEqual(["482913"]);
+    await act(async () => answer(refused));
+  });
+
+  it("C4: a wrong code clears the slots, puts the caret back and says so in our words", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode();
+    await typeCode("111111");
+    expect(codeField().value).toBe("");
+    expect(codeField().disabled).toBe(false);
+    expect(document.activeElement).toBe(codeField());
+    expect(lineFor(codeField())).toBe("That code isn't right. Check the newest email from Moduo.");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "That code isn't right. Check the newest email from Moduo.",
+    );
+    expect(screen.queryByText(/Token has expired/)).toBeNull();
+    // Typing again drops the line.
+    await typeCode("4");
+    expect(lineFor(codeField())).toBe("It works once, for 10 minutes.");
+  });
+
+  it("the countdown running out never pulls focus back to the code", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode("tom@gmail.com");
+    await typeCode("111111");
+    expect(document.activeElement).toBe(codeField());
+    const mail = screen.getByRole("button", { name: "Open Gmail" });
+    mail.focus();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.getByRole("button", { name: "Send a new code" })).toBeTruthy();
+    expect(document.activeElement).toBe(mail);
+  });
+
+  it("C5: an expired code stays, dimmed, with Send a new code as the one action", async () => {
+    let sends = 0;
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        async () => {
+          sends += 1;
+          return { data: {}, error: null };
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    await typeCode("482913");
+    expect(codeField().value).toBe("482913");
+    expect(codeField().disabled).toBe(true);
+    expect(lineFor(codeField())).toBe("This code has expired.");
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+    const again = screen.getByRole("button", { name: "Send a new code" });
+    expect(document.activeElement).toBe(again);
+
+    await act(async () => {
+      fireEvent.click(again);
+    });
+    // C6: a fresh, empty field with the caret in it, and the new address line.
+    expect(sends).toBe(2);
+    expect(codeField().value).toBe("");
+    expect(codeField().disabled).toBe(false);
+    expect(document.activeElement).toBe(codeField());
+    expect(paragraphStarting("We sent a new code to")).toBe(
+      "We sent a new code to tom@becker.studio. The earlier one no longer works. Change",
+    );
+    expect(screen.getByText("Send a new code in 1:00")).toBeTruthy();
+  });
+
+  it("keeps the code when the check fails on our side, and Enter tries again", async () => {
+    let calls = 0;
+    renderPanel(
+      null,
+      // The answer comes back a tick later, as it does over the network.
+      withCode(async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return { data: { user: null, session: null }, error: { message: "Failed to fetch" } };
+      }),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode();
+    await typeCode("482913");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(calls).toBe(1);
+    expect(codeField().value).toBe("482913");
+    expect(lineFor(codeField())).toBe("We couldn't check your code. Try again in a minute.");
+    await act(async () => {
+      fireEvent.keyDown(codeField(), { key: "Enter" });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(calls).toBe(2);
+    expect(screen.queryByText("Failed to fetch")).toBeNull();
+  });
+
+  it("a new code that can't be sent says so under the code, never Auth's words", async () => {
+    let sends = 0;
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        async () => {
+          sends += 1;
+          return sends === 1
+            ? { data: {}, error: null }
+            : { data: {}, error: { message: "Error sending magic link email", status: 500 } };
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(60_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    });
+    expect(lineFor(codeField())).toBe("We couldn't send your code. Try again in a minute.");
+    expect(screen.queryByText(/magic link/)).toBeNull();
+  });
+});
+
+describe("EmailAuthPanel code step, new code refused (AO-3 validator)", () => {
+  afterEach(() => {
+    rs.useRealTimers();
+  });
+
+  it("an expired code whose new code can't go out says so, and keeps Send a new code", async () => {
+    let sends = 0;
+    const tooMany = { message: "email rate limit exceeded", status: 429 };
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        async () => {
+          sends += 1;
+          return sends === 1 ? { data: {}, error: null } : { data: {}, error: tooMany };
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(10 * 60_000);
+    });
+    await typeCode("482913");
+    // C5's code stays dimmed.
+    const slots = [...document.querySelectorAll('[data-slot="input-otp-slot"]')];
+    expect(slots.every((slot) => slot.className.includes("text-muted-foreground"))).toBe(true);
+    const again = screen.getByRole("button", { name: "Send a new code" });
+    await act(async () => {
+      fireEvent.click(again);
+    });
+    expect(sends).toBe(2);
+    expect(lineFor(codeField())).toBe("Too many codes asked for.");
+    // Auth's wait counts down in the button, as on S7, then it can go again.
+    const wait = screen.getByRole("button", { name: /Send a new code in/ }) as HTMLButtonElement;
+    expect(wait.textContent).toBe("Send a new code in 5:00");
+    expect(wait.disabled).toBe(true);
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(5 * 60_000);
+    });
+    expect(screen.getByRole("button", { name: "Send a new code" })).toBe(document.activeElement);
+  });
+
+  it("keeps the field off while a new code is on its way, so no code is swallowed", async () => {
+    let release: () => void = () => {};
+    let sends = 0;
+    renderPanel(
+      null,
+      withCode(
+        async () => refused,
+        () => {
+          sends += 1;
+          if (sends === 1) return Promise.resolve({ data: {}, error: null });
+          return new Promise((resolve) => {
+            release = () => resolve({ data: {}, error: null });
+          });
+        },
+      ),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    rs.useFakeTimers();
+    await requestCode();
+    await act(async () => {
+      await rs.advanceTimersByTimeAsync(60_000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    });
+    expect(codeField().disabled).toBe(true);
+    await act(async () => release());
+    expect(codeField().disabled).toBe(false);
+    expect(document.activeElement).toBe(codeField());
+  });
+});
+
+describe("EmailAuthPanel mail button (AO-3 AC7)", () => {
+  it("offers Open Gmail for a Gmail address on the web", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode("tom@gmail.com");
+    expect(screen.getByRole("button", { name: "Open Gmail" })).toBeTruthy();
+  });
+
+  it("offers nothing for a custom domain on the web", async () => {
+    renderPanel(
+      null,
+      withCode(async () => refused),
+    );
+    await screen.findByPlaceholderText("you@example.com");
+    await requestCode("tom@becker.studio");
+    expect(screen.queryByRole("button", { name: /^Open / })).toBeNull();
+  });
+});
+
 describe("EmailAuthPanel resend countdown", () => {
   afterEach(() => {
     rs.useRealTimers();
   });
 
-  it("disables Resend for 60 seconds after each send, counting down, and says how long the code works", async () => {
+  it("counts 60 seconds down after each send, then offers Send a new code, and says how long the code works", async () => {
     let calls = 0;
     renderPanel(
       null,
@@ -177,29 +497,34 @@ describe("EmailAuthPanel resend countdown", () => {
     rs.useFakeTimers();
     await requestCode();
 
-    expect(
-      screen.getByText("Enter the six-digit code we sent. It works for 10 minutes."),
-    ).toBeTruthy();
-    const resend = () => screen.getByRole("button", { name: /Resend/ }) as HTMLButtonElement;
-    expect(resend().textContent).toBe("Resend in 1:00");
-    expect(resend().disabled).toBe(true);
+    expect(screen.getByText("It works once, for 10 minutes.")).toBeTruthy();
+    expect(screen.getByText("Send a new code in 1:00")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Send a new code/ })).toBeNull();
 
     await act(async () => {
       await rs.advanceTimersByTimeAsync(1000);
     });
-    expect(resend().textContent).toBe("Resend in 0:59");
+    expect(screen.getByText("Send a new code in 0:59")).toBeTruthy();
 
     await act(async () => {
       await rs.advanceTimersByTimeAsync(59_000);
     });
-    expect(resend().disabled).toBe(false);
-    expect(resend().textContent).toContain("Resend code");
+    const resend = screen.getByRole("button", { name: "Send a new code" });
 
     await act(async () => {
-      fireEvent.click(resend());
+      fireEvent.click(resend);
     });
     expect(calls).toBe(2);
-    expect(resend().textContent).toBe("Resend in 1:00");
+    expect(screen.getByText("Send a new code in 1:00")).toBeTruthy();
+    // C6: the new code names the address, and the earlier one is dead.
+    expect(
+      screen.getByText((_, el) =>
+        el?.tagName === "P"
+          ? el.textContent ===
+            "We sent a new code to tom@becker.studio. The earlier one no longer works. Change"
+          : false,
+      ),
+    ).toBeTruthy();
   });
 
   it("going back and continuing with the same address inside the minute reuses the sent code", async () => {
@@ -213,8 +538,12 @@ describe("EmailAuthPanel resend countdown", () => {
     );
     await screen.findByPlaceholderText("you@example.com");
     await requestCode();
-    fireEvent.click(screen.getByRole("button", { name: "Back to email" }));
-    await requestCode();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    // Change keeps the address to fix a typo.
+    expect(email().value).toBe("tom@becker.studio");
+    await act(async () => {
+      fireEvent.click(submit());
+    });
     expect(calls).toBe(1);
     expect(screen.getByText("Check your email")).toBeTruthy();
   });
@@ -241,9 +570,7 @@ describe("EmailAuthPanel resend countdown", () => {
     expect(calls).toBe(1);
     expect(screen.getByText("Check your email")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    const resend = screen.getByRole("button", { name: /Resend/ }) as HTMLButtonElement;
-    expect(resend.textContent).toBe("Resend in 0:42");
-    expect(resend.disabled).toBe(true);
+    expect(screen.getByText("Send a new code in 0:42")).toBeTruthy();
   });
 
   it("a countdown for one address never holds back another", async () => {
@@ -265,13 +592,11 @@ describe("EmailAuthPanel resend countdown", () => {
     );
     await screen.findByPlaceholderText("you@example.com");
     await requestCode("a@becker.studio");
-    fireEvent.click(screen.getByRole("button", { name: "Back to email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await requestCode("b@becker.studio");
 
     expect(sentTo).toEqual(["a@becker.studio", "b@becker.studio"]);
-    expect((screen.getByRole("button", { name: /Resend/ }) as HTMLButtonElement).textContent).toBe(
-      "Resend in 1:00",
-    );
+    expect(screen.getByText("Send a new code in 1:00")).toBeTruthy();
   });
 });
 
@@ -337,7 +662,7 @@ describe("EmailAuthPanel rate limit counts down in the button (AO-2 AC4, S7)", (
     expect(screen.getByText("Check your email")).toBeTruthy();
 
     // Once a code went out, the reason is gone: back on S1 nothing is wrong.
-    fireEvent.click(screen.getByRole("button", { name: "Back to email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
     expect(lineFor(email())).toBeNull();
     expect(spoken.isConnected ? spoken.textContent : "").toBe("");
   });
@@ -517,10 +842,7 @@ describe("EmailAuthPanel pending workspace invite (TX-7 AC36)", () => {
     renderPanel(null, value);
     await screen.findByPlaceholderText("you@example.com");
     await requestCode();
-    fireEvent.change(screen.getByPlaceholderText("000000"), { target: { value: "123456" } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    });
+    await typeCode("123456");
 
     // The invite is taken (so /join doesn't loop) and onboarding is never asked about.
     expect(window.localStorage.getItem(PENDING_JOIN_KEY)).toBeNull();

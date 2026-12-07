@@ -58,7 +58,8 @@ export function AuthPage() {
       return;
     }
 
-    // Resume a workspace invite the user opened while signed out (DF-24).
+    // Resume a workspace invite the user opened while signed out (DF-24; since
+    // AO-7 /join signs in on the page, so only an older build leaves one).
     const pendingJoin = takePendingJoin();
     if (pendingJoin) {
       void navigate({ to: "/join", search: { invite: pendingJoin }, replace: true });
