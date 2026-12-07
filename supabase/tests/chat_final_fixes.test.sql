@@ -82,7 +82,8 @@ BEGIN
   PERFORM test.ok(v = 'ok 1', 'setup: FA makes the public channel FG with FB', v);
   INSERT INTO test.ids SELECT 'FG', id FROM public.chat_channels WHERE workspace_id = test.id('FW') AND name = 'Final';
   INSERT INTO test.ids SELECT n, test.mid(n)
-    FROM unnest(ARRAY['R', 'r1', 'S', 'r2', 'Q', 'q1', 'q2', 'q3', 'mC', 'mL', 'w1', 'w2', 'u1']) n;
+    FROM unnest(ARRAY['R', 'r1', 'S', 'r2', 'Q', 'q1', 'q2', 'q3', 'mC', 'mL', 'w1', 'w2', 'u1',
+                      'T', 't1', 'U', 'V', 't2', 'pr1']) n;
   -- Everyone's read mark before minute 0.
   UPDATE public.chat_members SET last_read_id = NULL, last_read_at = test.at(-1)
    WHERE channel_id = test.ref('FG');
@@ -121,6 +122,28 @@ BEGIN
   PERFORM test.ok(test.done_seen('FB', v_item, 'q1') = '0',
     'done: having seen q1 leaves it open (q2, a live reply, lies between)');
   PERFORM test.ok(test.done_seen('FB', v_item, 'q2') = '1', 'done: having seen q2 closes it');
+END;
+$$;
+
+-- ── #9 (reading). Reading the stream past a chain's deleted newest reply ───
+DO $$
+DECLARE
+  v_item uuid;
+  v text;
+BEGIN
+  -- FB asks (T), FA replies t1, posts U and V at the top level, replies t2 and
+  -- deletes it. FB reads the stream up to U: the chain's live replies are all
+  -- read (t1), so its item is covered, though V (not the chain's) lies after U.
+  PERFORM test.put('FG', 'FB', 'T', 60);
+  PERFORM test.put('FG', 'FA', 't1', 61, 'T');
+  PERFORM test.put('FG', 'FA', 'U', 62);
+  PERFORM test.put('FG', 'FA', 'V', 63);
+  PERFORM test.put('FG', 'FA', 't2', 64, 'T');
+  UPDATE public.chat_messages SET deleted_at = now() WHERE id = test.mid('t2');
+  v_item := test.item('FB', 'FG', 'reply');
+  v := test.as_user('FB', format($q$SELECT public.chat_op_mark_read(%L::uuid, %L::uuid)$q$, test.ref('FG'), test.mid('U')));
+  PERFORM test.ok(v LIKE 'ok %' AND (SELECT done_how FROM public.chat_catchup WHERE id = v_item) = 'read',
+    'read: reading past t1 covers the chain item on deleted t2 (V, outside the chain, lies between)', v);
 END;
 $$;
 
@@ -229,6 +252,8 @@ BEGIN
   PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.notice_deliveries__claim(500) c WHERE c.id = v_d),
     'push: a held push isn''t sent while the message is deleted');
 
+  -- Undo after the push's own 8 s wait: it is due at once.
+  UPDATE public.notice_deliveries SET created_at = now() - interval '9 seconds' WHERE id = v_d;
   PERFORM test.as_user('FA', format($q$SELECT public.chat_op_restore(%L)$q$, test.mid('p1')));
   PERFORM test.ok((SELECT deleted_at IS NULL FROM public.chat_messages WHERE id = test.mid('p1'))
                   AND (SELECT push_after <= now() FROM public.notice_deliveries WHERE id = v_d),
@@ -278,6 +303,11 @@ BEGIN
   PERFORM test.put('DI', 'FA', 'e2', 51, NULL, ARRAY['FB']);
   v := test.counts('FB', 'DI');
   PERFORM test.ok(v = '2/1/1/1', 'room: a mention of FB counts', v);
+  -- On Every message the room isn't quiet: the @everyone is a mention too.
+  UPDATE public.chat_members SET notify_level = 'all' WHERE channel_id = test.ref('DI') AND user_id = test.id('FB');
+  v := test.counts('FB', 'DI');
+  PERFORM test.ok(v LIKE '2/2/2/%', 'room: on Every message, @everyone counts as it does elsewhere', v);
+  UPDATE public.chat_members SET notify_level = 'mentions' WHERE channel_id = test.ref('DI') AND user_id = test.id('FB');
   -- ANW off: the channel counts nothing.
   DELETE FROM public.workspace_features WHERE workspace_id = test.id('FW') AND feature = 'anw';
   v := test.counts('FB', 'DI');
@@ -330,5 +360,22 @@ BEGIN
   PERFORM test.ok(test.value_as('FC', format($q$SELECT count(*)::text FROM public.chat_people(%L)
                     WHERE user_id IN (%L, %L, %L)$q$, test.id('FW'), test.id('FA'), test.id('FB'), test.id('FC'))) = '3',
     'people: FA, FB and FC');
+  -- FX, in no conversation and no longer in the workspace, wrote once in a
+  -- private conversation of FA's: FA sees FX (a former member), FC doesn't.
+  PERFORM test.person('FX');
+  INSERT INTO public.chat_channels (id, workspace_id, kind, name, is_private, created_by)
+  VALUES (test.id('FP'), test.id('FW'), 'channel', 'Final private', true, test.id('FA'));
+  INSERT INTO public.chat_members (channel_id, user_id, workspace_id)
+  VALUES (test.id('FP'), test.id('FA'), test.id('FW'));
+  -- Written while FX could (the write checks would refuse it now).
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO public.chat_messages (id, workspace_id, channel_id, author_id, body, created_at)
+  VALUES (test.mid('pr1'), test.id('FW'), test.id('FP'), test.id('FX'), 'old note', test.at(70));
+  SET LOCAL session_replication_role = origin;
+  PERFORM test.ok(test.value_as('FA', format($q$SELECT former::text FROM public.chat_people(%L) WHERE user_id = %L$q$,
+                    test.id('FW'), test.id('FX'))) = 'true'
+                  AND test.value_as('FC', format($q$SELECT count(*)::text FROM public.chat_people(%L) WHERE user_id = %L$q$,
+                    test.id('FW'), test.id('FX'))) = '0',
+    'people: an author only in a private conversation shows to its reader, not to others');
 END;
 $$;
