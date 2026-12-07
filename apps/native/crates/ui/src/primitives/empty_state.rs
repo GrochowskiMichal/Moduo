@@ -81,7 +81,8 @@ impl RenderOnce for EmptyState {
                 div()
                     .text_color(theme::color(cx, color))
                     .text_center()
-                    .child(t),
+                    // Wraps and centres each line where Chromium does.
+                    .child(text::Text::new(t)),
                 Family::Sans,
                 size,
                 Token::FontWeightRegular,
@@ -105,7 +106,11 @@ impl RenderOnce for EmptyState {
                     .color(theme::color(cx, Token::SubtleForeground)),
             )
         })
-        .child(line(self.title, Token::TextSm, Token::Foreground, cx))
+        // One line at Chromium's 1/64 px line height (a measured text box rounds up to 19).
+        .child(
+            line(self.title, Token::TextSm, Token::Foreground, cx)
+                .h(text::exact_line(Token::TextSm, cx)),
+        )
         .when_some(self.description, |el, d| {
             // max-w-xs: a long description wraps under the title.
             el.child(line(d, Token::TextXs, Token::MutedForeground, cx).max_w(sp(80.)))
@@ -115,14 +120,16 @@ impl RenderOnce for EmptyState {
             el.child(line(h, Token::Text2xs, Token::SubtleForeground, cx))
         })
         .when_some(self.hint_el, |el, h| {
-            // The line is the text's own height plus the 2 px a key cap inline in a <p> grows it
-            // by; the cap itself overhangs the rest.
+            // The line is the text's own height plus the pixel a key cap inline in a <p> grows
+            // it by (the web's <p> measures 16.5); the cap itself overhangs the rest.
             let lh = theme::px(cx, Token::Text2xs)
                 * text::companion_leading(Token::Text2xs, theme::tokens(cx))
-                + sp(0.5);
+                + sp(0.25);
             el.child(text::font(
                 div()
                     .h(lh)
+                    // The cap grows the line above the text: the words sit that pixel lower.
+                    .pt(sp(0.25))
                     .flex()
                     .items_center()
                     .gap(sp(1.))
