@@ -65,16 +65,32 @@ export function authorName(m: ChatMessage, person: ChatPerson | undefined): stri
 }
 
 /** A centred day separator on a hairline: Today · Yesterday · Mon · Oct 9 · Oct 9, 2025. */
-export function DaySeparator({ at }: { at: string }) {
+export function DaySeparator({ at, stuck = false }: { at: string; stuck?: boolean }) {
+  // Stuck at the top of the stream it is a backed pill alone (no hairlines, no
+  // band): the same box, so the row's measured height never changes.
   return (
-    <div className="pt-3.5">
+    <div className="pt-3.5" data-slot="day-separator" data-stuck={stuck ? "" : undefined}>
       <div
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a separator that names its day can't be an <hr>
         role="separator"
         aria-label={formatPastDay(at)}
-        className="flex h-(--row-h-sm) items-center gap-2.5 bg-card px-3 text-xs font-medium text-muted-foreground before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline"
+        className={cn(
+          "flex h-(--row-h-sm) items-center gap-2.5 px-3 text-xs font-medium text-muted-foreground",
+          stuck
+            ? "justify-center"
+            : "bg-card before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline",
+        )}
       >
-        <span aria-hidden>{formatPastDay(at)}</span>
+        <span
+          aria-hidden
+          className={
+            stuck
+              ? "inline-flex h-5 items-center rounded-full border border-hairline bg-card px-2.5 shadow-sm"
+              : undefined
+          }
+        >
+          {formatPastDay(at)}
+        </span>
       </div>
     </div>
   );

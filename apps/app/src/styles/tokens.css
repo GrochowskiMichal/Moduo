@@ -770,6 +770,9 @@
   /* A conversation's stream fades its text at both ends (chat v2, CH29). */
   --stream-fade-top: 1.75rem;    /* 28 */
   --stream-fade-bottom: 1.25rem; /* 20 */
+  /* Where the stuck day pill pins: its band (a 14 px gap above the pill's
+     row) starts here, so the pill itself sits clear of the top fade. */
+  --stream-day-stuck-top: calc(var(--stream-fade-top) - 0.875rem); /* 14 */
   /* The largest box a picture or a video takes in a feed (chat v2 §17, CV-9):
      its stored size fit inside this, so the row's height is known before it loads. */
   --feed-media-max-w: 22.5rem; /* 360 */

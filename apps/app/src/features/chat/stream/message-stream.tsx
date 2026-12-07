@@ -886,12 +886,12 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       renderFiles: props.renderFiles,
     };
 
-    const draw = (row: Row): ReactNode => {
+    const draw = (row: Row, stuck = false): ReactNode => {
       switch (row.type) {
         case "intro":
           return intro;
         case "day":
-          return <DaySeparator at={row.at} />;
+          return <DaySeparator at={row.at} stuck={stuck} />;
         case "new":
           return <NewPill />;
         case "event":
@@ -1032,17 +1032,20 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                 const row = rows[v.index];
                 if (!row) return null;
                 const sticky = v.index === activeSticky.current;
+                // Stuck (a pill) only once the stream has scrolled past its own place.
+                const stuck = sticky && v.start < (virtualizer.scrollOffset ?? 0);
                 return (
                   <div
                     key={v.key}
                     data-key={row.key}
                     data-index={v.index}
                     data-sticky={sticky ? "" : undefined}
+                    data-stuck={stuck ? "" : undefined}
                     ref={virtualizer.measureElement}
                     className="chat-stream-item"
                     style={sticky ? undefined : { transform: `translateY(${v.start}px)` }}
                   >
-                    {draw(row)}
+                    {draw(row, stuck)}
                   </div>
                 );
               })}

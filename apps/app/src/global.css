@@ -936,9 +936,17 @@ body {
   contain: layout style;
 }
 
+/* The day separator that's stuck at the top draws as a backed pill
+   (DaySeparator's `stuck`), pinned just under the top fade. Its band lets the
+   pointer through to the row beneath (the hover toolbar). */
 .chat-stream-item[data-sticky] {
   position: sticky;
   z-index: 1;
+  pointer-events: none;
+}
+
+.chat-stream-item[data-sticky][data-stuck] {
+  top: var(--stream-day-stuck-top);
 }
 
 /* ═══ Dashboard grid glide (DB-3) ═══

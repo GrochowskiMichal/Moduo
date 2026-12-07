@@ -8,7 +8,7 @@ import { formatShortTime, formatStamp } from "@/lib/time-format";
 
 import type { ChatMessage } from "../model";
 import { message } from "../store/testing";
-import { MessageRow } from "./rows";
+import { DaySeparator, MessageRow } from "./rows";
 
 afterEach(cleanup);
 
@@ -82,5 +82,33 @@ describe("MessageRow · the hover time on a grouped line (chat fixes A, item 2)"
     const { container } = grouped();
     const time = container.querySelector('[data-slot="gutter-time"] time') as HTMLElement;
     expect(time.getAttribute("title")).toBe(formatStamp(at));
+  });
+});
+
+describe("DaySeparator · stuck at the top (chat fixes A, item 7)", () => {
+  const at = "2026-12-01T10:30:00Z";
+  const classes = (el: Element | null) => (el?.className ?? "").split(/\s+/);
+
+  it("in the flow: centred words on a hairline (CH29), unchanged", () => {
+    render(<DaySeparator at={at} />);
+    const line = screen.getByRole("separator");
+    expect(classes(line)).toContain("before:bg-hairline");
+    expect(classes(line)).toContain("after:bg-hairline");
+  });
+
+  it("stuck: a backed pill alone, no hairline strip and no band behind it", () => {
+    const { container } = render(<DaySeparator at={at} stuck />);
+    const line = screen.getByRole("separator");
+    expect(classes(line)).not.toContain("before:bg-hairline");
+    expect(classes(line)).not.toContain("bg-card");
+    expect(classes(line)).toContain("justify-center");
+    const pill = line.querySelector("span") as HTMLElement;
+    for (const c of ["bg-card", "border", "border-hairline", "shadow-sm", "rounded-full"]) {
+      expect(classes(pill)).toContain(c);
+    }
+    // The same box either way, so the virtualizer's measured height holds.
+    const band = container.querySelector('[data-slot="day-separator"]') as HTMLElement;
+    expect(classes(band)).toContain("pt-3.5");
+    expect(classes(line)).toContain("h-(--row-h-sm)");
   });
 });
