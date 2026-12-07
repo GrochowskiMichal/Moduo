@@ -75,7 +75,8 @@ describe("focus ring (TH-2)", () => {
       if (!file.endsWith(".tsx") || file.endsWith(".stories.tsx")) continue;
       const lines = (await fs.readFile(path.join(ROOT, file), "utf8")).split("\n");
       lines.forEach((line, i) => {
-        if (!/focus(-visible)?:ring-2/.test(line)) return;
+        // A read-only field draws no caret, so it keeps the ring (`read-only:`).
+        if (!/(?<!read-only:)focus(-visible)?:ring-2/.test(line)) return;
         for (let j = i; j >= Math.max(0, i - 30); j--) {
           if (FIELD_TAG.test(lines[j] ?? "")) {
             hits.push(`${file}:${i + 1}`);

@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, rs } from "@rstest/core";
 import { act, renderHook } from "@testing-library/react";
 
 const sync = rs.hoisted(() => ({
-  apply: null as null | ((value: Record<string, unknown>) => void),
+  apply: null as null | ((value: Record<string, unknown>, userId?: string) => void),
   pushed: [] as Array<Record<string, unknown>>,
 }));
 rs.mock("./prefs-sync", () => ({
-  useDomainSync: (opts: { apply: (value: Record<string, unknown>) => void }) => {
+  useDomainSync: (opts: { apply: (value: Record<string, unknown>, userId?: string) => void }) => {
     sync.apply = opts.apply;
     return { pushLocalChange: (v: Record<string, unknown>) => sync.pushed.push(v) };
   },
@@ -27,9 +27,9 @@ afterEach(() => {
   rs.useRealTimers();
 });
 
-function cloud(value: Record<string, unknown>) {
+function cloud(value: Record<string, unknown>, userId = "me") {
   act(() => {
-    sync.apply?.(value);
+    sync.apply?.(value, userId);
   });
 }
 
@@ -60,6 +60,16 @@ describe("a cloud value during a slider drag", () => {
     });
     rs.setSystemTime(Date.now() + PREVIEW_HOLD_MS + 1);
     cloud({ accentHue: 40 });
+    expect(result.current.appearance.accentHue).toBe(40);
+  });
+
+  it("drops the hold when another person's value arrives", () => {
+    const { result } = renderHook(() => useAppearance());
+    cloud({ accentHue: 245 }, "me");
+    act(() => {
+      result.current.previewAppearance({ accentHue: 200 });
+    });
+    cloud({ accentHue: 40 }, "someone-else");
     expect(result.current.appearance.accentHue).toBe(40);
   });
 });

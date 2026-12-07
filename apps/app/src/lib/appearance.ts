@@ -230,6 +230,7 @@ export function resetAppearanceForTest(): void {
   current = null;
   storeListeners.clear();
   held = null;
+  heldFor = null;
 }
 
 // ─── Persistence ────────────────────────────────────────────────────────────
@@ -290,6 +291,8 @@ function subscribeStore(listener: () => void): () => void {
  * a release push never comes.
  */
 let held: { patch: Partial<Appearance>; at: number } | null = null;
+/** Whose cloud value was applied last: a hold never carries over to another person. */
+let heldFor: string | null = null;
 export const PREVIEW_HOLD_MS = 10_000;
 
 function heldPatch(): Partial<Appearance> {
@@ -339,7 +342,12 @@ export function useAppearance(): UseAppearance {
 
   // Merge a cloud-won synced subset over the stored appearance, preserving the
   // per-device fields (density/tabs).
-  const applyFromCloud = useCallback((value: Record<string, unknown>) => {
+  const applyFromCloud = useCallback((value: Record<string, unknown>, userId?: string) => {
+    // Another person signed in: a drag held for the last one doesn't apply.
+    if (userId !== undefined && userId !== heldFor) {
+      if (heldFor !== null) held = null;
+      heldFor = userId;
+    }
     commit(parseAppearance({ ...storedForm(currentAppearance()), ...value, ...heldPatch() }));
   }, []);
 

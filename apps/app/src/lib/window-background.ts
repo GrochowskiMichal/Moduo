@@ -92,7 +92,8 @@ function follow(): void {
 
 /**
  * Desktop only. Set the window colour to the current canvas and keep it there
- * when the surface changes. Never throws; resolves once the first set settles.
+ * when the surface changes. Never throws; resolves once the window has the
+ * newest canvas asked for (the first set, or the latest if it changed meanwhile).
  */
 export function startWindowBackground(): Promise<void> {
   if (!enabled() || typeof document === "undefined") return Promise.resolve();
