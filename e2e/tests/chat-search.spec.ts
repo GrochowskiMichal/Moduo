@@ -1,6 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { type ChatRoom, makeChatRoom, removeChatRoom, sendAs } from "./support/chat-room";
+import {
+  type ChatRoom,
+  makeChatRoom,
+  removeChatRoom,
+  seedHistory,
+  sendAs,
+} from "./support/chat-room";
 import { rpc, runTag, signInPage } from "./support/local-stack";
 
 /**
@@ -255,9 +261,16 @@ test("a hit already in the loaded window is scrolled to and lit, again on the sa
 }) => {
   // Enough after the two hits that they sit above the fold, still in the
   // loaded window (the bug: only the link changed, the stream never moved).
-  for (let i = 0; i < 24; i++) {
-    await sendAs(room.owner, room.general, `Filler ${i} ${tag}\nso the hits are off screen`);
-  }
+  // Straight into the table (the send op limits how fast one person sends),
+  // stamped just now, after the hits, in order.
+  await seedHistory(
+    room,
+    Array.from({ length: 24 }, (_, i) => ({
+      author: room.owner,
+      body: `Filler ${i} ${tag}\nso the hits are off screen`,
+      minutesAgo: (24 - i) * 0.0001,
+    })),
+  );
   await signInPage(page, room.owner, room.ws);
   await page.goto(`/chat?c=${room.general}`);
   const toolbar = page.locator('[data-slot="conversation-toolbar"]');
