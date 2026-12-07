@@ -244,6 +244,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
 - 2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.
+- 2026-12-01 · AO-11: the consent screen sends one list of workspaces, the same list it shows and names; a returning app starts from what it reaches now and restates any workspace where agents are paused.
 - 2026-12-01 · AO-S5: each workspace has an agent policy (Allowed, View only, Off) that caps every key and connection there, in the database and in the connector; it never rewrites a key's own levels.
 - 2026-12-01 · AO-S4: one app connection covers several workspaces, as a key row per workspace sharing `connection_id`; the connector takes a `workspace` argument, not a switch tool.
 - 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).

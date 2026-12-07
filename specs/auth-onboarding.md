@@ -449,6 +449,10 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - The domain via `agreedDomain`.
   - A returning app sends its current levels for an Off or View-only workspace it already reaches, even though the row can't be ticked or raised: the Approve ends any workspace it leaves out, while restating levels keeps the connection paused there (AO-S5).
 - **Not in this block:** K6 (AO-12).
+- **Built (2026-12-01, `t/maciej/ao-11-agent-consent`, draft PR #1110, stacked on AO-S5 and AO-S4; decision in [docs/decisions/mcp.md](../docs/decisions/mcp.md), "AO-11"):**
+  - **Screen:** `routes/pages/oauth-consent-page.tsx` on `AuthStack` + `ContextCard` + `AuthCard` (lg). The rules are in `features/settings/consent-workspaces.ts` (rows, levels, caps, the Allow list, its lines and blockers), the list, K2's modules, K3's level and More options in `features/settings/consent/`. Screenshots against K1–K5 are in the notes folder (`ao-11-screens`).
+  - **Allow:** `connectOAuthApp` now calls `workspace_api_keys_connect_oauth_grant` with one entry per workspace. A returning app (its own connection, or the one a ticked replacement ends) starts from what it reaches; a workspace where agents are paused is restated at its stored levels.
+  - **Tests:** `features/settings/oauth-consent.test.ts` "multi-workspace choices (AO-11)" (AC18, AC19, the AC20 payload); `routes/pages/oauth-consent-page.test.tsx` (AC18–AC20 on the page, the held redirect, call 41b); `lib/runtime.web.oauth-connections.test.ts` (the grant call and the reads).
 
 ### AO-12 · Owner's agent controls
 
