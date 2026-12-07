@@ -76,7 +76,7 @@ fn plain(text: &str) -> String {
 /// The lines as blocks (`entity-text-editor.tsx` THEME, `description-prose.css`): paragraphs 8 px
 /// apart, a list's items 2 px apart with a subtle dot or number in their gutter, code on the muted
 /// fill; each findable by its kind.
-fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
+pub(crate) fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
     use crate::rich_text::{blocks, code_block, Block, Counters};
     let subtle = theme::color(cx, Token::SubtleForeground);
     let mut n = Counters::default();
@@ -90,7 +90,13 @@ fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
     for (i, b) in all.into_iter().enumerate() {
         let last = i + 1 == count;
         let numbered = matches!(&b, Block::Item(m, _) if m != "•");
-        if !matches!(b, Block::Item(..)) || list.as_ref().is_some_and(|(_, k)| *k != numbered) {
+        // An item inside an item: 14 px further in (the parent item's own padding).
+        let nested = matches!(b, Block::SubItem(..));
+        let in_list =
+            matches!(b, Block::Item(..)) || (matches!(b, Block::SubItem(..)) && list.is_some());
+        if !in_list
+            || (matches!(b, Block::Item(..)) && list.as_ref().is_some_and(|(_, k)| *k != numbered))
+        {
             if let Some((l, _)) = list.take() {
                 out.push(flush(l).mb(sp(2.)).into_any_element());
             }
@@ -110,16 +116,22 @@ fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
                     .into_any_element(),
                 );
             }
-            Block::Item(marker, t) => {
+            Block::Item(marker, t) | Block::SubItem(marker, t) => {
                 let id = format!("detail-description-item-{item}");
                 item += 1;
+                let numbered = marker != "•";
                 let (l, _) = list.get_or_insert_with(|| (Vec::new(), numbered));
                 let gutter = if numbered {
+                    // An outside marker (`list-style: decimal outside`): right-aligned in the
+                    // 20 px gutter, a few px clear of the text.
                     div()
                         .absolute()
                         .left_0()
                         .top_0()
-                        .w(sp(4.))
+                        .w(sp(5.))
+                        .pr(sp(1.25))
+                        .flex()
+                        .justify_end()
                         .text_color(subtle)
                         .child(marker)
                 } else {
@@ -138,10 +150,24 @@ fn blocks_view(lines: &[&str], s: &Snapshot, cx: &App) -> Vec<AnyElement> {
                         .aria_label(SharedString::from(plain(&t))),
                 )
                 .relative()
+                .when(nested, |el| el.ml(sp(3.5)))
                 .pl(if numbered { sp(5.) } else { sp(3.5) })
                 .child(gutter)
                 .child(words_of(&t, s, &mut n, cx));
                 l.push(row.into_any_element());
+            }
+            Block::Quote(t) => {
+                // `quote`: a 2 px border-colour rule, 12 px in, muted (`entity-text-editor.tsx`).
+                out.push(
+                    div()
+                        .when(!last, |el| el.mb(sp(2.)))
+                        .border_l(sp(0.5))
+                        .border_color(theme::color(cx, Token::Border))
+                        .pl(sp(3.))
+                        .text_color(theme::color(cx, Token::MutedForeground))
+                        .child(words_of(&t, s, &mut n, cx))
+                        .into_any_element(),
+                );
             }
             Block::Code(t) => {
                 let id = format!("detail-description-codeblock-{code}");
@@ -166,12 +192,13 @@ pub fn description_view(
     t: &Task,
     s: &Snapshot,
     expanded: bool,
+    foldable: bool,
     on_toggle: impl Fn(&mut moduo_ui::gpui::Window, &mut App) + 'static,
     on_edit: Option<OnPress>,
     cx: &App,
 ) -> AnyElement {
     let lines: Vec<&str> = t.description.split('\n').collect();
-    let folds = lines.len() > FOLD_LINES;
+    let folds = foldable && lines.len() > FOLD_LINES;
     let folded = folds && !expanded;
     let muted = theme::color(cx, Token::MutedForeground);
     let empty = t.description.trim().is_empty();
@@ -201,7 +228,7 @@ pub fn description_view(
         theme::color(cx, Token::Foreground).opacity(0.85) // design-literal: text-foreground/85
     });
     if empty {
-        body = body.child(div().truncate().child("Add a description…  @ or / to link"));
+        body = body.child(div().truncate().child("Add a description… @ or / to link"));
     } else {
         // About eight and a half lines show folded (`max-h-[8.5lh]`), counted in lines of the
         // text's own leading.

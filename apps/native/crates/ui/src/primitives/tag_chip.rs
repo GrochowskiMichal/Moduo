@@ -7,9 +7,7 @@
 use std::rc::Rc;
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::{
-    div, prelude::*, relative, svg, AnyElement, App, ElementId, Role, SharedString, Window,
-};
+use gpui_kit::{div, prelude::*, svg, AnyElement, App, ElementId, Role, SharedString, Window};
 use moduo_tokens::Token;
 
 use super::avatar::AvatarHue;
@@ -117,7 +115,7 @@ fn label_content<E: ParentElement + Styled>(
         .items_center()
         .gap(gap)
         .child(TagDot::new(hue))
-        .child(div().min_w_0().truncate().child(name))
+        .child(text::line(name))
 }
 
 /// Name → ×: the ×'s 24 px reach starts clear of the name (`REMOVE_GAP`).
@@ -234,9 +232,10 @@ impl RenderOnce for TagChip {
                 el.shadow(vec![style::inset_ring(self.hue.color(cx))])
             })
             .when_some(self.max_w, |el, max| el.max_w(max));
-        let chip = text::font(chip, Family::Sans, m.text, Token::FontWeightRegular, cx)
-            .line_height(relative(1.)) // design-literal: leading-none
-            .child(label);
+        // `leading-none` sits beside `text-sm`/`text-xs`, whose own line height wins in Tailwind v4
+        // (the web's label measures 18.5625 tall): the size's leading, as `text::font` sets it.
+        let chip =
+            text::font(chip, Family::Sans, m.text, Token::FontWeightRegular, cx).child(label);
         match self.on_remove {
             Some(f) => {
                 let (remove, _) = pressable(

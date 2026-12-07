@@ -46,6 +46,32 @@ pub struct Look {
     pub theme: String,
     pub density: String,
     pub radius: String,
+    /// The sweep's shade (NV-19); none is the app's default, black.
+    #[serde(default)]
+    pub shade: Option<String>,
+    /// The sweep's accent (NV-19); none is the app's default, mono.
+    #[serde(default)]
+    pub accent: Option<String>,
+}
+
+impl Look {
+    /// The look as the app's appearance, the same keys the web player stores
+    /// (`scripts/parity/scenes.ts` `appearanceOf`): "default" radius is the app's default, soft.
+    pub fn prefs(&self) -> crate::prefs::AppearancePrefs {
+        let radius = if self.radius == "default" {
+            "soft"
+        } else {
+            &self.radius
+        };
+        crate::prefs::AppearancePrefs {
+            theme: self.theme.clone(),
+            shade: self.shade.clone().unwrap_or_else(|| "black".into()),
+            accent: self.accent.clone().unwrap_or_else(|| "mono".into()),
+            density: self.density.clone(),
+            radius: radius.into(),
+            ..Default::default()
+        }
+    }
 }
 
 /// `e2e/parity/scenes.json`, the parts the native side reads.
@@ -115,6 +141,8 @@ pub enum Step {
         region: String,
         to: String,
     },
+    /// Holds the scene mid-load: the store's data never lands (NV-20, the loading scene).
+    Hold,
 }
 
 /// The scene list: `MODUO_SCENES`, else the repository's.
@@ -153,6 +181,8 @@ pub struct Hands {
     pub click: fn(&mut Window, &str, bool, &mut App) -> bool,
     pub hover: fn(&mut Window, &str, &mut App) -> bool,
     pub scroll_to: fn(&mut Window, &str, &str, &mut App) -> bool,
+    /// Whether an element shows in the last frame.
+    pub shown: fn(&Window, &str) -> bool,
     /// The pointer off the window.
     pub park: fn(&mut Window, &mut App),
 }
@@ -163,6 +193,7 @@ pub fn hands() -> Hands {
         click: moduo_ui::capture::click,
         hover: moduo_ui::capture::hover,
         scroll_to: moduo_ui::capture::scroll_to,
+        shown: moduo_ui::capture::shown,
         park: moduo_ui::capture::park,
     }
 }
@@ -269,7 +300,7 @@ impl Capture {
             return self.fail(format!("the store failed: {e}"));
         }
         // The open task's thread and the people who wrote it are read too (NV-12).
-        let ready = settled(frame.read(cx)) && thread_ready(frame, cx);
+        let ready = holds(cx) || (settled(frame.read(cx)) && thread_ready(frame, cx));
         match self.phase {
             Phase::Done => Tick::Done,
             Phase::Store if !ready => {
@@ -283,11 +314,18 @@ impl Capture {
                 if self.phase == Phase::Store {
                     // No pointer over the window unless the scene hovers something.
                     self.park(window, cx);
-                    if let Some(s) = self.scene.window {
-                        window.resize(moduo_ui::gpui::size(
+                    // Every scene sets its content size: the window opened at the default size
+                    // can come out a point taller (the title bar's height rounds), and both
+                    // pictures must be exactly the scene's size.
+                    let target = match self.scene.window {
+                        Some(s) => moduo_ui::gpui::size(
                             moduo_ui::gpui::px(s.width),
                             moduo_ui::gpui::px(s.height),
-                        ));
+                        ),
+                        None => crate::window::default_size(),
+                    };
+                    if window.viewport_size() != target {
+                        window.resize(target);
                     }
                 }
                 self.phase = Phase::Steps;
@@ -377,12 +415,10 @@ fn surface_target(surface: &str, task: Option<&str>) -> Result<(String, bool), S
     };
     Ok(match surface {
         "row-menu" => (row("")?, true),
-        "status-picker" => (row("-glyph")?, false),
+        "status-picker" => (row("-glyph")?, true),
         "date-picker" => (row("-date")?, false),
         "filter-menu" => ("filter-menu-trigger".into(), false),
         "display-menu" => ("display-menu-trigger".into(), false),
-        "new-project" => ("rail-new-project".into(), false),
-        "templates" => ("templates-new-project".into(), false),
         other => return Err(format!("no native recipe for the surface {other:?}")),
     })
 }
@@ -488,6 +524,27 @@ pub fn play(
                     crate::tasks_time::open_project_report(&frame.downgrade(), &place, window, cx);
                     Ok(true)
                 }
+                // The Templates place is the page itself: the web opens no dialog on it.
+                "templates" => Ok(true),
+                // "+ New project" sits under the rail's fold: scroll it in first, as the web's
+                // click does, then press it.
+                // The hairline's ⋯ (Sidebar options), then "Import tasks…" once its menu shows.
+                "import-tasks" => {
+                    let hands = need()?;
+                    if (hands.shown)(window, "rail-import") {
+                        return Ok((hands.click)(window, "rail-import", false, cx));
+                    }
+                    (hands.click)(window, "rail-hairline-more", false, cx);
+                    Ok(false)
+                }
+                "new-project" => {
+                    let hands = need()?;
+                    if (hands.click)(window, "rail-new-project", false, cx) {
+                        return Ok(true);
+                    }
+                    (hands.scroll_to)(window, "tasks-rail", "rail-new-project", cx);
+                    Ok(false)
+                }
                 "quick-add" => {
                     let list = frame.read(cx).list().clone();
                     let focus = list.update(cx, |l, cx| l.focus_handle(cx));
@@ -500,6 +557,12 @@ pub fn play(
                     Ok((need()?.click)(window, &target, secondary, cx))
                 }
             }
+        }
+        // Set at start (`HoldLoad`): the frame never takes the store's data. The web's held page
+        // opens the Inbox (its path): so does this one.
+        Step::Hold => {
+            frame.update(cx, |f, cx| f.pick("inbox", cx));
+            Ok(true)
         }
         Step::Hover { target } => Ok((need()?.hover)(window, target, cx)),
         Step::Scroll { region, to } => {
@@ -527,6 +590,17 @@ pub struct ParityRun {
 }
 
 impl Global for ParityRun {}
+
+/// A scene that starts with `"hold"`: the Tasks frame keeps its first, empty snapshot, so the
+/// picture is the loading state (the web player holds the Tasks reads the same way).
+pub struct HoldLoad;
+
+impl Global for HoldLoad {}
+
+/// Whether the Tasks frame must leave the store's data out (a loading scene).
+pub fn holds(cx: &App) -> bool {
+    cx.has_global::<HoldLoad>()
+}
 
 /// Whether this run is a parity capture.
 pub fn active(cx: &App) -> bool {
@@ -572,15 +646,13 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
         .looks
         .get(&look_name)
         .ok_or_else(|| format!("no look {look_name:?}"))?;
-    let prefs: crate::prefs::AppearancePrefs = serde_json::from_value(serde_json::json!({
-        "theme": look.theme,
-        "density": look.density,
-        "radius": look.radius,
-    }))
-    .map_err(|e| e.to_string())?;
-    let appearance = prefs.to_appearance().prefers_reduced_motion(true);
+    let appearance = look.prefs().to_appearance().prefers_reduced_motion(true);
     moduo_ui::theme::set_appearance(cx, appearance);
+    moduo_ui::theme::hide_caret(cx);
     tracing::info!(scene = %scene.id, dir = %dir.display(), "parity: capturing");
+    if scene.native.steps.first() == Some(&Step::Hold) {
+        cx.set_global(HoldLoad);
+    }
     cx.set_global(ParityRun { scene, dir });
     Ok(())
 }

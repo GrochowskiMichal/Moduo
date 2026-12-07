@@ -455,3 +455,30 @@ fn report_totals_match_the_react_fixture(cx: &mut TestAppContext) {
     click(cx, h, "time-report-round");
     assert_eq!(label(cx, h, "time-report-total").as_deref(), Some("45m"));
 }
+
+// ── NV-17: the report is React's 672 px sheet, not a dialog ─────────────────
+
+#[gpui::test]
+fn the_report_opens_as_reacts_wide_sheet_on_the_right(cx: &mut TestAppContext) {
+    let (h, _, _) = mount(cx, "report-sheet");
+    click(cx, h, "view-export-btn");
+    click(cx, h, "view-time-report");
+    let (b, v) = cx
+        .update_window(h, |_, w, cx| {
+            w.render_frame(cx);
+            (w.find("time-report-sheet").bounds(), w.viewport_size())
+        })
+        .unwrap();
+    assert!(
+        (f32::from(b.size.width) - 672.).abs() <= 0.5,
+        "672 px wide: {b:?}"
+    );
+    assert!(
+        f32::from(b.right() - v.width).abs() <= 1.0,
+        "against the right edge: {b:?}"
+    );
+    assert!(
+        f32::from(b.top()).abs() <= 1.0,
+        "full height from the top: {b:?}"
+    );
+}

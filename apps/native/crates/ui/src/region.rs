@@ -24,10 +24,11 @@ pub struct TimeRegion {
 }
 
 impl Default for TimeRegion {
-    /// Until the person's saved region arrives: Monday, the device's clock, month first.
+    /// Until the person's saved region arrives: the device's week start (Monday when unknown),
+    /// the device's clock, month first.
     fn default() -> Self {
         Self {
-            week_start: 1,
+            week_start: device_week_start(),
             hour12: device_hour12(),
             date_order: DateOrder::Mdy,
         }
@@ -94,6 +95,39 @@ pub fn hour12_for_locale(locale: &str) -> bool {
         Some(r) => HOUR12_REGIONS.contains(&r.as_str()),
         None => matches!(lang.as_str(), "en" | "ko" | "ar"),
     }
+}
+
+/// Regions whose week starts on Sunday or Saturday (CLDR's `firstDay`, as `Intl`'s week info
+/// resolves it); every other one starts on Monday.
+const SUNDAY_REGIONS: &[&str] = &[
+    "AG", "AS", "BD", "BR", "BS", "BT", "BW", "BZ", "CA", "CO", "DM", "DO", "ET", "GT", "GU", "HK",
+    "HN", "ID", "IL", "IN", "JM", "JP", "KE", "KH", "KR", "LA", "MH", "MM", "MO", "MT", "MX", "MZ",
+    "NI", "NP", "PA", "PE", "PH", "PK", "PR", "PT", "PY", "SA", "SG", "SV", "TH", "TT", "TW", "UM",
+    "US", "VE", "VI", "WS", "YE", "ZA", "ZW",
+];
+const SATURDAY_REGIONS: &[&str] = &[
+    "AE", "AF", "BH", "DJ", "DZ", "EG", "IQ", "IR", "JO", "KW", "LY", "OM", "QA", "SD", "SY",
+];
+
+/// A locale's first day of the week, 0 = Sunday (`deviceWeekStart`); Monday when it names no
+/// region.
+pub fn week_start_for_locale(locale: &str) -> u8 {
+    let base = locale.split(['@', '.']).next().unwrap_or(locale);
+    let region = base
+        .split(['_', '-'])
+        .skip(1)
+        .find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()))
+        .map(|p| p.to_ascii_uppercase());
+    match region.as_deref() {
+        Some(r) if SUNDAY_REGIONS.contains(&r) => 0,
+        Some(r) if SATURDAY_REGIONS.contains(&r) => 6,
+        _ => 1,
+    }
+}
+
+/// The device's week start: the pinned locale's (a parity capture's "en-US"), else Monday.
+fn device_week_start() -> u8 {
+    DEVICE_LOCALE.get().map_or(1, |l| week_start_for_locale(l))
 }
 
 static DEVICE_LOCALE: OnceLock<String> = OnceLock::new();

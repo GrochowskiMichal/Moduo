@@ -19,8 +19,10 @@ mod eyebrow;
 mod feed;
 pub mod filter;
 mod filter_bar;
+mod filter_menu;
 mod icon_button;
 pub mod inline_text;
+mod item_card;
 mod kbd;
 mod label;
 mod list;
@@ -37,6 +39,7 @@ mod pressable;
 mod progress;
 mod radio_group;
 mod roving;
+mod row_cells;
 mod segmented;
 mod select;
 mod separator;
@@ -78,13 +81,14 @@ pub use empty_state::{EmptySize, EmptyState};
 pub use eyebrow::{Eyebrow, EyebrowTone};
 pub use feed::{ComposerVariant, FeedCard, FeedComposer, FeedEvent, FeedItem};
 pub use filter_bar::{FilterBar, FilterButton};
+pub use filter_menu::{FilterMenu, FilterMenuDimension, FilterMenuOption};
 pub use icon_button::{IconButton, IconButtonSize};
-pub use kbd::Kbd;
+pub use item_card::ItemCard;
+pub use kbd::{Kbd, KbdTone};
 pub use label::Label;
 pub use list::{
     chevron_turn, row_surface, DragOverlaySurface, GroupHeader, InsertionEdge, InsertionLine,
-    ItemCard, NestPreview, PropertyAlign, PropertyRow, Row, RowSurface, SortedNote,
-    DRAG_SOURCE_OPACITY,
+    NestPreview, PropertyAlign, PropertyRow, Row, RowSurface, SortedNote, DRAG_SOURCE_OPACITY,
 };
 pub use menu::{
     context_menu, dropdown, ContextMenu, DropdownMenu, MenuItem, MenuModel, MenuState,
@@ -92,19 +96,20 @@ pub use menu::{
 };
 pub use meta_count::MetaCount;
 pub use modal::{
-    open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog, ModalHandle,
-    ModalLayer, Sheet, SheetEntrance, SheetSide,
+    dialog_heading, open_alert, open_dialog, open_sheet, sheet_entrance, AlertDialog, Dialog,
+    ModalHandle, ModalLayer, Sheet, SheetEntrance, SheetSide,
 };
 pub use nav_row::{nav_row_fill, NavRow, NavRowDot, NavRowState, RenameHandle};
 pub use nav_section::NavSectionHeader;
 pub use number_input::{NumberEvent, NumberInput};
 pub use pane_scroll::{scroll_gutter, PaneScroll, PaneScrollState};
 pub use panels::{Panel, PanelGroup, PanelGroupState};
-pub use popover::{Align, Popover, Side};
+pub use popover::{dismiss_popover, Align, Popover, Side};
 pub use pressable::OnPress;
 pub use progress::{Progress, ProgressSize};
 pub use radio_group::RadioGroup;
 pub use roving::{Roving, Step};
+pub use row_cells::row_cell_width;
 pub use segmented::{SegmentedControl, SegmentedSize};
 pub use select::{Select, SelectSize};
 pub use separator::Separator;

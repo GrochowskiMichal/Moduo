@@ -400,8 +400,8 @@ pub(crate) fn rail_with(
         col = col.child(g);
     }
     // The rows keep their height and scroll; a flex column would squeeze them to fit.
-    div()
-        .id("tasks-rail")
+    // Findable: the parity player scrolls it to "+ New project".
+    findable(div().id("tasks-rail"))
         .size_full()
         .overflow_y_scroll()
         .child(col.children(parts.tail))

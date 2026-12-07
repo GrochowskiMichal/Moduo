@@ -94,6 +94,15 @@ pub fn view_place_of(selection: &str, snap: &Snapshot) -> Option<String> {
         .map(view_place)
 }
 
+/// The open view's name, or None for any other selection.
+pub fn view_name_of(selection: &str, snap: &Snapshot) -> Option<String> {
+    let id = view_id_of(Some(selection))?;
+    views_of(snap)
+        .into_iter()
+        .find(|v| v.id == id && v.deleted_at.is_none())
+        .map(|v| v.name)
+}
+
 /// Who acts here: (user, workspace, edit rights).
 pub(crate) fn who(frame: &WeakEntity<TasksFrame>, cx: &App) -> Option<(String, String, bool)> {
     let f = frame.upgrade()?;
@@ -559,7 +568,7 @@ pub(crate) fn place_title(selection: &str, place: &str, snap: &Snapshot) -> Stri
     }
     match place {
         "inbox" => "Inbox".into(),
-        "all" => "All tasks".into(),
+        "all" => "All".into(),
         "mine" => "My tasks".into(),
         "upcoming" => "Upcoming".into(),
         _ => snap
@@ -631,13 +640,29 @@ pub fn center(
     crate::tasks_open::refocus_list(frame, window, cx);
     let page = frame.read(cx).opener().page().cloned();
     let body = if let Some(page) = page {
-        page.into_any_element()
+        // The full page sits in the centre's own padding, as the List does (below).
+        let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+            + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
+        div()
+            .size_full()
+            .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
+            .pt(title_top)
+            .child(page)
+            .into_any_element()
     } else {
         match place.as_str() {
             // Focus brings its own content (NT-40).
             "today" => {
                 focus.update(cx, |v, cx| v.set_snapshot(snap, cx));
-                focus.into_any_element()
+                // The centre's padding, as the List's (below).
+                let title_top = moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelPad)
+                    + (moduo_ui::theme::px(cx, moduo_ui::tokens::Token::RowH) - sp(7.)) / 2.;
+                div()
+                    .size_full()
+                    .px(moduo_ui::theme::px(cx, moduo_ui::tokens::Token::PanelInset))
+                    .pt(title_top)
+                    .child(focus)
+                    .into_any_element()
             }
             "templates" => crate::tasks_templates::body(&places, window, cx),
             "trash" => places.read(cx).trash.clone().into_any_element(),

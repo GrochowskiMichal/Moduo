@@ -12,25 +12,30 @@ use moduo_tokens::Token;
 use moduo_ui::findable;
 use moduo_ui::gpui::{div, prelude::*, AnyElement, App, SharedString};
 use moduo_ui::icon::{Icon, IconName, IconSize};
-use moduo_ui::primitives::{EmptyState, Skeleton};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, EmptyState, Kbd};
 use moduo_ui::space::sp;
 use moduo_ui::theme;
 
-/// Eight rows, each a distinct animation id; widths as the web's (`LIST_ROWS`).
-const ROWS: [(&str, f32); 8] = [
-    ("task-skeleton-1", 0.5),
-    ("task-skeleton-2", 0.66),
-    ("task-skeleton-3", 0.4),
-    ("task-skeleton-4", 0.75),
-    ("task-skeleton-5", 0.6),
-    ("task-skeleton-6", 0.5),
-    ("task-skeleton-7", 0.66),
-    ("task-skeleton-8", 0.42),
+/// The eight rows' title bars, as fractions of the row (`LIST_ROWS`).
+const ROWS: [f32; 8] = [
+    3. / 5.,
+    1. / 2.,
+    2. / 3.,
+    5. / 12.,
+    3. / 5.,
+    1. / 2.,
+    2. / 3.,
+    5. / 12.,
 ];
 
-/// Rows while tasks load, announced at once as loading.
+/// Rows while tasks load, announced at once as loading (`TaskListSkeleton`): at the density's
+/// row height, a status dot, a title bar and a short bar at the end, all still (`STILL_BAR`:
+/// `rounded-sm bg-muted`, no pulse).
 pub fn skeleton(cx: &App) -> AnyElement {
     let row_h = theme::px(cx, Token::RowH);
+    let fill = theme::color(cx, Token::Muted);
+    let radius = theme::px(cx, Token::RadiusSm);
+    let bar = move || div().flex_none().h(sp(3.)).rounded(radius).bg(fill);
     findable(
         div()
             .id("task-list-skeleton")
@@ -39,7 +44,7 @@ pub fn skeleton(cx: &App) -> AnyElement {
     .flex()
     .flex_col()
     .pt(sp(1.))
-    .children(ROWS.iter().map(|(id, width)| {
+    .children(ROWS.iter().map(|width| {
         div()
             .flex()
             .items_center()
@@ -47,12 +52,15 @@ pub fn skeleton(cx: &App) -> AnyElement {
             .h(row_h)
             .pl(sp(2.))
             .pr(sp(2.5))
-            .child(div().flex_none().w(sp(4.)).child(Skeleton::new().id(id)))
             .child(
                 div()
-                    .w(moduo_ui::gpui::relative(*width))
-                    .child(Skeleton::new().id(id)),
+                    .flex_none()
+                    .size(theme::px(cx, Token::IconSm))
+                    .rounded_full()
+                    .bg(fill),
             )
+            .child(bar().w(moduo_ui::gpui::relative(*width)))
+            .child(bar().ml_auto().w(sp(10.)))
     }))
     .into_any_element()
 }
@@ -78,6 +86,91 @@ pub fn empty_place(title: &str) -> AnyElement {
     .size_full()
     .child(EmptyState::new(label))
     .into_any_element()
+}
+
+/// What a press in the empty state runs.
+pub type OnEmptyPress = Box<dyn Fn(&mut moduo_ui::gpui::Window, &mut App) + 'static>;
+
+/// A loaded place with no tasks, as `TasksEmptyScope` draws it: "No tasks in …", and for someone
+/// who may edit, "+ Add a task" and "or press C to capture". A project grouped by section adds
+/// "+ Add section" under it, the empty state then at the top instead of centred.
+pub fn empty_scope(
+    title: &str,
+    capture: Option<OnEmptyPress>,
+    add_section: Option<OnEmptyPress>,
+    cx: &App,
+) -> AnyElement {
+    if title == "Upcoming" || capture.is_none() {
+        return empty_place(title);
+    }
+    let label = format!("No tasks in {title}");
+    let mut state = EmptyState::new(label.clone());
+    if let Some(f) = capture {
+        state = state
+            .action(
+                Button::new("task-list-empty-add", "Add a task")
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Sm)
+                    .leading(IconName::Plus)
+                    .on_click(move |w, cx| f(w, cx)),
+            )
+            .hint_with(
+                div()
+                    .flex()
+                    .items_center()
+                    // A space's width each side of the key cap, as the words run in the <p>.
+                    .gap(sp(0.75))
+                    .child(moduo_ui::text::Label::new("or press"))
+                    .child(Kbd::new("C").inline())
+                    .child(moduo_ui::text::Label::new("to capture")),
+            );
+    }
+    let root = findable(
+        div()
+            .id("task-list-empty")
+            .aria_label(SharedString::from(label)),
+    );
+    match add_section {
+        None => root.size_full().child(state).into_any_element(),
+        // At the top: the rows' own 4 px start (`pt-1` on the list) is not the empty state's.
+        Some(f) => root
+            .mt(-sp(1.))
+            .flex()
+            .flex_col()
+            .child(state)
+            .child(
+                // `AddSectionLine`: a row-h-sm line, 6 px in, the quiet "+ Add section".
+                moduo_ui::text::font(
+                    findable(
+                        div()
+                            .id("list-add-section")
+                            .aria_label(SharedString::from("Add section")),
+                    ),
+                    moduo_ui::text::Family::Sans,
+                    Token::TextXs,
+                    Token::FontWeightRegular,
+                    cx,
+                )
+                .flex()
+                .items_center()
+                .min_h(theme::px(cx, Token::RowHSm))
+                .px(sp(1.5))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(sp(1.5))
+                        .px(sp(1.))
+                        .rounded(theme::px(cx, Token::RadiusSm))
+                        .text_color(theme::color(cx, Token::MutedForeground))
+                        .hover(|s| s.bg(theme::color(cx, Token::StateHover)))
+                        .on_mouse_down(moduo_ui::gpui::MouseButton::Left, move |_, w, cx| f(w, cx))
+                        .child(Icon::new(IconName::Plus).size(IconSize::Xs))
+                        .child("Add section"),
+                ),
+            )
+            .into_any_element(),
+    }
 }
 
 /// `1234567` as `1,234,567` (`toLocaleString` in en).

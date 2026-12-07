@@ -878,6 +878,10 @@
   --measure-reading: 70ch;
   /* The folded side panel below a 1180 px window: one icon per view. */
   --panel-strip-w: 2.5rem; /* 40 */
+  /* A side sheet's width (sheet.tsx sm:max-w-sm), and the wide one (the time report's
+     sm:max-w-2xl). The native Sheet reads them (NV-17). */
+  --sheet-w: 24rem; /* 384 */
+  --sheet-w-lg: 42rem; /* 672 */
   /* A list row's own background, opaque, for the quick actions' fade (§2): rest, hover,
      selected. global.css sets --row-bg on each row from these. */
   --mail-row-bg: var(--background);

@@ -673,6 +673,14 @@ async fn serve(
                             });
                             continue;
                         }
+                        // Quick add: the task, then what its pills set, its tags and subtasks.
+                        full @ moduo_tasks_ui::edit::TaskEdit::CreateFull { .. } => {
+                            let snap = r.store.snapshot();
+                            spawn_local(async move {
+                                crate::tasks_ops::create_full(&commands, &snap, full).await
+                            });
+                            continue;
+                        }
                         other => other,
                     };
                     spawn_local(async move { crate::tasks_ops::run_edit(&commands, edit).await });

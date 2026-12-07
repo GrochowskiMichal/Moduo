@@ -25,7 +25,13 @@ pub fn mount_board(
     cx: &mut App,
 ) -> Entity<TaskBoard> {
     let board = cx.new(|_| TaskBoard::new(snapshot, clock()));
-    let (f1, f2, f3, f4) = (frame.clone(), frame.clone(), frame.clone(), frame);
+    let (f1, f2, f3, f4, f5) = (
+        frame.clone(),
+        frame.clone(),
+        frame.clone(),
+        frame.clone(),
+        frame,
+    );
     board.update(cx, |b, _| {
         b.on_cursor(move |id, _, cx| {
             f1.update(cx, |f, cx| f.select(id, cx)).ok();
@@ -58,6 +64,11 @@ pub fn mount_board(
                 engine.drop_task(&user, &ws, can_edit, write);
             }
         });
+        b.on_add(move |w, cx| {
+            let Some(f) = f5.upgrade() else { return };
+            let list = f.read(cx).list().clone();
+            list.update(cx, |l, cx| l.open_capture(w, cx));
+        });
         b.on_fold(move |key, folded, _, cx| {
             let Some(f) = f4.upgrade() else { return };
             let (ws, place, group) = {
@@ -80,7 +91,7 @@ pub fn mount_board(
 
 /// Keep the Board on the frame's place, display, cursor and folds; the Board when it shows.
 pub fn sync_board(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<TaskBoard>> {
-    let (board, place, display, ws, snap, cursor) = {
+    let (board, place, display, ws, snap, cursor, people) = {
         let f = frame.read(cx);
         let list = f.list().read(cx);
         (
@@ -90,6 +101,7 @@ pub fn sync_board(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<Tas
             f.workspace().to_string(),
             f.snapshot(),
             list.cursor().map(str::to_string),
+            list.people(),
         )
     };
     if display.layout != TaskLayout::Board {
@@ -100,6 +112,7 @@ pub fn sync_board(frame: &Entity<TasksFrame>, cx: &mut App) -> Option<Entity<Tas
         .into_iter()
         .collect();
     board.update(cx, |b, cx| {
+        b.set_people(people, cx);
         b.set_snapshot(snap, cx);
         b.set_place(&place, cx);
         b.set_display(display.board_group, display.board_lanes, cx);

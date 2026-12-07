@@ -47,9 +47,11 @@ impl TaskList {
         self.open_total = shown
             .iter()
             .chain(data.live_tasks.iter().filter(|t| {
-                t.parent_id
-                    .as_deref()
-                    .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
+                // Upcoming counts its own rows (`openCount` of its scope).
+                !upcoming
+                    && t.parent_id
+                        .as_deref()
+                        .is_some_and(|p| scope.contains(p) && !scope.contains(t.id.as_str()))
             }))
             .filter(|t| moduo_tasks_core::is_open_task(t))
             .count();
@@ -124,6 +126,10 @@ impl TaskList {
         } else {
             before - shown.len()
         };
+        // A saved view counts the tasks it shows (`use-plan-centre.tsx`).
+        if self.view_name.is_some() {
+            self.open_total = shown.len();
+        }
         // A chosen sort orders the rows before they group (Manual keeps their position order).
         if let Some(d) = self.displays.get(&self.place) {
             if d.order != moduo_tasks_core::order::TaskOrder::Manual {
@@ -131,9 +137,10 @@ impl TaskList {
             }
         }
         self.title = match self.place.as_str() {
+            _ if self.view_name.is_some() => self.view_name.clone().unwrap_or_default(),
             "inbox" => "Inbox".into(),
             "mine" => "My tasks".into(),
-            "all" => "All tasks".into(),
+            "all" => "All".into(),
             "upcoming" => "Upcoming".into(),
             p => projects
                 .get(p)
@@ -146,11 +153,28 @@ impl TaskList {
                 })
                 .unwrap_or_else(|| "this place".into()),
         };
+        // Upcoming nests only among its own rows (React nests within the scope it lists): an
+        // undated subtask isn't Upcoming's, and a dated one sits under its listed parent.
+        let own_subtasks: Vec<Task> = if upcoming {
+            let ids: HashSet<String> = shown.iter().map(|t| t.id.clone()).collect();
+            let (kids, top): (Vec<Task>, Vec<Task>) = std::mem::take(&mut shown)
+                .into_iter()
+                .partition(|t| t.parent_id.as_deref().is_some_and(|p| ids.contains(p)));
+            shown = top;
+            kids
+        } else {
+            Vec::new()
+        };
+        let pool: Box<dyn Iterator<Item = &Task>> = if upcoming {
+            Box::new(own_subtasks.iter())
+        } else {
+            Box::new(data.live_tasks.iter())
+        };
         // Subtasks nest under a listed parent (one level, spec §11), in their order.
         let listed: HashSet<&str> = shown.iter().map(|t| t.id.as_str()).collect();
         let mut children: HashMap<String, Vec<String>> = HashMap::new();
         let mut subtasks: Vec<Task> = Vec::new();
-        for t in data.live_tasks.iter() {
+        for t in pool {
             if let Some(p) = t.parent_id.as_deref().filter(|p| listed.contains(p)) {
                 children
                     .entry(p.to_string())
@@ -237,6 +261,9 @@ impl TaskList {
                     .as_ref()
                     .map(|id| (id.clone(), people.get(id).cloned().unwrap_or_default())),
                 inbox: is_inbox,
+                when: upcoming
+                    .then(|| moduo_tasks_core::upcoming::upcoming_when(task, &self.clock.now))
+                    .flatten(),
             };
             let facts = match self.kept.remove(&task.id) {
                 Some(k) if k.task == *task && k.input == input => k.facts,
@@ -281,23 +308,37 @@ impl TaskList {
                 .iter()
                 .map(|t| (t.id.clone(), t.name.clone()))
                 .collect(),
-            bucket_order: data
-                .inbox
-                .as_ref()
-                .as_ref()
-                .map(|b| b.id.clone())
-                .into_iter()
-                .chain(data.all_buckets.iter().map(|b| b.id.clone()))
-                .collect(),
+            // All: area by area, as the sidebar (`allProjectOrder`).
+            bucket_order: if self.place == "all" {
+                let areas: Vec<String> = data.areas.iter().map(|a| a.id.clone()).collect();
+                moduo_tasks_core::place::all_project_order(&data.all_buckets, &areas)
+            } else {
+                data.inbox
+                    .as_ref()
+                    .as_ref()
+                    .map(|b| b.id.clone())
+                    .into_iter()
+                    .chain(data.all_buckets.iter().map(|b| b.id.clone()))
+                    .collect()
+            },
             assignees: Vec::new(),
             statuses: self.statuses.clone(),
             now: Some(self.clock.now.clone()),
         };
+        self.group_subs.clear();
         self.groups = if upcoming {
             self.upcoming_groups(&shown)
         } else {
             group_tasks(&shown, by, &gctx)
         };
+        if self.place == "all" && by == moduo_tasks_core::GroupBy::Bucket {
+            // A project's header names its area and an On hold or Done state (`allGroupSub`).
+            for b in data.all_buckets.iter() {
+                if let Some(sub) = moduo_tasks_core::place::all_group_sub(b, &data.areas) {
+                    self.group_subs.insert(b.id.clone(), sub);
+                }
+            }
+        }
         self.relayout();
         if self
             .editing
@@ -361,25 +402,29 @@ impl TaskList {
     }
 
     /// Upcoming's day buckets, each header with its load line; none when nothing is dated.
-    fn upcoming_groups(&self, shown: &[Task]) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
+    fn upcoming_groups(&mut self, shown: &[Task]) -> Vec<moduo_tasks_core::grouping::TaskGroup> {
         use moduo_tasks_core::upcoming::{upcoming_groups, upcoming_header_line};
         if shown.is_empty() {
             return Vec::new();
         }
         let now = &self.clock.now;
-        upcoming_groups(shown, now)
+        let mut subs = HashMap::new();
+        let groups = upcoming_groups(shown, now)
             .into_iter()
             .map(|g| {
-                let line = upcoming_header_line(g.key, &g.tasks, now);
+                // The quiet line after a day's name ("· Fri, Oct 9 · 2"); Earlier and Later show
+                // their count instead (`ListGroupHeader` sub / count).
+                if let Some(l) = upcoming_header_line(g.key, &g.tasks, now) {
+                    subs.insert(g.key.to_string(), l);
+                }
                 moduo_tasks_core::grouping::TaskGroup {
                     key: g.key.to_string(),
-                    label: match line {
-                        Some(l) => format!("{} {l}", g.label),
-                        None => g.label,
-                    },
+                    label: g.label,
                     tasks: g.tasks,
                 }
             })
-            .collect()
+            .collect();
+        self.group_subs = subs;
+        groups
     }
 }

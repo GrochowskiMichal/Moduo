@@ -255,7 +255,8 @@ impl InlineText {
 
     fn layout(&self, wrap: Pixels, window: &mut Window) -> Vec<Line> {
         let style = self.base(window);
-        let lh = style.line_height_in_pixels(window.rem_size());
+        let (lh, b) = self.metrics(&style, window);
+        let cb = self.chip_baseline();
         let mut lines = Vec::new();
         let mut line = Line {
             units: Vec::new(),
@@ -279,9 +280,8 @@ impl InlineText {
                 x = Pixels::ZERO;
             }
             if u.items.iter().any(|i| matches!(i, Item::Chip(_))) {
-                let top = self.chip_top(lh, &style, window);
-                let above = (-top).max(Pixels::ZERO);
-                let below = (top + self.look.h - lh).max(Pixels::ZERO);
+                let above = (cb - b).max(Pixels::ZERO);
+                let below = ((self.look.h - cb) - (lh - b)).max(Pixels::ZERO);
                 line.text_dy = above;
                 line.height = lh + above + below;
             }
@@ -307,12 +307,24 @@ impl InlineText {
         lines
     }
 
-    /// Where a chip's top sits against its text line's top: Chromium sets the inline-flex chip
-    /// (its first item an icon) with its middle on the text's baseline, so it reaches below.
-    fn chip_top(&self, lh: Pixels, style: &TextStyle, window: &mut Window) -> Pixels {
+    /// The text's line height (Chromium's, floored to its 1/64 px unit) and where its baseline
+    /// sits under the line's top (`text::blink_baseline`).
+    fn metrics(&self, style: &TextStyle, window: &mut Window) -> (Pixels, Pixels) {
+        // GPUI's own line height is rounded to a whole pixel; Chromium's is not.
+        let lh = f32::from(
+            style
+                .line_height
+                .to_pixels(style.font_size, window.rem_size()),
+        );
+        let lh = Pixels::from((lh * 64.).floor() / 64.);
         let x = shape("x", style, window);
-        let baseline = (lh - (x.ascent + x.descent)) / 2. + x.ascent;
-        baseline - self.look.h / 2.
+        (lh, crate::text::blink_baseline(lh, x.ascent, x.descent))
+    }
+
+    /// Where a chip's baseline sits under its top: an inline-flex box whose first item is an icon
+    /// (no baseline of its own) takes the icon's bottom edge, so the chip rises above the text.
+    fn chip_baseline(&self) -> Pixels {
+        (self.look.h + self.look.icon) / 2.
     }
 
     /// The whole run on one line: its width (trailing spaces left out).
@@ -448,8 +460,8 @@ impl Element for InlineText {
         let style = self.base(window);
         let chip_style = self.chip_style(window);
         let l = self.look.clone();
-        let lh = style.line_height_in_pixels(window.rem_size());
-        let chip_top = self.chip_top(lh, &style, window);
+        let (lh, b) = self.metrics(&style, window);
+        let chip_top = b - self.chip_baseline();
         let mut y = bounds.origin.y;
         for line in lines.iter() {
             for (ix, ux) in &line.units {
@@ -458,9 +470,16 @@ impl Element for InlineText {
                     match it {
                         Item::Text(t) => {
                             let shaped = shape(t, &style, window);
+                            // Chromium's baseline under the line's snapped top; GPUI paints it
+                            // centred in the line.
+                            let top = crate::text::line_top(
+                                bounds.origin.y,
+                                y - bounds.origin.y + line.text_dy,
+                            );
+                            let gpui = (lh - shaped.ascent - shaped.descent) / 2. + shaped.ascent;
                             shaped
                                 .paint(
-                                    point(x, y + line.text_dy),
+                                    point(x, top + b - gpui),
                                     lh,
                                     TextAlign::Left,
                                     None,

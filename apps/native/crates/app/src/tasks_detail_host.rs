@@ -44,6 +44,11 @@ impl DetailHost {
                         crate::tasks_open::open_page(&f, id, w, cx);
                     }
                 }
+                HeaderIntent::ClosePage => {
+                    if let Some(f) = weak.upgrade() {
+                        crate::tasks_open::close_page(&f, w, cx);
+                    }
+                }
                 HeaderIntent::SaveAsTemplate { id } => {
                     let title = weak.upgrade().and_then(|f| {
                         f.read(cx)
@@ -78,9 +83,12 @@ impl DetailHost {
 impl Render for DetailHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let f = self.frame.read(cx);
-        // The full page shows the details in the centre; the pane leaves them out (NT-55).
+        // The full page shows the details in the centre; the pane shows the place's project
+        // instead, as the web's does with nothing selected beside it (NT-55, NV-20).
         if f.opener().page().is_some() {
-            return div().size_full();
+            return div()
+                .size_full()
+                .children(f.detail().read(cx).project_view());
         }
         let detail = f.detail().clone();
         let key = f

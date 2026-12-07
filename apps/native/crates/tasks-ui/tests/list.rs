@@ -229,7 +229,11 @@ fn each_place_shows_its_rows(cx: &mut TestAppContext) {
     assert_eq!(rows("b1"), ["t2"]);
     assert_eq!(rows("b2"), ["t3"]);
     assert_eq!(rows("mine"), ["t2"]);
-    assert_eq!(rows("all"), ["t1", "t2", "t3"]);
+    assert_eq!(
+        rows("all"),
+        ["t2", "t3"],
+        "All leaves the Inbox out (NV-20)"
+    );
     assert!(rows("today").is_empty() && rows("upcoming").is_empty());
 
     let (h, list) = mount(cx, snap.clone());

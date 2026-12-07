@@ -23,8 +23,8 @@ use moduo_ui::gpui::{
 };
 use moduo_ui::icon::{Icon, IconName, IconSize};
 use moduo_ui::primitives::{
-    Button, ContextMenu, DropdownMenu, IconButton, IconButtonSize, MenuItem, MenuModel,
-    NavSectionHeader, SidebarFooter, SidebarFooterItem, TextField, TextFieldEvent,
+    Button, ContextMenu, DropdownMenu, FieldVariant, IconButton, IconButtonSize, MenuItem,
+    MenuModel, NavSectionHeader, SidebarFooter, SidebarFooterItem, TextField, TextFieldEvent,
 };
 use moduo_ui::space::sp;
 use moduo_ui::text::{self, Family};
@@ -224,7 +224,20 @@ impl RailView {
         } else {
             "rail-new-project-field"
         };
-        let field = self.field(id, "", window, cx);
+        // `NameInput` in `bucket-rail.tsx`: the row's own text, no box of its own; the row rings.
+        let placeholder = if area {
+            "Area name — Enter"
+        } else {
+            "Project name — Enter to add"
+        };
+        let field = cx.new(|cx| {
+            TextField::single_line(SharedString::from(id), window, cx)
+                .variant(FieldVariant::Bare)
+                .focus_ring(false)
+                // `FIELD_TEXT.row`
+                .face(Family::Display, Token::FontWeightMedium)
+                .placeholder(placeholder)
+        });
         let sub = cx.subscribe_in(
             &field,
             window,
@@ -673,6 +686,54 @@ impl RailView {
         .into_any_element()
     }
 
+    /// The new-project name field in the "+ New project" row's place (`NavRowField`): the row's
+    /// height, padding and icon slot, the label's type, and the row's ring while it is edited.
+    fn name_field_row(&self, field: Entity<TextField>, cx: &mut Context<Self>) -> AnyElement {
+        text::font(
+            div().id("rail-new-project-row"),
+            Family::Display,
+            Token::TextBase,
+            Token::FontWeightMedium,
+            cx,
+        )
+        .mt(sp(1.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(sp(2.5))
+        .min_w_0()
+        .h(theme::px(cx, Token::RowH))
+        // `FIELD_RING`: ring-2 outside the box, an edge (a shadow would fill it).
+        .relative()
+        .pl(sp(2.))
+        .pr(sp(1.5))
+        .child({
+            let out = -moduo_ui::gpui::px(2.); // design-literal: ring-2 sits 2 px outside
+            div()
+                .absolute()
+                .top(out)
+                .left(out)
+                .right(out)
+                .bottom(out)
+                .border_2()
+                .border_color(theme::color(cx, Token::Ring))
+                .rounded(theme::px(cx, Token::RadiusMd) - out)
+        })
+        .rounded(theme::px(cx, Token::RadiusMd))
+        .text_color(theme::color(cx, Token::MutedForeground))
+        .child(
+            div()
+                .flex_none()
+                .w(theme::px(cx, Token::Icon))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(Icon::new(IconName::Plus).size(IconSize::Sm)),
+        )
+        .child(div().flex_1().min_w_0().child(field))
+        .into_any_element()
+    }
+
     /// Archived · Recently deleted, pinned under the rows (`SidebarFooter`, MOD-140).
     fn footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let pick = self.on_pick.clone();
@@ -821,13 +882,7 @@ impl Render for RailView {
         let is_collapsed = |id: &str| collapsed.contains(&format!("area:{id}"));
         let mut tail: Vec<AnyElement> = Vec::new();
         if let Some((field, _)) = &self.creating {
-            tail.push(
-                div()
-                    .mt(sp(1.))
-                    .px(sp(1.))
-                    .child(field.clone())
-                    .into_any_element(),
-            );
+            tail.push(self.name_field_row(field.clone(), cx));
         } else if self.can_edit {
             tail.push(self.new_project_row(cx));
         }

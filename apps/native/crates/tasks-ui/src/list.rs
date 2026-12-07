@@ -63,11 +63,15 @@ mod capture_impl;
 mod drag_impl;
 #[path = "list_drop.rs"]
 mod drop_impl;
+#[path = "list_move_all.rs"]
+mod move_all_impl;
 #[path = "list_types.rs"]
 mod types;
 
 pub use drop_impl::{OnDropMany, OnRailDrop};
 pub use types::*;
+#[path = "list_display.rs"]
+mod display_impl;
 #[path = "list_edits.rs"]
 mod edits;
 #[path = "list_filters.rs"]
@@ -132,6 +136,11 @@ pub struct TaskList {
     header_more: Option<AnyView>,
     search_open: bool,
     open_total: usize,
+    /// A group's quiet line after its name, by key (Upcoming's "· Fri, Oct 9 · 2"); a group with
+    /// one shows no count.
+    group_subs: HashMap<String, String>,
+    /// The open saved view's name: the header's title, and its count is what the view shows.
+    view_name: Option<String>,
     on_intent: Option<OnIntent>,
     on_edit: Option<crate::edit::OnEdit>,
     /// A picker opened by key on the cursor's row (⇧S status, b project) and its open request.
@@ -151,6 +160,7 @@ pub struct TaskList {
     query: String,
     search_field: Option<(Entity<TextField>, Subscription)>,
     filter_open: Rc<Cell<bool>>,
+    filter_panel: Option<Entity<moduo_ui::primitives::FilterMenu>>,
     hidden_by_filters: usize,
     on_server_search: Option<OnServerSearch>,
     server_matches: (String, HashSet<String>),
@@ -188,6 +198,8 @@ pub struct TaskList {
     hidden_done: usize,
     date_chars: usize,
     on_add_section: Option<OnAddSection>,
+    /// The place ends with "+ Add section" (a project grouped by section, editable).
+    adds_section: bool,
     hovered: Option<String>,
 }
 
@@ -230,6 +242,8 @@ impl TaskList {
             header_more: None,
             search_open: false,
             open_total: 0,
+            group_subs: HashMap::new(),
+            view_name: None,
             on_intent: None,
             on_edit: None,
             picker: None,
@@ -243,6 +257,7 @@ impl TaskList {
             query: String::new(),
             search_field: None,
             filter_open: Rc::new(Cell::new(false)),
+            filter_panel: None,
             hidden_by_filters: 0,
             on_server_search: None,
             server_matches: (String::new(), HashSet::new()),
@@ -269,6 +284,7 @@ impl TaskList {
             hidden_done: 0,
             date_chars: 0,
             on_add_section: None,
+            adds_section: false,
             hovered: None,
         };
         list.rebuild();
@@ -299,6 +315,15 @@ impl TaskList {
 
     pub fn place(&self) -> &str {
         &self.place
+    }
+
+    /// A saved view's name while it is open (`scopeTitle`), None on a plain place.
+    pub fn set_view_name(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+        if name != self.view_name {
+            self.view_name = name;
+            self.rebuild();
+            cx.notify();
+        }
     }
 
     /// The clock the view reads dates on.
@@ -436,6 +461,15 @@ impl TaskList {
             .collect()
     }
 
+    /// The full page's walk (`pageOrder`, `use-plan-panel-state.tsx`): every top-level task the
+    /// place lists, in group order, a folded group's too.
+    pub fn page_order(&self) -> Vec<String> {
+        self.groups
+            .iter()
+            .flat_map(|g| g.tasks.iter().map(|t| t.id.clone()))
+            .collect()
+    }
+
     pub fn focus_handle(&mut self, cx: &mut App) -> FocusHandle {
         self.focus.get_or_insert_with(|| cx.focus_handle()).clone()
     }
@@ -526,7 +560,10 @@ fn rows_of(data: &TasksData, place: &str, user: Option<&str>) -> Vec<Task> {
     let top = |t: &&Task| t.parent_id.as_deref().is_none_or(|p| !live.contains(p));
     let inbox = data.inbox.as_ref().as_ref().map(|b| b.id.as_str());
     match place {
-        "all" => data.live_tasks.iter().filter(top).cloned().collect(),
+        "all" => {
+            let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
+            moduo_tasks_core::place::all_scope(&top, inbox)
+        }
         "mine" => {
             let top: Vec<Task> = data.live_tasks.iter().filter(top).cloned().collect();
             my_tasks_scope(&top, user)
@@ -567,7 +604,7 @@ fn user_of(s: &Snapshot) -> Option<&str> {
     Some(s.user_id.as_str()).filter(|u| !u.is_empty())
 }
 
-fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
+pub(crate) fn data_of(selectors: &TasksSelectors, s: &Snapshot) -> Arc<TasksData> {
     let tables = Arc::new(TasksTables {
         tasks: s.tasks.clone(),
         buckets: s.buckets.clone(),
@@ -616,7 +653,7 @@ impl Render for TaskList {
             Rc::new(self.selected().into_iter().map(Into::into).collect());
         let picker = self.picker.clone();
         let clock = self.clock.clone();
-        // Late or drifted rows (their Move shows while selected).
+        // Late rows (their Move shows while selected).
         let late: Rc<HashMap<String, Task>> = Rc::new(
             self.cursor
                 .as_ref()
@@ -646,7 +683,21 @@ impl Render for TaskList {
                 },
             )
         } else if items.is_empty() {
-            states::empty_place(&self.title)
+            let (me, me2) = (cx.entity().downgrade(), cx.entity().downgrade());
+            states::empty_scope(
+                &self.title,
+                self.can_edit.then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me.update(cx, |l, cx| l.open_capture(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                (self.adds_section && self.on_add_section.is_some()).then(|| {
+                    Box::new(move |w: &mut Window, cx: &mut App| {
+                        me2.update(cx, |l, cx| l.add_section(w, cx)).ok();
+                    }) as states::OnEmptyPress
+                }),
+                cx,
+            )
         } else {
             let rects = self.rects.clone();
             let menu_target = self.menu_target.clone();
@@ -701,7 +752,10 @@ impl Render for TaskList {
                             this.update(cx, |l, cx| l.start_edit(id, w, cx)).ok();
                         }
                     });
-                let row = match picker.as_ref().filter(|(_, pid, _)| *pid == id) {
+                let row = match picker
+                    .as_ref()
+                    .filter(|(k, pid, _)| *pid == id && !matches!(k, Picker::Status | Picker::Due))
+                {
                     Some((kind, _, request)) => crate::row_extras::with_picker(
                         row,
                         &id,

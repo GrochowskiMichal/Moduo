@@ -49,7 +49,7 @@ impl Render for TooltipView {
                 .py(sp(1.))
                 .flex()
                 .items_center()
-                .child(self.text.clone())
+                .child(text::Label::new(self.text.clone()))
                 .children(self.hint.clone().map(|h| {
                     text::font(
                         div().ml(sp(2.)).child(h),

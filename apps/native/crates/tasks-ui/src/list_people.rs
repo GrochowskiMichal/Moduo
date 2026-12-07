@@ -66,6 +66,14 @@ pub(super) fn order_my_tasks(
 
 impl TaskList {
     /// The workspace's people: user id and display name (`listMembers`' `profiles(display_name)`).
+    /// The workspace's people the list was given (user id, name), for the Board's cards.
+    pub fn people(&self) -> Vec<(String, String)> {
+        self.people
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
+    }
+
     pub fn set_people(&mut self, people: Vec<(String, String)>, cx: &mut Context<Self>) {
         let next: HashMap<String, String> = people.into_iter().collect();
         if next == self.people {
@@ -135,6 +143,8 @@ impl TaskList {
             statuses: self.statuses.clone(),
             hues: Rc::new(hues),
             can_edit: self.can_edit,
+            subs: Rc::new(self.group_subs.clone()),
+            upcoming: self.place == "upcoming",
         }
     }
 
@@ -166,6 +176,21 @@ impl TaskList {
                     .collect(),
             ),
             hovered: self.hovered.clone().map(SharedString::from),
+            on_status_menu: self.can_edit.then(|| {
+                let me = cx.entity().downgrade();
+                Rc::new(move |id: String, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |l, cx| l.open_picker_on(super::Picker::Status, id, cx))
+                        .ok();
+                }) as crate::row::OnRowPress
+            }),
+            on_date: self.can_edit.then(|| {
+                let me = cx.entity().downgrade();
+                Rc::new(move |id: String, _: &mut Window, cx: &mut App| {
+                    me.update(cx, |l, cx| l.open_picker_on(super::Picker::Due, id, cx))
+                        .ok();
+                }) as crate::row::OnRowPress
+            }),
+            anchor: self.picker_anchor(cx),
         }
     }
 

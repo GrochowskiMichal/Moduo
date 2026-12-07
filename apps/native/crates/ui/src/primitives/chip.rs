@@ -179,7 +179,7 @@ impl RenderOnce for Chip {
                 self.icon
                     .map(|i| Icon::new(i).size(IconSize::Sm).color(muted)),
             )
-            .child(div().min_w_0().truncate().child(self.label));
+            .child(text::line(self.label));
         match self.on_remove {
             Some(f) => {
                 let (remove, _) = pressable(
@@ -233,6 +233,8 @@ pub struct PickerPill {
     picker: Picker,
     align: Align,
     size: ChipSize,
+    icon: Option<IconName>,
+    lead: Option<AnyElement>,
 }
 
 impl PickerPill {
@@ -249,6 +251,8 @@ impl PickerPill {
             picker: Picker::Menu(Rc::new(model)),
             align: Align::Start,
             size: ChipSize::Sm,
+            icon: None,
+            lead: None,
         }
     }
 
@@ -265,6 +269,8 @@ impl PickerPill {
             picker: Picker::Popover(Rc::new(content)),
             align: Align::Start,
             size: ChipSize::Sm,
+            icon: None,
+            lead: None,
         }
     }
 
@@ -275,6 +281,18 @@ impl PickerPill {
 
     pub fn size(mut self, size: ChipSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// The field's icon, muted, before the words (`ChipIcon`).
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Something drawn before the words (an avatar, a priority glyph).
+    pub fn lead(mut self, lead: impl IntoElement) -> Self {
+        self.lead = Some(lead.into_any_element());
         self
     }
 }
@@ -302,6 +320,12 @@ impl RenderOnce for PickerPill {
             .when(!set, |el| {
                 el.text_color(theme::color(cx, Token::MutedForeground))
             })
+            .children(self.icon.map(|i| {
+                Icon::new(i)
+                    .size(IconSize::Sm)
+                    .color(theme::color(cx, Token::MutedForeground))
+            }))
+            .children(self.lead)
             .child(div().min_w_0().truncate().child(if set {
                 self.value.clone().unwrap_or_default()
             } else {
