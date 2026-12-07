@@ -308,3 +308,40 @@ describe("#6 memory while Chat is closed", () => {
     expect(store.getSnapshot().windows[C]?.rows.length ?? 0).toBeLessThanOrEqual(MEMORY_KEEP);
   });
 });
+
+describe("#7 the echo of your own read mark", () => {
+  const recount = () => new Promise((r) => setTimeout(r, 450));
+
+  it("an older echo doesn't move the mark or the badge back while yours is on its way", async () => {
+    const { server, store, live } = await opened();
+    const rows = Array.from({ length: 10 }, (_, i) => server.post(uuid(i + 1), C));
+    await store.open(C);
+    const m5 = rows[4]!;
+    const echo = (m: (typeof rows)[number]) =>
+      live.emit({
+        type: "member",
+        member: member(C, { lastReadId: m.id, lastReadAt: m.createdAt }),
+      });
+
+    store.markSeen(C, m5.id);
+    await settle();
+    expect(server.marks.at(-1)?.messageId).toBe(m5.id);
+    const release = server.holdNext("markRead");
+    store.markSeen(C, rows[9]!.id);
+    await settle();
+    // The server still counts from m5 when it is asked now.
+    server.counts = [{ channelId: C, unread: 5, mentions: 0, addressed: 0, catchup: 0 }];
+    echo(m5);
+    await recount();
+    expect(store.getSnapshot().mine[C]?.lastReadId).toBe(rows[9]!.id);
+    expect(store.getSnapshot().unread[C]?.unread ?? 0).toBe(0);
+
+    // Yours lands and echoes: after that, a mark moved back elsewhere (mark unread) lands.
+    server.counts = [];
+    release();
+    await settle();
+    echo(rows[9]!);
+    echo(rows[2]!);
+    expect(store.getSnapshot().mine[C]?.lastReadId).toBe(rows[2]!.id);
+  });
+});

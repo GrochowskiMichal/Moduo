@@ -86,7 +86,7 @@ import {
   ownerKey,
 } from "./device-copy";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
-import { fillMissing, keepHeld, mergeDrafts } from "./merge";
+import { fillMissing, keepHeld, laterMark, mergeDrafts } from "./merge";
 import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
 import { unsentMessage } from "./unsent";
 
@@ -332,6 +332,8 @@ export class ChatStore {
   private persisting: Promise<void> = Promise.resolve();
 
   private marks = new Map<string, string>();
+  /** Marks on their way to the server (with `marks`, queued: yours is newer than the server's). */
+  private sendingMarks = new Set<string>();
   private markTimer: ReturnType<typeof setTimeout> | null = null;
   private countsTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -845,7 +847,10 @@ export class ChatStore {
       this.noteError(res.error);
       return;
     }
-    this.unread = new Map(res.data.map((u) => [u.channelId, u]));
+    const counts = new Map(res.data.map((u) => [u.channelId, u]));
+    // A mark of yours still on its way: the server counted from the older one.
+    for (const [id, u] of this.unread) if (this.markPending(id)) counts.set(id, u);
+    this.unread = counts;
     this.metaDirty = true;
     this.schedulePersist();
     this.notify();
@@ -1541,7 +1546,8 @@ export class ChatStore {
         // The delete's access stamp on your own row, after this copy forgot the
         // channel: skipped once (a later restore's stamp, from anywhere, still lands).
         if (!before && this.deletedHere.delete(event.member.channelId)) return;
-        this.mine.set(event.member.channelId, event.member);
+        const member = this.liveMember(before, event.member);
+        this.mine.set(member.channelId, member);
         this.metaDirty = true;
         this.schedulePersist();
         this.notify();
@@ -1552,7 +1558,7 @@ export class ChatStore {
           void this.checkAccess();
         }
         // Your mark moved (another tab or device): the server recounts.
-        if (before && before.lastReadId !== event.member.lastReadId) this.countsSoon();
+        if (before && before.lastReadId !== member.lastReadId) this.countsSoon();
         // The conversation's readers changed (deleted, restored): check access.
         if (before && (event.member.accessAt ?? null) !== (before.accessAt ?? null))
           void this.checkAccess();
@@ -1598,6 +1604,16 @@ export class ChatStore {
     const counted = isNew && this.countArrival(row);
     if (!this.openId) this.trimOthers(null);
     if (changed || counted) this.notify();
+  }
+
+  private markPending(channelId: string): boolean {
+    return this.marks.has(channelId) || this.sendingMarks.has(channelId);
+  }
+
+  /** Your row's echo: while a mark of yours is on its way, the later mark stays. */
+  private liveMember(before: ChatMember | undefined, server: ChatMember): ChatMember {
+    const pending = before && this.markPending(server.channelId);
+    return pending ? laterMark(before, server, (m) => this.rowById(m)) : server;
   }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */
@@ -1677,8 +1693,10 @@ export class ChatStore {
     if (marks.length === 0 || this.disposed) return;
     this.marks.clear();
     let sent = false;
+    for (const [channelId] of marks) this.sendingMarks.add(channelId);
     for (const [channelId, messageId] of marks) {
       const res = await this.transport.markRead({ channelId, messageId });
+      this.sendingMarks.delete(channelId);
       if (res.error) {
         // Lost: sent again when the network is back. Refused: the mark stays local.
         if (classifyChatError(res.error) === "network") {
