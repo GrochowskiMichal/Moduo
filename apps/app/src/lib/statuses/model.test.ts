@@ -176,7 +176,9 @@ describe("clear after", () => {
 describe("a status's hint in the menu", () => {
   it("says when it clears, with do not disturb in front, and no middle dot", () => {
     expect(clearAfterHint("1h", false)).toBe("clears in 1 h");
-    expect(clearAfterHint("today", true)).toBe("do not disturb, clears today");
+    // The ratified shape (chat-v2 REPLAN: "Out sick (do not disturb, today)").
+    expect(clearAfterHint("today", true)).toBe("do not disturb, today");
+    expect(clearAfterHint("1h", true)).toBe("do not disturb, in 1 h");
     expect(clearAfterHint("date", true)).toBe("do not disturb, until…");
     expect(clearAfterHint("never", true)).toBe("do not disturb");
     expect(clearAfterHint("never", false)).toBe("");

@@ -11,7 +11,11 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useAppearance } from "@/lib/appearance";
 import { useBottomBarPresent, useBottomBarSurfaceOpen } from "@/lib/bottom-bar-presence";
 
-/** Two toasts at most, as frame 4 draws them; later ones wait their turn (call 11 b). */
+/**
+ * Two toasts at most, as frame 4 draws them (call 11 b). A third pushes the
+ * oldest out of sight; its clock keeps running, so it can end unseen (sonner
+ * never pauses a hidden toast). The newest, for what you just did, always shows.
+ */
 export const TOASTS_VISIBLE = 2;
 /** Frame 4's 6 px between stacked toasts (call 12 b). Sonner takes px and does its stacking maths with it. */
 export const TOAST_GAP_PX = 6;

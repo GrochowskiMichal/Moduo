@@ -81,7 +81,7 @@ describe("Toaster", () => {
     expect(bottom()).toBe(TOAST_OFFSET_NO_BAR);
   });
 
-  it("two show at most, 6 px apart (frame 4); a third waits its turn", async () => {
+  it("two show at most, 6 px apart (frame 4); a third pushes the oldest out of sight", async () => {
     render(<Toaster />);
     await settle(() => {
       toast("One");
@@ -92,7 +92,7 @@ describe("Toaster", () => {
     expect(list?.style.getPropertyValue("--gap")).toBe("6px");
     const items = Array.from(document.querySelectorAll<HTMLElement>("[data-sonner-toast]"));
     const shown = items.filter((item) => item.dataset.visible === "true").map((i) => i.textContent);
-    // Newest first in the DOM: the two latest show, "One" waits.
+    // Newest first in the DOM: the two latest show, "One" is hidden.
     expect(shown).toEqual(["Three", "Two"]);
   });
 

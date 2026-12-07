@@ -110,7 +110,7 @@ test("the mode row and keys", async ({ page }) => {
   await expect(item(page, `Busy ${tag} · 3 new`)).toHaveCount(1);
   await expect(item(page, `Quick one about the tagline ${tag}`)).toBeVisible();
   await expect(list(page).locator(`[data-catchup-group="${room.general}"]`)).toBeVisible();
-  await expect(modeRow(page)).toContainText("5 left · Esc");
+  await expect(modeRow(page)).toContainText("5 left, Esc leaves");
 
   // Space clears (and Undo would bring it back).
   await item(page, `and the tagline ${tag}`).click();

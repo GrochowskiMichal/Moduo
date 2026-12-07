@@ -357,7 +357,7 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
                 run: () => run("done-all"),
               },
             ],
-            note: `${count} left · Esc`,
+            note: `${count} left, Esc leaves`,
           }
         : null,
     [active, count, run, selectedOpens],
