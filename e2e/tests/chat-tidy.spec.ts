@@ -73,7 +73,7 @@ test.describe("Move to…", () => {
     const mod = process.platform === "darwin" ? "Meta" : "Control";
     await row(page, `Draft budget ${tag}`).click({ modifiers: [mod] });
     await row(page, `Numbers from Q3 ${tag}`).click({ modifiers: [mod] });
-    await expect(modeRow(page)).toContainText("2 selected · Esc");
+    await expect(modeRow(page)).toContainText("2 selected");
     await expect(modeRow(page).getByRole("button", { name: /Move/ })).toBeVisible();
     await expect(modeRow(page).getByRole("button", { name: /Task/ })).toBeVisible();
     await expect(modeRow(page).getByRole("button", { name: /Delete/ })).toBeVisible();

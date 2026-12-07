@@ -357,7 +357,8 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
                 run: () => run("done-all"),
               },
             ],
-            note: `${count} left · Esc`,
+            note: `${count} left`,
+            noteKey: "Esc",
           }
         : null,
     [active, count, run, selectedOpens],
@@ -431,8 +432,8 @@ export function useCatchupScreen(input: CatchupScreenInput): CatchupScreen {
                 {row.why}
               </span>
               {order === "newest" && !group ? (
-                <span className="truncate text-subtle-foreground">
-                  · {channelTitleFor(channels, row.item, selfId, personOf)}
+                <span className="ms-1 truncate text-subtle-foreground">
+                  {channelTitleFor(channels, row.item, selfId, personOf)}
                 </span>
               ) : null}
             </span>

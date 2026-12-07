@@ -161,7 +161,7 @@ test("Browse channels joins a public channel", async ({ page }) => {
     timeout: 20_000,
   });
   const row = browse.locator(`[data-browse-channel="${reading}"]`);
-  await expect(row).toContainText("Books we're reading · 1 person");
+  await expect(row).toContainText("Books we're reading, 1 person");
   await row.getByRole("button", { name: `Join Reading ${tag}` }).click();
   await expect(page).toHaveURL(new RegExp(`c=${reading}`), { timeout: 15_000 });
   await expect(page.locator('[data-chat-composer] [contenteditable="true"]')).toBeVisible({

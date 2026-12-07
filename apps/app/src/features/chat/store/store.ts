@@ -718,7 +718,7 @@ export class ChatStore {
       // The device copy keeps showing; try again when the network is back.
       this.status = this.channels.size > 0 ? "ready" : "error";
       this.error =
-        this.channels.size > 0 ? null : "You're offline · Chat will load when you're back.";
+        this.channels.size > 0 ? null : "You're offline. Chat will load when you're back.";
     } else {
       this.status = "error";
       this.error = errorText(e, "Chat couldn't load.");

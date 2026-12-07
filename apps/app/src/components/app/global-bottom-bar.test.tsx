@@ -74,4 +74,30 @@ describe("bottom bar (AC7)", () => {
     act(() => clearBottomBarMode("test"));
     expect(screen.queryByRole("toolbar", { name: "Triage" })).toBeNull();
   });
+  it("a mode's row sets its keys apart by space, never a middle dot (no · in UI copy)", async () => {
+    const { setBottomBarMode, clearBottomBarMode } = await import("./bottom-bar-mode");
+    act(() =>
+      setBottomBarMode({
+        id: "test-dots",
+        label: "Catch up",
+        actions: [
+          { id: "r", label: "Reply", keyHint: "R", run: () => {} },
+          { id: "d", label: "Done", keyHint: "Space", run: () => {} },
+          { id: "t", label: "Task", keyHint: "T", run: () => {} },
+        ],
+        note: "2 left",
+        noteKey: "Esc",
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <GlobalBottomBar />
+      </TooltipProvider>,
+    );
+    const bar = screen.getByRole("toolbar", { name: "Catch up" });
+    expect(bar.textContent).not.toContain("·");
+    expect(bar.textContent).toContain("2 left");
+    expect([...bar.querySelectorAll("kbd")].map((k) => k.textContent)).toContain("Esc");
+    act(() => clearBottomBarMode("test-dots"));
+  });
 });

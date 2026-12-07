@@ -277,8 +277,10 @@ export function useBulkActions({
   const hasTeams = teams.length > 0;
   const mode = useMemo<BottomBarMode | null>(() => {
     if (!multi) return null;
-    const note = `${count} selected · Esc`;
-    if (!canEdit) return { id: "tasks:selection", label: "Selection", actions: [], note };
+    const note = `${count} selected`;
+    const noteKey = "Esc";
+    if (!canEdit)
+      return { id: "tasks:selection", label: "Selection", actions: [], note, noteKey };
     return {
       id: "tasks:selection",
       label: `${count} tasks selected`,
@@ -307,6 +309,7 @@ export function useBulkActions({
         { id: "team", label: "Team", run: () => setPicker("team"), disabled: !hasTeams },
       ],
       note,
+      noteKey,
     };
   }, [multi, canEdit, count, allClosed, hasSections, hasTeams, complete, focus, remove, setPicker]);
   useBottomBarModeOwner(mode);

@@ -221,7 +221,7 @@ export function authorOf(hit: ChatSearchHit, personOf: (id: string) => ChatPerso
   if (hit.diId) return hit.authorLabel ?? "A D.I.";
   const person = (hit.authorId ? personOf(hit.authorId)?.name : null) ?? "Former member";
   // A post through a key is its creator's (CV-21); v1's app posts name the app alone.
-  if (hit.authorLabel) return hit.authorId ? `${person} · via ${hit.authorLabel}` : hit.authorLabel;
+  if (hit.authorLabel) return hit.authorId ? `${person} via ${hit.authorLabel}` : hit.authorLabel;
   return person;
 }
 
@@ -255,7 +255,7 @@ function HitRow({
         <span className="flex min-w-0 flex-1 flex-col">
           <Snippet text={hit.snippet} className="line-clamp-2 text-md text-foreground" />
           <span className="truncate text-xs text-muted-foreground">
-            {author} · {where}
+            {author}, {where}
           </span>
         </span>
         <span className="shrink-0 text-xs text-subtle-foreground tabular-nums">

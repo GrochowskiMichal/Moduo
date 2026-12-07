@@ -163,18 +163,18 @@ export function untilText(at: string | null, now: Date = new Date()): string {
   return `until ${sameDay ? formatTime(d) : formatDate(d, now)}`;
 }
 
-/** A status's words: "🌴 On vacation · until Oct 20"; do not disturb by hand
+/** A status's words: "🌴 On vacation, until Oct 20"; do not disturb by hand
  *  reads "Do not disturb". Empty for none. */
 export function statusLine(status: PersonStatus | null, now: Date = new Date()): string {
   if (!status) return "";
   const words = status.text ?? (status.dnd ? "Do not disturb" : "");
   const head = [status.emoji, words].filter(Boolean).join(" ");
   const until = untilText(status.clearAt, now);
-  return until ? `${head} · ${until}` : head;
+  return until ? `${head}, ${until}` : head;
 }
 
 /** What teammates read for someone now (DM rows, Details, the person card):
- *  the status, else "Focusing · until 3:00 PM" (+ the task when shown),
+ *  the status, else "Focusing, until 3:00 PM" (+ the task when shown),
  *  else the presence word. */
 export function nowLine(
   person: PersonNow | undefined,
@@ -186,7 +186,7 @@ export function nowLine(
   if (person?.focusing) {
     const on = opts.task && person.focusTaskTitle ? ` on ${person.focusTaskTitle}` : "";
     const until = untilText(person.focusUntil, now);
-    return `Focusing${on}${until ? ` · ${until}` : ""}`;
+    return `Focusing${on}${until ? `, ${until}` : ""}`;
   }
   return state === "away" ? "Away" : "";
 }
@@ -214,7 +214,7 @@ export function composerHoldLine(
 }
 
 /**
- * During someone's quiet hours (CV-18, CH7): "Sofia's quiet hours · back
+ * During someone's quiet hours (CV-18, CH7): "Sofia's quiet hours, back
  * 9:00" (their end, on your clock). Null outside them.
  */
 export function quietHoursLine(
@@ -227,7 +227,7 @@ export function quietHoursLine(
   if (back && !Number.isNaN(back.getTime()) && back.getTime() <= now.getTime()) return null;
   const owner = `${firstName}'s`;
   return back && !Number.isNaN(back.getTime())
-    ? `${owner} quiet hours · back ${formatTime(back)}`
+    ? `${owner} quiet hours, back ${formatTime(back)}`
     : `${owner} quiet hours`;
 }
 
@@ -352,7 +352,7 @@ function offsetIn(ms: number, tz: string): number {
   return Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000;
 }
 
-/** "clears in 1 h", "do not disturb · today": a saved status's or preset's hint. */
+/** "clears in 1 h", "do not disturb, today": a saved status's or preset's hint. */
 export function clearAfterHint(choice: StatusClearAfter, dnd: boolean): string {
   const when: Record<StatusClearAfter, string> = {
     "30m": "clears in 30 min",
@@ -364,7 +364,7 @@ export function clearAfterHint(choice: StatusClearAfter, dnd: boolean): string {
   };
   const w = when[choice];
   if (!dnd) return w;
-  return w ? `do not disturb · ${w.replace(/^clears /, "")}` : "do not disturb";
+  return w ? `do not disturb, ${w.replace(/^clears /, "")}` : "do not disturb";
 }
 
 /** What "Active" does to your status: nothing without do not disturb; a

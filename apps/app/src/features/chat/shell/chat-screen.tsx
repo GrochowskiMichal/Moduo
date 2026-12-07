@@ -797,7 +797,7 @@ export function ChatScreen({
       const newDecision = markDecision && !!prior && !prior.decisionAt;
       void store.wrapUp(rootId, settledId, markDecision).then((res) => {
         if (failed(res, "Couldn't wrap it up.")) return;
-        toast(newDecision ? "Wrapped up · marked as a decision" : "Wrapped up", {
+        toast(newDecision ? "Wrapped up, marked as a decision" : "Wrapped up", {
           id: `chat-wrap-${rootId}`,
           duration: WRAP_UNDO_MS,
           action: {
@@ -1453,7 +1453,7 @@ export function ChatScreen({
                       )}
                     </b>
                   </span>
-                  <span className="min-w-0 flex-1 truncate">· {excerptOf(replyingTo)}</span>
+                  <span className="min-w-0 flex-1 truncate">{excerptOf(replyingTo)}</span>
                   <button
                     type="button"
                     aria-label="Cancel reply"

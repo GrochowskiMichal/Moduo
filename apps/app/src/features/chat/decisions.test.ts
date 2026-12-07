@@ -23,10 +23,10 @@ describe("decisions on items", () => {
     );
   });
 
-  it('reads "Decided with Mike · Oct 12"', () => {
+  it('reads "Decided with Mike, Oct 12"', () => {
     const now = new Date("2026-10-16T12:00:00Z");
     expect(decidedLead({ ...dm(["Mike"]), decisionAt: "2026-10-12T12:00:00Z" }, now)).toBe(
-      "Decided with Mike · Oct 12",
+      "Decided with Mike, Oct 12",
     );
   });
 

@@ -98,7 +98,8 @@ test("bottom-bar row and Mixed panel: one Undo for the whole change", async ({ p
   for (const label of ["Complete", "Focus", "Assign", "Tag", "Date", "Delete", "More"]) {
     await expect(bar.getByRole("button", { name: new RegExp(`^${label}`) })).toBeVisible();
   }
-  await expect(bar.getByText("4 selected · Esc")).toBeVisible();
+  await expect(bar.getByText("4 selected")).toBeVisible();
+  await expect(bar.locator("kbd", { hasText: "Esc" })).toBeVisible();
 
   // The panel: "4 tasks", with Mixed where they differ.
   const expand = page.getByRole("button", { name: "Expand right panel" });

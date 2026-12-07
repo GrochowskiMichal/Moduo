@@ -811,7 +811,12 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
                 {error ??
                   (holding ? "Waiting for the files…" : null) ??
                   note ??
-                  (mode === "edit" ? "Esc to cancel · ⏎ to save" : null)}
+                  (mode === "edit" ? (
+                    <span className="flex gap-3">
+                      <span>Esc to cancel</span>
+                      <span>⏎ to save</span>
+                    </span>
+                  ) : null)}
               </span>
               {showCount ? (
                 <span className="tabular-nums">

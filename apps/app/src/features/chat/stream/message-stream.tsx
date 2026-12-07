@@ -668,7 +668,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         id: `chat-select-${conversationId}`,
         label: "Selected messages",
         actions,
-        note: `${picked.size} selected · Esc`,
+        note: `${picked.size} selected`,
+        noteKey: "Esc",
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- the selection (by its ids) and the rights are the triggers
     }, [

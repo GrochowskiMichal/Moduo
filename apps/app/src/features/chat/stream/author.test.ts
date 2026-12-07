@@ -17,8 +17,8 @@ describe("who wrote it (CV-21)", () => {
   it("a post through a key: the person, via the key", () => {
     const m = message("m1", "c1", AT, { authorKind: "api_key", authorLabel: "Claude" });
     expect(viaKey(m)).toBe(true);
-    expect(authorName(m, alex)).toBe("Alex Rivera · via Claude");
-    expect(authorName(m, undefined)).toBe("Former member · via Claude");
+    expect(authorName(m, alex)).toBe("Alex Rivera via Claude");
+    expect(authorName(m, undefined)).toBe("Former member via Claude");
   });
 
   it("v1's app post: the app's name alone", () => {
@@ -58,7 +58,7 @@ describe("who wrote it (CV-21)", () => {
       snippet: "",
     };
     expect(authorOf({ ...hit, authorId: YOU, authorLabel: "Claude" }, personOf)).toBe(
-      "Alex Rivera · via Claude",
+      "Alex Rivera via Claude",
     );
     expect(authorOf({ ...hit, authorId: null, authorLabel: "CI" }, personOf)).toBe("CI");
     expect(authorOf({ ...hit, authorId: YOU, authorLabel: null }, personOf)).toBe("Alex Rivera");

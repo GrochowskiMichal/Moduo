@@ -51,7 +51,7 @@ test("lands on General with the welcome, which goes after the first message (AC2
   await expect(page).toHaveURL(new RegExp(`c=${room.general}`), { timeout: 20_000 });
   await expect(page.locator('[data-slot="conversation-toolbar"] h1')).toHaveText("General");
   await expect(page.locator('[data-slot="chat-welcome"]')).toHaveText(
-    "Reply to keep answers together · @ links anything in Moduo",
+    "Reply to keep answers together, @ links anything in Moduo",
   );
   await expect(panel(page).getByRole("button", { name: /^Catch up/ })).toBeVisible();
   await expect(panel(page).getByRole("button", { name: /^General/ })).toBeVisible();
@@ -105,7 +105,7 @@ test("an announcement channel and a viewer get a line, never a box (AC1.8, AC10.
   await rpc(room.owner, "chat_op_set_announcement", { p_channel_id: room.general, p_on: true });
   await signInPage(page, room.member, room.ws);
   await page.goto(`/chat?c=${room.general}`);
-  await expect(line(page)).toHaveText("Only managers post here · Reply privately", {
+  await expect(line(page)).toHaveText("Only managers post here, Reply privately", {
     timeout: 20_000,
   });
   await expect(composer(page)).toHaveCount(0);

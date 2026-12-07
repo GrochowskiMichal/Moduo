@@ -23,8 +23,10 @@ export type BottomBarMode = {
   label: string;
   /** The actions, most used first; past six they go behind More ▾. */
   actions: readonly BottomBarAction[];
-  /** Quiet words after the actions ("4 selected · Esc"). */
+  /** Quiet words after the actions ("4 selected"). */
   note?: string;
+  /** The key that leaves the mode, drawn as a key after the note ("Esc"). */
+  noteKey?: string;
 };
 
 /** How many actions show before More ▾ (82b's cap). */

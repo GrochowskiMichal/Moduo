@@ -103,12 +103,12 @@ describe("Catch up's list (frame 1)", () => {
     expect(groups[0]?.channelId).toBe(DM);
   });
 
-  it("an Every-message conversation is one line: 'Acme · 12 new' (CH73, AC7.3)", () => {
+  it("an Every-message conversation is one line: 'Acme, 12 new' (CH73, AC7.3)", () => {
     const groups = build([item(1, ACME, "every_message", 10)], "grouped", {
       [ACME]: unread(ACME, { unread: 12 }),
     });
     const row = groups[0]?.rows[0];
-    expect(row?.why).toBe("Acme rebrand · 12 new");
+    expect(row?.why).toBe("Acme rebrand, 12 new");
     expect(row?.who).toBeNull();
   });
 

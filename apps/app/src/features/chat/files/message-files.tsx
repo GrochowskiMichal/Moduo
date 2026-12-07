@@ -324,7 +324,7 @@ function PdfCard({ file, onOpen }: { file: ChatFile; onOpen: () => void }) {
           {file.fileName}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          PDF · {formatBytes(file.sizeBytes)}
+          PDF, {formatBytes(file.sizeBytes)}
         </span>
       </span>
     </button>

@@ -57,7 +57,7 @@ test("every state", async ({ page }) => {
     "Everyone in Moduo Studio is here.",
   );
   await expect(state("first").locator('[data-slot="chat-welcome"]')).toHaveText(
-    "Reply to keep answers together · @ links anything in Moduo",
+    "Reply to keep answers together, @ links anything in Moduo",
   );
   await expect(state("new").locator('[data-slot="chat-welcome"]')).toHaveCount(0);
 
@@ -92,7 +92,7 @@ test("every state", async ({ page }) => {
 
   // Offline: reading from this device, the composer stays (sends wait).
   await expect(state("offline").locator('[data-slot="chat-offline"]')).toHaveText(
-    "You're offline · reading from this device",
+    "You're offline, reading from this device",
   );
   await expect(composer(state("offline"))).toHaveCount(1);
 
@@ -107,12 +107,12 @@ test("every state", async ({ page }) => {
   await noBox(state("viewer"));
 
   // A non-manager in an announcement channel (AC1.8).
-  await expect(line(state("announcement"))).toHaveText("Only managers post here · Reply privately");
+  await expect(line(state("announcement"))).toHaveText("Only managers post here, Reply privately");
   await expect(
     line(state("announcement")).getByRole("button", { name: "Reply privately" }),
   ).toBeVisible();
   await expect(state("announcement").locator('[data-slot="conversation-toolbar"]')).toContainText(
-    "Announcements · only managers post",
+    "Announcements, only managers post",
   );
   await noBox(state("announcement"));
 

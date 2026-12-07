@@ -69,7 +69,7 @@ export function shapeCatchupWidget(input: {
       id: item.id,
       who: row.who,
       whoId: row.who ? whoId : null,
-      line: !named && conversation ? `${why} · ${conversation}` : why,
+      line: !named && conversation ? `${why}, ${conversation}` : why,
       at: item.at,
       quiet: row.quiet,
     };

@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "../ui/button";
 import {
@@ -34,8 +34,8 @@ function ModeButton({ action }: { action: BottomBarAction }) {
 }
 
 /**
- * A mode's row (82b): its first six actions with their keys, separated by a
- * quiet dot, then More ▾ for the rest, then its note.
+ * A mode's row (82b): its first six actions with their keys, set apart by
+ * space (never a dot), then More ▾ for the rest, then its note and its key.
  */
 function ModeRow({ mode }: { mode: BottomBarMode }) {
   const shown = mode.actions.slice(0, BOTTOM_BAR_MODE_CAP);
@@ -44,20 +44,13 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
     <div
       data-slot="global-bottom-bar"
       data-mode={mode.id}
-      className="flex flex-row items-center justify-center gap-1"
+      className="flex flex-row items-center justify-center gap-2"
       style={{ height: "var(--bar-h)" }}
       role="toolbar"
       aria-label={mode.label}
     >
-      {shown.map((action, i) => (
-        <Fragment key={action.id}>
-          {i > 0 ? (
-            <span aria-hidden className="text-subtle-foreground">
-              ·
-            </span>
-          ) : null}
-          <ModeButton action={action} />
-        </Fragment>
+      {shown.map((action) => (
+        <ModeButton key={action.id} action={action} />
       ))}
       {more.length > 0 ? (
         <DropdownMenu>
@@ -83,9 +76,10 @@ function ModeRow({ mode }: { mode: BottomBarMode }) {
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {mode.note ? (
-        <span className="ms-2 font-sans text-xs whitespace-nowrap text-muted-foreground">
+      {mode.note || mode.noteKey ? (
+        <span className="ms-2 inline-flex items-center gap-1.5 font-sans text-xs whitespace-nowrap text-muted-foreground">
           {mode.note}
+          {mode.noteKey ? <Kbd>{mode.noteKey}</Kbd> : null}
         </span>
       ) : null}
     </div>

@@ -182,9 +182,9 @@ test("from the project's ⋯ and the company's hub: Start a conversation, then t
     `Conversation: ${launch}`,
     { timeout: 20_000 },
   );
-  // …and the decision: "Decided in Launch … · Oct 16: we go with Stripe …".
+  // …and the decision: "Decided in Launch …, Oct 16: we go with Stripe …".
   await expect(page.locator("[data-slot='item-decisions']").first()).toContainText(
-    new RegExp(`Decided in .+ · .+: we go with Stripe ${tag}`),
+    new RegExp(`Decided in .+, .+: we go with Stripe ${tag}`),
     { timeout: 20_000 },
   );
 
@@ -205,7 +205,7 @@ test("from the project's ⋯ and the company's hub: Start a conversation, then t
     { timeout: 20_000 },
   );
   await expect(page.locator("[data-slot='item-decisions']").first()).toContainText(
-    new RegExp(`Decided in .+ · .+: renew in March ${tag}`),
+    new RegExp(`Decided in .+, .+: renew in March ${tag}`),
     { timeout: 20_000 },
   );
 });

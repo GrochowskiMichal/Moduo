@@ -76,15 +76,15 @@ export function ReplyChainsView({
                   ✓{" "}
                   {settled
                     ? `${firstName(settled.authorId, selfId, personOf)} “${excerptOf(settled, 60)}”`
-                    : `Wrapped up · ${repliesText(root.replyCount)}`}{" "}
-                  · {formatAge(root.wrappedAt)}
+                    : `Wrapped up, ${repliesText(root.replyCount)}`}
+                  , {formatAge(root.wrappedAt)}
                 </span>
               ) : (
                 <>
                   <span>{repliesText(root.replyCount)}</span>
-                  {root.lastReplyAt ? <span>· last {formatWhen(root.lastReplyAt)}</span> : null}
+                  {root.lastReplyAt ? <span className="ms-1">last {formatWhen(root.lastReplyAt)}</span> : null}
                   {e.fresh > 0 ? (
-                    <span className="font-medium text-foreground">· {e.fresh} new</span>
+                    <span className="ms-1 font-medium text-foreground">{e.fresh} new</span>
                   ) : null}
                 </>
               )}

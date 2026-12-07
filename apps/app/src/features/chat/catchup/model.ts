@@ -47,7 +47,7 @@ export function catchupWhy(item: ChatCatchupItem, conversation: string, newCount
     case "announcement":
       return "posted an announcement";
     case "every_message":
-      return newCount > 0 ? `${conversation} · ${newCount} new` : `${conversation} · new messages`;
+      return newCount > 0 ? `${conversation}, ${newCount} new` : `${conversation}, new messages`;
     case "reminder":
       return "you asked to be reminded";
     case "added":

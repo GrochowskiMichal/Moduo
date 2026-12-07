@@ -35,7 +35,7 @@ import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
 
 /**
- * A post through a key (CV-21) is its creator's: "Alex · via CI key". Not one
+ * A post through a key (CV-21) is its creator's: "Alex via CI key". Not one
  * through a key bound to a D.I. (`viaDi`): that one is the D.I.'s.
  */
 export function viaKey(m: Pick<ChatMessage, "authorKind" | "authorId" | "diId">): boolean {
@@ -53,7 +53,7 @@ export function viaDi(m: Pick<ChatMessage, "diId">): boolean {
 
 export function authorName(m: ChatMessage, person: ChatPerson | undefined): string {
   if (viaDi(m)) return m.authorLabel ?? "A D.I.";
-  if (viaKey(m)) return `${person?.name ?? "Former member"} · via ${m.authorLabel ?? "an app"}`;
+  if (viaKey(m)) return `${person?.name ?? "Former member"} via ${m.authorLabel ?? "an app"}`;
   // v1's app posts have no person: the app's name alone.
   if (m.authorKind === "api_key") return m.authorLabel ?? "An app";
   return person?.name ?? "Former member";
@@ -151,8 +151,8 @@ export function EventLine({ message, actor }: { message: ChatMessage; actor?: st
         <span>{text ?? "Something changed in this conversation"}</span>
         {where ? <Reference type="chat_channel" id={where} display="chip" /> : null}
       </span>
-      <time className="text-subtle-foreground tabular-nums" dateTime={message.createdAt}>
-        · {formatTime(message.createdAt)}
+      <time className="ms-1 text-subtle-foreground tabular-nums" dateTime={message.createdAt}>
+        {formatTime(message.createdAt)}
       </time>
     </div>
   );
@@ -180,7 +180,8 @@ function SendState({
     return (
       <div className="mt-1 flex items-center gap-2 text-sm text-foreground">
         <AlertCircle aria-hidden className="size-icon-sm text-muted-foreground" />
-        <span>Not sent · {message.sendError}</span>
+        <span className="shrink-0">Not sent</span>
+        <span className="min-w-0 truncate text-muted-foreground">{message.sendError}</span>
         <Button size="sm" variant="ghost" onClick={onDiscard}>
           Delete
         </Button>
@@ -292,7 +293,7 @@ export function ChainLine({
             {name(settled.authorId)} “{excerptOf(settled, 80)}”
           </span>
         ) : null}
-        <span className="shrink-0">· {repliesText(message.replyCount)} ›</span>
+        <span className="ms-1 shrink-0">{repliesText(message.replyCount)} ›</span>
       </button>
     );
   }
@@ -332,8 +333,8 @@ export function ChainLine({
         </span>
       ) : null}
       {message.reopenedAt && message.reopenedBy ? (
-        <span data-slot="chain-reopened" className="shrink-0 text-muted-foreground">
-          · Reopened by {message.reopenedBy === ctx.selfId ? "you" : name(message.reopenedBy)}
+        <span data-slot="chain-reopened" className="ms-1 shrink-0 text-muted-foreground">
+          Reopened by {message.reopenedBy === ctx.selfId ? "you" : name(message.reopenedBy)}
         </span>
       ) : null}
       <ChevronRight aria-hidden className="size-icon-xs shrink-0 text-subtle-foreground" />
@@ -641,12 +642,11 @@ export function DecisionLabel({ onUnmark }: { onUnmark?: () => void }) {
       Decision
       {onUnmark ? (
         <>
-          <span aria-hidden>·</span>
           <button
             type="button"
             data-slot="message-decision-unmark"
             aria-label="Unmark decision"
-            className="rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="ms-1.5 rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={onUnmark}
           >
             Unmark

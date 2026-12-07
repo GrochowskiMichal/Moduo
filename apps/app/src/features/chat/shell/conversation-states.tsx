@@ -14,7 +14,7 @@ import { COMPOSER_LINE_COPY, type ComposerLine } from "./composer-state";
 /** The welcome in General until its first message (the spec's line, CH37). */
 export const WELCOME_COPY = {
   reply: "Reply",
-  replyRest: " to keep answers together · ",
+  replyRest: " to keep answers together, ",
   at: "@",
   atRest: " links anything in Moduo",
 } as const;
@@ -150,7 +150,7 @@ export function ComposerLineView({
           {COMPOSER_LINE_COPY.announcement}
           {onReplyPrivately ? (
             <>
-              {" · "}
+              {", "}
               <button
                 type="button"
                 onClick={onReplyPrivately}

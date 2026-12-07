@@ -133,10 +133,10 @@ export function ChainItem({
         <span className="min-w-0 truncate">{names.join(", ")}</span>
         {following === null ? null : following ? (
           <>
-            <span className="shrink-0">· You're following ·</span>
+            <span className="ms-1.5 shrink-0">You're following</span>
             <button
               type="button"
-              className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground hover:underline"
+              className="ms-1.5 shrink-0 rounded-sm text-muted-foreground hover:text-foreground hover:underline"
               aria-label="Stop following"
               onClick={() => follow(false)}
             >
@@ -145,10 +145,10 @@ export function ChainItem({
           </>
         ) : (
           <>
-            <span className="shrink-0">· You stopped following ·</span>
+            <span className="ms-1.5 shrink-0">You stopped following</span>
             <button
               type="button"
-              className="shrink-0 rounded-sm text-muted-foreground hover:text-foreground hover:underline"
+              className="ms-1.5 shrink-0 rounded-sm text-muted-foreground hover:text-foreground hover:underline"
               onClick={() => follow(true)}
             >
               Follow

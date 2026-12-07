@@ -210,11 +210,8 @@ function MessageCaptureBody({
   const SourceIcon = MessageSquare;
   return (
     <div className="flex flex-col">
-      <div className="flex min-w-0 items-center gap-1 px-2 pt-2">
+      <div className="flex min-w-0 items-center gap-2 px-2 pt-2">
         {typeChip}
-        <span className="text-muted-foreground" aria-hidden>
-          ·
-        </span>
         {dest ? (
           <Chip
             size="sm"
