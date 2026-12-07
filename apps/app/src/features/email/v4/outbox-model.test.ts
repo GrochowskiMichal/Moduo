@@ -121,15 +121,40 @@ describe("the Outbox's rows (#outbox, AC36)", () => {
     NOW,
   );
 
-  it("lists the newest queued first, scheduled, with rows that aren't conversations", () => {
+  const ana = entries.find((e) => e.outboxId === "o1")!;
+  const marco = entries.find((e) => e.outboxId === "o2")!;
+
+  it("lists the one that sends soonest first, with rows that aren't conversations (call 94)", () => {
     expect(entries.map((e) => e.kind)).toEqual(["scheduled", "scheduled"]);
-    expect(entries.map((e) => e.outboxId)).toEqual(["o1", "o2"]);
+    // Marco's goes tomorrow, Ana's on Monday: Marco's leads though Ana's was queued last.
+    expect(entries.map((e) => e.outboxId)).toEqual(["o2", "o1"]);
     expect(entries.every((e) => isOutboxRowId(e.id))).toBe(true);
     expect(isOutboxRowId("v4:t1")).toBe(false);
   });
 
+  it("puts one with no send time (sending, waiting for a connection) before the scheduled (call 94)", () => {
+    const list = buildOutbox(
+      [
+        item("o1", "d1"),
+        item("o3", "d3", { state: "pending", notBeforeMs: NOW - 60_000, scheduledForMs: null }),
+        item("o2", "d2", { notBeforeMs: at(1, 9), scheduledForMs: at(1, 9) }),
+        item("o4", "d4", { state: "pending", notBeforeMs: NOW - 120_000, scheduledForMs: null }),
+      ],
+      new Map([
+        ["d1", draft("d1", {}, 1)],
+        ["d2", draft("d2", {}, 2)],
+        ["d3", draft("d3", {}, 3 * 60_000)],
+        ["d4", draft("d4", {}, 5 * 60_000)],
+      ]),
+      [],
+      NOW,
+    );
+    // The longest waiting first, then the scheduled by when they go.
+    expect(list.map((e) => e.outboxId)).toEqual(["o4", "o3", "o2", "o1"]);
+    expect(list.map((e) => e.kind)).toEqual(["waiting", "waiting", "scheduled", "scheduled"]);
+  });
+
   it('reads "To Ana Ruiz" with "Sends Mon 1 Dec, 9:00"', () => {
-    const ana = entries[0]!;
     expect(outboxWho(ana)).toBe("To Ana Ruiz");
     expect(outboxRecipients(ana)).toBe("to Ana Ruiz, Tomasz Nowak");
     expect(sendsText(at(6, 9), NOW)).toBe(
@@ -143,11 +168,11 @@ describe("the Outbox's rows (#outbox, AC36)", () => {
       snippet: "Hi Ana,",
       still: true,
     });
-    expect(outboxExtras(entries[1]!, NOW, false).when).toBe(`Tomorrow ${formatTime(at(1, 9))}`);
+    expect(outboxExtras(marco, NOW, false).when).toBe(`Tomorrow ${formatTime(at(1, 9))}`);
   });
 
   it("says the time once per row and the condition once above them (D11)", () => {
-    const x = outboxExtras(entries[0]!, NOW, false);
+    const x = outboxExtras(ana, NOW, false);
     // No chip repeating the date slot's moment.
     expect(x.outbox).toBeUndefined();
     expect(v4Flags({ senders: [], hasAttachments: false } as never, x, NOW)).toEqual([]);

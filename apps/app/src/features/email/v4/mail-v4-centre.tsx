@@ -87,6 +87,8 @@ export type MailV4CentreProps = {
   search?: V4SearchSlot | null;
   /** The dialogs the list owns (the keys sheet). */
   children?: ReactNode;
+  /** The Inbox's ⋯ beside Display: Done everything older than… (call 162). */
+  inboxMenu?: ReactNode;
 };
 
 function ListBody(p: MailV4CentreProps) {
@@ -195,6 +197,7 @@ function Header(p: MailV4CentreProps) {
         <span className="flex-1" />
       )}
       <V4DisplayMenu value={p.display} onChange={p.onDisplay} />
+      {p.inboxMenu}
     </V4HeaderRow>
   );
 }

@@ -429,7 +429,7 @@ export function useFailureActions(
 export function useComposerKeys(
   p: BodyProps,
   sending: ReturnType<typeof useSending>,
-  open: { later: () => void; template: () => void },
+  open: { later: () => void; template: () => void; remind?: () => void },
 ) {
   const popped = p.mode === "popped";
   return (e: KeyboardEvent) => {
@@ -444,6 +444,8 @@ export function useComposerKeys(
     if (mod && key === "enter") act(() => sending.send(e.shiftKey && !popped));
     else if (mod && e.shiftKey && key === "l" && p.port?.scheduleSend) act(open.later);
     else if (mod && !e.shiftKey && key === ";") act(open.template);
+    // ⌘⇧H: Remind me if no reply (call 157), on a reply where it can be set.
+    else if (mod && e.shiftKey && key === "h" && open.remind) act(open.remind);
     else if (mod && e.shiftKey && key === "d") act(() => (popped ? p.onPutBack : p.onPopOut)?.());
     else if (e.key === "Escape") act(() => void p.session.close({ keepDraft: true }));
   };

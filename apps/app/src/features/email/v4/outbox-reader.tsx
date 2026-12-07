@@ -1,6 +1,7 @@
 // An Outbox email opened (specs/mail-v4.md §6; #outbox, 2a:outbox-failed): its
-// toolbar has Back ("Outbox", Esc; Full only), Send now ⌘↵ and Change time ⌘⇧L, ⋯ with
-// Edit, and "1 of 2" with previous and next (Full only). Under the subject one banner:
+// toolbar has Back ("Outbox", Esc; in Split too, as #outbox draws it: call 143), Send now
+// ⌘↵ and Change time ⌘⇧L, ⋯ with Edit and Delete (call 92), and "1 of 2" with previous
+// and next. Under the subject one banner:
 // when it sends ("Sends Mon 1 Dec, 9:00 while Moduo is open on this computer."), that
 // it waits for a connection, or the failed-send banner every surface shares (AC33:
 // "Couldn't send at 9:00. Google asked you to sign in again." Retry now). Then the
@@ -15,6 +16,7 @@ import {
   MoreHorizontal,
   Pencil,
   Send,
+  Trash2,
   WifiOff,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -65,6 +67,8 @@ export type V4OutboxReaderProps = {
   onSendNow: (entry: V4OutboxEntry) => void;
   onChangeTime: (entry: V4OutboxEntry, atMs: number) => void;
   onEdit: (entry: V4OutboxEntry) => void;
+  /** Delete (call 92): it leaves the Outbox, with Undo. */
+  onDelete: (entry: V4OutboxEntry) => void;
   onRemoveAttachment: (entry: V4OutboxEntry, fileId: string) => void;
   onShareLink?: (entry: V4OutboxEntry, file: { id: string; filename: string }) => void;
 };
@@ -169,22 +173,19 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
       className="flex min-w-0 shrink-0 items-center px-(--panel-pad) py-(--panel-pad)"
     >
       <div className="flex min-h-(--row-h) min-w-0 flex-1 items-center gap-0.5">
-        {slot.full ? (
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Back (Esc)"
-              className="gap-1.5 px-2 text-muted-foreground"
-              onClick={slot.onBack}
-            >
-              <ChevronLeft aria-hidden />
-              <span className="@max-xl:hidden">{slot.backLabel}</span>
-              <Kbd className="@max-3xl:hidden">Esc</Kbd>
-            </Button>
-            <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
-          </>
-        ) : null}
+        {/* Back in Split too: #outbox draws it there (call 143). */}
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Back (Esc)"
+          className="gap-1.5 px-2 text-muted-foreground"
+          onClick={slot.onBack}
+        >
+          <ChevronLeft aria-hidden />
+          <span className="@max-xl:hidden">{slot.backLabel}</span>
+          <Kbd className="@max-3xl:hidden">Esc</Kbd>
+        </Button>
+        <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-hairline" />
         <Button
           variant="secondary"
           size="sm"
@@ -224,6 +225,10 @@ function Toolbar(p: V4OutboxReaderProps & { entry: V4OutboxEntry }) {
             <DropdownMenuItem onSelect={() => p.onEdit(e)}>
               <Pencil aria-hidden />
               <span className="min-w-0 flex-1 truncate">Edit</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => p.onDelete(e)}>
+              <Trash2 aria-hidden />
+              <span className="min-w-0 flex-1 truncate">Delete</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

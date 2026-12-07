@@ -75,11 +75,16 @@ function escapeKey(a: MailV4CentreArgs, p: CentreKeyParts) {
   };
 }
 
-/** Esc's tail: Mail's search, Subscriptions, then an opened group. */
+/** Esc's tail: Mail's search, an Outbox email in Split, Subscriptions, then an opened group. */
 function escapeRest(a: MailV4CentreArgs, p: CentreKeyParts): false | undefined {
   // Mail's search: the place and selection you came from come back (MV4-8).
   if (a.search?.search.open) {
     a.search.close();
+    return undefined;
+  }
+  // An Outbox email in Split: its Back (Esc) closes it, the list stays (call 143).
+  if (!p.full && a.view.kind === "outbox" && a.sel.cursor) {
+    a.setSel((s) => ({ ...s, cursor: null, picked: [] }));
     return undefined;
   }
   if (a.readerTaken && a.onCloseReaderSlot) {

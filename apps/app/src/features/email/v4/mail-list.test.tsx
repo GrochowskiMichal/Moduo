@@ -111,17 +111,21 @@ describe("Mail v4's list", () => {
     within(list()).getByRole("heading", { name: "Inbox" });
   });
 
-  it("rings avatars only where the list mixes accounts, as the frames do", async () => {
-    await mountV4();
+  it("rings avatars in every list while two accounts are connected (call 140)", async () => {
+    const { store } = await mountV4();
     // Personal holds Home's mail beside Northwind's: every row has its account ring.
     expect(rowOf("v4:t1")!.querySelector("[data-account-ring]")).toBeTruthy();
-    // Fjordline's rows come from Northwind only: plain filled avatars.
+    // Fjordline's rows come from Northwind only: still ringed, so rings never pop in
+    // mid-scroll when a later page brings the other account's mail.
     const fjordline = [...list().querySelectorAll<HTMLButtonElement>("button[data-tab]")].find(
       (b) => !b.closest('[aria-hidden="true"]') && b.textContent?.startsWith("Fjordline"),
     )!;
     fireEvent.click(fjordline);
     await settle();
-    expect(rowOf("v4:t1")).toBeTruthy();
+    expect(rowOf("v4:t1")!.querySelector("[data-account-ring]")).toBeTruthy();
+    // With one account connected: plain filled avatars.
+    act(() => store.setState((st) => ({ accounts: st.accounts.slice(0, 1) })));
+    await settle();
     expect(rowOf("v4:t1")!.querySelector("[data-account-ring]")).toBeNull();
     expect(rowOf("v4:t1")!.querySelector("[data-avatar]")).toBeTruthy();
   });
@@ -185,6 +189,38 @@ describe("Mail v4's list", () => {
     expect(
       [...actions.querySelectorAll("[data-row-action]")].map((a) => a.getAttribute("title")),
     ).toEqual(["Done (e)", "Snooze (s)", "Set aside (⇧S)", "Task (t)"]);
+  });
+
+  it("Set aside has its own icon, never Archived's box (call 158)", async () => {
+    await mountV4();
+    const places = screen.getByRole("navigation", { name: "Mail places" });
+    const icon = (el: Element | null | undefined) =>
+      el?.querySelector("svg")?.getAttribute("class") ?? "";
+    const aside = within(places).getByText("Set aside").closest("[data-slot='nav-row']");
+    expect(icon(aside)).toContain("lucide-bookmark");
+    expect(document.querySelectorAll("svg.lucide-bookmark").length).toBeGreaterThan(0);
+    // Archived (the footer) keeps the box; nothing Set aside draws it.
+    expect(icon(aside)).not.toContain("lucide-archive");
+    const hover = rowOf("v4:t2")!.querySelector('[data-row-action][title="Set aside (⇧S)"]');
+    expect(icon(hover)).toContain("lucide-bookmark");
+  });
+
+  it("hangs the unread dot left of the name, so names line up with subjects (call 160)", async () => {
+    for (const density of ["comfortable", "compact", "dense"] as const) {
+      const { store } = await mountV4();
+      act(() => store.setState((st) => ({ behavior: { ...st.behavior, density } })));
+      await settle();
+      const sam = rowOf("v4:t2")!;
+      const dot = sam.querySelector<HTMLElement>("[data-unread-dot]")!;
+      // Outside the name's flow: positioned in the gap, the name's own text starts at 0.
+      expect(dot.className).toContain("absolute");
+      expect(dot.className).toContain("right-full");
+      expect(dot.parentElement?.hasAttribute("data-row-who")).toBe(true);
+      expect(dot.parentElement?.className).toContain("relative");
+      // A read row keeps no hidden dot taking room.
+      expect(rowOf("v4:t1")!.querySelector("[data-unread-dot]")).toBeNull();
+      cleanup();
+    }
   });
 
   it("starts a new person on Full, Tabs, Comfortable and remembers a Display change (AC10)", async () => {

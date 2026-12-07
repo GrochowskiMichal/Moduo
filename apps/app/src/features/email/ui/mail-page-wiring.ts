@@ -22,6 +22,7 @@ import { resolveContactIdByAddress } from "../convert";
 import { shortDay } from "../reader/reader-format";
 import type { MailWho } from "../reader/who-card";
 import { buildRefUpsertArgs } from "../refs";
+import { noteRefSender, publishLinkedProjects } from "../v4/link-suggest";
 import { publishLinkedTasks } from "../v4/row-links";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -212,6 +213,8 @@ export type SpineLinkRow = {
   sourceId: string;
   targetType: string;
   targetId: string;
+  /** When it was made: the newest of several projects is the one offered (call 169). */
+  createdAt?: string;
 };
 
 /** The spine entity types a thread's row flags name (decision 7). */
@@ -234,6 +237,8 @@ async function readLinkedKinds(
     .map((id) => [id, refIdFor(id)] as const)
     .filter((p): p is readonly [string, string] => Boolean(p[1]));
   const taskIds: Record<string, string[]> = {};
+  // Projects too (`l` links one as Tasks' `bucket`), for "Link to {project}" (call 169).
+  const projects: Record<string, { id: string; atMs: number }[]> = {};
   const answers = await Promise.all(
     pairs.map(async ([threadId, refId]) => {
       const links = await rt.spine.listLinks({
@@ -247,13 +252,17 @@ async function readLinkedKinds(
         const type = own ? l.targetType : l.sourceType;
         const kind = LINKED_KIND[type];
         if (kind) kinds.add(kind);
-        if (type === "task") (taskIds[threadId] ??= []).push(own ? l.targetId : l.sourceId);
+        const other = own ? l.targetId : l.sourceId;
+        if (type === "task") (taskIds[threadId] ??= []).push(other);
+        if (type === "project" || type === "bucket")
+          (projects[threadId] ??= []).push({ id: other, atMs: Date.parse(l.createdAt ?? "") || 0 });
       }
       return [threadId, [...kinds]] as [string, MailLinkedKind[]];
     }),
   );
   // Mail v4's rows name the task ("Task due Fri") from the same read.
   publishLinkedTasks(workspaceId, threadIds, taskIds);
+  publishLinkedProjects(workspaceId, threadIds, projects);
   return Object.fromEntries(answers.filter(([, kinds]) => kinds.length > 0));
 }
 
@@ -331,6 +340,7 @@ export function createRuntimeSpinePort(deps: RuntimeSpineDeps): MailSpinePort {
         }),
       });
       sessionRefs.set(refKey(workspaceId, thread.threadId), ref.id);
+      noteRefSender(workspaceId, thread.threadId, from?.email || null);
       return { id: ref.id, created };
     },
     async removeRef(refId) {

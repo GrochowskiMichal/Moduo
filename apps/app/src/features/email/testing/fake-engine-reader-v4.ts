@@ -1,7 +1,9 @@
 // The fake engine's reader abilities in the `v4` world (specs/mail-v4.md MV4-3): the
 // Lumen kickoff invite (`getInvite`, `rsvp`) in each lab variant, read-ahead
 // (`readAhead`), bodies that download only once opened (`pendingBodies`), a failed
-// download (`bodyError`) and images that load through Moduo (`imagesProxied`). The
+// download (`bodyError`), images that load through Moduo (`imagesProxied`) and a
+// sender that may not be who they say (`senderWarning`, call 164: Marco's invoice from a
+// lookalike address). The
 // real engine has `getInvite` and `rsvp` already; the rest are the Mike-lane
 // additions logged in the spec's "Engine and server lane".
 
@@ -9,8 +11,10 @@ import type { MailBodyState } from "@contracts/mail";
 
 import type {
   MailInviteInfo,
+  MailMessage,
   MailRsvp,
   MailRsvpScope,
+  MailSenderWarning,
   MailUnsubscribeOutcome,
 } from "@/lib/runtime.types.mail-engine";
 
@@ -25,6 +29,10 @@ export const V4_RSVP_ERROR = "Google said: try again later.";
 
 /** "Couldn't download this email. Google's server timed out." (`bodyError`). */
 export const V4_BODY_ERROR = "Google's server timed out.";
+
+/** `senderWarning`: Marco's invoice, from an address that only looks like his. */
+export const V4_LOOKALIKE_THREAD = "v4:t5";
+export const V4_LOOKALIKE_ADDRESS = "marco@bellini-photo.test";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -95,6 +103,22 @@ function retitle(t: ThreadState | undefined, scenario: ReadonlySet<MailFixtureSc
   for (const m of t.messages) m.subject = subject;
 }
 
+/** `senderWarning`: Marco's invoice comes from a lookalike address under his name, and
+ *  heads the list so the lab opens it first. */
+function senderWarnings(
+  t: ThreadState | undefined,
+  scenario: ReadonlySet<MailFixtureScenario>,
+): Map<string, MailSenderWarning> {
+  const out = new Map<string, MailSenderWarning>();
+  if (!t || !scenario.has("senderWarning")) return out;
+  const newest = t.messages.reduce((a, b) => (b.dateMs > a.dateMs ? b : a));
+  newest.fromEmail = V4_LOOKALIKE_ADDRESS;
+  for (const s of t.row.senders) if (s.name === newest.fromName) s.email = V4_LOOKALIKE_ADDRESS;
+  t.row.pinned = true;
+  out.set(newest.id, { kind: "lookalike", contact: V4_PEOPLE.marco.name });
+  return out;
+}
+
 /** The reader abilities the fake engine adds in the v4 world. */
 export function v4ReaderParts(d: V4ReaderDeps) {
   const byId = (id: string) => d.threads().find((t) => t.row.threadId === id);
@@ -103,6 +127,7 @@ export function v4ReaderParts(d: V4ReaderDeps) {
   const fetching = new Set<string>();
 
   retitle(byId(V4_INVITE_THREAD), d.scenario);
+  const warnings = senderWarnings(byId(V4_LOOKALIKE_THREAD), d.scenario);
   if (d.scenario.has("bodyError")) {
     bodyErrors.set("v4:t1", V4_BODY_ERROR);
     d.bodyStates.set("v4:t1", "text_only");
@@ -133,8 +158,16 @@ export function v4ReaderParts(d: V4ReaderDeps) {
         if (x.privateNote) notes.set(id, x.privateNote);
       return notes;
     },
-    /** The message's failed download, if any (the newest message only). */
-    bodyError: (threadId: string) => bodyErrors.get(threadId) ?? null,
+    /** What the v4 reader adds to a message: the newest one's failed download, images
+     *  through Moduo, and a doubted sender (`senderWarning`). */
+    messageExtras(threadId: string, messageId: string, newest: boolean): Partial<MailMessage> {
+      const warning = warnings.get(messageId);
+      return {
+        bodyError: newest ? (bodyErrors.get(threadId) ?? null) : null,
+        imagesProxied: true,
+        ...(warning ? { senderWarning: { ...warning } } : {}),
+      };
+    },
     /** `pendingBodies`: opening a conversation starts its download, like the real engine. */
     opened(threadId: string) {
       if (!onOpen || !d.bodyStates.has(threadId) || fetching.has(threadId)) return;

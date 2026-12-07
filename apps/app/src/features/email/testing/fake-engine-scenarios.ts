@@ -164,6 +164,7 @@ function scenarioAccounts(scenario: Set<MailFixtureScenario>, d: ScenarioDeps) {
   // First run offline (2a:first-offline) has no account to queue anything from.
   if (scenario.has("offline")) scenarioOffline(d, v4 && !scenario.has("noAccount"));
   if (scenario.has("firstSync")) scenarioFirstSync(d, v4);
+  if (scenario.has("zeroOffer")) scenarioZeroOffer(d);
   scenarioBroken(scenario, d, v4);
 }
 
@@ -225,6 +226,15 @@ function scenarioFirstSync(d: ScenarioDeps, v4: boolean) {
   setAll(d, "first_sync");
   if (v4) d.dropThreads((t) => ["v4:t1", "v4:t2", "v4:t3"].includes(t.row.threadId));
   else d.dropThreads();
+}
+
+/** Call 162: Northwind is in its first sync on load and done 1.5 s later, so Mail sees a
+ *  newly connected account's first sync end (the offer needs both). */
+function scenarioZeroOffer(d: ScenarioDeps) {
+  const [first] = d.accounts;
+  if (!first) return;
+  d.engine.setAccountState(first, { syncState: "first_sync" });
+  setTimeout(() => d.engine.setAccountState(first, { syncState: "idle" }), 1500);
 }
 
 /** `reconnect` and `error`: v4 has two accounts; its frames break Northwind Studio, the first. */

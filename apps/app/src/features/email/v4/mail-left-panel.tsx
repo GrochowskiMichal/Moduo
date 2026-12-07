@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Archive,
   ArrowUpFromLine,
+  Bookmark,
   ChevronRight,
   Clock,
   Download,
@@ -232,7 +233,7 @@ export function MailLeftPanel({
           {setAside ? (
             <NavRow
               label="Set aside"
-              icon={<Archive aria-hidden />}
+              icon={<Bookmark aria-hidden />}
               {...smart(c.setAside, pending)}
               {...place({ kind: "set_aside" })}
             />

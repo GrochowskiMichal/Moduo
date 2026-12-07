@@ -38,6 +38,7 @@ import type { V4AsideHandle } from "../v4/mail-composer-v4";
 import { MoveSlot } from "../v4/move-dialog-v4";
 import { useV4Toasts } from "../v4/op-failed-toast";
 import { useV4Panel } from "../v4/panel-card";
+import { useV4PanelFollow, useWritingTo } from "../v4/panel-follow";
 import { SubscriptionsSlot } from "../v4/subscriptions-v4";
 import {
   asidePanelThread,
@@ -99,6 +100,7 @@ export function MailPage({
   onAddContact,
   whoFor,
   contactDetailFor,
+  suggestProjectFor,
   taskFor,
   onRenameTask,
   loadInvite,
@@ -123,6 +125,8 @@ export function MailPage({
   const [move, setMove] = useState<{ ids: string[]; boxes: MailMailbox[] } | null>(null);
   const [linkFor, setLinkFor] = useState<MailThreadRow | null>(null);
   const [current, setCurrent] = useState<string | null>(initialThreadId);
+  // What the right panel follows with nothing open (call 159).
+  const follow = useV4PanelFollow(setCurrent);
   const [subs, setSubs] = useState<MailThreadRow[] | null>(null);
   const [files, setFiles] = useState(false);
   const [view, setView] = useState<MailView | null>(null);
@@ -196,6 +200,8 @@ export function MailPage({
     onAsideEscape: focusAsideCard,
   });
   const composer = v4c.composer;
+  // A New email's first To person shows in Contact (call 159).
+  const writingTo = useWritingTo(session, composer.column);
 
   /** Reopens a saved draft (Fix and send, Outbox Edit; AC11); a reply opens under its thread. */
   const openDraft = (draft: MailDraftRow) => {
@@ -583,6 +589,12 @@ export function MailPage({
     completeTask,
     more: reader.props.more,
     unsubscribe: subsUnsub.unsubscribe,
+    follow: {
+      ...follow.follow,
+      first: outbox.panelThread(follow.follow.first, follow.follow.first),
+    },
+    writingTo,
+    suggestProject: suggestProjectFor,
   });
 
   return (
@@ -644,7 +656,7 @@ export function MailPage({
             setSubs(null);
             setFiles(false);
           }}
-          onCursorChange={setCurrent}
+          onCursorChange={follow.onCursorChange}
           v4={v4}
           closeComposer={v4c.close}
           aside={aside}
@@ -744,6 +756,7 @@ export function MailPage({
               if (spine) void runGesture("Linked", () => spine.link(row, target));
             },
             linked: linked.map((l) => l.entity),
+            suggested: v4p.suggestedFor(linkFor.threadId),
             onUnlink: (target) => {
               setLinkFor(null);
               const link = linked.find(

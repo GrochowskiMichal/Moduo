@@ -583,12 +583,7 @@ export function createFakeMailEngine(opts: FakeEngineOptions = {}): FakeMailEngi
           hasInvite: m.hasInvite,
           // The newest message is the one a late send put there (MV4-7).
           ...(t.row.sentLate && m === newest ? { sentLate: { ...t.row.sentLate } } : {}),
-          ...(reader
-            ? {
-                bodyError: m === newest ? reader.bodyError(threadId) : null,
-                imagesProxied: true,
-              }
-            : {}),
+          ...reader?.messageExtras(threadId, m.id, m === newest),
         })),
       };
     },

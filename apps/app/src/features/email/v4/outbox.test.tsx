@@ -95,6 +95,8 @@ async function mount(
 const places = () => screen.getByRole("navigation", { name: "Mail places" });
 const outboxPlace = () => within(places()).queryByText("Outbox")?.closest("[data-slot='nav-row']");
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-thread-id]")];
+/** Ana's email (scheduled for Monday): Marco's, due tomorrow, leads the list (call 94). */
+const anaRow = () => rows().find((r) => r.textContent?.includes("To Ana Ruiz"))!;
 
 async function openOutbox() {
   fireEvent.click(within(places()).getByText("Outbox"));
@@ -114,7 +116,8 @@ describe("the Outbox place (AC4, AC36)", () => {
   it('lists each scheduled email as "To Ana Ruiz" with when it sends', async () => {
     await mount(["outbox"]);
     await openOutbox();
-    const [ana, marco] = rows();
+    // The one that sends soonest first (call 94): Marco's tomorrow, then Ana's on Monday.
+    const [marco, ana] = rows();
     expect(ana?.textContent).toContain("To Ana Ruiz");
     // The time once, in the date slot; the condition isn't repeated on each row (D11).
     expect(ana?.textContent).toContain(formatTime(at(6, 9)));
@@ -124,6 +127,9 @@ describe("the Outbox place (AC4, AC36)", () => {
     expect(marco?.textContent).toContain(`Tomorrow ${formatTime(at(1, 9))}`);
     // Not conversations: no hover triage on them.
     expect(ana?.querySelector("[data-row-actions]")).toBeNull();
+    // Both from Northwind, yet ringed: two accounts are connected (call 140).
+    expect(ana?.querySelector("[data-account-ring]")).toBeTruthy();
+    expect(marco?.querySelector("[data-account-ring]")).toBeTruthy();
   });
 });
 
@@ -180,7 +186,7 @@ describe("an Outbox email opened (#outbox)", () => {
   it("has Send now and Change time; Send now queues it with Undo", async () => {
     const { compose } = await mount(["outbox"]);
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     const bar = screen.getByRole("toolbar", { name: "Outbox email actions" });
     expect(within(bar).getByRole("button", { name: "Send now" })).toBeTruthy();
@@ -207,13 +213,40 @@ describe("an Outbox email opened (#outbox)", () => {
     await settle();
     const bar = screen.getByRole("toolbar", { name: "Outbox email actions" });
     expect(within(bar).getByText("1 of 2")).toBeTruthy();
-    // Back stays Full only (spec §3's toolbar); Split keeps the list beside the email.
-    expect(within(bar).queryByTitle("Back (Esc)")).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "Next email (j)" }));
     await settle();
     expect(
       within(screen.getByRole("toolbar", { name: "Outbox email actions" })).getByText("2 of 2"),
     ).toBeTruthy();
+  });
+
+  it("in Split has ‹ Outbox Esc as #outbox draws it; Back and Esc close the email (call 143)", async () => {
+    await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    await settle();
+    fireEvent.click(screen.getByRole("radio", { name: "Split" }));
+    await settle();
+    press("Escape"); // closes Display
+    await settle();
+    fireEvent.click(anaRow());
+    await settle();
+    const back = within(screen.getByRole("toolbar", { name: "Outbox email actions" })).getByTitle(
+      "Back (Esc)",
+    );
+    expect(back.textContent).toContain("Outbox");
+    fireEvent.click(back);
+    await settle();
+    expect(screen.queryByRole("toolbar", { name: "Outbox email actions" })).toBeNull();
+    expect(screen.getByText("Nothing open")).toBeTruthy();
+    // The list stays beside it, and Esc does the same as Back.
+    expect(document.querySelector('[data-mail-pane="list"]')).toBeTruthy();
+    fireEvent.click(anaRow());
+    await settle();
+    expect(screen.getByRole("toolbar", { name: "Outbox email actions" })).toBeTruthy();
+    press("Escape");
+    await settle();
+    expect(screen.queryByRole("toolbar", { name: "Outbox email actions" })).toBeNull();
   });
 
   it("⌘Z takes Send now back to its time and leaves an earlier Done alone", async () => {
@@ -227,7 +260,7 @@ describe("an Outbox email opened (#outbox)", () => {
     await settle();
     const doneCount = await archived();
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));
     await settle();
@@ -242,7 +275,7 @@ describe("an Outbox email opened (#outbox)", () => {
   it("⌘⇧L changes the time through the picker", async () => {
     const { compose } = await mount(["outbox"]);
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     press("L", { metaKey: true, shiftKey: true });
     await settle();
@@ -257,7 +290,7 @@ describe("an Outbox email opened (#outbox)", () => {
   it("⌘↵ leaves the email alone while a menu is open over it (L1)", async () => {
     const { compose } = await mount(["outbox"]);
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
     await settle();
@@ -281,7 +314,7 @@ describe("an Outbox email opened (#outbox)", () => {
   it("the triage keys leave an Outbox email alone", async () => {
     const { engine } = await mount(["outbox"]);
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     const before = (
       await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })
@@ -293,6 +326,81 @@ describe("an Outbox email opened (#outbox)", () => {
     ).rows.length;
     expect(after).toBe(before);
     expect(screen.queryByText(/didn't apply/)).toBeNull();
+  });
+});
+
+describe("Delete from an Outbox email's ⋯ (call 92)", () => {
+  const deleteFromMenu = async () => {
+    const bar = screen.getByRole("toolbar", { name: "Outbox email actions" });
+    fireEvent.keyDown(within(bar).getByRole("button", { name: "More actions" }), { key: "Enter" });
+    await settle();
+    const menu = screen.getByRole("menu", { name: "More actions" });
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent),
+    ).toEqual(["Edit", "Delete"]);
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete" }));
+    await settle(20);
+  };
+  /** Back to the Outbox's list (Full shows the next email after a delete). */
+  const backToList = async () => {
+    fireEvent.click(
+      within(screen.getByRole("toolbar", { name: "Outbox email actions" })).getByTitle(
+        "Back (Esc)",
+      ),
+    );
+    await settle();
+  };
+  const listed = (who: string) => rows().some((r) => r.textContent?.includes(who));
+
+  it("takes a scheduled email out at once, with Undo that puts it back at its time", async () => {
+    const { compose } = await mount(["outbox"]);
+    await openOutbox();
+    fireEvent.click(anaRow());
+    await settle();
+    await deleteFromMenu();
+    const spring = async () =>
+      (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    // Out of the queue now, so it can't send while Undo shows, and not left in Drafts.
+    expect(await spring()).toBeUndefined();
+    expect((await compose.listDrafts()).some((d) => d.doc.subject.startsWith("Re: Spring"))).toBe(
+      false,
+    );
+    expect(screen.getByText("Email deleted")).toBeTruthy();
+    await backToList();
+    expect(listed("To Ana Ruiz")).toBe(false);
+    expect(listed("To Marco Bellini")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await settle(20);
+    expect((await spring())?.scheduledForMs).toBe(at(6, 9));
+    expect(listed("To Ana Ruiz")).toBe(true);
+  });
+
+  it("hides a failed send until the toast goes, then deletes its draft", async () => {
+    const { compose } = await mount(["outboxFailed"]);
+    await openOutbox();
+    const marco = () => rows().find((r) => r.textContent?.includes("Marco"));
+    fireEvent.click(marco()!);
+    await settle();
+    await deleteFromMenu();
+    await backToList();
+    expect(marco()).toBeUndefined();
+    const invoice = async () =>
+      (await compose.listDrafts()).some((d) => d.doc.subject.startsWith("Re: Invoice"));
+    // Undo brings it back as it was: still failed, still in the Outbox.
+    expect(await invoice()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    await settle();
+    expect(marco()?.textContent).toContain("Couldn't send");
+    fireEvent.click(marco()!);
+    await settle();
+    await deleteFromMenu();
+    act(() => void toast.dismiss());
+    await settle(20);
+    expect(await invoice()).toBe(false);
+    await backToList();
+    expect(marco()).toBeUndefined();
   });
 });
 
@@ -354,7 +462,7 @@ describe("Send now that fails after taking it back (W11)", () => {
       };
     });
     await openOutbox();
-    fireEvent.click(rows()[0]!);
+    fireEvent.click(anaRow());
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Send now" }));
     await settle(20);

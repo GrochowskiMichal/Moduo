@@ -10,6 +10,12 @@ import { useEffect, useMemo, useState } from "react";
 
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import {
+  type ProjectFacts,
+  type ProjectHint,
+  type ProjectSources,
+  suggestProject,
+} from "./link-suggest";
+import {
   clockOf,
   dateLong,
   dayLabel,
@@ -45,6 +51,8 @@ export type V4PanelWorld = {
    *  failing (2a:panel-taskfail). */
   contactState: "loading" | "error" | null;
   taskFails: boolean;
+  /** "Link to {project}" (call 169): the fixture's linked emails stand in. */
+  suggestProject?: (address: string) => ProjectHint | null;
 };
 
 export type V4ReaderWorld = {
@@ -77,7 +85,8 @@ const STATUS: Record<string, string> = { todo: "To do", done: "Done" };
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
 async function fixtureWorld(nowMs: number, scenario: readonly string[]): Promise<V4ReaderWorld> {
-  const { v4Extras, v4Calendar, v4ContactWorld, V4_PEOPLE } = await import("../testing/v4-fixture");
+  const { v4Extras, v4Calendar, v4ContactWorld, V4_PEOPLE, v4ThreadSenders } =
+    await import("../testing/v4-fixture");
   const all = v4Extras(nowMs);
   const cal = v4Calendar(nowMs);
   const first = (key: keyof typeof V4_PEOPLE) => V4_PEOPLE[key].name.split(" ")[0] ?? "";
@@ -110,7 +119,10 @@ async function fixtureWorld(nowMs: number, scenario: readonly string[]): Promise
       eventsKnown: true,
       eventsOn: (dayMs) => events.filter((e) => sameDay(e.startMs, dayMs)),
     },
-    panel: fixturePanel(nowMs, scenario, { all, people: V4_PEOPLE, contacts: v4ContactWorld }),
+    panel: {
+      ...fixturePanel(nowMs, scenario, { all, people: V4_PEOPLE, contacts: v4ContactWorld }),
+      suggestProject: fixtureSuggest(all, v4ThreadSenders()),
+    },
   };
 }
 
@@ -220,6 +232,25 @@ function fixturePanel(
         : null,
     taskFails: scenario.includes("taskFails"),
   };
+}
+
+/** The fixture's "Link to {project}": its emails linked to a project, by sender (Ana's
+ *  Spring campaign makes Jonas's email, also from fjordline.example, offer it). */
+function fixtureSuggest(
+  all: ReturnType<FixtureMod["v4Extras"]>,
+  senders: Record<string, string>,
+): (address: string) => ProjectHint | null {
+  const linked: ProjectSources["linked"][number][] = [];
+  const projects = new Map<string, ProjectFacts>();
+  for (const [threadId, x] of Object.entries(all)) {
+    const name = x.links?.project?.name;
+    const from = senders[threadId];
+    if (!name || !from) continue;
+    const id = `fixture:project:${name}`;
+    projects.set(id, { label: name, atMs: 0, open: true });
+    linked.push({ from, projects: [{ id, atMs: 0 }] });
+  }
+  return (address) => suggestProject(address, { linked, projects, contacts: [] });
 }
 
 const sameDayEvents = (events: readonly V4CalendarEvent[]) => (dayMs: number) =>

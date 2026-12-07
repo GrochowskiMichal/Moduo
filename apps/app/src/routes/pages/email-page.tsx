@@ -9,6 +9,7 @@ import { MailPage } from "../../features/email/ui/mail-page";
 import type { EmailSearch } from "../../features/email/url-search";
 import { useMailV4 } from "../../features/email/v4/flag";
 import { MailV4WebRoute, mailWebLab } from "../../features/email/v4/web-route";
+import { MailWelcome } from "../../features/email/v4/welcome";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -94,6 +95,8 @@ function EngineMailPage(props: DeepLink) {
       modulePermission={modulePermissions.tasks}
     >
       <WiredMailPage {...props} />
+      {/* Mail's one-time welcome (call 152 a): Mail v4 with an account, never the web. */}
+      {props.v4 ? <MailWelcome /> : null}
     </TasksProvider>
   );
 }

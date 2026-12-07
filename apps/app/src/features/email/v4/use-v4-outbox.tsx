@@ -1,7 +1,7 @@
 // Mail v4's Outbox on the page (specs/mail-v4.md §6, 17 b, 55 a; #outbox, #quit,
 // 2a:outbox-failed): reads the compose port (the outbox and the drafts whose send
 // failed), hands the shell its rows and the left panel its place, opens an entry in
-// the reader, and runs Send now, Change time, Retry now and Edit. It also confirms a
+// the reader, and runs Send now, Change time, Retry now, Edit and Delete. It also confirms a
 // Send later with Undo and holds the quit question. Runs either way; off, it's idle.
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -107,7 +107,20 @@ export type UseV4OutboxArgs = {
 
 export function useV4Outbox(a: UseV4OutboxArgs) {
   const { enabled, port, session, refreshKey } = a;
-  const [entries, setEntries] = useState<V4OutboxEntry[] | null>(null);
+  const [read, setEntries] = useState<V4OutboxEntry[] | null>(null);
+  // Failed sends deleted with their Undo still showing: hidden until the toast goes (92).
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
+  const entries = useMemo(
+    () => (read && deleting.size ? read.filter((e) => !deleting.has(e.id)) : read),
+    [read, deleting],
+  );
+  const hide = (id: string, on: boolean) =>
+    setDeleting((was) => {
+      const next = new Set(was);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   const [bump, setBump] = useState(0);
   const refresh = () => setBump((n) => n + 1);
   const live = useRef(a);
@@ -164,7 +177,7 @@ export function useV4Outbox(a: UseV4OutboxArgs) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, entries, offlineKey, Math.floor(nowMs / 60_000)]);
 
-  const actions = useOutboxActions(a, refresh);
+  const actions = useOutboxActions(a, refresh, hide);
   const quit = useV4QuitGuard(enabled, list, nowMs, entries !== null);
 
   const render = (threadId: string | null, slot: V4ReaderSlot): ReactNode => {
@@ -184,6 +197,10 @@ export function useV4Outbox(a: UseV4OutboxArgs) {
         }}
         onChangeTime={(e, at) => void actions.changeTime(e, at)}
         onEdit={(e) => void actions.edit(e)}
+        onDelete={(e) => {
+          moveOn(slot, e.id);
+          void actions.remove(e);
+        }}
         onRemoveAttachment={(e, fileId) => void actions.removeAttachment(e, fileId)}
         onShareLink={
           port?.shareAttachmentLink ? (e, file) => void actions.shareLink(e, file) : undefined
@@ -240,8 +257,12 @@ function toName(e: V4OutboxEntry): string {
   return `${names[0]} and ${names.length - 1} others`;
 }
 
-/** Send now, Retry now, Change time, Edit and a size failure's two ways out. */
-function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
+/** Send now, Retry now, Change time, Edit, Delete and a size failure's two ways out. */
+function useOutboxActions(
+  a: UseV4OutboxArgs,
+  refresh: () => void,
+  hide: (id: string, on: boolean) => void,
+) {
   const port = a.port;
 
   /** A compose still holding this draft (a failed reply reopened under its conversation,
@@ -423,7 +444,94 @@ function useOutboxActions(a: UseV4OutboxArgs, refresh: () => void) {
     }
   };
 
-  return { sendNow, changeTime, edit, removeAttachment, shareLink };
+  const remove = outboxDelete(a, refresh, hide, release);
+
+  return { sendNow, changeTime, edit, remove, removeAttachment, shareLink };
+}
+
+const DELETED = "Email deleted";
+
+/**
+ * Delete (call 92): it leaves the Outbox at once, with Undo like every delete. A queued
+ * one comes out of the queue now, so it can't send while Undo shows, and its draft goes
+ * with it; Undo puts it back as it was (a scheduled one at its time). A failed one waits
+ * on you anyway: it hides until the toast goes, then its draft is deleted, unless you
+ * opened it meanwhile.
+ */
+function outboxDelete(
+  a: UseV4OutboxArgs,
+  refresh: () => void,
+  hide: (id: string, on: boolean) => void,
+  release: (draftId: string | null | undefined) => Promise<void>,
+) {
+  const port = a.port;
+  const opened = (draftId: string) =>
+    a.session?.active?.draftId === draftId || a.popSession?.active?.draftId === draftId;
+
+  const putBack = async (e: V4OutboxEntry, d: MailDraftRow) => {
+    if (!port) return;
+    try {
+      const { draftId } = await port.saveDraft({
+        accountId: d.accountId,
+        threadId: d.threadId,
+        doc: d.doc,
+      });
+      if (e.kind === "scheduled" && e.atMs !== null && port.scheduleSend)
+        await port.scheduleSend({ draftId, sendAtMs: e.atMs });
+      else await port.queueSend({ draftId, undoSeconds: a.undoSeconds() });
+    } catch (err) {
+      toast.error(errText(err, "Couldn't put it back."));
+    }
+    refresh();
+  };
+
+  /** Still the failed send it was: not retried, reopened or queued while Undo showed. */
+  const stillFailed = async (draftId: string) => {
+    if (!port || opened(draftId)) return false;
+    const now = await port.getDraft(draftId).catch(() => null);
+    return !!now?.doc.lastError && !now.queued;
+  };
+
+  const failed = (e: V4OutboxEntry, draftId: string) => {
+    hide(e.id, true);
+    undoToast(DELETED, {
+      onUndo: () => hide(e.id, false),
+      onCommit: () =>
+        void (async () => {
+          if (port && (await stillFailed(draftId)))
+            await port.discardDraft(draftId).catch(() => undefined);
+          hide(e.id, false);
+          refresh();
+        })(),
+      className: KEYED_TOAST,
+    });
+  };
+
+  return async (e: V4OutboxEntry) => {
+    if (!port) return;
+    try {
+      await release(e.draftId);
+      if (!e.outboxId) return e.draftId ? failed(e, e.draftId) : undefined;
+      const { draftId } = await port.undoSend(e.outboxId);
+      if (!draftId) {
+        toast("It's already on its way.");
+        refresh();
+        return;
+      }
+      await release(draftId);
+      // Read fresh for Undo's copy: the Outbox's own read may not have had it.
+      const d = (await port.getDraft(draftId)) ?? e.draft;
+      await port.discardDraft(draftId);
+      refresh();
+      undoToast(DELETED, {
+        onUndo: d ? () => void putBack(e, d) : () => toast.error("Couldn't put it back."),
+        className: KEYED_TOAST,
+      });
+    } catch (err) {
+      toast.error(errText(err, "Couldn't delete it."));
+      refresh();
+    }
+  };
 }
 
 /** Send later's confirmation: "Sends Mon 1 Dec, 9:00" with Undo, which reopens the draft. */

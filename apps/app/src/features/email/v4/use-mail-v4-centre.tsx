@@ -44,6 +44,7 @@ import { MAIL_TRIAGE_TOAST, scopedInboxView, SMART_VIEW_NAMES } from "../ui/mail
 import type { MailConnectProvider, mailListState } from "../ui/mail-states";
 import { KEYED_TOAST } from "../ui/mail-toast";
 import type { MailDisplay } from "./display";
+import { useDoneOlder } from "./done-older";
 import { dragActions } from "./drag-actions";
 import { useV4Drag } from "./drag-state";
 import { V4FirstRunPage } from "./first-run";
@@ -67,6 +68,7 @@ import { v4SearchSlot } from "./search-states";
 import { sectionUnread, withCardUnread, withSectionUnread } from "./section-counts";
 import { useV4SelectionMode, V4SelectionSummary } from "./selection";
 import { requestSendAgain } from "./send-again";
+import { useSuggestedFollowUps } from "./suggested-followups";
 import { useCompanies, useRowExtras } from "./use-row-extras";
 import { useSetAsidePage } from "./use-set-aside-page";
 import { useV4Agents } from "./use-v4-agents";
@@ -332,7 +334,7 @@ function body(
     return {
       kind: "other",
       node: (
-        <div className="flex w-full flex-col">
+        <div className="flex max-h-full w-full flex-col overflow-y-auto">
           <V4PlaceEmpty place={place} />
           {footer}
         </div>
@@ -471,14 +473,6 @@ function useCentreAside(a: MailV4CentreArgs, nowMs: number, mac: boolean) {
   return { ...aside, page: a.readerTaken ? null : aside.page };
 }
 
-/** The account ring shows only where the list mixes two or more accounts, as the
- *  frames draw it: the Inbox with Home's mail beside Northwind's rings every row;
- *  an Outbox, Sent or a search from one account draws plain avatars. */
-export function mixedAccounts(rows: readonly MailThreadRow[]): boolean {
-  const first = rows[0]?.accountId;
-  return rows.some((r) => r.accountId !== first);
-}
-
 /** Full with an email open: the list isn't drawn, so j/k near its end read the next page
  *  (L8). Once per length: repeat asks would each widen the window by another page. */
 function useLoadNearCursor(a: MailV4CentreArgs, full: boolean) {
@@ -594,9 +588,18 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
   useV4SelectionMode(a.enabled ? picks.length : 0, selectionVerbs(a, targets), mac);
   const aside = useCentreAside(a, nowMs, mac);
   const agents = useV4Agents({ enabled: a.enabled, engine: a.engine, nowMs, inbox: inboxShown(a) });
+  const older = useDoneOlder(a, inboxShown(a), userId);
 
   const title = centreTitle(a, place);
-  const footer = archiveFooter(a, place, nowMs);
+  const suggested = useSuggestedFollowUps({
+    enabled: a.enabled && place === "followups",
+    engine: a.engine,
+    userId,
+    nowMs,
+    version: a.rows.map((r) => r.threadId).join(),
+    onRemind: (id) => a.onIntent?.("email.remind", [id]),
+  });
+  const footer = archiveFooter(a, place, nowMs) ?? suggested;
   const openedGroup = a.list.group;
   const searchTabs = a.v4Tabs.all.filter((t) => t.search);
   const centre: MailV4CentreProps = {
@@ -625,7 +628,9 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       density: a.display.density,
       nowMs,
       self: a.self,
-      hues: mixedAccounts(a.rows) && a.scope === null ? a.hues : null,
+      // Rings whenever two or more accounts are connected, in every list (call 140), so
+      // they never pop in mid-scroll when a later page brings another account's mail.
+      hues: a.accounts.length >= 2 ? a.hues : null,
       accountNames: a.accountNames,
       extras,
       readNow: a.readNow,
@@ -669,6 +674,7 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
       <>
         {headLines(a)}
         {agents.line}
+        {older.offer}
         <V4PlaceLine place={place} note={a.placeNote} />
       </>
     ),
@@ -694,11 +700,14 @@ export function useMailV4Centre(a: MailV4CentreArgs) {
                 (t) => t.tab.kind === a.tab.kind && t.tab.customTabId === a.tab.customTabId,
               )?.label ?? title)
             : title,
-        onBack: () => a.setFullOpen(false),
+        // Split has Back only on an Outbox email (call 143): it closes the email there.
+        onBack: () =>
+          full ? a.setFullOpen(false) : a.setSel((s) => ({ ...s, cursor: null, picked: [] })),
         go: (id) => a.setSel((s) => ({ ...s, cursor: id, picked: [] })),
       }),
     readerRef: a.readerRef,
     aside: aside.page,
+    inboxMenu: older.menu,
     search: a.search
       ? v4SearchSlot({
           binding: a.search,

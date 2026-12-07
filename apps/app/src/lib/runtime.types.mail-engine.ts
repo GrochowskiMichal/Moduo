@@ -244,7 +244,15 @@ export type MailMessage = {
   imagesProxied?: boolean;
   /** Mail v4 (MV4-7, optional): you scheduled this message and it went out late. */
   sentLate?: MailSentLate | null;
+  /** Mail v4 (call 164, optional): the sender may not be who they say. Absent or null:
+   *  the reader says nothing. */
+  senderWarning?: MailSenderWarning | null;
 };
+
+/** Why the engine doubts a sender (call 164): the message failed SPF or DKIM ("auth"), or
+ *  its display name copies a contact's while the address is from another domain
+ *  ("lookalike", naming that contact when it can). */
+export type MailSenderWarning = { kind: "auth" | "lookalike"; contact?: string };
 
 export type MailThread = {
   row: MailThreadRow;
@@ -470,6 +478,13 @@ export type MailEngine = {
   cancelBackfill?(accountId: string): Promise<void>;
   /** Arms (dueMs) or clears (null) "Remind me if no reply"; feeds the followups view. */
   setFollowUp?(threadId: string, dueMs: number | null): Promise<void>;
+  /** Mail v4 (optional, call 163): Follow-ups' Suggested, no AI. Conversations where you
+   *  wrote last and nobody has written since for 3 days or more, your message from the
+   *  last 30 days; with one other person or a small group (up to 4 others); never a
+   *  newsletter, a list or an automated sender (List-Unsubscribe, List-Id, Auto-Submitted,
+   *  Precedence bulk); none with a reminder set, none in Deleted or Spam. Newest first,
+   *  rows carry `to`. Without it Follow-ups suggests nothing. */
+  followUpSuggestions?(): Promise<MailThreadRow[]>;
   /** Allow or Block decided: these threads leave New senders. */
   releaseNewSenders?(threadIds: string[]): Promise<void>;
   /** Applies locally in the same call and returns the undoable op ids (decision 12). */

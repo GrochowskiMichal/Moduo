@@ -76,8 +76,10 @@ describe("notification modes per account (AC64)", () => {
     expect(badge("people", "priority")).toBe(4 + 3);
     expect(badge("priority", "none")).toBe(1);
     expect(badge("none", "none")).toBe(0);
-    // Nobody chose: People, as the frame's first account.
-    expect(notifyPolicy(accounts, inboxes, {}).badge(counts)).toBe(6);
+    // Nobody chose: Priority people, the quiet default (call 132 b).
+    expect(notifyPolicy(accounts, inboxes, {}).badge(counts)).toBe(1 + 3);
+    // A mode someone chose stays as chosen.
+    expect(notifyPolicy(accounts, inboxes, { [NW]: "people" }).badge(counts)).toBe(4 + 3);
   });
 
   it("what notifies follows the mode", () => {
@@ -153,6 +155,8 @@ describe("the controller on the modes (AC64)", () => {
   it("the Dock and the nav badge follow each account's mode, and a change applies at once", async () => {
     const s = setup();
     await s.controller.start();
+    setNotifyMode("u1", NW, "people");
+    setNotifyMode("u1", HOME, "people");
     const stop = followNotifyModes({
       userId: "u1",
       engine: s.engine,
@@ -185,6 +189,7 @@ describe("the controller on the modes (AC64)", () => {
       store: s.store,
       controller: s.controller,
     });
+    setNotifyMode("u1", NW, "people");
     setNotifyMode("u1", HOME, "none");
     s.engine.deliver(message(1, NW));
     s.engine.deliver(message(2, HOME));

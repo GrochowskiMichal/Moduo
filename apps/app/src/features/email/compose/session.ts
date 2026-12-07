@@ -361,6 +361,8 @@ export function createComposeSession(deps: ComposeDeps) {
       emit();
     },
     defaultDoneOnSend,
+    /** "Remind me if no reply" can be set: the engine records follow-ups (Mail v4, call 157). */
+    canFollowUp: Boolean(deps.setFollowUp),
     /** Esc / switching away keeps the draft; Discard drops it. */
     close,
     /**
@@ -393,6 +395,10 @@ export function createComposeSession(deps: ComposeDeps) {
       if (!s.draftId) return { ok: false, reason: "The draft couldn't be saved." };
       const handle = await deps.port.scheduleSend({ draftId: s.draftId, sendAtMs });
       gone.add(handle.draftId);
+      // A reminder set before Send later rides with it, as with Send (call 157); one due
+      // before the email goes would come due unsent, so it's dropped.
+      if (s.threadId && s.followUp && s.followUp > sendAtMs && deps.setFollowUp)
+        await deps.setFollowUp(s.threadId, s.followUp);
       active = null;
       emit();
       const reopen = async () => {

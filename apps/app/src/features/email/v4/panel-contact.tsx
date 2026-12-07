@@ -4,8 +4,18 @@
 // sender who isn't a contact, Add as contact, their company and the mail with them; for
 // an automated sender, their mail and what to do with it (B10).
 
-import { AlertCircle, CalendarDays, Layers, Mail, Plus, Users, WifiOff } from "lucide-react";
-import { useState } from "react";
+import {
+  AlertCircle,
+  CalendarDays,
+  Layers,
+  Link2,
+  Mail,
+  Plus,
+  Users,
+  WifiOff,
+  X,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,6 +38,8 @@ const TOP_WORK = 5;
 
 export type V4ContactState =
   | { kind: "none" }
+  /** A New email with no one in To yet (call 159). */
+  | { kind: "writing" }
   /** The email is open but has no one else to show (a draft to no one, a row it can't
    *  read, mail only you wrote whose recipients the row doesn't carry). */
   | { kind: "nobody" }
@@ -177,15 +189,19 @@ function Unknown({
   mail,
   nowMs,
   a,
+  after,
 }: {
   person: V4PanelPerson;
   mail: readonly MailThreadRow[];
   nowMs: number;
   a: V4ContactActions;
+  /** Under the name: "Link to {project}" (call 169). */
+  after?: ReactNode;
 }) {
   return (
     <>
       <Head person={person} line="Not in your contacts" lineLast />
+      {after}
       {a.onAddContact ? (
         <Button
           size="sm"
@@ -227,12 +243,15 @@ function Known({
   nowMs,
   offline,
   a,
+  after,
 }: {
   person: V4PanelPerson;
   mail: readonly MailThreadRow[];
   nowMs: number;
   offline: boolean;
   a: V4ContactActions;
+  /** Under the name: "Link to {project}" (call 169). */
+  after?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
   const more = person.openCount > TOP_WORK && !all;
@@ -246,6 +265,7 @@ function Known({
         </PanelBanner>
       ) : null}
       <Head person={person} line={role} />
+      {after}
       <PanelSection title={`Open work with ${firstName(person.name)}`} aside={person.openCount}>
         {person.openCount > 0 ? (
           work.map((w) => (
@@ -301,6 +321,33 @@ function Known({
   );
 }
 
+/** "Link to {project}" (call 169): offered once, quietly; `l` then ↵ links it, × puts
+ *  it away. Never linked on its own. */
+export type V4LinkSuggestion = { label: string; onLink: () => void; onDismiss: () => void };
+
+function LinkSuggestion({ s }: { s: V4LinkSuggestion }) {
+  return (
+    <div data-link-suggestion className="flex min-w-0 items-center gap-1">
+      <PanelRow
+        className="mr-0 flex-1"
+        icon={<Link2 />}
+        label={`Link to ${s.label}`}
+        meta={<Kbd>l</Kbd>}
+        onClick={s.onLink}
+      />
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label="Not now"
+        className="text-muted-foreground"
+        onClick={s.onDismiss}
+      >
+        <X aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
 function OpenInContacts({ id, onOpen }: { id: string; onOpen: (contactId: string) => void }) {
   return (
     <Button
@@ -319,17 +366,28 @@ export function V4ContactView({
   nowMs,
   offline,
   actions,
+  suggestion = null,
 }: {
   state: V4ContactState;
   nowMs: number;
   offline: boolean;
   actions: V4ContactActions;
+  suggestion?: V4LinkSuggestion | null;
 }) {
   if (state.kind === "none") {
     return (
       <PanelBody view="contact">
         <p className="pt-10 text-center text-xs text-muted-foreground">
           Open an email to see who it's from.
+        </p>
+      </PanelBody>
+    );
+  }
+  if (state.kind === "writing") {
+    return (
+      <PanelBody view="contact">
+        <p className="pt-10 text-center text-xs text-muted-foreground">
+          Add someone in To to see them here.
         </p>
       </PanelBody>
     );
@@ -378,6 +436,7 @@ export function V4ContactView({
     );
   }
   const { person, mail } = state;
+  const after = suggestion ? <LinkSuggestion s={suggestion} /> : null;
   return (
     <PanelBody view="contact">
       {person.automated ? (
@@ -390,9 +449,10 @@ export function V4ContactView({
           nowMs={nowMs}
           offline={offline}
           a={actions}
+          after={after}
         />
       ) : (
-        <Unknown person={person} mail={mail} nowMs={nowMs} a={actions} />
+        <Unknown person={person} mail={mail} nowMs={nowMs} a={actions} after={after} />
       )}
     </PanelBody>
   );

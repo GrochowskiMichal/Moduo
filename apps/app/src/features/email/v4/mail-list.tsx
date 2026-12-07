@@ -46,7 +46,7 @@ export type V4RowContext = {
   density: MailDensity;
   nowMs: number;
   self: ReadonlySet<string>;
-  /** Account hues for the ring; null with one account (or scoped to one). */
+  /** Account hues for the ring: set while two or more accounts are connected (call 140). */
   hues: Readonly<Record<string, LabelColor>> | null;
   accountNames: Readonly<Record<string, string>>;
   extras: Readonly<Record<string, MailRowExtras>>;

@@ -37,6 +37,7 @@ import { useMailStore } from "../store/use-mail-store";
 import type { MailLeftPanelProps } from "../v4/mail-left-panel";
 import { MailV4Centre } from "../v4/mail-v4-centre";
 import { backfillHandlers, MailV4Frame } from "../v4/mail-v4-frame";
+import { useReportCursor } from "../v4/panel-follow";
 import { forgetTabUndo, undoTabRemoval } from "../v4/saved-tabs";
 import { useMailV4Centre } from "../v4/use-mail-v4-centre";
 import { useShellList, useShellOpen } from "../v4/use-shell-v4";
@@ -424,9 +425,8 @@ export function MailShell({
     setSel({ ...EMPTY_SELECTION, cursor: first });
   }
 
-  useEffect(() => {
-    onCursorChange?.(found.readerId);
-  }, [found.readerId, onCursorChange]);
+  // The panel follows the cursor, else the row j would land on (call 159).
+  useReportCursor(onCursorChange, found, ids, opened);
 
   // Opening a thread reads it: the dot goes at once, the engine hears in a batch (AC8).
   const read = useReadOnOpen(engine, opened, rows);

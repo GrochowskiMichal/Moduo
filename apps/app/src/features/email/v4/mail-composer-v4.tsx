@@ -58,6 +58,12 @@ import {
   useSending,
 } from "./composer-hooks";
 import { V4FromPicker, V4TemplatePicker } from "./composer-pickers";
+import {
+  type ComposerRemind,
+  ComposerRemindMenu,
+  ComposerRemindNote,
+  useComposerRemind,
+} from "./composer-remind";
 import { keyText } from "./keys-platform";
 import {
   V4ComposerBanner,
@@ -423,6 +429,7 @@ function SendRow(
     setTplOpen: (o: boolean) => void;
     onTemplate: (t: V4Template) => void;
     onTemplateClosed: () => void;
+    remind: ComposerRemind;
   },
 ) {
   const k = keys();
@@ -492,7 +499,10 @@ function SendRow(
       {p.files.pick ? (
         <IconButton label="Attach a file" icon={Paperclip} onClick={p.files.pick} />
       ) : null}
-      <span className="min-w-0 flex-1" />
+      <ComposerRemindMenu remind={p.remind} now={p.now} />
+      <span className="flex min-w-0 flex-1 px-1">
+        <ComposerRemindNote remind={p.remind} state={p.state} now={p.now} />
+      </span>
       {hint ? (
         <span className={cn("truncate text-xs text-subtle-foreground", fold)}>{hint}</span>
       ) : null}
@@ -634,9 +644,11 @@ function ComposerV4Body(p: BodyProps) {
   const keepCaretClear = useCaretClear(inline, section);
   const applyTemplate = useApplyTemplate(p, editor);
   const failure = useFailureActions(p, sending, editor);
+  const remind = useComposerRemind(session, state);
   const onKeyDown = useComposerKeys(p, sending, {
     later: () => setLaterOpen(true),
     template: () => setTplOpen(true),
+    remind: remind.on ? remind.ask : undefined,
   });
 
   // r: the reader scrolls to the reply (its top 10rem down, as the frame does).
@@ -766,6 +778,7 @@ function ComposerV4Body(p: BodyProps) {
         setTplOpen={setTplOpen}
         onTemplate={applyTemplate}
         onTemplateClosed={() => editor.current?.focus()}
+        remind={remind}
       />
       {p.mode === "popped" ? <PutBackRow onPutBack={p.onPutBack} /> : null}
     </section>

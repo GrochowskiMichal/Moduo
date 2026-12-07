@@ -12,6 +12,7 @@
 import {
   AlertTriangle,
   Archive,
+  Bookmark,
   CalendarDays,
   Check,
   Clock3,
@@ -154,7 +155,7 @@ function SlotActions({
         <HoverAction label="Done" hint="e" icon={Check} onClick={() => actions.done(ids)} />
         <HoverAction label="Snooze" hint="s" icon={Clock3} onClick={() => actions.snooze(ids)} />
         {setAside ? (
-          <HoverAction label="Set aside" hint="⇧S" icon={Archive} onClick={() => setAside(ids)} />
+          <HoverAction label="Set aside" hint="⇧S" icon={Bookmark} onClick={() => setAside(ids)} />
         ) : null}
         <HoverAction label="Task" hint="t" icon={ListPlus} onClick={() => actions.task(ids)} />
       </span>
@@ -341,17 +342,21 @@ function RowName({ p, f, oneLine }: { p: V4RowProps; f: Facts; oneLine: boolean 
     <span
       data-row-who
       className={cn(
-        "flex min-w-0 items-center gap-1.5 text-sm font-medium",
+        "relative flex min-w-0 items-center gap-1.5 text-sm font-medium",
         oneLine && (p.card ? "max-w-44 shrink-0" : "w-44 shrink-0"),
         f.strong,
       )}
     >
-      {p.card ? null : (
+      {/* The unread dot hangs in the gap left of the name (call 160), so names line up
+          with the subjects under them; a read row draws none. */}
+      {p.card || !f.unread ? null : (
         <span
           aria-hidden
-          data-unread-dot={f.unread ? "true" : undefined}
-          className={cn("size-1.5 shrink-0 rounded-full bg-foreground", !f.unread && "invisible")}
-        />
+          data-unread-dot="true"
+          className="absolute inset-y-0 right-full flex w-3 items-center justify-center"
+        >
+          <span className="size-1.5 rounded-full bg-foreground" />
+        </span>
       )}
       <span className="truncate">{f.who}</span>
       {p.extras?.screen ? (

@@ -46,8 +46,10 @@ import type { MailPanelView, MailStore } from "../store/mail-store";
 import { useMailStore } from "../store/use-mail-store";
 import { readerExcerpt } from "./frame-selection";
 import { groupSenderFor } from "./grouped-senders";
+import { type ProjectHint, useLinkSuggestion } from "./link-suggest";
 import { offlineNow } from "./offline";
 import { type V4ContactState, V4ContactView } from "./panel-contact";
+import { usePanelIds, type V4PanelFollow } from "./panel-follow";
 import { PanelBanner, PanelBody } from "./panel-kit";
 import {
   dayHeading,
@@ -66,6 +68,7 @@ import {
   type V4PanelTask,
 } from "./panel-model";
 import { V4NoteView, type V4PanelNote } from "./panel-note";
+import { type Read, useRead, useRow } from "./panel-reads";
 import { emailV4PanelViews } from "./panel-views-v4";
 import { V4DetailsView, type V4TaskState, V4TaskView } from "./panel-work";
 import { useAgentHistory } from "./use-agent-history";
@@ -78,78 +81,6 @@ const NOTE_FAILED = "Note couldn't be made. Notes didn't answer.";
 /** A refusal is about you, not the other module (Tasks and Notes answered: no). */
 const TASK_REFUSED = "You can't add tasks in this workspace.";
 const NOTE_REFUSED = "You can't add notes in this workspace.";
-
-type Read<T> = { state: "idle" | "loading" | "ready" | "error"; value: T | null };
-const IDLE: Read<never> = { state: "idle", value: null };
-const LOADING: Read<never> = { state: "loading", value: null };
-const FAILED: Read<never> = { state: "error", value: null };
-
-/**
- * One async read per key. It re-runs when its source changes (Contacts loaded, a contact
- * added) or on Retry, and the last answer for the same key stays on screen meanwhile.
- */
-function useRead<T>(
-  key: string | null,
-  read: (() => Promise<T>) | null,
-  source: unknown,
-  again: number,
-): Read<T> {
-  const [got, setGot] = useState<{ key: string; ok: boolean; value: T | null } | null>(null);
-  const run = useRef(read);
-  useLayoutEffect(() => {
-    run.current = read;
-  });
-  const has = !!read;
-  useEffect(() => {
-    const go = run.current;
-    if (!key || !go) return;
-    let gone = false;
-    // The same answer again changes nothing (no redraw, so no read loop).
-    const put = (ok: boolean, value: T | null) =>
-      setGot((g) =>
-        g && g.key === key && g.ok === ok && Object.is(g.value, value) ? g : { key, ok, value },
-      );
-    void go().then(
-      (value) => !gone && put(true, value),
-      () => !gone && put(false, null),
-    );
-    return () => {
-      gone = true;
-    };
-  }, [key, has, source, again]);
-  if (!key || !has) return IDLE;
-  if (!got || got.key !== key) return LOADING;
-  return got.ok ? { state: "ready", value: got.value } : FAILED;
-}
-
-/** The open email's row, re-read as the mail changes; the last one stays on screen while
- *  a re-read runs (the page's `rowOf` changes every render, so it rides a ref). */
-function useRow(
-  threadId: string | null,
-  rowOf: MailSidePanelProps["rowOf"],
-  version: number,
-  /** Re-read once the engine is there (a deep link opens before it is). */
-  engine: MailEngine | null,
-) {
-  const [got, setGot] = useState<{ threadId: string; row: MailThreadRow | null } | null>(null);
-  const read = useRef(rowOf);
-  useLayoutEffect(() => {
-    read.current = rowOf;
-  });
-  useEffect(() => {
-    if (!threadId) return;
-    let gone = false;
-    void read.current(threadId).then(
-      (row) => !gone && setGot({ threadId, row }),
-      () => !gone && setGot({ threadId, row: null }),
-    );
-    return () => {
-      gone = true;
-    };
-  }, [threadId, version, engine]);
-  // Read (a row, or none for an email it can't read) versus not read yet.
-  return got && got.threadId === threadId ? got : null;
-}
 
 /** The email's other person: the newest sender who isn't you; on mail only you wrote
  *  (Sent, #sent-late), the person it went to. Never you: a draft to no one has none. */
@@ -174,6 +105,8 @@ export type ContactInputs = {
   detail: Read<Parameters<typeof personFromContacts>[2]>;
   mail: readonly MailThreadRow[];
   self: readonly string[];
+  /** A New email is being written: `sender` is its first To person (call 159). */
+  writing?: boolean;
 };
 
 /** Who the email is from: the fixture's stand-in, or Contacts' answer once it's here. */
@@ -186,7 +119,8 @@ function personFor(x: ContactInputs & { sender: Sender }): V4PanelPerson | "load
 }
 
 export function contactState(x: ContactInputs): V4ContactState {
-  if (!x.threadId) return { kind: "none" };
+  if (x.writing && !x.sender) return { kind: "writing" };
+  if (!x.threadId && !x.writing) return { kind: "none" };
   const sender = x.sender;
   // Read and no one else on it: a quiet line, not a skeleton that never resolves.
   if (!sender) return x.rowRead ? { kind: "nobody" } : { kind: "loading" };
@@ -202,10 +136,15 @@ export function contactState(x: ContactInputs): V4ContactState {
 /** Contact's reads: Contacts by address (re-read as Contacts changes), and the mail. */
 function usePanelContact(
   a: UseV4PanelArgs,
-  row: MailThreadRow | null,
-  rowRead: boolean,
-  sender: Sender | null,
+  x: {
+    threadId: string | null;
+    row: MailThreadRow | null;
+    rowRead: boolean;
+    sender: Sender | null;
+    writing: boolean;
+  },
 ) {
+  const { row, rowRead, sender } = x;
   const [again, setAgain] = useState(0);
   const address = sender?.email.toLowerCase() ?? null;
   const realKey = a.enabled && address && !a.world.panel.fixture ? address : null;
@@ -220,7 +159,7 @@ function usePanelContact(
   );
   const mail = useMailWithPerson(a.engine, a.enabled ? address : null, a.version, NO_MAIL, 0);
   const state = contactState({
-    threadId: a.base.threadId,
+    threadId: x.threadId,
     sender,
     row,
     rowRead,
@@ -229,6 +168,7 @@ function usePanelContact(
     detail,
     mail: mail.rows,
     self: a.base.selfAddresses,
+    writing: x.writing,
   });
   return { state, retry: () => setAgain((n) => n + 1) };
 }
@@ -478,6 +418,12 @@ export type UseV4PanelArgs = {
   more?: ReaderMoreActions | null;
   /** Unsubscribe from a sender (the Subscriptions page's). */
   unsubscribe?: (email: string, threadIds: string[]) => Promise<void> | void;
+  /** The shell's cursor beside `base.threadId`: open or not, and the first row (159). */
+  follow?: V4PanelFollow;
+  /** While a New email is written, its first To person (null before one); else undefined. */
+  writingTo?: Sender | null;
+  /** "Link to {project}" for a sender's domain (call 169); the fixture's stands in. */
+  suggestProject?: (address: string) => ProjectHint | null;
 };
 
 /** The day's events for Today: the fixture's Tuesday, else Calendar's. */
@@ -532,6 +478,8 @@ type ViewsCtx = {
   userId: string | null;
   /** The note `n` just made for this email: its editor takes the keyboard. */
   focusNote: { threadId: string; noteId: string } | null;
+  /** "Link to {project}" (call 169). */
+  suggestion: ReturnType<typeof useLinkSuggestion>;
 };
 
 const openStandIn = (what: string) => () => toast(`The lab's ${what} isn't in Moduo.`);
@@ -543,9 +491,20 @@ function contactView(c: ViewsCtx) {
   const fixture = a.world.panel.fixture;
   const more = a.more;
   const unsubscribe = a.unsubscribe;
+  const hint = c.suggestion.hint;
+  const threadId = c.threadId;
   return (
     <V4ContactView
       state={contact.state}
+      suggestion={
+        hint && threadId
+          ? {
+              label: hint.label,
+              onLink: () => a.onIntent("email.link", [threadId]),
+              onDismiss: c.suggestion.dismiss,
+            }
+          : null
+      }
       nowMs={c.nowMs}
       offline={c.account?.syncState === "offline"}
       actions={{
@@ -689,18 +648,57 @@ function shownView(
   return s.panel ?? mailPanelComeback(a.store);
 }
 
+/** Which email the panel reads and who Contact shows (call 159): the views read on the
+ *  settled email (a held j reads none of the rows it passes) while `t` and `n` act on
+ *  the live one; Contact alone may follow the first row, or a New email's To person. */
+function usePanelSubject(a: UseV4PanelArgs) {
+  const { base } = a;
+  const pick = usePanelIds(base.threadId, a.follow, a.writingTo);
+  const threadId = pick.threadId;
+  const r = threadId === base.threadId ? a : { ...a, base: { ...base, threadId } };
+  const rowRead = useRow(a.enabled ? pick.readId : null, base.rowOf, a.version, a.engine);
+  const read = rowRead?.row ?? null;
+  const contactRow = pick.writing ? null : read;
+  const sender = pick.writing ? (a.writingTo ?? null) : senderOf(read, base.selfAddresses);
+  const contact = usePanelContact(r, {
+    threadId: pick.contactId,
+    row: contactRow,
+    rowRead: !!rowRead,
+    sender,
+    writing: pick.writing,
+  });
+  return { pick, threadId, r, read, row: threadId ? read : null, contactRow, sender, contact };
+}
+
+/** "Link to {project}" for the email on show (call 169). */
+function usePanelSuggestion(
+  a: UseV4PanelArgs,
+  s: ReturnType<typeof usePanelSubject>,
+  linked: boolean,
+  who: { userId: string | null; workspaceId: string | null },
+) {
+  const state = s.contact.state;
+  const person = state.kind === "person" ? state.person : null;
+  return useLinkSuggestion({
+    ...who,
+    threadId: s.pick.writing ? null : s.threadId,
+    email: person?.email ?? null,
+    automated: !person || person.automated,
+    self: a.base.selfAddresses,
+    linked,
+    suggest: a.world.panel.fixture ? a.world.panel.suggestProject : a.suggestProject,
+  });
+}
+
 export function useV4Panel(a: UseV4PanelArgs) {
   const { store, base, world, enabled } = a;
   const mac = isMacPlatform();
   const nowMs = a.now();
-  const threadId = base.threadId;
+  const subject = usePanelSubject(a);
+  const { threadId, r, read, row, contactRow, sender, contact } = subject;
   const day = useInviteDay(store, enabled ? a.day : null);
   const panel = useMailStore((s) => s.panel, store);
   const accounts = useMailStore((s) => s.accounts, store);
-  const rowRead = useRow(enabled ? threadId : null, base.rowOf, a.version, a.engine);
-  const row = rowRead?.row ?? null;
-  const sender = senderOf(row, base.selfAddresses);
-  const contact = usePanelContact(a, row, !!rowRead, sender);
   const linked = useThreadLinks(base.links, enabled ? threadId : null);
   const fixtureFacts = threadId && world.panel.fixture ? world.panel.facts(threadId) : null;
   const { userId } = useAuth();
@@ -708,11 +706,13 @@ export function useV4Panel(a: UseV4PanelArgs) {
   const history = useAgentHistory(a.engine, enabled ? threadId : null, a.version, userId, nowMs);
   const known = factsFromLinks(linked, base.taskFor) ?? fixtureFacts ?? NO_FACTS;
   const facts = history ? { ...known, history } : known;
-  const task = usePanelTask(a, facts, row);
+  const task = usePanelTask(r, facts, row);
   const privateNote = usePrivateNote(a.engine, threadId, enabled);
   const workspaceId = useContext(WorkspaceContext)?.selectedWorkspaceId ?? null;
-  const gestures = usePanelGestures(a, !!facts.task, workspaceId);
-  const work = usePanelWork(a, row, linked, contact.state);
+  // The live email's task only: a settling one's facts aren't about it.
+  const gestures = usePanelGestures(a, !!facts.task && r === a, workspaceId);
+  const work = usePanelWork(r, row, linked, contact.state);
+  const suggestion = usePanelSuggestion(a, subject, !!facts.project, { userId, workspaceId });
   const onKey = (intent: MailKeyId, ids: string[]) =>
     gestures.onKey(intent, ids) || work.onKey(intent, ids);
 
@@ -720,9 +720,9 @@ export function useV4Panel(a: UseV4PanelArgs) {
     a,
     nowMs,
     threadId,
-    row,
+    row: contactRow,
     sender,
-    account: accounts.find((acc) => acc.id === row?.accountId) ?? null,
+    account: accounts.find((acc) => acc.id === read?.accountId) ?? null,
     contact,
     task,
     facts,
@@ -732,6 +732,7 @@ export function useV4Panel(a: UseV4PanelArgs) {
     onKey: gestures.onKey,
     userId,
     focusNote: gestures.focus,
+    suggestion,
   };
   const views: Record<string, () => ReactNode> = {
     contact: () => contactView(ctx),
@@ -774,7 +775,13 @@ export function useV4Panel(a: UseV4PanelArgs) {
       />
     </div>
   );
-  return { card, onKey, sheets: work.sheets };
+  /** What `l` offers first on the email (its "Link to {project}"). */
+  const suggestedFor = (id: string) => {
+    const hint = id === threadId ? suggestion.hint : null;
+    // A project's registry type is Tasks' `bucket` (as the picker's own rows carry it).
+    return hint ? { type: "bucket", id: hint.id, label: hint.label } : null;
+  };
+  return { card, onKey, sheets: work.sheets, suggestedFor };
 }
 
 /** An invite's day shows until the email changes, a view is picked or ⌥ is pressed. */

@@ -40,7 +40,7 @@ export type V4OutboxEntry = {
   atMs: number | null;
   /** The provider's words for a failed or retrying send. */
   error: string | null;
-  /** The order: newest queued first, as the engine lists its Outbox. */
+  /** When it was queued (its draft's last save), for the date slot of an unscheduled one. */
   sortMs: number;
   draft: MailDraftRow | null;
 };
@@ -89,9 +89,24 @@ function itemKind(
   return { kind: "waiting", atMs: scheduled };
 }
 
+/** Scheduled for a time still to come: it waits behind the ones going now (call 94). */
+const later = (e: V4OutboxEntry) => e.kind === "scheduled" && e.atMs !== null;
+
+/**
+ * The Outbox's order (call 94): the email that sends soonest first. One with no time to
+ * wait for (sending now, waiting for a connection, or failed and waiting on you) comes
+ * before the scheduled ones, the longest waiting first; the scheduled follow by time.
+ */
+export function bySendsSoonest(a: V4OutboxEntry, b: V4OutboxEntry): number {
+  const la = later(a);
+  const lb = later(b);
+  if (la !== lb) return la ? 1 : -1;
+  return la ? (a.atMs ?? 0) - (b.atMs ?? 0) : a.sortMs - b.sortMs;
+}
+
 /**
  * Every Outbox entry: the outbox's items (with their drafts, for the reader) and the
- * drafts whose send failed. Newest queued first; a failed one keeps its place.
+ * drafts whose send failed, the one that sends soonest first (`bySendsSoonest`).
  */
 export function buildOutbox(
   items: readonly MailOutboxItem[],
@@ -133,7 +148,7 @@ export function buildOutbox(
       draft: d,
     });
   }
-  return out.sort((a, b) => b.sortMs - a.sortMs);
+  return out.sort(bySendsSoonest);
 }
 
 // ── Times ───────────────────────────────────────────────────────────────────

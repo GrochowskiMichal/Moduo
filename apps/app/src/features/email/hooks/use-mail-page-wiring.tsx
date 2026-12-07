@@ -46,6 +46,7 @@ import {
 } from "../ui/mail-page-wiring";
 import { loadRuntimeBookingLinks } from "../v4/booking-links";
 import type { BookingLink } from "../v4/composer-editor";
+import { useProjectSuggest, withSuggested } from "../v4/link-suggest";
 import { publishTaskFacts, type RowTaskFact } from "../v4/row-links";
 import { templatesFromItems } from "../v4/templates";
 import { useEmailTissue } from "./use-email-tissue";
@@ -62,9 +63,17 @@ type ContactRow = {
   emails: string[];
   title?: string | null;
   company?: string | null;
+  companyId?: string | null;
 };
 
-function LinkPicker({ open, onOpenChange, onPick, linked = [], onUnlink }: MailLinkPickerArgs) {
+function LinkPicker({
+  open,
+  onOpenChange,
+  onPick,
+  linked = [],
+  onUnlink,
+  suggested,
+}: MailLinkPickerArgs) {
   const { runtime } = useAuth();
   const { selectedWorkspaceId } = useWorkspace();
   const search = useMentionSearch({
@@ -77,15 +86,17 @@ function LinkPicker({ open, onOpenChange, onPick, linked = [], onUnlink }: MailL
     includePeople: false,
     enabled: open,
   });
+  // The panel's "Link to {project}" leads while nothing is typed, so ↵ takes it (169).
+  const candidates = withSuggested(search.candidates, search.query ? null : suggested);
   return (
     <MentionPicker
       open={open}
       onOpenChange={onOpenChange}
       trigger={<span aria-hidden className="pointer-events-none absolute top-2 left-1/3 h-0 w-0" />}
-      candidates={search.candidates}
+      candidates={candidates}
       query={search.query}
       onQueryChange={search.setQuery}
-      loading={search.loading}
+      loading={search.loading && candidates.length === 0}
       placeholder="Link to a task, contact, note or project…"
       emptyLabel="Nothing to link."
       hintFor={(c) => (c.kind === "entity" ? linkPickerHint(linked, c.ref) : null)}
@@ -94,6 +105,7 @@ function LinkPicker({ open, onOpenChange, onPick, linked = [], onUnlink }: MailL
         const target = { type: c.ref.type, id: c.ref.id, label: c.label };
         // A row already linked toggles the link off (specs/mail-v3.md §8).
         if (onUnlink && isLinked(linked, c.ref)) onUnlink(target);
+        else if (c.ref.id.startsWith("fixture:")) toast("The lab's project isn't in Moduo.");
         else onPick(target);
       }}
     />
@@ -198,6 +210,7 @@ export function useMailPageWiring(): Partial<MailPageProps> {
               .filter(Boolean),
             title: c.title,
             company: c.companyId ? (company.get(c.companyId) ?? null) : null,
+            companyId: c.companyId ?? null,
           })),
         );
       },
@@ -419,6 +432,14 @@ export function useMailPageWiring(): Partial<MailPageProps> {
   }, [labCompose, runtime, workspaceId, userId]);
   const templates = useMemo(() => templatesFromItems(items), [items]);
 
+  // "Link to {project}" in the right panel (call 169), from what is already loaded.
+  const suggestProjectFor = useProjectSuggest(workspaceId, {
+    refs: tissue.tissueRefs,
+    // A store read before Tasks loaded (or a test's) may have no projects yet.
+    projects: buckets ?? EMPTY,
+    contacts,
+  });
+
   const composeContacts = useMemo(
     () => contacts.flatMap((c) => c.emails.map((email) => ({ name: c.name, email }))),
     [contacts],
@@ -442,6 +463,7 @@ export function useMailPageWiring(): Partial<MailPageProps> {
     contacts: composeContacts,
     whoFor,
     contactDetailFor,
+    suggestProjectFor,
     taskFor,
     onRenameTask,
     completeTask,

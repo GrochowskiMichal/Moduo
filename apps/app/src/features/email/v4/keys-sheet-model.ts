@@ -62,6 +62,7 @@ const GROUPS: { title: string; rows: RowDef[] }[] = [
       { label: "Send", fixed: ["⌘↵"] },
       { label: "Send & Done", fixed: ["⌘⇧↵"] },
       { label: "Send later", fixed: ["⌘⇧L"] },
+      { label: "Remind if no reply", fixed: ["⌘⇧H"] },
       { label: "Templates", fixed: ["⌘;"] },
       { label: "Pop the draft out", fixed: ["⌘⇧D"] },
     ],

@@ -4,14 +4,22 @@
 // teammate's finished task with "Also mark the email as Done" (58 a). One banner
 // look for all of them: neutral, amber when something failed, green when it's done.
 
-import { AlertCircle, Inbox, Link2, ListChecks, Mail, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Inbox,
+  Link2,
+  ListChecks,
+  Mail,
+  ShieldCheck,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { MailEngine, MailThread } from "@/lib/runtime.types.mail-engine";
+import type { MailEngine, MailSenderWarning, MailThread } from "@/lib/runtime.types.mail-engine";
 import { useTimeRegion } from "@/lib/time-region";
 import { cn } from "@/lib/utils";
 
@@ -317,5 +325,31 @@ export function BodyErrorLine({ reason, onRetry }: { reason: string; onRetry?: (
     >
       Couldn't download this email. {reason}
     </V4Banner>
+  );
+}
+
+/** Why the reader doubts the sender, in a few words (call 164). */
+export function senderWarningReason(w: MailSenderWarning): string {
+  if (w.kind === "auth") return "It failed the sender checks.";
+  const contact = w.contact?.trim();
+  return contact
+    ? `The name matches your contact ${contact}, but the address is different.`
+    : "The name matches one of your contacts, but the address is different.";
+}
+
+/** "This may not be who it says it's from." and why, one quiet line above the message
+ *  (call 164): the warning's colour on the icon only, no banner. */
+export function SenderWarningLine({ warning }: { warning: MailSenderWarning }) {
+  return (
+    <p
+      data-reader-sender-warning={warning.kind}
+      className="flex items-start gap-1.5 text-xs text-muted-foreground"
+    >
+      <AlertTriangle aria-hidden className="mt-px size-icon-sm shrink-0 text-warning" />
+      <span>
+        <span className="font-medium text-foreground">This may not be who it says it's from.</span>{" "}
+        {senderWarningReason(warning)}
+      </span>
+    </p>
   );
 }

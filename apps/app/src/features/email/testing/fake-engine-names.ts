@@ -72,6 +72,11 @@ export const MAIL_FIXTURE_SCENARIOS = [
   "agents",
   "agentsMoved",
   "agentsOff",
+  // Call 164 (v4): Marco's invoice from a lookalike address, which the reader warns about.
+  "senderWarning",
+  // Call 162 (v4): Northwind's first sync ends with 620 older emails in its Inbox, so the
+  // "Mark everything older than a week Done?" offer shows.
+  "zeroOffer",
 ] as const;
 export type MailFixtureScenario = (typeof MAIL_FIXTURE_SCENARIOS)[number];
 

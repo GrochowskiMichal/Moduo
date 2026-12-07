@@ -31,7 +31,7 @@ import { HtmlBody, type MessageAction, Original, TextBody } from "../reader/mess
 import type { ReaderImagesInput } from "../reader/sanitize";
 import { clearFrameSelection, leaveFrameSelection, setFrameSelection } from "./frame-selection";
 import { keyAria } from "./keys-platform";
-import { BodyErrorLine, V4Banner } from "./reader-lines";
+import { BodyErrorLine, SenderWarningLine, V4Banner } from "./reader-lines";
 import { messageWhen, peopleLine, toLineV4, v4StackItems } from "./reader-model";
 
 export type V4ConversationApi = { expandAll(): void };
@@ -364,7 +364,7 @@ export function V4Conversation(p: V4ConversationProps) {
               onOpen={() => toggle(m.id, true)}
             />
           );
-        return (
+        const opened = (
           <Opened
             key={m.id}
             {...p}
@@ -374,6 +374,14 @@ export function V4Conversation(p: V4ConversationProps) {
             onShowOriginal={p.loadOriginal ? () => setOriginal(m.id) : undefined}
             onCollapse={() => toggle(m.id, false)}
           />
+        );
+        // A sender the engine doubts: one quiet line above the message (call 164).
+        if (!m.senderWarning) return opened;
+        return (
+          <div key={m.id} className="flex flex-col gap-1.5">
+            <SenderWarningLine warning={m.senderWarning} />
+            {opened}
+          </div>
         );
       })}
     </div>

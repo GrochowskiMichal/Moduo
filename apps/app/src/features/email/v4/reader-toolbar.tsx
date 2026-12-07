@@ -7,9 +7,9 @@
 // and keys fold away as the card narrows (the reader is a size container).
 
 import {
-  Archive,
   AtSign,
   BellRing,
+  Bookmark,
   CalendarPlus,
   Check,
   ChevronDown,
@@ -75,7 +75,7 @@ type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 const TOOLS: { action: V4ReaderAction; label: string; key: string; icon: Icon }[] = [
   { action: "done", label: "Done", key: "e", icon: Check },
   { action: "snooze", label: "Snooze", key: "s", icon: Clock3 },
-  { action: "set-aside", label: "Set aside", key: "⇧S", icon: Archive },
+  { action: "set-aside", label: "Set aside", key: "⇧S", icon: Bookmark },
   { action: "reply", label: "Reply", key: "r", icon: Reply },
   { action: "task", label: "Task", key: "t", icon: ListPlus },
 ];

@@ -33,6 +33,10 @@ import { loadRuntimeBookingLinks } from "@/features/email/v4/booking-links";
 import { saveMailDisplay, useMailDisplay } from "@/features/email/v4/display";
 import { ungroupFor, useGroupedSenders } from "@/features/email/v4/grouped-senders";
 import { setNotifyMode, useNotifyModes } from "@/features/email/v4/notify-modes";
+import {
+  useSuggestFollowUps,
+  writeSuggestFollowUps,
+} from "@/features/email/v4/suggested-followups";
 import { templatesFromItems } from "@/features/email/v4/templates";
 import { WorkspaceContext } from "@/features/workspaces/workspace-context";
 import { getRuntime, isTauriRuntime } from "@/lib/runtime";
@@ -308,6 +312,7 @@ export function MailSectionV4() {
   const { stats, isDefault, reload } = useStorage(settings, accounts.map((a) => a.id).join());
   const { behavior, setDisplay, setBehavior } = useBehaviorV4(userId);
   const modes = useNotifyModes(userId);
+  const suggestFollowUps = useSuggestFollowUps(userId);
   const grouped = useGroupedSenders(userId);
   const bookingLink = useBookingLink();
   const [page, setPage] = useState<MailPageV4 | null>(null);
@@ -363,6 +368,11 @@ export function MailSectionV4() {
           behavior={behavior}
           onDisplay={setDisplay}
           onScreener={(on) => setBehavior({ screener: on })}
+          followUps={
+            engine?.followUpSuggestions
+              ? { on: suggestFollowUps, onChange: (on) => writeSuggestFollowUps(userId, on) }
+              : undefined
+          }
           modes={modes}
           onMode={(id, mode) => setNotifyMode(userId, id, mode)}
           groupedNames={groupedEntries.map((g) => g.label)}

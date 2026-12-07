@@ -630,6 +630,45 @@ export const CONVERSATIONS: Conv[] = [
     ],
   },
 
+  // ── Follow-ups' Suggested (call 163): you wrote last, no reply for days, no reminder.
+  // In Archive (Done after writing), so the Inbox and `#sent` stay as drawn. ──
+  {
+    id: "v4:fs1",
+    account: NW,
+    role: "archive",
+    subject: "Bellini Photo: the April shoot quote",
+    messages: [
+      {
+        from: "me",
+        at: [-5, "14:20"],
+        to: ["marco"],
+        body: "Hi Marco,\n\nCould you send the quote for the April shoot by Friday?\n\nMaciej",
+        snippet: "Could you send the quote for the April shoot by Friday?",
+      },
+    ],
+  },
+  {
+    id: "v4:fs2",
+    account: NW,
+    role: "archive",
+    subject: "Kestrel: the onboarding checklist",
+    messages: [
+      {
+        from: "oskar",
+        at: [-6, "10:05"],
+        cc: ["mia"],
+        body: "Can you share the checklist before we start?",
+      },
+      {
+        from: "me",
+        at: [-4, "16:30"],
+        to: ["oskar"],
+        cc: ["mia"],
+        body: "Here it is. Tell me which steps you want us to take on.",
+      },
+    ],
+  },
+
   // ── New senders (`#new-senders`, `#unknown`): Jonas waits for Allow or Block ──
   {
     id: "v4:j1",

@@ -61,11 +61,12 @@ export function V4TaskView({
   onMakeTask,
   makeKey,
   selfName,
-  alsoDoneFixed,
+  alsoDoneHidden,
 }: {
   state: V4TaskState;
-  /** Mail on the web (MV4-13): the setting shows, but there is no mail here to mark. */
-  alsoDoneFixed?: boolean;
+  /** Mail on the web (MV4-13): there is no mail here to mark, so "Also mark the email as
+   *  Done" isn't shown (call 126 b). */
+  alsoDoneHidden?: boolean;
   /** Your name, for your avatar when the task is yours. */
   selfName: string;
   alsoDone: boolean;
@@ -106,7 +107,7 @@ export function V4TaskView({
   const { task, source } = state;
   return (
     <TaskBody
-      {...{ task, source, alsoDone, onAlsoDone, onComplete, onOpenTask, selfName, alsoDoneFixed }}
+      {...{ task, source, alsoDone, onAlsoDone, onComplete, onOpenTask, selfName, alsoDoneHidden }}
     />
   );
 }
@@ -119,11 +120,11 @@ function TaskBody({
   onComplete,
   onOpenTask,
   selfName,
-  alsoDoneFixed,
+  alsoDoneHidden,
 }: {
   task: V4PanelTask;
   source: V4TaskSource;
-  alsoDoneFixed?: boolean;
+  alsoDoneHidden?: boolean;
   alsoDone: boolean;
   onAlsoDone: (on: boolean) => void;
   onComplete?: () => void;
@@ -190,20 +191,21 @@ function TaskBody({
           ) : null}
         </div>
       </PanelSection>
-      <PanelSection title="When you complete this task">
-        <label
-          htmlFor={alsoId}
-          className="-mx-1 flex min-h-(--row-h-sm) cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active"
-        >
-          <Checkbox
-            id={alsoId}
-            checked={alsoDone}
-            disabled={alsoDoneFixed}
-            onCheckedChange={(v) => onAlsoDone(v === true)}
-          />
-          <span className="flex-1">Also mark the email as Done</span>
-        </label>
-      </PanelSection>
+      {alsoDoneHidden ? null : (
+        <PanelSection title="When you complete this task">
+          <label
+            htmlFor={alsoId}
+            className="-mx-1 flex min-h-(--row-h-sm) cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-sm text-foreground transition-colors duration-(--motion-fade) ease-(--ease-out) hover:bg-state-active"
+          >
+            <Checkbox
+              id={alsoId}
+              checked={alsoDone}
+              onCheckedChange={(v) => onAlsoDone(v === true)}
+            />
+            <span className="flex-1">Also mark the email as Done</span>
+          </label>
+        </PanelSection>
+      )}
       {onOpenTask ? (
         <Button
           size="sm"

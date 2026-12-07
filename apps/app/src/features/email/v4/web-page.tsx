@@ -4,8 +4,10 @@
 // your computer. Here: the conversations linked to your tasks, notes and contacts.")
 // and each row carries its link flags in the v4 row look; the right card is Task; the
 // bar keeps Search and Quick capture (no New email: mail is written on the computer).
-// Everything here is what the links already carry (the ref's subject, sender, time and
-// line, and the linked items' names): the page never asks for a mail body.
+// Everything here is what the links already carry (the ref's subject, sender and time,
+// and the linked items' names): the page never asks for a mail body, and it shows no
+// stored preview either (call 125 b: subject and sender only, as v4's own links carry).
+// The Task card hides "Also mark the email as Done": there is no mail here (call 126 b).
 
 import { AlertCircle, CalendarDays, CheckSquare, FileText, Globe, Link2, User } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -158,14 +160,6 @@ function WebRow({
         <span aria-hidden className="min-w-0 truncate text-sm text-muted-foreground">
           {subject}
         </span>
-        {r.snippet ? (
-          <span
-            aria-hidden
-            className="min-w-0 truncate text-sm text-subtle-foreground group-data-[sel]:text-muted-foreground"
-          >
-            {r.snippet}
-          </span>
-        ) : null}
         {links.length > 0 ? (
           <span data-row-flags className="mt-1 flex min-w-0 flex-wrap gap-1.5">
             {(allFlags ? links : links.slice(0, WEB_FLAGS_SHOWN)).map((l) => (
@@ -208,14 +202,6 @@ function asPanelTask(t: MailTaskDetail): V4PanelTask {
   };
 }
 
-/** "Ana: “Could we see two more crops of the harbour shot before Friday?”" from the ref. */
-function excerptOf(r: EmailThreadRef): string | null {
-  const text = r.snippet.trim();
-  if (!text) return null;
-  const first = text.match(/^.*?[.?!](\s|$)/)?.[0]?.trim() ?? text;
-  return `${senderOf(r).split(/\s+/)[0]}: “${first}”`;
-}
-
 /** The selected conversation's task, as the Task view shows it. */
 export function webTaskState(source: WebMailSource, r: EmailThreadRef | null): V4TaskState {
   if (!r) return { kind: "none" };
@@ -235,7 +221,8 @@ export function webTaskState(source: WebMailSource, r: EmailThreadRef | null): V
     task: asPanelTask(detail),
     source: {
       subject: stripSubject(r.subject) || "(no subject)",
-      excerpt: excerptOf(r),
+      // Subject and sender only on the web (call 125 b): never the stored preview.
+      excerpt: null,
       newReplyAt: null,
     },
   };
@@ -272,7 +259,6 @@ export function MailV4Web({
   const ids = linked.map((r) => r.id);
   const { current, setCursor, move } = useCursor(ids, highlightedRefId);
   const selected = linked.find((r) => r.id === current) ?? null;
-  const [alsoDone, setAlsoDone] = useState(true);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!current) return;
@@ -367,9 +353,9 @@ export function MailV4Web({
                 <V4TaskView
                   state={state}
                   selfName="You"
-                  alsoDone={alsoDone}
-                  onAlsoDone={setAlsoDone}
-                  alsoDoneFixed
+                  alsoDone={false}
+                  onAlsoDone={() => {}}
+                  alsoDoneHidden
                   makeKey="t"
                   onComplete={
                     taskId && complete ? () => void complete(taskId, !taskDone) : undefined

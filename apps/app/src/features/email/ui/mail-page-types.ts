@@ -23,6 +23,8 @@ export type MailLinkPickerArgs = {
   /** What the thread already links to: those rows read "Linked" and toggle an unlink. */
   linked?: readonly SpineEntity[];
   onUnlink?: (target: SpineEntity) => void;
+  /** The panel's "Link to {project}" (call 169): first in the list, so ↵ takes it. */
+  suggested?: SpineEntity | null;
 };
 
 export type MailPageProps = {
@@ -60,6 +62,8 @@ export type MailPageProps = {
   whoFor?: (address: string) => Promise<MailWho | null>;
   /** The side panel's Contact view: the open tasks, notes and meetings with a contact. */
   contactDetailFor?: (address: string) => Promise<MailContactDetail | null>;
+  /** "Link to {project}" for mail from a sender's domain (call 169); absent: never. */
+  suggestProjectFor?: (address: string) => { id: string; label: string } | null;
   /** The side panel's Task view: a linked task's status, due date, project and notes. */
   taskFor?: (taskId: string) => MailTaskDetail | null;
   /** Renames a task (the title `t` opens editable, specs/mail-improve.md AC13). */

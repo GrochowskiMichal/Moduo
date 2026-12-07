@@ -272,4 +272,35 @@ describe("Mail v4 search: final pass", () => {
     expect(field()).toBeTruthy();
     expect((field() as HTMLInputElement).value).toBe("にほん");
   });
+
+  it("rings a result's avatar while two accounts are connected (call 140)", async () => {
+    await mount();
+    await search("from:ana");
+    expect(rows().length).toBeGreaterThan(0);
+    for (const r of rows()) expect(r.querySelector("[data-account-ring]")).toBeTruthy();
+  });
+
+  it("the first Esc closes only the suggestions; the next closes the search (call 99)", async () => {
+    await mount();
+    act(() => void requestModuleSearch());
+    await settle();
+    fireEvent.change(field(), { target: { value: "from:" } });
+    await settle();
+    expect(screen.getByRole("listbox", { name: "Suggestions" })).toBeTruthy();
+    expect(field().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("listbox", { name: "Suggestions" })).toBeNull();
+    expect(field().getAttribute("aria-expanded")).toBe("false");
+    expect((field() as HTMLInputElement).value).toBe("from:");
+    // Typing brings them back; Esc closes them again, then the search.
+    fireEvent.change(field(), { target: { value: "from:a" } });
+    await settle();
+    expect(screen.getByRole("listbox", { name: "Suggestions" })).toBeTruthy();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    await settle();
+    fireEvent.keyDown(field(), { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("combobox", { name: "Search mail" })).toBeNull();
+  });
 });

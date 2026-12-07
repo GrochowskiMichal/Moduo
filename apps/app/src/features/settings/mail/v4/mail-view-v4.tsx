@@ -85,6 +85,8 @@ export type MailViewV4Props = {
   onOpenUrl: (url: string) => void;
   /** Mail on the web: accounts are connected in the desktop app, so no Connect here. */
   web?: boolean;
+  /** "Suggest follow-ups" (call 163), kept per person on this computer. */
+  followUps?: { on: boolean; onChange: (on: boolean) => void };
 };
 
 const MODE_ITEMS = MAIL_NOTIFY_MODES.map((m) => ({ value: m, label: NOTIFY_MODE_LABEL[m] }));
@@ -306,6 +308,18 @@ function SortingGroup(p: MailViewV4Props) {
           onCheckedChange={p.onScreener}
         />
       </PrefRow>
+      {p.followUps ? (
+        <PrefRow
+          title="Suggest follow-ups"
+          description="Follow-ups lists emails you sent that got no reply in 3 days"
+        >
+          <Switch
+            aria-label="Suggest follow-ups"
+            checked={p.followUps.on}
+            onCheckedChange={p.followUps.onChange}
+          />
+        </PrefRow>
+      ) : null}
       <PrefRow title="Rules" description={rules ? plural(rules, "rule") : "None"}>
         <Edit label="Edit rules" onClick={() => p.onOpen({ kind: "rules" })} />
       </PrefRow>

@@ -22,8 +22,9 @@ export const MAIL_NOTIFY_MODES = ["all", "people", "priority", "none"] as const;
 export type MailNotifyMode = (typeof MAIL_NOTIFY_MODES)[number];
 export type MailNotifyModes = Readonly<Record<string, MailNotifyMode>>;
 
-/** An account nobody set: People, as #settings-mail draws the first account. */
-export const DEFAULT_NOTIFY_MODE: MailNotifyMode = "people";
+/** An account nobody set: Priority people, the quiet default (call 132 b). A mode
+ *  someone chose is kept as chosen. */
+export const DEFAULT_NOTIFY_MODE: MailNotifyMode = "priority";
 
 export const NOTIFY_MODE_LABEL: Record<MailNotifyMode, string> = {
   all: "All",

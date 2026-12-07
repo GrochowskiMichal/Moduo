@@ -15,6 +15,7 @@ import type {
 } from "@/lib/runtime.types.mail-engine";
 
 import type { FakeMailEngine, ThreadState } from "./fake-engine";
+import { v4FollowUpSuggestions } from "./fake-engine-suggest";
 
 type Folder = { id: string; accountId: string; name: string; members: Set<string> };
 
@@ -108,6 +109,9 @@ export function v4PlacesParts(d: {
     const page = await list(input);
     return { ...page, rows: page.rows.map(decorate) };
   };
+
+  // Call 163: Follow-ups' Suggested (fake-engine-suggest.ts).
+  engine.followUpSuggestions = v4FollowUpSuggestions({ threads, now: d.now, own: d.own, decorate });
 
   engine.rowsFor = async (ids) =>
     ids.flatMap((id) => {

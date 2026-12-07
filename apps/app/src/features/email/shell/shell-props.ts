@@ -95,7 +95,11 @@ export type MailShellProps = {
   /** Called when a rail folder is picked (the page leaves Subscriptions). */
   onViewChange?: (view: MailView) => void;
   /** The open thread changed (the page's Today panel acts on it). */
-  onCursorChange?: (threadId: string | null) => void;
+  /** `follow`: whether an email is open, and the first row j would land on (call 159). */
+  onCursorChange?: (
+    threadId: string | null,
+    follow?: { open: boolean; first: string | null },
+  ) => void;
   /** The row flags' batched spine read (`MailSpinePort.linkedKindsFor`, decision 7). */
   linkedKindsFor?: LinkedKindsRead;
   /** Threads with a draft whose send failed: their rows say "Not sent". */

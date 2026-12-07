@@ -169,10 +169,11 @@ describe("Settings → Mail, Mail v4 (#settings-mail)", () => {
     expect(
       within(home).getByRole("radio", { name: "Priority people" }).getAttribute("aria-checked"),
     ).toBe("true");
+    // Northwind was never set: Priority people, the quiet default (call 132 b).
     const nw = screen.getByRole("radiogroup", { name: "Notifications for Northwind Studio" });
-    expect(within(nw).getByRole("radio", { name: "People" }).getAttribute("aria-checked")).toBe(
-      "true",
-    );
+    expect(
+      within(nw).getByRole("radio", { name: "Priority people" }).getAttribute("aria-checked"),
+    ).toBe("true");
     fireEvent.click(within(nw).getByRole("radio", { name: "None" }));
     expect(props.onMode).toHaveBeenCalledWith(NW.id, "none");
   });

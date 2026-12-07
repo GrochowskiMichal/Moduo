@@ -37,6 +37,7 @@ import {
   type When,
 } from "./v4-conversations";
 import { searchFilesConversations, searchLongConversations } from "./v4-search-world";
+import { zeroOfferConversations } from "./v4-zero-world";
 
 export {
   V4_ACCOUNTS,
@@ -320,6 +321,9 @@ export function v4ScenarioMessages(nowMs: number, scenario: ReadonlySet<string>)
     out.push(...searchLongConversations(base).flatMap((c) => conversationMessages(c, base)));
   if (scenario.has("searchFiles"))
     out.push(...searchFilesConversations(base).flatMap((c) => conversationMessages(c, base)));
+  // Call 162: a first sync that brought 620 older conversations into Northwind's Inbox.
+  if (scenario.has("zeroOffer"))
+    out.push(...zeroOfferConversations().flatMap((c) => conversationMessages(c, base)));
   // MV4-11: the notifications Claude files (`#agents`).
   if (["agents", "agentsMoved", "agentsOff"].some((n) => scenario.has(n)))
     out.push(...agentConversations().flatMap((c) => conversationMessages(c, base)));
@@ -635,4 +639,15 @@ export function v4ContactWorld(long: boolean): Partial<Record<V4PersonKey, V4Con
     ruth: { contact: true, openWork: [] },
     jonas: { contact: false, openWork: [], companyPeople: 4 },
   };
+}
+
+/** Who wrote each conversation first (not you), by thread id: the right panel's
+ *  "Link to {project}" stand-in reads a linked email's domain from it (call 169). */
+export function v4ThreadSenders(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of CONVERSATIONS) {
+    const from = c.messages.find((m) => m.from !== "me")?.from;
+    if (from) out[c.id] = V4_PEOPLE[from].email;
+  }
+  return out;
 }

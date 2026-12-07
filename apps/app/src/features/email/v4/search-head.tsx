@@ -1,6 +1,7 @@
 // Mail's search in the list header (specs/mail-v4.md §10; #search, 2a:search-suggest):
 // the query field, "+ Save as search" and "Close Esc". While you type it is a plain
-// field with the suggestions under it (arrows and ↵ pick one); once the query runs it
+// field with the suggestions under it (arrows and ↵ pick one; the first Esc closes only
+// them, the next the search: call 99); once the query runs it
 // reads as drawn, words as text and recognised filters and dates as chips. Every piece
 // renders as text, never as HTML.
 
@@ -201,22 +202,36 @@ export function V4SearchHead({
 }) {
   const listId = useId();
   const { groups, active: fallback } = v4Suggestions(search.text, search.ctx, recents);
-  const { active, move, flat } = useActive(search, groups, fallback);
+  const { active: highlighted, move, flat } = useActive(search, groups, fallback);
+  // Esc closed the suggestions (call 99): typing or an arrow brings them back.
+  const [closed, setClosed] = useState(false);
+  const showing = search.editing && flat.length > 0 && !closed;
+  const active = showing ? highlighted : null;
   const pick = (s: V4Suggestion) => {
     const next = applySuggestion(search.text, s);
     if (s.whole) search.commit(next);
     else search.setText(next);
   };
+  const enter = () => {
+    const s = active !== null ? flat[active] : undefined;
+    if (s) pick(s);
+    else search.commit();
+  };
+  // While Esc has closed the suggestions, an arrow brings them back (call 99).
+  const arrow = (delta: 1 | -1) => (showing ? move(delta) : setClosed(false));
+  const keys: Record<string, () => void> = {
+    ArrowDown: () => arrow(1),
+    ArrowUp: () => arrow(-1),
+    Enter: enter,
+    // The first Esc closes only the suggestions; the next closes the search (call 99).
+    Escape: () => (showing ? setClosed(true) : onClose()),
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // A key the input method is still composing (Japanese, Chinese…) is its own (S21).
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") move(e.key === "ArrowDown" ? 1 : -1);
-    else if (e.key === "Enter") {
-      const s = active !== null ? flat[active] : undefined;
-      if (s) pick(s);
-      else search.commit();
-    } else if (e.key === "Escape") onClose();
-    else return;
+    const run = keys[e.key];
+    if (!run) return;
+    run();
     e.preventDefault();
     e.stopPropagation();
   };
@@ -231,13 +246,17 @@ export function V4SearchHead({
               autoFocus
               role="combobox"
               aria-label="Search mail"
-              aria-expanded
-              aria-controls={listId}
+              aria-expanded={showing}
+              aria-controls={showing ? listId : undefined}
               aria-autocomplete="list"
               aria-activedescendant={activeId}
               value={search.text}
-              onChange={(e) => search.setText(e.target.value)}
+              onChange={(e) => {
+                setClosed(false);
+                search.setText(e.target.value);
+              }}
               onKeyDown={onKeyDown}
+              onFocus={() => setClosed(false)}
               onBlur={() => search.setEditing(false)}
               placeholder="Search mail"
               className="h-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
@@ -253,7 +272,7 @@ export function V4SearchHead({
             </button>
           )}
         </div>
-        {search.editing ? (
+        {showing ? (
           <Suggestions listId={listId} groups={groups} active={active} onPick={pick} />
         ) : null}
       </div>

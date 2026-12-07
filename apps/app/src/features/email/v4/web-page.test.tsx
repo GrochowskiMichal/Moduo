@@ -102,15 +102,35 @@ describe("Mail v4 on the web (#web, AC66)", () => {
     const panel = document.querySelector<HTMLElement>('[data-mail-panel="task"]')!;
     within(panel).getByRole("heading", { name: "Send two harbour crops to Ana" });
     expect(panel.textContent).toContain("Spring campaign: hero photos and the launch date");
-    expect(panel.textContent).toContain(
-      "Ana: “Could we see two more crops of the harbour shot before Friday?”",
-    );
     expect(panel.textContent).toContain("Fjordline, Spring");
     // Sam's conversation has a note, not a task.
     fireEvent.click(rows()[1]!);
     await tick();
     expect(panel.textContent).toContain("No task for this email");
     expect(within(panel).queryByRole("button", { name: /Make a task/ })).toBeNull();
+  });
+
+  it("shows each conversation's subject and sender only, never the stored preview (call 125 b)", async () => {
+    const src = source();
+    await mount(src);
+    const panel = document.querySelector<HTMLElement>('[data-mail-panel="task"]')!;
+    for (const r of rows()) {
+      const ref = src.refs.find((x) => x.id === r.dataset.threadRefId)!;
+      expect(ref.snippet.length).toBeGreaterThan(0);
+      expect(r.textContent).not.toContain(ref.snippet);
+      expect(r.getAttribute("aria-label")).not.toContain(ref.snippet);
+    }
+    expect(panel.textContent).not.toContain("Could we see two more crops");
+    expect(panel.textContent).toContain("Spring campaign: hero photos and the launch date");
+  });
+
+  it('hides "Also mark the email as Done" on the web: there is no mail here (call 126 b)', async () => {
+    await mount();
+    const panel = document.querySelector<HTMLElement>('[data-mail-panel="task"]')!;
+    within(panel).getByRole("heading", { name: "Send two harbour crops to Ana" });
+    expect(panel.textContent).not.toContain("Also mark the email as Done");
+    expect(panel.textContent).not.toContain("When you complete this task");
+    expect(within(panel).queryByRole("checkbox")).toBeNull();
   });
 
   it("drops Re: and Fwd: from subjects, as every other Mail v4 list does", async () => {
