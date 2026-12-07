@@ -129,6 +129,10 @@ describe("MailRow (specs/mail-v3.md §3, AC15)", () => {
       rowFlags(row({ outboxState: "pending" }), { ...ctx, offline })[0]?.text;
     expect(outbox(true)).toBe("Waiting for connection");
     expect(outbox(false)).toBe("Sending…");
+    // An unconfirmed send never reads as still sending.
+    const unconfirmed = rowFlags(row({ outboxState: "unconfirmed" }), { ...ctx, offline: true })[0];
+    expect(unconfirmed?.text).toBe("Not confirmed");
+    expect(unconfirmed?.tone).toBe("warning");
     expect(rowFlags(row({ followUpAtMs: NOW + DAY }), ctx)[0]?.label).toMatch(/^Reminds /);
 
     // At most three, then "+N" naming the rest.

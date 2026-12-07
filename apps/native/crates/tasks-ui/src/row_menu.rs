@@ -9,7 +9,7 @@ use moduo_ui::primitives::{ContextMenu, MenuItem, MenuModel, TextField};
 use moduo_ui::theme;
 
 use crate::facts::RowFacts;
-use crate::list::{ListIntent, TaskList};
+use crate::list::{ListIntent, Picker, TaskList};
 
 /// The row while its title is edited: the glyph and the field in the title's place.
 pub(crate) fn task_row_editing(
@@ -56,10 +56,24 @@ pub(crate) fn list_menu(
             return MenuModel::default();
         };
         let l = l.read(cx);
-        let done = l
-            .facts_of(&id)
+        let facts = l.facts_of(&id);
+        let done = facts
+            .as_ref()
             .map_or(ToggleLabel::MarkDone, |f| toggle_label_of(f.glyph));
-        row_menu(&id, done, l.can_edit(), &list)
+        let queued = facts.as_ref().is_some_and(|f| f.queued);
+        let inputs = l.menu_inputs(&id);
+        let focus = l.focus_callbacks();
+        row_menu(
+            &id,
+            RowMenuState {
+                done,
+                queued,
+                can_edit: l.can_edit(),
+            },
+            inputs,
+            focus,
+            &list,
+        )
     })
     .fill()
     .open_if(move |_, _| {
@@ -85,15 +99,42 @@ pub(crate) fn toggle_label_of(glyph: crate::facts::Glyph) -> ToggleLabel {
     }
 }
 
+/// What the row menu shows of its row.
+pub(crate) struct RowMenuState {
+    pub done: ToggleLabel,
+    pub queued: bool,
+    pub can_edit: bool,
+}
+
+type MenuInputs = Option<(
+    moduo_contracts::model::Task,
+    std::sync::Arc<moduo_tasks_store::store::Snapshot>,
+    Option<crate::edit::OnEdit>,
+    bool,
+)>;
+
+/// The row's menu (`task-context-menu.tsx` :112-220, `w-48`): Rename, Mark done, Status…, Focus
+/// on this ⇧F, Add to / Remove from Focus Q, | Schedule…, Set due date…, Move to project…, |
+/// Assign to ›, Priority ›, Energy ›, | Copy link, Delete.
 pub(crate) fn row_menu(
     id: &str,
-    done: ToggleLabel,
-    can_edit: bool,
+    state: RowMenuState,
+    inputs: MenuInputs,
+    focus: (
+        Option<crate::list::OnCursorId>,
+        Option<crate::list::OnCursorId>,
+    ),
     list: &WeakEntity<TaskList>,
 ) -> MenuModel {
+    let RowMenuState {
+        done,
+        queued,
+        can_edit,
+    } = state;
+    let action = |key: &str, label: &str| MenuItem::action(format!("row-{key}"), label.to_string());
     let rename = {
         let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action("row-rename", "Rename")
+        action("rename", "Rename")
             .disabled(!can_edit)
             .after_close()
             .on_select(move |w, cx| {
@@ -118,9 +159,96 @@ pub(crate) fn row_menu(
                 .ok();
         })
     };
+    let picker = |key: &str, label: &str, kind: Picker| {
+        let (id, list) = (id.to_string(), list.clone());
+        action(key, label)
+            .disabled(!can_edit)
+            .after_close()
+            .on_select(move |_, cx| {
+                let id = id.clone();
+                list.update(cx, |l, cx| l.open_picker_on(kind, id, cx)).ok();
+            })
+    };
+    let call = |key: &str, label: &str, f: Option<crate::list::OnCursorId>| {
+        let id = id.to_string();
+        action(key, label)
+            .disabled(!can_edit || f.is_none())
+            .on_select(move |w, cx| {
+                if let Some(f) = &f {
+                    f(id.clone(), w, cx);
+                }
+            })
+    };
+    let closed = done != ToggleLabel::MarkDone;
+    let mut items = vec![rename, toggle, picker("status", "Status…", Picker::Status)];
+    if !closed {
+        items.push(call("focus-on", "Focus on this", focus.0).shortcut("⇧F"));
+        items.push(
+            call(
+                "queue",
+                if queued {
+                    "Remove from Focus"
+                } else {
+                    "Add to Focus"
+                },
+                focus.1,
+            )
+            .shortcut("Q"),
+        );
+    }
+    items.extend([
+        MenuItem::separator(),
+        picker("schedule", "Schedule…", Picker::Schedule),
+        picker("due", "Set due date…", Picker::Due),
+        picker("move", "Move to project…", Picker::Project),
+    ]);
+    if let Some((task, snap, Some(on), people)) = inputs.as_ref() {
+        if task.parent_id.is_some() {
+            let (on, tid) = (on.clone(), task.id.clone());
+            items.push(
+                action("detach", "Detach from parent").on_select(move |w, cx| {
+                    on(
+                        crate::edit::TaskEdit::SetParent {
+                            id: tid.clone(),
+                            parent: None,
+                        },
+                        w,
+                        cx,
+                    )
+                }),
+            );
+        }
+        items.push(MenuItem::separator());
+        if *people {
+            items.push(MenuItem::submenu(
+                "row-assign",
+                "Assign to",
+                crate::pickers::assignee_menu(task, snap, on).into_items(),
+            ));
+        }
+        items.push(MenuItem::submenu(
+            "row-priority",
+            "Priority",
+            crate::pickers::priority_menu(task, on).into_items(),
+        ));
+        items.push(MenuItem::submenu(
+            "row-energy",
+            "Energy",
+            crate::pickers::energy_menu(task, on).into_items(),
+        ));
+    } else {
+        items.push(MenuItem::separator());
+        items.push(MenuItem::submenu("row-priority", "Priority", Vec::new()).disabled(true));
+        items.push(MenuItem::submenu("row-energy", "Energy", Vec::new()).disabled(true));
+    }
+    let link = id.to_string();
+    items.push(MenuItem::separator());
+    items.push(action("copy-link", "Copy link").on_select(move |_, cx| {
+        cx.write_to_clipboard(moduo_ui::gpui::ClipboardItem::new_string(link.clone()));
+    }));
     let delete = {
         let (id, list) = (id.to_string(), list.clone());
-        MenuItem::action("row-delete", "Delete")
+        action("delete", "Delete")
             .destructive()
             .disabled(!can_edit)
             .on_select(move |w, cx| {
@@ -129,5 +257,6 @@ pub(crate) fn row_menu(
                     .ok();
             })
     };
-    MenuModel::new(vec![rename, toggle, MenuItem::separator(), delete])
+    items.push(delete);
+    MenuModel::new(items).width(moduo_ui::space::sp(48.))
 }

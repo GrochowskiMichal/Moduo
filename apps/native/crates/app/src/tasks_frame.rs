@@ -120,6 +120,8 @@ pub struct TasksFrame {
     /// The fold key the List shows now (`<workspace>:<place>:<group by>` in the synced domain).
     fold_key: String,
     _prefs: Option<moduo_ui::gpui::Subscription>,
+    /// The person's time region arrived or changed: the views' clocks read on it (NV-12).
+    _region: moduo_ui::gpui::Subscription,
     _feed: Option<Task<()>>,
     /// The List's rows when the cursor was last settled, and the place and load state then.
     settled_rows: Vec<String>,
@@ -164,14 +166,21 @@ impl TasksFrame {
         let places_ui = crate::tasks_places::mount_places(cx.weak_entity(), user, cx);
         let time = crate::tasks_time::mount_time(cx.weak_entity(), cx);
         crate::tasks_open::wire(&list, cx);
+        crate::tasks_people::wire(&list, &project, cx);
         {
             let view = moduo_ui::gpui::AnyView::from(project.clone());
             detail.update(cx, |d, cx| d.set_project_view(Some(view), cx));
         }
         {
             let ed = cx.weak_entity();
+            let feed = ed.clone();
             detail.update(cx, |d, _| {
-                d.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx))
+                d.on_edit(move |edit, _, cx| send_edit(&ed, edit, cx));
+                // Deferred: the pane asks while the frame may be updating.
+                d.on_feed_request(move |id, _, cx| {
+                    let feed = feed.clone();
+                    cx.defer(move |cx| crate::tasks_feed::load_feed(&feed, id, cx));
+                });
             });
         }
         let this = cx.weak_entity();
@@ -319,6 +328,10 @@ impl TasksFrame {
             displays: displays_store(data_dir),
             fold_key: String::new(),
             // A newer copy from another device (or the first read after sign-in): folds read again.
+            _region: cx.observe_global::<moduo_ui::region::TimeRegion>(|f, cx| {
+                f.list.update(cx, |l, cx| l.set_clock(clock(), cx));
+                f.detail.update(cx, |d, cx| d.set_clock(clock(), cx));
+            }),
             _prefs: cx
                 .try_global::<crate::prefs_domain::SyncedPrefs>()
                 .is_some()
@@ -481,6 +494,13 @@ impl TasksFrame {
             access_token: conn.auth.session().map(|s| s.access_token),
         };
         let mut rx = engine.open(&self.user, workspace, conn.client.clone(), live);
+        crate::tasks_people::load(
+            self.list.clone(),
+            self.detail.clone(),
+            workspace.into(),
+            self.user.clone(),
+            cx,
+        );
         let (user, ws) = (self.user.clone(), workspace.to_string());
         let retry_engine = engine.clone();
         cx.set_global(SyncRetry(Arc::new(move || {
@@ -498,6 +518,9 @@ impl TasksFrame {
 
     /// A new snapshot from the store.
     pub fn set_snapshot(&mut self, snapshot: Arc<Snapshot>, cx: &mut Context<Self>) {
+        if crate::parity::holds(cx) {
+            return;
+        }
         if !snapshot.workspace_id.is_empty() && snapshot.workspace_id != self.workspace {
             return;
         }
@@ -625,7 +648,11 @@ impl TasksFrame {
             }
         }
         let place = self.place();
-        self.list.update(cx, |l, cx| l.set_place(&place, cx));
+        let name = crate::tasks_places::view_name_of(&self.selection(), &self.snapshot);
+        self.list.update(cx, |l, cx| {
+            l.set_view_name(name, cx);
+            l.set_place(&place, cx);
+        });
         // Leaving a view gives the place back its own Display and Filter (NT-54).
         let (sel, list) = (self.selection(), self.list.clone());
         self.places_ui
@@ -675,6 +702,19 @@ impl RailPane {
                 {
                     return;
                 }
+                match &intent {
+                    RailIntent::Import => {
+                        let places = writer.read(cx).places().clone();
+                        crate::tasks_import::open(&places, w, cx);
+                        return;
+                    }
+                    // The rail opened the name field itself.
+                    RailIntent::NewView => return,
+                    RailIntent::NewTaskIn { id } => {
+                        return crate::tasks_bar::new_task_in(&writer, id, w, cx)
+                    }
+                    _ => {}
+                }
                 if let RailIntent::ReorderProject { order, .. } = &intent {
                     // Each person's own order (MOD-38), in their synced preferences.
                     let ws = writer.read(cx).workspace.clone();
@@ -700,19 +740,19 @@ impl Render for RailPane {
             &crate::prefs_domain::SyncedPrefs::value(cx),
             &self.frame.read(cx).workspace,
         );
+        let saved = crate::tasks_places::rail_views(&self.frame, cx);
         self.view.update(cx, |v, cx| {
             v.set_order(order, cx);
             v.set_snapshot(snap, cx);
             v.set_selection(&place, cx);
             v.set_can_edit(can_edit, cx);
+            v.set_saved_views(Some(saved), cx);
         });
-        let extras = crate::tasks_places::rail_extras(&self.frame, cx);
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(div().flex_1().min_h_0().child(self.view.clone()))
-            .child(extras)
     }
 }
 
@@ -732,33 +772,6 @@ impl Render for CenterPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::tasks_places::center(&self.frame, window, cx)
     }
-}
-
-/// Read a task's thread and hand it to the pane.
-fn load_feed(frame: &moduo_ui::gpui::WeakEntity<TasksFrame>, task_id: String, cx: &mut App) {
-    let Some(f) = frame.upgrade() else { return };
-    let Some(conn) = cx.try_global::<TasksConnection>().cloned() else {
-        return;
-    };
-    let ws = f.read(cx).workspace.clone();
-    let detail = f.read(cx).detail.clone();
-    let id = task_id.clone();
-    let history = crate::runtime::spawn_io(
-        cx,
-        crate::tasks_feed::read_history(conn.client.clone(), ws.clone(), task_id.clone()),
-    );
-    let task = crate::runtime::spawn_io(cx, crate::tasks_feed::read_feed(conn.client, ws, task_id));
-    cx.spawn(async move |cx| {
-        let data = task.await;
-        let cycles = history.await;
-        cx.update(|cx| {
-            detail.update(cx, |d, cx| {
-                d.set_feed(&id, data, cx);
-                d.set_history(&id, cycles, cx);
-            })
-        });
-    })
-    .detach();
 }
 
 /// A comment op, then the thread read again.
@@ -789,7 +802,7 @@ fn send_comment(
                 );
             }
             if let Some(id) = task_id {
-                load_feed(&weak, id, cx);
+                crate::tasks_feed::load_feed(&weak, id, cx);
             }
         });
     })

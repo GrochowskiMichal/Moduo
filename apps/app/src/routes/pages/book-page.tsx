@@ -172,6 +172,29 @@ function Host({ preview }: { preview: BookingPreview }) {
   );
 }
 
+/** Why the page offers no times: paused, the host's calendar can't be vouched for, or none open. */
+export function noTimesNotice(
+  preview: Pick<BookingPreview, "paused" | "calendarUnavailable">,
+  host: string,
+): { title: string; body: string } {
+  if (preview.paused) {
+    return {
+      title: `${host} isn't taking bookings on this link right now.`,
+      body: "Try again later, or reach out to them directly.",
+    };
+  }
+  if (preview.calendarUnavailable) {
+    return {
+      title: `${host}'s calendar is unavailable right now.`,
+      body: "We can't confirm their open times at the moment. Try again later, or reach out to them directly.",
+    };
+  }
+  return {
+    title: `${host} has no open times in the next few weeks.`,
+    body: "New times open up as the calendar changes. Check back soon.",
+  };
+}
+
 function Notice({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   return (
     <section className="flex flex-col gap-4">
@@ -365,22 +388,12 @@ export function BookPage({ offer = false }: { offer?: boolean }) {
     );
   }
 
-  if (preview.paused || slots.length === 0) {
+  if (preview.paused || preview.calendarUnavailable || slots.length === 0) {
+    const notice = noTimesNotice(preview, host);
     return (
       <Page>
         <Host preview={preview} />
-        <Notice
-          title={
-            preview.paused
-              ? `${host} isn't taking bookings on this link right now.`
-              : `${host} has no open times in the next few weeks.`
-          }
-          body={
-            preview.paused
-              ? "Try again later, or reach out to them directly."
-              : "New times open up as the calendar changes. Check back soon."
-          }
-        />
+        <Notice title={notice.title} body={notice.body} />
       </Page>
     );
   }
@@ -485,6 +498,8 @@ export function BookPage({ offer = false }: { offer?: boolean }) {
         return `${host} isn't taking bookings on this link right now.`;
       case "rate_limited":
         return "Too many booking attempts from this network. Try again in an hour.";
+      case "calendar_unavailable":
+        return `${host}'s calendar is unavailable right now. Try again later.`;
       case "unavailable":
         return `Couldn't check ${host}'s open times just now. Try again in a minute.`;
       case "host_busy":
@@ -540,7 +555,10 @@ export function BookPage({ offer = false }: { offer?: boolean }) {
         const taken = start;
         setPhase({
           kind: "ready",
-          preview: { ...preview, slots: preview.slots.filter((slot) => slot !== taken) },
+          preview: {
+            ...preview,
+            slots: preview.slots.filter((slot) => slot !== taken),
+          },
         });
         setStart(null);
         setFormError(`Someone just took ${timeLabel(taken, zone)}. Pick another time.`);
@@ -570,7 +588,10 @@ export function BookPage({ offer = false }: { offer?: boolean }) {
     requestAnimationFrame(() => document.getElementById(`book-guest-${id}`)?.focus());
   };
 
-  const days = [...byDay.entries()].map(([key, list]) => ({ key, count: list.length }));
+  const days = [...byDay.entries()].map(([key, list]) => ({
+    key,
+    count: list.length,
+  }));
 
   return (
     <Page>

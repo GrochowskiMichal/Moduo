@@ -8,7 +8,7 @@
 // sibling modules: `onCreateEntity` (e.g. Tasks' create op for `/task Foo`) and
 // `onMentionPerson` (the person-targeted activity row — its op lands with CT-5).
 
-import { type EntityRef, isChatEnd } from "@/lib/entity-links";
+import { type EntityRef, isChatEnd, textOwnsMentions } from "@/lib/entity-links";
 import type { ModuoRuntime } from "@/lib/runtime.types";
 
 import type { MentionResolution } from "./mention";
@@ -59,7 +59,14 @@ export async function executeMention(
     case "link": {
       // A conversation or a message stays a chip in the text: "Mentioned in"
       // lines to them are written by Chat's send and edit alone.
-      if (isChatEnd(resolution.target.type) || isChatEnd(ctx.source.type)) {
+      // In a task's description or a note the saved text owns its links: the
+      // server links the chip when the text is saved, and unlinks it when the
+      // chip goes (spine__sync_refs).
+      if (
+        isChatEnd(resolution.target.type) ||
+        isChatEnd(ctx.source.type) ||
+        textOwnsMentions(ctx.source.type)
+      ) {
         return { ref: resolution.target, label: resolution.label, icon: resolution.icon };
       }
       await runtime.spine.createLink({
@@ -80,6 +87,7 @@ export async function executeMention(
       if (!ctx.onCreateEntity) return null;
       const created = await ctx.onCreateEntity(resolution.entityType, resolution.label);
       if (!created) return null;
+      if (textOwnsMentions(ctx.source.type)) return created;
       await runtime.spine.createLink({
         workspaceId: ctx.workspaceId,
         source: ctx.source,

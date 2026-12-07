@@ -69,6 +69,56 @@ impl TaskList {
         }
     }
 
+    /// A picker on a given row, the cursor left where it is (the row menu's Status…, a right press
+    /// on the glyph, a press on the date).
+    pub(crate) fn open_picker_on(&mut self, kind: Picker, id: String, cx: &mut Context<Self>) {
+        if !self.can_edit || !self.kept.contains_key(&id) {
+            return;
+        }
+        self.picker = Some((kind, id, Rc::new(Cell::new(true))));
+        cx.notify();
+    }
+
+    /// What the row menu needs of a row: its task, the snapshot, the edit sink and whether the
+    /// workspace has someone to hand it to.
+    pub(crate) fn menu_inputs(
+        &self,
+        id: &str,
+    ) -> Option<(
+        moduo_contracts::model::Task,
+        std::sync::Arc<moduo_tasks_store::store::Snapshot>,
+        Option<crate::edit::OnEdit>,
+        bool,
+    )> {
+        let task = self.kept.get(id)?.task.clone();
+        Some((
+            task,
+            self.snapshot.clone(),
+            self.on_edit.clone(),
+            self.people.len() >= 2,
+        ))
+    }
+
+    /// The picker is done (a pick landed): its row's slot goes back to the bare glyph or date.
+    pub(crate) fn close_picker(&mut self, cx: &mut Context<Self>) {
+        if self.picker.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn picker_state(&self) -> Option<(Picker, String, Rc<Cell<bool>>)> {
+        self.picker.clone()
+    }
+
+    pub(crate) fn clock_ref(&self) -> &crate::words::Clock {
+        &self.clock
+    }
+
+    /// ⇧F's and Q's callbacks, for the row menu's Focus items.
+    pub(crate) fn focus_callbacks(&self) -> (Option<super::OnCursorId>, Option<super::OnCursorId>) {
+        (self.on_focus_on.clone(), self.on_toggle_queue.clone())
+    }
+
     pub(super) fn open_picker(
         &mut self,
         kind: Picker,

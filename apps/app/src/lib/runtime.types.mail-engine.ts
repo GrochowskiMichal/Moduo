@@ -15,6 +15,7 @@ import type {
   MailMailboxRole,
   MailOpKind,
   MailOpState,
+  MailOutboxState,
   MailProvider,
   MailSyncState,
   MailTabKind,
@@ -74,7 +75,7 @@ export type MailThreadRow = {
 };
 
 export type MailReturnReason = "snooze" | "reply";
-export type MailOutboxState = "pending" | "in_flight";
+export type { MailOutboxState };
 
 export type MailListPage = { rows: MailThreadRow[]; next: MailCursor | null };
 

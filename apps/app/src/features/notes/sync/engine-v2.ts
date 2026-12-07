@@ -35,6 +35,7 @@ import * as Y from "yjs";
 
 import type { ModuoRuntime } from "../../../lib/runtime.types";
 import { tryDeriveNoteBody } from "../editor/doc-markdown";
+import { announceNoteLinksChanged } from "../editor/notes-editor-bridge";
 import { decodeBase64ToUint8, encodeUint8ToBase64 } from "../utils/base64";
 import {
   AgentOrigin,
@@ -78,6 +79,24 @@ export type NotesSyncStatusV2 = "synced" | "pending" | "offline";
 export { NotesStillSyncingError } from "./meta-chain";
 
 const CLIENT_ID_KEY = "moduo:notes:client-id:v1";
+
+/** The references a note's Markdown holds, as one comparable string. */
+function refsOf(md: string): string {
+  const found = md.match(/moduo:\/\/[a-z_-]+\/[0-9A-Fa-f-]{36}/g) ?? [];
+  return [...new Set(found)].sort().join(" ");
+}
+
+/** After the server took a save: when its references changed, the server has
+ * re-linked the note (spine__sync_refs), so the open Linked views re-read. */
+function noteRefsSaved(s: { refsSent: string | null }, md: string): void {
+  const refs = refsOf(md);
+  if (refs === s.refsSent) return;
+  const first = s.refsSent === null;
+  s.refsSent = refs;
+  // The first save of a session only sets the baseline when it holds none.
+  if (first && refs === "") return;
+  if (typeof window !== "undefined") announceNoteLinksChanged();
+}
 const FLUSH_DEBOUNCE_MS = 400;
 /** NR-7: peers see edits when they are saved (the server hands each save to
  * the people with the note open), so steady typing must still save this
@@ -142,6 +161,10 @@ type NoteSession = {
   /** A push went out without bodies (before the first pull); the next flush
    * after a pull owes the server one body-only save. */
   bodyOwed: boolean;
+  /** The references (`moduo://type/id`) of the last Markdown the server took:
+   * the server re-links on each save (spine__sync_refs), so a change here
+   * tells the open Linked views to re-read. */
+  refsSent: string | null;
   /** The provider has told Lexical `sync` (after the first pull settled). */
   syncReported: boolean;
   syncListeners: Set<(isSynced: boolean) => void>;
@@ -345,6 +368,7 @@ export class NotesSyncEngineV2 {
       booted: Promise.resolve(),
       synced: false,
       bodyOwed: false,
+      refsSent: null,
       syncReported: false,
       syncListeners,
       flushTimer: null,
@@ -558,6 +582,7 @@ export class NotesSyncEngineV2 {
                 bodyText: owed.text,
                 bodyMd: owed.md,
               });
+              noteRefsSaved(s, owed.md);
               s.bodyOwed = false;
               pushed = true;
             }
@@ -580,6 +605,7 @@ export class NotesSyncEngineV2 {
           bodyText: body?.text ?? null,
           bodyMd: body?.md ?? null,
         });
+        if (body) noteRefsSaved(s, body.md);
         await deleteDocOutboxEntries(ackedKeys(batch));
         const ackedSeqs = new Set(batch.map((e) => e.clientSeq));
         s.memOutbox = s.memOutbox.filter((e) => !ackedSeqs.has(e.clientSeq));

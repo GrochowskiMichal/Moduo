@@ -125,6 +125,8 @@ function clientRpcNames(): Set<string> {
 // (`*_op_*`) write by the module contract; anything else must be sorted here
 // or into READ_RPCS, so a new read isn't silently blocked in a read-only build.
 const NAMED_WRITE_RPCS = new Set([
+  // ANW-16: the desktop runner's heartbeat stamps "this computer is online".
+  "anw_runner_heartbeat",
   "booking_host_respond",
   "booking_hosts_set",
   "calendar_set_save",

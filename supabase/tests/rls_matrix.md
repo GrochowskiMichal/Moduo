@@ -663,6 +663,16 @@ What the probe calls but can't get past argument checks, even as the owner (ids 
 
 ```text unreached
 anw_op_di_create
+anw_op_di_set_settings
+anw_op_propose
+anw_op_run_finish
+anw_op_run_progress
+anw_op_run_session
+anw_op_run_take_over
+anw_op_run_terminal_closed
+anw_op_set_lease_minutes
+anw_proposal
+anw_question
 areas_op_move
 areas_op_update
 attachments_op_abandon
@@ -686,6 +696,7 @@ calendar_op_event_occurrence_update
 calendar_op_event_restore
 calendar_op_event_update
 calendar_op_mirror_events
+calendar_op_mirror_removals
 calendar_op_offer_create
 calendar_op_offer_release
 calendar_who_sees
