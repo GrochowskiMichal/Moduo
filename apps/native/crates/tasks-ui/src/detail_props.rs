@@ -398,7 +398,8 @@ impl TaskDetail {
                     .when(
                         t.due_date.is_some() && (editable || time.is_some()),
                         |row| {
-                            row.child(div().ml(sp(2.)).child(picker(
+                            // `ml-0` over the value's own `-ml-1.5`: the two values' pads meet.
+                            row.child(div().ml(sp(1.5)).child(picker(
                                 "detail-due-time",
                                 format!(
                                     "Due time: {}",

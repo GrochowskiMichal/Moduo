@@ -661,13 +661,27 @@ fn room(place: Place, window: &Window) -> Pixels {
 /// snaps every length on its own to a device pixel, so five items at 30.5 end a pixel short. Each
 /// row takes the gap between its snapped edges instead (31, 30, 31, …). A separator is `my-1 h-px`;
 /// a label row is whole pixels already.
-fn row_heights(items: &[MenuItem], cx: &App) -> Vec<Pixels> {
+/// A text-sm item row's height as Chromium lays it out: the line height floored to its
+/// 1/64 px layout unit, plus the row's padding.
+fn item_height(cx: &App) -> f32 {
     let layout_unit = |v: f32| (v * 64.).floor() / 64.;
     let line = layout_unit(
         f32::from(theme::px(cx, Token::TextSm))
             * text::companion_leading(Token::TextSm, theme::tokens(cx)),
     );
-    let item = f32::from(sp(3.)) + line;
+    f32::from(sp(3.)) + line
+}
+
+/// The painted height of the `ix`th of a run of equal item rows: Chromium snaps each painted
+/// edge to a whole pixel, so the rows come out a mix of two whole heights.
+pub(crate) fn snapped_item_height(ix: usize, cx: &App) -> Pixels {
+    let item = item_height(cx);
+    let snap = |y: f32| (y + 0.5).floor();
+    Pixels::from(snap((ix + 1) as f32 * item) - snap(ix as f32 * item))
+}
+
+fn row_heights(items: &[MenuItem], cx: &App) -> Vec<Pixels> {
+    let item = item_height(cx);
     let sep = f32::from(sp(0.25) + sp(2.));
     let snap = |y: f32| (y + 0.5).floor();
     let mut y = 0f32;

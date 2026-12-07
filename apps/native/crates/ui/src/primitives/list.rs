@@ -524,7 +524,8 @@ impl RenderOnce for GroupHeader {
                 .aria_label(s)
         }))
         .children(self.count.map(|c| {
-            small(c.clone(), cx)
+            // `tabular-nums`, as the web's count.
+            text::tabular(small(c.clone(), cx))
                 .id(name(&self.id, "count"))
                 .test_support()
                 .aria_label(c)

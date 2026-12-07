@@ -129,7 +129,7 @@ impl FilterMenu {
             .items_center()
             .gap(sp(2.))
             .px(sp(2.))
-            .py(sp(1.5))
+            .h(super::menu::snapped_item_height(ix, cx))
             .rounded(theme::px(cx, Token::RadiusSm))
             .text_color(if lit {
                 c(Token::Foreground)

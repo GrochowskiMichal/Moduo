@@ -653,7 +653,7 @@ impl Render for TaskList {
             Rc::new(self.selected().into_iter().map(Into::into).collect());
         let picker = self.picker.clone();
         let clock = self.clock.clone();
-        // Late or drifted rows (their Move shows while selected).
+        // Late rows (their Move shows while selected).
         let late: Rc<HashMap<String, Task>> = Rc::new(
             self.cursor
                 .as_ref()

@@ -648,6 +648,7 @@ pub fn start(cx: &mut App, is_cloud: bool) -> Result<(), String> {
         .ok_or_else(|| format!("no look {look_name:?}"))?;
     let appearance = look.prefs().to_appearance().prefers_reduced_motion(true);
     moduo_ui::theme::set_appearance(cx, appearance);
+    moduo_ui::theme::hide_caret(cx);
     tracing::info!(scene = %scene.id, dir = %dir.display(), "parity: capturing");
     if scene.native.steps.first() == Some(&Step::Hold) {
         cx.set_global(HoldLoad);
