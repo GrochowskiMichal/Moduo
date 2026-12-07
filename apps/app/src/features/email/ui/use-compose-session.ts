@@ -47,6 +47,8 @@ export function useComposeSession(
             setFollowUp: engine?.setFollowUp
               ? (threadId, dueMs) => engine.setFollowUp!(threadId, dueMs)
               : undefined,
+            // The conversation's reminder before a send sets one, so taking it back restores it.
+            followUpOf: engine ? (threadId) => followUpOf(engine, threadId) : undefined,
             // The undo-send toast (spec §5): the page fills it (it knows names and the clock).
             showSent: (handle, actions, info) => sent.current?.(handle, actions, info),
             showScheduled: (handle, actions) => scheduled?.current?.(handle, actions),
@@ -57,6 +59,19 @@ export function useComposeSession(
   const session = useMemo(() => (deps ? createComposeSession(deps) : null), [deps]);
   useComposeHold(session);
   return { port, session, deps };
+}
+
+/** A conversation's follow-up reminder now (null for none): read without opening it. */
+async function followUpOf(
+  engine: NonNullable<ReturnType<MailStore["getState"]>["engine"]>,
+  threadId: string,
+): Promise<number | null> {
+  if (engine.rowsFor) {
+    const [row] = await engine.rowsFor([threadId]);
+    return row?.followUpAtMs ?? null;
+  }
+  const page = await engine.listThreads({ view: { kind: "followups" }, limit: 500 });
+  return page.rows.find((r) => r.threadId === threadId)?.followUpAtMs ?? null;
 }
 
 const noComposeSession = () => () => {};

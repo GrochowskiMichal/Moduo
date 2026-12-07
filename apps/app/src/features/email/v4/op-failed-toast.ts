@@ -58,8 +58,6 @@ export function opFailedText(ops: readonly MailOpRecord[], provider: string): st
  *  (§11, B5). */
 const MAIL_V4_TOASTS: ToastPlacement = {
   id: "mail-v4",
-  position: "bottom-center",
-  bottom: "calc(var(--bar-h) + var(--panel-gap))",
   visible: 1,
 };
 

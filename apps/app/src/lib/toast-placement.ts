@@ -1,15 +1,12 @@
-// Where toasts show while a page asks (specs/mail-v4.md §11, B5): Mail v4 puts them
-// one at a time above the bottom bar's centre, clear of the panel toggles; every other
-// page keeps the app's corner. The page that sets a placement clears it on leaving.
+// How many toasts show at once while a page asks (specs/mail-v4.md §11, B5): every
+// module's toasts sit above the bottom bar's centre (LC-4), and Mail v4 shows one at a
+// time there. The page that sets a placement clears it on leaving.
 
 import { useEffect, useSyncExternalStore } from "react";
 
 export type ToastPlacement = {
   /** Who set it: only its owner clears it. */
   id: string;
-  position: "bottom-center" | "bottom-right";
-  /** The Toaster's bottom offset, as CSS ("calc(var(--bar-h) + var(--panel-gap))"). */
-  bottom?: string;
   /** How many show at once (Mail: one). */
   visible?: number;
 };

@@ -11,7 +11,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import type { MailEngine, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 
-import { shortDay } from "../reader/reader-format";
 import { readPerson, writePerson } from "./person-key";
 import { toWho } from "./places-model";
 
@@ -62,6 +61,12 @@ export function useSuggestedFollowUps(o: {
   const on = useSuggestFollowUps(o.userId);
   const [rows, setRows] = useState<MailThreadRow[]>([]);
   const [gone, setGone] = useState<string[]>(() => readNotNeeded(o.userId));
+  // Another person signed in: their own "Not needed" list.
+  const [goneFor, setGoneFor] = useState(o.userId);
+  if (goneFor !== o.userId) {
+    setGoneFor(o.userId);
+    setGone(readNotNeeded(o.userId));
+  }
   const { engine, enabled, version } = o;
   const live = enabled && on && !!engine?.followUpSuggestions;
   useEffect(() => {
@@ -93,6 +98,13 @@ export function useSuggestedFollowUps(o: {
   );
 }
 
+const DAY_MS = 86_400_000;
+
+/** Whole days since your last email; a suggestion is at least 3 days old. */
+function daysSince(lastMs: number, nowMs: number): number {
+  return Math.max(3, Math.floor((nowMs - lastMs) / DAY_MS));
+}
+
 export function V4SuggestedFollowUps(p: {
   rows: readonly MailThreadRow[];
   nowMs: number;
@@ -112,12 +124,10 @@ export function V4SuggestedFollowUps(p: {
             data-suggested-id={r.threadId}
             className="flex min-h-(--row-h) min-w-0 items-center gap-3 rounded-md px-(--panel-pad) text-sm hover:bg-state-hover"
           >
-            <span className="w-40 shrink-0 truncate text-foreground">
-              {toWho(r) ?? r.senders.at(-1)?.name ?? ""}
-            </span>
+            <span className="w-40 shrink-0 truncate text-foreground">{toWho(r) ?? ""}</span>
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{r.subject}</span>
             <span className="shrink-0 text-xs text-subtle-foreground">
-              {`No reply since ${shortDay(r.lastDateMs, p.nowMs)}`}
+              {`You wrote last, no reply in ${daysSince(r.lastDateMs, p.nowMs)} days`}
             </span>
             <span className="flex shrink-0 items-center gap-1">
               <Button

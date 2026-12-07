@@ -32,7 +32,7 @@ import { ConnectSlot, type MailConnectRequest } from "@/features/email/ui/connec
 import { loadRuntimeBookingLinks } from "@/features/email/v4/booking-links";
 import { saveMailDisplay, useMailDisplay } from "@/features/email/v4/display";
 import { ungroupFor, useGroupedSenders } from "@/features/email/v4/grouped-senders";
-import { setNotifyMode, useNotifyModes } from "@/features/email/v4/notify-modes";
+import { countsPriority, setNotifyMode, useNotifyModes } from "@/features/email/v4/notify-modes";
 import {
   useSuggestFollowUps,
   writeSuggestFollowUps,
@@ -312,6 +312,7 @@ export function MailSectionV4() {
   const { stats, isDefault, reload } = useStorage(settings, accounts.map((a) => a.id).join());
   const { behavior, setDisplay, setBehavior } = useBehaviorV4(userId);
   const modes = useNotifyModes(userId);
+  const priorityCounted = useMailStore((s) => countsPriority(s.counts));
   const suggestFollowUps = useSuggestFollowUps(userId);
   const grouped = useGroupedSenders(userId);
   const bookingLink = useBookingLink();
@@ -374,6 +375,7 @@ export function MailSectionV4() {
               : undefined
           }
           modes={modes}
+          priorityCounted={priorityCounted}
           onMode={(id, mode) => setNotifyMode(userId, id, mode)}
           groupedNames={groupedEntries.map((g) => g.label)}
           templates={templatesFromItems(items).length}

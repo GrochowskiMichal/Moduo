@@ -32,14 +32,22 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-async function mount(o: { fresh?: boolean; followUps?: boolean } = {}) {
+async function mount(o: { fresh?: boolean; followUps?: boolean; before?: number | null } = {}) {
   const port = createFakeCompose({ now: () => V4_NOW_MS });
-  const setFollowUp = rstest.fn(async (_id: string, _due: number) => undefined);
+  const setFollowUp = rstest.fn(async (_id: string, _due: number | null) => undefined);
+  const undo: { sent?: () => void; scheduled?: () => void } = {};
   const session = createComposeSession({
     port,
     settings: () => ({ undoSeconds: 10, doneOnSend: false }),
     markDone: async () => undefined,
     ...(o.followUps === false ? {} : { setFollowUp }),
+    ...(o.before === undefined ? {} : { followUpOf: async () => o.before ?? null }),
+    showSent: (_h, actions) => {
+      undo.sent = actions.undo;
+    },
+    showScheduled: (_h, actions) => {
+      undo.scheduled = actions.undo;
+    },
   });
   await session.open({
     kind: o.fresh ? "new" : "reply",
@@ -78,7 +86,7 @@ async function mount(o: { fresh?: boolean; followUps?: boolean } = {}) {
     </TooltipProvider>,
   );
   await settle();
-  return { session, setFollowUp };
+  return { session, setFollowUp, undo };
 }
 
 const composer = () => screen.getByRole("region", { name: /Reply|New email/ });
@@ -129,6 +137,38 @@ describe("Remind me if no reply in the composer (call 157)", () => {
     await act(async () => await later.session.update({ followUp: V4_NOW_MS + 5 * DAY }));
     await act(async () => await later.session.schedule(V4_NOW_MS + 3 * DAY));
     expect(later.setFollowUp).toHaveBeenCalledWith("v4:t1", V4_NOW_MS + 5 * DAY);
+  });
+
+  it("Send, then Undo and Discard: no reminder is left for an email that never went", async () => {
+    const DAY = 86_400_000;
+    const { session, setFollowUp, undo } = await mount({ before: null });
+    await act(async () => await session.update({ followUp: V4_NOW_MS + 2 * DAY }));
+    await act(async () => void (await session.send()));
+    expect(setFollowUp).toHaveBeenLastCalledWith("v4:t1", V4_NOW_MS + 2 * DAY);
+    await act(async () => undo.sent?.());
+    await settle();
+    expect(setFollowUp).toHaveBeenLastCalledWith("v4:t1", null);
+    expect(session.active?.followUp).toBe(V4_NOW_MS + 2 * DAY);
+    await act(async () => void (await session.discard()));
+    await settle();
+    expect(setFollowUp).toHaveBeenCalledTimes(2);
+  });
+
+  it("Send later, then Undo: the conversation's earlier reminder comes back", async () => {
+    const DAY = 86_400_000;
+    const earlier = V4_NOW_MS + 7 * DAY;
+    const { session, setFollowUp, undo } = await mount({ before: earlier });
+    await act(async () => await session.update({ followUp: V4_NOW_MS + 5 * DAY }));
+    await act(async () => void (await session.schedule(V4_NOW_MS + 3 * DAY)));
+    expect(setFollowUp).toHaveBeenLastCalledWith("v4:t1", V4_NOW_MS + 5 * DAY);
+    await act(async () => undo.scheduled?.());
+    await settle();
+    expect(setFollowUp).toHaveBeenLastCalledWith("v4:t1", earlier);
+    // × on the note after Undo, then Discard: nothing more is set.
+    await act(async () => await session.update({ followUp: null }));
+    await act(async () => void (await session.discard()));
+    await settle();
+    expect(setFollowUp).toHaveBeenCalledTimes(2);
   });
 
   it("isn't offered on a new email, nor where the engine keeps no follow-ups", async () => {

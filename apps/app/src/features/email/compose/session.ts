@@ -14,6 +14,7 @@ import type {
 
 import { addressEmail, htmlToPlainText } from "../compose";
 import { splitEntries } from "./address-list";
+import { rememberSentReminder, takeSentReminder } from "./follow-up";
 import { type ComposeQuote, splitQuote } from "./quote";
 import { checkSendSize, type SendLimit } from "./size-limit";
 
@@ -95,8 +96,10 @@ export type ComposeDeps = {
   markDone: (threadId: string) => Promise<unknown> | void;
   /** Undo send reopened a reply: the page selects and opens its thread again. */
   onReopen?: (threadId: string) => void;
-  /** Records the follow-up reminder on the thread. */
-  setFollowUp?: (threadId: string, dueMs: number) => Promise<unknown> | void;
+  /** Records the follow-up reminder on the thread; null clears it. */
+  setFollowUp?: (threadId: string, dueMs: number | null) => Promise<unknown> | void;
+  /** The thread's reminder now, so taking a send back can put it back (call 157). */
+  followUpOf?: (threadId: string) => Promise<number | null>;
   /** Shows the undo-send toast; the callbacks are its Undo and Edit buttons. */
   showSent?: (
     handle: MailSendHandle,
@@ -283,10 +286,26 @@ export function createComposeSession(deps: ComposeDeps) {
     return Boolean(s.threadId && s.fromInbox && s.kind !== "new" && deps.settings().doneOnSend);
   }
 
+  /** Arms the compose's "Remind me if no reply" as the email goes, remembering the
+   *  conversation's reminder from before for the send's Undo (call 157). A reminder due
+   *  before a Send later goes would come due unsent, so it isn't set. */
+  async function armFollowUp(s: ComposeState, handle: MailSendHandle, sendAtMs?: number) {
+    const set = deps.setFollowUp;
+    const threadId = s.threadId;
+    const due = s.followUp;
+    if (!threadId || !due || !set) return;
+    if (sendAtMs !== undefined && due <= sendAtMs) return;
+    const before = deps.followUpOf ? await deps.followUpOf(threadId).catch(() => null) : null;
+    await set(threadId, due);
+    rememberSentReminder(handle.draftId, {
+      undo: async () => void (await set(threadId, before)),
+      redo: async () => void (await set(threadId, due)),
+    });
+  }
+
   async function finishSend(s: ComposeState, handle: MailSendHandle, done?: boolean) {
     gone.add(handle.draftId);
-    if (s.threadId && s.followUp && deps.setFollowUp)
-      await deps.setFollowUp(s.threadId, s.followUp);
+    await armFollowUp(s, handle);
     const markedDone = Boolean(
       s.threadId && s.kind !== "new" && (done ?? s.doneOnSend ?? defaultDoneOnSend(s)),
     );
@@ -294,6 +313,9 @@ export function createComposeSession(deps: ComposeDeps) {
     const reopen = async () => {
       const { draftId } = await deps.port.undoSend(handle.outboxId);
       if (!draftId) return;
+      await takeSentReminder(draftId)
+        ?.undo()
+        .catch(() => undefined);
       if (active) await close({ keepDraft: true });
       // The send took the thread Done: it comes back, then the reply opens on it.
       if (typeof undoDone === "function") await (undoDone as () => Promise<unknown>)();
@@ -395,15 +417,16 @@ export function createComposeSession(deps: ComposeDeps) {
       if (!s.draftId) return { ok: false, reason: "The draft couldn't be saved." };
       const handle = await deps.port.scheduleSend({ draftId: s.draftId, sendAtMs });
       gone.add(handle.draftId);
-      // A reminder set before Send later rides with it, as with Send (call 157); one due
-      // before the email goes would come due unsent, so it's dropped.
-      if (s.threadId && s.followUp && s.followUp > sendAtMs && deps.setFollowUp)
-        await deps.setFollowUp(s.threadId, s.followUp);
+      // A reminder set before Send later rides with it, as with Send (call 157).
+      await armFollowUp(s, handle, sendAtMs);
       active = null;
       emit();
       const reopen = async () => {
         const { draftId } = await deps.port.undoSend(handle.outboxId);
         if (!draftId) return;
+        await takeSentReminder(draftId)
+          ?.undo()
+          .catch(() => undefined);
         if (active) await close({ keepDraft: true });
         gone.delete(draftId);
         active = { ...s, key: `compose-${++seq}`, draftId, saved: "local" };

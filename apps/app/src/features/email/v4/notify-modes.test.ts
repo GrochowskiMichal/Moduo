@@ -17,6 +17,7 @@ import { V4_NOW_MS } from "../testing/v4-fixture";
 import {
   followNotifyModes,
   notifiesFor,
+  notifyModeFor,
   notifyPolicy,
   readNotifyModes,
   resetNotifyModesForTest,
@@ -76,10 +77,26 @@ describe("notification modes per account (AC64)", () => {
     expect(badge("people", "priority")).toBe(4 + 3);
     expect(badge("priority", "none")).toBe(1);
     expect(badge("none", "none")).toBe(0);
-    // Nobody chose: Priority people, the quiet default (call 132 b).
+    // Nobody chose, and the engine counts Priority people: the quiet default (call 132 b).
     expect(notifyPolicy(accounts, inboxes, {}).badge(counts)).toBe(1 + 3);
     // A mode someone chose stays as chosen.
     expect(notifyPolicy(accounts, inboxes, { [NW]: "people" }).badge(counts)).toBe(4 + 3);
+    // An engine without the Priority count: nobody chose reads People, so nothing goes silent.
+    const { priorityByAccount: _, ...today } = counts;
+    expect(notifyPolicy(accounts, inboxes, {}).badge(today)).toBe(4 + 2);
+    expect(notifyPolicy(accounts, inboxes, { [NW]: "none" }).badge(today)).toBe(2);
+  });
+
+  it("an account nobody set notifies for Priority people only where the engine counts them", () => {
+    const person = row({ tab: "personal" });
+    const vip = row({ tab: "notifications", priority: true });
+    const quiet = notifyPolicy(accounts, inboxes, {}, [], () => true);
+    expect([person, vip].map((r) => quiet.notify(r))).toEqual([false, true]);
+    const today = notifyPolicy(accounts, inboxes, {});
+    expect([person, vip].map((r) => today.notify(r))).toEqual([true, false]);
+    expect(notifyModeFor({}, NW, true)).toBe("priority");
+    expect(notifyModeFor({}, NW)).toBe("people");
+    expect(notifyModeFor({ [NW]: "all" }, NW, true)).toBe("all");
   });
 
   it("what notifies follows the mode", () => {

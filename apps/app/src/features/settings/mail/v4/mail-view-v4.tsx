@@ -70,6 +70,9 @@ export type MailViewV4Props = {
   onDisplay: (patch: MailDisplayPatch) => void;
   onScreener: (on: boolean) => void;
   modes: MailNotifyModes;
+  /** The engine counts Priority people's mail: an account nobody set reads Priority
+   *  people, else People (call 132 b). */
+  priorityCounted?: boolean;
   onMode: (accountId: string, mode: MailNotifyMode) => void;
   groupedNames: readonly string[];
   templates: number;
@@ -249,7 +252,7 @@ function NotificationsGroup(p: MailViewV4Props) {
           <PrefRow key={a.id} title={name}>
             <Segments
               label={`Notifications for ${name}`}
-              value={notifyModeFor(p.modes, a.id)}
+              value={notifyModeFor(p.modes, a.id, p.priorityCounted)}
               items={MODE_ITEMS}
               onChange={(v) => p.onMode(a.id, v as MailNotifyMode)}
             />

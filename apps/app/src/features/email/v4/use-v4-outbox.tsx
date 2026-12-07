@@ -17,6 +17,7 @@ import type {
 import type { MailAccount, MailThreadRow } from "@/lib/runtime.types.mail-engine";
 import { UNDO_TOAST_MS, undoToast } from "@/lib/undo-toast";
 
+import { rememberSentReminder, type SentReminder, takeSentReminder } from "../compose/follow-up";
 import type { ComposeDeps, ComposeSession } from "../compose/session";
 import { mailEngineMode, mailFixtureScenario } from "../engine/behavior";
 import { KEYED_TOAST } from "../ui/mail-toast";
@@ -103,6 +104,8 @@ export type UseV4OutboxArgs = {
   openDraft: (draft: MailDraftRow) => void;
   /** The page's undo-send toast (its Undo and the undo key, ⌘Z, take the send back). */
   showSent: NonNullable<ComposeDeps["showSent"]>;
+  /** The page's undo key (⌘Z) answers this toast first while it shows (Delete's, 92). */
+  track?: (id: string | number, untilMs: number, undo: () => void) => void;
 };
 
 export function useV4Outbox(a: UseV4OutboxArgs) {
@@ -304,6 +307,8 @@ function useOutboxActions(
         const { draftId: id } = await port.undoSend(handle.outboxId);
         if (id && back !== null && port.scheduleSend)
           await port.scheduleSend({ draftId: id, sendAtMs: back });
+        // Back to a draft: "Remind me if no reply" waits for it to be sent again.
+        else if (id) await dropReminder(id);
         refresh();
       })();
     const to = e.to.map((p) => (p.name ? `${p.name} <${p.email}>` : p.email)).join(", ");
@@ -388,6 +393,8 @@ function useOutboxActions(
   const edit = async (e: V4OutboxEntry) => {
     if (!port) return;
     const draftId = e.outboxId ? await takeBack(e) : e.draftId;
+    // Back to a draft: "Remind me if no reply" waits for it to be sent again.
+    await dropReminder(draftId);
     await release(draftId);
     const draft = draftId ? await port.getDraft(draftId) : null;
     refresh();
@@ -451,6 +458,32 @@ function useOutboxActions(
 
 const DELETED = "Email deleted";
 
+/** Taken back to a draft: the reminder its send set ("Remind me if no reply") is undone. */
+async function dropReminder(draftId: string | null | undefined) {
+  await takeSentReminder(draftId)
+    ?.undo()
+    .catch(() => undefined);
+}
+
+/** Delete's toast: Undo or the undo key (⌘Z) take it back, once; `commit` runs when it
+ *  closes without either. */
+function deletedToast(a: UseV4OutboxArgs, undo: () => void, commit?: () => void) {
+  let undone = false;
+  const once = () => {
+    if (undone) return;
+    undone = true;
+    undo();
+  };
+  const id = undoToast(DELETED, {
+    onUndo: once,
+    // ⌘Z dismisses the toast before undoing: a commit then must not delete it.
+    ...(commit ? { onCommit: () => !undone && commit() } : {}),
+    undoKey: keyText("⌘Z", isMacPlatform()),
+    className: KEYED_TOAST,
+  });
+  a.track?.(id, a.now() + UNDO_TOAST_MS, once);
+}
+
 /**
  * Delete (call 92): it leaves the Outbox at once, with Undo like every delete. A queued
  * one comes out of the queue now, so it can't send while Undo shows, and its draft goes
@@ -468,7 +501,7 @@ function outboxDelete(
   const opened = (draftId: string) =>
     a.session?.active?.draftId === draftId || a.popSession?.active?.draftId === draftId;
 
-  const putBack = async (e: V4OutboxEntry, d: MailDraftRow) => {
+  const putBack = async (e: V4OutboxEntry, d: MailDraftRow, reminder: SentReminder | null) => {
     if (!port) return;
     try {
       const { draftId } = await port.saveDraft({
@@ -479,6 +512,11 @@ function outboxDelete(
       if (e.kind === "scheduled" && e.atMs !== null && port.scheduleSend)
         await port.scheduleSend({ draftId, sendAtMs: e.atMs });
       else await port.queueSend({ draftId, undoSeconds: a.undoSeconds() });
+      // Its "Remind me if no reply" comes back with it.
+      if (reminder) {
+        await reminder.redo().catch(() => undefined);
+        rememberSentReminder(draftId, reminder);
+      }
     } catch (err) {
       toast.error(errText(err, "Couldn't put it back."));
     }
@@ -494,17 +532,20 @@ function outboxDelete(
 
   const failed = (e: V4OutboxEntry, draftId: string) => {
     hide(e.id, true);
-    undoToast(DELETED, {
-      onUndo: () => hide(e.id, false),
-      onCommit: () =>
+    deletedToast(
+      a,
+      () => hide(e.id, false),
+      () =>
         void (async () => {
-          if (port && (await stillFailed(draftId)))
+          if (port && (await stillFailed(draftId))) {
             await port.discardDraft(draftId).catch(() => undefined);
+            // Gone for good: so is the reminder its send set.
+            await dropReminder(draftId);
+          }
           hide(e.id, false);
           refresh();
         })(),
-      className: KEYED_TOAST,
-    });
+    );
   };
 
   return async (e: V4OutboxEntry) => {
@@ -519,14 +560,17 @@ function outboxDelete(
         return;
       }
       await release(draftId);
+      // A reminder set with it ("Remind me if no reply") goes too; Undo sets it again.
+      const reminder = takeSentReminder(draftId);
+      await reminder?.undo().catch(() => undefined);
       // Read fresh for Undo's copy: the Outbox's own read may not have had it.
       const d = (await port.getDraft(draftId)) ?? e.draft;
       await port.discardDraft(draftId);
       refresh();
-      undoToast(DELETED, {
-        onUndo: d ? () => void putBack(e, d) : () => toast.error("Couldn't put it back."),
-        className: KEYED_TOAST,
-      });
+      deletedToast(
+        a,
+        d ? () => void putBack(e, d, reminder) : () => toast.error("Couldn't put it back."),
+      );
     } catch (err) {
       toast.error(errText(err, "Couldn't delete it."));
       refresh();

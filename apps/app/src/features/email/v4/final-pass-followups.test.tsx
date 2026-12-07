@@ -154,7 +154,10 @@ describe("⇧E in the Inbox outside a section, card or group (call 155 a)", () =
     const cursor = () =>
       list().querySelector<HTMLElement>('[data-cursor="true"], [aria-selected="true"]')?.dataset
         .threadId;
+    fireEvent.keyDown(list(), { key: "j" });
+    await settle();
     const before = cursor();
+    expect(before).toBeTruthy();
     fireEvent.keyDown(list(), { key: "E", shiftKey: true });
     await settle();
     expect(ops).toEqual([]);

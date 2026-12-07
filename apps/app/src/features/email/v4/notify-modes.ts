@@ -22,9 +22,19 @@ export const MAIL_NOTIFY_MODES = ["all", "people", "priority", "none"] as const;
 export type MailNotifyMode = (typeof MAIL_NOTIFY_MODES)[number];
 export type MailNotifyModes = Readonly<Record<string, MailNotifyMode>>;
 
-/** An account nobody set: Priority people, the quiet default (call 132 b). A mode
- *  someone chose is kept as chosen. */
-export const DEFAULT_NOTIFY_MODE: MailNotifyMode = "priority";
+/**
+ * An account nobody set: Priority people, the quiet default (call 132 b), but only where
+ * the engine counts Priority people's mail (`MailCounts.priorityByAccount`). Without that
+ * count such an account would badge nothing, so it stays People. A mode someone chose is
+ * kept as chosen.
+ */
+export function defaultNotifyMode(priorityCounted: boolean): MailNotifyMode {
+  return priorityCounted ? "priority" : "people";
+}
+
+/** The engine counts Priority people's unread mail, per account. */
+export const countsPriority = (counts: MailCounts | null | undefined): boolean =>
+  counts?.priorityByAccount != null;
 
 export const NOTIFY_MODE_LABEL: Record<MailNotifyMode, string> = {
   all: "All",
@@ -58,8 +68,12 @@ export function readNotifyModes(userId: string | null): MailNotifyModes {
   return got;
 }
 
-export function notifyModeFor(modes: MailNotifyModes, accountId: string): MailNotifyMode {
-  return modes[accountId] ?? DEFAULT_NOTIFY_MODE;
+export function notifyModeFor(
+  modes: MailNotifyModes,
+  accountId: string,
+  priorityCounted = false,
+): MailNotifyMode {
+  return modes[accountId] ?? defaultNotifyMode(priorityCounted);
 }
 
 export function setNotifyMode(userId: string | null, accountId: string, mode: MailNotifyMode) {
@@ -118,27 +132,31 @@ function heldCounts(row: MailThreadRow, mode: MailNotifyMode): boolean {
 /**
  * The policy for these accounts: `inboxIds` maps each account to its Inbox mailbox.
  * `held` are the conversations the Screener holds in New senders (S22): the engine's
- * counts include them, so the badge takes them out.
+ * counts include them, so the badge takes them out. `priorityCounted` says whether the
+ * engine counts Priority people (the default for an account nobody set, call 132 b); the
+ * badge reads it from the counts it is given.
  */
 export function notifyPolicy(
   accounts: readonly Pick<MailAccount, "id">[],
   inboxIds: Readonly<Record<string, string>>,
   modes: MailNotifyModes,
   held: readonly MailThreadRow[] = [],
+  priorityCounted: () => boolean = () => false,
 ): MailNotifyPolicy {
   return {
     badge(counts) {
       if (!counts) return 0;
       let total = 0;
+      const counted = countsPriority(counts);
       for (const a of accounts) {
-        const mode = notifyModeFor(modes, a.id);
+        const mode = notifyModeFor(modes, a.id, counted);
         const own = countFor(counts, a.id, inboxIds[a.id], mode);
         const out = held.filter((r) => r.accountId === a.id && heldCounts(r, mode)).length;
         total += Math.max(0, own - out);
       }
       return total;
     },
-    notify: (row) => notifiesFor(row, notifyModeFor(modes, row.accountId)),
+    notify: (row) => notifiesFor(row, notifyModeFor(modes, row.accountId, priorityCounted())),
   };
 }
 
@@ -175,7 +193,9 @@ export function followNotifyModes(a: {
   };
   const apply = () => {
     if (stopped || !controller) return;
-    const policy = notifyPolicy(accounts, inboxIds, readNotifyModes(userId), held);
+    const policy = notifyPolicy(accounts, inboxIds, readNotifyModes(userId), held, () =>
+      countsPriority(store.getState().counts),
+    );
     controller.setPolicy({
       badge: policy.badge,
       // New mail the Screener holds waits in New senders, unannounced (S22).

@@ -255,6 +255,7 @@ export function MailPage({
     undoSeconds: () => store.getState().behavior.undoSendSeconds,
     openDraft: (draft) => openDraft(draft),
     showSent: (handle, actions, info) => undoSend.sent.current?.(handle, actions, info),
+    track: undoSend.track,
   });
   const retryAccount = (accountId: string) =>
     void Promise.resolve(

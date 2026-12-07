@@ -131,6 +131,23 @@ const fakeRow = (i: number): MailThreadRow =>
   }) as MailThreadRow;
 
 describe("Mail v4 search: final pass", () => {
+  it("⇧E on a search result opened from the Inbox still runs Not done (call 155 covers only the Inbox list)", async () => {
+    const { engine } = await mount();
+    await search("in:archive");
+    expect(rows().length).toBeGreaterThan(0);
+    const ops: unknown[] = [];
+    const apply = engine.applyOp.bind(engine);
+    engine.applyOp = async (input) => {
+      ops.push(input);
+      return apply(input);
+    };
+    const list = document.querySelector<HTMLElement>('[data-mail-pane="list"]')!;
+    fireEvent.keyDown(list, { key: "j" });
+    await settle();
+    fireEvent.keyDown(list, { key: "E", shiftKey: true });
+    await settle();
+    expect(ops.length).toBeGreaterThan(0);
+  });
   it("an engine that stops at its cap of 500 says More than 500 (S2)", async () => {
     await mount({
       tune: (engine) => {

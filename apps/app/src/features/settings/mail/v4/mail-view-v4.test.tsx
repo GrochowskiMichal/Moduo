@@ -164,7 +164,7 @@ describe("Settings → Mail, Mail v4 (#settings-mail)", () => {
   });
 
   it("notifications are per account: All, People, Priority people, None", () => {
-    const { props } = setup();
+    const { props } = setup({ priorityCounted: true });
     const home = screen.getByRole("radiogroup", { name: "Notifications for Home" });
     expect(
       within(home).getByRole("radio", { name: "Priority people" }).getAttribute("aria-checked"),
@@ -176,6 +176,19 @@ describe("Settings → Mail, Mail v4 (#settings-mail)", () => {
     ).toBe("true");
     fireEvent.click(within(nw).getByRole("radio", { name: "None" }));
     expect(props.onMode).toHaveBeenCalledWith(NW.id, "none");
+  });
+
+  it("an account nobody set reads People where the engine doesn't count Priority people", () => {
+    setup();
+    const nw = screen.getByRole("radiogroup", { name: "Notifications for Northwind Studio" });
+    expect(within(nw).getByRole("radio", { name: "People" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    // A choice someone made stays as made.
+    const home = screen.getByRole("radiogroup", { name: "Notifications for Home" });
+    expect(
+      within(home).getByRole("radio", { name: "Priority people" }).getAttribute("aria-checked"),
+    ).toBe("true");
   });
 
   it("agents can read email bodies: off by default, per account", () => {

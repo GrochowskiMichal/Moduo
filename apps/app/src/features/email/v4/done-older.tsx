@@ -146,6 +146,13 @@ export function useDoneOlderOffer(o: {
   const { enabled, engine, accounts, userId } = o;
   const [stored, setStored] = useState<OfferStore>(() => readOffer(userId));
   const [offer, setOffer] = useState<Offer | null>(null);
+  // Another person signed in: their own answers.
+  const [storedFor, setStoredFor] = useState(userId);
+  if (storedFor !== userId) {
+    setStoredFor(userId);
+    setStored(readOffer(userId));
+    setOffer(null);
+  }
   const save = (next: OfferStore) => {
     writePerson(OFFER_KEY, userId, next);
     setStored(next);

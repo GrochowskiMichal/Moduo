@@ -127,7 +127,8 @@ function doneAllKey(a: MailV4CentreArgs) {
             : a.list.cards?.find((c) => c.ids.includes(a.sel.cursor ?? ""))?.ids;
         })();
     if (!ids || ids.length === 0) {
-      const inbox = a.view.kind === "unified" && a.view.role === "inbox";
+      // The Inbox's own list only; on a search's results ⇧E stays Not done.
+      const inbox = a.tabbed && !a.search?.search.active;
       return inbox ? undefined : false;
     }
     void a.act("done", ids);

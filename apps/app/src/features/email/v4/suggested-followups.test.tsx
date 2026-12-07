@@ -101,7 +101,8 @@ describe("Follow-ups' Suggested (call 163)", () => {
     expect(suggestedIds()).toEqual(["v4:fs2", "v4:fs1"]);
     expect(suggestedRow("v4:fs1").textContent).toContain("To Marco Bellini");
     expect(suggestedRow("v4:fs2").textContent).toContain("To Oskar Lind");
-    expect(suggestedRow("v4:fs2").textContent).toContain("No reply since");
+    expect(suggestedRow("v4:fs2").textContent).toContain("You wrote last, no reply in 3 days");
+    expect(suggestedRow("v4:fs1").textContent).toContain("You wrote last, no reply in 5 days");
 
     fireEvent.click(within(suggestedRow("v4:fs1")).getByRole("button", { name: "Not needed" }));
     await settle();

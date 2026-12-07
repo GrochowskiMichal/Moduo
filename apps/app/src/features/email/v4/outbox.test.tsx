@@ -377,6 +377,44 @@ describe("Delete from an Outbox email's ⋯ (call 92)", () => {
     expect(listed("To Ana Ruiz")).toBe(true);
   });
 
+  it("⌘Z right after Delete puts the email back, not an older action (call 92)", async () => {
+    const { compose, engine } = await mount(["outbox"]);
+    const archived = async () =>
+      (await engine.listThreads({ view: { kind: "unified", role: "archive" }, limit: 200 })).rows
+        .length;
+    fireEvent.click(document.querySelector('[data-thread-id="v4:t1"]')!);
+    await settle();
+    press("e");
+    await settle();
+    const doneCount = await archived();
+    await openOutbox();
+    fireEvent.click(anaRow());
+    await settle();
+    await deleteFromMenu();
+    const deleted = screen.getByText("Email deleted").closest("li")!;
+    expect(within(deleted).getByRole("button", { name: /^Undo/ }).textContent).toMatch(/⌘Z|Ctrl Z/);
+    press("z");
+    await settle(20);
+    const spring = (await compose.listOutbox()).find((o) => o.subject.startsWith("Re: Spring"));
+    expect(spring?.scheduledForMs).toBe(at(6, 9));
+    expect(await archived()).toBe(doneCount);
+  });
+
+  it("⌘Z after deleting a failed send keeps its draft", async () => {
+    const { compose } = await mount(["outboxFailed"]);
+    await openOutbox();
+    fireEvent.click(rows().find((r) => r.textContent?.includes("Marco"))!);
+    await settle();
+    await deleteFromMenu();
+    press("z");
+    await settle(20);
+    expect(
+      (await compose.listDrafts()).some(
+        (d) => d.doc.subject.startsWith("Re: Invoice") && d.doc.lastError,
+      ),
+    ).toBe(true);
+  });
+
   it("hides a failed send until the toast goes, then deletes its draft", async () => {
     const { compose } = await mount(["outboxFailed"]);
     await openOutbox();
