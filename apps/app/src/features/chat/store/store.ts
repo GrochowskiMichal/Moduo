@@ -750,13 +750,13 @@ export class ChatStore {
     else this.onExit();
   };
 
-  /** Hiding or closing: pending drafts, the copy and your read marks go now (keepalive). */
-  private onExit = () => {
+  /** Hiding: pending drafts and the copy are written now. Closing: read marks leave too (keepalive). */
+  private onExit = (e?: Event) => {
     if (this.wiped) return;
     flushChatExit();
     void this.persistNow();
     const marks = [...this.marks].map(([channelId, messageId]) => ({ channelId, messageId }));
-    if (!marks.length) return;
+    if (e?.type !== "pagehide" || !marks.length) return;
     if (!this.offline && this.transport.markReadOnExit?.(marks)) this.marks.clear();
     else void this.flushMarks();
   };
@@ -1889,6 +1889,7 @@ export class ChatStore {
       // The sending limit: nothing is refused, the outbox goes on in order a moment later.
       later: (entry, error) => {
         if (!isSendLimit(error as ChatError)) return false;
+        if (!this.running) return true;
         this.limitTimer = setTimeout(() => {
           this.limitTimer = null;
           void this.drain();
@@ -2335,7 +2336,7 @@ export class ChatStore {
     // see every conversation the copy keeps rows for. What this tab dropped goes.
     const conversations = keepHeld(current?.conversations ?? {}, this.droppedConvs, this.held);
     // Only the drafts this tab changed go over the copy's; it takes the others' as they are.
-    this.drafts = mergeDrafts(current?.drafts ?? {}, this.drafts, this.changedDrafts);
+    this.drafts = mergeDrafts(current?.drafts ?? this.drafts, this.drafts, this.changedDrafts);
     this.changedDrafts.clear();
     return {
       ...emptyMeta(),

@@ -139,7 +139,7 @@ describe("#2 the New pill on the first open on a device", () => {
   };
 
   for (const byId of [true, false]) {
-    it(`sits under the read message, not above it (mark ${byId ? "by message" : "by time only"})`, async () => {
+    it(`sits under the read message, not above it (mark ${byId ? "by message, a regression guard" : "by time only, the fix"})`, async () => {
       const { server, store } = setup();
       server.addChannel(C, { isDefault: true });
       const rows = Array.from({ length: 4 }, (_, i) => server.post(uuid(i + 1), C));
@@ -380,6 +380,28 @@ describe("#5 closing the tab right after typing or reading", () => {
     await settle();
     // Not sent a second time the ordinary way.
     expect(server.marks).toEqual([]);
+  });
+
+  it("hiding the tab writes the draft but leaves the marks to their ordinary send", async () => {
+    const { server, store, copy } = await opened(slow);
+    const rows = Array.from({ length: 3 }, (_, i) => server.post(uuid(i + 1), C));
+    await store.open(C);
+    let exits = 0;
+    (store.transport as ChatRuntime).markReadOnExit = () => {
+      exits += 1;
+      return true;
+    };
+    store.markSeen(C, rows[2]!.id);
+    store.setDraft(C, null, "typed before switching");
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    try {
+      document.dispatchEvent(new Event("visibilitychange"));
+    } finally {
+      Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    }
+    await settle();
+    expect(copy.metas.get(OWNER)?.drafts).toEqual({ [`${C}:`]: "typed before switching" });
+    expect(exits).toBe(0);
   });
 
   it("without a way out (no session held) the marks go the ordinary way", async () => {

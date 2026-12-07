@@ -17,7 +17,8 @@ export function fillMissing(
   held: ChatMessage | undefined,
   missing: readonly (keyof ChatMessage)[],
 ): ChatMessage | null {
-  if (!held || held.deletedAt || held.editedAt !== row.editedAt) return null;
+  // Realtime and PostgREST spell stamps differently: compared as times.
+  if (!held || held.deletedAt || micros(held.editedAt, 0) !== micros(row.editedAt, 0)) return null;
   if (missing.some((field) => field !== "body")) return null;
   return { ...row, body: held.body };
 }
