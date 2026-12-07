@@ -50,9 +50,9 @@ pub fn state_layer(el: El, tone: Tone, disabled: bool) -> El {
     ring(el).hover_fill(hover).press(active)
 }
 
-/// The keyboard focus ring (`focus-visible:ring-2 ring-ring`): two points, outside the box.
+/// The keyboard focus ring (`focus-visible:ring-2 ring-ring/50`): one definition, in `focus`.
 pub fn ring(el: El) -> El {
-    el.focus_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2, no offset
+    crate::focus::ring(el)
 }
 
 /// The smallest pointer target (`--hit-min`, `.hit-min` in global.css).

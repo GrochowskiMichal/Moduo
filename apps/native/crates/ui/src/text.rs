@@ -42,8 +42,20 @@ impl TextRole {
     /// The role's style in `t`.
     pub fn style_in(self, t: &Resolved) -> TextStyle {
         let (family, size, weight, leading, tracking) = match self {
-            TextRole::Body => (Family::Sans, Token::TextBase, Token::FontWeightRegular, None, None),
-            TextRole::Chrome => (Family::Display, Token::TextBase, Token::FontWeightMedium, None, None),
+            TextRole::Body => (
+                Family::Sans,
+                Token::TextBase,
+                Token::FontWeightRegular,
+                None,
+                None,
+            ),
+            TextRole::Chrome => (
+                Family::Display,
+                Token::TextBase,
+                Token::FontWeightMedium,
+                None,
+                None,
+            ),
             TextRole::Eyebrow => (
                 Family::Sans,
                 Token::Text2xs,
@@ -51,7 +63,13 @@ impl TextRole {
                 Some(Token::LeadingNormal),
                 Some(Token::TrackingWide),
             ),
-            TextRole::Mono => (Family::Mono, Token::TextSm, Token::FontWeightRegular, Some(Token::LeadingNormal), None),
+            TextRole::Mono => (
+                Family::Mono,
+                Token::TextSm,
+                Token::FontWeightRegular,
+                Some(Token::LeadingNormal),
+                None,
+            ),
             TextRole::Heading => (
                 Family::Display,
                 Token::Text2xl,
