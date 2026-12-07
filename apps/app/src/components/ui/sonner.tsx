@@ -9,9 +9,22 @@ import type * as React from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 import { useAppearance } from "@/lib/appearance";
+import { useBottomBarPresent, useBottomBarSurfaceOpen } from "@/lib/bottom-bar-presence";
+
+/** Two toasts at most, as frame 4 draws them; later ones wait their turn (call 11 b). */
+export const TOASTS_VISIBLE = 2;
+/** Frame 4's 6 px between stacked toasts (call 12 b). Sonner takes px and does its stacking maths with it. */
+export const TOAST_GAP_PX = 6;
+
+/** Just above the bar's centre; without the bar, the window's 16 px edge inset (call 13 b). */
+export const TOAST_OFFSET_ABOVE_BAR = "calc(var(--bar-h) + var(--panel-gap))";
+export const TOAST_OFFSET_NO_BAR = "calc(var(--panel-gap) * 2)";
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { effective } = useAppearance();
+  const barShown = useBottomBarPresent();
+  // A bar menu or Live card opens into this spot: under it while it's open (call 14).
+  const underBarSurface = useBottomBarSurfaceOpen();
 
   return (
     <Sonner
@@ -23,8 +36,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       // Toasts are a moment; anything that lasts is a Live capsule in the bar.
       // `expand` keeps two readable, stacked upward with the newest nearest the bar.
       position="bottom-center"
-      offset={{ bottom: "calc(var(--bar-h) + var(--panel-gap))" }}
+      offset={{ bottom: barShown ? TOAST_OFFSET_ABOVE_BAR : TOAST_OFFSET_NO_BAR }}
       expand
+      visibleToasts={TOASTS_VISIBLE}
+      gap={TOAST_GAP_PX}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -51,7 +66,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--info-border": "var(--border)",
           "--border-radius": "var(--radius-md)",
           "--font-family": "var(--font-body)",
-          zIndex: "var(--z-toast)",
+          zIndex: underBarSurface ? "var(--z-toast-under-bar)" : "var(--z-toast)",
         } as React.CSSProperties
       }
       {...props}

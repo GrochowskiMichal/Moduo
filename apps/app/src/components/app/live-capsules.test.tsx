@@ -25,7 +25,7 @@ import { clearBottomBarMode, setBottomBarMode } from "./bottom-bar-mode";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { LiveCapsuleRow, LiveCapsules, type LiveItem } from "./live-capsules";
 import { OfflineLiveCard } from "./live-card";
-import { AgentsLiveCard, doneAndNext, MeetingLiveCard } from "./live-cards";
+import { AgentsLiveCard, doneAndNext, linkedTasksTarget, MeetingLiveCard } from "./live-cards";
 
 const h = rs.hoisted(() => ({
   navigate: rs.fn(),
@@ -427,6 +427,13 @@ describe("the Meeting card (AC4)", () => {
     fireEvent.click(within(card).getByRole("button", { name: "2 linked tasks" }));
     expect(onOpenTasks).toHaveBeenCalledTimes(1);
     expect(card.textContent).not.toContain("·");
+  });
+
+  it("linked tasks: one opens that task, more open the event where they're listed", () => {
+    expect(linkedTasksTarget(["t1"], "e1")).toEqual({ type: "task", id: "t1" });
+    expect(linkedTasksTarget(["t1", "t2"], "e1")).toEqual({ type: "event", id: "e1" });
+    // No row shows at zero, but the rule still lands somewhere sensible.
+    expect(linkedTasksTarget([], "e1")).toEqual({ type: "event", id: "e1" });
   });
 
   it("on: its note or a way to start one, linked tasks, the Join link; no link, no Join", async () => {

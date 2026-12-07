@@ -15,7 +15,17 @@ export interface OfflineInput {
   pending: number;
   /** A refresh that failed (a refused session, an ended trial). */
   syncError: string | null;
+  /**
+   * Something has waited at least `PENDING_QUIET_MS` (see `useWaitedLong`).
+   * Online, a check-off waits a moment on its way out: only one that keeps
+   * waiting says so, so the bar doesn't flash after every change. Absent
+   * means it has (tests, a frozen story).
+   */
+  waitedLong?: boolean;
 }
+
+/** Online, changes that leave within this many ms never show in the bar. */
+export const PENDING_QUIET_MS = 5000;
 
 /** A card's head: its title, one quiet meta line, an optional progress line. */
 export interface LiveCardHead {
@@ -31,12 +41,12 @@ function changes(n: number): string {
 
 /**
  * Offline while the network is gone (the warning colour); "Not up to date"
- * when a refresh failed; "2 waiting to sync" while waiting changes go out.
- * Nothing when all is sent.
+ * when a refresh failed; "2 waiting to sync" while changes that have waited
+ * a while go out. Nothing when all is sent, or while they're on their way.
  */
 export function offlineCapsule(input: OfflineInput): LiveCapsule | null {
-  const { offline, pending, syncError } = input;
-  if (!offline && pending === 0 && !syncError) return null;
+  const { offline, pending, syncError, waitedLong = true } = input;
+  if (!offline && !syncError && (pending === 0 || !waitedLong)) return null;
   const count = pending > 0 ? String(pending) : null;
   if (offline) {
     return {

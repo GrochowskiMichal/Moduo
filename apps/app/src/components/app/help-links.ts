@@ -31,9 +31,9 @@ export function bugReportContext(page: string): BugReportContext {
   };
 }
 
-/** "Moduo 1.4.0 (build a1b2c3d) · web · /tasks": the line shown under the form. */
+/** "Moduo 1.4.0 (build a1b2c3d), web, /tasks": the line shown under the form. */
 export function describeBugReportContext(ctx: BugReportContext): string {
-  return `Moduo ${ctx.version} (build ${ctx.build}) · ${ctx.platform} · ${ctx.page}`;
+  return `Moduo ${ctx.version} (build ${ctx.build}), ${ctx.platform}, ${ctx.page}`;
 }
 
 /** The report's body: what happened, then the attached context. */

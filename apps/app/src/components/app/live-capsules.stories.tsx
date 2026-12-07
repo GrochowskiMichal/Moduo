@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import { type LiveAgents, liveAgents } from "../../features/live/live-agents";
 import { liveCapsules, type LiveKind } from "../../features/live/live-model";
@@ -11,6 +12,9 @@ import type {
   SoundspaceInput,
 } from "../../features/live/live-words";
 import type { AgentSession } from "../../features/spine/agent-session";
+import { Toaster } from "../ui/sonner";
+import { type BottomBarMode, useBottomBarModeOwner } from "./bottom-bar-mode";
+import { GlobalBottomBar } from "./global-bottom-bar";
 import { LiveCapsuleRow, type LiveItem } from "./live-capsules";
 import { OfflineLiveCard } from "./live-card";
 import { AgentsLiveCard, FocusLiveCard, MeetingLiveCard, SoundspaceLiveCard } from "./live-cards";
@@ -237,4 +241,51 @@ export const OfflineCard: Story = { args: { inputs: { offline: OFFLINE }, startO
 
 export const SoundspaceCard: Story = {
   args: { inputs: { soundspace: SOUND }, startOpen: "soundspace" },
+};
+
+// A selection mode with more than six actions (so More ▾ shows), Live compact
+// beside it, and two toasts over the bar: what a toast covers when More opens.
+const SELECTION: BottomBarMode = {
+  id: "story-selection",
+  label: "Selection",
+  actions: ["Done", "Today", "Later", "Move", "Tag", "Assign", "Duplicate", "Delete"].map(
+    (label, i) => ({ id: label.toLowerCase(), label, keyHint: String(i + 1), run: noop }),
+  ),
+  note: "3 selected",
+};
+
+function ShellBottom() {
+  useBottomBarModeOwner(SELECTION);
+  const [open, setOpen] = useState<LiveKind | null>(null);
+  useEffect(() => {
+    toast("Archived 3 tasks", { duration: Infinity, action: { label: "Undo", onClick: noop } });
+    toast("Moved to Later", { duration: Infinity });
+    return () => {
+      toast.dismiss();
+    };
+  }, []);
+  return (
+    <div className="flex h-screen flex-col bg-background">
+      <div className="flex-1" />
+      <div className="flex h-(--bar-h) items-center justify-center px-4">
+        <GlobalBottomBar
+          live={(compact) => (
+            <LiveCapsuleRow
+              items={itemsOf(ALL)}
+              compact={compact}
+              open={open}
+              onOpenChange={setOpen}
+            />
+          )}
+        />
+      </div>
+      <Toaster />
+    </div>
+  );
+}
+
+export const ToastsOverAMode: Story = {
+  args: { inputs: ALL },
+  render: () => <ShellBottom />,
+  parameters: { layout: "fullscreen" },
 };

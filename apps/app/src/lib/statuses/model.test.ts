@@ -6,6 +6,7 @@ import { formatTime } from "../time-format";
 // picker's suffix, and what "clear after" turns into.
 import {
   activeChoice,
+  clearAfterHint,
   clearAtFor,
   composerHoldLine,
   nowLine,
@@ -169,6 +170,16 @@ describe("clear after", () => {
     expect(clearAtFor("date", at, { date: new Date(2026, 9, 25), timeZone: "Europe/Warsaw" })).toBe(
       "2026-10-25T22:59:59.999Z",
     );
+  });
+});
+
+describe("a status's hint in the menu", () => {
+  it("says when it clears, with do not disturb in front, and no middle dot", () => {
+    expect(clearAfterHint("1h", false)).toBe("clears in 1 h");
+    expect(clearAfterHint("today", true)).toBe("do not disturb, clears today");
+    expect(clearAfterHint("date", true)).toBe("do not disturb, until…");
+    expect(clearAfterHint("never", true)).toBe("do not disturb");
+    expect(clearAfterHint("never", false)).toBe("");
   });
 });
 
