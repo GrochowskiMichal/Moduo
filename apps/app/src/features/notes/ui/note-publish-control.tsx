@@ -153,7 +153,7 @@ export function NotePublishControl({
                 readOnly
                 value={url}
                 onFocus={(e) => e.currentTarget.select()}
-                className="min-w-0 flex-1 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-w-0 flex-1 rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground outline-none focus-visible:border-ring"
                 aria-label="Public link"
               />
               <Button

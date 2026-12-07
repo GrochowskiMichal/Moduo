@@ -332,13 +332,16 @@ Established during the Tasks rebuild; **reusable across modules** (Notes adopts 
   … `size-icon-lg`. Bind control svg defaults to the rung; don't hardcode `size-4`.
 - **Fields:** `FieldShell` cva drives Input/Textarea/SelectTrigger. Variants
   `filled` (default well) · **`ghost`** (borderless-until-focus — detail-panel /
-  inline) · `bare` (plain text). Focus (MOD-160) = the field's own 1 px edge in
-  the focus colour (`border-ring/50`), no halo; `bare` has no edge, so it takes
-  the controls' offset-less `ring-2 ring-ring`. A composite field puts the
-  same edge on its box (`FIELD_FOCUS_WITHIN`). Controls (buttons, rows, menu
-  triggers) keep the ring for keyboard focus; no focus ring is ever offset.
-  A rail's inline name field is `NavRowField` / `NavRowInput` (MOD-159): the
-  label's own text in the row's own box.
+  inline) · `bare` (plain text). Focus (MOD-160, themes call 21) = the field's
+  own 1 px edge in the focus colour at full strength (`border-ring`), no halo;
+  `bare` has no edge and no ring (themes call 22): it sits inside a framed
+  surface and its caret is the focus mark. A composite field puts the same
+  edge on its box (`FIELD_FOCUS_WITHIN`). Controls (buttons, rows, menu
+  triggers, a bare `SelectTrigger`) keep the 2 px ring for keyboard focus; no
+  focus ring is ever offset, and no text field draws the 2 px ring
+  (`focus-ring.test.ts`). A rail's inline name field is `NavRowField` /
+  `NavRowInput` (MOD-159): the label's own text in the row's own box, which
+  takes the 1 px focus edge while it is edited.
 - **New primitives in `apps/app/src/components/ui/`:** `SegmentedControl` (the one toggle —
   no bespoke segmented controls), `IconButton` (required tooltip+label),
   `Toolbar`, `Calendar` + `DateField` (no native `<input type=date>`),

@@ -509,8 +509,8 @@ function TitleField({
       className={cn(
         detailTitleVariants({ size }),
         size === "page" && "font-semibold leading-snug tracking-tight",
+        // Frameless, like every bare field: the caret is its focus mark (themes call 22).
         "min-w-0 flex-1 resize-none overflow-hidden rounded-md bg-transparent outline-none",
-        "focus-visible:ring-2 focus-visible:ring-ring",
         isClosedTask(task) && "text-muted-foreground",
       )}
     />

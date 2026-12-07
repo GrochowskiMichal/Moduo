@@ -533,9 +533,11 @@ export interface Readability {
   /** Button text on the accent fill. */
   button: number;
   /**
-   * The focus ring (the accent at full strength, as every component draws it
+   * The focus colour (the accent at full strength, as every component draws it
    * since TH-2: Maciej's call, 2026-11-29; components/focus-ring.test.ts
-   * keeps a faded ring out) against the panel.
+   * keeps a faded ring out) against the lowest of the canvas, panels, menus
+   * and wells: the 2 px ring on controls, and since themes call 21 the 1 px
+   * focus edge a field draws on its well (field-shell.ts).
    */
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
@@ -551,7 +553,9 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
   let secondary = Infinity;
   let tertiary = Infinity;
   let selectedApart = Infinity;
+  let ring = Infinity;
   for (const ground of grounds) {
+    ring = Math.min(ring, contrastRatio(fill, ground));
     secondary = Math.min(secondary, contrastRatio(muted, ground));
     tertiary = Math.min(tertiary, contrastRatio(over(muted, TERTIARY_ALPHA, ground), ground));
     const sel = over(fill, selected, ground);
@@ -565,7 +569,7 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
     secondary,
     tertiary,
     button: contrastRatio(oklchToRgb(accent.on), fill),
-    ring: contrastRatio(fill, oklchToRgb(surface.card)),
+    ring,
     selectedApart,
   };
 }
