@@ -98,7 +98,7 @@ describe("status menu: saved statuses", () => {
 });
 
 // Help moves into your menu (dock and island DI3.2, LC-3): a submenu above
-// Settings with Docs, Keyboard shortcuts, What's in Tasks and Contact support.
+// Settings with Docs, Keyboard shortcuts, Show me around and Contact support.
 // Report a bug has its own button in the top bar now.
 describe("status menu: Help", () => {
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -129,7 +129,7 @@ describe("status menu: Help", () => {
     expect(screen.getAllByRole("menuitem").map((el) => el.textContent)).toEqual([
       "Docs",
       "Keyboard shortcuts?",
-      "What’s in Tasks",
+      "Show me around",
       "Contact support",
     ]);
   });
@@ -149,7 +149,7 @@ describe("status menu: Help", () => {
     expect(document.querySelector('[data-slot="status-menu"]')).not.toBeNull();
   });
 
-  it("without Tasks access, Help leaves out What's in Tasks", async () => {
+  it("without Tasks access, Help leaves out Show me around", async () => {
     render(menu("ana"));
     openMenu();
     fireEvent.keyDown(screen.getByRole("button", { name: "Help" }), { key: "Enter" });
