@@ -40,17 +40,13 @@ describe("parity look sweep", () => {
   it("names only values the app knows, and no look twice", () => {
     for (const look of looks)
       for (const [key, value] of Object.entries(look))
-        expect(
-          APPEARANCE_OPTIONS[key as keyof typeof APPEARANCE_OPTIONS],
-        ).toContain(value);
+        expect(APPEARANCE_OPTIONS[key as keyof typeof APPEARANCE_OPTIONS]).toContain(value);
     const keys = looks.map((l) => JSON.stringify(l));
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("a look without a shade or accent reads as black and mono; default radius as soft", () => {
-    expect(
-      appearanceOf({ theme: "dark", density: "dense", radius: "default" }),
-    ).toEqual({
+    expect(appearanceOf({ theme: "dark", density: "dense", radius: "default" })).toEqual({
       theme: "dark",
       shade: "black",
       accent: "mono",
