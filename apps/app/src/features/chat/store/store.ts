@@ -966,7 +966,7 @@ export class ChatStore {
       if (this.openId) void this.open(this.openId);
     }
     // Rows a delta brought for conversations that aren't open don't stay in memory.
-    if (this.openId) this.trimOthers(this.openId);
+    this.trimOthers(this.openId);
     this.metaDirty = true;
     this.schedulePersist();
     return true;
@@ -1187,8 +1187,8 @@ export class ChatStore {
     this.forgetIds(drop);
   }
 
-  /** A conversation other than the open one keeps only its newest page in memory. */
-  private trimOthers(openId: string): void {
+  /** A conversation other than the open one (none: Chat is closed) keeps at most a page in memory. */
+  private trimOthers(openId: string | null): void {
     for (const [id, conv] of this.convs) {
       if (id === openId || conv.rows.size <= MEMORY_KEEP) continue;
       // Its rows are on the device (or waiting to be written, held by `dirtyRows`).
@@ -1246,9 +1246,11 @@ export class ChatStore {
 
   // ── Opening conversations ─────────────────────────────────────────────────
 
-  /** The screen went away: the next open of any conversation is a return. */
+  /** The screen went away: the next open of any conversation is a return; memory keeps a page each. */
   close(): void {
     this.openId = null;
+    this.trimOthers(null);
+    this.notify();
   }
 
   /**
@@ -1594,6 +1596,7 @@ export class ChatStore {
     const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
     const changed = this.landRow(row);
     const counted = isNew && this.countArrival(row);
+    if (!this.openId) this.trimOthers(null);
     if (changed || counted) this.notify();
   }
 

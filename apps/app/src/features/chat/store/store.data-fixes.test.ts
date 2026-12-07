@@ -9,7 +9,7 @@ import type { ChatRuntime } from "../model";
 import { missingFields } from "../realtime";
 import { emptyMeta, memoryChatCopy, ownerKey } from "./device-copy";
 import { compareKeys, keyOf } from "./keys";
-import { ChatStore, type ChatStoreOptions } from "./store";
+import { ChatStore, type ChatStoreOptions, MEMORY_KEEP } from "./store";
 import { FakeChatServer, fakeLive, ME, member, settle, stampOf, uuid, WS } from "./testing";
 
 const C = uuid(9001);
@@ -274,5 +274,37 @@ describe("#4 drafts in two tabs", () => {
     expect(copy.metas.get(OWNER)?.drafts[`${C}:`]).toBe("from b, later");
     // And it reads the other tab's draft when it opens the composer again.
     expect(a.draft(C)).toBe("from b, later");
+  });
+});
+
+describe("#6 memory while Chat is closed", () => {
+  it("closing Chat keeps at most a page of each conversation in memory", async () => {
+    const { server, store } = await opened();
+    for (let i = 0; i < 70; i += 1) server.post(uuid(100 + i), C);
+    await store.open(C);
+    await store.loadOlder(C);
+    expect(store.getSnapshot().windows[C]!.rows.length).toBeGreaterThan(MEMORY_KEEP);
+    store.close();
+    expect(store.getSnapshot().windows[C]?.rows.length ?? 0).toBeLessThanOrEqual(MEMORY_KEEP);
+  });
+
+  it("live messages that arrive while it is closed don't pile up", async () => {
+    const { server, store, live } = await opened();
+    await store.open(C);
+    store.close();
+    for (let i = 0; i < 120; i += 1) {
+      live.emit({ type: "message", row: server.post(uuid(200 + i), C), insert: true });
+    }
+    expect(store.getSnapshot().windows[C]?.rows.length ?? 0).toBeLessThanOrEqual(MEMORY_KEEP);
+  });
+
+  it("a delta while it is closed trims too", async () => {
+    const { server, store, live } = await opened();
+    await store.open(C);
+    store.close();
+    for (let i = 0; i < 120; i += 1) server.post(uuid(400 + i), C);
+    live.emit({ type: "joined", source: "messages" });
+    await settle(40);
+    expect(store.getSnapshot().windows[C]?.rows.length ?? 0).toBeLessThanOrEqual(MEMORY_KEEP);
   });
 });
