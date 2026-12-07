@@ -111,7 +111,7 @@ describe("status menu: Help", () => {
           workspaceId="ws"
           profileInitial="A"
           onOpenSettings={() => {}}
-          onWhatsInTasks={() => {}}
+          onShowMeAround={() => {}}
         />
       </TooltipProvider>,
     );

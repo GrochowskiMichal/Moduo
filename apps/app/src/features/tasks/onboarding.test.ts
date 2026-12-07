@@ -8,7 +8,6 @@ import {
   ROLE_DEFAULTS,
   shouldSeedWorkspace,
   teachingTaskTitles,
-  welcomeDecision,
 } from "./onboarding";
 
 describe("ROLE_DEFAULTS (REPLAN §3: per role, only defaults)", () => {
@@ -57,27 +56,6 @@ describe("firstViewFor", () => {
   it("a project's Board with no project is All; no role is the Inbox", () => {
     expect(firstViewFor("pm", [])).toEqual({ selection: "all", board: false });
     expect(firstViewFor(null, ["p1"])).toEqual({ selection: "inbox", board: false });
-  });
-});
-
-describe("welcomeDecision (once per person, never a flash)", () => {
-  const ready = { prefsReady: true, tasksReady: true, welcomeSeen: false, hasOwnTasks: false };
-
-  it("shows for someone new once everything is read", () => {
-    expect(welcomeDecision(ready)).toBe("show");
-  });
-
-  it("waits for the person's preferences, then for the server's tasks", () => {
-    expect(welcomeDecision({ ...ready, prefsReady: false })).toBe("wait");
-    expect(welcomeDecision({ ...ready, tasksReady: false })).toBe("wait");
-  });
-
-  it("never again once seen, even before the tasks are read", () => {
-    expect(welcomeDecision({ ...ready, welcomeSeen: true, tasksReady: false })).toBe("none");
-  });
-
-  it("stays out of the way of someone who already made tasks here", () => {
-    expect(welcomeDecision({ ...ready, hasOwnTasks: true })).toBe("skip-experienced");
   });
 });
 

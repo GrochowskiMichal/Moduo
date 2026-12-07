@@ -183,6 +183,24 @@ export function isNotificationEnabled(
   return type === null ? true : prefs[type];
 }
 
+/** The module tabs a person can hide from the top bar (AO-9, call 29a). Home
+ *  has no entry: it can't be hidden. A hidden module keeps its route, its ⌘
+ *  number, search, links and capture; only its tab leaves the bar. */
+export const HIDEABLE_MODULES = [
+  "notes",
+  "tasks",
+  "calendar",
+  "email",
+  "contacts",
+  "chat",
+] as const;
+export type HideableModule = (typeof HIDEABLE_MODULES)[number];
+
+/** The modules with a first-visit modal slot (AO-10, call 31a): every tab
+ *  but Home. Which of them has content is features/first-visit/registry. */
+export const FIRST_VISIT_MODULES = HIDEABLE_MODULES;
+export type FirstVisitModule = HideableModule;
+
 /** The Tasks sidebar rows Customize sidebar can hide (REPLAN 29a; the Inbox
  *  always shows). */
 export const TASKS_SIDEBAR_HIDEABLE = ["focus", "upcoming", "mine", "all"] as const;
@@ -277,6 +295,16 @@ export interface Preferences {
   tasksOnboarding: TasksOnboardingPrefs;
   /** Folded groups and columns in each List and Board (TV-U8), following the person. */
   tasksFolds: Record<string, TasksFoldEntry>;
+  /** Module tabs this person hid from the top bar (AO-9), following them to
+   *  every device. Every tab shows at the start. Like every plain toggle here
+   *  it syncs last-write-wins with the whole blob: a device that hasn't read
+   *  the cloud since the hide can bring the tab back with its next unrelated
+   *  write (only onboarding, folds, first visits and lastSeenVersion merge forward). */
+  hiddenModules: HideableModule[];
+  /** When each module's first-visit modal was seen (AO-10, call 31a): once
+   *  per person per module, following them to every device. Tasks' entry
+   *  also reads the older `tasksOnboarding.welcomeSeenAt`. Merges forward. */
+  firstVisit: Partial<Record<FirstVisitModule, string>>;
   /** The newest app version this person has been told about (What's new, REL-4).
    *  Only moves forward, so the "Updated to X" toast shows once per version. */
   lastSeenVersion: string | null;
@@ -296,6 +324,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   tasksInbox: { snoozed: {} },
   tasksOnboarding: { role: null, roleAt: null, welcomeSeenAt: null, seeded: {}, viewsSeeded: {} },
   tasksFolds: {},
+  hiddenModules: [],
+  firstVisit: {},
   lastSeenVersion: null,
 };
 
@@ -454,6 +484,29 @@ const tasksFoldsSchema = z
     entries.sort((a, b) => Date.parse(b[1].at) - Date.parse(a[1].at));
     return Object.fromEntries(entries.slice(0, TASKS_FOLDS_KEEP));
   });
+// Known module ids only, once each; anything else (Home, a retired module) drops.
+const hiddenModulesSchema = z
+  .array(z.unknown())
+  .catch([])
+  .transform((list) => [
+    ...new Set(
+      list.filter((v): v is HideableModule => (HIDEABLE_MODULES as readonly unknown[]).includes(v)),
+    ),
+  ]);
+// Module → when its first-visit modal was seen; known modules and real stamps only.
+const firstVisitSchema = z
+  .record(z.string(), z.unknown())
+  .catch({})
+  .transform((byModule) => {
+    const out: Partial<Record<FirstVisitModule, string>> = {};
+    for (const [module, at] of Object.entries(byModule)) {
+      if (!(FIRST_VISIT_MODULES as readonly string[]).includes(module)) continue;
+      if (typeof at === "string" && Number.isFinite(Date.parse(at))) {
+        out[module as FirstVisitModule] = at;
+      }
+    }
+    return out;
+  });
 // Key id → on. A bad entry drops alone; at most 100 keys.
 const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const chatKeyRepliesSchema = z
@@ -480,6 +533,8 @@ const preferencesSchema = z.object({
   tasksInbox: tasksInboxSchema,
   tasksOnboarding: tasksOnboardingSchema,
   tasksFolds: tasksFoldsSchema,
+  hiddenModules: hiddenModulesSchema,
+  firstVisit: firstVisitSchema,
   lastSeenVersion: z
     .string()
     .trim()
@@ -516,6 +571,25 @@ export function mergeOnboardingForward(
     seeded: { ...local.seeded, ...cloud.seeded },
     viewsSeeded: { ...local.viewsSeeded, ...cloud.viewsSeeded },
   };
+}
+
+/**
+ * First visits only move forward (AO-10): a module seen on any device stays
+ * seen, so a device that hadn't heard yet can't bring a modal back with its
+ * next write. The first stamp wins.
+ */
+export function mergeFirstVisitForward(
+  local: Partial<Record<FirstVisitModule, string>>,
+  cloud: Partial<Record<FirstVisitModule, string>>,
+): Partial<Record<FirstVisitModule, string>> {
+  const out = { ...local };
+  for (const module of FIRST_VISIT_MODULES) {
+    const at = cloud[module];
+    if (!at) continue;
+    const mine = out[module];
+    out[module] = mine && Date.parse(mine) <= Date.parse(at) ? mine : at;
+  }
+  return out;
 }
 
 /**
@@ -804,6 +878,7 @@ export function usePreferences(opts?: {
           ...cloud,
           tasksOnboarding: mergeOnboardingForward(store.tasksOnboarding, cloud.tasksOnboarding),
           tasksFolds: mergeFoldsForward(store.tasksFolds, cloud.tasksFolds),
+          firstVisit: mergeFirstVisitForward(store.firstVisit, cloud.firstVisit),
           lastSeenVersion: newerVersion(store.lastSeenVersion, cloud.lastSeenVersion),
         }
       : cloud;

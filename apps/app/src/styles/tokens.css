@@ -974,6 +974,46 @@
 }
 
 /* ============================================================================
+ * 8b. Sign-in and first-run cards (AO-1, specs/auth-onboarding.md)
+ *
+ * One card for every signed-out and first-run screen, built on the Dialog's
+ * radius (--radius-xl). Context cards and photos derive their inner corners
+ * from it, so the sharp and round radius themes carry through. The derived
+ * radii are re-declared on every [data-radius] scope so a scoped preview
+ * re-resolves them against its own --radius-xl.
+ *
+ * This file also feeds the native app's token export (bun run native:tokens,
+ * scripts/native/export-tokens.ts): it can't read max() and only takes
+ * appearance-axis selectors, so a component-scoped override such as the card's
+ * --ctrl-h lives in global.css. Run bun run native:tokens after any change here.
+ * ==========================================================================*/
+
+:root {
+  --auth-card-w:    25rem;    /* 400 — sign-in, code, invites    */
+  --auth-card-w-md: 27.5rem;  /* 440 — onboarding steps          */
+  --auth-card-w-lg: 30rem;    /* 480 — agent consent, modals     */
+  --auth-card-top:  9.5rem;   /* 152 — every card hangs from here */
+  --auth-ctrl-h:    2.25rem;  /* 36 — controls inside the card   */
+  --pad-auth-card:  1.5rem;   /* 24 */
+  --pad-ctx:        0.75rem;  /* 12 — context card               */
+  --inset-media:    0.375rem; /* 6  — photos and clips           */
+  --ctx-tile:       1.75rem;  /* 28 — context card's icon tile   */
+  --code-slot-h:    3.25rem;  /* 52 — one code digit             */
+  --first-visit-media-h: 13.75rem; /* 220 — a first-visit clip (M1) */
+  /* Text under a photo keeps the card's own edge. */
+  --pad-media-body: calc(var(--pad-auth-card) - var(--inset-media));
+}
+
+:root,
+[data-radius] {
+  /* On the sharp theme --radius-xl is a unitless 0, so the calc subtracts a
+     length from a number: invalid once substituted, and the corner computes to
+     0, square like the card. (A real negative length would clamp to 0 too.) */
+  --radius-media:    calc(var(--radius-xl) - var(--inset-media));
+  --radius-ctx-tile: calc(var(--radius-xl) - var(--pad-ctx));
+}
+
+/* ============================================================================
  * 9. Typography
  * ==========================================================================*/
 

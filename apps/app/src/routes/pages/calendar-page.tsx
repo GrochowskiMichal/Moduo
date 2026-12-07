@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import { FeaturePanelsShell } from "../../components/app/feature-panels-shell";
 import type { CalendarSearch } from "../../features/calendar/search";
 import { CalendarPageView } from "../../features/calendar/ui/calendar-page-view";
+import { FirstVisit } from "../../features/first-visit/module-first-visit";
 import { TasksProvider } from "../../features/tasks/tasks-context";
 import { useAuth } from "../../providers/auth-provider";
 import { useWorkspace } from "../../providers/workspace-provider";
@@ -78,6 +79,8 @@ export function CalendarPage() {
         urlEventId={urlEventId}
         onConsumeEventDeepLink={clearEventParam}
       />
+      {/* Its first-visit modal (AO-10), when opened from its tab or ⌘ number. */}
+      <FirstVisit module="calendar" userId={userId} />
     </TasksProvider>
   );
 }

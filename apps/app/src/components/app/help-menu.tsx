@@ -1,5 +1,5 @@
 // Help (tasks-v3 call 96), in your menu since dock and island DI3.2 (LC-3): a
-// submenu above Settings with Docs, Keyboard shortcuts, What’s in Tasks (TV-U17)
+// submenu above Settings with Docs, Keyboard shortcuts, Show me around (AO-10)
 // and Contact support. Report a bug left Help for its own button in the top
 // bar, which opens the form directly. The shortcuts dialog keeps its own `?` key.
 
@@ -8,9 +8,9 @@ import {
   Bug,
   ChevronRight,
   CircleQuestionMark,
+  Compass,
   Keyboard,
   LifeBuoy,
-  ListChecks,
 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -41,13 +41,14 @@ const helpShortcut = SHORTCUTS.find((s) => s.id === "help");
  */
 export function HelpSubmenu({
   className,
-  onWhatsInTasks,
+  onShowMeAround,
   onDone,
 }: {
   /** The row's look: your menu's row recipe. */
   className?: string;
-  /** "What's in Tasks": reopens Tasks' welcome (TV-U17). Absent without Tasks access. */
-  onWhatsInTasks?: () => void;
+  /** "Show me around": reopens the open module's first-visit modal (AO-10).
+   *  Absent where the module has none (Home, a module not rebuilt yet). */
+  onShowMeAround?: () => void;
   onDone: (after?: () => void) => void;
 }) {
   const { runtime } = useAuth();
@@ -114,10 +115,10 @@ export function HelpSubmenu({
             <DropdownMenuShortcut>{formatShortcut(helpShortcut)}</DropdownMenuShortcut>
           ) : null}
         </DropdownMenuItem>
-        {onWhatsInTasks ? (
-          <DropdownMenuItem onSelect={() => done(onWhatsInTasks)}>
-            <ListChecks aria-hidden />
-            What’s in Tasks
+        {onShowMeAround ? (
+          <DropdownMenuItem onSelect={() => done(onShowMeAround)}>
+            <Compass aria-hidden />
+            Show me around
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />

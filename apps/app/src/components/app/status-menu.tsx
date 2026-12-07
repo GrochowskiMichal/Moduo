@@ -91,8 +91,8 @@ export type StatusMenuProps = {
   avatarDataUrl?: string | null;
   profileInitial: string;
   onOpenSettings: () => void;
-  /** Help's "What's in Tasks" (TV-U17). Absent without Tasks access. */
-  onWhatsInTasks?: () => void;
+  /** Help's "Show me around": the open module's first-visit modal (AO-10). */
+  onShowMeAround?: () => void;
 };
 
 export function StatusMenu({
@@ -101,7 +101,7 @@ export function StatusMenu({
   avatarDataUrl,
   profileInitial,
   onOpenSettings,
-  onWhatsInTasks,
+  onShowMeAround,
 }: StatusMenuProps) {
   const [open, setOpen] = useState(false);
   // What a Help item opens, once this menu has closed and handed focus back.
@@ -422,7 +422,7 @@ export function StatusMenu({
             <div className="my-1 h-px bg-hairline" aria-hidden />
             <HelpSubmenu
               className={cn(ROW, "aria-expanded:bg-state-hover")}
-              onWhatsInTasks={onWhatsInTasks}
+              onShowMeAround={onShowMeAround}
               onDone={(after) => {
                 afterClose.current = after ?? null;
                 setOpen(false);
