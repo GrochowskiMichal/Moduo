@@ -21,7 +21,6 @@ import { AuthProvider } from "../../providers/auth-provider";
 import { AppGate } from "../../routes/layouts/app-gate";
 // Only these three pages ship in the entry chunk. A heavy page (editors, XYFlow) loads via
 // `lazyRouteComponent` like /notes below; a heavy dep inside an eager page undoes the split.
-import { AuthPage } from "../../routes/pages/auth-page";
 import { HomePage } from "../../routes/pages/home-page";
 import { TasksPage } from "../../routes/pages/tasks-page";
 
@@ -79,7 +78,11 @@ const rootRoute = createRootRoute({
 const authRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth",
-  component: preWorkspace(AuthPage),
+  // Lazy: a signed-in boot never needs the sign-in screens (AO-2 kept the
+  // first-load budget this way rather than raising it).
+  component: preWorkspace(
+    lazyRouteComponent(() => import("../../routes/pages/auth-page"), "AuthPage"),
+  ),
   validateSearch: validateAuthSearch,
 });
 

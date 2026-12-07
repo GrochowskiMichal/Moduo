@@ -10,8 +10,8 @@
 export const DANGER_ZONE_COPY =
   "Permanently delete your account and your personal data. This also cancels your Moduo plan. Things you shared with others stay with them, without your name. This can't be undone.";
 
-/** What the sign-in page says after a self-service deletion (PRIV-2 AC11). */
-export const ACCOUNT_DELETED_NOTICE = "Your account and your data were deleted.";
+/** What the sign-in page says after a self-service deletion (PRIV-2 AC11; round-4 wording, AO-2). */
+export const ACCOUNT_DELETED_NOTICE = "Your account has been deleted.";
 
 /** `/auth?deleted=1`: the Danger zone lands there after a successful delete. */
 export function validateAuthSearch(search: Record<string, unknown>): { deleted?: 1 } {

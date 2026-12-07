@@ -389,6 +389,13 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Decisions that apply:** call 35a; REPLAN §13 photo note (280 px slot).
 - **Traps:** a state of `/auth`, not a route; the line replaces the buttons at the same height.
 - **Not in this block:** the waitlist ranking itself.
+- **Built (2026-12-01, `t/maciej/ao-8-tobi`):**
+  - **Where:** `components/auth/tobi.tsx` holds S6 (`OnListStep`, now with the link) and S6b–S6d (`TobiStep`). `sign-in-steps.tsx` re-exports `OnListStep`, so `email-auth-panel.tsx` (at its 32 KB ratchet) is unchanged.
+  - **Photo:** `apps/app/public/auth/tobi@{1x,2x}.{webp,jpg}` from `assets/tobi-card.jpg`, in a `<picture>` 280 px high (`h-70`), preloaded while S6 is up.
+  - **The press:** either Good boy asks once (a ref guard; the buttons are `aria-disabled`, not disabled, so focus stays), and the pressed one shows the wait orb as S5's Join does. The answer's line keeps the buttons' height (`min-h-(--auth-ctrl-h)`) and takes focus.
+  - **Later visits:** a SHA-256 digest of the address (never the address) is kept in `localStorage` (`moduo:auth:tobi-bumped`, last 20) after "first" or "already". S6b opens on S6d with no call; on another device S6d shows after the press. Agent's choice · why: a signed-out device shouldn't hold readable waitlist emails · rejected: storing the address.
+  - **A failed ask:** both buttons stay and read "Try again", with no failure line (Maciej, 2026-12-01: keeps the card at one height; rejected: a line under the buttons in the S5 style).
+- **Tests:** `components/auth/tobi.test.tsx` · "one bump per address" and 6 more; `email-auth-panel.test.tsx` · the S6 link opens S6b in the panel; stories `Components/auth/tobi`.
 
 ### AO-9 · Hide a tab
 
@@ -468,8 +475,16 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 ### AO-S3 · Waitlist bump (Mike)
 
 - **Goal:** one call that moves a waitlisted address up 10 places, once per address, answering whether it was the first time.
-- **Acceptance criteria:** AC15.
-- **Start here:** `supabase/functions/waitlist-join`.
+- **Acceptance criteria:** AC15. Mike agreed it gets built (Maciej, 2026-12-01).
+- **Built (2026-12-01, `t/maciej/ao-s3-waitlist-bump`):**
+  - **Call:** `bumpWaitlist(email)` in `features/auth/waitlist-bump.ts` → `"first"` (S6c), `"already"` (S6d) or `"failed"` (keep the buttons). It posts `{ email }` to the Edge Function `waitlist-bump`, which answers `{ success: true, first }`.
+  - **The move:** `waitlist_bump()` (`20261201140000_waitlist_bump.sql`) gives a pending row a `queue_place` halfway between the row 10 ahead and the one before it, or ahead of the head when fewer than 10 are ahead, and stamps `bumped_at`, once. `waitlist_invite_next` sorts on that place.
+  - **No leak:** first or already comes from `waitlist_bumps`, a ledger of keyed hashes of addresses, not from the waitlist. An address that never joined answers the same and gets no row. An address asked about before it joined still moves on its first press after joining (answer: already).
+  - **Abuse:** waitlist-join's origin allowlist (`_shared/waitlist-origin.ts`), a 512-byte body, 20 asks/hour per IP and 500/10 min overall, in their own ledger.
+  - **Erasure:** delete-account removes the account's ledger row by hash; a daily job (`waitlist-bump-purge`) expires ledger rows after 12 months and asks after 2 days.
+  - **Timing:** an address that isn't in the line runs the same reads as one that is, so the answer's speed doesn't tell them apart.
+- **Tests:** `supabase/tests/waitlist_bump.test.sql` · "10 places, once" (34 checks); `functions/waitlist-bump/handler.test.ts`; `features/auth/waitlist-bump.test.ts`; `account-erasure.test.ts` · "Tobi's ledger".
+- **For AO-8:** there is no read-only check. To show S6d on a later visit without a press, remember the bumped address on the device; elsewhere S6d shows after the press.
 - **Not in this block:** S6b–S6d (AO-8).
 
 ### AO-S4 · One grant, several workspaces (Mike)

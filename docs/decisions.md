@@ -115,6 +115,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Billing, plans, trials, waitlist → [decisions/billing.md](decisions/billing.md)
 
 - 2026-11-30 · A failed first trial start is asked again next launch (EB-3); `start-trial` refuses any customer that ever had a subscription.
+- 2026-12-01 · Tobi's "Good boy" moves a pending waitlist row up 10 places once, through `waitlist-bump`; the answer comes from a hashed ledger, so it is the same for any address
+- 2026-12-01 · The app's sign-in joins the waitlist through `waitlist-join`, with the source `app`
 - 2026-10-07 · The Early Founders form is gone for good: `founders-apply` is removed from the repo and deleted from Supabase; `issue-founder-coupon` and `founders_interest` stay, closed to clients
 - 2026-10-06 · Chat v1 ships as the 7th tab (`/chat`, ⌘7) for Duo / Team / Founder workspaces.
 - 2026-10-06 · Billing runs on the Stripe Sync Engine; Free is a real tier; four plans (Free / Pro $12 / Duo $20 / Team $15-per-seat).
@@ -593,6 +595,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
 - 2026-12-01 · Every module's first visit is one modal frame, opened only from its tab or ⌘ number, once per person; Tasks' welcome moved onto it and Calendar ships a still
 - 2026-12-01 · A person can hide module tabs from the top bar: right-click a tab, Undo in the toast, a Top bar list in Settings → Preferences; a hidden module keeps its route and ⌘ number
+- 2026-12-01 · The sign-in screens S0–S8 are views over one panel; a refused code is a state, never Auth's text
 - 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code

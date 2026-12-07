@@ -797,13 +797,16 @@ export type InviteStatus = (typeof INVITE_STATUSES)[number];
 export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
 // ---------------------------------------------------------------------------
-// Landing waitlist — public.waitlist.source / .status (CHECKs in
-// 20261010155652_tx4_invite_only_gate.sql; the join function's source list in
-// 20261001170000_waitlist_footer_source.sql).
+// Waitlist — public.waitlist.source / .status (status CHECK in
+// 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
+// function's source list in 20261201120000_waitlist_app_source.sql).
 // ---------------------------------------------------------------------------
 
-/** The landing CTAs a person can join from: what `waitlist-join` / `waitlist_join()` accept. */
-export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer"] as const;
+/**
+ * Where a person can join from: what `waitlist-join` / `waitlist_join()` accept.
+ * The landing's CTAs, plus `app`, the sign-in screen's "Join the waitlist" (AO-2).
+ */
+export const WAITLIST_SOURCES = ["nav", "hero", "close", "footer", "app"] as const;
 export type WaitlistSource = (typeof WAITLIST_SOURCES)[number];
 export const waitlistSourceSchema = z.enum(WAITLIST_SOURCES);
 
@@ -814,7 +817,7 @@ export function isWaitlistSource(input: unknown): input is WaitlistSource {
 /**
  * Every source a waitlist row can have (the CHECK): the landing CTAs plus
  * `manual`, a person invited by `waitlist_invite_email()` without joining
- * (TX-4). Never accepted from the landing.
+ * (TX-4). Never accepted from a join.
  */
 export const WAITLIST_ROW_SOURCES = [...WAITLIST_SOURCES, "manual"] as const;
 export type WaitlistRowSource = (typeof WAITLIST_ROW_SOURCES)[number];

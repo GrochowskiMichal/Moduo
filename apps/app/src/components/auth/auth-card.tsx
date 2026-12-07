@@ -115,6 +115,24 @@ export function AuthCardFooter({ className, ...props }: React.ComponentProps<"di
   );
 }
 
+/**
+ * A quiet text link under the controls ("Use another email", "Change"). A real
+ * button, never the focused control on arrival.
+ */
+export function AuthCardLink({ className, ...props }: React.ComponentProps<"button">) {
+  return (
+    <button
+      data-slot="auth-card-link"
+      type="button"
+      className={cn(
+        "rounded-sm text-xs text-muted-foreground underline decoration-muted-foreground/60 underline-offset-4 outline-none transition-colors duration-(--motion-fade) hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** A photo or clip, --inset-media inside a `media` card, corners following the card's. */
 export function AuthCardMedia({ className, ...props }: React.ComponentProps<"div">) {
   return (
