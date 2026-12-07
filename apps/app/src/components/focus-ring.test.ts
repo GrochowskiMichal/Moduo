@@ -22,12 +22,13 @@ async function sourceFiles(dir: string): Promise<string[]> {
 }
 
 describe("focus ring (TH-2)", () => {
-  it("draws the ring at full strength: no ring-ring/<opacity> anywhere, in any form", async () => {
+  it("draws the ring and the field edge at full strength: no ring-ring/ or border-ring/ anywhere", async () => {
     const hits: string[] = [];
     for (const file of await sourceFiles("src")) {
       const lines = (await fs.readFile(path.join(ROOT, file), "utf8")).split("\n");
       lines.forEach((line, i) => {
-        if (/\bring-ring\//.test(line)) hits.push(`${file}:${i + 1}`);
+        // Themes call 21: a field's 1 px focus edge is full strength too.
+        if (/\b(ring|border)-ring\//.test(line)) hits.push(`${file}:${i + 1}`);
       });
     }
     expect(hits).toEqual([]);
@@ -43,6 +44,8 @@ describe("focus ring (TH-2)", () => {
       "src/components/ui/switch.tsx": 1, // checked
       "src/components/ui/complete-toggle.tsx": 1, // done
       "src/components/ui/calendar.tsx": 1, // selected day
+      // Every accent swatch (themes call 24): Mono's fill is the text colour.
+      "src/features/settings/appearance/accent-picker.tsx": 1,
     };
     for (const [file, count] of Object.entries(filled)) {
       const source = await fs.readFile(path.join(ROOT, file), "utf8");
@@ -57,5 +60,32 @@ describe("focus ring (TH-2)", () => {
       "inset-ring-card",
     ]);
     expect(css).toMatch(/\.inset-ring-card \{\s*--tw-inset-ring-color: var\(--card\);/);
+  });
+
+  it("never puts the keyboard's 2 px ring on a text field (MOD-160, themes call 22)", async () => {
+    // A text field matches :focus-visible on every click, so a ring there shows
+    // the keyboard's mark to every mouse user. An edged field turns its border
+    // `border-ring`; a frameless one shows only its caret. The check finds the
+    // JSX tag a `focus-visible:ring-2` belongs to (the nearest opening tag
+    // above it) and fails when that tag is a text field.
+    const FIELD_TAG = /<(input|textarea|Input|Textarea)\b/;
+    const ANY_TAG = /<[A-Za-z]/;
+    const hits: string[] = [];
+    for (const file of await sourceFiles("src")) {
+      if (!file.endsWith(".tsx") || file.endsWith(".stories.tsx")) continue;
+      const lines = (await fs.readFile(path.join(ROOT, file), "utf8")).split("\n");
+      lines.forEach((line, i) => {
+        // A read-only field draws no caret, so it keeps the ring (`read-only:`).
+        if (!/(?<!read-only:)focus(-visible)?:ring-2/.test(line)) return;
+        for (let j = i; j >= Math.max(0, i - 30); j--) {
+          if (FIELD_TAG.test(lines[j] ?? "")) {
+            hits.push(`${file}:${i + 1}`);
+            break;
+          }
+          if (ANY_TAG.test(lines[j] ?? "")) break;
+        }
+      });
+    }
+    expect(hits).toEqual([]);
   });
 });

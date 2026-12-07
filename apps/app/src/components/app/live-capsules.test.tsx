@@ -19,13 +19,14 @@ import { agentsCapsule, meetingCapsule } from "../../features/live/live-words";
 import type { AgentSession } from "../../features/spine/agent-session";
 import { makeTask } from "../../features/tasks/helpers";
 import type { Task, TaskQueueEntry } from "../../features/tasks/model";
+import { useBottomBarSurfaceOpen } from "../../lib/bottom-bar-presence";
 import { EMPTY_SNAPSHOT, type StoreSnapshot } from "../../lib/sync/store";
 import { TooltipProvider } from "../ui/tooltip";
 import { clearBottomBarMode, setBottomBarMode } from "./bottom-bar-mode";
 import { GlobalBottomBar } from "./global-bottom-bar";
 import { LiveCapsuleRow, LiveCapsules, type LiveItem } from "./live-capsules";
 import { OfflineLiveCard } from "./live-card";
-import { AgentsLiveCard, doneAndNext, MeetingLiveCard } from "./live-cards";
+import { AgentsLiveCard, doneAndNext, linkedTasksTarget, MeetingLiveCard } from "./live-cards";
 
 const h = rs.hoisted(() => ({
   navigate: rs.fn(),
@@ -427,6 +428,39 @@ describe("the Meeting card (AC4)", () => {
     fireEvent.click(within(card).getByRole("button", { name: "2 linked tasks" }));
     expect(onOpenTasks).toHaveBeenCalledTimes(1);
     expect(card.textContent).not.toContain("·");
+  });
+
+  it("an open card steps toasts under it (it opens into their spot); closing lets them back over", () => {
+    const capsule = meetingCapsule({ ...meeting, nowMs: at(9, 52) });
+    if (!capsule) throw new Error("no capsule");
+    let underCard = false;
+    function Probe() {
+      underCard = useBottomBarSurfaceOpen();
+      return null;
+    }
+    const row = (open: LiveKind | null) => (
+      <>
+        <Probe />
+        <LiveCapsuleRow
+          items={[{ capsule, card: <div>card</div> }]}
+          open={open}
+          onOpenChange={() => {}}
+        />
+      </>
+    );
+    const view = render(row(null));
+    expect(underCard).toBe(false);
+    view.rerender(row("meeting"));
+    expect(underCard).toBe(true);
+    view.rerender(row(null));
+    expect(underCard).toBe(false);
+  });
+
+  it("linked tasks: one opens that task, more open the event where they're listed", () => {
+    expect(linkedTasksTarget(["t1"], "e1")).toEqual({ type: "task", id: "t1" });
+    expect(linkedTasksTarget(["t1", "t2"], "e1")).toEqual({ type: "event", id: "e1" });
+    // No row shows at zero, but the rule still lands somewhere sensible.
+    expect(linkedTasksTarget([], "e1")).toEqual({ type: "event", id: "e1" });
   });
 
   it("on: its note or a way to start one, linked tasks, the Join link; no link, no Join", async () => {

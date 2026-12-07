@@ -422,7 +422,9 @@ describe("inline name fields (MOD-159)", () => {
     expect(row.querySelector('[data-slot="nav-row-icon"]')).toBeTruthy();
     for (const c of [...LABEL_TYPE, ...NO_BOX]) expect(input.classList).toContain(c);
     expect(input.className).not.toMatch(/\bborder\b|\bpx-/);
-    expect(row.className).toContain("has-[[data-slot=nav-row-input]:focus]:ring-2");
+    // A 1 px edge, not the keyboard's 2 px ring (themes call 22).
+    expect(row.className).toContain("has-[[data-slot=nav-row-input]:focus]:ring-1");
+    expect(row.className).not.toContain(":focus]:ring-2");
   });
 
   it("stands in for a row: its height, padding and icon slot", () => {

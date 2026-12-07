@@ -501,7 +501,7 @@ export function EmailAuthPanel({ notice, invite }: EmailAuthPanelProps) {
 
   const configLine = configError ? (
     <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3">
-      <p className="text-sm leading-5 text-destructive">{configError}</p>
+      <p className="text-sm leading-5 text-danger-text">{configError}</p>
     </div>
   ) : null;
 
@@ -884,7 +884,7 @@ export function EmailAuthPanel({ notice, invite }: EmailAuthPanelProps) {
                   role="alert"
                   className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3"
                 >
-                  <p className="text-sm leading-5 text-destructive">{error}</p>
+                  <p className="text-sm leading-5 text-danger-text">{error}</p>
                 </div>
               ) : null}
               {info ? (

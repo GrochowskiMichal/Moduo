@@ -23,7 +23,7 @@ export type BottomBarMode = {
   label: string;
   /** The actions, most used first; past six they go behind More ▾. */
   actions: readonly BottomBarAction[];
-  /** Quiet words after the actions ("4 selected · Esc"). */
+  /** Quiet words after the actions ("4 selected, Esc clears"). */
   note?: string;
 };
 

@@ -147,7 +147,7 @@ function AddHabit({ onAdd }: { onAdd: (name: string) => void }) {
         }}
         onBlur={submit}
         placeholder="Name a habit…"
-        className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-[var(--ctrl-h-sm)] w-full rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring"
       />
     </div>
   );

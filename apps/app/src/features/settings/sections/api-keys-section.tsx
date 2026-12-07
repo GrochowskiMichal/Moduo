@@ -289,7 +289,7 @@ function ApiKeyRow({
             label={`${app ? "Disconnect" : "Revoke"} ${apiKey.name}`}
             tooltip={app ? "Disconnect" : "Revoke key"}
             onClick={onRevoke}
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
           />
         </div>
       </div>

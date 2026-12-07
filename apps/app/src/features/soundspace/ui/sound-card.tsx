@@ -96,7 +96,7 @@ function Tile({
         pressed
           ? "bg-foreground text-background hover:bg-foreground/90"
           : "bg-state-hover text-muted-foreground hover:bg-state-active hover:text-foreground",
-        danger && "hover:bg-destructive/15 hover:text-destructive",
+        danger && "hover:bg-destructive/15 hover:text-danger-text",
       )}
     >
       <Icon aria-hidden className="size-icon" />

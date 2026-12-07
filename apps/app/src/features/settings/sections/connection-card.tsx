@@ -213,7 +213,7 @@ function ConnectionHeader({
         tooltip="Disconnect"
         onClick={onDisconnect}
         disabled={disabled}
-        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
       />
     </div>
   );

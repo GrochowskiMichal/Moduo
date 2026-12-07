@@ -106,7 +106,7 @@ export function EventPopover({
           <Button
             size="sm"
             variant="ghost"
-            className="gap-1.5 text-destructive hover:bg-destructive/10"
+            className="gap-1.5 text-danger-text hover:bg-destructive/10"
             onClick={onDelete}
           >
             <Trash2 aria-hidden />

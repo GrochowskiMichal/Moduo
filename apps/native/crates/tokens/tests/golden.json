@@ -326,6 +326,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -353,6 +357,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -1173,6 +1181,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -1229,6 +1241,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -1435,6 +1451,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -1462,6 +1482,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -2281,6 +2305,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -2337,6 +2365,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -2541,6 +2573,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -2568,6 +2604,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -3386,6 +3426,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -3442,6 +3486,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -3649,6 +3697,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "1.625rem",
         "px": 26
@@ -3676,6 +3728,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -4499,6 +4555,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -4555,6 +4615,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -4759,6 +4823,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -4786,6 +4854,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -5605,6 +5677,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -5661,6 +5737,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -5867,6 +5947,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -5894,6 +5978,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -6715,6 +6803,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -6771,6 +6863,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -6977,6 +7073,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0 * 1 * 1.05) 0))",
         "color": [0.223209, 0.223257, 0.223261, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -7004,6 +7104,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -7822,6 +7926,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -7878,6 +7986,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -8084,6 +8196,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -8111,6 +8227,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -8929,6 +9049,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -8985,6 +9109,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -9190,6 +9318,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0.0187 * 1 * 1.05) 195))",
         "color": [0.184645, 0.235002, 0.234075, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -9217,6 +9349,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -10033,6 +10169,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -10089,6 +10229,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -10266,6 +10410,10 @@
         "text": "oklch(1 calc(0.0204 * 0.35 * 0 * 1) 320)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -10289,6 +10437,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -11070,6 +11222,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -11126,6 +11282,10 @@
       "z-toast": {
         "text": "90",
         "number": 90
+      },
+      "z-toast-under-bar": {
+        "text": "65",
+        "number": 65
       },
       "z-tooltip": {
         "text": "80",
@@ -11385,6 +11545,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -11412,6 +11576,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -12233,6 +12401,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -12289,6 +12461,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",
@@ -12495,6 +12671,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -12522,6 +12702,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -13341,6 +13525,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -13397,6 +13585,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",
@@ -13603,6 +13795,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -13630,6 +13826,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -14450,6 +14650,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -14506,6 +14710,10 @@
         "z-toast": {
           "text": "90",
           "number": 90
+        },
+        "z-toast-under-bar": {
+          "text": "65",
+          "number": 65
         },
         "z-tooltip": {
           "text": "80",

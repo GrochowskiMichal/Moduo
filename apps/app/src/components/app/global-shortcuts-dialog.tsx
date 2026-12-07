@@ -16,10 +16,12 @@ import {
   chatKeyRows,
   type ChatKeyScope,
   formatShortcut,
+  isMacPlatform,
   onShortcut,
   type ShortcutId,
   SHORTCUTS,
 } from "../../lib/shortcuts";
+import { isZoomSupported } from "../../lib/zoom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Kbd } from "../ui/kbd";
 
@@ -82,6 +84,24 @@ export function GlobalShortcutsDialog() {
       ),
       desc: "Jump to a module",
     });
+  }
+
+  // Desktop zoom (themes call 25): only where the keys are bound, the desktop
+  // app; a browser keeps its own zoom. Kept out of SHORTCUTS, which dispatches.
+  if (open && isZoomSupported()) {
+    const mod = isMacPlatform() ? "⌘" : "Ctrl ";
+    rows.push(
+      {
+        keys: (
+          <span className="flex items-center gap-1">
+            <Kbd>{`${mod}+`}</Kbd>
+            <Kbd>{`${mod}−`}</Kbd>
+          </span>
+        ),
+        desc: "Zoom in or out",
+      },
+      { keys: <Kbd>{`${mod}0`}</Kbd>, desc: "Actual size" },
+    );
   }
 
   // Chat's key map (chat v2 §16, CV-22), grouped by where each key works.
