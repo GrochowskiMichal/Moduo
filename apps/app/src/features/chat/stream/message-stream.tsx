@@ -49,7 +49,13 @@ import { quickRowUsable } from "../emoji/model";
 import type { ChatMessage, ChatPerson } from "../model";
 import type { ChatWindow } from "../store/store";
 import { buildStream, countNewSince, lastSeenMessage, type StreamItem } from "../timeline";
-import { HoverToolbar, keepsNativeMenu, type MessageVerbs } from "./message-actions";
+import {
+  hoverFromMove,
+  HoverToolbar,
+  keepsNativeMenu,
+  type MessageVerbs,
+  toolbarRow,
+} from "./message-actions";
 import type { BodyContext } from "./message-body";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
 
@@ -501,6 +507,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const [hovered, setHovered] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
     const [menu, setMenu] = useState<{ key: string; reactions: boolean } | null>(null);
+    // The full emoji picker open from a row's toolbar (CH29b "any emoji").
+    const [picker, setPicker] = useState<string | null>(null);
     // Your quick row (CV-7c): the hover shows its first three, the menu all six.
     // A custom `:name:` in it shows only while it's live here (CV-20).
     const customEmoji = useCustomEmoji();
@@ -517,6 +525,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
 
     const select = (key: string | null) => {
       setSelected(key);
+      // The keyboard moved: its row's toolbar shows until the pointer moves again.
+      setHovered(null);
       if (key) {
         const i = indexOfKey(key);
         if (i >= 0) virtualizer.scrollToIndex(i, { align: "auto" });
@@ -712,6 +722,10 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
         onCopyLink: () => p.onCopyLink(m),
         onMarkUnread: () => p.onMarkUnread(m),
         onCustomize: () => dispatchOpenSettings({ section: "chat" }),
+        onAnyEmoji: () => {
+          setMenu(null);
+          setPicker(m.id);
+        },
       };
     };
 
@@ -928,7 +942,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             canUseTools &&
             !editing &&
             !m.sendState &&
-            (hovered === row.key || selected === row.key || menu?.key === row.key);
+            toolbarRow({ menu: menu?.key ?? null, picker, hovered, selected }) === row.key;
           return (
             <MessageRow
               message={m}
@@ -956,7 +970,6 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               position={positions.get(row.key)}
               setSize={win.hasOlder || win.hasNewer ? -1 : positions.size}
               handlers={handlers}
-              onPointerEnter={() => setHovered(row.key)}
               onContextMenu={(e) => {
                 // No toolbar can draw here (editing, sending, an archived
                 // conversation), or the browser's menu is the useful one: keep it.
@@ -975,6 +988,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     onMenuOpenChange={(open) =>
                       setMenu(open ? { key: row.key, reactions: false } : null)
                     }
+                    emojiOpen={picker === row.key}
+                    onEmojiOpenChange={(open) => setPicker(open ? row.key : null)}
                   />
                 ) : undefined
               }
@@ -1016,7 +1031,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             onKeyDown={onKeyDown}
             onPointerLeave={() => setHovered(null)}
             onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !menu) {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !menu && !picker) {
                 setSelected(null);
               }
             }}
@@ -1043,6 +1058,12 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
                     data-stuck={stuck ? "" : undefined}
                     ref={virtualizer.measureElement}
                     className="chat-stream-item"
+                    // Every item says what the pointer is over: a message, or
+                    // nothing (a day line, an event, the gap before a person).
+                    onPointerMove={(e) => {
+                      const next = hoverFromMove(e.currentTarget, e.target, row.key);
+                      if (next !== undefined) setHovered(next);
+                    }}
                     style={sticky ? undefined : { transform: `translateY(${v.start}px)` }}
                   >
                     {draw(row, stuck)}

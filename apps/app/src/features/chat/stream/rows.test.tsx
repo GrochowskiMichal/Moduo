@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from "@rstest/core";
 import { cleanup, render, screen } from "@testing-library/react";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatShortTime, formatStamp } from "@/lib/time-format";
 
 import type { ChatMessage } from "../model";
@@ -110,5 +111,48 @@ describe("DaySeparator · stuck at the top (chat fixes A, item 7)", () => {
     const band = container.querySelector('[data-slot="day-separator"]') as HTMLElement;
     expect(classes(band)).toContain("pt-3.5");
     expect(classes(line)).toContain("h-(--row-h-sm)");
+  });
+});
+
+describe("MessageRow · reactions row (chat fixes A, items 3 and 10)", () => {
+  const reacted = message("00000000-0000-4000-8000-000000000007", C, "2026-12-01T10:00:00Z", {
+    body: "ship it",
+    reactions: { "👍": ["00000000-0000-4000-8000-0000000000b2"] },
+  });
+  const draw = (handlers: Parameters<typeof MessageRow>[0]["handlers"]) =>
+    render(
+      <TooltipProvider>
+        <MessageRow message={reacted} first person={undefined} ctx={ctx} handlers={handlers} />
+      </TooltipProvider>,
+    );
+
+  it("ends in “Add reaction” where you may react", () => {
+    draw({ onReact: () => {} });
+    expect(screen.getByRole("button", { name: "Add reaction" })).toBeTruthy();
+  });
+
+  it("where you may not, no Add reaction and the chips are disabled", () => {
+    draw({});
+    expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
+    const chip = screen.getByRole("button", { pressed: false });
+    expect(chip.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("a message with no reactions grows no row for the button", () => {
+    const plain = message("00000000-0000-4000-8000-000000000008", C, "2026-12-01T10:00:00Z", {
+      body: "quiet",
+    });
+    render(
+      <TooltipProvider>
+        <MessageRow
+          message={plain}
+          first
+          person={undefined}
+          ctx={ctx}
+          handlers={{ onReact: () => {} }}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Add reaction" })).toBeNull();
   });
 });

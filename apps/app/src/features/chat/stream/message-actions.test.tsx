@@ -6,7 +6,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 
 import { message } from "../store/testing";
-import { HoverToolbar, keepsNativeMenu, type MessageVerbs } from "./message-actions";
+import {
+  hoverFromMove,
+  HoverToolbar,
+  keepsNativeMenu,
+  type MessageVerbs,
+  toolbarRow,
+} from "./message-actions";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -114,5 +120,85 @@ describe("right-click keeps the browser's menu (item 13)", () => {
       done();
     }
     expect(keepsNativeMenu(null)).toBe(false);
+  });
+});
+
+describe("one toolbar, on the right row (item 9)", () => {
+  const none = { menu: null, picker: null, hovered: null, selected: null };
+
+  it("hover wins over the keyboard's selection: never two toolbars", () => {
+    expect(toolbarRow({ ...none, hovered: "b", selected: "a" })).toBe("b");
+    // A key clears `hovered` (select()), so the selection shows again.
+    expect(toolbarRow({ ...none, selected: "a" })).toBe("a");
+  });
+
+  it("an open ⋯ menu or picker keeps its row's toolbar wherever the pointer goes", () => {
+    expect(toolbarRow({ ...none, menu: "a", hovered: "b" })).toBe("a");
+    expect(toolbarRow({ ...none, picker: "a", hovered: "b", selected: "c" })).toBe("a");
+  });
+
+  it("over a day line, an event or the gap before a person, nothing is hovered", () => {
+    const item = document.createElement("div");
+    item.innerHTML = '<div id="gap"><div data-message-id="m1"><p id="words">hi</p></div></div>';
+    document.body.append(item);
+    const words = item.querySelector("#words");
+    const gap = item.querySelector("#gap");
+    expect(hoverFromMove(item, words, "m1")).toBe("m1");
+    expect(hoverFromMove(item, gap, "m1")).toBeNull();
+    const day = document.createElement("div");
+    day.innerHTML = '<div role="separator"><span id="label">Mon</span></div>';
+    document.body.append(day);
+    expect(hoverFromMove(day, day.querySelector("#label"), "day:1")).toBeNull();
+    // A move inside a portaled menu says nothing about this item.
+    const portal = document.createElement("div");
+    document.body.append(portal);
+    expect(hoverFromMove(item, portal, "m1")).toBeUndefined();
+    item.remove();
+    day.remove();
+    portal.remove();
+  });
+});
+
+describe("any emoji from the toolbar (item 10)", () => {
+  it("☺ opens the full picker, its state held by the stream", () => {
+    const onEmojiOpenChange = rs.fn();
+    render(
+      <HoverToolbar
+        message={M}
+        verbs={verbs({ onAnyEmoji: () => {} })}
+        menuOpen={false}
+        onMenuOpenChange={() => {}}
+        menuWithReactions={false}
+        quickRow={["👍", "✅", "👀"]}
+        onEmojiOpenChange={onEmojiOpenChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Any emoji" }));
+    expect(onEmojiOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it("the right-click menu's reaction row offers it too", async () => {
+    const onAnyEmoji = rs.fn();
+    function WithReactions() {
+      const [open, setOpen] = useState(true);
+      return (
+        <HoverToolbar
+          message={M}
+          verbs={verbs({ onAnyEmoji })}
+          menuOpen={open}
+          onMenuOpenChange={setOpen}
+          menuWithReactions
+          quickRow={["👍", "✅", "👀"]}
+        />
+      );
+    }
+    render(<WithReactions />);
+    await settle();
+    const inMenu = screen
+      .getAllByRole("button", { name: "Any emoji" })
+      .find((b) => b.closest('[role="menu"]'));
+    expect(inMenu).toBeTruthy();
+    fireEvent.click(inMenu!);
+    expect(onAnyEmoji).toHaveBeenCalledTimes(1);
   });
 });

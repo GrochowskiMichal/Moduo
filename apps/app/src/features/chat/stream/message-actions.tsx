@@ -34,11 +34,44 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { FLOATING_SURFACE } from "@/components/ui/surface";
 import { cn } from "@/lib/utils";
 
+import { ChatEmojiPicker } from "../composer/emoji-picker";
 import { ReactionKeyGlyph } from "../emoji/context";
 import type { ChatMessage } from "../model";
+
+/**
+ * The one row whose toolbar shows: an open ⋯ menu's or picker's first, then
+ * the row under a moving pointer, then the keyboard's selection. Hover wins
+ * over selection while the pointer moves (a key clears `hovered`), so two
+ * toolbars never show.
+ */
+export function toolbarRow(state: {
+  menu: string | null;
+  picker: string | null;
+  hovered: string | null;
+  selected: string | null;
+}): string | null {
+  return state.menu ?? state.picker ?? state.hovered ?? state.selected;
+}
+
+/**
+ * What a pointer move over a stream item hovers: the message row when it is
+ * over the message itself, else nothing (a day line, an event, a deleted row,
+ * the gap before a person). Moves inside something portaled out of the item
+ * (a menu, the picker) say nothing (`undefined`).
+ */
+export function hoverFromMove(
+  item: Element,
+  target: EventTarget | null,
+  key: string,
+): string | null | undefined {
+  if (!(target instanceof Node) || !item.contains(target)) return undefined;
+  const el = target instanceof Element ? target : target.parentElement;
+  return el?.closest("[data-message-id]") ? key : null;
+}
 
 export type MessageVerbs = {
   onReact: (key: string) => void;
@@ -141,6 +174,21 @@ function ActionsMenu({
                   <ReactionKeyGlyph reactionKey={key} />
                 </button>
               ))}
+              {verbs.onAnyEmoji ? (
+                <button
+                  type="button"
+                  aria-label="Any emoji"
+                  onClick={() => {
+                    // The picker opens from the toolbar's ☺ once the menu is gone.
+                    movesFocus.current = true;
+                    onOpenChange(false);
+                    verbs.onAnyEmoji?.();
+                  }}
+                  className={toolButton}
+                >
+                  <SmilePlus aria-hidden className="size-icon" />
+                </button>
+              ) : null}
             </div>
             {verbs.onCustomize ? (
               <DropdownMenuItem onSelect={away(verbs.onCustomize)}>Customize…</DropdownMenuItem>
@@ -238,6 +286,8 @@ export function HoverToolbar({
   onMenuOpenChange,
   menuWithReactions,
   quickRow,
+  emojiOpen = false,
+  onEmojiOpenChange,
 }: {
   message: ChatMessage;
   verbs: MessageVerbs;
@@ -246,6 +296,10 @@ export function HoverToolbar({
   menuWithReactions: boolean;
   /** Your quick row, resolved (CV-7c): the first three show here. */
   quickRow: readonly string[];
+  /** The full picker, open from ☺ (CH29b): its state lives with the stream,
+   *  so the toolbar stays while the pointer is over the picker. */
+  emojiOpen?: boolean;
+  onEmojiOpenChange?: (open: boolean) => void;
 }) {
   return (
     <div
@@ -268,14 +322,26 @@ export function HoverToolbar({
         </button>
       ))}
       {verbs.onAnyEmoji ? (
-        <button
-          type="button"
-          aria-label="Any emoji"
-          onClick={verbs.onAnyEmoji}
-          className={toolButton}
-        >
-          <SmilePlus aria-hidden className="size-icon" />
-        </button>
+        <Popover open={emojiOpen} onOpenChange={(open) => onEmojiOpenChange?.(open)}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label="Any emoji"
+              data-slot="toolbar-any-emoji"
+              className={cn(toolButton, "data-[state=open]:bg-state-active")}
+            >
+              <SmilePlus aria-hidden className="size-icon" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="end" className="w-auto p-0">
+            <ChatEmojiPicker
+              onPick={(emoji) => {
+                onEmojiOpenChange?.(false);
+                verbs.onReact(emoji);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
       ) : null}
       <span aria-hidden className="mx-1 h-4 w-px bg-hairline" />
       <button type="button" onClick={verbs.onReply} className={cn(toolButton, "text-sm")}>
