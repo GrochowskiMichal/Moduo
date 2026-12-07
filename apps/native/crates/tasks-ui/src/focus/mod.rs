@@ -16,21 +16,24 @@
 
 pub mod card;
 pub mod hand_off;
+mod hand_off_view;
+mod now_view;
 pub mod up_next;
+mod view;
 
 use std::collections::HashSet;
 
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::{TaskStatus, TaskStatusCategory};
 use moduo_tasks_core::statuses::StatusTarget;
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::MenuState;
+use moduo_ui::rune::TextEdit;
 
 use crate::choices::{Choice, Choices};
 use crate::edit::TaskEdit;
-use crate::host::TasksHost;
 use crate::intent::{FocusIntent, HandOff, TasksIntent};
 use crate::keys::TaskKey;
-use crate::ui::{Ctx, Out, Surface, TasksUi, UiRequest};
+use crate::ui::{Ctx, Out, Surface, UiRequest};
 
 use hand_off::{check_back_at, HandOffForm};
 
@@ -59,6 +62,10 @@ pub struct FocusState {
     pub expanded: Option<String>,
     /// The hand-off form, open for a task.
     pub hand_off: Option<HandOffForm>,
+    /// The header's ⋯ (Focus options).
+    pub options_menu: MenuState,
+    /// What a hand-off field's lens lands on once the form has closed.
+    pub scratch: TextEdit,
 }
 
 /// Tasks that wait on someone or something: In flight, never on the Now card (TV-F8).
@@ -448,47 +455,8 @@ impl Surface for FocusState {
     }
 }
 
-// ── drawing (stubs) ──
+// ── drawing ──
 
-/// The Focus screen: the header, then the Now card (or the offer) over Up next, or the empty state.
-pub fn focus_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `focus_view.rs` `impl Render for FocusView`; `.on_key(on_key::<S>(FOCUS_SCOPES))`, a raw ⌥⇧↑/↓ handler calling `move_selected`).
-    rune::text("focus")
-}
-
-/// The header: "Focus" and its ⋯ (`options_menu`).
-pub fn header_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `focus_view.rs` `fn header`).
-    rune::text("Focus")
-}
-
-/// The Now card: `card::meta_line` and Start, the title, the folded description, the subtasks,
-/// and Done ⏎ · Skip S · Hand off W.
-pub fn now_card_view<S: TasksHost>(_t: &TasksUi, _now: &Task) -> El {
-    // TODO(rune-port): draw (old `focus_view.rs` `fn now_card`, `focus_card.rs` `meta_line`, `description`, `subtasks`).
-    rune::text("now")
-}
-
-/// The along-the-way offer: "Before you leave <project>", the task, Take it ⏎ · Not now Esc.
-pub fn offer_view<S: TasksHost>(_t: &TasksUi, _offer: &Task) -> El {
-    // TODO(rune-port): draw (old `focus_view.rs` `fn offer`).
-    rune::text("offer")
-}
-
-/// Up next: `up_next::up_next_label` over `up_next::up_next_rows`, or `up_next::LAST_ONE`.
-pub fn up_next_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `focus_up_next.rs` `fn up_next`, `fn up_next_row`).
-    rune::text("up next")
-}
-
-/// Nothing lined up, and what's scheduled today with "Add to Focus".
-pub fn empty_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `focus_view.rs` `fn empty`).
-    rune::text(NOTHING_LINED_UP)
-}
-
-/// The hand-off dialog's body (the app's dialog "Hand off" holds it while `hand_off` is open).
-pub fn hand_off_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `focus_hand_off.rs` `impl Render for HandOffForm`, `pick_step`, `details_step`).
-    rune::text("hand off")
-}
+pub use hand_off_view::{hand_off_dialog, hand_off_view};
+pub use now_view::now_card_view;
+pub use view::{empty_view, focus_view, header_view, offer_view, up_next_view};

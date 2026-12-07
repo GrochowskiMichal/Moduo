@@ -7,8 +7,14 @@ use moduo_tasks_core::capture_parser::paste_list::{
     is_pasted_list, keep_as_one, parse_pasted_list, PASTE_CAP,
 };
 use moduo_tasks_core::capture_parser::{parse_capture, remove_span, CaptureParseOptions};
-use moduo_ui::rune::{self, El, TextEdit};
+use std::marker::PhantomData;
 
+use moduo_tokens::Token;
+use moduo_ui::rune::{self, ClipboardContent, El, TextEdit, Tx};
+use moduo_ui::text::{self, Family};
+use moduo_ui::{sp, theme};
+
+use super::draw::{filled_shell, lo, lo_tx, EditField};
 use super::{ListState, CAPTURE_KEY, LIST_KEY};
 use crate::edit::TaskEdit;
 use crate::host::TasksHost;
@@ -195,9 +201,132 @@ impl ListState {
     }
 }
 
+fn capture_edit(t: &mut TasksUi) -> &mut TextEdit {
+    let l = &mut t.list;
+    match &mut l.capture {
+        Some(e) => e,
+        None => &mut l.scratch,
+    }
+}
+
+/// A recognised part (`capture::pill`): its words and a × that takes them out of the text.
+fn pill<S: TasksHost>(i: usize, text: &str, span: (usize, usize)) -> El {
+    let face = text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+    rune::row()
+        .items_center()
+        .gap(sp(1.))
+        .px(sp(1.5))
+        .radius(theme::px(Token::RadiusSm))
+        .fill(theme::c(Token::Muted))
+        .child(
+            text::styled(text.to_string(), face, Token::Foreground)
+                .key(format!("capture-pill-{i}"))
+                .label(text.to_string()),
+        )
+        .child(
+            text::styled("\u{00d7}", face, Token::MutedForeground)
+                .key(format!("capture-pill-{i}-remove"))
+                .label(format!("Remove {text}"))
+                .on_press_tx(lo_tx::<S>(move |t| {
+                    t.list.remove_capture_part(span);
+                    t.out.focus(CAPTURE_KEY);
+                })),
+        )
+}
+
+/// "Add 3 tasks" · "Keep as one" for a pasted list (`capture::paste_offer`).
+fn paste_offer<S: TasksHost>(count: usize) -> El {
+    let face = text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+    let label = format!("Add {count} {}", if count == 1 { "task" } else { "tasks" });
+    rune::row()
+        .items_center()
+        .gap(sp(2.))
+        .child(
+            text::styled(label.clone(), face, Token::Foreground)
+                .key("capture-paste")
+                .label(label)
+                .on_press_tx(lo_tx::<S>(|t| t.list.add_pasted(&t.ctx, &mut t.out))),
+        )
+        .child(
+            text::styled("Keep as one", face, Token::MutedForeground)
+                .key("capture-paste-one")
+                .label("Keep as one")
+                .on_press_tx(lo_tx::<S>(|t| {
+                    t.list.keep_pasted_as_one();
+                    t.out.focus(CAPTURE_KEY);
+                })),
+        )
+}
+
 /// Draws the inline row (`capture_bar`): the field, "Add to Focus", a pill per recognised part,
-/// and a pasted list's "Add N tasks" · "Keep as one".
-pub fn capture_bar_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_capture.rs` `capture_extras`, `capture::capture_bar`).
-    rune::text("capture bar")
+/// and a pasted list's "Add N tasks" · "Keep as one". Nothing while the row is closed.
+pub fn capture_bar_view<S: TasksHost>(t: &TasksUi) -> Option<El> {
+    let l = &t.list;
+    let edit = l.capture.as_ref()?;
+    let field = EditField::<S> {
+        key: CAPTURE_KEY,
+        access: capture_edit,
+        placeholder: "Task name",
+        submit: |t| t.list.capture_commit(&t.ctx, &mut t.out),
+        cancel: |t| t.list.capture_cancel(&mut t.out),
+        change: Some(|t| t.list.capture_changed()),
+        blur: None,
+        _s: PhantomData,
+    }
+    .build(edit, Token::TextSm)
+    .on_input_paste(|s: &mut S, content: &ClipboardContent, tx: &mut Tx| {
+        let text = content.text().to_string();
+        if !is_pasted_list(&text) {
+            return false;
+        }
+        lo_tx::<S>(move |t| t.list.paste_into_capture(&text, &t.ctx, &mut t.out))(s, tx);
+        true
+    });
+    let (word, tone) = if l.capture_queue {
+        ("Add to Focus \u{00b7} on", Token::Foreground)
+    } else {
+        ("Add to Focus", Token::MutedForeground)
+    };
+    let bar = rune::row()
+        .items_center()
+        .gap(sp(2.))
+        .px(sp(2.))
+        .py(sp(1.))
+        .child(
+            filled_shell(CAPTURE_KEY, field, edit.focused)
+                .grow(1.0)
+                .shrink(),
+        )
+        .child(
+            text::styled(
+                word,
+                text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+                tone,
+            )
+            .key("capture-queue")
+            .label(word)
+            .on_press(lo::<S>(|t| t.list.toggle_capture_queue())),
+        );
+    let mut extra: Vec<El> = l
+        .capture_parts(&t.ctx)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (text, span))| pill::<S>(i, &text, span))
+        .collect();
+    if let Some(n) = l.pasted_count() {
+        extra.push(paste_offer::<S>(n));
+    }
+    Some(
+        rune::col()
+            .key("list-capture")
+            .gap(sp(1.))
+            .child(bar)
+            .child(
+                rune::row()
+                    .flex_wrap()
+                    .gap(sp(1.))
+                    .px(sp(2.))
+                    .children(extra),
+            ),
+    )
 }

@@ -11,19 +11,26 @@
 //!   - **The Inbox can't be renamed, archived or deleted**: its menu doesn't offer them.
 //!   - **A drop on a project in another area lands before it, in that area** (`project_order_drop`).
 
+pub(crate) mod draw;
+pub mod menu_model;
 pub mod menus;
 pub mod model;
 
 use std::collections::HashSet;
 
 use moduo_tasks_core::drops::rail_drop_action;
+use moduo_tasks_core::drops::RailDropTarget;
 use moduo_tasks_core::sidebar::project_order_drop;
-use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::primitives::MenuState;
+use moduo_ui::rune::TextEdit;
 
-use crate::host::TasksHost;
 use crate::intent::{RailIntent, TasksIntent};
-use crate::ui::{Ctx, Out, Surface, TasksUi, UiRequest};
+use crate::ui::{Ctx, Out, Surface, UiRequest};
 
+pub use draw::{
+    archived_view, area_header_view, drift_mark_view, footer_view, hairline_view,
+    new_project_row_view, project_row_view, rail_view, views_group_view,
+};
 pub use menus::{area_menu, hairline_menu, project_menu};
 pub use model::{
     count, drop_target_of, icon_of, label_hue, RailArea, RailModel, RailProject, RAIL_PLACES,
@@ -102,11 +109,73 @@ pub struct RailState {
     pub dragging: Option<String>,
     /// The folded groups: `area:<id>` and `views`.
     pub collapsed: HashSet<String>,
+    /// Where the rail's own project drag is now (window points), for its drop highlight.
+    pub drag_at: Option<(f32, f32)>,
+    /// Each row's box as last laid out (window points `[x, y, w, h]`), by row id (a place or a
+    /// project id): the rail's own drag and a List drag find the row under the pointer here.
+    pub rects: Vec<(String, [f32; 4])>,
+    /// The row (`rail-<id>`, `view-<id>`, `rail-area-<id>`) whose ⋯ and right-press menus
+    /// [`Self::more`] and [`Self::context`] belong to: the rows share one pair, claimed by the
+    /// row a press or focus lands in.
+    pub menu_row: Option<String>,
+    pub more: MenuState,
+    pub context: MenuState,
+    /// The hairline's ⋯.
+    pub hairline: MenuState,
+    /// A right press on the rail's empty space (the Inbox's menu).
+    pub body_menu: MenuState,
+    /// Where keystrokes land if a field's draft has gone (a key after its field closed).
+    pub spare: TextEdit,
 }
 
 impl RailState {
     fn rebuild(&mut self, ctx: &Ctx) {
         self.model = RailModel::of_ordered(&ctx.snapshot, &self.order, ctx.clock.now.timestamp());
+    }
+
+    /// Records row `row`'s laid-out box (window points `[x, y, w, h]`).
+    pub fn record_rect(&mut self, row: &str, r: [f32; 4]) {
+        match self.rects.iter_mut().find(|(id, _)| id == row) {
+            Some((_, b)) => *b = r,
+            None => self.rects.push((row.to_string(), r)),
+        }
+    }
+
+    /// The row (a place or a project id) under a window point.
+    pub fn row_at(&self, x: f32, y: f32) -> Option<&str> {
+        self.rects
+            .iter()
+            .find(|(_, r)| x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3])
+            .map(|(id, _)| id.as_str())
+    }
+
+    /// What a task dropped at a window point would land on (`drop_target_of` the row under
+    /// it): Some(None) over the Inbox (it swallows the drop), None off the rail's drop rows.
+    pub fn drop_at(&self, x: f32, y: f32) -> Option<Option<RailDropTarget>> {
+        self.row_at(x, y).and_then(drop_target_of)
+    }
+
+    /// The row whose menus the shared [`MenuState`]s serve now; another row's claim closes them.
+    pub fn claim_menus(&mut self, row: &str) {
+        if self.menu_row.as_deref() != Some(row) {
+            self.menu_row = Some(row.to_string());
+            self.more.close();
+            self.context.close();
+        }
+    }
+
+    /// The rail's own project drag moved to a window point (past the threshold: it is a drag).
+    pub fn drag_move(&mut self, id: &str, at: (f32, f32)) {
+        if self.dragging.is_none() {
+            self.start_drag(id);
+        }
+        self.drag_at = Some(at);
+    }
+
+    /// The drag was cancelled (Esc): nothing moves.
+    pub fn cancel_drag(&mut self) {
+        self.dragging = None;
+        self.drag_at = None;
     }
 
     /// This person's own project order (MOD-38): the rail draws in it.
@@ -256,6 +325,7 @@ impl RailState {
     /// The drag let go over `over` (a project row): the reader's new order, and the area the
     /// dragged one lands in. Nothing when released where it started or off a project.
     pub fn drop_project(&mut self, over: Option<&str>, ctx: &Ctx, out: &mut Out) {
+        self.drag_at = None;
         let Some(active) = self.dragging.take() else {
             return;
         };
@@ -337,58 +407,4 @@ impl Surface for RailState {
             }
         }
     }
-}
-
-/// The rail, whole: rows, views, tail and footer (old `rail_view.rs` `Render for RailView`).
-pub fn rail_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `render`, `rail.rs` `rail_with`).
-    rune::text("rail")
-}
-
-/// The hairline and its ⋯ ([`hairline_menu`]).
-pub fn hairline_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `hairline`, `rail.rs` `hairline_line`).
-    rune::text("hairline")
-}
-
-/// The Views group: its header (fold, +) and the view rows; none until there's a view.
-pub fn views_group_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `views`).
-    rune::text("views")
-}
-
-/// One project row: dot, name, count, drift mark, ⋯ and + slots, its context menu, its drag.
-pub fn project_row_view<S: TasksHost>(_t: &TasksUi, _p: &RailProject) -> El {
-    // TODO(rune-port): draw (old `rail.rs` `project_row`, `rail_view.rs` `decorate`, `slots`).
-    rune::text("project")
-}
-
-/// The drift mark (`DriftMark`): a 6 px muted dot in a 16 px box.
-pub fn drift_mark_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail.rs` `drift_mark`).
-    rune::text("·")
-}
-
-/// An area's header: count, fold, menu, or its rename field.
-pub fn area_header_view<S: TasksHost>(_t: &TasksUi, _a: &RailArea) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `area_header`).
-    rune::text("area")
-}
-
-/// "+ New project" at the rows' end, or the name field in its place.
-pub fn new_project_row_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `new_project_row`, `name_field_row`).
-    rune::text("New project")
-}
-
-/// The archived projects with Unarchive, opened from the footer's Archived.
-pub fn archived_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `archived`).
-    rune::text("archived")
-}
-
-/// Archived · Recently deleted, pinned under the rows (`SidebarFooter`).
-pub fn footer_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `rail_view.rs` `footer`).
-    rune::text("footer")
 }

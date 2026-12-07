@@ -9,12 +9,13 @@
 //! without reopening; Cancel writes nothing.
 
 pub mod archive;
+pub mod draw;
 pub mod export;
 pub mod statuses;
 pub mod triage;
 pub mod welcome;
 
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::Overlays;
 
 use crate::host::TasksHost;
 use crate::ui::{Ctx, Out, Surface, TasksUi};
@@ -83,21 +84,19 @@ impl Surface for Dialogs {
     }
 }
 
-/// The open modal dialog, if any, over the window.
-pub fn dialogs_view<S: TasksHost>(t: &TasksUi) -> El {
+/// The open modal dialog, if any, pushed into the window's overlay layer (nothing open: nothing
+/// pushed). One at a time, in this order.
+pub fn dialogs_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
     let d = &t.dialogs;
     if d.welcome.open {
-        welcome::welcome_view::<S>(t)
+        welcome::welcome_view::<S>(t, ov);
     } else if d.statuses.is_open() {
-        statuses::statuses_view::<S>(t)
+        statuses::statuses_view::<S>(t, ov);
     } else if d.triage.is_open() {
-        triage::triage_view::<S>(t)
+        triage::triage_view::<S>(t, ov);
     } else if d.archive.is_open() {
-        archive::archive_view::<S>(t)
+        archive::archive_view::<S>(t, ov);
     } else if d.delete.is_open() {
-        archive::delete_view::<S>(t)
-    } else {
-        // TODO(rune-port): draw nothing (an empty layer) once the drawing lands.
-        rune::text("")
+        archive::delete_view::<S>(t, ov);
     }
 }

@@ -15,24 +15,32 @@
 //!   opens one with `UiRequest::OpenTemplateDialog(TemplateAsk)`. `TemplateIntent::Use`,
 //!   `NewProjectFromTemplate` and `Close` are no longer sent: they changed only this state.
 
+pub mod dialog_view;
 pub mod dialogs;
 pub mod editor;
+pub mod fields;
+pub mod view;
 
 use moduo_contracts::vocab::TemplateKind;
 use moduo_tasks_store::templates::{template_size, Template, TemplateWithBody};
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::DateFieldState;
+use moduo_ui::rune::TextEdit;
 use moduo_ui::IconName;
 
 use crate::choices::{Choice, Choices};
-use crate::host::TasksHost;
 use crate::intent::{TasksIntent, TemplateIntent};
-use crate::ui::{Ctx, Out, Surface, TasksUi};
+use crate::ui::{Ctx, Out, Surface};
 
+pub use dialog_view::template_dialog_view;
 pub use dialogs::{
     no_copy_reason, share_confirm_text, ProjectCopyDialog, SaveTemplateDialog,
     TaskFromTemplateDialog, TemplateDialog,
 };
 pub use editor::{EditorState, Line};
+pub use view::{
+    share_confirm_view, template_body_view, template_editor_view, template_row_view,
+    templates_section_view, templates_view,
+};
 
 /// What another surface asks of Templates (`UiRequest::OpenTemplateDialog`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +103,9 @@ pub struct TemplatesState {
     pub dialog: Option<TemplateDialog>,
     /// The place showed Templates at the last sync.
     here: bool,
+    /// What a field's lens edits when its dialog or editor closed under it (never drawn).
+    pub(crate) spare: TextEdit,
+    pub(crate) spare_date: DateFieldState,
 }
 
 fn today(ctx: &Ctx) -> String {
@@ -443,48 +454,4 @@ impl Surface for TemplatesState {
 /// "Brief · 3 tasks" on a row.
 pub fn row_size(t: &Template) -> String {
     template_size(t)
-}
-
-/// The place: the editor when a template is open, else the list.
-pub fn templates_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `templates_view.rs` `impl Render for TemplatesView`, and
-    // `tasks_templates.rs` `body`).
-    rune::text("templates")
-}
-
-/// A section ("Projects", "Tasks") with its count and rows.
-pub fn templates_section_view<S: TasksHost>(_t: &TasksUi, _label: &str, _list: &[&Template]) -> El {
-    // TODO(rune-port): draw (old `templates_view.rs` `fn section`).
-    rune::text("templates section")
-}
-
-/// One row: name, size, Shared, Use…, ⋯ and its menu.
-pub fn template_row_view<S: TasksHost>(_t: &TasksUi, _template: &Template) -> El {
-    // TODO(rune-port): draw (old `templates_view.rs` `fn row`).
-    rune::text("template row")
-}
-
-/// "Share “X”?" under a row.
-pub fn share_confirm_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `templates_view.rs` `fn share_confirm`).
-    rune::text("share confirm")
-}
-
-/// The editor.
-pub fn template_editor_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `template_editor.rs` `impl Render for TemplateEditor`).
-    rune::text("template editor")
-}
-
-/// The editor's sections and tasks.
-pub fn template_body_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `template_editor.rs` `fn body_view`).
-    rune::text("template body")
-}
-
-/// The open template dialog (Save as template, Duplicate / New project, New task from).
-pub fn template_dialog_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `template_dialogs.rs` `impl Render` for `SaveTemplateDialog`,
-    // `ProjectCopyDialog`, `TaskFromTemplateDialog`).
-    rune::text("template dialog")
 }

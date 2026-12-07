@@ -9,17 +9,21 @@
 //! Both arrive through `UiRequest::OpenCapture { place, queue }`: `queue` (only Focus asks for it)
 //! opens Focus's capture, else Quick add. Parsing the words (dates, a repeat) is NT-28.
 
+pub mod field;
+pub mod menu_of;
 pub mod pills;
 pub mod quick_add;
+mod quick_add_view;
+mod view;
 
 use moduo_tasks_core::capture_parser::{parse_capture, CaptureParseOptions};
 use moduo_tasks_core::change::TaskChange;
-use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::primitives::MenuState;
+use moduo_ui::rune::TextEdit;
 
 use crate::edit::TaskEdit;
-use crate::host::TasksHost;
 use crate::intent::TasksIntent;
-use crate::ui::{Ctx, Out, Surface, TasksUi};
+use crate::ui::{Ctx, Out, Surface};
 
 pub use quick_add::QuickAdd;
 
@@ -103,6 +107,22 @@ pub struct CaptureState {
     pub quick: Option<QuickAdd>,
     /// Focus's capture, open.
     pub dialog: Option<CaptureDialog>,
+    /// Quick add's menus, open or not (kept here: a lens can't land inside the `Option`).
+    pub menus: QuickMenus,
+    /// What a field's lens lands on once its dialog has closed.
+    pub scratch: TextEdit,
+}
+
+/// Quick add's menus: the type and destination in its header, and the pills.
+#[derive(Clone, Default)]
+pub struct QuickMenus {
+    pub kind: MenuState,
+    pub destination: MenuState,
+    pub assign: MenuState,
+    pub due: MenuState,
+    pub tags: MenuState,
+    pub priority: MenuState,
+    pub more: MenuState,
 }
 
 impl CaptureState {
@@ -134,6 +154,7 @@ impl CaptureState {
     pub fn close(&mut self) {
         self.quick = None;
         self.dialog = None;
+        self.menus = QuickMenus::default();
     }
 
     // ── Quick add ──
@@ -197,35 +218,7 @@ impl Surface for CaptureState {
     }
 }
 
-// ── drawing (stubs) ──
+// ── drawing ──
 
-/// Whichever capture is open, on the modal layer (nothing when none is).
-pub fn capture_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `capture.rs`, `quick_add.rs`: the dialogs the app opened with `open_dialog`).
-    rune::text("capture")
-}
-
-/// Quick add: header (`pills::type_menu`, `pills::destination_menu`), title, word pills,
-/// description, subtasks, the pills row, and the footer's Create more ⌘⏎ · Create ⏎.
-pub fn quick_add_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `quick_add.rs` `impl Render for QuickAdd`, `header`, `pills`, `word_pills`, `subtask_rows`, `footer`).
-    rune::text("quick add")
-}
-
-/// Focus's capture: the field and the "Add to Focus" toggle (`capture_bar`).
-pub fn capture_dialog_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `capture.rs` `impl Render for CaptureDialog`, `capture_bar`).
-    rune::text("capture field")
-}
-
-/// A recognised part, with its remove button (`capture-pill-<i>`, `capture-pill-<i>-remove`).
-pub fn pill_view<S: TasksHost>(_i: usize, words: &str) -> El {
-    // TODO(rune-port): draw (old `capture.rs` `fn pill`).
-    rune::text(words.to_string())
-}
-
-/// "Add 3 tasks" · "Keep as one" for a pasted list.
-pub fn paste_offer_view<S: TasksHost>(count: usize) -> El {
-    // TODO(rune-port): draw (old `capture.rs` `fn paste_offer`).
-    rune::text(paste_label(count))
-}
+pub use quick_add_view::quick_add_view;
+pub use view::{capture_dialog_view, capture_view, paste_offer_view, pill_view};

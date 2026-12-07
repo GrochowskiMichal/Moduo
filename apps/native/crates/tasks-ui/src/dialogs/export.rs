@@ -12,11 +12,16 @@ use moduo_contracts::model::Task;
 use moduo_tasks_core::list_export::{csv_file_name, tasks_as_csv, ListExportContext};
 use moduo_tasks_core::views::view_id_of;
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::{
+    DropdownMenu, IconButton, IconButtonSize, MenuModel, MenuState, Overlays,
+};
+use moduo_ui::rune::El;
+use moduo_ui::IconName;
 
 use crate::choices::{Choice, Choices};
 use crate::host::TasksHost;
 use crate::intent::{ExportIntent, TasksIntent};
+use crate::rail::menu_model::menu_model;
 use crate::ui::{views_of, Ctx, Out, Surface, TasksUi, UiRequest};
 
 /// The export menu's state: what it is titled and whether it offers a Time report.
@@ -26,6 +31,8 @@ pub struct ExportState {
     pub title: String,
     /// The project whose Time report the menu offers, when the place is one.
     pub time_report: Option<String>,
+    /// The ⋯ menu's open state.
+    pub menu: MenuState,
 }
 
 impl Surface for ExportState {
@@ -131,8 +138,29 @@ pub fn export_choices(t: &TasksUi) -> Choices {
     Choices::new(items)
 }
 
-/// The ⋯ button and its dropdown ([`export_choices`]).
-pub fn export_menu_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `export_menu.rs` `Render for ViewExportMenu`).
-    rune::text("⋯")
+/// The export menu's open state, found again in handlers.
+pub fn export_menu<S: TasksHost>(s: &mut S) -> &mut MenuState {
+    &mut s.tasks().dialogs.export.menu
+}
+
+/// The ⋯ button (`view-export-btn`, "More view options") and its dropdown (`view-export`,
+/// [`export_choices`]); returns the trigger, the open menu goes into `ov`.
+pub fn export_menu_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    let trigger = IconButton::new(IconName::Ellipsis, "More view options")
+        .key("view-export-btn")
+        .size(IconButtonSize::Sm)
+        .build();
+    let model = if t.dialogs.export.menu.is_open() {
+        menu_model::<S>(&export_choices(t))
+    } else {
+        MenuModel::default()
+    };
+    DropdownMenu::new(
+        "view-export",
+        trigger,
+        model,
+        &t.dialogs.export.menu,
+        export_menu::<S>,
+    )
+    .build(ov)
 }

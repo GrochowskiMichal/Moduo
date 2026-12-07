@@ -2,8 +2,14 @@
 //! the List's rows (NT-58). A right press on a row records it (`open_row_menu`); the menu acts on
 //! that row, never the cursor's. Without edit rights the write items are disabled.
 
-use moduo_ui::rune::{self, El};
+use std::marker::PhantomData;
 
+use moduo_tokens::Token;
+use moduo_ui::primitives::{ContextMenu, MenuModel, MenuState, Overlays};
+use moduo_ui::rune::{self, El, PointerPress, TextEdit};
+use moduo_ui::{sp, theme};
+
+use super::draw::{menu_model, EditField};
 use super::{ListState, Picker};
 use crate::choices::{Choice, Choices};
 use crate::edit::TaskEdit;
@@ -177,14 +183,63 @@ impl ListState {
     }
 }
 
-/// Draws the row menu over the List's rows (`ContextMenu`, opened by a right press on a row).
-pub fn row_menu_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `row_menu.rs` `list_menu`, `row_menu`).
-    rune::text("row menu")
+fn row_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
+    &mut s.tasks().list.menus.row
 }
 
-/// Draws a row while its title is edited: the glyph and the field in the title's place.
-pub fn task_row_editing_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `row_menu.rs` `task_row_editing`).
-    rune::text("editing")
+/// Draws the row menu over the List's rows (`ContextMenu` `task-row`, `w-48`): a right press on a
+/// row (found from the boxes measured now) records it and opens the menu at the pointer; a press
+/// between rows opens nothing. Returns `area` wrapped.
+pub fn row_menu_view<S: TasksHost>(t: &TasksUi, area: El, ov: &mut Overlays) -> El {
+    let l = &t.list;
+    let model = match l.row_menu(&t.ctx).filter(|_| l.menus.row.is_open()) {
+        Some(c) => menu_model::<S>(&c, |t| t.list.close_row_menu()),
+        None => MenuModel::new(Vec::new()),
+    };
+    ContextMenu::new("task-row", area, model, &l.menus.row, row_lens::<S>)
+        .fill()
+        .open_if(|s: &mut S, p: PointerPress| {
+            let l = &mut s.tasks().list;
+            match l.row_under(p.x, p.y) {
+                Some(id) => {
+                    l.open_row_menu(&id);
+                    true
+                }
+                None => false,
+            }
+        })
+        .build(ov)
+}
+
+fn title_edit(t: &mut TasksUi) -> &mut TextEdit {
+    let l = &mut t.list;
+    match &mut l.editing {
+        Some((_, e)) => e,
+        None => &mut l.scratch,
+    }
+}
+
+/// Draws a row while its title is edited (`task-{id}-editing`, `min-h` the row's height): the
+/// field in the title's place. Enter keeps it and the List takes focus back, Esc puts the title
+/// back, focus leaving keeps it.
+pub fn task_row_editing_view<S: TasksHost>(id: &str, edit: &TextEdit) -> El {
+    let field = EditField::<S> {
+        key: super::TITLE_EDIT_KEY,
+        access: title_edit,
+        placeholder: "",
+        submit: |t| t.list.finish_edit(true, true, &t.ctx, &mut t.out),
+        cancel: |t| t.list.finish_edit(false, true, &t.ctx, &mut t.out),
+        change: None,
+        blur: Some(|t| t.list.finish_edit(true, false, &t.ctx, &mut t.out)),
+        _s: PhantomData,
+    }
+    .build(edit, Token::TextSm)
+    .label("Task title");
+    rune::row()
+        .key(format!("task-{id}-editing"))
+        .w_full()
+        .items_center()
+        .min_h(theme::px(Token::RowH))
+        .px(sp(2.))
+        .child(field)
 }

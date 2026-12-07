@@ -13,10 +13,15 @@
 
 use moduo_tasks_core::views::view_id_of;
 use moduo_tasks_store::store::Snapshot;
+use moduo_ui::primitives::{
+    Button, ButtonSize, ButtonVariant, IconButton, IconButtonSize, Overlays, ToolbarSeparator,
+};
 use moduo_ui::rune::{self, El};
+use moduo_ui::text::{font, Family};
+use moduo_ui::{sp, theme, IconName, Token};
 
-use crate::host::TasksHost;
-use crate::keys::TaskKey;
+use crate::host::{on, on_key, TasksHost};
+use crate::keys::{TaskKey, PAGE_SCOPES};
 use crate::ui::{views_of, Ctx, Out, Surface, TasksUi, UiRequest};
 
 /// The page's state (the old `TaskFullPage` entity and the app's `Opener` page fields).
@@ -151,8 +156,73 @@ impl Surface for PageState {
 }
 
 /// Draws the page: the header (back, position, ↑ ↓, hairline, `detail::page_actions_view`) over
-/// `detail::panel_view(t, true)`.
-pub fn full_page_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `full_page.rs` `Render for TaskFullPage`).
-    rune::text("full_page")
+/// `detail::panel_view(t, true)` (old `full_page.rs` `Render for TaskFullPage`). Its keys are
+/// the page's own scope (`keys::PAGE_SCOPES`).
+pub fn full_page_view<S: TasksHost>(t: &TasksUi, o: &mut Overlays) -> El {
+    let p = &t.page;
+    let back = rune::row().ml(-sp(2.)).min_w(0.0).shrink().child(
+        Button::new(p.back_label.clone())
+            .key("task-page-back")
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .leading(IconName::ArrowLeft)
+            .on_press(on::<S>(|t| t.page.back(&mut t.out)))
+            .build(),
+    );
+    let position = p.position_label().map(|words| {
+        rune::text(words.clone())
+            .key("task-page-position")
+            .label(words)
+            .font(font(Family::Sans, Token::TextXs, Token::FontWeightRegular).features("'tnum' 1"))
+            .color(theme::c(Token::MutedForeground))
+    });
+    let step = |key: &str, icon: IconName, label: &str, by: isize| {
+        IconButton::new(icon, label)
+            .key(key)
+            .size(IconButtonSize::Sm)
+            .disabled(p.neighbour(by).is_none())
+            .on_press(on::<S>(move |t| t.page.step(by, &mut t.out)))
+            .build()
+    };
+    let header = rune::row()
+        .key("task-page-header")
+        .items_center()
+        .gap(sp(1.))
+        .min_h(theme::px(Token::CtrlH))
+        .child(back)
+        .child(rune::el().grow(1.0))
+        .children(position)
+        .child(step(
+            "task-page-prev",
+            IconName::ChevronUp,
+            "Previous task",
+            -1,
+        ))
+        .child(step(
+            "task-page-next",
+            IconName::ChevronDown,
+            "Next task",
+            1,
+        ))
+        .child(ToolbarSeparator::new("task-page-rule").build())
+        .child(crate::detail::page_actions_view::<S>(t, o));
+    rune::col()
+        .key("task-full-page")
+        .label("Task")
+        .focusable(true)
+        .on_key(on_key::<S>(PAGE_SCOPES))
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .gap(sp(2.))
+        .px(sp(4.))
+        .pt(sp(2.))
+        .child(header)
+        .child(
+            rune::col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(crate::detail::panel_view::<S>(t, true, o)),
+        )
 }

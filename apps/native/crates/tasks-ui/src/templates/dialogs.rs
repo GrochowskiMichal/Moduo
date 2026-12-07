@@ -10,6 +10,7 @@
 use moduo_contracts::model::Bucket;
 use moduo_contracts::vocab::TemplateKind;
 use moduo_tasks_store::templates::{copy_name, template_size, Template};
+use moduo_ui::primitives::DateFieldState;
 use moduo_ui::rune::TextEdit;
 
 use crate::intent::TemplateIntent;
@@ -134,6 +135,13 @@ pub struct ProjectCopyDialog {
     pub name: TextEdit,
     /// The start day (`YYYY-MM-DD`), None for "No dates".
     pub start: Option<String>,
+    /// The "Starts on" field's own state (the drawing's `DateField`).
+    pub start_field: DateFieldState,
+}
+
+/// A date field holding a day key.
+fn day_field(day: Option<&str>) -> DateFieldState {
+    DateFieldState::new(day.and_then(|d| d.parse().ok()))
 }
 
 impl ProjectCopyDialog {
@@ -155,6 +163,7 @@ impl ProjectCopyDialog {
             keep_people: true,
             name: TextEdit::new(copy_name(project_name)),
             start: Some(today.to_string()),
+            start_field: day_field(Some(today)),
         }
     }
 
@@ -170,6 +179,7 @@ impl ProjectCopyDialog {
             keep_people: true,
             name: TextEdit::new(""),
             start: Some(today.to_string()),
+            start_field: day_field(Some(today)),
         };
         d.set_templates(templates);
         if let Some(p) = picked {
@@ -295,6 +305,8 @@ pub struct TaskFromTemplateDialog {
     pub title: TextEdit,
     /// The day (`YYYY-MM-DD`), when the template has dates.
     pub date: Option<String>,
+    /// The date field's own state (the drawing's `DateField`).
+    pub date_field: DateFieldState,
 }
 
 impl TaskFromTemplateDialog {
@@ -319,6 +331,7 @@ impl TaskFromTemplateDialog {
                 .map(|p| (p.id.clone(), p.name.clone()))
                 .collect(),
             title: TextEdit::new(first),
+            date_field: day_field(date.as_deref()),
             date,
             template,
         }

@@ -17,6 +17,7 @@ use std::collections::HashSet;
 use moduo_contracts::vocab::{TaskStatusCategory, TemplateKind};
 use moduo_tasks_core::repeat_history::TaskCycle;
 use moduo_tasks_core::statuses::StatusTarget;
+use moduo_ui::primitives::MenuState;
 use moduo_ui::rune::TextEdit;
 
 use crate::edit::TaskEdit;
@@ -28,6 +29,11 @@ pub mod agent_session;
 pub mod attachments;
 pub mod bulk;
 pub mod description;
+mod draw_body;
+mod draw_extras;
+mod draw_feed;
+pub(crate) mod draw_menu;
+mod draw_props;
 pub mod feed;
 pub mod header;
 pub mod props;
@@ -38,6 +44,10 @@ pub mod subtasks;
 mod views;
 
 pub use attachments::Attachment;
+pub use draw_body::*;
+pub use draw_extras::*;
+pub use draw_feed::*;
+pub use draw_props::*;
 pub use feed::{FeedData, Reaction};
 pub use props::{DetailMenu, OPTIONAL_PROPERTIES};
 pub use relations::RelationsState;
@@ -103,6 +113,12 @@ pub struct DetailState {
     /// The quiet "Add property" line's measured width (0 unmeasured, infinite once "+N" is
     /// pressed): the drawing sets it, `quiet_shown` reads it.
     pub add_line_w: f32,
+    /// The pane's one open menu (a value's, a crumb's, a subtask's, a comment's, ⋯) and which
+    /// it is: the drawing opens at most one at a time.
+    pub menu: MenuState,
+    pub open_menu: Option<DetailMenu>,
+    /// A draft no field shows: where an edit lands that arrives after its field closed.
+    pub(crate) spare_edit: TextEdit,
 }
 
 impl DetailState {
@@ -157,6 +173,8 @@ impl DetailState {
         self.subtask_adding = false;
         self.repeat = None;
         self.relations = RelationsState::default();
+        self.menu.close();
+        self.open_menu = None;
         if let Some(id) = self.task_id.clone() {
             self.seen_counts = Self::counts(&id, ctx);
             self.relations.task_id = id.clone();

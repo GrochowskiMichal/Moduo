@@ -12,13 +12,20 @@
 //!     under the pointer), then the list's own.
 
 use moduo_contracts::model::Task;
+use moduo_tasks_core::drops::NEST_INDENT_PX;
 use moduo_tasks_core::drops::{
     plan_list_drop, resolve_list_hover, write_from_plan, HoverInput, LineEdge, ListDropHover,
     ListPointerTarget, PlanInput, Point, RailDropAction, RailDropTarget, Rect, RowRect,
 };
 use moduo_tasks_core::order::drag_order_for;
-use moduo_ui::rune::{self, El};
+use moduo_tokens::Token;
+use moduo_ui::primitives::{
+    drag_overlay_surface, insertion_line, nest_preview, sorted_note, InsertionEdge, Overlays,
+};
+use moduo_ui::rune::{self, El, Tx};
+use moduo_ui::sp;
 
+use super::draw::{lo_tx, xs};
 use super::{ListState, LIST_KEY};
 use crate::host::TasksHost;
 use crate::layout::Item;
@@ -64,6 +71,11 @@ impl ListState {
     /// The boxes recorded, by key.
     pub fn rect(&self, key: &str) -> Option<Rect> {
         self.rects.get(key).copied()
+    }
+
+    /// The task row under a window point, from the boxes measured now (the row menu's gate).
+    pub fn row_under(&self, x: f32, y: f32) -> Option<String> {
+        self.row_at(x, y).map(|(id, _)| id)
     }
 
     /// The drag in progress, if any.
@@ -352,8 +364,89 @@ impl ListState {
     }
 }
 
-/// Draws the dragged row's card beside the pointer (`DragOverlaySurface`).
-pub fn drag_overlay_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_drag.rs` `drag_overlay`, `drag_decor`).
-    rune::text("drag")
+/// Records `key`'s box as layout places it (`record_rect`), without running the view again: the
+/// boxes feed the drag's and the row menu's hit tests, never the drawing.
+pub fn measured<S: TasksHost>(el: El, key: String) -> El {
+    el.on_layout_tx(move |s: &mut S, r: [f32; 4], tx: &mut Tx| {
+        s.tasks().list.record_rect(
+            &key,
+            Rect {
+                left: r[0],
+                top: r[1],
+                width: r[2],
+                height: r[3],
+            },
+        );
+        tx.live_only();
+    })
+}
+
+/// A row's drag: a left press may start one, each move resolves the hover from the pointer and
+/// the boxes now, the release drops (Esc cancels). The rail's rows are the app's: none here.
+pub fn row_drag<S: TasksHost>(el: El, id: String) -> El {
+    el.on_drag(move |s: &mut S, d: &mut rune::Drag, tx: &mut Tx| {
+        let [x, y] = d.window_point();
+        let id = id.clone();
+        match d.phase {
+            rune::Phase::Down => {
+                lo_tx::<S>(move |t| t.list.press_row(&id, x, y, &t.ctx, &mut t.out))(s, tx)
+            }
+            rune::Phase::Move => lo_tx::<S>(move |t| {
+                t.list.drag_move(x, y, true, None, &t.ctx);
+            })(s, tx),
+            rune::Phase::Up if d.cancelled() => lo_tx::<S>(|t| {
+                t.list.cancel_drag();
+            })(s, tx),
+            rune::Phase::Up => {
+                lo_tx::<S>(move |t| t.list.drag_up(x, y, None, &t.ctx, &mut t.out))(s, tx)
+            }
+        }
+    })
+}
+
+/// What a hover mark draws (`drag_decor`): the insertion line, the sorted note, or the nest
+/// preview, a child of its row.
+pub fn drag_mark_el(mark: &DragMark) -> El {
+    let edge = |e: &LineEdge| match e {
+        LineEdge::Top => InsertionEdge::Top,
+        LineEdge::Bottom => InsertionEdge::Bottom,
+    };
+    match mark {
+        DragMark::Line { edge: e, indent } => insertion_line(
+            "drag-line",
+            edge(e),
+            if *indent { NEST_INDENT_PX } else { 0.0 },
+        ),
+        DragMark::Sorted { edge: e, text } => sorted_note("drag-sorted-note", edge(e), text),
+        DragMark::Nest { title } => nest_preview("drag-nest", NEST_INDENT_PX, title, None),
+    }
+}
+
+/// The hover's mark with its row's id.
+pub fn drag_mark_view(t: &TasksUi) -> Option<(String, El)> {
+    let (id, mark) = t.list.drag_mark()?;
+    let el = drag_mark_el(&mark);
+    Some((id, el))
+}
+
+/// Draws the dragged row's card beside the pointer (`DragOverlaySurface`), into `ov`.
+pub fn drag_overlay_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let Some(d) = t.list.dragging() else {
+        return;
+    };
+    if t.list.rect(LIST_KEY).is_none() {
+        return;
+    }
+    let title = t.list.drag_title().unwrap_or_default();
+    ov.push(
+        rune::el()
+            .key("drag-overlay-at")
+            .absolute(d.x + sp(3.), d.y + sp(3.))
+            .a11y_hidden()
+            .child(drag_overlay_surface(
+                "drag-overlay",
+                1,
+                xs(title, Token::Foreground),
+            )),
+    );
 }

@@ -7,8 +7,11 @@
 
 use moduo_contracts::model::Task;
 use moduo_tasks_core::is_drifted;
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::{ButtonVariant, Overlays};
+use moduo_ui::rune;
+use moduo_ui::space::sp;
 
+use super::draw;
 use crate::host::TasksHost;
 use crate::intent::{TasksIntent, TriageIntent};
 use crate::ui::{Ctx, Out, Surface, TasksUi};
@@ -115,8 +118,119 @@ pub fn triage_when(t: &Task, clock: &Clock) -> String {
         .unwrap_or_default()
 }
 
-/// The drift triage dialog.
-pub fn triage_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `drift_triage.rs` `Render for DriftTriage`).
-    rune::text("triage")
+/// The drift triage dialog (`drift-triage`): the title, the soft hint, "Apply to all" with its
+/// four answers, each drifted task with its own, and Done.
+pub fn triage_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let tr = &t.dialogs.triage;
+    if !tr.is_open() {
+        return;
+    }
+    let can_edit = t.ctx.can_edit;
+    let send = |key: String, label: &str, intent: TriageIntent| {
+        draw::button::<S>(key, label, ButtonVariant::Default, move |t| {
+            t.dialogs.triage.send(intent.clone(), &t.ctx, &mut t.out)
+        })
+        .build()
+    };
+    let mut body = rune::col().gap(sp(2.));
+    if tr.tasks.is_empty() {
+        body = body.child(draw::line(tr.empty_line(), true));
+    } else if can_edit {
+        let all = tr.all();
+        body = body.child(
+            rune::row()
+                .flex_wrap()
+                .items_center()
+                .gap(sp(2.))
+                .child(draw::line("Apply to all", true))
+                .child(send(
+                    "triage-all-tomorrow".into(),
+                    "To tomorrow",
+                    TriageIntent::Reschedule {
+                        ids: all.clone(),
+                        days: 1,
+                    },
+                ))
+                .child(send(
+                    "triage-all-week".into(),
+                    "To next week",
+                    TriageIntent::Reschedule {
+                        ids: all.clone(),
+                        days: 7,
+                    },
+                ))
+                .child(send(
+                    "triage-all-archive".into(),
+                    "Archive",
+                    TriageIntent::Archive { ids: all.clone() },
+                ))
+                .child(send(
+                    "triage-all-ignore".into(),
+                    "Ignore",
+                    TriageIntent::Ignore { ids: all },
+                )),
+        );
+    }
+    for task in &tr.tasks {
+        let title = triage_title(task);
+        let id = &task.id;
+        let mut row = rune::row()
+            .key(format!("triage-{id}"))
+            .label(title.clone())
+            .items_center()
+            .gap(sp(2.))
+            .child(
+                rune::col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(draw::line(title, false).truncate())
+                    .child(draw::line(triage_when(task, &t.ctx.clock), true)),
+            );
+        if can_edit {
+            let one = vec![id.clone()];
+            row = row
+                .child(send(
+                    format!("triage-{id}-tomorrow"),
+                    "Reschedule to tomorrow",
+                    TriageIntent::Reschedule {
+                        ids: one.clone(),
+                        days: 1,
+                    },
+                ))
+                .child(send(
+                    format!("triage-{id}-week"),
+                    "Reschedule to next week",
+                    TriageIntent::Reschedule {
+                        ids: one.clone(),
+                        days: 7,
+                    },
+                ))
+                .child(send(
+                    format!("triage-{id}-archive"),
+                    "Archive",
+                    TriageIntent::Archive { ids: one.clone() },
+                ))
+                .child(send(
+                    format!("triage-{id}-ignore"),
+                    "Ignore (clear time)",
+                    TriageIntent::Ignore { ids: one },
+                ));
+        }
+        body = body.child(row);
+    }
+    let title = tr.title();
+    let content = rune::col()
+        .gap(sp(3.))
+        .child(draw::title("triage-title", &title))
+        .child(draw::line(tr.hint(), true))
+        .child(body)
+        .child(rune::row().child(send("triage-done".into(), "Done", TriageIntent::Close)));
+    draw::dialog::<S>(
+        "drift-triage",
+        &title,
+        content,
+        |t| t.dialogs.triage.close(),
+        true,
+        ov,
+    );
 }

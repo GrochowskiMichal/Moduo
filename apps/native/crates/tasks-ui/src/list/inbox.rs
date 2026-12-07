@@ -9,9 +9,15 @@
 
 use moduo_contracts::model::Task;
 use moduo_tasks_core::inbox::{decline_mode, snooze_choices, split_snoozed, DeclineMode};
-use moduo_ui::rune::{self, El, TextEdit};
+use std::marker::PhantomData;
 
-use super::{ListState, DECLINE_NOTE_KEY};
+use moduo_tokens::Token;
+use moduo_ui::primitives::{DropdownMenu, MenuState, Overlays};
+use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::sp;
+
+use super::draw::{filled_shell, menu_model, EditField};
+use super::{ListState, DECLINE_NOTE_KEY, TRIAGE_ANCHOR};
 use crate::choices::{Choice, Choices};
 use crate::host::TasksHost;
 use crate::intent::InboxIntent;
@@ -221,8 +227,60 @@ impl ListState {
     }
 }
 
-/// The open triage menu, or the decline note, at the top of the List.
-pub fn inbox_triage_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_inbox.rs` `inbox_triage`).
-    rune::text("triage")
+fn note_edit(t: &mut TasksUi) -> &mut TextEdit {
+    let l = &mut t.list;
+    match &mut l.decline_note {
+        Some((_, e)) => e,
+        None => &mut l.scratch,
+    }
+}
+
+fn triage_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
+    let l = &mut s.tasks().list;
+    let k = l.triage_key();
+    l.menus.triage.adopt(k)
+}
+
+/// The open triage menu, or the decline note, at the top of the List: the note's field
+/// (`px-2`, "A note (optional)"), else the menu (`inbox-triage-menu`) pushed to `ov` under an
+/// anchor across the top of the List.
+pub fn inbox_triage_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> Option<El> {
+    let l = &t.list;
+    if let Some((_, edit)) = &l.decline_note {
+        let field = EditField::<S> {
+            key: DECLINE_NOTE_KEY,
+            access: note_edit,
+            placeholder: "A note (optional)",
+            submit: |t| t.list.decline_commit(&mut t.out),
+            cancel: |t| {
+                t.list.decline_cancel();
+                t.out.focus(super::LIST_KEY);
+            },
+            change: None,
+            blur: None,
+            _s: PhantomData,
+        }
+        .build(edit, Token::TextSm);
+        return Some(
+            rune::row()
+                .key("inbox-decline-note")
+                .px(sp(2.))
+                .child(filled_shell(DECLINE_NOTE_KEY, field, edit.focused)),
+        );
+    }
+    let key = l.triage_key();
+    let state = l.menus.triage.shown(key.as_deref())?;
+    let choices = l.triage_choices(&t.ctx)?;
+    let model = menu_model::<S>(&choices, |t| t.list.close_triage_menu());
+    // The menu hangs from this strip (the old empty trigger); the primitive's own wrapper is
+    // dropped, the strip carries its anchor key.
+    let _ = DropdownMenu::new(
+        "inbox-triage-menu",
+        rune::el(),
+        model,
+        &state,
+        triage_lens::<S>,
+    )
+    .build(ov);
+    Some(rune::row().key(TRIAGE_ANCHOR).w_full().h(0.0))
 }

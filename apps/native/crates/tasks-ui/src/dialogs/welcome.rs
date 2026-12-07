@@ -8,9 +8,13 @@
 //! web app's recorded frames, not ported here: the words carry each step.
 
 use moduo_contracts::vocab::TasksRole;
+use moduo_ui::primitives::{ButtonVariant, IconButton, IconButtonSize, Overlays};
 use moduo_ui::rune::{self, El};
+use moduo_ui::space::sp;
+use moduo_ui::{style, theme, IconName, Token};
 
-use crate::host::TasksHost;
+use super::draw;
+use crate::host::{on, TasksHost};
 use crate::intent::{TasksIntent, WelcomeIntent};
 use crate::ui::{Out, TasksUi};
 
@@ -210,8 +214,144 @@ impl WelcomeState {
     }
 }
 
-/// The welcome dialog.
-pub fn welcome_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `welcome.rs` `Render for TasksWelcomeDialog`, `body`).
-    rune::text("welcome")
+/// One role card: the role's words, a press answers with it.
+fn role_card<S: TasksHost>(role: TasksRole) -> El {
+    let (label, hint) = role_words(role);
+    style::ring(
+        rune::col()
+            .key(format!("welcome-role-{}", role.as_str()))
+            .role("button")
+            .label(label)
+            .focusable(true)
+            .press_on_return()
+            .px(sp(3.))
+            .py(sp(2.))
+            .radius(theme::px(Token::RadiusMd))
+            .border(1.0, theme::c(Token::Border))
+            .hover_fill(theme::c(Token::StateHover))
+            .on_press(on::<S>(move |t| {
+                t.dialogs.welcome.choose(Some(role), &mut t.out)
+            }))
+            .child(draw::line(label, false))
+            .child(draw::line(hint, true)),
+    )
+}
+
+fn lines(list: impl IntoIterator<Item = (String, bool)>) -> Vec<El> {
+    list.into_iter()
+        .map(|(words, muted)| draw::line(words, muted))
+        .collect()
+}
+
+/// The page the welcome is on.
+fn body<S: TasksHost>(w: &WelcomeState) -> El {
+    let ghost = ButtonVariant::Ghost;
+    let col = rune::col().gap(sp(3.));
+    match w.step {
+        WelcomeStep::Role => {
+            let roles = TasksRole::ALL
+                .iter()
+                .fold(rune::row().flex_wrap().gap(sp(2.)), |r, &role| {
+                    r.child(role_card::<S>(role))
+                });
+            col.children(lines(
+                WelcomeState::role_lines()
+                    .iter()
+                    .map(|(t, m)| ((*t).to_string(), *m)),
+            ))
+            .child(roles)
+            .child(
+                rune::row().child(
+                    draw::button::<S>("welcome-skip", "Skip", ghost, |t| {
+                        t.dialogs.welcome.choose(None, &mut t.out)
+                    })
+                    .build(),
+                ),
+            )
+        }
+        WelcomeStep::Basics => col.children(lines(w.basics_lines())).child(
+            rune::row()
+                .justify_end()
+                .gap(sp(2.))
+                .child(
+                    draw::button::<S>("welcome-explore", "Explore on your own", ghost, |t| {
+                        t.dialogs.welcome.dismiss(&mut t.out)
+                    })
+                    .build(),
+                )
+                .child(
+                    draw::button::<S>("welcome-learn", "Learn more", ButtonVariant::Default, |t| {
+                        t.dialogs.welcome.learn()
+                    })
+                    .build(),
+                ),
+        ),
+        WelcomeStep::Learn(step) => {
+            let title = STEP_TITLES[usize::from(step.clamp(1, 3) - 1)];
+            let progress = w.progress().unwrap_or_default();
+            col.child(draw::line(title, false))
+                .children(
+                    step_lines(step)
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| draw::line(*l, i == 0)),
+                )
+                .child(
+                    rune::row()
+                        .justify_between()
+                        .items_center()
+                        .child(draw::keyed_line("welcome-progress", &progress, true))
+                        .child(
+                            rune::row()
+                                .gap(sp(2.))
+                                .child(
+                                    draw::button::<S>("welcome-back", "Back", ghost, |t| {
+                                        t.dialogs.welcome.back()
+                                    })
+                                    .build(),
+                                )
+                                .child(
+                                    draw::button::<S>(
+                                        "welcome-next",
+                                        w.next_label(),
+                                        ButtonVariant::Default,
+                                        |t| t.dialogs.welcome.next(&mut t.out),
+                                    )
+                                    .build(),
+                                ),
+                        ),
+                )
+        }
+    }
+}
+
+/// The welcome dialog (`tasks-welcome-dialog`, its body `tasks-welcome`): its own ×, then the
+/// role question, the basics or a step. The ×, Esc and a press outside dismiss it.
+pub fn welcome_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let w = &t.dialogs.welcome;
+    if !w.open {
+        return;
+    }
+    let content = rune::col()
+        .key("tasks-welcome")
+        .label("Welcome to Tasks")
+        .gap(sp(3.))
+        .child(
+            rune::row().justify_end().child(
+                IconButton::new(IconName::X, "Close")
+                    .key("welcome-close")
+                    .size(IconButtonSize::Sm)
+                    .on_press(on::<S>(|t| t.dialogs.welcome.dismiss(&mut t.out)))
+                    .build(),
+            ),
+        )
+        .child(body::<S>(w));
+    draw::dialog::<S>(
+        "tasks-welcome-dialog",
+        "Welcome to Tasks",
+        content,
+        |t| t.dialogs.welcome.dismiss(&mut t.out),
+        false,
+        ov,
+    );
 }

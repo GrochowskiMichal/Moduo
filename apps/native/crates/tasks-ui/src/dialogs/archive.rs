@@ -9,9 +9,12 @@
 //!     Inbox, and needs one picked before it can run.
 
 use moduo_tasks_core::sidebar::{project_delete_summary, project_open_work, ProjectDeleteSummary};
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::{AlertDialog, Button, ButtonVariant, Overlays};
+use moduo_ui::rune;
+use moduo_ui::space::sp;
 
-use crate::host::TasksHost;
+use super::draw;
+use crate::host::{on, TasksHost};
 use crate::intent::{ArchiveAnswer, RailIntent, TasksIntent};
 use crate::ui::{Ctx, Out, Surface, TasksUi};
 
@@ -281,14 +284,119 @@ impl Surface for DeleteState {
     }
 }
 
-/// The archive confirm.
-pub fn archive_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `project_confirms.rs` `Render for ArchiveDialog`).
-    rune::text("archive")
+/// The archive confirm (`project-archive`): the count line, the hint, and Won't do · Move… ·
+/// Keep; after Move…, the projects to move them to and "Move and archive".
+pub fn archive_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let a = &t.dialogs.archive;
+    if !a.is_open() {
+        return;
+    }
+    let title = a.title();
+    let mut body = rune::col()
+        .gap(sp(3.))
+        .child(draw::title("project-archive-title", &title))
+        .child(draw::keyed_line(
+            "project-archive-count",
+            &a.count_line(),
+            true,
+        ))
+        .child(draw::line(a.hint(), true));
+    if a.moving {
+        let mut list = rune::col()
+            .gap(sp(1.))
+            .child(draw::line("Move them to…", true));
+        for (id, name) in &a.others {
+            let pick = id.clone();
+            list = list.child(
+                Button::new(name.clone())
+                    .key(format!("project-archive-to-{id}"))
+                    .variant(ButtonVariant::Ghost)
+                    .pressed(a.target.as_deref() == Some(id.as_str()))
+                    .on_press(on::<S>(move |t| t.dialogs.archive.pick_target(&pick)))
+                    .build(),
+            );
+        }
+        body = body.child(list);
+    }
+    let answer = |key: &str, label: &str, variant: ButtonVariant, answer: ArchiveAnswer| {
+        draw::button::<S>(key, label, variant, move |t| {
+            t.dialogs.archive.answer(answer.clone(), &mut t.out)
+        })
+        .build()
+    };
+    let mut footer = rune::row()
+        .justify_end()
+        .items_center()
+        .gap(sp(2.))
+        .child(answer(
+            "project-archive-cancel",
+            "Cancel",
+            ButtonVariant::Ghost,
+            ArchiveAnswer::Cancel,
+        ));
+    if a.moving {
+        footer = footer.child(
+            draw::button::<S>(
+                "project-archive-move-confirm",
+                "Move and archive",
+                ButtonVariant::Default,
+                |t| t.dialogs.archive.confirm_move(&mut t.out),
+            )
+            .disabled(a.target.is_none())
+            .build(),
+        );
+    } else {
+        footer = footer
+            .child(answer(
+                "project-archive-wont-do",
+                "Won’t do",
+                ButtonVariant::Secondary,
+                ArchiveAnswer::WontDo,
+            ))
+            .child(
+                draw::button::<S>(
+                    "project-archive-move",
+                    "Move…",
+                    ButtonVariant::Secondary,
+                    |t| t.dialogs.archive.start_move(),
+                )
+                .disabled(!a.can_move())
+                .build(),
+            )
+            .child(answer(
+                "project-archive-keep",
+                "Keep",
+                ButtonVariant::Default,
+                ArchiveAnswer::Keep,
+            ));
+    }
+    draw::dialog::<S>(
+        "project-archive",
+        &title,
+        body.child(footer),
+        |t| t.dialogs.archive.answer(ArchiveAnswer::Cancel, &mut t.out),
+        true,
+        ov,
+    );
 }
 
-/// The delete confirm (an alert dialog, destructive action "Delete project").
-pub fn delete_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `tasks_confirms.rs` `confirm_delete`'s `AlertDialog`).
-    rune::text("delete project")
+/// The delete confirm (`project-delete`): an alert dialog whose destructive action is "Delete
+/// project"; Cancel and Esc write nothing.
+pub fn delete_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let d = &t.dialogs.delete;
+    let Some(id) = d.project_id.clone() else {
+        return;
+    };
+    // The alert closes (Cancel's path) before its action runs: the action names the project.
+    AlertDialog::<S>::new("project-delete")
+        .title(d.title.clone())
+        .description(d.said.clone())
+        .action("Delete project")
+        .destructive()
+        .on_close(on::<S>(|t| t.dialogs.delete.cancel()))
+        .on_action(on::<S>(move |t| {
+            t.dialogs.delete.project_id = Some(id.clone());
+            t.dialogs.delete.confirm(&mut t.out);
+        }))
+        .build(ov);
 }

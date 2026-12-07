@@ -19,12 +19,18 @@ use moduo_tasks_core::views::{
     free_view_name, same_prefs, sidebar_views, view_id_of, view_payload, view_place, view_prefs_of,
     view_selection, TaskView,
 };
-use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, MenuState, NavRow, Overlays};
+use moduo_ui::rune::{self, El, Key, KeyEvent, TextEdit, Tx};
+use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
+use moduo_ui::{theme, Token};
 use serde_json::Value;
 
 use crate::choices::{Choice, Choices};
-use crate::host::TasksHost;
+use crate::host::{on, TasksHost};
 use crate::intent::{TasksIntent, ViewIntent};
+use crate::rail::draw::{claims, focus_on_mount, row_menus};
+use crate::rail::menu_model::menu_model;
 use crate::ui::{views_of, Ctx, Out, Surface, TasksUi, UiRequest};
 
 /// The name field being typed in.
@@ -349,14 +355,152 @@ pub fn view_menu(row: &ViewRow) -> Choices {
     ])
 }
 
-/// The rail's view rows (`NavRow`s with no glyph, so names line up with the projects').
-pub fn view_rows_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `saved_views.rs` `rail_rows`).
-    rune::text("view rows")
+/// The rail's view rows (`NavRow`s with no glyph, so names line up with the projects'): a press
+/// opens the view; yours carry the ⋯ and right-press menu ([`view_menu`]) and rename in place.
+pub fn view_rows_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    let closed = MenuState::default();
+    let mut col = rune::col().key("views-rows").w_full().gap(sp(0.25));
+    for row in t.views.rows(&t.ctx) {
+        if let Some(Naming::Rename(id, edit)) = &t.views.naming {
+            if *id == row.id {
+                col = col.child(name_row::<S>(&format!("view-{id}-name"), edit, ""));
+                continue;
+            }
+        }
+        let key = format!("view-{}", row.id);
+        let selection = row.selection.clone();
+        let mut nav = NavRow::<S>::new(key.clone(), row.name.clone())
+            .icon(rune::el())
+            .current(row.current)
+            .on_select(on::<S>(move |t| {
+                t.views.open(&selection, &t.ctx, &mut t.out)
+            }));
+        if row.mine {
+            let (more, context) = row_menus(&t.rail, &key, &closed);
+            nav = nav.menu(
+                menu_model::<S>(&view_menu(&row)),
+                (more, more_lens::<S>),
+                (context, context_lens::<S>),
+            );
+        }
+        let el = rune::col().w_full().child(nav.build(ov));
+        col = col.child(if row.mine { claims::<S>(el, key) } else { el });
+    }
+    col
+}
+
+fn more_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
+    &mut s.tasks().rail.more
+}
+
+fn context_lens<S: TasksHost>(s: &mut S) -> &mut MenuState {
+    &mut s.tasks().rail.context
+}
+
+/// Where the name field writes: the draft, else the rail's spare (a key after it closed).
+fn naming_edit(t: &mut TasksUi) -> &mut TextEdit {
+    match t.views.naming.as_mut() {
+        Some(Naming::New(e) | Naming::Rename(_, e)) => e,
+        None => &mut t.rail.spare,
+    }
+}
+
+/// The name field on a rail row's height and type, ringed while edited: Enter or leaving it
+/// commits, Esc cancels.
+fn name_row<S: TasksHost>(key: &str, edit: &TextEdit, placeholder: &str) -> El {
+    let fg = theme::c(Token::Foreground);
+    let commit = |t: &mut TasksUi| {
+        let filters = t.list.filters_json();
+        t.views.commit_naming(&filters, &t.ctx, &mut t.out);
+    };
+    // Leaving the field commits only a changed draft (`TextField`'s blur), else it stays open.
+    let blur = on::<S>(move |t| {
+        let changed = match &t.views.naming {
+            Some(Naming::New(e)) => !e.text.trim().is_empty(),
+            Some(Naming::Rename(id, e)) => t
+                .views
+                .views
+                .iter()
+                .any(|v| &v.id == id && v.name != e.text.trim()),
+            None => false,
+        };
+        if changed {
+            commit(t);
+        }
+    });
+    let (submit, esc) = (on::<S>(commit), on::<S>(|t| t.views.cancel_naming()));
+    let mut input = rune::text_input(
+        edit,
+        text::font(Family::Display, Token::TextBase, Token::FontWeightMedium),
+    )
+    .key(key.to_string())
+    .single_line()
+    .grow(1.0)
+    .min_w(0.0)
+    .color(fg)
+    .caret(fg, theme::c(Token::TextSelection))
+    .on_edit(rune::edit_access(|s: &mut S| naming_edit(s.tasks())))
+    .on_submit(move |s: &mut S, _: &mut Tx| submit(s))
+    .on_input_key(move |s: &mut S, ev: &KeyEvent, _: &mut Tx| {
+        if ev.key != Key::Escape {
+            return false;
+        }
+        esc(s);
+        true
+    })
+    .on_focus_change(move |s: &mut S, focused: bool, _: &mut Tx| {
+        if !focused {
+            blur(s);
+        }
+    });
+    if !placeholder.is_empty() {
+        input = input
+            .placeholder(placeholder, theme::c(Token::MutedForeground))
+            .label(placeholder);
+    }
+    rune::row()
+        .key(format!("{key}-row"))
+        .w_full()
+        .min_w(0.0)
+        .h(theme::px(Token::RowH))
+        .items_center()
+        .pl(sp(2.))
+        .pr(sp(1.5))
+        .radius(theme::px(Token::RadiusMd))
+        .focus_within_ring(2.0, 0.0, theme::c(Token::Ring)) // design-literal: ring-2
+        .child(focus_on_mount::<S>(input))
 }
 
 /// Under the view rows: the new view's name field, and Save changes / Reset for a changed view.
-pub fn saved_views_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `saved_views.rs` `Render for SavedViews`).
-    rune::text("saved_views")
+pub fn saved_views_view<S: TasksHost>(t: &TasksUi) -> El {
+    let mut root = rune::col().key("saved-views").w_full().gap(sp(1.));
+    if let Some(Naming::New(edit)) = &t.views.naming {
+        root = root.child(name_row::<S>("views-name", edit, "View name"));
+    }
+    let filters = t.list.filters_json();
+    if t.views.changed(&filters, &t.ctx) {
+        root = root.child(
+            rune::row()
+                .gap(sp(1.))
+                .child(
+                    Button::new("Save changes")
+                        .key("views-save-changes")
+                        .size(ButtonSize::Sm)
+                        .on_press(on::<S>(|t| {
+                            let filters = t.list.filters_json();
+                            t.views.save_changes(&filters, &t.ctx, &mut t.out);
+                        }))
+                        .build(),
+                )
+                .child(
+                    Button::new("Reset")
+                        .key("views-reset")
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Outline)
+                        .on_press(on::<S>(|t| t.views.reset(&t.ctx, &mut t.out)))
+                        .build(),
+                ),
+        );
+    }
+    root
 }

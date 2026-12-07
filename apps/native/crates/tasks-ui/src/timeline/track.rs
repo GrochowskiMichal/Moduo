@@ -1,7 +1,8 @@
 //! The Timeline's rows (NT-46, NV-14; `timeline-row.tsx` :208-513, `timeline-marks.tsx`,
 //! `timeline-canvas-parts.tsx` :20-45, `timeline-no-date-panel.tsx`): one grid under every row
 //! (day lines, weekends, month lines, today), then rows of a sticky name cell and a track cell
-//! with the row's marks. What each row draws is decided here; the drawing lays it out.
+//! with the row's marks. What each row draws is decided here; the drawing (`draw.rs`,
+//! `marks.rs`) lays it out.
 //!
 //! The traps: marks are elements keyed `timeline-mark-<taskId>` (a press calls `press`, a click
 //! `click_mark`), the grid is paint worked out for the visible days; header rows (area, group,
@@ -10,11 +11,9 @@
 use moduo_tasks_core::timeline::{
     grid_unit, strong_lines, week_start_of, weekday_of, x_of_day, GridUnit, PointKind, TimelineZoom,
 };
-use moduo_ui::rune::{self, El};
 
 use super::{TimelineItem, TimelineItemKind, TimelineState};
-use crate::host::TasksHost;
-use crate::ui::{Ctx, TasksUi};
+use crate::ui::Ctx;
 
 /// An area, a group or a section: a shorter row (`--row-h-sm`).
 pub fn is_header(kind: TimelineItemKind) -> bool {
@@ -64,16 +63,25 @@ pub struct GridPaint {
     pub weekend_w: f64,
 }
 
-impl TimelineState {
+/// Who is picked, for tinting rows and filling marks: the Timeline's cursor row, the page's
+/// task and the selection. Captured by the drawing's lazy rows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RowPicks {
+    pub cursor_row: Option<String>,
+    pub page: Option<String>,
+    pub selected: Vec<String>,
+}
+
+impl RowPicks {
+    fn chosen(&self, id: &String) -> bool {
+        self.selected.contains(id) || self.page.as_ref() == Some(id)
+    }
+
     /// A row's tint.
-    pub fn row_tint(&self, it: &TimelineItem, ctx: &Ctx) -> RowTint {
-        let picked = it
-            .task_id
-            .as_ref()
-            .is_some_and(|t| self.selected.contains(t) || ctx.cursor.as_ref() == Some(t));
-        if picked {
+    pub fn tint(&self, it: &TimelineItem) -> RowTint {
+        if it.task_id.as_ref().is_some_and(|t| self.chosen(t)) {
             RowTint::Selected
-        } else if self.cursor.as_deref() == Some(it.key.as_str()) {
+        } else if self.cursor_row.as_deref() == Some(it.key.as_str()) {
             RowTint::Active
         } else {
             RowTint::None
@@ -81,21 +89,41 @@ impl TimelineState {
     }
 
     /// A task's point: how it looks.
-    pub fn mark_look(&self, it: &TimelineItem, ctx: &Ctx) -> Option<MarkLook> {
+    pub fn look(&self, it: &TimelineItem) -> Option<MarkLook> {
         let p = it.point?;
         let id = it.task_id.as_ref()?;
-        let chosen = ctx.cursor.as_ref() == Some(id) || self.selected.contains(id);
         Some(if p.closed {
             MarkLook::Closed
         } else if p.kind == PointKind::Session {
             MarkLook::Session
-        } else if chosen {
+        } else if self.chosen(id) {
             MarkLook::Chosen
         } else if p.late {
             MarkLook::Late
         } else {
             MarkLook::Plain
         })
+    }
+}
+
+impl TimelineState {
+    /// Who is picked now.
+    pub fn picks(&self, ctx: &Ctx) -> RowPicks {
+        RowPicks {
+            cursor_row: self.cursor.clone(),
+            page: ctx.cursor.clone(),
+            selected: self.selected.clone(),
+        }
+    }
+
+    /// A row's tint.
+    pub fn row_tint(&self, it: &TimelineItem, ctx: &Ctx) -> RowTint {
+        self.picks(ctx).tint(it)
+    }
+
+    /// A task's point: how it looks.
+    pub fn mark_look(&self, it: &TimelineItem, ctx: &Ctx) -> Option<MarkLook> {
+        self.picks(ctx).look(it)
     }
 
     /// The rows as drawn now: marks and bands where a drag in progress has them.
@@ -155,30 +183,4 @@ impl TimelineState {
             weekend_w: dw * 2.0,
         }
     }
-}
-
-/// The whole Timeline: toolbar, the date picker, header, body, no-date panel and the drag layer
-/// (`.on_key(on_key::<S>(TIMELINE_SCOPES))`).
-pub fn timeline_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_view.rs` `impl Render for TimelineView`, `date_menu`).
-    rune::text("timeline")
-}
-
-/// The rows: the grid, today's line, the dependency lines and one virtual row per item.
-pub fn body_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_track.rs` `fn body`, `name_cell`, `band_element`,
-    // `timeline_drag.rs` `deps_layer`, `track_measure`).
-    rune::text("rows")
-}
-
-/// The no-date panel: each task a press away from a drag (`TimelineGrab::Undated`).
-pub fn no_date_panel_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_track.rs` `fn no_date_panel`).
-    rune::text("no date")
-}
-
-/// While dragging, a layer over the window takes the pointer (`drag_move`, `drag_up`).
-pub fn drag_capture_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_drag.rs` `fn drag_capture`).
-    rune::text("")
 }

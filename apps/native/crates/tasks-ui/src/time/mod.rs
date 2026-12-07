@@ -14,6 +14,7 @@
 //!   - **A failed read says so** ("Couldn't load"), never an empty list that reads as no time.
 
 pub mod report;
+mod view;
 
 use std::collections::HashMap;
 
@@ -23,11 +24,11 @@ use moduo_contracts::rows::{TaskTimeEntryRow, TimeReportRow};
 use moduo_tasks_core::time_report::{
     entry_line, parse_minutes, parse_time_entry, ReportGroupBy, ReportPeriod,
 };
-use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::primitives::MenuState;
+use moduo_ui::rune::TextEdit;
 
-use crate::host::TasksHost;
 use crate::intent::{TasksIntent, TimeIntent};
-use crate::ui::{Ctx, Out, Surface, TasksUi};
+use crate::ui::{Ctx, Out, Surface};
 use crate::words::format_duration;
 
 pub use report::ReportState;
@@ -94,6 +95,10 @@ pub struct TimeState {
     pub editing: Option<EntryEdit>,
     /// The open time report.
     pub report: Option<ReportState>,
+    /// The report's period list, open or not.
+    pub period_menu: MenuState,
+    /// What an entry field's lens lands on once its edit has closed.
+    pub scratch: TextEdit,
 }
 
 impl TimeState {
@@ -393,29 +398,6 @@ impl Surface for TimeState {
     }
 }
 
-// ── drawing (stubs) ──
+// ── drawing ──
 
-/// The detail pane's Tracked row (`tracked_label`) and, open, the task's timer and entries.
-pub fn tracked_view<S: TasksHost>(_t: &TasksUi, task: &Task) -> El {
-    // TODO(rune-port): draw (app `tasks_time.rs` `detail_slot`, `detail_rows`).
-    rune::text(tracked_label(task, false))
-}
-
-/// The timer's Start/Stop, "Add time…", and your entries (each editable in place).
-pub fn entries_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `time_view.rs` `impl Render for TimeEntriesView`).
-    rune::text(YOUR_ENTRIES)
-}
-
-/// The time report sheet: header, toolbar (period, By task · By day, Round to 15 min), the lines,
-/// and the footer's Total · Export CSV · Export PDF.
-pub fn report_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `time_view.rs` `impl Render for TimeReportView`; app `tasks_time.rs` `open_report`'s sheet).
-    rune::text(report::TITLE)
-}
-
-/// Both time surfaces (the stub the frame names).
-pub fn time_view<S: TasksHost>(t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `time_view.rs`).
-    report_view::<S>(t)
-}
+pub use view::{entries_view, report_view, time_view, tracked_view};

@@ -9,9 +9,16 @@ use moduo_tasks_core::display::{
     TimelineRoleDefaults,
 };
 use moduo_tasks_core::GroupBy;
+use moduo_tokens::Token;
+use moduo_ui::primitives::{
+    Button, ButtonSize, ButtonVariant, DisplayRow as PanelRow, MenuState, Overlays,
+    SegmentedControl, SegmentedSize, Select, SelectSize,
+};
 use moduo_ui::rune::{self, El};
+use moduo_ui::{sp, theme, IconName};
 use serde_json::Value;
 
+use super::draw::{lo, named};
 use super::ListState;
 use crate::host::TasksHost;
 use crate::intent::TasksIntent;
@@ -191,8 +198,161 @@ pub fn control_kind(row: &DisplayRow) -> ControlKind {
     row.control.kind
 }
 
+fn sel_lens<S: TasksHost, const I: usize>(s: &mut S) -> &mut MenuState {
+    &mut s.tasks().list.menus.selects[I]
+}
+
+/// The lens of the select on row `i` (the panel has at most eight rows).
+fn sel_lens_at<S: TasksHost>(i: usize) -> fn(&mut S) -> &mut MenuState {
+    match i {
+        0 => sel_lens::<S, 0>,
+        1 => sel_lens::<S, 1>,
+        2 => sel_lens::<S, 2>,
+        3 => sel_lens::<S, 3>,
+        4 => sel_lens::<S, 4>,
+        5 => sel_lens::<S, 5>,
+        6 => sel_lens::<S, 6>,
+        _ => sel_lens::<S, 7>,
+    }
+}
+
+fn icon_of(name: &str) -> IconName {
+    match name {
+        "Columns3" => IconName::Columns3,
+        "ChartGantt" => IconName::ChartGantt,
+        _ => IconName::List,
+    }
+}
+
+fn hairline() -> El {
+    rune::el()
+        .w_full()
+        .my(sp(1.5))
+        .h(1.0) // design-literal: 1px hairline
+        .fill(theme::c(Token::Hairline))
+}
+
 /// Draws the Display panel (`w-80`): a row per control, "Show on rows" under a hairline, Reset.
-pub fn display_panel_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_display.rs` `display_panel`).
-    rune::text("display")
+/// The selects' lists go to `ov` (the popover mounts them above the panel).
+pub fn display_panel_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    let l = &t.list;
+    let mut rows: Vec<El> = Vec::new();
+    for (index, row) in l.display_rows(&t.ctx).into_iter().enumerate() {
+        let c = &row.control;
+        let id = c.id;
+        let row_key = format!("display-row-{id}");
+        let control_id = format!("display-{id}");
+        let set = move |s: &mut S, v: &str| {
+            let v = Value::String(v.to_string());
+            lo::<S>(move |t| t.list.set_display_field(id, v.clone(), &t.ctx, &mut t.out))(s)
+        };
+        match c.kind {
+            ControlKind::Toggles => {
+                let on: Vec<String> = row
+                    .current
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|v| v.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if index > 0 {
+                    rows.push(hairline());
+                }
+                rows.push(
+                    named(&row_key, c.label)
+                        .w_full()
+                        .child(PanelRow::new(c.label, rune::el()).build().w_full()),
+                );
+                let buttons = c.options.iter().map(|o| {
+                    let pressed = on.iter().any(|v| v == o.value);
+                    let value = o.value;
+                    Button::new(o.label)
+                        .key(format!("{control_id}-{value}"))
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::Sm)
+                        .compact(true)
+                        .pressed(pressed)
+                        .quiet(!pressed)
+                        .on_press(lo::<S>(move |t| {
+                            t.list.toggle_display_option(id, value, &t.ctx, &mut t.out)
+                        }))
+                        .build()
+                });
+                rows.push(
+                    rune::row()
+                        .flex_wrap()
+                        .min_w(0.0)
+                        .gap(sp(1.))
+                        .px(sp(2.))
+                        .pb(sp(1.5))
+                        .children(buttons),
+                );
+            }
+            ControlKind::Segmented => {
+                let value = row.current.as_str().unwrap_or_default().to_string();
+                let mut seg = SegmentedControl::new(control_id, value)
+                    .size(SegmentedSize::Sm)
+                    .icon_only(c.icon_only);
+                for o in &c.options {
+                    seg = match o.icon.filter(|_| c.icon_only) {
+                        Some(i) => seg.icon_item(o.value, icon_of(i), o.label),
+                        None => seg.item(o.value, o.label),
+                    };
+                }
+                let seg = seg.on_change(set).build();
+                rows.push(
+                    named(&row_key, c.label)
+                        .w_full()
+                        .child(PanelRow::new(c.label, seg).build().w_full()),
+                );
+            }
+            ControlKind::Select => {
+                let value = row.current.as_str().unwrap_or_default().to_string();
+                let slot = index.min(l.menus.selects.len() - 1);
+                let mut sel = Select::new(
+                    control_id,
+                    value,
+                    &l.menus.selects[slot],
+                    sel_lens_at::<S>(slot),
+                )
+                .size(SelectSize::Sm)
+                .filled_quiet();
+                for o in &c.options {
+                    sel = sel.option(o.value, o.label);
+                }
+                let sel = sel.on_change(set).build(ov);
+                rows.push(
+                    named(&row_key, c.label)
+                        .w_full()
+                        .child(PanelRow::new(c.label, sel).build().w_full()),
+                );
+            }
+        }
+    }
+    let reset = Button::new("Reset to default")
+        .key("display-reset")
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Sm)
+        // `px-2` (`display-menu.tsx`).
+        .compact(true)
+        .quiet(true)
+        .disabled(l.display_reset_disabled())
+        .on_press(lo::<S>(|t| t.list.reset_display(&t.ctx, &mut t.out)))
+        .build();
+    rune::col()
+        .key("display-options")
+        .label("Display options")
+        .w_full()
+        .children(rows)
+        .child(
+            rune::row()
+                .items_center()
+                .justify_end()
+                .gap(sp(1.))
+                .px(sp(1.))
+                .pt(sp(1.))
+                .child(reset),
+        )
 }

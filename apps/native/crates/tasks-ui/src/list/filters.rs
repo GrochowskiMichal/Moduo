@@ -4,9 +4,17 @@
 //! doesn't hold everything (`ServerSearch`, answered by `Reply::ServerMatches`).
 
 use moduo_tasks_core::filters::{toggle_filter_value, TaskFilterDimension, NONE_VALUE};
-use moduo_ui::rune::{self, El, TextEdit};
-use moduo_ui::IconName;
+use std::marker::PhantomData;
 
+use moduo_tokens::Token;
+use moduo_ui::primitives::{
+    Align, Button, ButtonSize, ButtonVariant, FilterMenu, FilterMenuDimension, FilterMenuOption,
+    FilterMenuState, Overlays, Popover,
+};
+use moduo_ui::rune::{self, El, TextEdit, Tx};
+use moduo_ui::{sp, IconName};
+
+use super::draw::{filled_shell, lo_tx, EditField};
 use super::{ListState, LIST_KEY, SEARCH_KEY};
 use crate::host::TasksHost;
 use crate::intent::TasksIntent;
@@ -76,6 +84,9 @@ impl ListState {
 
     /// F or the Filter trigger: the menu opens on its dimensions.
     pub fn open_filter(&mut self) {
+        if !self.filter_open {
+            self.menus.filter.reset();
+        }
         self.filter_open = true;
     }
 
@@ -250,13 +261,97 @@ impl ListState {
 
 /// Draws search: a square ghost icon until it opens (the button or /), then the field, which
 /// stays while it holds a query (`task-search-field.tsx`).
-pub fn search_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_filters.rs` `search_control`).
-    rune::text("search")
+pub fn search_view<S: TasksHost>(t: &TasksUi) -> El {
+    let l = &t.list;
+    if l.search_open || !l.query.is_empty() {
+        let field = EditField::<S> {
+            key: SEARCH_KEY,
+            access: |t| &mut t.list.search,
+            placeholder: "Search",
+            submit: |_| {},
+            cancel: |t| t.list.search_cancel(&mut t.out),
+            change: Some(|t| t.list.search_changed(&t.ctx, &mut t.out)),
+            blur: None,
+            _s: PhantomData,
+        }
+        .build(&l.search, Token::TextSm);
+        return rune::row()
+            .key("task-search")
+            .w(sp(56.))
+            .shrink()
+            .child(filled_shell(SEARCH_KEY, field, l.search.focused));
+    }
+    rune::row()
+        .key("task-search")
+        .child(super::ghost_trigger(
+            "view-search",
+            IconName::Search,
+            "Search",
+            true,
+        ))
+        .on_press_tx(lo_tx::<S>(|t| t.list.focus_search(&mut t.out)))
 }
 
-/// Draws the Filter trigger and its `FilterMenu` (`w-64`, a "Filter…" field over the dimensions).
-pub fn filter_menu_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list_filters.rs` `filter_trigger`).
-    rune::text("filter")
+fn filter_lens<S: TasksHost>(s: &mut S) -> &mut FilterMenuState {
+    &mut s.tasks().list.menus.filter
+}
+
+/// Draws the Filter trigger (`FilterButton`: ListFilter and "Filter", the icon alone in a narrow
+/// header) and its `FilterMenu` (`w-64`, a "Filter…" field over the dimensions) under it.
+pub fn filter_menu_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    let l = &t.list;
+    let compact = super::header_compact(t);
+    let trigger = if compact {
+        Button::icon_only(IconName::ListFilter, l.filter_name()).size(ButtonSize::IconSm)
+    } else {
+        Button::new("Filter")
+            .leading(IconName::ListFilter)
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .name(l.filter_name())
+    }
+    .key("filter-trigger")
+    .build();
+    let mut p = Popover::<S>::new("filter-menu", trigger)
+        .align(Align::Start)
+        .padding(0.0)
+        .width(sp(64.))
+        .surface_key("filter-menu-panel")
+        .fill_when_open()
+        .open(l.filter_open)
+        .on_open_change(|s: &mut S, open| {
+            let l = &mut s.tasks().list;
+            if open {
+                l.open_filter();
+            } else {
+                l.close_filter();
+            }
+        });
+    if l.filter_open {
+        let dims = l
+            .filter_dimensions(&t.ctx)
+            .into_iter()
+            .map(|d| FilterMenuDimension {
+                id: d.id,
+                label: d.label,
+                icon: Some(d.icon),
+                options: d
+                    .options
+                    .into_iter()
+                    .map(|(value, label)| FilterMenuOption { value, label })
+                    .collect(),
+            })
+            .collect();
+        p = p.content(
+            FilterMenu::new("filter-menu", &l.menus.filter, filter_lens::<S>)
+                .dimensions(dims)
+                .picked(l.filter_picked())
+                .on_toggle(|s: &mut S, dim: &str, value: &str, tx: &mut Tx| {
+                    let (dim, value) = (dim.to_string(), value.to_string());
+                    lo_tx::<S>(move |t| t.list.toggle_filter(&dim, &value, &t.ctx))(s, tx)
+                })
+                .build(),
+        );
+    }
+    p.build(ov)
 }

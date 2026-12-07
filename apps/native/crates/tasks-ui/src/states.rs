@@ -10,9 +10,15 @@
 //!     search and filters run over what's loaded and could not reach the missing rows.
 
 use moduo_sync_kernel::collection::Truncation;
+use moduo_tokens::Token;
+use moduo_ui::icon::{icon_in, IconSize};
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, EmptyState, Kbd};
 use moduo_ui::rune::{self, El};
+use moduo_ui::text::{self, Family};
+use moduo_ui::{sp, theme, IconName};
 
 use crate::host::TasksHost;
+use crate::list::{lo, lo_tx, named, xs};
 use crate::ui::TasksUi;
 
 /// The skeleton's eight title bars, as fractions of the row (`LIST_ROWS`).
@@ -98,37 +104,203 @@ pub fn no_match_description(hidden: usize, filters: usize) -> Option<String> {
     })
 }
 
+/// Rows while tasks load, announced at once as loading (`TaskListSkeleton`): at the density's
+/// row height, a status dot, a title bar and a short bar at the end, all still (`STILL_BAR`:
+/// `rounded-sm bg-muted`, no pulse).
 pub fn skeleton_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `states.rs` `skeleton`).
-    rune::text(LOADING)
+    let fill = theme::c(Token::Muted);
+    let radius = theme::px(Token::RadiusSm);
+    let bar = move || rune::el().h(sp(3.)).radius(radius).fill(fill);
+    rune::col()
+        .key("task-list-skeleton")
+        .label(LOADING)
+        .w_full()
+        .pt(sp(1.))
+        .children(ROWS.iter().enumerate().map(|(i, width)| {
+            rune::row()
+                .key(format!("task-list-skeleton-{i}"))
+                .w_full()
+                .items_center()
+                .gap(sp(3.))
+                .h(theme::px(Token::RowH))
+                .pl(sp(2.))
+                .pr(sp(2.5))
+                .child(
+                    rune::el()
+                        .size(theme::px(Token::IconSm), theme::px(Token::IconSm))
+                        .radius(theme::px(Token::RadiusFull))
+                        .fill(fill),
+                )
+                .child(bar().w_frac(*width))
+                .child(rune::el().grow(1.0))
+                .child(bar().w(sp(10.)))
+        }))
 }
 
+/// A loaded place with no tasks, as `TasksEmptyScope` draws it: "No tasks in …", and for someone
+/// who may edit, "+ Add a task" and "or press C to capture". A project grouped by section adds
+/// "+ Add section" under it, the empty state then at the top instead of centred. Upcoming says
+/// "Nothing dated yet".
 pub fn empty_scope_view<S: TasksHost>(
     _t: &TasksUi,
-    _title: &str,
-    _capture: bool,
-    _add_section: bool,
+    title: &str,
+    capture: bool,
+    add_section: bool,
 ) -> El {
-    // TODO(rune-port): draw (old `states.rs` `empty_scope`, `empty_place`).
-    rune::text("empty")
+    let (label, hint) = empty_words(title);
+    if title == "Upcoming" || !capture {
+        let key = if title == "Upcoming" {
+            "upcoming-empty"
+        } else {
+            "task-list-empty"
+        };
+        let mut state = EmptyState::new(label.clone());
+        if let Some(h) = hint {
+            state = state.hint(h);
+        }
+        return rune::col()
+            .key(key)
+            .label(label)
+            .w_full()
+            .h_full()
+            .child(state.build());
+    }
+    let words = |w: &str| text::styled(w, EmptyState::hint_style(), Token::SubtleForeground);
+    let state = EmptyState::new(label.clone())
+        .action(
+            Button::new("Add a task")
+                .key("task-list-empty-add")
+                .variant(ButtonVariant::Secondary)
+                .size(ButtonSize::Sm)
+                .leading(IconName::Plus)
+                .on_press(lo::<S>(|t| t.list.open_capture(&t.ctx, &mut t.out)))
+                .build(),
+        )
+        .hint_with(
+            rune::row()
+                .items_center()
+                // A space's width each side of the key cap, as the words run in the <p>.
+                .gap(sp(0.75))
+                .child(words("or press"))
+                .child(Kbd::new("C").inline().build())
+                .child(words("to capture")),
+        )
+        .build();
+    let root = rune::col().key("task-list-empty").label(label).w_full();
+    if !add_section {
+        return root.h_full().child(state);
+    }
+    // At the top: the rows' own 4 px start (`pt-1` on the list) is not the empty state's.
+    root.mt(-sp(1.)).child(state).child(
+        // `AddSectionLine`: a row-h-sm line, 6 px in, the quiet "+ Add section".
+        rune::row()
+            .items_center()
+            .min_h(theme::px(Token::RowHSm))
+            .px(sp(1.5))
+            .child(
+                named("list-add-section", "Add section")
+                    .gap(sp(1.5))
+                    .px(sp(1.))
+                    .radius(theme::px(Token::RadiusSm))
+                    .hover_fill(theme::c(Token::StateHover))
+                    .on_press(lo::<S>(|t| t.list.add_section(&t.ctx, &mut t.out)))
+                    .child(icon_in(
+                        IconName::Plus,
+                        IconSize::Xs,
+                        Token::MutedForeground,
+                    ))
+                    .child(xs("Add section", Token::MutedForeground)),
+            ),
+    )
 }
 
-pub fn truncation_strip_view<S: TasksHost>(_t: &TasksUi, _truncated: &[Truncation]) -> El {
-    // TODO(rune-port): draw (old `states.rs` `truncation_strip`).
-    rune::text("truncated")
+/// "Showing N of M" above the rows; nothing when everything loaded.
+pub fn truncation_strip_view<S: TasksHost>(_t: &TasksUi, truncated: &[Truncation]) -> El {
+    let Some(sentence) = truncation_text(truncated) else {
+        return rune::el();
+    };
+    let (lead, rest) = sentence.split_once(". ").unwrap_or((sentence.as_str(), ""));
+    let face = text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular);
+    rune::row()
+        .key("tasks-truncated")
+        .label(sentence.clone())
+        .items_center()
+        .gap(sp(2.))
+        .mb(sp(2.))
+        .px(sp(3.))
+        .py(sp(2.))
+        .radius(theme::px(Token::RadiusLg))
+        .border(1.0, theme::c(Token::Border))
+        .fill(theme::c(Token::Card))
+        .child(icon_in(
+            IconName::TriangleAlert,
+            IconSize::Sm,
+            Token::MutedForeground,
+        ))
+        .child(
+            rune::col()
+                .shrink()
+                .min_w(0.0)
+                .child(text::styled(format!("{lead}."), face, Token::Foreground).wrap())
+                .child(text::styled(rest, face, Token::MutedForeground).wrap()),
+        )
 }
 
-pub fn backlog_line_view<S: TasksHost>(
-    _t: &TasksUi,
-    _key: &str,
-    _count: usize,
-    _shown: bool,
-) -> El {
-    // TODO(rune-port): draw (old `states.rs` `backlog_line`).
-    rune::text("backlog")
+/// The folded "Backlog · n" line (`BacklogLine`, REPLAN 53b): a group's Backlog tasks wait
+/// behind it until asked for.
+pub fn backlog_line_view<S: TasksHost>(_t: &TasksUi, key: &str, count: usize, shown: bool) -> El {
+    backlog_line::<S>(key, count, shown)
 }
 
-pub fn no_match_view<S: TasksHost>(_t: &TasksUi, _hidden: usize, _filters: usize) -> El {
-    // TODO(rune-port): draw (old `states.rs` `no_match`).
-    rune::text("No tasks match")
+/// [`backlog_line_view`] without the state (the List's virtual rows build it).
+pub fn backlog_line<S: TasksHost>(key: &str, count: usize, shown: bool) -> El {
+    let (words, label) = backlog_words(count, shown);
+    let chevron = if shown {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    let k = key.to_string();
+    rune::row()
+        .key(format!("backlog-{key}-press"))
+        .items_center()
+        .min_h(theme::px(Token::RowHSm))
+        .px(sp(2.5))
+        .on_press(lo::<S>(move |t| t.list.toggle_backlog(&k, &t.ctx)))
+        .child(
+            named(format!("backlog-{key}"), label)
+                .gap(sp(1.5))
+                .child(icon_in(
+                    IconName::CircleDashed,
+                    IconSize::Xs,
+                    Token::MutedForeground,
+                ))
+                .child(xs(words, Token::MutedForeground))
+                .child(icon_in(chevron, IconSize::Xs, Token::MutedForeground)),
+        )
+}
+
+/// A filter or search hides every task of the place (`TasksNoMatch`): say so, how many it hides,
+/// and offer the way out. Never "Nothing here".
+pub fn no_match_view<S: TasksHost>(_t: &TasksUi, hidden: usize, filters: usize) -> El {
+    let mut state = EmptyState::new("No tasks match");
+    if let Some(d) = no_match_description(hidden, filters) {
+        state = state.description(d);
+    }
+    rune::col()
+        .key("filters-no-match")
+        .label("No tasks match")
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .child(state.build().h_fit())
+        .child(
+            Button::new("Clear filters")
+                .key("filters-clear")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .on_press_tx(lo_tx::<S>(|t| t.list.clear_filters(&t.ctx)))
+                .build(),
+        )
 }

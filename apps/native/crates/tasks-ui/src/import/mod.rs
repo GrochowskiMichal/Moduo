@@ -26,6 +26,7 @@
 //! Undo is offered once.
 
 pub mod preview;
+pub mod view;
 
 use std::collections::HashMap;
 
@@ -37,13 +38,13 @@ use moduo_tasks_core::importers::read::{read_import_text, size_problem};
 use moduo_tasks_core::importers::run::{ContextTask, ImportContext, ImportOutcome, NamedProject};
 use moduo_tasks_core::importers::sources::source_label;
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::rune::{self, El};
+use moduo_ui::primitives::MenuState;
 
-use crate::host::TasksHost;
 use crate::intent::{ImportIntent, TasksIntent};
-use crate::ui::{Ctx, Out, Surface, TasksUi, UiRequest};
+use crate::ui::{Ctx, Out, Surface, UiRequest};
 
 pub use preview::{preview_line, PreviewFacts};
+pub use view::{import_done_view, import_pick_view, import_running_view, import_view};
 
 /// Reads and parses a picked file's text into a plan, or says what's wrong. The app runs it off
 /// the UI thread and sends the result as `Reply::ImportFile`.
@@ -115,6 +116,10 @@ pub struct ImportState {
     pub context: ImportContext,
     /// The preview's facts, worked out on each change of choices or context.
     pub preview: Option<PreviewFacts>,
+    /// The preview's one open picker (a status's category, a person's assignee): its list's
+    /// state, and which picker it belongs to (`import-category-<i>`, `import-assignee-<i>`).
+    pub menu: MenuState,
+    pub menu_for: Option<String>,
 }
 
 impl Default for ImportState {
@@ -128,6 +133,8 @@ impl Default for ImportState {
             email: None,
             context: ImportContext::default(),
             preview: None,
+            menu: MenuState::default(),
+            menu_for: None,
         }
     }
 }
@@ -505,28 +512,4 @@ impl Surface for ImportState {
             self.refresh(ctx);
         }
     }
-}
-
-/// The dialog: its heading, then the step.
-pub fn import_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `import_dialog.rs` `impl Render for TaskImportDialog`).
-    rune::text("import")
-}
-
-/// Step 1: the pick area, an error, the sources, your imports.
-pub fn import_pick_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `import_dialog.rs` `fn pick`).
-    rune::text("import pick")
-}
-
-/// Step 3: the progress strip and Stop.
-pub fn import_running_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `import_dialog.rs` `fn running`).
-    rune::text("import running")
-}
-
-/// Step 4: what was made, what failed, Undo, Open project, Done.
-pub fn import_done_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `import_dialog.rs` `fn done`).
-    rune::text("import done")
 }

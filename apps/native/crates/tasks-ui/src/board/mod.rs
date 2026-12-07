@@ -14,11 +14,13 @@
 //!   - **Built only while shown**: `sync` does nothing unless the place's Display is a Board (the
 //!     old app's `sync_board`).
 
+mod card;
 mod drag;
 mod parts;
 mod view;
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use moduo_contracts::model::Task;
 use moduo_tasks_core::board::{
@@ -30,6 +32,7 @@ use moduo_tasks_core::drops::step_position;
 use moduo_tasks_core::folds::{board_fold_key, FoldChoices};
 use moduo_tasks_core::order::TaskOrder;
 use moduo_tasks_core::write_plan::BulkWrite;
+use moduo_ui::primitives::MenuState;
 
 pub use drag::Bounds;
 pub use parts::{
@@ -94,6 +97,13 @@ pub struct BoardState {
     press: Option<(String, (f32, f32))>,
     dragging: Option<String>,
     rects: HashMap<String, Bounds>,
+    /// What the drawing captures into its lazy rows: each card's facts and each column's card
+    /// ids, shared, rebuilt per change.
+    cards: Rc<HashMap<String, RowFacts>>,
+    column_ids: HashMap<String, Rc<Vec<String>>>,
+    /// The column headers' ⋯ menu: one state, for the column `menu_for` names.
+    pub col_menu: MenuState,
+    menu_for: Option<String>,
 }
 
 impl Default for BoardState {
@@ -114,6 +124,10 @@ impl Default for BoardState {
             press: None,
             dragging: None,
             rects: HashMap::new(),
+            cards: Rc::default(),
+            column_ids: HashMap::new(),
+            col_menu: MenuState::default(),
+            menu_for: None,
         }
     }
 }
@@ -175,6 +189,29 @@ impl BoardState {
     /// Whether a lane cell shows every card.
     pub fn more_open(&self, cell: &str) -> bool {
         self.more.contains(cell)
+    }
+
+    /// Every card's facts, shared (the drawing's lazy rows capture it).
+    pub fn cards(&self) -> Rc<HashMap<String, RowFacts>> {
+        self.cards.clone()
+    }
+
+    /// A column's card ids in order, shared.
+    pub fn column_ids(&self, key: &str) -> Rc<Vec<String>> {
+        self.column_ids.get(key).cloned().unwrap_or_default()
+    }
+
+    /// The column whose ⋯ menu `col_menu` is (the trigger pressed last).
+    pub fn menu_for(&self) -> Option<&str> {
+        self.menu_for.as_deref()
+    }
+
+    /// A column's ⋯ trigger was pressed: the one menu state is now that column's.
+    pub fn set_menu_for(&mut self, key: &str) {
+        if self.menu_for.as_deref() != Some(key) {
+            self.col_menu.close();
+            self.menu_for = Some(key.to_string());
+        }
     }
 
     /// The card being dragged (past the threshold).
@@ -399,6 +436,20 @@ impl BoardState {
         let lanes = effective_lanes(self.lanes, &self.place);
         self.lane_list = build_board_lanes(&tasks, lanes, &bctx);
         self.facts = parts::build_facts(std::mem::take(&mut self.facts), &tasks, &self.place, ctx);
+        self.cards = Rc::new(
+            self.facts
+                .iter()
+                .map(|(id, (_, _, f))| (id.clone(), f.clone()))
+                .collect(),
+        );
+        self.column_ids = self
+            .columns
+            .iter()
+            .map(|c| {
+                let ids = c.tasks.iter().map(|t| t.id.clone()).collect();
+                (c.key.clone(), Rc::new(ids))
+            })
+            .collect();
     }
 }
 

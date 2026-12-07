@@ -8,11 +8,29 @@ use moduo_tasks_core::timeline::{
     bottom_tier, day_center_x, strong_lines, top_tier, x_of_day, HeaderCell, TimelineZoom,
     TIMELINE_ZOOMS,
 };
+use moduo_tokens::Token;
+use moduo_ui::primitives::{Button, ButtonSize, ButtonVariant, SegmentedControl, SegmentedSize};
 use moduo_ui::rune::{self, El};
+use moduo_ui::text::{self, Family};
+use moduo_ui::{sp, theme, IconName};
 
 use super::TimelineState;
-use crate::host::TasksHost;
+use crate::host::{on, TasksHost};
 use crate::ui::{Ctx, TasksUi};
+
+/// A hairline: the 1 px of CSS's `border` and `w-px`.
+pub fn hairline() -> f32 {
+    1.0 // design-literal: a hairline is one CSS pixel, as `border` and `w-px`
+}
+
+/// The name column's width (`w-70`, 280 px), or nothing while it is hidden (⇧[).
+pub fn name_width(t: &TimelineState) -> f32 {
+    if t.name_column_shown() {
+        sp(70.0)
+    } else {
+        0.0
+    }
+}
 
 /// `labelFits`: below this width (px) a cell's label would crowd its neighbours.
 pub fn label_fits(text: &str, width: f64) -> bool {
@@ -126,17 +144,188 @@ impl TimelineState {
     }
 }
 
-/// The toolbar: "No date · n" (`toggle_no_date`), Today (`scroll_to_today`), the zoom
-/// (`pick_zoom`).
-pub fn toolbar_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_header.rs` `fn toolbar`).
-    rune::text("toolbar")
+/// The toolbar (`-mt-1 mb-2 flex items-center gap-1.5`): "No date · n" (`toggle_no_date`) on
+/// the left, Today (`scroll_to_today`) and the zoom (`pick_zoom`) on the right.
+pub fn toolbar_view<S: TasksHost>(t: &TasksUi) -> El {
+    let tl = &t.timeline;
+    let no_date = tl.no_date_count().map(|count| {
+        Button::new("No date")
+            .key("timeline-no-date")
+            .icon(IconName::CalendarOff)
+            .count(count)
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .compact(true)
+            .pressed(tl.no_date_open())
+            .tooltip("Show the tasks with no date")
+            .on_press(on::<S>(|t| t.timeline.toggle_no_date()))
+            .build()
+    });
+    let today = Button::new("Today")
+        .key("timeline-today-button")
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::Sm)
+        .tooltip("Go to today")
+        .hint("T")
+        .on_press(on::<S>(|t| {
+            let ctx = &t.ctx;
+            t.timeline.scroll_to_today(ctx);
+        }))
+        .build();
+    let mut zoom = SegmentedControl::new("timeline-zoom-control", tl.zoom().as_str())
+        .size(SegmentedSize::Sm)
+        .on_change(|s: &mut S, value: &str| {
+            let value = value.to_string();
+            on::<S>(move |t| {
+                let ctx = &t.ctx;
+                t.timeline.pick_zoom(&value, ctx);
+            })(s)
+        });
+    for (value, label) in zoom_choices() {
+        zoom = zoom.item(value, label);
+    }
+    rune::row()
+        .key("timeline-toolbar")
+        .w_full()
+        .items_center()
+        .gap(sp(1.5))
+        .mt(-sp(1.0))
+        .mb(sp(2.0))
+        .children(no_date)
+        .child(rune::el().grow(1.0))
+        .child(today)
+        .child(
+            rune::row()
+                .key("timeline-zoom")
+                .label(tl.zoom_label())
+                .child(zoom.build()),
+        )
+}
+
+/// A label stretched over the tier's height from `x`, `w` wide (or as wide as its words).
+fn at_x(x: f64, w: Option<f64>) -> El {
+    let el = rune::row()
+        .pin(Some(x as f32), Some(0.0), None, Some(0.0))
+        .items_center();
+    match w {
+        Some(w) => el.w(w as f32).justify_center(),
+        None => el,
+    }
 }
 
 /// The two tiers, the Today pill, the name column's corner and the month lines; reports the
 /// track's width (`set_track_width`).
-pub fn header_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `timeline_header.rs` `fn header`, `top_tier_el`,
-    // `bottom_tier_el`).
-    rune::text("header")
+pub fn header_view<S: TasksHost>(t: &TasksUi) -> El {
+    let tl = &t.timeline;
+    let tier_h = theme::px(Token::CtrlHXs);
+    let muted = Token::MutedForeground;
+    let top: Vec<El> = tl
+        .top_labels(&t.ctx)
+        .into_iter()
+        .filter_map(|l| {
+            let words = l.text?;
+            Some(at_x(l.x, None).pl(sp(2.0)).child(text::styled(
+                words,
+                text::font(Family::Sans, Token::TextXs, Token::FontWeightMedium),
+                muted,
+            )))
+        })
+        .collect();
+    let pill = rune::row()
+        .key("timeline-today-pill")
+        .label("Today")
+        .pin(Some(tl.today_x(&t.ctx) as f32), Some(sp(1.0)), None, None)
+        .w(0.0)
+        .h(sp(4.0))
+        .justify_center()
+        .child(
+            rune::row()
+                .h(sp(4.0))
+                .items_center()
+                .px(sp(1.5))
+                .radius(sp(2.0))
+                .fill(theme::c(Token::Primary))
+                .child(text::styled(
+                    "Today",
+                    text::font(Family::Sans, Token::Text2xs, Token::FontWeightMedium),
+                    Token::PrimaryForeground,
+                )),
+        );
+    let top = rune::el()
+        .key("timeline-tier-top")
+        .label("Months")
+        .w_full()
+        .h(tier_h)
+        .children(top)
+        .child(pill);
+    let bottom: Vec<El> = tl
+        .bottom_labels(&t.ctx)
+        .into_iter()
+        .map(|l| {
+            let (weight, tone) = if l.today {
+                (Token::FontWeightSemibold, Token::Foreground)
+            } else if l.weekend {
+                (Token::FontWeightRegular, Token::SubtleForeground)
+            } else {
+                (Token::FontWeightRegular, muted)
+            };
+            let cell = at_x(l.x, Some(l.w));
+            match l.text {
+                Some(words) => cell.child(text::styled(
+                    words,
+                    text::font(Family::Sans, Token::Text2xs, weight).features("'tnum' 1"),
+                    tone,
+                )),
+                None => cell,
+            }
+        })
+        .collect();
+    let bottom = rune::el()
+        .key("timeline-tier-bottom")
+        .label("Days")
+        .w_full()
+        .h(tier_h)
+        .children(bottom);
+    let strong = theme::c(Token::TimelineGridStrong);
+    let lines: Vec<El> = tl
+        .strong_line_xs()
+        .into_iter()
+        .map(|x| {
+            rune::el()
+                .pin(Some(x as f32), Some(0.0), None, Some(0.0))
+                .w(hairline())
+                .fill(strong)
+        })
+        .collect();
+    let names = tl.name_column_shown().then(|| {
+        rune::el()
+            .key("timeline-names")
+            .label("Name")
+            .w(name_width(tl))
+            .fill(theme::c(Token::Card))
+            .border_sides([0.0, hairline(), 0.0, 0.0], theme::c(Token::Hairline))
+    });
+    let track = rune::col()
+        .key("timeline-header-track")
+        .grow(1.0)
+        .min_w(0.0)
+        .clip_soft(0.0)
+        .on_layout(|s: &mut S, r: [f32; 4]| {
+            let w = f64::from(r[2]);
+            on::<S>(move |t| {
+                if (t.timeline.track_width() - w).abs() > 0.5 {
+                    let ctx = &t.ctx;
+                    t.timeline.set_track_width(w, ctx);
+                }
+            })(s)
+        })
+        .child(top)
+        .child(bottom)
+        .children(lines);
+    rune::row()
+        .key("timeline-header")
+        .w_full()
+        .fill(theme::c(Token::Card))
+        .children(names)
+        .child(track)
 }

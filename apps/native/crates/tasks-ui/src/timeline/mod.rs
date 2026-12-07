@@ -16,11 +16,14 @@
 //!     as one write with one Undo; d opens the due picker here; nothing without edit rights.
 
 mod drag;
+mod draw;
 mod header;
 mod keys;
+mod marks;
 mod track;
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use moduo_contracts::model::Task;
 use moduo_contracts::vocab::LabelColor;
@@ -33,8 +36,11 @@ use moduo_tasks_core::timeline::{
 };
 
 pub use drag::{DependencyLine, TimelineDrag, TimelineGrab};
+pub use draw::*;
 pub use header::*;
 pub use track::*;
+
+use moduo_ui::primitives::MenuState;
 
 use crate::board::Bounds;
 use crate::choices::{Choice, ChoiceKind, Choices, Pick};
@@ -183,7 +189,8 @@ pub struct TimelineState {
     zoom: TimelineZoom,
     range: TimelineRange,
     extent: Option<Extent>,
-    items: Vec<TimelineItem>,
+    /// Shared, so the drawing's lazy rows capture them without a copy.
+    items: Rc<Vec<TimelineItem>>,
     /// The tasks with no date: id and title (the no-date panel).
     undated: Vec<(String, String)>,
     /// Section rows folded, projects expanded (the model's), group rows folded (the view's).
@@ -210,6 +217,8 @@ pub struct TimelineState {
     track_rect: Option<Bounds>,
     /// The tasks the due picker d opened is for (NT-53).
     date_picker: Option<Vec<String>>,
+    /// The due picker's menu (open while `date_picker` is set and the person hasn't closed it).
+    pub date_menu: MenuState,
 }
 
 impl Default for TimelineState {
@@ -219,7 +228,7 @@ impl Default for TimelineState {
             zoom: TimelineZoom::Month,
             range: initial_range(0, None),
             extent: None,
-            items: Vec::new(),
+            items: Rc::default(),
             undated: Vec::new(),
             folded: HashSet::new(),
             expanded: HashSet::new(),
@@ -237,6 +246,7 @@ impl Default for TimelineState {
             swallow_click: false,
             track_rect: None,
             date_picker: None,
+            date_menu: MenuState::default(),
         }
     }
 }
@@ -251,6 +261,11 @@ impl TimelineState {
     /// The rows the view shows now (folded rows left out).
     pub fn rows(&self) -> &[TimelineItem] {
         &self.items
+    }
+
+    /// The rows, shared (the drawing's lazy rows capture them).
+    pub fn rows_rc(&self) -> Rc<Vec<TimelineItem>> {
+        self.items.clone()
     }
 
     pub fn undated(&self) -> &[(String, String)] {
@@ -424,11 +439,13 @@ impl TimelineState {
     pub fn open_date_picker(&mut self, ids: Vec<String>) {
         if !ids.is_empty() {
             self.date_picker = Some(ids);
+            self.date_menu.open();
         }
     }
 
     pub fn close_date_picker(&mut self) {
         self.date_picker = None;
+        self.date_menu.close();
     }
 
     /// The open date picker's menu: the due menu of the first task, its choice made for each.
@@ -470,7 +487,7 @@ impl TimelineState {
     /// A new place: the cursor, the selection and the picker go; today comes back in view.
     fn set_place(&mut self, place: &str, ctx: &Ctx) {
         self.place = place.into();
-        self.date_picker = None;
+        self.close_date_picker();
         self.cursor = None;
         self.selected.clear();
         self.drag = None;
@@ -539,7 +556,7 @@ impl TimelineState {
                 items.push(item);
             }
         }
-        self.items = items;
+        self.items = Rc::new(items);
         self.undated = undated_tasks(&tasks, &snap.sessions, today, now, &tz)
             .into_iter()
             .map(|t| (t.id.clone(), t.title.clone()))

@@ -14,9 +14,13 @@ use moduo_contracts::model::ProjectStatus;
 use moduo_contracts::vocab::TaskStatusCategory;
 use moduo_tasks_core::statuses::category_label;
 use moduo_tasks_store::store::Snapshot;
+use moduo_ui::primitives::{ButtonVariant, IconButton, IconButtonSize, Overlays};
 use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::space::sp;
+use moduo_ui::IconName;
 
-use crate::host::TasksHost;
+use super::draw;
+use crate::host::{on, TasksHost};
 use crate::intent::{StatusIntent, TasksIntent};
 use crate::ui::{Ctx, Out, Surface, TasksUi};
 
@@ -60,6 +64,8 @@ pub struct StatusesState {
     pub names: HashMap<String, TextEdit>,
     /// The "Add status" field of one category (`statuses-new-<category>`).
     pub adding: Option<(TaskStatusCategory, TextEdit)>,
+    /// Where a keystroke lands that arrives after the add field closed (it is thrown away).
+    pub closed_draft: TextEdit,
 }
 
 impl StatusesState {
@@ -289,8 +295,155 @@ impl Surface for StatusesState {
     }
 }
 
-/// The statuses dialog.
-pub fn statuses_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `statuses_dialog.rs` `Render for StatusesDialog`, `row`).
-    rune::text("statuses")
+/// One status's row: its name field, "Hidden", and hide · up · down · delete with edit rights.
+fn status_row<S: TasksHost>(t: &TasksUi, s: &ProjectStatus) -> El {
+    let st = &t.dialogs.statuses;
+    let id = s.id.clone();
+    let name: El = match st.names.get(&id).filter(|_| t.ctx.can_edit) {
+        Some(edit) => {
+            let (lens_id, submit_id, cancel_id) = (id.clone(), id.clone(), id.clone());
+            draw::name_field::<S>(
+                &format!("status-{id}-name"),
+                edit,
+                "",
+                move |t| t.dialogs.statuses.names.entry(lens_id.clone()).or_default(),
+                move |t| {
+                    t.dialogs
+                        .statuses
+                        .commit_rename(&submit_id, &t.ctx, &mut t.out)
+                },
+                move |t| {
+                    let st = &mut t.dialogs.statuses;
+                    let was = st
+                        .statuses
+                        .iter()
+                        .find(|s| s.id == cancel_id)
+                        .map(|s| s.name.clone());
+                    if let Some(was) = was {
+                        st.names.insert(cancel_id.clone(), TextEdit::new(was));
+                    }
+                },
+            )
+        }
+        None => draw::line(s.name.clone(), false).key(format!("status-{id}-name")),
+    };
+    let mut row = rune::row()
+        .key(format!("status-{id}"))
+        .items_center()
+        .gap(sp(2.))
+        .child(rune::row().grow(1.0).min_w(0.0).child(name));
+    if s.hidden {
+        row = row.child(draw::line("Hidden", true));
+    }
+    if !t.ctx.can_edit {
+        return row;
+    }
+    let act =
+        |suffix: &str, icon: IconName, label: String, live: bool, f: fn(&mut TasksUi, &str)| {
+            let id = id.clone();
+            IconButton::new(icon, label)
+                .key(format!("status-{id}-{suffix}"))
+                .size(IconButtonSize::Sm)
+                .disabled(!live)
+                .on_press(on::<S>(move |t| f(t, &id)))
+                .build()
+        };
+    row.child(act(
+        "hide",
+        IconName::EyeOff,
+        StatusesState::hide_label(s),
+        true,
+        |t, id| t.dialogs.statuses.toggle_hidden(id, &t.ctx, &mut t.out),
+    ))
+    .child(act(
+        "up",
+        IconName::ArrowUp,
+        format!("Move {} up", s.name),
+        st.up_after(&id).is_some(),
+        |t, id| t.dialogs.statuses.move_up(id, &t.ctx, &mut t.out),
+    ))
+    .child(act(
+        "down",
+        IconName::ArrowDown,
+        format!("Move {} down", s.name),
+        st.down_after(&id).is_some(),
+        |t, id| t.dialogs.statuses.move_down(id, &t.ctx, &mut t.out),
+    ))
+    .child(act(
+        "delete",
+        IconName::Trash2,
+        st.delete_label(s),
+        st.can_delete(&id),
+        |t, id| t.dialogs.statuses.delete(id, &t.ctx, &mut t.out),
+    ))
+}
+
+/// The statuses dialog (`statuses-dialog`): the title and hint, the five categories with their
+/// statuses and "Add status" (or its name field), and Done.
+pub fn statuses_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let st = &t.dialogs.statuses;
+    if !st.is_open() {
+        return;
+    }
+    let mut body = rune::col().gap(sp(4.));
+    for category in CATEGORIES {
+        let mut section = rune::col()
+            .key(format!("statuses-cat-{}", category.as_str()))
+            .gap(sp(1.))
+            .child(draw::line(category_label(category), false));
+        for s in st.of(category) {
+            section = section.child(status_row::<S>(t, s));
+        }
+        if t.ctx.can_edit {
+            section = section.child(match &st.adding {
+                Some((c, edit)) if *c == category => draw::name_field::<S>(
+                    &format!("statuses-new-{}", category.as_str()),
+                    edit,
+                    &StatusesState::add_placeholder(category),
+                    |t| {
+                        let st = &mut t.dialogs.statuses;
+                        match &mut st.adding {
+                            Some((_, edit)) => edit,
+                            None => &mut st.closed_draft,
+                        }
+                    },
+                    |t| t.dialogs.statuses.commit_add(&t.ctx, &mut t.out),
+                    |t| t.dialogs.statuses.cancel_add(),
+                ),
+                _ => rune::row().child(
+                    draw::button::<S>(
+                        format!("statuses-add-{}", category.as_str()),
+                        "Add status",
+                        ButtonVariant::Ghost,
+                        move |t| t.dialogs.statuses.start_add(category, &t.ctx, &mut t.out),
+                    )
+                    .leading(IconName::Plus)
+                    .build(),
+                ),
+            });
+        }
+        body = body.child(section);
+    }
+    let title = st.title();
+    let content = rune::col()
+        .gap(sp(3.))
+        .child(draw::title("statuses-title", &title))
+        .child(draw::line(st.hint(), true))
+        .child(body)
+        .child(
+            rune::row().child(
+                draw::button::<S>("statuses-done", "Done", ButtonVariant::Default, |t| {
+                    t.dialogs.statuses.close()
+                })
+                .build(),
+            ),
+        );
+    draw::dialog::<S>(
+        "statuses-dialog",
+        &title,
+        content,
+        |t| t.dialogs.statuses.close(),
+        true,
+        ov,
+    );
 }

@@ -32,19 +32,19 @@ use moduo_tasks_core::place::my_tasks_scope;
 use moduo_tasks_core::selection::TaskSelection;
 use moduo_tasks_core::GroupBy;
 use moduo_tasks_store::store::Snapshot;
-use moduo_ui::rune::{self, El, TextEdit};
+use moduo_ui::rune::TextEdit;
 
 use crate::columns::RowColumns;
 use crate::facts::{FactsInput, RowFacts};
-use crate::host::TasksHost;
 use crate::keys::TaskKey;
 use crate::layout::Item;
-use crate::ui::{data_of, Ctx, Out, Surface, TasksUi, UiRequest};
+use crate::ui::{data_of, Ctx, Out, Surface, UiRequest};
 use crate::words::Clock;
 
 mod capture;
 mod display;
 mod drag;
+mod draw;
 mod drop;
 mod edits;
 mod filters;
@@ -58,18 +58,25 @@ mod people;
 mod rebuild;
 mod row_menu;
 mod select;
+mod view;
 
 pub use capture::{capture_bar_view, inline_capture_edit};
 pub use display::{control_kind, display_panel_view, DisplayRow};
-pub use drag::{drag_overlay_view, Drag, DragMark};
+pub use drag::{
+    drag_mark_el, drag_mark_view, drag_overlay_view, measured, row_drag, Drag, DragMark,
+};
+pub use draw::{lo, lo_tx, menu_model, named, status_glyph, xs, MenuSlot};
 pub use edits::LateFixes;
 pub use filters::{filter_menu_view, search_view, FilterDim};
-pub use header::{view_header_view, view_switch_view, ViewSwitchItem, VIEW_SWITCH};
+pub use header::{
+    ghost_trigger, header_compact, view_header_view, view_switch_view, ViewSwitchItem, VIEW_SWITCH,
+};
 pub use inbox::{inbox_triage_view, TriageMenu};
 pub use lines::{completed_words, line_view, HeaderAction, HeaderMark};
 pub use move_all::{move_all_choices, move_all_name};
 pub use people::{first_name, order_my_tasks, INBOX_NOTE};
 pub use row_menu::{row_menu_view, task_row_editing_view, toggle_label_of, ToggleLabel};
+pub use view::{list_view, STACK_KEY};
 
 /// Element keys the List asks focus to move to (`out.focus`).
 pub const LIST_KEY: &str = "list";
@@ -77,6 +84,11 @@ pub const TITLE_EDIT_KEY: &str = "list/title-edit";
 pub const SEARCH_KEY: &str = "list/search";
 pub const CAPTURE_KEY: &str = "list/capture";
 pub const DECLINE_NOTE_KEY: &str = "list/decline-note";
+/// Where the List's menus hang from (each `DropdownMenu`'s `<id>-anchor`).
+pub const MOVE_ALL_ANCHOR: &str = "group-earlier-move-all-menu-anchor";
+pub const LATE_MOVE_ANCHOR: &str = "late-move-anchor";
+pub const TRIAGE_ANCHOR: &str = "inbox-triage-menu-anchor";
+pub const BULK_ANCHOR: &str = "bulk-status-menu-anchor";
 
 /// A task the List shows, the inputs its facts were read from, and the facts.
 pub(crate) struct Kept {
@@ -192,6 +204,33 @@ pub struct ListState {
     /// The place ends with "+ Add section".
     adds_section: bool,
     hovered: Option<String>,
+    /// The drawing's retained state: menus, the Filter menu, Display, the header's width.
+    pub menus: ListMenus,
+    /// What a field's access reads while its draft is gone (a closed row being blurred).
+    pub(crate) scratch: TextEdit,
+}
+
+/// The List's menus and panels as Rune keeps them between view passes.
+#[derive(Default)]
+pub struct ListMenus {
+    /// A key's or a press's picker on a row (Status, Project, Schedule).
+    pub picker: MenuSlot,
+    /// The one row menu over every row (a context menu).
+    pub row: moduo_ui::primitives::MenuState,
+    /// The Inbox's triage menu, and ⇧S's menu over a selection.
+    pub triage: MenuSlot,
+    pub bulk: MenuSlot,
+    /// Upcoming's Earlier "Move all…", and a late row's Move.
+    pub move_all: moduo_ui::primitives::MenuState,
+    pub late_move: moduo_ui::primitives::MenuState,
+    /// The Display panel's selects, by row.
+    pub selects: [moduo_ui::primitives::MenuState; 8],
+    /// The row's due panel's month.
+    pub due_cal: moduo_ui::primitives::CalendarState,
+    pub filter: moduo_ui::primitives::FilterMenuState,
+    pub display_open: bool,
+    /// The view header's width last layout (under 576 px Filter and Display are icons).
+    pub header_w: Option<f32>,
 }
 
 impl ListState {
@@ -316,6 +355,53 @@ impl ListState {
         }
     }
 
+    /// The picker drawn as a menu (Status, Project, Schedule) and the row it is on, as a key.
+    pub(crate) fn picker_key(&self) -> Option<String> {
+        self.picker
+            .as_ref()
+            .filter(|(k, _)| *k != Picker::Due)
+            .map(|(k, id)| format!("{k:?}:{id}"))
+    }
+
+    pub(crate) fn triage_key(&self) -> Option<String> {
+        self.triage_menu
+            .as_ref()
+            .map(|(k, id)| format!("{k:?}:{id}"))
+    }
+
+    pub(crate) fn bulk_menu_key(&self) -> Option<String> {
+        self.bulk_status_open.then(|| "bulk".to_string())
+    }
+
+    /// Menus Rune closed (Esc, a press outside) close in the model too; a menu the model closed
+    /// starts afresh next time. Every List handler runs this first (`lo`).
+    pub fn settle_menus(&mut self) {
+        let k = self.picker_key();
+        if self.menus.picker.dismissed(k.as_deref()) {
+            self.picker = None;
+        }
+        if self.picker_key().is_none() {
+            self.menus.picker.forget();
+        }
+        let k = self.triage_key();
+        if self.menus.triage.dismissed(k.as_deref()) {
+            self.triage_menu = None;
+        }
+        if self.triage_menu.is_none() {
+            self.menus.triage.forget();
+        }
+        let k = self.bulk_menu_key();
+        if self.menus.bulk.dismissed(k.as_deref()) {
+            self.bulk_status_open = false;
+        }
+        if !self.bulk_status_open {
+            self.menus.bulk.forget();
+        }
+        if !self.menus.row.is_open() {
+            self.menu_target = None;
+        }
+    }
+
     /// The Inbox's snoozes (synced preferences), answered by `Reply::Snoozed`.
     pub fn set_snoozed(&mut self, snoozed: Vec<(String, InboxSnooze)>, ctx: &Ctx) {
         if snoozed != self.snoozed {
@@ -422,14 +508,6 @@ pub fn place_tasks(snapshot: &Snapshot, place: &str) -> Vec<Task> {
     let data = data_of(&Default::default(), snapshot);
     let user = Some(snapshot.user_id.as_str()).filter(|u| !u.is_empty());
     rows_of(&data, place, user)
-}
-
-/// Draws the List: the view header, the Inbox's note and triage, the bulk menu, the inline
-/// capture, the truncation strip, then the body (skeleton, no match, empty, or the rows over one
-/// row menu), and the drag overlay.
-pub fn list_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `list.rs` `Render for TaskList`, `list_menu`, `VirtualStack`).
-    rune::text("list")
 }
 
 /// A cross-surface request the List makes (kept here so a test reads one name).

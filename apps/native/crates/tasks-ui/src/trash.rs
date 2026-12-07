@@ -13,10 +13,16 @@ use moduo_contracts::vocab::LabelColor;
 use moduo_tasks_core::trash::{
     delete_forever_words, trash_entries, trash_entry_meta, trash_left_label, TasksTrash, TrashEntry,
 };
-use moduo_ui::primitives::AvatarHue;
+use moduo_ui::icon::{icon_in, IconName, IconSize};
+use moduo_ui::primitives::{
+    nav_row_dot, AlertDialog, AvatarHue, Button, ButtonSize, ButtonVariant, EmptyState, Overlays,
+};
 use moduo_ui::rune::{self, El};
+use moduo_ui::space::sp;
+use moduo_ui::text::{self, Family};
+use moduo_ui::{theme, Token};
 
-use crate::host::TasksHost;
+use crate::host::{on, TasksHost};
 use crate::intent::{TasksIntent, TrashIntent};
 use crate::ui::{Ctx, Out, Surface, TasksUi};
 
@@ -151,20 +157,152 @@ pub fn hue(color: LabelColor) -> AvatarHue {
     }
 }
 
-/// Recently deleted: the head, the rows (or the empty state) and the confirm alert.
-pub fn trash_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `trash_view.rs` `impl Render for RecentlyDeletedView`).
-    rune::text("trash")
+/// Recently deleted: the head, the rows (`trash-list`) or the empty state, and the confirm alert
+/// (into `ov`).
+pub fn trash_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) -> El {
+    let head = rune::col()
+        .gap(sp(1.))
+        .mb(sp(3.))
+        .child(
+            text::styled(
+                TRASH_TITLE,
+                text::font(Family::Display, Token::TextLg, Token::FontWeightMedium),
+                Token::Foreground,
+            )
+            .key("trash-title")
+            .label(TRASH_TITLE),
+        )
+        .child(
+            text::styled(
+                TRASH_SAYS,
+                text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+                Token::MutedForeground,
+            )
+            .wrap(),
+        );
+    let body = if t.trash.entries.is_empty() {
+        EmptyState::new(TRASH_EMPTY.0)
+            .key("trash-empty")
+            .icon(IconName::Trash2)
+            .description(TRASH_EMPTY.1)
+            .build()
+    } else {
+        rune::col()
+            .key("trash-list")
+            .role("list")
+            .label(TRASH_TITLE)
+            .w_full()
+            .children(t.trash.entries.iter().map(|e| trash_row_view::<S>(t, e)))
+    };
+    trash_confirm_view::<S>(t, ov);
+    rune::col()
+        .key("trash")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(head)
+        .child(
+            rune::col()
+                .key("trash-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec::default())
+                .child(body),
+        )
 }
 
-/// One row: mark, label, meta, Restore and Delete forever (with edit rights), days left.
-pub fn trash_row_view<S: TasksHost>(_t: &TasksUi, _entry: &TrashEntry) -> El {
-    // TODO(rune-port): draw (old `trash_view.rs` `fn row`).
-    rune::text("trash row")
+/// One row (`trash-<id>`): mark, label, meta, Restore and Delete forever (with edit rights), days
+/// left.
+pub fn trash_row_view<S: TasksHost>(t: &TasksUi, entry: &TrashEntry) -> El {
+    let label = entry.label().to_string();
+    let id = entry.id().to_string();
+    let mark = match entry {
+        TrashEntry::Bucket { color, .. } => nav_row_dot(hue(*color)),
+        TrashEntry::Task { .. } => icon_in(IconName::Circle, IconSize::Sm, Token::MutedForeground),
+    };
+    let muted = |words: String| {
+        text::styled(
+            words,
+            text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+            Token::MutedForeground,
+        )
+    };
+    let mut row = rune::row()
+        .key(format!("trash-{id}"))
+        .role("listitem")
+        .label(label.clone())
+        .items_center()
+        .gap(sp(2.5))
+        .px(sp(2.))
+        .py(sp(1.))
+        .child(
+            rune::row()
+                .w(theme::px(Token::Icon))
+                .justify_center()
+                .child(mark),
+        )
+        .child(
+            rune::row()
+                .grow(1.0)
+                .min_w(0.0)
+                .items_center()
+                .gap(sp(2.))
+                .child(
+                    text::styled(
+                        label.clone(),
+                        text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
+                        Token::Foreground,
+                    )
+                    .truncate()
+                    .shrink(),
+                )
+                .child(muted(entry_meta(entry))),
+        );
+    if t.ctx.can_edit {
+        let (rid, did) = (id.clone(), id.clone());
+        row = row.child(
+            rune::row()
+                .gap(sp(1.))
+                .child(
+                    Button::new("Restore")
+                        .key(format!("trash-restore-{id}"))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .tooltip(format!("Restore {label}"))
+                        .on_press(on::<S>(move |t| t.trash.restore(&rid, &t.ctx, &mut t.out)))
+                        .build(),
+                )
+                .child(
+                    Button::new("Delete forever")
+                        .key(format!("trash-delete-{id}"))
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Sm)
+                        .tooltip(format!("Delete {label} forever"))
+                        .on_press(on::<S>(move |t| t.trash.ask_delete(&did, &t.ctx)))
+                        .build(),
+                ),
+        );
+    }
+    row.child(muted(left_label(entry, &t.ctx)))
 }
 
-/// The alert dialog for "Delete forever" (`trash-confirm`).
-pub fn trash_confirm_view<S: TasksHost>(_t: &TasksUi) -> El {
-    // TODO(rune-port): draw (old `trash_view.rs` `fn confirm`, an `AlertDialog`).
-    rune::text("trash confirm")
+/// The alert dialog for "Delete forever" (`trash-confirm`), while a row waits on it.
+pub fn trash_confirm_view<S: TasksHost>(t: &TasksUi, ov: &mut Overlays) {
+    let (Some(entry), Some((title, said))) = (t.trash.confirming.clone(), t.trash.confirm_words())
+    else {
+        return;
+    };
+    // The alert closes (Cancel's path) before its action runs: the action names the row.
+    AlertDialog::<S>::new("trash-confirm")
+        .title(title)
+        .description(said)
+        .action("Delete forever")
+        .destructive()
+        .on_close(on::<S>(|t| t.trash.cancel_delete()))
+        .on_action(on::<S>(move |t| {
+            t.trash.confirming = Some(entry.clone());
+            t.trash.confirm_delete(&mut t.out);
+        }))
+        .build(ov);
 }

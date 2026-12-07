@@ -227,6 +227,12 @@ impl TimelineState {
         }
     }
 
+    /// A press on a mark that never became a drag (Rune sends it no drag phase): it opens.
+    pub fn open_mark(&mut self, task_id: &str, out: &mut Out) {
+        self.swallow_click = false;
+        out.cursor(Some(task_id.to_string()));
+    }
+
     /// A click on a mark: the task becomes the page's selected one, unless it ends a drag.
     pub fn click_mark(&mut self, task_id: &str, out: &mut Out) {
         if std::mem::take(&mut self.swallow_click) {
