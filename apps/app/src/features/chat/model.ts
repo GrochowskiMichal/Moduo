@@ -465,6 +465,12 @@ export type ChatRuntime = {
   chainFollowing(rootId: string): Promise<boolean>;
   followChain(rootId: string, following: boolean): Promise<ChatResult<null>>;
   markRead(args: { channelId: string; messageId: string }): Promise<ChatResult<null>>;
+  /**
+   * The page is hiding or closing: send these marks at once, on requests that
+   * outlive the page (fetch `keepalive`), with no answer. False: they couldn't
+   * go this way (no session held), and the store sends them as usual.
+   */
+  markReadOnExit?(marks: { channelId: string; messageId: string }[]): boolean;
   markUnread(args: { channelId: string; messageId: string }): Promise<ChatResult<null>>;
   /** "I'm typing" (or stopped): the server broadcasts it under the session's id. Best effort. */
   typing(args: { channelId: string; parentId: string | null; stop: boolean }): Promise<void>;

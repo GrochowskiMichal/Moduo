@@ -85,9 +85,11 @@ import {
   emptyMeta,
   ownerKey,
 } from "./device-copy";
+import { flushChatExit } from "./exit";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
 import { fillMissing, keepHeld, laterMark, mergeDrafts } from "./merge";
 import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
+import { isMoveLine, newestKey, unreadFrom } from "./rows";
 import { unsentMessage } from "./unsent";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
@@ -252,16 +254,6 @@ const ZERO = (channelId: string): ChatUnread => ({
 });
 
 const micros = (at: string | null | undefined) => stampMicros(at, 0);
-
-/**
- * A line that takes ids away from the conversation it's in: a live moved_out
- * line (CV-16), or a moved_in line its Undo deleted (the messages went back).
- */
-const isMoveLine = (row: ChatMessage) =>
-  row.kind === "event" &&
-  Array.isArray(row.event?.ids) &&
-  ((row.event?.type === "moved_out" && !row.deletedAt) ||
-    (row.event?.type === "moved_in" && !!row.deletedAt));
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -590,6 +582,7 @@ export class ChatStore {
       window.addEventListener("focus", this.onFocus);
       window.addEventListener("online", this.onOnline);
       window.addEventListener("offline", this.onOffline);
+      window.addEventListener("pagehide", this.onExit);
     }
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.onVisibility);
@@ -621,6 +614,7 @@ export class ChatStore {
       window.removeEventListener("focus", this.onFocus);
       window.removeEventListener("online", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
+      window.removeEventListener("pagehide", this.onExit);
     }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
@@ -752,7 +746,19 @@ export class ChatStore {
   };
 
   private onVisibility = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "visible") this.onFocus();
+    if (document.visibilityState === "visible") this.onFocus();
+    else this.onExit();
+  };
+
+  /** Hiding or closing: pending drafts, the copy and your read marks go now (keepalive). */
+  private onExit = () => {
+    if (this.wiped) return;
+    flushChatExit();
+    void this.persistNow();
+    const marks = [...this.marks].map(([channelId, messageId]) => ({ channelId, messageId }));
+    if (!marks.length) return;
+    if (!this.offline && this.transport.markReadOnExit?.(marks)) this.marks.clear();
+    else void this.flushMarks();
   };
 
   private onOnline = () => {
@@ -1226,15 +1232,6 @@ export class ChatStore {
     if (!edge || compareKeys(key, edge) > 0) this.setEdge(channelId, key);
   }
 
-  private newestHeld(conv: Conv): ChatKey | null {
-    let newest: ChatKey | null = null;
-    for (const row of conv.rows.values()) {
-      const key = keyOf(row);
-      if (!newest || compareKeys(key, newest) > 0) newest = key;
-    }
-    return newest;
-  }
-
   /** Your read mark in a conversation, as a stream position. */
   private markKey(channelId: string): ChatKey | null {
     const member = this.mine.get(channelId);
@@ -1676,7 +1673,7 @@ export class ChatStore {
       lastReadAt: laterStamp(member.lastReadAt, row.createdAt) ?? row.createdAt,
     });
     const conv = this.convs.get(channelId);
-    const newest = conv ? this.newestHeld(conv) : null;
+    const newest = conv ? newestKey(conv.rows.values()) : null;
     if (newest && compareKeys(keyOf(row), newest) >= 0) this.unread.set(channelId, ZERO(channelId));
     this.marks.set(channelId, row.id);
     if (this.markTimer) clearTimeout(this.markTimer);
@@ -1697,13 +1694,12 @@ export class ChatStore {
     for (const [channelId, messageId] of marks) {
       const res = await this.transport.markRead({ channelId, messageId });
       this.sendingMarks.delete(channelId);
-      if (res.error) {
-        // Lost: sent again when the network is back. Refused: the mark stays local.
-        if (classifyChatError(res.error) === "network") {
-          if (!this.marks.has(channelId)) this.marks.set(channelId, messageId);
-          this.goOffline();
-        }
-      } else sent = true;
+      // Lost: sent again when the network is back. Refused: the mark stays local.
+      if (!res.error) sent = true;
+      else if (classifyChatError(res.error) === "network") {
+        if (!this.marks.has(channelId)) this.marks.set(channelId, messageId);
+        this.goOffline();
+      }
     }
     if (sent) this.countsSoon();
   }
@@ -1718,11 +1714,7 @@ export class ChatStore {
     const conv = this.convs.get(channelId);
     const from = this.rowById(messageId);
     if (conv && from) {
-      let n = 0;
-      for (const row of conv.rows.values()) {
-        if (this.ownWriting(row) || row.deletedAt || row.kind !== "message") continue;
-        if (compareKeys(keyOf(row), keyOf(from)) >= 0) n += 1;
-      }
+      const n = unreadFrom(conv.rows.values(), from, (row) => this.ownWriting(row));
       const counts = this.unread.get(channelId) ?? ZERO(channelId);
       this.unread.set(channelId, { ...counts, unread: n });
       this.notify();

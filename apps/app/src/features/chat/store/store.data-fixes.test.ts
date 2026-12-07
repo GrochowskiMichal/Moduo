@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "@rstest/core";
 import type { ChatRuntime } from "../model";
 import { missingFields } from "../realtime";
 import { emptyMeta, memoryChatCopy, ownerKey } from "./device-copy";
+import { onChatExit } from "./exit";
 import { compareKeys, keyOf } from "./keys";
 import { ChatStore, type ChatStoreOptions, MEMORY_KEEP } from "./store";
 import { FakeChatServer, fakeLive, ME, member, settle, stampOf, uuid, WS } from "./testing";
@@ -343,5 +344,52 @@ describe("#7 the echo of your own read mark", () => {
     echo(rows[9]!);
     echo(rows[2]!);
     expect(store.getSnapshot().mine[C]?.lastReadId).toBe(rows[2]!.id);
+  });
+});
+
+describe("#5 closing the tab right after typing or reading", () => {
+  const slow = { timing: { persistMs: 60_000, markReadMs: 60_000 } };
+
+  it("the composer's pending draft and the copy are written when the page hides", async () => {
+    const { store, copy } = await opened(slow);
+    // A composer whose 400 ms wait hasn't run yet.
+    let pending: string | null = "half a thought";
+    const stop = onChatExit(() => {
+      if (pending !== null) store.setDraft(C, null, pending);
+      pending = null;
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    stop();
+    await settle();
+    expect(copy.metas.get(OWNER)?.drafts).toEqual({ [`${C}:`]: "half a thought" });
+  });
+
+  it("read marks leave at once on requests that outlive the page", async () => {
+    const { server, store } = await opened(slow);
+    const rows = Array.from({ length: 3 }, (_, i) => server.post(uuid(i + 1), C));
+    await store.open(C);
+    const sent: { channelId: string; messageId: string }[][] = [];
+    (store.transport as ChatRuntime).markReadOnExit = (marks) => {
+      sent.push(marks);
+      return true;
+    };
+    store.markSeen(C, rows[2]!.id);
+    window.dispatchEvent(new Event("pagehide"));
+    // Started in the handler itself: nothing awaited first.
+    expect(sent).toEqual([[{ channelId: C, messageId: rows[2]!.id }]]);
+    await settle();
+    // Not sent a second time the ordinary way.
+    expect(server.marks).toEqual([]);
+  });
+
+  it("without a way out (no session held) the marks go the ordinary way", async () => {
+    const { server, store } = await opened(slow);
+    const rows = Array.from({ length: 3 }, (_, i) => server.post(uuid(i + 1), C));
+    await store.open(C);
+    (store.transport as ChatRuntime).markReadOnExit = () => false;
+    store.markSeen(C, rows[2]!.id);
+    window.dispatchEvent(new Event("pagehide"));
+    await settle();
+    expect(server.marks).toEqual([{ channelId: C, messageId: rows[2]!.id }]);
   });
 });

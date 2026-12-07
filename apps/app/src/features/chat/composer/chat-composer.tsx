@@ -73,6 +73,7 @@ import {
 } from "../markup-v2/lexical";
 import { PERSON_TYPE } from "../markup-v2/types";
 import type { ChatPerson } from "../model";
+import { onChatExit } from "../store/exit";
 import { Mention } from "../stream/message-body";
 import { openCreateCapture } from "./capture";
 import { ChatEmojiPicker } from "./emoji-picker";
@@ -361,6 +362,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(fu
     releaseDraftHold.current = null;
   }, []);
   useEffect(() => flushDraft, [flushDraft]);
+  // The page hiding or closing doesn't wait out the 400 ms either.
+  useEffect(() => onChatExit(flushDraft), [flushDraft]);
 
   const onState = useCallback(
     (state: { stored: string; empty: boolean; multiline: boolean }) => {

@@ -5,7 +5,39 @@
  */
 
 import type { ChatRuntime } from "../features/chat/model";
+import { readOnlyFetch } from "./min-build";
 import { chatRuntimeOn } from "./runtime.chat.supabase";
-import { supabaseClient } from "./runtime.web.client";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseClient } from "./runtime.web.client";
 
-export const webChatRuntime: ChatRuntime = chatRuntimeOn(() => supabaseClient);
+// The session's token as the client last announced it. On the way out there
+// is no time to ask for it: supabase-js reads it behind a lock before each
+// request, and a closing page doesn't wait for that.
+let exitToken: string | null = null;
+supabaseClient.auth.onAuthStateChange((_event, session) => {
+  exitToken = session?.access_token ?? null;
+});
+
+const exitFetch = readOnlyFetch((...args) => fetch(...args));
+
+/** Read marks on the way out: one keepalive request each, started now, no answer awaited. */
+function markReadOnExit(marks: { channelId: string; messageId: string }[]): boolean {
+  if (!exitToken) return false;
+  for (const { channelId, messageId } of marks) {
+    void exitFetch(`${SUPABASE_URL}/rest/v1/rpc/chat_op_mark_read`, {
+      method: "POST",
+      keepalive: true,
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${exitToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_channel_id: channelId, p_message_id: messageId }),
+    }).catch(() => undefined);
+  }
+  return true;
+}
+
+export const webChatRuntime: ChatRuntime = {
+  ...chatRuntimeOn(() => supabaseClient),
+  markReadOnExit,
+};
