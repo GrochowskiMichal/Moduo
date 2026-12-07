@@ -23,7 +23,8 @@
 --
 -- Builds on the live bodies of workspace_api_keys_connect_oauth and
 -- workspace_api_keys_create (20261130210000, ANW-3),
--- workspace_api_keys_oauth_request (20261024160000), workspace_api_keys_rename
+-- workspace_api_keys_oauth_request (20261024160000, with 20261201105000's
+-- cleaned app_name), workspace_api_keys_rename
 -- (20261023120000) and workspace_api_keys_set_private_chat (20261017123000).
 -- Re-runnable.
 
@@ -34,6 +35,10 @@ BEGIN
   IF to_regprocedure('public.workspace_api_keys_connect_oauth(uuid, text, jsonb, integer, boolean, uuid[], uuid)') IS NULL
      OR to_regprocedure('public.anw__check_binding(uuid, uuid, uuid)') IS NULL THEN
     RAISE EXCEPTION 'AO-S4 builds on ANW-3 (20261130210000): apply the ANW migrations first.';
+  END IF;
+  -- The cleaned app name (20261201105000) must stay: oauth_request below returns it.
+  IF to_regprocedure('public.workspace_api_keys__oauth_client_name(text, uuid)') IS NULL THEN
+    RAISE EXCEPTION 'AO-S4 builds on 20261201105000 (oauth client name): apply it first.';
   END IF;
 END;
 $do$;
@@ -525,7 +530,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'client_id', v_client_id,
-    'app_name', left(nullif(btrim(coalesce(v_client_name, '')), ''), 80),
+    'app_name', public.workspace_api_keys__oauth_client_name(v_client_name, v_me),
     'client_domain', v_domain,
     'client_scheme', v_scheme,
     'connection', CASE WHEN v_conn.id IS NULL THEN NULL ELSE jsonb_build_object(

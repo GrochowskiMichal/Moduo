@@ -28,7 +28,7 @@
 -- their own ledger (joining doesn't spend the bump's budget, or the reverse).
 --
 -- Needs TX-4's waitlist_invite_next (20261010155652); refuses to run on any
--- other body. Re-runnable. Independent of 20261201120000 (AO-2).
+-- other body. Re-runnable. Independent of 20261208100000 (AO-2).
 -- Order on prod: this migration, then deploy waitlist-bump and delete-account,
 -- then an app release whose S6b calls it (AO-8).
 

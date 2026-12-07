@@ -1,5 +1,5 @@
 -- AO-S5 · Agent policy (specs/auth-onboarding.md AC19, AC21; REPLAN call 39a):
--- supabase/migrations/20261201160000_ao_s5_agent_policy.sql.
+-- supabase/migrations/20261208100500_ao_s5_agent_policy.sql.
 --
 -- Cast: O owns Work (W) and has a shared project SB there. A is an admin of
 -- Work, E a member with API keys allowed (a personal exception, not an

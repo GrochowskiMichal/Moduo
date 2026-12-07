@@ -798,7 +798,7 @@ export const inviteStatusSchema = z.enum(INVITE_STATUSES);
 
 /**
  * What the invite preview read answers (AO-S2, workspace_invite_preview in
- * 20261201120200_workspace_invite_preview.sql): `expired` covers withdrawn too,
+ * 20261208100100_workspace_invite_preview.sql): `expired` covers withdrawn too,
  * `not_found` says nothing about the token. Not stored, so no CHECK; the
  * drift gate holds the function's literals to this list.
  */
@@ -816,7 +816,7 @@ export const invitePreviewStateSchema = z.enum(INVITE_PREVIEW_STATES);
 // ---------------------------------------------------------------------------
 // Waitlist — public.waitlist.source / .status (status CHECK in
 // 20261010155652_tx4_invite_only_gate.sql; the source CHECK and the join
-// function's source list in 20261201120000_waitlist_app_source.sql).
+// function's source list in 20261208100000_waitlist_app_source.sql).
 // ---------------------------------------------------------------------------
 
 /**
@@ -1203,7 +1203,7 @@ export function parseWorkspaceFeature(input: unknown): SafeParseResult<Workspace
 
 /**
  * A workspace's agent policy (AO-S5, workspaces.agent_policy CHECK in
- * 20261201160000), set by its owners and admins: `allowed` (the default:
+ * 20261208100500), set by its owners and admins: `allowed` (the default:
  * agents work up to what each person can do), `view_only` (every key and
  * connection capped at View) and `off` (every key and connection paused until
  * agents are allowed again). It caps, it never rewrites a key's own levels.

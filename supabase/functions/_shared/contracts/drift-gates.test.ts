@@ -177,7 +177,7 @@ describe("cross-runtime drift guards", () => {
 
   it("waitlist migration CHECKs + join function list the canonical IN-lists", () => {
     const read = (file: string) => readFileSync(resolve(MIGRATIONS_DIR, file), "utf8");
-    const join = read("20261201120000_waitlist_app_source.sql");
+    const join = read("20261208100000_waitlist_app_source.sql");
     const gate = read("20261010155652_tx4_invite_only_gate.sql");
     const inList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
     // A join names a join source only; the row CHECK also allows `manual`.

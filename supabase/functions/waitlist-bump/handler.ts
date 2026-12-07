@@ -13,7 +13,7 @@
  *          exactly like one that did, and nothing is added to the waitlist.
  *          400 invalid_email · 403 origin · 405 · 413 too large · 429 rate_limited · 500
  *
- * The move itself is public.waitlist_bump() (20261201140000_waitlist_bump.sql):
+ * The move itself is public.waitlist_bump() (20261208100200_waitlist_bump.sql):
  * a pending row moves up 10 places once. Abuse controls match waitlist-join's:
  * the shared origin allowlist (_shared/waitlist-origin.ts), a body cap, and a
  * per-IP (20/hour) + global (500/10 min) limit counted atomically in SQL. The
