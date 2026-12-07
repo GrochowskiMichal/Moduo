@@ -86,9 +86,29 @@ export type ScenesFile = {
   now: string;
   timezone: string;
   regions: Region[];
-  looks: Record<string, { theme: string; density: string; radius: string }>;
+  looks: Record<string, Look>;
   scenes: Scene[];
 };
+
+/** One look of the sweep (NV-19): shade and accent default to the app's (black, mono). */
+export type Look = {
+  theme: string;
+  density: string;
+  radius: string;
+  shade?: string;
+  accent?: string;
+};
+
+/** A look as the app's own appearance keys (lib/appearance.ts): "default" radius is "soft". */
+export function appearanceOf(look: Look) {
+  return {
+    theme: look.theme,
+    shade: look.shade ?? "black",
+    accent: look.accent ?? "mono",
+    density: look.density,
+    radius: look.radius === "default" ? "soft" : look.radius,
+  };
+}
 
 export const SCENES_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),

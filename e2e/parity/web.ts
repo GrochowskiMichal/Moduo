@@ -18,6 +18,7 @@ import { type BrowserContextOptions, expect, type Locator, type Page } from "@pl
 
 import { PARITY_FIXTURE, PARITY_USER, PARITY_WORKSPACE_ID } from "../../scripts/parity/fixture";
 import {
+  appearanceOf,
   resolveWebPath,
   type Scene,
   type ScenesFile,
@@ -55,10 +56,6 @@ export function pngSize(png: Buffer): { width: number; height: number } {
   return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
 }
 
-// The app's own names for a look: scenes.json's "default" radius is the app's
-// default (lib/appearance.ts DEFAULT_APPEARANCE).
-const RADIUS: Record<string, string> = { default: "soft" };
-
 /** Opens and plays one scene, saves its picture, returns the picture's path. */
 export async function captureScene(
   page: Page,
@@ -74,11 +71,7 @@ export async function captureScene(
   await page.setViewportSize(scene.window ?? file.window);
   const session = await signIn(PARITY_USER);
   await signInPage(page, session, PARITY_WORKSPACE_ID);
-  const appearance = {
-    theme: look.theme,
-    density: look.density,
-    radius: RADIUS[look.radius] ?? look.radius,
-  };
+  const appearance = appearanceOf(look);
   // No analytics prompt over the scene: the parity person has answered it.
   await page.addInitScript(
     (key) => window.localStorage.setItem(key, "denied"),
