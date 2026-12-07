@@ -680,6 +680,7 @@ export class ChatStore {
     this.notify();
     this.startLive();
     void this.drain();
+    void this.reopenStalled();
     this.metaDirty = true;
     this.schedulePersist();
   }
@@ -894,6 +895,21 @@ export class ChatStore {
     const ok = await this.runDelta();
     if (ok) await this.readCounts();
     if (reason !== "interval") await this.checkAccess();
+    this.notify();
+    void this.reopenStalled();
+  }
+
+  /** The open conversation's first read failed (offline): read it again, its New pill kept. */
+  private async reopenStalled(): Promise<void> {
+    const id = this.openId;
+    const conv = id ? this.convs.get(id) : undefined;
+    if (!id || !conv || conv.loaded || conv.loading) return;
+    const pill = conv.newAfter;
+    await this.open(id);
+    const now = this.convs.get(id);
+    if (!now || !pill || this.openId !== id) return;
+    now.newAfter = pill;
+    this.touch(id);
     this.notify();
   }
 

@@ -187,3 +187,42 @@ describe("#3 the sending limit while the outbox drains", () => {
     expect(mine.sort((a, b) => compareKeys(keyOf(a), keyOf(b))).map((r) => r.id)).toEqual(sent);
   });
 });
+
+describe("#8 a conversation whose first open failed offline", () => {
+  it("loads once the network is back (the sync reads it again)", async () => {
+    const { server, store } = await opened();
+    for (let i = 0; i < 5; i += 1) server.post(uuid(i + 1), C);
+    server.offline = true;
+    await store.open(C);
+    expect(store.getSnapshot().windows[C]!.loaded).toBe(false);
+    server.offline = false;
+    window.dispatchEvent(new Event("online"));
+    await settle(40);
+    const win = store.getSnapshot().windows[C]!;
+    expect(win.loaded).toBe(true);
+    expect(win.rows).toHaveLength(5);
+  });
+
+  it("loads once the network is back after a boot that failed too", async () => {
+    const { server, store, copy } = setup();
+    server.addChannel(C, { isDefault: true });
+    for (let i = 0; i < 5; i += 1) server.post(uuid(i + 1), C);
+    // A past session left the sidebar on the device.
+    await copy.updateMeta(OWNER, () => ({
+      ...emptyMeta(),
+      channels: [server.channels.get(C)!],
+      mine: [member(C)],
+      cursor: stampOf(server.clock),
+    }));
+    server.offline = true;
+    store.acquire();
+    await settle();
+    await store.open(C);
+    expect(store.getSnapshot().windows[C]!.loaded).toBe(false);
+    server.offline = false;
+    window.dispatchEvent(new Event("online"));
+    await settle(60);
+    expect(store.getSnapshot().windows[C]!.loaded).toBe(true);
+    expect(store.getSnapshot().windows[C]!.rows).toHaveLength(5);
+  });
+});
