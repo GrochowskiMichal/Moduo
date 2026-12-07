@@ -63,6 +63,8 @@ pub struct TextField {
     pending_placeholder: Option<SharedString>,
     /// The bare variant's focus ring; off inside a command list, whose row is the focus.
     ring: bool,
+    /// A multi-line field with no inset of its own (`p-0`): the capture's description.
+    flush: bool,
     /// The face and weight of its text (`font-sans` regular unless it stands in for a label).
     face: (Family, Token),
     /// Its text size: `text-base` as `field-shell.ts`, `text-sm` where React's box says so.
@@ -108,6 +110,7 @@ impl TextField {
             disabled: false,
             pending_placeholder: None,
             ring: true,
+            flush: false,
             face: (Family::Sans, Token::FontWeightRegular),
             text_size: Token::TextBase,
             _subscriptions: vec![subscription],
@@ -128,6 +131,13 @@ impl TextField {
     /// Off: no focus ring (the field heads a command list, whose highlighted row shows focus).
     pub fn focus_ring(mut self, on: bool) -> Self {
         self.ring = on;
+        self
+    }
+
+    /// No inset on a multi-line field: its text sits on the column's edge, as a bare
+    /// `<textarea class="p-0">` does.
+    pub fn flush(mut self, on: bool) -> Self {
+        self.flush = on;
         self
     }
 
@@ -371,11 +381,17 @@ impl Render for TextField {
                     // Bare is the label's own text: no inset of the kit's either (NavRowInput p-0).
                     .when(self.variant == FieldVariant::Bare, |i| i.px_0()),
             ),
-            Engine::Area(state) => shell.py(sp(2.)).child(
+            Engine::Area(state) => shell.when(!self.flush, |el| el.py(sp(2.))).child(
                 Textarea::new(state)
                     .appearance(false)
                     .text_size(font_px)
-                    .w_full(),
+                    .w_full()
+                    // The kit's editor insets its text by its size's padding (10 × 8 px at
+                    // Medium) whatever the style says: pull it back onto the column's edge.
+                    .when(self.flush, |t| {
+                        let (x, y) = (10., 8.); // design-literal: kit Medium input_px, input_py
+                        t.mx(-gpui_kit::px(x)).my(-gpui_kit::px(y))
+                    }),
             ),
         };
         text::font(shell, self.face.0, self.text_size, self.face.1, cx)

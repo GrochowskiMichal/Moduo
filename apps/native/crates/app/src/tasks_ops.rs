@@ -527,6 +527,54 @@ pub async fn create_captured(
     saved
 }
 
+/// Quick add's create (`TaskEdit::CreateFull`): the task in its place's project (else my Inbox),
+/// then the fields its pills set, its tags and its subtasks.
+pub async fn create_full(
+    commands: &Commands,
+    snap: &moduo_tasks_store::store::Snapshot,
+    edit: moduo_tasks_ui::edit::TaskEdit,
+) {
+    let moduo_tasks_ui::edit::TaskEdit::CreateFull {
+        title,
+        place,
+        change,
+        tag_ids,
+        subtasks,
+    } = edit
+    else {
+        return;
+    };
+    let bucket = snap
+        .buckets
+        .iter()
+        .find(|b| b.id == place)
+        .or_else(|| {
+            snap.buckets
+                .iter()
+                .find(|b| b.is_system && b.owner_id == snap.user_id)
+        })
+        .or_else(|| snap.buckets.iter().find(|b| b.is_system))
+        .map(|b| b.id.clone());
+    let Some(bucket_id) = bucket else { return };
+    let fields = moduo_tasks_commands::NewTaskInput {
+        bucket_id,
+        title,
+        parent_id: None,
+    };
+    let Some(t) = create_captured(commands, fields, false, &place).await else {
+        return;
+    };
+    if change != moduo_tasks_core::change::TaskChange::default() {
+        commands.patch_task(&t.id, &change).await;
+    }
+    for tag_id in tag_ids {
+        commands.toggle_task_tag(&t.id, &tag_id).await;
+    }
+    for sub in subtasks {
+        commands.add_subtask(&t.id, &sub).await;
+    }
+}
+
 /// Runs one property edit through the commands (NT-21).
 pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit) {
     use moduo_tasks_ui::edit::TaskEdit;
@@ -574,6 +622,6 @@ pub async fn run_edit(commands: &Commands, edit: moduo_tasks_ui::edit::TaskEdit)
         | TaskEdit::EditComment { .. }
         | TaskEdit::DeleteComment { .. } => {}
         // A capture is placed by the engine, which knows the place's project (`tasks_engine`).
-        TaskEdit::Create { .. } | TaskEdit::CreateParsed { .. } => {}
+        TaskEdit::Create { .. } | TaskEdit::CreateParsed { .. } | TaskEdit::CreateFull { .. } => {}
     }
 }
