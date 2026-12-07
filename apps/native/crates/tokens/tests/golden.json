@@ -298,6 +298,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -1339,6 +1343,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -2376,6 +2384,10 @@
       "control-raised": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
+      },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
       },
       "ctrl-h": {
         "text": "2rem",
@@ -3416,6 +3428,10 @@
       "control-raised": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
+      },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
       },
       "ctrl-h": {
         "text": "1.625rem",
@@ -4461,6 +4477,10 @@
         "text": "oklch(1 calc(0 * 0.35 * 0 * 1) 0)",
         "color": [0.999871, 1.00005, 1.00007, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -5500,6 +5520,10 @@
       "control-raised": {
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
         "color": [0.193146, 0.193189, 0.193193, 1]
+      },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
       },
       "ctrl-h": {
         "text": "2rem",
@@ -6543,6 +6567,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0 * 1 * 1.05) 0))",
         "color": [0.223209, 0.223257, 0.223261, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -7582,6 +7610,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0.0204 * 1 * 1.05) 70))",
         "color": [0.217883, 0.187783, 0.154327, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -8620,6 +8652,10 @@
         "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.24 calc(0.0187 * 1 * 1.05) 195))",
         "color": [0.184645, 0.235002, 0.234075, 1]
       },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.4]
+      },
       "ctrl-h": {
         "text": "2rem",
         "px": 32
@@ -9655,6 +9691,10 @@
       "control-raised": {
         "text": "oklch(1 calc(0.0204 * 0.35 * 0 * 1) 320)",
         "color": [0.999871, 1.00005, 1.00007, 1]
+      },
+      "control-track": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 50%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.5]
       },
       "ctrl-h": {
         "text": "2rem",
@@ -10747,6 +10787,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -11789,6 +11833,10 @@
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
         },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
+        },
         "ctrl-h": {
           "text": "2rem",
           "px": 32
@@ -12828,6 +12876,10 @@
         "control-raised": {
           "text": "color-mix(in oklab, oklch(0.985 0 0) 14%, oklch(0.205 calc(0 * 1 * 1.05) 0))",
           "color": [0.193146, 0.193189, 0.193193, 1]
+        },
+        "control-track": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 40%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.4]
         },
         "ctrl-h": {
           "text": "2rem",

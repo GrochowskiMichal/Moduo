@@ -518,10 +518,20 @@ export const STATE_ALPHA = {
 /** The tertiary text level: secondary text at 86% (`--subtle-foreground`). */
 export const TERTIARY_ALPHA = 0.86;
 
+/**
+ * An off control's track (`--control-track`: the Switch when off): the text
+ * colour at this strength, so the track's edge reads at 3:1 against whatever
+ * it sits on and the thumb (the text colour) at 3:1 against the track (WCAG
+ * 1.4.11; themes call 16). The well it used before measured 1.07–1.10:1.
+ */
+export const CONTROL_TRACK_ALPHA: Record<ThemeMode, number> = { dark: 0.4, light: 0.5 };
+
 export const AC6 = {
   text: 4.5,
   button: 4.5,
   ring: 3,
+  /** A control's boundary and its thumb (WCAG 1.4.11). */
+  track: 3,
   selectedDeltaE: 0.024,
 } as const;
 
@@ -542,6 +552,10 @@ export interface Readability {
   ring: number;
   /** Smallest OKLab distance between "selected" and "hover" or "pressed". */
   selectedApart: number;
+  /** An off control's track against the same four grounds (call 16). */
+  track: number;
+  /** The thumb (the text colour) against that track. */
+  thumb: number;
 }
 
 export function readability(surface: ResolvedSurface, accent: ResolvedAccent): Readability {
@@ -554,8 +568,13 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
   let tertiary = Infinity;
   let selectedApart = Infinity;
   let ring = Infinity;
+  let track = Infinity;
+  let thumb = Infinity;
   for (const ground of grounds) {
     ring = Math.min(ring, contrastRatio(fill, ground));
+    const trackRgb = over(fg, CONTROL_TRACK_ALPHA[surface.mode], ground);
+    track = Math.min(track, contrastRatio(trackRgb, ground));
+    thumb = Math.min(thumb, contrastRatio(fg, trackRgb));
     secondary = Math.min(secondary, contrastRatio(muted, ground));
     tertiary = Math.min(tertiary, contrastRatio(over(muted, TERTIARY_ALPHA, ground), ground));
     const sel = over(fill, selected, ground);
@@ -571,6 +590,8 @@ export function readability(surface: ResolvedSurface, accent: ResolvedAccent): R
     button: contrastRatio(oklchToRgb(accent.on), fill),
     ring,
     selectedApart,
+    track,
+    thumb,
   };
 }
 
@@ -582,6 +603,8 @@ export function readabilityFailures(r: Readability): string[] {
   if (r.button < AC6.button) out.push(`button ${r.button.toFixed(2)}`);
   if (r.ring < AC6.ring) out.push(`ring ${r.ring.toFixed(2)}`);
   if (r.selectedApart < AC6.selectedDeltaE) out.push(`selected ΔE ${r.selectedApart.toFixed(4)}`);
+  if (r.track < AC6.track) out.push(`track ${r.track.toFixed(2)}`);
+  if (r.thumb < AC6.track) out.push(`thumb ${r.thumb.toFixed(2)}`);
   return out;
 }
 
@@ -622,6 +645,8 @@ export function sweep(o: SweepOptions): SweepResult {
     button: Infinity,
     ring: Infinity,
     selectedApart: Infinity,
+    track: Infinity,
+    thumb: Infinity,
   };
   const keys = Object.keys(worst) as (keyof Readability)[];
   const accents = {

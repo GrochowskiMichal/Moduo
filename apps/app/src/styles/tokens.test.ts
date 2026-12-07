@@ -19,6 +19,7 @@ import {
   oklchToRgb,
   over,
   resolveSurface,
+  CONTROL_TRACK_ALPHA,
   STATE_ALPHA,
   SURFACES,
   TINT_AMOUNT_CAP,
@@ -60,6 +61,8 @@ const STATE_LAYER: Record<string, string> = {
   // A tag's dot chip (MOD-97): a rest surface, 7% on dark (6% on light below).
   "--tag-chip-surface": "color-mix(in oklab, var(--foreground) 7%, transparent)",
   "--control-raised": "color-mix(in oklab, var(--foreground) 14%, var(--muted))",
+  // An off control's track (themes call 16): the model's CONTROL_TRACK_ALPHA.dark.
+  "--control-track": `color-mix(in oklab, var(--foreground) ${CONTROL_TRACK_ALPHA.dark * 100}%, transparent)`,
   "--scroll-thumb": "color-mix(in oklab, var(--foreground) 16%, transparent)",
   "--scroll-thumb-hover": "color-mix(in oklab, var(--foreground) 32%, transparent)",
 };
@@ -164,6 +167,10 @@ describe("tokens.css state layer (DS-1)", () => {
     const light = declarations(onlyBlock(blocks, LIGHT_SCOPES));
     expect([...light]).toEqual([
       ["--control-raised", "var(--card)"],
+      [
+        "--control-track",
+        `color-mix(in oklab, var(--foreground) ${CONTROL_TRACK_ALPHA.light * 100}%, transparent)`,
+      ],
       ["--tag-chip-surface", "color-mix(in oklab, var(--foreground) 6%, transparent)"],
       // TH-3: "selected" is 18% on Light (13% on dark) and its hover 24%:
       // the model's STATE_ALPHA, which the readability sweep measures.
