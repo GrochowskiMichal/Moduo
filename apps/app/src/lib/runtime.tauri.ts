@@ -313,6 +313,7 @@ export const tauriRuntime: ModuoRuntime = {
 
   // Cloud-first: ANW's switch is Supabase-direct on both surfaces.
   anw: webRuntime.anw,
+  agentAccess: webRuntime.agentAccess,
 
   // ANW-16: Claude Code on this computer, through the di_runner commands.
   diRunner: createTauriDiRunner(),

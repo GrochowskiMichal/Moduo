@@ -59,6 +59,11 @@ export type WorkspaceApiKey = {
    * as its creator, or on a backend without the column yet.
    */
   diId?: string | null;
+  /**
+   * AO-S4: the connection this row belongs to (one row per workspace it
+   * reaches). Null for a backend without the column; a key has its own.
+   */
+  connectionId?: string | null;
 };
 
 /**
@@ -237,11 +242,13 @@ export type WorkspaceRuntime = {
   /** Rename a key or connection (its trail name). Only the person it acts as. Resolves to the stored name. */
   renameApiKey(keyId: string, name: string): Promise<string>;
   /**
-   * Disconnect a connected app: revokes its row (the connector refuses it at
-   * once) and, when it is the caller's own, withdraws their grant so the app
-   * can't refresh silently. The grant step is best effort.
+   * Disconnect a connected app. The caller's own ends the whole connection in
+   * every workspace (AO-S4) and withdraws their grant so the app can't refresh
+   * silently (best effort); someone else's revokes only this row.
    */
-  disconnectApp(key: Pick<WorkspaceApiKey, "id" | "oauthClientId" | "createdBy">): Promise<void>;
+  disconnectApp(
+    key: Pick<WorkspaceApiKey, "id" | "oauthClientId" | "createdBy" | "connectionId">,
+  ): Promise<void>;
   /**
    * Read an app's sign-in for the consent screen (this binds it to the
    * signed-in person). Null when it is unknown, used up or expired.

@@ -447,6 +447,7 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Traps:**
   - Auth approves a returning app on read (`docs/gotchas/supabase.md`): hold the redirect.
   - The domain via `agreedDomain`.
+  - A returning app sends its current levels for an Off or View-only workspace it already reaches, even though the row can't be ticked or raised: the Approve ends any workspace it leaves out, while restating levels keeps the connection paused there (AO-S5).
 - **Not in this block:** K6 (AO-12).
 
 ### AO-12 · Owner's agent controls
@@ -460,6 +461,11 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Decisions that apply:** call 39a and its agent's choices (REPLAN §12).
 - **Traps:** placement is a seam with Settings v2 (#1).
 - **Not in this block:** server enforcement (AO-S5) and the grant update itself (AO-S4).
+- **Built (2026-12-01, `t/maciej/ao-12-agent-controls`, stacked on AO-S5; decision in [docs/decisions/mcp.md](../docs/decisions/mcp.md), "AO-12"):**
+  - **K6** is a card in Workspace settings (`sections/agents-section.tsx`), shown only to owners and admins: the three tiles, "Connected now" with "Connected by", a level menu that only lowers someone else's connection, Remove with a confirm, and the pause note.
+  - **Connected apps** is the first group in Settings → API keys (`sections/connected-apps.tsx`, `connection-card.tsx`), shown whatever the person's role: each connection lists its workspaces with Can edit, Can view or Custom and Remove, "Add a workspace" (asks the level), private channels and Disconnect (every workspace). The anchor is `data-settings-sub="connected-apps"` in section `apikeys`, for AO-11's "Manage in Settings".
+  - **Data:** `runtime.agentAccess` (`lib/runtime.web.agent-access.ts`) wraps AO-S4's and AO-S5's calls; API keys' Disconnect on my own connection now ends it everywhere.
+  - **Tests:** `sections/agents-section.test.tsx` "owner controls" (AC21); `sections/connected-apps.test.tsx` "add a workspace" (AC24); `features/settings/connected-apps.test.ts`; `lib/runtime.web.agent-access.test.ts`.
 
 ### AO-S1 · Trial per answer (Mike)
 
@@ -540,6 +546,12 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
   - `docs/decisions/mcp.md:17` (a connection is a key row; one live per person and app).
   - `workspace_api_keys_connect_oauth`; `supabase/functions/moduo-mcp`.
 - **Not in this block:** the consent screen (AO-11).
+- **Built (2026-12-01, `t/maciej/ao-s4-multi-workspace-grant`; decision in [docs/decisions/mcp.md](../docs/decisions/mcp.md), "AO-S4"):**
+  - **Data:** a connection is one key row per workspace, grouped by `workspace_api_keys.connection_id`; existing connections became one-workspace connections in place. Name, expiry and private channels are the connection's, written to every row.
+  - **Approve (for AO-11):** `workspace_api_keys_connect_oauth_grant(p_authorization_id, p_workspaces, p_expires_in_days, p_include_private_chat, p_replace_ids)`, with `p_workspaces = [{workspace_id, scopes, di_id?}]`. The connection covers exactly the listed workspaces, so the screen sends "All workspaces" as the list it showed (38b). It answers `{connection_id, name, expires_at, include_private_chat, created, workspaces: [{id, workspace_id, scopes, di_id, added}], removed, moved_from, replaced}`. Errors name the workspace when there are several. The one-workspace `workspace_api_keys_connect_oauth` still works, unchanged. `workspace_api_keys_oauth_request` adds `connection.connection_id` and `connection.workspaces` for the reconnect pre-fill.
+  - **Settings (for AO-12, AC24):** `workspace_api_keys_my_connections()`; `workspace_api_keys_connection_set_workspace(p_connection_id, p_workspace_id, p_scopes, p_di_id?)` adds a workspace or changes its levels; `workspace_api_keys_connection_remove(p_connection_id, p_workspace_id)` answers `remaining` (0 = ended: withdraw the Auth grant as Disconnect does); `workspace_api_keys_disconnect(p_connection_id)`.
+  - **Connector:** a `workspace` argument (name or id), listed as required on every tool only when a connection reaches several workspaces; a call runs with that workspace's key. Rejected: a switch tool, which needs state shared by every conversation on the connection. Any other workspace answers "Not connected to this workspace. This connection reaches … ; to add another, its person opens Moduo → Settings → Connected apps." `reachWorkspace` in `moduo-mcp/server.ts` and `workspace_api_keys__app_connection` are where AO-S5's policy goes.
+  - **Tests:** `supabase/tests/oauth_connection_workspaces.test.sql` (AC20, AC24); `moduo-mcp/oauth.test.ts` "one connection, several workspaces".
 
 ### AO-S5 · Agent policy (Mike)
 
@@ -552,6 +564,12 @@ Interim states while server blocks are pending: after AO-4 and AO-5, Two of us a
 - **Acceptance criteria:** AC19, AC21.
 - **Start here:** `workspaces` table; `supabase/functions/_shared/contracts/` (new vocabulary + CHECK, rule 4); `moduo-mcp` key check.
 - **Not in this block:** the K6 screen (AO-12).
+- **Built (2026-12-01, `t/maciej/ao-s5-agent-policy`, stacked on AO-S4; decision in [docs/decisions/mcp.md](../docs/decisions/mcp.md), "AO-S5"):**
+  - **Data:** `workspaces.agent_policy` (`allowed | view_only | off`, default `allowed`; `@contracts` `AGENT_POLICIES`). Members read it with the workspace row; the consent screen (AO-11) reads it per workspace for K5's lines.
+  - **Enforcement:** the last cap in `module_api_key_scope` (patched into the live body, keeping ANW-15's rule) and `module_api_key_effective_scopes` (Off → none, View only → at most view); stored levels never change, so On restores every key. The connector answers Off with "The owner has turned agents off in "Work", so this connection is paused there. It works again when they allow agents." (a 403 when every workspace is Off, never a 401) and refuses write tools under View only. A trigger on `workspace_api_keys` refuses any key or connection gaining a level in an Off workspace ("The owner has turned agents off in Work.") and gaining Edit under View only ("The owner allows View only in Work."), measured against the row's own levels, so a reconnect that restates a paused workspace keeps it. It covers pasted keys as well as connections.
+  - **K6 (for AO-12), owners and admins only** (the owner, or `role` `admin`): `workspace_agent_policy_set(ws, policy)` → `{workspace_id, agent_policy, previous}`; `workspace_agent_connections(ws)` → `[{key_id, connection_id, name, client_domain, client_scheme, connected_by: {id, name}, scopes, effective, created_at, last_used_at, expires_at}]`; `workspace_agent_connection_remove(ws, key_id)` → `{id, workspace_id, connection_id, remaining}` (ends that workspace only).
+  - **Tests:** `supabase/tests/agent_policy.test.sql` (AC19 server side, AC21); `moduo-mcp/oauth.test.ts` "agent policy (AO-S5)"; `contracts/agent-policy-drift-gates.test.ts`.
+  - **Maciej's calls (2026-12-01):** Off also pauses pasted API keys; K6's "Connected now" lists app connections only; Mike's ANW-15 gets a matching guard so it can't drop the policy cap (raised on Mike's Moduo task by the main session).
 
 ## Out of scope
 

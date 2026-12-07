@@ -11,6 +11,7 @@ import { mcpEndpointFor } from "./mcp-endpoint";
 import { publicConfig } from "./public-config";
 import { DbError, runQuery, runRpc, type TableInsert } from "./runtime.db";
 import type { WorkspaceRuntime } from "./runtime.types";
+import { webAgentAccess } from "./runtime.web.agent-access";
 import { bootReads, SUPABASE_URL, supabaseClient } from "./runtime.web.client";
 import { getAuthedUser } from "./runtime.web.shared";
 
@@ -343,7 +344,11 @@ export const webWorkspace: WorkspaceRuntime = {
     // Only a backend without the column (42703) reads on without it; a
     // permission error (42501) on di_id fails loudly, since dropping the column
     // would show bound keys as acting as their person.
-    let { data, error } = await list(`${full}, di_id`);
+    // AO-S4's connection_id first: Disconnect ends the whole connection with it.
+    // Without the column (42703) a row disconnects alone. Its grant comes in the
+    // same migration, so a 42501 here is di_id's and fails loudly below.
+    let { data, error } = await list(`${full}, di_id, connection_id`);
+    if (error?.code === "42703") ({ data, error } = await list(`${full}, di_id`));
     if (error?.code === "42501") throw new DbError(error);
     if (error?.code === "42703") ({ data, error } = await list(full));
     // 42703 = a newer column isn't on this backend yet (expires_at:
@@ -376,6 +381,7 @@ export const webWorkspace: WorkspaceRuntime = {
       oauthClientDomain: row.oauth_client_domain ?? null,
       oauthClientScheme: row.oauth_client_scheme ?? null,
       diId: typeof row.di_id === "string" ? row.di_id : null,
+      connectionId: typeof row.connection_id === "string" ? row.connection_id : null,
     }));
   },
   async createApiKey({ workspaceId, name, scopes, expiresInDays, diId }) {
@@ -469,14 +475,24 @@ export const webWorkspace: WorkspaceRuntime = {
     return typeof data === "string" ? data : name.trim();
   },
   async disconnectApp(key) {
+    const user = await getAuthedUser();
+    const mine = !!user && user.id === key.createdBy;
+    // AO-S4: my own connection ends in every workspace it reaches (withdrawing
+    // the grant below would strand its other rows otherwise). Someone else's
+    // ends only here, the row this list shows.
+    if (mine && key.connectionId) {
+      await webAgentAccess.disconnect({
+        connectionId: key.connectionId,
+        clientId: key.oauthClientId,
+      });
+      return;
+    }
     await runRpc(supabaseClient.rpc("workspace_api_keys_revoke", { p_key_id: key.id }));
     // The row is what the connector checks, so the app is cut off already.
     // Withdrawing the person's own grant stops a silent refresh; another
     // person's grant isn't ours to withdraw, and a server without the OAuth
     // server answers an error we can ignore.
-    if (!key.oauthClientId) return;
-    const user = await getAuthedUser();
-    if (!user || user.id !== key.createdBy) return;
+    if (!key.oauthClientId || !mine) return;
     // Capped, so a slow Auth never keeps a disconnected row on screen.
     const grant = supabaseClient.auth.oauth
       .revokeGrant({ clientId: key.oauthClientId })

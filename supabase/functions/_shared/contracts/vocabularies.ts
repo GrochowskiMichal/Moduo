@@ -1201,6 +1201,31 @@ export function parseWorkspaceFeature(input: unknown): SafeParseResult<Workspace
   return parseOrError(workspaceFeatureSchema, input);
 }
 
+/**
+ * A workspace's agent policy (AO-S5, workspaces.agent_policy CHECK in
+ * 20261201160000), set by its owners and admins: `allowed` (the default:
+ * agents work up to what each person can do), `view_only` (every key and
+ * connection capped at View) and `off` (every key and connection paused until
+ * agents are allowed again). It caps, it never rewrites a key's own levels.
+ */
+export const AGENT_POLICIES = ["allowed", "view_only", "off"] as const;
+export type AgentPolicy = (typeof AGENT_POLICIES)[number];
+export const agentPolicySchema = z.enum(AGENT_POLICIES);
+export function isAgentPolicy(value: unknown): value is AgentPolicy {
+  return typeof value === "string" && (AGENT_POLICIES as readonly string[]).includes(value);
+}
+export function parseAgentPolicy(input: unknown): SafeParseResult<AgentPolicy> {
+  return parseOrError(agentPolicySchema, input);
+}
+/** Lax read: an unknown policy reads as Off, never as more access than the owner set. */
+export function normalizeAgentPolicy(input: unknown): AgentPolicy {
+  return isAgentPolicy(input) ? input : "off";
+}
+/** The highest key level a policy lets agents keep: Off none, View only view, Allowed edit. */
+export function agentPolicyCap(policy: AgentPolicy): "none" | "view" | "edit" {
+  return policy === "off" ? "none" : policy === "view_only" ? "view" : "edit";
+}
+
 /** A D.I.'s lifecycle (ANW-2, delegated_identities.state CHECK in 20261130200000). */
 export const DI_STATES = ["active", "paused", "revoked"] as const;
 export type DiState = (typeof DI_STATES)[number];

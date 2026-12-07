@@ -18,6 +18,7 @@ import {
   mcpToolNeeds,
 } from "../_shared/contracts/mcp-key-scopes.ts";
 import {
+  type AgentPolicy,
   DI_MANDATE_LEVELS,
   type DiMandateLevel,
   type DiState,
@@ -59,6 +60,13 @@ export type KeyContext = {
    * Passed on to Postgres with every key call: anw__run_wake reads it there.
    */
   wakeId?: string;
+  /**
+   * The workspace's agent policy (AO-S5, workspaces.agent_policy). Off never
+   * reaches a KeyContext (the key is refused, paused); View only keeps every
+   * write tool off whatever the key's levels. Absent reads as allowed: the
+   * database caps every call by the policy either way.
+   */
+  agentPolicy?: AgentPolicy;
 };
 
 /** A bound key's D.I. as the connector knows it. */
@@ -282,6 +290,9 @@ function keyNeedsMet(key: KeyContext, tool: ToolDef): boolean {
 }
 
 export function toolAllowed(key: KeyContext, module: string, tool: ToolDef): boolean {
+  // AO-S5: View only lets agents read, never change (the D.I. channel's posts
+  // and the switch-gated modules' writes included).
+  if (key.agentPolicy === "view_only" && tool.access === "edit") return false;
   const own = ownAccess(module);
   if (own) return own.allows(key) && keyNeedsMet(key, tool);
   if (diRoomPost(key, module, tool)) return true;
@@ -306,8 +317,14 @@ export function toolRequirement(module: string, tool: ToolDef): string {
   return parts.join(" and ");
 }
 
+/** A write tool's refusal while the workspace allows agents View only (AO-S5, K5's line). */
+export const AGENTS_VIEW_ONLY =
+  "The owner allows View only in this workspace: agents can read here, not change anything.";
+
 /** What a key that may not call this tool is told. */
 export function toolRefusal(module: string, tool: ToolDef, key?: KeyContext): string {
+  // AO-S5: the owner's setting, not the key's levels, holds a write back.
+  if (key?.agentPolicy === "view_only" && tool.access === "edit") return AGENTS_VIEW_ONLY;
   const own = ownAccess(module);
   // The switch's words while it is off (or the key unknown); the API-keys
   // advice when it is on and only the key's own scopes are short.

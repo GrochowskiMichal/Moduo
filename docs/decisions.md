@@ -243,6 +243,9 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## MCP connector → [decisions/mcp.md](decisions/mcp.md)
 
+- 2026-12-01 · AO-12: Settings shows K6 as a card in Workspace settings and Connected apps as a group at the top of API keys; both read and write through a runtime namespace of their own (`agentAccess`), and Disconnect on my own connection ends it in every workspace.
+- 2026-12-01 · AO-S5: each workspace has an agent policy (Allowed, View only, Off) that caps every key and connection there, in the database and in the connector; it never rewrites a key's own levels.
+- 2026-12-01 · AO-S4: one app connection covers several workspaces, as a key row per workspace sharing `connection_id`; the connector takes a `workspace` argument, not a switch tool.
 - 2026-11-30 · ANW-13: how the capsule ranks, counts and bounds (spec decision 16 left these open; Mike's engineer-mode call).
 - 2026-10-23 · The connector's address is `https://mcp.moduo.app`: a forwarding Worker in front of the unchanged Edge Function, so Claude shows Moduo's icon.
 - 2026-10-24 · MCPO-5 follow-ups: duplicate "Claude" connections can be told apart and replaced; the connector speaks MCP 2026-07-28.
@@ -594,6 +597,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
 - 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade
 - 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
+- 2026-12-01 · Signed-out and first-run screens sit on one card built from the Dialog's radius; the sign-in code is shadcn's InputOTP
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
 - 2026-12-01 · Every module's first visit is one modal frame, opened only from its tab or ⌘ number, once per person; Tasks' welcome moved onto it and Calendar ships a still
 - 2026-12-01 · A person can hide module tabs from the top bar: right-click a tab, Undo in the toast, a Top bar list in Settings → Preferences; a hidden module keeps its route and ⌘ number

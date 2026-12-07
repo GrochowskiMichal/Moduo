@@ -184,6 +184,9 @@ export const READ_RPCS: ReadonlySet<string> = new Set([
   "workspace_notice_pauses",
   // MCPO-4: the consent screen reads an app's sign-in.
   "workspace_api_keys_oauth_request",
+  // AO-12: my app connections by workspace, and a workspace's agents (K6).
+  "workspace_api_keys_my_connections",
+  "workspace_agent_connections",
 ]);
 
 /**

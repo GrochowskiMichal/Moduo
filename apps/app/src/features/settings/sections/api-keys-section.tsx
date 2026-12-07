@@ -48,7 +48,9 @@ import {
   scopeSummary,
   toKeyScopes,
 } from "../api-keys";
+import { disconnectAllCopy } from "../connected-apps";
 import { connectedAppLine, isCheckedApp, UNCHECKED_APP_NOTE } from "../oauth-consent";
+import { ConnectedApps } from "./connected-apps";
 import { KeyExpiryField, KeyScopeFields } from "./key-scope-fields";
 import { SettingsSectionShell } from "./section-shell";
 
@@ -463,6 +465,8 @@ export function ApiKeysSection() {
   const [revokeTarget, setRevokeTarget] = useState<WorkspaceApiKey | null>(null);
   // null = unknown (still checking, or the check failed): say nothing.
   const [chatEnabled, setChatEnabled] = useState<boolean | null>(null);
+  // Bumped when the list below changes a connection, so Connected apps reads again.
+  const [appsVersion, setAppsVersion] = useState(0);
 
   // A workspace switch can resolve the old list after the new one — only the
   // latest request may land.
@@ -694,7 +698,11 @@ export function ApiKeysSection() {
       else await runtime.workspace.revokeApiKey(key.id);
       setKeys((prev) => prev?.filter((k) => k.id !== key.id) ?? prev);
       setEditingId((current) => (current === key.id ? null : current));
-      if (app) toast.success(`${key.name} is disconnected.`);
+      if (app) {
+        toast.success(`${key.name} is disconnected.`);
+        // Connected apps above lists it too (mine ends everywhere): read it again.
+        setAppsVersion((n) => n + 1);
+      }
     } catch (err) {
       toast.error(
         err instanceof Error
@@ -720,7 +728,11 @@ export function ApiKeysSection() {
 
   const endpoint = runtime?.workspace.getMcpEndpoint() ?? "";
   const revokingApp = revokeTarget ? isConnectedApp(revokeTarget) : false;
-  const disconnect = disconnectCopy(revokeTarget?.name ?? "");
+  // My own connection ends in every workspace it reaches (AO-S4); someone else's only here.
+  const disconnect =
+    revokeTarget && revokeTarget.createdBy === userId
+      ? disconnectAllCopy(revokeTarget.name)
+      : disconnectCopy(revokeTarget?.name ?? "");
   const appCount = keys?.filter(isConnectedApp).length ?? 0;
   const listLabel =
     keys && keys.length > 0
@@ -732,6 +744,8 @@ export function ApiKeysSection() {
       title="API keys"
       description="Connect your AI and agents to this workspace over MCP."
     >
+      {/* AO-12: mine in every workspace, so it shows whatever my role is here. */}
+      <ConnectedApps refreshToken={appsVersion} onChanged={() => void refresh()} />
       {!selectedWorkspace ? (
         <p className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
           No workspace selected.
