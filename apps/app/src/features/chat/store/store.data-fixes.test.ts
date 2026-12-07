@@ -1,0 +1,157 @@
+// The chat store's data fixes (2026-12-08 audit, bugs-data #1–#8): a live
+// update without its long body, the New pill on a first open, the send limit
+// while the outbox drains, drafts across tabs, flushing on the way out,
+// memory while Chat is closed, the read mark's echo and a failed first open.
+
+import { afterEach, describe, expect, it } from "@rstest/core";
+
+import type { ChatRuntime } from "../model";
+import { missingFields } from "../realtime";
+import { emptyMeta, memoryChatCopy, ownerKey } from "./device-copy";
+import { compareKeys, keyOf } from "./keys";
+import { ChatStore, type ChatStoreOptions } from "./store";
+import { FakeChatServer, fakeLive, ME, member, settle, stampOf, uuid, WS } from "./testing";
+
+const C = uuid(9001);
+const D = uuid(9002);
+const OWNER = ownerKey(ME, WS);
+
+const stores: ChatStore[] = [];
+
+function setup(
+  opts: Partial<ChatStoreOptions> = {},
+  shared?: { server: FakeChatServer; copy: ReturnType<typeof memoryChatCopy> },
+) {
+  const server = shared?.server ?? new FakeChatServer();
+  const copy = shared?.copy ?? memoryChatCopy();
+  const live = fakeLive();
+  const transport: ChatRuntime = server.transport();
+  const store = new ChatStore(transport, ME, WS, {
+    copy,
+    live,
+    ...opts,
+    timing: {
+      persistMs: 0,
+      markReadMs: 0,
+      joinDebounceMs: 0,
+      focusThrottleMs: 0,
+      retryMs: 3_600_000,
+      gapFillMs: 3_600_000,
+      accessCheckMs: 3_600_000,
+      ...opts.timing,
+    },
+  });
+  stores.push(store);
+  return { server, copy, live, store };
+}
+
+afterEach(() => {
+  for (const s of stores.splice(0)) s.dispose({ persist: false });
+});
+
+async function opened(opts: Partial<ChatStoreOptions> = {}) {
+  const env = setup(opts);
+  env.server.addChannel(C, { isDefault: true });
+  env.store.acquire();
+  await env.store.ready();
+  return env;
+}
+
+describe("#1 a live update without its long body", () => {
+  it("the Realtime adapter names the columns an update left out", () => {
+    const { body: _body, ...rest } = Object.fromEntries(
+      ["id", "channel_id", "body", "reactions"].map((c) => [c, c]),
+    );
+    expect(missingFields(rest)).toContain("body");
+    expect(missingFields(rest)).toContain("workspaceId");
+    expect(missingFields(rest)).not.toContain("reactions");
+  });
+
+  it("keeps the held body when a reaction arrives without it", async () => {
+    const { server, store, live, copy } = await opened();
+    const long = server.post(uuid(1), C, { body: "x".repeat(6000) });
+    await store.open(C);
+    const reacted = server.change(long.id, { reactions: { "👍": [ME] } });
+    live.emit({
+      type: "message",
+      row: { ...reacted, body: "" },
+      insert: false,
+      missing: ["body"],
+    });
+    await settle();
+    const shown = store.getSnapshot().windows[C]!.rows.find((r) => r.id === long.id)!;
+    expect(shown.body).toBe(long.body);
+    expect(shown.reactions).toEqual({ "👍": [ME] });
+    expect(server.calls.filter((c) => c === "message")).toHaveLength(0);
+    // The device copy never holds a blank body either.
+    expect((await copy.newest(OWNER, C, 51)).find((r) => r.id === long.id)?.body).toBe(long.body);
+  });
+
+  it("reads the row again when the held one is behind an edit it missed", async () => {
+    const { server, store, live } = await opened();
+    const long = server.post(uuid(1), C, { body: "first words" });
+    await store.open(C);
+    server.change(long.id, { body: "edited words", editedAt: server.now() });
+    const reacted = server.change(long.id, { reactions: { "👍": [ME] } });
+    live.emit({
+      type: "message",
+      row: { ...reacted, body: "" },
+      insert: false,
+      missing: ["body"],
+    });
+    await settle();
+    const shown = store.getSnapshot().windows[C]!.rows.find((r) => r.id === long.id)!;
+    expect(shown.body).toBe("edited words");
+    expect(shown.reactions).toEqual({ "👍": [ME] });
+  });
+
+  it("a row held only on the device is read again, never written blank", async () => {
+    const { server, store, live, copy } = await opened();
+    server.addChannel(D);
+    for (let i = 0; i < 70; i += 1) server.post(uuid(100 + i), C);
+    const long = server.post(uuid(1), C, { body: "y".repeat(6000) });
+    await store.open(C);
+    await store.loadOlder(C);
+    await store.open(D);
+    await settle();
+    // C left memory (only the device holds it now).
+    expect(store.getSnapshot().windows[C]).toBeUndefined();
+    const reacted = server.change(long.id, { reactions: { "👍": [ME] } });
+    live.emit({
+      type: "message",
+      row: { ...reacted, body: "" },
+      insert: false,
+      missing: ["body"],
+    });
+    await settle();
+    await store.persistNow();
+    const saved = (await copy.newest(OWNER, C, 51)).find((r) => r.id === long.id);
+    expect(saved?.body).toBe(long.body);
+  });
+});
+
+describe("#2 the New pill on the first open on a device", () => {
+  /** Where the timeline puts "New": above the first message after the mark. */
+  const pillAbove = (store: ChatStore) => {
+    const win = store.getSnapshot().windows[C]!;
+    return win.rows.find((r) => compareKeys(win.newAfter!, keyOf(r)) < 0)?.id ?? null;
+  };
+
+  for (const byId of [true, false]) {
+    it(`sits under the read message, not above it (mark ${byId ? "by message" : "by time only"})`, async () => {
+      const { server, store } = setup();
+      server.addChannel(C, { isDefault: true });
+      const rows = Array.from({ length: 4 }, (_, i) => server.post(uuid(i + 1), C));
+      const read = rows[3]!;
+      server.memberOf.set(
+        C,
+        member(C, { lastReadAt: read.createdAt, lastReadId: byId ? read.id : null }),
+      );
+      // A first open here: nothing on the device, the page is on its way.
+      store.acquire();
+      await store.ready();
+      await store.open(C);
+      expect(pillAbove(store)).toBeNull();
+    });
+  }
+});

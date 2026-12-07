@@ -86,6 +86,7 @@ import {
   ownerKey,
 } from "./device-copy";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
+import { fillMissing } from "./merge";
 import { classifyChatError, newMessageId } from "./outbox";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
@@ -1250,8 +1251,12 @@ export class ChatStore {
     if (!member) return null;
     const row = member.lastReadId ? this.rowById(member.lastReadId) : undefined;
     if (row) return keyOf(row);
-    // The mark's row isn't held: its time stands in (last_read_at follows it).
-    return { at: member.lastReadAt, id: member.lastReadId ?? "" };
+    // The mark's row isn't held: its time stands in (last_read_at follows it);
+    // a mark by time only covers everything at that time (the server's rule).
+    return {
+      at: member.lastReadAt,
+      id: member.lastReadId ?? "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    };
   }
 
   // ── Opening conversations ─────────────────────────────────────────────────
@@ -1524,14 +1529,8 @@ export class ChatStore {
   private onLive = (event: ChatLiveEvent): void => {
     if (!this.running) return;
     switch (event.type) {
-      case "message": {
-        const row = event.row;
-        const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
-        const changed = this.landRow(row);
-        const counted = isNew && this.countArrival(row);
-        if (changed || counted) this.notify();
-        return;
-      }
+      case "message":
+        return this.liveRow(event);
       case "message-gone": {
         // Only the id arrives; the device may hold it though memory doesn't.
         const shown = this.where.has(event.id);
@@ -1598,6 +1597,20 @@ export class ChatStore {
         return;
     }
   };
+
+  private liveRow(event: Extract<ChatLiveEvent, { type: "message" }>): void {
+    let row: ChatMessage | null = event.row;
+    // Fields left out (a long body): filled from the held row, or the row is read again.
+    if (event.missing) row = fillMissing(row, this.rowById(row.id), event.missing);
+    if (!row) {
+      if (this.holds(event.row.channelId)) void this.readBack(event.row.id);
+      return;
+    }
+    const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
+    const changed = this.landRow(row);
+    const counted = isNew && this.countArrival(row);
+    if (changed || counted) this.notify();
+  }
 
   /** Whether a message is one you wrote yourself (a post through your key isn't: it's new to you, CV-21). */
   private ownWriting(row: ChatMessage): boolean {
