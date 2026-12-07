@@ -76,6 +76,7 @@ pub struct Button {
     kbd: Option<SharedString>,
     count: Option<SharedString>,
     compact: bool,
+    shaped: bool,
     quiet: bool,
     on_click: Option<OnPress>,
     roving: Option<super::Roving>,
@@ -101,6 +102,7 @@ impl Button {
             kbd: None,
             count: None,
             compact: false,
+            shaped: false,
             quiet: false,
             on_click: None,
             roving: None,
@@ -147,6 +149,13 @@ impl Button {
     /// The tighter side padding (`px-2`) a toolbar button with an icon and a count takes.
     pub fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
+        self
+    }
+
+    /// Its word at the shaped width, to the nearest device pixel, instead of a whole pixel up: a
+    /// row of chips that wraps or lines up as the web's does (the display panel's Show on rows).
+    pub fn shaped(mut self) -> Self {
+        self.shaped = true;
         self
     }
 
@@ -369,7 +378,19 @@ impl RenderOnce for Button {
             }
         };
         let fg = theme::color(cx, Self::foreground(self.variant));
-        let label = (!self.size.is_icon()).then_some(self.label).flatten();
+        // A shaped button's word sits at its shaped width (`text::Label`); GPUI rounds a plain text
+        // box up a whole pixel, which a row of chips adds up chip by chip.
+        let shaped = self.shaped;
+        let label = (!self.size.is_icon())
+            .then_some(self.label)
+            .flatten()
+            .map(move |l| {
+                if shaped {
+                    text::Label::new(l).into_any_element()
+                } else {
+                    l.into_any_element()
+                }
+            });
         // Loading keeps the width: a spinner takes the icon's place, or, with no icon, sits over the
         // label, which stays laid out but unseen.
         let el = if !self.loading {

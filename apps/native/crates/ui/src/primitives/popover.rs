@@ -14,6 +14,7 @@ use moduo_tokens::Token;
 
 use crate::space::sp;
 use crate::style;
+use crate::theme;
 
 /// Which side of the trigger the surface opens on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -62,6 +63,10 @@ pub struct Popover {
     align: Align,
     padding: Option<Pixels>,
     request: Option<Rc<std::cell::Cell<bool>>>,
+    /// The trigger sits on the active fill while open (`data-[state=open]:bg-state-active`).
+    fill_open: bool,
+    /// How far the trigger's exact (unsnapped) edge sits right of its laid-out one.
+    nudge: Option<Pixels>,
     on_open: Option<OnOpen>,
     width: Option<Pixels>,
     surface_id: Option<SharedString>,
@@ -77,6 +82,8 @@ impl Popover {
             align: Align::Start,
             padding: None,
             request: None,
+            fill_open: false,
+            nudge: None,
             on_open: None,
             width: None,
             surface_id: None,
@@ -127,6 +134,22 @@ impl Popover {
 
     /// Opened from outside (a key, a press elsewhere): set the flag and redraw; the next render
     /// opens the popover as a press on the trigger would, then clears it.
+    /// While open, the trigger sits on `state-active` (`data-[state=open]:bg-state-active` on a
+    /// header's Filter and Display).
+    pub fn fill_when_open(mut self) -> Self {
+        self.fill_open = true;
+        self
+    }
+
+    /// The trigger's exact edge, `nudge` right of where it is laid out. The web places the surface
+    /// from the unsnapped layout (a header word's 69.53 px, which GPUI lays out at 70) and rounds
+    /// it to a device pixel (floating-ui's `roundByDPR`); GPUI's `anchored` rounds to a whole
+    /// logical pixel. With a nudge the surface takes the web's half pixel.
+    pub fn anchor_nudge(mut self, nudge: Pixels) -> Self {
+        self.nudge = Some(nudge);
+        self
+    }
+
     pub fn open_on(mut self, request: Rc<std::cell::Cell<bool>>) -> Self {
         self.request = Some(request);
         self
@@ -212,6 +235,10 @@ impl RenderOnce for Popover {
             .id(self.id.clone())
             .relative()
             .flex_none()
+            .when(open && self.fill_open, |el| {
+                el.rounded(theme::px(cx, Token::RadiusMd))
+                    .bg(theme::color(cx, Token::StateActive))
+            })
             .child(self.trigger)
             // Records where the trigger is, for the surface to attach to.
             .child(
@@ -293,6 +320,26 @@ impl RenderOnce for Popover {
             cx,
         )
         .shadow(style::shadow(cx, Token::ShadowMd));
+        let surface = match self.nudge {
+            Some(nudge) => {
+                let w = self
+                    .width
+                    .unwrap_or_else(|| state.read(cx).surface.size.width);
+                let x = f32::from(match self.align {
+                    Align::Start => trigger.left(),
+                    Align::Center => trigger.center().x - w / 2.,
+                    Align::End => trigger.right() - w,
+                });
+                let scale = window.scale_factor().max(1.);
+                let web = ((x + f32::from(nudge)) * scale).round() / scale;
+                div()
+                    .relative()
+                    .left(Pixels::from(web - x.round()))
+                    .child(surface)
+                    .into_any_element()
+            }
+            None => surface.into_any_element(),
+        };
         // The surface takes no room where the trigger is: it floats over everything.
         wrapper.child(
             div().absolute().top_0().left_0().size_0().child(
