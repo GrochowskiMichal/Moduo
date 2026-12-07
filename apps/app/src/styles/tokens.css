@@ -1203,6 +1203,9 @@
   --z-popover: 70;
   --z-tooltip: 80;
   --z-toast:   90;
+  /* Toasts while a bottom-bar menu or Live card is open: those open upward
+   * into the toasts' spot, so toasts step under popovers, still over dialogs. */
+  --z-toast-under-bar: 65;
   --z-debug:  100;
 }
 

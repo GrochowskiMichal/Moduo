@@ -3,9 +3,11 @@
 // keep working from anywhere.
 
 import { afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { toast } from "sonner";
 
 import { onShortcut, type ShortcutId, useGlobalShortcuts } from "../../lib/shortcuts";
+import { Toaster } from "../ui/sonner";
 import { TooltipProvider } from "../ui/tooltip";
 import { GlobalBottomBar } from "./global-bottom-bar";
 
@@ -73,5 +75,66 @@ describe("bottom bar (AC7)", () => {
     screen.getByRole("toolbar", { name: "Triage" });
     act(() => clearBottomBarMode("test"));
     expect(screen.queryByRole("toolbar", { name: "Triage" })).toBeNull();
+  });
+
+  it("a mode's actions are divided by hairlines, never a middle dot", async () => {
+    const { setBottomBarMode, clearBottomBarMode } = await import("./bottom-bar-mode");
+    act(() =>
+      setBottomBarMode({
+        id: "dots",
+        label: "Selection",
+        actions: ["Done", "Today", "Later"].map((label) => ({ id: label, label, run: () => {} })),
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <GlobalBottomBar />
+      </TooltipProvider>,
+    );
+    const row = screen.getByRole("toolbar", { name: "Selection" });
+    expect(row.querySelectorAll('[data-slot="separator"]').length).toBe(2);
+    expect(row.textContent).not.toContain("·");
+    act(() => clearBottomBarMode("dots"));
+  });
+
+  it("toasts step under More ▾ while it's open, and come back over when it closes", async () => {
+    const { setBottomBarMode, clearBottomBarMode } = await import("./bottom-bar-mode");
+    act(() =>
+      setBottomBarMode({
+        id: "more",
+        label: "Selection",
+        actions: ["1", "2", "3", "4", "5", "6", "7"].map((label) => ({
+          id: label,
+          label: `Action ${label}`,
+          run: () => {},
+        })),
+      }),
+    );
+    render(
+      <TooltipProvider>
+        <GlobalBottomBar />
+        <Toaster />
+      </TooltipProvider>,
+    );
+    await act(async () => {
+      toast("Archived", { duration: Number.POSITIVE_INFINITY });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const toaster = () => document.querySelector<HTMLElement>("[data-sonner-toaster]");
+    expect(toaster()?.style.zIndex).toBe("var(--z-toast)");
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "More" }), { key: "Enter" });
+    await screen.findByRole("menuitem", { name: "Action 7" });
+    expect(toaster()?.style.zIndex).toBe("var(--z-toast-under-bar)");
+
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Action 7" }), { key: "Escape" });
+    expect(screen.queryByRole("menuitem", { name: "Action 7" })).toBeNull();
+    expect(toaster()?.style.zIndex).toBe("var(--z-toast)");
+
+    await act(async () => {
+      toast.dismiss();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    act(() => clearBottomBarMode("more"));
   });
 });

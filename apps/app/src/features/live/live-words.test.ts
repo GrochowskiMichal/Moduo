@@ -142,6 +142,19 @@ describe("Offline words (AC2)", () => {
       label: "3 waiting to sync",
     });
   });
+
+  it("online, changes on their way out stay quiet until they've waited a while", () => {
+    const sending = { offline: false, pending: 1, syncError: null };
+    // A check-off a moment old: nothing in the bar (no flash after every change).
+    expect(offlineCapsule({ ...sending, waitedLong: false })).toBeNull();
+    // Still waiting after PENDING_QUIET_MS: it says so.
+    expect(offlineCapsule({ ...sending, waitedLong: true })?.label).toBe("1 waiting to sync");
+    // Offline or a failed refresh say so at once, waited or not.
+    expect(offlineCapsule({ ...sending, offline: true, waitedLong: false })?.label).toBe("Offline");
+    expect(offlineCapsule({ ...sending, syncError: "expired", waitedLong: false })?.label).toBe(
+      "Not up to date",
+    );
+  });
 });
 
 describe("Soundspace words (AC2)", () => {

@@ -352,7 +352,7 @@ function offsetIn(ms: number, tz: string): number {
   return Date.UTC(w.y, w.m - 1, w.d, w.h, w.mi, w.s) - Math.floor(ms / 1000) * 1000;
 }
 
-/** "clears in 1 h", "do not disturb · today": a saved status's or preset's hint. */
+/** "clears in 1 h", "do not disturb, today": a saved status's or preset's hint. */
 export function clearAfterHint(choice: StatusClearAfter, dnd: boolean): string {
   const when: Record<StatusClearAfter, string> = {
     "30m": "clears in 30 min",
@@ -364,7 +364,7 @@ export function clearAfterHint(choice: StatusClearAfter, dnd: boolean): string {
   };
   const w = when[choice];
   if (!dnd) return w;
-  return w ? `do not disturb · ${w.replace(/^clears /, "")}` : "do not disturb";
+  return w ? `do not disturb, ${w.replace(/^clears /, "")}` : "do not disturb";
 }
 
 /** What "Active" does to your status: nothing without do not disturb; a
