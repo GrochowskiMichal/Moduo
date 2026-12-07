@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::{
-    div, prelude::*, Animation, AnimationExt as _, AnyElement, App, Bounds, Context, ElementId,
-    Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role,
+    canvas, div, prelude::*, Animation, AnimationExt as _, AnyElement, App, Bounds, Context,
+    ElementId, Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Pixels, Point, Role,
     SharedString, WeakEntity, Window,
 };
 use moduo_tokens::Token;
@@ -444,7 +444,7 @@ pub fn dialog_heading(
                     Token::FontWeightRegular,
                     cx,
                 )
-                .line_height(theme::px(cx, Token::TextLg) * 1.375)
+                .line_height(text::snug_line(Token::TextLg, cx))
                 .text_color(theme::color(cx, Token::Foreground))
                 .child(text::Text::new(t))
             }))
@@ -738,11 +738,34 @@ fn surface(
                 .rounded(theme::px(cx, Token::RadiusXl))
                 .border_1()
                 .shadow(style::shadow(cx, Token::ShadowOverlay));
+            // A centred dialog's measured height, so its top can land where Chromium paints it.
+            let height = window.use_keyed_state(
+                ElementId::Name(format!("{}-height", p.id).into()),
+                cx,
+                |_, _| 0f32,
+            );
+            let measured = *height.read(cx);
+            let probe = canvas(
+                move |b, _, cx| {
+                    let v = f32::from(b.size.height);
+                    if (*height.read(cx) - v).abs() > 0.01 {
+                        height.update(cx, |h, cx| {
+                            *h = v;
+                            cx.notify();
+                        });
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0();
             let body = div()
+                .relative()
                 .w_full()
                 .max_w(max_w)
                 .flex()
                 .child(body)
+                .child(probe)
                 .with_animation(anim_id, Animation::new(fade), |el, t| el.opacity(t));
             match top {
                 Some(share) => {
@@ -753,6 +776,17 @@ fn surface(
                         .items_center()
                         .justify_start()
                         .pt(Pixels::from(y))
+                        .into_any_element()
+                }
+                // `top-1/2 -translate-y-1/2`: Chromium centres at a 1/64 px unit and paints the
+                // edges on whole pixels, where GPUI's own centring can land on a half pixel.
+                None if measured > 0. => {
+                    let vh = f32::from(window.viewport_size().height);
+                    kit.popup(body)
+                        .flex_col()
+                        .items_center()
+                        .justify_start()
+                        .pt(Pixels::from(((vh - measured) / 2. + 0.5).floor()))
                         .into_any_element()
                 }
                 None => kit.popup(body).into_any_element(),

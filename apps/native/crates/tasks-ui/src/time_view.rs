@@ -429,7 +429,7 @@ impl Render for TimeReportView {
             .child(
                 findable(div().id("time-report-title").aria_label("Time report")).child(
                     line(Token::TextLg, regular, Family::Display, cx)
-                        .line_height(theme::px(cx, Token::TextLg) * 1.375)
+                        .line_height(text::snug_line(Token::TextLg, cx))
                         .text_color(fg)
                         .child(text::Text::new("Time report")),
                 ),
@@ -505,7 +505,8 @@ impl Render for TimeReportView {
                     }),
             )
             .child(
-                sm(Token::FontWeightMedium)
+                // `Label`'s `font-normal`.
+                sm(regular)
                     .text_color(muted)
                     .child(text::Text::new("Round to 15 min")),
             );

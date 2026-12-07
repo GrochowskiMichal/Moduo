@@ -274,6 +274,13 @@ pub fn snug_line(size: Token, cx: &App) -> gpui_kit::Pixels {
     crate::theme::px(cx, size) * t.number(Token::LeadingSnug).unwrap_or(1.35)
 }
 
+/// One line of a size at its companion leading, floored to Chromium's 1/64 px layout unit.
+pub fn exact_line(size: Token, cx: &App) -> gpui_kit::Pixels {
+    let t = crate::theme::tokens(cx);
+    let lh = f32::from(crate::theme::px(cx, size)) * companion_leading(size, t);
+    gpui_kit::px((lh * 64.).floor() / 64.)
+}
+
 /// `leading-snug`: dense titles (a row's, a card's).
 pub fn snug<E: Styled>(element: E, cx: &App) -> E {
     let t = crate::theme::tokens(cx);
@@ -713,7 +720,10 @@ impl Element for TrackedText {
                     TextAlign::Right => room,
                     _ => 0.,
                 };
-            let baseline = (bounds.origin.y + t.line_height * row as f32).round() + below;
+            // Chromium snaps a line's top to the device pixel, not the whole one.
+            let scale = window.scale_factor();
+            let top = bounds.origin.y + t.line_height * row as f32;
+            let baseline = (top * scale).round() / scale + below;
             for g in &t.glyphs[s..e] {
                 let origin = gpui_kit::point(bounds.origin.x + Pixels::from(g.x - x0), baseline);
                 if g.emoji {
