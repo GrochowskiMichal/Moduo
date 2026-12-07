@@ -216,7 +216,9 @@ fn editing(sections: Vec<moduo_contracts::model::Section>) -> Runtime<Host> {
 #[test]
 fn a_mark_drags_to_a_day_and_follows_the_pointer() {
     let mut rt = editing(vec![section(None)]);
-    rt.update(|s, _| s.t.ctx.cursor = None);
+    // Through the page's plan, so its pick of t0 clears too (a bare ctx write leaves the plan on t0,
+    // and the tap's select of t0 then changes nothing).
+    rt.update(|s, _| s.t.select(None));
     settle(&mut rt);
     let dw = rt.state.t.timeline.day_width() as f32;
     let mark = rect(&rt, "timeline-mark-t0");

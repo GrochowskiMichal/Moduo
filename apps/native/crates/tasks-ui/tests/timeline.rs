@@ -166,7 +166,6 @@ fn a_click_after_a_drag_is_swallowed() {
     t.select(None);
     let at = drag_by(&mut t, point("t0", "2026-10-12"), mark, 2.0 * dw);
     up(&mut t, at);
-    t.act(|t| t.timeline.click_mark("t0", &mut t.out));
     let got = intents(&mut t);
     assert_eq!(got.len(), 1, "one edit: {got:?}");
     assert!(matches!(got[0], TimelineIntent::Move { .. }));
@@ -189,7 +188,7 @@ fn a_click_after_a_drag_is_swallowed() {
             .press(point("t0", "2026-10-12"), (mark, Y), &t.ctx)
     });
     up(&mut t, mark);
-    t.act(|t| t.timeline.click_mark("t0", &mut t.out));
+    t.act(|t| t.timeline.open_mark("t0", &mut t.out));
     assert_eq!(t.cursor(), Some("t0"));
 }
 

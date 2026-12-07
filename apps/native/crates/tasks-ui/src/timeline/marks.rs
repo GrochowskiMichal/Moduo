@@ -144,10 +144,8 @@ pub fn dep_parts(lines: &[super::DependencyLine]) -> HashMap<usize, Vec<DepPart>
 }
 
 /// A press that may turn into a drag of `grab`: the model's press, move, release and Escape.
-/// `click` runs on a release that didn't drag (a mark's open).
 pub(super) fn grab_drag<S: TasksHost>(
     grab: TimelineGrab,
-    click: Option<String>,
 ) -> impl Fn(&mut S, &mut Drag, &mut Tx) + 'static {
     move |s: &mut S, d: &mut Drag, _tx: &mut Tx| {
         let at = {
@@ -166,16 +164,7 @@ pub(super) fn grab_drag<S: TasksHost>(
             Phase::Up if d.cancelled() => on::<S>(|t| {
                 t.timeline.cancel_drag();
             })(s),
-            Phase::Up => {
-                let click = click.clone();
-                on::<S>(move |t| {
-                    t.timeline.drag_up(at, &mut t.out);
-                    // After a drag the click is swallowed (`click_mark` reads it).
-                    if let Some(id) = &click {
-                        t.timeline.click_mark(id, &mut t.out);
-                    }
-                })(s)
-            }
+            Phase::Up => on::<S>(move |t| t.timeline.drag_up(at, &mut t.out))(s),
         }
     }
 }
@@ -224,14 +213,11 @@ fn point_el<S: TasksHost>(cx: &RowsCx, it: &TimelineItem, row_h: f32) -> Option<
         task_id: id.clone(),
         day: p.day,
     };
-    // A press that never drags reaches no drag phase in Rune, so the open is a press of its own.
-    let open = id.clone();
+    // Rune runs `on_press` only for a press that never dragged, so the release that ends a drag
+    // opens nothing.
     Some(
-        mark.on_drag(grab_drag::<S>(grab, Some(id)))
-            .on_press(move |s: &mut S| {
-                let open = open.clone();
-                on::<S>(move |t| t.timeline.open_mark(&open, &mut t.out))(s)
-            }),
+        mark.on_drag(grab_drag::<S>(grab))
+            .on_press(on::<S>(move |t| t.timeline.open_mark(&id, &mut t.out))),
     )
 }
 
@@ -265,7 +251,7 @@ fn band_el<S: TasksHost>(
             .pin(left, Some(0.0), right, Some(0.0))
             .w(sp(1.5))
             .cursor(Cursor::ResizeColumn)
-            .on_drag(grab_drag::<S>(grab, None))
+            .on_drag(grab_drag::<S>(grab))
     };
     let body = TimelineGrab::Band {
         target: target.clone(),
@@ -310,7 +296,7 @@ fn band_el<S: TasksHost>(
         });
         b.children(cap).children(progress)
     };
-    band.on_drag(grab_drag::<S>(body, None))
+    band.on_drag(grab_drag::<S>(body))
         .child(grip(SpanEdge::Start, "start"))
         .child(grip(SpanEdge::End, "end"))
 }

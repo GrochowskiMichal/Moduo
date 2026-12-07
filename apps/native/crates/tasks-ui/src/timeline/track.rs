@@ -4,8 +4,8 @@
 //! with the row's marks. What each row draws is decided here; the drawing (`draw.rs`,
 //! `marks.rs`) lays it out.
 //!
-//! The traps: marks are elements keyed `timeline-mark-<taskId>` (a press calls `press`, a click
-//! `click_mark`), the grid is paint worked out for the visible days; header rows (area, group,
+//! The traps: marks are elements keyed `timeline-mark-<taskId>` (a press calls `press`, a press
+//! that never drags `open_mark`), the grid is paint worked out for the visible days; header rows (area, group,
 //! section) are `--row-h-sm`, the rest `--row-h`.
 
 use moduo_tasks_core::timeline::{

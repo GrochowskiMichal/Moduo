@@ -8,7 +8,8 @@
 //!   - **Days come from the raw pointer and the track's box drawn now** ([`set_track_rect`]),
 //!     read again at the drop, never summed from deltas.
 //!   - **Three exits**: release, Escape, and a move with no button down any more.
-//!   - **The click after a drag is swallowed**, or the mark under the pointer opens.
+//!   - **The release that ends a drag opens nothing**: Rune runs no `on_press` for a press that
+//!     dragged, so only a plain press on a mark opens it ([`open_mark`](TimelineState::open_mark)).
 //!   - **Lines follow their marks**: they are worked out from where the marks are drawn now
 //!     (`preview_day`), so a mark previewed mid-drag drags its lines along.
 //!
@@ -131,7 +132,6 @@ impl TimelineState {
 
     /// A left press on a mark, a band or an edge (the track only), or a no-date task.
     pub fn press(&mut self, grab: TimelineGrab, at: (f32, f32), ctx: &Ctx) {
-        self.swallow_click = false;
         if !ctx.can_edit {
             return;
         }
@@ -178,7 +178,6 @@ impl TimelineState {
         let delta = self.drag_delta();
         let day_at = self.day_under(at.0);
         self.drag = None;
-        self.swallow_click = true;
         let intent = match d.grab {
             TimelineGrab::Point { task_id, day } if delta != 0 => {
                 if self.selected.len() > 1 && self.selected.contains(&task_id) {
@@ -218,26 +217,11 @@ impl TimelineState {
 
     /// Escape while dragging: nothing moves. True when there was a press or a drag.
     pub fn cancel_drag(&mut self) -> bool {
-        match self.drag.take() {
-            Some(d) => {
-                self.swallow_click = d.active;
-                true
-            }
-            None => false,
-        }
+        self.drag.take().is_some()
     }
 
-    /// A press on a mark that never became a drag (Rune sends it no drag phase): it opens.
+    /// A press on a mark that never became a drag: the task becomes the page's selected one.
     pub fn open_mark(&mut self, task_id: &str, out: &mut Out) {
-        self.swallow_click = false;
-        out.cursor(Some(task_id.to_string()));
-    }
-
-    /// A click on a mark: the task becomes the page's selected one, unless it ends a drag.
-    pub fn click_mark(&mut self, task_id: &str, out: &mut Out) {
-        if std::mem::take(&mut self.swallow_click) {
-            return;
-        }
         out.cursor(Some(task_id.to_string()));
     }
 

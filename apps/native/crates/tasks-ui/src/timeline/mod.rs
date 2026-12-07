@@ -212,7 +212,6 @@ pub struct TimelineState {
     scroll_to: Option<(String, u64)>,
     seq: u64,
     drag: Option<TimelineDrag>,
-    swallow_click: bool,
     /// The track's box as drawn (window coordinates): a pointer's day is read against it.
     track_rect: Option<Bounds>,
     /// The tasks the due picker d opened is for (NT-53).
@@ -243,7 +242,6 @@ impl Default for TimelineState {
             scroll_to: None,
             seq: 0,
             drag: None,
-            swallow_click: false,
             track_rect: None,
             date_picker: None,
             date_menu: MenuState::default(),

@@ -220,7 +220,7 @@ pub fn no_date_panel_view<S: TasksHost>(t: &TasksUi) -> Option<El> {
                 .key(format!("timeline-undated-{id}"))
                 .label(title.clone())
                 .py(sp(1.0))
-                .on_drag(super::marks::grab_drag::<S>(grab, None))
+                .on_drag(super::marks::grab_drag::<S>(grab))
                 .child(text::styled(
                     title.clone(),
                     text::font(Family::Sans, Token::TextSm, Token::FontWeightRegular),
