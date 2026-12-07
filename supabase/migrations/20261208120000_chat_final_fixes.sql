@@ -484,7 +484,9 @@ BEGIN
       UPDATE public.chat_catchup k SET held_at = p_now
        WHERE k.user_id = r.user_id AND k.channel_id = r.channel_id
          AND k.reason IN ('dm', 'mention', 'team_mention')
-         AND k.done_at IS NULL AND k.emailed_at IS NULL AND k.held_at IS NULL;
+         AND k.done_at IS NULL AND k.emailed_at IS NULL AND k.held_at IS NULL
+         -- What is put off with Later isn't waiting now: it isn't held either.
+         AND (k.later_until IS NULL OR k.later_until <= p_now);
     END IF;
     CONTINUE WHEN v_gate <> 'send';
     -- Away: we know their apps, and none was seen in the last hour.
@@ -619,12 +621,18 @@ AS $function$
 DECLARE
   v_count integer;
 BEGIN
-  -- Pushes a delete held (chat__notices_follow_message) go once Undo is over.
+  -- Pushes a delete held (chat__notices_follow_message) go once Undo is over;
+  -- a message a restore holds right now is skipped (its Undo keeps them).
   DELETE FROM public.notice_deliveries d
-   USING public.chat_messages m
    WHERE d.pushed_at IS NULL AND d.acked_at IS NULL AND d.push_after = 'infinity'::timestamptz
-     AND m.id = d.message_id AND m.deleted_at IS NOT NULL
-     AND m.deleted_at < clock_timestamp() - interval '10 seconds';
+     AND d.message_id IN (
+       SELECT m.id FROM public.chat_messages m
+        WHERE m.id IN (SELECT h.message_id FROM public.notice_deliveries h
+                        WHERE h.pushed_at IS NULL AND h.acked_at IS NULL
+                          AND h.push_after = 'infinity'::timestamptz)
+          AND m.deleted_at IS NOT NULL
+          AND m.deleted_at < clock_timestamp() - interval '10 seconds'
+          FOR UPDATE OF m SKIP LOCKED);
   WITH due AS (
     SELECT m.id FROM public.chat_messages m
      WHERE m.deleted_at IS NOT NULL
@@ -724,11 +732,12 @@ BEGIN
     SELECT w.owner_id INTO v_owner FROM public.workspaces w WHERE w.id = v_msg.workspace_id;
     PERFORM public.attachments__alert(v_msg.workspace_id, v_owner);
   END IF;
-  -- The pushes its delete held go out now, with its words again where the
+  -- The pushes its delete held go out (after their own 8 s wait, as
+  -- chat__notify_devices set it), with its words again where the
   -- person shows message text (chat__notices_follow_message took them; a
   -- burst's "N messages" prefix isn't rebuilt).
   UPDATE public.notice_deliveries d
-     SET push_after = now(),
+     SET push_after = greatest(d.created_at + interval '8 seconds', now()),
          body = CASE WHEN coalesce((SELECT up.notice_show_text FROM public.user_preferences up
                                      WHERE up.user_id = d.user_id), true)
                      THEN left(public.chat__notice_text(v_msg.body, v_msg.workspace_id, d.user_id), 500) END
