@@ -87,7 +87,8 @@ import {
 } from "./device-copy";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
 import { fillMissing } from "./merge";
-import { classifyChatError, newMessageId } from "./outbox";
+import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
+import { unsentMessage } from "./unsent";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
 
@@ -193,6 +194,8 @@ export type ChatStoreTiming = {
   retryMs: number;
   /** Joins that arrive together (four sources at once) fill one gap. */
   joinDebounceMs: number;
+  /** The sending limit said "not now": the outbox goes on this much later. */
+  sendLimitMs: number;
 };
 
 export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
@@ -204,6 +207,7 @@ export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
   focusThrottleMs: 5_000,
   retryMs: 20_000,
   joinDebounceMs: 250,
+  sendLimitMs: 10_000,
 };
 
 /** CV-9: why a message of files only whose files all stopped isn't sent. */
@@ -345,6 +349,7 @@ export class ChatStore {
   private accessTimer: ReturnType<typeof setInterval> | null = null;
   private gapTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private limitTimer: ReturnType<typeof setTimeout> | null = null;
   private syncing: Promise<void> | null = null;
   private syncAgain = false;
   private accessRunning: Promise<void> | null = null;
@@ -521,45 +526,12 @@ export class ChatStore {
       : this.offline && this.inFlight !== entry.id
         ? "waiting"
         : "sending";
-    return {
-      id: entry.id,
+    return unsentMessage(entry, {
       workspaceId: this.workspaceId,
-      channelId: entry.channelId,
-      parentId: entry.replyToId ? this.rootOf(entry.replyToId) : null,
-      replyToId: entry.replyToId,
-      kind: "message",
-      event: null,
-      formatVersion: 2,
-      authorId: this.userId,
-      authorKind: "user",
-      authorLabel: null,
-      body: entry.edited ?? entry.body,
-      mentionedUserIds: [],
-      mentionedTeamIds: [],
-      mentionsEveryone: false,
-      reactions: {},
-      replyCount: 0,
-      lastReplyAt: null,
-      replyUserIds: [],
-      wrappedAt: null,
-      wrappedBy: null,
-      settledId: null,
-      reopenedAt: null,
-      reopenedBy: null,
-      pinnedAt: null,
-      pinnedBy: null,
-      decisionAt: null,
-      decisionBy: null,
-      editedAt: null,
-      deletedAt: null,
-      clientId: null,
-      createdAt: entry.createdAt,
-      updatedAt: entry.createdAt,
-      fileCount: entry.files ?? 0,
+      userId: this.userId,
       sendState,
-      ...(entry.failed ? { sendError: entry.failed } : {}),
-      ...(entry.dead ? { sendRetry: false as const } : {}),
-    };
+      parentId: entry.replyToId ? this.rootOf(entry.replyToId) : null,
+    });
   }
 
   /** A message the store holds (server rows only). */
@@ -642,9 +614,10 @@ export class ChatStore {
     this.stopLive = null;
     this.stopFiles?.();
     this.stopFiles = null;
-    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer]) if (t) clearTimeout(t);
+    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer, this.limitTimer])
+      if (t) clearTimeout(t);
     for (const t of [this.accessTimer, this.gapTimer]) if (t) clearInterval(t);
-    this.joinTimer = this.retryTimer = this.countsTimer = null;
+    this.joinTimer = this.retryTimer = this.countsTimer = this.limitTimer = null;
     this.accessTimer = this.gapTimer = null;
     if (typeof window !== "undefined") {
       window.removeEventListener("focus", this.onFocus);
@@ -1835,6 +1808,8 @@ export class ChatStore {
 
   /** Send what waits, in order, each under its own id. */
   drain(): Promise<void> {
+    // Held back by the sending limit: its timer drains.
+    if (this.limitTimer) return Promise.resolve();
     if (this.draining) {
       this.drainAgain = true;
       return this.draining;
@@ -1886,6 +1861,17 @@ export class ChatStore {
         return res.error ? { ok: false, error: res.error } : { ok: true, value: res.data };
       },
       isNetwork: (error) => classifyChatError(error as ChatError) === "network",
+      // The sending limit: nothing is refused, the outbox goes on in order a moment later.
+      later: (entry, error) => {
+        if (!isSendLimit(error as ChatError)) return false;
+        this.limitTimer = setTimeout(() => {
+          this.limitTimer = null;
+          void this.drain();
+        }, this.timing.sendLimitMs);
+        this.touch(entry.channelId);
+        this.notify();
+        return true;
+      },
       // Waiting to send: it goes by itself when the network is back.
       offline: () => {
         this.goOffline();

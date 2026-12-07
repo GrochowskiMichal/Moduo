@@ -155,3 +155,35 @@ describe("#2 the New pill on the first open on a device", () => {
     });
   }
 });
+
+describe("#3 the sending limit while the outbox drains", () => {
+  it("pauses and goes on in order: nothing turns into Not sent", async () => {
+    const { server, store, copy } = await opened({ timing: { sendLimitMs: 300 } });
+    await store.open(C);
+    server.offline = true;
+    const sent = ["one", "two", "three", "four"].map((body) => store.send({ channelId: C, body }));
+    await settle();
+    // Back online, and the server's limit says "not now" after the first two.
+    server.offline = false;
+    const limit = { code: "PT429", message: "You're sending messages too quickly." };
+    let n = 0;
+    const transport = (store as unknown as { transport: ChatRuntime }).transport;
+    const send = transport.send;
+    transport.send = (args) => {
+      n += 1;
+      return n === 3 ? Promise.resolve({ data: null, error: limit }) : send(args);
+    };
+    window.dispatchEvent(new Event("online"));
+    await settle(40);
+    let rows = store.getSnapshot().windows[C]!.rows;
+    expect(rows.filter((r) => r.sendState === "failed")).toEqual([]);
+    expect(copy.metas.get(OWNER)?.outbox.map((e) => e.id)).toEqual(sent.slice(2));
+
+    await new Promise((r) => setTimeout(r, 350));
+    await settle(40);
+    rows = store.getSnapshot().windows[C]!.rows;
+    expect(rows.every((r) => !r.sendState)).toBe(true);
+    const mine = [...server.rows.values()].filter((r) => r.authorId === ME);
+    expect(mine.sort((a, b) => compareKeys(keyOf(a), keyOf(b))).map((r) => r.id)).toEqual(sent);
+  });
+});
