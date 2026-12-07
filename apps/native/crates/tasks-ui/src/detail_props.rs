@@ -394,17 +394,23 @@ impl TaskDetail {
                         dmenu(due_menu),
                         cx,
                     ))
-                    .child(div().ml(sp(2.)).child(picker(
-                        "detail-due-time",
-                        format!(
-                            "Due time: {}",
-                            time.clone().unwrap_or_else(|| "none".into())
-                        ),
-                        time.clone().unwrap_or_else(|| "Add time".into()),
-                        editable,
-                        dmenu(due_time_menu),
-                        cx,
-                    )))
+                    // `DueTimeValue`: none without a due date, nor read-only without a time.
+                    .when(
+                        t.due_date.is_some() && (editable || time.is_some()),
+                        |row| {
+                            row.child(div().ml(sp(2.)).child(picker(
+                                "detail-due-time",
+                                format!(
+                                    "Due time: {}",
+                                    time.clone().unwrap_or_else(|| "none".into())
+                                ),
+                                time.clone().unwrap_or_else(|| "Add time".into()),
+                                editable,
+                                dmenu(due_time_menu),
+                                cx,
+                            )))
+                        },
+                    )
                     .into_any_element()
             },
         ];
@@ -623,11 +629,12 @@ impl TaskDetail {
             } else {
                 plus.into_any_element()
             };
+            // `PropertyValue`'s icon and text: the gap every value has (gap-2).
             div()
                 .w_full()
                 .flex()
                 .items_center()
-                .gap(sp(1.5))
+                .gap(sp(2.))
                 .child(plus)
                 .children(tag_field.map(|f| {
                     div()
@@ -679,9 +686,21 @@ impl TaskDetail {
                 .items_center()
                 .overflow_hidden()
                 .whitespace_nowrap();
+            // GPUI rounds each text box up to a whole pixel, so the separate names drift right of
+            // React's one inline run: each box takes its exact advance instead.
+            let adv = |s: &str| {
+                moduo_ui::gpui::px(text::advance_width(
+                    cx,
+                    Family::Sans,
+                    Token::TextSm,
+                    Token::FontWeightRegular,
+                    s,
+                ))
+            };
             for (n, name) in quiet.iter().take(shown).enumerate() {
                 if n > 0 {
-                    names = names.child(div().px(sp(1.)).child("·"));
+                    names =
+                        names.child(div().flex_none().w(adv("·") + sp(2.)).px(sp(1.)).child("·"));
                 }
                 let open: Option<Box<dyn Fn() -> MenuModel>> = match *name {
                     "Energy" => Some(Box::new(menu(|t, _, on| energy_menu(t, on)))),
@@ -701,10 +720,11 @@ impl TaskDetail {
                         format!("add-{key}-menu"),
                         labelled(format!("add-{key}"), format!("Add {name}"))
                             .flex_none()
+                            .w(adv(name))
                             .child(name.to_string()),
                         move |_, _| open(),
                     )),
-                    None => names.child(div().flex_none().child(name.to_string())),
+                    None => names.child(div().flex_none().w(adv(name)).child(name.to_string())),
                 };
             }
             let more = (rest > 0).then(|| {

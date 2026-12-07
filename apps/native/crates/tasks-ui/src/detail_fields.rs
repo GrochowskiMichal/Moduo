@@ -139,10 +139,14 @@ impl TaskDetail {
                 .placeholder("Leave a comment…")
                 .variant(moduo_ui::primitives::FieldVariant::Bare)
                 .size(moduo_ui::primitives::FieldSize::Sm)
+                .text_size(Token::TextSm)
         });
         let sub = cx.subscribe_in(&field, window, |d, _, e: &TextFieldEvent, w, cx| {
-            if let TextFieldEvent::Commit(body) = e {
-                d.post_composer(body.to_string(), w, cx);
+            match e {
+                TextFieldEvent::Commit(body) => d.post_composer(body.to_string(), w, cx),
+                // The send arrow wakes once there is something to send.
+                TextFieldEvent::Change(_) => cx.notify(),
+                TextFieldEvent::Cancel => {}
             }
         });
         self.composer = Some((field, sub));
@@ -177,6 +181,8 @@ impl TaskDetail {
         let field = field.clone();
         let (me, me2) = (cx.entity().downgrade(), cx.entity().downgrade());
         let (f1, f2) = (field.clone(), field.clone());
+        // `canPost`: send waits, dimmed, for something to send.
+        let empty = field.read(cx).value(cx).trim().is_empty();
         Some(
             div()
                 .flex()
@@ -192,15 +198,8 @@ impl TaskDetail {
                 .on_mouse_down(moduo_ui::gpui::MouseButton::Left, |_, _, cx| {
                     cx.stop_propagation()
                 })
-                // The line engine insets its text by 10 px; the box's own 12 px is the inset here.
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .self_center()
-                        .ml(-sp(2.5))
-                        .child(field),
-                )
+                // A bare field has no inset of its own: the box's 12 px is the text's inset.
+                .child(div().flex_1().min_w_0().self_center().child(field))
                 .child(
                     IconButton::new("feed-composer-mention", IconName::AtSign, "Mention someone")
                         .size(IconButtonSize::Sm)
@@ -223,6 +222,7 @@ impl TaskDetail {
                 .child(
                     IconButton::new("feed-composer-send", IconName::ArrowUp, "Comment")
                         .size(IconButtonSize::Sm)
+                        .disabled(empty)
                         .on_click(move |w, cx| {
                             let v = f2.read(cx).value(cx).to_string();
                             me2.update(cx, |d, cx| d.post_composer(v, w, cx)).ok();

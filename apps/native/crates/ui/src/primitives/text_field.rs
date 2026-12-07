@@ -65,6 +65,8 @@ pub struct TextField {
     ring: bool,
     /// The face and weight of its text (`font-sans` regular unless it stands in for a label).
     face: (Family, Token),
+    /// Its text size: `text-base` as `field-shell.ts`, `text-sm` where React's box says so.
+    text_size: Token,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -107,6 +109,7 @@ impl TextField {
             pending_placeholder: None,
             ring: true,
             face: (Family::Sans, Token::FontWeightRegular),
+            text_size: Token::TextBase,
             _subscriptions: vec![subscription],
         }
     }
@@ -132,6 +135,12 @@ impl TextField {
     /// `font-display font-medium`, `NavRowInput`).
     pub fn face(mut self, family: Family, weight: Token) -> Self {
         self.face = (family, weight);
+        self
+    }
+
+    /// Its text in another size token (a comment box's `text-sm`, `FeedComposerInput`).
+    pub fn text_size(mut self, size: Token) -> Self {
+        self.text_size = size;
         self
     }
 
@@ -290,6 +299,7 @@ impl Render for TextField {
             (_, FieldSize::Sm) => sp(2.5),
             (_, FieldSize::Md) => sp(3.),
         };
+        let font_px = theme::px(cx, self.text_size);
         let edge_focus = theme::color_alpha(cx, Token::Ring, 50.0);
         // A line field's engine carries the id; a multi-line one has none, so its shell does.
         let shell_id = match self.engine {
@@ -354,15 +364,21 @@ impl Render for TextField {
                 Input::new(state)
                     .id(self.id.clone())
                     .appearance(false)
+                    // The kit sizes its text in rems, and the theme's rem is text-base: its
+                    // `text_sm` would come out at 12.25 px. The field's token wins.
+                    .text_size(font_px)
                     .w_full()
                     // Bare is the label's own text: no inset of the kit's either (NavRowInput p-0).
                     .when(self.variant == FieldVariant::Bare, |i| i.px_0()),
             ),
-            Engine::Area(state) => shell
-                .py(sp(2.))
-                .child(Textarea::new(state).appearance(false).w_full()),
+            Engine::Area(state) => shell.py(sp(2.)).child(
+                Textarea::new(state)
+                    .appearance(false)
+                    .text_size(font_px)
+                    .w_full(),
+            ),
         };
-        text::font(shell, self.face.0, Token::TextBase, self.face.1, cx)
+        text::font(shell, self.face.0, self.text_size, self.face.1, cx)
     }
 }
 
