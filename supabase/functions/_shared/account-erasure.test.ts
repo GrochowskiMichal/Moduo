@@ -2,6 +2,7 @@ import { describe, expect, it } from "@rstest/core";
 
 import {
   deleteAccount,
+  type ErasureDeps,
   ErasureError,
   erasureErrorMessage,
   type ErasureStep,
