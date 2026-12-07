@@ -257,7 +257,7 @@ function LinkEditor({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="gap-1.5 text-destructive hover:bg-destructive/10"
+                className="gap-1.5 text-danger-text hover:bg-destructive/10"
                 disabled={busy}
                 onClick={() => setConfirmDelete(true)}
               >

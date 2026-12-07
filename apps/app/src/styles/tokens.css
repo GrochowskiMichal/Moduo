@@ -142,6 +142,15 @@
   --warning: var(--status-warning);
   --danger:  var(--status-danger);
   --info:    var(--status-info);
+  /* Status TEXT on its own wash (themes call 18). --warning and --danger are
+     fills first (badges, destructive buttons); a word in a status colour on
+     that colour's 5–15% wash (a banner, a destructive menu row on focus, a
+     ghost delete button on hover) uses these instead, which keep 4.5:1 there
+     on every surface. Red on Dark measured 3.99:1 on its 15% wash and 4.27:1
+     on its 10% one; amber holds on dark as it is. tokens.test.ts measures both
+     against the model. Utilities: text-warning-text, text-danger-text. */
+  --warning-text: var(--warning);
+  --danger-text:  oklch(0.70 0.191 25);
   /* Presence (chat v2 CV-17, AC11.1): the one green, "reachable now"; it
      keeps 3:1 on the card in both themes. */
   --presence-reachable: var(--status-success);
@@ -199,6 +208,10 @@
   --warning: oklch(0.51 0.10 75);
   --danger:  oklch(0.52 0.21 25);
   --info:    oklch(0.50 0.10 230);
+  /* Text on its own 5–15% wash (§3): on Light every status at 15% measured
+     4.23–4.31:1, so the two that sit on washes get a darker text step. */
+  --warning-text: oklch(0.48 0.10 75);
+  --danger-text:  oklch(0.49 0.199 25);
   --link:    var(--info);
   --code-keyword: var(--info);
   --code-string:  var(--success);
@@ -653,7 +666,7 @@
  *     bg-state-active-hover · bg-state-selected · ring-state-selected (the 32%
  *     ring) · ring-state-selected-edge (the row hairline switch) ·
  *     border-hairline (also bg-/ring-/divide-hairline) · bg-control-raised
- *     with shadow-control-raised · bg-tag-chip-surface (a tag's dot chip,
+ *     with shadow-control-raised · bg-control-track (an off Switch) · bg-tag-chip-surface (a tag's dot chip,
  *     MOD-97). --scroll-thumb / --scroll-thumb-hover are
  *     var()-only (global.css scrollbars, the ScrollArea thumb).
  * ==========================================================================*/
@@ -691,6 +704,13 @@
      track and must read LIGHTER than it on dark (the old bg-card plate
      rendered darker, so an icon-only switcher lost its current view). */
   --control-raised:      color-mix(in oklab, var(--foreground) 14%, var(--muted));
+  /* An off control's track (the Switch when off; themes call 16): the text
+     colour at 40% (50% on Light, below), so its edge reads at 3:1 on every
+     ground and the thumb at 3:1 on it (WCAG 1.4.11). The well it sat on before
+     measured 1.07–1.10:1, so "off" read as a lone dot. The model's
+     CONTROL_TRACK_ALPHA and its readability sweep hold these numbers.
+     Utility: bg-control-track. */
+  --control-track:       color-mix(in oklab, var(--foreground) 40%, transparent);
   --scroll-thumb:        color-mix(in oklab, var(--foreground) 16%, transparent);
   --scroll-thumb-hover:  color-mix(in oklab, var(--foreground) 32%, transparent);
   /* The Timeline's quiet structure (TV-TL1, REPLAN 69): hairlines per unit,
@@ -734,6 +754,7 @@
 [data-theme="light"] [data-shade],
 [data-theme="light"] [data-accent] {
   --control-raised: var(--card);
+  --control-track: color-mix(in oklab, var(--foreground) 50%, transparent);
   --tag-chip-surface: color-mix(in oklab, var(--foreground) 6%, transparent);
   --state-selected: color-mix(in oklab, var(--primary) 18%, transparent);
   --state-selected-hover: color-mix(in oklab, var(--primary) 24%, transparent);
@@ -1296,7 +1317,9 @@
   --color-presence-reachable:   var(--presence-reachable);
   --color-warning:              var(--warning);
   --color-warning-foreground:   var(--warning-foreground);
+  --color-warning-text:         var(--warning-text);
   --color-danger:               var(--danger);
+  --color-danger-text:          var(--danger-text);
   --color-danger-foreground:    var(--danger-foreground);
   --color-info:                 var(--info);
   --color-info-foreground:      var(--info-foreground);
@@ -1313,6 +1336,7 @@
   --ring-color-state-selected:  var(--state-selected-ring);
   --ring-color-state-selected-edge: var(--state-selected-edge);
   --color-hairline:             var(--hairline);
+  --color-control-track:        var(--control-track);
   --color-control-raised:       var(--control-raised);
   --color-tag-chip-surface:     var(--tag-chip-surface);
   /* The Timeline (TV-TL1): bg-timeline-band, border-timeline-outline, … */

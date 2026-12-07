@@ -152,7 +152,7 @@ export function CompanyHub({
                 onChange={(e) => setName(e.target.value)}
                 aria-label="Company name"
                 style={{ height: "auto" }}
-                className={cn(detailTitleVariants({ size: "page" }), "focus-visible:ring-0")}
+                className={detailTitleVariants({ size: "page" })}
               />
             ) : (
               <DetailTitle size="page">{company.name || "Unnamed company"}</DetailTitle>
