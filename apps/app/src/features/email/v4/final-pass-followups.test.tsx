@@ -141,3 +141,23 @@ describe("Manage subscriptions outside Tabs (S9)", () => {
     await openFrom(list().querySelector<HTMLElement>('[data-card="newsletters"]')!);
   });
 });
+
+describe("⇧E in the Inbox outside a section, card or group (call 155 a)", () => {
+  it("does nothing: no op runs and the cursor stays", async () => {
+    const { engine } = await mount([], "simple");
+    const ops: unknown[] = [];
+    const apply = engine.applyOp.bind(engine);
+    engine.applyOp = async (input) => {
+      ops.push(input);
+      return apply(input);
+    };
+    const cursor = () =>
+      list().querySelector<HTMLElement>('[data-cursor="true"], [aria-selected="true"]')?.dataset
+        .threadId;
+    const before = cursor();
+    fireEvent.keyDown(list(), { key: "E", shiftKey: true });
+    await settle();
+    expect(ops).toEqual([]);
+    expect(cursor()).toBe(before);
+  });
+});

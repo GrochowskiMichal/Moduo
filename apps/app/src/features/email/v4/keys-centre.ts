@@ -108,7 +108,9 @@ function sectionKey(a: MailV4CentreArgs) {
   };
 }
 
-/** ⇧E: "Done all" in the opened group or the cursor's section; else Not done. */
+/** ⇧E: "Done all" in the opened group or the cursor's section. Elsewhere in the Inbox it
+ *  does nothing (call 155 a: "Not done" on mail already there only jumped the cursor and
+ *  offered Undo for nothing); in other places it stays Not done. */
 function doneAllKey(a: MailV4CentreArgs) {
   return (): false | undefined => {
     const ids = a.list.group
@@ -119,7 +121,10 @@ function doneAllKey(a: MailV4CentreArgs) {
             ? head.ids
             : a.list.cards?.find((c) => c.ids.includes(a.sel.cursor ?? ""))?.ids;
         })();
-    if (!ids || ids.length === 0) return false;
+    if (!ids || ids.length === 0) {
+      const inbox = a.view.kind === "unified" && a.view.role === "inbox";
+      return inbox ? undefined : false;
+    }
     void a.act("done", ids);
     return undefined;
   };
