@@ -154,10 +154,10 @@ export function InvitePanel() {
           className="flex items-center justify-between gap-3 rounded-md border border-dashed border-warning/40 bg-warning/10 px-4 py-3 text-left transition-colors hover:bg-warning/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-center gap-3">
-            <Crown className="size-3.5 text-warning" aria-hidden />
-            <span className="text-sm text-warning">Upgrade to Duo or Team to invite people</span>
+            <Crown className="size-3.5 text-warning-text" aria-hidden />
+            <span className="text-sm text-warning-text">Upgrade to Duo or Team to invite people</span>
           </span>
-          <span className="text-xs text-warning">Upgrade</span>
+          <span className="text-xs text-warning-text">Upgrade</span>
         </button>
       ) : (
         <form
@@ -345,7 +345,7 @@ export function InvitePanel() {
                     variant="ghost"
                     size="icon"
                     aria-label={`Revoke invite for ${invite.email}`}
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                     onClick={async () => {
                       try {
                         await revokeInvite(invite.id);

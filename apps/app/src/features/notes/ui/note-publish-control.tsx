@@ -187,7 +187,7 @@ export function NotePublishControl({
                   variant="ghost"
                   onClick={doUnpublish}
                   disabled={busy}
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  className="text-danger-text hover:bg-destructive/10 hover:text-danger-text"
                 >
                   {busy ? (
                     <Loader2

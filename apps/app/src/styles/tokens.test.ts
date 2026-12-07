@@ -478,6 +478,61 @@ describe("tokens.css Light (TH-3)", () => {
       expect(contrastRatio(presence, oklchToRgb(g))).toBeGreaterThanOrEqual(3);
     }
   });
+
+  it("status text keeps 4.5:1 on its own 5–15% wash on every surface (themes call 18)", async () => {
+    // A banner, a destructive menu row on focus or a ghost delete button on
+    // hover sets a status word on that status's wash. --warning-text and
+    // --danger-text are those words; the fills stay --warning and --danger.
+    const blocks = await tokenBlocks();
+    const root = new Map(
+      blocks.filter((b) => b.prelude.startsWith(":root")).flatMap((b) => [...declarations(b)]),
+    );
+    const parseIn = (decls: Map<string, string>) => {
+      const parse = (value: string | undefined): Oklch | null => {
+        if (!value) return null;
+        const ref = /^var\((--[\w-]+)\)$/.exec(value)?.[1];
+        if (ref) return parse(decls.get(ref) ?? root.get(ref));
+        const m = /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value);
+        return m ? { l: Number(m[1]), c: Number(m[2]), h: Number(m[3]) } : null;
+      };
+      return parse;
+    };
+    const light = await lightColors();
+    const dark = parseIn(root);
+    const cases = [
+      { mode: "dark", ids: ["black", "dark"] as const, color: (t: string) => dark(root.get(t)) },
+      { mode: "light", ids: ["light"] as const, color: (t: string) => light.get(t) ?? null },
+    ];
+    for (const { mode, ids, color } of cases) {
+      const grounds = ids.flatMap((id) =>
+        (["standard", "high"] as const).flatMap((contrast) =>
+          Array.from({ length: 72 }, (_, i) => i * 5).flatMap((hue) =>
+            [0, 0.2, 0.4, TINT_AMOUNT_CAP].flatMap((amount) => {
+              const s = resolveSurface(id, { hue, amount }, contrast);
+              return [s.background, s.card, s.popover, s.well].map(oklchToRgb);
+            }),
+          ),
+        ),
+      );
+      for (const status of ["warning", "danger"]) {
+        const text = color(`--${status}-text`);
+        const wash = color(`--${status}`);
+        expect({ mode, status, found: Boolean(text && wash) }).toEqual({ mode, status, found: true });
+        const t = oklchToRgb(text as Oklch);
+        const w = oklchToRgb(wash as Oklch);
+        const worst = Math.min(
+          ...grounds.flatMap((g) =>
+            [0, 0.05, 0.1, 0.15].map((alpha) => contrastRatio(t, over(w, alpha, g))),
+          ),
+        );
+        expect({ mode, status, worst: Number(worst.toFixed(2)), ok: worst >= 4.5 }).toMatchObject({
+          mode,
+          status,
+          ok: true,
+        });
+      }
+    }
+  });
 });
 
 /** The shadow block (§11) for a theme: the one declaring --shadow-xs. */

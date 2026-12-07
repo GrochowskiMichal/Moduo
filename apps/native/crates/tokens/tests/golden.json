@@ -326,6 +326,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
+      },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
         "color": [0.989777, 0.268537, 0.27788, 1]
@@ -1109,6 +1113,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -1370,6 +1378,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -2153,6 +2165,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -2412,6 +2428,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -3194,6 +3214,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -3456,6 +3480,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -4245,6 +4273,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -4504,6 +4536,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -5287,6 +5323,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -5548,6 +5588,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -6333,6 +6377,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -6594,6 +6642,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -7376,6 +7428,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -7637,6 +7693,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -8419,6 +8479,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -8679,6 +8743,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.70 0.191 25)",
+        "color": [1.00018, 0.389441, 0.371511, 1]
       },
       "destructive": {
         "text": "oklch(0.66 0.22 25)",
@@ -9459,6 +9527,10 @@
         "text": "oklch(0.12 0 0)",
         "color": [0.0223192, 0.0223284, 0.0223293, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.82 0.15 75)",
+        "color": [0.988912, 0.707733, 0.257336, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -9719,6 +9791,10 @@
       "danger-foreground": {
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
+      },
+      "danger-text": {
+        "text": "oklch(0.49 0.199 25)",
+        "color": [0.716104, -0.00307868, 0.108543, 1]
       },
       "destructive": {
         "text": "oklch(0.52 0.21 25)",
@@ -10500,6 +10576,10 @@
         "text": "oklch(0.97 0 0)",
         "color": [0.960462, 0.960638, 0.960654, 1]
       },
+      "warning-text": {
+        "text": "oklch(0.48 0.10 75)",
+        "color": [0.494057, 0.329153, 0.012545, 1]
+      },
       "width-content-max": {
         "text": "65rem",
         "px": 1040
@@ -10814,6 +10894,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -11599,6 +11683,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -11860,6 +11948,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -12643,6 +12735,10 @@
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
         },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
+        },
         "width-content-max": {
           "text": "65rem",
           "px": 1040
@@ -12904,6 +13000,10 @@
         "danger-foreground": {
           "text": "oklch(0.97 0 0)",
           "color": [0.960462, 0.960638, 0.960654, 1]
+        },
+        "danger-text": {
+          "text": "oklch(0.70 0.191 25)",
+          "color": [1.00018, 0.389441, 0.371511, 1]
         },
         "destructive": {
           "text": "oklch(0.66 0.22 25)",
@@ -13687,6 +13787,10 @@
         "warning-foreground": {
           "text": "oklch(0.12 0 0)",
           "color": [0.0223192, 0.0223284, 0.0223293, 1]
+        },
+        "warning-text": {
+          "text": "oklch(0.82 0.15 75)",
+          "color": [0.988912, 0.707733, 0.257336, 1]
         },
         "width-content-max": {
           "text": "65rem",

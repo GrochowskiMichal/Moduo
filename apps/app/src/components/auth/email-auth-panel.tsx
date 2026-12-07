@@ -862,7 +862,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
         <div className="flex flex-col gap-2 pt-4">
           {configError ? (
             <div className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3">
-              <p className="text-sm leading-5 text-destructive">{configError}</p>
+              <p className="text-sm leading-5 text-danger-text">{configError}</p>
             </div>
           ) : null}
           {error ? (
@@ -870,7 +870,7 @@ export function EmailAuthPanel({ notice }: EmailAuthPanelProps) {
               role="alert"
               className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3"
             >
-              <p className="text-sm leading-5 text-destructive">{error}</p>
+              <p className="text-sm leading-5 text-danger-text">{error}</p>
             </div>
           ) : null}
           {info && !(cloudAuth && flow === "otp_sent") ? (

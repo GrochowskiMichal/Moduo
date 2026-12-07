@@ -142,6 +142,15 @@
   --warning: var(--status-warning);
   --danger:  var(--status-danger);
   --info:    var(--status-info);
+  /* Status TEXT on its own wash (themes call 18). --warning and --danger are
+     fills first (badges, destructive buttons); a word in a status colour on
+     that colour's 5–15% wash (a banner, a destructive menu row on focus, a
+     ghost delete button on hover) uses these instead, which keep 4.5:1 there
+     on every surface. Red on Dark measured 3.99:1 on its 15% wash and 4.27:1
+     on its 10% one; amber holds on dark as it is. tokens.test.ts measures both
+     against the model. Utilities: text-warning-text, text-danger-text. */
+  --warning-text: var(--warning);
+  --danger-text:  oklch(0.70 0.191 25);
   /* Presence (chat v2 CV-17, AC11.1): the one green, "reachable now"; it
      keeps 3:1 on the card in both themes. */
   --presence-reachable: var(--status-success);
@@ -199,6 +208,10 @@
   --warning: oklch(0.51 0.10 75);
   --danger:  oklch(0.52 0.21 25);
   --info:    oklch(0.50 0.10 230);
+  /* Text on its own 5–15% wash (§3): on Light every status at 15% measured
+     4.23–4.31:1, so the two that sit on washes get a darker text step. */
+  --warning-text: oklch(0.48 0.10 75);
+  --danger-text:  oklch(0.49 0.199 25);
   --link:    var(--info);
   --code-keyword: var(--info);
   --code-string:  var(--success);
@@ -1301,7 +1314,9 @@
   --color-presence-reachable:   var(--presence-reachable);
   --color-warning:              var(--warning);
   --color-warning-foreground:   var(--warning-foreground);
+  --color-warning-text:         var(--warning-text);
   --color-danger:               var(--danger);
+  --color-danger-text:          var(--danger-text);
   --color-danger-foreground:    var(--danger-foreground);
   --color-info:                 var(--info);
   --color-info-foreground:      var(--info-foreground);
