@@ -229,6 +229,7 @@ export function resetAppearanceForTest(): void {
   systemListeners.clear();
   current = null;
   storeListeners.clear();
+  held = null;
 }
 
 // ─── Persistence ────────────────────────────────────────────────────────────
@@ -280,6 +281,22 @@ function subscribeStore(listener: () => void): () => void {
   };
 }
 
+/**
+ * A slider drag previews without pushing, then pushes once on release. A cloud
+ * value that lands mid-drag (this device's own echo, another device) must not
+ * snap the thumb back (themes call 31): while a preview is unpushed, the
+ * previewed keys sit on top of what the cloud says. The release push then wins
+ * as the newest change. The hold lapses after HOLD_MS without a tick, in case
+ * a release push never comes.
+ */
+let held: { patch: Partial<Appearance>; at: number } | null = null;
+export const PREVIEW_HOLD_MS = 10_000;
+
+function heldPatch(): Partial<Appearance> {
+  if (!held || Date.now() - held.at > PREVIEW_HOLD_MS) return {};
+  return held.patch;
+}
+
 /** Apply to the page, write the mirror and tell every reader. */
 function commit(next: Appearance): void {
   applyAppearance(next);
@@ -323,7 +340,7 @@ export function useAppearance(): UseAppearance {
   // Merge a cloud-won synced subset over the stored appearance, preserving the
   // per-device fields (density/tabs).
   const applyFromCloud = useCallback((value: Record<string, unknown>) => {
-    commit(parseAppearance({ ...storedForm(currentAppearance()), ...value }));
+    commit(parseAppearance({ ...storedForm(currentAppearance()), ...value, ...heldPatch() }));
   }, []);
 
   const { pushLocalChange } = useDomainSync({
@@ -339,8 +356,15 @@ export function useAppearance(): UseAppearance {
       // Through the parser, so a bad hue or amount from a slider is clamped once, here.
       const next = parseAppearance({ ...storedForm(currentAppearance()), ...patch });
       commit(next);
+      if (!push) {
+        if (syncsField(patch)) held = { patch: { ...heldPatch(), ...patch }, at: Date.now() };
+        return;
+      }
       // Push only when a syncable field changed; per-device fields stay local.
-      if (push && syncsField(patch)) pushLocalChange(pickSynced(next));
+      if (!syncsField(patch)) return;
+      // The cloud gets every synced value now, the previewed ones included.
+      held = null;
+      pushLocalChange(pickSynced(next));
     },
     [pushLocalChange],
   );
