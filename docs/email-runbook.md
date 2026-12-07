@@ -299,6 +299,75 @@ All agent steps, each needing Maciej's OK in the session, in this order. Until s
 - **An invite only works for its address.** Anyone else signed in sees "This invite is for t•••@becker.studio. Sign in with that address to join." with Sign out.
 - **Stop B3** without touching the rest of the queue: `alter table public.workspace_invites disable trigger workspace_invites_enqueue_email;` (and `enable` to resume). The daily cap counts queued emails, so while it's off the cap only counts invite rows.
 
+## TX-8 · Email settings + the "account deleted" email: going live
+
+All agent steps, each needing Maciej's OK in the session, on a release train (AGENTS.md). Order matters: the migration first, because the new `delete-account` reads `email_suppressions` and deletes from `email_subscriptions`, which exist already, but the Settings group and the worker's filter need the migration.
+
+1. **Migration** `20261208100000_tx8_email_preferences.sql` (agent, with OK; verified on the local stack by `supabase/probes/email-prefs.probe.sql`). Checks after applying:
+   ```sql
+   select to_regclass('public.email_preferences') is not null,
+          has_function_privilege('anon', 'public.email_prefs()', 'EXECUTE'),
+          has_function_privilege('authenticated', 'public.email_prefs_set(boolean, boolean)', 'EXECUTE'),
+          has_function_privilege('authenticated', 'public.email_outbox__claim(integer, integer)', 'EXECUTE'),
+          position('skipped_pref' in (select prosrc from pg_proc where oid = 'public.email_outbox__claim(integer, integer)'::regprocedure)) > 0;
+   ```
+   Expect `true, false, true, false, true`. Until it's applied, the Settings group stays hidden and every booking/trial email sends.
+2. **`email-worker`: no deploy.** The filter lives in the claim (SQL); `OUTBOX_TEMPLATES` is unchanged (`waitlist_invite`, `ops_alert`, TX-5's booking kinds).
+   **`resend-webhook`: deploy** (agent, with OK, from `maciej`), before or with step 3: it now ignores a bounce, complaint or Resend refusal of A2 (tag `kind=account_deleted`), so a deleted address doesn't land back on the do-not-email list. Harmless until Maciej connects the Resend webhook.
+   ```bash
+   supabase functions deploy resend-webhook --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+3. **`delete-account`** (agent, with OK), **from `maciej` after TX-8 has merged**. It uses `RESEND_API_KEY` (already set); without it the deletion still finishes and logs `farewell_not_configured`.
+   ```bash
+   supabase functions deploy delete-account --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+   then `bun run functions:reconcile`.
+4. **Settings → Preferences → Email** ships with the app (develop → staging-app → prod-app).
+5. **Policy:** the privacy policy needs its TX-8 lines before step 3 goes live: "Email settings" (the two switches and Build updates) and, under account deletion, the last email and that the do-not-email entry also goes. PR #387 carried them into the old `prod-landing` branch and was closed unmerged on 2026-10-19 after the landing moved into `apps/landing/`; redo them there (branch `t/maciej/tx-8-privacy-lines` has the text).
+6. **Live check** (throwaway account): turn Bookings off, book one of its links from another browser, and read the rows; then delete the account and look for A2 in the inbox and for no rows left:
+   ```sql
+   select kind, status from public.email_outbox where to_email = '<address>' order by created_at desc;
+   select count(*) from public.email_subscriptions where email = '<address>';
+   ```
+   Expect `booking_host_new | skipped_pref` before the deletion and nothing after it.
+7. **A2 bounce check** (once the Resend webhook is connected): delete a throwaway account whose address is Resend's bounce test address (`bounced@resend.dev`), then `select * from public.email_suppressions where email = 'bounced@resend.dev';` must return nothing. A row means Resend's bounce event doesn't carry our `kind` tag and `resend-webhook` re-suppressed the deleted address: delete the row and fix the classifier.
+8. **`suppression_not_erased`** in the `delete-account` logs means the do-not-email entry of a deleted account stayed behind (the step after the auth delete only warns). Delete it by hand: `delete from public.email_suppressions where email = '<address>';`.
+
+### Rollback
+
+The switches only ever stop email: to send everything again, `update public.email_preferences set bookings = true, trial_billing = true;`. An older `delete-account` still works with the table in place (it just doesn't erase email rows or send A2).
+
+## TX-9a · Welcome and trial emails: going live
+
+All agent steps, each needing Maciej's OK in the session, in this order.
+
+1. **Worker** (agent, with OK), **from `maciej` after TX-9a has merged.** It must hold every kind the live worker sends: `waitlist_invite` (TX-4), the seven `booking_*` kinds (TX-5, TX-6), `ops_alert` (TX-3), the three `workspace_*` kinds (TX-7) and now `welcome`, `trial_ending`, `trial_ended`. The list is pinned in `templates/workspace.test.ts` › "the worker's templates". If TX-7's worker isn't live yet, this deploy carries it too, and TX-7's own steps still follow its order. Check no newer worker is live first (`supabase functions list --project-ref wtoonrvuqumihpkbvwvs`):
+   ```bash
+   supabase functions deploy email-worker --project-ref wtoonrvuqumihpkbvwvs --no-verify-jwt --import-map supabase/functions/deno.json --use-api
+   ```
+2. **Migration** `20261208110000_tx9a_welcome_trial.sql` (agent, with OK; before applying, confirm prod's client grants on `profiles` are exactly INSERT (id, display_name, avatar_url) and UPDATE (display_name, avatar_url, updated_at), since the migration re-asserts them (as of 2026-11-29 they are): `select grantee, privilege_type, column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'profiles' and grantee in ('anon', 'authenticated') and privilege_type in ('INSERT', 'UPDATE');`; per the release-train rule; independent of TX-7's). It adds `profiles.welcome_email_at`, the D1 trigger on `workspaces`, the profile trigger (D3, and keeping a waiting D1 current), the hourly D2 sweep (`email-trial-ending`, minute 41) and re-asserts the client column grants on `profiles`. Check:
+   ```sql
+   select tgname from pg_trigger where tgname in ('workspaces_enqueue_welcome', 'profiles_trial_emails', 'profiles_forget_trial_emails');
+   select count(*) from public.profiles p where p.welcome_email_at is null and exists (select 1 from public.workspace_members m where m.user_id = p.id);
+   select jobname, schedule from cron.job where jobname = 'email-trial-ending';
+   select has_column_privilege('authenticated', 'public.profiles', 'welcome_email_at', 'UPDATE');
+   ```
+   Expect the three triggers, `0` (everyone already in a workspace is marked welcomed), `email-trial-ending | 41 * * * *`, `false`. The first sweep queues D2 for every no-card trial already inside its last 72 hours (correct: their date is right).
+3. **The app** (onboarding says "14-day trial") ships with the next app promotion; nothing depends on its order.
+4. **Live check:** a fresh invited account that makes its first workspace gets D1 about 5 minutes later, greeting by first name, with its trial's end date. Read the rows:
+   ```sql
+   select kind, status, attempts, last_error, dedupe_key, send_after from public.email_outbox
+   where kind in ('welcome', 'trial_ending', 'trial_ended') order by created_at desc limit 20;
+   ```
+
+### Day to day
+
+- **D1** goes once per person, ever (`profiles.welcome_email_at`), about 5 minutes after the first workspace they own; never for someone who owned a workspace before, or who was in any workspace when TX-9a shipped. Someone who joins later through an invite gets it when they first make a workspace of their own. Deleting the account cancels a D1/D2/D3 still waiting. If the trial reaches the profile from Stripe during those 5 minutes, the email picks up its date; without a trial (founders) it leaves that line out.
+- **D2** goes to no-card trials ending within 72 hours with no plan chosen: no card saved on the customer or the subscription, a trial no longer than the no-card 14 days (a longer one was extended by a card), no active or past-due subscription. A trial with a card turns into a paid plan, so it gets nothing.
+- **D3** goes when the profile moves trialing → canceled on Free. Never when one of the person's subscriptions was canceled as "Moduo account deleted", and never when the subscription just disappears (`inactive`).
+- **"Trial and billing" off** (TX-8) mutes D2 and D3 when the worker claims them; until TX-8 is live they always send.
+- **Stop them** without touching the rest of the queue: `select cron.unschedule('email-trial-ending');` for D2 (re-run the migration's `cron.schedule` to resume), `alter table public.workspaces disable trigger workspaces_enqueue_welcome;` for D1, `alter table public.profiles disable trigger profiles_trial_emails;` for D3.
+
 ## Mail rebuild · OAuth console setup (desktop engine)
 
 The desktop engine (`apps/desktop/src-tauri/src/mail/auth/`) signs in with PKCE on a loopback redirect, so both apps are "desktop/public" clients: nothing in the binary is a real secret (Google's desktop client secret is not confidential by Google's own rules). These are the only OAuth apps mail uses; the legacy engine and its commands were deleted in MR-16.
