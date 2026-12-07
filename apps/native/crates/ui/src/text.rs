@@ -405,6 +405,19 @@ impl Element for Label {
         // the exact width, so hand it the nearest device pixel (the ink overhangs a fraction at most).
         let scale = window.scale_factor();
         let width = if self.exact {
+            let style = window.text_style();
+            let tabular = style
+                .font_features
+                .tag_value_list()
+                .iter()
+                .any(|(t, v)| t == "tnum" && *v == 1);
+            crate::measured::record(
+                &text,
+                f32::from(line.font_size),
+                tabular,
+                f32::from(line.width),
+                scale,
+            );
             line.width
         } else {
             Pixels::from((f32::from(line.width) * scale).round() / scale)

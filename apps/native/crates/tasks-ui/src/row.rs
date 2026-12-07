@@ -86,8 +86,23 @@ fn named(
 }
 
 /// One quiet mark: an icon and, when it counts, its number (`MetaCount`).
-fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &App) -> AnyElement {
-    named(id, label)
+fn count(
+    id: String,
+    label: String,
+    icon: IconName,
+    value: Option<String>,
+    cx: &App,
+) -> (AnyElement, Option<f32>) {
+    // Its exact width (icon, gap-0.5, the figures), once the figures' label has been laid out.
+    let icon_px = f32::from(theme::px(cx, Token::IconXs));
+    let font_px = f32::from(theme::px(cx, Token::TextXs));
+    let exact = match &value {
+        Some(v) => {
+            moduo_ui::measured::width(v, font_px, true).map(|w| icon_px + f32::from(sp(0.5)) + w)
+        }
+        None => Some(icon_px),
+    };
+    let el = named(id, label)
         .flex_none()
         .flex()
         .items_center()
@@ -95,13 +110,14 @@ fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(Icon::new(icon).size(IconSize::Xs))
         .children(value.map(|v| text::tabular(div()).child(text::Label::new(v).exact())))
-        .into_any_element()
+        .into_any_element();
+    (el, exact)
 }
 
 /// The agent's mark and the counts after the title, in their fixed order.
 /// `give_way`: a row's counts give way whole when short of room; a card's keep their line.
 pub(crate) fn details(f: &RowFacts, id: &str, give_way: bool, cx: &App) -> Option<AnyElement> {
-    let mut marks: Vec<AnyElement> = Vec::new();
+    let mut marks: Vec<(AnyElement, Option<f32>)> = Vec::new();
     let agent = f
         .agent
         .as_ref()
@@ -192,14 +208,32 @@ pub(crate) fn details(f: &RowFacts, id: &str, give_way: bool, cx: &App) -> Optio
                 cx,
             )
             .children(agent.map(|a| div().flex_none().child(a)))
-            .children(marks)
+            .children(marks.into_iter().map(|(m, _)| m))
             .into_any_element(),
         );
     }
     // The counts give way whole, from their start (React's `COUNTS_FROM_END`, MOD-138): laid out
     // from the end on one 20 px line, what doesn't fit wraps onto a second line the box hides.
     // Reversed into a reversed row, they still read in their own order.
-    marks.reverse();
+    // Each count's box is cut from snapped offsets from the end (Chromium's one inline run), so
+    // their device-pixel rounding doesn't add up across them; until the figures are measured,
+    // each keeps its own.
+    let gap = f32::from(sp(2.5));
+    let mut right = 0f32;
+    let mut cut: Vec<AnyElement> = Vec::with_capacity(marks.len());
+    let all_known = marks.iter().all(|(_, w)| w.is_some());
+    for (m, w) in marks.into_iter().rev() {
+        match w.filter(|_| all_known) {
+            Some(w) => {
+                let left = right - w;
+                let box_w = moduo_ui::measured::snap(right) - moduo_ui::measured::snap(left);
+                cut.push(div().flex_none().w(px(box_w)).child(m).into_any_element());
+                right = left - gap;
+            }
+            None => cut.push(m),
+        }
+    }
+    let marks = cut;
     let counts = (!marks.is_empty()).then(|| {
         div()
             .id(SharedString::from(format!("{id}-counts")))
