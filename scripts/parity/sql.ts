@@ -101,12 +101,30 @@ function workspace(c: Ctx): void {
   );
 }
 
+/**
+ * A seeded repeat's rule, kept out of the server's roll-over (`tasks__roll_over`, every 15
+ * minutes): the fixture's days sit around its frozen "now", long before the wall clock, so the
+ * roll-over would move them mid-run. Every one carries a far `nextOccurrence` (a done repeat
+ * comes back only once its pointer is due; and an insert that names a pointer keeps the rule as
+ * written, `tasks__rule_changed`), and an open one `endedRule` too (the server's mark for
+ * "no occurrence left to move to": the rule and its empty dtstart). Neither app draws either.
+ */
+function seededRule(rrule: string, state: FixtureTask["state"]) {
+  const nextOccurrence = "2099-12-31T00:00:00.000Z";
+  return state === "done"
+    ? { rrule, nextOccurrence }
+    : { rrule, nextOccurrence, endedRule: `${rrule}|` };
+}
+
 /** One task row, its completion and its tags. */
 function task(c: Ctx, t: FixtureTask): void {
   const id = tid(t.handle);
   const b = bucketId(t.project);
   const assignee = uuid(t.assignee && c.people[t.assignee]);
-  const recurrence = opt(t.rrule, (rrule) => `${lit(JSON.stringify({ rrule }))}::jsonb`);
+  const recurrence = opt(
+    t.rrule,
+    (rrule) => `${lit(JSON.stringify(seededRule(rrule, t.state)))}::jsonb`,
+  );
   const category = t.state;
   c.add(`insert into public.tasks (id, workspace_id, owner_id, assignee_id, bucket_id, parent_id, title, description,
       status_id, priority, energy_level, due_on, due_time, scheduled_at, duration_minutes, recurrence, position, created_at)
