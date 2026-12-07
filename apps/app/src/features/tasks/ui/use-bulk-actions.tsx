@@ -279,8 +279,7 @@ export function useBulkActions({
     if (!multi) return null;
     const note = `${count} selected`;
     const noteKey = "Esc";
-    if (!canEdit)
-      return { id: "tasks:selection", label: "Selection", actions: [], note, noteKey };
+    if (!canEdit) return { id: "tasks:selection", label: "Selection", actions: [], note, noteKey };
     return {
       id: "tasks:selection",
       label: `${count} tasks selected`,

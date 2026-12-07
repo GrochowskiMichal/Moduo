@@ -82,7 +82,9 @@ export function ReplyChainsView({
               ) : (
                 <>
                   <span>{repliesText(root.replyCount)}</span>
-                  {root.lastReplyAt ? <span className="ms-1">last {formatWhen(root.lastReplyAt)}</span> : null}
+                  {root.lastReplyAt ? (
+                    <span className="ms-1">last {formatWhen(root.lastReplyAt)}</span>
+                  ) : null}
                   {e.fresh > 0 ? (
                     <span className="ms-1 font-medium text-foreground">{e.fresh} new</span>
                   ) : null}
