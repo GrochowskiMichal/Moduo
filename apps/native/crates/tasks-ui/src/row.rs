@@ -94,7 +94,7 @@ fn count(id: String, label: String, icon: IconName, value: Option<String>, cx: &
         .gap(sp(0.5))
         .text_color(theme::color(cx, Token::MutedForeground))
         .child(Icon::new(icon).size(IconSize::Xs))
-        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v))))
+        .children(value.map(|v| text::tabular(div()).child(text::Label::new(v).exact())))
         .into_any_element()
 }
 

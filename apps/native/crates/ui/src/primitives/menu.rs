@@ -472,6 +472,7 @@ fn row(
     item: &MenuItem,
     (highlighted, open_sub): (bool, bool),
     select: bool,
+    height: Pixels,
     cx: &mut App,
 ) -> AnyElement {
     match item.kind {
@@ -535,13 +536,11 @@ fn row(
         .gap(sp(2.))
         .px(sp(2.))
         .py(sp(1.5))
-        // `py-1.5` round one `text-sm` line, at Chromium's exact height: GPUI rounds a text
-        // leaf up to a device pixel, which a long menu adds up item by item.
-        .when(item.lead.is_none(), |el| {
-            el.h(sp(3.)
-                + theme::px(cx, Token::TextSm)
-                    * text::companion_leading(Token::TextSm, theme::tokens(cx)))
-        })
+        // `py-1.5` round one `text-sm` line, its edges where Chromium paints them (`row_heights`).
+        // An item with a lead too (its 16 px icon is shorter than the line); a taller lead still
+        // grows it.
+        .min_h(height)
+        .when(item.lead.is_none(), |el| el.h(height))
         .when(checkable && !select, |el| el.pl(sp(8.)))
         .when(checkable && select, |el| el.pr(sp(8.)))
         .rounded(theme::px(cx, Token::RadiusSm))
@@ -657,6 +656,37 @@ fn room(place: Place, window: &Window) -> Pixels {
     .max(sp(16.))
 }
 
+/// Each row's height, so its edges land where Chromium paints them. An item is `py-1.5` round one
+/// `text-sm` line: Chromium keeps the line in 1/64 px layout units (18.5625, so 30.5625 an item)
+/// and snaps each painted edge to a whole CSS pixel (`PhysicalRect::PixelSnapped`), while GPUI
+/// snaps every length on its own to a device pixel, so five items at 30.5 end a pixel short. Each
+/// row takes the gap between its snapped edges instead (31, 30, 31, …). A separator is `my-1 h-px`;
+/// a label row is whole pixels already.
+fn row_heights(items: &[MenuItem], cx: &App) -> Vec<Pixels> {
+    let layout_unit = |v: f32| (v * 64.).floor() / 64.;
+    let line = layout_unit(
+        f32::from(theme::px(cx, Token::TextSm))
+            * text::companion_leading(Token::TextSm, theme::tokens(cx)),
+    );
+    let item = f32::from(sp(3.)) + line;
+    let sep = f32::from(sp(0.25) + sp(2.));
+    let snap = |y: f32| (y + 0.5).floor();
+    let mut y = 0f32;
+    items
+        .iter()
+        .map(|it| {
+            let h = match it.kind {
+                Kind::Separator => sep,
+                Kind::Label => return Pixels::from(0.),
+                _ => item,
+            };
+            let out = snap(y + h) - snap(y);
+            y += h;
+            Pixels::from(out)
+        })
+        .collect()
+}
+
 /// One level's surface: the rows, scrolling when long, and the fade at its foot.
 fn surface(
     id: ElementId,
@@ -679,6 +709,7 @@ fn surface(
     // The last row highlighted is scrolled into view this frame: nothing waits below it.
     let more_below = more_below && highlight != items.iter().rposition(MenuItem::selectable);
     let sub_open = levels.len() > depth + 1;
+    let heights = row_heights(&items, cx);
     let rows: Vec<AnyElement> = items
         .iter()
         .enumerate()
@@ -691,6 +722,7 @@ fn surface(
                 item,
                 (lit && !sub_open, lit && sub_open),
                 model.select,
+                heights[ix],
                 cx,
             )
         })
