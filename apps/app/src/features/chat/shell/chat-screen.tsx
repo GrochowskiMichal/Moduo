@@ -118,6 +118,7 @@ import {
   useChannelManagers,
   useChatCapsRows,
 } from "./use-chat-rights";
+import { useMessageLanding } from "./use-landing";
 
 /** "Deleted · Undo" stays this long; then the server deletes (§6 #10). */
 const DELETE_UNDO_MS = 8000;
@@ -330,23 +331,26 @@ export function ChatScreen({
     },
     [snap.channels, selfId, personOf],
   );
-  // Each "go to this message" from inside Chat: the same message again (the
-  // link unchanged) still lands, scrolls and lights up.
-  const [jumpNonce, bumpNonce] = useReducer((n: number) => n + 1, 0);
-  // The jump asked for, until the link names it: the router updates the link
-  // in a transition, after the nonce, so the landing waits rather than land
-  // again on the link's previous message.
-  const pendingJump = useRef<{ id: string; from: string | null } | null>(null);
-  const linkMessage = useRef(messageId);
-  linkMessage.current = messageId;
-  const linkConversation = useRef(conversationId);
-  linkConversation.current = conversationId;
-  // `openChain` is declared further down; the landing reaches it through this.
-  const openChainLater = useRef<((rootId: string, replyId?: string) => void) | null>(null);
-  const bumpJump = useCallback((id: string) => {
-    pendingJump.current = { id, from: linkMessage.current };
-    bumpNonce();
-  }, []);
+  // A conversation's own Search: the find bar under its toolbar (frame 2 "find").
+  const [finding, setFinding] = useState(false);
+  // A new conversation closes it.
+  useEffect(() => setFinding(false), [conversationId]);
+  const ordered = useMemo(() => sidebarOrder(model, collapsed), [model, collapsed]);
+
+  const channel = conversationId ? snap.channels[conversationId] : undefined;
+  const member = conversationId ? snap.mine[conversationId] : undefined;
+  const streamWin = conversationId ? snap.windows[conversationId] : undefined;
+  const streamRef = useRef<MessageStreamHandle | null>(null);
+  // A message named by the link lands (use-landing.ts); each jump from inside Chat bumps it.
+  const { bumpJump, openChainLater } = useMessageLanding({
+    store,
+    ready,
+    conversationId,
+    messageId,
+    chainId,
+    streamWin,
+    streamRef,
+  });
   const openHit = useCallback(
     (hit: ChatSearchHit, replace = false) => {
       bumpJump(hit.messageId);
@@ -358,15 +362,6 @@ export function ChatScreen({
     },
     [onOpen, bumpJump],
   );
-  // A conversation's own Search: the find bar under its toolbar (frame 2 "find").
-  const [finding, setFinding] = useState(false);
-  // A new conversation closes it.
-  useEffect(() => setFinding(false), [conversationId]);
-  const ordered = useMemo(() => sidebarOrder(model, collapsed), [model, collapsed]);
-
-  const channel = conversationId ? snap.channels[conversationId] : undefined;
-  const member = conversationId ? snap.mine[conversationId] : undefined;
-  const streamWin = conversationId ? snap.windows[conversationId] : undefined;
   const managers = useChannelManagers(
     channel?.id ?? null,
     channel?.kind ?? null,
@@ -400,44 +395,6 @@ export function ChatScreen({
 
   // Leaving Chat closes the open conversation, so coming back counts as a return (the "New" pill).
   useEffect(() => () => store?.close(), [store]);
-
-  // A message named by the link: drawn already, the stream brings it into view
-  // and lights it; else the window loads around it. Keyed on each jump, so the
-  // same message twice lands twice.
-  const landed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!store || !ready || !conversationId || !messageId || !streamWin?.loaded) return;
-    const pending = pendingJump.current;
-    if (pending) {
-      // Still the old link (the new one is on its way): wait for it.
-      if (pending.id !== messageId && pending.from === messageId) return;
-      pendingJump.current = null;
-    }
-    const key = `${conversationId}|${messageId}|${jumpNonce}`;
-    if (landed.current === key) return;
-    landed.current = key;
-    const load = () =>
-      void store.openAt(conversationId, messageId).then((at) => {
-        if (!at) toast("That message isn't available.");
-      });
-    const held = streamWin.rows.find((m) => m.id === messageId);
-    if (!held) {
-      load();
-      return;
-    }
-    // After the stream has laid out (and made its own first move to the end).
-    requestAnimationFrame(() => {
-      // Moved on before the frame (another conversation or message): not ours.
-      if (linkConversation.current !== conversationId || linkMessage.current !== messageId) return;
-      if (streamRef.current?.jumpTo(messageId)) return;
-      // Held but not drawn: a wrapped chain's reply opens in its chain (the
-      // link's `t` does that already); the row past the window's edge loads
-      // the window around it.
-      if (held.parentId) {
-        if (!chainId) openChainLater.current?.(held.parentId, messageId);
-      } else load();
-    });
-  }, [store, ready, conversationId, messageId, streamWin, jumpNonce, chainId]);
 
   // Who's typing: join the open conversation's topic only as a member (CV-1).
   useEffect(() => {
@@ -580,7 +537,6 @@ export function ChatScreen({
   // A switch of conversation is the trigger.
   useEffect(() => setEditingId(null), [conversationId]);
 
-  const streamRef = useRef<MessageStreamHandle | null>(null);
   const composerRef = useRef<ChatComposerHandle | null>(null);
   // CV-9: the files going with the next message, and a message's files in the stream.
   const composerFiles = useComposerFiles({
