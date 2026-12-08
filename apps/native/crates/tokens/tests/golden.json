@@ -358,6 +358,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -369,6 +373,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -1431,6 +1439,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 7%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -1442,6 +1454,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 28%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -2501,6 +2517,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -2512,6 +2532,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -3573,6 +3597,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -3584,6 +3612,10 @@
       "feed-person-gap": {
         "text": "0.625rem",
         "px": 10
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -4649,6 +4681,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 7%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -4660,6 +4696,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 28%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -5721,6 +5761,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -5732,6 +5776,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -6795,6 +6843,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -6806,6 +6858,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -7866,6 +7922,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -7877,6 +7937,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -8936,6 +9000,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -8947,6 +9015,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+        "color": [0.980129, 0.980308, 0.980325, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -10004,6 +10076,10 @@
         "text": "calc(2rem * 5)",
         "px": 160
       },
+      "feed-editing": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 7%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.07]
+      },
       "feed-media-max-h": {
         "text": "15rem",
         "px": 240
@@ -10015,6 +10091,10 @@
       "feed-person-gap": {
         "text": "1.125rem",
         "px": 18
+      },
+      "feed-quote-bar": {
+        "text": "color-mix(in oklab, oklch(0.18  0 0) 28%, transparent)",
+        "color": [0.0686772, 0.0686986, 0.0687006, 0.28]
       },
       "font-body": {
         "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -11127,6 +11207,10 @@
           "text": "calc(2rem * 5)",
           "px": 160
         },
+        "feed-editing": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.07]
+        },
         "feed-media-max-h": {
           "text": "15rem",
           "px": 240
@@ -11138,6 +11222,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "feed-quote-bar": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.28]
         },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -12201,6 +12289,10 @@
           "text": "calc(2rem * 5)",
           "px": 160
         },
+        "feed-editing": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.07]
+        },
         "feed-media-max-h": {
           "text": "15rem",
           "px": 240
@@ -12212,6 +12304,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "feed-quote-bar": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.28]
         },
         "font-body": {
           "text": "\"Geist\", \"Inter\", system-ui, -apple-system, sans-serif"
@@ -13273,6 +13369,10 @@
           "text": "calc(2rem * 5)",
           "px": 160
         },
+        "feed-editing": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 7%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.07]
+        },
         "feed-media-max-h": {
           "text": "15rem",
           "px": 240
@@ -13284,6 +13384,10 @@
         "feed-person-gap": {
           "text": "1.125rem",
           "px": 18
+        },
+        "feed-quote-bar": {
+          "text": "color-mix(in oklab, oklch(0.985 0 0) 28%, transparent)",
+          "color": [0.980129, 0.980308, 0.980325, 0.28]
         },
         "font-body": {
           "text": "\"Inter\", \"Geist\", system-ui, -apple-system, sans-serif"
