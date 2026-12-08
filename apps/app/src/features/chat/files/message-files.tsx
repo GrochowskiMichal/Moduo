@@ -27,6 +27,8 @@ import {
   fileHintsOf,
   hintBox,
   localPictureOf,
+  occurrence,
+  releaseLocalPicture,
   subscribeFileHints,
 } from "./shape-hints";
 
@@ -166,8 +168,10 @@ function SentFiles({ message, runtime }: { message: ChatMessage; runtime: ModuoR
           <ImagePreview
             key={f.id}
             file={f}
-            // Your own picture keeps showing from its local copy (no swap, no flicker).
-            url={localPictureOf(message.id, f) ?? url}
+            url={url}
+            // Your own picture shows from its local copy until the stored one has loaded.
+            local={localPictureOf(message.id, f, occurrence(files, indexOf(f)))}
+            onStored={(local) => releaseLocalPicture(message.id, local)}
             onOpen={() => setOpen(indexOf(f))}
           />
         );
@@ -197,14 +201,34 @@ function SentFiles({ message, runtime }: { message: ChatMessage; runtime: ModuoR
 
 function ImagePreview({
   file,
-  url,
+  url: stored,
+  local = null,
+  onStored,
   onOpen,
 }: {
   file: ChatFile;
   url: string | null;
+  /** Your own picture's local copy: shown until the stored one has loaded (U3). */
+  local?: string | null;
+  /** The stored picture has loaded: the local copy can go. */
+  onStored?: (local: string) => void;
   onOpen: () => void;
 }) {
   const box = fitMedia(file.width, file.height);
+  // Load the stored picture behind the local copy; swap once it's decoded.
+  useEffect(() => {
+    if (!local || !stored || typeof Image === "undefined") return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => {
+      if (live) onStored?.(local);
+    };
+    img.src = stored;
+    return () => {
+      live = false;
+    };
+  }, [local, stored, onStored]);
+  const url = local ?? stored;
   return (
     <button
       type="button"

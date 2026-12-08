@@ -93,9 +93,11 @@ function readLocalSize(messageId: string, hint: FileHint) {
 export function rememberFileHints(messageId: string, next: readonly FileHint[]): void {
   fileHintsGeneration();
   const prev = hints.get(messageId);
-  const merged = next.map((h) => {
+  // Matched by name, type and which one of that name it is: two pasted
+  // "image.png" are two pictures.
+  const merged = next.map((h, i) => {
     if (h.local) return { ...h };
-    const same = prev?.find((p) => p.local && p.fileName === h.fileName && p.mime === h.mime);
+    const same = prev ? nthNamed(prev, h, occurrence(next, i)) : undefined;
     return { ...h, local: same?.local ?? null };
   });
   // Local pictures the new list no longer holds are let go.
@@ -144,12 +146,39 @@ export function fileHintsOf(messageId: string): readonly FileHint[] | undefined 
 export function localPictureOf(
   messageId: string,
   file: Pick<ChatFile, "fileName" | "mime">,
+  /** Which file of that name and type it is in its message (0: the first). */
+  nth = 0,
 ): string | null {
   const list = hints.get(messageId);
-  return (
-    list?.find((h) => h.local && h.fileName === file.fileName && h.mime === file.mime)?.local ??
-    null
+  return (list ? nthNamed(list, file, nth)?.local : null) ?? null;
+}
+
+type Named = Pick<FileHint, "fileName" | "mime">;
+const sameFile = (a: Named, b: Named) => a.fileName === b.fileName && a.mime === b.mime;
+
+/** How many files before `list[i]` share its name and type. */
+export function occurrence(list: readonly Named[], i: number): number {
+  const f = list[i];
+  return f ? list.slice(0, i).filter((x) => sameFile(x, f)).length : 0;
+}
+
+function nthNamed(list: readonly FileHint[], file: Named, nth: number): FileHint | undefined {
+  return list.filter((h) => sameFile(h, file))[nth];
+}
+
+/**
+ * The stored picture has loaded: its local copy is let go (memory), and the
+ * row draws the stored one from now on, already decoded, so nothing flickers.
+ */
+export function releaseLocalPicture(messageId: string, local: string): void {
+  const list = hints.get(messageId);
+  if (!list?.some((h) => h.local === local)) return;
+  revoke([{ ...(list.find((h) => h.local === local) as FileHint) }]);
+  hints.set(
+    messageId,
+    list.map((h) => (h.local === local ? { ...h, local: null } : h)),
   );
+  emit();
 }
 
 export function subscribeFileHints(fn: () => void): () => void {

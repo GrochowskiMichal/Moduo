@@ -90,7 +90,15 @@ test("U9: the top message's toolbar sits inside its row, clear of the pill and t
   );
   expect(hit).toBe(true);
   // A row lower down keeps the usual lift over its top edge.
-  const low = row(page, `Last ${tag}`);
+  const lowId = await stream.evaluate((feed) => {
+    const r = feed.getBoundingClientRect();
+    const el = [...feed.querySelectorAll<HTMLElement>("[data-message-id]")].find((m) => {
+      const t = m.getBoundingClientRect().top;
+      return t - r.top > 200 && t < r.bottom - 60;
+    })!;
+    return el.dataset.messageId!;
+  });
+  const low = stream.locator(`[data-message-id="${lowId}"]`);
   await low.hover();
   await expect(low.getByRole("toolbar")).toHaveAttribute("data-placement", "above");
 });

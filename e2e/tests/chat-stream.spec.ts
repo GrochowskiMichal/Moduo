@@ -315,7 +315,7 @@ test("the message keys", async ({ page }) => {
   // + opens the menu with the six quick reactions on top.
   await pick();
   await page.keyboard.press("+");
-  await expect(page.getByRole("button", { name: "React 🙏" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "React 🙏" })).toBeVisible();
   await page.keyboard.press("Escape");
   // T opens the capture as Task, prefilled with the message (AC2.7, CV-7b).
   await pick();

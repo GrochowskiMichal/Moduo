@@ -3,6 +3,8 @@
 // per-device settings: never account data), for the picker's "Frequently
 // used" row. A standard emoji is its character, a workspace one `:name:`.
 
+import { canonicalReactionKey } from "@contracts/vocabularies";
+
 import { readViewPrefs, viewPrefsKey, writeViewPrefs } from "@/lib/view-prefs";
 
 /** One emoji's use: how often, and when last (ties go to the latest). */
@@ -43,7 +45,8 @@ export function noteEmojiUse(
 ): void {
   if (!userId || keys.length === 0) return;
   const uses = read(userId);
-  for (const k of keys) {
+  // One key per emoji, as reactions store it ("❤" and "❤️" are one).
+  for (const k of keys.map(canonicalReactionKey)) {
     const was = uses[k];
     uses[k] = { n: (was?.n ?? 0) + 1, at: now };
   }
@@ -59,12 +62,17 @@ export function frequentEmoji(userId: string | null, limit: number = FREQUENT_RO
 }
 
 const EMOJI_RE =
-  /\p{Extended_Pictographic}(?:️|[\u{1F3FB}-\u{1F3FF}])*(?:‍\p{Extended_Pictographic}(?:️|[\u{1F3FB}-\u{1F3FF}])*)*|\p{Regional_Indicator}{2}|:(?=[a-z0-9_+-]*[a-z])[a-z0-9_+-]{2,32}:/gu;
+  /\p{Extended_Pictographic}(?:\u{FE0F}|[\u{1F3FB}-\u{1F3FF}])*(?:\u{200D}\p{Extended_Pictographic}(?:\u{FE0F}|[\u{1F3FB}-\u{1F3FF}])*)*|\p{Regional_Indicator}{2}|(?<![:\w]):(?=[a-z0-9_+-]*[a-z])[a-z0-9_+-]{2,32}:(?![:\w])/gu;
 
 /** The emoji in a sent message's stored body: standard ones, and workspace `:name:`. */
 export function emojiInBody(body: string): string[] {
+  // Not inside code or an address ("std::vector::push", "/a/:id:/b").
+  const words = body
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/\b(?:https?:\/\/|www\.|moduo:\/\/)\S+/gi, " ");
   // Text symbols that are pictographs too (©, ®, ™, ‼) aren't emoji anyone picked.
-  return (body.match(EMOJI_RE) ?? []).filter(
+  return (words.match(EMOJI_RE) ?? []).filter(
     (e) => e.length > 1 || (e.codePointAt(0) ?? 0) >= 0x2190,
   );
 }

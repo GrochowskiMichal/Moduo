@@ -5,7 +5,8 @@
 // cache (`sessionResources`), never in the window's rows (they'd change what
 // the stream draws), and go with it when the signed-in person changes: a
 // batch that started before that is dropped when it answers. One that can't
-// be read (deleted, out of reach) stays a stub; nothing asks for it again.
+// be read (deleted, out of reach) stays a stub. A held original is read again
+// when the window next changes after a minute, so a later edit or delete shows.
 
 import { useEffect } from "react";
 
@@ -23,7 +24,11 @@ const rowKey = (id: string) => `chat:quote:${id}`;
 const RETRY_MS = 5_000;
 
 /** A fetched original, or null: asked for and not readable. */
-type Held = { row: ChatMessage | null };
+type Held = { row: ChatMessage | null; at: number };
+
+/** A held original is read again after this (an edit or delete since shows then). */
+const FRESH_MS = 60_000;
+const fresh = (h: Held | undefined) => !!h && Date.now() - h.at < FRESH_MS;
 
 function generation(): object {
   const held = sessionResources.peek<object>(GENERATION).data;
@@ -47,7 +52,7 @@ export function fetchQuoted(
   retry = true,
 ): Promise<void> {
   const gen = generation();
-  const want = [...new Set(ids)].filter((id) => !held(id) && asking.get(id) !== gen);
+  const want = [...new Set(ids)].filter((id) => !fresh(held(id)) && asking.get(id) !== gen);
   if (want.length === 0) return Promise.resolve();
   for (const id of want) asking.set(id, gen);
   return chat.messages(want).then((res) => {
@@ -62,7 +67,8 @@ export function fetchQuoted(
       return;
     }
     const got = new Map(res.data.map((m) => [m.id, m]));
-    for (const id of want) sessionResources.set<Held>(rowKey(id), { row: got.get(id) ?? null });
+    const at = Date.now();
+    for (const id of want) sessionResources.set<Held>(rowKey(id), { row: got.get(id) ?? null, at });
     sessionResources.set(VERSION, {});
   });
 }

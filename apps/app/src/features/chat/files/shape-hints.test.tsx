@@ -20,6 +20,8 @@ import {
   fileHintsOf,
   filesHeight,
   forgetFileHints,
+  localPictureOf,
+  releaseLocalPicture,
   rememberBatch,
   rememberFileHints,
 } from "./shape-hints";
@@ -184,6 +186,27 @@ describe("a message's files keep their size before they load (U3)", () => {
       },
     ]);
     expect(revoked).toEqual(["blob:bad.png"]);
+  });
+
+  it("two pictures of the same name keep their own local copies through the batch", () => {
+    const id = "m-twins";
+    rememberFileHints(id, [
+      hint({ fileName: "image.png", local: "blob:one" }),
+      hint({ fileName: "image.png", local: "blob:two" }),
+    ]);
+    // The batch lands (no local copies of its own): each keeps its own.
+    rememberFileHints(id, [hint({ fileName: "image.png" }), hint({ fileName: "image.png" })]);
+    expect(localPictureOf(id, { fileName: "image.png", mime: "image/png" }, 0)).toBe("blob:one");
+    expect(localPictureOf(id, { fileName: "image.png", mime: "image/png" }, 1)).toBe("blob:two");
+    expect(revoked).toEqual([]);
+  });
+
+  it("once the stored picture has loaded, its local copy is let go", () => {
+    const id = "m-release";
+    rememberFileHints(id, [hint({ local: "blob:mine" })]);
+    releaseLocalPicture(id, "blob:mine");
+    expect(revoked).toEqual(["blob:mine"]);
+    expect(localPictureOf(id, { fileName: "a.png", mime: "image/png" })).toBeNull();
   });
 
   it("hints go when the person changes, and a batch read before then doesn't land", () => {

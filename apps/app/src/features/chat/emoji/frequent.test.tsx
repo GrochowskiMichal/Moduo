@@ -43,6 +43,16 @@ describe("frequently used emoji (CF-3)", () => {
     ]);
   });
 
+  it("leaves code and addresses out, and counts one emoji under one key", () => {
+    expect(emojiInBody("use std::vector::push_back and `:wave:` at https://x.com/:id:/a")).toEqual(
+      [],
+    );
+    expect(emojiInBody("```\n:tada:\n```")).toEqual([]);
+    noteEmojiUse(ME, ["❤"], 1);
+    noteEmojiUse(ME, ["❤️"], 2);
+    expect(frequentEmoji(ME)).toHaveLength(1);
+  });
+
   it("the picker shows them in one row on top, and picking one picks it", () => {
     noteEmojiUse(ME, ["🎉"], 1);
     noteEmojiUse(ME, ["👍"], 2);
