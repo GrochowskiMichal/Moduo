@@ -27,7 +27,7 @@ export async function markConversationRead(store: ChatStore, channelId: string):
 /** The row actions wired to the store; a refusal goes to `report` with its fallback words. */
 export function sidebarRowHandlers(
   store: ChatStore,
-  closeDm: (channelId: string) => void,
+  closeDm: (channelId: string, lastMessageAt: string | null) => void,
   report: (err: unknown, fallback: string) => void,
 ): SidebarRowHandlers {
   return {
@@ -43,7 +43,17 @@ export function sidebarRowHandlers(
     },
     onLeave: (id) =>
       void store.leave(id).catch((err: unknown) => report(err, "Couldn't leave the channel.")),
-    onClose: closeDm,
+    // Close reads it too (an unread row would stay in the panel), and is
+    // stamped no earlier than its newest message, whatever this device's clock says.
+    onClose: (id) => {
+      const snap = store.getSnapshot();
+      if ((snap.unread[id]?.unread ?? 0) > 0) {
+        void markConversationRead(store, id).catch((err: unknown) =>
+          report(err, "Couldn't mark it as read."),
+        );
+      }
+      closeDm(id, snap.channels[id]?.lastMessageAt ?? null);
+    },
   };
 }
 

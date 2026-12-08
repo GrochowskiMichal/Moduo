@@ -6,9 +6,12 @@
 import { afterEach, beforeAll, describe, expect, it, rs } from "@rstest/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+
 import { ChannelSettingsDialog } from "../dialogs/channel-settings-dialog";
 import type { ChatPerson } from "../model";
 import { channel, ME, member, YOU } from "../store/testing";
+import { ChannelDetails } from "./channel-details";
 import { detailsFooter, DetailsView } from "./details-view";
 
 beforeAll(() => {
@@ -105,6 +108,77 @@ describe("Details (call 8)", () => {
         canArchive: true,
       }),
     ).toEqual({ settings: true, unarchive: false, leave: false });
+  });
+});
+
+describe("Channel settings from Details (call 8)", () => {
+  function connected() {
+    const store = {
+      makePrivate: rs.fn(async () => {}),
+      deleteChannel: rs.fn(async () => {}),
+      archiveChannel: rs.fn(async () => {}),
+      updateChannel: rs.fn(async () => {}),
+    };
+    const onGone = rs.fn();
+    render(
+      <TooltipProvider>
+        <ChannelDetails
+          store={store as never}
+          runtime={null}
+          channel={ch}
+          member={members[0] ?? null}
+          selfId={ME}
+          personOf={personOf}
+          canBeManager={() => true}
+          online={() => false}
+          stateOf={() => "offline"}
+          statusOf={() => ""}
+          details={{ members, pinned: [], decisions: [], history: [], keyReaders: null }}
+          managers={[ME]}
+          canManage
+          canPost
+          paused={false}
+          people={Object.values(people)}
+          onOpenPerson={() => {}}
+          onOpenMessage={() => {}}
+          onGone={onGone}
+        />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Channel settings…" }));
+    return { store, onGone };
+  }
+
+  it("a cancelled Make private confirm goes back to the settings with what was typed", () => {
+    const { store } = connected();
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "acme-launch" } });
+    fireEvent.click(screen.getByRole("switch", { name: /Private/ }));
+    const confirm = screen.getByRole("alertdialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("acme-launch");
+    expect(store.makePrivate).not.toHaveBeenCalled();
+  });
+
+  it("Make private, Delete and Archive reach the store", async () => {
+    const { store, onGone } = connected();
+    fireEvent.click(screen.getByRole("switch", { name: /Private/ }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Make private" }),
+    );
+    expect(store.makePrivate).toHaveBeenCalledWith(ch.id);
+    fireEvent.click(screen.getByRole("button", { name: "Archive channel" }));
+    expect(store.archiveChannel).toHaveBeenCalledWith(ch.id, true);
+    fireEvent.click(screen.getByRole("button", { name: "Channel settings…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete channel" }));
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }),
+      );
+    });
+    expect(store.deleteChannel).toHaveBeenCalledWith(ch.id);
+    expect(onGone).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Channel settings" })).toBeNull();
   });
 });
 

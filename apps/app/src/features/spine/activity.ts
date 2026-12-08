@@ -467,8 +467,13 @@ export function chatExcerptText(
   referenceName: ((ref: ReferenceRef) => string) | undefined,
 ): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
+  // A reference or date the server's 140 characters cut in half becomes "…";
+  // a whole one at the end (a message ending "due <date>") stays.
   const cut = value.replace(/moduo:\/?\/?[a-z_-]*\/?[A-Za-z0-9-]*$/, (rest) =>
-    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ? rest : "…",
+    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ||
+    /^moduo:\/\/date\/\d{4}-\d{2}-\d{2}$/.test(rest)
+      ? rest
+      : "…",
   );
   const text = toExcerptText(
     parseStored(cut),

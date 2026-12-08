@@ -35,6 +35,7 @@ import {
   type ChatRow,
   type ChatSidebarModel,
   type ClosedConversations,
+  closeStamp,
   visibleRows,
 } from "./sidebar-model";
 import { SidebarRowActions, type SidebarRowHandlers } from "./sidebar-row-actions";
@@ -130,7 +131,7 @@ function readClosed(key: string): Record<string, string> {
 export function useClosedConversations(
   workspaceId: string | null,
   activeId: string | null,
-): [ClosedConversations, (channelId: string) => void] {
+): [ClosedConversations, (channelId: string, lastMessageAt: string | null) => void] {
   const key = `${CLOSED_KEY}.${workspaceId ?? "none"}`;
   const [state, setState] = useState(() => ({ key, closed: readClosed(key) }));
   const closed = state.key === key ? state.closed : readClosed(key);
@@ -152,7 +153,8 @@ export function useClosedConversations(
     write(rest);
   }, [activeId, closed, write]);
   const close = useCallback(
-    (channelId: string) => write({ ...closed, [channelId]: new Date().toISOString() }),
+    (channelId: string, lastMessageAt: string | null) =>
+      write({ ...closed, [channelId]: closeStamp(new Date(), lastMessageAt) }),
     [closed, write],
   );
   return [closed, close];
@@ -301,7 +303,6 @@ function NewConversationRow({
         navId="new"
         label="New conversation"
         icon={<Plus aria-hidden />}
-        aria-haspopup={onNewChannel ? "menu" : undefined}
         onSelect={onNewChannel ? () => setOpen(true) : onNewMessage}
       />
       {onNewChannel ? (

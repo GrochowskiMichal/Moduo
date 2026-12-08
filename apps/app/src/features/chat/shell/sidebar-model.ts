@@ -120,6 +120,15 @@ export function isClosed(row: ChatRow, closed: ClosedConversations): boolean {
 }
 
 /**
+ * When a Close counts from: now, but never before the conversation's newest
+ * message, so a device clock behind the server's still closes it.
+ */
+export function closeStamp(now: Date, lastMessageAt: string | null): string {
+  const last = lastMessageAt ? Date.parse(lastMessageAt) : Number.NaN;
+  return new Date(Number.isNaN(last) ? now.getTime() : Math.max(now.getTime(), last)).toISOString();
+}
+
+/**
  * A section's rows as the panel draws them (call 12): open, every row but the
  * closed direct messages; collapsed, only its unread rows. The open
  * conversation always shows.

@@ -351,6 +351,24 @@ describe("spineActivityLine", () => {
     expect(line).not.toContain("2031-03-04");
     expect(line).not.toContain("moduo://");
     expect(line).toMatch(/^mentioned you in #plans: “Ship it .*2031.* please”$/);
+    // A message that ends with its date keeps it; a date cut in half reads "…".
+    const last = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-03-04",
+      }),
+    );
+    expect(last).toMatch(/^mentioned you in #plans: “Ship it .*2031”$/);
+    expect(last).not.toContain("…");
+    const half = spineActivityLine(
+      entry("chat.mention", {
+        channel_name: "plans",
+        format_version: 2,
+        excerpt: "Ship it moduo://date/2031-0",
+      }),
+    );
+    expect(half).toBe("mentioned you in #plans: “Ship it …”");
   });
 
   it("never lies by omission — unknown ops fall back to the op name", () => {

@@ -419,3 +419,24 @@ BEGIN
     'Undo: the item is open and listed again, its Later cleared', v);
 END;
 $$;
+-- A reminder that came back, then Done, comes back on Undo as the reminder it
+-- was: Undo clears Later, never a reminder's own time.
+DO $$
+DECLARE
+  v text;
+  v_id uuid;
+BEGIN
+  v := test.send('A', 'L', 'm10', 'the agenda for Friday', 91);
+  PERFORM test.ok(v = 'ok 1' AND test.remind('B', 'm10', NULL, now() + interval '1 hour') = 'ok 1',
+    'setup: B asks to be reminded about m10 in an hour', v);
+  PERFORM test.fire(interval '61 minutes');
+  v_id := test.listed_id('B', 'm10');
+  PERFORM test.ok(v_id IS NOT NULL AND test.item('B', 'm10', 'reminder') = 'back',
+    'setup: the reminder is back');
+  v := test.as_user('B', format($q$SELECT public.chat_op_catchup_done(ARRAY[%L]::uuid[])$q$, v_id));
+  v := test.as_user('B', format($q$SELECT public.chat_op_catchup_reopen(ARRAY[%L]::uuid[])$q$, v_id));
+  PERFORM test.ok(v = 'ok 1' AND test.item('B', 'm10', 'reminder') = 'back'
+                  AND test.listed('B', 'm10') = 'reminder',
+    'Undo on a reminder: it comes back as the reminder it was, its time kept', v);
+END;
+$$;

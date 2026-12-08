@@ -125,8 +125,8 @@ export function buildCatchup(input: {
 /**
  * How many listed items can ping (CF-6): the header's number and "N left".
  * A quiet line never does, and nothing in a conversation on Nothing or an
- * archived one, as the sidebar's and the tab's counts read it
- * (`chat__open_catchup_counts`), so the numbers agree.
+ * archived one: the rules the server's open-item count applies. A mention in
+ * a public channel you're not in counts (§9).
  */
 export function pingCount(
   items: readonly ChatCatchupItem[],

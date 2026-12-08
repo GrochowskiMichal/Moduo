@@ -5,12 +5,12 @@
 -- with its later_until and later_notified_at kept, so an item put off with
 -- Later and then cleared came back still put off until its old time (or with
 -- its old "returned" time on top). Reopening now clears both: the item is
--- simply open again, listed and counted at its message's place.
+-- simply open again, listed and counted at its message's place. A reminder
+-- item keeps its time, as chat_op_remind's clear leaves reminders alone.
 --
 -- The other CF-6 rules are the client's: Catch up's header and "N left" count
--- only items that can ping (catchup/model.ts pingCount, mirroring
--- chat__open_catchup_counts), and the bell's chat excerpt formats a date chip
--- (spine/activity.ts chatExcerptText).
+-- only items that can ping (catchup/model.ts pingCount), and the bell's chat
+-- excerpt formats a date chip (spine/activity.ts chatExcerptText).
 --
 -- Builds on the live body from 20261017113000_chat_v2_later.sql (the latest
 -- definition); the guard refuses if a newer one has replaced it.
@@ -67,9 +67,12 @@ BEGIN
           AND (o.done_at IS NULL
                OR (coalesce(om.created_at, o.created_at), coalesce(om.id, o.id)) > (g.at, g.tie)))
   ), opened AS (
-    -- CF-6: reopening clears Later; the item is open again, not put off.
+    -- CF-6: reopening clears Later; the item is open again, not put off. A
+    -- reminder keeps its time: that's what it is (as chat_op_remind's clear).
     UPDATE public.chat_catchup k
-       SET done_at = NULL, done_how = NULL, later_until = NULL, later_notified_at = NULL
+       SET done_at = NULL, done_how = NULL,
+           later_until = CASE WHEN k.reason = 'reminder' THEN k.later_until END,
+           later_notified_at = CASE WHEN k.reason = 'reminder' THEN k.later_notified_at END
       FROM pick
      WHERE k.id = pick.id
     RETURNING k.activity_id

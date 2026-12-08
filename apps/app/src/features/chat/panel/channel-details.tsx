@@ -3,7 +3,7 @@
 // people, and for managers and admins the Channel settings dialog with its
 // make-private and delete confirms.
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ModuoRuntime } from "@/lib/runtime.types";
@@ -48,7 +48,8 @@ export type ChannelDetailsProps = {
   onGone: () => void;
 };
 
-type DialogKey = "add" | "settings" | "private" | "delete";
+type DialogKey = "add" | "settings";
+type ConfirmKey = "private" | "delete";
 
 export function ChannelDetails({
   store,
@@ -72,16 +73,14 @@ export function ChannelDetails({
   onGone,
 }: ChannelDetailsProps) {
   const [dialog, setDialog] = useState<DialogKey | null>(null);
+  // Make private and Delete confirm on top of Channel settings, which stays
+  // open under them, so a name or topic being typed there isn't lost.
+  const [confirm, setConfirm] = useState<ConfirmKey | null>(null);
   const close = (open: boolean) => {
     if (!open) setDialog(null);
   };
-  // A confirm opened from Channel settings goes back to it when cancelled;
-  // a confirmed delete leaves the channel, so nothing comes back.
-  const confirmedDelete = useRef(false);
-  const backToSettings = (open: boolean) => {
-    if (open) return;
-    setDialog(confirmedDelete.current ? null : "settings");
-    confirmedDelete.current = false;
+  const closeConfirm = (open: boolean) => {
+    if (!open) setConfirm(null);
   };
   const guarded = (run: () => Promise<unknown>, fallback: string) =>
     void run().catch((err: unknown) => toast(errorText(err, fallback)));
@@ -203,7 +202,7 @@ export function ChannelDetails({
                 "Couldn't change who posts.",
               )
             }
-            onMakePrivate={() => setDialog("private")}
+            onMakePrivate={() => setConfirm("private")}
             onArchive={() => {
               setDialog(null);
               guarded(
@@ -211,12 +210,12 @@ export function ChannelDetails({
                 "Couldn't archive the channel.",
               );
             }}
-            onDelete={channel.isDefault ? undefined : () => setDialog("delete")}
+            onDelete={channel.isDefault ? undefined : () => setConfirm("delete")}
           />
           <ConfirmDialog
             slot="make-private"
-            open={dialog === "private"}
-            onOpenChange={backToSettings}
+            open={confirm === "private"}
+            onOpenChange={closeConfirm}
             {...makePrivateCopy(channelTitle, details.members?.length ?? 0)}
             action="Make private"
             onConfirm={() =>
@@ -228,14 +227,14 @@ export function ChannelDetails({
           />
           <ConfirmDialog
             slot="delete-channel"
-            open={dialog === "delete"}
-            onOpenChange={backToSettings}
+            open={confirm === "delete"}
+            onOpenChange={closeConfirm}
             title={`Delete ${channelTitle}?`}
             body="It goes to Recently deleted for 30 days, where its managers and admins can restore it. After that it's gone for good."
             action="Delete"
             destructive
             onConfirm={() => {
-              confirmedDelete.current = true;
+              setDialog(null);
               guarded(async () => {
                 await store?.deleteChannel(channel.id);
                 onGone();

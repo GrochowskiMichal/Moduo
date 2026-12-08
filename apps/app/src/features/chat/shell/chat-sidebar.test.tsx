@@ -11,8 +11,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { ChatPerson } from "../model";
 import { channel, ME, member, YOU } from "../store/testing";
 import { ChatSidebar } from "./chat-sidebar";
-import { markConversationRead, muteLevel } from "./sidebar-actions";
-import { buildChatSidebar } from "./sidebar-model";
+import { markConversationRead, muteLevel, sidebarRowHandlers } from "./sidebar-actions";
+import { buildChatSidebar, closeStamp } from "./sidebar-model";
 import type { SidebarRowHandlers } from "./sidebar-row-actions";
 
 beforeAll(() => {
@@ -186,6 +186,26 @@ describe("what the row actions do", () => {
     });
     expect(store.sync).toHaveBeenCalledTimes(1);
     expect(store.markSeen).not.toHaveBeenCalled();
+  });
+
+  it("Close is stamped no earlier than the newest message, and reads an unread one", () => {
+    const now = new Date("2026-12-08T10:00:00.000Z");
+    expect(closeStamp(now, null)).toBe(now.toISOString());
+    expect(closeStamp(now, "2026-12-08T09:00:00.000Z")).toBe(now.toISOString());
+    // A device clock behind the server's: the close still covers the newest message.
+    expect(closeStamp(now, "2026-12-08T10:00:05.123456+00:00")).toBe("2026-12-08T10:00:05.123Z");
+
+    const closeDm = rs.fn();
+    const store = {
+      getSnapshot: () => ({
+        unread: { [DM]: { unread: 1 } },
+        channels: { [DM]: { lastMessageAt: "2026-12-08T09:00:00.000Z" } },
+      }),
+      transport: { page: rs.fn(async () => ({ data: [], error: null })) },
+    };
+    sidebarRowHandlers(store as never, closeDm, () => {}).onClose(DM);
+    expect(store.transport.page).toHaveBeenCalledWith({ channelId: DM, limit: 1 });
+    expect(closeDm).toHaveBeenCalledWith(DM, "2026-12-08T09:00:00.000Z");
   });
 
   it("Mark read on a held conversation goes through the store's own read mark", async () => {
