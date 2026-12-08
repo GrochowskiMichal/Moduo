@@ -211,6 +211,9 @@ export type ChatScreenProps = {
   ) => void;
 };
 
+/** The right panel while a reply chain is open in it (call 7). */
+const CHAIN_PANEL = { key: "chain", size: "420px" };
+
 export function ChatScreen({
   runtime,
   userId,
@@ -1819,6 +1822,8 @@ export function ChatScreen({
         flushCenter
         center={center}
         right={right}
+        // A reply chain opens the panel wider and keeps the width you drag (call 7).
+        rightMode={!catchup && panelStack.stack.at(-1)?.type === "chain" ? CHAIN_PANEL : null}
       />
       <WrapUpDialog
         open={!!wrapFor}
