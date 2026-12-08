@@ -16,6 +16,7 @@ import { dayShort, time24 } from "../calendar/booking/sentence";
 import { parseStored, toExcerptText } from "../chat/markup-v2";
 import { referenceTextToPlain } from "./references/text";
 import type { ReferenceRef } from "./references/types";
+import { dateChipLabel } from "./references/ui/date-chip";
 
 /** The minimal shape an activity/notification row needs to render an actor. */
 export type SpineActorFields = {
@@ -466,11 +467,19 @@ export function chatExcerptText(
   referenceName: ((ref: ReferenceRef) => string) | undefined,
 ): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
+  // A reference or date the server's 140 characters cut in half becomes "…";
+  // a whole one at the end (a message ending "due <date>") stays.
   const cut = value.replace(/moduo:\/?\/?[a-z_-]*\/?[A-Za-z0-9-]*$/, (rest) =>
-    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ? rest : "…",
+    /^moduo:\/\/[a-z][a-z_-]*\/[0-9a-fA-F-]{36}$/.test(rest) ||
+    /^moduo:\/\/date\/\d{4}-\d{2}-\d{2}$/.test(rest)
+      ? rest
+      : "…",
   );
-  const text = toExcerptText(parseStored(cut), (type, id) =>
-    referenceName ? referenceName({ type, id }) : "a linked item",
+  const text = toExcerptText(
+    parseStored(cut),
+    (type, id) => (referenceName ? referenceName({ type, id }) : "a linked item"),
+    // A date chip reads as the stream draws it ("Tomorrow", "Dec 9"), never "2026-12-09" (CF-6).
+    (day) => dateChipLabel(day),
   );
   return text || null;
 }

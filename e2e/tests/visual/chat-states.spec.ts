@@ -176,7 +176,8 @@ test("the left panel", async ({ page }) => {
     });
   });
 
-  // Catch up (with its count) · hairline · Pinned · Channels · Direct messages · New conversation.
+  // Catch up (with its count) · hairline · Pinned · Channels, then Browse channels
+  // (call 12) · Direct messages · New conversation.
   expect(look.map((r) => (r.slot === "sidebar-hairline" ? "—" : r.text))).toEqual([
     "Catch up",
     "—",
@@ -187,6 +188,7 @@ test("the left panel", async ({ page }) => {
     "General",
     "Launch v1",
     "Random",
+    "Browse channels",
     "Direct messages",
     "Sofia Ortiz",
     "Mike Chen",

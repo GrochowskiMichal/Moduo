@@ -1,5 +1,5 @@
 // A channel's managers' dialogs (spec §12, CV-15, prototype round 5 frame 4
-// "As a manager"): add people, edit the name and topic, the one confirm for
+// "As a manager"): add people, the one confirm for
 // making it private (#33), the delete confirm, and Recently deleted (from the
 // left panel's ⋯). The server decides each; its refusal shows inline.
 
@@ -24,13 +24,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/time-format";
 
-import type { ChatChannel, ChatDeletedChannel, ChatPerson } from "../model";
-import { CHANNEL_NAME_MAX, channelNameProblem } from "../panel/details-model";
-import { PeoplePicker } from "./new-conversation-dialog";
+import type { ChatDeletedChannel, ChatPerson } from "../model";
+import { PeoplePicker } from "./people-picker";
 
 const errorText = (err: unknown) =>
   err instanceof Error && err.message ? err.message : "That didn't work. Try again.";
@@ -112,107 +109,6 @@ export function AddPeopleDialog({
             </Button>
             <Button type="submit" disabled={picked.length === 0 || busy}>
               Add
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ── Name and topic ────────────────────────────────────────────────────────────
-
-export function EditChannelDialog({
-  open,
-  onOpenChange,
-  channel,
-  canRename,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  channel: ChatChannel;
-  /** Renaming is a manager's; the topic is everyone's who posts (§12). */
-  canRename: boolean;
-  onSave: (patch: { name?: string; topic?: string }) => Promise<void>;
-}) {
-  const [name, setName] = useState(channel.name ?? "");
-  const [topic, setTopic] = useState(channel.topic);
-  const [tried, setTried] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    setName(channel.name ?? "");
-    setTopic(channel.topic);
-    setTried(false);
-    setError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a fresh form each time it opens
-  }, [open]);
-  const nameProblem = canRename ? channelNameProblem(name) : null;
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setTried(true);
-    if (nameProblem || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onSave({
-        name: canRename && name.trim() !== channel.name ? name.trim() : undefined,
-        topic: topic !== channel.topic ? topic : undefined,
-      });
-      onOpenChange(false);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md gap-4" data-slot="edit-channel">
-        <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-          <DialogHeader>
-            <DialogTitle>Name and topic</DialogTitle>
-            <DialogDescription className="sr-only">
-              Change the channel's name and topic.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="edit-channel-name">Name</Label>
-            <Input
-              id="edit-channel-name"
-              autoFocus={canRename}
-              disabled={!canRename}
-              value={name}
-              maxLength={CHANNEL_NAME_MAX}
-              onChange={(e) => {
-                setName(e.target.value);
-                setError(null);
-              }}
-              aria-invalid={tried && !!nameProblem}
-            />
-            {tried && nameProblem ? (
-              <p className="text-xs text-destructive">{nameProblem}</p>
-            ) : null}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="edit-channel-topic">Topic</Label>
-            <Input
-              id="edit-channel-topic"
-              autoFocus={!canRename}
-              value={topic}
-              maxLength={250}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-          </div>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={busy}>
-              Save
             </Button>
           </DialogFooter>
         </form>

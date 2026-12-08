@@ -110,11 +110,62 @@ export function buildChatSidebar(input: {
   };
 }
 
-/** Every row in the panel's order (⌥↑ / ⌥↓ step through it). */
-export function sidebarOrder(model: ChatSidebarModel, collapsed: ReadonlySet<string>): ChatRow[] {
+/** Direct messages you closed on this device: when you closed each (call 12). */
+export type ClosedConversations = Readonly<Record<string, string>>;
+
+/**
+ * A direct message you closed stays out of the panel until something lands
+ * after the close (a new message brings it back, as Slack's Close does).
+ */
+export function isClosed(row: ChatRow, closed: ClosedConversations): boolean {
+  const at = closed[row.channel.id];
+  if (!at || row.channel.kind !== "dm" || row.unread) return false;
+  const last = Date.parse(row.channel.lastMessageAt ?? row.channel.createdAt);
+  return !(last > Date.parse(at));
+}
+
+/**
+ * When a Close counts from: now, but never before the conversation's newest
+ * message, so a device clock behind the server's still closes it.
+ */
+export function closeStamp(now: Date, lastMessageAt: string | null): string {
+  const last = lastMessageAt ? Date.parse(lastMessageAt) : Number.NaN;
+  return new Date(Number.isNaN(last) ? now.getTime() : Math.max(now.getTime(), last)).toISOString();
+}
+
+/**
+ * A section's rows as the panel draws them (call 12): open, every row but the
+ * closed direct messages; collapsed, only its unread rows. The open
+ * conversation always shows.
+ */
+export function visibleRows(
+  rows: readonly ChatRow[],
+  opts: { collapsed: boolean; activeId: string | null; closed?: ClosedConversations },
+): ChatRow[] {
+  return rows.filter((r) => {
+    if (r.channel.id === opts.activeId) return true;
+    if (opts.closed && isClosed(r, opts.closed)) return false;
+    return !opts.collapsed || r.unread;
+  });
+}
+
+/** Every row in the panel's order, as drawn (⌥↑ / ⌥↓ step through it). */
+export function sidebarOrder(
+  model: ChatSidebarModel,
+  collapsed: ReadonlySet<string>,
+  activeId: string | null = null,
+  closed: ClosedConversations = {},
+): ChatRow[] {
+  // A pinned conversation stays in Pinned: Close doesn't hide it.
+  const shown = (key: string, rows: ChatRow[]) =>
+    visibleRows(rows, {
+      collapsed: collapsed.has(key),
+      activeId,
+      closed: key === "pinned" ? undefined : closed,
+    });
   return [
-    ...(collapsed.has("pinned") ? [] : model.pinned),
-    ...(collapsed.has("channels") ? [] : model.channels),
-    ...(collapsed.has("dms") ? [] : model.dms),
+    ...shown("pinned", model.pinned),
+    ...shown("channels", model.channels),
+    ...shown("dms", model.dms),
   ];
 }

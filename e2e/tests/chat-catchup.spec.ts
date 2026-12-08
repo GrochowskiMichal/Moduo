@@ -111,6 +111,13 @@ test("the mode row and keys", async ({ page }) => {
   await expect(item(page, `Quick one about the tagline ${tag}`)).toBeVisible();
   await expect(list(page).locator(`[data-catchup-group="${room.general}"]`)).toBeVisible();
   await expect(modeRow(page)).toContainText("5 left, Esc leaves");
+  // Call 9: Reply, Done, Later and Open inline; Task and Go to conversation under More.
+  for (const name of ["Reply", "Done", "Later", "Open"]) {
+    await expect(modeRow(page).getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
+  }
+  await expect(modeRow(page).getByRole("button", { name: /^Task/ })).toHaveCount(0);
+  await expect(modeRow(page).getByRole("button", { name: "Go to conversation" })).toHaveCount(0);
+  await expect(page.locator('[data-slot="catchup-notices-off"]')).toHaveCount(0);
 
   // Space clears (and Undo would bring it back).
   await item(page, `and the tagline ${tag}`).click();
@@ -144,6 +151,8 @@ test("the mode row and keys", async ({ page }) => {
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   await item(page, `Busy ${tag}, 3 new`).click();
   await modeRow(page).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menuitem", { name: /^Task/ })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Go to conversation" })).toBeVisible();
   await page.getByRole("menuitem", { name: "Done all in this conversation" }).click();
   await expect(item(page, `Busy ${tag}, 3 new`)).toHaveCount(0);
   await page.getByRole("button", { name: "Undo" }).click();

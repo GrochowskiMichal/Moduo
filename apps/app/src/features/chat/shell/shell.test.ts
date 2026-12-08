@@ -9,7 +9,7 @@ import { EMPTY_CHAT_SNAPSHOT } from "../store/store";
 import { hideAnwRoom } from "./anw-room";
 import { chatTabShows } from "./chat-tab";
 import { COMPOSER_LINE_COPY, composerLine, joinNames } from "./composer-state";
-import { buildChatSidebar, sidebarOrder } from "./sidebar-model";
+import { buildChatSidebar, isClosed, sidebarOrder, visibleRows } from "./sidebar-model";
 import { capsRoleKey, rightsFrom } from "./use-chat-rights";
 
 const ME = "me";
@@ -126,12 +126,44 @@ describe("the left panel (spec §2)", () => {
     expect(busy.channels.find((r) => r.channel.id === "Acme")).toMatchObject({ count: 12 });
   });
 
-  it("steps through the open sections only", () => {
-    expect(sidebarOrder(model, new Set(["channels"])).map((r) => r.channel.id)).toEqual([
-      "pinned",
-      "dmNew",
-      "dmOld",
-    ]);
+  it("a collapsed section keeps its unread rows and the open one, and ⌥↑↓ steps through what shows (call 12)", () => {
+    const ids = (activeId: string | null) =>
+      sidebarOrder(model, new Set(["dms"]), activeId).map((r) => r.channel.id);
+    // dmNew is unread, dmOld is read: collapsed, only dmNew stays.
+    expect(ids(null)).toEqual(["pinned", "Acme", "random", "zeta", "dmNew"]);
+    // The open conversation always shows.
+    expect(ids("dmOld")).toEqual(["pinned", "Acme", "random", "zeta", "dmNew", "dmOld"]);
+  });
+
+  it("a closed direct message stays out until something newer lands, or while it's open (call 12)", () => {
+    const dmOld = model.dms.find((r) => r.channel.id === "dmOld");
+    if (!dmOld) throw new Error("no dmOld");
+    const closed = { dmOld: at(3) };
+    expect(isClosed(dmOld, closed)).toBe(true);
+    expect(
+      visibleRows(model.dms, { collapsed: false, activeId: null, closed }).map((r) => r.channel.id),
+    ).toEqual(["dmNew"]);
+    expect(visibleRows(model.dms, { collapsed: false, activeId: "dmOld", closed })).toHaveLength(2);
+    // A message after the close brings it back.
+    const newer = { ...dmOld, channel: { ...dmOld.channel, lastMessageAt: at(4) } };
+    expect(isClosed(newer, closed)).toBe(false);
+    // Unread wins over a close; channels never close.
+    expect(isClosed({ ...dmOld, unread: true }, closed)).toBe(false);
+    const acme = model.channels[0];
+    if (!acme) throw new Error("no channel");
+    expect(isClosed({ ...acme, unread: false }, { [acme.channel.id]: at(9) })).toBe(false);
+  });
+
+  it("a closed direct message that's pinned stays in Pinned", () => {
+    const starred = buildChatSidebar({
+      channels,
+      mine: { ...mine, dmOld: member("dmOld", { starred: true }) },
+      unread,
+      selfId: ME,
+      personOf,
+    });
+    const ids = sidebarOrder(starred, new Set(), null, { dmOld: at(3) }).map((r) => r.channel.id);
+    expect(ids).toContain("dmOld");
   });
 });
 
