@@ -76,7 +76,7 @@ function CitySearch({ onPick }: { onPick: (r: GeoResult) => void }) {
         autoFocus
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search a city…"
-        className="h-[var(--ctrl-h-sm)] w-full shrink-0 rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-[var(--ctrl-h-sm)] w-full shrink-0 rounded-md border border-border bg-muted px-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-ring"
       />
       <ul className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         {loading && results.length === 0 ? (
@@ -202,7 +202,7 @@ export function WeatherWidget({ widget, size, updateConfig }: WidgetComponentPro
           </p>
           <p className="text-xs text-muted-foreground">{weatherLabel(cur.code)}</p>
           {city ? (
-            <p className="max-w-full truncate text-2xs text-muted-foreground/70">{city}</p>
+            <p className="max-w-full truncate text-2xs text-subtle-foreground">{city}</p>
           ) : null}
         </div>
       </div>

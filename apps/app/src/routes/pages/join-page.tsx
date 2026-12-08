@@ -177,7 +177,7 @@ export function JoinPage() {
 
       {error ? (
         <div className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
-          <p className="text-xs text-destructive" role="alert">
+          <p className="text-xs text-danger-text" role="alert">
             {error}
           </p>
         </div>

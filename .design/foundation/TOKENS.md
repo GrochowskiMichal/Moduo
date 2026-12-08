@@ -194,6 +194,7 @@ Scale in increments of ~10 — leaves room between layers without inflation.
 | `--z-popover` | 70 | Floating popovers |
 | `--z-tooltip` | 80 | Tooltips |
 | `--z-toast` | 90 | Toasts (always on top of normal flow) |
+| `--z-toast-under-bar` | 65 | Toasts while a bottom-bar menu or Live card is open (they open into the toasts' spot): under popovers, over dialogs |
 | `--z-debug` | 100 | Dev overlays |
 
 ## Layout dimensions

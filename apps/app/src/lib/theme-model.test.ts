@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// TH-1 and TH-2 (specs/themes.md): the theme model — ratified surface values,
-// the AC6 readability sweep over every tint and accent on Black and Dark, the
-// accents on Light, and presets as points on the model so presets and Custom
-// can't drift.
+// TH-1, TH-2 and TH-3 (specs/themes.md): the theme model — ratified surface
+// values, the AC6 readability sweep over every tint and accent on Black, Dark
+// and Light, and presets as points on the model so presets and Custom can't
+// drift.
 import { describe, expect, it } from "@rstest/core";
 
 import { cssBlocks, declarations, selectors } from "../styles/css-blocks";
@@ -19,19 +19,23 @@ import {
   accentProperties,
   contrastRatio,
   DARK_SURFACES,
+  deltaE,
   inGamut,
   maxChroma,
   oklchToHex,
   oklchToRgb,
+  over,
   readability,
   readabilityFailures,
   resolveAccent,
+  type ResolvedSurface,
   resolveSurface,
   roleChroma,
+  STATE_ALPHA,
   stepChromaFactor,
+  type SurfaceId,
   SURFACES,
   sweep,
-  themeTokensCss,
   type Tint,
   TINT_AMOUNT_CAP,
   TINT_CHROMA_PER_AMOUNT,
@@ -41,6 +45,7 @@ import {
   tintChroma,
   type TintRole,
 } from "./theme-model";
+import { themeTokensCss } from "./theme-tokens";
 
 const NEUTRAL = TINT_PRESETS.neutral;
 
@@ -56,10 +61,11 @@ function accentSelectors(id: string, mode: "dark" | "light"): string[] {
   return id === "mono" ? ['[data-theme="light"]', ...pair] : pair;
 }
 const every = (step: number) => Array.from({ length: 360 / step }, (_, i) => i * step);
+const ALL_SURFACES: SurfaceId[] = ["black", "dark", "light"];
 
 describe("theme model (TH-1)", () => {
   it("surface ladders match the ratified values", () => {
-    const hex = (id: "black" | "dark") => {
+    const hex = (id: SurfaceId) => {
       const s = resolveSurface(id, NEUTRAL);
       return {
         canvas: oklchToHex(s.background),
@@ -91,12 +97,27 @@ describe("theme model (TH-1)", () => {
       hover: "#222222",
       text: "#fafafa",
     });
+    // AC2 (Light, TH-3; REPLAN 10a, the prototype's "Light 1"): a #f3f3f3
+    // canvas, white panels and menus, wells at 0.975, #e3e3e3 borders, text at
+    // 0.18. The hover fill equals the border, as on the dark ladders.
+    expect(hex("light")).toEqual({
+      canvas: "#f3f3f3",
+      panels: "#ffffff",
+      menus: "#ffffff",
+      wells: "#f7f7f7",
+      borders: "#e3e3e3",
+      hover: "#e3e3e3",
+      text: "#121212",
+    });
+    expect(SURFACES.light.well).toBe(0.975);
+    expect(SURFACES.light.fg).toBe(0.18);
     expect(SURFACES.dark.muted).toBe(0.73);
     expect(SURFACES.black.muted).toBe(0.72);
+    expect(SURFACES.light.muted).toBe(0.45);
   });
 
   it("a tint changes only hue and chroma, never lightness", () => {
-    for (const id of DARK_SURFACES) {
+    for (const id of ALL_SURFACES) {
       const plain = resolveSurface(id, NEUTRAL);
       for (const hue of every(30)) {
         const tinted = resolveSurface(id, { hue, amount: TINT_AMOUNT_CAP });
@@ -122,10 +143,11 @@ describe("theme model (TH-1)", () => {
     for (const t of Object.values(TINT_PRESETS)) expect(t.amount).toBeLessThanOrEqual(0.6);
   });
 
-  it("the sRGB gamut never clips a dark-surface tint, so the composed CSS tokens are exact", () => {
+  it("the sRGB gamut never clips a tint, so the composed CSS tokens are exact", () => {
     // tokens.css composes oklch(L, tint-c × factor, h) with no gamut search;
-    // that equals the model only while the clip never binds.
-    for (const id of DARK_SURFACES) {
+    // that equals the model only while the clip never binds. On Light the
+    // panels and menus take no tint (their chroma is 0), so their white is exact.
+    for (const id of ALL_SURFACES) {
       const S = SURFACES[id];
       const steps: [number, TintRole][] = [
         [S.bg, "bg"],
@@ -170,16 +192,43 @@ describe("theme model (TH-1)", () => {
     expect(result.worst.button).toBeGreaterThanOrEqual(AC6.button);
     expect(result.worst.ring).toBeGreaterThanOrEqual(AC6.ring);
     expect(result.worst.selectedApart).toBeGreaterThanOrEqual(AC6.selectedDeltaE);
+    // Themes call 16: an off Switch's track and its thumb (WCAG 1.4.11).
+    expect(result.worst.track).toBeGreaterThanOrEqual(AC6.track);
+    expect(result.worst.thumb).toBeGreaterThanOrEqual(AC6.track);
+  });
+
+  it("every combination passes the readability rules (AC6, Light)", () => {
+    // TH-3: Light × tint hue every 5° × amounts up to the cap × accent hue
+    // every 5° plus Mono × Standard and High, with "selected" at 18%.
+    const result = sweep({
+      surfaces: ["light"],
+      tintHues: every(5),
+      tintAmounts: [0, 0.2, 0.4, TINT_AMOUNT_CAP],
+      accentHues: [null, ...every(5)],
+      contrasts: ["standard", "high"],
+    });
+    expect(result.cases).toBe(72 * 4 * 73 * 2);
+    expect(result.failures).toEqual([]);
+    expect(result.worst.secondary).toBeGreaterThanOrEqual(AC6.text);
+    expect(result.worst.tertiary).toBeGreaterThanOrEqual(AC6.text);
+    expect(result.worst.button).toBeGreaterThanOrEqual(AC6.button);
+    expect(result.worst.ring).toBeGreaterThanOrEqual(AC6.ring);
+    expect(result.worst.selectedApart).toBeGreaterThanOrEqual(AC6.selectedDeltaE);
+    // Themes call 16: an off Switch's track and its thumb (WCAG 1.4.11).
+    expect(result.worst.track).toBeGreaterThanOrEqual(AC6.track);
+    expect(result.worst.thumb).toBeGreaterThanOrEqual(AC6.track);
   });
 
   it("every tint preset passes with every accent the model makes", () => {
     const presets = TINT_PRESET_IDS.map((id) => TINT_PRESETS[id]);
-    for (const id of DARK_SURFACES) {
+    for (const id of ALL_SURFACES) {
       for (const contrast of ["standard", "high"] as const) {
         for (const tint of presets) {
           const s = resolveSurface(id, tint, contrast);
           for (const hue of [null, ...every(1)]) {
-            const missed = readabilityFailures(readability(s, resolveAccent("dark", hue)));
+            const missed = readabilityFailures(
+              readability(s, resolveAccent(SURFACES[id].mode, hue)),
+            );
             if (missed.length > 0) expect({ id, contrast, tint, hue, missed }).toEqual(null);
           }
         }
@@ -261,16 +310,42 @@ describe("theme model (TH-1)", () => {
     );
     expect(roleChroma("dark", tint, "bg")).toBeCloseTo(tintChroma(tint) * TINT_ROLE_FACTORS.bg, 10);
     expect(roleChroma("black", tint, "bg")).toBe(0);
-    // Light takes no tint until TH-3.
-    expect(roleChroma("light", tint, "card")).toBe(0);
+  });
+
+  it("on Light a tint shows at about a third of its dark strength, never on panels and menus", () => {
+    // Spec §Tints (TH-3): panels and menus stay white; the tint shows in the
+    // canvas, wells, fills, borders and secondary text.
+    expect(SURFACES.light.tintScale).toBe(0.35);
+    for (const role of ["bg", "well", "fill", "line", "muted"] as const) {
+      for (const id of TINT_PRESET_IDS) {
+        const t = TINT_PRESETS[id];
+        expect(roleChroma("light", t, role)).toBeCloseTo(
+          roleChroma("dark", t, role) * SURFACES.light.tintScale,
+          10,
+        );
+      }
+    }
+    for (const hue of every(15)) {
+      const s: ResolvedSurface = resolveSurface("light", { hue, amount: TINT_AMOUNT_CAP });
+      expect(roleChroma("light", { hue, amount: TINT_AMOUNT_CAP }, "card")).toBe(0);
+      expect(roleChroma("light", { hue, amount: TINT_AMOUNT_CAP }, "pop")).toBe(0);
+      expect({ hue, panels: oklchToHex(s.card), menus: oklchToHex(s.popover) }).toEqual({
+        hue,
+        panels: "#ffffff",
+        menus: "#ffffff",
+      });
+      expect(s.background.c).toBeGreaterThan(0);
+    }
   });
 
   it("High contrast strengthens borders and secondary text, not primary text", () => {
-    for (const id of DARK_SURFACES) {
+    for (const id of ALL_SURFACES) {
       const std = resolveSurface(id, NEUTRAL, "standard");
       const high = resolveSurface(id, NEUTRAL, "high");
-      expect(high.border.l).toBeCloseTo(std.border.l + 0.075, 10);
-      expect(high.mutedForeground.l).toBe(0.8);
+      // +0.075 lightness on dark, −0.09 on Light; secondary text 0.80 / 0.40.
+      const light = SURFACES[id].mode === "light";
+      expect(high.border.l).toBeCloseTo(std.border.l + (light ? -0.09 : 0.075), 10);
+      expect(high.mutedForeground.l).toBe(light ? 0.4 : 0.8);
       expect(high.foreground).toEqual(std.foreground);
       expect(high.card).toEqual(std.card);
       const card = oklchToRgb(high.card);
@@ -286,7 +361,10 @@ describe("theme model (TH-1)", () => {
     const golden = JSON.parse(
       readFileSync(path.join(process.cwd(), "../native/crates/tokens/tests/golden.json"), "utf8"),
     ) as { tokens: Record<string, Record<string, { color?: number[] }>> };
-    const cases: [string, "black" | "dark", Tint, "standard" | "high"][] = [
+    const cases: [string, SurfaceId, Tint, "standard" | "high"][] = [
+      ["light", "light", TINT_PRESETS.neutral, "standard"], // legacy data-theme="light"
+      ["light-violet", "light", TINT_PRESETS.neutral, "standard"],
+      ["surface-light-plum-high", "light", TINT_PRESETS.plum, "high"],
       ["dark", "black", TINT_PRESETS.neutral, "standard"], // legacy data-shade="black"
       ["dark-warm-violet", "black", TINT_PRESETS.sand, "standard"], // legacy "warm"
       ["surface-dark", "dark", TINT_PRESETS.neutral, "standard"],
@@ -388,8 +466,32 @@ describe("accent model (TH-2)", () => {
     }
   });
 
+  it("hovering a selected item stays apart from selected on every surface", () => {
+    // §5b steps a selected row up on hover: 13 → 18% on dark, 18 → 24% on
+    // Light (TH-3), each at least the ΔE that keeps "selected" apart.
+    for (const id of ALL_SURFACES) {
+      const light = SURFACES[id].mode === "light";
+      const sel = light ? STATE_ALPHA.selectedLight : STATE_ALPHA.selectedDark;
+      const hov = light ? STATE_ALPHA.selectedHoverLight : STATE_ALPHA.selectedHoverDark;
+      const accents = [null, ...every(5)].map((h) =>
+        oklchToRgb(resolveAccent(SURFACES[id].mode, h).fill),
+      );
+      let worst = Infinity;
+      for (const hue of every(5)) {
+        for (const amount of [0, 0.2, 0.4, TINT_AMOUNT_CAP]) {
+          const s = resolveSurface(id, { hue, amount });
+          for (const g of [s.background, s.card, s.popover, s.well].map(oklchToRgb)) {
+            for (const f of accents)
+              worst = Math.min(worst, deltaE(over(f, sel, g), over(f, hov, g)));
+          }
+        }
+      }
+      expect({ id, apart: worst >= AC6.selectedDeltaE }).toEqual({ id, apart: true });
+    }
+  });
+
   it("every accent hue reads on Light: button text and the focus ring (AC6)", () => {
-    // Light's "selected" step is 18% from TH-3; here, the two accent clauses.
+    // At 1° steps on the plain surface; the Light sweep above covers tints.
     for (const contrast of ["standard", "high"] as const) {
       const s = resolveSurface("light", NEUTRAL, contrast);
       for (const h of [null, ...hues]) {

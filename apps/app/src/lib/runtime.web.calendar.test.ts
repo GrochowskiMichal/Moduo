@@ -194,4 +194,26 @@ describe("calendar event rows → model (CALR-6)", () => {
       { email: "kai@example.com", name: "", status: "needsAction" },
     ]);
   });
+
+  it("keeps the mark on your own place among the people (LC-2: a declined invitation)", async () => {
+    h.row = {
+      ...BASE_ROW,
+      attendees: [
+        { email: "me@example.com", name: "Me", status: "declined", self: true },
+        { email: "kai@example.com", name: "Kai", status: "accepted", self: false },
+        { email: "ana@example.com", name: "Ana", status: "accepted", self: "yes" },
+      ],
+    };
+    const event = await webCalendar.createEvent({
+      workspaceId: "w",
+      title: "Investor prep",
+      startsAt: "2026-11-05T09:00:00Z",
+      endsAt: "2026-11-05T10:30:00Z",
+    });
+    expect(event.attendees).toEqual([
+      { email: "me@example.com", name: "Me", status: "declined", self: true },
+      { email: "kai@example.com", name: "Kai", status: "accepted" },
+      { email: "ana@example.com", name: "Ana", status: "accepted" },
+    ]);
+  });
 });

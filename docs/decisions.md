@@ -130,6 +130,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 - 2026-12-07 · `moduo-releases` is retired: release notes are GitHub releases in the Moduo repo, desktop builds publish only to R2, and the releases repo is archived with its two frozen bridge manifests (Mike's call).
 - 2026-12-07 · NV-19 look sweep, closed at "looks the same" rather than the strict budget (Mike's call). Result: 19 of 27 scenes pass the NV-4 budget on the default look; the 21-look sweep was not run.
+- 2026-12-01 · The screen edge and the menu-bar dock are built in Moduo Native (GPUI), not in the Tauri app.
 - 2026-11-30 (re-measured 2026-12-01, NV-5) · The parity diff budget (NV-4): antialiasing forgiven, then per region at most 0.4% of pixels, 5% of any 32 px window, and no straight line of differing pixels over 18 px.
 - 2026-11-30 · Native Tasks visual parity is judged by a whole-window screenshot diff against the web app on one seeded workspace (NV, `specs/native-visual-parity.md`). Mike's calls on the native shell's looks.
 - 2026-11-30 · The desktop app runs a person's D.I. by launching their own Claude Code; it never touches their Claude sign-in (ANW-16, ANW-17, Mike's engineer-mode call).
@@ -583,6 +584,17 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Design system and UI → [decisions/design-system.md](decisions/design-system.md)
 
+- 2026-12-08 · A mode row too long for the bar's centre moves its last actions under More ▾; Live keeps its width
+- 2026-12-08 · A text field marks focus with its edge at full strength, and a frameless field shows only its caret
+- 2026-12-08 · The themes alpha pass: an off Switch's track holds 3:1, quiet small caps sit on the tertiary text level, status words have text tokens of their own, and accent swatches take the filled controls' inner focus gap
+- 2026-12-08 · The shortcut sheet lists the desktop zoom keys; the window colour follows surface changes latest-wins; a cloud value can't snap a slider back mid-drag
+- 2026-12-07 · Live and toasts alpha polish: a quiet Offline capsule, one linked task opens itself, two toasts that step under the bar's menus, no middle dot in the bar
+- 2026-12-01 · The themes visual pass shoots every anchor page on Black, Dark and Light at both contrasts from its own seeded workspace, and fails on invisible text or a hard-coded surface; it never compares pixels
+- 2026-12-01 · Settings → Appearance shows Surface with Match system, Tint, Contrast, Accent and a desktop Zoom row; every swatch is a scoped preview, and one store holds the appearance
+- 2026-12-01 · The desktop app zooms its webview with ⌘+ ⌘− ⌘0 and opens on the stored canvas; NATIVE_API 4 *(partly superseded)*
+- 2026-12-01 · Live capsules take the top bar's sync status, Focus timer and Soundspace chip into the bottom bar's centre; one pure model says their words
+- 2026-12-01 · Appearance stores a surface, tint, accent and contrast, follows the system, and migrates the old theme and shade
+- 2026-12-01 · Light is a ladder on the theme model: white panels, a third of the tint, 18% selection and darker status colours
 - 2026-12-01 · Accents come from the theme model: four root properties per accent, composed tokens, and the focus ring at full strength
 - 2026-11-29 · Surfaces, tints and contrast come from one theme model; tokens.css composes them and a generator writes the blocks
 - 2026-10-27 · `/product-studio` is the only product-quality command, and its output is always one Claude Artifact, never code
@@ -590,8 +602,8 @@ The current decisions, one line each, grouped by area, in each area file's order
 - 2026-10-17 · Long waits get a grey Thinking orb instead of a spinner, starting with the data export
 - 2026-10-16 · A collection header's count is the tertiary text level, and 4 px sit between a header and its rows
 - 2026-10-16 · 8 px between two panels, 16 at the window's edges, and the resize handle still grabs over 16 px
-- 2026-10-16 · A text field marks focus on its own edge; the 2 px ring stays the keyboard's mark on controls, and no focus ring is offset
-- 2026-10-16 · Naming something in a rail never moves a row: the field is the label's own text in the row's own box
+- 2026-10-16 · A text field marks focus on its own edge; the 2 px ring stays the keyboard's mark on controls, and no focus ring is offset *(partly superseded)*
+- 2026-10-16 · Naming something in a rail never moves a row: the field is the label's own text in the row's own box *(partly superseded)*
 - 2026-10-16 · The app never scrolls sideways: a sideways swipe stops at the page, and the shell clips instead of hiding
 - 2026-10-16 · A picker's group headings use the eyebrow recipe in a popover too, not only in the ⌘K palette
 - 2026-10-16 · A small-rung row whose title wraps puts its marks on the first line: `--row-first-line-pad`
@@ -618,6 +630,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Brand → [decisions/brand.md](decisions/brand.md)
 
+- 2026-12-01 · Brand decision 39 amended: the app defaults to Dark, its panels on the Reading black; brand surfaces keep the pure Canvas black
 - 2026-11-26 · The app's top bar has no Moduo mark; the workspace switcher leads it
 - 2026-10-08 · BRAND-4: the landing uses the lockup artwork, and the mark reveals itself in the nav on a first visit
 - 2026-10-08 · BRAND-1: every brand file is generated from `brand/masters/` by `bun run brand:export`
@@ -627,8 +640,10 @@ The current decisions, one line each, grouped by area, in each area file's order
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
 - 2026-10-21 · Mindmap removed from the product
+- 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
 - 2026-10-15 · TX-7: workspace emails are queued by the database, the inviter is whoever is signed in, and the daily cap counts queued emails
 - 2026-10-14 · TX-6: reminders and the host's cancel are queued by Postgres triggers from an email context saved on the booking
+- 2026-10-15 · TX-8: email switches live in their own table behind three RPCs, the worker's claim skips switched-off kinds, and account deletion erases the address's email records and then sends A2 directly
 - 2026-10-10 · TX-5: booking emails are queued by `booking-public` and rendered by the worker; the bell names the guest
 - 2026-10-10 · TX-4: invite-only is a before-user-created hook over three allow sources, a waitlist invite is one queued B1, and a build-updates request outlives the waitlist row
 - 2026-10-09 · TX-3: the outbox queues, retries and suppresses, and the worker's secret lives only in Vault

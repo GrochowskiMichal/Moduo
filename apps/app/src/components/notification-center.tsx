@@ -215,9 +215,7 @@ export function NotificationCenter() {
       >
         <p className="line-clamp-1 text-sm text-foreground">{item.title}</p>
         {/* Ambient, never red — "scheduled 3d ago" reads as context, not an alarm. */}
-        <p className="text-xs text-muted-foreground/70">
-          scheduled {relativeTime(item.scheduledAt)}
-        </p>
+        <p className="text-xs text-subtle-foreground">scheduled {relativeTime(item.scheduledAt)}</p>
       </Card>
     ),
     [openOverdue],
@@ -287,7 +285,7 @@ export function NotificationCenter() {
               </Tooltip>
             ) : null}
           </div>
-          <p className="flex items-center gap-1 pl-3.5 text-xs text-muted-foreground/70">
+          <p className="flex items-center gap-1 pl-3.5 text-xs text-subtle-foreground">
             {relativeTime(group.latestAt)}
             {link ? (
               <span aria-hidden>· opens {notificationDeepLinkNoun(link.entityType)}</span>
@@ -389,7 +387,7 @@ export function NotificationCenter() {
                     </Eyebrow>
                     {overdueShown.map((item) => renderOverdueItem(item))}
                     {overdueOverflow > 0 ? (
-                      <p className="px-1 text-xs text-muted-foreground/70">
+                      <p className="px-1 text-xs text-subtle-foreground">
                         +{overdueOverflow} more overdue in Tasks
                       </p>
                     ) : null}

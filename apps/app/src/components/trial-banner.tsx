@@ -83,8 +83,8 @@ export function TrialBanner() {
   const isUrgent = days <= 2;
 
   const wrapperClass = isUrgent
-    ? "flex flex-row items-center gap-3 bg-destructive/15 text-destructive border-b border-destructive/30 px-5 py-2 text-xs"
-    : "flex flex-row items-center gap-3 bg-warning/15 text-warning border-b border-warning/30 px-5 py-2 text-xs";
+    ? "flex flex-row items-center gap-3 bg-destructive/15 text-danger-text border-b border-destructive/30 px-5 py-2 text-xs"
+    : "flex flex-row items-center gap-3 bg-warning/15 text-warning-text border-b border-warning/30 px-5 py-2 text-xs";
 
   return (
     <div role="status" className={wrapperClass}>

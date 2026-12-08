@@ -7,7 +7,21 @@
 import { describe, expect, it } from "bun:test";
 
 import { APPEARANCE_OPTIONS } from "../../apps/app/src/lib/appearance";
+import { LEGACY_SHADE_TINT } from "../../apps/app/src/lib/theme-model";
 import { appearanceOf, loadScenes } from "./scenes";
+
+// The native port still draws the retired theme + shade look (themes TH-4 moved the
+// app to surface + tint; e2e/parity/web.ts pins web's surface to match), so the
+// sweep's vocabulary is the legacy one. Custom accents need a hue: no look names one.
+const SHADES = Object.keys(LEGACY_SHADE_TINT);
+const ACCENTS = APPEARANCE_OPTIONS.accent.filter((a) => a !== "custom");
+const KNOWN: Record<string, readonly string[]> = {
+  theme: ["dark", "light"],
+  shade: SHADES,
+  accent: ACCENTS,
+  density: APPEARANCE_OPTIONS.density,
+  radius: APPEARANCE_OPTIONS.radius,
+};
 
 const file = loadScenes();
 const looks = Object.values(file.looks).map(appearanceOf);
@@ -31,16 +45,13 @@ describe("parity look sweep", () => {
   });
 
   it("covers every shade and every accent at the default density and radius", () => {
-    for (const shade of APPEARANCE_OPTIONS.shade)
-      expect(looks).toContainEqual({ ...DEFAULT, shade });
-    for (const accent of APPEARANCE_OPTIONS.accent)
-      expect(looks).toContainEqual({ ...DEFAULT, accent });
+    for (const shade of SHADES) expect(looks).toContainEqual({ ...DEFAULT, shade });
+    for (const accent of ACCENTS) expect(looks).toContainEqual({ ...DEFAULT, accent });
   });
 
   it("names only values the app knows, and no look twice", () => {
     for (const look of looks)
-      for (const [key, value] of Object.entries(look))
-        expect(APPEARANCE_OPTIONS[key as keyof typeof APPEARANCE_OPTIONS]).toContain(value);
+      for (const [key, value] of Object.entries(look)) expect(KNOWN[key]).toContain(value);
     const keys = looks.map((l) => JSON.stringify(l));
     expect(new Set(keys).size).toBe(keys.length);
   });

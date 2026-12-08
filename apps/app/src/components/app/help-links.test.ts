@@ -30,7 +30,7 @@ describe("bug report", () => {
         "Page: /tasks",
       ].join("\n"),
     );
-    expect(describeBugReportContext(ctx)).toBe("Moduo 1.4.0 (build a1b2c3d) · web · /tasks");
+    expect(describeBugReportContext(ctx)).toBe("Moduo 1.4.0 (build a1b2c3d), web, /tasks");
   });
 
   it("takes the subject from the first line and cuts a long one", () => {
