@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search and New decisions</title>
+<meta name="claude:search" content="A decision sheet for Moduo's Search (⌘K) and New (⌘N) bar before alpha. It compares launchers and command bars feature by feature, lists what users love and hate, and asks numbered decisions with options and a recommendation; each answer can be picked and noted in the page. Dark, Geist type, keycap diagram of the shortcut grammar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a decision sheet for one designer, read slowly, answered by number
+   IDEA Moduo's own keyboard: the grammar is a row of keycaps, the sheet is set in the app's own type and greys
+   PICTURE the keycap grammar: ⌘ + K / N, then 1–7, each cell saying what the pair does; below it the gap matrix
+   COLOUR Moduo Dark: near-black ground, #161616 panels, white ink, one amber for "needs you" (the app's --warning)
+   TYPE Geist 600 titles + Geist text, Geist Mono for keys
+   LAYOUT title and verdict across the top, keycaps full width beneath; then research bands, then decisions in one column with a sticky index at 900px+ */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f3f3,#0b0b0b);--panel:light-dark(#ffffff,#161616);--panel2:light-dark(#f7f7f7,#1c1c1c);
+--line:light-dark(#e2e2e2,#262626);--line2:light-dark(#cfcfcf,#333);
+--ink:light-dark(#141414,#f4f4f4);--ink2:light-dark(#555,#a8a8a8);--ink3:light-dark(#7a7a7a,#7d7d7d);
+--key:light-dark(#fff,#202020);--keyedge:light-dark(#cfcfcf,#3a3a3a);
+--sel:light-dark(rgba(0,0,0,.06),rgba(255,255,255,.08));--seledge:light-dark(rgba(0,0,0,.22),rgba(255,255,255,.24));
+--amber:light-dark(#9a5b00,#f0b44c);--good:light-dark(#1f7a3d,#6fd08f);
+--f:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--m:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f);overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:2px;text-decoration-color:var(--line2)}
+a:hover{text-decoration-color:currentColor}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.band{padding-block:clamp(28px,4vw,56px)}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:600;text-wrap:balance}
+h2{font-size:28px;line-height:1.15;letter-spacing:-.015em;margin:0 0 6px;font-weight:600;text-wrap:balance}
+h3{font-size:18px;line-height:1.3;margin:0;font-weight:600}
+p{margin:0}
+.lede{font-size:18px;color:var(--ink2);max-width:68ch;margin-top:14px}
+.lede b{color:var(--ink);font-weight:600}
+kbd,.kbd{font:500 13px/1 var(--m);border:1px solid var(--keyedge);border-bottom-width:2px;border-radius:5px;padding:3px 6px;background:var(--key);color:var(--ink);white-space:nowrap;display:inline-block}
+.muted{color:var(--ink2)}
+.small{font-size:14px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:1;padding:4px 8px;border-radius:99px;border:1px solid var(--line2);color:var(--ink2);white-space:nowrap}
+.tag.star{color:var(--amber);border-color:color-mix(in oklab,var(--amber) 45%,transparent)}
+.tag.new{color:var(--ink);border-color:var(--seledge)}
+.tag.done{color:var(--good);border-color:color-mix(in oklab,var(--good) 45%,transparent)}
+/* first screen */
+.head{display:grid;gap:22px}
+.stats{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:6px}
+.stat b{display:block;font-size:30px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-size:14px;color:var(--ink2)}
+.keys{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;overflow-x:auto}
+.grid7{display:grid;grid-template-columns:120px repeat(7,minmax(118px,1fr));gap:6px;min-width:980px}
+.cap{border:1px solid var(--keyedge);border-bottom-width:3px;border-radius:9px;background:var(--key);padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-height:62px}
+.cap .k{font:500 14px/1 var(--m)}
+.cap .w{font-size:13px;color:var(--ink2);line-height:1.3}
+.cap.verb{background:var(--panel2)}
+.cap.verb .k{font-size:16px}
+.cell{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;line-height:1.35;color:var(--ink2);background:var(--bg)}
+.cell b{color:var(--ink);font-weight:500;display:block}
+.rowlabel{display:flex;align-items:center;font-size:13px;color:var(--ink2)}
+.keysnote{font-size:14px;color:var(--ink2);margin-top:12px}
+/* index */
+.toc{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px;padding-block:14px;border-block:1px solid var(--line)}
+.toc a{text-decoration:none;color:var(--ink2)}
+.toc a:hover{color:var(--ink)}
+@media(min-width:900px){.toc{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}}
+/* research */
+.sec-h{display:grid;gap:6px;margin-bottom:18px;max-width:80ch}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+thead th{font-weight:500;color:var(--ink2);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+tbody tr:last-child td{border-bottom:0}
+td.f{white-space:nowrap}
+.mx td.v{text-align:center;white-space:nowrap;font-family:var(--m);font-size:13px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:99px;border:1.5px solid var(--ink2);vertical-align:-1px}
+.dot.full{background:var(--ink);border-color:var(--ink)}
+.dot.half{background:linear-gradient(90deg,var(--ink) 50%,transparent 50%);border-color:var(--ink)}
+.dot.none{border-color:var(--line2)}
+th.moduo,td.moduo{background:var(--sel)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink2);margin-top:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:8px;align-content:start}
+.card h3{font-size:16px}
+.card ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:15px;color:var(--ink2)}
+.card li b{color:var(--ink);font-weight:500}
+.q{font-size:14px;color:var(--ink2)}
+.q q{color:var(--ink)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--ink)}
+/* calls */
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.filters button,.btn{font:inherit;font-size:14px;border:1px solid var(--line2);background:var(--panel);color:var(--ink2);border-radius:99px;padding:6px 12px;cursor:pointer;min-height:36px}
+.filters button[aria-pressed=true]{color:var(--ink);border-color:var(--seledge);background:var(--sel)}
+.btn:hover,.filters button:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.group{margin-top:28px}
+.group>h3{font-size:20px;margin-bottom:4px}
+.group>p{color:var(--ink2);margin-bottom:12px;max-width:78ch}
+.call{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:10px;margin-bottom:12px}
+.call.answered{border-color:var(--seledge)}
+.ch{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.ch .n{font:600 18px/1 var(--m);color:var(--ink2);font-variant-numeric:tabular-nums}
+.ch h4{margin:0;font-size:18px;font-weight:600;flex:1 1 260px}
+.ch .tags{display:flex;gap:6px;flex-wrap:wrap}
+.why{font-size:15px;color:var(--ink2);max-width:80ch}
+.why b{color:var(--ink);font-weight:500}
+.opts{display:grid;gap:6px}
+.opt{display:grid;grid-template-columns:28px 1fr;gap:8px;align-items:start;padding:9px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px}
+.opt:hover{background:var(--sel)}
+.opt input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--ink)}
+.opt.rec{border-color:var(--seledge)}
+.opt .rl{font-size:12.5px;color:var(--ink);border:1px solid var(--seledge);border-radius:99px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.opt.picked{background:var(--sel);border-color:var(--ink2)}
+.recbox{border-left:2px solid var(--ink);padding:2px 0 2px 12px;font-size:15px}
+.recbox b{font-weight:600}
+.ev{font-size:14px;color:var(--ink2)}
+.ev a{white-space:normal}
+.note{width:100%;font:inherit;font-size:16px;border:1px solid var(--line2);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);min-height:44px;resize:vertical}
+.saved{font-size:13px;color:var(--ink3)}
+.save-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.status{position:sticky;bottom:0;z-index:6;background:color-mix(in oklab,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--line);padding-block:10px}
+.status .wrap{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;font-size:14px;color:var(--ink2)}
+.status b{color:var(--ink)}
+footer{color:var(--ink3);font-size:13px}
+details summary{cursor:pointer;color:var(--ink2)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 6px}.lede{font-size:17px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap head">
+  <h1>Search and New: the decisions before alpha</h1>
+  <p class="lede" id="lede"></p>
+  <div class="stats" id="stats"></div>
+  <div class="keys" aria-label="The shortcut grammar"><div class="grid7" id="grammar"></div>
+    <p class="keysnote" id="keysnote"></p></div>
+</div></header>
+
+<nav class="wrap toc" aria-label="Sections"><a href="#findings">Findings</a><a href="#features">Feature gaps</a><a href="#design">Design gaps</a><a href="#people">What people want</a><a href="#siblings">Your other plans</a><a href="#calls">Decisions</a><a href="#skip">Not for alpha</a><a href="#sources">Sources</a></nav>
+
+<main>
+<section class="band" id="findings"><div class="wrap"><div class="sec-h"><h2>What the research found</h2><p class="muted">Four research passes on 8 December: system launchers, command bars inside apps, design details, and what people say about all of them.</p></div><div class="two" id="findingCards"></div></div></section>
+
+<section class="band" id="features"><div class="wrap"><div class="sec-h"><h2>Feature gaps</h2><p class="muted" id="featNote"></p></div>
+<div class="scroll"><table class="mx" id="matrix"></table></div>
+<div class="legend"><span><i class="dot full"></i> has it</span><span><i class="dot half"></i> partly</span><span><i class="dot none"></i> no</span><span>Shaded columns are Moduo today and Moduo as recommended.</span></div></div></section>
+
+<section class="band" id="design"><div class="wrap"><div class="sec-h"><h2>Design gaps</h2><p class="muted">The details that make the best bars feel fast, against Moduo today and the recommendation.</p></div>
+<div class="scroll"><table id="designTable" class="stack"></table></div></div></section>
+
+<section class="band" id="people"><div class="wrap"><div class="sec-h"><h2>What people love, hate and ask for</h2><p class="muted" id="peopleNote"></p></div><div class="two" id="peopleCards"></div></div></section>
+
+<section class="band" id="siblings"><div class="wrap"><div class="sec-h"><h2>What your other plans already decided</h2><p class="muted">Your words from the Calendar, Mail, onboarding, Home and themes plans that settle or move these decisions.</p></div>
+<div class="scroll"><table id="sibTable" class="stack"></table></div></div></section>
+
+<section class="band" id="calls"><div class="wrap"><div class="sec-h"><h2>Decisions</h2><p class="muted" id="callsNote"></p></div>
+<div class="filters" role="group" aria-label="Show"><button data-f="all" aria-pressed="true">All</button><button data-f="star" aria-pressed="false">Load-bearing ★</button><button data-f="new" aria-pressed="false">New since round 1b</button><button data-f="open" aria-pressed="false">Not answered</button><button data-f="answered" aria-pressed="false">Answered</button></div>
+<div id="groups"></div></div></section>
+
+<section class="band" id="skip"><div class="wrap"><div class="sec-h"><h2>Not for alpha, and why</h2><p class="muted">Launcher features judged with Moduo's own test: own it when its value comes from links to the rest of Moduo, connect to an outside tool when the hard part is the thing itself, skip it when it links to nothing.</p></div>
+<div class="scroll"><table id="skipTable" class="stack"></table></div></div></section>
+
+<section class="band" id="sources"><div class="wrap"><div class="sec-h"><h2>Sources</h2><p class="muted">The full research files live in <code>.design/command-bar/research/</code> on <code>t/maciej/command-bar-replan</code>.</p></div><div id="sourceList" class="small"></div></div></section>
+<footer class="band"><div class="wrap" id="foot"></div></footer>
+</main>
+
+<div class="status" role="status"><div class="wrap"><span id="answerCount"></span><span id="saveMode"></span><button class="btn" id="copyBtn" type="button">Copy my answers</button></div></div>
+
+<script src="data.js"></script>
+<script>
+{
+const D = window.DATA || {};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Trusted copy from data.js may carry <b>, <kbd>, <a href="https://...">; answers never do.
+const T = (s) => String(s ?? "");
+const $ = (id) => document.getElementById(id);
+
+$("lede").innerHTML = T(D.lede);
+$("stats").innerHTML = (D.stats || []).map((s) => `<div class="stat"><b>${esc(s.n)}</b><span>${esc(s.l)}</span></div>`).join("");
+
+// grammar keycaps
+const G = D.grammar || { cols: [], rows: [] };
+let g = `<div class="cap verb"><span class="k">⌘ + …</span><span class="w">then</span></div>` + G.cols.map((c) => `<div class="cap"><span class="k">${esc(c.k)}</span><span class="w">${esc(c.w)}</span></div>`).join("");
+for (const r of G.rows) g += `<div class="cap verb"><span class="k">${esc(r.k)}</span><span class="w">${esc(r.w)}</span></div>` + r.cells.map((c) => `<div class="cell">${T(c)}</div>`).join("");
+$("grammar").innerHTML = g;
+$("keysnote").innerHTML = T(G.note);
+
+$("findingCards").innerHTML = (D.findings || []).map((f) => `<article class="card"><h3>${esc(f.t)}</h3>${T(f.b)}</article>`).join("");
+
+// feature matrix
+const MX = D.matrix || { cols: [], rows: [] };
+$("featNote").innerHTML = T(MX.note);
+const dot = (v) => `<i class="dot ${v === 2 ? "full" : v === 1 ? "half" : "none"}" aria-label="${v === 2 ? "has it" : v === 1 ? "partly" : "no"}"></i>`;
+$("matrix").innerHTML = `<thead><tr><th>Feature</th>${MX.cols.map((c) => `<th class="${c.moduo ? "moduo" : ""}">${esc(c.n)}</th>`).join("")}<th>Moduo needs it?</th></tr></thead><tbody>` +
+  MX.rows.map((r) => `<tr><td class="f">${esc(r.f)}</td>${r.v.map((v, i) => `<td class="v ${MX.cols[i]?.moduo ? "moduo" : ""}">${dot(v)}</td>`).join("")}<td class="small">${T(r.need)}</td></tr>`).join("") + "</tbody>";
+
+const table = (id, head, rows) => { $(id).innerHTML = `<thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${T(c)}</td>`).join("")}</tr>`).join("")}</tbody>`; };
+table("designTable", ["Detail", "Best at it", "Moduo today", "Recommended", "Decision"], D.design || []);
+table("sibTable", ["Your words", "Where", "What it settles or moves"], D.siblings || []);
+table("skipTable", ["Feature", "Who has it", "Verdict", "Why"], D.skip || []);
+
+$("peopleNote").innerHTML = T(D.peopleNote);
+$("peopleCards").innerHTML = (D.people || []).map((p) => `<article class="card"><h3>${esc(p.t)}</h3>${p.share != null ? `<div class="bar" aria-label="How often it came up"><i style="width:${Math.max(4, Math.min(100, +p.share))}%"></i></div>` : ""}${T(p.b)}</article>`).join("");
+$("sourceList").innerHTML = (D.sources || []).map((g2) => `<details><summary>${esc(g2.t)} (${g2.items.length})</summary><ul>${g2.items.map((s) => `<li><a href="${s.u.startsWith("https://") ? esc(s.u) : "#"}">${esc(s.l)}</a></li>`).join("")}</ul></details>`).join("");
+$("foot").innerHTML = T(D.foot);
+
+// ---- calls and answers ----
+const CALLS = D.calls || [];
+$("callsNote").innerHTML = T(D.callsNote);
+const answers = {};
+let db = null, mode = "this browser";
+const LS = "moduo-bar-decisions";
+try { Object.assign(answers, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
+const saveLocal = () => { try { localStorage.setItem(LS, JSON.stringify(answers)); } catch (e) {} };
+
+function renderCalls() {
+  const f = document.querySelector(".filters [aria-pressed=true]")?.dataset.f || "all";
+  const show = (c) => f === "all" || (f === "star" && c.star) || (f === "new" && c.isNew) || (f === "open" && !answers[c.id]?.pick) || (f === "answered" && answers[c.id]?.pick);
+  $("groups").innerHTML = (D.groups || []).map((gr) => {
+    const cs = CALLS.filter((c) => c.group === gr.id && show(c));
+    if (!cs.length) return "";
+    return `<section class="group"><h3>${esc(gr.t)}</h3><p>${T(gr.d)}</p>${cs.map(callHtml).join("")}</section>`;
+  }).join("") || `<p class="muted">Nothing here with this filter.</p>`;
+  bind();
+  const n = CALLS.filter((c) => !c.settled).length, a = CALLS.filter((c) => !c.settled && answers[c.id]?.pick).length;
+  $("answerCount").innerHTML = `<b>${a}</b> of ${n} answered`;
+  $("saveMode").textContent = `Answers save to ${mode}.`;
+}
+function callHtml(c) {
+  const a = answers[c.id] || {};
+  const tags = [c.star ? `<span class="tag star">★ load-bearing</span>` : "", c.isNew ? `<span class="tag new">New</span>` : "", c.changed ? `<span class="tag">Changed</span>` : "", c.settled ? `<span class="tag done">Settled elsewhere</span>` : ""].join("");
+  const opts = c.settled ? "" : `<div class="opts" role="radiogroup" aria-label="Options for ${esc(c.n)}">${c.opts.map((o) => `<label class="opt ${o.k === c.rec ? "rec" : ""} ${a.pick === o.k ? "picked" : ""}"><input type="radio" name="c${esc(c.id)}" value="${esc(o.k)}" ${a.pick === o.k ? "checked" : ""} data-call="${esc(c.id)}"><span><b>${esc(o.k)})</b> ${T(o.t)}${o.k === c.rec ? `<span class="rl">recommended</span>` : ""}</span></label>`).join("")}</div>`;
+  const note = c.settled ? "" : `<div class="save-row"><textarea class="note" id="note-${esc(c.id)}" data-call="${esc(c.id)}" rows="1" placeholder="Your words (optional)">${esc(a.note || "")}</textarea></div>${a.at ? `<span class="saved">Saved ${esc(a.at)}</span>` : ""}`;
+  return `<article class="call ${a.pick ? "answered" : ""}" id="call-${esc(c.id)}"><div class="ch"><span class="n">${esc(c.n)}</span><h4>${esc(c.t)}</h4><span class="tags">${tags}</span></div>
+    <p class="why">${T(c.q)}</p>${opts}
+    <div class="recbox"><b>${c.settled ? "Settled:" : "Recommendation: " + esc(c.rec) + "."}</b> ${T(c.why)}</div>
+    ${c.ev ? `<p class="ev">${T(c.ev)}</p>` : ""}${note}</article>`;
+}
+let timers = {}, chain = {};
+function save(id) {
+  answers[id] = { ...(answers[id] || {}), at: new Date().toLocaleString() };
+  saveLocal();
+  if (!db) return Promise.resolve();
+  // One write at a time per document: chain them.
+  chain[id] = (chain[id] || Promise.resolve()).then(() => db.doc("answers/c" + id).set({ call: id, pick: answers[id].pick || "", note: answers[id].note || "", at: answers[id].at }))
+    .catch(() => { mode = "this browser (the shared save failed; use Copy my answers)"; });
+  return chain[id];
+}
+function bind() {
+  document.querySelectorAll("input[type=radio][data-call]").forEach((r) => r.onchange = () => { const id = r.dataset.call; answers[id] = { ...(answers[id] || {}), pick: r.value }; save(id).then(renderCalls); });
+  document.querySelectorAll("textarea[data-call]").forEach((t) => t.oninput = () => { const id = t.dataset.call; answers[id] = { ...(answers[id] || {}), note: t.value }; clearTimeout(timers[id]); timers[id] = setTimeout(() => save(id), 700); });
+}
+document.querySelectorAll(".filters button").forEach((b) => b.onclick = () => { document.querySelectorAll(".filters button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); renderCalls(); });
+$("copyBtn").onclick = async () => {
+  const lines = CALLS.filter((c) => answers[c.id]?.pick || answers[c.id]?.note).map((c) => `${c.n}. ${answers[c.id].pick || "?"}${answers[c.id].note ? " — " + answers[c.id].note : ""}`);
+  const text = lines.join("\n") || "No answers yet.";
+  try { await navigator.clipboard.writeText(text); $("copyBtn").textContent = "Copied"; } catch (e) { $("copyBtn").textContent = "Copy failed"; }
+  setTimeout(() => $("copyBtn").textContent = "Copy my answers", 1600);
+};
+renderCalls();
+// The shared save: answers reach Claude through the page's database when this view has it.
+(async () => {
+  try {
+    const d = window.claude?.use ? await window.claude.use("db") : null;
+    if (!d) return;
+    db = d; mode = "the page (Claude can read them)";
+    const t = setTimeout(renderCalls, 10000);
+    const snap = await db.collection("answers").get();
+    clearTimeout(t);
+    for (const doc of snap.docs || snap) { const v = doc.data ? doc.data() : doc; if (v && v.call) answers[v.call] = { pick: v.pick, note: v.note, at: v.at }; }
+    saveLocal(); renderCalls();
+  } catch (e) { renderCalls(); }
+})();
+}
+</script>
+</body>
+</html>
