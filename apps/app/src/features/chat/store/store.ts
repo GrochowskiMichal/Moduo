@@ -1429,7 +1429,8 @@ export class ChatStore {
     // Fields left out (a long body): filled from the held row, or the row is read again.
     if (event.missing) row = fillMissing(row, this.rowById(row.id), event.missing);
     if (!row) {
-      if (this.holds(event.row.channelId)) void this.readBack(event.row.id);
+      // Read again; a conversation not held isn't kept, but its listeners still hear.
+      void this.readBack(event.row.id, this.holds(event.row.channelId), true);
       return;
     }
     const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
@@ -1573,6 +1574,24 @@ export class ChatStore {
     this.notify();
   }
 
+  /**
+   * Esc (call 16): read up to the newest message, the "New" pill cleared with
+   * it; a jump window goes back to the newest messages first.
+   */
+  async markAllRead(channelId: string): Promise<void> {
+    if (this.convs.get(channelId)?.hi) await this.jumpToLatest(channelId);
+    const conv = this.convs.get(channelId);
+    let newest: ChatMessage | null = null;
+    for (const r of conv?.rows.values() ?? []) {
+      if (r.kind !== "event" && (!newest || compareRows(r, newest) > 0)) newest = r;
+    }
+    if (!conv || !newest) return;
+    this.markSeen(channelId, newest.id);
+    conv.newAfter = keyOf(newest);
+    this.touch(channelId);
+    this.notify();
+  }
+
   private async flushMarks(): Promise<void> {
     if (this.markTimer) clearTimeout(this.markTimer);
     this.markTimer = null;
@@ -1638,6 +1657,8 @@ export class ChatStore {
       ...(args.files ? { files: args.files } : {}),
     });
     const conv = this.ensureConv(args.channelId);
+    // Sending clears the "New" pill (call 3): everything held is behind you now.
+    conv.newAfter = newestKey(conv.rows.values()) ?? conv.newAfter;
     if (conv.hi) void this.jumpToLatest(args.channelId);
     this.touch(args.channelId);
     this.metaDirty = true;
@@ -1980,12 +2001,15 @@ export class ChatStore {
   }
 
   /** A row another op changed on the server lands as it is there now. */
-  private async readBack(id: string): Promise<void> {
+  private async readBack(id: string, land = true, tell = false): Promise<void> {
     const row = await this.transport.message(id);
-    if (!row.data) return;
-    this.landRow(row.data);
-    this.chainCache.clear();
-    this.notify();
+    if (row.data && land) {
+      this.landRow(row.data);
+      this.chainCache.clear();
+      this.notify();
+    }
+    // `tell`: the message listeners hear it (a failed read: "something moved").
+    if (tell) for (const fn of this.messageListeners) fn(row.data ?? null);
   }
 
   /** "Reply to…": the message joins `replyToId`'s chain; both chains' roots read again. */
@@ -2205,7 +2229,21 @@ export class ChatStore {
     const meta = this.metaDirty || rows.length > 0 || goneConvs.length > 0;
     this.metaDirty = false;
     // Registered first: a row is never on the device for a conversation the check can't see.
-    if (meta) await this.copy.updateMeta(this.owner, (stored) => this.metaRecord(stored));
+    if (meta) {
+      // The drafts written: their keys stay changed until the write lands, so
+      // a failed one never lets an older stored draft come back over them.
+      let written: Record<string, string> = {};
+      const landed = await this.copy.updateMeta(this.owner, (stored) => {
+        const record = this.metaRecord(stored);
+        written = record.drafts;
+        return record;
+      });
+      if (landed) {
+        for (const key of [...this.changedDrafts]) {
+          if ((written[key] ?? "") === (this.drafts[key] ?? "")) this.changedDrafts.delete(key);
+        }
+      } else this.metaDirty = true;
+    }
     if (goneConvs.length) await this.copy.removeConversations(this.owner, goneConvs);
     if (goneIds.length) await this.copy.removeIds(this.owner, goneIds);
     // A sign-out that landed meanwhile wipes the copy: no rows after it.
@@ -2228,7 +2266,6 @@ export class ChatStore {
     const conversations = keepHeld(current?.conversations ?? {}, this.droppedConvs, this.held);
     // Only the drafts this tab changed go over the copy's; it takes the others' as they are.
     this.drafts = mergeDrafts(current?.drafts ?? this.drafts, this.drafts, this.changedDrafts);
-    this.changedDrafts.clear();
     return {
       ...emptyMeta(),
       savedAt: Date.now(),
