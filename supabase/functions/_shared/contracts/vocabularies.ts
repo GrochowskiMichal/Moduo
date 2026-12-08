@@ -1522,7 +1522,7 @@ export function parseChatEventType(input: unknown): SafeParseResult<ChatEventTyp
  * Why a Catch up item is addressed to you (`chat_catchup.reason`, CH8, CH38).
  * `send_failed` (CF-8): a scheduled message of yours couldn't go, a quiet line
  * like `added` and `removed`. The CHECK was last re-stated by
- * 20261208150000_chat_scheduled_send.sql.
+ * 20261208205000_chat_scheduled_send.sql.
  */
 export const CHAT_CATCHUP_REASONS = [
   "dm",

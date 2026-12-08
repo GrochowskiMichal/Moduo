@@ -30,23 +30,27 @@
 --     scheduled reply whose message is gone goes as a plain message.
 --   • chat__purge_scheduled(), hourly: failed rows go 30 days after they
 --     failed.
+--   • When the author can no longer read the conversation (removed, left a
+--     private one, the channel deleted or made private), their waiting rows
+--     there fail at once, with the same quiet line; leaving the workspace
+--     deletes their rows in it.
 --   • chat__open_catchup_counts and chat_catchup_open learn the new quiet
---     reason (bodies from 20261208120000_chat_final_fixes, the live ones).
+--     reason (bodies from 20261208200000_chat_final_fixes, the live ones).
 
 SET LOCAL lock_timeout = '5s';
 
--- The two Catch up bodies below are 20261208120000's: refuse to replace an older one.
+-- The two Catch up bodies below are 20261208200000's: refuse to replace an older one.
 DO $do$
 BEGIN
   IF to_regprocedure('public.chat__open_catchup_counts(uuid, uuid)') IS NULL
      OR to_regprocedure('public.chat__readable_channel_ids(uuid, uuid)') IS NULL
      OR to_regprocedure('public.chat_op_send(uuid, uuid, text, uuid)') IS NULL THEN
-    RAISE EXCEPTION '20261208120000_chat_final_fixes must be applied first';
+    RAISE EXCEPTION '20261208200000_chat_final_fixes must be applied first';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_proc
                   WHERE oid = 'public.chat_catchup_open(uuid)'::regprocedure
                     AND prosrc LIKE '%v_readable := ARRAY(SELECT r.id FROM public.chat__readable_channel_ids%') THEN
-    RAISE EXCEPTION 'chat_catchup_open is older than 20261208120000_chat_final_fixes: apply that first';
+    RAISE EXCEPTION 'chat_catchup_open is older than 20261208200000_chat_final_fixes: apply that first';
   END IF;
 END;
 $do$;
@@ -419,7 +423,119 @@ BEGIN
 END;
 $function$;
 
--- ── 5. Catch up learns the quiet line (20261208120000's bodies + send_failed) ─
+-- ── 4b. Losing the conversation fails its waiting rows at once ─────────────
+
+-- The waiting rows in a conversation whose author can't read it any more
+-- (all authors, or one): failed with `p_reason`, one quiet line per author,
+-- named as when scheduled. The number of rows failed.
+CREATE OR REPLACE FUNCTION public.chat__fail_scheduled_unreadable(p_channel_id uuid, p_user uuid, p_reason text)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+DECLARE
+  v_n integer;
+BEGIN
+  WITH gone AS (
+    UPDATE public.chat_scheduled_messages s
+       SET failed_at = clock_timestamp(), failed_reason = p_reason, updated_at = clock_timestamp()
+     WHERE s.channel_id = p_channel_id AND s.failed_at IS NULL
+       AND (p_user IS NULL OR s.author_id = p_user)
+       AND NOT public.chat__can_read_channel_as(s.channel_id, s.author_id)
+    RETURNING s.workspace_id, s.author_id, s.channel_id, s.channel_name, s.created_at
+  ), firsts AS (
+    SELECT DISTINCT ON (g.author_id) g.* FROM gone g ORDER BY g.author_id, g.created_at
+  ), lines AS (
+    INSERT INTO public.chat_catchup (workspace_id, user_id, channel_id, reason, channel_name)
+    SELECT f.workspace_id, f.author_id, f.channel_id, 'send_failed', f.channel_name
+      FROM firsts f
+     WHERE NOT EXISTS (
+       SELECT 1 FROM public.chat_catchup k
+        WHERE k.user_id = f.author_id AND k.channel_id = f.channel_id
+          AND k.reason = 'send_failed' AND k.done_at IS NULL)
+    RETURNING 1
+  )
+  SELECT count(*)::int INTO v_n FROM gone;
+  RETURN v_n;
+END;
+$function$;
+
+-- Removed from, or left, a conversation.
+CREATE OR REPLACE FUNCTION public.chat__scheduled_member_gone()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.chat_scheduled_messages s
+              WHERE s.channel_id = NEW.channel_id AND s.author_id = NEW.user_id AND s.failed_at IS NULL) THEN
+    PERFORM public.chat__fail_scheduled_unreadable(NEW.channel_id, NEW.user_id,
+      CASE WHEN NEW.removed_at IS NOT NULL THEN 'You were removed from this conversation.'
+           ELSE 'You left this conversation.' END);
+  END IF;
+  RETURN NULL;
+END;
+$function$;
+
+-- At the end of the transaction: the op that removes someone closes their
+-- Catch up items in the conversation after this update, the line included.
+DROP TRIGGER IF EXISTS chat_members_scheduled_gone ON public.chat_members;
+CREATE CONSTRAINT TRIGGER chat_members_scheduled_gone
+  AFTER UPDATE OF left_at, removed_at ON public.chat_members
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  WHEN ((NEW.left_at IS NOT NULL AND OLD.left_at IS NULL) OR (NEW.removed_at IS NOT NULL AND OLD.removed_at IS NULL))
+  EXECUTE FUNCTION public.chat__scheduled_member_gone();
+
+-- The channel deleted, or made private.
+CREATE OR REPLACE FUNCTION public.chat__scheduled_channel_gone()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.chat_scheduled_messages s
+              WHERE s.channel_id = NEW.id AND s.failed_at IS NULL) THEN
+    PERFORM public.chat__fail_scheduled_unreadable(NEW.id, NULL,
+      CASE WHEN NEW.deleted_at IS NOT NULL THEN 'That conversation no longer exists.'
+           ELSE 'You''re not a member of this conversation.' END);
+  END IF;
+  RETURN NULL;
+END;
+$function$;
+
+-- At the end of the transaction too (a delete closes the channel's items).
+DROP TRIGGER IF EXISTS chat_channels_scheduled_gone ON public.chat_channels;
+CREATE CONSTRAINT TRIGGER chat_channels_scheduled_gone
+  AFTER UPDATE OF deleted_at, is_private ON public.chat_channels
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  WHEN ((NEW.deleted_at IS NOT NULL AND OLD.deleted_at IS NULL) OR (NEW.is_private AND NOT OLD.is_private))
+  EXECUTE FUNCTION public.chat__scheduled_channel_gone();
+
+-- Out of the workspace (also an account deletion): their rows in it go.
+CREATE OR REPLACE FUNCTION public.chat__scheduled_left_workspace()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  DELETE FROM public.chat_scheduled_messages s
+   WHERE s.workspace_id = OLD.workspace_id AND s.author_id = OLD.user_id;
+  RETURN NULL;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS workspace_members_scheduled_gone ON public.workspace_members;
+CREATE TRIGGER workspace_members_scheduled_gone
+  AFTER DELETE ON public.workspace_members
+  FOR EACH ROW EXECUTE FUNCTION public.chat__scheduled_left_workspace();
+
+-- ── 5. Catch up learns the quiet line (20261208200000's bodies + send_failed) ─
 
 CREATE OR REPLACE FUNCTION public.chat__open_catchup_counts(p_workspace_id uuid, p_user uuid)
  RETURNS TABLE(channel_id uuid, n integer)
@@ -545,11 +661,16 @@ BEGIN
   GRANT EXECUTE ON FUNCTION public.chat__send_scheduled(timestamptz, integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__send_scheduled_one(public.chat_scheduled_messages) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__send_scheduled_one(public.chat_scheduled_messages) TO service_role;
+  REVOKE ALL ON FUNCTION public.chat__fail_scheduled_unreadable(uuid, uuid, text) FROM PUBLIC, anon, authenticated;
+  GRANT EXECUTE ON FUNCTION public.chat__fail_scheduled_unreadable(uuid, uuid, text) TO service_role;
+  REVOKE ALL ON FUNCTION public.chat__scheduled_member_gone() FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION public.chat__scheduled_channel_gone() FROM PUBLIC, anon, authenticated;
+  REVOKE ALL ON FUNCTION public.chat__scheduled_left_workspace() FROM PUBLIC, anon, authenticated;
   REVOKE ALL ON FUNCTION public.chat__purge_scheduled(integer) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__purge_scheduled(integer) TO service_role;
   REVOKE ALL ON FUNCTION public.chat__scheduled_reply(public.chat_scheduled_messages) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__scheduled_reply(public.chat_scheduled_messages) TO service_role;
-  -- As 20261208120000 has them.
+  -- As 20261208200000 has them.
   REVOKE ALL ON FUNCTION public.chat__open_catchup_counts(uuid, uuid) FROM PUBLIC, anon, authenticated;
   GRANT EXECUTE ON FUNCTION public.chat__open_catchup_counts(uuid, uuid) TO service_role;
   REVOKE ALL ON FUNCTION public.chat_catchup_open(uuid) FROM PUBLIC, anon;
@@ -560,6 +681,7 @@ BEGIN
      OR has_function_privilege('authenticated', 'public.chat__send_scheduled(timestamptz, integer)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.chat__send_scheduled_one(public.chat_scheduled_messages)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.chat__purge_scheduled(integer)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.chat__fail_scheduled_unreadable(uuid, uuid, text)', 'EXECUTE')
      OR has_table_privilege('anon', 'public.chat_scheduled_messages', 'SELECT')
      OR has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'INSERT')
      OR has_table_privilege('authenticated', 'public.chat_scheduled_messages', 'UPDATE')

@@ -1,4 +1,4 @@
--- Chat scheduled send (CF-8, call 14: supabase/migrations/20261208150000_chat_scheduled_send.sql).
+-- Chat scheduled send (CF-8, call 14: supabase/migrations/20261208205000_chat_scheduled_send.sql).
 -- "Send later": a scheduled message is its author's alone until it goes; at
 -- its time the minute job sends it through chat_op_send as its author (every
 -- rule, limit and plan check at that moment); if they can no longer post
@@ -11,11 +11,11 @@
 -- (archived later) and a direct message D with B. A check never shares a
 -- statement with the op it looks at.
 
-SELECT test.person(n) FROM unnest(ARRAY['O', 'A', 'B', 'X']) AS n;
+SELECT test.person(n) FROM unnest(ARRAY['O', 'A', 'B', 'C', 'X']) AS n;
 UPDATE public.profiles SET plan_tier = 'duo' WHERE id = test.id('O');
 INSERT INTO public.workspaces (id, owner_id, name) VALUES (test.id('W'), test.id('O'), 'Scheduled');
 INSERT INTO public.workspace_members (workspace_id, user_id, role)
-SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['A', 'B']) AS n
+SELECT test.id('W'), test.id(n), 'member' FROM unnest(ARRAY['A', 'B', 'C']) AS n
 ON CONFLICT (workspace_id, user_id) DO NOTHING;
 INSERT INTO public.workspace_api_keys (id, workspace_id, name, key_prefix, key_hash, scopes, created_by)
 VALUES (test.id('K'), test.id('W'), 'Claude Desktop', 'mdo_test', md5('db-test-key-cf8-scheduled'),
@@ -52,6 +52,15 @@ CREATE FUNCTION test.sent(p_name text) RETURNS text LANGUAGE sql VOLATILE AS $$
   SELECT coalesce((SELECT p.display_name || ': ' || m.body || CASE WHEN m.reply_to_id IS NOT NULL THEN ' (reply)' ELSE '' END
                      FROM public.chat_messages m JOIN public.profiles p ON p.id = m.author_id
                     WHERE m.id = test.sid(p_name)), 'none')
+$$;
+
+-- Losing a conversation fails its waiting rows at the end of the transaction
+-- (deferred triggers): this test's one transaction settles them by hand.
+CREATE FUNCTION test.settle() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  SET CONSTRAINTS public.chat_members_scheduled_gone, public.chat_channels_scheduled_gone IMMEDIATE;
+  SET CONSTRAINTS public.chat_members_scheduled_gone, public.chat_channels_scheduled_gone DEFERRED;
+END;
 $$;
 
 -- Others' scheduled rows on the shared stack are set aside for this run (rolled back).
@@ -239,6 +248,9 @@ BEGIN
   PERFORM test.ok(v LIKE 'ok %', 'A (its manager) makes L an announcement channel', v);
   v := test.as_user('A', format($q$SELECT public.chat_op_remove_member(%L::uuid, %L::uuid)$q$, test.ref('P'), test.id('B')));
   PERFORM test.ok(v LIKE 'ok %', 'A removes B from P', v);
+  PERFORM test.settle();
+  PERFORM test.ok(test.state('p1') = 'failed: You were removed from this conversation.',
+    'B''s row in P fails at once, before its time', test.state('p1'));
   v := test.as_user('A', format($q$SELECT public.chat_op_update_channel(%L::uuid, 'Acquisition talks', NULL)$q$, test.ref('P')));
   PERFORM test.ok(v LIKE 'ok %', 'then A renames P', v);
   v := test.as_user('A', format($q$SELECT public.chat_op_archive_channel(%L::uuid, true)$q$, test.ref('R')));
@@ -365,3 +377,81 @@ SELECT test.ok(
   'grants: the purge is server-only');
 SELECT test.ok(EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'chat-purge-scheduled' AND schedule = '29 * * * *'),
   'the purge runs hourly');
+
+-- ── Losing the conversation fails waiting rows at once ──────────────────────
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Quiet', '', true, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the private channel Q with B', v);
+  INSERT INTO test.ids SELECT 'Q', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Quiet';
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Temp', '', false, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the public channel T with B', v);
+  INSERT INTO test.ids SELECT 'T', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Temp';
+  v := test.as_user('A', format($q$SELECT public.chat_op_create_channel(%L, 'Open', '', false, ARRAY[%L]::uuid[])$q$,
+    test.id('W'), test.id('B')));
+  PERFORM test.ok(v = 'ok 1', 'setup: A makes the public channel U with B (C isn''t in it)', v);
+  INSERT INTO test.ids SELECT 'U', id FROM public.chat_channels WHERE workspace_id = test.id('W') AND name = 'Open';
+
+  PERFORM test.schedule('B', 'q1', 'Q', 'In Quiet', interval '1 hour');
+  PERFORM test.schedule('B', 't1', 'T', 'In Temp', interval '1 hour');
+  PERFORM test.schedule('C', 'u1', 'U', 'From outside', interval '1 hour');
+  PERFORM test.schedule('B', 'u2', 'U', 'From inside', interval '1 hour');
+  PERFORM test.ok(test.state('q1') = 'waiting' AND test.state('t1') = 'waiting'
+                  AND test.state('u1') = 'waiting' AND test.state('u2') = 'waiting', 'setup: four waiting');
+
+  v := test.as_user('B', format($q$SELECT public.chat_op_leave(%L::uuid)$q$, test.ref('Q')));
+  PERFORM test.ok(v LIKE 'ok %', 'B leaves the private Q', v);
+  PERFORM test.settle();
+  PERFORM test.ok(test.state('q1') = 'failed: You left this conversation.', 'B''s row there fails at once', test.state('q1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('Q')
+                             AND k.reason = 'send_failed' AND k.channel_name = 'Quiet'),
+    'with a quiet line naming it as scheduled');
+
+  v := test.as_user('A', format($q$SELECT public.chat_op_delete_channel(%L::uuid)$q$, test.ref('T')));
+  PERFORM test.ok(v LIKE 'ok %', 'A deletes T', v);
+  PERFORM test.settle();
+  PERFORM test.ok(test.state('t1') = 'failed: That conversation no longer exists.', 'B''s row in T fails at once', test.state('t1'));
+  PERFORM test.ok(EXISTS (SELECT 1 FROM public.chat_catchup k
+                           WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('T')
+                             AND k.reason = 'send_failed' AND k.done_at IS NULL),
+    'its line stays open though the delete closed T''s items');
+
+  v := test.as_user('A', format($q$SELECT public.chat_op_make_private(%L::uuid)$q$, test.ref('U')));
+  PERFORM test.ok(v LIKE 'ok %', 'A makes U private', v);
+  PERFORM test.settle();
+  PERFORM test.ok(test.state('u1') LIKE 'failed: %', 'C, outside it now, has their row failed at once', test.state('u1'));
+  PERFORM test.ok(test.state('u2') = 'waiting', 'B, a member, keeps theirs', test.state('u2'));
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_catchup k
+                               WHERE k.user_id = test.id('B') AND k.channel_id = test.ref('U') AND k.reason = 'send_failed'),
+    'and B gets no line for it');
+
+  DELETE FROM public.workspace_members WHERE workspace_id = test.id('W') AND user_id = test.id('C');
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_scheduled_messages
+                               WHERE workspace_id = test.id('W') AND author_id = test.id('C')),
+    'out of the workspace: C''s rows in it are gone');
+END;
+$$;
+
+-- An account and a workspace with scheduled rows still delete.
+DO $$
+DECLARE
+  v_ok boolean := true;
+  v_err text;
+BEGIN
+  BEGIN
+    DELETE FROM auth.users WHERE id = test.id('B');
+    DELETE FROM public.workspaces WHERE id = test.id('W');
+  EXCEPTION WHEN OTHERS THEN
+    v_ok := false;
+    v_err := SQLSTATE || ' ' || SQLERRM;
+  END;
+  PERFORM test.ok(v_ok, 'deleting an account, then the workspace, with scheduled rows works', v_err);
+  PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.chat_scheduled_messages WHERE workspace_id = test.id('W')),
+    'and leaves no scheduled rows');
+END;
+$$;

@@ -10,7 +10,7 @@ import { describe, expect, it } from "@rstest/core";
 import { CHAT_CATCHUP_REASONS } from "./vocabularies.ts";
 
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../migrations");
-const RESTATED = "20261208150000_chat_scheduled_send.sql";
+const RESTATED = "20261208205000_chat_scheduled_send.sql";
 
 describe("chat_catchup.reason", () => {
   it("matches CHAT_CATCHUP_REASONS, as the newest migration that re-states it has it", () => {

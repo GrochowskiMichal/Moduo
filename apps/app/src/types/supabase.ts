@@ -7570,6 +7570,10 @@ export type Database = {
         Returns: boolean
       }
       chat__excerpt: { Args: { p_body: string | null }; Returns: string }
+      chat__fail_scheduled_unreadable: {
+        Args: { p_channel_id: string | null; p_reason: string | null; p_user: string | null }
+        Returns: number
+      }
       chat__fan_out: {
         Args: {
           p_actor: string | null
