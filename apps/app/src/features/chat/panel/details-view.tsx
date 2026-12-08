@@ -96,6 +96,8 @@ export type DetailsViewProps = {
   onOpenChain: (root: ChatMessage) => void;
   /** "Linked to"'s body (CV-13's ChannelLinkSection); its empty line without one. */
   linkSection?: React.ReactNode;
+  /** The notes and tasks that mention it (chat-final call 34), under "Linked to". */
+  mentionedIn?: React.ReactNode;
 };
 
 export function DetailsView({
@@ -132,6 +134,7 @@ export function DetailsView({
   chains,
   onOpenChain,
   linkSection,
+  mentionedIn,
 }: DetailsViewProps) {
   const isChannel = channel.kind === "channel";
   const people = members ? detailsPeople(members, selfId, personOf, online, stateOf) : null;
@@ -163,6 +166,8 @@ export function DetailsView({
           )}
         </Section>
       ) : null}
+
+      {mentionedIn}
 
       <Section
         title="People"

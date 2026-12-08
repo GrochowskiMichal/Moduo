@@ -51,6 +51,7 @@ import {
 } from "../chains";
 import { ChatComposer, type ChatComposerHandle } from "../composer/chat-composer";
 import { CHANNEL_REFUSED_COPY } from "../composer/grammar";
+import { ConversationMentionedIn } from "../conversation-mentioned-in";
 import { ReplyToDialog, WrapUpDialog } from "../dialogs/chain-dialogs";
 import {
   AddPeopleDialog,
@@ -1781,6 +1782,13 @@ export function ChatScreen({
             onOpenMessage={openMessageInPanel}
             chains={chainList}
             onOpenChain={(root) => openChain(root.id)}
+            mentionedIn={
+              <ConversationMentionedIn
+                runtime={runtime}
+                workspaceId={workspaceId}
+                channelId={channel.id}
+              />
+            }
             linkSection={
               <ChannelLinkSection
                 key={channel.id}
