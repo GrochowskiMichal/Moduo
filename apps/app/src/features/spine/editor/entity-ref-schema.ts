@@ -93,7 +93,7 @@ export class ReferenceNode extends DecoratorNode<unknown> {
     span.className = this.__display === "card" ? "lexical-entity-ref block" : "lexical-entity-ref";
     // What a fold counts below itself ("Show more · 2 tasks · 1 email", TV-U13).
     span.dataset.entityType = this.__entityType;
-    // The caret skips over it (like EmbedNode).
+    // The caret skips over it.
     span.contentEditable = "false";
     return span;
   }

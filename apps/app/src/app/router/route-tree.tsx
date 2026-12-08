@@ -283,16 +283,6 @@ const contactsRoute = createRoute({
   validateSearch: validateContactsSearch,
 });
 
-// Mindmap was removed (2026-12-08): send old bookmarks home instead of a bare Not Found.
-const legacyMindmapRoute = createRoute({
-  getParentRoute: () => appGateRoute,
-  path: "/mindmap",
-  beforeLoad: () => {
-    throw redirect({ to: "/", replace: true });
-  },
-  component: () => null,
-});
-
 // /crm is the throwaway exploratory route; /contacts is its planned destination
 // (specs/contacts.md AC10). Redirect stale deep-links so they don't 404.
 const legacyCrmRoute = createRoute({
@@ -330,7 +320,6 @@ export const routeTree = rootRoute.addChildren([
     contactsRoute,
     chatRoute,
     legacyCrmRoute,
-    legacyMindmapRoute,
     settingsRoute,
   ]),
 ]);

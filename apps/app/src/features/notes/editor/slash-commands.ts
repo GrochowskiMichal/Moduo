@@ -3,8 +3,7 @@
  * set (DESIGN_BRIEF §3c). Pure registry + filter so the grammar is
  * unit-testable; execution lives in the slash-menu plugin.
  *
- * `/toggle` and `/embed-task` are gone, and `/mindmap` left with NR-4 (old
- * embeds still load and render a quiet "Mindmap (unavailable)" line). Command names
+ * `/toggle` and `/embed-task` are gone. Command names
  * are labels — cheap to rename later; keyword aliases keep discovery
  * forgiving (`child`/`subpage` → /page, `check`/`checkbox` → /todo).
  */

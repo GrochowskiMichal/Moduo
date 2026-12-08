@@ -662,7 +662,7 @@ The current decisions, one line each, grouped by area, in each area file's order
 
 ## Product scope, alpha, settings, cross-cutting fixes → [decisions/product.md](decisions/product.md)
 
-- 2026-12-08 · Mindmap code and the `/mindmap` route are deleted; old mindmap embeds in notes keep loading
+- 2026-12-08 · Mindmap code, the `/mindmap` route and mindmap embeds in notes are deleted
 - 2026-12-08 · Auth and onboarding before alpha: the open calls on invites (AO-6) and the invite path (AO-7) are settled as recommended, with a warning on I1 when the address changes (8b).
 - 2026-10-21 · Mindmap removed from the product *(partly superseded)*
 - 2026-10-15 · TX-9a: the welcome is remembered on the profile, a waiting welcome follows the trial, and "no-card" means no card anywhere in the Stripe mirror
