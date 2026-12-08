@@ -38,16 +38,26 @@ function mapAttachmentRow(raw: unknown): AttachmentRecord {
 const ATTACHMENT_COLUMNS =
   "id, entity_type, entity_id, uploader_id, file_name, mime, size_bytes, width, height, status, deleted_at, created_at, object_path, preview_path, preview_mime";
 
-/** One row of `attachments_largest` (AT-3, 20261013272000) → the model. */
-function mapLargestAttachmentRow(raw: unknown): LargestAttachment {
-  const r = raw as Record<string, unknown> | null;
-  if (typeof r?.id !== "string" || typeof r.task_id !== "string") {
-    throw new Error("Malformed largest-files row");
+/** Where a largest-files row lives: its task, or its conversation's message (call 26). */
+function largestPlace(r: Record<string, unknown>): LargestAttachment["place"] {
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  const [channelId, messageId, taskId] = [text(r.channel_id), text(r.message_id), text(r.task_id)];
+  const chat = r.entity_type === "chat_message";
+  if (chat && channelId && messageId) {
+    const conversationName = text(r.conversation_name) ?? "";
+    return { type: "chat", channelId, messageId, chainId: text(r.chain_id), conversationName };
   }
+  if (!chat && taskId) return { type: "task", taskId, taskTitle: text(r.task_title) ?? "" };
+  throw new Error("Malformed largest-files row");
+}
+
+/** One row of `attachments_largest` (AT-3, 20261013272000; chat files 20261208130000) → the model. */
+export function mapLargestAttachmentRow(raw: unknown): LargestAttachment {
+  const r = raw as Record<string, unknown> | null;
+  if (!r || typeof r.id !== "string") throw new Error("Malformed largest-files row");
   return {
     id: r.id,
-    taskId: r.task_id,
-    taskTitle: typeof r.task_title === "string" ? r.task_title : "",
+    place: largestPlace(r),
     fileName: typeof r.file_name === "string" ? r.file_name : "file",
     mime: typeof r.mime === "string" ? r.mime : "application/octet-stream",
     sizeBytes: Number.isFinite(Number(r.size_bytes)) ? Number(r.size_bytes) : 0,
@@ -159,7 +169,8 @@ export const webAttachments: AttachmentsRuntime = {
     return attachmentOpResult(data, error);
   },
 
-  // attachments_op_restore and attachments_largest handle task files only;
+  // attachments_op_restore handles task files only; attachments_largest lists
+  // chat files too (call 26);
   // attachments_op_abandon and storage__unsettled_bytes cover chat uploads too.
   async restore(id) {
     const { data, error } = await supabaseClient.rpc("attachments_op_restore", { p_id: id });

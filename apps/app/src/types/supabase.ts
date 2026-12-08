@@ -6204,13 +6204,18 @@ export type Database = {
         Args: { p_limit?: number | null; p_workspace_id: string | null }
         Returns: {
           can_delete: boolean
+          chain_id: string | null
+          channel_id: string | null
+          conversation_name: string | null
           created_at: string
+          entity_type: string
           file_name: string
           id: string
+          message_id: string | null
           mime: string
           size_bytes: number
-          task_id: string
-          task_title: string
+          task_id: string | null
+          task_title: string | null
           uploader_id: string
         }[]
       }

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -32,6 +32,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 /** The unread badge is capped so a busy feed never renders a 3-digit count. */
 const BADGE_CAP = 99;
+
+// The bell's "Turn on desktop notices" row (chat-final call 9), loaded when the panel opens.
+const LazyDesktopNoticesRow = lazy(() => import("./desktop-notices-row"));
 
 /** "3 days ago" style relative time, falling back to a locale string. */
 function relativeTime(iso: string): string {
@@ -341,6 +344,9 @@ export function NotificationCenter() {
               Mark all read
             </button>
           </div>
+          <Suspense>
+            <LazyDesktopNoticesRow />
+          </Suspense>
 
           <div className="max-h-[26rem] overflow-y-auto p-2">
             {notificationsLoading && nothingActive ? (

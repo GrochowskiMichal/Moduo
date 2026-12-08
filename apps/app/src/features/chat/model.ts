@@ -355,6 +355,8 @@ export type ChatSearchQuery = {
   fromId?: string | null;
   /** Only messages at or after this instant (the date filter). */
   after?: string | null;
+  /** Only messages strictly before this instant: the end of days you picked (CF-9). */
+  until?: string | null;
   hasFile?: boolean;
   /** The last hit of the previous page: the next page is strictly older. */
   before?: { createdAt: string; messageId: string } | null;

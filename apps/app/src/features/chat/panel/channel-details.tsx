@@ -46,6 +46,8 @@ export type ChannelDetailsProps = {
   onOpenMessage: (message: ChatMessage) => void;
   /** You left or deleted it: the screen moves off it. */
   onGone: () => void;
+  /** "Mentioned in": the notes and tasks that link this conversation (call 34). */
+  mentionedIn?: React.ReactNode;
 };
 
 type DialogKey = "add" | "settings";
@@ -71,6 +73,7 @@ export function ChannelDetails({
   onOpenPerson,
   onOpenMessage,
   onGone,
+  mentionedIn,
 }: ChannelDetailsProps) {
   const [dialog, setDialog] = useState<DialogKey | null>(null);
   // Make private and Delete confirm on top of Channel settings, which stays
@@ -90,6 +93,7 @@ export function ChannelDetails({
   return (
     <>
       <DetailsView
+        mentionedIn={mentionedIn}
         channel={channel}
         member={member}
         selfId={selfId}

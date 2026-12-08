@@ -78,12 +78,9 @@ export function messageBody(text: string, from: EntityRef | null): string {
   return serializeBlocks(blocks);
 }
 
-function destinationLabel(d: MessageDestination): string {
-  return d.kind === "conversation"
-    ? d.channel.kind === "channel"
-      ? `#${d.title}`
-      : d.title
-    : d.person.name;
+/** Where a Message capture goes, as its picker and "Sent to" read: a name as typed (call 33). */
+export function destinationLabel(d: MessageDestination): string {
+  return d.kind === "conversation" ? d.title : d.person.name;
 }
 
 function MessageCaptureBody({

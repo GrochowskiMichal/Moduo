@@ -3,7 +3,7 @@
 // keep the app's name alone. The same words in search hits.
 import { describe, expect, it } from "@rstest/core";
 
-import { authorOf } from "../find/chat-search-view";
+import { authorOf } from "../find/author";
 import { mapSearchHit } from "../mappers";
 import type { ChatPerson } from "../model";
 import { message, YOU } from "../store/testing";

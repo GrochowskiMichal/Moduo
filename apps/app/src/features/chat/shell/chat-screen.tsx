@@ -51,6 +51,7 @@ import {
 } from "../chains";
 import { ChatComposer, type ChatComposerHandle } from "../composer/chat-composer";
 import { CHANNEL_REFUSED_COPY } from "../composer/grammar";
+import { ConversationMentionedIn } from "../conversation-mentioned-in";
 import { ReplyToDialog, WrapUpDialog } from "../dialogs/chain-dialogs";
 import { RecentlyDeletedDialog } from "../dialogs/channel-dialogs";
 import { type MoveStep, moveTargets, MoveToDialog } from "../dialogs/move-dialog";
@@ -1727,6 +1728,13 @@ export function ChatScreen({
             onOpenPerson={openPerson}
             onOpenMessage={openMessageInPanel}
             onGone={() => onOpen(null, { replace: true })}
+            mentionedIn={
+              <ConversationMentionedIn
+                runtime={runtime}
+                workspaceId={workspaceId}
+                channelId={channel.id}
+              />
+            }
           />
         ),
         chains: () => (

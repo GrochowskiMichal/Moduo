@@ -2,6 +2,17 @@
 
 Full entries for this area, newest first. The one-line index of every area, [docs/decisions.md](../decisions.md), is generated: add new entries at the top here, each with a status line (see the index), then run `bun run docs:index`. `bun run docs:current <area>` hides superseded entries. Earlier chat lines (v1 ships as the 7th tab, 2026-10-06; chat + calls become a planned module, 2026-10-02) stay under Billing and Product in the index.
 
+## 2026-12-08 · Chat final pass, calls 15, 26, 33 and 34 as built (CF-9 and the small calls)
+
+status: current
+
+- **Who:** Maciej decided the calls ("all as recommended", 2026-12-08); the choices below are the builder's, deferred: confirmed for building, revisitable.
+- **Search (call 15):** a date range of days you pick ("Nov 1 to Nov 30", the Pick dates button beside Filter) and typed `from:`, `in:`, `has:file` in Chat's Search; a typed name that names nobody or several says so and the search waits. Why: never search quietly without a filter the person typed. Rejected: guessing the first match.
+- **⌘K (call 15):** `search_all` takes no Chat filters, so with typed tokens ⌘K's Messages come from Chat's own search and show alone. On the Chat chip always; with All only once every token names a Chat person or conversation; on the Email chip never, since Mail reads the same operators (MR-13). Days you pick have no typed form in ⌘K. Rejected: changing `search_all` (a server change across modules).
+- **Storage (call 26):** a chat file is listed with its conversation's name and opens its message, but it can't be deleted there: it goes with its message (delete the message in Chat). Why: deleting a file out of a sent message isn't a Chat gesture. Rejected: deleting the file alone from Settings.
+- **"#" (call 33):** gone from notice and Later titles, a conversation's name in notice text, the Message capture, exports, references and their glyph (one bubble, as Chat draws it). The titles keep their " · " separators for now (call 29's dots on the server side are a separate pass).
+- **Call 34:** the toolbar's Search stays the find bar; an archived project is a dimmed chip with its name and "Archived" (app-wide, opens nothing; in words "Website, archived"); `@conversation` in a note or task writes a plain reference (`references` / `mention`) on save, listed in the conversation's Details under "Mentioned in" for readers who can open the item.
+
 ## 2026-11-30 · The "D.I." channel carries ANW's agent threads, questions and approvals (ANW-7, ANW-8, ANW-11, Mike's engineer-mode call)
 
 status: current
@@ -314,8 +325,8 @@ status: current
 
 Migration `20261017117000_chat_v2_search.sql`; see [the record](../build/chat-v2/CV-19.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-16. The record holds the rest.
 
-- **CV19-1 · The toolbar's Search opens the find bar; the bar's "See all" opens Chat's Search** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV19-1 · The toolbar's Search opens the find bar; the bar's "See all" opens Chat's Search** → decided (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): keep it as built.
   - Decision: the toolbar's Search is round 5 frame 2's "find" bar under the toolbar (n of m, ↑/↓, Esc), and its "See all" opens Chat's Search scoped to the conversation. The brief lists the toolbar among Chat's Search openers.
   - Why: the frame draws the bar, and both entry points exist this way.
   - Rejected: the toolbar opening Chat's Search directly (the bar would have no entry).
@@ -366,8 +377,8 @@ Migration `20261017116000_chat_v2_linked_channels.sql`; see [the record](../buil
   - Decision: people who can't open the item see "Private item" on the chip and card, get no "Conversation:" line on it, and capture never files into it for them.
   - Why: the common agency case (a client record only its owner sees, the client's channel open to the team).
   - Rejected: refusing the link and asking for a private conversation.
-- **CV13-4 · An archived project reads "Website · archived" in RF-1's tombstone look, app-wide** → ❓ Maciej (a spine decision to keep app-wide)
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV13-4 · An archived project reads "Website · archived" in RF-1's tombstone look, app-wide** → superseded (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): the chip stays visible, dimmed, with its name and "Archived", app-wide (the shared reference renderer); it still opens nothing; in words "Website, archived". Built on t/maciej/chat-cf-9x.
   - Decision: whoever could open the project keeps its name; a deleted one stays "Deleted project". Because it is RF-1's shared resolver, every project reference (notes, comments, task text, chat) reads this way, matching Tasks hiding archived projects; an archived project can't be linked.
   - Why: a chip that opens an archived project would mislead.
   - Rejected: "Archived project" with no name.
@@ -393,8 +404,8 @@ Migration `20261017115000_chat_v2_files.sql`; see [the record](../build/chat-v2/
   - Decision: a PDF draws as a card the size of the media box and opens in the app's viewer.
   - Why: bytes of an uploaded file are not drawn inside a frame in the app, and browsers won't draw a PDF in a locked-down frame.
   - Rejected: an embedded PDF frame. A first-page picture made at upload would give a real preview later.
-- **CV9-2 · Chat files don't show in Settings → Storage's largest files** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV9-2 · Chat files don't show in Settings → Storage's largest files** → superseded (chat-final call 26)
+  - Who: Maciej, 2026-12-08: they show, with the conversation's name (see the 2026-12-08 entry).
   - Decision: chat files count in the owner's pool but `attachments_largest` lists task files only.
   - Why: there is no way from that list to open their conversation.
   - Rejected: listing them without a way to open them.
@@ -494,8 +505,8 @@ Migration `20261017112000_chat_v2_mention_rows.sql`; see [the record](../build/c
   - Decision: link creation, contact and email linking refuse relation `mentions` or origin `ref` when either end is a conversation or message; delete, unlink and set-kind refuse to change them; "Mark as duplicate" leaves Chat's rows on the duplicate. The rule also covers `links_op_set_kind`, `contacts_op_link`, `contacts_op_unlink` and `email_op_link`, since the pair key ignores direction. One shared helper (`isChatEnd` / `isChatOwnedLink`, `src/lib/entity-links.ts`) decides it in the app.
   - Why: the line itself is the signal and must only ever come from a chat send.
   - Rejected: guarding `links_op_*` only; a table trigger (Chat's own server paths, like CV-13's "conversation of" link, must still write).
-- **CV10fix-2 · A conversation picked with `@` in a note or task stays a chip with no link** → ❓ Maciej
-  - Who: agent's choice, deferred — confirmed for building, revisitable (open call for Maciej).
+- **CV10fix-2 · A conversation picked with `@` in a note or task stays a chip with no link** → superseded (chat-final call 34)
+  - Who: Maciej, 2026-12-08 ("all as recommended"): saving the note or task writes a plain reference (references / mention, spine__sync_refs in 20261208130000), and the conversation's Details lists it under "Mentioned in" for readers who can open it. A message stays a chip with no link. Built on t/maciej/chat-cf-9x.
   - Decision: the server refuses the mention, so the picker leaves a chip and writes nothing. Open: should `@conversation` write a plain reference link instead?
   - Why: the choice is a product call.
   - Rejected: quietly writing a plain reference.
@@ -814,7 +825,7 @@ status: current
 
 One migration (`20261017107000_chat_v2_device_notices.sql`); see [the record](../build/chat-v2/CV-6a.md). Each choice is the builder's, deferred to by Maciej: confirmed for building, revisitable, 2026-10-15.
 
-- **CV6a-1 · The title is "Sender · #channel · Workspace" (a DM: "Sender · Workspace"); a burst reads "N messages: <newest text>"** → CV-6b
+- **CV6a-1 · The title is "Sender · #channel · Workspace" (a DM: "Sender · Workspace"); a burst reads "N messages: <newest text>"** → CV-6b; the "#" is gone (chat-final call 33, 2026-12-08: "Sender · channel · Workspace")
   - Who: agent's choice, deferred to by Maciej, 2026-10-15.
   - Decision: a row is skipped once a newer row on its tag is due or acknowledged, so a quiet burst rings once and a steady stream still rings about every 8 s; `push_claimed_at` makes a claimed row its run's for a minute.
   - Why: the spec's example plus the conversation it asks for; every chat insert kicks a run and overlapping runs must not send twice.

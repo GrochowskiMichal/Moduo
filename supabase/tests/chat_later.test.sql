@@ -172,7 +172,7 @@ SELECT test.ok(test.fire(interval '31 minutes') = 1, 'job: at its time the item 
 SELECT test.ok(test.item('B', 'm1', 'mention') = 'back+bell' AND test.catchup('B', 'L') = '1'
                AND test.listed('B', 'm1') = 'mention' AND test.notices('B', 'm1') = 1,
   'job: back in Catch up, counted, in the bell again, with exactly one notice');
-SELECT test.ok((SELECT d.title LIKE 'Reminder · A · #Plans · Later' AND d.url = '/chat?c=' || test.ref('L') || '&m=' || test.mid('m1')
+SELECT test.ok((SELECT d.title LIKE 'Reminder · A · Plans · Later' AND d.url = '/chat?c=' || test.ref('L') || '&m=' || test.mid('m1')
                        AND d.tag LIKE 'chat:' || test.ref('L') || ':remind:%' AND NOT d.held_for_focus
                   FROM public.notice_deliveries d WHERE d.user_id = test.id('B') AND d.kind = 'chat_reminder'),
   'job: the notice names the reminder, the sender, the channel and the workspace, and links the message');

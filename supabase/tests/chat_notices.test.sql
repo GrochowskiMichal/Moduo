@@ -145,9 +145,9 @@ BEGIN
   v := test.send('A', 'L', 'm1', format('ping %s and %s and %s', test.uri('person', test.id('B')),
                                         test.uri('person', test.id('Z')), test.uri('person', test.id('X'))));
   PERFORM test.ok(v = 'ok 1'
-    AND test.notice('B', 'm1') = concat_ws('|', 'chat_mention', 'A · #Plans · Acme',
+    AND test.notice('B', 'm1') = concat_ws('|', 'chat_mention', 'A · Plans · Acme',
           'ping @B and @Z and Private item', '/chat?c=' || l || '&m=' || test.mid('m1'), 'chat:' || l, 8, false),
-    '@you: chat_mention "A · #Plans · Acme"; a member is drawn by name, someone outside the workspace as "Private item"',
+    '@you: chat_mention "A · Plans · Acme"; a member is drawn by name, someone outside the workspace as "Private item"',
     test.notice('B', 'm1'));
   PERFORM test.ok(NOT EXISTS (SELECT 1 FROM public.notice_deliveries
                                WHERE user_id IN (test.id('Z'), test.id('X'))),
@@ -155,7 +155,7 @@ BEGIN
 
   v := test.send('A', 'L', 'm2', format('%s and %s on %s',
     test.uri('team', test.id('T')), test.uri('task', test.id('task:secret')), 'moduo://date/2026-10-20'));
-  PERFORM test.ok(test.notice('C', 'm2') LIKE 'chat_mention|A · #Plans · Acme|@Design and Private item on 2026-10-20|%'
+  PERFORM test.ok(test.notice('C', 'm2') LIKE 'chat_mention|A · Plans · Acme|@Design and Private item on 2026-10-20|%'
                   AND test.notice('B', 'm2') LIKE 'chat_mention|%',
     '@Team: each member gets chat_mention; a task they can''t see reads "Private item", a date as written',
     test.notice('C', 'm2'));
@@ -164,19 +164,19 @@ BEGIN
 
   v := test.send('A', 'L', 'root', 'plan for Friday');
   v := test.send('B', 'L', 'r1', 'works for me', 'root');
-  PERFORM test.ok(test.notice('A', 'r1') = concat_ws('|', 'chat_reply', 'B · #Plans · Acme', 'works for me',
+  PERFORM test.ok(test.notice('A', 'r1') = concat_ws('|', 'chat_reply', 'B · Plans · Acme', 'works for me',
           '/chat?c=' || l || '&m=' || test.mid('r1'), 'chat:' || l || ':' || test.mid('root'), 8, false)
           AND test.notice('B', 'r1') = 'none',
     'a reply in A''s chain: chat_reply with the chain''s own tag; the replier gets none', test.notice('A', 'r1'));
 
   v := test.send('A', 'N', 'ann', 'office closed Monday');
-  PERFORM test.ok(test.notice('B', 'ann') LIKE 'chat_announcement|A · #News · Acme|office closed Monday|%'
+  PERFORM test.ok(test.notice('B', 'ann') LIKE 'chat_announcement|A · News · Acme|office closed Monday|%'
                   AND test.notice('C', 'ann') LIKE 'chat_announcement|%',
     'announcement: every member gets chat_announcement', test.notice('B', 'ann'));
 
   UPDATE public.chat_members SET notify_level = 'all' WHERE channel_id = test.ref('L') AND user_id = test.id('C');
   v := test.send('A', 'L', 'plain', 'lunch?');
-  PERFORM test.ok(test.notice('C', 'plain') LIKE 'chat_message|A · #Plans · Acme|2 messages: lunch?|%'
+  PERFORM test.ok(test.notice('C', 'plain') LIKE 'chat_message|A · Plans · Acme|2 messages: lunch?|%'
                   AND test.notice('B', 'plain') = 'none',
     'Every message: C gets chat_message (the conversation''s burst counts C''s mention before it); B (on Mentions) gets none', test.notice('C', 'plain'));
 
@@ -187,7 +187,7 @@ BEGIN
     'on Nothing: the Catch up item only, no notice (CH40)');
 
   v := test.send('A', 'L', 'all', '@channel standup moved');
-  PERFORM test.ok(v = 'ok 1' AND test.notice('B', 'all') LIKE 'chat_mention|A · #Plans · Acme|%@channel standup moved|%'
+  PERFORM test.ok(v = 'ok 1' AND test.notice('B', 'all') LIKE 'chat_mention|A · Plans · Acme|%@channel standup moved|%'
                   AND test.notice('C', 'all') = 'none',
     '@channel: every member not on Nothing gets chat_mention (B); C, on Nothing, none', test.notice('B', 'all'));
 
@@ -200,7 +200,7 @@ BEGIN
   PERFORM test.ok(v = 'ok 1' AND EXISTS (
       SELECT 1 FROM public.notice_deliveries d JOIN public.chat_messages m ON m.id = d.message_id
        WHERE d.user_id = test.id('B') AND m.author_kind = 'api_key'
-         AND d.title = 'A · via Claude Desktop · #Plans · Acme' AND d.body LIKE '%build is green @B'),
+         AND d.title = 'A · via Claude Desktop · Plans · Acme' AND d.body LIKE '%build is green @B'),
     'an app''s post: the notice is from its creator via the key (CV-21)', v);
 
   PERFORM test.ok(public.notice__gate(test.id('B'), test.id('W'), 'chat_message', now()) = 'send'
@@ -209,7 +209,7 @@ BEGIN
 
   v := test.as_user('A', format($q$SELECT public.chat_op_edit(%L, %L)$q$, test.mid('plain'),
     format('lunch? %s', test.uri('person', test.id('B')))));
-  PERFORM test.ok(v = 'ok 1' AND test.notice('B', 'plain') LIKE 'chat_mention|A · #Plans · Acme|%lunch? @B|%'
+  PERFORM test.ok(v = 'ok 1' AND test.notice('B', 'plain') LIKE 'chat_mention|A · Plans · Acme|%lunch? @B|%'
                   AND test.notices('plain') = 2,
     'a mention added by an edit: only the newly named get a notice', v);
 END;
