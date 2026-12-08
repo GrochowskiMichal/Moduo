@@ -186,6 +186,8 @@ Each has my recommendation first. Answer by number; "all as recommended" is fine
 
 **31. ⇧D means two things.** In Mail v4 it's "Discuss in chat"; in Chat it's "Mark as decision". *Rec (a): Chat keeps ⇧D; Mail's Discuss in chat moves to ⇧C* (one key, one meaning across the app). (b) Chat's decision moves.
 
+> *Follow-up (2026-12-08):* in Mail v4 ⇧C is already Schedule (MV4-5, Mail call 48), so Discuss in chat needs another key; the Mail session is asking Maciej. Chat's side is unchanged: ⇧D stays Mark as decision.
+
 **32. An email posted to a channel shows its subject and sender** to teammates who can't open the email, while the spine's rule is "Private item" with no title. *Rec (a): posting an email to a channel shares its subject and sender with that channel (you chose to share it); the body stays private unless opened by someone with access.* (b) follow the spine rule.
 
 **33. `#` before channel names** in Mail's copy ("Couldn't post to #kestrel") and in desktop notice titles, against CH3. *Rec: drop `#` everywhere; names as typed.*
