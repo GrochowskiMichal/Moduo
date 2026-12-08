@@ -261,9 +261,18 @@ function SendState({
   return null;
 }
 
-/** "Add reaction": the full emoji picker (the composer's), from a reactions row's end. */
-function AddReaction({ onPick }: { onPick: (emoji: string) => void }) {
-  const [open, setOpen] = useState(false);
+/** An "Add reaction" picker's open state, when its owner (the stream) holds it. */
+type PickerState = { open: boolean; onOpenChange: (open: boolean) => void };
+
+/**
+ * "Add reaction": the full emoji picker (the composer's), from a reactions
+ * row's end. The stream holds its open state (`state`), so the row stays
+ * drawn and selected while it's open; elsewhere (the chain panel) it's local.
+ */
+function AddReaction({ onPick, state }: { onPick: (emoji: string) => void; state?: PickerState }) {
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = state ? state.open : localOpen;
+  const setOpen = state ? state.onOpenChange : setLocalOpen;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -299,12 +308,15 @@ function MessageReactions({
   selfId,
   personOf,
   onReact,
+  picker,
 }: {
   message: ChatMessage;
   selfId: string | null;
   personOf: (id: string) => ChatPerson | undefined;
   /** Absent: nobody may react here (the chips only say who did). */
   onReact?: (m: ChatMessage, key: string, on: boolean) => void;
+  /** The "Add reaction" picker's state, held by the stream (absent: local). */
+  picker?: PickerState;
 }) {
   const groups = groupMessageReactions(
     message.reactions,
@@ -329,6 +341,7 @@ function MessageReactions({
               const mine = !!selfId && (message.reactions[key] ?? []).includes(selfId);
               onReact(message, key, !mine);
             }}
+            state={picker}
           />
         ) : undefined
       }
@@ -483,7 +496,17 @@ export type RowHandlers = {
   renderFiles?: (m: ChatMessage) => ReactNode;
   /** CV-14: "Unmark" beside a decision's label (the chain panel, which has no ⋯ menu). */
   onUnmarkDecision?: (m: ChatMessage) => void;
+  /** The stream holds each row's "Add reaction" picker (absent: the picker keeps its own). */
+  reactionPickerOpen?: (m: ChatMessage) => boolean;
+  onReactionPickerOpenChange?: (m: ChatMessage, open: boolean) => void;
 };
+
+/** A row's "Add reaction" picker state from its handlers, when the stream holds it. */
+function pickerStateOf(m: ChatMessage, handlers: RowHandlers): PickerState | undefined {
+  const { reactionPickerOpen: isOpen, onReactionPickerOpenChange: change } = handlers;
+  if (!isOpen || !change) return undefined;
+  return { open: isOpen(m), onOpenChange: (open) => change(m, open) };
+}
 
 /** An author's name: opens their card on click, previews it on hover (CV-8b). */
 function AuthorName({
@@ -701,6 +724,7 @@ export function MessageRow({
             selfId={ctx.selfId}
             personOf={ctx.personOf}
             onReact={handlers.onReact}
+            picker={pickerStateOf(message, handlers)}
           />
           {hideChainLine ? null : (
             <ChainLine

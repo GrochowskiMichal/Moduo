@@ -69,6 +69,7 @@ import {
   toolbarRow,
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
+import { useStreamOverlays } from "./overlays";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
 
 type Row = StreamRow;
@@ -479,18 +480,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     // ── pointer, selection, the menu ────────────────────────────────────────
     const [hovered, setHovered] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
-    const [menu, setMenu] = useState<{ key: string; reactions: boolean } | null>(null);
-    // The full emoji picker open from a row's toolbar (CH29b "any emoji").
-    const [picker, setPicker] = useState<string | null>(null);
-    const overlayKey = menu?.key ?? picker;
+    // The ⋯ menu, the toolbar's picker and a reactions row's "Add reaction".
+    const { menu, setMenu, picker, setPicker, chip, setChip, overlayKey } = useStreamOverlays(rows);
     overlayIndex.current = overlayKey ? rows.findIndex((r) => r.key === overlayKey) : -1;
-    // A row that leaves the stream (deleted, moved) takes its menu and picker along.
-    useEffect(() => {
-      const gone = (key: string | null) =>
-        !!key && !rows.some((r) => r.key === key && r.type === "message");
-      if (gone(menu?.key ?? null)) setMenu(null);
-      if (gone(picker)) setPicker(null);
-    }, [rows, menu, picker]);
     // Your quick row (CV-7c): the hover shows its first three, the menu all six.
     // A custom `:name:` in it shows only while it's live here (CV-20).
     const customEmoji = useCustomEmoji();
@@ -883,6 +875,9 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
       onPersonClick: props.onPersonClick,
       personPreview: props.personPreview,
       renderFiles: props.renderFiles,
+      // "Add reaction" at a reactions row's end: its picker is the stream's to know.
+      reactionPickerOpen: (m: ChatMessage) => chip === m.id,
+      onReactionPickerOpenChange: (m: ChatMessage, open: boolean) => setChip(open ? m.id : null),
     };
 
     // The one row whose toolbar shows, and where it sits (U9: inside the row at the top).
@@ -943,7 +938,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               quotedName={quoted ? authorName(quoted, quotedPerson) : undefined}
               settled={settled}
               ctx={ctx}
-              selected={selected === row.key}
+              selected={selected === row.key || chip === row.key}
               picked={picked.has(row.key)}
               fresh={row.key === freshKey}
               onClick={(e) => {
@@ -1032,7 +1027,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
             onKeyDown={onKeyDown}
             onPointerLeave={() => setHovered(null)}
             onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !menu && !picker) {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !overlayKey) {
                 setSelected(null);
               }
             }}
