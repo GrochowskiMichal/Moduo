@@ -70,6 +70,7 @@ import {
 } from "./message-actions";
 import type { BodyContext } from "./message-body";
 import { useStreamOverlays } from "./overlays";
+import { useQuoted } from "./quoted";
 import { authorName, DaySeparator, DeletedRow, EventLine, MessageRow, NewPill } from "./rows";
 
 type Row = StreamRow;
@@ -203,6 +204,8 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
     const freshKey = freshKeyOf(rows);
+    // A reply's quote: a held row, else its original fetched in one batch (U17).
+    const quoteOf = useQuoted(win.rows, rowById);
 
     // ── sticky day separator ────────────────────────────────────────────────
     const activeSticky = useRef(-1);
@@ -925,7 +928,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
           const m = row.message;
           const person = m.authorId ? personOf(m.authorId) : undefined;
           const settled = m.settledId ? rowById(m.settledId) : undefined;
-          const quoted = m.replyToId ? rowById(m.replyToId) : undefined;
+          const quoted = m.replyToId ? quoteOf(m.replyToId) : undefined;
           const quotedPerson = quoted?.authorId ? personOf(quoted.authorId) : undefined;
           const editing = editingId === m.id;
           const showTools = canUseTools && !editing && !m.sendState && toolsKey === row.key;
@@ -941,6 +944,7 @@ export const MessageStream = forwardRef<MessageStreamHandle, MessageStreamProps>
               selected={selected === row.key || chip === row.key}
               picked={picked.has(row.key)}
               fresh={row.key === freshKey}
+              quoteStub
               onClick={(e) => {
                 // A click inside something portaled out of the row (a picker) isn't the row's.
                 if (!e.currentTarget.contains(e.target as Node)) return;

@@ -13,7 +13,6 @@ import {
   Check,
   ChevronRight,
   Clock,
-  CornerDownRight,
   Flag,
   MessageSquare,
   SmilePlus,
@@ -40,6 +39,7 @@ import { customGlyph, useCustomEmoji } from "../emoji/context";
 import type { ChatMessage, ChatPerson } from "../model";
 import { MadeFromLine } from "./made-from";
 import { type BodyContext, MessageBody } from "./message-body";
+import { ReplyQuote } from "./quote-line";
 
 /**
  * A post through a key (CV-21) is its creator's: "Alex via CI key". Not one
@@ -459,29 +459,6 @@ export function ChainLine({
   );
 }
 
-function QuoteLine({
-  quoted,
-  name,
-  onClick,
-}: {
-  quoted: ChatMessage;
-  name: string;
-  onClick?: () => void;
-}) {
-  const text = excerptOf(quoted);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="-ml-0.5 flex h-5 max-w-full items-center gap-1.5 overflow-hidden rounded-sm px-1 text-sm text-muted-foreground hover:bg-state-hover"
-    >
-      <CornerDownRight aria-hidden className="size-icon-xs shrink-0 text-subtle-foreground" />
-      <span className="shrink-0 font-medium text-foreground">{name}</span>
-      <span className="min-w-0 truncate">{text}</span>
-    </button>
-  );
-}
-
 export type RowHandlers = {
   onReact?: (m: ChatMessage, key: string, on: boolean) => void;
   onOpenChain?: (m: ChatMessage) => void;
@@ -615,6 +592,7 @@ export function MessageRow({
   picked = false,
   hideChainLine = false,
   fresh = false,
+  quoteStub = false,
 }: {
   message: ChatMessage;
   first: boolean;
@@ -646,6 +624,8 @@ export function MessageRow({
   hideChainLine?: boolean;
   /** The first message after the "New" pill: its name starts with "New". */
   fresh?: boolean;
+  /** A reply whose message isn't here draws a stub of its quote (the stream; U17). */
+  quoteStub?: boolean;
 }) {
   const name = authorName(message, person);
   const pending = message.sendState === "sending" || message.sendState === "waiting";
@@ -704,13 +684,13 @@ export function MessageRow({
           {first ? (
             <AuthorLine message={message} person={person} name={name} handlers={handlers} />
           ) : null}
-          {quoted && message.replyToId ? (
-            <QuoteLine
-              quoted={quoted}
-              name={quotedName ?? "Someone"}
-              onClick={() => handlers.onJumpTo?.(quoted)}
-            />
-          ) : null}
+          <ReplyQuote
+            message={message}
+            quoted={quoted}
+            name={quotedName}
+            stub={quoteStub}
+            onJumpTo={handlers.onJumpTo}
+          />
           {first ? null : <ActTag message={message} className="mb-0.5" />}
           {editor ?? <MessageContent message={message} ctx={ctx} pending={pending} />}
           {(message.fileCount ?? 0) > 0 ? handlers.renderFiles?.(message) : null}
