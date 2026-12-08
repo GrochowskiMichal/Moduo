@@ -85,8 +85,13 @@ import {
   emptyMeta,
   ownerKey,
 } from "./device-copy";
+import { flushChatExit } from "./exit";
+import { chatCopies, errorText, ZERO } from "./helpers";
 import { compareKeys, compareRows, isNewerRow, keyOf, laterStamp } from "./keys";
-import { classifyChatError, newMessageId } from "./outbox";
+import { fillMissing, keepHeld, laterMark, mergeDrafts } from "./merge";
+import { classifyChatError, isSendLimit, newMessageId } from "./outbox";
+import { arrivalWeight, isMoveLine, newestKey, unreadFrom } from "./rows";
+import { unsentMessage } from "./unsent";
 
 // ── Shapes ──────────────────────────────────────────────────────────────────
 
@@ -192,6 +197,8 @@ export type ChatStoreTiming = {
   retryMs: number;
   /** Joins that arrive together (four sources at once) fill one gap. */
   joinDebounceMs: number;
+  /** The sending limit said "not now": the outbox goes on this much later. */
+  sendLimitMs: number;
 };
 
 export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
@@ -203,6 +210,7 @@ export const DEFAULT_CHAT_TIMING: ChatStoreTiming = {
   focusThrottleMs: 5_000,
   retryMs: 20_000,
   joinDebounceMs: 250,
+  sendLimitMs: 10_000,
 };
 
 /** CV-9: why a message of files only whose files all stopped isn't sent. */
@@ -238,29 +246,7 @@ export type ChatStoreOptions = {
   keyRepliesOn?: (keyId: string) => boolean;
 };
 
-const ZERO = (channelId: string): ChatUnread => ({
-  channelId,
-  unread: 0,
-  mentions: 0,
-  addressed: 0,
-  catchup: 0,
-});
-
 const micros = (at: string | null | undefined) => stampMicros(at, 0);
-
-/**
- * A line that takes ids away from the conversation it's in: a live moved_out
- * line (CV-16), or a moved_in line its Undo deleted (the messages went back).
- */
-const isMoveLine = (row: ChatMessage) =>
-  row.kind === "event" &&
-  Array.isArray(row.event?.ids) &&
-  ((row.event?.type === "moved_out" && !row.deletedAt) ||
-    (row.event?.type === "moved_in" && !!row.deletedAt));
-
-function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
 
 // ── The store ───────────────────────────────────────────────────────────────
 
@@ -318,8 +304,8 @@ export class ChatStore {
   private goneConvs = new Set<string>();
   /** Conversations this tab dropped this session (another tab's meta doesn't bring them back). */
   private droppedConvs = new Set<string>();
-  /** Draft keys this tab cleared this session. */
-  private clearedDrafts = new Set<string>();
+  /** Draft keys this tab set or cleared since its last write (only those go over the copy's). */
+  private changedDrafts = new Set<string>();
   private metaDirty = false;
   /** Channels you deleted here: your own row's access stamp mustn't bring one back. */
   private deletedHere = new Set<string>();
@@ -327,6 +313,8 @@ export class ChatStore {
   private persisting: Promise<void> = Promise.resolve();
 
   private marks = new Map<string, string>();
+  /** Marks on their way to the server (with `marks`, queued: yours is newer than the server's). */
+  private sendingMarks = new Set<string>();
   private markTimer: ReturnType<typeof setTimeout> | null = null;
   private countsTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -344,6 +332,7 @@ export class ChatStore {
   private accessTimer: ReturnType<typeof setInterval> | null = null;
   private gapTimer: ReturnType<typeof setInterval> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private limitTimer: ReturnType<typeof setTimeout> | null = null;
   private syncing: Promise<void> | null = null;
   private syncAgain = false;
   private accessRunning: Promise<void> | null = null;
@@ -533,45 +522,12 @@ export class ChatStore {
       : this.offline && this.inFlight !== entry.id
         ? "waiting"
         : "sending";
-    return {
-      id: entry.id,
+    return unsentMessage(entry, {
       workspaceId: this.workspaceId,
-      channelId: entry.channelId,
-      parentId: entry.replyToId ? this.rootOf(entry.replyToId) : null,
-      replyToId: entry.replyToId,
-      kind: "message",
-      event: null,
-      formatVersion: 2,
-      authorId: this.userId,
-      authorKind: "user",
-      authorLabel: null,
-      body: entry.edited ?? entry.body,
-      mentionedUserIds: [],
-      mentionedTeamIds: [],
-      mentionsEveryone: false,
-      reactions: {},
-      replyCount: 0,
-      lastReplyAt: null,
-      replyUserIds: [],
-      wrappedAt: null,
-      wrappedBy: null,
-      settledId: null,
-      reopenedAt: null,
-      reopenedBy: null,
-      pinnedAt: null,
-      pinnedBy: null,
-      decisionAt: null,
-      decisionBy: null,
-      editedAt: null,
-      deletedAt: null,
-      clientId: null,
-      createdAt: entry.createdAt,
-      updatedAt: entry.createdAt,
-      fileCount: entry.files ?? 0,
+      userId: this.userId,
       sendState,
-      ...(entry.failed ? { sendError: entry.failed } : {}),
-      ...(entry.dead ? { sendRetry: false as const } : {}),
-    };
+      parentId: entry.replyToId ? this.rootOf(entry.replyToId) : null,
+    });
   }
 
   /** A message the store holds (server rows only). */
@@ -592,13 +548,9 @@ export class ChatStore {
   setDraft(channelId: string, chainId: string | null, text: string): void {
     const key = `${channelId}:${chainId ?? ""}`;
     if ((this.drafts[key] ?? "") === text) return;
-    if (text) {
-      this.drafts[key] = text;
-      this.clearedDrafts.delete(key);
-    } else {
-      delete this.drafts[key];
-      this.clearedDrafts.add(key);
-    }
+    if (text) this.drafts[key] = text;
+    else delete this.drafts[key];
+    this.changedDrafts.add(key);
     this.metaDirty = true;
     this.schedulePersist();
   }
@@ -632,6 +584,7 @@ export class ChatStore {
       window.addEventListener("focus", this.onFocus);
       window.addEventListener("online", this.onOnline);
       window.addEventListener("offline", this.onOffline);
+      window.addEventListener("pagehide", this.onExit);
     }
     if (typeof document !== "undefined") {
       document.addEventListener("visibilitychange", this.onVisibility);
@@ -654,14 +607,16 @@ export class ChatStore {
     this.stopLive = null;
     this.stopFiles?.();
     this.stopFiles = null;
-    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer]) if (t) clearTimeout(t);
+    for (const t of [this.joinTimer, this.retryTimer, this.countsTimer, this.limitTimer])
+      if (t) clearTimeout(t);
     for (const t of [this.accessTimer, this.gapTimer]) if (t) clearInterval(t);
-    this.joinTimer = this.retryTimer = this.countsTimer = null;
+    this.joinTimer = this.retryTimer = this.countsTimer = this.limitTimer = null;
     this.accessTimer = this.gapTimer = null;
     if (typeof window !== "undefined") {
       window.removeEventListener("focus", this.onFocus);
       window.removeEventListener("online", this.onOnline);
       window.removeEventListener("offline", this.onOffline);
+      window.removeEventListener("pagehide", this.onExit);
     }
     if (typeof document !== "undefined") {
       document.removeEventListener("visibilitychange", this.onVisibility);
@@ -720,6 +675,7 @@ export class ChatStore {
     this.notify();
     this.startLive();
     void this.drain();
+    void this.reopenStalled();
     this.metaDirty = true;
     this.schedulePersist();
   }
@@ -793,7 +749,19 @@ export class ChatStore {
   };
 
   private onVisibility = () => {
-    if (typeof document !== "undefined" && document.visibilityState === "visible") this.onFocus();
+    if (document.visibilityState === "visible") this.onFocus();
+    else this.onExit();
+  };
+
+  /** Hiding: pending drafts and the copy are written now. Closing: read marks leave too (keepalive). */
+  private onExit = (e?: Event) => {
+    if (this.wiped) return;
+    flushChatExit();
+    void this.persistNow();
+    const marks = [...this.marks].map(([channelId, messageId]) => ({ channelId, messageId }));
+    if (e?.type !== "pagehide" || !marks.length) return;
+    if (!this.offline && this.transport.markReadOnExit?.(marks)) this.marks.clear();
+    else void this.flushMarks();
   };
 
   private onOnline = () => {
@@ -888,7 +856,10 @@ export class ChatStore {
       this.noteError(res.error);
       return;
     }
-    this.unread = new Map(res.data.map((u) => [u.channelId, u]));
+    const counts = new Map(res.data.map((u) => [u.channelId, u]));
+    // A mark of yours still on its way: the server counted from the older one.
+    for (const [id, u] of this.unread) if (this.markPending(id)) counts.set(id, u);
+    this.unread = counts;
     this.metaDirty = true;
     this.schedulePersist();
     this.notify();
@@ -934,6 +905,21 @@ export class ChatStore {
     const ok = await this.runDelta();
     if (ok) await this.readCounts();
     if (reason !== "interval") await this.checkAccess();
+    this.notify();
+    void this.reopenStalled();
+  }
+
+  /** The open conversation's first read failed (offline): read it again, its New pill kept. */
+  private async reopenStalled(): Promise<void> {
+    const id = this.openId;
+    const conv = id ? this.convs.get(id) : undefined;
+    if (!id || !conv || conv.loaded || conv.loading) return;
+    const pill = conv.newAfter;
+    await this.open(id);
+    const now = this.convs.get(id);
+    if (!now || !pill || this.openId !== id) return;
+    now.newAfter = pill;
+    this.touch(id);
     this.notify();
   }
 
@@ -994,7 +980,7 @@ export class ChatStore {
       if (this.openId) void this.open(this.openId);
     }
     // Rows a delta brought for conversations that aren't open don't stay in memory.
-    if (this.openId) this.trimOthers(this.openId);
+    this.trimOthers(this.openId);
     this.metaDirty = true;
     this.schedulePersist();
     return true;
@@ -1186,7 +1172,7 @@ export class ChatStore {
       for (const key of Object.keys(this.drafts)) {
         if (key.startsWith(`${id}:`)) {
           delete this.drafts[key];
-          this.clearedDrafts.add(key);
+          this.changedDrafts.add(key);
         }
       }
     }
@@ -1215,8 +1201,8 @@ export class ChatStore {
     this.forgetIds(drop);
   }
 
-  /** A conversation other than the open one keeps only its newest page in memory. */
-  private trimOthers(openId: string): void {
+  /** A conversation other than the open one (none: Chat is closed) keeps at most a page in memory. */
+  private trimOthers(openId: string | null): void {
     for (const [id, conv] of this.convs) {
       if (id === openId || conv.rows.size <= MEMORY_KEEP) continue;
       // Its rows are on the device (or waiting to be written, held by `dirtyRows`).
@@ -1249,30 +1235,27 @@ export class ChatStore {
     if (!edge || compareKeys(key, edge) > 0) this.setEdge(channelId, key);
   }
 
-  private newestHeld(conv: Conv): ChatKey | null {
-    let newest: ChatKey | null = null;
-    for (const row of conv.rows.values()) {
-      const key = keyOf(row);
-      if (!newest || compareKeys(key, newest) > 0) newest = key;
-    }
-    return newest;
-  }
-
   /** Your read mark in a conversation, as a stream position. */
   private markKey(channelId: string): ChatKey | null {
     const member = this.mine.get(channelId);
     if (!member) return null;
     const row = member.lastReadId ? this.rowById(member.lastReadId) : undefined;
     if (row) return keyOf(row);
-    // The mark's row isn't held: its time stands in (last_read_at follows it).
-    return { at: member.lastReadAt, id: member.lastReadId ?? "" };
+    // The mark's row isn't held: its time stands in (last_read_at follows it);
+    // a mark by time only covers everything at that time (the server's rule).
+    return {
+      at: member.lastReadAt,
+      id: member.lastReadId ?? "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    };
   }
 
   // ── Opening conversations ─────────────────────────────────────────────────
 
-  /** The screen went away: the next open of any conversation is a return. */
+  /** The screen went away: the next open of any conversation is a return; memory keeps a page each. */
   close(): void {
     this.openId = null;
+    this.trimOthers(null);
+    this.notify();
   }
 
   /**
@@ -1539,7 +1522,7 @@ export class ChatStore {
     if (!this.running) return;
     switch (event.type) {
       case "message":
-        return this.liveMessage(event.row, event.insert);
+        return this.liveMessage(event);
       case "message-gone":
         return this.liveMessageGone(event.id);
       case "channel":
@@ -1571,10 +1554,18 @@ export class ChatStore {
   }
 
   /** A message row arrived: land it, count it, and tell the message listeners (ANW-9). */
-  private liveMessage(row: ChatMessage, insert: boolean): void {
-    const isNew = insert && !this.where.has(row.id) && !this.outbox.has(row.id);
+  private liveMessage(event: Extract<ChatLiveEvent, { type: "message" }>): void {
+    let row: ChatMessage | null = event.row;
+    // Fields left out (a long body): filled from the held row, or the row is read again.
+    if (event.missing) row = fillMissing(row, this.rowById(row.id), event.missing);
+    if (!row) {
+      if (this.holds(event.row.channelId)) void this.readBack(event.row.id);
+      return;
+    }
+    const isNew = event.insert && !this.where.has(row.id) && !this.outbox.has(row.id);
     const changed = this.landRow(row);
     const counted = isNew && this.countArrival(row);
+    if (!this.openId) this.trimOthers(null);
     if (changed || counted) this.notify();
     for (const fn of this.messageListeners) fn(row);
   }
@@ -1586,11 +1577,20 @@ export class ChatStore {
     if (shown) this.notify();
   }
 
-  private liveMember(member: ChatMember): void {
-    const before = this.mine.get(member.channelId);
+  private markPending(channelId: string): boolean {
+    return this.marks.has(channelId) || this.sendingMarks.has(channelId);
+  }
+
+  private liveMember(server: ChatMember): void {
+    const before = this.mine.get(server.channelId);
     // The delete's access stamp on your own row, after this copy forgot the
     // channel: skipped once (a later restore's stamp, from anywhere, still lands).
-    if (!before && this.deletedHere.delete(member.channelId)) return;
+    if (!before && this.deletedHere.delete(server.channelId)) return;
+    // Your row's echo: while a mark of yours is on its way, the later mark stays.
+    const member =
+      before && this.markPending(server.channelId)
+        ? laterMark(before, server, (m) => this.rowById(m))
+        : server;
     this.mine.set(member.channelId, member);
     this.metaChanged();
     // Added somewhere new: the sidebar learns the conversation; who may read what changed.
@@ -1602,7 +1602,7 @@ export class ChatStore {
     // Your mark moved (another tab or device): the server recounts.
     if (before.lastReadId !== member.lastReadId) this.countsSoon();
     // The conversation's readers changed (deleted, restored): check access.
-    if ((member.accessAt ?? null) !== (before.accessAt ?? null)) void this.checkAccess();
+    if ((server.accessAt ?? null) !== (before.accessAt ?? null)) void this.checkAccess();
   }
 
   private liveMemberLeft(channelId: string): void {
@@ -1610,6 +1610,8 @@ export class ChatStore {
     this.unread.delete(channelId);
     this.metaChanged();
     void this.checkAccess();
+    // Its open Catch up items still count.
+    this.countsSoon();
   }
 
   private liveCatchup(): void {
@@ -1640,6 +1642,13 @@ export class ChatStore {
     return row.authorKind === "user" || !row.apiKeyId || this.keyRepliesOn(row.apiKeyId);
   }
 
+  /** A reply in a chain you're in. Your own key's reply is new to you, never addressed to you (CV-21). */
+  private inMyChain(row: ChatMessage): boolean {
+    if (row.authorId === this.userId || row.parentId === null) return false;
+    const at = (id: string | null) => id !== null && this.bringsMeIn(this.rowById(id));
+    return at(row.parentId) || at(row.replyToId);
+  }
+
   /** A new message from someone else moves the badge slice (the server recounts at the next gap fill). */
   private countArrival(row: ChatMessage): boolean {
     if (row.kind !== "message" || row.deletedAt || this.ownWriting(row)) return false;
@@ -1651,17 +1660,12 @@ export class ChatStore {
     if (!member) return channel !== undefined;
     if (micros(row.createdAt) <= micros(member.lastReadAt)) return true;
     const counts = this.unread.get(row.channelId) ?? ZERO(row.channelId);
-    const mentioned = row.mentionedUserIds.includes(this.userId) || row.mentionsEveryone;
-    const level: ChatNotifyLevel = member.notifyLevel;
-    // Your own key's reply is new to you, never a reply addressed to you (CV-21).
-    const viaMyKey = row.authorId === this.userId;
-    const inMyChain =
-      !viaMyKey &&
-      row.parentId !== null &&
-      (this.bringsMeIn(this.rowById(row.parentId)) ||
-        (row.replyToId !== null && this.bringsMeIn(this.rowById(row.replyToId))));
-    const addressed =
-      level !== "none" && (channel?.kind === "dm" || level === "all" || mentioned || inMyChain);
+    const { mentioned, addressed } = arrivalWeight(row, {
+      userId: this.userId,
+      level: member.notifyLevel,
+      channel,
+      inMyChain: () => this.inMyChain(row),
+    });
     this.unread.set(row.channelId, {
       ...counts,
       unread: counts.unread + 1,
@@ -1689,7 +1693,7 @@ export class ChatStore {
       lastReadAt: laterStamp(member.lastReadAt, row.createdAt) ?? row.createdAt,
     });
     const conv = this.convs.get(channelId);
-    const newest = conv ? this.newestHeld(conv) : null;
+    const newest = conv ? newestKey(conv.rows.values()) : null;
     if (newest && compareKeys(keyOf(row), newest) >= 0) this.unread.set(channelId, ZERO(channelId));
     this.marks.set(channelId, row.id);
     if (this.markTimer) clearTimeout(this.markTimer);
@@ -1706,15 +1710,16 @@ export class ChatStore {
     if (marks.length === 0 || this.disposed) return;
     this.marks.clear();
     let sent = false;
+    for (const [channelId] of marks) this.sendingMarks.add(channelId);
     for (const [channelId, messageId] of marks) {
       const res = await this.transport.markRead({ channelId, messageId });
-      if (res.error) {
-        // Lost: sent again when the network is back. Refused: the mark stays local.
-        if (classifyChatError(res.error) === "network") {
-          if (!this.marks.has(channelId)) this.marks.set(channelId, messageId);
-          this.goOffline();
-        }
-      } else sent = true;
+      this.sendingMarks.delete(channelId);
+      // Lost: sent again when the network is back. Refused: the mark stays local.
+      if (!res.error) sent = true;
+      else if (classifyChatError(res.error) === "network") {
+        if (!this.marks.has(channelId)) this.marks.set(channelId, messageId);
+        this.goOffline();
+      }
     }
     if (sent) this.countsSoon();
   }
@@ -1729,11 +1734,7 @@ export class ChatStore {
     const conv = this.convs.get(channelId);
     const from = this.rowById(messageId);
     if (conv && from) {
-      let n = 0;
-      for (const row of conv.rows.values()) {
-        if (this.ownWriting(row) || row.deletedAt || row.kind !== "message") continue;
-        if (compareKeys(keyOf(row), keyOf(from)) >= 0) n += 1;
-      }
+      const n = unreadFrom(conv.rows.values(), from, (row) => this.ownWriting(row));
       const counts = this.unread.get(channelId) ?? ZERO(channelId);
       this.unread.set(channelId, { ...counts, unread: n });
       this.notify();
@@ -1852,6 +1853,8 @@ export class ChatStore {
 
   /** Send what waits, in order, each under its own id. */
   drain(): Promise<void> {
+    // Held back by the sending limit: its timer drains.
+    if (this.limitTimer) return Promise.resolve();
     if (this.draining) {
       this.drainAgain = true;
       return this.draining;
@@ -1903,6 +1906,18 @@ export class ChatStore {
         return res.error ? { ok: false, error: res.error } : { ok: true, value: res.data };
       },
       isNetwork: (error) => classifyChatError(error as ChatError) === "network",
+      // The sending limit: nothing is refused, the outbox goes on in order a moment later.
+      later: (entry, error) => {
+        if (!isSendLimit(error as ChatError)) return false;
+        if (!this.running) return true;
+        this.limitTimer = setTimeout(() => {
+          this.limitTimer = null;
+          void this.drain();
+        }, this.timing.sendLimitMs);
+        this.touch(entry.channelId);
+        this.notify();
+        return true;
+      },
       // Waiting to send: it goes by itself when the network is back.
       offline: () => {
         this.goOffline();
@@ -2193,6 +2208,7 @@ export class ChatStore {
     this.metaDirty = true;
     this.notify();
     void this.checkAccess();
+    this.countsSoon();
   }
 
   async updateChannel(channelId: string, patch: { name?: string; topic?: string }): Promise<void> {
@@ -2339,16 +2355,10 @@ export class ChatStore {
     }
     // Another tab's conversations and drafts stay registered: the check must
     // see every conversation the copy keeps rows for. What this tab dropped goes.
-    const conversations: ChatMeta["conversations"] = {};
-    for (const [id, at] of Object.entries(current?.conversations ?? {})) {
-      if (!this.droppedConvs.has(id)) conversations[id] = at;
-    }
-    Object.assign(conversations, this.held);
-    const drafts: ChatMeta["drafts"] = {};
-    for (const [key, text] of Object.entries(current?.drafts ?? {})) {
-      if (!this.clearedDrafts.has(key)) drafts[key] = text;
-    }
-    Object.assign(drafts, this.drafts);
+    const conversations = keepHeld(current?.conversations ?? {}, this.droppedConvs, this.held);
+    // Only the drafts this tab changed go over the copy's; it takes the others' as they are.
+    this.drafts = mergeDrafts(current?.drafts ?? this.drafts, this.drafts, this.changedDrafts);
+    this.changedDrafts.clear();
     return {
       ...emptyMeta(),
       savedAt: Date.now(),
@@ -2357,7 +2367,7 @@ export class ChatStore {
       accessSince: this.accessSince,
       // Another tab's waiting sends stay; what this tab sent or discarded goes.
       outbox: this.outbox.merged(current?.outbox ?? []),
-      drafts,
+      drafts: { ...this.drafts },
       channels: [...this.channels.values()],
       mine: [...this.mine.values()],
       people: [...this.people.values()],
@@ -2409,16 +2419,6 @@ export function chatStore(runtime: ModuoRuntime, userId: string, workspaceId: st
 }
 
 const copyOf = () => storeOptions.copy ?? chatDeviceCopy();
-
-/** Chat's device copies as the person lifecycle sees them. */
-function chatCopies(copy: ChatDeviceCopy): OwnedCopies<ChatOutboxEntry> {
-  return {
-    keys: () => copy.owners(),
-    keepOnlyWaiting: (owner, inMemory, handled) => copy.keepOnlyWaiting(owner, inMemory, handled),
-    deleteWhere: (match) => copy.deleteWhere(match),
-    clear: () => copy.clear(),
-  };
-}
 
 const people = personLifecycle({
   registry,

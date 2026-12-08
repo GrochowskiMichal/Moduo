@@ -9,6 +9,7 @@
 //     marked failed ("Not sent · Retry"), and is skipped; later entries go.
 //
 // A lost network stops the drain either way: the head waits for the network.
+// So does an answer the caller reads as "not now" (`later`, Chat's send limit).
 //
 // **Two tabs share one copy.** Each tab's outbox is written with the entries
 // other tabs left in the copy (`merged`), and takes them on (`adopt`). What a
@@ -178,6 +179,11 @@ export async function drainOutbox<E extends OutboxEntryBase, R>(
     before?(entry: E): Promise<"send" | "skip" | "stop"> | "send" | "skip" | "stop";
     send(entry: E): Promise<SendOutcome<R>>;
     isNetwork(error: unknown): boolean;
+    /**
+     * An answer that means "not now" (a rate limit): true stops the drain with
+     * nothing refused (the caller tries again later, in the same order).
+     */
+    later?(entry: E, error: unknown): boolean;
     /** `wasQueued`: it was still in the outbox when its answer came (an echo may have taken it first). */
     sent(entry: E, value: R, wasQueued: boolean): void;
     refused(entry: E, error: unknown): void;
@@ -202,6 +208,7 @@ export async function drainOutbox<E extends OutboxEntryBase, R>(
       run.offline(entry, res.error);
       return;
     }
+    if (run.later?.(entry, res.error)) return;
     if (outbox.policy === "fifo-drop-on-refusal") outbox.remove(entry.id);
     run.refused(entry, res.error);
   }
