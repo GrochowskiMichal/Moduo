@@ -1,5 +1,5 @@
 /* ── Frames: state, frame definitions, and each frame's centre, left, right and overlays ── */
-const S = { f: 1, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
+const S = { f: 11, v: "a", hard: "", theme: "dark", dens: "comfortable", sel: null, dd: false, keys: false, critic: /[?&]critic/.test(location.search) };
 const HARD = [["", "Normal"], ["empty", "Empty"], ["loading", "Loading"], ["error", "Error"], ["offline", "Offline"], ["long", "Long names"], ["narrow", "1024×700"]];
 
 const FR = {
@@ -12,7 +12,7 @@ const FR = {
   4: { n: "Pipelines and lists", calls: "K20 to K25", v: { a: "A list with stages", b: "Deals", c: "Stage + pitch projects", d: "A plain list" },
     note: { a: "Sales is a list with stages, value and close date turned on. Halden sits twice (a website and a 2027 retainer). Kiln just moved to Won, so Moduo asks once about a client label and a project. No red: a stuck card says how long it has sat. Click a card to open the entry in the right panel.", b: "Mike's v4: a Deals record in one pipeline, with chances per stage. Lists stay plain, so Podcast guests has no stages.", c: "No pipeline record: companies move through stages, and each opportunity is a pitch project in Tasks. 50 cold leads means 50 company cards, and every opportunity means a project.", d: "A list without stages is a group: Holiday cards is private to Ada. Write to all opens Mail with the list as one recipient chip; Add stages turns it into a board." } },
   5: { n: "Needs you", calls: "K26 to K29", v: { a: "The front page", b: "Review", c: "All clear" },
-    note: { a: "Where Contacts opens. Empty sections hide; late items read as plain text, never red. The same list is Home's People to reach.", b: "Review in the bottom bar: one person at a time, with why they're here, Next time and the last few things that happened.", c: "Nothing needs you. One quiet line says what comes next." } },
+    note: { a: "K26 a: Contacts opens here. Empty sections hide; late items read as plain text, never red. The same list is Home's People to reach.", b: "Review in the bottom bar: one person at a time, with why they're here, Next time and the last few things that happened.", c: "Nothing needs you. One quiet line says what comes next." } },
   6: { n: "Personal", calls: "K30 to K35, K47", v: { a: "A friend (Mara)", b: "A workspace of one", c: "A friend becomes a client" },
     note: { a: "Mara is Ada's friend, so the page leads with dates, keep in touch, Next time and the people she's linked to. No pipeline, owner or lead words. The lock says only Ada sees her.", b: "A personal workspace: no Companies or pipelines until you make one, no locks, no teammates.", c: "Ola was a friend Ada kept to herself. Adding a work label (Past client) asks once whether to share him; every earlier line about his family stays Only you." } },
   7: { n: "Add and capture", calls: "K36 to K39", v: { a: "Capture a sentence", b: "People you talk to", c: "From Mail" },
@@ -23,10 +23,13 @@ const FR = {
     note: { a: "Tom's view of Eirik. Ada's thread shows who, when and the subject; the body stays hers until she shares it. Ada's Only you lines aren't there at all.", b: "Every contact has a share control. Work contacts start shared, personal ones start private.", c: "The defaults live in Settings, Contacts, and include what agents can read." } },
   10: { n: "Elsewhere", calls: "K49 to K52, K64", v: { a: "In Mail", b: "Calendar prep", c: "On Home" },
     note: { a: "Mail's right panel shows the Person view from Contacts (Contact ⌥1): the same card, the same next step.", b: "Before this meeting: each guest's Next time, last talk and open work, from Contacts.", c: "Home widgets from Contacts: People to reach, Pipeline, Dates, Clients." } },
+  11: { n: "Simple first", calls: "K67, K68, K6 c, K7, K26 d", v: { a: "First visit", b: "Day 1: friends and birthdays", c: "Add details", d: "Week 3: a first client, a first list", e: "Day 90: the same screen, grown" },
+    note: { a: "Ada opens Contacts for the first time. The welcome frame every module uses, with two highlights: what Contacts is for, and that any list can grow stages later (Next shows the second). Behind it, an empty People list offers Import and Add. The left panel has only People.", b: "Day 1, after importing 64 people from Google. The left panel has People and a quiet New list. Each row is a face, a name and one line: a birthday that's near, a role or a city. Coming up shows only because something is near (a reminder, and birthdays a week ahead). Mara's card shows only what's filled in; Add details offers the rest. No labels, companies, stages, owners, columns or locks.", c: "Add details lists what Mara's card doesn't have yet. Works at, Keep in touch and Linked people are the first doors into the deeper parts; nothing else on screen changes until one is used.", d: "Week 3. Ada added Eirik and typed where he works, so Halden got a page and Companies joined the left panel. New list offers stages: with them, Clients becomes a board; without them it's a group, like Holiday cards. Nothing asks who can see it, because Ada works alone.", e: "Day 90, the same screen grown. Ada's workspace is now Fieldwork Studio with three teammates, so sharing and the locks appeared. Companies, two lists with stages, two plain lists and two saved views are there because she made them. The list has columns because there's something to put in them. Coming up shows the top four of nine; See all opens the full list (frame 5)." } },
 };
 
 /* Long names: swap a few names while that state is on. */
 const ORIG = { eirik: PPL.eirik.n, sofie: PPL.sofie.n, ingrid: PPL.ingrid.n, halden: CO.halden.n };
+const WS0 = { ...WS };
 function ctx() {
   const long = S.hard === "long";
   PPL.eirik.n = long ? "Eirik Alexander Dahl-Sørensen" : ORIG.eirik;
@@ -38,17 +41,20 @@ function ctx() {
   if (S.f === 6 && S.v === "b") c.solo = true;
   if (S.f === 10) c.module = S.v === "a" ? "Email" : S.v === "b" ? "Calendar" : "Home";
   if (S.f === 1 && S.v === "d") { c.selecting = true; c.picked = ["lars", "ingrid", "ana"]; }
+  const alone = S.f === 11 && S.v !== "e";
+  WS.name = alone ? "Ada Lind" : WS0.name; WS.mark = alone ? "A" : WS0.mark;
+  if (S.f === 11) c.stage = S.v === "a" ? "new" : S.v === "d" ? "w3" : S.v === "e" ? "d90" : "d1";
   return c;
 }
 
 /* ── Frame 1: People ── */
-function peopleList(c) {
+function peopleList(c, pre = "") {
   const hard = listHard(c, "people"); if (hard) return chead("People", c.hard === "empty" ? "" : COUNTS.people) + hard;
   const work = ["eirik", "sofie", "ana", "lars", "ingrid", "ola", "nina", "johan"], pers = ["mara", "kasia", "ben", "ruth"];
   if (!S.sel && c.v === "a") S.sel = "eirik";
   if (!S.sel && c.selecting) S.sel = "lars";
   const grp = (name, ks) => `<div class="grp"><div class="grp-h">${name} <span class="n num">${ks.length === 8 ? 371 : 41}</span></div>${ks.map((k) => personRow(k, c)).join("")}</div>`;
-  return chead("People", COUNTS.people) + `<div class="cbody">${colHdr()}${grp("Work", work)}${grp("Personal", pers)}</div>`;
+  return chead("People", COUNTS.people) + `<div class="cbody">${pre}${colHdr()}${grp("Work", work)}${grp("Personal", pers)}</div>`;
 }
 function oldLeft() {
   const rows = ["ben", "eirik", "ingrid", "kasia", "lars", "mara"].map((k) => `<button class="oldrow" ${k === "eirik" ? "data-selected" : ""}><span>${esc(PPL[k].n)}</span><span class="s">${esc(PPL[k].email || PPL[k].title)}</span></button>`);
@@ -260,6 +266,108 @@ function homeWidgets() {
   return `<div class="chead"><span class="ch-t">Home</span></div><div class="wgrid"><div class="wid"><div class="wh">${ic("contacts", "xs")}People to reach<span class="grow"></span><span class="t3 num xs">4</span></div>${ptr.map(([k, t, w]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(PPL[k].n)}</span><span class="s">${esc(t)}</span></span><span class="rmeta">${esc(w)}</span></button>`).join("")}</div><div class="wid"><div class="wh">${ic("board", "xs")}Sales<span class="grow"></span><span class="t3 num xs">${eur(187000)} open</span></div>${stg.map(([n, ct, v]) => `<div class="stg"><span>${n} <span class="t3 num">${ct}</span></span><span class="bar"><i style="width:${Math.round((v / mx) * 100)}%"></i></span><span class="num">${eur(v)}</span></div>`).join("")}</div><div class="wid"><div class="wh">${ic("gift", "xs")}Dates</div>${[["mara", "Birthday", "Mon Dec 14"], ["kasia", "Birthday", "Sat Jan 9"], ["ben", "Birthday", "Mar 3"]].map(([k, t, w]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(PPL[k].n)}</span><span class="s">${t}</span></span><span class="rmeta">${w}</span></button>`).join("")}</div><div class="wid"><div class="wh">${ic("building", "xs")}Clients</div>${[["halden", "Today", "Thu 2:00 PM", "16 open"], ["nordlys", "23 days ago", "None", "4 open"]].map(([k, l, m, t]) => `<button class="trow">${ava(k)}<span class="tx"><span>${esc(CO[k].n)}</span><span class="s">Last talked ${l}. Next meeting ${m}</span></span><span class="rmeta">${t}</span></button>`).join("")}</div></div>`;
 }
 
+/* ── Frame 11: simple first. Ada alone on Day 1 (imported from Google: no companies, labels or lists), then her studio on Day 90 ── */
+Object.assign(TLIC, { imp: "upload", added: "plus" });
+const D1 = {
+  anna: { n: "Anna Berg", i: "AB", hue: "violet", hint: "Neighbour", title: "Neighbour", phone: "+47 924 18 330" },
+  ben: { n: "Ben Okafor", i: "BO", hue: "teal", hint: "London", phone: "+44 7700 900 412", email: "ben.okafor@hey.com", city: "London", bday: "Mar 3, 1990" },
+  solberg: { n: "Dr. Solberg", i: "DS", hue: "gray", hint: "Dentist", title: "Dentist", phone: "+47 22 56 10 40" },
+  eirik: { n: "Eirik Dahl", i: "ED", hue: "teal", hint: "Halden", title: "Head of Brand", co: "Halden", phone: "+47 912 44 018", email: "eirik@halden.no", long: "Eirik Alexander Dahl-Sørensen" },
+  erik: { n: "Erik Quist", i: "EQ", hue: "blue", hint: "Oslo", phone: "+47 917 66 201", city: "Oslo" },
+  kasia: { n: "Kasia Lind", i: "KL", hue: "blue", hint: "Kraków", phone: "+48 601 220 118", email: "kasia.lind@gmail.com", city: "Kraków", bday: "Jan 9, 1994", long: "Katarzyna Lind-Wiśniewska" },
+  mama: { n: "Mama", i: "M", hue: "amber", hint: "Birthday Sat Dec 12", soon: true, phone: "+48 602 114 905", city: "Kraków", bday: "Dec 12, 1961", up: ["gift", "Turns 65", "Sat Dec 12, in 4 days"] },
+  mara: { n: "Mara Quist", i: "MQ", hue: "green", hint: "Birthday Mon Dec 14", soon: true, title: "Illustrator", phone: "+47 930 11 274", email: "mara@quist.studio", city: "Oslo", bday: "Dec 14, 1992", up: ["gift", "Turns 34", "Mon Dec 14, in 6 days"], long: "Mara Elisabeth Quist-Haugland" },
+  ola: { n: "Ola Brekke", i: "OB", hue: "amber", hint: "Oslo", phone: "+47 455 77 120", city: "Oslo" },
+  ruth: { n: "Ruth Tan", i: "RT", hue: "amber", hint: "Podcast host", title: "Podcast host", web: "ruthtan.fm" },
+  sam: { n: "Sam Carter", i: "SC", hue: "violet", hint: "Book club", title: "Book club", phone: "+47 988 02 117" },
+  tata: { n: "Tata", i: "T", hue: "blue", hint: "Kraków", phone: "+48 603 778 210", city: "Kraków", bday: "Jun 2, 1958" },
+  tove: { n: "Tove Lie", i: "TL", hue: "green", hint: "Climbing, Thursdays", phone: "+47 951 30 662" },
+};
+const L1 = {
+  mara: [["line", "Lunch on Sunday: she's moving the studio to Grünerløkka in January.", "You, a line", "Today", "ada"], ["imp", "Imported from Google Contacts", "With 63 others", "Today"]],
+  ben: [["task", "Send Ben the photos", "Your reminder, Thu", "Thu"], ["imp", "Imported from Google Contacts", "With 63 others", "Today"]],
+  eirik: [["line", "Met at the Halden pitch. He prefers calls to email.", "You, a line", "Mon", "ada"], ["added", "Added by you", "From his email signature", "Mon"]],
+};
+const d1n = (k) => (S.hard === "long" && D1[k].long ? D1[k].long : D1[k].n);
+function srow(k) {
+  const p = D1[k];
+  return `<button class="srow" data-id="${k}"${S.sel === k ? " data-selected" : ""}>${avaI(p.i, p.hue)}<span class="nm">${esc(d1n(k))}</span><span class="hint">${p.soon ? ic("gift", "xs") : ""}${esc(p.hint)}</span></button>`;
+}
+/* Coming up: shown only when something is near. rows = [who, icon, title, sub, kind]. */
+function comingUp(rows, o = {}) {
+  const who = (k) => (o.d1 ? avaI(D1[k].i, D1[k].hue) : ava(k));
+  const acts = (kind) => (kind === "task" ? `<button class="btn">Done</button><button class="btn">Snooze</button>` : `<button class="btn">Write</button><button class="btn">Snooze</button>`);
+  return `<div class="cup"><div class="grp-h">Coming up${o.total ? ` <span class="n num">${o.total}</span>` : ""}</div>${rows.map(([k, icn, t, s, kind]) => `<div role="button" tabindex="-1" class="nyrow" data-id="cu:${k}"${S.sel === "cu:" + k ? " data-selected" : ""}>${who(k)}<span class="tx"><span>${ic(icn, "xs")} ${esc(t)}</span><span class="s">${esc(s)}</span></span><span class="acts">${acts(kind)}</span></div>`).join("")}${o.total ? `<button class="seeall">See all ${o.total}${ic("arrowR", "xs")}</button>` : ""}</div>`;
+}
+function dayOne(c) {
+  const count = c.stage === "w3" ? 65 : 64;
+  const hard = listHard(c, "people"); if (hard) return chead("People", c.hard === "empty" ? "" : count) + hard;
+  if (c.stage === "new") return chead("People", "") + listHard({ hard: "empty" }, "people");
+  if (!S.sel) S.sel = c.stage === "w3" ? "eirik" : "mara";
+  const ks = Object.keys(D1).filter((k) => k !== "eirik" || c.stage === "w3").sort((a, b) => D1[a].n.localeCompare(D1[b].n));
+  const groups = {};
+  for (const k of ks) (groups[D1[k].n[0]] = groups[D1[k].n[0]] || []).push(k);
+  const cu = comingUp([["ben", "clock", "Send Ben the photos", "Your reminder, Thu", "task"], ["mama", "gift", "Mama's birthday", "Sat Dec 12, in 4 days. She turns 65", "bday"], ["mara", "gift", "Mara's birthday", "Mon Dec 14, in 6 days. She turns 34", "bday"]], { d1: true });
+  return chead("People", count) + `<div class="cbody">${cu}${Object.entries(groups).map(([L, g]) => `<div class="grp"><div class="grp-h">${L}</div>${g.map(srow).join("")}</div>`).join("")}</div>`;
+}
+function dayNinety(c) {
+  if (!S.sel) S.sel = "eirik";
+  const cu = comingUp([["ingrid", "task", "Follow up on the pitch", "Harbour Bank, 2 days late", "task"], ["eirik", "task", "Send logotype files", "Halden, due Fri", "task"], ["ola", "repeat", "Reach out to Ola", "Every 3 months, last talked Oct 5", "reach"], ["mara", "gift", "Mara's birthday", "Mon Dec 14, in 6 days", "bday"]], { total: 9 });
+  return peopleList(c, cu);
+}
+function simpleNav(c) {
+  if (c.hard === "loading") return leftNav(c, "people");
+  const st = c.stage, empty = c.hard === "empty" || st === "new";
+  const row = (icon, name, meta, o = {}) => `<button class="rrow${o.add ? " addrow" : ""}" ${o.sel ? 'data-selected aria-current="page"' : ""}>${ic(icon)}<span class="nm">${esc(name)}</span>${o.lock ? ` <span class="lk">${ic("lock", "xs")}</span>` : ""}${meta !== "" ? `<span class="meta num">${meta}</span>` : ""}</button>`;
+  let h;
+  if (st === "d90" && !empty) h = `<div class="sec">${row("contacts", "People", COUNTS.people, { sel: true })}${row("building", "Companies", COUNTS.companies)}</div><div class="sec"><div class="sec-h">Lists<span class="grow"></span><button class="btn icon secadd" aria-label="New list">${ic("plus", "xs")}</button></div>${row("board", "Sales", 6)}${row("board", "Podcast guests", 14)}${row("list", "Holiday cards", 41, { lock: true })}${row("list", "Newsletter friends", 63)}</div><div class="sec"><div class="sec-h">Views</div>${row("filter", "Leads with no next step", 3)}${row("filter", "Close friends", 9)}</div>`;
+  else h = `<div class="sec">${row("contacts", "People", empty ? "" : st === "w3" ? 65 : 64, { sel: true })}${st === "w3" && !empty ? row("building", "Companies", 1) : ""}${empty ? "" : row("plus", "New list", "", { add: true })}</div>`;
+  return `<aside class="panel lp" aria-label="Contacts" id="railp"><div class="rail">${h}</div><div class="sfoot"><button class="btn">${ic("upload", "xs")}Import</button>${st === "d90" ? `<button class="btn">${ic("trash", "xs")}Deleted</button>` : ""}</div></aside>`;
+}
+function simpleCard(k, o = {}) {
+  const p = D1[k];
+  const sub = p.title ? `<span>${esc(p.title)}${p.co ? ` at <button class="lnkc">${esc(p.co)}</button>` : ""}</span>` : "";
+  let h = `<div class="phead">${avaI(p.i, p.hue, "xl")}<div class="pname">${esc(d1n(k))}</div><div class="psub">${sub}</div></div>`;
+  h += `<div class="pacts"><button class="btn">${ic("mail", "xs")}Write ${kbd("W")}</button><button class="btn">${ic("pen", "xs")}Add a line ${kbd("L")}</button><button class="btn">${ic("clock", "xs")}Remind me ${kbd("N")}</button></div>`;
+  if (p.up) h += `<div class="card2"><div class="nstep">${ic(p.up[0], "xs")}<span class="grow">${esc(p.up[1])}</span><span class="t2 sm">${esc(p.up[2])}</span></div></div>`;
+  h += `<div class="props">${p.phone ? prop("Phone", esc(p.phone), "Mobile") : ""}${p.email ? prop("Email", esc(p.email)) : ""}${p.bday ? prop("Birthday", esc(p.bday)) : ""}${p.city ? prop("Lives in", esc(p.city)) : ""}${p.web ? prop("Website", esc(p.web)) : ""}${p.co ? prop("Works at", esc(p.co), "Halden has its own page now") : ""}</div>`;
+  h += `<div class="addwrap"><button class="btn addd" aria-haspopup="menu" aria-expanded="${!!o.menu}">${ic("plus", "xs")}Add details</button>${o.menu ? addMenu(k) : ""}</div>`;
+  const first = d1n(k).split(" ")[0];
+  h += `<div class="sect"><div class="sect-h">Lines</div><div class="cmpz">${ic("pen", "xs")}<span class="grow">Add a line about ${esc(first)}</span><button class="btn">Add ${kbd("↵")}</button></div>${timeline([["", L1[k] || [["imp", "Imported from Google Contacts", "With 63 others", "Today"]]]])}</div>`;
+  return h;
+}
+function addMenu(k) {
+  const it = (icn, t, s = "") => `<button class="ami" role="menuitem">${ic(icn, "xs")}<span class="grow">${esc(t)}</span>${s ? `<span class="s">${esc(s)}</span>` : ""}</button>`;
+  return `<div class="amenu" role="menu" aria-label="Add details"><div class="sec-h">About ${esc(d1n(k).split(" ")[0])}</div>${it("building", "Works at", "Their company gets a page")}${it("pin", "Address")}${it("globe", "Website or social")}${it("heart", "How you met")}${it("gift", "Another date", "Anniversary, name day")}<div class="sec-h">Staying close</div>${it("repeat", "Keep in touch", "A nudge after a while")}${it("users", "Linked people", "Partner, kids, who introduced you")}${it("note", "Next time", "Things to bring up")}<div class="msep2"></div>${it("plus", "Your own field", "Sizes, allergies, gift ideas")}</div>`;
+}
+function newListDlg() {
+  return `<div class="scrim"></div><div class="dlg sm" role="dialog" aria-label="New list"><div class="dlg-h">New list<span class="grow"></span><button class="btn icon" aria-label="Close">${ic("x")}</button></div><div class="fld" role="textbox" aria-label="Name">Clients<span class="caret" aria-hidden="true"></span></div><div class="chk"><span class="cb2 on"></span><span class="grow">Track stages, like a sales pipeline</span></div><div class="stgs">${["Lead", "Talking", "Proposal", "Won", "Lost"].map((n) => `<span class="lbl plain">${n}</span>`).join("")}<button class="btn icon" aria-label="Add a stage">${ic("plus", "xs")}</button></div><div class="note2 ind">Rename, reorder or add stages any time. The list shows as a board.</div><div class="chk"><span class="cb2"></span><span class="grow">Track value and close date <span class="t3 xs">An amount and a date on each entry</span></span></div><div class="note2">Without stages, a list is a group of people, like Holiday cards or Book club. Stages can be added later.</div><div class="actrow" style="padding:0"><button class="btn primary">Create list ${kbd("↵")}</button><span class="grow"></span><button class="btn">Cancel ${kbd("esc")}</button></div></div>`;
+}
+const FV = [
+  { t: "Everyone you know, in one place", d: "Phone numbers, birthdays and the things you want to remember. Moduo reminds you before a birthday." },
+  { t: "Lists that grow with you", d: "Make a list for anything: book club, holiday cards, clients. When you need it, give a list stages and it works like a sales pipeline." },
+];
+function firstVisit() {
+  const i = S.fv || 0, h = FV[i];
+  if (!h) return "";
+  const media = i === 0
+    ? `<div class="fvm"><div class="grp-h">Coming up</div><div class="nyrow">${avaI("MQ", "green")}<span class="tx"><span>${ic("gift", "xs")} Mara's birthday</span><span class="s">Mon Dec 14, in 6 days</span></span><span></span></div><div class="grp-h">M</div>${["mama", "mara"].map((k) => `<div class="srow">${avaI(D1[k].i, D1[k].hue)}<span class="nm">${esc(D1[k].n)}</span><span class="hint">${esc(D1[k].hint)}</span></div>`).join("")}</div>`
+    : `<div class="fvm fvb">${[["Lead", ["Fjordline"]], ["Talking", ["Harbour Bank", "Kiln Coffee"]], ["Won", ["Halden"]]].map(([n, cs]) => `<div class="bcol"><div class="bcol-h">${n} <span class="n num">${cs.length}</span></div>${cs.map((x) => `<div class="bcard"><span class="bt">${x}</span></div>`).join("")}</div>`).join("")}</div>`;
+  return `<div class="scrim"></div><div class="fv" role="dialog" aria-label="${esc(h.t)}"><div class="fv-media">${media}</div><div class="fv-body"><div class="fv-text"><div class="fv-t">${esc(h.t)}</div><div class="fv-d">${esc(h.d)}</div></div><div class="fv-row"><span class="dots" aria-label="Highlight ${i + 1} of 2">${FV.map((_, x) => `<i class="${x === i ? "on" : ""}"></i>`).join("")}</span><span class="grow"></span><button class="btn outline" data-fv="2">Skip</button><button class="btn primary" data-fv="${i === 0 ? 1 : 2}">${i === 0 ? "Next" : "Done"}</button></div></div></div>`;
+}
+/* The Add details menu floats under its button, or beside the right panel when there's no room below (it never covers the card). */
+function afterRender() {
+  const m = document.querySelector(".amenu"), b = document.querySelector(".addd"), app = document.getElementById("app"), rpn = document.getElementById("rpanel");
+  if (!m || !b || !app) return;
+  const r = b.getBoundingClientRect(), a = app.getBoundingClientRect(), h = m.offsetHeight, w = m.offsetWidth;
+  const room = a.bottom - 48;
+  if (r.bottom + 4 + h <= room) { m.style.top = `${r.bottom + 4}px`; m.style.left = `${Math.min(r.left, a.right - w - 8)}px`; return; }
+  const p = rpn ? rpn.getBoundingClientRect() : r;
+  m.style.top = `${Math.max(a.top + 8, Math.min(r.top - 8, room - h))}px`;
+  m.style.left = `${p.left - w - 8}px`;
+}
+document.addEventListener("click", (ev) => { const t = ev.target.closest("[data-fv]"); if (!t) return; ev.stopPropagation(); S.fv = +t.dataset.fv; render(); }, true);
+
 /* ── Dispatch ── */
 function renderLeft(c) {
   const f = S.f, v = S.v;
@@ -268,6 +376,7 @@ function renderLeft(c) {
     if (v === "b") return `<aside class="panel lp" aria-label="Calendars"><div class="rail"><div class="sec"><div class="sec-h">Calendars</div>${[["Ada Lind", "blue"], ["Clients (Google)", "teal"], ["Birthdays from Contacts", "green"]].map(([n, h]) => `<button class="rrow"><span class="dot" data-label="${h}"></span><span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
     return `<aside class="panel lp" aria-label="Home"><div class="rail"><div class="sec">${["Today", "This week"].map((n, x) => `<button class="rrow" ${x === 0 ? "data-selected" : ""}>${ic("home")}<span class="nm">${n}</span></button>`).join("")}</div></div></aside>`;
   }
+  if (f === 11) return simpleNav(c);
   if (f === 1 && v === "c") return oldLeft();
   const cur = f === 1 ? "people" : f === 2 ? "people" : f === 3 ? "companies" : f === 4 ? (v === "d" ? "holiday" : "sales") : f === 5 ? "needs" : f === 6 ? "people" : f === 7 ? (v === "b" ? "needs" : "people") : f === 8 ? (v === "c" ? "needs" : "people") : "people";
   return leftNav(c, cur);
@@ -290,6 +399,7 @@ function renderCentre(c) {
     case 8: if (v === "c") return dupes(); return peopleList(c);
     case 9: if (v === "a") return personPage("eirik", { tl: TL_TOM }); return personPage("eirik", { hard: c.hard });
     case 10: if (v === "a") return mailReader(); if (v === "b") return calEvent(); return homeWidgets();
+    case 11: if (v === "e") return dayNinety(c); return dayOne(c);
   }
   return "";
 }
@@ -305,6 +415,13 @@ function renderRight(c) {
   if (f === 8) return rp("Details", personDetails("eirik", { head: true }), { open: true });
   if (f === 9) { if (v === "a") return rp("Details", personDetails("eirik", {}).replace("You: Today. Team: today, Tom (a call)", "You: today, a call. Team: today, Ada")); return rp("Details", personDetails("eirik", {})); }
   if (f === 10) { if (v === "a") return rp("Contact", mailPersonView("eirik"), { views: ["Contact", "Today", "Task", "Details", "Note"] }); if (v === "b") return rp("Prep", calPrep(), { views: ["Details", "Prep", "Notes"] }); return ""; }
+  if (f === 11) {
+    if (c.stage === "new" || c.hard === "empty" || c.hard === "error") return "";
+    const k = (S.sel || "").replace("cu:", "");
+    if (v === "e") { const p = PPL[k] ? k : "eirik"; return rp("Details", personDetails(p, { head: true, recent: p === "eirik" }), { open: true }); }
+    const p = D1[k] ? k : v === "d" ? "eirik" : "mara";
+    return rp("Details", simpleCard(p, { menu: v === "c" }), { open: true, views: ["Details", "Notes"] });
+  }
   return "";
 }
 function renderOverlays(c) {
@@ -316,6 +433,9 @@ function renderOverlays(c) {
   if (S.f === 8 && S.v === "b") h += mergeDlg();
   if (S.f === 9 && S.v === "b") h += shareAnch();
   if (S.f === 9 && S.v === "c") h += settingsDlg();
+  const calm = c.hard !== "loading" && c.hard !== "error";
+  if (S.f === 11 && S.v === "a" && calm) h += firstVisit();
+  if (S.f === 11 && S.v === "d" && calm && c.hard !== "empty") h += newListDlg();
   if (S.keys) h += `<div class="keys" role="dialog" aria-label="Keyboard shortcuts"><div style="display:flex;align-items:center"><b>Contacts keys</b><span class="grow"></span><button class="btn icon" aria-label="Close" id="keysclose">${ic("x")}</button></div><div class="kg">${[["Next or previous", "J K"], ["Open in the panel", "↵"], ["Open the full page", "⌘↵"], ["Write (Mail's composer)", "W"], ["Add a line", "L"], ["Next step", "N"], ["Add to a list", "⇧L"], ["Select", "X"], ["Merge the selected", "⇧⌘M"], ["Review Needs you", "R"], ["Panel views", "⌥1 to ⌥5"], ["New contact", "⌘N"], ["Quick capture", "⇧⌘K"], ["Search", "⌘K"], ["Undo", "⌘Z"], ["This sheet", "?"]].map(([n, k]) => `<div class="kr"><span>${n}</span><span class="kbd">${k}</span></div>`).join("")}</div></div>`;
   return h;
 }

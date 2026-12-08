@@ -73,6 +73,7 @@ function render() {
   const rows = [...document.querySelectorAll("#centre [data-id]")];
   const keep = rows.find((n) => n.dataset.id === S.sel) || rows[0];
   rows.forEach((n) => n.setAttribute("tabindex", n === keep ? "0" : "-1"));
+  if (typeof afterRender === "function") afterRender();
   strip();
 }
 
@@ -217,11 +218,11 @@ document.addEventListener("change", (ev) => { const id = ev.target.dataset && ev
 })();
 
 /* ── Interaction ──────────────────────────────────────────────────── */
-function go(f, v) { CS.open = null; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
+function go(f, v) { CS.open = null; S.fv = 0; S.f = f; S.v = v || Object.keys(FR[f].v)[0]; S.sel = null; S.dd = false; render(); }
 document.addEventListener("click", (ev) => {
   const t = ev.target.closest("button, [role=button][data-id]"); if (!t) { if (S.dd) { S.dd = false; render(); } return; }
   if (t.dataset.f) return go(+t.dataset.f);
-  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; return render(); }
+  if (t.dataset.v) { S.v = t.dataset.v; S.sel = null; S.fv = 0; return render(); }
   if (t.dataset.h !== undefined) { S.hard = t.dataset.h; S.sel = null; return render(); }
   if (t.dataset.t) { S.theme = t.dataset.t; return render(); }
   if (t.dataset.d) { S.dens = t.dataset.d; return render(); }
@@ -236,6 +237,7 @@ document.addEventListener("keydown", (ev) => {
   const k = ev.key;
   if (/^[1-9]$/.test(k)) { if (FR[+k]) go(+k); ev.preventDefault(); return; }
   if (k === "0" && FR[10]) { go(10); ev.preventDefault(); return; }
+  if ((k === "d" || k === "D") && FR[11]) { go(11); ev.preventDefault(); return; }
   if (k === "?") { S.keys = !S.keys; render(); return; }
   if (k === "v" || k === "V") { const ks = Object.keys(FR[S.f].v); S.v = ks[(ks.indexOf(S.v) + 1) % ks.length]; S.sel = null; render(); return; }
   if (k === "j" || k === "k" || k === "ArrowDown" || k === "ArrowUp") {

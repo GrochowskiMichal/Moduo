@@ -1,14 +1,14 @@
 /* ── Contacts v4, round 1 calls. One source: the prototype's calls panel and REPLAN §8 are both built from this file. ──
    Each call stands alone. "why" names the evidence type: user voice, vendor docs, code audit, internal seam, or judgment. */
 const GROUPS = [
-  { id: "shape", n: "The shape (read first)", sub: "Three calls that set everything else. They have no frame of their own; frames 1, 2 and 4 show their consequences.", calls: [
+  { id: "shape", n: "The shape (read first)", sub: "Three calls that set everything else. They have no frame of their own; frames 1, 2 and 4 show their consequences, and frame 11 shows how the depth appears.", calls: [
     { id: "K1", star: true, t: "How deep Contacts goes for alpha", cut: "Alpha", parts: [{ k: "q", q: "What is Contacts at alpha?",
       opts: [
         { k: "a", l: "Folk-lite: an address book that fills itself from the rest of Moduo (the June 2026 ceiling)" },
         { k: "b", l: "A light CRM for teams of 2 to 5, plus a personal address book with memory: people and companies, pipelines, next steps, keep in touch, merge, import, sharing. No sequences, forecasting, scoring, enrichment, custom objects, automations or invoices" },
         { k: "c", l: "A full sales CRM: add email sequences, forecasting, lead scoring and automations" },
       ], rec: "b",
-      why: "Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set." }] },
+      why: "Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set. How the depth shows is K67: everyone starts with an address book (frame 11)." }] },
     { id: "K2", star: true, t: "What a person is to you: relationship labels instead of status", cut: "Alpha", parts: [{ k: "q", q: "How does a contact say who they are to you?",
       opts: [
         { k: "a", l: "Keep the status field (Lead, Active, Dormant, Archived), renamable in Settings", see: "1c" },
@@ -25,10 +25,28 @@ const GROUPS = [
       why: "Evidence: user voice. Two is the line people draw themselves (“personal ones, customers, clients”, S16). A “Network” circle blurs the privacy line, which is the biggest trust risk for personal users." }] },
   ] },
 
+  { id: "g11", f: 11, sub: "Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears. Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more.", calls: [
+    { id: "K67", star: true, t: "How the deeper parts appear", cut: "Alpha", parts: [{ k: "q", q: "How does someone who keeps friends and birthdays never meet the CRM, while a studio still gets all of it?",
+      opts: [
+        { k: "a", l: "As you use them. Contacts starts with People only. Companies appear when someone has a workplace, Lists when you make one, a board when a list gets stages, Coming up when something is near, sharing when a teammate joins, saved views when you save one. Each stays once it's there. Words like stage, pipeline and lead appear only with use", see: "11b" },
+        { k: "b", l: "A switch: Settings, Contacts, “Use Contacts for clients” turns the CRM parts on for the whole workspace" },
+        { k: "c", l: "A question on the first visit (“What will you use Contacts for?”) sets which parts show; changeable in Settings" },
+        { k: "d", l: "Everything shows from the start, as the rest of round 1 draws it", see: "1a" },
+      ], rec: "a",
+      why: "Evidence: your 12-08 morning note (“clean and simple until someone actually needs all of the more advanced stuff”), user voice (“too complex” is the loudest complaint, 13 sources; folk's reviews praise that it doesn't overwhelm), the product brief (progressive disclosure against empty configurable surfaces), judgment. A switch hides parts people never find and splits users into two products; a first-visit question goes stale when a friend becomes a client (6c). K7 already settled this for the left panel; K67 makes it the rule for the whole module. Consequences: K4's left panel starts with People only, K6 c (rows before columns), K26 d (Coming up above People), K20 a is how a pipeline appears, K68 (the welcome)." }] },
+    { id: "K68", t: "Contacts' first visit", cut: "Alpha", parts: [{ k: "q", q: "What does the one-time welcome say?",
+      opts: [
+        { k: "a", l: "Two highlights in the welcome frame every module uses: what Contacts is for (people, birthdays, things to remember), and that any list can grow stages when you need them", see: "11a" },
+        { k: "b", l: "One highlight: what Contacts is for. People find stages by using lists" },
+        { k: "c", l: "No welcome for Contacts" },
+      ], rec: "a",
+      why: "Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it." }] },
+  ] },
+
   { id: "g1", f: 1, sub: "The directory. Navigation moves to the left panel; the list moves to the centre.", calls: [
     { id: "K4", star: true, t: "Where the list and the record live", cut: "Alpha", parts: [{ k: "q", q: "How do the three panels split?",
       opts: [
-        { k: "a", l: "Left: navigation (Needs you, People, Companies, pipelines, lists, saved views). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },
+        { k: "a", l: "Left: navigation (People first; Companies, lists and saved views once you have them, K67; Needs you only with K26 a). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern)", see: "1a" },
         { k: "b", l: "Same panels, but a click opens the full page; no right-panel peek", see: "1b" },
         { k: "c", l: "Today: the left panel is the list, the centre is the record", see: "1c" },
       ], rec: "a",
@@ -44,15 +62,16 @@ const GROUPS = [
       opts: [
         { k: "a", l: "Name, labels, company, last talked, next step. Everything else from Display", see: "1a" },
         { k: "b", l: "Address-book columns: name, company, email, phone" },
-      ], rec: "a",
-      why: "Evidence: user voice. “Every open contact gets a next step and a date” (S7); “who haven't I talked to lately” is the most-asked personal question." }] },
+        { k: "c", l: "A's columns only once the list has something to put in them. Before that, a row is a face, a name and one quiet line (a birthday that's near, a role or a city), A to Z under letters", see: "11b" },
+      ], rec: "c",
+      why: "Evidence: user voice. “Every open contact gets a next step and a date” (S7); “who haven't I talked to lately” is the most-asked personal question. Changed on 12-08 after your simple-first note (K67): an empty Next step column beside 64 friends reads as homework, and Apple Contacts' list shows only names. A studio gets a's table (11e) because by then every column has something in it." }] },
     { id: "K7", t: "Sections appear when you use them", cut: "Alpha", parts: [{ k: "q", q: "How does Contacts suit both an agency and a person keeping track of friends?",
       opts: [
-        { k: "a", l: "Companies, pipelines and lists show in the left panel once you have one; a personal user sees Needs you, People and Lists. Customize sidebar can still hide or pin anything", see: "6b" },
+        { k: "a", l: "Companies, lists and saved views show in the left panel once you have one; on Day 1 it's People and a quiet New list. Customize sidebar can still hide or pin anything", see: "11b" },
         { k: "b", l: "Mike's presets, picked per workspace at setup: Personal, Network, Business" },
         { k: "c", l: "Everything always shown" },
       ], rec: "a",
-      why: "Evidence: user voice, code audit. A preset per workspace can't serve an agency member's own friends in the same workspace. “Resist adding extra fields and automations until you actually miss them” (S7). Reverses Mike's v4 lenses." }] },
+      why: "Evidence: user voice, code audit. A preset per workspace can't serve an agency member's own friends in the same workspace. “Resist adding extra fields and automations until you actually miss them” (S7). Reverses Mike's v4 lenses. K67 extends the rule from the left panel to the whole module (frame 11)." }] },
     { id: "K59", t: "How “last talked” reads", cut: "Alpha", parts: [{ k: "q", q: "Do rows say how warm a relationship is?",
       opts: [
         { k: "a", l: "A plain date in the app's date grammar (“3 weeks ago”, “Nov 12”). No warmth words", see: "1a" },
@@ -159,7 +178,7 @@ const GROUPS = [
         { k: "c", l: "No pipeline record: a stage on the company plus a pitch project in Tasks that becomes the delivery project", see: "4c" },
         { k: "d", l: "No pipeline at alpha; connect an outside CRM" },
       ], rec: "a",
-      why: "Evidence: vendor docs, internal seams, judgment; the lanes disagree. Client tools for agencies skip deals (Plutio, Teamwork, Basecamp; Moxie: “You do not need an opportunity… for every engagement”), which points to c. Every light CRM has a stage board, and Attio and folk keep the stage on list membership, which points to a. Cases: two Halden opportunities: a, b and c all work. 50 cold leads without 50 projects: a and b work, c doesn't. Personal user never sees it: all work. No second kind of project: a and b work, c doesn't. No drift into a database: b and c are safe; a is safe only if lists keep a fixed set of fields. a also covers podcast guests, fundraising, hiring and Mail recipients with one word. Its weak spot: the word “deal” never appears. Agency evidence is thin (4 sources)." }] },
+      why: "Evidence: vendor docs, internal seams, judgment; the lanes disagree. Client tools for agencies skip deals (Plutio, Teamwork, Basecamp; Moxie: “You do not need an opportunity… for every engagement”), which points to c. Every light CRM has a stage board, and Attio and folk keep the stage on list membership, which points to a. Cases: two Halden opportunities: a, b and c all work. 50 cold leads without 50 projects: a and b work, c doesn't. Personal user never sees it: all work. No second kind of project: a and b work, c doesn't. No drift into a database: b and c are safe; a is safe only if lists keep a fixed set of fields. a also covers podcast guests, fundraising, hiring and Mail recipients with one word. Its weak spot: the word “deal” never appears. Agency evidence is thin (4 sources). With K67 a, this is also how a pipeline appears: a list that grew stages, so nobody meets one they didn't make." }] },
     { id: "K21", star: true, t: "The word for a named set of people", cut: "Alpha", parts: [{ k: "q", q: "What do we call it?",
       opts: [
         { k: "a", l: "Lists", see: "4d" },
@@ -195,14 +214,15 @@ const GROUPS = [
       why: "Evidence: your design rules (no red as decoration); Needs you already carries the nudge." }] },
   ] },
 
-  { id: "g5", f: 5, sub: "Needs you: the module's front page, and the same list Home's People to reach shows.", calls: [
-    { id: "K26", star: true, t: "Needs you is where Contacts opens", cut: "Alpha", parts: [{ k: "q", q: "What do you see when you open Contacts?",
+  { id: "g5", f: 5, sub: "Needs you: the full list of what's due. K26 a makes it the front page; K26 d puts its top items above People as Coming up. Home's People to reach shows the same list.", calls: [
+    { id: "K26", star: true, t: "Where Contacts opens", cut: "Alpha", parts: [{ k: "q", q: "What do you see when you open Contacts?",
       opts: [
         { k: "a", l: "Needs you: next steps due, reach out, quiet clients, dates this week, to review (new people, duplicates, suggested labels). Empty sections hide; the same list feeds Home's People to reach", see: "5a" },
         { k: "b", l: "People; Needs you is one item in the left panel" },
         { k: "c", l: "No Needs you in the module; Home only (today)" },
-      ], rec: "a",
-      why: "Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach." }] },
+        { k: "d", l: "People, with Coming up on top: what's due soon (reminders and next steps, reach-outs, birthdays a week ahead as K31 says), shown only when there's something. See all opens the full list (frame 5, called Coming up too). After the first visit, Contacts reopens where you left off", see: "11b" },
+      ], rec: "d",
+      why: "Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version." }] },
     { id: "K27", t: "Review one card at a time", cut: "Alpha", parts: [{ k: "q", q: "Is there a way to go through Needs you quickly?",
       opts: [
         { k: "a", l: "Review in the bottom bar: one person at a time with keyed actions (Write, Add a line, Snooze, Stop tracking, Next)", see: "5b" },

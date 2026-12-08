@@ -1,8 +1,9 @@
 # Contacts v4: the rebuild plan
 
 > **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
-> - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
-> - **66 calls, K1 to K66**, 25 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
+> - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 11 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
+> - **68 calls, K1 to K68**, 26 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
+> - **Your morning note (2026-12-08), before answering:** Contacts, like all of Moduo, must feel "clean, simple and easy to use for first visitors", "clean and simple until someone actually needs all of the more advanced stuff"; someone who keeps contacts and birthdays shouldn't meet pipelines and views. Answered with **frame 11, Simple first** (the same screen on Day 1, in Week 3 and on Day 90; the prototype now opens on it), **§4.0**, new calls **K67★** (how the deeper parts appear) and **K68** (Contacts' welcome), and changed recommendations: **K6 c** (rows before columns), **K26 d** (open on People with Coming up on top), plus wording in K1, K4, K7 and K20. Frames 1 to 10 still draw everything at once.
 > - **Research** is in `research/` (9 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit, and the journeys and gaps audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
 > - Your ask (2026-12-08): revamp Contacts into something closer to a real CRM built on Moduo's modules, serving client work and personal contacts, informed by competitors (Macro first), user research and a gap analysis including visual coherence. "I want this pass to be the last one before we release an alpha version."
@@ -21,7 +22,7 @@
 | §5 | What only Moduo can do |
 | §6 | Technical decisions the agent takes (never asked), and agent's choices you can overturn |
 | §7 | For Mike, and the seams with other modules |
-| §8 | The calls (K1 to K66), the coverage tables, and the edge cases (§8.3) |
+| §8 | The calls (K1 to K68), the coverage tables, and the edge cases (§8.3) |
 | §9 | What happens next |
 
 **Who decides:** you decide product (features, UX, UI, copy, keys, feel). Mike owns systems. Choices the agent made are marked "agent's choice" and stay revisitable.
@@ -137,7 +138,30 @@ Sources: `research/voice-forums.md` (27 HN threads, 11 Product Hunt sources, 10 
 
 ## 4. The proposed shape of Contacts v4
 
-**In one sentence:** an address book that fills itself from your mail, meetings, tasks, notes and chats; knows when you last talked; tells you who needs you; runs a light pipeline when you need one; and keeps friends private.
+**In one sentence:** an address book that fills itself from your mail, meetings, tasks, notes and chats; knows when you last talked; tells you who needs you; runs a light pipeline when you need one; and keeps friends private. It starts as a plain address book, and each CRM part appears the first time it's used (K67).
+
+### 4.0 Simple first (added 2026-12-08, frame 11)
+
+One Contacts, no modes. Day 1 is a clean address book; the CRM parts appear on the thing you used them on, and stay. Three rules:
+
+1. **Show what's filled, offer what isn't.** Empty fields and sections stay hidden; Add details offers the rest (11c).
+2. **A part appears when it has something in it,** and stays once you've used it.
+3. **CRM words come with use.** Stage, pipeline, lead and client appear only after someone makes a list with stages or types those words.
+
+| You do this | This appears |
+| --- | --- |
+| Open Contacts the first time | The welcome frame: what Contacts is for, and that any list can grow stages (K68, 11a) |
+| Import or add people | People: a face, a name and one quiet line; A to Z under letters (K6 c, 11b) |
+| Something is near (a reminder, a next step, a reach-out, a birthday a week ahead) | Coming up above the list (K26 d) |
+| Type where someone works | The company gets a page; Companies joins the left panel (11d) |
+| Make a list | Lists joins the left panel; New list offers stages (11d) |
+| Give a list stages | The list shows as a board; each person on it shows their stage (K20 a) |
+| Turn on keep in touch for someone | Their reach-outs join Coming up (K30) |
+| A teammate joins | Sharing, the locks and Only you (K65) |
+| Save a view | Views in the left panel (K7) |
+| Rows have companies, labels, talks or next steps | The list's columns (K6 c, 11e) |
+
+The doors to the deeper parts are always there but quiet: a New list row in the left panel, Add to list and Add details on a person, and the top bar's search. Rejected: a CRM switch in Settings (people miss it, and a friend who becomes a client breaks it), a question on the first visit (it goes stale), a separate Clients module (one person in two places, and a new route).
 
 ### 4.1 The things
 
@@ -153,7 +177,7 @@ Sources: `research/voice-forums.md` (27 HN threads, 11 Product Hunt sources, 10 
 
 ### 4.2 The layout (3×3)
 
-- **Left:** navigation. Needs you, People, Companies, then pipelines and lists, then saved views. SidebarFooter with Import and Deleted. Sections appear when used (K7).
+- **Left:** navigation that grows. People first; Companies, lists (with or without stages) and saved views once you have them (K7, K67); Needs you only with K26 a. SidebarFooter with Import, and Deleted once something is deleted.
 - **Centre:** the list (kit Rows, density-aware, Display menu) or a board for a list with stages; or a person's or company's full page.
 - **Right:** the Person view (Details, Prep, Company, Linked, Notes) switched from the title dropdown, with the "← item" stack. The same Person view appears in Mail, Calendar, Chat and Tasks (K49).
 - **Bottom bar:** panel toggles at the ends; selection mode for bulk actions; Review mode (K27).
@@ -161,7 +185,7 @@ Sources: `research/voice-forums.md` (27 HN threads, 11 Product Hunt sources, 10 
 
 ### 4.3 Six people, one week each
 
-1. **Ada (agency owner)** opens Contacts on Needs you: Fjordline's proposal has no next step, Halden went quiet 23 days ago. She writes to Eirik from his page (Moduo's composer), adds a line "Sent quote v2", sets a next step for Friday. The thread links itself.
+1. **Ada (agency owner)** opens Contacts on People with Coming up on top (K26 d): Fjordline's proposal has no next step, Halden went quiet 23 days ago. She writes to Eirik from his page (Moduo's composer), adds a line "Sent quote v2", sets a next step for Friday. The thread links itself.
 2. **Tom (teammate)** opens Eirik from a task: he sees that Ada wrote on Dec 3 (subject only), the open work, and Next time: "ask about the Bergen office". He adds a line after his call.
 3. **A freelancer** runs a "Leads" list with four stages and a "Past clients" list with a rhythm of every 3 months.
 4. **A founder** pastes 60 leads from a CSV into a Sales list; merge preview catches 4 duplicates; Review mode walks the 12 with no next step.
@@ -268,7 +292,7 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 
 | Element | Call | Recommendation in short |
 | --- | --- | --- |
-| Lenses per workspace (Personal, Network, Business presets) | K7 | Reverse: sections appear when used |
+| Lenses per workspace (Personal, Network, Business presets) | K7, K67 | Reverse: sections appear when used |
 | Relationship as the classifier, circles | K2, K3 | Keep, with two circles not three |
 | Manual status removed | K2 | Keep |
 | Warmth (Recent, Quiet, Silent) | K59, K9 | Adjust: a plain date, with an honest definition |
@@ -371,11 +395,11 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 
 ### 8.2 The calls, by frame
 
-_66 calls, 25 marked ★ (load-bearing). Generated from `prototypes/src/calls.js`; answers are recorded below each call in your words._
+_68 calls, 26 marked ★ (load-bearing). Generated from `prototypes/src/calls.js`; answers are recorded below each call in your words._
 
 #### The shape (read first)
 
-_Three calls that set everything else. They have no frame of their own; frames 1, 2 and 4 show their consequences._
+_Three calls that set everything else. They have no frame of their own; frames 1, 2 and 4 show their consequences, and frame 11 shows how the depth appears._
 
 ##### ★ K1. How deep Contacts goes for alpha (Alpha)
 
@@ -385,7 +409,7 @@ What is Contacts at alpha?
 - **b** A light CRM for teams of 2 to 5, plus a personal address book with memory: people and companies, pipelines, next steps, keep in touch, merge, import, sharing. No sequences, forecasting, scoring, enrichment, custom objects, automations or invoices **(recommended)**
 - **c** A full sales CRM: add email sequences, forecasting, lead scoring and automations
 
-Why: Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set.
+Why: Evidence: your 12-08 ask, Tasks call 50 (the pipeline belongs to this re-plan), vendor docs, user voice. Every light CRM now has people, companies, a stage board, auto-captured mail and meetings, tasks on records, merge and an MCP server (crm-light §2). “Too complex” is the loudest complaint in the user voice (13 sources), so stop before sequences and forecasting. Raises the June ceiling you set. How the depth shows is K67: everyone starts with an address book (frame 11).
 
 **Answer:** _waiting_
 
@@ -413,6 +437,35 @@ Why: Evidence: user voice. Two is the line people draw themselves (“personal o
 
 **Answer:** _waiting_
 
+#### Frame 11: Simple first
+
+_Simple first: the same screen on Day 1 and on Day 90. Frames 1 to 10 still draw everything at once (and K26 a's Needs you in the left panel); this frame draws the recommended way it appears. Contacts starts as an address book, and each deeper part appears the first time it's used. Added on 12-08 after your note that Contacts must stay clean and simple until someone needs more._
+
+##### ★ K67. How the deeper parts appear (Alpha)
+
+How does someone who keeps friends and birthdays never meet the CRM, while a studio still gets all of it?
+
+- **a** As you use them. Contacts starts with People only. Companies appear when someone has a workplace, Lists when you make one, a board when a list gets stages, Coming up when something is near, sharing when a teammate joins, saved views when you save one. Each stays once it's there. Words like stage, pipeline and lead appear only with use **(recommended)** (frame 11B)
+- **b** A switch: Settings, Contacts, “Use Contacts for clients” turns the CRM parts on for the whole workspace
+- **c** A question on the first visit (“What will you use Contacts for?”) sets which parts show; changeable in Settings
+- **d** Everything shows from the start, as the rest of round 1 draws it (frame 1A)
+
+Why: Evidence: your 12-08 morning note (“clean and simple until someone actually needs all of the more advanced stuff”), user voice (“too complex” is the loudest complaint, 13 sources; folk's reviews praise that it doesn't overwhelm), the product brief (progressive disclosure against empty configurable surfaces), judgment. A switch hides parts people never find and splits users into two products; a first-visit question goes stale when a friend becomes a client (6c). K7 already settled this for the left panel; K67 makes it the rule for the whole module. Consequences: K4's left panel starts with People only, K6 c (rows before columns), K26 d (Coming up above People), K20 a is how a pipeline appears, K68 (the welcome).
+
+**Answer:** _waiting_
+
+##### K68. Contacts' first visit (Alpha)
+
+What does the one-time welcome say?
+
+- **a** Two highlights in the welcome frame every module uses: what Contacts is for (people, birthdays, things to remember), and that any list can grow stages when you need them **(recommended)** (frame 11A)
+- **b** One highlight: what Contacts is for. People find stages by using lists
+- **c** No welcome for Contacts
+
+Why: Evidence: the first-visit pattern (one frame per module, at most three highlights, once per person), judgment: the second highlight is the one place a personal user learns the CRM exists without having to meet it.
+
+**Answer:** _waiting_
+
 #### Frame 1: People
 
 _The directory. Navigation moves to the left panel; the list moves to the centre._
@@ -421,7 +474,7 @@ _The directory. Navigation moves to the left panel; the list moves to the centre
 
 How do the three panels split?
 
-- **a** Left: navigation (Needs you, People, Companies, pipelines, lists, saved views). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern) **(recommended)** (frame 1A)
+- **a** Left: navigation (People first; Companies, lists and saved views once you have them, K67; Needs you only with K26 a). Centre: the list. A click opens the person in the right panel; ⌘↩ or a double click opens the full page (Tasks' pattern) **(recommended)** (frame 1A)
 - **b** Same panels, but a click opens the full page; no right-panel peek (frame 1B)
 - **c** Today: the left panel is the list, the centre is the record (frame 1C)
 
@@ -445,10 +498,11 @@ Why: Evidence: vendor docs, judgment. Companies need their own columns (people, 
 
 What does a person row show by default?
 
-- **a** Name, labels, company, last talked, next step. Everything else from Display **(recommended)** (frame 1A)
+- **a** Name, labels, company, last talked, next step. Everything else from Display (frame 1A)
 - **b** Address-book columns: name, company, email, phone
+- **c** A's columns only once the list has something to put in them. Before that, a row is a face, a name and one quiet line (a birthday that's near, a role or a city), A to Z under letters **(recommended)** (frame 11B)
 
-Why: Evidence: user voice. “Every open contact gets a next step and a date” (S7); “who haven't I talked to lately” is the most-asked personal question.
+Why: Evidence: user voice. “Every open contact gets a next step and a date” (S7); “who haven't I talked to lately” is the most-asked personal question. Changed on 12-08 after your simple-first note (K67): an empty Next step column beside 64 friends reads as homework, and Apple Contacts' list shows only names. A studio gets a's table (11e) because by then every column has something in it.
 
 **Answer:** _waiting_
 
@@ -456,11 +510,11 @@ Why: Evidence: user voice. “Every open contact gets a next step and a date” 
 
 How does Contacts suit both an agency and a person keeping track of friends?
 
-- **a** Companies, pipelines and lists show in the left panel once you have one; a personal user sees Needs you, People and Lists. Customize sidebar can still hide or pin anything **(recommended)** (frame 6B)
+- **a** Companies, lists and saved views show in the left panel once you have one; on Day 1 it's People and a quiet New list. Customize sidebar can still hide or pin anything **(recommended)** (frame 11B)
 - **b** Mike's presets, picked per workspace at setup: Personal, Network, Business
 - **c** Everything always shown
 
-Why: Evidence: user voice, code audit. A preset per workspace can't serve an agency member's own friends in the same workspace. “Resist adding extra fields and automations until you actually miss them” (S7). Reverses Mike's v4 lenses.
+Why: Evidence: user voice, code audit. A preset per workspace can't serve an agency member's own friends in the same workspace. “Resist adding extra fields and automations until you actually miss them” (S7). Reverses Mike's v4 lenses. K67 extends the rule from the left panel to the whole module (frame 11).
 
 **Answer:** _waiting_
 
@@ -645,7 +699,7 @@ Which shape?
 - **c** No pipeline record: a stage on the company plus a pitch project in Tasks that becomes the delivery project (frame 4C)
 - **d** No pipeline at alpha; connect an outside CRM
 
-Why: Evidence: vendor docs, internal seams, judgment; the lanes disagree. Client tools for agencies skip deals (Plutio, Teamwork, Basecamp; Moxie: “You do not need an opportunity… for every engagement”), which points to c. Every light CRM has a stage board, and Attio and folk keep the stage on list membership, which points to a. Cases: two Halden opportunities: a, b and c all work. 50 cold leads without 50 projects: a and b work, c doesn't. Personal user never sees it: all work. No second kind of project: a and b work, c doesn't. No drift into a database: b and c are safe; a is safe only if lists keep a fixed set of fields. a also covers podcast guests, fundraising, hiring and Mail recipients with one word. Its weak spot: the word “deal” never appears. Agency evidence is thin (4 sources).
+Why: Evidence: vendor docs, internal seams, judgment; the lanes disagree. Client tools for agencies skip deals (Plutio, Teamwork, Basecamp; Moxie: “You do not need an opportunity… for every engagement”), which points to c. Every light CRM has a stage board, and Attio and folk keep the stage on list membership, which points to a. Cases: two Halden opportunities: a, b and c all work. 50 cold leads without 50 projects: a and b work, c doesn't. Personal user never sees it: all work. No second kind of project: a and b work, c doesn't. No drift into a database: b and c are safe; a is safe only if lists keep a fixed set of fields. a also covers podcast guests, fundraising, hiring and Mail recipients with one word. Its weak spot: the word “deal” never appears. Agency evidence is thin (4 sources). With K67 a, this is also how a pipeline appears: a list that grew stages, so nobody meets one they didn't make.
 
 **Answer:** _waiting_
 
@@ -709,17 +763,18 @@ Why: Evidence: your design rules (no red as decoration); Needs you already carri
 
 #### Frame 5: Needs you
 
-_Needs you: the module's front page, and the same list Home's People to reach shows._
+_Needs you: the full list of what's due. K26 a makes it the front page; K26 d puts its top items above People as Coming up. Home's People to reach shows the same list._
 
-##### ★ K26. Needs you is where Contacts opens (Alpha)
+##### ★ K26. Where Contacts opens (Alpha)
 
 What do you see when you open Contacts?
 
-- **a** Needs you: next steps due, reach out, quiet clients, dates this week, to review (new people, duplicates, suggested labels). Empty sections hide; the same list feeds Home's People to reach **(recommended)** (frame 5A)
+- **a** Needs you: next steps due, reach out, quiet clients, dates this week, to review (new people, duplicates, suggested labels). Empty sections hide; the same list feeds Home's People to reach (frame 5A)
 - **b** People; Needs you is one item in the left panel
 - **c** No Needs you in the module; Home only (today)
+- **d** People, with Coming up on top: what's due soon (reminders and next steps, reach-outs, birthdays a week ahead as K31 says), shown only when there's something. See all opens the full list (frame 5, called Coming up too). After the first visit, Contacts reopens where you left off **(recommended)** (frame 11B)
 
-Why: Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach.
+Why: Evidence: code audit (W3: the module has no “who needs me” surface), vendor docs (Dubsado's card hides when there's nothing), Home H11 already merges the two widgets into People to reach. Changed on 12-08 after your simple-first note: a front page of follow-ups suits Ada's studio but puts off someone who keeps birthdays; d gives both the same opening screen (K67). See 11e for the studio's version.
 
 **Answer:** _waiting_
 
@@ -1251,7 +1306,7 @@ From the audit's §5. Each line names the call that answers it, an agent's choic
 
 ## 9. What happens next
 
-1. **Your pass on round 1.** Answer the ★ calls first in the prototype (https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK) or in chat. Words of your own beat letters.
+1. **Your pass on round 1.** Start with frame 11 and K67 (they set how every other frame should read), then the other ★ calls, in the prototype (https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK) or in chat. Words of your own beat letters. If K67 a stands, round 2 redraws frames 1 to 10 from Day 1 up.
 2. **Round 2** draws what your answers open: the chosen pipeline shape in full (board, entry page, win flow), the timeline composer's states, the Person view inside Mail and Calendar at real size, import of 2,000 contacts, merge edge cases, the keys sheet, and empty and error copy. A critic pass runs on every frame before it reaches you.
 3. **The spec:** `specs/contacts-v4.md` with blocks for Mike's data work (§7.3) and the UI blocks, each citing a frame.
 4. **Reddit:** if you add Firecrawl, a Reddit reading pass joins round 2 and §3 gets updated with what it finds.
