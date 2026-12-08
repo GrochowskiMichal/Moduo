@@ -3,10 +3,10 @@
 > **Status (2026-12-08): round 1 is ready for your morning pass. Phase 1 (design, with Maciej). No product code, no migrations.**
 > - **Open the prototype:** https://claude.ai/artifact/HPJjFVC2tv2xA9Z5AMrfqK (artifact `84af81cd-7c3f-444c-a08c-0af55eafd6d2`, private to you; answers save to its `answers1` collection, which only you can write). It has 10 frames with variants, hard states, light and dark, three densities, and a calls panel that saves your answers as you go. Press ? for keys.
 > - **66 calls, K1 to K66**, 25 marked ★. Answer the ★ ones first; the rest follow from them. Every call is also written out in §8 with its evidence.
-> - **Research** is in `research/` (8 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit. Reddit itself was unreachable from every tool tonight (§3).
+> - **Research** is in `research/` (9 lanes, all committed): Macro, light CRMs, personal CRMs, client-work tools, user voice from forums and reviews, user voice where Reddit was meant to be, the code audit, the visual audit, and the journeys and gaps audit. Reddit itself was unreachable from every tool tonight (§3).
 > - Branch `t/maciej/contacts-replan` (from `origin/maciej` @ f7fa8a4fd), worktree `.claude/worktrees/contacts-replan`.
 > - Your ask (2026-12-08): revamp Contacts into something closer to a real CRM built on Moduo's modules, serving client work and personal contacts, informed by competitors (Macro first), user research and a gap analysis including visual coherence. "I want this pass to be the last one before we release an alpha version."
-> - **Since the first draft:** an eighth lane (`research/journeys-and-gaps.md`) walked six people through a normal week. It corrected one technical decision: mail stays on each person's computer, so linking happens there, and K10 now carries the option that keeps the brief's promise word for word. It added K62 to K66; its 25 gaps, 17 lane disagreements and 44 edge cases are mapped in §8.1 and §8.3. Its member-removal finding was read from code, not run.
+> - **Since the first draft:** a ninth lane (`research/journeys-and-gaps.md`) walked six people through a normal week. It corrected one technical decision: mail stays on each person's computer, so linking happens there, and K10 now carries the option that keeps the brief's promise word for word. It added K62 to K66; its 25 gaps, 17 lane disagreements and 44 edge cases are mapped in §8.1 and §8.3. Its member-removal finding was read from code, not run.
 > - Absorbs Mike's unratified **Contacts v4 direction (2026-10-16)**: each element is a call here (coverage table, §8.1), so your answer is the record.
 > - **Re-entry point for a fresh session:** this status block, then §8 (the calls) and §9 (what happens next).
 
@@ -303,6 +303,7 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 | No pipelines, deal stages or kanban (June) | K20 | Lists with stages |
 | Status field with renamable labels (June) | K2 | Relationship labels |
 | Suggest links, never auto-link (June) | K10 | Exact-address mail and meetings link themselves |
+| Mail stays on your device; the cloud keeps a reference only to conversations you act on (product brief, Email row) | K10 | Option a keeps one small shared line per conversation with a contact (who, when, subject, no body); option b keeps the promise word for word |
 | Follow-up = one ordinary linked task (June) | K12 | Kept, but it asks for a date |
 | CSV import as the adoption gate (June) | K40 | Add vCard and Google |
 | Tags plus saved filters (June) | K22, §6.2 | Tags stay; saved filters become Tasks-style views |
@@ -314,7 +315,7 @@ How to answer: in the prototype's calls panel (it saves as you go), or reply in 
 
 **Seam conflicts** (`research/current-state.md` §3.7): groups (K21, K22), last and next meeting (§6.1), status (K2), client (K16).
 
-**The journeys and gaps audit** (`research/journeys-and-gaps.md` §2, an eighth lane written after the first draft): each of its 25 alpha gaps maps to a call or to the agent's choices.
+**The journeys and gaps audit** (`research/journeys-and-gaps.md` §2, a ninth lane written after the first draft): each of its 25 alpha gaps maps to a call or to the agent's choices.
 
 | # | Gap (audit severity) | Answered by |
 | --- | --- | --- |
