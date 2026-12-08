@@ -1,0 +1,259 @@
+// The chat-link-preview function (CF-7): only a signed-in person, only for
+// messages they can read, only for a link that is in the message, never for
+// a removed preview or a sender who turned previews off in a direct message;
+// a page is read once and cached for everyone (failures too, for less time);
+// page reads are capped per person; images are stored and served through
+// signed URLs.
+
+import { describe, expect, it } from "@rstest/core";
+
+import { type CacheRow, createPreviewHandler, type Deps, FAILURE_TTL_MS, SUCCESS_TTL_MS } from "./handler.ts";
+import type { LinkPreview } from "./preview.ts";
+import { normalizeUrl, urlHash } from "./url.ts";
+
+const USER = "11111111-1111-4111-8111-111111111111";
+const M1 = "aaaaaaaa-0000-4000-8000-000000000001";
+const M2 = "aaaaaaaa-0000-4000-8000-000000000002";
+const M3 = "aaaaaaaa-0000-4000-8000-000000000003";
+const NOW = Date.parse("2026-12-08T12:00:00Z");
+const LINK = "https://acmecorp.com/brand";
+
+const PREVIEW: LinkPreview = { url: LINK, site: "acmecorp.com", title: "Acme Corp brand guidelines" };
+
+type World = {
+  messages: Record<string, { body: string; show: boolean }>;
+  cache: Map<string, CacheRow>;
+  stored: string[];
+  reads: string[];
+  rate: "ok" | "rate_limited";
+  rateCalls: number;
+  read: (url: URL) => Promise<{ preview: LinkPreview | null; image: { bytes: Uint8Array; type: "image/png" } | null }>;
+};
+
+function world(over: Partial<World> = {}): World {
+  return {
+    messages: { [M1]: { body: `see ${LINK}`, show: true } },
+    cache: new Map(),
+    stored: [],
+    reads: [],
+    rate: "ok",
+    rateCalls: 0,
+    read: async () => ({ preview: PREVIEW, image: { bytes: new Uint8Array([1]), type: "image/png" } }),
+    ...over,
+  };
+}
+
+function deps(w: World, who: "person" | "app" | "unauthorized" = "person"): Deps {
+  return {
+    verify: async () => (who === "person" ? { kind: "person", userId: USER } : { kind: who }),
+    targets: async (_user, ids) =>
+      ids.filter((id) => id in w.messages).map((id) => ({ id, body: w.messages[id].body, show: w.messages[id].show })),
+    cacheGet: async (hashes) => hashes.map((h) => w.cache.get(h)).filter((r): r is CacheRow => !!r),
+    cachePut: async (row) => {
+      w.cache.set(row.url_hash, row);
+    },
+    rateCheck: async () => {
+      w.rateCalls += 1;
+      return w.rate;
+    },
+    storeImage: async (path) => {
+      w.stored.push(path);
+      return true;
+    },
+    signImages: async (paths) => new Map(paths.map((p) => [p, `https://project.supabase.co/storage/v1/object/sign/x/${p}?token=t`])),
+    readPreview: async (url) => {
+      w.reads.push(url.href);
+      return w.read(url);
+    },
+    now: () => NOW,
+  };
+}
+
+const post = (body: unknown, method = "POST") =>
+  new Request("https://fn.example/chat-link-preview", {
+    method,
+    headers: { authorization: "Bearer x", "content-type": "application/json" },
+    body: method === "GET" ? undefined : JSON.stringify(body),
+  });
+
+async function call(w: World, body: unknown, who?: "person" | "app" | "unauthorized") {
+  const res = await createPreviewHandler(deps(w, who))(post(body));
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+}
+
+describe("who may ask", () => {
+  it("refuses anything but POST", async () => {
+    const res = await createPreviewHandler(deps(world()))(post(null, "GET"));
+    expect(res.status).toBe(405);
+  });
+  it("refuses a signed-out caller and an app's token", async () => {
+    expect((await call(world(), { items: [] }, "unauthorized")).status).toBe(401);
+    expect((await call(world(), { items: [] }, "app")).status).toBe(403);
+  });
+  it.each([
+    ["no items", {}],
+    ["too many items", { items: Array.from({ length: 21 }, () => ({ message_id: M1, url: LINK })) }],
+    ["a bad id", { items: [{ message_id: "nope", url: LINK }] }],
+    ["a URL that isn't text", { items: [{ message_id: M1, url: 7 }] }],
+    ["a URL far too long", { items: [{ message_id: M1, url: `https://a.com/${"x".repeat(3000)}` }] }],
+  ])("refuses %s", async (_label, body) => {
+    expect((await call(world(), body)).status).toBe(400);
+  });
+});
+
+describe("what it previews", () => {
+  it("a message the person can't read: nothing, and nothing is fetched", async () => {
+    const w = world();
+    const { json } = await call(w, { items: [{ message_id: M2, url: LINK }] });
+    expect(json.previews).toEqual({ [M2]: null });
+    expect(w.reads).toEqual([]);
+  });
+
+  it("a removed preview, or a direct message from a sender with previews off: nothing", async () => {
+    const w = world({ messages: { [M1]: { body: `see ${LINK}`, show: false } } });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(json.previews).toEqual({ [M1]: null });
+    expect(w.reads).toEqual([]);
+  });
+
+  it("a link that isn't in the message: nothing (the function is no open proxy)", async () => {
+    const w = world();
+    const { json } = await call(w, { items: [{ message_id: M1, url: "https://elsewhere.example/" }] });
+    expect(json.previews).toEqual({ [M1]: null });
+    expect(w.reads).toEqual([]);
+  });
+
+  it("a www. link written without a scheme, and one with Markdown escapes, still match", async () => {
+    const w = world({
+      messages: {
+        [M1]: { body: "go to www.acmecorp.com/brand", show: true },
+        [M2]: { body: "see https://acmecorp.com/snake\\_case", show: true },
+      },
+    });
+    const { json } = await call(w, {
+      items: [
+        { message_id: M1, url: "https://www.acmecorp.com/brand" },
+        { message_id: M2, url: "https://acmecorp.com/snake_case" },
+      ],
+    });
+    expect(Object.values(json.previews as object).every((p) => p !== null)).toBe(true);
+  });
+
+  it("a Moduo link or a private address: nothing", async () => {
+    const w = world({
+      messages: {
+        [M1]: { body: "https://app.moduo.app/tasks/1", show: true },
+        [M2]: { body: "https://127.0.0.1/admin", show: true },
+      },
+    });
+    const { json } = await call(w, {
+      items: [
+        { message_id: M1, url: "https://app.moduo.app/tasks/1" },
+        { message_id: M2, url: "https://127.0.0.1/admin" },
+      ],
+    });
+    expect(json.previews).toEqual({ [M1]: null, [M2]: null });
+    expect(w.reads).toEqual([]);
+  });
+});
+
+describe("reading, caching and capping", () => {
+  it("a first read: counted, fetched, its image stored, cached for everyone, served with a signed image", async () => {
+    const w = world();
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    const hash = await urlHash(normalizeUrl(new URL(LINK)));
+    expect(w.rateCalls).toBe(1);
+    expect(w.reads).toEqual([LINK]);
+    expect(w.stored).toEqual([hash]);
+    expect(w.cache.get(hash)).toMatchObject({ ok: true, image_path: hash, preview: PREVIEW });
+    expect(Date.parse(w.cache.get(hash)!.expires_at)).toBe(NOW + SUCCESS_TTL_MS);
+    expect(json.previews).toEqual({
+      [M1]: { ...PREVIEW, image: `https://project.supabase.co/storage/v1/object/sign/x/${hash}?token=t` },
+    });
+  });
+
+  it("a cached page: no read, no count", async () => {
+    const w = world();
+    await call(w, { items: [{ message_id: M1, url: LINK }] });
+    w.reads = [];
+    w.rateCalls = 0;
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(w.reads).toEqual([]);
+    expect(w.rateCalls).toBe(0);
+    expect((json.previews as Record<string, LinkPreview>)[M1].title).toBe(PREVIEW.title);
+  });
+
+  it("an expired copy is read again", async () => {
+    const w = world();
+    const hash = await urlHash(normalizeUrl(new URL(LINK)));
+    w.cache.set(hash, {
+      url_hash: hash,
+      ok: true,
+      preview: { ...PREVIEW, title: "Old" },
+      image_path: null,
+      fetched_at: new Date(NOW - 8 * 86_400_000).toISOString(),
+      expires_at: new Date(NOW - 1000).toISOString(),
+    });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(w.reads).toEqual([LINK]);
+    expect((json.previews as Record<string, LinkPreview>)[M1].title).toBe(PREVIEW.title);
+  });
+
+  it("one link in two messages is read once", async () => {
+    const w = world({
+      messages: { [M1]: { body: LINK, show: true }, [M2]: { body: `again ${LINK}#top`, show: true } },
+    });
+    await call(w, {
+      items: [
+        { message_id: M1, url: LINK },
+        { message_id: M2, url: `${LINK}#top` },
+      ],
+    });
+    expect(w.reads).toEqual([LINK]);
+    expect(w.rateCalls).toBe(1);
+  });
+
+  it("a page with no preview is cached as a failure, for less time, and not read again meanwhile", async () => {
+    const w = world({ read: async () => ({ preview: null, image: null }) });
+    const first = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(first.json.previews).toEqual({ [M1]: null });
+    const hash = await urlHash(normalizeUrl(new URL(LINK)));
+    expect(w.cache.get(hash)).toMatchObject({ ok: false, preview: null });
+    expect(Date.parse(w.cache.get(hash)!.expires_at)).toBe(NOW + FAILURE_TTL_MS);
+    await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(w.reads).toEqual([LINK]);
+  });
+
+  it("over the cap: nothing read, nothing cached, and the answer says to come back later", async () => {
+    const w = world({ rate: "rate_limited" });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(json).toEqual({ previews: { [M1]: null }, limited: true });
+    expect(w.reads).toEqual([]);
+    expect(w.cache.size).toBe(0);
+  });
+
+  it("a preview without an image has no image field", async () => {
+    const w = world({ read: async () => ({ preview: PREVIEW, image: null }) });
+    const { json } = await call(w, { items: [{ message_id: M1, url: LINK }] });
+    expect(json.previews).toEqual({ [M1]: PREVIEW });
+    expect(w.stored).toEqual([]);
+  });
+
+  it("a read that throws is a failure for that link only", async () => {
+    const other = "https://other.example/x";
+    const w = world({
+      messages: { [M1]: { body: LINK, show: true }, [M3]: { body: other, show: true } },
+      read: async (url) => {
+        if (url.href === other) throw new Error("boom");
+        return { preview: PREVIEW, image: null };
+      },
+    });
+    const { json } = await call(w, {
+      items: [
+        { message_id: M1, url: LINK },
+        { message_id: M3, url: other },
+      ],
+    });
+    expect(json.previews).toEqual({ [M1]: PREVIEW, [M3]: null });
+  });
+});
