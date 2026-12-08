@@ -440,3 +440,19 @@ BEGIN
     'Undo on a reminder: it comes back as the reminder it was, its time kept', v);
 END;
 $$;
+-- Mark unread reopens what reading closed, but never takes it back from Later:
+-- only Catch up's own Undo does that.
+DO $$
+DECLARE
+  v text;
+BEGIN
+  v := test.send('A', 'L', 'm11', 'and this one, ' || 'moduo://person/' || test.id('B'), 92);
+  PERFORM test.ok(v = 'ok 1' AND test.remind('B', 'm11', NULL, now() + interval '2 days') = 'ok 1',
+    'setup: A mentions B again; B puts it off two days', v);
+  v := test.as_user('B', format($q$SELECT public.chat_op_mark_read(%L::uuid, %L::uuid)$q$, test.ref('L'), test.mid('m11')));
+  PERFORM test.ok(test.item('B', 'm11', 'mention') LIKE 'done:read%', 'setup: B reads past it', v);
+  v := test.as_user('B', format($q$SELECT public.chat_op_mark_unread(%L::uuid, %L::uuid)$q$, test.ref('L'), test.mid('m11')));
+  PERFORM test.ok(test.item('B', 'm11', 'mention') LIKE 'later%' AND test.listed('B', 'm11') = '',
+    'Mark unread: the item is open again but still put off', v);
+END;
+$$;

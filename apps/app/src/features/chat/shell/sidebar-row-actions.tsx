@@ -24,9 +24,12 @@ export type SidebarRowHandlers = {
 export function SidebarRowActions({
   row,
   handlers,
+  closable = true,
 }: {
   row: ChatRow;
   handlers: SidebarRowHandlers;
+  /** A direct message may be closed (not from Pinned, where it stays). */
+  closable?: boolean;
 }) {
   const id = row.channel.id;
   const dm = row.channel.kind === "dm";
@@ -56,7 +59,9 @@ export function SidebarRowActions({
           onClick={() => handlers.onMute(id, !row.muted)}
         />
         {dm ? (
-          <RowAction label="Close" icon={<X />} onClick={() => handlers.onClose(id)} />
+          closable ? (
+            <RowAction label="Close" icon={<X />} onClick={() => handlers.onClose(id)} />
+          ) : null
         ) : canLeave ? (
           <RowAction label="Leave" icon={<LogOut />} onClick={() => handlers.onLeave(id)} />
         ) : null}

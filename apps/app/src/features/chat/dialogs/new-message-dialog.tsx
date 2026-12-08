@@ -61,6 +61,8 @@ function NewMessageForm({
   const [picked, setPicked] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  /** An arrow moved the highlight since the last pick or keystroke. */
+  const [arrowed, setArrowed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offers = pickable(people, picked, query, OFFERS);
@@ -73,6 +75,7 @@ function NewMessageForm({
     setPicked((prev) => [...prev, userId]);
     setQuery("");
     setActive(0);
+    setArrowed(false);
     setError(null);
   };
 
@@ -97,10 +100,13 @@ function NewMessageForm({
       e.preventDefault();
       const by = e.key === "ArrowDown" ? 1 : -1;
       setActive((i) => Math.max(0, Math.min(offers.length - 1, i + by)));
+      setArrowed(true);
     } else if (e.key === "Enter") {
       e.preventDefault();
+      // ⏎ adds the highlighted person after a search, an arrow, or before anyone
+      // is picked; otherwise it goes to the direct message.
       const offer = offers[active];
-      if (query.trim() && offer) add(offer.userId);
+      if (offer && (query.trim() || arrowed || picked.length === 0)) add(offer.userId);
       else if (!query.trim()) go();
     } else if (e.key === "Backspace" && !query && picked.length > 0) {
       setPicked((prev) => prev.slice(0, -1));
@@ -155,6 +161,7 @@ function NewMessageForm({
           onChange={(e) => {
             setQuery(e.target.value);
             setActive(0);
+            setArrowed(false);
           }}
           onKeyDown={onKeyDown}
           className="min-w-24 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-subtle-foreground"

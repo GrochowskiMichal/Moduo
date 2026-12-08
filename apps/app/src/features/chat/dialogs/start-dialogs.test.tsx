@@ -61,6 +61,18 @@ describe("New message (call 11)", () => {
     expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("arrows through the list with an empty field and ⏎ picks the highlighted person", async () => {
+    const props = newMessage();
+    // The list by name: Alex (you), Jonas, Priya, Sam. ↓ twice lands on Priya.
+    press("ArrowDown");
+    press("ArrowDown");
+    press("Enter");
+    await act(async () => {
+      press("Enter");
+    });
+    expect(props.onOpenDm).toHaveBeenCalledWith(["pn"]);
+  });
+
   it("a click on a person picks them; Open goes", async () => {
     const props = newMessage();
     const list = screen.getByRole("list", { name: "People" });

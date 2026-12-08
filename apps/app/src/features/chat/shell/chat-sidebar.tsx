@@ -205,7 +205,7 @@ export function ChatSidebar({
   rowHandlers,
   huddleOf,
 }: ChatSidebarProps) {
-  const row = (r: ChatRow) => {
+  const row = (r: ChatRow, closable: boolean) => {
     const current = r.channel.id === activeId;
     return (
       <div key={r.channel.id} className="group/row relative">
@@ -221,7 +221,9 @@ export function ChatSidebar({
           indicator={huddleOf?.(r.channel.id) ?? undefined}
           onSelect={() => onOpen(r.channel.id)}
         />
-        {rowHandlers && !current ? <SidebarRowActions row={r} handlers={rowHandlers} /> : null}
+        {rowHandlers && !current ? (
+          <SidebarRowActions row={r} handlers={rowHandlers} closable={closable} />
+        ) : null}
       </div>
     );
   };
@@ -235,7 +237,12 @@ export function ChatSidebar({
           collapsed={isCollapsed}
           onToggle={() => onToggleSection(key)}
         />
-        {visibleRows(rows, { collapsed: isCollapsed, activeId, closed }).map(row)}
+        {/* A pinned conversation stays in Pinned: no Close there. */}
+        {visibleRows(rows, {
+          collapsed: isCollapsed,
+          activeId,
+          closed: key === "pinned" ? undefined : closed,
+        }).map((r) => row(r, key !== "pinned"))}
         {isCollapsed ? null : after}
       </div>
     );
@@ -303,7 +310,7 @@ function NewConversationRow({
         navId="new"
         label="New conversation"
         icon={<Plus aria-hidden />}
-        onSelect={onNewChannel ? () => setOpen(true) : onNewMessage}
+        onSelect={onNewChannel ? () => setOpen((v) => !v) : onNewMessage}
       />
       {onNewChannel ? (
         <DropdownMenu open={open} onOpenChange={setOpen}>

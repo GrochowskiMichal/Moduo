@@ -135,6 +135,18 @@ describe("the left panel (spec §2)", () => {
     if (!acme) throw new Error("no channel");
     expect(isClosed({ ...acme, unread: false }, { [acme.channel.id]: at(9) })).toBe(false);
   });
+
+  it("a closed direct message that's pinned stays in Pinned", () => {
+    const starred = buildChatSidebar({
+      channels,
+      mine: { ...mine, dmOld: member("dmOld", { starred: true }) },
+      unread,
+      selfId: ME,
+      personOf,
+    });
+    const ids = sidebarOrder(starred, new Set(), null, { dmOld: at(3) }).map((r) => r.channel.id);
+    expect(ids).toContain("dmOld");
+  });
 });
 
 describe("the D.I. channel (ANW-7)", () => {

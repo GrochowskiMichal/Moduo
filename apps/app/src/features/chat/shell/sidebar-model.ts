@@ -151,8 +151,13 @@ export function sidebarOrder(
   activeId: string | null = null,
   closed: ClosedConversations = {},
 ): ChatRow[] {
+  // A pinned conversation stays in Pinned: Close doesn't hide it.
   const shown = (key: string, rows: ChatRow[]) =>
-    visibleRows(rows, { collapsed: collapsed.has(key), activeId, closed });
+    visibleRows(rows, {
+      collapsed: collapsed.has(key),
+      activeId,
+      closed: key === "pinned" ? undefined : closed,
+    });
   return [
     ...shown("pinned", model.pinned),
     ...shown("channels", model.channels),
