@@ -11,8 +11,9 @@
  * (`verifiedPerson`); an app's OAuth token gets APP_TOKEN_REFUSAL (handler.ts).
  *
  * Secrets: none of its own. SUPABASE_URL and SUPABASE_SECRET_KEYS are the
- * platform's. Signed image URLs are built from SUPABASE_URL, so it must be the
- * address browsers reach (it is, hosted).
+ * platform's. An image goes back as a signed Storage path
+ * (/storage/v1/object/sign/chat-link-previews/<hash>?token=…), which the app
+ * puts after its own Supabase URL.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -120,7 +121,11 @@ export function liveDeps(env: Env, fetchImpl: typeof fetch = fetch): Deps {
       if (error) throw new Error(error.message);
       const out = new Map<string, string>();
       for (const row of data ?? []) {
-        if (row.path && row.signedUrl && !row.error) out.set(row.path, row.signedUrl);
+        if (!row.path || !row.signedUrl || row.error) continue;
+        // The path and token only: the app puts its own Supabase URL in front
+        // (inside the local runtime SUPABASE_URL is the gateway's, not one a browser reaches).
+        const signed = new URL(row.signedUrl);
+        out.set(row.path, signed.pathname + signed.search);
       }
       return out;
     },

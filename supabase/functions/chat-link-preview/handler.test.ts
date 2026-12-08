@@ -60,7 +60,7 @@ function deps(w: World, who: "person" | "app" | "unauthorized" = "person"): Deps
       w.stored.push(path);
       return true;
     },
-    signImages: async (paths) => new Map(paths.map((p) => [p, `https://project.supabase.co/storage/v1/object/sign/x/${p}?token=t`])),
+    signImages: async (paths) => new Map(paths.map((p) => [p, `/storage/v1/object/sign/chat-link-previews/${p}?token=t`])),
     readPreview: async (url) => {
       w.reads.push(url.href);
       return w.read(url);
@@ -168,7 +168,7 @@ describe("reading, caching and capping", () => {
     expect(w.cache.get(hash)).toMatchObject({ ok: true, image_path: hash, preview: PREVIEW });
     expect(Date.parse(w.cache.get(hash)!.expires_at)).toBe(NOW + SUCCESS_TTL_MS);
     expect(json.previews).toEqual({
-      [M1]: { ...PREVIEW, image: `https://project.supabase.co/storage/v1/object/sign/x/${hash}?token=t` },
+      [M1]: { ...PREVIEW, image: `/storage/v1/object/sign/chat-link-previews/${hash}?token=t` },
     });
   });
 
